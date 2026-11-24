@@ -12,6 +12,7 @@ struct WorkspaceView: View {
     @State private var sidebarWidth: CGFloat = 282
     @State private var responsiveRail = false
     @State private var showInbox = false
+    @State private var showWorkInbox = false
     @AppStorage("boxGrouping") private var grouping = "repository"
     @AppStorage("boxGroupingTagKey") private var groupingTagKey = ""
     @AppStorage("inspectorCompactRail") private var compactRail = true
@@ -88,7 +89,7 @@ struct WorkspaceView: View {
                     VStack(spacing: 0) {
                         HStack(spacing: 0) {
                             Group {
-                                if currentFilter == .archived && archiveCount != 1 && !selectedCreation {
+                                if !showWorkInbox && currentFilter == .archived && archiveCount != 1 && !selectedCreation {
                                     ContentUnavailableView {
                                         Label(archiveCount == 0 ? "Archived boxes" : "\(archiveCount) archived boxes selected", systemImage: "archivebox")
                                     } description: {
@@ -210,75 +211,86 @@ struct WorkspaceView: View {
         }
     }
     private var sidebar: some View {
-                    VStack(spacing: 0) {
-                        HStack {
-                            Menu {
-                                Picker("Filter", selection: filterBinding) {
-                                    ForEach(BoxFilter.allCases) { Text($0.rawValue).tag($0) }
-                                }.pickerStyle(.inline)
-                                Divider()
-                                Menu("Group by") {
-                                    Picker("Group by", selection: $grouping) {
-                                        Text("Repository").tag("repository")
-                                        Text("Parent box").tag("parent")
-                                        Text("Harness").tag("harness")
-                                        Text("State").tag("state")
-                                        Text("None").tag("none")
-                                    }
-                                    Menu("Tag…") {
-                                        ForEach(tagKeys, id: \.self) { key in
-                                            Button { groupingTagKey = key; grouping = "tag" } label: {
-                                                if grouping == "tag" && groupingTagKey == key { Label(key, systemImage: "checkmark") }
-                                                else { Text(key) }
-                                            }
-                                        }
-                                    }.disabled(tagKeys.isEmpty)
-                                }
-                                Button("Filter by tag…") { showTagFilters = true }.disabled(tagChoices.isEmpty)
-                                Button("Clear tag filters") { selectedTags.removeAll() }.disabled(selectedTags.isEmpty)
-                            } label: { Text(currentFilter.rawValue).fontWeight(.semibold) }
-                            .menuStyle(.borderlessButton).fixedSize().foregroundStyle(.primary)
-                            Spacer()
-                            Button { commands.newBox() } label: { Image(systemName: "plus") }.buttonStyle(.borderless).help("New box")
-                            Button { Task { await refreshBoxes() } } label: {
-                                Image(systemName: "arrow.clockwise")
-                            }.buttonStyle(.borderless).disabled(refreshingBoxes)
-                                .help("Refresh boxes (⌘R)").accessibilityLabel("Refresh boxes")
-                                .accessibilityIdentifier("workspace.refreshBoxes")
-                            if refreshingBoxes { ProgressView().controlSize(.small) }
-                            Text("\(connections.browserBoxes.count)").font(.caption).foregroundStyle(.secondary)
-                        }.padding(.horizontal, 16).padding(.vertical, 12)
-                        TextField("Find a box", text: searchBinding)
-                            .textFieldStyle(.roundedBorder).font(.callout).padding(.horizontal, 14).padding(.bottom, 10)
-                        if currentFilter != .archived {
-                            let counts = activityCounts
-                            BoxActivityFilters(selection: activityBinding, needsYou: counts.needsYou, working: counts.working)
-                                .padding(.horizontal, 14).padding(.bottom, 10)
+        VStack(spacing: 0) {
+            Picker("Sidebar", selection: $showWorkInbox) {
+                Text("Boxes").tag(false)
+                Text("Work inbox").tag(true)
+            }.pickerStyle(.segmented).labelsHidden().padding(.horizontal, 14).padding(.top, 8)
+            if showWorkInbox {
+                OrchestratorInboxView()
+            } else {
+                boxBrowserControls
+            }
+            HarnessUsageSection().layoutPriority(1)
+        }.frame(maxHeight: .infinity)
+            .accessibilityLabel(showWorkInbox ? "Work inbox" : "Boxes").background(DiscoboxAppearance.sidebar)
+            .background(GeometryReader { geometry in
+                Color.clear.onChange(of: geometry.size.width, initial: true) { _, width in sidebarWidth = width; fitInspector() }
+            })
+    }
+    @ViewBuilder private var boxBrowserControls: some View {
+        HStack {
+            Menu {
+                Picker("Filter", selection: filterBinding) {
+                    ForEach(BoxFilter.allCases) { Text($0.rawValue).tag($0) }
+                }.pickerStyle(.inline)
+                Divider()
+                Menu("Group by") {
+                    Picker("Group by", selection: $grouping) {
+                        Text("Repository").tag("repository")
+                        Text("Parent box").tag("parent")
+                        Text("Harness").tag("harness")
+                        Text("State").tag("state")
+                        Text("None").tag("none")
+                    }
+                    Menu("Tag…") {
+                        ForEach(tagKeys, id: \.self) { key in
+                            Button { groupingTagKey = key; grouping = "tag" } label: {
+                                if grouping == "tag" && groupingTagKey == key { Label(key, systemImage: "checkmark") }
+                                else { Text(key) }
+                            }
                         }
-                        if !selectedTags.isEmpty {
-                            ScrollView(.horizontal) {
-                                HStack(spacing: 5) {
-                                    Text(matchAnyTag ? "Any:" : "All:").font(.caption2).foregroundStyle(.secondary)
-                                    ForEach(selectedTags.sorted(), id: \.self) { tag in
-                                        Button { _ = connections.browser.selectedTags.remove(tag) } label: {
-                                            HStack(spacing: 4) { Text(tag); Image(systemName: "xmark").font(.caption2) }
-                                                .font(.caption).padding(.horizontal, 7).padding(.vertical, 4)
-                                                .background(.quaternary, in: Capsule())
-                                        }.buttonStyle(.plain).help("Remove filter: " + tag)
-                                    }
-                                }
-                            }.padding(.horizontal, 10).padding(.bottom, 6)
-                        }
-                        ComputersSidebar(grouping: grouping, tagKey: groupingTagKey)
-                            .refreshable { await refreshBoxes() }
-                            .help("Refresh boxes with ⌘R or the refresh button above.")
-                            .accessibilityAction(named: Text("Refresh boxes")) { Task { await refreshBoxes() } }
-                        HarnessUsageSection().layoutPriority(1)
-                    }.frame(maxHeight: .infinity)
-                        .accessibilityLabel("Boxes").background(DiscoboxAppearance.sidebar)
-                        .background(GeometryReader { geometry in
-                            Color.clear.onChange(of: geometry.size.width, initial: true) { _, width in sidebarWidth = width; fitInspector() }
-                        })
+                    }.disabled(tagKeys.isEmpty)
+                }
+                Button("Filter by tag…") { showTagFilters = true }.disabled(tagChoices.isEmpty)
+                Button("Clear tag filters") { selectedTags.removeAll() }.disabled(selectedTags.isEmpty)
+            } label: { Text(currentFilter.rawValue).fontWeight(.semibold) }
+            .menuStyle(.borderlessButton).fixedSize().foregroundStyle(.primary)
+            Spacer()
+            Button { commands.newBox() } label: { Image(systemName: "plus") }.buttonStyle(.borderless).help("New box")
+            Button { Task { await refreshBoxes() } } label: {
+                Image(systemName: "arrow.clockwise")
+            }.buttonStyle(.borderless).disabled(refreshingBoxes)
+                .help("Refresh boxes (⌘R)").accessibilityLabel("Refresh boxes")
+                .accessibilityIdentifier("workspace.refreshBoxes")
+            if refreshingBoxes { ProgressView().controlSize(.small) }
+            Text("\(connections.browserBoxes.count)").font(.caption).foregroundStyle(.secondary)
+        }.padding(.horizontal, 16).padding(.vertical, 12)
+        TextField("Find a box", text: searchBinding)
+            .textFieldStyle(.roundedBorder).font(.callout).padding(.horizontal, 14).padding(.bottom, 10)
+        if currentFilter != .archived {
+            let counts = activityCounts
+            BoxActivityFilters(selection: activityBinding, needsYou: counts.needsYou, working: counts.working)
+                .padding(.horizontal, 14).padding(.bottom, 10)
+        }
+        if !selectedTags.isEmpty {
+            ScrollView(.horizontal) {
+                HStack(spacing: 5) {
+                    Text(matchAnyTag ? "Any:" : "All:").font(.caption2).foregroundStyle(.secondary)
+                    ForEach(selectedTags.sorted(), id: \.self) { tag in
+                        Button { _ = connections.browser.selectedTags.remove(tag) } label: {
+                            HStack(spacing: 4) { Text(tag); Image(systemName: "xmark").font(.caption2) }
+                                .font(.caption).padding(.horizontal, 7).padding(.vertical, 4)
+                                .background(.quaternary, in: Capsule())
+                        }.buttonStyle(.plain).help("Remove filter: " + tag)
+                    }
+                }
+            }.padding(.horizontal, 10).padding(.bottom, 6)
+        }
+        ComputersSidebar(grouping: grouping, tagKey: groupingTagKey)
+            .refreshable { await refreshBoxes() }
+            .help("Refresh boxes with ⌘R or the refresh button above.")
+            .accessibilityAction(named: Text("Refresh boxes")) { Task { await refreshBoxes() } }
     }
     private func choose(_ action: BoxAction, box: Sandbox) {
         boxActions.present(action, box: box, on: workspace, connection: workspace.connectionState.connectionID)
