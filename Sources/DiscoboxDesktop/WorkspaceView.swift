@@ -13,6 +13,7 @@ struct WorkspaceView: View {
     @State private var responsiveRail = false
     @State private var showInbox = false
     @State private var showWorkInbox = false
+    @State private var taskBox: BoxLocation?
     @AppStorage("boxGrouping") private var grouping = "repository"
     @AppStorage("boxGroupingTagKey") private var groupingTagKey = ""
     @AppStorage("inspectorCompactRail") private var compactRail = true
@@ -58,6 +59,12 @@ struct WorkspaceView: View {
     }
     var body: some View {
         @Bindable var commands = commands
+        let families = showWorkInbox ? connections.orchestratorFamilies : []
+        let family = workspace.selection.sandboxID.flatMap { box in
+            families.first { $0.contains(BoxLocation(connection: connections.activeID, box: box)) }
+        }
+        let stackTasks = family != nil && !commands.focusMode && !commands.showInspector && !commands.isAgentMaximized && commands.currentLayout?.isSplit == true && contentWidth - sidebarWidth < 1050
+        let detailLayout = stackTasks ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
         Group {
             if workspace.connectionState.isConnecting && connections.sessions.contains(where: { $0 !== workspace && $0.connectionState.isConnected }) != true {
                 VStack(spacing: 18) {
@@ -84,10 +91,10 @@ struct WorkspaceView: View {
                 // focus. Reserve space for it even in a narrow workspace.
                 HSplitView {
                     if !commands.focusMode {
-                        sidebar.frame(minWidth: 220, idealWidth: sidebarWidth, maxWidth: 360)
+                        sidebar(families: families, selected: family?.id).frame(minWidth: 220, idealWidth: sidebarWidth, maxWidth: 360)
                     }
                     VStack(spacing: 0) {
-                        HStack(spacing: 0) {
+                        detailLayout {
                             Group {
                                 if !showWorkInbox && currentFilter == .archived && archiveCount != 1 && !selectedCreation {
                                     ContentUnavailableView {
@@ -98,7 +105,12 @@ struct WorkspaceView: View {
                                 } else if let box = workspace.selection.selectedBox { BoxWorkspaceView(box: box).id(workspace.connectionState.connectionID.uuidString + box.id) }
                                 else { ContentUnavailableView("Choose a box", systemImage: "shippingbox", description: Text("Your agent sessions, shells, and services in one workspace.")) }
                             }.frame(maxWidth: .infinity, maxHeight: .infinity)
-                            if inspectorRailVisible, let box = workspace.selection.selectedBox {
+                            if let family, !commands.focusMode, !commands.isAgentMaximized, !commands.showInspector {
+                                Divider()
+                                OrchestratorTaskRail(family: family, taskBox: $taskBox)
+                                    .frame(width: stackTasks ? nil : min(460, max(266, (contentWidth - sidebarWidth) * 0.39)), height: stackTasks ? 230 : nil)
+                                    .id(family.id)
+                            } else if inspectorRailVisible, let box = workspace.selection.selectedBox {
                                 ServiceRail(box: box).id(workspace.connectionState.connectionID.uuidString + box.id)
                             }
                         }
@@ -205,19 +217,21 @@ struct WorkspaceView: View {
             WorkspaceHostDialogs(showInbox: $showInbox).id(workspace.connectionState.connectionID)
         }
         .onChange(of: connections.activeID) { showInbox = false }
+        .onChange(of: family?.id) { taskBox = nil }
+        .onChange(of: showWorkInbox) { taskBox = nil }
         .background { WorkspaceDialogs() }
         .sheet(isPresented: $showTagFilters) {
             TagFilterSheet(choices: tagChoices, selected: tagBinding, matchAny: matchAnyBinding)
         }
     }
-    private var sidebar: some View {
+    private func sidebar(families: [OrchestratorFamily], selected: BoxLocation?) -> some View {
         VStack(spacing: 0) {
             Picker("Sidebar", selection: $showWorkInbox) {
                 Text("Boxes").tag(false)
                 Text("Work inbox").tag(true)
             }.pickerStyle(.segmented).labelsHidden().padding(.horizontal, 14).padding(.top, 8)
             if showWorkInbox {
-                OrchestratorInboxView()
+                OrchestratorInboxView(families: families, selected: selected) { taskBox = nil }
             } else {
                 boxBrowserControls
             }

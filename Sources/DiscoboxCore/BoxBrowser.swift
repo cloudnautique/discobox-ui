@@ -33,6 +33,13 @@ import Observation
     public init() {}
     @ObservationIgnored private var fleetMemo: BrowserFleet?
     @ObservationIgnored private var snapshotMemo: (fleet: Int, query: BrowserQuery, snapshot: BrowserSnapshot)?
+    @ObservationIgnored private var familyMemo: (revision: Int, families: [OrchestratorFamily])?
+    func families(in fleet: BrowserFleet) -> [OrchestratorFamily] {
+        if let familyMemo, familyMemo.revision == fleet.revision { return familyMemo.families }
+        let families = OrchestratorFamily.families(in: fleet.items)
+        familyMemo = (fleet.revision, families)
+        return families
+    }
     var query: BrowserQuery {
         .init(computerID: computerID, filter: filter, searchText: searchText, selectedTags: selectedTags, matchAnyTag: matchAnyTag, activityFilter: activityFilter)
     }
@@ -75,6 +82,7 @@ public extension Connections {
     /// host's boxes, approvals, aging clock, reachability and pending actions,
     /// and the browser's scope), even when the memo is reused.
     var browserSnapshot: BrowserSnapshot { browser.snapshot(hosts: browserHosts, query: browser.query) }
+    var orchestratorFamilies: [OrchestratorFamily] { browser.families(in: browserFleet) }
     var browserCandidates: [ConnectedBox] { browserSnapshot.candidates }
     var browserBoxes: [ConnectedBox] { browserSnapshot.boxes }
     var browserSelectionPin: ConnectedBox? { browserSelectionPin(in: browserSnapshot) }

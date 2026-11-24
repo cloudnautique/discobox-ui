@@ -3,6 +3,7 @@ import AppKit
 import DiscoboxCore
 
 struct FilesView: View {
+    var boxSelection: BoxSelectionStore? = nil
     @Environment(ConnectionSession.self) private var workspace
     @State private var browser: FileBrowser?
     @State private var failure: String?
@@ -17,7 +18,7 @@ struct FilesView: View {
         .background(DiscoboxAppearance.canvas)
         .task(id: workspace.connectionState.connectionID) {
             do {
-                let model = try FileBrowser(connection: workspace.connectionState, selection: workspace.selection)
+                let model = try FileBrowser(connection: workspace.connectionState, selection: boxSelection ?? workspace.selection)
                 browser = model
                 await model.load()
             } catch { failure = error.localizedDescription }

@@ -404,23 +404,25 @@ private extension View {
 
 struct ConsoleView: View {
     let terminal: Exec
+    var boxSelection: BoxSelectionStore? = nil
+    private var selection: BoxSelectionStore { boxSelection ?? workspace.selection }
     var focused: Bool? = nil
     var onFocus: (() -> Void)? = nil
     @Environment(ConnectionSession.self) private var workspace
     @State private var savedScreen: TerminalScreen?
     @State private var error: String?
-    private var live: Bool { workspace.selection.canAttachTerminal(terminal) }
+    private var live: Bool { selection.canAttachTerminal(terminal) }
     var body: some View {
         VStack(spacing: 0) {
-            if live, let project = workspace.connectionState.projectID, let box = workspace.selection.sandboxID {
+            if live, let project = workspace.connectionState.projectID, let box = selection.sandboxID {
                 LiveTerminal(identity: TerminalIdentity(connection: workspace.connectionState.connectionID,
-                    endpoint: workspace.connectionState.transportEndpoint, project: project, box: box, exec: terminal.id, demo: workspace.connectionState.isDemo), focused: focused ?? (workspace.selection.execID == terminal.id), onFocus: {
+                    endpoint: workspace.connectionState.transportEndpoint, project: project, box: box, exec: terminal.id, demo: workspace.connectionState.isDemo), focused: focused ?? (selection.execID == terminal.id), onFocus: {
                         if let onFocus { onFocus(); return }
-                        guard workspace.selection.execID != terminal.id else { return }
-                        Task { await workspace.selection.selectExec(terminal.id) }
+                        guard selection.execID != terminal.id else { return }
+                        Task { await selection.selectExec(terminal.id) }
                     })
             } else if let screen = savedScreen {
-                if workspace.selection.selectedBox?.isRunning != false {
+                if selection.selectedBox?.isRunning != false {
                     Notice(text: "Saved terminal state · Read only", symbol: "clock", warning: false)
                 }
                 TerminalTextView(text: screen.text).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -430,11 +432,11 @@ struct ConsoleView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .task(id: "\(workspace.connectionState.connectionID)-\(workspace.selection.sandboxID ?? "")-\(terminal.id)-\(live)-\(terminal.status)") {
+        .task(id: "\(workspace.connectionState.connectionID)-\(selection.sandboxID ?? "")-\(terminal.id)-\(live)-\(terminal.status)") {
             savedScreen = nil; error = nil
-            guard !live, workspace.selection.execs.contains(where: { $0.id == terminal.id }) else { return }
+            guard !live, selection.execs.contains(where: { $0.id == terminal.id }) else { return }
             do {
-                let screen = try await workspace.selection.terminalSnapshot(exec: terminal.id)
+                let screen = try await selection.terminalSnapshot(exec: terminal.id)
                 guard !Task.isCancelled else { return }
                 savedScreen = screen
             } catch { if !Task.isCancelled { self.error = error.localizedDescription } }

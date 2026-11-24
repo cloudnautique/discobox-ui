@@ -76,3 +76,26 @@ public struct OrchestratorWork: Identifiable {
         }
     }
 }
+
+/// Sidebar selection is a lead box. Its task rail contains every related work
+/// item, including children that carry a different issue or no tags at all.
+public struct OrchestratorFamily: Identifiable {
+    public var id: BoxLocation { lead.id }
+    public let lead: ConnectedBox
+    public let work: [OrchestratorWork]
+    public var state: OrchestratorWork.State { work[0].state }
+    public var taskCount: Int { work.reduce(-1) { $0 + $1.boxes.count } }
+    public func contains(_ location: BoxLocation) -> Bool {
+        work.contains { $0.boxes.contains { $0.id == location } }
+    }
+
+    public static func families(in boxes: [ConnectedBox]) -> [Self] {
+        let grouped = Dictionary(grouping: OrchestratorWork.groups(in: boxes)) { $0.orchestrator.id }
+        return grouped.values.map { Self(lead: $0[0].orchestrator, work: $0) }.sorted {
+            if $0.state != $1.state { return $0.state.rawValue < $1.state.rawValue }
+            let title = $0.lead.title.localizedStandardCompare($1.lead.title)
+            if title != .orderedSame { return title == .orderedAscending }
+            return ($0.id.connection, $0.id.box) < ($1.id.connection, $1.id.box)
+        }
+    }
+}

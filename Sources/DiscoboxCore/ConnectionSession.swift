@@ -44,6 +44,12 @@ import Observation
         pools.refresh = { [weak self] in await self?.refresh() }
         commands.refresh = { [weak self] in await self?.refresh() }
     }
+    /// A user-opened task pane shares the host transport but owns its box,
+    /// terminal inventory and file destination independently of the main pane.
+    public func makeTaskSelection() -> BoxSelectionStore {
+        BoxSelectionStore(connection: connectionState, inventory: inventory, pending: pending, now: now)
+    }
+
     /// Existing refreshes advance this only when an age check could change,
     /// so unchanged reports still age out without republishing every tick.
     public private(set) var activityClock = ActivityClock()

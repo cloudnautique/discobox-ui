@@ -351,7 +351,7 @@ struct LiveTerminal: View {
             session.view.openURL = { [identity, weak workspace = workspace, weak forwards = forwards, weak view = session.view] raw in
                 if BoxLinks.claims(raw) {
                     guard let workspace, workspace.connectionState.connectionID == identity.connection,
-                          workspace.selection.sandboxID == identity.box,
+                          view?.window != nil, workspace.inventory.sandboxes.contains(where: { $0.id == identity.box }),
                           let connections, let commands, let boxLinks else { return true }
                     boxLinks.open(raw, reader: workspace, connections: connections, commands: commands)
                     return true
