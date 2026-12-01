@@ -1,0 +1,242 @@
+//! The boundary to a Discobox server. Views never talk to the server: they ask a [`Client`],
+//! which is either the Go companion (`discobox-desktop-bridge`, one process per request, JSON over
+//! stdio) or the offline demo fixtures.
+
+mod companion;
+mod demo;
+
+pub use companion::CompanionClient;
+pub use demo::DemoClient;
+
+use serde::Serialize;
+use std::fmt;
+use std::sync::Arc;
+
+/// The companion's wire version. The app and the companion are rebuilt together.
+pub const PROTOCOL_VERSION: u32 = 2;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Operation {
+    CredentialRoutes,
+    BoxLink,
+    ServerPeer,
+    SetDefaultHarness,
+    UpdateSecretLimits,
+    HarnessDetails,
+    HarnessChanges,
+    SaveHarnessChanges,
+    DiscardHarnessChanges,
+    PoolConfiguration,
+    UpdatePoolProxy,
+    ApprovalContext,
+    PoolResources,
+    ClearPoolCache,
+    DeleteSecret,
+    UsageHeaders,
+    Usage,
+    BoxAction,
+    AuditBody,
+    SaveAuditBody,
+    Files,
+    Upload,
+    Download,
+    Tools,
+    OpenTool,
+    NewAgent,
+    Approvals,
+    Secrets,
+    Answer,
+    CreateSecret,
+    DefaultProject,
+    Sandboxes,
+    Execs,
+    Services,
+    Screen,
+    NewShell,
+    CloseShell,
+    CloseTerminal,
+    CreateBox,
+    Harnesses,
+    Audit,
+}
+
+/// The companion flag an operation needs. It keeps a polling read from mutating by mistake; it
+/// is not a security boundary.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Permission {
+    Read,
+    Manage,
+    Shell,
+}
+
+impl Operation {
+    pub fn permission(self) -> Permission {
+        use Operation::*;
+        match self {
+            NewShell => Permission::Shell,
+            SetDefaultHarness | UpdateSecretLimits | SaveHarnessChanges | DiscardHarnessChanges
+            | UpdatePoolProxy | ClearPoolCache | DeleteSecret | BoxAction | SaveAuditBody | Upload
+            | Download | OpenTool | NewAgent | Answer | CreateSecret | CloseShell | CloseTerminal
+            | CreateBox => Permission::Manage,
+            _ => Permission::Read,
+        }
+    }
+
+    /// Approval reads and writes run against a deadline so a dead computer can't hang a sheet.
+    pub fn is_approval(self) -> bool {
+        use Operation::*;
+        matches!(self, ApprovalContext | Approvals | Secrets | Answer | CreateSecret)
+    }
+}
+
+/// One request, encoded exactly as the companion's `wire.Request` reads it.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BridgeRequest {
+    pub operation: Operation,
+    #[serde(rename = "projectID", skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
+    #[serde(rename = "sandboxID", skip_serializing_if = "Option::is_none")]
+    pub sandbox_id: Option<String>,
+    #[serde(rename = "execID", skip_serializing_if = "Option::is_none")]
+    pub exec_id: Option<String>,
+    #[serde(rename = "harnessID", skip_serializing_if = "Option::is_none")]
+    pub harness_id: Option<String>,
+    #[serde(rename = "poolID", skip_serializing_if = "Option::is_none")]
+    pub pool_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub action: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub repository: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prompt: Option<String>,
+    #[serde(rename = "requestID", skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub payload: Option<serde_json::Value>,
+}
+
+impl BridgeRequest {
+    pub fn new(operation: Operation) -> BridgeRequest {
+        BridgeRequest {
+            operation,
+            project_id: None,
+            sandbox_id: None,
+            exec_id: None,
+            harness_id: None,
+            pool_id: None,
+            name: None,
+            action: None,
+            repository: None,
+            prompt: None,
+            request_id: None,
+            kind: None,
+            payload: None,
+        }
+    }
+
+    pub fn project(mut self, id: impl Into<String>) -> Self {
+        self.project_id = Some(id.into());
+        self
+    }
+
+    pub fn sandbox(mut self, id: impl Into<String>) -> Self {
+        self.sandbox_id = Some(id.into());
+        self
+    }
+
+    pub fn exec(mut self, id: impl Into<String>) -> Self {
+        self.exec_id = Some(id.into());
+        self
+    }
+
+    pub fn action(mut self, action: impl Into<String>) -> Self {
+        self.action = Some(action.into());
+        self
+    }
+
+    pub fn named(mut self, name: impl Into<String>) -> Self {
+        self.name = Some(name.into());
+        self
+    }
+}
+
+/// Why a request failed, kept apart so recovery can retry what is worth retrying.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ErrorKind {
+    /// The computer couldn't be reached; recovery retries with backoff.
+    Transport,
+    /// TLS trust failed; never retried silently.
+    Certificate,
+    Unauthorized,
+    Other,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ClientError {
+    pub message: String,
+    pub kind: ErrorKind,
+    pub http_status: Option<u16>,
+}
+
+impl ClientError {
+    pub fn new(message: impl Into<String>) -> ClientError {
+        ClientError { message: message.into(), kind: ErrorKind::Other, http_status: None }
+    }
+
+    pub fn kind(mut self, kind: ErrorKind) -> ClientError {
+        self.kind = kind;
+        self
+    }
+}
+
+impl fmt::Display for ClientError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for ClientError {}
+
+pub type Result<T> = std::result::Result<T, ClientError>;
+
+/// Blocking: every call runs on a worker thread, never the UI thread.
+pub trait Client: Send + Sync {
+    fn perform(&self, request: &BridgeRequest) -> Result<Vec<u8>>;
+
+    fn is_demo(&self) -> bool {
+        false
+    }
+}
+
+pub type SharedClient = Arc<dyn Client>;
+
+/// Decode a body into `T`, naming the operation when the server's answer can't be read.
+pub fn decode<T: serde::de::DeserializeOwned>(op: Operation, body: &[u8]) -> Result<T> {
+    serde_json::from_slice(body)
+        .map_err(|e| ClientError::new(format!("Couldn’t read the server’s answer to {op:?}: {e}")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn requests_encode_with_the_companions_field_names() {
+        let req = BridgeRequest::new(Operation::BoxAction).project("p").sandbox("s").action("stop");
+        let json = serde_json::to_value(&req).unwrap();
+        assert_eq!(json, serde_json::json!({"operation":"boxAction","projectID":"p","sandboxID":"s","action":"stop"}));
+    }
+
+    #[test]
+    fn writes_need_a_flag() {
+        assert_eq!(Operation::Sandboxes.permission(), Permission::Read);
+        assert_eq!(Operation::BoxAction.permission(), Permission::Manage);
+        assert_eq!(Operation::NewShell.permission(), Permission::Shell);
+    }
+}
