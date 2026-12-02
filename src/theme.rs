@@ -5,7 +5,8 @@ use rune::Color;
 use rune::tok::{Family, TextStyle};
 
 /// The person's appearance preference (Settings ▸ Appearance), persisted as `appAppearance`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Appearance {
     #[default]
     System,

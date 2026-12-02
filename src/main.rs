@@ -4,7 +4,9 @@ mod app;
 mod client;
 mod jobs;
 mod model;
+mod keys;
 mod net;
+mod prefs;
 mod theme;
 mod ui;
 
