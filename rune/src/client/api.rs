@@ -56,6 +56,7 @@ fn route(req: &Request) -> Result<Call> {
     }
     let project = format!("/projects/{}", valid_id(req.project_id.as_deref(), "project")?);
     match req.operation {
+        PoolResources => return Ok(get(format!("{project}/pools"))),
         Harnesses => return Ok(get(format!("{project}/harness-configs"))),
         Sandboxes => return Ok(get(format!("{project}/sandboxes"))),
         Approvals => return Ok(get(format!("{project}/approval-requests"))),
