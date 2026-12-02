@@ -9,10 +9,12 @@ use super::endpoint::Endpoint;
 use super::iroh::{IrohOptions, IrohPeer};
 use crate::client::{ClientError, ErrorKind};
 use bytes::Bytes;
-use http_body_util::{BodyExt, Full, Limited};
+use futures_util::StreamExt;
+use http_body_util::{BodyExt, Full, Limited, StreamBody, combinators::UnsyncBoxBody};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite};
+use tokio_util::io::ReaderStream;
 
 /// The logical host every non-HTTP transport sends (`endpoint.go`).
 pub const LOCAL_HOST: &str = "discobox.local";
@@ -47,7 +49,7 @@ impl EventBody {
         }
     }
 
-    fn status(&self) -> u16 {
+    pub(crate) fn status(&self) -> u16 {
         match self {
             Self::Http(response) => response.status().as_u16(),
             Self::Http1 { response, .. } => response.status().as_u16(),
@@ -62,6 +64,38 @@ impl Drop for ConnectionTask {
     fn drop(&mut self) {
         self.0.abort();
     }
+}
+
+pub(crate) enum RequestBody {
+    Json(Bytes),
+    File { file: tokio::fs::File, size: u64, progress: Arc<dyn Fn(u64) + Send + Sync> },
+}
+
+impl RequestBody {
+    fn content_type(&self) -> &'static str {
+        match self {
+            Self::Json(_) => "application/json",
+            Self::File { .. } => "application/octet-stream",
+        }
+    }
+
+    fn size(&self) -> u64 {
+        match self {
+            Self::Json(json) => json.len() as u64,
+            Self::File { size, .. } => *size,
+        }
+    }
+}
+
+fn file_chunks(
+    file: tokio::fs::File,
+    progress: Arc<dyn Fn(u64) + Send + Sync>,
+) -> impl futures_util::Stream<Item = std::io::Result<Bytes>> + Send + 'static {
+    ReaderStream::with_capacity(file, 64 * 1024).inspect(move |chunk| {
+        if let Ok(chunk) = chunk {
+            progress(chunk.len() as u64);
+        }
+    })
 }
 
 pub struct Response {
@@ -178,7 +212,7 @@ impl Transport {
     }
 
     async fn request_inner(&self, method: &str, path: &str, body: Option<Bytes>) -> Result<Response, ClientError> {
-        let response = self.open(method, path, body, "application/json", None).await?;
+        let response = self.open(method, path, body.map(RequestBody::Json), "application/json", None).await?;
         let status = response.status();
         let recording_truncated_from = response
             .headers()
@@ -229,11 +263,22 @@ impl Transport {
         Ok(Some(response))
     }
 
+    pub(crate) async fn open_file_body(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<RequestBody>,
+    ) -> Result<EventBody, ClientError> {
+        tokio::time::timeout(Duration::from_secs(120), self.open(method, path, body, "*/*", None))
+            .await
+            .map_err(|_| transport_error("The file request timed out"))?
+    }
+
     async fn open(
         &self,
         method: &str,
         path: &str,
-        body: Option<Bytes>,
+        body: Option<RequestBody>,
         accept: &'static str,
         cursor: Option<i64>,
     ) -> Result<EventBody, ClientError> {
@@ -246,7 +291,13 @@ impl Transport {
                     req = req.header("Last-Event-ID", id.to_string());
                 }
                 if let Some(b) = body {
-                    req = req.header("Content-Type", "application/json").body(b);
+                    req = req.header("Content-Type", b.content_type()).header("Content-Length", b.size());
+                    req = match b {
+                        RequestBody::Json(data) => req.body(data),
+                        RequestBody::File { file, progress, .. } => {
+                            req.body(reqwest::Body::wrap_stream(file_chunks(file, progress)))
+                        }
+                    };
                 }
                 let res = req.send().await.map_err(|e| {
                     let text = error_chain(&e);
@@ -308,7 +359,7 @@ async fn http1<S>(
     io: S,
     method: &str,
     path: &str,
-    body: Option<Bytes>,
+    body: Option<RequestBody>,
     accept: &'static str,
     cursor: Option<i64>,
 ) -> Result<EventBody, ClientError>
@@ -329,10 +380,23 @@ where
     if let Some(id) = cursor {
         req = req.header("Last-Event-ID", id.to_string());
     }
-    if body.is_some() {
-        req = req.header(hyper::header::CONTENT_TYPE, "application/json");
+    if let Some(body) = &body {
+        req = req
+            .header(hyper::header::CONTENT_TYPE, body.content_type())
+            .header(hyper::header::CONTENT_LENGTH, body.size());
     }
-    let req = req.body(Full::new(body.unwrap_or_default())).map_err(|e| ClientError::new(e.to_string()))?;
+    let body: UnsyncBoxBody<Bytes, std::io::Error> = match body {
+        Some(RequestBody::File { file, progress, .. }) => {
+            StreamBody::new(file_chunks(file, progress).map(|chunk| chunk.map(hyper::body::Frame::data))).boxed_unsync()
+        }
+        json => Full::new(match json {
+            Some(RequestBody::Json(data)) => data,
+            _ => Bytes::new(),
+        })
+        .map_err(|e| match e {})
+        .boxed_unsync(),
+    };
+    let req = req.body(body).map_err(|e| ClientError::new(e.to_string()))?;
     let res =
         sender.send_request(req).await.map_err(|e| transport_error(format!("The request didn’t complete: {e}")))?;
     Ok(EventBody::Http1 { response: res, _task: task })

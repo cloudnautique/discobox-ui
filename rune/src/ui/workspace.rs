@@ -25,22 +25,20 @@ pub fn workspace(s: &State, width: f32, p: &Palette) -> El {
             )
             .child(text("Boxes on your computers appear in the sidebar.").font(font::CALLOUT).color(p.text_tertiary));
     };
-    let body = row()
-        .grow(1.0)
-        .min_h(0.0)
-        .w_full()
-        .child(super::audit_tools::companion(
-            s,
-            super::task_rail::attach(s, super::shells::panes(s, b, p), width, p),
-            p,
-        ))
-        .child(if s.in_focus_mode() || s.agent_maximized() {
+    let panes = if s.files.visible {
+        super::files::pane(s, p)
+    } else {
+        super::task_rail::attach(s, super::shells::panes(s, b, p), width, p)
+    };
+    let body = row().grow(1.0).min_h(0.0).w_full().child(super::audit_tools::companion(s, panes, p)).child(
+        if s.in_focus_mode() || s.agent_maximized() {
             el()
         } else if s.prefs.inspector_open {
             row().h_full().child(hairline_v(p)).child(super::services::inspector(s, h, b, box_facts(b, p), p))
         } else {
             super::services::rail(s, h, b, p)
-        });
+        },
+    );
     col()
         .key("workspace")
         .grow(1.0)
@@ -116,6 +114,10 @@ fn header(s: &State, h: &Host, b: &Sandbox, p: &Palette) -> El {
         .child(title)
         .child(super::editor::picker(s, p))
         .child(super::audit_tools::menu(p))
+        .child(
+            button("workspace-files", if s.files.visible { "Terminal" } else { "Files" }, false, p)
+                .on_press(State::toggle_files),
+        )
         .child(primary.opacity(if pending { 0.5 } else { 1.0 }))
         .child(
             icon_button("box-more", &icons::ELLIPSIS, "Box actions", p)

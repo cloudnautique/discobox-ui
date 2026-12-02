@@ -11,6 +11,7 @@ mod client;
 mod credentials;
 mod editor;
 mod event_inventory;
+mod files;
 mod harness_diff;
 mod harness_management;
 mod hosts;
@@ -433,6 +434,19 @@ fn shell_scene(s: &mut State, side_by_side: bool) {
     s.jobs.set_inline(false);
 }
 
+fn files_scene(s: &mut State) {
+    demo_scene(s);
+    s.jobs.set_inline(true);
+    s.select(app::BoxRef::new("demo", "demo-ui"));
+    s.prefs.inspector_open = false;
+    for _ in 0..4 {
+        s.tick(0.0);
+    }
+    s.toggle_files();
+    s.tick(0.0);
+    s.jobs.set_inline(false);
+}
+
 /// `DISCOBOX_IROH_LOG` (off, error, warn, info, debug, trace, or a filter directive) logs the
 /// network layer to stderr, as it does for the CLI.
 fn init_logging() {
@@ -632,6 +646,11 @@ fn main() {
             ("approval-scoped", |s| approval_scene(s, Some("demo-scoped"))),
             ("approval-trust", |s| approval_scene(s, Some("demo-trust"))),
             ("approval-consent", |s| approval_scene(s, Some("demo-consent"))),
+            ("files", files_scene),
+            ("files-conflict", |s| {
+                files_scene(s);
+                s.files.conflict = Some(files::Conflict::demo());
+            }),
             ("dark", |s| {
                 demo_scene(s);
                 s.prefs.app_appearance = theme::Appearance::Dark;

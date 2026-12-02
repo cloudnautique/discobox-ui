@@ -335,6 +335,7 @@ pub enum Msg {
     Extra(audit_tools::Update),
     Services { epoch: u64, update: crate::services::Update },
     Approvals { host: String, generation: u64, update: crate::approvals::Update },
+    Files { identity: crate::files::Identity, sequence: u64, update: crate::files::FilesUpdate },
     Project { host: String, generation: u64, result: Result<String, ClientError> },
     Boxes { host: String, generation: u64, result: Result<Vec<Sandbox>, ClientError> },
     Events { host: String, generation: u64, update: crate::client::events::Update },
@@ -392,6 +393,7 @@ pub struct State {
     shell_layouts: std::collections::HashMap<BoxRef, shells::ShellLayout>,
     shell_operations: std::collections::HashMap<BoxRef, u64>,
     pub approvals: crate::approvals::Approvals,
+    pub files: crate::files::Browser,
     pub search: TextEdit,
     pub filter: ActivityFilter,
     pub sidebar_mode: SidebarMode,
@@ -455,6 +457,7 @@ impl State {
             shell_dialog: None,
             shell_layouts: Default::default(),
             shell_operations: Default::default(),
+            files: crate::files::Browser::default(),
             search: TextEdit::new(""),
             filter: ActivityFilter::All,
             sidebar_mode: SidebarMode::Inbox,
@@ -921,6 +924,7 @@ impl State {
         changed |= self.drain_terminal();
         changed |= self.tick_services(now);
         self.tick_shell_previews();
+        changed |= self.sync_files();
         if self.leader.expired(now) {
             self.leader.keys = None;
             changed = true;
@@ -983,6 +987,7 @@ impl State {
             Msg::Services { epoch, update } => self.apply_services(epoch, update, now),
             Msg::Shell(update) => self.apply_shell(update, now),
             Msg::Approvals { host, generation, update } => self.apply_approvals(host, generation, update, now),
+            Msg::Files { identity, sequence, update } => self.apply_files(identity, sequence, update),
             Msg::Project { host, generation, result } => {
                 let Some(h) = self.host_mut(&host).filter(|h| h.generation == generation) else { return };
                 match result {
