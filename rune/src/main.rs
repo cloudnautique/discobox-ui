@@ -7,6 +7,7 @@
 mod activity;
 mod app;
 mod client;
+mod credentials;
 mod editor;
 mod event_inventory;
 mod harness_diff;
@@ -338,6 +339,17 @@ fn settings_catalog_scene(w: &mut settings::Settings, tab: settings::Tab) {
     w.load(demo_snapshot());
     w.set_tab(tab);
     w.tick();
+}
+
+fn credential_scene(w: &mut settings::Settings, mode: credentials::Mode, edit_routes: bool) {
+    settings_catalog_scene(w, settings::Tab::Credentials);
+    w.jobs.set_inline(true);
+    w.open_credential("demo-token".into(), "GitHub token".into(), mode);
+    w.tick();
+    if edit_routes {
+        w.edit_credential_routes();
+    }
+    w.jobs.set_inline(false);
 }
 
 /// Headless scenes run against the demo with jobs inline, so a snapshot shows data.
@@ -837,6 +849,9 @@ fn main() {
                 }),
                 ("harnesses", |w| settings_catalog_scene(w, settings::Tab::Harnesses)),
                 ("credentials", |w| settings_catalog_scene(w, settings::Tab::Credentials)),
+                ("credential-details", |w| credential_scene(w, credentials::Mode::Details, false)),
+                ("credential-routes", |w| credential_scene(w, credentials::Mode::Details, true)),
+                ("credential-rotate", |w| credential_scene(w, credentials::Mode::Rotate, false)),
                 ("keybindings", |w| {
                     w.tab = settings::Tab::Keybindings;
                     w.shortcut_drafts[0].1 = rune::TextEdit::new("shift+q");

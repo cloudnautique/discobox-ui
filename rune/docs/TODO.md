@@ -93,11 +93,12 @@ each other.
       the inbox, the status-bar count, durations, receipts, OS notifications,
       and "Review approvals (N)" on task cards. Answering an approval is
       demo-only.
-- [ ] **Secrets and credentials** (`PARITY` 18). Covers
+- [x] **Secrets and credentials** (`PARITY` 18). Covers
       `D/CredentialDetailsView.swift`, `D/CredentialRouteEditor.swift`,
       `D/NewBoxCredentials.swift` and `D/TokenRotationView.swift` (the token
-      rotation from Settings is new upstream). It's a Credentials tab in
-      Settings, with route and limit editing.
+      rotation from Settings is new upstream). Rune’s Credentials tab supports
+      details, route and limit edits, deletion and rotation. Launch-time
+      secrets still need the New Box sheet integration.
 - [ ] **Harness usage.** `D/HarnessUsageView.swift` (`HarnessUsageSection`)
       is the usage shelf in the sidebar, fed from `C/HarnessUsage.swift`.
       It's read-only.

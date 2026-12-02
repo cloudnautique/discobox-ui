@@ -27,6 +27,8 @@ struct Inner {
     new_boxes: Vec<Value>,
     pending_requests: bool,
     created: u32,
+    deleted_demo_secret: bool,
+    demo_secret: Option<Value>,
 }
 
 const BOXES: &str = r#"{"sandboxes":[
@@ -54,6 +56,11 @@ impl DemoClient {
 
 fn demo_shell(id: &str, status: &str) -> Value {
     json!({"id":id,"status":status,"command":["bash"],"workdir":"/workspace/discobox","tty":true})
+}
+
+fn demo_secret() -> Value {
+    json!({"id":"demo-token","type":"token","name":"GitHub token","host":"api.github.com","maxBindingTTLSeconds":28800,
+        "routes":[{"hosts":["api.github.com"],"methods":["GET"],"paths":["/repos/example/project/**"]}]})
 }
 
 fn ok(v: Value) -> Result<Vec<u8>> {
@@ -250,11 +257,47 @@ impl Client for DemoClient {
                 ok(json!({}))
             }
             Operation::ApprovalContext => ok(json!({"secrets":[],"held":[],"bindings":[],"fingerprint":"demo"})),
-            Operation::Secrets => ok(
-                json!({"secrets":[{"id":"demo-token","name":"GitHub token","type":"token","host":"api.github.com","maxGrantTTLSeconds":28800}]}),
-            ),
+            Operation::Secrets => ok(json!({"secrets": if inner.deleted_demo_secret { Vec::new() }
+                else { vec![inner.demo_secret.clone().unwrap_or_else(demo_secret)] }})),
+            Operation::CredentialDetails => {
+                if inner.deleted_demo_secret {
+                    return Err(ClientError::new("Credential not found"));
+                }
+                ok(inner.demo_secret.clone().unwrap_or_else(demo_secret))
+            }
+            Operation::UpdateSecretLimits => {
+                let mut metadata = inner.demo_secret.clone().unwrap_or_else(demo_secret);
+                let payload = request.payload.as_ref().ok_or_else(|| ClientError::new("No credential changes"))?;
+                if metadata != payload["expectedSecret"] {
+                    return Err(ClientError::new(
+                        "This credential changed elsewhere; reopen its details before saving.",
+                    ));
+                }
+                if let Some(changes) = payload["limits"].as_object() {
+                    for (key, value) in changes {
+                        metadata[key] = value.clone();
+                    }
+                }
+                inner.demo_secret = Some(metadata.clone());
+                ok(metadata)
+            }
+            Operation::RotateToken => {
+                let present = request.sensitive_value.as_ref().is_some_and(|text| !text.is_empty());
+                if inner.deleted_demo_secret || !present {
+                    return Err(ClientError::new("Enter a replacement token."));
+                }
+                let mut metadata = inner.demo_secret.clone().unwrap_or_else(demo_secret);
+                metadata["rotatedAt"] = json!("2026-11-01T12:00:00Z");
+                inner.demo_secret = Some(metadata);
+                ok(json!({}))
+            }
+            Operation::DeleteSecret => {
+                inner.deleted_demo_secret = true;
+                inner.demo_secret = None;
+                ok(json!({}))
+            }
             Operation::CreateSecret => ok(json!({"id":"demo-token"})),
-            Operation::DeleteSecret | Operation::UpdateSecretLimits | Operation::ServerPeer => ok(json!({})),
+            Operation::ServerPeer => ok(json!({})),
             Operation::Harnesses => ok(json!({"harnessConfigs":[
                 {"id":"demo-harness","name":"Demo agent"},
                 {"id":"demo-review","name":"Review agent"},

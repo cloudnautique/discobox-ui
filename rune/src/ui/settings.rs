@@ -8,6 +8,7 @@ use crate::theme::{Appearance, Palette, font};
 use rune::{Cursor, Cx, El, PopupItem, PopupMenu, ScrollSpec, Tx, col, edit_access, el, icon, row, text};
 
 mod catalog;
+mod credentials;
 pub mod harness;
 
 const MAC: bool = cfg!(target_os = "macos");
@@ -38,6 +39,9 @@ pub fn view(w: &Settings, cx: &mut Cx<Settings>) -> El {
         }));
     }
 
+    if let Some(editor) = &w.credentials.editor {
+        root = root.child(credentials::modal(editor, &p));
+    }
     super::widgets::with_popup(root, &w.popup, p.dark, |w: &mut Settings| &mut w.popup)
 }
 

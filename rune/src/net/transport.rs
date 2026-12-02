@@ -161,13 +161,23 @@ impl Transport {
         body: Option<Vec<u8>>,
         deadline: Duration,
     ) -> Result<Response, ClientError> {
+        self.request_bytes(method, path, body.map(Bytes::from), deadline).await
+    }
+
+    pub(crate) async fn request_bytes(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<Bytes>,
+        deadline: Duration,
+    ) -> Result<Response, ClientError> {
         match tokio::time::timeout(deadline, self.request_inner(method, path, body)).await {
             Ok(r) => r,
             Err(_) => Err(transport_error(format!("The server didn’t answer within {} seconds", deadline.as_secs()))),
         }
     }
 
-    async fn request_inner(&self, method: &str, path: &str, body: Option<Vec<u8>>) -> Result<Response, ClientError> {
+    async fn request_inner(&self, method: &str, path: &str, body: Option<Bytes>) -> Result<Response, ClientError> {
         let response = self.open(method, path, body, "application/json", None).await?;
         let status = response.status();
         let recording_truncated_from = response
@@ -223,7 +233,7 @@ impl Transport {
         &self,
         method: &str,
         path: &str,
-        body: Option<Vec<u8>>,
+        body: Option<Bytes>,
         accept: &'static str,
         cursor: Option<i64>,
     ) -> Result<EventBody, ClientError> {
@@ -298,7 +308,7 @@ async fn http1<S>(
     io: S,
     method: &str,
     path: &str,
-    body: Option<Vec<u8>>,
+    body: Option<Bytes>,
     accept: &'static str,
     cursor: Option<i64>,
 ) -> Result<EventBody, ClientError>
@@ -322,8 +332,7 @@ where
     if body.is_some() {
         req = req.header(hyper::header::CONTENT_TYPE, "application/json");
     }
-    let req =
-        req.body(Full::new(Bytes::from(body.unwrap_or_default()))).map_err(|e| ClientError::new(e.to_string()))?;
+    let req = req.body(Full::new(body.unwrap_or_default())).map_err(|e| ClientError::new(e.to_string()))?;
     let res =
         sender.send_request(req).await.map_err(|e| transport_error(format!("The request didn’t complete: {e}")))?;
     Ok(EventBody::Http1 { response: res, _task: task })
