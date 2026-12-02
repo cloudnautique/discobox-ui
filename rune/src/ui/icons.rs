@@ -43,6 +43,7 @@ lucide!(
     "key",
     r#"<path d="M15.5 12a5 5 0 1 0-3.5-8.5 5 5 0 0 0 0 7L2 20v2h4v-3h3v-3l3.5-3.5a5 5 0 0 0 3 .5Z"/><path d="M16 7h.01"/>"#
 );
+lucide!(CLOCK, "clock", r#"<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>"#);
 lucide!(TERMINAL, "terminal", r#"<polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/>"#);
 lucide!(
     REFRESH,

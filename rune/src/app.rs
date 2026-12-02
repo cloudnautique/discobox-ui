@@ -264,6 +264,12 @@ pub struct Details {
 }
 
 impl Details {
+    pub fn screen_is_saved(&self) -> bool {
+        self.screen.as_ref().is_some_and(|screen| {
+            screen.exited || screen.observed_at.is_some() || self.shown().is_some_and(|exec| !exec.is_running())
+        })
+    }
+
     fn new(target: BoxRef) -> Details {
         Details {
             target,
@@ -1001,12 +1007,16 @@ impl State {
                 d.next_execs = now + interval;
                 match result {
                     Ok(list) => {
+                        let was_running = d.shown().is_some_and(Exec::is_running);
                         d.execs = list.execs;
                         d.loaded = true;
                         d.error = None;
                         let keep = d.exec.as_ref().is_some_and(|id| d.execs.iter().any(|e| &e.id == id));
                         if !keep {
                             d.exec = d.terminals().first().map(|e| e.id.clone());
+                            d.loading_screen = false;
+                        }
+                        if !keep || (was_running && d.shown().is_some_and(|exec| !exec.is_running())) {
                             d.screen = None;
                             d.screen_error = None;
                         }
@@ -1020,11 +1030,11 @@ impl State {
             }
             Msg::Screen { target, exec, result } => {
                 let interval = self.details_interval(true).unwrap_or(f64::INFINITY);
-                let Some(d) = self.details.as_mut().filter(|d| d.target == target) else { return };
-                d.loading_screen = false;
-                if d.exec.as_deref() != Some(exec.as_str()) {
+                let Some(d) = self.details.as_mut().filter(|d| d.target == target && d.exec.as_deref() == Some(&exec))
+                else {
                     return;
-                }
+                };
+                d.loading_screen = false;
                 // A terminal that has ended, or a stopped box's saved screen, won't change.
                 let settled = d.shown().is_none_or(|e| !e.is_running());
                 d.next_screen = if settled { f64::INFINITY } else { now + interval };
@@ -2400,6 +2410,28 @@ mod tests {
         // The worker waits for a pane layout before dialing.
         assert!(s.open_terminal());
         assert_eq!(s.terminal_status(), Some(&crate::client::attach::Status::Connecting));
+    }
+
+    #[test]
+    fn ended_execs_stay_read_only_and_keep_the_saved_screen() {
+        let mut s = demo();
+        let target = r("demo-ui");
+        s.select(target.clone());
+        for _ in 0..4 {
+            s.tick(1.0);
+        }
+        assert!(s.terminal().is_some());
+        let mut execs = s.details.as_ref().unwrap().execs.clone();
+        for exec in &mut execs {
+            exec.status = "exited".into();
+        }
+        s.details.as_mut().unwrap().screen.as_mut().unwrap().lines = vec!["old preview".into()];
+        s.apply(Msg::Execs { target, result: Ok(ExecList { execs, observed_at: None }) }, 1.0);
+        s.tick(1.0);
+        assert!(s.terminal_mut().is_none());
+        let details = s.details.as_ref().unwrap();
+        assert!(details.screen_is_saved());
+        assert!(details.screen.as_ref().unwrap().lines[0].contains("Claude Code"));
     }
 
     #[test]

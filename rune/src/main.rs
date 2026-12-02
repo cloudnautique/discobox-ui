@@ -151,6 +151,9 @@ fn route_app_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     // The leader works everywhere but in a text field, where Ctrl-A keeps its own meaning.
     if !tx.text_focused() || s.leader.active() {
         let bindings = s.bindings.clone();
+        if tx.key_repeat() && bindings.leader_chord().matches(ev) {
+            return true;
+        }
         match s.leader.feed(ev, &bindings, now) {
             LeaderOutcome::Pass => {}
             LeaderOutcome::Run(command) => {
@@ -162,9 +165,15 @@ fn route_app_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                     Some((format!("No command for that key. Press {} ? for the list.", bindings.leader_label()), true));
                 return true;
             }
-            // The literal leader and tab numbers go to the terminal, which arrives with the
-            // terminal slice.
-            _ => return true,
+            LeaderOutcome::Literal(byte) => {
+                if tx.focused() == Some(ui::terminal::FOCUS_KEY)
+                    && let Some(terminal) = s.terminal_mut()
+                {
+                    terminal.send_literal(byte);
+                }
+                return true;
+            }
+            LeaderOutcome::Pending | LeaderOutcome::Cancelled | LeaderOutcome::Tab(_) => return true,
         }
     }
     if let Some(action) = s.shortcuts.matching(ev) {
@@ -308,10 +317,10 @@ fn demo_scene(s: &mut State) {
     s.jobs.set_inline(false);
 }
 
-fn demo_terminal_scene(s: &mut State) {
+fn demo_box_scene(s: &mut State, box_id: &str) {
     demo_scene(s);
     s.jobs.set_inline(true);
-    s.select(app::BoxRef::new("demo", "demo-ui"));
+    s.select(app::BoxRef::new("demo", box_id));
     for _ in 0..4 {
         s.tick(0.0);
     }
@@ -465,35 +474,52 @@ fn main() {
         scenes: &[
             ("demo", |s| demo_scene(s)),
             ("terminal", |s| {
-                demo_terminal_scene(s);
+                demo_box_scene(s, "demo-ui");
                 if let Some(term) = s.terminal_mut() {
                     term.select_demo_title_scene();
                 }
             }),
             ("terminal-preview", |s| {
-                demo_terminal_scene(s);
+                demo_box_scene(s, "demo-ui");
                 s.terminal_preview_scene();
             }),
             ("terminal-connecting", |s| {
-                demo_terminal_scene(s);
+                demo_box_scene(s, "demo-ui");
                 s.terminal_scene(client::attach::Status::Connecting);
             }),
             ("terminal-reconnecting", |s| {
-                demo_terminal_scene(s);
+                demo_box_scene(s, "demo-ui");
                 s.terminal_scene(client::attach::Status::Reconnecting("The terminal connection closed".into()));
             }),
             ("terminal-disconnected", |s| {
-                demo_terminal_scene(s);
+                demo_box_scene(s, "demo-ui");
                 s.terminal_scene(client::attach::Status::Disconnected("The terminal connection closed".into()));
             }),
             ("terminal-stalled", |s| {
-                demo_terminal_scene(s);
+                demo_box_scene(s, "demo-ui");
                 s.terminal_scene(client::attach::Status::Stalled);
             }),
             ("terminal-previous", |s| {
-                demo_terminal_scene(s);
+                demo_box_scene(s, "demo-ui");
                 s.terminal_scene(client::attach::Status::Disconnected(String::new()));
                 s.previous_terminal_open = true;
+            }),
+            ("terminal-saved", |s| {
+                demo_box_scene(s, "demo-ui");
+                if let Some(details) = &s.details {
+                    let target = details.target.clone();
+                    let mut execs = details.execs.clone();
+                    for exec in &mut execs {
+                        exec.status = "exited".into();
+                    }
+                    s.jobs.set_inline(true);
+                    s.apply(
+                        app::Msg::Execs { target, result: Ok(model::ExecList { execs, observed_at: None }) },
+                        s.now,
+                    );
+                    s.tick(s.now);
+                    s.jobs.set_inline(false);
+                }
             }),
             ("dark", |s| {
                 demo_scene(s);
@@ -597,8 +623,7 @@ fn main() {
                 s.chooser_pick(app::BoxRef::new("demo", "demo-api"));
             }),
             ("stopped", |s| {
-                demo_scene(s);
-                s.select(app::BoxRef::new("demo", "demo-api"));
+                demo_box_scene(s, "demo-api");
             }),
             ("commands", |s| {
                 demo_scene(s);

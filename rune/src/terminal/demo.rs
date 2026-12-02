@@ -39,6 +39,10 @@ impl Prompt {
                         echo.push_str("\x08 \x08");
                     }
                 }
+                '\x01'..='\x1a' => {
+                    echo.push('^');
+                    echo.push(char::from(b'@' + c as u8));
+                }
                 c if !c.is_control() => {
                     self.line.push(c);
                     echo.push(c);

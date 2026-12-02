@@ -3,13 +3,27 @@
 use alacritty_terminal::term::cell::{Cell, Flags};
 use alacritty_terminal::term::color::Colors;
 use alacritty_terminal::vte::ansi::{Color as AnsiColor, CursorShape};
-use rune::{Color, El, Phase, TextStyle, col, el, text};
+use rune::{Color, El, Phase, TextStyle, col, el, icon, row, text};
 
 use crate::app::State;
 use crate::terminal::{self, CELL_HEIGHT, CELL_WIDTH, Edit, Size, Terminal};
-use crate::theme::Palette;
+use crate::theme::{Palette, font};
 
 pub const FOCUS_KEY: &str = "terminal-vt";
+
+pub fn saved_strip(p: &Palette) -> El {
+    row()
+        .key("terminal-saved-status")
+        .w_full()
+        .px(8.0)
+        .py(6.0)
+        .gap(6.0)
+        .center_y()
+        .fill(p.chrome)
+        .border_sides([0.0, 0.0, 1.0, 0.0], p.border)
+        .child(icon(&super::icons::CLOCK, 12.0).color(p.text_secondary))
+        .child(text("Saved terminal state · Read only").font(font::CAPTION).color(p.text_secondary))
+}
 
 pub fn view(terminal: &Terminal, p: &Palette) -> El {
     let content = terminal.render();
