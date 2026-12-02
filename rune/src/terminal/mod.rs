@@ -62,6 +62,7 @@ pub struct Terminal {
     size: Size,
     demo: Option<demo::Prompt>,
     wheel: f32,
+    select_title_after_layout: bool,
 }
 
 impl Terminal {
@@ -75,6 +76,7 @@ impl Terminal {
             size,
             demo: None,
             wheel: 0.0,
+            select_title_after_layout: false,
         }
     }
 
@@ -94,6 +96,20 @@ impl Terminal {
             self.grid.resize(size);
             self.size = size;
         }
+        if std::mem::take(&mut self.select_title_after_layout) {
+            self.select_demo_title();
+        }
+    }
+
+    pub fn select_demo_title_scene(&mut self) {
+        // Headless can capture either before its first layout callback or after settling.
+        self.select_demo_title();
+        self.select_title_after_layout = true;
+    }
+
+    fn select_demo_title(&mut self) {
+        self.select_at(0.0, 0.0, true, 1);
+        self.select_at(11.9 * CELL_WIDTH, 0.0, false, 1);
     }
 
     pub fn output(&mut self, bytes: &[u8]) {

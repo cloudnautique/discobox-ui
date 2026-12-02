@@ -424,8 +424,7 @@ fn main() {
                 }
                 s.jobs.set_inline(false);
                 if let Some(term) = s.terminal_mut() {
-                    term.select_at(0.0, 0.0, true, 1);
-                    term.select_at(12.0 * terminal::CELL_WIDTH, 0.0, false, 1);
+                    term.select_demo_title_scene();
                 }
             }),
             ("dark", |s| {
