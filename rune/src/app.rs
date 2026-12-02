@@ -2130,8 +2130,11 @@ mod tests {
             s.tick(1.0);
         }
 
-        // Allow the worker to spawn. It waits for a pane layout before dialing.
+        // Allow workers to spawn, then check a normal tick still leaves the preview in place.
         s.jobs.set_inline(false);
+        s.tick(1.0);
+        assert!(s.terminal().is_none());
+        // The worker waits for a pane layout before dialing.
         assert!(s.open_terminal());
         assert_eq!(s.terminal_status(), Some(&crate::client::attach::Status::Connecting));
     }
