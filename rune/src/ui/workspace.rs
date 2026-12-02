@@ -208,7 +208,7 @@ fn notice(s: &State, p: &Palette) -> El {
 /// screen. A running concrete TTY uses the live pane.
 fn panes(s: &State, b: &Sandbox, p: &Palette) -> El {
     let mut tabs = row().key("tabs").w_full().px(12.0).py(6.0).gap(6.0).center_y();
-    let details = s.details.as_ref();
+    let details = s.details.as_ref().filter(|details| Some(&details.target) == s.selected.as_ref());
     if let Some(d) = details {
         for e in d.terminals().into_iter().filter(|e| !s.agent_maximized() || e.is_harness()) {
             let on = d.exec.as_deref() == Some(e.id.as_str());
@@ -239,13 +239,15 @@ fn panes(s: &State, b: &Sandbox, p: &Palette) -> El {
             );
         }
     }
-    let caption = match details.filter(|_| s.terminal().is_none()).and_then(|d| d.screen.as_ref().map(|sc| (d, sc))) {
-        Some((d, sc)) if sc.observed_at.is_some() || d.shown().is_some_and(|e| !e.is_running()) => {
-            "Saved output".to_string()
+    let caption = match details.filter(|details| details.screen.is_some()) {
+        Some(details) if !details.screen_is_saved() && b.lifecycle() == Lifecycle::Running => {
+            if s.details_interval(true).is_some() {
+                "Live preview · read-only"
+            } else {
+                "Preview · read-only (refresh paused)"
+            }
         }
-        Some(_) if s.details_interval(true).is_some() => "Live preview · read-only".to_string(),
-        Some(_) => "Preview · read-only (refresh paused)".to_string(),
-        None => String::new(),
+        _ => "",
     };
     let maximize_title = if s.agent_maximized() { "Restore agent layout" } else { "Maximize agent" };
     tabs = tabs.child(el().grow(1.0)).child(
@@ -320,13 +322,18 @@ fn panes(s: &State, b: &Sandbox, p: &Palette) -> El {
         .fill(p.terminal_bg)
         .padding(14.0)
         .child(body);
-    col()
-        .key("panes")
-        .grow(1.0)
-        .h_full()
-        .min_w(0.0)
-        .child(tabs)
-        .child(col().grow(1.0).min_h(0.0).px(12.0).pb(12.0).child(term))
+    let show_saved_strip =
+        s.terminal().is_none() && b.lifecycle() == Lifecycle::Running && details.is_some_and(|d| d.screen_is_saved());
+    col().key("panes").grow(1.0).h_full().min_w(0.0).child(tabs).child(
+        col()
+            .grow(1.0)
+            .min_h(0.0)
+            .px(12.0)
+            .pb(12.0)
+            .gap(6.0)
+            .children(show_saved_strip.then(|| super::terminal::saved_strip(p)))
+            .child(term),
+    )
 }
 
 fn inspector(b: &Sandbox, p: &Palette) -> El {

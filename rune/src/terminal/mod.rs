@@ -171,6 +171,10 @@ impl Terminal {
         self.grid.renderable_content()
     }
 
+    pub fn send_literal(&mut self, byte: u8) {
+        self.send(vec![byte], true);
+    }
+
     pub fn all_text(&self) -> String {
         let start = Point::new(self.grid.topmost_line(), Column(0));
         let end = Point::new(self.grid.bottommost_line(), self.grid.last_column());
