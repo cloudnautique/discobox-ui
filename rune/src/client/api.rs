@@ -1,6 +1,7 @@
 //! The Discobox REST API, called directly: the companion's request surface
 //! (`Companion/internal/bridge`) without the Go process in between.
 
+mod harness;
 pub(super) mod workspace;
 
 use super::{Client, ClientError, ErrorKind, Operation, Request, Result, decode};
@@ -274,6 +275,15 @@ impl Client for ApiClient {
     }
 
     fn perform(&self, request: &Request) -> Result<Vec<u8>> {
+        if matches!(
+            request.operation,
+            Operation::HarnessDetails
+                | Operation::HarnessChanges
+                | Operation::SaveHarnessChanges
+                | Operation::DiscardHarnessChanges
+        ) {
+            return self.harness(request);
+        }
         match request.operation {
             Operation::NewShell => self.new_shell(request),
             Operation::CloseShell => self.close_shell(request),

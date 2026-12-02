@@ -14,6 +14,9 @@ pub struct DemoClient {
 #[derive(Default)]
 struct Inner {
     overrides: HashMap<String, Value>,
+    default_harness: Option<String>,
+    harness_candidates: HashMap<String, String>,
+    harness_saved: bool,
     purged: HashSet<String>,
     closed_shells: HashSet<(String, String)>,
     shells: HashMap<String, Vec<String>>,
@@ -252,19 +255,73 @@ impl Client for DemoClient {
             ),
             Operation::CreateSecret => ok(json!({"id":"demo-token"})),
             Operation::DeleteSecret | Operation::UpdateSecretLimits | Operation::ServerPeer => ok(json!({})),
-            Operation::Harnesses => ok(
-                json!({"harnessConfigs":[{"id":"demo-harness","name":"Demo agent"},{"id":"demo-legacy","name":"Legacy agent","configured":true},{"id":"demo-unconfigured","name":"Unavailable agent","configured":false}]}),
-            ),
-            Operation::HarnessDetails => ok(
-                json!({"harness":{"id":"demo-harness","name":"Demo agent","revision":2,"saveBack":{"version":1},"configuredFiles":[{"path":"~/.config/agent/settings.json","content":"{}"}]},"bindings":[{"bindingId":"login","secretId":"demo-login","secretName":"Agent subscription","envVar":"AGENT_TOKEN","use":true,"from":"harnessConfig"}],"secrets":[{"id":"demo-login","type":"oauth","name":"Agent subscription"}]}),
-            ),
-            Operation::HarnessChanges => ok(
-                json!({"changes":{"candidateId":"demo-candidate","harnessConfigId":"demo-harness","state":"pending","configRevision":2,"files":[{"path":"~/.config/agent/settings.json","previous":{"content":"{}"},"file":{"content":"{\"theme\":\"dark\"}"}}],"credentials":[{"provider":"claude-code","envName":"AGENT_TOKEN","type":"oauth","account":"Demo subscription"}],"diagnostics":[]},"fingerprint":"fixture"}),
-            ),
-            Operation::SaveHarnessChanges => ok(
-                json!({"candidateId":"demo-candidate","harnessConfigId":"demo-harness","configRevision":3,"state":"saved"}),
-            ),
-            Operation::DiscardHarnessChanges => ok(json!({"candidateId":"demo-candidate","state":"discarded"})),
+            Operation::Harnesses => ok(json!({"harnessConfigs":[
+                {"id":"demo-harness","name":"Demo agent"},
+                {"id":"demo-review","name":"Review agent"},
+                {"id":"demo-legacy","name":"Legacy agent","configured":true},
+                {"id":"demo-unconfigured","name":"Unavailable agent","configured":false}
+            ]})),
+            Operation::HarnessDetails => {
+                let main = request.harness_id.as_deref() == Some("demo-harness");
+                let saved = main && inner.harness_saved;
+                let revision = if saved { 3 } else { 2 };
+                let configured_files = if main {
+                    json!([{"path":"~/.config/agent/settings.json","content":if saved { "{\"theme\":\"dark\"}" } else { "{}" }}])
+                } else {
+                    json!([])
+                };
+                let configured = match request.harness_id.as_deref() {
+                    Some("demo-legacy") => Some(true),
+                    Some("demo-unconfigured") => Some(false),
+                    _ => None,
+                };
+                let name = match request.harness_id.as_deref() {
+                    Some("demo-review") => "Review agent",
+                    Some("demo-legacy") => "Legacy agent",
+                    Some("demo-unconfigured") => "Unavailable agent",
+                    _ => "Demo agent",
+                };
+                let bindings = if main {
+                    json!([{"bindingId":"login","secretId":"demo-login","secretName":"Agent subscription","envVar":"AGENT_TOKEN","use":true,"from":"harnessConfig"}])
+                } else {
+                    json!([])
+                };
+                ok(
+                    json!({"harness":{"id":request.harness_id,"name":name,"configured":configured,"revision":revision,"saveBack":{"version":1},"configuredFiles":configured_files},
+                    "bindings":bindings,"secrets":[{"id":"demo-login","type":"oauth","name":"Agent subscription"}]}),
+                )
+            }
+            Operation::HarnessChanges | Operation::SaveHarnessChanges | Operation::DiscardHarnessChanges => {
+                let owner = Self::all_boxes(&inner).into_iter().any(|b| {
+                    b["id"] == sandbox
+                        && b["runtime"]["runtimeState"] == "running"
+                        && b["config"]["harnessConfigId"].as_str() == request.harness_id.as_deref()
+                });
+                if !owner {
+                    return Err(ClientError::new("Choose a running box using this harness."));
+                }
+                let state = inner.harness_candidates.get(&sandbox).map_or("pending", String::as_str);
+                let preview = if state == "pending" {
+                    json!({"candidateId":"demo-candidate","harnessConfigId":request.harness_id,"state":"pending",
+                        "configRevision":if inner.harness_saved { 3 } else { 2 },
+                        "files":[{"path":"~/.config/agent/settings.json","previous":{"content":"{}"},"file":{"content":"{\"theme\":\"dark\"}"}}],
+                        "credentials":[{"provider":"claude-code","envName":"AGENT_TOKEN","type":"oauth","account":"Demo subscription"}],"diagnostics":[]})
+                } else {
+                    json!({"state":"idle","harnessConfigId":request.harness_id})
+                };
+                if request.operation == Operation::HarnessChanges {
+                    return ok(
+                        json!({"changes":preview,"fingerprint":crate::harness_management::fingerprint(&preview)}),
+                    );
+                }
+                let (action, candidate) = crate::harness_management::candidate_action(request, &preview)?;
+                let state = if action == "save" { "saved" } else { "discarded" };
+                inner.harness_candidates.insert(sandbox, state.into());
+                inner.harness_saved |= action == "save";
+                ok(
+                    json!({"candidateId":candidate,"harnessConfigId":request.harness_id,"configRevision":if inner.harness_saved { 3 } else { 2 },"state":state}),
+                )
+            }
             Operation::PoolConfiguration | Operation::UpdatePoolProxy => ok(
                 json!({"id":"local","name":"Development","proxy":null,"outbound":{"mode":"direct","source":"server-default","restartRequired":false}}),
             ),
@@ -356,7 +413,13 @@ impl Client for DemoClient {
                 ok(session)
             }
             Operation::SetDefaultHarness => {
-                Err(ClientError::new("Default harness editing is unavailable in the offline demo."))
+                let harness = request
+                    .harness_id
+                    .as_deref()
+                    .filter(|id| matches!(*id, "demo-harness" | "demo-review"))
+                    .ok_or_else(|| ClientError::new("Harness not found"))?;
+                inner.default_harness = Some(harness.to_owned());
+                ok(json!({"id":"demo","defaultHarnessConfigId":harness}))
             }
             Operation::CredentialRoutes => Err(ClientError::new("Editing routes requires a connected computer.")),
             Operation::BoxLink => Err(ClientError::new("No box link parser in the demo fixture")),

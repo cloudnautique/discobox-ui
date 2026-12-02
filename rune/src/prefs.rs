@@ -152,11 +152,26 @@ pub struct Prefs {
     pub harness_launch_defaults: HarnessLaunchDefaults,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct HarnessLaunchDefaults {
-    #[serde(rename = "discoboxAPI")]
-    pub discobox_api: bool,
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct HarnessLaunchDefaults(BTreeMap<String, bool>);
+
+impl HarnessLaunchDefaults {
+    pub fn key(computer: &str, project: &str, harness: &str) -> String {
+        serde_json::to_string(&[computer, project, harness]).expect("JSON")
+    }
+
+    pub fn enabled(&self, key: &str) -> bool {
+        self.0.get(key) == Some(&true)
+    }
+
+    pub fn set(&mut self, key: String, enabled: bool) {
+        if enabled {
+            self.0.insert(key, true);
+        } else {
+            self.0.remove(&key);
+        }
+    }
 }
 
 impl Default for Prefs {

@@ -30,7 +30,7 @@ pub(super) fn view(w: &Settings, p: &Palette) -> Vec<El> {
             });
         });
     let mut content = vec![row().child(computer), text(subtitle).font(font::CALLOUT).color(p.text_secondary)];
-    let Some(project) = project else {
+    let Some(_) = project else {
         content.push(section(Some("Connect to Discobox"), vec![note("Choose a server in Connection settings.", p)], p));
         return content;
     };
@@ -57,10 +57,20 @@ pub(super) fn view(w: &Settings, p: &Palette) -> Vec<El> {
                 } else {
                     let id = harness.id.clone();
                     button(&format!("default-{}", harness.id), "Make Default", false, p)
-                        .disabled(w.catalog.busy || harness.configured == Some(false) || project.client.is_demo())
+                        .disabled(w.catalog.busy || harness.configured == Some(false))
                         .on_press(move |w: &mut Settings| w.make_default_harness(id.clone()))
                 };
-                line(&harness.name, control, Some(harness.status()), p)
+                let id = harness.id.clone();
+                let name = harness.name.clone();
+                line(
+                    &harness.name,
+                    row().gap(8.0).center_y().child(control).child(
+                        button(&format!("manage-{id}"), "Manage…", false, p)
+                            .on_press(move |w: &mut Settings| w.manage_catalog_harness(id.clone(), name.clone())),
+                    ),
+                    Some(harness.status()),
+                    p,
+                )
             })
             .collect(),
         Catalog::Credentials(rows) => {

@@ -9,6 +9,8 @@ mod app;
 mod client;
 mod editor;
 mod event_inventory;
+mod harness_diff;
+mod harness_management;
 mod hosts;
 mod jobs;
 mod keys;
@@ -316,6 +318,19 @@ fn demo_snapshot() -> settings::Snapshot {
     s.tick(4.0);
     s.tick(4.0);
     s.settings_snapshot()
+}
+
+fn harness_management_scene(w: &mut settings::Settings, review: bool) {
+    settings_catalog_scene(w, settings::Tab::Harnesses);
+    w.open_harness("demo-harness".into(), "Demo agent".into(), Some("demo-ui".into()));
+    w.tick();
+    if review {
+        w.review_harness();
+        w.tick();
+        if let Some(m) = &mut w.harness_manager.current {
+            m.expanded = Some("change-0".into());
+        }
+    }
 }
 
 fn settings_catalog_scene(w: &mut settings::Settings, tab: settings::Tab) {
@@ -834,5 +849,33 @@ fn main() {
     window.options.visible = false;
     let (settings_handle, _) = app.window(window);
     settings::install(main_handle, settings_handle);
+    let mut harness_window = rune::WindowSpec::new(
+        "harness",
+        AppSpec::<settings::Settings> {
+            min_size: Some((560.0, 480.0)),
+            families: (sans, mono),
+            setup: Some(settings::setup),
+            poll: Some(settings::poll),
+            on_key: Some(settings::on_key),
+            scenes: &[
+                ("harness-management", |w| harness_management_scene(w, false)),
+                ("harness-review", |w| harness_management_scene(w, true)),
+            ],
+            ..AppSpec::new(
+                "Harness",
+                (760.0, 700.0),
+                || {
+                    let mut w = settings::init();
+                    w.is_harness_window = true;
+                    w
+                },
+                ui::settings::harness::window,
+            )
+        },
+    )
+    .on_popup_menu(|w: &mut settings::Settings, req, _| w.popup = Some(req));
+    harness_window.options.visible = false;
+    let (harness_handle, _) = app.window(harness_window);
+    settings::install_harness_window(harness_handle);
     app.run();
 }

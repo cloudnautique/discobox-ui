@@ -339,6 +339,7 @@ impl Editor {
 // ---- the window's state ---------------------------------------------------------------------
 
 pub enum Msg {
+    HarnessManagement(crate::harness_management::Reply),
     Tested { id: u64, name: String, result: Result<(), (String, bool)> },
     PeerId(Result<String, String>),
     NotificationTest(Result<(), String>),
@@ -346,6 +347,8 @@ pub enum Msg {
 }
 
 pub struct Settings {
+    pub is_harness_window: bool,
+    pub harness_manager: crate::harness_management::Panel,
     pub tab: Tab,
     pub testing_notifications: bool,
     pub notification_test: Option<Result<(), String>>,
@@ -374,6 +377,7 @@ pub struct Settings {
 
 thread_local! {
     static MAIN: RefCell<Option<AppHandle<State>>> = const { RefCell::new(None) };
+    static HARNESS_WINDOW: RefCell<Option<AppHandle<Settings>>> = const { RefCell::new(None) };
     static WINDOW: RefCell<Option<AppHandle<Settings>>> = const { RefCell::new(None) };
 }
 
@@ -392,7 +396,75 @@ fn to_main(f: impl FnOnce(&mut State, &mut Tx) + Send + 'static) {
     });
 }
 
-/// Open Settings (⌘, / Ctrl+,) on `tab`, showing the main window's current preferences.
+pub fn install_harness_window(window: AppHandle<Settings>) {
+    HARNESS_WINDOW.with(|w| *w.borrow_mut() = Some(window));
+}
+
+pub fn hide_harness_window() {
+    HARNESS_WINDOW.with(|w| {
+        if let Some(h) = w.borrow().as_ref() {
+            h.hide();
+        }
+    });
+}
+
+pub fn open_harness_box(target: crate::app::BoxRef) {
+    to_main(move |s, _| {
+        if s.host(&target.host).is_some_and(|h| h.connection.is_connected() && h.find(&target.id).is_some()) {
+            s.select(target);
+            MAIN.with(|m| {
+                if let Some(handle) = m.borrow().as_ref() {
+                    handle.focus();
+                }
+            });
+        }
+    });
+    hide_harness_window();
+}
+
+pub fn new_box_for_harness(host: String, harness: String) {
+    to_main(move |s, tx| {
+        if s.new_box.is_none() && s.host(&host).is_some_and(|h| h.is_demo() && h.connection.is_connected()) {
+            s.open_new_box();
+            if s.new_box.as_ref().is_some_and(|d| d.host != host) {
+                s.choose_new_box_host(&host);
+            }
+            if let Some(d) = &mut s.new_box {
+                d.harness = harness;
+            }
+            tx.focus("new-box-repository", false);
+        }
+        MAIN.with(|m| {
+            if let Some(handle) = m.borrow().as_ref() {
+                handle.focus();
+            }
+        });
+    });
+    hide_harness_window();
+}
+
+pub fn open_harness_window(snapshot: Snapshot, host: String, id: String, name: String, source: Option<String>) {
+    HARNESS_WINDOW.with(|w| {
+        let Some(h) = w.borrow().clone() else { return };
+        h.update(move |w: &mut Settings, _| {
+            w.load(snapshot);
+            w.catalog_host = Some(host);
+            w.set_tab(Tab::Harnesses);
+            w.open_harness(id, name, source);
+        });
+        h.open();
+        h.show();
+        h.focus();
+    });
+}
+
+pub fn open_box_harness(s: &State, target: &crate::app::BoxRef) {
+    let Some(b) = s.host(&target.host).and_then(|h| h.find(&target.id)) else { return };
+    let Some(id) = &b.config.harness_config_id else { return };
+    let name = b.harness_name().unwrap_or_else(|| id.clone());
+    open_harness_window(s.settings_snapshot(), target.host.clone(), id.clone(), name, Some(target.id.clone()));
+}
+
 pub fn open(s: &State, tab: Option<Tab>) {
     let snapshot = s.settings_snapshot();
     WINDOW.with(|w| {
@@ -412,8 +484,8 @@ pub fn open(s: &State, tab: Option<Tab>) {
 
 /// Called from the main window's poll: send Settings what changed, while it is showing.
 pub fn sync(s: &mut State) {
-    let visible = WINDOW.with(|w| w.borrow().as_ref().is_some_and(|h| h.is_visible()));
-    if !visible {
+    let handles = [WINDOW.with(|w| w.borrow().clone()), HARNESS_WINDOW.with(|w| w.borrow().clone())];
+    if !handles.iter().flatten().any(AppHandle::is_visible) {
         return;
     }
     let snapshot = s.settings_snapshot();
@@ -421,11 +493,12 @@ pub fn sync(s: &mut State) {
         return;
     }
     s.settings_sent = Some(snapshot.clone());
-    WINDOW.with(|w| {
-        if let Some(h) = w.borrow().as_ref() {
-            h.update(move |w: &mut Settings, _| w.load(snapshot));
+    for handle in handles.into_iter().flatten() {
+        if handle.is_visible() {
+            let snapshot = snapshot.clone();
+            handle.update(move |w: &mut Settings, _| w.load(snapshot));
         }
-    });
+    }
 }
 
 fn drafts<K: Copy, F: Fn(K) -> String>(keys: &[K], value: F) -> Vec<(K, TextEdit)> {
@@ -446,6 +519,8 @@ impl Settings {
             selected: None,
             computer_name: TextEdit::new(""),
             catalog: Panel::default(),
+            harness_manager: Default::default(),
+            is_harness_window: false,
             catalog_host: None,
             editor: None,
             removing: None,
@@ -540,14 +615,17 @@ impl Settings {
             self.notification_test = Some(result);
             return;
         }
+        if let Msg::HarnessManagement(reply) = msg {
+            self.apply_harness(reply);
+            return;
+        }
         if let Msg::Catalog(reply) = msg {
             self.catalog.apply(reply);
             return;
         }
         let Some(e) = &mut self.editor else { return };
         match msg {
-            Msg::NotificationTest(_) => unreachable!(),
-            Msg::Catalog(_) => unreachable!(),
+            Msg::NotificationTest(_) | Msg::Catalog(_) | Msg::HarnessManagement(_) => unreachable!(),
             Msg::Tested { id, .. } if id != e.test_id => {}
             Msg::Tested { name, result, .. } => {
                 e.testing = false;
@@ -764,7 +842,11 @@ pub fn setup(w: &mut Settings, waker: Waker) {
 
 pub fn poll(w: &mut Settings, _now: f64, tx: &mut Tx) -> bool {
     let changed = w.tick();
-    let title = w.tab.title().to_string();
+    let title = if w.is_harness_window {
+        w.harness_manager.current.as_ref().map_or_else(|| "Harness".into(), |m| m.name.clone())
+    } else {
+        w.tab.title().to_string()
+    };
     if title != w.title {
         tx.set_title(title.clone());
         w.title = title;

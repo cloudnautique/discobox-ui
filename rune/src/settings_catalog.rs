@@ -155,7 +155,6 @@ impl Settings {
         let Catalog::Harnesses { rows, default } = &self.catalog.data else { return };
         if default.as_deref() != Some(&harness)
             && rows.iter().any(|row| row.id == harness && row.configured != Some(false))
-            && self.catalog_project().is_some_and(|project| !project.client.is_demo())
         {
             self.request_catalog(Some(harness));
         }
