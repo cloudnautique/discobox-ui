@@ -77,6 +77,9 @@ impl Client for DemoClient {
                     .ok_or_else(|| ClientError::new("Box not found"))?;
                 match request.action.as_deref() {
                     Some("purge") => {
+                        if b["runtime"]["displayState"] != "archived" {
+                            return Err(ClientError::new("Only archived boxes can be purged from the desktop."));
+                        }
                         inner.purged.insert(sandbox.clone());
                     }
                     Some("rename") => b["displayName"] = json!(request.name.clone().unwrap_or_default()),

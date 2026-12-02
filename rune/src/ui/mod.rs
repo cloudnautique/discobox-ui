@@ -1,5 +1,6 @@
 //! Views. Each takes the state and the palette and returns elements; handlers change `State`.
 
+pub mod actions;
 mod chooser;
 mod commands;
 pub mod icons;
@@ -47,6 +48,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
     if let Some(draft) = &s.new_box {
         root = root.child(new_box::view(s, draft, cx.window_size().1, &p));
+    }
+    if let Some(action) = &s.action_sheet {
+        root = root.child(actions::view(s, action, &p));
     }
     widgets::with_popup(root, &s.popup, p.dark, |s: &mut State| &mut s.popup)
 }

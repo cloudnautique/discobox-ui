@@ -119,7 +119,7 @@ each other.
 - [ ] **Shells and splits** (`PARITY` 8): new, close and rename shell,
       splits, side by side, saved screens, and pane fractions
       (`D/SplitPersistence.swift`).
-- [ ] **Bulk actions, purge and rename** (`PARITY` 9). Covers
+- [x] **Bulk actions, purge and rename** (`PARITY` 9). Covers
       `D/BulkBoxActionView.swift` and `D/BoxActionViews.swift`, plus
       blocking transitioning states.
 - [ ] **Audit and tools** (`PARITY` 16). Covers `D/ToolsView.swift` and

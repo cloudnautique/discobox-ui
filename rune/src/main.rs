@@ -138,7 +138,7 @@ fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
 }
 
 fn route_app_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    if s.new_box.is_some() {
+    if s.new_box.is_some() || s.action_sheet.is_some() {
         return false;
     }
     let now = s.now;
@@ -181,7 +181,7 @@ fn route_app_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    if s.new_box.is_some() {
+    if s.new_box.is_some() || s.action_sheet.is_some() {
         return false;
     }
     if tx.focused() == Some(ui::terminal::FOCUS_KEY) && s.terminal().is_some() {
@@ -194,6 +194,9 @@ fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     }
     match ev.key {
+        rune::Key::Delete if s.chooser.is_none() && s.start_prompt.is_none() && !s.commands_open => {
+            ui::actions::open_purge_for_selection(s)
+        }
         rune::Key::Up => {
             s.select_relative(-1);
             true
@@ -498,6 +501,35 @@ fn main() {
                 s.open_new_box();
                 s.tick(0.0);
                 s.new_box.as_mut().unwrap().pool = "remote".into();
+                s.jobs.set_inline(false);
+            }),
+            ("box-rename", |s| {
+                demo_scene(s);
+                let target = app::BoxRef::new("demo", "demo-ui");
+                s.select(target.clone());
+                s.open_box_action(app::actions::Action::Rename, vec![target]);
+            }),
+            ("bulk-archive", |s| {
+                demo_scene(s);
+                s.sidebar_mode = app::SidebarMode::Boxes;
+                let targets = vec![app::BoxRef::new("demo", "demo-ui"), app::BoxRef::new("demo", "demo-api")];
+                s.box_selection = targets.clone();
+                s.open_box_action(app::actions::Action::Archive, targets);
+            }),
+            ("bulk-purge", |s| {
+                demo_scene(s);
+                s.sidebar_mode = app::SidebarMode::Boxes;
+                s.jobs.set_inline(true);
+                let targets = vec![app::BoxRef::new("demo", "demo-ui"), app::BoxRef::new("demo", "demo-api")];
+                for target in &targets {
+                    s.box_action(target, "archive", None);
+                }
+                for _ in 0..4 {
+                    s.tick(1.0);
+                }
+                s.filter = app::ActivityFilter::Archived;
+                s.box_selection = targets.clone();
+                s.open_box_action(app::actions::Action::Purge, targets);
                 s.jobs.set_inline(false);
             }),
             ("start-prompt", |s| {

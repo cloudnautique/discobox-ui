@@ -62,7 +62,8 @@ pub fn start_prompt(s: &State, prompt: &StartPrompt, p: &Palette) -> El {
             },
         ));
     }
-    let can_start = running || (!working && current);
+    let can_start =
+        running || (!working && current && s.can_box_action(&prompt.target, crate::app::actions::Action::Start));
     footer = footer.child(
         button("start-confirm", if running { "Open Box" } else { "Start & Open" }, true, p)
             .default_button()

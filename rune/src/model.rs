@@ -135,7 +135,15 @@ impl Sandbox {
     pub fn is_transitioning(&self) -> bool {
         matches!(
             self.raw_lifecycle().as_str(),
-            "starting" | "restarting" | "stopping" | "archiving" | "deleting" | "repairing" | "pending"
+            "starting"
+                | "restarting"
+                | "stopping"
+                | "archiving"
+                | "deleting"
+                | "repairing"
+                | "pending"
+                | "provisioning"
+                | "creating"
         )
     }
 
@@ -172,6 +180,10 @@ impl Sandbox {
             return capitalized(&r.state.replace('_', " "));
         }
         r.runtime_state.as_deref().map(capitalized).unwrap_or_else(|| "Power unknown".to_string())
+    }
+
+    pub fn is_deleted(&self) -> bool {
+        self.raw_lifecycle() == "deleted"
     }
 
     pub fn is_archived(&self) -> bool {

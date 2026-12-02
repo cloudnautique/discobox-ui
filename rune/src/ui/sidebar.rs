@@ -31,6 +31,7 @@ pub fn sidebar(s: &State, p: &Palette) -> El {
             .child(tag_capsules(s, p))
             .child(computers(s, p))
             .child(list(s, p))
+            .child(super::actions::bulk_bar(s, p))
             .child(footer(s, p)),
     }
 }
@@ -423,7 +424,7 @@ fn group_header(name: String, kind: Grouping, count: usize, collapsed: bool, p: 
 
 fn box_row(s: &State, h: &Host, b: &Sandbox, depth: usize, show_computer: bool, p: &Palette) -> El {
     let target = BoxRef::new(&h.id, &b.id);
-    let selected = s.selected.as_ref() == Some(&target);
+    let selected = s.selected.as_ref() == Some(&target) || s.box_selection.contains(&target);
     let indicator = Indicator::of(b, h.connection.is_connected() || h.loaded);
     let mut detail = Vec::new();
     if s.is_pending(&target) {
@@ -458,9 +459,11 @@ fn box_row(s: &State, h: &Host, b: &Sandbox, depth: usize, show_computer: bool, 
         .role("option")
         .checked(selected)
         .label(format!("{}, {}", b.title(), b.lifecycle().title()))
-        .on_press(move |s: &mut State| s.select(pick.clone()))
+        .on_press_tx(move |s: &mut State, tx: &mut Tx| s.click_box_row(pick.clone(), tx.mods()))
         .on_secondary_press(move |s: &mut State, press, tx: &mut Tx| {
-            s.select(menu_target.clone());
+            if !s.box_selection.contains(&menu_target) {
+                s.click_box_row(menu_target.clone(), rune::Mods::default());
+            }
             box_menu(s, &menu_target, press, tx);
         })
         .child(status_light(indicator, p))
@@ -476,32 +479,7 @@ fn box_row(s: &State, h: &Host, b: &Sandbox, depth: usize, show_computer: bool, 
 
 /// The box's context menu, native on every platform.
 pub fn box_menu(s: &State, target: &BoxRef, at: impl Into<rune::PopupAnchor>, tx: &mut Tx) {
-    let Some(b) = s.host(&target.host).and_then(|h| h.find(&target.id)) else { return };
-    let running = b.is_running();
-    let archived = b.is_archived();
-    let mut menu = PopupMenu::new();
-    if archived {
-        menu = menu.item(PopupItem::new("unarchive", "Restore"));
-    } else {
-        menu = menu
-            .item(PopupItem::new("start", "Start").enabled(!running))
-            .item(PopupItem::new("stop", "Stop").enabled(running))
-            .item(PopupItem::new("restart", "Restart").enabled(running));
-        if b.runtime.upgrade.as_ref().is_some_and(|u| u.available) {
-            menu = menu.item(PopupItem::new("upgrade", "Upgrade"));
-        }
-        if b.needs_repair() {
-            menu = menu.item(PopupItem::new("repair", "Repair"));
-        }
-        menu = menu.separator().item(PopupItem::new("archive", "Archive…"));
-    }
-    menu = menu.separator().item(PopupItem::new("copy-id", "Copy Box ID"));
-    let target = target.clone();
-    tx.popup_menu(menu, at, move |s: &mut State, picked, tx| match picked {
-        Some("copy-id") => tx.copy(target.id.clone()),
-        Some(action) => s.box_action(&target, action, None),
-        None => {}
-    });
+    super::actions::menu(s, target, at, tx);
 }
 
 fn footer(s: &State, p: &Palette) -> El {
