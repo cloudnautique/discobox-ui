@@ -7,6 +7,7 @@
 mod activity;
 mod app;
 mod client;
+mod editor;
 mod event_inventory;
 mod hosts;
 mod jobs;
@@ -144,7 +145,7 @@ fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
 }
 
 fn route_app_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    if s.new_box.is_some() || s.action_sheet.is_some() {
+    if s.new_box.is_some() || s.action_sheet.is_some() || s.editor_modal() {
         return false;
     }
     let now = s.now;
@@ -196,7 +197,7 @@ fn route_app_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    if s.new_box.is_some() || s.action_sheet.is_some() {
+    if s.new_box.is_some() || s.action_sheet.is_some() || s.editor_modal() {
         return false;
     }
     if tx.focused() == Some(ui::terminal::FOCUS_KEY) && s.terminal().is_some() {
@@ -380,6 +381,8 @@ fn menu_bar(mut app: App<State>) -> App<State> {
     let new_box = keys(AppAction::NewBox);
     for it in [
         item("New Box", Some(&new_box), |s, tx| run_action(s, AppAction::NewBox, tx)).id("new-box"),
+        item("Open Box Link…", None, |s, _| ui::editor::open_link_entry(s)).id("open-box-link"),
+        item("Register Box Links", None, |s, _| s.register_box_links()).id("register-box-links"),
         item("Refresh Workspace", Some("mod+r"), |s, _| s.refresh()).id("refresh"),
         item("Disconnect Selected Computer", None, |s, tx| run_command(s, Command::Disconnect, tx)).id("disconnect"),
     ] {
@@ -419,6 +422,8 @@ pub fn app_menu(s: &State, tx: &mut Tx) {
     };
     let file = PopupMenu::new()
         .item(action(AppAction::NewBox))
+        .item(PopupItem::new("open-box-link", "Open Box Link…"))
+        .item(PopupItem::new("register-box-links", "Register Box Links"))
         .item(entry("refresh".into(), "Refresh Workspace", "mod+r"))
         .item(PopupItem::new("disconnect", "Disconnect Selected Computer"));
     let mut workspace = PopupMenu::new();
@@ -440,6 +445,8 @@ pub fn app_menu(s: &State, tx: &mut Tx) {
     tx.popup_menu(menu, "app-menu", |s: &mut State, picked, tx| {
         let Some(id) = picked else { return };
         match id {
+            "open-box-link" => ui::editor::open_link_entry(s),
+            "register-box-links" => s.register_box_links(),
             "refresh" => s.refresh(),
             "disconnect" => run_command(s, Command::Disconnect, tx),
             "settings" => settings::open(s, None),
@@ -463,6 +470,11 @@ fn main() {
     init_logging();
     if std::env::args().any(|a| a == "--probe") {
         std::process::exit(probe());
+    }
+    rune::url_schemes(editor::SCHEMES);
+    if !demo_requested() && flag("snap").is_none() && flag("scene").is_none() && !rune::single_instance(editor::APP_ID)
+    {
+        return;
     }
     let (sans, mono) = theme::families();
     let spec = AppSpec::<State> {
@@ -617,6 +629,22 @@ fn main() {
                 s.tick(1.0);
                 s.jobs.set_inline(false);
             }),
+            ("editor-ssh", |s| {
+                demo_scene(s);
+                s.select(app::BoxRef::new("demo", "demo-ui"));
+                s.demo_editor_confirmation();
+            }),
+            ("box-link", |s| {
+                demo_scene(s);
+                ui::editor::open_link_entry(s);
+            }),
+            ("box-link-stopped", |s| {
+                demo_scene(s);
+                s.jobs.set_inline(true);
+                s.receive_box_link("discobox:///demo-api");
+                s.tick(0.0);
+                s.jobs.set_inline(false);
+            }),
             ("start-prompt", |s| {
                 demo_scene(s);
                 s.open_chooser();
@@ -669,12 +697,15 @@ fn main() {
     rune::text::add_font(theme::JETBRAINS_MONO);
     let mut app = menu_bar(
         App::new(spec)
+            .app_id(editor::APP_ID)
+            .on_open_url(|s, raw, _| s.receive_box_link(raw))
             .on_focus(on_focus)
             .on_visibility(on_visibility)
             .on_power(on_power)
             .on_popup_menu(|s: &mut State, req, _| s.popup = Some(req)),
     );
     let main_handle = app.handle();
+    editor::install(main_handle.clone());
     let mut window = rune::WindowSpec::new(
         "settings",
         AppSpec::<settings::Settings> {

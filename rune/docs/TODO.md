@@ -124,7 +124,7 @@ each other.
       blocking transitioning states.
 - [ ] **Audit and tools** (`PARITY` 16). Covers `D/ToolsView.swift` and
       the audit list/detail/follow/export.
-- [ ] **Editor launch and box links** (`PARITY` 19). Covers
+- [x] **Editor launch and box links** (`PARITY` 19). Covers
       `D/EditorLauncher.swift`, `D/EditorPicker.swift`,
       `D/EditorCommand.swift` and `D/BoxLinkNavigation.swift`: the
       `discobox://` registration per OS.

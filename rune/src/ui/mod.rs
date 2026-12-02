@@ -3,6 +3,7 @@
 pub mod actions;
 mod chooser;
 mod commands;
+pub mod editor;
 pub mod icons;
 mod inbox;
 pub mod new_box;
@@ -54,6 +55,12 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
     if let Some(action) = &s.action_sheet {
         root = root.child(actions::view(s, action, &p));
+    }
+    if let Some(intent) = &s.editor.intent {
+        root = root.child(editor::launch_dialog(intent, &p));
+    }
+    if s.editor.link_input.is_some() || s.editor.link_error.is_some() {
+        root = root.child(editor::link_dialog(s, &p));
     }
     widgets::with_popup(root, &s.popup, p.dark, |s: &mut State| &mut s.popup)
 }

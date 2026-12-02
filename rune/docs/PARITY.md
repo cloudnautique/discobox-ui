@@ -26,7 +26,7 @@ Legend: ✅ done · 🟡 partly there · ⬜ not started
 | 16 | Audit and tools | ⬜ | | Audit list/detail/follow/export, Tools sheet, another agent. |
 | 17 | Pool resources and network | ⬜ | | Resources sheet, health levels, clear caches, proxy/CA editor. |
 | 18 | Harnesses, credentials, usage | ⬜ | | Harness window, review flow, Credentials pane, usage shelf. |
-| 19 | Editor launch and box links | ⬜ | | Editor detection, SSH confirm, `discobox://` registration per OS. |
+| 19 | Editor launch and box links | 🟡 | `src/editor.rs`, `src/app/editor.rs`, `src/ui/editor.rs`, `packaging/Info.plist` | Editor discovery, SSH confirmation, stopped-box confirmation, and OS link registration. Native editor launch and registration still need live verification on all platforms. |
 | 20 | Settings window | 🟡 | `src/settings.rs`, `src/ui/settings.rs` | Its own window (⌘, / Ctrl+,, or the gear) with Appearance, Notifications, Connections (editor, Test Connection, peer ID, enrollment), Diagnostics and Keybindings, all live and saved. Harnesses and Credentials show the selected computer’s catalog, with a project default and credential search. Diagnostics shows scheduled read counts. Harness login and credential editing remain in slice 18. Verify the Settings window on macOS and Windows. |
 | — | Menu bar | ✅ | `src/main.rs` (`menu_bar`, `app_menu`), `src/ui/widgets.rs` (`with_popup`) | §3.5: native on macOS (Settings, File, Workspace, Help). On Linux and Windows the toolbar's menu button opens the same menus. On Linux every pop-up and context menu is drawn in the window (`rune-kit` `Menu`), because there are no native ones. |
 

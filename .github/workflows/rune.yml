@@ -61,7 +61,12 @@ jobs:
         shell: bash
         run: |
           mkdir -p dist/discobox-${{ matrix.name }}
-          cp target/release/${{ matrix.exe }} README.md dist/discobox-${{ matrix.name }}/
+          cp README.md dist/discobox-${{ matrix.name }}/
+          if [ "$RUNNER_OS" = macOS ]; then
+            bash packaging/bundle-macos.sh target/release/discobox "dist/discobox-${{ matrix.name }}/Discobox.app"
+          else
+            cp target/release/${{ matrix.exe }} dist/discobox-${{ matrix.name }}/
+          fi
           cp assets/fonts/OFL.txt dist/discobox-${{ matrix.name }}/
           cd dist
           if [ "$RUNNER_OS" = Windows ]; then
