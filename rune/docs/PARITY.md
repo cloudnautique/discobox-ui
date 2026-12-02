@@ -12,7 +12,7 @@ Legend: ✅ done · 🟡 partly there · ⬜ not started
 | 2 | Window shell and theme | ✅ | `src/ui/mod.rs`, `src/theme.rs` | Live switching of `appAppearance` needs the Settings window (20). |
 | 3 | Inventory sidebar | ✅ | `src/ui/sidebar.rs`, `src/app.rs` | Status light animation (§2.18). |
 | 4 | Connection recovery | 🟡 | `src/app.rs` (`Connection`, `fail`, `retry_*`) | Network-change trigger (wake is wired). |
-| 5 | Agent terminal | 🟡 | `src/ui/workspace.rs` | Read-only screen preview only. Embedded VT (alacritty_terminal), the attach websocket and resumable framing (`WIRE.md`), the key mappings and the read-only strip. |
+| 5 | Agent terminal | 🟡 | `src/terminal/`, `src/ui/terminal.rs`, `src/ui/workspace.rs` | Demo has an embedded VT with selection, scrollback, clipboard and terminal keys. Servers still use a screen preview. Attach with resumable framing (`WIRE.md`), attach status, the saved-screen strip, and Ctrl-A Ctrl-A are pending. |
 | 6 | Search, filters, grouping | ✅ | `src/app.rs`, `src/ui/sidebar.rs` | The tag-filter sheet is a menu for now. |
 | 7 | Box chooser and leader keys | 🟡 | `src/keys.rs`, `src/main.rs` | Leader routing, hint, timeout, app shortcuts and the ⌘K / leader-d chooser (ranked groups, scope, ↑↓↵, esc) and the Commands sheet (F1 / ⌘H, leader ?) are done. The chooser asks before starting a stopped box. Still needed: Ctrl-A Ctrl-A sending 0x01 (needs 5). |
 | 8 | Shells and tabs | 🟡 | `src/app.rs` (`Details`) | Tabs come from `execs`. Still needed: new/close/rename shell, splits, side by side, saved screens, pane fractions. |
