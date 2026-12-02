@@ -10,6 +10,7 @@ mod inbox;
 pub mod new_box;
 mod services;
 pub mod settings;
+mod shells;
 mod sidebar;
 mod start;
 mod task_rail;
@@ -84,6 +85,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             dismiss,
         ));
     }
+    if let Some(dialog) = &s.shell_dialog {
+        root = root.child(shells::dialog(dialog, &p));
+    }
     widgets::with_popup(root, &s.popup, p.dark, |s: &mut State| &mut s.popup)
 }
 
@@ -122,6 +126,7 @@ fn toolbar(s: &State, p: &Palette) -> El {
         )
         .child(text(window_title(s)).font(font::HEADLINE).color(p.text).pl(6.0).truncate())
         .child(el().grow(1.0))
+        .child(shells::toolbar(s, p))
         .child(icon_button("new-box", &icons::PLUS, "New box", p).on_press_tx(new_box::open))
         .child(icon_button("refresh", &icons::REFRESH, "Refresh workspace", p).on_press(|s: &mut State| s.refresh()))
         .child(

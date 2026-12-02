@@ -5,7 +5,7 @@ use super::widgets::{button, chip, hairline_v, icon_button, spinner, status_ligh
 use crate::app::{BoxRef, Host, State, actions::Action};
 use crate::model::{Indicator, Lifecycle, Sandbox};
 use crate::theme::{Palette, font};
-use rune::{El, ScrollSpec, col, el, icon, row, text};
+use rune::{El, col, el, icon, row, text};
 
 pub fn workspace(s: &State, width: f32, p: &Palette) -> El {
     let Some((h, b)) = s.selected_box() else {
@@ -29,7 +29,11 @@ pub fn workspace(s: &State, width: f32, p: &Palette) -> El {
         .grow(1.0)
         .min_h(0.0)
         .w_full()
-        .child(super::audit_tools::companion(s, super::task_rail::attach(s, panes(s, b, p), width, p), p))
+        .child(super::audit_tools::companion(
+            s,
+            super::task_rail::attach(s, super::shells::panes(s, b, p), width, p),
+            p,
+        ))
         .child(if s.in_focus_mode() || s.agent_maximized() {
             el()
         } else if s.prefs.inspector_open {
@@ -211,138 +215,6 @@ fn notice(s: &State, p: &Palette) -> El {
         .child(icon_button("notice-dismiss", &icons::X, "Dismiss", p).on_press(|s: &mut State| s.notice = None))
 }
 
-/// The box's terminals: a tab per terminal (the agent, then shells) over the shown one's
-/// screen. A running concrete TTY uses the live pane.
-fn panes(s: &State, b: &Sandbox, p: &Palette) -> El {
-    let mut tabs = row().key("tabs").w_full().px(12.0).py(6.0).gap(6.0).center_y();
-    let details = s.details.as_ref().filter(|details| Some(&details.target) == s.selected.as_ref());
-    if let Some(d) = details {
-        for e in d.terminals().into_iter().filter(|e| !s.agent_maximized() || e.is_harness()) {
-            let on = d.exec.as_deref() == Some(e.id.as_str());
-            let id = e.id.clone();
-            let glyph = &icons::TERMINAL;
-            tabs = tabs.child(
-                row()
-                    .key(format!("tab-{}", e.id))
-                    .h(28.0)
-                    .px(12.0)
-                    .gap(6.0)
-                    .center_y()
-                    .radius(6.0)
-                    .fill(if on { p.surface } else { rune::Color::TRANSPARENT })
-                    .border(if on { 1.0 } else { 0.0 }, p.border)
-                    .hover_fill(if on { p.surface } else { p.hover })
-                    .cursor(rune::Cursor::Pointer)
-                    .role("tab")
-                    .checked(on)
-                    .label(e.title())
-                    .on_press(move |s: &mut State| s.show_terminal(&id))
-                    .child(icon(glyph, 12.0).color(if e.is_running() { p.text_secondary } else { p.text_tertiary }))
-                    .child(text(e.title()).font(if on { font::CALLOUT_MEDIUM } else { font::CALLOUT }).color(if on {
-                        p.text
-                    } else {
-                        p.text_secondary
-                    })),
-            );
-        }
-    }
-    let caption = match details.filter(|details| details.screen.is_some()) {
-        Some(details) if !details.screen_is_saved() && b.lifecycle() == Lifecycle::Running => {
-            if s.details_interval(true).is_some() {
-                "Live preview · read-only"
-            } else {
-                "Preview · read-only (refresh paused)"
-            }
-        }
-        _ => "",
-    };
-    let maximize_title = if s.agent_maximized() { "Restore agent layout" } else { "Maximize agent" };
-    tabs = tabs.child(el().grow(1.0)).child(
-        icon_button(
-            "maximize-agent",
-            if s.agent_maximized() { &icons::MINIMIZE } else { &icons::MAXIMIZE },
-            maximize_title,
-            p,
-        )
-        .on_press(|s: &mut State| s.toggle_agent_maximized()),
-    );
-    if s.terminal().is_none() {
-        tabs = tabs.child(text(caption).font(font::CAPTION).color(p.text_tertiary)).child(
-            icon_button("reload-screen", &icons::REFRESH, "Reload this terminal", p)
-                .on_press(|s: &mut State| s.reload_screen()),
-        );
-    }
-
-    if s.can_open_terminal() {
-        tabs = tabs.child(button("open-live-terminal", "Open Terminal", true, p).on_press_tx(|s: &mut State, tx| {
-            if s.open_terminal() {
-                tx.focus_when_shown(super::terminal::FOCUS_KEY, false);
-            }
-        }));
-    }
-
-    let fg = p.terminal_fg;
-    let message = |m: String| {
-        col().grow(1.0).min_h(0.0).w_full().child(text(m).font(font::MONO).color(fg.alpha(0.7)).max_lines(6))
-    };
-    let body = match details {
-        _ if b.is_archived() => message("This box is archived. Restore it to work in it again.".into()),
-        _ if s.terminal().is_some() => col()
-            .grow(1.0)
-            .min_h(0.0)
-            .w_full()
-            .child(super::terminal::view(s.terminal().unwrap(), p))
-            .child(super::terminal_status::strip(s, p)),
-        Some(d) if d.screen.is_some() => {
-            let sc = d.screen.as_ref().unwrap();
-            let mut lines: Vec<&str> = sc.scrollback.iter().map(String::as_str).collect();
-            lines.extend(sc.lines.iter().map(String::as_str));
-            while lines.last().is_some_and(|l| l.trim().is_empty()) {
-                lines.pop();
-            }
-            col().grow(1.0).min_h(0.0).w_full().child(
-                col()
-                    .w_full()
-                    .child(terminal_text(lines.join("\n"), p))
-                    .scroll(ScrollSpec::stick_bottom())
-                    .grow(1.0)
-                    .min_h(0.0),
-            )
-        }
-        Some(d) if d.screen_error.is_some() => message(d.screen_error.clone().unwrap()),
-        Some(d) if d.error.is_some() => message(d.error.clone().unwrap()),
-        Some(d) if d.loaded && d.terminals().is_empty() => message(match b.lifecycle() {
-            Lifecycle::Running => "This box has no terminals yet.".into(),
-            _ => "Start this box to open its terminal.".into(),
-        }),
-        _ => message("Loading the terminal…".into()),
-    };
-    let term = col()
-        .key("pane-agent")
-        .focusable(true)
-        .role("region")
-        .label("Agent terminal")
-        .grow(1.0)
-        .min_h(0.0)
-        .w_full()
-        .radius(8.0)
-        .fill(p.terminal_bg)
-        .padding(14.0)
-        .child(body);
-    let show_saved_strip =
-        s.terminal().is_none() && b.lifecycle() == Lifecycle::Running && details.is_some_and(|d| d.screen_is_saved());
-    col().key("panes").grow(1.0).h_full().min_w(0.0).child(tabs).child(
-        col()
-            .grow(1.0)
-            .min_h(0.0)
-            .px(12.0)
-            .pb(12.0)
-            .gap(6.0)
-            .children(show_saved_strip.then(|| super::terminal::saved_strip(p)))
-            .child(term),
-    )
-}
-
 fn box_facts(b: &Sandbox, p: &Palette) -> El {
     let mut facts: Vec<(&str, String)> = vec![("Box", b.id.clone()), ("Status", b.lifecycle().title().to_string())];
     if let Some(pool) = &b.pool_id {
@@ -381,7 +253,7 @@ fn box_facts(b: &Sandbox, p: &Palette) -> El {
     body.child(list)
 }
 
-fn terminal_text(content: String, p: &Palette) -> El {
+pub(super) fn terminal_text(content: String, p: &Palette) -> El {
     let mut links = Vec::new();
     let mut spans = Vec::new();
     for (range, url) in crate::services::terminal_links(&content) {

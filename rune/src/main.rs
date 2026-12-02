@@ -150,7 +150,12 @@ fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
 }
 
 fn route_app_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    if s.new_box.is_some() || s.action_sheet.is_some() || s.editor_modal() || s.extras.tools.is_some() {
+    if s.new_box.is_some()
+        || s.action_sheet.is_some()
+        || s.editor_modal()
+        || s.extras.tools.is_some()
+        || s.shell_dialog.is_some()
+    {
         return false;
     }
     let now = s.now;
@@ -202,7 +207,12 @@ fn route_app_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    if s.new_box.is_some() || s.action_sheet.is_some() || s.editor_modal() || s.extras.tools.is_some() {
+    if s.new_box.is_some()
+        || s.action_sheet.is_some()
+        || s.editor_modal()
+        || s.extras.tools.is_some()
+        || s.shell_dialog.is_some()
+    {
         return false;
     }
     if tx.focused() == Some(ui::terminal::FOCUS_KEY) && s.terminal().is_some() {
@@ -238,10 +248,14 @@ fn run_action(s: &mut State, action: AppAction, tx: &mut Tx) {
     let _ = tx;
     match action {
         AppAction::NewBox => ui::new_box::open(s, tx),
+        AppAction::ToggleShells => s.toggle_shells(),
+        AppAction::PreviousTab => s.move_shell_tab(-1),
+        AppAction::NextTab => s.move_shell_tab(1),
+        AppAction::PreviousPane => s.move_shell_pane(-1),
+        AppAction::NextPane => s.move_shell_pane(1),
         AppAction::ToggleInspector => s.toggle_inspector(),
         AppAction::SwitchBox => s.open_chooser(),
         AppAction::Help => s.commands_open = true,
-        other => not_yet(s, other.title()),
     }
 }
 
@@ -255,11 +269,12 @@ fn run_command(s: &mut State, command: Command, tx: &mut Tx) {
         Command::Refresh => s.refresh(),
         Command::BoxChooser => s.open_chooser(),
         Command::Help => s.commands_open = true,
-        Command::PreviousTerminal => s.cycle_terminal(-1),
-        Command::NextTerminal => s.cycle_terminal(1),
+        Command::PreviousTerminal => s.move_shell_pane(-1),
+        Command::NextTerminal => s.move_shell_pane(1),
         Command::Agent => s.request_agent_focus(),
         Command::Focus => s.toggle_focus_mode(),
         Command::Services => s.toggle_task_services(),
+        Command::NewShell => s.new_shell(false),
         Command::Disconnect => {
             if let Some(id) = s.active_host().map(|h| h.id.clone()) {
                 s.disconnect(&id);
@@ -356,6 +371,22 @@ fn service_scene(s: &mut State, open: bool) {
     s.prefs.inspector_open = open;
     for _ in 0..4 {
         s.tick(0.0);
+    }
+    s.jobs.set_inline(false);
+}
+
+fn shell_scene(s: &mut State, side_by_side: bool) {
+    demo_scene(s);
+    s.jobs.set_inline(true);
+    s.select(app::BoxRef::new("demo", "demo-ui"));
+    for _ in 0..3 {
+        s.tick(0.0);
+    }
+    s.open_shell_tab("shell-1");
+    s.new_shell(true);
+    s.shell_orientation(side_by_side);
+    for _ in 0..4 {
+        s.tick(1.0);
     }
     s.jobs.set_inline(false);
 }
@@ -542,16 +573,12 @@ fn main() {
             ("terminal-saved", |s| {
                 demo_box_scene(s, "demo-ui");
                 if let Some(details) = &s.details {
-                    let target = details.target.clone();
                     let mut execs = details.execs.clone();
                     for exec in &mut execs {
                         exec.status = "exited".into();
                     }
                     s.jobs.set_inline(true);
-                    s.apply(
-                        app::Msg::Execs { target, result: Ok(model::ExecList { execs, observed_at: None }) },
-                        s.now,
-                    );
+                    s.apply(details.demo_exec_snapshot(execs), s.now);
                     s.tick(s.now);
                     s.jobs.set_inline(false);
                 }
@@ -693,6 +720,16 @@ fn main() {
                 s.tick(0.0);
                 s.tick(0.0);
                 s.jobs.set_inline(false);
+            }),
+            ("shells-stacked", |s| shell_scene(s, false)),
+            ("shells-side-by-side", |s| shell_scene(s, true)),
+            ("shell-close", |s| {
+                shell_scene(s, false);
+                s.request_shell_close("shell-2");
+            }),
+            ("shell-rename", |s| {
+                shell_scene(s, false);
+                s.request_shell_rename("shell-2");
             }),
             ("start-prompt", |s| {
                 demo_scene(s);
