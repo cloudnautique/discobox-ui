@@ -138,6 +138,12 @@ impl Transport {
             .await
     }
 
+    pub(crate) async fn retire_iroh(&self) {
+        if let Some(Route::Iroh(peer)) = self.route.get() {
+            peer.retire().await;
+        }
+    }
+
     /// Send one request and read the whole answer, within `deadline`.
     pub async fn request(
         &self,

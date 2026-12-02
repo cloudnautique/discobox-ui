@@ -111,11 +111,18 @@ fn probe() -> i32 {
 }
 
 fn setup(s: &mut State, waker: Waker) {
+    if !demo_requested() {
+        s.reachability = Some(net::reachability::Reachability::start(waker.clone()));
+    }
     s.jobs.set_waker(waker);
 }
 
 fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
-    let changed = s.tick(now);
+    let hinted = s.reachability.as_ref().is_some_and(|monitor| monitor.take_hint());
+    if hinted {
+        s.connection_hint();
+    }
+    let changed = s.tick(now) || hinted;
     settings::sync(s);
     if let Some(at) = s.next_wake() {
         tx.wake_at(at);
@@ -246,7 +253,7 @@ fn on_visibility(s: &mut State, visible: bool, _: &mut Tx) {
 
 fn on_power(s: &mut State, event: PowerEvent, _: &mut Tx) {
     if let PowerEvent::DidWake { .. } = event {
-        s.retry_recovering();
+        s.connection_hint();
     }
 }
 

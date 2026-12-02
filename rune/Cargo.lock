@@ -1198,6 +1198,8 @@ dependencies = [
  "hyper",
  "hyper-util",
  "iroh",
+ "n0-watcher",
+ "netwatch",
  "rand 0.8.8",
  "reqwest",
  "rune",

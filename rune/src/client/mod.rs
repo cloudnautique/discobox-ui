@@ -225,12 +225,15 @@ pub trait Client: Send + Sync {
         None
     }
 
+    /// Retire an interrupted transport so the next request can establish a new path.
+    fn retire_transport(&self) {}
+
     fn is_demo(&self) -> bool {
         false
     }
 }
 
-type EventTask = std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>;
+pub(crate) type EventTask = std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>;
 
 pub type SharedClient = Arc<dyn Client>;
 

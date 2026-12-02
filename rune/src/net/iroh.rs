@@ -32,8 +32,13 @@ pub struct IrohPeer {
     addrs: Vec<SocketAddr>,
     options: IrohOptions,
     issuer: ed25519_dalek::SigningKey,
-    endpoint: tokio::sync::OnceCell<iroh::Endpoint>,
-    conn: tokio::sync::Mutex<Option<Connection>>,
+    link: tokio::sync::Mutex<Link>,
+}
+
+#[derive(Default)]
+struct Link {
+    endpoint: Option<iroh::Endpoint>,
+    connection: Option<Connection>,
 }
 
 /// A bidirectional stream as one byte pipe.
@@ -51,45 +56,54 @@ impl IrohPeer {
             Some(seed) => ed25519_dalek::SigningKey::from_bytes(&seed),
             None => super::config::load_or_create_identity().map_err(ClientError::new)?,
         };
-        Ok(IrohPeer { server, addrs, options, issuer, endpoint: Default::default(), conn: Default::default() })
+        Ok(IrohPeer { server, addrs, options, issuer, link: Default::default() })
     }
 
-    async fn endpoint(&self) -> Result<&iroh::Endpoint, ClientError> {
-        self.endpoint
-            .get_or_try_init(|| async {
-                let relays: Vec<RelayUrl> = self.options.relays.iter().filter_map(|r| r.parse().ok()).collect();
-                let builder = if self.options.direct_only {
-                    Builder::new(presets::Minimal)
-                } else if relays.is_empty() {
-                    Builder::new(presets::N0)
-                } else {
-                    Builder::new(presets::N0).relay_mode(RelayMode::custom(relays))
-                };
-                // A fresh transport key per process: a relay keeps one connection per key, so two
-                // processes sharing the enrolled key would evict each other.
-                // Relays and discovery are HTTPS: behind a proxy-only network they go through it, and
-                // trust the roots $SSL_CERT_FILE adds (a proxy that re-signs, as a discobox's does).
-                builder
-                    .proxy_from_env()
-                    .ca_tls_config(iroh::tls::CaTlsConfig::embedded().with_extra_roots(extra_roots()))
-                    .secret_key(SecretKey::generate())
-                    .bind()
-                    .await
-                    .map_err(|e| {
-                        ClientError::new(format!("Couldn’t open a network socket for iroh: {e}"))
-                            .kind(ErrorKind::Transport)
-                    })
-            })
+    async fn bind_endpoint(&self) -> Result<iroh::Endpoint, ClientError> {
+        let relays: Vec<RelayUrl> = self.options.relays.iter().filter_map(|r| r.parse().ok()).collect();
+        let builder = if self.options.direct_only {
+            Builder::new(presets::Minimal)
+        } else if relays.is_empty() {
+            Builder::new(presets::N0)
+        } else {
+            Builder::new(presets::N0).relay_mode(RelayMode::custom(relays))
+        };
+        // A fresh transport key per process: a relay keeps one connection per key, so two
+        // processes sharing the enrolled key would evict each other.
+        // Relays and discovery are HTTPS: behind a proxy-only network they go through it, and
+        // trust the roots $SSL_CERT_FILE adds (a proxy that re-signs, as a discobox's does).
+        builder
+            .proxy_from_env()
+            .ca_tls_config(iroh::tls::CaTlsConfig::embedded().with_extra_roots(extra_roots()))
+            .secret_key(SecretKey::generate())
+            .bind()
             .await
+            .map_err(|e| {
+                ClientError::new(format!("Couldn’t open a network socket for iroh: {e}")).kind(ErrorKind::Transport)
+            })
+    }
+
+    /// Drop the old path without reloading the enrolled key or changing its peer ID.
+    pub async fn retire(&self) {
+        let old = std::mem::take(&mut *self.link.lock().await);
+        if let Some(connection) = old.connection {
+            connection.close(0u32.into(), b"reconnecting");
+        }
+        if let Some(endpoint) = old.endpoint {
+            tokio::spawn(async move { endpoint.close().await });
+        }
     }
 
     /// The shared connection, dialing (once, for every waiting caller) when there is none.
     async fn connection(&self) -> Result<Connection, ClientError> {
-        let mut slot = self.conn.lock().await;
-        if let Some(c) = slot.as_ref().filter(|c| c.close_reason().is_none()) {
+        let mut link = self.link.lock().await;
+        if let Some(c) = link.connection.as_ref().filter(|c| c.close_reason().is_none()) {
             return Ok(c.clone());
         }
-        let ep = self.endpoint().await?;
+        if link.endpoint.is_none() {
+            link.endpoint = Some(self.bind_endpoint().await?);
+        }
+        let ep = link.endpoint.as_ref().expect("endpoint was bound above");
         let server = PublicKey::from_bytes(&self.server.0)
             .map_err(|e| ClientError::new(format!("{}: {e}", self.server.display())))?;
         let addr = EndpointAddr::from_parts(server, self.addrs.iter().map(|a| TransportAddr::Ip(*a)));
@@ -113,14 +127,14 @@ impl IrohPeer {
             Ok(Err(e)) => return Err(self.refusal(&conn).unwrap_or_else(|| unreachable(&self.server, &e))),
             Err(_) => return Err(unreachable(&self.server, "the certificate wasn’t taken within 3 seconds")),
         }
-        *slot = Some(conn.clone());
+        link.connection = Some(conn.clone());
         Ok(conn)
     }
 
     async fn forget(&self, conn: &Connection) {
-        let mut slot = self.conn.lock().await;
-        if slot.as_ref().is_some_and(|c| c.stable_id() == conn.stable_id()) {
-            *slot = None;
+        let mut link = self.link.lock().await;
+        if link.connection.as_ref().is_some_and(|c| c.stable_id() == conn.stable_id()) {
+            link.connection = None;
         }
     }
 
@@ -147,8 +161,7 @@ impl IrohPeer {
 
     /// Prefer the server's own refusal, which can land on the first read, to a broken pipe.
     pub fn explain(&self, error: ClientError) -> ClientError {
-        let slot = self.conn.try_lock();
-        let refused = slot.ok().and_then(|s| s.as_ref().and_then(|c| self.refusal(c)));
+        let refused = self.link.try_lock().ok().and_then(|link| link.connection.as_ref().and_then(|c| self.refusal(c)));
         refused.unwrap_or(error)
     }
 
@@ -203,4 +216,31 @@ pub fn validate_relay(raw: &str) -> Result<(), ClientError> {
         return Err(ClientError::new(format!("relay {raw:?} must be a plain https:// URL")));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn retiring_an_iroh_path_replaces_its_transport_key_and_keeps_its_enrollment() {
+        super::super::transport::runtime().block_on(async {
+            let enrolled = [2; 32];
+            let peer = IrohPeer::new(
+                PeerId(ed25519_dalek::SigningKey::from_bytes(&[1; 32]).verifying_key().to_bytes()),
+                vec!["127.0.0.1:1".parse().unwrap()],
+                IrohOptions { direct_only: true, identity: Some(enrolled), ..Default::default() },
+            )
+            .unwrap();
+            let endpoint = peer.bind_endpoint().await.unwrap();
+            let first_id = endpoint.id();
+            peer.link.lock().await.endpoint = Some(endpoint);
+            peer.retire().await;
+            assert!(peer.link.lock().await.endpoint.is_none());
+            let endpoint = peer.bind_endpoint().await.unwrap();
+            assert_ne!(endpoint.id(), first_id);
+            assert_eq!(peer.issuer.to_bytes(), enrolled);
+            endpoint.close().await;
+        });
+    }
 }
