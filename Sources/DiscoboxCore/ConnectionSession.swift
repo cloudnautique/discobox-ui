@@ -90,6 +90,7 @@ import Observation
             }
         }
     }
+    @ObservationIgnored private var liveDetailsDue = false
     @ObservationIgnored private var sidebarInventoryDue = false
     func requestSidebarInventory(force: Bool) {
         guard sidebarRead == nil, scheduledReads[.inventory] == nil, connectionState.isConnected,
@@ -123,6 +124,7 @@ import Observation
                     } catch { return }
                     guard !Task.isCancelled else { return }
                     if kind == .inventory { self?.sidebarInventoryDue = false }
+                    if kind == .details { self?.liveDetailsDue = false }
                     await self?.poll(kind)
                     last = self?.now() ?? last
                 }
@@ -153,11 +155,20 @@ import Observation
                   self.connectionState.transportEndpoint == endpoint else { throw CancellationError() }
             self.setEventsCurrent(current)
             guard let changes else { self.inventory.resumeListing(); return }
+            let wasTransitioning = self.hasVisibleTransition
             if self.inventory.apply(changes) { self.hydrateNewBoxes(owner) }
+            if wasTransitioning != self.hasVisibleTransition { self.schedule.wake() }
             if !changes.isEmpty {
-                self.selection.reconcileInventory()
+                self.reconcileSelection()
                 self.advanceActivityClock()
             }
+        }
+    }
+
+    private func reconcileSelection(refreshingDetails: Bool = false) {
+        if selection.reconcileInventory(), !refreshingDetails {
+            liveDetailsDue = true
+            schedule.wake()
         }
     }
 
@@ -171,14 +182,21 @@ import Observation
             await self.poll(.inventory)
         }
     }
+    private var hasVisibleTransition: Bool {
+        cadence.presence == .focused && cadence.isActiveHost &&
+            inventory.sandboxes.contains { $0.lifecycle.isTransitioning || $0.lifecycle == .pending }
+    }
     private enum PollWait { case due, after(Double), paused }
     private func pollWait(_ kind: Poll, since last: Date?) -> PollWait {
         guard readMetrics.policy.allows(kind) else { return .paused }
+        if kind == .details, liveDetailsDue, cadence.interval(.details) != nil, connectionState.connectionError == nil {
+            return .due
+        }
         if kind == .inventory, sidebarInventoryDue, connectionState.connectionError == nil {
             return .due
         }
         if kind == .inventory, eventsCurrent, connectionState.connectionError == nil, let last {
-            let interval = cadence.eventInventoryInterval
+            let interval = hasVisibleTransition ? 3 : cadence.eventInventoryInterval
             let remaining = interval - now().timeIntervalSince(last)
             return remaining <= 0 ? .due : .after(remaining)
         }
@@ -267,7 +285,7 @@ import Observation
     // Share browse and keyboard refreshes per connection. A mutation still gets
     // its own post-write read so an earlier listing cannot acknowledge it.
     @ObservationIgnored private var sidebarRead: Task<Void, Never>?
-    func refreshFromSidebar(includeDetails: Bool) async {
+    public func refreshFromSidebar(includeDetails: Bool) async {
         guard connectionState.isConnected else { return }
         if connectionState.connectionError != nil {
             await retryConnection(includeDetails: includeDetails)
@@ -307,7 +325,7 @@ import Observation
             connectionState.didRefresh()
             ensureEvents()
             advanceActivityClock()
-            selection.reconcileInventory()
+            reconcileSelection(refreshingDetails: includeDetails)
             if includeDetails { await selection.refreshDetails() }
             guard connectionState.isCurrent(current) else { return }
             inventory.complete(request, at: now())
@@ -319,7 +337,10 @@ import Observation
 
     public func reconnect() async {
         if connectionState.connectionError != nil || !connectionState.isConnected { await retryConnection(); return }
-        guard let client = connectionState.detachClient() else { return }
+        let current = connectionState.connectionID
+        guard let activeClient = connectionState.client else { return }
+        await activeClient.retireInterruptedTransport()
+        guard connectionState.isCurrent(current), let client = connectionState.detachClient() else { return }
         let label = connectionState.endpointLabel, demo = connectionState.isDemo, box = selection.sandboxID, terminal = selection.execID
         await connect(client: client, label: label, demo: demo)
         if connectionState.isConnected {
@@ -330,8 +351,21 @@ import Observation
 
     public func retryConnection(automatically: Bool = false, includeDetails: Bool = true) async {
         guard let current = connectionState.beginRecovery(automatically: automatically, now: now()) else { return }
+        await recover(current, automatically: automatically)
+        if !automatically, includeDetails, connectionState.isCurrent(current), connectionState.connectionError == nil {
+            await selection.refreshDetails()
+        }
+    }
+
+    private func recover(_ current: UUID, automatically: Bool) async {
         let wasConnected = connectionState.isConnected
         defer { connectionState.finishRecovery(current, now: now()) }
+        // Give the existing path one quick automatic retry. A repeated outage
+        // or explicit retry can replace its transport without changing box selection.
+        if connectionState.transportInterrupted && (!automatically || connectionState.recovery.failures >= 2) {
+            await connectionState.client?.retireInterruptedTransport()
+            guard connectionState.isCurrent(current) else { return }
+        }
         do {
             let project = try await connectionState.resolveProject()
             guard connectionState.isCurrent(current) else { return }
@@ -344,7 +378,7 @@ import Observation
             connectionState.accept(project)
             ensureEvents()
             catalog.acceptProject(project)
-            await refresh(includeDetails: !automatically && includeDetails)
+            await refreshConnected(includeDetails: false)
             guard connectionState.isCurrent(current) else { return }
             if connectionState.recovered(wasConnected: wasConnected) { prefetchCatalog(current) }
         } catch {
@@ -367,7 +401,7 @@ import Observation
     }
 
     private func resetConnection() {
-        sidebarRead?.cancel(); sidebarRead = nil; sidebarInventoryDue = false
+        sidebarRead?.cancel(); sidebarRead = nil; sidebarInventoryDue = false; liveDetailsDue = false
         stopEvents()
         connectionState.invalidate()
         selection.reset()

@@ -269,6 +269,9 @@ struct TerminalIdentity: Hashable {
             retire(identity)
         }
     }
+    func closeTransport(_ endpoint: String) {
+        for identity in identities where identity.endpoint == endpoint { forget(identity) }
+    }
     func closeBox(_ box: String, connection: UUID) {
         for identity in identities where identity.box == box && identity.connection == connection { forget(identity) }
     }

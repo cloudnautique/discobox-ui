@@ -73,7 +73,7 @@ import DiscoboxCore
             let terminals = runtimes.runtime(session.id).terminals
             switch flag {
             case "--orchestrator-rail-smoke":
-                try await OrchestratorRailSmoke.run(connections: connections, session: session, store: terminals, commands: commands)
+                try await OrchestratorRailSmoke.run(connections: connections, session: session, store: terminals, forwards: runtimes.runtime(session.id).forwards, commands: commands)
             case "--terminal-focus-smoke":
                 try await TerminalFocusSmoke.run(connections: connections, session: session, store: terminals, commands: commands)
             case "--sidebar-layout-smoke":

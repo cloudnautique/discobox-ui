@@ -21,6 +21,10 @@ struct BoxWorkspaceView: View {
     private var creation: BoxCreation? {
         connections?.creationPins.first { $0.connection == workspace.connectionState.connectionID && $0.id.box == box.id }
     }
+    private var preparing: Bool {
+        box.lifecycle.isTransitioning || box.lifecycle == .pending || creation?.phase == .starting
+    }
+    @State private var checkingStatus = false
     private var persistenceKey: String {
         let computer = connections?.sessions.first { $0 === workspace }?.id ?? workspace.connectionState.connectionID.uuidString
         return "workspace." + computer + "." + box.id
@@ -30,7 +34,7 @@ struct BoxWorkspaceView: View {
         VStack(spacing: 0) {
             if let error = workspace.selection.detailError { Notice(text: error, symbol: "exclamationmark.triangle") }
             if let warning = box.runningWarning { Notice(text: "Running with a warning: " + warning, symbol: "exclamationmark.triangle") }
-            if !box.isRunning { StoppedBoxBar(box: box).id(workspace.connectionState.connectionID.uuidString + box.id) }
+            if !box.isRunning && !preparing { StoppedBoxBar(box: box).id(workspace.connectionState.connectionID.uuidString + box.id) }
             // The agent is always the first child of this split. Never mount it
             // as a tab or reparent it when opening a supporting tool.
             HSplitView {
@@ -120,21 +124,23 @@ struct BoxWorkspaceView: View {
                     BoxActionMenu(box: box) { creationAction = .init(box: box, action: $0, connection: workspace.connectionState.connectionID) }
                 }
             }
-        } else if let creation, creation.phase == .starting {
-            VStack(spacing: 12) {
+        } else if preparing {
+            VStack(spacing: 10) {
                 ProgressView()
-                Text("Starting your box…").font(.headline)
-                Text(box.preparationStatus?.isEmpty == false ? box.preparationStatus! : box.status).font(.callout).foregroundStyle(.secondary)
+                Text(box.status).font(.headline)
+                if let stage = box.preparationStatus, !stage.isEmpty { Text(stage).font(.callout) }
+                if let last = workspace.inventory.boxesObservedAt {
+                    Text("Last checked \(last, style: .relative) ago").font(.caption).foregroundStyle(.secondary)
+                }
+                Button("Check status") {
+                    checkingStatus = true
+                    Task { await workspace.refreshFromSidebar(includeDetails: false); checkingStatus = false }
+                }.disabled(checkingStatus)
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
-                .contentShape(Rectangle()).onTapGesture { requestAgentFocus() }
-        } else if let harness, !["starting", "repairing"].contains(box.runtime.displayState ?? "") {
+        } else if let harness {
             ConsoleView(terminal: harness, focused: (layout.agentFocused || !layout.isSplit) && commands.agentFocusRequest?.layout === layout, onFocus: { layout.agentFocused = true }).studioTerminalFrame()
         } else if creation != nil {
             ProgressView("Waiting for the agent…").frame(maxWidth: .infinity, maxHeight: .infinity)
-                .contentShape(Rectangle()).onTapGesture { requestAgentFocus() }
-        } else if ["starting", "repairing"].contains(box.runtime.displayState ?? "") {
-            VStack(spacing: 12) { ProgressView(); Text(box.preparationStatus ?? "Preparing the box…").font(.callout).foregroundStyle(.secondary) }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle()).onTapGesture { requestAgentFocus() }
         } else { ContentUnavailableView("No harness terminal", systemImage: "terminal", description: Text("A startup hook or harness may have exited. You can still open a shell to inspect this box.")) }
     }

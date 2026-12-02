@@ -57,8 +57,20 @@ private actor EventFixture: DiscoboxClient, ProjectEventSource {
     private(set) var subscriptions = 0
     private(set) var requests: [BridgeRequest.Operation] = []
     private var deliver: ProjectEventReceiver?
+    private var holdList = false
+    private var held: CheckedContinuation<Void, Never>?
+    func holdNextList() { holdList = true }
+    func waitForList() async throws {
+        for _ in 0..<1000 where held == nil { try await Task.sleep(for: .milliseconds(1)) }
+        _ = try #require(held)
+    }
+    func releaseList() { held?.resume(); held = nil }
     func perform(_ request: BridgeRequest) async throws -> Data {
         requests.append(request.operation)
+        if request.operation == .sandboxes, holdList {
+            holdList = false
+            await withCheckedContinuation { held = $0 }
+        }
         return try await demo.perform(request)
     }
     func readEvents(endpoint: String, project: String, generation: UUID, after: Int64?, receive: @escaping ProjectEventReceiver) async throws {
@@ -101,4 +113,27 @@ private actor EventFixture: DiscoboxClient, ProjectEventSource {
     #expect(await client.subscriptions == 1)
     session.disconnect()
     await #expect(throws: CancellationError.self) { try await client.send([change(4)]) }
+}
+
+
+@MainActor @Test func listingSupersedesOldStartingEventButPreservesEventsReceivedDuringRead() async throws {
+    let session = ConnectionSession(), client = EventFixture()
+    await session.connect(client: client, label: "fixture")
+    defer { session.disconnect() }
+    await session.selection.selectBox("demo-ui")
+    try await client.send([change(1, state: "starting"), control(.checkpoint, 1)])
+    #expect(session.selection.selectedBox?.lifecycle == .starting)
+    await session.refreshFromSidebar(includeDetails: false)
+    #expect(session.selection.selectedBox?.lifecycle == .running)
+    // The stopped box's recent exec read must not delay attaching after startup.
+    let execsBefore = await client.requests.filter { $0 == .execs }.count
+    await session.selection.reconcileDetails(cadence: .init())
+    #expect(await client.requests.filter { $0 == .execs }.count == execsBefore + 1)
+    await client.holdNextList()
+    let refresh = Task { await session.refreshFromSidebar(includeDetails: false) }
+    try await client.waitForList()
+    try await client.send([change(2, state: "stopping")])
+    await client.releaseList()
+    await refresh.value
+    #expect(session.selection.selectedBox?.lifecycle == .stopping)
 }

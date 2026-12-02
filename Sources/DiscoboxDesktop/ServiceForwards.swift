@@ -6,13 +6,14 @@ import DiscoboxCore
 /// working when the drawer is hidden. Disconnect/stop/app exit release them.
 @MainActor @Observable final class ServiceForwards {
     private struct Key: Hashable {
+        let endpoint: String
         let connection: UUID
         let project: String
         let box: String
     }
     private var sessions: [Key: ServiceForwardSession] = [:]
     private func key(box: String, workspace: ConnectionSession) -> Key {
-        Key(connection: workspace.connectionState.connectionID, project: workspace.connectionState.projectID ?? "", box: box)
+        Key(endpoint: workspace.connectionState.transportEndpoint, connection: workspace.connectionState.connectionID, project: workspace.connectionState.projectID ?? "", box: box)
     }
     func existingSession(box: String, workspace: ConnectionSession) -> ServiceForwardSession? {
         sessions[key(box: box, workspace: workspace)]
@@ -37,7 +38,8 @@ import DiscoboxCore
                 guard forward.loading else { break }
                 do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
             }
-            guard !Task.isCancelled, let workspace, workspace.connectionState.connectionID == identity.connection else { return }
+            guard !Task.isCancelled, let workspace, workspace.connectionState.connectionID == identity.connection,
+                  workspace.connectionState.transportEndpoint == identity.endpoint else { return }
             if let local = ForwardedServiceURL.resolve(url, ports: forward.ports) {
                 NSWorkspace.shared.open(local)
             } else if let window, window.attachedSheet == nil {
@@ -47,6 +49,11 @@ import DiscoboxCore
         }
     }
 
+    func closeTransport(_ endpoint: String) {
+        for key in Array(sessions.keys) where key.endpoint == endpoint {
+            sessions.removeValue(forKey: key)?.close()
+        }
+    }
     func close(box: String) {
         for key in Array(sessions.keys) where key.box == box {
             sessions.removeValue(forKey: key)?.close()

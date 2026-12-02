@@ -65,6 +65,7 @@ function drawDesk(){
     const n=counts(tickets.filter(t=>t.pi===i),'Needs you');
     return '<button data-scope="'+i+'" class="scopeRow '+(scope===i?'chosen':'')+'"><span class="scopeGlyph">'+['T','R','D'][i]+'</span><span><strong>'+p.name+'</strong><small>'+p.host+'</small></span>'+(n?'<b class="countAmber" aria-label="'+n+' needs you">'+n+'</b>':'')+'</button>';
   }).join('');
+  appendFactoryLinks($('orchestrators'));
   $('inbox').querySelector('.filters').innerHTML=['All work',...states].map(f=>'<button data-filter="'+f+'" aria-pressed="'+(f===filter)+'">'+f+' <small>'+(f==='All work'?scoped.length:counts(scoped,f))+'</small></button>').join('');
   $('workList').innerHTML=states.map(s=>{
     const group=visible.filter(t=>phase(t)===s);
@@ -97,6 +98,7 @@ $('desk').addEventListener('click',e=>{
 });
 function route(){
   const parts=location.hash.slice(1).split('/');
+  if (renderFactoryRoute(parts)) return;
   const terminal=parts[0]==='terminal' && projects[parts[1]]?.items?.[parts[2]]!==undefined;
   $('layout').hidden=!terminal;$('desk').hidden=terminal;
   document.body.classList.toggle('inboxMode',!terminal);

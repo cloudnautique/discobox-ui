@@ -13,6 +13,7 @@ struct WorkspaceView: View {
     @State private var responsiveRail = false
     @State private var showInbox = false
     @State private var showWorkInbox = false
+    @State private var showWorkServices = false
     @State private var taskBox: BoxLocation?
     @AppStorage("boxGrouping") private var grouping = "repository"
     @AppStorage("boxGroupingTagKey") private var groupingTagKey = ""
@@ -63,7 +64,9 @@ struct WorkspaceView: View {
         let family = workspace.selection.sandboxID.flatMap { box in
             families.first { $0.contains(BoxLocation(connection: connections.activeID, box: box)) }
         }
-        let stackTasks = family != nil && !commands.focusMode && !commands.showInspector && !commands.isAgentMaximized && commands.currentLayout?.isSplit == true && contentWidth - sidebarWidth < 1050
+        let hasTasks = family.map { $0.taskCount > 0 || $0.work.contains { $0.issue != nil || !$0.pullRequests.isEmpty } } ?? false
+        let showWorkRail = family != nil && (hasTasks || showWorkServices)
+        let stackTasks = showWorkRail && !commands.focusMode && !commands.showInspector && !commands.isAgentMaximized && (commands.currentLayout?.isSplit == true ? contentWidth - sidebarWidth < 1050 : contentWidth - sidebarWidth < 650)
         let detailLayout = stackTasks ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
         Group {
             if workspace.connectionState.isConnecting && connections.sessions.contains(where: { $0 !== workspace && $0.connectionState.isConnected }) != true {
@@ -105,13 +108,13 @@ struct WorkspaceView: View {
                                 } else if let box = workspace.selection.selectedBox { BoxWorkspaceView(box: box).id(workspace.connectionState.connectionID.uuidString + box.id) }
                                 else { ContentUnavailableView("Choose a box", systemImage: "shippingbox", description: Text("Your agent sessions, shells, and services in one workspace.")) }
                             }.frame(maxWidth: .infinity, maxHeight: .infinity)
-                            if let family, !commands.focusMode, !commands.isAgentMaximized, !commands.showInspector {
+                            if let family, showWorkRail, !commands.focusMode, !commands.isAgentMaximized, !commands.showInspector {
                                 Divider()
-                                OrchestratorTaskRail(family: family, taskBox: $taskBox)
+                                OrchestratorTaskRail(family: family, taskBox: $taskBox, showServices: $showWorkServices)
                                     .frame(width: stackTasks ? nil : min(460, max(266, (contentWidth - sidebarWidth) * 0.39)), height: stackTasks ? 230 : nil)
                                     .id(family.id)
                             } else if inspectorRailVisible, let box = workspace.selection.selectedBox {
-                                ServiceRail(box: box).id(workspace.connectionState.connectionID.uuidString + box.id)
+                                ServiceRail(box: box, showPorts: family == nil ? nil : { showWorkServices = true }).id(workspace.connectionState.connectionID.uuidString + box.id)
                             }
                         }
                         .inspector(isPresented: $commands.showInspector) {
@@ -184,9 +187,15 @@ struct WorkspaceView: View {
                     ToolbarItem(id: "workspace.actions", placement: .automatic) {
                         HStack(spacing: 12) {
                             WorkspaceDesktopButton()
-                            Button { commands.toggleServices() } label: { Label("Services", systemImage: "network") }
+                            Button {
+                                if family != nil && !commands.focusMode {
+                                    commands.restoreAgentLayout()
+                                    commands.showInspector = false
+                                    showWorkServices.toggle()
+                                } else { commands.toggleServices() }
+                            } label: { Label("Services", systemImage: "network") }
                                 .labelStyle(.titleAndIcon).buttonStyle(.borderless)
-                                .foregroundStyle(commands.showInspector && commands.inspectorSection == "services" ? DiscoboxAppearance.accent : .primary)
+                                .foregroundStyle((showWorkServices && family != nil || commands.showInspector && commands.inspectorSection == "services") ? DiscoboxAppearance.accent : .primary)
                                 .disabled(workspace.selection.selectedBox == nil).help("Show or hide services")
                                 .accessibilityIdentifier("workspace.services")
                             Menu {
@@ -217,8 +226,8 @@ struct WorkspaceView: View {
             WorkspaceHostDialogs(showInbox: $showInbox).id(workspace.connectionState.connectionID)
         }
         .onChange(of: connections.activeID) { showInbox = false }
-        .onChange(of: family?.id) { taskBox = nil }
-        .onChange(of: showWorkInbox) { taskBox = nil }
+        .onChange(of: family?.id) { taskBox = nil; showWorkServices = false }
+        .onChange(of: showWorkInbox) { taskBox = nil; showWorkServices = false }
         .background { WorkspaceDialogs() }
         .sheet(isPresented: $showTagFilters) {
             TagFilterSheet(choices: tagChoices, selected: tagBinding, matchAny: matchAnyBinding)
@@ -231,7 +240,7 @@ struct WorkspaceView: View {
                 Text("Work inbox").tag(true)
             }.pickerStyle(.segmented).labelsHidden().padding(.horizontal, 14).padding(.top, 8)
             if showWorkInbox {
-                OrchestratorInboxView(families: families, selected: selected) { taskBox = nil }
+                OrchestratorInboxView(families: families, selected: selected) { taskBox = nil; showWorkServices = false }
             } else {
                 boxBrowserControls
             }

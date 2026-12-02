@@ -8,11 +8,13 @@ import Glibc
 public protocol DiscoboxClient: Sendable {
     func perform(_ request: BridgeRequest) async throws -> Data
     func prepareConnection() async throws -> String?
+    func retireInterruptedTransport() async
     func closeConnection()
 }
 
 extension DiscoboxClient {
     public func prepareConnection() async throws -> String? { nil }
+    public func retireInterruptedTransport() async {}
     public func closeConnection() {}
     public func decode<T: Decodable & Sendable>(_ request: BridgeRequest, as type: T.Type) async throws -> T {
         let data = try await perform(request)
@@ -28,16 +30,19 @@ public actor CompanionClient: DiscoboxClient {
     let executable: URL
     private let endpoint: String
     private nonisolated let remote: IrohConnection?
+    private let probeTimeout: TimeInterval
     private let approvalTimeout: TimeInterval
 
     public init(executable: URL, endpoint: String, identitySeed: Data? = nil, relayURLs: [String] = [], directOnly: Bool = false) {
         self.executable = executable
         self.endpoint = endpoint
+        probeTimeout = 20
         approvalTimeout = 25
         remote = identitySeed.map { IrohConnection(executable: executable, endpoint: endpoint, seed: $0, relayURLs: relayURLs, directOnly: directOnly) }
     }
     // Short deadlines let offline tests exercise a truly unresponsive helper.
-    init(executable: URL, endpoint: String, approvalTimeout: TimeInterval) {
+    init(executable: URL, endpoint: String, approvalTimeout: TimeInterval, probeTimeout: TimeInterval = 20) {
+        self.probeTimeout = probeTimeout
         self.executable = executable; self.endpoint = endpoint
         self.approvalTimeout = approvalTimeout; remote = nil
     }
@@ -45,6 +50,7 @@ public actor CompanionClient: DiscoboxClient {
         if let remote { return try await remote.prepare() }
         return endpoint
     }
+    public func retireInterruptedTransport() async { await remote?.retireEstablished() }
     public nonisolated func closeConnection() { remote?.close() }
 
     public func perform(_ request: BridgeRequest) async throws -> Data {
@@ -58,9 +64,23 @@ public actor CompanionClient: DiscoboxClient {
         let timeoutMessage = writesApproval
             ? "The remote approval operation timed out. It may have been recorded. Reload the request and check stored credentials before trying again. Nothing was retried."
             : "Checking approvals timed out. The computer may be unreachable. Reload to try again; no decision was sent."
-        let deadline: TimeInterval? = request.operation == .serverPeer ? 5 : (isApproval ? approvalTimeout : nil)
-        let job = ProcessRequest(executable: executable, endpoint: destination, timeout: deadline,
-                                 timeoutMessage: request.operation == .serverPeer ? "The computer did not report its identity in time." : timeoutMessage,
+        let deadline: TimeInterval?
+        let message: String
+        switch request.operation {
+        case .rotateToken:
+            deadline = approvalTimeout
+            message = "The server did not confirm token rotation in time. Check the credential before retrying."
+        case .defaultProject, .sandboxes:
+            deadline = probeTimeout
+            message = "The computer did not respond to the connection check in time."
+        case .serverPeer:
+            deadline = 5
+            message = "The computer did not report its identity in time."
+        default:
+            deadline = isApproval ? approvalTimeout : nil
+            message = timeoutMessage
+        }
+        let job = ProcessRequest(executable: executable, endpoint: destination, timeout: deadline, timeoutMessage: message,
                                  permission: request.operation.permission, payload: payload, progress: progress)
         let context = GuestReadDiagnostics.context
         let token: UUID?

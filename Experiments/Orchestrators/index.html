@@ -19,7 +19,7 @@ aside{border-left:1px solid var(--line);background:#212226;overflow:auto}.asideh
 .captures figcaption{margin:8px 0;color:var(--dim)}
 .captures strong{float:right;color:var(--ink);font-variant-numeric:tabular-nums}
 .captures img{display:block;width:100%;border-radius:6px}.captures a{cursor:zoom-in}
-</style><link rel="stylesheet" href="workspace-tools.css"><link rel="stylesheet" href="orchestrators.css"></head><body>
+</style><link rel="stylesheet" href="workspace-tools.css"><link rel="stylesheet" href="orchestrators.css"><link rel="stylesheet" href="factory-launch.css"></head><body>
 <header><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><b>Discobox</b><span class="subtle">/</span><span id="breadcrumb"></span><span class="grow"></span><div class="toolstrip" aria-label="Box tools">
 <button data-tool="shell" title="Show shells"><span>▣</span> <b id="shellLabel">New shell</b></button>
 <button data-tool="files"><span>▱</span> Files</button>
@@ -30,7 +30,7 @@ aside{border-left:1px solid var(--line);background:#212226;overflow:auto}.asideh
 <main id="desk" hidden>
   <nav id="orchestrators" aria-label="Orchestrators"></nav>
   <section id="inbox" aria-label="Work inbox">
-    <div class="deskHeading"><h1 id="deskTitle"></h1><button class="ctrl" id="openLead">Open terminal ↗</button></div>
+    <div class="deskHeading"><h1 id="deskTitle"></h1><a id="newFactory" class="ctrl" href="#new-factory">＋ New software factory…</a><button class="ctrl" id="openLead">Open terminal ↗</button></div>
     <p id="deskScope"></p>
     <div class="filters" aria-label="Filter by state"></div>
     <div id="workList"></div>
@@ -42,6 +42,37 @@ aside{border-left:1px solid var(--line);background:#212226;overflow:auto}.asideh
 <section class="terminal" aria-label="Parent terminal simulation"><div class="transcript" id="transcript"></div>
 <form class="command" id="parentForm"><span class="lav">❯</span><input id="parentInput" autocomplete="off" spellcheck="false"></form><span class="target" id="parentTarget"></span></section>
 <section id="shellTray" aria-label="Shells" hidden></section><div class="shelf" id="shelf"></div></article><aside id="rail" aria-label="Subtask inspector"></aside></main>
+<main id="factoryWorkspace" hidden>
+  <nav aria-label="Factory navigation"><a href="#inbox">‹ Work inbox</a><h3 class="navgroup">Factories</h3><div id="factoryList"></div></nav>
+  <article>
+    <div class="head"><small id="factoryLocation"></small><h1>Software factory</h1><div id="factoryHarness" class="sub"></div></div>
+    <section class="terminal" aria-label="Simulated manager terminal"><div class="transcript" id="factoryTranscript" aria-live="polite"></div>
+      <form class="command" id="factoryReply"><label for="factoryInput" class="lav" aria-label="Reply to manager">❯</label><input id="factoryInput" autocomplete="off" placeholder="Reply to the manager"></form>
+    </section>
+  </article>
+  <aside class="factoryContext"><h2>Manager</h2><dl><dt>Status</dt><dd id="factoryStatus"></dd><dt>Source</dt><dd>discobox-ai/factory-demo · main</dd></dl>
+    <h3>Workers</h3><p>Workers appear here when the manager delegates a job.</p>
+    <a href="#terminal/0/0/overview/0">Explore a sample with workers ↗</a>
+  </aside>
+</main>
+<dialog id="factoryDialog" aria-labelledby="factoryDialogTitle">
+  <form id="factoryForm">
+    <div class="factoryIntro"><small>New box template</small><h2 id="factoryDialogTitle">New software factory</h2>
+      <p>Launch a manager that can triage issues and delegate work to other boxes.</p></div>
+    <div class="factoryFields">
+      <label for="factoryComputer">Computer</label><select id="factoryComputer"><option>This Mac</option><option>Build host</option></select>
+      <label for="factoryPool">Pool</label><select id="factoryPool"></select>
+      <label for="factoryAgent">Manager harness</label><select id="factoryAgent"></select>
+    </div>
+    <section id="existingFactory" hidden><strong>A factory manager already exists here</strong><a id="resumeFactory" class="ctrl">Open manager ↗</a></section>
+    <section class="factoryAccess"><h3>Manager access</h3><p>This box can create and manage its workers. You’ll review GitHub access separately during setup.</p></section>
+    <details class="factoryRecipe"><summary>Launch details</summary><dl>
+      <dt>Template</dt><dd><a href="https://github.com/discobox-ai/factory-demo" target="_blank" rel="noreferrer">discobox-ai/factory-demo @ main ↗</a></dd>
+      <dt>First prompt</dt><dd><code>/setup</code></dd><dt>Project skills</dt><dd>Excluded for this box</dd>
+    </dl></details>
+    <div class="factoryActions"><button type="button" id="cancelFactory" class="ctrl">Cancel</button><button class="primary" id="createFactory" type="submit">Create factory manager</button></div>
+  </form>
+</dialog>
 <footer><span class="grow"></span>Prototype · simulated harness output and work items</footer>
 <dialog id="toolDialog"><div class="dialogBar"><div><small id="toolOwner"></small><h2 id="toolTitle"></h2></div><span class="grow"></span><button class="ctrl" id="closeTool">Done</button></div><div id="toolBody"></div></dialog>
-<script src="terminal-workspace.js"></script><script src="workspace-tools.js"></script><script src="orchestrators.js"></script></body></html>
+<script src="terminal-workspace.js"></script><script src="workspace-tools.js"></script><script src="factory-launch.js"></script><script src="orchestrators.js"></script></body></html>

@@ -4,7 +4,7 @@ import DiscoboxCore
 @testable import DiscoboxUI
 
 @MainActor enum OrchestratorRailSmoke {
-    static func run(connections: Connections, session: ConnectionSession, store: TerminalStore, commands: WorkspaceCommands) async throws {
+    static func run(connections: Connections, session: ConnectionSession, store: TerminalStore, forwards: ServiceForwards, commands: WorkspaceCommands) async throws {
         try await session.commands.performBoxAction(.start, boxID: "demo-api", connection: session.connectionState.connectionID)
         await session.selection.selectBox("demo-tests")
         try await wait { commands.window?.contentView != nil }
@@ -30,7 +30,7 @@ import DiscoboxCore
             let families = OrchestratorFamily.families(in: connections.qualifiedBoxes)
             let rows: [String?] = OrchestratorWork.State.allCases.flatMap { state -> [String?] in
                 let ids = families.filter { $0.state == state }.map { Optional($0.lead.box.id) }
-                return ids.isEmpty ? [] : [nil] + ids
+                return ids.isEmpty ? [] : [nil] + (state == .stopped ? [] : ids)
             }
             guard let index = rows.firstIndex(of: "demo-ui"), let root = window.contentView else { throw DiscoboxError("Missing lead") }
             func tableView() -> NSTableView? {
@@ -76,11 +76,16 @@ import DiscoboxCore
             print("ORCHESTRATOR_CHILD_TYPED_OK")
         }
         guard let tabs = views(root).compactMap({ $0 as? NSSegmentedControl }).first(where: {
-            $0.segmentCount == 3 && $0.label(forSegment: 1) == "Files"
+            $0.segmentCount == 4 && $0.label(forSegment: 1) == "Files"
         }) else { throw DiscoboxError("Missing task tools") }
         tabs.selectedSegment = 1
         _ = tabs.sendAction(tabs.action, to: tabs.target)
         try await wait { views(root).contains { ($0 as? NSTextField)?.placeholderString == "Folder path" } }
+        tabs.selectedSegment = 3
+        _ = tabs.sendAction(tabs.action, to: tabs.target)
+        try await wait {
+            forwards.existingSession(box: "demo-api", workspace: session)?.ports.contains { $0.port == 5173 } == true
+        }
         guard session.selection.sandboxID == "demo-ui" else { throw DiscoboxError("Task replaced lead selection") }
         try await clickLead()
         try await wait { terminal("demo-api")?.window == nil && terminal("demo-ui")?.window === window }

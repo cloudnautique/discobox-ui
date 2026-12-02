@@ -77,6 +77,7 @@ struct CredentialSettings: View {
     @Environment(ConnectionSession.self) private var workspace
     @State private var credentials: [JSONValue] = []
     @State private var details: CredentialDetailsRequest?
+    @State private var rotation: CredentialDetailsRequest?
     @State private var search = ""
     @State private var pendingDelete: JSONValue?
     @State private var pendingDeleteConnection: UUID?
@@ -107,6 +108,11 @@ struct CredentialSettings: View {
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
+                        if item["type"].string == "token" {
+                            Button("Rotate token…") {
+                                rotation = .init(secret: item, connection: workspace.connectionState.connectionID)
+                            }.disabled(busy || workspace.connectionState.isDemo || workspace.connectionState.connectionError != nil)
+                        }
                         Button("Details…") { details = .init(secret: item, connection: workspace.connectionState.connectionID) }
                             .disabled(busy || workspace.connectionState.isDemo)
                         Button("Delete…", role: .destructive) {
@@ -132,6 +138,17 @@ struct CredentialSettings: View {
         .task(id: workspace.connectionState.connectionID) {
             credentials = []; pendingDelete = nil; error = nil
             await refresh()
+        }
+        .sheet(item: $rotation) { request in
+            TokenRotationView(request: request, computer: workspace.profile.displayName) {
+                Task {
+                    guard request.connection == workspace.connectionState.connectionID else { return }
+                    await refresh()
+                    if request.connection == workspace.connectionState.connectionID {
+                        await workspace.approvalStore.refreshApprovals()
+                    }
+                }
+            }.environment(workspace)
         }
         .sheet(item: $details) { request in
             CredentialDetailsView(request: request) { confirmed in

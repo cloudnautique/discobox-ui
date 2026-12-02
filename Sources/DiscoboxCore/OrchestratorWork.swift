@@ -9,13 +9,16 @@ public struct OrchestratorWork: Identifiable {
         let pull: Int?
     }
     public enum State: Int, CaseIterable {
-        case needsYou, working, ready, other
+        case needsYou, transitioning, working, ready, running, stopped, unknown
         public var title: String {
             switch self {
             case .needsYou: "Needs you"
             case .working: "Working"
             case .ready: "Ready"
-            case .other: "Other work"
+            case .transitioning: "Changing state"
+            case .running: "Running"
+            case .stopped: "Stopped"
+            case .unknown: "Status unknown"
             }
         }
     }
@@ -23,7 +26,7 @@ public struct OrchestratorWork: Identifiable {
     public let orchestrator: ConnectedBox
     public private(set) var boxes: [ConnectedBox] = []
     public private(set) var pullRequests: Set<Int> = []
-    public private(set) var state: State = .other
+    public private(set) var state: State = .unknown
 
     public var title: String {
         if let issue = id.issue { return "\(id.repository) #\(issue)" }
@@ -39,10 +42,30 @@ public struct OrchestratorWork: Identifiable {
 
     public static func state(of box: ConnectedBox) -> State {
         let tags = box.box.meta?.tags ?? [:]
-        if box.needsAttention || tags["needs-input"] != nil || tags["blocked"] != nil { return .needsYou }
+        if let activity = box.activity, activity.approvalCount > 0, activity.state == .approval { return .needsYou }
+        guard box.power.isCurrent else { return .unknown }
+        if box.needsAttention || box.box.matchesAttention || box.activity?.needsYou == true || tags["needs-input"] != nil || tags["blocked"] != nil { return .needsYou }
+        if box.box.lifecycle.isTransitioning || box.box.lifecycle == .pending { return .transitioning }
         if tags["ready"] != nil { return .ready }
         if box.activity?.isWorking == true { return .working }
-        return .other
+        if box.power.isRunning { return .running }
+        if box.box.lifecycle == .stopped { return .stopped }
+        return .unknown
+    }
+
+    public static func statusLabel(for item: ConnectedBox) -> String {
+        if let activity = item.activity, activity.approvalCount > 0, activity.state == .approval { return activity.label }
+        guard item.power.isCurrent else { return item.power.label }
+        if let activity = item.activity, activity.needsYou { return activity.label }
+        if item.box.needsRepair { return item.box.status }
+        if item.box.runningWarning != nil { return "Running with a warning" }
+        let tags = item.box.meta?.tags ?? [:]
+        if tags["blocked"] != nil { return "Blocked" }
+        if tags["needs-input"] != nil { return "Needs input" }
+        guard item.power.isRunning else { return item.power.label }
+        if tags["ready"] != nil { return "Ready" }
+        if let activity = item.activity, activity.state != .unavailable { return activity.label }
+        return "Running · activity unknown"
     }
 
     public static func groups(in boxes: [ConnectedBox]) -> [Self] {
@@ -84,6 +107,11 @@ public struct OrchestratorFamily: Identifiable {
     public let lead: ConnectedBox
     public let work: [OrchestratorWork]
     public var state: OrchestratorWork.State { work[0].state }
+    /// A child can put its idle or stopped lead in the Working or Needs you section.
+    public var statusSource: ConnectedBox {
+        if OrchestratorWork.state(of: lead) == state { return lead }
+        return work[0].boxes.first { OrchestratorWork.state(of: $0) == state } ?? lead
+    }
     public var taskCount: Int { work.reduce(-1) { $0 + $1.boxes.count } }
     public func contains(_ location: BoxLocation) -> Bool {
         work.contains { $0.boxes.contains { $0.id == location } }

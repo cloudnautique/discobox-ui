@@ -4,12 +4,25 @@ import SwiftUI
 struct OrchestratorTaskRail: View {
     let family: OrchestratorFamily
     @Binding var taskBox: BoxLocation?
+    @Binding var showServices: Bool
     @Environment(ConnectionSession.self) private var workspace
     @Environment(WorkspaceCommands.self) private var commands
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let taskBox, let task = family.work.lazy.flatMap(\.boxes).first(where: { $0.id == taskBox }),
+            if showServices, let box = workspace.selection.selectedBox {
+                HStack {
+                    VStack(alignment: .leading) {
+                        Label("Network services", systemImage: "network").font(.headline)
+                        Text(box.sidebarTitle).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button { showServices = false } label: { Image(systemName: "xmark") }
+                        .buttonStyle(.borderless).accessibilityLabel("Close network services")
+                }.padding(12)
+                Divider()
+                ServicesView(box: box).id(box.id)
+            } else if let taskBox, let task = family.work.lazy.flatMap(\.boxes).first(where: { $0.id == taskBox }),
                task.box.id != workspace.selection.sandboxID {
                 Button {
                     self.taskBox = nil
@@ -21,9 +34,14 @@ struct OrchestratorTaskRail: View {
                 Divider()
                 TaskBoxPane(box: task).id(task.id)
             } else {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Tasks · \(family.taskCount)").font(.headline)
-                    Text(family.lead.title).font(.caption).foregroundStyle(.secondary)
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Tasks · \(family.taskCount)").font(.headline)
+                        Text(family.lead.title).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button { showServices = true } label: { Label("Services", systemImage: "network") }
+                        .buttonStyle(.borderless).help("Show network services for the main box")
                 }.padding(12)
                 Divider()
                 ScrollView {
@@ -78,18 +96,12 @@ struct OrchestratorTaskRail: View {
     }
 
     private func status(_ box: ConnectedBox) -> String {
-        let tags = box.box.meta?.tags ?? [:]
-        let reported: String?
-        if tags["needs-input"] != nil { reported = "Needs input" }
-        else if tags["blocked"] != nil { reported = "Blocked" }
-        else if tags["ready"] != nil { reported = "Ready" }
-        else { reported = nil }
-        return [tags["job"], reported, box.activity?.label ?? box.power.label].compactMap { $0 }.joined(separator: " · ")
+        [box.box.meta?.tags?["job"], OrchestratorWork.statusLabel(for: box)].compactMap { $0 }.joined(separator: " · ")
     }
 }
 
 private struct TaskBoxPane: View {
-    enum Tab: String, CaseIterable { case terminal = "Terminal", files = "Files", changes = "Changes" }
+    enum Tab: String, CaseIterable { case terminal = "Terminal", files = "Files", changes = "Changes", services = "Services" }
     let box: ConnectedBox
     @Environment(ConnectionSession.self) private var workspace
     @Environment(WorkspaceCommands.self) private var commands
@@ -139,6 +151,8 @@ private struct TaskBoxPane: View {
                 ContentUnavailableView("Task terminal unavailable", systemImage: "terminal", description: Text(selection.detailError ?? box.power.label))
                 Button("Reload terminal") { reload += 1 }
             }
+        case .services:
+            ServicesView(box: box.box, boxSelection: selection)
         case .files:
             if box.box.isRunning { FilesView(boxSelection: selection) }
             else { ContentUnavailableView("Files unavailable", systemImage: "folder", description: Text(box.power.label)) }
