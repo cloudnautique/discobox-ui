@@ -1,6 +1,6 @@
 # Parity with discobox-ui
 
-The work queue for the port. Each row is a slice from `UX-SPEC.md` §8, in build
+The status table for the port; `TODO.md` is the ordered work list. Each row is a slice from `UX-SPEC.md` §8, in build
 order, with what exists today and what is left. Tick a box only when the
 slice's "done when" in §8 holds on macOS, Windows and Linux.
 

@@ -1,0 +1,150 @@
+# To do
+
+The ordered work list for the port. `PARITY.md` keeps the per-slice status;
+this file says what to build next and why. Swift references are under
+`../Sources/DiscoboxDesktop` (D/) and `../Sources/DiscoboxCore` (C/). Check an
+item off when it works in the demo and, read-only, against a real server.
+
+## 1. Work inbox as the primary view
+
+Upstream's `explore/orchestrator-work-inbox` (merged into `rune`) adds an
+issue-driven inbox beside the box list. It's the direction, but the Swift
+version loses detail the Boxes view has. So the inbox becomes the default
+sidebar and keeps the parts of the Boxes view that carry that detail.
+
+- [ ] **Agent activity.** Port `C/AgentActivity.swift`: working, idle,
+      finished, approval, question, sign-in, blocked, failed, unavailable,
+      inactive, with label, message and approval count. The inbox's states,
+      the status lights and the Needs you / Working filters all come from it.
+- [ ] **Work grouping.** Port `C/OrchestratorWork.swift`
+      (`OrchestratorWork.groups`, `OrchestratorFamily.families`, `state(of:)`,
+      `statusLabel(for:)`) into `src/app.rs`, with
+      `Tests/DiscoboxCoreTests/OrchestratorWorkTests.swift` as unit tests.
+      Work is grouped by root box, then by `repo` + `issue` / `pr` tags
+      inherited down the parent outline. The order is Needs you, Changing
+      state, Working, Ready, Running, Stopped, Status unknown.
+- [ ] **Sidebar: "Work inbox" | "Boxes", with the inbox first.**
+  - Keep from the Boxes view:
+    - the computer scope selector, which also opens a computer's pool
+      resources;
+    - the state filter (All / Needs you / Working / Running / Stopped);
+    - search;
+    - refresh across all computers;
+    - the count.
+  - Inbox rows keep the box view's fidelity:
+    - a status light from the row's status source;
+    - title;
+    - the status label plus the computer, or the child box that put the
+      lead in this section;
+    - repository and branch;
+    - the task count;
+    - the same context menu as box rows (start/stop/archive/copy ID).
+  - Sections are collapsible, with Stopped collapsed by default. The empty
+    state reads "No work yet".
+- [ ] **Task rail** (`D/OrchestratorTaskRail.swift`), to the right of the
+      lead's terminal:
+  - "Tasks · N" with Issue #/PR # links (open in the browser) per work item;
+  - child task cards (title, `job` tag · status, activity message);
+  - a Services toggle.
+  - Opening a task shows a task pane with Terminal / Files / Changes /
+    Services. Changes opens an `ai.discobox.diff` session, so it's demo-only
+    until attach is safe.
+  - The rail stacks under the terminal when the window is narrow, and hides
+    in focus mode, when the agent is maximized, or when the inspector is
+    open.
+- [ ] **Opening a lead** restores the agent layout, closes the inspector, and
+      focuses the agent (`OrchestratorInboxView.open`).
+- [ ] **Harness usage section** stays docked at the bottom of both sidebar
+      modes (see 3).
+
+## 2. Live terminal (`PARITY` 5)
+
+Today the agent pane is a read-only `/screen` preview. Everything
+interactive depends on this, the task pane's terminal included.
+
+- [ ] Embedded VT (alacritty_terminal) rendering in Rune, with selection,
+      scrollback, copy/paste and the key mappings (§7).
+- [ ] The attach websocket with resumable framing (`WIRE.md`), plus the
+      attach status strip (`D/TerminalAttachStatus.swift`).
+- [ ] The read-only strip for saved screens, and Ctrl-A Ctrl-A sending 0x01.
+- [ ] Tested only with `--demo` and headless scenes: attaching starts a
+      stopped box and keeps a running one awake.
+
+## 3. Missing feature areas
+
+Each is its own slice. They're listed roughly in the order they build on
+each other.
+
+- [ ] **Services and port forwarding** (`PARITY` 14). Covers
+      `D/ServicesView.swift`, `D/ServiceForwards.swift`, the ServiceRail, and
+      localhost link rewriting. A forward listens on the user's machine and
+      tunnels to the box. Starting one doesn't change the box, so a forward
+      may be tested read-only against a real box.
+- [ ] **Desktop viewer.** Covers `D/DesktopWindow.swift` and
+      `D/WorkspaceDesktopButton.swift`: the box's desktop in its own window,
+      over a forward.
+- [ ] **Files** (`PARITY` 15). Covers `D/FilesView.swift` and
+      `D/FilesTable.swift`: the browser, download with progress, upload, drag
+      in and out, and conflicts. Browsing and downloading are reads; upload is
+      demo-only.
+- [ ] **Approvals** (`PARITY` 11). Covers `D/ApprovalViews.swift`,
+      `D/ScopedCredentialApprovalView.swift`, `D/ConsentApprovalView.swift`,
+      `D/ApprovalCredentialPicker.swift` and `D/ApprovalNotifications.swift`:
+      the inbox, the status-bar count, durations, receipts, OS notifications,
+      and "Review approvals (N)" on task cards. Answering an approval is
+      demo-only.
+- [ ] **Secrets and credentials** (`PARITY` 18). Covers
+      `D/CredentialDetailsView.swift`, `D/CredentialRouteEditor.swift`,
+      `D/NewBoxCredentials.swift` and `D/TokenRotationView.swift` (the token
+      rotation from Settings is new upstream). It's a Credentials tab in
+      Settings, with route and limit editing.
+- [ ] **Harness usage.** `D/HarnessUsageView.swift` (`HarnessUsageSection`)
+      is the usage shelf in the sidebar, fed from `C/HarnessUsage.swift`.
+      It's read-only.
+- [ ] **Computer usage: pool resources and network** (`PARITY` 17). Covers
+      `D/PoolResourcesView.swift` and `D/PoolNetworkView.swift`: CPU, memory
+      and disk per computer, health levels, clear caches, and the proxy/CA
+      editor. It opens from the inbox's computer menu. The view is
+      read-only; clearing caches and saving network settings are demo-only.
+- [ ] **Harness management** (`PARITY` 18). Covers
+      `D/HarnessManagementView.swift`, `D/HarnessConfigurationView.swift`
+      and `D/HarnessLaunchSettings.swift`: the harness window, the
+      review/save-back flow, and the default harness.
+
+## 4. Box lifecycle and workspace
+
+- [ ] **New box** (`PARITY` 10). Covers `NewBoxSheet`: pool health,
+      harness, repository, prompt, manager access and secrets. It's
+      demo-only.
+- [ ] **Shells and splits** (`PARITY` 8): new, close and rename shell,
+      splits, side by side, saved screens, and pane fractions
+      (`D/SplitPersistence.swift`).
+- [ ] **Bulk actions, purge and rename** (`PARITY` 9). Covers
+      `D/BulkBoxActionView.swift` and `D/BoxActionViews.swift`, plus
+      blocking transitioning states.
+- [ ] **Audit and tools** (`PARITY` 16). Covers `D/ToolsView.swift` and
+      the audit list/detail/follow/export.
+- [ ] **Editor launch and box links** (`PARITY` 19). Covers
+      `D/EditorLauncher.swift`, `D/EditorPicker.swift`,
+      `D/EditorCommand.swift` and `D/BoxLinkNavigation.swift`: the
+      `discobox://` registration per OS.
+
+## 5. Plumbing
+
+- [ ] **Project event stream** (`PARITY` 13): SSE `/projects/{p}/events`,
+      checkpoints, cursor, and fallback to polling. It replaces most polling
+      and makes the inbox update live.
+- [ ] **Recover sleeping hosts** (new upstream in `C/ConnectionSession.swift`
+      and `C/IrohConnection.swift`), plus the network-change trigger
+      (`PARITY` 4).
+- [ ] **Settings:** add the Harnesses and Credentials tabs and the read
+      counters in Diagnostics (`PARITY` 20).
+- [ ] **Store the iroh identity in the OS secure store** (`PARITY` 12).
+- [ ] **Notifications** for approvals and boxes that need you, per OS.
+
+## 6. Release
+
+- [ ] Signed and notarized macOS `.app` in CI. Today it's a bare binary
+      that Gatekeeper quarantines.
+- [ ] A signed Windows build, and Linux packaging (AppImage or .deb).
+- [ ] A `rune-v*` tag that cuts a pre-release with all three.
