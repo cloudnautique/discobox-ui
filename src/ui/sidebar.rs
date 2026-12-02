@@ -147,7 +147,7 @@ fn box_row(s: &State, b: &Sandbox, depth: usize, p: &Palette) -> El {
         detail.push(err.to_string());
     } else {
         detail.push(b.lifecycle().title().to_string());
-        if let Some(branch) = b.tag("branch") {
+        if let Some(branch) = b.branch() {
             detail.push(branch.to_string());
         }
     }

@@ -105,25 +105,31 @@ impl Lifecycle {
 }
 
 impl Sandbox {
+    /// The box's lifecycle as one value, as discobox-ui reads it: the server's `displayState`
+    /// when it reports one; otherwise `state`, refined by `runtimeState` once ready.
     pub fn lifecycle(&self) -> Lifecycle {
         let r = &self.runtime;
-        if r.state == "archived" || r.display_state.as_deref() == Some("archived") {
-            return Lifecycle::Archived;
-        }
-        if r.state == "failed" || r.state == "error" {
-            return Lifecycle::Failed;
-        }
-        if r.state == "provisioning" || r.state == "pending" {
-            return Lifecycle::Provisioning;
-        }
-        match r.runtime_state.as_deref().or(r.display_state.as_deref()) {
-            Some("running") => Lifecycle::Running,
-            Some("starting") => Lifecycle::Starting,
-            Some("stopping") => Lifecycle::Stopping,
-            Some("stopped") | Some("exited") => Lifecycle::Stopped,
-            Some("paused") => Lifecycle::Paused,
+        let raw = match (&r.display_state, r.state.as_str()) {
+            (Some(d), _) if !d.is_empty() => d.as_str(),
+            (_, "ready") => r.runtime_state.as_deref().unwrap_or(""),
+            (_, state) => state,
+        };
+        match raw.to_ascii_lowercase().as_str() {
+            "running" => Lifecycle::Running,
+            "starting" => Lifecycle::Starting,
+            "stopping" => Lifecycle::Stopping,
+            "stopped" | "exited" | "suspended" => Lifecycle::Stopped,
+            "paused" => Lifecycle::Paused,
+            "archived" | "archiving" | "deleted" | "deleting" => Lifecycle::Archived,
+            "failed" | "error" => Lifecycle::Failed,
+            "pending" | "provisioning" | "creating" | "repairing" => Lifecycle::Provisioning,
             _ => Lifecycle::Unknown,
         }
+    }
+
+    /// Failed, errored, or carrying an error message: what the Attention filter shows.
+    pub fn needs_attention(&self) -> bool {
+        self.lifecycle() == Lifecycle::Failed || self.runtime.error_message.as_deref().is_some_and(|m| !m.is_empty())
     }
 
     pub fn is_running(&self) -> bool {
@@ -146,9 +152,44 @@ impl Sandbox {
         self.meta.as_ref()?.description.as_deref().filter(|d| !d.is_empty())
     }
 
-    /// The repository a box was made from: its `repository` tag, else its config name.
-    pub fn repository(&self) -> Option<&str> {
-        self.tag("repository").or(self.config.name.as_deref())
+    /// The repository a box was made from, as `owner/repo`: the source URL; else the pool's
+    /// cache key (`remote/github.com/owner/repo`), which names the remote even for a source sent
+    /// from a local checkout; else that checkout's folder name; else the `repository` tag.
+    pub fn repository(&self) -> Option<String> {
+        let source = self.config.source.as_ref();
+        let field = |k: &str| source.and_then(|s| s.get(k)).and_then(Value::as_str).filter(|v| !v.is_empty());
+        let from_cache = || {
+            let rest = field("cacheKey")?.strip_prefix("remote/")?;
+            Some(rest.split_once('/').map(|(_, path)| path).unwrap_or(rest).to_string())
+        };
+        let folder = || {
+            let dir = field("localDirectory")?.trim_end_matches(['/', '\\']);
+            dir.rsplit(['/', '\\']).next().filter(|n| !n.is_empty()).map(str::to_string)
+        };
+        let raw = field("url").map(str::to_string)
+            .or_else(from_cache)
+            .or_else(folder)
+            .or_else(|| self.tag("repository").filter(|v| !v.is_empty()).map(str::to_string))?;
+        let mut value = if let Some((_, after)) = raw.split_once("://") {
+            after.split_once('/').map(|(_, path)| path).unwrap_or("").trim_matches('/').to_string()
+        } else if raw.starts_with("git@") {
+            raw.split_once(':').map(|(_, path)| path.to_string()).unwrap_or(raw)
+        } else {
+            raw
+        };
+        if value.ends_with(".git") {
+            value.truncate(value.len() - 4);
+        }
+        (!value.is_empty()).then_some(value)
+    }
+
+    /// The primary source's branch as the agent reports it, else the `branch` tag.
+    pub fn branch(&self) -> Option<String> {
+        let reported = self.runtime.agent_status.as_ref()
+            .and_then(|a| a.get("sources")).and_then(Value::as_array)
+            .and_then(|srcs| srcs.iter().find(|s| s.get("slug").and_then(Value::as_str) == Some("primary")))
+            .and_then(|s| s.get("branch")).and_then(Value::as_str);
+        reported.or_else(|| self.tag("branch")).filter(|b| !b.is_empty()).map(str::to_string)
     }
 
     pub fn title(&self) -> &str {
@@ -161,13 +202,17 @@ impl Sandbox {
         if q.is_empty() {
             return true;
         }
-        let mut hay = vec![self.display_name.as_str(), self.id.as_str()];
-        hay.extend(self.description());
-        hay.extend(self.config.name.as_deref());
+        let mut hay: Vec<String> = vec![self.display_name.clone(), self.id.clone()];
+        hay.extend(self.repository());
+        hay.extend(self.branch());
+        hay.extend(self.description().map(str::to_string));
+        hay.extend(self.config.model.clone());
         if let Some(tags) = self.meta.as_ref().and_then(|m| m.tags.as_ref()) {
-            hay.extend(tags.values().map(String::as_str));
+            hay.extend(tags.values().cloned());
         }
-        hay.iter().any(|h| h.to_lowercase().contains(&q))
+        let hay: Vec<String> = hay.iter().map(|h| h.to_lowercase()).collect();
+        // Every whitespace-separated term must appear in some field, as discobox-ui matches.
+        q.split_whitespace().all(|term| hay.iter().any(|h| h.contains(term)))
     }
 }
 
@@ -225,5 +270,30 @@ mod tests {
         assert!(b.matches_search("DISCOBOX-ui"));
         assert!(b.matches_search("desk"));
         assert!(!b.matches_search("nothing"));
+    }
+}
+
+#[cfg(test)]
+mod server_shape {
+    use super::*;
+
+    /// The fields a real server listing carries, trimmed: power in `runtime`, the branch in the
+    /// agent's status, and a source sent from a local checkout (no URL, a pool cache key).
+    #[test]
+    fn reads_a_server_listing() {
+        let list: SandboxList = serde_json::from_value(serde_json::json!({"sandboxes": [{
+            "id": "sbx_1", "projectId": "default", "displayName": "billing feature",
+            "config": {"name": "joyful_mcclintock", "source": {"kind": "git", "url": null,
+                "cacheKey": "remote/github.com/acme/stats", "localDirectory": "/home/me/src/stats"}},
+            "runtime": {"state": "ready", "runtimeState": "running", "displayState": "running",
+                "agentStatus": {"sources": [{"slug": "primary", "branch": "billing"}]}},
+            "meta": {"tags": {}}, "unknownField": true
+        }]})).unwrap();
+        let b = &list.sandboxes[0];
+        assert_eq!(b.lifecycle(), Lifecycle::Running);
+        assert_eq!(b.repository().as_deref(), Some("acme/stats"));
+        assert_eq!(b.branch().as_deref(), Some("billing"));
+        assert!(b.matches_search("stats billing"));
+        assert!(!b.matches_search("stats nope"));
     }
 }

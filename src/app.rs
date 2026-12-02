@@ -56,9 +56,7 @@ impl ActivityFilter {
         match self {
             ActivityFilter::All => !b.is_archived(),
             ActivityFilter::Running => b.is_running(),
-            ActivityFilter::NeedsAttention => {
-                matches!(Indicator::of(b, true), Indicator::Attention | Indicator::Error)
-            }
+            ActivityFilter::NeedsAttention => !b.is_archived() && b.needs_attention(),
             ActivityFilter::Archived => b.is_archived(),
         }
     }
@@ -173,7 +171,10 @@ impl State {
             let result = client
                 .perform(&BridgeRequest::new(Operation::DefaultProject))
                 .and_then(|body| decode::<Project>(Operation::DefaultProject, &body))
-                .map(|p| p.id);
+                .map(|p| p.id)
+                // A client that may not read the project record (a box's own) still reaches it
+                // as `default`, the name the CLI uses; a real refusal resurfaces on the list.
+                .or_else(|e| if e.kind == ErrorKind::Unauthorized { Ok("default".to_string()) } else { Err(e) });
             Msg::Project { generation, result }
         });
     }
@@ -319,7 +320,7 @@ impl State {
             Grouping::Repository => {
                 let mut groups: Vec<(String, Vec<&Sandbox>)> = Vec::new();
                 for b in boxes {
-                    let name = b.repository().unwrap_or("No repository").to_string();
+                    let name = b.repository().unwrap_or_else(|| "No repository".to_string());
                     match groups.iter_mut().find(|(g, _)| *g == name) {
                         Some((_, list)) => list.push(b),
                         None => groups.push((name, vec![b])),
@@ -417,10 +418,7 @@ impl State {
     pub fn counts(&self) -> (usize, usize, usize) {
         let live: Vec<&Sandbox> = self.boxes.iter().filter(|b| !b.is_archived()).collect();
         let running = live.iter().filter(|b| b.lifecycle() == Lifecycle::Running).count();
-        let attention = live
-            .iter()
-            .filter(|b| matches!(Indicator::of(b, true), Indicator::Attention | Indicator::Error))
-            .count();
+        let attention = live.iter().filter(|b| b.needs_attention()).count();
         (live.len(), running, attention)
     }
 }

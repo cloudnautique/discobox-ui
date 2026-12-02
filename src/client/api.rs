@@ -1,0 +1,152 @@
+//! The Discobox REST API, called directly: the companion's request surface
+//! (`Companion/internal/bridge`) without the Go process in between.
+
+use super::{BridgeRequest, Client, ClientError, ErrorKind, Operation, Result};
+use crate::net::endpoint::Endpoint;
+use crate::net::iroh::IrohOptions;
+use crate::net::transport::{Transport, runtime};
+use std::time::Duration;
+
+const DEFAULT_DEADLINE: Duration = Duration::from_secs(15);
+/// Lifecycle changes wait for the box; archive only records an intent.
+const LIFECYCLE_DEADLINE: Duration = Duration::from_secs(30 * 60);
+const ARCHIVE_DEADLINE: Duration = Duration::from_secs(30);
+
+pub struct ApiClient {
+    transport: Transport,
+}
+
+impl ApiClient {
+    pub fn new(endpoint: Endpoint, iroh: IrohOptions) -> ApiClient {
+        ApiClient { transport: Transport::new(endpoint, iroh) }
+    }
+}
+
+/// The companion's identifier rule: letters, digits, `_ - . :` and at most 256 bytes.
+fn valid_id(id: Option<&str>, what: &str) -> Result<String> {
+    let id = id.unwrap_or("");
+    if id.is_empty() || id.len() > 256 || !id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.' | b':')) {
+        return Err(ClientError::new(format!("invalid {what} identifier")));
+    }
+    Ok(id.to_string())
+}
+
+struct Call {
+    method: &'static str,
+    path: String,
+    body: Option<Vec<u8>>,
+    deadline: Duration,
+}
+
+fn get(path: String) -> Call {
+    Call { method: "GET", path, body: None, deadline: DEFAULT_DEADLINE }
+}
+
+fn route(req: &BridgeRequest) -> Result<Call> {
+    use Operation::*;
+    match req.operation {
+        ServerPeer => return Ok(get("/server/peer".into())),
+        DefaultProject => return Ok(get("/projects/default".into())),
+        _ => {}
+    }
+    let project = format!("/projects/{}", valid_id(req.project_id.as_deref(), "project")?);
+    match req.operation {
+        Harnesses => return Ok(get(format!("{project}/harness-configs"))),
+        Sandboxes => return Ok(get(format!("{project}/sandboxes"))),
+        Approvals => return Ok(get(format!("{project}/approval-requests"))),
+        _ => {}
+    }
+    let sandbox = valid_id(req.sandbox_id.as_deref(), "box")?;
+    let base = format!("{project}/sandboxes/{sandbox}");
+    let agent = format!("/api{base}");
+    match req.operation {
+        Execs => Ok(get(format!("{agent}/execs"))),
+        Services => Ok(get(format!("{agent}/services"))),
+        Screen => {
+            let exec = valid_id(req.exec_id.as_deref(), "terminal")?;
+            if exec == "primary" {
+                return Err(ClientError::new("select a concrete exec; virtual primary is not supported"));
+            }
+            Ok(get(format!("{agent}/execs/{exec}/screen?scrollback=250")))
+        }
+        BoxAction => {
+            let action = req.action.as_deref().unwrap_or("");
+            let lifecycle = |path: String, body: Option<&str>| Call {
+                method: "POST",
+                path,
+                body: body.map(|b| b.as_bytes().to_vec()),
+                deadline: LIFECYCLE_DEADLINE,
+            };
+            match action {
+                "start" | "stop" | "upgrade" => Ok(lifecycle(format!("{base}/{action}"), Some("{}"))),
+                "restart" | "repair" | "unarchive" => Ok(lifecycle(format!("{base}/{action}"), None)),
+                "archive" => Ok(Call { method: "DELETE", path: base, body: None, deadline: ARCHIVE_DEADLINE }),
+                "rename" => {
+                    let name = req.name.as_deref().unwrap_or("").trim();
+                    if name.is_empty() || name.len() > 128 || name.chars().any(char::is_control) {
+                        return Err(ClientError::new("name must be one printable line of 1–128 bytes"));
+                    }
+                    let body = serde_json::to_vec(&serde_json::json!({ "name": name })).unwrap();
+                    Ok(Call { method: "PATCH", path: format!("{base}/meta"), body: Some(body), deadline: DEFAULT_DEADLINE })
+                }
+                other => Err(ClientError::new(format!("{other:?} is not a box action"))),
+            }
+        }
+        other => Err(ClientError::new(format!("{other:?} isn’t available in this version of the app yet"))),
+    }
+}
+
+/// The reason inside the `{"error": "..."}` envelope every hop answers with.
+pub fn server_error_message(body: &[u8]) -> String {
+    #[derive(serde::Deserialize)]
+    struct Wrapped {
+        error: String,
+    }
+    match serde_json::from_slice::<Wrapped>(body) {
+        Ok(w) if !w.error.trim().is_empty() => w.error.trim().to_string(),
+        _ => String::from_utf8_lossy(body).trim().to_string(),
+    }
+}
+
+impl Client for ApiClient {
+    fn perform(&self, request: &BridgeRequest) -> Result<Vec<u8>> {
+        let call = route(request)?;
+        let res = runtime().block_on(self.transport.request(call.method, &call.path, call.body, call.deadline))?;
+        if (200..300).contains(&res.status) {
+            return Ok(res.body);
+        }
+        let message = server_error_message(&res.body);
+        let kind = match res.status {
+            401 | 403 => ErrorKind::Unauthorized,
+            502..=504 => ErrorKind::Transport,
+            _ => ErrorKind::Other,
+        };
+        let message = if message.is_empty() { format!("The server answered {}", res.status) } else { message };
+        Err(ClientError { message, kind, http_status: Some(res.status) })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn routes_match_the_companion() {
+        let r = route(&BridgeRequest::new(Operation::Sandboxes).project("default")).unwrap();
+        assert_eq!((r.method, r.path.as_str()), ("GET", "/projects/default/sandboxes"));
+        let r = route(&BridgeRequest::new(Operation::BoxAction).project("p").sandbox("s").action("archive")).unwrap();
+        assert_eq!((r.method, r.path.as_str()), ("DELETE", "/projects/p/sandboxes/s"));
+        let r = route(&BridgeRequest::new(Operation::BoxAction).project("p").sandbox("s").action("start")).unwrap();
+        assert_eq!((r.method, r.path.as_str(), r.body.as_deref()), ("POST", "/projects/p/sandboxes/s/start", Some(&b"{}"[..])));
+        let r = route(&BridgeRequest::new(Operation::Screen).project("p").sandbox("s").exec("ex_1")).unwrap();
+        assert_eq!(r.path, "/api/projects/p/sandboxes/s/execs/ex_1/screen?scrollback=250");
+        assert!(route(&BridgeRequest::new(Operation::Sandboxes).project("../x")).is_err());
+        assert!(route(&BridgeRequest::new(Operation::Screen).project("p").sandbox("s").exec("primary")).is_err());
+    }
+
+    #[test]
+    fn unwraps_server_errors() {
+        assert_eq!(server_error_message(br#"{"error":" box not found "}"#), "box not found");
+        assert_eq!(server_error_message(b"plain text\n"), "plain text");
+    }
+}

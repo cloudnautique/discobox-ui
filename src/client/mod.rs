@@ -2,9 +2,11 @@
 //! which is either the Go companion (`discobox-desktop-bridge`, one process per request, JSON over
 //! stdio) or the offline demo fixtures.
 
+mod api;
 mod companion;
 mod demo;
 
+pub use api::ApiClient;
 pub use companion::CompanionClient;
 pub use demo::DemoClient;
 

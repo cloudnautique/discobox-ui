@@ -27,10 +27,10 @@ fn header(s: &State, b: &Sandbox, p: &Palette) -> El {
     let indicator = Indicator::of(b, true);
     let mut chips = row().gap(6.0).center_y();
     if let Some(repo) = b.repository() {
-        chips = chips.child(chip(repo, p));
+        chips = chips.child(chip(&repo, p));
     }
-    if let Some(branch) = b.tag("branch") {
-        chips = chips.child(chip(branch, p));
+    if let Some(branch) = b.branch() {
+        chips = chips.child(chip(&branch, p));
     }
     let title = col().grow(1.0).min_w(0.0).gap(3.0)
         .child(row().gap(4.0).center_y()

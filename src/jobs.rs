@@ -3,11 +3,13 @@
 
 use rune::Waker;
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex};
 
 pub struct Jobs<M> {
     tx: Sender<M>,
     rx: Receiver<M>,
-    waker: Option<Waker>,
+    /// Shared with running jobs, so one started before the window had a waker still wakes it.
+    waker: Arc<Mutex<Option<Waker>>>,
     /// Run jobs inline: headless scenes and tests want their answers before the first frame.
     inline: bool,
     inline_queue: Vec<M>,
@@ -16,11 +18,13 @@ pub struct Jobs<M> {
 impl<M: Send + 'static> Jobs<M> {
     pub fn new() -> Jobs<M> {
         let (tx, rx) = channel();
-        Jobs { tx, rx, waker: None, inline: false, inline_queue: Vec::new() }
+        Jobs { tx, rx, waker: Arc::new(Mutex::new(None)), inline: false, inline_queue: Vec::new() }
     }
 
+    /// Install the window's waker, and wake once for any answer that landed before it existed.
     pub fn set_waker(&mut self, waker: Waker) {
-        self.waker = Some(waker);
+        waker();
+        *self.waker.lock().unwrap() = Some(waker);
     }
 
     pub fn set_inline(&mut self, inline: bool) {
@@ -36,7 +40,7 @@ impl<M: Send + 'static> Jobs<M> {
         let waker = self.waker.clone();
         std::thread::spawn(move || {
             let _ = tx.send(work());
-            if let Some(w) = waker {
+            if let Some(w) = waker.lock().unwrap().as_ref() {
                 w();
             }
         });
