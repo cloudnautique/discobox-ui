@@ -14,7 +14,7 @@ Legend: ✅ done · 🟡 partly there · ⬜ not started
 | 4 | Connection recovery | 🟡 | `src/app.rs` (`Connection`, `fail`, `retry_*`) | Network-change trigger (wake is wired). |
 | 5 | Agent terminal | 🟡 | `src/ui/workspace.rs` | Read-only screen preview only. Embedded VT (alacritty_terminal), the attach websocket and resumable framing (`WIRE.md`), the key mappings and the read-only strip. |
 | 6 | Search, filters, grouping | ✅ | `src/app.rs`, `src/ui/sidebar.rs` | The tag-filter sheet is a menu for now. |
-| 7 | Box chooser and leader keys | 🟡 | `src/keys.rs`, `src/main.rs` | Leader routing, hint, timeout, app shortcuts and the ⌘K / leader-d chooser (ranked groups, scope, ↑↓↵, esc) are done. Still needed: the Commands sheet, BoxStartPrompt for stopped boxes, and Ctrl-A Ctrl-A sending 0x01 (needs 5). |
+| 7 | Box chooser and leader keys | 🟡 | `src/keys.rs`, `src/main.rs` | Leader routing, hint, timeout, app shortcuts and the ⌘K / leader-d chooser (ranked groups, scope, ↑↓↵, esc) and the Commands sheet (F1 / ⌘H, leader ?) are done. Still needed: BoxStartPrompt for stopped boxes, and Ctrl-A Ctrl-A sending 0x01 (needs 5). |
 | 8 | Shells and tabs | 🟡 | `src/app.rs` (`Details`) | Tabs come from `execs`. Still needed: new/close/rename shell, splits, side by side, saved screens, pane fractions. |
 | 9 | Box actions and stopped flow | 🟡 | `src/ui/sidebar.rs` (`box_menu`), `src/app.rs` (`box_action`) | Context-menu actions are done. Still needed: bulk actions, purge, rename, StoppedBoxBar, BoxStartPrompt, blocking transitioning states. |
 | 10 | New box | ⬜ | | NewBoxSheet: pool health, harness, repository, prompt, manager access, secrets. |

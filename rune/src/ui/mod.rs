@@ -1,6 +1,7 @@
 //! Views. Each takes the state and the palette and returns elements; handlers change `State`.
 
 mod chooser;
+mod commands;
 pub mod icons;
 pub mod settings;
 mod sidebar;
@@ -29,6 +30,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .child(status_bar(s, &p));
     if s.chooser.is_some() {
         root = root.child(chooser::chooser(s, &p));
+    }
+    if s.commands_open {
+        root = root.child(commands::commands(s, &p));
     }
     root
 }

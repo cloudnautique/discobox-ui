@@ -292,6 +292,8 @@ pub struct State {
     /// What the Settings window was last sent, so it's sent only what changed.
     pub settings_sent: Option<crate::settings::Snapshot>,
     pub chooser: Option<Chooser>,
+    /// The Commands sheet (Workspace Help, §3.4) is showing.
+    pub commands_open: bool,
     save_at: Option<f64>,
 }
 
@@ -321,6 +323,7 @@ impl State {
             title: String::new(),
             settings_sent: None,
             chooser: None,
+            commands_open: false,
             save_at: None,
         };
         // A scope naming a computer that is gone shows them all.
