@@ -278,7 +278,8 @@ mod tests {
         )
         .unwrap();
         assert_eq!(c.git.credentials, GitCredentials::Lend);
-        assert_eq!(c.run().skills, vec!["/etc/db/team".to_string(), "https://x/y.git".to_string()]);
+        let team = Path::new("/etc/db").join("team").display().to_string();
+        assert_eq!(c.run().skills, vec![team, "https://x/y.git".to_string()]);
         assert!(c.run().user_skills);
         assert!(ClientConfig::parse("gti: {}\n", None).unwrap_err().contains("gti"));
         assert!(ClientConfig::parse("run: {}\nnew: {}\n", None).is_err());
