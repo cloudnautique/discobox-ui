@@ -17,6 +17,7 @@ mod net;
 mod notifications;
 mod prefs;
 mod read_counts;
+mod resources;
 mod settings;
 mod settings_catalog;
 mod terminal;
@@ -306,6 +307,21 @@ fn settings_catalog_scene(w: &mut settings::Settings, tab: settings::Tab) {
 }
 
 /// Headless scenes run against the demo with jobs inline, so a snapshot shows data.
+fn pool_scene(s: &mut State, network: bool, clear: bool) {
+    demo_scene(s);
+    s.jobs.set_inline(true);
+    s.open_pool_resources("demo");
+    s.tick(0.0);
+    if network {
+        s.read_pool_network();
+        s.tick(0.0);
+    }
+    if clear {
+        s.review_pool_action(true);
+    }
+    s.jobs.set_inline(false);
+}
+
 fn demo_scene(s: &mut State) {
     s.hosts = vec![hosts::demo()];
     s.prefs = Prefs::default();
@@ -676,6 +692,9 @@ fn main() {
                 s.tick(0.0);
                 s.jobs.set_inline(false);
             }),
+            ("pool-resources", |s| pool_scene(s, false, false)),
+            ("pool-network", |s| pool_scene(s, true, false)),
+            ("pool-clear", |s| pool_scene(s, false, true)),
             ("start-prompt", |s| {
                 demo_scene(s);
                 s.open_chooser();

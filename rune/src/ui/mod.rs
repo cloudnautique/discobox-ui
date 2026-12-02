@@ -8,6 +8,7 @@ pub mod editor;
 pub mod icons;
 mod inbox;
 pub mod new_box;
+mod pool_resources;
 pub mod settings;
 mod sidebar;
 mod start;
@@ -65,6 +66,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
     if let Some(tools) = &s.extras.tools {
         root = root.child(audit_tools::tools_sheet(s, tools, cx.window_size().1, &p));
+    }
+    if s.pool_resources.is_some() {
+        root = root.child(pool_resources::view(s, &p));
     }
     widgets::with_popup(root, &s.popup, p.dark, |s: &mut State| &mut s.popup)
 }

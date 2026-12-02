@@ -14,6 +14,7 @@ mod terminal;
 
 use crate::client::{ClientError, ErrorKind, Operation, Request, SharedClient, decode};
 use crate::jobs::Jobs;
+pub mod pool_resources;
 use crate::keys::{AppShortcuts, CommandBindings, Leader};
 use crate::model::{Exec, ExecList, Lifecycle, Sandbox, SandboxList, Screen};
 use crate::prefs::{Grouping, Prefs};
@@ -314,6 +315,7 @@ pub enum Msg {
     Task(Box<task_rail::Update>),
     Editor(Box<editor::Update>),
     Extra(audit_tools::Update),
+    PoolResources(pool_resources::Target, pool_resources::Reply),
     Project { host: String, generation: u64, result: Result<String, ClientError> },
     Boxes { host: String, generation: u64, result: Result<Vec<Sandbox>, ClientError> },
     Events { host: String, generation: u64, update: crate::client::events::Update },
@@ -349,6 +351,7 @@ pub struct ChooserRow<'a> {
 }
 
 pub struct State {
+    pub pool_resources: Option<pool_resources::Resources>,
     pub hosts: Vec<Host>,
     pub prefs: Prefs,
     /// Where preferences are saved; None keeps them in memory (tests, scenes).
@@ -442,6 +445,7 @@ impl State {
             jobs: Jobs::new(),
             reachability: None,
             notification_worker: None,
+            pool_resources: None,
             now: 0.0,
             title: String::new(),
             settings_sent: None,
@@ -941,6 +945,7 @@ impl State {
             Msg::Task(update) => self.apply_task_rail(*update),
             Msg::Editor(update) => self.apply_editor(*update),
             Msg::Extra(update) => self.apply_extras(update),
+            Msg::PoolResources(target, reply) => self.apply_pool_reply(target, reply),
             Msg::Project { host, generation, result } => {
                 let Some(h) = self.host_mut(&host).filter(|h| h.generation == generation) else { return };
                 match result {

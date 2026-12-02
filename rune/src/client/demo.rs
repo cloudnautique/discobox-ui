@@ -14,6 +14,8 @@ pub struct DemoClient {
 #[derive(Default)]
 struct Inner {
     overrides: HashMap<String, Value>,
+    pool_proxies: HashMap<String, Value>,
+    cleared_pools: HashSet<String>,
     purged: HashSet<String>,
     closed_shells: HashSet<String>,
     task_changes: HashSet<String>,
@@ -67,7 +69,7 @@ impl Client for DemoClient {
                 let boxes: Vec<Value> = Self::all_boxes(&inner)
                     .into_iter()
                     .map(|mut b| {
-                        b["runtime"]["resources"] = json!({"cpu":{"vcpus":1.2},"memory":{"currentBytes":2147483648.0,"residentBytes":1610612736.0},"processCount":12});
+                        b["runtime"]["resources"] = json!({"cpu":{"vcpus":1.2},"memory":{"currentBytes":2147483648.0,"residentBytes":1610612736.0},"storage":{"totalBytes":3221225472.0,"sourcesBytes":1073741824.0,"dataBytes":2147483648.0},"processCount":12});
                         b
                     })
                     .collect();
@@ -236,23 +238,66 @@ impl Client for DemoClient {
                 json!({"candidateId":"demo-candidate","harnessConfigId":"demo-harness","configRevision":3,"state":"saved"}),
             ),
             Operation::DiscardHarnessChanges => ok(json!({"candidateId":"demo-candidate","state":"discarded"})),
-            Operation::PoolConfiguration | Operation::UpdatePoolProxy => ok(
-                json!({"id":"local","name":"Development","proxy":null,"outbound":{"mode":"direct","source":"server-default","restartRequired":false}}),
-            ),
+            Operation::PoolConfiguration | Operation::UpdatePoolProxy => {
+                let pool = request.pool_id.as_deref().unwrap_or_default();
+                let current = inner.pool_proxies.entry(pool.into()).or_insert(Value::Null);
+                if request.operation == Operation::UpdatePoolProxy {
+                    let body = request.payload.as_ref().ok_or_else(|| ClientError::new("Missing pool settings"))?;
+                    if current != &body["expectedProxy"] {
+                        return Err(ClientError::new("The pool changed. Reload before saving."));
+                    }
+                    let mut proxy = body["proxy"].clone();
+                    if let Some(fields) = proxy.as_object_mut() {
+                        fields.remove("clearHttpCredentials");
+                        fields.remove("clearHttpsCredentials");
+                        for key in ["http", "https"] {
+                            if let Some(mut url) =
+                                fields.get(key).and_then(Value::as_str).and_then(|v| url::Url::parse(v).ok())
+                            {
+                                let _ = url.set_password(None);
+                                let _ = url.set_username("");
+                                fields.insert(key.into(), json!(url.as_str()));
+                            }
+                        }
+                    }
+                    *current = proxy;
+                }
+                let changed = !current.is_null();
+                ok(json!({"id":pool,"proxy":current,"outbound":{
+                    "mode":"direct","source":if changed {"override"} else {"defaults"},
+                    "desiredRevision":if changed {"demo-2"} else {"demo-1"},
+                    "appliedRevision":"demo-1","restartRequired":changed
+                }}))
+            }
             Operation::PoolResources => {
                 let gib = 1_073_741_824.0_f64;
-                let report = chrono::DateTime::<chrono::Utc>::from(std::time::SystemTime::now())
-                    .to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+                let reported = chrono::DateTime::<chrono::Utc>::from(std::time::SystemTime::now()).to_rfc3339();
+                let cache = if inner.cleared_pools.contains("local") { 0.0 } else { 4.0 * gib };
+                let build = if inner.cleared_pools.contains("local") { 0.0 } else { 12.0 * gib };
                 ok(json!({"defaultPoolId":"local","pools":[
-                    {"id":"local","name":"Development","platform":"linux/arm64","ready":true,"schedulable":true,"resources":{
-                        "reportedAt":report,
+                    {"id":"local","name":"Development","platform":"linux/arm64","ready":true,"schedulable":true,"resources":{"reportedAt":reported,
                         "cpu":{"vcpus":0.2,"capacityVcpus":8},
                         "memory":{"currentBytes":gib,"capacityBytes":16.0*gib,"availableBytes":10.0*gib},
                         "total":{"cpuVcpus":1.4,"capacityVcpus":8,"memoryBytes":3.0*gib,"capacityBytes":16.0*gib},
-                        "storage":{"filesystem":{"totalBytes":100.0*gib,"usedBytes":40.0*gib,"freeBytes":55.0*gib}}}},
+                        "storage":{"filesystem":{"totalBytes":100.0*gib,"usedBytes":40.0*gib,"freeBytes":55.0*gib},"walk":{"cacheBytes":cache,"dataBytes":24.0*gib,"buildBytes":build,"observedAt":reported}}}},
                     {"id":"remote","name":"Experiments","platform":"linux/arm64","ready":false,"schedulable":false}]}))
             }
-            Operation::ClearPoolCache => ok(json!({"stoppedSandboxIds":[]})),
+            Operation::ClearPoolCache => {
+                if let Some(pool) = &request.pool_id {
+                    inner.cleared_pools.insert(pool.clone());
+                }
+                let mut stopped = Vec::new();
+                for mut b in Self::all_boxes(&inner) {
+                    if b["poolId"].as_str() != request.pool_id.as_deref() || b["runtime"]["runtimeState"] != "running" {
+                        continue;
+                    }
+                    let id = b["id"].as_str().unwrap_or_default().to_string();
+                    b["runtime"] = json!({"state":"ready","runtimeState":"stopped"});
+                    inner.overrides.insert(id.clone(), b);
+                    stopped.push(id);
+                }
+                ok(json!({"stoppedSandboxIds":stopped}))
+            }
             Operation::UsageHeaders => ok(json!({"headers":{}})),
             Operation::Usage => ok(json!({"records":[],"through":"","full":false})),
             Operation::Audit => ok(json!({"records":[

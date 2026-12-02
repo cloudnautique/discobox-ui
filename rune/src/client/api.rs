@@ -69,6 +69,13 @@ fn route(req: &Request) -> Result<Call> {
         Harnesses => return Ok(get(format!("{project}/harness-configs"))),
         Sandboxes => return Ok(get(format!("{project}/sandboxes"))),
         Approvals => return Ok(get(format!("{project}/approval-requests?status=pending"))),
+        PoolConfiguration => {
+            let pool = valid_id(req.pool_id.as_deref(), "pool")?;
+            return Ok(get(format!("{project}/pools/{pool}")));
+        }
+        _ if matches!(req.operation, UpdatePoolProxy | ClearPoolCache) => {
+            return Err(ClientError::new("Pool changes are available in the demo."));
+        }
         _ => {}
     }
     let sandbox = valid_id(req.sandbox_id.as_deref(), "box")?;
@@ -144,6 +151,25 @@ impl ApiClient {
         self.call_response(call).map(|response| response.body)
     }
 
+    fn pool_inventory(&self, request: &Request) -> Result<Vec<u8>> {
+        let body = self.call(route(request)?)?;
+        let project = valid_id(request.project_id.as_deref(), "project")?;
+        let placement = runtime().block_on(self.transport.request(
+            "GET",
+            &format!("/projects/{project}"),
+            None,
+            DEFAULT_DEADLINE,
+        ))?;
+        if !(200..300).contains(&placement.status) {
+            return Err(ClientError::new(format!("Could not read default pool (HTTP {})", placement.status)));
+        }
+        let mut inventory: serde_json::Value = super::decode(request.operation, &body)?;
+        let project: serde_json::Value = super::decode(request.operation, &placement.body)?;
+        let fields = inventory.as_object_mut().ok_or_else(|| ClientError::new("Invalid pool inventory"))?;
+        fields.insert("defaultPoolId".into(), project["defaultPoolId"].clone());
+        Ok(serde_json::to_vec(&inventory).expect("JSON"))
+    }
+
     fn call_response(&self, call: Call) -> Result<crate::net::transport::Response> {
         let mut res =
             runtime().block_on(self.transport.request(call.method, &call.path, call.body.clone(), call.deadline))?;
@@ -192,6 +218,7 @@ impl Client for ApiClient {
 
     fn perform(&self, request: &Request) -> Result<Vec<u8>> {
         match request.operation {
+            Operation::PoolResources => self.pool_inventory(request),
             Operation::Audit => self.audit(request),
             Operation::AuditBody | Operation::SaveAuditBody => self.audit_body(request).map(|response| response.body),
             Operation::Tools => self.tools(request),
