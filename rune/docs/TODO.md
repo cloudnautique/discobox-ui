@@ -106,10 +106,11 @@ each other.
       and disk per computer, health levels, clear caches, and the proxy/CA
       editor. It opens from the inbox's computer menu. The view is
       read-only; clearing caches and saving network settings are demo-only.
-- [ ] **Harness management** (`PARITY` 18). Covers
+- [x] **Harness management** (`PARITY` 18). Covers
       `D/HarnessManagementView.swift`, `D/HarnessConfigurationView.swift`
       and `D/HarnessLaunchSettings.swift`: the harness window, the
       review/save-back flow, and the default harness.
+      New Box reads the scoped launch defaults. Automatic review offers remain.
 
 ## 4. Box lifecycle and workspace
 

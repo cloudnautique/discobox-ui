@@ -122,7 +122,11 @@ impl NewBox {
     }
 
     pub fn default_manager(&self, s: &State) -> bool {
-        self.harness().is_some_and(|h| !h.legacy()) && s.prefs.harness_launch_defaults.discobox_api
+        let Some(harness) = self.harness().filter(|h| !h.legacy()) else { return false };
+        let Some(host) = s.host(&self.host) else { return false };
+        let Some(project) = host.project_id.as_deref() else { return false };
+        let key = crate::prefs::HarnessLaunchDefaults::key(&host.address, project, &harness.id);
+        s.prefs.harness_launch_defaults.enabled(&key)
     }
 
     pub fn manager(&self, s: &State) -> bool {
@@ -448,7 +452,13 @@ impl State {
                         d.harness = catalog
                             .harness_configs
                             .iter()
-                            .find(|h| Some(&h.id) == catalog.default_harness_id.as_ref() && h.configured())
+                            .find(|h| h.id == d.harness && h.configured())
+                            .or_else(|| {
+                                catalog
+                                    .harness_configs
+                                    .iter()
+                                    .find(|h| Some(&h.id) == catalog.default_harness_id.as_ref() && h.configured())
+                            })
                             .or_else(|| catalog.harness_configs.iter().find(|h| h.configured()))
                             .map(|h| h.id.clone())
                             .unwrap_or_default();
