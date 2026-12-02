@@ -41,12 +41,15 @@ futures-util = { version = "0.3", default-features = false, features = ["sink", 
 
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3.6.3", features = ["apple-native"] }
+notify-rust = { version = "4.19", default-features = false, features = ["preview-macos-un"] }
 
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3.6.3", features = ["windows-native"] }
+windows = { version = "0.62", features = ["Data_Xml_Dom", "UI_Notifications", "Win32_System_WinRT"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 keyring = { version = "3.6.3", features = ["sync-secret-service", "crypto-rust", "vendored"] }
+notify-rust = "4.19"
 
 # Cargo does not inherit Rune's patches; they must sit here at the same rev.
 [patch.crates-io]

@@ -112,6 +112,7 @@ pub struct Prefs {
     pub inspector_open: bool,
     pub sidebar_visible: bool,
     pub approval_notifications_enabled: bool,
+    pub box_attention_notifications_enabled: bool,
     #[serde(deserialize_with = "lenient")]
     pub saved_connections: Vec<ConnectionProfile>,
     /// The local computer's display name; None is the system's name.
@@ -168,6 +169,7 @@ impl Default for Prefs {
             inspector_open: yes(),
             sidebar_visible: yes(),
             approval_notifications_enabled: yes(),
+            box_attention_notifications_enabled: yes(),
             saved_connections: Vec::new(),
             computer_name: None,
             discobox_refresh_policy: RefreshPolicy::default(),

@@ -13,6 +13,7 @@ mod jobs;
 mod keys;
 mod model;
 mod net;
+mod notifications;
 mod prefs;
 mod settings;
 mod terminal;

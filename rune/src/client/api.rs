@@ -59,7 +59,7 @@ fn route(req: &Request) -> Result<Call> {
         PoolResources => return Ok(get(format!("{project}/pools"))),
         Harnesses => return Ok(get(format!("{project}/harness-configs"))),
         Sandboxes => return Ok(get(format!("{project}/sandboxes"))),
-        Approvals => return Ok(get(format!("{project}/approval-requests"))),
+        Approvals => return Ok(get(format!("{project}/approval-requests?status=pending"))),
         _ => {}
     }
     let sandbox = valid_id(req.sandbox_id.as_deref(), "box")?;

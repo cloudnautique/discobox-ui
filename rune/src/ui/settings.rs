@@ -221,6 +221,11 @@ fn appearance(w: &Settings, p: &Palette) -> Vec<El> {
 // ---- Notifications --------------------------------------------------------------------------
 
 fn notifications(w: &Settings, p: &Palette) -> Vec<El> {
+    let test = match &w.notification_test {
+        Some(Ok(())) => Some("Test notification sent.".to_string()),
+        Some(Err(error)) => Some(format!("Couldn’t send the test notification: {error}")),
+        None => None,
+    };
     vec![
         section(
             Some("Approvals"),
@@ -234,7 +239,34 @@ fn notifications(w: &Settings, p: &Palette) -> Vec<El> {
             )],
             p,
         ),
-        section(None, vec![note("System notifications for approvals aren’t available in this build yet.", p)], p),
+        section(
+            Some("Boxes"),
+            vec![line(
+                "Boxes that need you",
+                pref_switch(
+                    "box-attention-notifications",
+                    w.prefs.box_attention_notifications_enabled,
+                    true,
+                    p,
+                    |prefs, v| prefs.box_attention_notifications_enabled = v,
+                ),
+                None,
+                p,
+            )],
+            p,
+        ),
+        section(
+            None,
+            vec![line(
+                "System notifications",
+                button("test-notification", "Test Notification", false, p)
+                    .disabled(w.testing_notifications)
+                    .on_press(Settings::test_notification),
+                test.as_deref(),
+                p,
+            )],
+            p,
+        ),
     ]
 }
 
