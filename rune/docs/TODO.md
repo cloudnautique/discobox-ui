@@ -131,7 +131,7 @@ each other.
 
 ## 5. Plumbing
 
-- [ ] **Project event stream** (`PARITY` 13): SSE `/projects/{p}/events`,
+- [x] **Project event stream** (`PARITY` 13): SSE `/projects/{p}/events`,
       checkpoints, cursor, and fallback to polling. It replaces most polling
       and makes the inbox update live.
 - [ ] **Recover sleeping hosts** (new upstream in `C/ConnectionSession.swift`
