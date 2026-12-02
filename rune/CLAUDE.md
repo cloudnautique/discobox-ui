@@ -1,7 +1,8 @@
-# Working on discobox-rune
+# Working on the Rune port (rune/)
 
-This is a port of discobox-ui to Rune. Behaviour comes from `docs/UX-SPEC.md`, so
-reproduce it there rather than inventing it, and keep the UI copy verbatim. Pick
+This is a port of the SwiftUI app in this repo (`../Sources`) to Rune. Behaviour comes
+from `docs/UX-SPEC.md`, whose `D/` and `C/` paths are `../Sources/DiscoboxDesktop/` and
+`../Sources/DiscoboxCore/`. Reproduce what they say rather than inventing it, and keep the UI copy verbatim. Pick
 work from `docs/PARITY.md` and update its row when a slice moves.
 
 ## Never touch real boxes while testing

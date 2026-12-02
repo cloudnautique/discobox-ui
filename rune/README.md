@@ -1,9 +1,15 @@
 # Discobox (Rune)
 
 A native Discobox client for macOS, Windows and Linux, built on
-[Rune](https://github.com/anomalyco/rune). It rebuilds the experience of
-`cloudnautique/discobox-ui` (SwiftUI, macOS only) as one cross-platform app
-that feels native on each OS, with its keybindings, menus and settings.
+[Rune](https://github.com/anomalyco/rune). It rebuilds the experience of the
+SwiftUI app in this repository (`../Sources`, macOS only) as one cross-platform
+app that feels native on each OS, with its keybindings, menus and settings.
+
+It lives on the `rune` branch, in this folder, and builds on its own: run
+`cargo` from `rune/`. CI is `.github/workflows/rune.yml`. Every run uploads
+Linux, macOS and Windows builds as workflow artifacts, and a `rune-v*` tag
+publishes them as a pre-release. The Swift app's workflow and `v*` tags are
+untouched.
 
 - `docs/UX-SPEC.md` is the behavioural reference: every screen, string, key and
   cadence of discobox-ui, with the Windows/Linux equivalents in §7.
@@ -31,8 +37,8 @@ Scenes for `--snap`: `demo`, `dark`, `light`, `archived`, `parents`,
 `two-computers`, `recovering`.
 
 Linux needs `libxkbcommon-dev` to build and a Vulkan driver at runtime (Mesa's
-lavapipe is enough for headless snapshots). `RUST_LOG=debug` logs requests to
-stderr.
+lavapipe is enough for headless snapshots). `DISCOBOX_IROH_LOG=debug` logs the
+network layer to stderr.
 
 ## Shape
 
