@@ -17,6 +17,8 @@ struct Inner {
     purged: HashSet<String>,
     closed_shells: HashSet<String>,
     task_changes: HashSet<String>,
+    workspace_sessions: HashMap<(String, String), Value>,
+    session_counter: u64,
     new_boxes: Vec<Value>,
     pending_requests: bool,
     created: u32,
@@ -137,6 +139,16 @@ impl Client for DemoClient {
                         "Changes", "", "diff --git a/README.md b/README.md", "+ Verify API pagination."
                     ],"scrollback":[]}));
                 }
+                if let Some(session) =
+                    request.exec_id.as_ref().and_then(|id| inner.workspace_sessions.get(&(sandbox.clone(), id.clone())))
+                {
+                    let lines = if session["metadata"]["tool"] == "ai.discobox.diff" {
+                        vec!["Changes", "", "diff --git a/README.md b/README.md", "+ Add a demo workspace preview."]
+                    } else {
+                        vec!["Additional session", "", "Ready for your next message."]
+                    };
+                    return ok(json!({"rows":24,"cols":100,"lines":lines,"scrollback":[]}));
+                }
                 let shell = request.exec_id.as_deref().is_some_and(|e| e.starts_with("shell-"));
                 let created = inner.new_boxes.iter().find(|b| b["id"] == sandbox);
                 let prompt = created.and_then(|b| b["config"]["initialPrompt"].as_str()).unwrap_or_default();
@@ -245,8 +257,8 @@ impl Client for DemoClient {
             Operation::Usage => ok(json!({"records":[],"through":"","full":false})),
             Operation::Audit => ok(json!({"records":[
                 {"id":"demo-hook","source":"Hooks","order":1,"time":"2026-10-26T14:00:00Z","summary":"Agent started a task","detail":"{\"event\": \"task.started\"}"},
-                {"id":"demo-http","source":"HTTP","order":2,"time":"2026-10-26T14:00:01Z","summary":"GET 200 api.example.test","detail":"{\"method\": \"GET\", \"statusCode\": 200}"}],"missing":[],"limited":[]})),
-            Operation::AuditBody | Operation::SaveAuditBody => ok(json!({"text":"Offline response"})),
+                {"id":"demo-http","source":"HTTP","poolId":"local","recordId":"http_2","order":2,"time":"2026-10-26T14:00:01Z","summary":"GET 200 api.example.test","detail":"{\"method\": \"GET\", \"statusCode\": 200}"}],"missing":[],"limited":[],"before":{"HTTP":"2026-10-26T14:00:01Z"},"since":{"HTTP":"2026-10-26T14:00:01Z"},"after":{"local":"http_2"}})),
+            Operation::AuditBody | Operation::SaveAuditBody => Ok(br#"{"message":"Offline recording"}"#.to_vec()),
             Operation::Files => {
                 let path = request.remote_path.as_deref().unwrap_or("/workspace/discobox");
                 let entries = if path.ends_with("/src") {
@@ -259,11 +271,18 @@ impl Client for DemoClient {
                 };
                 ok(json!({"path":path,"entries":entries}))
             }
-            Operation::Tools => ok(json!({"tools":[]})),
+            Operation::Tools => ok(json!({"tools":[
+                {"id":"ai.discobox.diff","name":"Changes","description":"Inspect your working tree and review changes.","runs":"sandbox"},
+                {"id":"fresh","name":"Fresh","description":"Open a review terminal.","runs":"sandbox"},
+                {"id":"desktop","name":"Desktop launcher","description":"Open the desktop viewer.","runs":"host"}
+            ]})),
             Operation::Upload | Operation::Download => {
                 Err(ClientError::new("File transfer is unavailable in the offline demo."))
             }
-            Operation::OpenTool if request.name.as_deref() == Some("ai.discobox.diff") => {
+            Operation::OpenTool
+                if request.name.as_deref() == Some("ai.discobox.diff")
+                    && request.action.as_deref() != Some("review") =>
+            {
                 let running = Self::all_boxes(&inner)
                     .iter()
                     .any(|b| b["id"] == sandbox && b["runtime"]["runtimeState"] == "running");
@@ -274,7 +293,38 @@ impl Client for DemoClient {
                 ok(json!({"id":"demo-task-diff","status":"running","tty":true,"metadata":{"tool":"ai.discobox.diff"}}))
             }
             Operation::OpenTool | Operation::NewAgent => {
-                Err(ClientError::new("Tool execution is unavailable in the offline demo."))
+                let running = Self::all_boxes(&inner)
+                    .iter()
+                    .any(|b| b["id"] == sandbox && b["runtime"]["runtimeState"] == "running");
+                if !running {
+                    return Err(ClientError::new("Start this box to open a session."));
+                }
+                if request.operation == Operation::OpenTool
+                    && !matches!(request.name.as_deref(), Some("ai.discobox.diff" | "fresh"))
+                {
+                    return Err(ClientError::new("Tool is unavailable or requires a host launcher."));
+                }
+                if request.action.as_deref() != Some("review")
+                    && let Some(tool) = request.name.as_deref()
+                    && let Some((_, session)) = inner.workspace_sessions.iter().find(|((box_id, _), s)| {
+                        box_id == &sandbox && s["metadata"]["tool"] == tool && s["metadata"]["review"] != "true"
+                    })
+                {
+                    return ok(session.clone());
+                }
+                inner.session_counter += 1;
+                let id = format!("demo-session-{}", inner.session_counter);
+                let mut session = json!({"id":id,"status":"running","command":["bash"],"tty":true});
+                if let Some(tool) = &request.name {
+                    session["metadata"] = json!({"tool":tool});
+                    if request.action.as_deref() == Some("review") {
+                        session["metadata"]["review"] = json!("true");
+                    }
+                } else {
+                    session["currentHarnessId"] = json!("demo-harness");
+                }
+                inner.workspace_sessions.insert((sandbox, id), session.clone());
+                ok(session)
             }
             Operation::SetDefaultHarness => {
                 Err(ClientError::new("Default harness editing is unavailable in the offline demo."))

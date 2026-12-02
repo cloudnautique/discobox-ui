@@ -9,6 +9,7 @@ mod demo;
 pub(crate) mod events;
 
 pub use api::ApiClient;
+pub use api::workspace::{AuditPage, AuditRecord, SOURCES as AUDIT_SOURCES, Tool, ToolList, valid_ref};
 pub use demo::DemoClient;
 
 use serde::Serialize;
@@ -225,9 +226,18 @@ impl std::error::Error for ClientError {}
 
 pub type Result<T> = std::result::Result<T, ClientError>;
 
+pub struct AuditRecording {
+    pub bytes: Vec<u8>,
+    pub truncated_from: Option<u64>,
+}
+
 /// Blocking: every call runs on a worker thread, never the UI thread.
 pub trait Client: Send + Sync {
     fn perform(&self, request: &Request) -> Result<Vec<u8>>;
+
+    fn audit_recording(&self, request: &Request) -> Result<AuditRecording> {
+        self.perform(request).map(|bytes| AuditRecording { bytes, truncated_from: None })
+    }
 
     fn project_events(self: Arc<Self>, _project: String, _publish: events::Publish) -> Option<EventTask> {
         None

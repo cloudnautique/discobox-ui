@@ -25,13 +25,16 @@ pub fn workspace(s: &State, width: f32, p: &Palette) -> El {
             )
             .child(text("Boxes on your computers appear in the sidebar.").font(font::CALLOUT).color(p.text_tertiary));
     };
-    let body = row().grow(1.0).min_h(0.0).w_full().child(super::task_rail::attach(s, panes(s, b, p), width, p)).child(
-        if s.prefs.inspector_open && !s.in_focus_mode() && !s.agent_maximized() {
+    let body = row()
+        .grow(1.0)
+        .min_h(0.0)
+        .w_full()
+        .child(super::audit_tools::companion(s, super::task_rail::attach(s, panes(s, b, p), width, p), p))
+        .child(if s.prefs.inspector_open && !s.in_focus_mode() && !s.agent_maximized() {
             row().h_full().child(hairline_v(p)).child(inspector(b, p))
         } else {
             el()
-        },
-    );
+        });
     col()
         .key("workspace")
         .grow(1.0)
@@ -106,6 +109,7 @@ fn header(s: &State, h: &Host, b: &Sandbox, p: &Palette) -> El {
         .border_sides([0.0, 0.0, 1.0, 0.0], p.border)
         .child(title)
         .child(super::editor::picker(s, p))
+        .child(super::audit_tools::menu(p))
         .child(primary.opacity(if pending { 0.5 } else { 1.0 }))
         .child(
             icon_button("box-more", &icons::ELLIPSIS, "Box actions", p)

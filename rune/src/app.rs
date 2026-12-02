@@ -6,6 +6,7 @@
 //! own; the sidebar shows one of them or all of them (the scope).
 
 pub mod actions;
+pub mod audit_tools;
 pub mod editor;
 pub mod new_box;
 pub mod task_rail;
@@ -312,6 +313,7 @@ pub enum Msg {
     ReadFinished { host: String, generation: u64, scheduled: bool, message: Box<Msg> },
     Task(Box<task_rail::Update>),
     Editor(Box<editor::Update>),
+    Extra(audit_tools::Update),
     Project { host: String, generation: u64, result: Result<String, ClientError> },
     Boxes { host: String, generation: u64, result: Result<Vec<Sandbox>, ClientError> },
     Events { host: String, generation: u64, update: crate::client::events::Update },
@@ -363,6 +365,7 @@ pub struct State {
     pub live_terminals: bool,
     pub previous_terminal_open: bool,
     pub editor: editor::EditorState,
+    pub extras: audit_tools::WorkspaceExtras,
     pub search: TextEdit,
     pub filter: ActivityFilter,
     pub sidebar_mode: SidebarMode,
@@ -416,6 +419,7 @@ impl State {
             details: None,
             task_rail: Default::default(),
             editor: Default::default(),
+            extras: Default::default(),
             terminal: None,
             terminal_cache: Vec::new(),
             live_terminals: false,
@@ -878,6 +882,7 @@ impl State {
         changed |= self.reconcile_task_rail();
         changed |= self.tick_details(now, true);
         changed |= self.tick_box_link();
+        changed |= self.tick_extras();
         changed |= self.sync_terminal();
         changed |= self.drain_terminal();
         if self.leader.expired(now) {
@@ -918,6 +923,7 @@ impl State {
             }
         }
         at.extend(self.action_sheet_wake());
+        at.extend(self.extras_wake());
         at.into_iter().reduce(f64::min)
     }
 
@@ -934,6 +940,7 @@ impl State {
             }
             Msg::Task(update) => self.apply_task_rail(*update),
             Msg::Editor(update) => self.apply_editor(*update),
+            Msg::Extra(update) => self.apply_extras(update),
             Msg::Project { host, generation, result } => {
                 let Some(h) = self.host_mut(&host).filter(|h| h.generation == generation) else { return };
                 match result {
@@ -2064,6 +2071,75 @@ mod tests {
         s.tick(1.0);
         assert!(s.editor.link_error.as_deref().unwrap().contains("not connected"));
         assert_eq!(s.hosts.len(), 1);
+    }
+
+    #[test]
+    fn audit_follows_deduplicates_filters_and_exports_a_demo_recording() {
+        use audit_tools::Part;
+        let mut s = demo();
+        s.select(r("demo-ui"));
+        s.open_audit();
+        s.tick(1.0);
+        let audit = s.extras.audit.as_ref().unwrap();
+        assert_eq!(audit.records.len(), 2);
+        assert_eq!(audit.record().unwrap().source, "HTTP");
+        s.tick(4.0);
+        s.tick(4.1);
+        assert_eq!(s.extras.audit.as_ref().unwrap().records.len(), 2);
+
+        s.read_audit_body(Part::Response);
+        s.tick(4.2);
+        let preview = s.extras.audit.as_ref().unwrap().body.as_ref().unwrap();
+        assert!(preview.value.as_ref().unwrap().as_ref().unwrap().contains("Offline recording"));
+        let path =
+            std::env::temp_dir().join(format!("rune-audit-{}-{}.bin", std::process::id(), rand::random::<u64>()));
+        s.save_audit_body(Part::Response, "demo-http", path.clone());
+        s.tick(4.3);
+        let contents = std::fs::read(&path).unwrap();
+        std::fs::remove_file(path).unwrap();
+        assert_eq!(contents, br#"{"message":"Offline recording"}"#);
+
+        s.extras.audit.as_mut().unwrap().query = TextEdit::new("Agent started");
+        s.tick(5.0);
+        assert_eq!(s.extras.audit.as_ref().unwrap().filtered().count(), 2);
+        s.tick(5.2);
+        assert_eq!(s.extras.audit.as_ref().unwrap().filtered().count(), 1);
+        assert_eq!(s.extras.audit.as_ref().unwrap().record().unwrap().source, "Hooks");
+        s.select(r("demo-api"));
+        s.tick(5.3);
+        assert!(s.extras.audit.is_none());
+    }
+
+    #[test]
+    fn tools_open_a_demo_review_and_another_agent_beside_the_current_box() {
+        let mut s = demo();
+        s.select(r("demo-ui"));
+        s.open_tools();
+        s.tick(0.1);
+        let t = s.extras.tools.as_mut().unwrap();
+        assert_eq!(t.tools.len(), 3);
+        t.base = TextEdit::new("--bad-option");
+        t.head = TextEdit::new("feature");
+        assert!(!t.can_review());
+        t.base = TextEdit::new("main");
+        s.launch_tool(Some("ai.discobox.diff"), true);
+        for _ in 0..4 {
+            s.tick(0.2);
+        }
+        let session = s.extras.session.as_ref().unwrap();
+        assert_eq!(session.exec.title(), "Changes");
+        assert_eq!(session.exec.metadata["review"], "true");
+        assert!(session.screen.is_some());
+        assert_eq!(s.selected.as_ref(), Some(&r("demo-ui")));
+
+        s.open_tools();
+        s.tick(0.3);
+        s.launch_tool(None, false);
+        for _ in 0..3 {
+            s.tick(0.4);
+        }
+        assert!(s.extras.session.as_ref().unwrap().exec.is_harness());
+        assert_eq!(s.selected.as_ref(), Some(&r("demo-ui")));
     }
 
     #[test]

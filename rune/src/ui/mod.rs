@@ -1,6 +1,7 @@
 //! Views. Each takes the state and the palette and returns elements; handlers change `State`.
 
 pub mod actions;
+pub mod audit_tools;
 mod chooser;
 mod commands;
 pub mod editor;
@@ -61,6 +62,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
     if s.editor.link_input.is_some() || s.editor.link_error.is_some() {
         root = root.child(editor::link_dialog(s, &p));
+    }
+    if let Some(tools) = &s.extras.tools {
+        root = root.child(audit_tools::tools_sheet(s, tools, cx.window_size().1, &p));
     }
     widgets::with_popup(root, &s.popup, p.dark, |s: &mut State| &mut s.popup)
 }

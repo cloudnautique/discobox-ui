@@ -23,7 +23,7 @@ Legend: ✅ done · 🟡 partly there · ⬜ not started
 | 13 | Event stream | 🟡 | `src/client/events.rs`, `src/event_inventory.rs` | Project SSE, atomic checkpoints, cursor resume, polling fallback and slow reconciliation are implemented. Verify on a real server and on macOS and Windows. |
 | 14 | Inspector, services, forwards | 🟡 | `src/ui/workspace.rs` | The inspector shows box facts. Still needed: ServiceRail, port forwards, localhost link rewriting, Desktop window. |
 | 15 | Files | ⬜ | | Browser, upload/download with progress, drag in/out, conflicts. |
-| 16 | Audit and tools | ⬜ | | Audit list/detail/follow/export, Tools sheet, another agent. |
+| 16 | Audit and tools | 🟡 | `src/app/audit_tools.rs`, `src/ui/audit_tools.rs` | Audit list, detail, follow, older events and recording export. Tools, explicit review refs and another agent open companion previews. Live attach, streaming exports larger than 8 MiB, and macOS and Windows visual verification remain. |
 | 17 | Pool resources and network | ⬜ | | Resources sheet, health levels, clear caches, proxy/CA editor. |
 | 18 | Harnesses, credentials, usage | ⬜ | | Harness window, review flow, Credentials pane, usage shelf. |
 | 19 | Editor launch and box links | 🟡 | `src/editor.rs`, `src/app/editor.rs`, `src/ui/editor.rs`, `packaging/Info.plist` | Editor discovery, SSH confirmation, stopped-box confirmation, and OS link registration. Native editor launch and registration still need live verification on all platforms. |
