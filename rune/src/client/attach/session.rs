@@ -413,6 +413,7 @@ async fn run(
                 if delivery.status(status).await.is_err() {
                     break;
                 }
+                session = Resume::new();
                 attempt = 0;
                 fast_retry = true;
                 stalls = 0;

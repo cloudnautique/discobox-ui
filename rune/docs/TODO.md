@@ -64,7 +64,7 @@ interactive depends on this, the task pane's terminal included.
 
 - [x] Embedded VT (alacritty_terminal) rendering in Rune, with selection,
       scrollback, copy/paste and the key mappings (§7).
-- [x] The attach websocket with resumable framing (`WIRE.md`), plus the
+- [x] The opt-in attach websocket with resumable framing (`WIRE.md`), plus the
       attach status strip (`D/TerminalAttachStatus.swift`).
 - [ ] The read-only strip for saved screens, and Ctrl-A Ctrl-A sending 0x01.
 - [ ] Tested only with `--demo` and headless scenes: attaching starts a

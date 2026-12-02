@@ -47,6 +47,9 @@ pub fn view(terminal: &Terminal, p: &Palette) -> El {
             }
         })
         .on_key_preview(|s: &mut State, ev, tx| {
+            if s.new_box.is_some() {
+                return false;
+            }
             if crate::route_app_key(s, ev, tx) {
                 return true;
             }

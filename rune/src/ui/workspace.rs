@@ -242,6 +242,14 @@ fn panes(s: &State, b: &Sandbox, p: &Palette) -> El {
         );
     }
 
+    if s.can_open_terminal() {
+        tabs = tabs.child(button("open-live-terminal", "Open Terminal", true, p).on_press_tx(|s: &mut State, tx| {
+            if s.open_terminal() {
+                tx.focus_when_shown(super::terminal::FOCUS_KEY, false);
+            }
+        }));
+    }
+
     let fg = p.terminal_fg;
     let message = |m: String| {
         col().grow(1.0).min_h(0.0).w_full().child(text(m).font(font::MONO).color(fg.alpha(0.7)).max_lines(6))

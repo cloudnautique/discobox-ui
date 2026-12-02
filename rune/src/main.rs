@@ -447,6 +447,10 @@ fn main() {
                     term.select_demo_title_scene();
                 }
             }),
+            ("terminal-preview", |s| {
+                demo_terminal_scene(s);
+                s.terminal_preview_scene();
+            }),
             ("terminal-connecting", |s| {
                 demo_terminal_scene(s);
                 s.terminal_scene(client::attach::Status::Connecting);

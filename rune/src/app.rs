@@ -855,7 +855,7 @@ impl State {
             if self.details_interval(false).is_some() {
                 at.push(d.next_execs);
             }
-            if !self.wants_live_terminal() && self.details_interval(true).is_some() && d.next_screen.is_finite() {
+            if !self.has_live_terminal() && self.details_interval(true).is_some() && d.next_screen.is_finite() {
                 at.push(d.next_screen);
             }
         }
@@ -1054,7 +1054,7 @@ impl State {
         // The first read of a box's terminals happens even under a paused policy: it's asked for.
         let first = !d.loaded && d.error.is_none();
         let execs_due = !d.loading_execs && (first || (self.details_interval(false).is_some() && now >= d.next_execs));
-        let screen_due = !self.wants_live_terminal()
+        let screen_due = !self.has_live_terminal()
             && !d.loading_screen
             && d.exec.is_some()
             && (d.screen.is_none() && d.screen_error.is_none()
@@ -1122,7 +1122,7 @@ impl State {
 
     // ---- selection -----------------------------------------------------------------------
 
-    /// After a host lists its boxes: the box last open there, else the first one shown.
+    /// Restore the last box on this computer. Demo fixtures select their first row by default.
     fn restore_selection(&mut self, host: &str) {
         let last = self.prefs.last_box.get(host).cloned();
         if let Some(id) = last
@@ -1132,7 +1132,11 @@ impl State {
             self.selected = Some(BoxRef::new(host, &id));
             return;
         }
-        self.selected = self.visible_boxes().first().map(|(h, b)| BoxRef::new(&h.id, &b.id));
+        self.selected = if !self.live_terminals || self.host(host).is_some_and(Host::is_demo) {
+            self.visible_boxes().first().map(|(h, b)| BoxRef::new(&h.id, &b.id))
+        } else {
+            None
+        };
     }
 
     pub fn select(&mut self, target: BoxRef) {
@@ -2095,6 +2099,41 @@ mod tests {
         s.tick(1.0);
         s.apply(Msg::Terminal { scope: agent, event: Event::Status(Status::Stalled) }, 1.0);
         assert_ne!(s.terminal_status(), Some(&Status::Stalled));
+    }
+
+    #[test]
+    fn restored_and_keyboard_selections_preview_until_the_user_opens_the_terminal() {
+        let host = Host::new("local", "Fixture", "fixture", true, terminal::terminal_preview_client());
+        let mut s = State::new(vec![host], Prefs::default());
+        s.live_terminals = true;
+        s.jobs.set_inline(true);
+        s.connect_all();
+        for _ in 0..4 {
+            s.tick(1.0);
+        }
+        assert!(s.selected.is_none());
+
+        s.prefs.last_box.insert("local".into(), "demo-ui".into());
+        s.restore_selection("local");
+        for _ in 0..4 {
+            s.tick(1.0);
+        }
+        assert!(s.can_open_terminal());
+        assert!(s.details.as_ref().unwrap().screen.is_some());
+        assert!(s.terminal().is_none());
+
+        s.select_relative(-1);
+        s.tick(1.0);
+        assert!(s.terminal().is_none());
+        s.select(r("demo-ui"));
+        for _ in 0..4 {
+            s.tick(1.0);
+        }
+
+        // Allow the worker to spawn. It waits for a pane layout before dialing.
+        s.jobs.set_inline(false);
+        assert!(s.open_terminal());
+        assert_eq!(s.terminal_status(), Some(&crate::client::attach::Status::Connecting));
     }
 
     #[test]

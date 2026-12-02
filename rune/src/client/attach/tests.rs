@@ -147,14 +147,53 @@ async fn resumes_over_websocket_and_resends_only_unacknowledged_input() {
         assert!(matches!(session.events.recv().await, Some(Event::Output(bytes)) if bytes == b"first"[..]));
         assert!(input.send(b"typed"));
         assert!(matches!(session.events.recv().await, Some(Event::Status(Status::Reconnecting(_)))));
-        session.reconnect();
-        assert!(
-            matches!(session.events.recv().await, Some(Event::Status(Status::Reconnecting(message))) if message.is_empty())
-        );
         assert!(matches!(session.events.recv().await, Some(Event::Output(bytes)) if bytes == b"\x18\x1b[0m"[..]));
         assert!(matches!(session.events.recv().await, Some(Event::Status(Status::Connected))));
         assert!(matches!(session.events.recv().await, Some(Event::Output(bytes)) if bytes == b"second"[..]));
         assert!(matches!(session.events.recv().await, Some(Event::Status(Status::Ended(_)))));
+    };
+    timeout(Duration::from_secs(5), async {
+        tokio::join!(server, exercise);
+    })
+    .await
+    .unwrap();
+    drop(session);
+    worker.await.unwrap();
+}
+
+#[tokio::test]
+async fn reconnect_now_uses_a_fresh_session_after_the_server_refuses_resume() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let (mut session, worker) = Session::new(
+        Arc::new(api(&listener)),
+        Target::new("project", "box", "exec").unwrap(),
+        Some((80, 24)),
+        true,
+        || {},
+    );
+    let worker = tokio::spawn(worker);
+    let server = async {
+        let mut first = open(&listener).await;
+        let rejected = read(&mut first, wire::SESSION).await;
+        write(&mut first, wire::encode(wire::ERROR, b"host has no session state")).await;
+        drop(first);
+        let mut second = open(&listener).await;
+        let fresh = read(&mut second, wire::SESSION).await;
+        assert_ne!(&rejected[16..48], &fresh[16..48]);
+        assert_eq!(&fresh[..8], &1u64.to_be_bytes());
+        assert_eq!(&fresh[8..16], &0u64.to_be_bytes());
+        assert_eq!(&fresh[48..], &[0; 16]);
+        write(&mut second, session_ok()).await;
+        read(&mut second, wire::RESIZE).await;
+        read(&mut second, wire::READY).await;
+    };
+    let exercise = async {
+        assert!(
+            matches!(session.events.recv().await, Some(Event::Status(Status::Disconnected(message))) if message == "host has no session state")
+        );
+        session.reconnect();
+        assert!(matches!(session.events.recv().await, Some(Event::Status(Status::Connecting))));
+        assert!(matches!(session.events.recv().await, Some(Event::Status(Status::Connected))));
     };
     timeout(Duration::from_secs(5), async {
         tokio::join!(server, exercise);

@@ -5,13 +5,14 @@ use crate::model::{Exec, Lifecycle, Sandbox};
 use crate::terminal::{Size, Terminal};
 use std::sync::Arc;
 
-const HIDDEN_PER_HOST: usize = 8;
+const HIDDEN_SESSION_LIMIT: usize = 8;
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct Scope {
     target: BoxRef,
     exec: String,
     generation: u64,
+    project: Option<String>,
 }
 
 pub(super) struct Pane {
@@ -39,12 +40,30 @@ impl State {
         Some((host, sandbox, &details.target, exec))
     }
 
-    pub(super) fn wants_live_terminal(&self) -> bool {
+    pub fn can_open_terminal(&self) -> bool {
         self.live_terminals
+            && self.terminal().is_none()
+            && self.presence != Presence::Hidden
             && self.running_terminal().is_some_and(|(host, sandbox, _, _)| {
-                host.client.terminal_transport().is_some()
+                host.connection.is_connected()
+                    && host.project_id.is_some()
+                    && host.client.terminal_transport().is_some()
                     && sandbox.runtime.runtime_state.as_deref() == Some("running")
             })
+    }
+
+    pub(super) fn has_live_terminal(&self) -> bool {
+        self.current_pane().is_some_and(|pane| pane.live.is_some())
+    }
+
+    /// The only production entry point for opening a new live session.
+    pub fn open_terminal(&mut self) -> bool {
+        self.sync_terminal();
+        if !self.can_open_terminal() {
+            return false;
+        }
+        self.terminal = self.start_live_terminal();
+        self.terminal.is_some()
     }
 
     pub(super) fn sync_terminal(&mut self) -> bool {
@@ -72,12 +91,8 @@ impl State {
             })
         {
             pane.set_visible(false);
-            let host = &pane.scope.target.host;
-            let count = self.terminal_cache.iter().filter(|p| &p.scope.target.host == host).count();
-            if count >= HIDDEN_PER_HOST
-                && let Some(oldest) = self.terminal_cache.iter().position(|p| &p.scope.target.host == host)
-            {
-                self.terminal_cache.remove(oldest);
+            if self.terminal_cache.len() >= HIDDEN_SESSION_LIMIT {
+                self.terminal_cache.remove(0);
             }
             self.terminal_cache.push(pane);
         }
@@ -91,46 +106,45 @@ impl State {
             }
             Some(pane)
         } else {
-            self.make_terminal(previous_size)
+            self.make_demo_terminal(previous_size.unwrap_or(Size::DEFAULT))
         };
         self.previous_terminal_open = false;
         invalid || previous_size.is_some() || self.terminal.is_some()
     }
 
-    fn make_terminal(&self, measured_size: Option<Size>) -> Option<Pane> {
+    fn make_demo_terminal(&self, size: Size) -> Option<Pane> {
         let (host, _, _, exec) = self.running_terminal()?;
-        let scope = self.terminal_scope()?;
-        let client = host.client.clone();
-        let size = measured_size.unwrap_or(Size::DEFAULT);
-        if host.is_demo() {
-            return Some(Pane { scope, client, term: Terminal::demo(size, exec.is_harness()), live: None });
-        }
-        if !self.wants_live_terminal() || !host.connection.is_connected() || self.presence == Presence::Hidden {
+        if !host.is_demo() {
             return None;
         }
-        let target = Target::new(host.project_id.as_deref()?, &scope.target.id, &scope.exec);
+        let scope = self.terminal_scope()?;
+        Some(Pane { scope, client: host.client.clone(), term: Terminal::demo(size, exec.is_harness()), live: None })
+    }
+
+    fn start_live_terminal(&self) -> Option<Pane> {
+        let (host, _, _, _) = self.running_terminal()?;
+        let scope = self.terminal_scope()?;
+        let client = host.client.clone();
+        let target = Target::new(scope.project.as_deref()?, &scope.target.id, &scope.exec);
         let (session, task, status) = match target {
             Ok(target) => {
-                let (session, worker) = Session::new(
-                    client.clone(),
-                    target,
-                    measured_size.map(|size| (size.cols, size.rows)),
-                    self.presence != Presence::Hidden,
-                    self.jobs.stream_waker(),
-                );
+                let (session, worker) = Session::new(client.clone(), target, None, true, self.jobs.stream_waker());
                 let task = self.jobs.spawn_task(worker)?;
                 (Some(session), Some(task), Status::Connecting)
             }
             Err(error) => (None, None, Status::Disconnected(error.message)),
         };
-        let term = Terminal::live(size, session.as_ref().map(Session::input));
+        let term = Terminal::live(Size::DEFAULT, session.as_ref().map(Session::input));
         Some(Pane { scope, client, term, live: Some(Live { session, _task: task, status, previous: None }) })
     }
 
     fn current_pane(&self) -> Option<&Pane> {
         let pane = self.terminal.as_ref()?;
         let (host, _, target, exec) = self.running_terminal()?;
-        (pane.scope.generation == host.generation && pane.scope.target == *target && pane.scope.exec == exec.id)
+        (pane.scope.generation == host.generation
+            && pane.scope.project == host.project_id
+            && pane.scope.target == *target
+            && pane.scope.exec == exec.id)
             .then_some(pane)
     }
 
@@ -140,7 +154,12 @@ impl State {
 
     pub fn terminal_scope(&self) -> Option<Scope> {
         let (host, _, target, exec) = self.running_terminal()?;
-        Some(Scope { target: target.clone(), exec: exec.id.clone(), generation: host.generation })
+        Some(Scope {
+            target: target.clone(),
+            exec: exec.id.clone(),
+            generation: host.generation,
+            project: host.project_id.clone(),
+        })
     }
 
     pub fn terminal_mut(&mut self) -> Option<&mut Terminal> {
@@ -221,6 +240,14 @@ impl State {
         }
     }
 
+    pub fn terminal_preview_scene(&mut self) {
+        if let Some(host) = self.host_mut("demo") {
+            host.client = terminal_preview_client();
+            self.live_terminals = true;
+            self.sync_terminal();
+        }
+    }
+
     /// Headless scenes exercise the strip without dialing an endpoint.
     pub fn terminal_scene(&mut self, status: Status) {
         if let Some(pane) = &mut self.terminal {
@@ -251,6 +278,7 @@ impl Pane {
     fn rebind(&mut self, hosts: &[Host]) -> bool {
         let Some(host) = hosts.iter().find(|host| host.id == self.scope.target.host) else { return false };
         if !Arc::ptr_eq(&host.client, &self.client)
+            || self.scope.project != host.project_id
             || matches!(host.connection, super::Connection::Disconnected)
             || host.find(&self.scope.target.id).is_none_or(|box_| box_.lifecycle() != Lifecycle::Running)
         {
@@ -261,4 +289,31 @@ impl Pane {
         self.scope.generation = host.generation;
         true
     }
+}
+
+/// A preview fixture looks like a server in the UI but serves inventory and screens from
+/// the demo. Its attach endpoint names an unused loopback port.
+pub(super) fn terminal_preview_client() -> SharedClient {
+    use crate::client::{ApiClient, Client, DemoClient, Request, Result};
+    use crate::net::{endpoint::Endpoint, transport::Transport};
+
+    struct Preview {
+        fixtures: DemoClient,
+        api: ApiClient,
+    }
+
+    impl Client for Preview {
+        fn perform(&self, request: &Request) -> Result<Vec<u8>> {
+            self.fixtures.perform(request)
+        }
+
+        fn terminal_transport(&self) -> Option<&Transport> {
+            self.api.terminal_transport()
+        }
+    }
+
+    Arc::new(Preview {
+        fixtures: DemoClient::new(false),
+        api: ApiClient::new(Endpoint::Http("http://127.0.0.1:0".into()), Default::default()),
+    })
 }
