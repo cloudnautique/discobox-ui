@@ -195,7 +195,7 @@ impl Client for DemoClient {
             }
             Operation::ApprovalContext => ok(json!({"secrets":[],"held":[],"bindings":[],"fingerprint":"demo"})),
             Operation::Secrets => ok(
-                json!({"secrets":[{"id":"demo-token","name":"GitHub token","host":"api.github.com","maxGrantTTLSeconds":28800}]}),
+                json!({"secrets":[{"id":"demo-token","name":"GitHub token","type":"token","host":"api.github.com","maxGrantTTLSeconds":28800}]}),
             ),
             Operation::CreateSecret => ok(json!({"id":"demo-token"})),
             Operation::DeleteSecret | Operation::UpdateSecretLimits | Operation::ServerPeer => ok(json!({})),

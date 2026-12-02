@@ -137,7 +137,7 @@ each other.
 - [x] **Recover sleeping hosts** (new upstream in `C/ConnectionSession.swift`
       and `C/IrohConnection.swift`), plus the network-change trigger
       (`PARITY` 4).
-- [ ] **Settings:** add the Harnesses and Credentials tabs and the read
+- [x] **Settings:** add the Harnesses and Credentials tabs and the read
       counters in Diagnostics (`PARITY` 20).
 - [x] **Store the iroh identity in the OS secure store** (`PARITY` 12).
 - [x] **Notifications** for approvals and boxes that need you, per OS.

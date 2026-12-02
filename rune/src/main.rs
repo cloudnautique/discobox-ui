@@ -15,7 +15,9 @@ mod model;
 mod net;
 mod notifications;
 mod prefs;
+mod read_counts;
 mod settings;
+mod settings_catalog;
 mod terminal;
 mod theme;
 mod ui;
@@ -275,9 +277,22 @@ fn demo_snapshot() -> settings::Snapshot {
         endpoint: "discobox://d1-lab".into(),
         ..Default::default()
     }];
+    s.jobs.set_inline(true);
     s.connect_all();
     s.disconnect("lab");
+    for _ in 0..4 {
+        s.tick(0.0);
+    }
+    s.tick(4.0);
+    s.tick(4.0);
     s.settings_snapshot()
+}
+
+fn settings_catalog_scene(w: &mut settings::Settings, tab: settings::Tab) {
+    w.jobs.set_inline(true);
+    w.load(demo_snapshot());
+    w.set_tab(tab);
+    w.tick();
 }
 
 /// Headless scenes run against the demo with jobs inline, so a snapshot shows data.
@@ -583,7 +598,12 @@ fn main() {
                         e.peer_id = Some("d1-abcdefg-hijkmnp-qrstvwx-yz01234-56789ab-cdefghj-kmnpqrs-tvwxyz0".into());
                     }
                 }),
-                ("diagnostics", |w| w.tab = settings::Tab::Diagnostics),
+                ("diagnostics", |w| {
+                    w.load(demo_snapshot());
+                    w.tab = settings::Tab::Diagnostics;
+                }),
+                ("harnesses", |w| settings_catalog_scene(w, settings::Tab::Harnesses)),
+                ("credentials", |w| settings_catalog_scene(w, settings::Tab::Credentials)),
                 ("keybindings", |w| {
                     w.tab = settings::Tab::Keybindings;
                     w.shortcut_drafts[0].1 = rune::TextEdit::new("shift+q");
