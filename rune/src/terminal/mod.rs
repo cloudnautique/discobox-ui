@@ -1,0 +1,239 @@
+//! VT state shared by the local demo and the live terminal.
+
+mod demo;
+mod input;
+pub use input::{Edit, edit_key};
+
+use alacritty_terminal::event::{Event, EventListener, WindowSize};
+use alacritty_terminal::grid::{Dimensions, Scroll};
+use alacritty_terminal::index::{Column, Line, Point, Side};
+use alacritty_terminal::selection::{Selection, SelectionType};
+use alacritty_terminal::term::{Config, RenderableContent, Term};
+use alacritty_terminal::vte::ansi::{Processor, Rgb};
+use std::cell::RefCell;
+
+pub const CELL_WIDTH: f32 = 7.8;
+pub const CELL_HEIGHT: f32 = 18.0;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Size {
+    pub cols: u16,
+    pub rows: u16,
+}
+
+impl Size {
+    pub fn from_points(width: f32, height: f32) -> Self {
+        Self { cols: ((width / CELL_WIDTH) as u16).clamp(2, 512), rows: ((height / CELL_HEIGHT) as u16).clamp(1, 256) }
+    }
+}
+
+impl Dimensions for Size {
+    fn total_lines(&self) -> usize {
+        self.screen_lines()
+    }
+
+    fn screen_lines(&self) -> usize {
+        usize::from(self.rows)
+    }
+
+    fn columns(&self) -> usize {
+        usize::from(self.cols)
+    }
+}
+
+#[derive(Default)]
+struct Replies(std::rc::Rc<RefCell<Vec<Event>>>);
+
+impl EventListener for Replies {
+    fn send_event(&self, event: Event) {
+        match event {
+            Event::PtyWrite(_) | Event::TextAreaSizeRequest(_) | Event::ColorRequest(..) => {
+                self.0.borrow_mut().push(event);
+            }
+            _ => {}
+        }
+    }
+}
+
+pub struct Terminal {
+    grid: Term<Replies>,
+    replies: std::rc::Rc<RefCell<Vec<Event>>>,
+    parser: Processor,
+    size: Size,
+    demo: Option<demo::Prompt>,
+    wheel: f32,
+}
+
+impl Terminal {
+    fn new(size: Size) -> Self {
+        let listener = Replies::default();
+        let replies = listener.0.clone();
+        Self {
+            grid: Term::new(Config::default(), &size, listener),
+            replies,
+            parser: Processor::new(),
+            size,
+            demo: None,
+            wheel: 0.0,
+        }
+    }
+
+    pub fn demo(agent: bool) -> Self {
+        let mut terminal = Self::new(Size { cols: 80, rows: 24 });
+        terminal.demo = Some(demo::Prompt::default());
+        terminal.output(if agent { demo::AGENT.as_bytes() } else { demo::SHELL.as_bytes() });
+        terminal
+    }
+
+    pub fn size(&self) -> Size {
+        self.size
+    }
+
+    pub fn resize(&mut self, size: Size) {
+        if self.size != size {
+            self.grid.resize(size);
+            self.size = size;
+        }
+    }
+
+    pub fn output(&mut self, bytes: &[u8]) {
+        self.parser.advance(&mut self.grid, bytes);
+        // Drain parser replies after the escape sequence has changed the terminal's state.
+        let replies = self.replies.take();
+        for event in replies {
+            let reply = match event {
+                Event::PtyWrite(text) => text,
+                Event::TextAreaSizeRequest(format) => format(WindowSize {
+                    num_lines: self.size.rows,
+                    num_cols: self.size.cols,
+                    cell_width: CELL_WIDTH.round() as u16,
+                    cell_height: CELL_HEIGHT as u16,
+                }),
+                Event::ColorRequest(index, format) => {
+                    format(self.render().colors[index].unwrap_or_else(|| palette_rgb(index)))
+                }
+                _ => continue,
+            };
+            self.send(reply.into_bytes(), false);
+        }
+    }
+
+    fn send(&mut self, bytes: Vec<u8>, user_input: bool) {
+        if user_input {
+            self.grid.scroll_display(Scroll::Bottom);
+            self.grid.selection = None;
+        }
+        if let Some(demo) = &mut self.demo
+            && user_input
+        {
+            let echo = demo.input(&bytes);
+            self.output(&echo);
+        }
+    }
+
+    pub fn render(&self) -> RenderableContent<'_> {
+        self.grid.renderable_content()
+    }
+
+    pub fn selected_text(&self) -> Option<String> {
+        self.grid.selection_to_string()
+    }
+
+    pub fn select_all(&mut self) {
+        let mut selection =
+            Selection::new(SelectionType::Simple, Point::new(self.grid.topmost_line(), Column(0)), Side::Left);
+        selection.update(Point::new(self.grid.bottommost_line(), self.grid.last_column()), Side::Right);
+        self.grid.selection = Some(selection);
+    }
+
+    pub fn select_at(&mut self, x: f32, y: f32, start: bool, clicks: u32) {
+        let col = ((x / CELL_WIDTH) as usize).min(self.grid.last_column().0);
+        let line = ((y / CELL_HEIGHT) as usize).min(self.grid.bottommost_line().0 as usize);
+        let point = Point::new(Line(line as i32 - self.grid.grid().display_offset() as i32), Column(col));
+        let side = if x / CELL_WIDTH - col as f32 >= 0.5 { Side::Right } else { Side::Left };
+        if start {
+            let kind = match clicks {
+                1 => SelectionType::Simple,
+                2 => SelectionType::Semantic,
+                _ => SelectionType::Lines,
+            };
+            self.grid.selection = Some(Selection::new(kind, point, side));
+        } else if let Some(selection) = &mut self.grid.selection {
+            selection.update(point, side);
+        }
+    }
+
+    pub fn scroll(&mut self, points: f32) {
+        self.wheel += points / CELL_HEIGHT;
+        let lines = self.wheel.trunc() as i32;
+        self.wheel -= lines as f32;
+        if lines != 0 {
+            self.grid.scroll_display(Scroll::Delta(lines));
+        }
+    }
+}
+
+pub fn palette_rgb(index: usize) -> Rgb {
+    const ANSI: [[u8; 3]; 16] = [
+        [31, 24, 37],
+        [235, 103, 116],
+        [131, 208, 145],
+        [226, 187, 112],
+        [122, 162, 247],
+        [194, 143, 226],
+        [111, 201, 204],
+        [218, 207, 224],
+        [112, 97, 122],
+        [255, 131, 143],
+        [159, 235, 166],
+        [250, 215, 144],
+        [155, 188, 255],
+        [219, 169, 250],
+        [144, 226, 228],
+        [244, 236, 249],
+    ];
+    let [r, g, b] = match index {
+        0..=15 => ANSI[index],
+        16..=231 => {
+            let n = index - 16;
+            let ramp = [0, 95, 135, 175, 215, 255];
+            [ramp[n / 36], ramp[(n / 6) % 6], ramp[n % 6]]
+        }
+        232..=255 => [8 + (index as u8 - 232) * 10; 3],
+        257 | 268 => [10, 4, 16],
+        259..=266 => ANSI[index - 259].map(|v| v / 2),
+        _ => [244, 236, 249],
+    };
+    Rgb { r, g, b }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keeps_parser_state_between_chunks_and_restores_the_main_screen() {
+        let mut term = Terminal::new(Size { cols: 10, rows: 2 });
+        term.output(b"\x1b[31");
+        term.output(b"mhello\x1b[m");
+        assert_eq!(
+            term.grid.grid()[Line(0)][Column(0)].fg,
+            alacritty_terminal::vte::ansi::Color::Named(alacritty_terminal::vte::ansi::NamedColor::Red,)
+        );
+        term.output(b"\x1b[?1049h\x1b[Hother");
+        assert_eq!(term.grid.grid()[Line(0)][Column(0)].c, 'o');
+        term.output(b"\x1b[?1049l");
+        assert_eq!(term.grid.grid()[Line(0)][Column(0)].c, 'h');
+    }
+
+    #[test]
+    fn scrolls_and_copies_across_screen_and_history() {
+        let mut term = Terminal::new(Size { cols: 10, rows: 2 });
+        term.output("wide 界\r\nsecond\r\nthird".as_bytes());
+        term.scroll(CELL_HEIGHT);
+        assert_eq!(term.render().display_offset, 1);
+        term.select_at(0.0, 0.0, true, 1);
+        term.select_at(6.9 * CELL_WIDTH, CELL_HEIGHT, false, 1);
+        assert_eq!(term.selected_text().as_deref(), Some("wide 界\nsecond"));
+    }
+}

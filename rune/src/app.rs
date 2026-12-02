@@ -5,6 +5,8 @@
 //! saved servers, and the connections saved in Settings. Each connects, polls and recovers on its
 //! own; the sidebar shows one of them or all of them (the scope).
 
+mod terminal;
+
 use crate::client::{ClientError, ErrorKind, Operation, Request, SharedClient, decode};
 use crate::jobs::Jobs;
 use crate::keys::{AppShortcuts, CommandBindings, Leader};
@@ -330,6 +332,7 @@ pub struct State {
     pub presence: Presence,
     pub selected: Option<BoxRef>,
     pub details: Option<Details>,
+    terminal: Option<(BoxRef, String, crate::terminal::Terminal)>,
     pub search: TextEdit,
     pub filter: ActivityFilter,
     pub sidebar_mode: SidebarMode,
@@ -372,6 +375,7 @@ impl State {
             presence: Presence::Focused,
             selected: None,
             details: None,
+            terminal: None,
             search: TextEdit::new(""),
             filter: ActivityFilter::All,
             sidebar_mode: SidebarMode::Inbox,
@@ -743,6 +747,7 @@ impl State {
             }
         }
         changed |= self.tick_details(now);
+        changed |= self.sync_terminal();
         if self.leader.expired(now) {
             self.leader.keys = None;
             changed = true;
@@ -1759,6 +1764,27 @@ mod tests {
         s.cycle_terminal(1);
         s.tick(1.0);
         assert!(s.details.as_ref().unwrap().screen.as_ref().unwrap().lines.iter().any(|l| l.contains("git status")));
+    }
+
+    #[test]
+    fn the_demo_terminal_follows_the_selected_running_exec() {
+        let mut s = demo();
+        s.select(r("demo-ui"));
+        for _ in 0..4 {
+            s.tick(1.0);
+        }
+        let terminal = s.terminal_mut().unwrap();
+        terminal.paste("one line");
+        terminal.select_all();
+        assert!(terminal.selected_text().unwrap().contains("one line"));
+        s.cycle_terminal(1);
+        s.tick(1.0);
+        let terminal = s.terminal_mut().unwrap();
+        terminal.select_all();
+        assert!(!terminal.selected_text().unwrap().contains("one line"));
+        s.select(r("demo-api"));
+        s.tick(1.0);
+        assert!(s.terminal().is_none());
     }
 
     #[test]

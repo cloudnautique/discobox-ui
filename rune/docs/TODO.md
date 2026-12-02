@@ -62,7 +62,7 @@ sidebar and keeps the parts of the Boxes view that carry that detail.
 Today the agent pane is a read-only `/screen` preview. Everything
 interactive depends on this, the task pane's terminal included.
 
-- [ ] Embedded VT (alacritty_terminal) rendering in Rune, with selection,
+- [x] Embedded VT (alacritty_terminal) rendering in Rune, with selection,
       scrollback, copy/paste and the key mappings (§7).
 - [ ] The attach websocket with resumable framing (`WIRE.md`), plus the
       attach status strip (`D/TerminalAttachStatus.swift`).

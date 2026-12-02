@@ -7,6 +7,7 @@ mod inbox;
 pub mod settings;
 mod sidebar;
 mod start;
+pub(crate) mod terminal;
 mod widgets;
 mod workspace;
 

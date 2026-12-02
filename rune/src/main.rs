@@ -14,6 +14,7 @@ mod model;
 mod net;
 mod prefs;
 mod settings;
+mod terminal;
 mod theme;
 mod ui;
 mod work;
@@ -126,7 +127,7 @@ fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     changed
 }
 
-fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+fn route_app_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let now = s.now;
     // The leader works everywhere but in a text field, where Ctrl-A keeps its own meaning.
     if !tx.text_focused() || s.leader.active() {
@@ -161,6 +162,16 @@ fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
     if keys::fixed_sidebar().matches(ev) {
         s.toggle_sidebar();
+        return true;
+    }
+    false
+}
+
+fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if tx.focused() == Some(ui::terminal::FOCUS_KEY) && s.terminal().is_some() {
+        return false;
+    }
+    if route_app_key(s, ev, tx) {
         return true;
     }
     if tx.text_focused() {
@@ -403,6 +414,19 @@ fn main() {
         on_key: Some(on_key),
         scenes: &[
             ("demo", |s| demo_scene(s)),
+            ("terminal", |s| {
+                demo_scene(s);
+                s.jobs.set_inline(true);
+                s.select(app::BoxRef::new("demo", "demo-ui"));
+                for _ in 0..4 {
+                    s.tick(0.0);
+                }
+                s.jobs.set_inline(false);
+                if let Some(term) = s.terminal_mut() {
+                    term.select_at(0.0, 0.0, true, 1);
+                    term.select_at(12.0 * terminal::CELL_WIDTH, 0.0, false, 1);
+                }
+            }),
             ("dark", |s| {
                 demo_scene(s);
                 s.prefs.app_appearance = theme::Appearance::Dark;

@@ -31,6 +31,7 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["e
 # HTTPS servers, honouring the proxy settings; crypto from ring, which iroh already builds.
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+alacritty_terminal = { version = "0.26.0", default-features = false }
 
 # Cargo does not inherit Rune's patches; they must sit here at the same rev.
 [patch.crates-io]

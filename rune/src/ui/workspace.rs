@@ -193,7 +193,7 @@ fn notice(s: &State, p: &Palette) -> El {
 }
 
 /// The box's terminals: a tab per terminal (the agent, then shells) over the shown one's
-/// screen. Screens are read, never attached: nothing typed here reaches the box yet.
+/// screen. In demo, the running pane accepts input locally.
 fn panes(s: &State, b: &Sandbox, p: &Palette) -> El {
     let mut tabs = row().key("tabs").w_full().px(12.0).py(6.0).gap(6.0).center_y();
     let details = s.details.as_ref();
@@ -227,7 +227,7 @@ fn panes(s: &State, b: &Sandbox, p: &Palette) -> El {
             );
         }
     }
-    let caption = match details.and_then(|d| d.screen.as_ref().map(|sc| (d, sc))) {
+    let caption = match details.filter(|_| s.terminal().is_none()).and_then(|d| d.screen.as_ref().map(|sc| (d, sc))) {
         Some((d, sc)) if sc.observed_at.is_some() || d.shown().is_some_and(|e| !e.is_running()) => {
             "Saved output".to_string()
         }
@@ -246,6 +246,7 @@ fn panes(s: &State, b: &Sandbox, p: &Palette) -> El {
     };
     let body = match details {
         _ if b.is_archived() => message("This box is archived. Restore it to work in it again.".into()),
+        _ if s.terminal().is_some() => super::terminal::view(s.terminal().unwrap(), p),
         Some(d) if d.screen.is_some() => {
             let sc = d.screen.as_ref().unwrap();
             let mut lines: Vec<&str> = sc.scrollback.iter().map(String::as_str).collect();
