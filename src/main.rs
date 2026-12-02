@@ -238,6 +238,14 @@ fn run_command(s: &mut State, command: Command, tx: &mut Tx) {
         Command::PreviousBox => s.select_relative(-1),
         Command::NextBox => s.select_relative(1),
         Command::Refresh => s.refresh(),
+        Command::PreviousTerminal => s.cycle_terminal(-1),
+        Command::NextTerminal => s.cycle_terminal(1),
+        Command::Agent => {
+            let agent = s.details.as_ref().and_then(|d| d.terminals().first().map(|e| e.id.clone()));
+            if let Some(id) = agent {
+                s.show_terminal(&id);
+            }
+        }
         Command::Focus => {
             s.toggle_sidebar();
             if s.prefs.sidebar_visible == s.prefs.inspector_open {
@@ -275,8 +283,9 @@ fn demo_scene(s: &mut State) {
     s.selected = None;
     s.jobs.set_inline(true);
     s.connect_all();
-    s.tick(0.0);
-    s.tick(0.0);
+    for _ in 0..4 {
+        s.tick(0.0);
+    }
     s.jobs.set_inline(false);
 }
 

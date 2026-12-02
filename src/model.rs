@@ -297,3 +297,72 @@ mod server_shape {
         assert!(!b.matches_search("stats nope"));
     }
 }
+
+/// A process in a box: the agent's terminal, a shell, a service or a tool session.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Exec {
+    pub id: String,
+    pub status: String,
+    pub command: Vec<String>,
+    pub startup_command: Vec<String>,
+    pub tty: bool,
+    pub primary: bool,
+    pub harness_id: Option<String>,
+    pub current_harness_id: Option<String>,
+    pub metadata: std::collections::BTreeMap<String, String>,
+    /// Set when the server answered from the box's last report because the box isn't running.
+    pub observed_at: Option<String>,
+}
+
+impl Exec {
+    pub fn is_harness(&self) -> bool {
+        self.primary || self.harness_id.as_deref().is_some_and(|h| !h.is_empty()) || self.current_harness_id.as_deref().is_some_and(|h| !h.is_empty())
+    }
+
+    /// A shell the person opened: a terminal that is neither the agent, a tool, nor a service.
+    pub fn is_shell(&self) -> bool {
+        self.tty && !self.is_harness() && !self.metadata.contains_key("tool") && !self.metadata.contains_key("serviceId") && !self.metadata.contains_key("monitorName")
+    }
+
+    pub fn is_running(&self) -> bool {
+        self.status == "running" && self.observed_at.is_none()
+    }
+
+    /// The tab's title, as discobox-ui names terminals.
+    pub fn title(&self) -> String {
+        if self.is_harness() {
+            return "Agent".into();
+        }
+        if self.metadata.get("tool").map(String::as_str) == Some("ai.discobox.diff") {
+            return "Changes".into();
+        }
+        let cmd = self.startup_command.first().or(self.command.first()).cloned().unwrap_or_else(|| "Shell".into());
+        cmd.rsplit('/').next().unwrap_or(&cmd).to_string()
+    }
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ExecList {
+    pub execs: Vec<Exec>,
+    pub observed_at: Option<String>,
+}
+
+/// A terminal's screen as text: what `/screen` answers. Reading it never attaches, resizes,
+/// counts as activity, or starts a box.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Screen {
+    pub rows: usize,
+    pub cols: usize,
+    pub cursor_row: usize,
+    pub cursor_col: usize,
+    pub cursor_visible: bool,
+    pub title: Option<String>,
+    pub alt_screen: bool,
+    pub lines: Vec<String>,
+    pub scrollback: Vec<String>,
+    pub exited: bool,
+    pub observed_at: Option<String>,
+}

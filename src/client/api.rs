@@ -36,10 +36,12 @@ struct Call {
     path: String,
     body: Option<Vec<u8>>,
     deadline: Duration,
+    /// The frozen `/api/…` alias, tried when a server older than the `/agent/` routes answers 404.
+    legacy: Option<String>,
 }
 
 fn get(path: String) -> Call {
-    Call { method: "GET", path, body: None, deadline: DEFAULT_DEADLINE }
+    Call { method: "GET", path, body: None, deadline: DEFAULT_DEADLINE, legacy: None }
 }
 
 fn route(req: &BridgeRequest) -> Result<Call> {
@@ -58,16 +60,17 @@ fn route(req: &BridgeRequest) -> Result<Call> {
     }
     let sandbox = valid_id(req.sandbox_id.as_deref(), "box")?;
     let base = format!("{project}/sandboxes/{sandbox}");
-    let agent = format!("/api{base}");
+    // Reads answered by the box's agent: `/projects/…/agent/…`, with the old alias as fallback.
+    let agent_get = |suffix: String| Call { legacy: Some(format!("/api{base}{suffix}")), ..get(format!("{base}/agent{suffix}")) };
     match req.operation {
-        Execs => Ok(get(format!("{agent}/execs"))),
-        Services => Ok(get(format!("{agent}/services"))),
+        Execs => Ok(agent_get("/execs".into())),
+        Services => Ok(agent_get("/services".into())),
         Screen => {
             let exec = valid_id(req.exec_id.as_deref(), "terminal")?;
             if exec == "primary" {
                 return Err(ClientError::new("select a concrete exec; virtual primary is not supported"));
             }
-            Ok(get(format!("{agent}/execs/{exec}/screen?scrollback=250")))
+            Ok(agent_get(format!("/execs/{exec}/screen?scrollback=250")))
         }
         BoxAction => {
             let action = req.action.as_deref().unwrap_or("");
@@ -76,18 +79,19 @@ fn route(req: &BridgeRequest) -> Result<Call> {
                 path,
                 body: body.map(|b| b.as_bytes().to_vec()),
                 deadline: LIFECYCLE_DEADLINE,
+                legacy: None,
             };
             match action {
                 "start" | "stop" | "upgrade" => Ok(lifecycle(format!("{base}/{action}"), Some("{}"))),
                 "restart" | "repair" | "unarchive" => Ok(lifecycle(format!("{base}/{action}"), None)),
-                "archive" => Ok(Call { method: "DELETE", path: base, body: None, deadline: ARCHIVE_DEADLINE }),
+                "archive" => Ok(Call { method: "DELETE", path: base, body: None, deadline: ARCHIVE_DEADLINE, legacy: None }),
                 "rename" => {
                     let name = req.name.as_deref().unwrap_or("").trim();
                     if name.is_empty() || name.len() > 128 || name.chars().any(char::is_control) {
                         return Err(ClientError::new("name must be one printable line of 1–128 bytes"));
                     }
                     let body = serde_json::to_vec(&serde_json::json!({ "name": name })).unwrap();
-                    Ok(Call { method: "PATCH", path: format!("{base}/meta"), body: Some(body), deadline: DEFAULT_DEADLINE })
+                    Ok(Call { method: "PATCH", path: format!("{base}/meta"), body: Some(body), deadline: DEFAULT_DEADLINE, legacy: None })
                 }
                 other => Err(ClientError::new(format!("{other:?} is not a box action"))),
             }
@@ -111,7 +115,12 @@ pub fn server_error_message(body: &[u8]) -> String {
 impl Client for ApiClient {
     fn perform(&self, request: &BridgeRequest) -> Result<Vec<u8>> {
         let call = route(request)?;
-        let res = runtime().block_on(self.transport.request(call.method, &call.path, call.body, call.deadline))?;
+        let mut res = runtime().block_on(self.transport.request(call.method, &call.path, call.body.clone(), call.deadline))?;
+        if res.status == 404
+            && let Some(legacy) = &call.legacy
+        {
+            res = runtime().block_on(self.transport.request(call.method, legacy, call.body, call.deadline))?;
+        }
         if (200..300).contains(&res.status) {
             return Ok(res.body);
         }
@@ -139,7 +148,8 @@ mod tests {
         let r = route(&BridgeRequest::new(Operation::BoxAction).project("p").sandbox("s").action("start")).unwrap();
         assert_eq!((r.method, r.path.as_str(), r.body.as_deref()), ("POST", "/projects/p/sandboxes/s/start", Some(&b"{}"[..])));
         let r = route(&BridgeRequest::new(Operation::Screen).project("p").sandbox("s").exec("ex_1")).unwrap();
-        assert_eq!(r.path, "/api/projects/p/sandboxes/s/execs/ex_1/screen?scrollback=250");
+        assert_eq!(r.path, "/projects/p/sandboxes/s/agent/execs/ex_1/screen?scrollback=250");
+        assert_eq!(r.legacy.as_deref(), Some("/api/projects/p/sandboxes/s/execs/ex_1/screen?scrollback=250"));
         assert!(route(&BridgeRequest::new(Operation::Sandboxes).project("../x")).is_err());
         assert!(route(&BridgeRequest::new(Operation::Screen).project("p").sandbox("s").exec("primary")).is_err());
     }

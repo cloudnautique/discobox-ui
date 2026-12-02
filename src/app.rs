@@ -8,7 +8,7 @@
 use crate::client::{BridgeRequest, ClientError, ErrorKind, Operation, SharedClient, decode};
 use crate::jobs::Jobs;
 use crate::keys::{AppShortcuts, CommandBindings, Leader};
-use crate::model::{Lifecycle, Sandbox, SandboxList};
+use crate::model::{Exec, ExecList, Lifecycle, Sandbox, SandboxList, Screen};
 use crate::prefs::{Grouping, Prefs};
 use rune::TextEdit;
 use serde::Deserialize;
@@ -172,6 +172,54 @@ impl Host {
     }
 }
 
+/// The selected box's terminals and the screen of the one shown. Screens are read with
+/// `/screen`, which never attaches, resizes, wakes a box or counts as activity.
+pub struct Details {
+    pub target: BoxRef,
+    pub execs: Vec<Exec>,
+    pub loaded: bool,
+    pub error: Option<String>,
+    /// The terminal shown (a concrete exec id).
+    pub exec: Option<String>,
+    pub screen: Option<Screen>,
+    pub screen_error: Option<String>,
+    loading_execs: bool,
+    loading_screen: bool,
+    next_execs: f64,
+    next_screen: f64,
+}
+
+impl Details {
+    fn new(target: BoxRef) -> Details {
+        Details {
+            target,
+            execs: Vec::new(),
+            loaded: false,
+            error: None,
+            exec: None,
+            screen: None,
+            screen_error: None,
+            loading_execs: false,
+            loading_screen: false,
+            next_execs: 0.0,
+            next_screen: f64::INFINITY,
+        }
+    }
+
+    /// The terminal tabs: the agent first, then shells.
+    pub fn terminals(&self) -> Vec<&Exec> {
+        let mut v: Vec<&Exec> = self.execs.iter().filter(|e| e.is_harness() && e.tty).collect();
+        v.sort_by_key(|e| !e.primary);
+        v.extend(self.execs.iter().filter(|e| e.is_shell()));
+        v
+    }
+
+    pub fn shown(&self) -> Option<&Exec> {
+        let id = self.exec.as_ref()?;
+        self.execs.iter().find(|e| &e.id == id)
+    }
+}
+
 #[derive(Deserialize)]
 struct Project {
     id: String,
@@ -181,6 +229,8 @@ pub enum Msg {
     Project { host: String, generation: u64, result: Result<String, ClientError> },
     Boxes { host: String, generation: u64, result: Result<Vec<Sandbox>, ClientError> },
     ActionDone { target: BoxRef, action: String, result: Result<(), ClientError> },
+    Execs { target: BoxRef, result: Result<ExecList, ClientError> },
+    Screen { target: BoxRef, exec: String, result: Result<Screen, ClientError> },
 }
 
 pub struct State {
@@ -193,6 +243,7 @@ pub struct State {
     pub leader: Leader,
     pub presence: Presence,
     pub selected: Option<BoxRef>,
+    pub details: Option<Details>,
     pub search: TextEdit,
     pub filter: ActivityFilter,
     /// Tag selectors (`key` or `key=value`) and whether a box must match all of them.
@@ -222,6 +273,7 @@ impl State {
             leader: Leader::default(),
             presence: Presence::Focused,
             selected: None,
+            details: None,
             search: TextEdit::new(""),
             filter: ActivityFilter::All,
             tag_filters: Vec::new(),
@@ -473,6 +525,7 @@ impl State {
                 self.refresh_host(&id);
             }
         }
+        changed |= self.tick_details(now);
         if self.leader.expired(now) {
             self.leader.keys = None;
             changed = true;
@@ -501,6 +554,14 @@ impl State {
             at.push(self.leader.started + crate::keys::LEADER_TIMEOUT);
         }
         at.extend(self.save_at);
+        if let Some(d) = &self.details {
+            if self.details_interval(false).is_some() {
+                at.push(d.next_execs);
+            }
+            if self.details_interval(true).is_some() && d.next_screen.is_finite() {
+                at.push(d.next_screen);
+            }
+        }
         at.into_iter().reduce(f64::min)
     }
 
@@ -544,6 +605,48 @@ impl State {
                     Err(e) => self.fail(&host, e, now),
                 }
             }
+            Msg::Execs { target, result } => {
+                let interval = self.details_interval(false).unwrap_or(f64::INFINITY);
+                let Some(d) = self.details.as_mut().filter(|d| d.target == target) else { return };
+                d.loading_execs = false;
+                d.next_execs = now + interval;
+                match result {
+                    Ok(list) => {
+                        d.execs = list.execs;
+                        d.loaded = true;
+                        d.error = None;
+                        let keep = d.exec.as_ref().is_some_and(|id| d.execs.iter().any(|e| &e.id == id));
+                        if !keep {
+                            d.exec = d.terminals().first().map(|e| e.id.clone());
+                            d.screen = None;
+                            d.screen_error = None;
+                        }
+                        if d.screen.is_none() {
+                            d.next_screen = now;
+                        }
+                    }
+                    Err(e) => d.error = Some(e.message),
+                }
+                self.tick_details(now);
+            }
+            Msg::Screen { target, exec, result } => {
+                let interval = self.details_interval(true).unwrap_or(f64::INFINITY);
+                let Some(d) = self.details.as_mut().filter(|d| d.target == target) else { return };
+                d.loading_screen = false;
+                if d.exec.as_deref() != Some(exec.as_str()) {
+                    return;
+                }
+                // A terminal that has ended, or a stopped box's saved screen, won't change.
+                let settled = d.shown().is_none_or(|e| !e.is_running());
+                d.next_screen = if settled { f64::INFINITY } else { now + interval };
+                match result {
+                    Ok(screen) => {
+                        d.screen = Some(screen);
+                        d.screen_error = None;
+                    }
+                    Err(e) => d.screen_error = Some(e.message),
+                }
+            }
             Msg::ActionDone { target, action, result } => {
                 self.pending_actions.retain(|(b, a)| !(b == &target && a == &action));
                 match result {
@@ -568,6 +671,99 @@ impl State {
         } else {
             h.connection = Connection::NeedsAction(e.message);
         }
+    }
+
+    // ---- the selected box's terminals ------------------------------------------------------
+
+    /// How often the box's terminal list (`screen` false) or the shown screen is re-read.
+    /// Details are the active host's: never while hidden, and not under a paused policy.
+    pub fn details_interval(&self, screen: bool) -> Option<f64> {
+        let policy = self.prefs.discobox_refresh_policy;
+        if policy.manual || policy.pause_details {
+            return None;
+        }
+        match (self.presence, screen) {
+            (Presence::Hidden, _) => None,
+            (Presence::Focused, true) => Some(3.0),
+            (Presence::Visible, true) => Some(15.0),
+            (Presence::Focused, false) => Some(30.0),
+            (Presence::Visible, false) => Some(60.0),
+        }
+    }
+
+    /// Follow the selection, and read terminals and the screen when due.
+    fn tick_details(&mut self, now: f64) -> bool {
+        let mut changed = false;
+        if self.details.as_ref().map(|d| &d.target) != self.selected.as_ref() {
+            self.details = self.selected.clone().map(Details::new);
+            changed = true;
+        }
+        let Some(d) = &self.details else { return changed };
+        let target = d.target.clone();
+        let Some(h) = self.host(&target.host).filter(|h| h.connection.is_connected()) else { return changed };
+        let Some(project) = h.project_id.clone() else { return changed };
+        let client = h.client.clone();
+        // The first read of a box's terminals happens even under a paused policy: it's asked for.
+        let first = !d.loaded && d.error.is_none();
+        let execs_due = !d.loading_execs && (first || (self.details_interval(false).is_some() && now >= d.next_execs));
+        let screen_due = !d.loading_screen && d.exec.is_some() && (d.screen.is_none() && d.screen_error.is_none() || (self.details_interval(true).is_some() && now >= d.next_screen));
+        if execs_due {
+            let (c, t, p) = (client.clone(), target.clone(), project.clone());
+            self.details.as_mut().unwrap().loading_execs = true;
+            self.jobs.spawn(move || {
+                let result = c.perform(&BridgeRequest::new(Operation::Execs).project(p).sandbox(&t.id))
+                    .and_then(|body| decode::<ExecList>(Operation::Execs, &body));
+                Msg::Execs { target: t, result }
+            });
+        }
+        if screen_due {
+            let d = self.details.as_mut().unwrap();
+            d.loading_screen = true;
+            let exec = d.exec.clone().unwrap();
+            self.jobs.spawn(move || {
+                let result = client.perform(&BridgeRequest::new(Operation::Screen).project(project).sandbox(&target.id).exec(&exec))
+                    .and_then(|body| decode::<Screen>(Operation::Screen, &body));
+                Msg::Screen { target, exec, result }
+            });
+        }
+        changed
+    }
+
+    /// Show another terminal of the selected box.
+    pub fn show_terminal(&mut self, exec: &str) {
+        let Some(d) = self.details.as_mut() else { return };
+        if d.exec.as_deref() == Some(exec) {
+            return;
+        }
+        d.exec = Some(exec.to_string());
+        d.screen = None;
+        d.screen_error = None;
+        d.loading_screen = false;
+        let now = self.now;
+        self.tick_details(now);
+    }
+
+    /// Step through the terminal tabs (the previous/next terminal commands).
+    pub fn cycle_terminal(&mut self, delta: isize) {
+        let Some(d) = &self.details else { return };
+        let ids: Vec<String> = d.terminals().iter().map(|e| e.id.clone()).collect();
+        if ids.is_empty() {
+            return;
+        }
+        let at = d.exec.as_ref().and_then(|x| ids.iter().position(|i| i == x)).unwrap_or(0) as isize;
+        let next = (at + delta).rem_euclid(ids.len() as isize) as usize;
+        self.show_terminal(&ids[next].clone());
+    }
+
+    /// Re-read the shown terminal now (its refresh button).
+    pub fn reload_screen(&mut self) {
+        if let Some(d) = self.details.as_mut() {
+            d.next_screen = 0.0;
+            d.next_execs = 0.0;
+            d.screen_error = None;
+        }
+        let now = self.now;
+        self.tick_details(now);
     }
 
     // ---- selection -----------------------------------------------------------------------
@@ -1111,6 +1307,22 @@ mod tests {
         assert_eq!(s.visible_boxes().len(), 0);
         s.tag_match_all = false;
         assert_eq!(s.visible_boxes().len(), 1);
+    }
+
+    #[test]
+    fn selecting_a_box_reads_its_terminals_and_the_agent_screen() {
+        let mut s = demo();
+        s.select(r("demo-ui"));
+        for _ in 0..4 {
+            s.tick(1.0);
+        }
+        let d = s.details.as_ref().unwrap();
+        assert_eq!(d.terminals().iter().map(|e| e.title()).collect::<Vec<_>>(), vec!["Agent", "bash"]);
+        assert_eq!(d.exec.as_deref(), Some("agent-1"));
+        assert!(d.screen.as_ref().unwrap().lines[0].contains("Claude Code"));
+        s.cycle_terminal(1);
+        s.tick(1.0);
+        assert!(s.details.as_ref().unwrap().screen.as_ref().unwrap().lines.iter().any(|l| l.contains("git status")));
     }
 
     #[test]

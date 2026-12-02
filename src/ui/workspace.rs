@@ -73,24 +73,62 @@ fn notice(s: &State, p: &Palette) -> El {
         .child(icon_button("notice-dismiss", &icons::X, "Dismiss", p).on_press(|s: &mut State| s.notice = None))
 }
 
-/// The box's panes. Terminals arrive in the terminal slice; until then each pane says what it
-/// will hold and, for a stopped box, that its last screen stays readable.
+/// The box's terminals: a tab per terminal (the agent, then shells) over the shown one's
+/// screen. Screens are read, never attached: nothing typed here reaches the box yet.
 fn panes(s: &State, b: &Sandbox, p: &Palette) -> El {
-    let message = match b.lifecycle() {
-        Lifecycle::Running => "The agent’s terminal opens here.",
-        Lifecycle::Archived => "This box is archived. Restore it to work in it again.",
-        Lifecycle::Failed => b.runtime.error_message.as_deref().unwrap_or("This box needs attention."),
-        _ => "Start this box to open its terminal.",
+    let mut tabs = row().key("tabs").w_full().px(12.0).py(6.0).gap(6.0).center_y();
+    let details = s.details.as_ref();
+    if let Some(d) = details {
+        for e in d.terminals() {
+            let on = d.exec.as_deref() == Some(e.id.as_str());
+            let id = e.id.clone();
+            let glyph = &icons::TERMINAL;
+            tabs = tabs.child(
+                row().key(format!("tab-{}", e.id)).h(28.0).px(12.0).gap(6.0).center_y().radius(6.0)
+                    .fill(if on { p.surface } else { rune::Color::TRANSPARENT })
+                    .border(if on { 1.0 } else { 0.0 }, p.border)
+                    .hover_fill(if on { p.surface } else { p.hover })
+                    .cursor(rune::Cursor::Pointer).role("tab").checked(on).label(e.title())
+                    .on_press(move |s: &mut State| s.show_terminal(&id))
+                    .child(icon(glyph, 12.0).color(if e.is_running() { p.text_secondary } else { p.text_tertiary }))
+                    .child(text(e.title()).font(if on { font::CALLOUT_MEDIUM } else { font::CALLOUT }).color(if on { p.text } else { p.text_secondary })),
+            );
+        }
+    }
+    let caption = match details.and_then(|d| d.screen.as_ref().map(|sc| (d, sc))) {
+        Some((d, sc)) if sc.observed_at.is_some() || d.shown().is_some_and(|e| !e.is_running()) => "Saved output".to_string(),
+        Some(_) if s.details_interval(true).is_some() => "Live preview · read-only".to_string(),
+        Some(_) => "Preview · read-only (refresh paused)".to_string(),
+        None => String::new(),
     };
-    let tab = row().key("tab-agent").h(28.0).px(12.0).gap(6.0).center_y()
-        .radius(6.0).fill(p.surface).border(1.0, p.border)
-        .child(icon(&icons::TERMINAL, 12.0).color(p.text_secondary))
-        .child(text("Agent").font(font::CALLOUT_MEDIUM).color(p.text));
-    let tabs = row().key("tabs").w_full().px(12.0).py(6.0).gap(6.0).center_y().child(tab);
-    let term = col().key("pane-agent").grow(1.0).min_h(0.0).w_full().radius(8.0).fill(p.terminal_bg).padding(14.0).gap(6.0)
-        .child(text(format!("{} — {}", b.config.name.as_deref().unwrap_or("box"), b.id)).font(font::MONO_CAPTION).color(p.terminal_fg.alpha(0.55)))
-        .child(text(message.to_string()).font(font::MONO).color(p.terminal_fg));
-    let _ = s;
+    tabs = tabs.child(el().grow(1.0))
+        .child(text(caption).font(font::CAPTION).color(p.text_tertiary))
+        .child(icon_button("reload-screen", &icons::REFRESH, "Reload this terminal", p).on_press(|s: &mut State| s.reload_screen()));
+
+    let fg = p.terminal_fg;
+    let message = |m: String| col().grow(1.0).min_h(0.0).w_full().child(text(m).font(font::MONO).color(fg.alpha(0.7)).max_lines(6));
+    let body = match details {
+        _ if b.is_archived() => message("This box is archived. Restore it to work in it again.".into()),
+        Some(d) if d.screen.is_some() => {
+            let sc = d.screen.as_ref().unwrap();
+            let mut lines: Vec<&str> = sc.scrollback.iter().map(String::as_str).collect();
+            lines.extend(sc.lines.iter().map(String::as_str));
+            while lines.last().is_some_and(|l| l.trim().is_empty()) {
+                lines.pop();
+            }
+            col().grow(1.0).min_h(0.0).w_full()
+                .child(col().w_full().child(text(lines.join("\n")).font(font::MONO).color(fg).selectable(true))
+                    .scroll(ScrollSpec::stick_bottom()).grow(1.0).min_h(0.0))
+        }
+        Some(d) if d.screen_error.is_some() => message(d.screen_error.clone().unwrap()),
+        Some(d) if d.error.is_some() => message(d.error.clone().unwrap()),
+        Some(d) if d.loaded && d.terminals().is_empty() => message(match b.lifecycle() {
+            Lifecycle::Running => "This box has no terminals yet.".into(),
+            _ => "Start this box to open its terminal.".into(),
+        }),
+        _ => message("Loading the terminal…".into()),
+    };
+    let term = col().key("pane-agent").grow(1.0).min_h(0.0).w_full().radius(8.0).fill(p.terminal_bg).padding(14.0).child(body);
     col().key("panes").grow(1.0).h_full().min_w(0.0)
         .child(tabs)
         .child(col().grow(1.0).min_h(0.0).px(12.0).pb(12.0).child(term))
