@@ -113,7 +113,7 @@ each other.
 
 ## 4. Box lifecycle and workspace
 
-- [ ] **New box** (`PARITY` 10). Covers `NewBoxSheet`: pool health,
+- [x] **New box** (`PARITY` 10). Covers `NewBoxSheet`: pool health,
       harness, repository, prompt, manager access and secrets. It's
       demo-only.
 - [ ] **Shells and splits** (`PARITY` 8): new, close and rename shell,

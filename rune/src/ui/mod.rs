@@ -4,6 +4,7 @@ mod chooser;
 mod commands;
 pub mod icons;
 mod inbox;
+pub mod new_box;
 pub mod settings;
 mod sidebar;
 mod start;
@@ -39,6 +40,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
     if let Some(prompt) = &s.start_prompt {
         root = root.child(start::start_prompt(s, prompt, &p));
+    }
+    if let Some(draft) = &s.new_box {
+        root = root.child(new_box::view(s, draft, cx.window_size().1, &p));
     }
     widgets::with_popup(root, &s.popup, p.dark, |s: &mut State| &mut s.popup)
 }
@@ -78,7 +82,7 @@ fn toolbar(s: &State, p: &Palette) -> El {
         )
         .child(text(window_title(s)).font(font::HEADLINE).color(p.text).pl(6.0).truncate())
         .child(el().grow(1.0))
-        .child(icon_button("new-box", &icons::PLUS, "New box", p))
+        .child(icon_button("new-box", &icons::PLUS, "New box", p).on_press_tx(new_box::open))
         .child(icon_button("refresh", &icons::REFRESH, "Refresh workspace", p).on_press(|s: &mut State| s.refresh()))
         .child(
             icon_button("toggle-inspector", &icons::INSPECTOR, "Toggle inspector", p)

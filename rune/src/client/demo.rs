@@ -22,7 +22,7 @@ struct Inner {
 }
 
 const BOXES: &str = r#"{"sandboxes":[
-  {"id":"demo-ui","projectId":"demo","displayName":"Native macOS workspace","config":{"name":"discobox-ui","model":"claude-sonnet","harnessConfigId":"demo-harness"},"runtime":{"state":"ready","runtimeState":"running","agentStatus":{"sessions":[{"primary":true,"execStatus":"running","programStatus":{"state":"working","msg":"Reviewing the pagination change"}}]}},"meta":{"description":"A focused desktop experience for your coding agents.","tags":{"repository":"discobox-ui","branch":"feature/native-workspace"}},"poolId":"local","platform":"linux/arm64"},
+  {"id":"demo-ui","projectId":"demo","displayName":"Native macOS workspace","config":{"name":"discobox-ui","model":"claude-sonnet","harnessConfigId":"demo-harness","source":{"url":"https://github.com/cloudnautique/discobox-ui.git"}},"runtime":{"state":"ready","runtimeState":"running","agentStatus":{"sessions":[{"primary":true,"execStatus":"running","programStatus":{"state":"working","msg":"Reviewing the pagination change"}}]}},"meta":{"description":"A focused desktop experience for your coding agents.","tags":{"repository":"discobox-ui","branch":"feature/native-workspace"}},"poolId":"local","platform":"linux/arm64"},
   {"id":"demo-api","projectId":"demo","parentSandboxId":"demo-ui","displayName":"Review API pagination","config":{"name":"discobox"},"runtime":{"state":"ready","runtimeState":"stopped"},"meta":{"description":"Inspect the last terminal screen without waking the box.","tags":{"repository":"discobox","repo":"cloudnautique/discobox","issue":"12","job":"review"}},"poolId":"local","platform":"linux/arm64"},
   {"id":"demo-tests","projectId":"demo","displayName":"Investigate integration tests","config":{"name":"discobox"},"runtime":{"state":"failed","errorMessage":"Source delivery needs attention."},"meta":{"tags":{"repository":"discobox"}},"poolId":"remote"}
 ]}"#;
@@ -57,7 +57,9 @@ impl Client for DemoClient {
         let mut inner = self.inner.lock().expect("demo lock");
         let sandbox = request.sandbox_id.clone().unwrap_or_default();
         match request.operation {
-            Operation::DefaultProject => ok(json!({"id":"demo","name":"Personal workspace","default":true})),
+            Operation::DefaultProject => ok(
+                json!({"id":"demo","name":"Personal workspace","default":true,"defaultPoolId":"local","defaultHarnessConfigId":"demo-harness"}),
+            ),
             Operation::Sandboxes => {
                 let boxes: Vec<Value> = Self::all_boxes(&inner)
                     .into_iter()
@@ -92,6 +94,12 @@ impl Client for DemoClient {
                 let mut b: Value = serde_json::from_str::<Value>(BOXES).expect("fixture")["sandboxes"][0].clone();
                 b["id"] = json!(format!("demo-new-{}", inner.created));
                 b["displayName"] = json!("New demo box");
+                b["meta"] = json!({});
+                b["config"] = json!({"harnessConfigId": request.harness_id, "initialPrompt": request.prompt});
+                if let Some(repository) = request.repository.as_deref().filter(|r| !r.is_empty()) {
+                    b["config"]["source"] = json!({"url": repository});
+                }
+                b["discoboxApi"] = json!(request.discobox_api.unwrap_or(false));
                 b["poolId"] = json!(request.pool_id.clone().unwrap_or_else(|| "local".into()));
                 inner.new_boxes.push(b.clone());
                 ok(b)
@@ -118,7 +126,16 @@ impl Client for DemoClient {
                 {"id":"api","name":"API","description":"Local application API","status":"running","ports":[8080]}]})),
             Operation::Screen => {
                 let shell = request.exec_id.as_deref().is_some_and(|e| e.starts_with("shell-"));
-                let lines: Vec<&str> = if shell {
+                let created = inner.new_boxes.iter().find(|b| b["id"] == sandbox);
+                let prompt = created.and_then(|b| b["config"]["initialPrompt"].as_str()).unwrap_or_default();
+                let demo_prompt = format!("❯ {prompt}");
+                let lines: Vec<&str> = if created.is_some() && !shell {
+                    if prompt.trim().is_empty() {
+                        vec!["Ready for your next message."]
+                    } else {
+                        vec![demo_prompt.as_str(), "", "Ready for your next message."]
+                    }
+                } else if shell {
                     vec![
                         "discobox /workspace/discobox",
                         "",
@@ -182,9 +199,9 @@ impl Client for DemoClient {
             ),
             Operation::CreateSecret => ok(json!({"id":"demo-token"})),
             Operation::DeleteSecret | Operation::UpdateSecretLimits | Operation::ServerPeer => ok(json!({})),
-            Operation::Harnesses => {
-                ok(json!({"harnessConfigs":[{"id":"demo-harness","name":"Demo agent","configured":true}]}))
-            }
+            Operation::Harnesses => ok(
+                json!({"harnessConfigs":[{"id":"demo-harness","name":"Demo agent"},{"id":"demo-legacy","name":"Legacy agent","configured":true},{"id":"demo-unconfigured","name":"Unavailable agent","configured":false}]}),
+            ),
             Operation::HarnessDetails => ok(
                 json!({"harness":{"id":"demo-harness","name":"Demo agent","revision":2,"saveBack":{"version":1},"configuredFiles":[{"path":"~/.config/agent/settings.json","content":"{}"}]},"bindings":[{"bindingId":"login","secretId":"demo-login","secretName":"Agent subscription","envVar":"AGENT_TOKEN","use":true,"from":"harnessConfig"}],"secrets":[{"id":"demo-login","type":"oauth","name":"Agent subscription"}]}),
             ),
@@ -200,13 +217,16 @@ impl Client for DemoClient {
             ),
             Operation::PoolResources => {
                 let gib = 1_073_741_824.0_f64;
+                let report = chrono::DateTime::<chrono::Utc>::from(std::time::SystemTime::now())
+                    .to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
                 ok(json!({"defaultPoolId":"local","pools":[
                     {"id":"local","name":"Development","platform":"linux/arm64","ready":true,"schedulable":true,"resources":{
+                        "reportedAt":report,
                         "cpu":{"vcpus":0.2,"capacityVcpus":8},
                         "memory":{"currentBytes":gib,"capacityBytes":16.0*gib,"availableBytes":10.0*gib},
                         "total":{"cpuVcpus":1.4,"capacityVcpus":8,"memoryBytes":3.0*gib,"capacityBytes":16.0*gib},
                         "storage":{"filesystem":{"totalBytes":100.0*gib,"usedBytes":40.0*gib,"freeBytes":55.0*gib}}}},
-                    {"id":"remote","name":"Experiments","platform":"linux/arm64","ready":false,"schedulable":true}]}))
+                    {"id":"remote","name":"Experiments","platform":"linux/arm64","ready":false,"schedulable":false}]}))
             }
             Operation::ClearPoolCache => ok(json!({"stoppedSandboxIds":[]})),
             Operation::UsageHeaders => ok(json!({"headers":{}})),

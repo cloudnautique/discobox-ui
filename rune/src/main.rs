@@ -129,6 +129,9 @@ fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
 }
 
 fn route_app_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if s.new_box.is_some() {
+        return false;
+    }
     let now = s.now;
     // The leader works everywhere but in a text field, where Ctrl-A keeps its own meaning.
     if !tx.text_focused() || s.leader.active() {
@@ -169,6 +172,9 @@ fn route_app_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if s.new_box.is_some() {
+        return false;
+    }
     if tx.focused() == Some(ui::terminal::FOCUS_KEY) && s.terminal().is_some() {
         return false;
     }
@@ -198,6 +204,7 @@ fn not_yet(s: &mut State, what: &str) {
 fn run_action(s: &mut State, action: AppAction, tx: &mut Tx) {
     let _ = tx;
     match action {
+        AppAction::NewBox => ui::new_box::open(s, tx),
         AppAction::ToggleInspector => s.toggle_inspector(),
         AppAction::SwitchBox => s.open_chooser(),
         AppAction::Help => s.commands_open = true,
@@ -438,6 +445,21 @@ fn main() {
             ("chooser", |s| {
                 demo_scene(s);
                 s.open_chooser();
+            }),
+            ("new-box", |s| {
+                demo_scene(s);
+                s.jobs.set_inline(true);
+                s.open_new_box();
+                s.tick(0.0);
+                s.jobs.set_inline(false);
+            }),
+            ("new-box-blocked", |s| {
+                demo_scene(s);
+                s.jobs.set_inline(true);
+                s.open_new_box();
+                s.tick(0.0);
+                s.new_box.as_mut().unwrap().pool = "remote".into();
+                s.jobs.set_inline(false);
             }),
             ("start-prompt", |s| {
                 demo_scene(s);

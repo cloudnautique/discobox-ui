@@ -5,6 +5,7 @@
 //! saved servers, and the connections saved in Settings. Each connects, polls and recovers on its
 //! own; the sidebar shows one of them or all of them (the scope).
 
+pub mod new_box;
 mod terminal;
 
 use crate::client::{ClientError, ErrorKind, Operation, Request, SharedClient, decode};
@@ -185,6 +186,7 @@ pub struct Host {
     generation: u64,
     refreshing: bool,
     events: crate::event_inventory::EventInventory,
+    created_during_refresh: Vec<Sandbox>,
     next_refresh: f64,
     last_read: f64,
     failures: u32,
@@ -212,6 +214,7 @@ impl Host {
             generation: 0,
             refreshing: false,
             events: Default::default(),
+            created_during_refresh: Vec::new(),
             next_refresh: 0.0,
             last_read: f64::NEG_INFINITY,
             failures: 0,
@@ -291,6 +294,7 @@ struct Project {
 }
 
 pub enum Msg {
+    NewBox(new_box::Update),
     Project { host: String, generation: u64, result: Result<String, ClientError> },
     Boxes { host: String, generation: u64, result: Result<Vec<Sandbox>, ClientError> },
     Events { host: String, generation: u64, update: crate::client::events::Update },
@@ -361,6 +365,8 @@ pub struct State {
     /// An open pop-up menu drawn in the window where the platform has no native ones (Linux).
     pub popup: Option<rune::PopupMenuRequest>,
     pub start_prompt: Option<StartPrompt>,
+    pub new_box: Option<new_box::NewBox>,
+    new_box_ticket: u64,
     save_at: Option<f64>,
 }
 
@@ -397,6 +403,8 @@ impl State {
             commands_open: false,
             popup: None,
             start_prompt: None,
+            new_box: None,
+            new_box_ticket: 0,
             save_at: None,
         };
         // A scope naming a computer that is gone shows them all.
@@ -606,6 +614,7 @@ impl State {
         let Some(h) = self.host_mut(host_id) else { return };
         h.generation += 1;
         h.events = Default::default();
+        h.created_during_refresh.clear();
         // Answers to the old generation are dropped, so nothing is in flight for this one.
         h.refreshing = false;
         if !matches!(h.connection, Connection::Recovering { .. }) {
@@ -628,6 +637,7 @@ impl State {
         if let Some(h) = self.host_mut(host_id) {
             h.generation += 1;
             h.events = Default::default();
+            h.created_during_refresh.clear();
             h.refreshing = false;
             h.connection = Connection::Disconnected;
         }
@@ -786,6 +796,7 @@ impl State {
                 self.refresh_host(&id);
             }
         }
+        changed |= self.sync_new_box_host();
         changed |= self.tick_details(now);
         changed |= self.sync_terminal();
         if self.leader.expired(now) {
@@ -829,6 +840,7 @@ impl State {
 
     pub fn apply(&mut self, msg: Msg, now: f64) {
         match msg {
+            Msg::NewBox(update) => self.apply_new_box(update),
             Msg::Project { host, generation, result } => {
                 let Some(h) = self.host_mut(&host).filter(|h| h.generation == generation) else { return };
                 match result {
@@ -845,7 +857,15 @@ impl State {
                 let Some(h) = self.host_mut(&host).filter(|h| h.generation == generation) else { return };
                 h.refreshing = false;
                 match result {
-                    Ok(boxes) => {
+                    Ok(mut boxes) => {
+                        // The inventory may have been read before the demo accepted a new box.
+                        let mut missing_created = false;
+                        for created in h.created_during_refresh.drain(..) {
+                            if !boxes.iter().any(|b| b.id == created.id) {
+                                boxes.push(created);
+                                missing_created = true;
+                            }
+                        }
                         h.boxes = h.events.listed(boxes);
                         h.loaded = true;
                         h.connection = Connection::Connected;
@@ -856,6 +876,9 @@ impl State {
                             h.next_refresh = now + interval;
                         }
                         self.reconcile_inventory_selection(&host);
+                        if missing_created {
+                            self.refresh_host(&host);
+                        }
                     }
                     Err(e) => self.fail(&host, e, now),
                 }
@@ -1659,6 +1682,73 @@ mod tests {
 
     fn r(id: &str) -> BoxRef {
         BoxRef::new("local", id)
+    }
+
+    #[test]
+    fn new_box_creates_and_opens_a_demo_manager_with_the_selected_repository() {
+        let mut s = demo();
+        s.open_new_box();
+        s.tick(0.0);
+
+        let d = s.new_box.as_mut().unwrap();
+        assert_eq!(d.pool, "local");
+        assert_eq!(d.harness, "demo-harness");
+        d.repository = TextEdit::new(" example/project ");
+        d.prompt = TextEdit::new("Review the new layout.");
+        d.manager = new_box::ManagerAccess::On;
+        d.pool = "remote".into();
+        assert!(!s.new_box.as_ref().unwrap().can_create(&s));
+        s.create_new_box();
+        assert!(!s.new_box.as_ref().unwrap().creating);
+
+        let d = s.new_box.as_mut().unwrap();
+        d.pool = "local".into();
+        d.add_secret();
+        d.secrets[0].environment = TextEdit::new("OBOT_MCP_TOKEN");
+        d.secrets[0].host = TextEdit::new("HTTPS://mcp.example.com");
+        d.secrets[0].token = TextEdit::new("fixture-token");
+        assert!(!s.new_box.as_ref().unwrap().can_create(&s));
+
+        let d = s.new_box.as_mut().unwrap();
+        d.secrets[0].host = TextEdit::new("MCP.EXAMPLE.COM");
+        let payload = d.secret_payload().unwrap().unwrap();
+        assert_eq!(payload["secrets"][0]["host"], "mcp.example.com");
+        s.create_new_box();
+        s.create_new_box();
+        for _ in 0..4 {
+            s.tick(1.0);
+        }
+        assert!(s.new_box.is_none());
+        let (_, b) = s.selected_box().unwrap();
+        assert_eq!(b.id, "demo-new-1");
+        assert_eq!(b.discobox_api, Some(true));
+        assert_eq!(b.repository().as_deref(), Some("example/project"));
+        assert_eq!(s.hosts[0].boxes.len(), 4);
+        let screen = s.details.as_ref().unwrap().screen.as_ref().unwrap();
+        assert!(screen.lines.iter().any(|line| line.contains("Review the new layout.")));
+    }
+
+    #[test]
+    fn changing_computers_clears_secrets_and_drops_a_stale_catalog() {
+        let mut s = connected(vec![demo_host("local", "This Computer"), demo_host("lab", "Lab")], Prefs::default());
+        s.open_new_box();
+        let d = s.new_box.as_mut().unwrap();
+        d.repository = TextEdit::new("example/project");
+        d.add_secret();
+        d.secrets[0].token = TextEdit::new("fixture-token");
+        s.choose_new_box_host("lab");
+        let mut answers = s.jobs.drain();
+        let current = answers.pop().unwrap();
+        s.apply(current, 0.0);
+        s.new_box.as_mut().unwrap().pool = "remote".into();
+        for answer in answers {
+            s.apply(answer, 0.0);
+        }
+        let d = s.new_box.as_ref().unwrap();
+        assert_eq!(d.host, "lab");
+        assert_eq!(d.pool, "remote");
+        assert_eq!(d.repository.text, "example/project");
+        assert!(d.secrets.is_empty());
     }
 
     #[test]
