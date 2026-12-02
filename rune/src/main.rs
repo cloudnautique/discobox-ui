@@ -29,6 +29,7 @@ mod settings_catalog;
 mod terminal;
 mod theme;
 mod ui;
+mod usage;
 mod work;
 
 use app::{Host, Presence, State};
@@ -650,6 +651,10 @@ fn main() {
             ("files-conflict", |s| {
                 files_scene(s);
                 s.files.conflict = Some(files::Conflict::demo());
+            }),
+            ("usage", |s| {
+                demo_scene(s);
+                s.usage.show_details = true;
             }),
             ("dark", |s| {
                 demo_scene(s);

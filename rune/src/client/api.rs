@@ -6,6 +6,8 @@ mod approval_api;
 #[path = "credential_api.rs"]
 mod credential_api;
 mod harness;
+#[path = "usage_api.rs"]
+mod usage_api;
 pub(super) mod workspace;
 
 use super::{Client, ClientError, ErrorKind, Operation, Request, Result, decode};
@@ -323,6 +325,11 @@ impl Client for ApiClient {
         }
         if request.operation.is_approval() {
             return runtime().block_on(self.approval(request));
+        }
+        if matches!(request.operation, Operation::Usage | Operation::UsageHeaders)
+            || request.operation == Operation::AuditBody && request.kind.as_deref() == Some("quota")
+        {
+            return runtime().block_on(self.quota(request));
         }
         match request.operation {
             Operation::NewShell => self.new_shell(request),

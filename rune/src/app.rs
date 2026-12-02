@@ -336,6 +336,7 @@ pub enum Msg {
     Services { epoch: u64, update: crate::services::Update },
     Approvals { host: String, generation: u64, update: crate::approvals::Update },
     Files { identity: crate::files::Identity, sequence: u64, update: crate::files::FilesUpdate },
+    Usage(crate::usage::Reply),
     Project { host: String, generation: u64, result: Result<String, ClientError> },
     Boxes { host: String, generation: u64, result: Result<Vec<Sandbox>, ClientError> },
     Events { host: String, generation: u64, update: crate::client::events::Update },
@@ -394,6 +395,7 @@ pub struct State {
     shell_operations: std::collections::HashMap<BoxRef, u64>,
     pub approvals: crate::approvals::Approvals,
     pub files: crate::files::Browser,
+    pub usage: crate::usage::Usage,
     pub search: TextEdit,
     pub filter: ActivityFilter,
     pub sidebar_mode: SidebarMode,
@@ -449,6 +451,7 @@ impl State {
             editor: Default::default(),
             extras: Default::default(),
             approvals: crate::approvals::Approvals::default(),
+            usage: crate::usage::Usage::default(),
             terminal: None,
             terminal_cache: Vec::new(),
             live_terminals: false,
@@ -920,6 +923,7 @@ impl State {
         changed |= self.tick_box_link();
         changed |= self.tick_extras();
         self.tick_approvals(now);
+        changed |= self.tick_usage(now, false);
         changed |= self.sync_terminal();
         changed |= self.drain_terminal();
         changed |= self.tick_services(now);
@@ -956,6 +960,7 @@ impl State {
         at.extend(self.terminal_next_wake());
         at.extend(self.services.next_wake(self.services_visible()));
         at.extend(self.approvals.next_wake());
+        at.extend(self.usage_wake());
         if let Some(d) = &self.details {
             if self.details_interval(false).is_some() {
                 at.push(d.next_execs);
@@ -988,6 +993,7 @@ impl State {
             Msg::Shell(update) => self.apply_shell(update, now),
             Msg::Approvals { host, generation, update } => self.apply_approvals(host, generation, update, now),
             Msg::Files { identity, sequence, update } => self.apply_files(identity, sequence, update),
+            Msg::Usage(reply) => self.apply_usage(reply, now),
             Msg::Project { host, generation, result } => {
                 let Some(h) = self.host_mut(&host).filter(|h| h.generation == generation) else { return };
                 match result {

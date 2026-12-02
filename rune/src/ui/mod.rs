@@ -18,6 +18,7 @@ mod start;
 mod task_rail;
 pub(crate) mod terminal;
 mod terminal_status;
+mod usage;
 mod widgets;
 mod workspace;
 
@@ -95,6 +96,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
     if let Some(conflict) = &s.files.conflict {
         root = root.child(files::conflict(conflict, &p));
+    }
+    if s.usage.show_details {
+        root = root.child(usage::details(s, &p));
     }
     widgets::with_popup(root, &s.popup, p.dark, |s: &mut State| &mut s.popup)
 }
