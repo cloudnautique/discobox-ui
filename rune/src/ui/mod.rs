@@ -5,6 +5,7 @@ mod commands;
 pub mod icons;
 pub mod settings;
 mod sidebar;
+mod start;
 mod widgets;
 mod workspace;
 
@@ -33,6 +34,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
     if s.commands_open {
         root = root.child(commands::commands(s, &p));
+    }
+    if let Some(prompt) = &s.start_prompt {
+        root = root.child(start::start_prompt(s, prompt, &p));
     }
     widgets::with_popup(root, &s.popup, p.dark, |s: &mut State| &mut s.popup)
 }

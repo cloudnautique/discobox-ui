@@ -248,6 +248,14 @@ pub enum Msg {
     Screen { target: BoxRef, exec: String, result: Result<Screen, ClientError> },
 }
 
+/// "Start this box?" (`BoxStartPrompt`, §2.11), shown when the chooser opens a stopped box.
+pub struct StartPrompt {
+    pub target: BoxRef,
+    pub computer: String,
+    pub working: bool,
+    pub failure: Option<String>,
+}
+
 /// The box chooser (⌘K, §2.4) while it is open.
 #[derive(Default)]
 pub struct Chooser {
@@ -296,6 +304,7 @@ pub struct State {
     pub commands_open: bool,
     /// An open pop-up menu drawn in the window where the platform has no native ones (Linux).
     pub popup: Option<rune::PopupMenuRequest>,
+    pub start_prompt: Option<StartPrompt>,
     save_at: Option<f64>,
 }
 
@@ -327,6 +336,7 @@ impl State {
             chooser: None,
             commands_open: false,
             popup: None,
+            start_prompt: None,
             save_at: None,
         };
         // A scope naming a computer that is gone shows them all.
@@ -754,6 +764,23 @@ impl State {
             }
             Msg::ActionDone { target, action, result } => {
                 self.pending_actions.retain(|(b, a)| !(b == &target && a == &action));
+                let prompted = action == "start" && self.start_prompt.as_ref().is_some_and(|p| p.target == target);
+                if prompted {
+                    match result {
+                        Ok(()) => {
+                            self.start_prompt = None;
+                            self.select(target.clone());
+                            self.refresh_host(&target.host);
+                        }
+                        Err(e) => {
+                            if let Some(p) = &mut self.start_prompt {
+                                p.working = false;
+                                p.failure = Some(e.message);
+                            }
+                        }
+                    }
+                    return;
+                }
                 match result {
                     Ok(()) => {
                         let title = self.box_title(&target);
@@ -989,7 +1016,67 @@ impl State {
             if self.prefs.scope.as_ref().is_some_and(|s| *s != t.host) {
                 self.set_scope(None);
             }
-            self.select(t);
+            let stopped = self.find_box(&t).is_some_and(|b| b.lifecycle() == Lifecycle::Stopped);
+            if stopped {
+                let computer = self.host(&t.host).map(|h| h.name.clone()).unwrap_or_default();
+                self.start_prompt = Some(StartPrompt { target: t, computer, working: false, failure: None });
+            } else {
+                self.select(t);
+            }
+        }
+    }
+
+    pub fn find_box(&self, r: &BoxRef) -> Option<&Sandbox> {
+        self.host(&r.host)?.find(&r.id)
+    }
+
+    /// The prompt's box still exists on a connected computer.
+    pub fn start_prompt_current(&self) -> bool {
+        self.start_prompt.as_ref().is_some_and(|p| {
+            self.host(&p.target.host).is_some_and(|h| h.connection.is_connected() && h.find(&p.target.id).is_some())
+        })
+    }
+
+    /// The prompt's box is running already (it started elsewhere while the prompt was open).
+    pub fn start_prompt_running(&self) -> bool {
+        self.start_prompt
+            .as_ref()
+            .and_then(|p| self.find_box(&p.target))
+            .is_some_and(|b| b.lifecycle() == Lifecycle::Running)
+    }
+
+    /// "View Saved": open the box without starting it; its terminal shows the saved screen.
+    pub fn start_prompt_view_saved(&mut self) {
+        if let Some(p) = self.start_prompt.take() {
+            self.select(p.target);
+        }
+    }
+
+    /// "Start & Open" (or "Open Box" once it runs): start it, and open it when the start succeeds.
+    pub fn start_prompt_confirm(&mut self) {
+        if self.start_prompt_running() {
+            if let Some(p) = self.start_prompt.take() {
+                self.select(p.target);
+            }
+            return;
+        }
+        if !self.start_prompt_current() {
+            return;
+        }
+        let Some(p) = &mut self.start_prompt else { return };
+        if p.working {
+            return;
+        }
+        p.working = true;
+        p.failure = None;
+        let target = p.target.clone();
+        self.box_action(&target, "start", None);
+    }
+
+    /// The selected box's "Start Box" (`StoppedBoxBar`).
+    pub fn start_selected(&mut self) {
+        if let Some(t) = self.selected.clone() {
+            self.box_action(&t, "start", None);
         }
     }
 
@@ -1603,5 +1690,39 @@ mod tests {
         s.chooser_choose();
         assert!(s.chooser.is_none());
         assert_eq!(s.selected.as_ref(), Some(&first));
+    }
+    #[test]
+    fn opening_a_stopped_box_from_the_chooser_asks_before_starting_it() {
+        let mut s = demo();
+        s.select(r("demo-ui"));
+        s.open_chooser();
+        s.chooser_pick(r("demo-api"));
+        assert!(s.chooser.is_none());
+        assert_eq!(s.selected.as_ref(), Some(&r("demo-ui")), "nothing opens until the prompt is answered");
+        assert!(s.start_prompt_current() && !s.start_prompt_running());
+        assert_eq!(s.start_prompt.as_ref().unwrap().computer, "This Computer");
+
+        s.start_prompt_view_saved();
+        assert!(s.start_prompt.is_none());
+        assert_eq!(s.selected.as_ref(), Some(&r("demo-api")));
+        assert_eq!(s.find_box(&r("demo-api")).unwrap().lifecycle(), Lifecycle::Stopped, "viewing doesn't start it");
+
+        s.select(r("demo-ui"));
+        s.open_chooser();
+        s.chooser_pick(r("demo-api"));
+        s.start_prompt_confirm();
+        for _ in 0..3 {
+            s.tick(1.0);
+        }
+        assert!(s.start_prompt.is_none());
+        assert_eq!(s.selected.as_ref(), Some(&r("demo-api")));
+        assert_eq!(s.find_box(&r("demo-api")).unwrap().lifecycle(), Lifecycle::Running);
+
+        // A running box opens straight from the chooser.
+        s.select(r("demo-ui"));
+        s.open_chooser();
+        s.chooser_pick(r("demo-api"));
+        assert!(s.start_prompt.is_none());
+        assert_eq!(s.selected.as_ref(), Some(&r("demo-api")));
     }
 }

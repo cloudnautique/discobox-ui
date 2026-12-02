@@ -16,7 +16,7 @@ Legend: ✅ done · 🟡 partly there · ⬜ not started
 | 6 | Search, filters, grouping | ✅ | `src/app.rs`, `src/ui/sidebar.rs` | The tag-filter sheet is a menu for now. |
 | 7 | Box chooser and leader keys | 🟡 | `src/keys.rs`, `src/main.rs` | Leader routing, hint, timeout, app shortcuts and the ⌘K / leader-d chooser (ranked groups, scope, ↑↓↵, esc) and the Commands sheet (F1 / ⌘H, leader ?) are done. Still needed: BoxStartPrompt for stopped boxes, and Ctrl-A Ctrl-A sending 0x01 (needs 5). |
 | 8 | Shells and tabs | 🟡 | `src/app.rs` (`Details`) | Tabs come from `execs`. Still needed: new/close/rename shell, splits, side by side, saved screens, pane fractions. |
-| 9 | Box actions and stopped flow | 🟡 | `src/ui/sidebar.rs` (`box_menu`), `src/app.rs` (`box_action`) | Context-menu actions are done. Still needed: bulk actions, purge, rename, StoppedBoxBar, BoxStartPrompt, blocking transitioning states. |
+| 9 | Box actions and stopped flow | 🟡 | `src/ui/sidebar.rs` (`box_menu`), `src/app.rs` (`box_action`) | Context-menu actions are done. StoppedBoxBar and BoxStartPrompt (`src/ui/start.rs`) are done. Still needed: bulk actions, purge, rename, blocking transitioning states. |
 | 10 | New box | ⬜ | | NewBoxSheet: pool health, harness, repository, prompt, manager access, secrets. |
 | 11 | Approvals | ⬜ | | Inbox, status-bar count, the three views, durations, receipts, OS notifications. |
 | 12 | Multi-host | 🟡 | `src/main.rs` (`configured_hosts`), `src/net/` | Hosts come from the CLI config and saved connections, with All-computers scope and per-host cadence. Still needed: ConnectionEditor (Settings › Connections) and the iroh identity in the OS secure store. |

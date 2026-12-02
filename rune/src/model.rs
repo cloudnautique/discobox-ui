@@ -31,6 +31,8 @@ pub struct Sandbox {
     /// The harness configuration the listing embeds, read for its `name`.
     #[serde(default)]
     pub harness_config: Option<Value>,
+    #[serde(default)]
+    pub preparation_status: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]

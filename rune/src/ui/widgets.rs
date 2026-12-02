@@ -228,3 +228,55 @@ pub fn with_popup<S: 'static>(
     .build(&kit, &mut layer);
     rune_kit::root(base, layer)
 }
+
+/// A small indeterminate progress ring (`ProgressView().controlSize(.small)`).
+pub fn spinner(size: f32, p: &Palette) -> El {
+    rune_kit::Loader::new().size(size).color(p.text_secondary).build(&rune_kit::Kit::neutral(p.dark))
+}
+
+/// `StudioConfirmation`: a header with a tinted symbol, the content, and a footer on chrome.
+pub fn confirmation(
+    title: &str,
+    symbol: &'static Icon,
+    subtitle: Option<&str>,
+    content: El,
+    footer: El,
+    p: &Palette,
+) -> El {
+    let mut heading = rune::col().gap(4.0).min_w(0.0).child(text(title.to_string()).font(font::TITLE2).color(p.text));
+    if let Some(sub) = subtitle {
+        heading = heading.child(text(sub.to_string()).font(font::CAPTION).color(p.text_secondary));
+    }
+    rune::col()
+        .child(
+            row()
+                .padding(24.0)
+                .gap(12.0)
+                .center_y()
+                .child(
+                    row()
+                        .size(36.0, 36.0)
+                        .center()
+                        .radius(10.0)
+                        .fill(p.selection)
+                        .child(icon(symbol, 18.0).color(p.accent)),
+                )
+                .child(heading),
+        )
+        .child(el().h(1.0).fill(p.border))
+        .child(rune::col().padding(24.0).gap(12.0).child(content))
+        .child(el().h(1.0).fill(p.border))
+        .child(row().px(24.0).py(16.0).gap(12.0).center_y().fill(p.chrome).child(footer))
+}
+
+/// `StudioConfirmationSubject`: the box's name in a quiet card.
+pub fn subject(name: &str, glyph: &'static Icon, p: &Palette) -> El {
+    row()
+        .padding(12.0)
+        .gap(10.0)
+        .radius(6.0)
+        .fill(p.canvas)
+        .border(0.5, p.border)
+        .child(icon(glyph, 14.0).color(p.text_secondary))
+        .child(text(name.to_string()).font(font::BODY_MEDIUM).color(p.text).wrap().max_lines(4))
+}

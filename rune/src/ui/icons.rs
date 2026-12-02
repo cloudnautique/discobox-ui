@@ -116,3 +116,13 @@ lucide!(
 );
 lucide!(CHECK_CIRCLE, "circle-check", r#"<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>"#);
 lucide!(MENU, "menu", r#"<path d="M4 12h16"/><path d="M4 18h16"/><path d="M4 6h16"/>"#);
+lucide!(
+    PAUSE_CIRCLE,
+    "pause-circle",
+    r#"<circle cx="12" cy="12" r="10"/><line x1="10" x2="10" y1="15" y2="9"/><line x1="14" x2="14" y1="15" y2="9"/>"#
+);
+lucide!(
+    PACKAGE,
+    "package",
+    r#"<path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><path d="m3.3 7 7.703 4.734a2 2 0 0 0 2.004 0L20.7 7"/><path d="m7.5 4.27 9 5.15"/>"#
+);

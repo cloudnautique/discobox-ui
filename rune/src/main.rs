@@ -413,6 +413,15 @@ fn main() {
                 demo_scene(s);
                 s.open_chooser();
             }),
+            ("start-prompt", |s| {
+                demo_scene(s);
+                s.open_chooser();
+                s.chooser_pick(app::BoxRef::new("demo", "demo-api"));
+            }),
+            ("stopped", |s| {
+                demo_scene(s);
+                s.select(app::BoxRef::new("demo", "demo-api"));
+            }),
             ("commands", |s| {
                 demo_scene(s);
                 s.commands_open = true;

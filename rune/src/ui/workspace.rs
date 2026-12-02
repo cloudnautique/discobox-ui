@@ -1,7 +1,7 @@
 //! The right side: the selected box's header and actions, its panes, and the inspector.
 
 use super::icons;
-use super::widgets::{button, chip, hairline_v, icon_button, status_light};
+use super::widgets::{button, chip, hairline_v, icon_button, spinner, status_light};
 use crate::app::{BoxRef, Host, State};
 use crate::model::{Indicator, Lifecycle, Sandbox};
 use crate::theme::{Palette, font};
@@ -38,6 +38,7 @@ pub fn workspace(s: &State, p: &Palette) -> El {
         .fill(p.canvas)
         .child(header(s, h, b, p))
         .child(notice(s, p))
+        .child(stopped_bar(s, h, b, p))
         .child(body)
 }
 
@@ -97,6 +98,81 @@ fn header(s: &State, h: &Host, b: &Sandbox, p: &Palette) -> El {
             icon_button("box-more", &icons::ELLIPSIS, "Box actions", p)
                 .on_press_tx(move |s: &mut State, tx| super::sidebar::box_menu(s, &more_id, "box-more", tx)),
         )
+}
+
+/// `StoppedBoxBar` (§1.3): a box that isn't running stays actionable even when filters hide its row.
+fn stopped_bar(s: &State, h: &Host, b: &Sandbox, p: &Palette) -> El {
+    let life = b.lifecycle();
+    if life == Lifecycle::Running {
+        return el();
+    }
+    let target = BoxRef::new(&h.id, &b.id);
+    let starting = life == Lifecycle::Starting || s.pending_actions.iter().any(|(t, a)| *t == target && a == "start");
+    let title = if starting {
+        "Starting box…".to_string()
+    } else if life == Lifecycle::Stopped {
+        "Box stopped".to_string()
+    } else {
+        format!("Box · {}", life.title())
+    };
+    let detail = if starting {
+        b.preparation_status
+            .clone()
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "Waiting for Discobox to finish preparing this box.".to_string())
+    } else if b.is_archived() {
+        "Restore the box to continue working. Saved terminal output is read-only.".to_string()
+    } else {
+        "Saved terminal output is read-only. Start the box to continue working.".to_string()
+    };
+    let mut bar = row()
+        .key("stopped-bar")
+        .w_full()
+        .px(16.0)
+        .py(12.0)
+        .gap(10.0)
+        .center_y()
+        .fill(p.chrome)
+        .border_sides([0.0, 0.0, 1.0, 0.0], p.border)
+        .child(if starting { spinner(14.0, p) } else { icon(&icons::PAUSE_CIRCLE, 16.0).color(p.text_secondary) })
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(3.0)
+                .child(text(title).font(font::CALLOUT_SEMIBOLD).color(p.text))
+                .child(text(detail).font(font::CAPTION).color(p.text_secondary).wrap()),
+        );
+    let can_start = matches!(life, Lifecycle::Stopped | Lifecycle::Paused | Lifecycle::Failed) && !b.is_archived();
+    if can_start || starting {
+        let enabled = !starting && h.connection.is_connected() && !s.is_pending(&target);
+        bar = bar.child(
+            row()
+                .key("start-selected")
+                .h(24.0)
+                .px(10.0)
+                .gap(6.0)
+                .center_y()
+                .radius(6.0)
+                .fill(p.surface)
+                .border(1.0, p.border)
+                .hover_fill(p.hover)
+                .cursor(rune::Cursor::Pointer)
+                .focusable(true)
+                .role("button")
+                .label("Start Box")
+                .disabled(!enabled)
+                .opacity(if enabled { 1.0 } else { 0.5 })
+                .on_press(move |s: &mut State| {
+                    if enabled {
+                        s.start_selected()
+                    }
+                })
+                .child(icon(&icons::PLAY, 11.0).color(p.accent))
+                .child(text("Start Box").font(font::CALLOUT_MEDIUM).color(p.text)),
+        );
+    }
+    bar
 }
 
 fn notice(s: &State, p: &Palette) -> El {
