@@ -30,10 +30,12 @@ pub fn workspace(s: &State, width: f32, p: &Palette) -> El {
         .min_h(0.0)
         .w_full()
         .child(super::audit_tools::companion(s, super::task_rail::attach(s, panes(s, b, p), width, p), p))
-        .child(if s.prefs.inspector_open && !s.in_focus_mode() && !s.agent_maximized() {
-            row().h_full().child(hairline_v(p)).child(inspector(b, p))
-        } else {
+        .child(if s.in_focus_mode() || s.agent_maximized() {
             el()
+        } else if s.prefs.inspector_open {
+            row().h_full().child(hairline_v(p)).child(super::services::inspector(s, h, b, box_facts(b, p), p))
+        } else {
+            super::services::rail(s, h, b, p)
         });
     col()
         .key("workspace")
@@ -301,7 +303,7 @@ fn panes(s: &State, b: &Sandbox, p: &Palette) -> El {
             col().grow(1.0).min_h(0.0).w_full().child(
                 col()
                     .w_full()
-                    .child(text(lines.join("\n")).font(font::MONO).color(fg).selectable(true))
+                    .child(terminal_text(lines.join("\n"), p))
                     .scroll(ScrollSpec::stick_bottom())
                     .grow(1.0)
                     .min_h(0.0),
@@ -341,7 +343,7 @@ fn panes(s: &State, b: &Sandbox, p: &Palette) -> El {
     )
 }
 
-fn inspector(b: &Sandbox, p: &Palette) -> El {
+fn box_facts(b: &Sandbox, p: &Palette) -> El {
     let mut facts: Vec<(&str, String)> = vec![("Box", b.id.clone()), ("Status", b.lifecycle().title().to_string())];
     if let Some(pool) = &b.pool_id {
         facts.push(("Pool", pool.clone()));
@@ -376,12 +378,24 @@ fn inspector(b: &Sandbox, p: &Palette) -> El {
     if let Some(d) = b.description() {
         body = body.child(text(d.to_string()).font(font::CALLOUT).color(p.text_secondary));
     }
-    body = body.child(list);
-    col()
-        .key("inspector")
-        .w(260.0)
-        .h_full()
-        .min_h(0.0)
-        .fill(p.surface)
-        .child(body.scroll(ScrollSpec::default()).grow(1.0).min_h(0.0))
+    body.child(list)
+}
+
+fn terminal_text(content: String, p: &Palette) -> El {
+    let mut links = Vec::new();
+    let mut spans = Vec::new();
+    for (range, url) in crate::services::terminal_links(&content) {
+        spans.push(rune::Span::new(range.start, range.end).color(p.accent).underline(p.accent));
+        links.push(rune::Link::new(range, url));
+    }
+    let mut el = rune::rich(content, spans)
+        .font(font::MONO)
+        .color(p.terminal_fg)
+        .selectable(true)
+        .link_menu(false)
+        .on_link(State::open_terminal_url);
+    for link in links {
+        el = el.link(link);
+    }
+    el
 }

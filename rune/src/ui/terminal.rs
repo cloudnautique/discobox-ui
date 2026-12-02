@@ -42,6 +42,15 @@ pub fn view(terminal: &Terminal, p: &Palette) -> El {
             s.resize_terminal(Size::from_points(width, height));
         })
         .on_drag(|s: &mut State, drag, tx| {
+            if drag.phase == Phase::Up
+                && !drag.cancelled()
+                && tx.mods().primary()
+                && drag.dx.abs().max(drag.dy.abs()) <= 4.0
+                && let Some(url) = s.terminal().and_then(|term| term.link_at(drag.x, drag.y))
+            {
+                s.open_terminal_url(&url, tx);
+                return;
+            }
             if let Some(term) = s.terminal_mut() {
                 if drag.phase == Phase::Down {
                     tx.focus(FOCUS_KEY, false);
@@ -176,7 +185,7 @@ impl Ink {
             bg,
             bold: cell.flags.contains(Flags::BOLD),
             italic: cell.flags.contains(Flags::ITALIC),
-            underline: cell.flags.intersects(Flags::ALL_UNDERLINES),
+            underline: cell.flags.intersects(Flags::ALL_UNDERLINES) || cell.hyperlink().is_some(),
             strikeout: cell.flags.contains(Flags::STRIKEOUT),
         }
     }

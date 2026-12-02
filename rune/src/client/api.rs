@@ -77,6 +77,7 @@ fn route(req: &Request) -> Result<Call> {
     let agent_get =
         |suffix: String| Call { legacy: Some(format!("/api{base}{suffix}")), ..get(format!("{base}/agent{suffix}")) };
     match req.operation {
+        Sandbox => Ok(get(base)),
         Execs => Ok(agent_get("/execs".into())),
         Services => Ok(agent_get("/services".into())),
         Files => {
@@ -188,6 +189,45 @@ impl Client for ApiClient {
     fn audit_recording(&self, request: &Request) -> Result<super::AuditRecording> {
         let response = self.audit_body(request)?;
         Ok(super::AuditRecording { bytes: response.body, truncated_from: response.recording_truncated_from })
+    }
+
+    fn port_tunnel<'a>(
+        &'a self,
+        project: &'a str,
+        sandbox: &'a str,
+        port: &'a crate::services::ReportedPort,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<crate::net::transport::WebSocket>> + Send + 'a>>
+    {
+        Box::pin(async move {
+            let project = valid_id(Some(project), "project")?;
+            let sandbox = valid_id(Some(sandbox), "box")?;
+            let base = format!("/projects/{project}/sandboxes/{sandbox}");
+            // A cached inventory row can outlive a stop on another client.
+            let response = self.transport.request("GET", &base, None, DEFAULT_DEADLINE).await?;
+            if response.status != 200 {
+                return Err(ClientError::new(format!("Couldn’t read the box: HTTP {}", response.status)));
+            }
+            let info: crate::model::Sandbox = super::decode(Operation::Sandbox, &response.body)?;
+            if !info.is_running() {
+                return Err(ClientError::new("Box is not running. Start it to open its services."));
+            }
+            let network = if port.is_udp() { "udp" } else { "tcp" };
+            let query = url::form_urlencoded::Serializer::new(String::new())
+                .append_pair("host", port.dial_host())
+                .append_pair("port", &port.port.to_string())
+                .finish();
+            let suffix = format!("/{network}/attach?{query}");
+            tokio::time::timeout(Duration::from_secs(30), async {
+                let result = self.transport.websocket(&format!("{base}/agent{suffix}")).await;
+                if result.as_ref().is_err_and(|e| e.http_status == Some(404)) {
+                    self.transport.websocket(&format!("/api{base}{suffix}")).await
+                } else {
+                    result
+                }
+            })
+            .await
+            .map_err(|_| ClientError::new("Opening the port tunnel timed out"))?
+        })
     }
 
     fn perform(&self, request: &Request) -> Result<Vec<u8>> {

@@ -314,6 +314,7 @@ pub enum Msg {
     Task(Box<task_rail::Update>),
     Editor(Box<editor::Update>),
     Extra(audit_tools::Update),
+    Services { epoch: u64, update: crate::services::Update },
     Project { host: String, generation: u64, result: Result<String, ClientError> },
     Boxes { host: String, generation: u64, result: Result<Vec<Sandbox>, ClientError> },
     Events { host: String, generation: u64, update: crate::client::events::Update },
@@ -366,6 +367,7 @@ pub struct State {
     pub previous_terminal_open: bool,
     pub editor: editor::EditorState,
     pub extras: audit_tools::WorkspaceExtras,
+    pub services: crate::services::Session,
     pub search: TextEdit,
     pub filter: ActivityFilter,
     pub sidebar_mode: SidebarMode,
@@ -424,6 +426,7 @@ impl State {
             terminal_cache: Vec::new(),
             live_terminals: false,
             previous_terminal_open: false,
+            services: crate::services::Session::default(),
             search: TextEdit::new(""),
             filter: ActivityFilter::All,
             sidebar_mode: SidebarMode::Inbox,
@@ -885,6 +888,7 @@ impl State {
         changed |= self.tick_extras();
         changed |= self.sync_terminal();
         changed |= self.drain_terminal();
+        changed |= self.tick_services(now);
         if self.leader.expired(now) {
             self.leader.keys = None;
             changed = true;
@@ -914,6 +918,7 @@ impl State {
         }
         at.extend(self.save_at);
         at.extend(self.terminal_next_wake());
+        at.extend(self.services.next_wake(self.services_visible()));
         if let Some(d) = &self.details {
             if self.details_interval(false).is_some() {
                 at.push(d.next_execs);
@@ -941,6 +946,7 @@ impl State {
             Msg::Task(update) => self.apply_task_rail(*update),
             Msg::Editor(update) => self.apply_editor(*update),
             Msg::Extra(update) => self.apply_extras(update),
+            Msg::Services { epoch, update } => self.apply_services(epoch, update, now),
             Msg::Project { host, generation, result } => {
                 let Some(h) = self.host_mut(&host).filter(|h| h.generation == generation) else { return };
                 match result {
@@ -2140,6 +2146,25 @@ mod tests {
         }
         assert!(s.extras.session.as_ref().unwrap().exec.is_harness());
         assert_eq!(s.selected.as_ref(), Some(&r("demo-ui")));
+    }
+
+    #[test]
+    fn forwards_follow_the_workspace_and_drop_when_the_box_stops() {
+        let mut s = demo();
+        s.select(r("demo-ui"));
+        for _ in 0..3 {
+            s.tick(0.0);
+        }
+        assert!(s.services.ports().any(|f| f.report.port == 5173));
+        assert!(s.services.rows.iter().any(|row| row.id == "web"));
+        s.toggle_inspector();
+        s.tick(0.0);
+        assert!(s.services.ports().any(|f| f.report.port == 5173));
+        s.box_action(&r("demo-ui"), "stop", None);
+        for _ in 0..3 {
+            s.tick(2.0);
+        }
+        assert_eq!(s.services.ports().count(), 0);
     }
 
     #[test]

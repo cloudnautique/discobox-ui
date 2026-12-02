@@ -51,6 +51,7 @@ pub enum Operation {
     CreateSecret,
     DefaultProject,
     Sandboxes,
+    Sandbox,
     Execs,
     Services,
     Screen,
@@ -245,6 +246,16 @@ pub trait Client: Send + Sync {
 
     /// Retire an interrupted transport so the next request can establish a new path.
     fn retire_transport(&self) {}
+    fn port_tunnel<'a>(
+        &'a self,
+        project: &'a str,
+        sandbox: &'a str,
+        port: &'a crate::services::ReportedPort,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<crate::net::transport::WebSocket>> + Send + 'a>>
+    {
+        let _ = (project, sandbox, port);
+        Box::pin(async { Err(ClientError::new("Port forwarding is unavailable on this computer")) })
+    }
 
     fn terminal_transport(&self) -> Option<&crate::net::transport::Transport> {
         None
