@@ -254,10 +254,27 @@ impl Client for DemoClient {
             }
             Operation::ClearPoolCache => ok(json!({"stoppedSandboxIds":[]})),
             Operation::UsageHeaders => ok(json!({"headers":{}})),
-            Operation::Usage => ok(json!({"records":[],"through":"","full":false})),
+            Operation::Usage => {
+                let query = request.payload.as_ref().unwrap_or(&Value::Null);
+                let rows = if query["host"] == "chatgpt.com"
+                    && query["after"] == ""
+                    && request.pool_id.as_deref() == Some("local")
+                {
+                    vec![
+                        json!({"id":"http_1","poolId":"local","sandboxId":"demo-ui","createdAt":"2026-12-02T12:30:00Z","provider":"codex"}),
+                    ]
+                } else {
+                    Vec::new()
+                };
+                ok(json!({"records":rows,"through":"http_1","full":false}))
+            }
             Operation::Audit => ok(json!({"records":[
                 {"id":"demo-hook","source":"Hooks","order":1,"time":"2026-10-26T14:00:00Z","summary":"Agent started a task","detail":"{\"event\": \"task.started\"}"},
                 {"id":"demo-http","source":"HTTP","poolId":"local","recordId":"http_2","order":2,"time":"2026-10-26T14:00:01Z","summary":"GET 200 api.example.test","detail":"{\"method\": \"GET\", \"statusCode\": 200}"}],"missing":[],"limited":[],"before":{"HTTP":"2026-10-26T14:00:01Z"},"since":{"HTTP":"2026-10-26T14:00:01Z"},"after":{"local":"http_2"}})),
+            Operation::AuditBody if request.kind.as_deref() == Some("quota") => {
+                let quota = json!({"rate_limit":{"primary_window":{"used_percent":38,"limit_window_seconds":18000},"secondary_window":{"used_percent":62,"limit_window_seconds":604800}}});
+                ok(json!({"text":quota.to_string(),"truncated":false}))
+            }
             Operation::AuditBody | Operation::SaveAuditBody => Ok(br#"{"message":"Offline recording"}"#.to_vec()),
             Operation::Files => {
                 let path = request.remote_path.as_deref().unwrap_or("/workspace/discobox");

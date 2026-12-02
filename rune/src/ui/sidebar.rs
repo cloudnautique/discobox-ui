@@ -23,6 +23,7 @@ pub fn sidebar(s: &State, p: &Palette) -> El {
             .child(inbox_filters(s, p))
             .child(computers(s, p))
             .child(super::inbox::list(s, p))
+            .child(super::usage::shelf(s, p))
             .child(footer(s, p)),
         SidebarMode::Boxes => bar
             .child(header(s, p))
@@ -32,6 +33,7 @@ pub fn sidebar(s: &State, p: &Palette) -> El {
             .child(computers(s, p))
             .child(list(s, p))
             .child(super::actions::bulk_bar(s, p))
+            .child(super::usage::shelf(s, p))
             .child(footer(s, p)),
     }
 }

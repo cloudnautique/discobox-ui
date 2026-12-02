@@ -14,6 +14,7 @@ mod start;
 mod task_rail;
 pub(crate) mod terminal;
 mod terminal_status;
+mod usage;
 mod widgets;
 mod workspace;
 
@@ -65,6 +66,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
     if let Some(tools) = &s.extras.tools {
         root = root.child(audit_tools::tools_sheet(s, tools, cx.window_size().1, &p));
+    }
+    if s.usage.show_details {
+        root = root.child(usage::details(s, &p));
     }
     widgets::with_popup(root, &s.popup, p.dark, |s: &mut State| &mut s.popup)
 }

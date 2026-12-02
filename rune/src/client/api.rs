@@ -1,6 +1,8 @@
 //! The Discobox REST API, called directly: the companion's request surface
 //! (`Companion/internal/bridge`) without the Go process in between.
 
+#[path = "usage_api.rs"]
+mod usage_api;
 pub(super) mod workspace;
 
 use super::{Client, ClientError, ErrorKind, Operation, Request, Result};
@@ -191,6 +193,11 @@ impl Client for ApiClient {
     }
 
     fn perform(&self, request: &Request) -> Result<Vec<u8>> {
+        if matches!(request.operation, Operation::Usage | Operation::UsageHeaders)
+            || request.operation == Operation::AuditBody && request.kind.as_deref() == Some("quota")
+        {
+            return runtime().block_on(self.quota(request));
+        }
         match request.operation {
             Operation::Audit => self.audit(request),
             Operation::AuditBody | Operation::SaveAuditBody => self.audit_body(request).map(|response| response.body),

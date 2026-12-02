@@ -16,7 +16,7 @@ rune-kit = { git = "https://github.com/anomalyco/rune", rev = "21eaf61c68962a7e9
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 base64 = "0.22"
-chrono = { version = "0.4", default-features = false, features = ["std"] }
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
 # Talking to Discobox servers: the REST API over a local socket, a named pipe, HTTPS, or iroh.
 iroh = "=1.0.3"
 netwatch = "0.19"
@@ -31,6 +31,7 @@ rand = "0.8"
 zeroize = "1"
 serde_yaml_ng = "0.10"
 url = "2"
+time = { version = "0.3", features = ["parsing"] }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["env-filter", "fmt", "ansi"] }
 # HTTPS servers, honouring the proxy settings; crypto from ring, which iroh already builds.
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }

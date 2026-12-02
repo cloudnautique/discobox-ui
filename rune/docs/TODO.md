@@ -54,7 +54,7 @@ sidebar and keeps the parts of the Boxes view that carry that detail.
     open.
 - [x] **Opening a lead** restores the agent layout, closes the inspector, and
       focuses the agent (`OrchestratorInboxView.open`).
-- [ ] **Harness usage section** stays docked at the bottom of both sidebar
+- [x] **Harness usage section** stays docked at the bottom of both sidebar
       modes (see 3).
 
 ## 2. Live terminal (`PARITY` 5)
@@ -98,7 +98,7 @@ each other.
       `D/NewBoxCredentials.swift` and `D/TokenRotationView.swift` (the token
       rotation from Settings is new upstream). It's a Credentials tab in
       Settings, with route and limit editing.
-- [ ] **Harness usage.** `D/HarnessUsageView.swift` (`HarnessUsageSection`)
+- [x] **Harness usage.** `D/HarnessUsageView.swift` (`HarnessUsageSection`)
       is the usage shelf in the sidebar, fed from `C/HarnessUsage.swift`.
       It's read-only.
 - [ ] **Computer usage: pool resources and network** (`PARITY` 17). Covers

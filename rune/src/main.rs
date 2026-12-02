@@ -22,6 +22,7 @@ mod settings_catalog;
 mod terminal;
 mod theme;
 mod ui;
+mod usage;
 mod work;
 
 use app::{Host, Presence, State};
@@ -539,6 +540,10 @@ fn main() {
                     s.tick(s.now);
                     s.jobs.set_inline(false);
                 }
+            }),
+            ("usage", |s| {
+                demo_scene(s);
+                s.usage.show_details = true;
             }),
             ("dark", |s| {
                 demo_scene(s);

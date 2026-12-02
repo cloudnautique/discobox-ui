@@ -314,6 +314,7 @@ pub enum Msg {
     Task(Box<task_rail::Update>),
     Editor(Box<editor::Update>),
     Extra(audit_tools::Update),
+    Usage(crate::usage::Reply),
     Project { host: String, generation: u64, result: Result<String, ClientError> },
     Boxes { host: String, generation: u64, result: Result<Vec<Sandbox>, ClientError> },
     Events { host: String, generation: u64, update: crate::client::events::Update },
@@ -366,6 +367,7 @@ pub struct State {
     pub previous_terminal_open: bool,
     pub editor: editor::EditorState,
     pub extras: audit_tools::WorkspaceExtras,
+    pub usage: crate::usage::Usage,
     pub search: TextEdit,
     pub filter: ActivityFilter,
     pub sidebar_mode: SidebarMode,
@@ -420,6 +422,7 @@ impl State {
             task_rail: Default::default(),
             editor: Default::default(),
             extras: Default::default(),
+            usage: crate::usage::Usage::default(),
             terminal: None,
             terminal_cache: Vec::new(),
             live_terminals: false,
@@ -883,6 +886,7 @@ impl State {
         changed |= self.tick_details(now, true);
         changed |= self.tick_box_link();
         changed |= self.tick_extras();
+        changed |= self.tick_usage(now, false);
         changed |= self.sync_terminal();
         changed |= self.drain_terminal();
         if self.leader.expired(now) {
@@ -914,6 +918,7 @@ impl State {
         }
         at.extend(self.save_at);
         at.extend(self.terminal_next_wake());
+        at.extend(self.usage_wake());
         if let Some(d) = &self.details {
             if self.details_interval(false).is_some() {
                 at.push(d.next_execs);
@@ -941,6 +946,7 @@ impl State {
             Msg::Task(update) => self.apply_task_rail(*update),
             Msg::Editor(update) => self.apply_editor(*update),
             Msg::Extra(update) => self.apply_extras(update),
+            Msg::Usage(reply) => self.apply_usage(reply, now),
             Msg::Project { host, generation, result } => {
                 let Some(h) = self.host_mut(&host).filter(|h| h.generation == generation) else { return };
                 match result {

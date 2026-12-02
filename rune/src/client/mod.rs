@@ -132,6 +132,8 @@ pub struct Request {
     pub prompt: Option<String>,
     #[serde(rename = "requestID", skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
+    #[serde(rename = "recordID", skip_serializing_if = "Option::is_none")]
+    pub record_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -155,6 +157,7 @@ impl Request {
             remote_path: None,
             prompt: None,
             request_id: None,
+            record_id: None,
             kind: None,
             payload: None,
             discobox_api: None,

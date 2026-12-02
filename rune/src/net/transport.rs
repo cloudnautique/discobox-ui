@@ -219,6 +219,26 @@ impl Transport {
         Ok(Some(response))
     }
 
+    /// A small recorded response. Truncated recordings cannot supply a quota value.
+    pub(crate) async fn quota_recording(&self, path: &str) -> Result<Option<Vec<u8>>, ClientError> {
+        tokio::time::timeout(Duration::from_secs(6), async {
+            let mut response = self.open("GET", path, None, "*/*", None).await?;
+            if response.status() != 200 || response.headers().contains_key("X-Discobox-Audit-Truncated") {
+                return Ok(None);
+            }
+            let mut bytes = Vec::new();
+            while let Some(chunk) = response.chunk().await? {
+                if bytes.len() + chunk.len() > 1 << 20 {
+                    return Ok(None);
+                }
+                bytes.extend_from_slice(&chunk);
+            }
+            Ok(Some(bytes))
+        })
+        .await
+        .map_err(|_| transport_error("The usage recording timed out"))?
+    }
+
     async fn open(
         &self,
         method: &str,
