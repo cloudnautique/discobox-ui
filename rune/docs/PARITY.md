@@ -27,7 +27,7 @@ Legend: ✅ done · 🟡 partly there · ⬜ not started
 | 17 | Pool resources and network | ⬜ | | Resources sheet, health levels, clear caches, proxy/CA editor. |
 | 18 | Harnesses, credentials, usage | ⬜ | | Harness window, review flow, Credentials pane, usage shelf. |
 | 19 | Editor launch and box links | ⬜ | | Editor detection, SSH confirm, `discobox://` registration per OS. |
-| 20 | Settings window | ⬜ | `src/prefs.rs`, `src/keys.rs` | Preferences, shortcuts and leader bindings already load, validate and persist. Still needed: the window and its tabs (Appearance, Approvals, Connections, Diagnostics, Keybindings, Harnesses, Credentials). |
+| 20 | Settings window | 🟡 | `src/settings.rs`, `src/ui/settings.rs` | Its own window (⌘, / Ctrl+,, or the gear) with Appearance, Notifications, Connections (editor, Test Connection, peer ID, enrollment), Diagnostics and Keybindings, all live and saved. Still needed: Harnesses and Credentials tabs, read counters in Diagnostics. |
 | — | Menu bar | ⬜ | | §3.5: native on macOS, in-window elsewhere. |
 
 ## Testing without touching real boxes

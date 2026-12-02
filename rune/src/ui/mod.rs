@@ -1,6 +1,7 @@
 //! Views. Each takes the state and the palette and returns elements; handlers change `State`.
 
 pub mod icons;
+pub mod settings;
 mod sidebar;
 mod widgets;
 mod workspace;

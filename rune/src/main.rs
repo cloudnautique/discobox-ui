@@ -112,6 +112,7 @@ fn setup(s: &mut State, waker: Waker) {
 
 fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     let changed = s.tick(now);
+    settings::sync(s);
     if let Some(at) = s.next_wake() {
         tx.wake_at(at);
     }
@@ -150,6 +151,10 @@ fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
     if keys::fixed_refresh().matches(ev) {
         s.refresh();
+        return true;
+    }
+    if keys::fixed_settings().matches(ev) {
+        settings::open(s, None);
         return true;
     }
     if keys::fixed_sidebar().matches(ev) {
@@ -226,6 +231,20 @@ fn on_power(s: &mut State, event: PowerEvent, _: &mut Tx) {
     if let PowerEvent::DidWake { .. } = event {
         s.retry_recovering();
     }
+}
+
+/// What the main window's demo would send Settings, for its scenes.
+fn demo_snapshot() -> settings::Snapshot {
+    let mut s = State::new(vec![hosts::demo()], Prefs::default());
+    s.hosts.push(Host::new("lab", "Lab", "discobox://d1-lab", false, Arc::new(DemoClient::new(false))));
+    s.prefs.saved_connections = vec![prefs::ConnectionProfile {
+        name: "Lab".into(),
+        endpoint: "discobox://d1-lab".into(),
+        ..Default::default()
+    }];
+    s.connect_all();
+    s.disconnect("lab");
+    s.settings_snapshot()
 }
 
 /// Headless scenes run against the demo with jobs inline, so a snapshot shows data.
@@ -315,5 +334,43 @@ fn main() {
         ..AppSpec::new("Discobox", (1320.0, 850.0), init, ui::view)
     };
     rune::text::add_font(theme::JETBRAINS_MONO);
-    App::new(spec).on_focus(on_focus).on_visibility(on_visibility).on_power(on_power).run();
+    let mut app = App::new(spec).on_focus(on_focus).on_visibility(on_visibility).on_power(on_power);
+    let main_handle = app.handle();
+    let mut window = rune::WindowSpec::new(
+        "settings",
+        AppSpec::<settings::Settings> {
+            min_size: Some((560.0, 480.0)),
+            families: (sans, mono),
+            setup: Some(settings::setup),
+            poll: Some(settings::poll),
+            on_key: Some(settings::on_key),
+            scenes: &[
+                ("notifications", |w| w.tab = settings::Tab::Notifications),
+                ("connections", |w| {
+                    w.load(demo_snapshot());
+                    w.tab = settings::Tab::Connections;
+                }),
+                ("editor", |w| {
+                    w.load(demo_snapshot());
+                    w.tab = settings::Tab::Connections;
+                    w.edit(None);
+                    if let Some(e) = &mut w.editor {
+                        e.enrollment = true;
+                        e.advanced = true;
+                        e.peer_id = Some("d1-abcdefg-hijkmnp-qrstvwx-yz01234-56789ab-cdefghj-kmnpqrs-tvwxyz0".into());
+                    }
+                }),
+                ("diagnostics", |w| w.tab = settings::Tab::Diagnostics),
+                ("keybindings", |w| {
+                    w.tab = settings::Tab::Keybindings;
+                    w.shortcut_drafts[0].1 = rune::TextEdit::new("shift+q");
+                }),
+            ],
+            ..AppSpec::new("Settings", (640.0, 680.0), settings::init, ui::settings::view)
+        },
+    );
+    window.options.visible = false;
+    let (settings_handle, _) = app.window(window);
+    settings::install(main_handle, settings_handle);
+    app.run();
 }
