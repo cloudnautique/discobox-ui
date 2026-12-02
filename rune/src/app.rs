@@ -7,6 +7,7 @@
 
 pub mod actions;
 pub mod new_box;
+pub mod task_rail;
 mod terminal;
 
 use crate::client::{ClientError, ErrorKind, Operation, Request, SharedClient, decode};
@@ -302,6 +303,7 @@ pub enum Msg {
     NewBox(new_box::Update),
     Notifications(Box<crate::notifications::Reply>),
     ReadFinished { host: String, generation: u64, scheduled: bool, message: Box<Msg> },
+    Task(Box<task_rail::Update>),
     Project { host: String, generation: u64, result: Result<String, ClientError> },
     Boxes { host: String, generation: u64, result: Result<Vec<Sandbox>, ClientError> },
     Events { host: String, generation: u64, update: crate::client::events::Update },
@@ -347,6 +349,7 @@ pub struct State {
     pub presence: Presence,
     pub selected: Option<BoxRef>,
     pub details: Option<Details>,
+    pub task_rail: task_rail::TaskRail,
     terminal: Option<terminal::Pane>,
     terminal_cache: Vec<terminal::Pane>,
     pub live_terminals: bool,
@@ -402,6 +405,7 @@ impl State {
             presence: Presence::Focused,
             selected: None,
             details: None,
+            task_rail: Default::default(),
             terminal: None,
             terminal_cache: Vec::new(),
             live_terminals: false,
@@ -505,8 +509,11 @@ impl State {
 
     /// Open a lead from the inbox: its agent, with the inspector closed (`OrchestratorInboxView.open`).
     pub fn open_lead(&mut self, target: BoxRef) {
+        self.restore_agent_layout();
         self.prefs.inspector_open = false;
+        self.task_rail.surface = task_rail::Surface::Tasks;
         self.select(target);
+        self.request_agent_focus();
     }
 
     /// The host the person works on: the selected box's, else the scoped one, else the first.
@@ -858,6 +865,7 @@ impl State {
         }
         changed |= self.sync_new_box_host();
         self.poll_notifications(now);
+        changed |= self.reconcile_task_rail();
         changed |= self.tick_details(now, true);
         changed |= self.sync_terminal();
         changed |= self.drain_terminal();
@@ -913,6 +921,7 @@ impl State {
                 }
                 self.apply(*message, now);
             }
+            Msg::Task(update) => self.apply_task_rail(*update),
             Msg::Project { host, generation, result } => {
                 let Some(h) = self.host_mut(&host).filter(|h| h.generation == generation) else { return };
                 match result {
@@ -1940,6 +1949,81 @@ mod tests {
         assert!(Action::ALL.into_iter().all(|a| !s.can_box_action(&id, a)));
         s.box_action(&id, "archive", None);
         assert!(s.pending_actions.is_empty());
+    }
+
+    #[test]
+    fn opening_a_lead_restores_layout_and_focuses_the_agent_even_if_it_is_already_selected() {
+        let mut s = demo();
+        let lead = r("demo-ui");
+        s.select(lead.clone());
+        for _ in 0..4 {
+            s.tick(0.0);
+        }
+        s.show_terminal("shell-1");
+        s.toggle_agent_maximized();
+        s.toggle_focus_mode();
+        s.prefs.inspector_open = true;
+        s.open_lead(lead.clone());
+        assert!(!s.in_focus_mode());
+        assert!(!s.agent_maximized());
+        assert!(!s.prefs.inspector_open);
+        assert!(s.task_rail_visible());
+        assert!(s.take_agent_focus());
+        assert_eq!(s.details.as_ref().unwrap().exec.as_deref(), Some("agent-1"));
+        assert_eq!(s.selected.as_ref(), Some(&lead));
+        s.toggle_agent_maximized();
+        assert!(!s.task_rail_visible());
+        s.toggle_agent_maximized();
+        s.toggle_inspector();
+        assert!(!s.task_rail_visible());
+    }
+
+    #[test]
+    fn task_tabs_use_the_child_and_leave_the_lead_selected() {
+        use task_rail::{Data, Surface, Tab};
+        let mut s = demo();
+        let lead = r("demo-ui");
+        let child = r("demo-api");
+        s.open_lead(lead.clone());
+        s.open_task(child.clone());
+        s.tick(0.0);
+        let pane = s.task_rail.surface.pane().unwrap();
+        assert_eq!(pane.target, child);
+        assert!(matches!(&pane.content, Some(Ok(Data::Terminal(screen))) if screen.exited));
+        s.pick_task_tab(Tab::Changes);
+        assert!(matches!(&s.task_rail.surface.pane().unwrap().content, Some(Err(_))));
+        assert!(s.pending_actions.is_empty());
+
+        s.box_action(&child, "start", None);
+        for _ in 0..4 {
+            s.tick(0.1);
+        }
+        s.pick_task_tab(Tab::Files);
+        s.tick(0.2);
+        assert!(
+            matches!(&s.task_rail.surface.pane().unwrap().content, Some(Ok(Data::Files(dir))) if dir.path == "/workspace/discobox")
+        );
+        s.task_directory("/workspace/discobox/src");
+        s.tick(0.3);
+        assert!(
+            matches!(&s.task_rail.surface.pane().unwrap().content, Some(Ok(Data::Files(dir))) if dir.entries[0].name == "lib.rs")
+        );
+        s.pick_task_tab(Tab::Services);
+        s.tick(0.4);
+        assert!(
+            matches!(&s.task_rail.surface.pane().unwrap().content, Some(Ok(Data::Services(list))) if list.services.len() == 2)
+        );
+        s.pick_task_tab(Tab::Changes);
+        s.tick(0.5);
+        assert!(
+            matches!(&s.task_rail.surface.pane().unwrap().content, Some(Ok(Data::Terminal(screen))) if screen.lines[0] == "Changes")
+        );
+
+        s.close_task_pane();
+        s.toggle_task_services();
+        s.tick(0.6);
+        assert!(matches!(&s.task_rail.surface, Surface::Network(pane) if pane.target == lead));
+        assert_eq!(s.selected.as_ref(), Some(&lead));
     }
 
     #[test]

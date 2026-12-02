@@ -126,6 +126,8 @@ pub struct Request {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub repository: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub remote_path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub prompt: Option<String>,
     #[serde(rename = "requestID", skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
@@ -149,6 +151,7 @@ impl Request {
             name: None,
             action: None,
             repository: None,
+            remote_path: None,
             prompt: None,
             request_id: None,
             kind: None,

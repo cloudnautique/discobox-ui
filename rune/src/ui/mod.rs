@@ -9,6 +9,7 @@ pub mod new_box;
 pub mod settings;
 mod sidebar;
 mod start;
+mod task_rail;
 pub(crate) mod terminal;
 mod terminal_status;
 mod widgets;
@@ -22,7 +23,9 @@ use widgets::{button, hairline_v, icon_button};
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let p = Palette::new(s.prefs.app_appearance.is_dark(cx.system_dark()));
     let mut body = row().grow(1.0).min_h(0.0).w_full();
-    if s.prefs.sidebar_visible {
+    let sidebar = s.prefs.sidebar_visible && !s.in_focus_mode();
+    let width = cx.window_size().0 - if sidebar { s.sidebar_width } else { 0.0 };
+    if sidebar {
         body = body.child(sidebar::sidebar(s, &p)).child(hairline_v(&p));
     }
     let mut root = col()
@@ -32,7 +35,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .fill(p.canvas)
         .child(toolbar(s, &p))
         .child(recovery_banners(s, &p))
-        .child(body.child(workspace::workspace(s, &p)))
+        .child(body.child(workspace::workspace(s, width, &p)))
         .child(status_bar(s, &p));
     if s.chooser.is_some() {
         root = root.child(chooser::chooser(s, &p));
