@@ -185,7 +185,7 @@ fn run_action(s: &mut State, action: AppAction, tx: &mut Tx) {
     let _ = tx;
     match action {
         AppAction::ToggleInspector => s.toggle_inspector(),
-        AppAction::SwitchBox => not_yet(s, "The box chooser"),
+        AppAction::SwitchBox => s.open_chooser(),
         other => not_yet(s, other.title()),
     }
 }
@@ -196,6 +196,7 @@ fn run_command(s: &mut State, command: Command, tx: &mut Tx) {
         Command::PreviousBox => s.select_relative(-1),
         Command::NextBox => s.select_relative(1),
         Command::Refresh => s.refresh(),
+        Command::BoxChooser => s.open_chooser(),
         Command::PreviousTerminal => s.cycle_terminal(-1),
         Command::NextTerminal => s.cycle_terminal(1),
         Command::Agent => {
@@ -295,6 +296,10 @@ fn main() {
             ("light", |s| {
                 demo_scene(s);
                 s.prefs.app_appearance = theme::Appearance::Light;
+            }),
+            ("chooser", |s| {
+                demo_scene(s);
+                s.open_chooser();
             }),
             ("archived", |s| {
                 demo_scene(s);

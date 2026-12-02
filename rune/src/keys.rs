@@ -610,3 +610,64 @@ mod tests {
         assert!(s.chord(AppAction::NewBox).is_none());
     }
 }
+
+/// A shortcut as people read it: `⌘⇧K` on macOS, `Ctrl+Shift+K` elsewhere.
+pub fn display(spec: &str) -> String {
+    let parts: Vec<&str> = spec.split('+').map(str::trim).filter(|p| !p.is_empty()).collect();
+    let Some((key, mods)) = parts.split_last() else { return String::new() };
+    let key = match key.to_ascii_lowercase().as_str() {
+        "tab" => "Tab".to_string(),
+        "enter" | "return" => "↵".to_string(),
+        "space" => "Space".to_string(),
+        "left" => "←".to_string(),
+        "right" => "→".to_string(),
+        "up" => "↑".to_string(),
+        "down" => "↓".to_string(),
+        k => k.to_uppercase(),
+    };
+    let mac = cfg!(target_os = "macos");
+    let mut out: Vec<String> = Vec::new();
+    // Apple orders ⌃⌥⇧⌘; Windows and Linux write Ctrl+Alt+Shift.
+    let order: &[&str] =
+        if mac { &["ctrl", "alt", "shift", "mod", "cmd"] } else { &["mod", "ctrl", "alt", "shift", "cmd"] };
+    for &m in order {
+        if mods.iter().any(|x| x.eq_ignore_ascii_case(m) || (m == "alt" && x.eq_ignore_ascii_case("option"))) {
+            out.push(
+                match (m, mac) {
+                    ("ctrl", true) => "⌃",
+                    ("alt", true) => "⌥",
+                    ("shift", true) => "⇧",
+                    ("mod" | "cmd", true) => "⌘",
+                    ("ctrl" | "mod", false) => "Ctrl",
+                    ("alt", false) => "Alt",
+                    ("shift", false) => "Shift",
+                    (_, false) => "Super",
+                    _ => "",
+                }
+                .to_string(),
+            );
+        }
+    }
+    out.dedup();
+    if mac {
+        out.push(key);
+        out.concat()
+    } else {
+        out.push(key);
+        out.join("+")
+    }
+}
+
+#[cfg(test)]
+mod display_tests {
+    #[test]
+    fn shortcuts_read_naturally() {
+        let s = super::display("mod+shift+k");
+        if cfg!(target_os = "macos") {
+            assert_eq!(s, "⇧⌘K");
+        } else {
+            assert_eq!(s, "Ctrl+Shift+K");
+        }
+        assert_eq!(super::display("f1"), "F1");
+    }
+}

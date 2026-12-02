@@ -197,3 +197,15 @@ pub fn sheet<S: 'static>(key: &str, width: f32, content: El, p: &Palette, dismis
                 .child(content),
         )
 }
+
+/// A key in a shortcut legend, as `StudioKeycap`.
+pub fn keycap(label: &str, p: &Palette) -> El {
+    row()
+        .h(18.0)
+        .px(5.0)
+        .center()
+        .radius(4.0)
+        .fill(p.canvas)
+        .border(1.0, p.border)
+        .child(text(label.to_string()).font(font::CAPTION).color(p.text_secondary))
+}

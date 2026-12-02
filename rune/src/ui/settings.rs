@@ -864,4 +864,3 @@ fn remove_dialog(w: &Settings, i: usize, p: &Palette) -> El {
                 ),
         )
 }
-

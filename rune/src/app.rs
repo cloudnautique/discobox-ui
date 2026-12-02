@@ -248,6 +248,23 @@ pub enum Msg {
     Screen { target: BoxRef, exec: String, result: Result<Screen, ClientError> },
 }
 
+/// The box chooser (⌘K, §2.4) while it is open.
+#[derive(Default)]
+pub struct Chooser {
+    pub query: TextEdit,
+    /// One computer's boxes, or every connected computer's.
+    pub scope: Option<String>,
+    pub selected: Option<BoxRef>,
+}
+
+/// One row of the chooser, in its group.
+pub struct ChooserRow<'a> {
+    pub group: String,
+    pub rank: u8,
+    pub host: &'a Host,
+    pub b: &'a Sandbox,
+}
+
 pub struct State {
     pub hosts: Vec<Host>,
     pub prefs: Prefs,
@@ -274,6 +291,7 @@ pub struct State {
     pub title: String,
     /// What the Settings window was last sent, so it's sent only what changed.
     pub settings_sent: Option<crate::settings::Snapshot>,
+    pub chooser: Option<Chooser>,
     save_at: Option<f64>,
 }
 
@@ -302,6 +320,7 @@ impl State {
             now: 0.0,
             title: String::new(),
             settings_sent: None,
+            chooser: None,
             save_at: None,
         };
         // A scope naming a computer that is gone shows them all.
@@ -872,6 +891,107 @@ impl State {
             self.prefs_changed();
         }
         self.selected = Some(target);
+    }
+
+    // ---- the box chooser -----------------------------------------------------------------
+
+    pub fn open_chooser(&mut self) {
+        self.chooser = Some(Chooser { selected: self.selected.clone(), ..Default::default() });
+        self.sync_chooser_selection();
+    }
+
+    pub fn close_chooser(&mut self) {
+        self.chooser = None;
+    }
+
+    /// discobox-ui's `BoxBrowser.switcherGroup`: needs attention, running, other states, stopped.
+    fn switcher_group(h: &Host, b: &Sandbox) -> (u8, String) {
+        if !h.connection.is_connected() {
+            return (2, "Status unknown".into());
+        }
+        if b.needs_attention() {
+            return (0, "Needs attention".into());
+        }
+        if b.is_running() {
+            return (1, "Running".into());
+        }
+        if b.lifecycle() == Lifecycle::Stopped {
+            return (3, "Stopped".into());
+        }
+        (2, b.lifecycle().title().into())
+    }
+
+    /// The chooser's boxes: every connected computer's unarchived boxes (or one computer's),
+    /// matching the query, ranked by group, then name, then computer.
+    pub fn chooser_rows(&self) -> Vec<ChooserRow<'_>> {
+        let Some(c) = &self.chooser else { return Vec::new() };
+        let query = c.query.text.clone();
+        let mut rows: Vec<ChooserRow> = self
+            .hosts
+            .iter()
+            .filter(|h| h.connection.is_connected() && c.scope.as_ref().is_none_or(|s| *s == h.id))
+            .flat_map(|h| h.boxes.iter().map(move |b| (h, b)))
+            .filter(|(h, b)| {
+                !b.is_archived() && {
+                    let computer = h.name.to_lowercase();
+                    query.split_whitespace().all(|t| computer.contains(&t.to_lowercase()) || b.matches_search(t))
+                }
+            })
+            .map(|(h, b)| {
+                let (rank, group) = Self::switcher_group(h, b);
+                ChooserRow { group, rank, host: h, b }
+            })
+            .collect();
+        rows.sort_by(|x, y| {
+            (x.rank, &x.group)
+                .cmp(&(y.rank, &y.group))
+                .then_with(|| natural_cmp(&x.b.display_name, &y.b.display_name))
+                .then_with(|| natural_cmp(&x.host.name, &y.host.name))
+        });
+        rows
+    }
+
+    /// Keep the highlight on a row that is still shown; else the first.
+    pub fn sync_chooser_selection(&mut self) {
+        let ids: Vec<BoxRef> =
+            self.chooser_rows().iter().map(|r| BoxRef { host: r.host.id.clone(), id: r.b.id.clone() }).collect();
+        if let Some(c) = &mut self.chooser
+            && c.selected.as_ref().is_none_or(|s| !ids.contains(s))
+        {
+            c.selected = ids.first().cloned();
+        }
+    }
+
+    pub fn chooser_move(&mut self, delta: i32) {
+        self.sync_chooser_selection();
+        let ids: Vec<BoxRef> =
+            self.chooser_rows().iter().map(|r| BoxRef { host: r.host.id.clone(), id: r.b.id.clone() }).collect();
+        let Some(c) = &mut self.chooser else { return };
+        if ids.is_empty() {
+            return;
+        }
+        let at = c.selected.as_ref().and_then(|s| ids.iter().position(|i| i == s)).unwrap_or(0) as i32;
+        c.selected = Some(ids[(at + delta).clamp(0, ids.len() as i32 - 1) as usize].clone());
+    }
+
+    /// ↵: open the highlighted box (the first, if the highlight hasn't caught up with typing).
+    pub fn chooser_choose(&mut self) {
+        self.sync_chooser_selection();
+        let target = self.chooser.as_ref().and_then(|c| c.selected.clone());
+        if let Some(t) = target {
+            self.chooser = None;
+            if self.prefs.scope.as_ref().is_some_and(|s| *s != t.host) {
+                self.set_scope(None);
+            }
+            self.select(t);
+        }
+    }
+
+    pub fn chooser_pick(&mut self, target: BoxRef) {
+        if let Some(c) = &mut self.chooser {
+            c.selected = Some(target);
+        }
+        self.chooser_choose();
     }
 
     pub fn box_title(&self, r: &BoxRef) -> String {
@@ -1451,5 +1571,31 @@ mod tests {
         let mut v = vec!["box 10", "Box 2", "box 1"];
         v.sort_by(|a, b| natural_cmp(a, b));
         assert_eq!(v, vec!["box 1", "Box 2", "box 10"]);
+    }
+
+    #[test]
+    fn the_chooser_ranks_filters_and_opens() {
+        let mut s = demo();
+        s.open_chooser();
+        let rows = s.chooser_rows();
+        assert!(!rows.is_empty());
+        assert!(rows.windows(2).all(|w| w[0].rank <= w[1].rank));
+        assert!(rows.iter().all(|r| !r.b.is_archived()));
+        let first = BoxRef { host: rows[0].host.id.clone(), id: rows[0].b.id.clone() };
+        let second = BoxRef { host: rows[1].host.id.clone(), id: rows[1].b.id.clone() };
+        drop(rows);
+        s.chooser.as_mut().unwrap().selected = None;
+        s.chooser_move(1);
+        assert_eq!(s.chooser.as_ref().unwrap().selected.as_ref(), Some(&second));
+        s.chooser_move(-5);
+        assert_eq!(s.chooser.as_ref().unwrap().selected.as_ref(), Some(&first));
+        s.chooser.as_mut().unwrap().query = TextEdit::new("no-such-box-anywhere");
+        assert!(s.chooser_rows().is_empty());
+        s.chooser_choose();
+        assert!(s.chooser.is_some(), "nothing to open keeps the chooser open");
+        s.chooser.as_mut().unwrap().query = TextEdit::new("");
+        s.chooser_choose();
+        assert!(s.chooser.is_none());
+        assert_eq!(s.selected.as_ref(), Some(&first));
     }
 }

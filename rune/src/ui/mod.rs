@@ -1,5 +1,6 @@
 //! Views. Each takes the state and the palette and returns elements; handlers change `State`.
 
+mod chooser;
 pub mod icons;
 pub mod settings;
 mod sidebar;
@@ -17,7 +18,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if s.prefs.sidebar_visible {
         body = body.child(sidebar::sidebar(s, &p)).child(hairline_v(&p));
     }
-    col()
+    let mut root = col()
         .key("root")
         .w_full()
         .h_full()
@@ -25,7 +26,11 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .child(toolbar(s, &p))
         .child(recovery_banners(s, &p))
         .child(body.child(workspace::workspace(s, &p)))
-        .child(status_bar(s, &p))
+        .child(status_bar(s, &p));
+    if s.chooser.is_some() {
+        root = root.child(chooser::chooser(s, &p));
+    }
+    root
 }
 
 /// "Computer › Box", or just the computer.
