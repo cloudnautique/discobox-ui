@@ -9,6 +9,7 @@ mod app;
 mod approvals;
 mod client;
 mod credentials;
+mod desktop;
 mod editor;
 mod event_inventory;
 mod files;
@@ -23,8 +24,8 @@ mod notifications;
 mod port_forward;
 mod prefs;
 mod read_counts;
-mod services;
 mod resources;
+mod services;
 mod settings;
 mod settings_catalog;
 mod terminal;
@@ -594,6 +595,23 @@ pub fn app_menu(s: &State, tx: &mut Tx) {
 }
 
 fn main() {
+    let mut args = std::env::args().skip(1);
+    if args.next().as_deref() == Some("--desktop-window") {
+        let title = args.next().unwrap_or_else(|| "Discobox".into());
+        let port = match args.next().as_deref() {
+            Some("demo") => None,
+            Some(port) => match port.parse::<u16>() {
+                Ok(port) if port != 0 => Some(port),
+                _ => std::process::exit(2),
+            },
+            None => std::process::exit(2),
+        };
+        if let Err(error) = desktop::run(&title, port) {
+            eprintln!("Couldn’t open Desktop: {error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     init_logging();
     if std::env::args().any(|a| a == "--probe") {
         std::process::exit(probe());
@@ -656,6 +674,7 @@ fn main() {
                     s.jobs.set_inline(false);
                 }
             }),
+            ("desktop", |s| service_scene(s, true)),
             ("services", |s| service_scene(s, true)),
             ("service-rail", |s| service_scene(s, false)),
             ("approvals", |s| approval_scene(s, None)),

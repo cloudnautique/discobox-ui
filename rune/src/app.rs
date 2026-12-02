@@ -399,6 +399,7 @@ pub struct State {
     pub approvals: crate::approvals::Approvals,
     pub files: crate::files::Browser,
     pub usage: crate::usage::Usage,
+    pub desktops: crate::desktop::workspace::Desktops,
     pub search: TextEdit,
     pub filter: ActivityFilter,
     pub sidebar_mode: SidebarMode,
@@ -464,6 +465,7 @@ impl State {
             shell_layouts: Default::default(),
             shell_operations: Default::default(),
             files: crate::files::Browser::default(),
+            desktops: crate::desktop::workspace::Desktops::default(),
             search: TextEdit::new(""),
             filter: ActivityFilter::All,
             sidebar_mode: SidebarMode::Inbox,
@@ -933,6 +935,7 @@ impl State {
         changed |= self.tick_services(now);
         self.tick_shell_previews();
         changed |= self.sync_files();
+        changed |= self.tick_desktop(now);
         if self.leader.expired(now) {
             self.leader.keys = None;
             changed = true;
@@ -965,6 +968,7 @@ impl State {
         at.extend(self.services.next_wake(self.services_visible()));
         at.extend(self.approvals.next_wake());
         at.extend(self.usage_wake());
+        at.extend(self.desktops.next_wake(self.now));
         if let Some(d) = &self.details {
             if self.details_interval(false).is_some() {
                 at.push(d.next_execs);
