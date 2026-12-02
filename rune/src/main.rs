@@ -4,6 +4,7 @@
 // and config readers land ahead of the screens that use them. Drop this once parity is reached.
 #![allow(dead_code)]
 
+mod activity;
 mod app;
 mod client;
 mod hosts;
@@ -15,6 +16,7 @@ mod prefs;
 mod settings;
 mod theme;
 mod ui;
+mod work;
 
 use app::{Host, Presence, State};
 use client::{Client, DemoClient, Operation, Request};

@@ -53,6 +53,7 @@ pub struct Runtime {
     pub error_message: Option<String>,
     pub error_reason: Option<String>,
     pub last_active_at: Option<String>,
+    pub state_reported_at: Option<String>,
     pub display_state: Option<String>,
     pub agent_status: Option<Value>,
     pub resources: Option<Value>,
@@ -112,16 +113,28 @@ impl Lifecycle {
 impl Sandbox {
     /// The box's lifecycle as one value, as discobox-ui reads it: the server's `displayState`
     /// when it reports one; otherwise `state`, refined by `runtimeState` once ready.
-    pub fn lifecycle(&self) -> Lifecycle {
+    fn raw_lifecycle(&self) -> String {
         let r = &self.runtime;
         let raw = match (&r.display_state, r.state.as_str()) {
             (Some(d), _) if !d.is_empty() => d.as_str(),
             (_, "ready") => r.runtime_state.as_deref().unwrap_or(""),
             (_, state) => state,
         };
-        match raw.to_ascii_lowercase().as_str() {
+        raw.to_ascii_lowercase()
+    }
+
+    /// A transition in progress, or still pending (`BoxLifecycle.isTransitioning`, `.pending`).
+    pub fn is_transitioning(&self) -> bool {
+        matches!(
+            self.raw_lifecycle().as_str(),
+            "starting" | "restarting" | "stopping" | "archiving" | "deleting" | "repairing" | "pending"
+        )
+    }
+
+    pub fn lifecycle(&self) -> Lifecycle {
+        match self.raw_lifecycle().as_str() {
             "running" => Lifecycle::Running,
-            "starting" => Lifecycle::Starting,
+            "starting" | "restarting" => Lifecycle::Starting,
             "stopping" => Lifecycle::Stopping,
             "stopped" | "exited" | "suspended" => Lifecycle::Stopped,
             "paused" => Lifecycle::Paused,
@@ -139,6 +152,18 @@ impl Sandbox {
 
     pub fn is_running(&self) -> bool {
         self.lifecycle() == Lifecycle::Running
+    }
+
+    /// The power state as the server words it (`Models.swift` status).
+    pub fn status(&self) -> String {
+        let r = &self.runtime;
+        if let Some(d) = r.display_state.as_deref().filter(|d| !d.is_empty()) {
+            return capitalized(d);
+        }
+        if r.state != "ready" {
+            return capitalized(&r.state.replace('_', " "));
+        }
+        r.runtime_state.as_deref().map(capitalized).unwrap_or_else(|| "Power unknown".to_string())
     }
 
     pub fn is_archived(&self) -> bool {
@@ -409,4 +434,18 @@ pub struct Screen {
     pub scrollback: Vec<String>,
     pub exited: bool,
     pub observed_at: Option<String>,
+}
+
+/// Each word with its first letter upper-case and the rest lower-case (`String.capitalized`).
+pub fn capitalized(s: &str) -> String {
+    s.split(' ')
+        .map(|w| {
+            let mut c = w.chars();
+            match c.next() {
+                Some(f) => f.to_uppercase().chain(c.flat_map(char::to_lowercase)).collect(),
+                None => String::new(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
