@@ -116,7 +116,7 @@ each other.
 - [x] **New box** (`PARITY` 10). Covers `NewBoxSheet`: pool health,
       harness, repository, prompt, manager access and secrets. It's
       demo-only.
-- [ ] **Shells and splits** (`PARITY` 8): new, close and rename shell,
+- [x] **Shells and splits** (`PARITY` 8): new, close and rename shell,
       splits, side by side, saved screens, and pane fractions
       (`D/SplitPersistence.swift`).
 - [x] **Bulk actions, purge and rename** (`PARITY` 9). Covers

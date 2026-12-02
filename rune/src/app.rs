@@ -9,6 +9,7 @@ pub mod actions;
 pub mod audit_tools;
 pub mod editor;
 pub mod new_box;
+pub mod shells;
 pub mod task_rail;
 mod terminal;
 
@@ -251,6 +252,8 @@ impl Host {
 /// The selected box's terminals and the screen of the one shown. Screens are read with
 /// `/screen`, which never attaches, resizes, wakes a box or counts as activity.
 pub struct Details {
+    pub previews: std::collections::HashMap<String, shells::Preview>,
+    generation: u64,
     pub target: BoxRef,
     pub execs: Vec<Exec>,
     pub loaded: bool,
@@ -260,21 +263,31 @@ pub struct Details {
     pub screen: Option<Screen>,
     pub screen_error: Option<String>,
     loading_execs: bool,
+    exec_revision: u64,
     loading_screen: bool,
     next_execs: f64,
     next_screen: f64,
 }
 
 impl Details {
-    pub fn screen_is_saved(&self) -> bool {
-        self.screen.as_ref().is_some_and(|screen| {
-            screen.exited || screen.observed_at.is_some() || self.shown().is_some_and(|exec| !exec.is_running())
-        })
+    pub fn demo_exec_snapshot(&self, execs: Vec<Exec>) -> Msg {
+        Msg::Execs {
+            target: self.target.clone(),
+            generation: self.generation,
+            revision: self.exec_revision,
+            result: Ok(ExecList { execs, observed_at: None }),
+        }
     }
 
-    fn new(target: BoxRef) -> Details {
+    pub fn is_saved_screen(screen: &Screen, exec: Option<&Exec>) -> bool {
+        screen.exited || screen.observed_at.is_some() || exec.is_some_and(|exec| !exec.is_running())
+    }
+
+    fn new(target: BoxRef, generation: u64) -> Details {
         Details {
             target,
+            generation,
+            previews: Default::default(),
             execs: Vec::new(),
             loaded: false,
             error: None,
@@ -282,6 +295,7 @@ impl Details {
             screen: None,
             screen_error: None,
             loading_execs: false,
+            exec_revision: 0,
             loading_screen: false,
             next_execs: 0.0,
             next_screen: f64::INFINITY,
@@ -294,6 +308,10 @@ impl Details {
         v.sort_by_key(|e| !e.primary);
         v.extend(self.execs.iter().filter(|e| e.is_shell()));
         v
+    }
+
+    pub fn agent(&self) -> Option<&Exec> {
+        self.execs.iter().filter(|e| e.is_harness() && e.tty).min_by_key(|e| !e.primary)
     }
 
     pub fn shown(&self) -> Option<&Exec> {
@@ -310,6 +328,7 @@ struct Project {
 pub enum Msg {
     NewBox(new_box::Update),
     Notifications(Box<crate::notifications::Reply>),
+    Shell(shells::Update),
     ReadFinished { host: String, generation: u64, scheduled: bool, message: Box<Msg> },
     Task(Box<task_rail::Update>),
     Editor(Box<editor::Update>),
@@ -319,8 +338,8 @@ pub enum Msg {
     Boxes { host: String, generation: u64, result: Result<Vec<Sandbox>, ClientError> },
     Events { host: String, generation: u64, update: crate::client::events::Update },
     ActionDone { target: BoxRef, generation: u64, action: String, sheet: Option<u64>, result: Result<(), ClientError> },
-    Execs { target: BoxRef, result: Result<ExecList, ClientError> },
-    Screen { target: BoxRef, exec: String, result: Result<Screen, ClientError> },
+    Execs { target: BoxRef, generation: u64, revision: u64, result: Result<ExecList, ClientError> },
+    Screen { target: BoxRef, generation: u64, exec: String, result: Result<Screen, ClientError> },
     Terminal { scope: terminal::Scope, event: crate::client::attach::Event },
 }
 
@@ -368,6 +387,9 @@ pub struct State {
     pub editor: editor::EditorState,
     pub extras: audit_tools::WorkspaceExtras,
     pub services: crate::services::Session,
+    pub shell_dialog: Option<shells::ShellDialog>,
+    shell_layouts: std::collections::HashMap<BoxRef, shells::ShellLayout>,
+    shell_operations: std::collections::HashMap<BoxRef, u64>,
     pub search: TextEdit,
     pub filter: ActivityFilter,
     pub sidebar_mode: SidebarMode,
@@ -427,6 +449,9 @@ impl State {
             live_terminals: false,
             previous_terminal_open: false,
             services: crate::services::Session::default(),
+            shell_dialog: None,
+            shell_layouts: Default::default(),
+            shell_operations: Default::default(),
             search: TextEdit::new(""),
             filter: ActivityFilter::All,
             sidebar_mode: SidebarMode::Inbox,
@@ -669,6 +694,7 @@ impl State {
 
     fn connect_host(&mut self, host_id: &str, retire_transport: bool) {
         self.invalidate_box_actions(host_id);
+        self.shell_operations.retain(|target, _| target.host != host_id);
         let Some(h) = self.host_mut(host_id) else { return };
         h.generation += 1;
         h.events = Default::default();
@@ -703,6 +729,7 @@ impl State {
     pub fn disconnect(&mut self, host_id: &str) {
         self.clear_host_notifications(host_id);
         self.invalidate_box_actions(host_id);
+        self.shell_operations.retain(|target, _| target.host != host_id);
         if let Some(h) = self.host_mut(host_id) {
             h.generation += 1;
             h.events = Default::default();
@@ -889,6 +916,7 @@ impl State {
         changed |= self.sync_terminal();
         changed |= self.drain_terminal();
         changed |= self.tick_services(now);
+        self.tick_shell_previews();
         if self.leader.expired(now) {
             self.leader.keys = None;
             changed = true;
@@ -929,6 +957,7 @@ impl State {
         }
         at.extend(self.action_sheet_wake());
         at.extend(self.extras_wake());
+        at.extend(self.shell_preview_wake());
         at.into_iter().reduce(f64::min)
     }
 
@@ -947,6 +976,7 @@ impl State {
             Msg::Editor(update) => self.apply_editor(*update),
             Msg::Extra(update) => self.apply_extras(update),
             Msg::Services { epoch, update } => self.apply_services(epoch, update, now),
+            Msg::Shell(update) => self.apply_shell(update, now),
             Msg::Project { host, generation, result } => {
                 let Some(h) = self.host_mut(&host).filter(|h| h.generation == generation) else { return };
                 match result {
@@ -1019,9 +1049,15 @@ impl State {
                     }
                 }
             }
-            Msg::Execs { target, result } => {
+            Msg::Execs { target, generation, revision, result } => {
                 let interval = self.details_interval(false).unwrap_or(f64::INFINITY);
-                let Some(d) = self.details.as_mut().filter(|d| d.target == target) else { return };
+                let Some(d) = self
+                    .details
+                    .as_mut()
+                    .filter(|d| d.target == target && d.generation == generation && d.exec_revision == revision)
+                else {
+                    return;
+                };
                 d.loading_execs = false;
                 d.next_execs = now + interval;
                 match result {
@@ -1032,7 +1068,7 @@ impl State {
                         d.error = None;
                         let keep = d.exec.as_ref().is_some_and(|id| d.execs.iter().any(|e| &e.id == id));
                         if !keep {
-                            d.exec = d.terminals().first().map(|e| e.id.clone());
+                            d.exec = d.agent().map(|e| e.id.clone());
                             d.loading_screen = false;
                         }
                         if !keep || (was_running && d.shown().is_some_and(|exec| !exec.is_running())) {
@@ -1045,11 +1081,15 @@ impl State {
                     }
                     Err(e) => d.error = Some(e.message),
                 }
+                self.reconcile_shells();
                 self.tick_details(now, false);
             }
-            Msg::Screen { target, exec, result } => {
+            Msg::Screen { target, generation, exec, result } => {
                 let interval = self.details_interval(true).unwrap_or(f64::INFINITY);
-                let Some(d) = self.details.as_mut().filter(|d| d.target == target && d.exec.as_deref() == Some(&exec))
+                let Some(d) = self
+                    .details
+                    .as_mut()
+                    .filter(|d| d.target == target && d.generation == generation && d.exec.as_deref() == Some(&exec))
                 else {
                     return;
                 };
@@ -1151,8 +1191,10 @@ impl State {
     /// Follow the selection, and read terminals and the screen when due.
     fn tick_details(&mut self, now: f64, poll: bool) -> bool {
         let mut changed = false;
-        if self.details.as_ref().map(|d| &d.target) != self.selected.as_ref() {
-            self.details = self.selected.clone().map(Details::new);
+        let selection =
+            self.selected.as_ref().and_then(|target| self.host(&target.host).map(|h| (target, h.generation)));
+        if self.details.as_ref().map(|d| (&d.target, d.generation)) != selection {
+            self.details = selection.map(|(target, generation)| Details::new(target.clone(), generation));
             changed = true;
         }
         let Some(d) = &self.details else { return changed };
@@ -1174,7 +1216,9 @@ impl State {
         if execs_due {
             let (c, t, p) = (client.clone(), target.clone(), project.clone());
             let scheduled = poll && !first_execs;
-            self.details.as_mut().unwrap().loading_execs = true;
+            let details = self.details.as_mut().unwrap();
+            details.loading_execs = true;
+            let revision = details.exec_revision;
             if scheduled {
                 self.host_mut(&target.host).unwrap().reads.start();
             }
@@ -1183,7 +1227,7 @@ impl State {
                     .perform(&Request::new(Operation::Execs).project(p).sandbox(&t.id))
                     .and_then(|body| decode::<ExecList>(Operation::Execs, &body));
                 let host = t.host.clone();
-                let message = Msg::Execs { target: t, result };
+                let message = Msg::Execs { target: t, generation, revision, result };
                 Msg::ReadFinished { host, generation, scheduled, message: Box::new(message) }
             });
         }
@@ -1198,7 +1242,7 @@ impl State {
                     .perform(&Request::new(Operation::Screen).project(project).sandbox(&target.id).exec(&exec))
                     .and_then(|body| decode::<Screen>(Operation::Screen, &body));
                 let host = target.host.clone();
-                let message = Msg::Screen { target, exec, result };
+                let message = Msg::Screen { target, generation, exec, result };
                 Msg::ReadFinished { host, generation, scheduled, message: Box::new(message) }
             });
         }
@@ -1219,8 +1263,8 @@ impl State {
         self.tick_details(now, false);
     }
 
-    /// Step through the terminal tabs (the previous/next terminal commands).
-    pub fn cycle_terminal(&mut self, delta: isize) {
+    #[cfg(test)]
+    fn cycle_terminal(&mut self, delta: isize) {
         let Some(d) = &self.details else { return };
         let ids: Vec<String> = d.terminals().iter().map(|e| e.id.clone()).collect();
         if ids.is_empty() {
@@ -1265,6 +1309,9 @@ impl State {
         if !self.box_selection.contains(&target) {
             self.box_selection.clear();
             self.box_selection_anchor = None;
+        }
+        if self.selected.as_ref() != Some(&target) {
+            self.shell_dialog = None;
         }
         if self.prefs.last_box.get(&target.host) != Some(&target.id) {
             self.prefs.last_box.insert(target.host.clone(), target.id.clone());
@@ -2071,6 +2118,73 @@ mod tests {
     }
 
     #[test]
+    fn shell_companions_open_split_rename_and_close_in_demo() {
+        let mut s = demo();
+        s.select(r("demo-ui"));
+        for _ in 0..3 {
+            s.tick(0.0);
+        }
+        s.toggle_shells();
+        s.new_shell(true);
+        s.new_shell(true);
+        for _ in 0..5 {
+            s.tick(1.0);
+        }
+        assert_eq!(s.shell_layout().unwrap().visible(), ["shell-1", "shell-2"]);
+        s.shell_orientation(true);
+        assert!(s.shell_layout().unwrap().side_by_side);
+        assert_eq!(s.details.as_ref().unwrap().execs.iter().filter(|e| e.is_shell()).count(), 2);
+        assert!(s.details.as_ref().unwrap().previews["agent-1"].screen.is_some());
+        s.move_shell_pane(1);
+        assert_eq!(s.details.as_ref().unwrap().exec.as_deref(), Some("agent-1"));
+        assert_eq!(s.shell_layout().unwrap().visible(), ["shell-1", "shell-2"]);
+
+        s.request_shell_rename("shell-2");
+        let Some(shells::ShellDialog::Rename { name, .. }) = &mut s.shell_dialog else { panic!("rename dialog") };
+        **name = TextEdit::new(" Build logs ");
+        s.confirm_shell_rename();
+        let shell = s.details.as_ref().unwrap().execs.iter().find(|e| e.id == "shell-2").unwrap();
+        assert_eq!(s.shell_title(shell), "Build logs");
+
+        s.request_shell_close("agent-1");
+        assert!(s.shell_dialog.is_none());
+        s.request_shell_close("shell-2");
+        let Some(shells::ShellDialog::Close { forget, .. }) = &mut s.shell_dialog else { panic!("close dialog") };
+        *forget = true;
+        s.confirm_shell_close();
+        for _ in 0..5 {
+            s.tick(2.0);
+        }
+        assert!(!s.prefs.confirm_shell_close);
+        assert_eq!(s.shell_layout().unwrap().visible(), ["shell-1"]);
+        assert!(!s.details.as_ref().unwrap().execs.iter().any(|e| e.id == "shell-2"));
+
+        s.hide_shells();
+        assert!(s.shell_layout().unwrap().visible().is_empty());
+        s.toggle_shells();
+        assert_eq!(s.shell_layout().unwrap().visible(), ["shell-1"]);
+    }
+
+    #[test]
+    fn a_stopped_box_can_show_a_saved_shell_without_starting() {
+        let mut s = demo();
+        s.select(r("demo-api"));
+        for _ in 0..4 {
+            s.tick(0.0);
+        }
+        s.toggle_shells();
+        s.new_shell(false);
+        s.request_shell_close("shell-1");
+        for _ in 0..3 {
+            s.tick(1.0);
+        }
+        assert!(s.shell_dialog.is_none());
+        assert_eq!(s.shell_layout().unwrap().visible(), ["shell-1"]);
+        assert!(s.details.as_ref().unwrap().screen.as_ref().unwrap().exited);
+        assert_eq!(s.selected_box().unwrap().1.lifecycle(), Lifecycle::Stopped);
+    }
+
+    #[test]
     fn link_lookups_do_not_connect_to_an_unconfigured_host() {
         let mut s = demo();
         s.receive_box_link("discobox://unconfigured.example/demo-ui");
@@ -2557,11 +2671,20 @@ mod tests {
             exec.status = "exited".into();
         }
         s.details.as_mut().unwrap().screen.as_mut().unwrap().lines = vec!["old preview".into()];
-        s.apply(Msg::Execs { target, result: Ok(ExecList { execs, observed_at: None }) }, 1.0);
+        let details = s.details.as_ref().unwrap();
+        s.apply(
+            Msg::Execs {
+                target,
+                generation: details.generation,
+                revision: details.exec_revision,
+                result: Ok(ExecList { execs, observed_at: None }),
+            },
+            1.0,
+        );
         s.tick(1.0);
         assert!(s.terminal_mut().is_none());
         let details = s.details.as_ref().unwrap();
-        assert!(details.screen_is_saved());
+        assert!(Details::is_saved_screen(details.screen.as_ref().unwrap(), details.shown()));
         assert!(details.screen.as_ref().unwrap().lines[0].contains("Claude Code"));
     }
 

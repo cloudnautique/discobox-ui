@@ -3,8 +3,8 @@
 
 pub(super) mod workspace;
 
-use super::{Client, ClientError, ErrorKind, Operation, Request, Result};
-use crate::model::Sandbox;
+use super::{Client, ClientError, ErrorKind, Operation, Request, Result, decode};
+use crate::model::{Exec, Sandbox};
 use crate::net::endpoint::Endpoint;
 use crate::net::iroh::IrohOptions;
 use crate::net::transport::{Transport, runtime};
@@ -51,6 +51,22 @@ fn get(path: String) -> Call {
     Call { method: "GET", path, body: None, deadline: DEFAULT_DEADLINE, legacy: None }
 }
 
+fn agent(base: &str, suffix: &str, method: &'static str, body: Option<&[u8]>) -> Call {
+    Call {
+        method,
+        path: format!("{base}/agent{suffix}"),
+        body: body.map(<[u8]>::to_vec),
+        deadline: DEFAULT_DEADLINE,
+        legacy: Some(format!("/api{base}{suffix}")),
+    }
+}
+
+fn box_path(req: &Request) -> Result<String> {
+    let project = valid_id(req.project_id.as_deref(), "project")?;
+    let sandbox = valid_id(req.sandbox_id.as_deref(), "box")?;
+    Ok(format!("/projects/{project}/sandboxes/{sandbox}"))
+}
+
 fn route(req: &Request) -> Result<Call> {
     use Operation::*;
     match req.operation {
@@ -74,8 +90,7 @@ fn route(req: &Request) -> Result<Call> {
     let sandbox = valid_id(req.sandbox_id.as_deref(), "box")?;
     let base = format!("{project}/sandboxes/{sandbox}");
     // Reads answered by the box's agent: `/projects/…/agent/…`, with the old alias as fallback.
-    let agent_get =
-        |suffix: String| Call { legacy: Some(format!("/api{base}{suffix}")), ..get(format!("{base}/agent{suffix}")) };
+    let agent_get = |suffix: String| agent(&base, &suffix, "GET", None);
     match req.operation {
         Sandbox => Ok(get(base)),
         Execs => Ok(agent_get("/execs".into())),
@@ -91,6 +106,19 @@ fn route(req: &Request) -> Result<Call> {
                 return Err(ClientError::new("select a concrete exec; virtual primary is not supported"));
             }
             Ok(agent_get(format!("/execs/{exec}/screen?scrollback=250")))
+        }
+        NewShell => Ok(agent(
+            &base,
+            "/execs?wait=ready",
+            "POST",
+            Some(br#"{"shell":true,"tty":true,"cols":100,"rows":30,"env":{"TERM":"xterm-256color"}}"#),
+        )),
+        CloseShell => {
+            let id = valid_id(req.exec_id.as_deref(), "shell")?;
+            if id == "primary" {
+                return Err(ClientError::new("Only a live shell terminal can be closed."));
+            }
+            Ok(agent(&base, &format!("/execs/{id}"), "DELETE", None))
         }
         BoxAction => {
             let action = req.action.as_deref().unwrap_or("");
@@ -137,6 +165,21 @@ pub fn server_error_message(body: &[u8]) -> String {
     match serde_json::from_slice::<Wrapped>(body) {
         Ok(w) if !w.error.trim().is_empty() => w.error.trim().to_string(),
         _ => String::from_utf8_lossy(body).trim().to_string(),
+    }
+}
+
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum ExecRecord {
+    Wrapped { exec: Exec },
+    Direct(Exec),
+}
+
+impl ExecRecord {
+    fn exec(self) -> Exec {
+        match self {
+            Self::Wrapped { exec } | Self::Direct(exec) => exec,
+        }
     }
 }
 
@@ -232,6 +275,8 @@ impl Client for ApiClient {
 
     fn perform(&self, request: &Request) -> Result<Vec<u8>> {
         match request.operation {
+            Operation::NewShell => self.new_shell(request),
+            Operation::CloseShell => self.close_shell(request),
             Operation::Audit => self.audit(request),
             Operation::AuditBody | Operation::SaveAuditBody => self.audit_body(request).map(|response| response.body),
             Operation::Tools => self.tools(request),
@@ -258,9 +303,82 @@ impl Client for ApiClient {
     }
 }
 
+impl ApiClient {
+    fn read_running_box(&self, base: &str, request: &Request) -> Result<()> {
+        let b: Sandbox = decode(request.operation, &self.call(get(base.into()))?)?;
+        if Some(b.id.as_str()) != request.sandbox_id.as_deref() || !b.is_running() {
+            return Err(ClientError::new("Choose a running box to open a shell."));
+        }
+        Ok(())
+    }
+
+    fn new_shell(&self, request: &Request) -> Result<Vec<u8>> {
+        let base = box_path(request)?;
+        self.read_running_box(&base, request)?;
+        let uncertain = |e: ClientError| {
+            if e.http_status.is_none() || e.kind == ErrorKind::Transport {
+                ClientError::new(format!("Shell creation may have succeeded. Refresh terminals before retrying: {e}"))
+            } else {
+                e
+            }
+        };
+        let data = self.call(route(request)?).map_err(uncertain)?;
+        let created = decode::<ExecRecord>(Operation::NewShell, &data).map_err(uncertain)?.exec();
+        let id = valid_id(Some(&created.id), "shell").map_err(uncertain)?;
+        if id == "primary" || created.is_harness() || created.metadata.contains_key("tool") {
+            return Err(ClientError::new("The server returned an invalid new shell identity."));
+        }
+        let route = format!("/execs/{id}");
+        let accepted =
+            |e: ClientError| ClientError::new(format!("Shell {id} was created. Refresh before retrying: {e}"));
+        self.call(agent(&base, &format!("{route}/start"), "POST", None)).map_err(accepted)?;
+        let fetched = self.call(agent(&base, &route, "GET", None)).map_err(accepted)?;
+        let confirmed = decode::<ExecRecord>(Operation::NewShell, &fetched).map_err(accepted)?.exec();
+        if confirmed.id != id || !confirmed.is_shell() {
+            return Err(accepted(ClientError::new("The server returned an invalid shell.")));
+        }
+        Ok(match serde_json::from_slice::<serde_json::Value>(&fetched) {
+            Ok(body) if body.get("exec").is_some() => serde_json::to_vec(&body["exec"]).expect("JSON value"),
+            _ => fetched,
+        })
+    }
+
+    fn close_shell(&self, request: &Request) -> Result<Vec<u8>> {
+        let base = box_path(request)?;
+        let id = valid_id(request.exec_id.as_deref(), "shell")?;
+        if id == "primary" {
+            return Err(ClientError::new("Only a live shell terminal can be closed."));
+        }
+        let route = format!("/execs/{id}");
+        let body = self.call(agent(&base, &route, "GET", None))?;
+        let current = decode::<ExecRecord>(Operation::CloseShell, &body)?.exec();
+        if current.id != id || !current.is_shell() || current.observed_at.is_some() {
+            return Err(ClientError::new("Only a live shell terminal can be closed."));
+        }
+        self.call(self::route(request)?)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shell_routes_use_agent_and_support_a_legacy_alias() {
+        let new = route(&Request::new(Operation::NewShell).project("p").sandbox("b")).unwrap();
+        assert_eq!((new.method, new.path.as_str()), ("POST", "/projects/p/sandboxes/b/agent/execs?wait=ready"));
+        assert_eq!(new.legacy.as_deref(), Some("/api/projects/p/sandboxes/b/execs?wait=ready"));
+        let body: serde_json::Value = serde_json::from_slice(&new.body.unwrap()).unwrap();
+        assert_eq!(body["shell"], true);
+        assert_eq!(body["tty"], true);
+
+        let request = Request::new(Operation::CloseShell).project("p").sandbox("b");
+        let close = route(&request.clone().exec("shell-1")).unwrap();
+        assert_eq!((close.method, close.path.as_str()), ("DELETE", "/projects/p/sandboxes/b/agent/execs/shell-1"));
+        assert_eq!(close.legacy.as_deref(), Some("/api/projects/p/sandboxes/b/execs/shell-1"));
+        assert!(route(&request.clone().exec("primary")).is_err());
+        assert!(route(&request.exec("..")).is_err());
+    }
 
     #[test]
     fn routes_match_the_companion() {

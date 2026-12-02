@@ -15,7 +15,9 @@ pub struct DemoClient {
 struct Inner {
     overrides: HashMap<String, Value>,
     purged: HashSet<String>,
-    closed_shells: HashSet<String>,
+    closed_shells: HashSet<(String, String)>,
+    shells: HashMap<String, Vec<String>>,
+    shell_counter: u64,
     task_changes: HashSet<String>,
     workspace_sessions: HashMap<(String, String), Value>,
     session_counter: u64,
@@ -45,6 +47,10 @@ impl DemoClient {
             .map(|b| inner.overrides.get(b["id"].as_str().unwrap_or_default()).cloned().unwrap_or(b))
             .collect()
     }
+}
+
+fn demo_shell(id: &str, status: &str) -> Value {
+    json!({"id":id,"status":status,"command":["bash"],"workdir":"/workspace/discobox","tty":true})
 }
 
 fn ok(v: Value) -> Result<Vec<u8>> {
@@ -131,14 +137,15 @@ impl Client for DemoClient {
                     .map(|b| b["runtime"]["runtimeState"] != "running")
                     .unwrap_or(sandbox == "demo-api");
                 let status = if stopped { "exited" } else { "running" };
-                let rows = vec![
+                let mut rows = vec![
                     json!({"id":"agent-1","status":status,"command":["bash"],"startupCommand":["claude"],"workdir":"/workspace/discobox","tty":true,"primary":true}),
-                    json!({"id":"shell-1","status":status,"command":["bash"],"workdir":"/workspace/discobox","tty":true}),
                 ];
-                let rows: Vec<Value> = rows
-                    .into_iter()
-                    .filter(|r| !inner.closed_shells.contains(r["id"].as_str().unwrap_or_default()))
-                    .collect();
+                rows.extend(
+                    std::iter::once("shell-1")
+                        .chain(inner.shells.get(&sandbox).into_iter().flatten().map(String::as_str))
+                        .filter(|id| !inner.closed_shells.contains(&(sandbox.clone(), (*id).to_string())))
+                        .map(|id| demo_shell(id, status)),
+                );
                 ok(json!({ "execs": rows }))
             }
             Operation::Services => ok(json!({"services":[
@@ -208,15 +215,22 @@ impl Client for DemoClient {
                 )
             }
             Operation::NewShell => {
-                inner.closed_shells.remove("shell-1");
-                ok(
-                    json!({"id":"shell-1","status":"running","command":["bash"],"workdir":"/workspace/discobox","tty":true}),
-                )
+                let running = Self::all_boxes(&inner)
+                    .iter()
+                    .any(|b| b["id"] == sandbox && b["runtime"]["runtimeState"] == "running");
+                if !running {
+                    return Err(ClientError::new("Choose a running box to open a shell."));
+                }
+                inner.shell_counter += 1;
+                let id = format!("shell-{}", inner.shell_counter + 1);
+                inner.shells.entry(sandbox).or_default().push(id.clone());
+                ok(demo_shell(&id, "running"))
             }
             Operation::CloseShell | Operation::CloseTerminal => {
-                if let Some(id) = &request.exec_id {
-                    inner.closed_shells.insert(id.clone());
-                }
+                let Some(id) = request.exec_id.as_deref().filter(|id| id.starts_with("shell-")) else {
+                    return Err(ClientError::new("Only a live shell terminal can be closed."));
+                };
+                inner.closed_shells.insert((sandbox, id.to_string()));
                 ok(json!({}))
             }
             Operation::Approvals => {
