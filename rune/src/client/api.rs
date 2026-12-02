@@ -2,6 +2,7 @@
 //! (`Companion/internal/bridge`) without the Go process in between.
 
 use super::{Client, ClientError, ErrorKind, Operation, Request, Result};
+use crate::model::Sandbox;
 use crate::net::endpoint::Endpoint;
 use crate::net::iroh::IrohOptions;
 use crate::net::transport::{Transport, runtime};
@@ -93,7 +94,7 @@ fn route(req: &Request) -> Result<Call> {
             };
             match action {
                 "start" | "stop" | "upgrade" => Ok(lifecycle(format!("{base}/{action}"), Some("{}"))),
-                "restart" | "repair" | "unarchive" => Ok(lifecycle(format!("{base}/{action}"), None)),
+                "restart" | "repair" | "unarchive" | "purge" => Ok(lifecycle(format!("{base}/{action}"), None)),
                 "archive" => {
                     Ok(Call { method: "DELETE", path: base, body: None, deadline: ARCHIVE_DEADLINE, legacy: None })
                 }
@@ -152,6 +153,20 @@ impl Client for ApiClient {
 
     fn perform(&self, request: &Request) -> Result<Vec<u8>> {
         let call = route(request)?;
+        if request.operation == Operation::BoxAction && request.action.as_deref() == Some("purge") {
+            let base = call.path.strip_suffix("/purge").expect("purge path");
+            let read = runtime().block_on(self.transport.request("GET", base, None, DEFAULT_DEADLINE))?;
+            let archived = read.status == 200
+                && super::decode::<Sandbox>(Operation::Sandboxes, &read.body).is_ok_and(|b| {
+                    Some(b.id.as_str()) == request.sandbox_id.as_deref()
+                        && b.is_archived()
+                        && !b.is_transitioning()
+                        && !b.is_deleted()
+                });
+            if !archived {
+                return Err(ClientError::new("Only archived boxes can be purged from the desktop."));
+            }
+        }
         let mut res =
             runtime().block_on(self.transport.request(call.method, &call.path, call.body.clone(), call.deadline))?;
         if res.status == 404

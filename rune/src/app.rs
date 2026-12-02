@@ -5,6 +5,7 @@
 //! saved servers, and the connections saved in Settings. Each connects, polls and recovers on its
 //! own; the sidebar shows one of them or all of them (the scope).
 
+pub mod actions;
 pub mod new_box;
 mod terminal;
 
@@ -304,7 +305,7 @@ pub enum Msg {
     Project { host: String, generation: u64, result: Result<String, ClientError> },
     Boxes { host: String, generation: u64, result: Result<Vec<Sandbox>, ClientError> },
     Events { host: String, generation: u64, update: crate::client::events::Update },
-    ActionDone { target: BoxRef, action: String, result: Result<(), ClientError> },
+    ActionDone { target: BoxRef, generation: u64, action: String, sheet: Option<u64>, result: Result<(), ClientError> },
     Execs { target: BoxRef, result: Result<ExecList, ClientError> },
     Screen { target: BoxRef, exec: String, result: Result<Screen, ClientError> },
     Terminal { scope: terminal::Scope, event: crate::client::attach::Event },
@@ -363,6 +364,11 @@ pub struct State {
     /// A one-line notice under the toolbar: what the last command did or why it failed.
     pub notice: Option<(String, bool)>,
     pub pending_actions: Vec<(BoxRef, String)>,
+    pub box_selection: Vec<BoxRef>,
+    box_selection_anchor: Option<BoxRef>,
+    pub action_sheet: Option<actions::ActionSheet>,
+    action_sheet_id: u64,
+    action_run: Option<actions::Run>,
     pub jobs: Jobs<Msg>,
     pub reachability: Option<crate::net::reachability::Reachability>,
     pub notification_worker: Option<crate::notifications::NativeWorker>,
@@ -410,6 +416,11 @@ impl State {
             sidebar_width: 282.0,
             notice: None,
             pending_actions: Vec::new(),
+            box_selection: Vec::new(),
+            box_selection_anchor: None,
+            action_sheet: None,
+            action_sheet_id: 0,
+            action_run: None,
             jobs: Jobs::new(),
             reachability: None,
             notification_worker: None,
@@ -633,6 +644,7 @@ impl State {
     }
 
     fn connect_host(&mut self, host_id: &str, retire_transport: bool) {
+        self.invalidate_box_actions(host_id);
         let Some(h) = self.host_mut(host_id) else { return };
         h.generation += 1;
         h.events = Default::default();
@@ -666,6 +678,7 @@ impl State {
 
     pub fn disconnect(&mut self, host_id: &str) {
         self.clear_host_notifications(host_id);
+        self.invalidate_box_actions(host_id);
         if let Some(h) = self.host_mut(host_id) {
             h.generation += 1;
             h.events = Default::default();
@@ -817,8 +830,8 @@ impl State {
 
     /// Land answers and run the clocks. True when anything a view reads changed.
     pub fn tick(&mut self, now: f64) -> bool {
+        let mut changed = self.action_sheet_wake().is_some_and(|at| now >= at);
         self.now = now;
-        let mut changed = false;
         for msg in self.jobs.drain() {
             self.apply(msg, now);
             changed = true;
@@ -885,6 +898,7 @@ impl State {
                 at.push(d.next_screen);
             }
         }
+        at.extend(self.action_sheet_wake());
         at.into_iter().reduce(f64::min)
     }
 
@@ -1014,8 +1028,28 @@ impl State {
                 }
             }
             Msg::Terminal { scope, event } => self.apply_terminal(&scope, event),
-            Msg::ActionDone { target, action, result } => {
+            Msg::ActionDone { target, generation, action, sheet, result } => {
+                if self.host(&target.host).is_none_or(|h| h.generation != generation) {
+                    if let Some(sheet) = sheet {
+                        self.apply_box_action_progress(
+                            sheet,
+                            &target,
+                            Err(ClientError::new("The connection changed. Check the box’s current state.")),
+                        );
+                    }
+                    return;
+                }
                 self.pending_actions.retain(|(b, a)| !(b == &target && a == &action));
+                if let Some(sheet) = sheet {
+                    if result.is_ok() && action == "purge" {
+                        if let Some(h) = self.host_mut(&target.host) {
+                            h.boxes.retain(|b| b.id != target.id);
+                        }
+                        self.reconcile_inventory_selection(&target.host);
+                    }
+                    self.apply_box_action_progress(sheet, &target, result);
+                    return;
+                }
                 let prompted = action == "start" && self.start_prompt.as_ref().is_some_and(|p| p.target == target);
                 if prompted {
                     match result {
@@ -1190,6 +1224,10 @@ impl State {
     }
 
     pub fn select(&mut self, target: BoxRef) {
+        if !self.box_selection.contains(&target) {
+            self.box_selection.clear();
+            self.box_selection_anchor = None;
+        }
         if self.prefs.last_box.get(&target.host) != Some(&target.id) {
             self.prefs.last_box.insert(target.host.clone(), target.id.clone());
             self.prefs_changed();
@@ -1331,7 +1369,9 @@ impl State {
             }
             return;
         }
-        if !self.start_prompt_current() {
+        if !self.start_prompt_current()
+            || self.start_prompt.as_ref().is_none_or(|p| !self.can_box_action(&p.target, actions::Action::Start))
+        {
             return;
         }
         let Some(p) = &mut self.start_prompt else { return };
@@ -1594,16 +1634,31 @@ impl State {
 
     // ---- box actions ---------------------------------------------------------------------
 
-    /// Run a box action (start, stop, restart, archive, unarchive, rename, upgrade, repair).
+    /// Run an explicit box action from the workspace or start prompt.
     pub fn box_action(&mut self, target: &BoxRef, action: &str, name: Option<String>) {
-        let Some(h) = self.host(&target.host) else { return };
-        let Some(project) = h.project_id.clone() else { return };
-        if self.pending_actions.iter().any(|(b, a)| b == target && a == action) {
+        let Some(action) = actions::Action::parse(action).filter(|a| self.can_box_action(target, *a)) else { return };
+        if action == actions::Action::Purge {
+            self.open_box_action(action, vec![target.clone()]);
             return;
         }
-        let client = h.client.clone();
+        self.dispatch_box_action(target, action, name, None);
+    }
+
+    fn dispatch_box_action(
+        &mut self,
+        target: &BoxRef,
+        action: actions::Action,
+        name: Option<String>,
+        sheet: Option<u64>,
+    ) {
+        let Some(h) = self.host(&target.host) else { return };
+        let Some(project) = h.project_id.clone() else { return };
+        let (client, generation) = (h.client.clone(), h.generation);
+        let action = action.id();
         self.pending_actions.push((target.clone(), action.to_string()));
-        self.notice = Some((format!("{} {}…", present_participle(action), self.box_title(target)), false));
+        if sheet.is_none() {
+            self.notice = Some((format!("{} {}…", present_participle(action), self.box_title(target)), false));
+        }
         let (target, action) = (target.clone(), action.to_string());
         self.jobs.spawn(move || {
             let mut req = Request::new(Operation::BoxAction).project(project).sandbox(&target.id).action(&action);
@@ -1611,7 +1666,7 @@ impl State {
                 req = req.named(n);
             }
             let result = client.perform(&req).map(|_| ());
-            Msg::ActionDone { target, action, result }
+            Msg::ActionDone { target, generation, action, sheet, result }
         });
     }
 
@@ -1829,6 +1884,62 @@ mod tests {
         assert_eq!(d.pool, "remote");
         assert_eq!(d.repository.text, "example/project");
         assert!(d.secrets.is_empty());
+    }
+
+    #[test]
+    fn bulk_actions_archive_and_purge_only_after_exact_confirmation() {
+        use actions::Action;
+        let mut s = demo();
+        let targets = vec![r("demo-ui"), r("demo-api")];
+        s.open_box_action(Action::Purge, targets.clone());
+        assert!(s.action_sheet.is_none());
+
+        s.open_box_action(Action::Archive, targets.clone());
+        s.submit_action_sheet();
+        s.tick(0.1);
+        assert_eq!(s.action_sheet.as_ref().unwrap().progress, 1);
+        for _ in 0..4 {
+            s.tick(0.2);
+        }
+        assert_eq!(s.action_sheet.take().unwrap().summary.unwrap().accepted, 2);
+        assert!(targets.iter().all(|t| s.host("local").unwrap().find(&t.id).unwrap().is_archived()));
+
+        s.open_box_action(Action::Purge, targets.clone());
+        s.action_sheet.as_mut().unwrap().input = TextEdit::new("delete");
+        s.submit_action_sheet();
+        assert!(!s.action_sheet.as_ref().unwrap().working());
+        s.action_sheet.as_mut().unwrap().input = TextEdit::new("DELETE");
+        s.submit_action_sheet();
+        for _ in 0..4 {
+            s.tick(0.3);
+        }
+        assert!(s.action_sheet.is_none());
+        assert!(targets.iter().all(|t| s.host("local").unwrap().find(&t.id).is_none()));
+    }
+
+    #[test]
+    fn rename_is_validated_and_transitioning_boxes_reject_actions() {
+        use actions::Action;
+        let mut s = demo();
+        let id = r("demo-ui");
+        s.open_box_action(Action::Rename, vec![id.clone()]);
+        s.action_sheet.as_mut().unwrap().input = TextEdit::new("é".repeat(65));
+        s.submit_action_sheet();
+        assert!(!s.action_sheet.as_ref().unwrap().working());
+
+        s.action_sheet.as_mut().unwrap().input = TextEdit::new("  Render preview  ");
+        s.submit_action_sheet();
+        for _ in 0..3 {
+            s.tick(1.0);
+        }
+        assert_eq!(s.box_title(&id), "Render preview");
+        assert!(s.action_sheet.is_none());
+
+        let box_ = s.hosts[0].boxes.iter_mut().find(|b| b.id == id.id).unwrap();
+        box_.runtime.display_state = Some("archiving".into());
+        assert!(Action::ALL.into_iter().all(|a| !s.can_box_action(&id, a)));
+        s.box_action(&id, "archive", None);
+        assert!(s.pending_actions.is_empty());
     }
 
     #[test]

@@ -2,7 +2,7 @@
 
 use super::icons;
 use super::widgets::{button, chip, hairline_v, icon_button, spinner, status_light};
-use crate::app::{BoxRef, Host, State};
+use crate::app::{BoxRef, Host, State, actions::Action};
 use crate::model::{Indicator, Lifecycle, Sandbox};
 use crate::theme::{Palette, font};
 use rune::{El, ScrollSpec, col, el, icon, row, text};
@@ -74,13 +74,23 @@ fn header(s: &State, h: &Host, b: &Sandbox, p: &Palette) -> El {
     let pending = s.is_pending(&target);
     let id = target.clone();
     let primary = match b.lifecycle() {
-        Lifecycle::Archived => {
-            button("restore", "Restore", true, p).on_press(move |s: &mut State| s.box_action(&id, "unarchive", None))
-        }
-        Lifecycle::Running => {
-            button("stop", "Stop", false, p).on_press(move |s: &mut State| s.box_action(&id, "stop", None))
-        }
-        _ => button("start", "Start", true, p).on_press(move |s: &mut State| s.box_action(&id, "start", None)),
+        Lifecycle::Archived => Action::Restore,
+        Lifecycle::Running => Action::Stop,
+        _ => Action::Start,
+    };
+    let available = s.can_box_action(&target, primary);
+    let primary = if !primary.available(b) {
+        el()
+    } else {
+        button(primary.id(), primary.title(), primary != Action::Stop, p).disabled(!available).on_press(
+            move |s: &mut State| {
+                if primary == Action::Start {
+                    s.start_selected();
+                } else {
+                    s.open_box_action(primary, vec![id.clone()]);
+                }
+            },
+        )
     };
     let more_id = target.clone();
     row()
@@ -143,9 +153,9 @@ fn stopped_bar(s: &State, h: &Host, b: &Sandbox, p: &Palette) -> El {
                 .child(text(title).font(font::CALLOUT_SEMIBOLD).color(p.text))
                 .child(text(detail).font(font::CAPTION).color(p.text_secondary).wrap()),
         );
-    let can_start = matches!(life, Lifecycle::Stopped | Lifecycle::Paused | Lifecycle::Failed) && !b.is_archived();
+    let can_start = Action::Start.available(b);
     if can_start || starting {
-        let enabled = !starting && h.connection.is_connected() && !s.is_pending(&target);
+        let enabled = !starting && s.can_box_action(&target, Action::Start);
         bar = bar.child(
             row()
                 .key("start-selected")
