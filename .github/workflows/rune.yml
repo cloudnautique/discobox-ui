@@ -12,6 +12,17 @@ on:
     paths: ['rune/**', '.github/workflows/rune.yml']
   workflow_dispatch:
 
+# Keep only the latest run for each PR or branch. Give release tag runs their
+# own groups so GitHub keeps every queued and in-progress release run.
+concurrency:
+  group: >-
+    ${{ github.workflow }}-${{
+      startsWith(github.ref, 'refs/tags/rune-v') && format('{0}/{1}', github.ref, github.run_id)
+      || (github.event_name == 'pull_request' && github.event.pull_request.number)
+      || github.ref
+    }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/rune-v') }}
+
 permissions:
   contents: read
 
