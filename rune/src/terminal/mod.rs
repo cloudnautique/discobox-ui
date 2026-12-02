@@ -22,6 +22,8 @@ pub struct Size {
 }
 
 impl Size {
+    pub const DEFAULT: Size = Size { cols: 80, rows: 24 };
+
     pub fn from_points(width: f32, height: f32) -> Self {
         Self { cols: ((width / CELL_WIDTH) as u16).clamp(2, 512), rows: ((height / CELL_HEIGHT) as u16).clamp(1, 256) }
     }
@@ -61,6 +63,8 @@ pub struct Terminal {
     parser: Processor,
     size: Size,
     demo: Option<demo::Prompt>,
+    input: Option<crate::client::attach::Input>,
+    writable: bool,
     wheel: f32,
     select_title_after_layout: bool,
 }
@@ -75,16 +79,29 @@ impl Terminal {
             parser: Processor::new(),
             size,
             demo: None,
+            input: None,
+            writable: false,
             wheel: 0.0,
             select_title_after_layout: false,
         }
     }
 
-    pub fn demo(agent: bool) -> Self {
-        let mut terminal = Self::new(Size { cols: 80, rows: 24 });
+    pub fn demo(size: Size, agent: bool) -> Self {
+        let mut terminal = Self::new(size);
+        terminal.writable = true;
         terminal.demo = Some(demo::Prompt::default());
         terminal.output(if agent { demo::AGENT.as_bytes() } else { demo::SHELL.as_bytes() });
         terminal
+    }
+
+    pub fn live(size: Size, input: Option<crate::client::attach::Input>) -> Self {
+        let mut terminal = Self::new(size);
+        terminal.input = input;
+        terminal
+    }
+
+    pub fn set_writable(&mut self, writable: bool) {
+        self.writable = writable;
     }
 
     pub fn size(&self) -> Size {
@@ -135,6 +152,9 @@ impl Terminal {
     }
 
     fn send(&mut self, bytes: Vec<u8>, user_input: bool) {
+        if !self.writable || self.input.as_ref().is_some_and(|input| !input.send(&bytes)) {
+            return;
+        }
         if user_input {
             self.grid.scroll_display(Scroll::Bottom);
             self.grid.selection = None;
@@ -149,6 +169,19 @@ impl Terminal {
 
     pub fn render(&self) -> RenderableContent<'_> {
         self.grid.renderable_content()
+    }
+
+    pub fn all_text(&self) -> String {
+        let start = Point::new(self.grid.topmost_line(), Column(0));
+        let end = Point::new(self.grid.bottommost_line(), self.grid.last_column());
+        let mut text = self.grid.bounds_to_string(start, end);
+        text.truncate(text.trim_end().len());
+        const LIMIT: usize = 8 << 20;
+        if text.len() > LIMIT {
+            let offset = text.ceil_char_boundary(text.len() - LIMIT);
+            text.drain(..offset);
+        }
+        text
     }
 
     pub fn selected_text(&self) -> Option<String> {

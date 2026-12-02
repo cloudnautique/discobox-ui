@@ -23,7 +23,7 @@ impl ApiClient {
 }
 
 /// The companion's identifier rule: letters, digits, `_ - . :` and at most 256 bytes.
-fn valid_id(id: Option<&str>, what: &str) -> Result<String> {
+pub(super) fn valid_id(id: Option<&str>, what: &str) -> Result<String> {
     let id = id.unwrap_or("");
     if id.is_empty()
         || id.len() > 256
@@ -139,6 +139,10 @@ impl Client for ApiClient {
 
     fn retire_transport(&self) {
         runtime().block_on(self.transport.retire_iroh());
+    }
+
+    fn terminal_transport(&self) -> Option<&Transport> {
+        Some(&self.transport)
     }
 
     fn perform(&self, request: &Request) -> Result<Vec<u8>> {

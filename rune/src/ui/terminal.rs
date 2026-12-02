@@ -25,9 +25,7 @@ pub fn view(terminal: &Terminal, p: &Palette) -> El {
         .label("Terminal")
         .cursor(rune::Cursor::Text)
         .on_layout(|s: &mut State, [_, _, width, height]| {
-            if let Some(term) = s.terminal_mut() {
-                term.resize(Size::from_points(width, height));
-            }
+            s.resize_terminal(Size::from_points(width, height));
         })
         .on_drag(|s: &mut State, drag, tx| {
             if let Some(term) = s.terminal_mut() {
@@ -49,6 +47,9 @@ pub fn view(terminal: &Terminal, p: &Palette) -> El {
             }
         })
         .on_key_preview(|s: &mut State, ev, tx| {
+            if s.new_box.is_some() {
+                return false;
+            }
             if crate::route_app_key(s, ev, tx) {
                 return true;
             }

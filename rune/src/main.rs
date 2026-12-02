@@ -50,6 +50,7 @@ fn init() -> State {
     let (hosts, problems) = hosts::configured(&prefs);
     let mut s = if hosts.is_empty() { State::new(vec![hosts::demo()], prefs) } else { State::new(hosts, prefs) };
     s.prefs_path = Some(prefs::path());
+    s.live_terminals = !std::env::args().any(|arg| arg == "--snap" || arg.starts_with("--snap="));
     if !problems.is_empty() {
         s.notice = Some((problems.join(" · "), true));
     }
@@ -283,9 +284,20 @@ fn demo_scene(s: &mut State) {
     s.hosts = vec![hosts::demo()];
     s.prefs = Prefs::default();
     s.prefs_path = None;
+    s.live_terminals = false;
     s.selected = None;
     s.jobs.set_inline(true);
     s.connect_all();
+    for _ in 0..4 {
+        s.tick(0.0);
+    }
+    s.jobs.set_inline(false);
+}
+
+fn demo_terminal_scene(s: &mut State) {
+    demo_scene(s);
+    s.jobs.set_inline(true);
+    s.select(app::BoxRef::new("demo", "demo-ui"));
     for _ in 0..4 {
         s.tick(0.0);
     }
@@ -430,16 +442,35 @@ fn main() {
         scenes: &[
             ("demo", |s| demo_scene(s)),
             ("terminal", |s| {
-                demo_scene(s);
-                s.jobs.set_inline(true);
-                s.select(app::BoxRef::new("demo", "demo-ui"));
-                for _ in 0..4 {
-                    s.tick(0.0);
-                }
-                s.jobs.set_inline(false);
+                demo_terminal_scene(s);
                 if let Some(term) = s.terminal_mut() {
                     term.select_demo_title_scene();
                 }
+            }),
+            ("terminal-preview", |s| {
+                demo_terminal_scene(s);
+                s.terminal_preview_scene();
+            }),
+            ("terminal-connecting", |s| {
+                demo_terminal_scene(s);
+                s.terminal_scene(client::attach::Status::Connecting);
+            }),
+            ("terminal-reconnecting", |s| {
+                demo_terminal_scene(s);
+                s.terminal_scene(client::attach::Status::Reconnecting("The terminal connection closed".into()));
+            }),
+            ("terminal-disconnected", |s| {
+                demo_terminal_scene(s);
+                s.terminal_scene(client::attach::Status::Disconnected("The terminal connection closed".into()));
+            }),
+            ("terminal-stalled", |s| {
+                demo_terminal_scene(s);
+                s.terminal_scene(client::attach::Status::Stalled);
+            }),
+            ("terminal-previous", |s| {
+                demo_terminal_scene(s);
+                s.terminal_scene(client::attach::Status::Disconnected(String::new()));
+                s.previous_terminal_open = true;
             }),
             ("dark", |s| {
                 demo_scene(s);

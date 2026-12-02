@@ -2,6 +2,9 @@
 //! Windows named pipe, HTTP(S), or an iroh peer. Unix, pipe and iroh all carry plain HTTP/1.1
 //! to the logical host `discobox.local`, as `pkg/endpoint` does.
 
+mod websocket;
+pub use websocket::WebSocket;
+
 use super::endpoint::Endpoint;
 use super::iroh::{IrohOptions, IrohPeer};
 use crate::client::{ClientError, ErrorKind};
