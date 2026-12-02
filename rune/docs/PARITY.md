@@ -11,7 +11,7 @@ Legend: ✅ done · 🟡 partly there · ⬜ not started
 | 1 | Server client | ✅ | `src/client/`, `src/net/` | Talks to the REST API directly (local socket, named pipe, HTTPS, iroh) instead of through the Go companion. Remaining routes are added with the screens that use them. |
 | 2 | Window shell and theme | ✅ | `src/ui/mod.rs`, `src/theme.rs` | Live switching of `appAppearance` needs the Settings window (20). |
 | 3 | Inventory sidebar | ✅ | `src/ui/sidebar.rs`, `src/app.rs` | Status light animation (§2.18). |
-| 4 | Connection recovery | 🟡 | `src/app.rs` (`Connection`, `fail`, `retry_*`) | Network-change trigger (wake is wired). |
+| 4 | Connection recovery | 🟡 | `src/app.rs` (`Connection`, `fail`, `retry_*`) | Wake, restored connectivity and online route changes probe connected hosts and replace interrupted iroh paths. Repeated automatic retries and Retry now can also replace a stale path. Verify OS wake and network transitions on macOS and Windows. |
 | 5 | Agent terminal | 🟡 | `src/terminal/`, `src/ui/terminal.rs`, `src/ui/workspace.rs` | Demo has an embedded VT with selection, scrollback, clipboard and terminal keys. Servers still use a screen preview. Attach with resumable framing (`WIRE.md`), attach status, the saved-screen strip, and Ctrl-A Ctrl-A are pending. |
 | 6 | Search, filters, grouping | ✅ | `src/app.rs`, `src/ui/sidebar.rs` | The tag-filter sheet is a menu for now. |
 | 7 | Box chooser and leader keys | 🟡 | `src/keys.rs`, `src/main.rs` | Leader routing, hint, timeout, app shortcuts and the ⌘K / leader-d chooser (ranked groups, scope, ↑↓↵, esc) and the Commands sheet (F1 / ⌘H, leader ?) are done. The chooser asks before starting a stopped box. Still needed: Ctrl-A Ctrl-A sending 0x01 (needs 5). |

@@ -18,6 +18,8 @@ serde_json = "1"
 base64 = "0.22"
 # Talking to Discobox servers: the REST API over a local socket, a named pipe, HTTPS, or iroh.
 iroh = "=1.0.3"
+netwatch = "0.19"
+n0-watcher = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "time", "sync", "macros", "fs"] }
 hyper = { version = "1", features = ["client", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }

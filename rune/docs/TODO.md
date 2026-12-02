@@ -134,7 +134,7 @@ each other.
 - [x] **Project event stream** (`PARITY` 13): SSE `/projects/{p}/events`,
       checkpoints, cursor, and fallback to polling. It replaces most polling
       and makes the inbox update live.
-- [ ] **Recover sleeping hosts** (new upstream in `C/ConnectionSession.swift`
+- [x] **Recover sleeping hosts** (new upstream in `C/ConnectionSession.swift`
       and `C/IrohConnection.swift`), plus the network-change trigger
       (`PARITY` 4).
 - [ ] **Settings:** add the Harnesses and Credentials tabs and the read

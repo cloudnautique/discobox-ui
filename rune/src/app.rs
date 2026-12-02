@@ -350,6 +350,7 @@ pub struct State {
     pub notice: Option<(String, bool)>,
     pub pending_actions: Vec<(BoxRef, String)>,
     pub jobs: Jobs<Msg>,
+    pub reachability: Option<crate::net::reachability::Reachability>,
     pub now: f64,
     /// The window title last set, so it's set only when it changes.
     pub title: String,
@@ -390,6 +391,7 @@ impl State {
             notice: None,
             pending_actions: Vec::new(),
             jobs: Jobs::new(),
+            reachability: None,
             now: 0.0,
             title: String::new(),
             settings_sent: None,
@@ -603,6 +605,10 @@ impl State {
     /// Start (or restart) a host: find its default project, then list its boxes. The boxes it
     /// showed stay until the new list lands.
     pub fn connect(&mut self, host_id: &str) {
+        self.connect_host(host_id, false);
+    }
+
+    fn connect_host(&mut self, host_id: &str, retire_transport: bool) {
         let Some(h) = self.host_mut(host_id) else { return };
         h.generation += 1;
         h.events = Default::default();
@@ -613,6 +619,9 @@ impl State {
         }
         let (client, generation, host) = (h.client.clone(), h.generation, h.id.clone());
         self.jobs.spawn(move || {
+            if retire_transport {
+                client.retire_transport();
+            }
             let result = client
                 .perform(&Request::new(Operation::DefaultProject))
                 .and_then(|body| decode::<Project>(Operation::DefaultProject, &body))
@@ -633,28 +642,34 @@ impl State {
         }
     }
 
-    /// "Retry now": a recovering or failed host tries at once.
+    /// "Retry now": an interrupted host reconnects using a fresh path.
     pub fn retry(&mut self, host_id: &str) {
-        let Some(h) = self.host_mut(host_id) else { return };
-        if h.connection.is_connected() {
-            return;
-        }
-        if let Connection::Recovering { error, .. } = &h.connection {
-            h.connection = Connection::Recovering { error: error.clone(), retry_at: f64::INFINITY };
-        }
-        self.connect(host_id);
+        self.retry_host(host_id, false);
     }
 
-    /// The machine woke or the network came back: hosts in recovery try now.
-    pub fn retry_recovering(&mut self) {
-        let ids: Vec<String> = self
-            .hosts
-            .iter()
-            .filter(|h| matches!(h.connection, Connection::Recovering { .. }))
-            .map(|h| h.id.clone())
-            .collect();
+    fn retry_host(&mut self, host_id: &str, automatic: bool) {
+        let Some(h) = self.host_mut(host_id) else { return };
+        let retire = match &h.connection {
+            Connection::Recovering { error, retry_at } if retry_at.is_finite() => {
+                h.connection = Connection::Recovering { error: error.clone(), retry_at: f64::INFINITY };
+                !automatic || h.failures >= 2
+            }
+            Connection::NeedsAction(_) | Connection::Disconnected if !automatic => false,
+            _ => return,
+        };
+        self.connect_host(host_id, retire);
+    }
+
+    /// Wake and restored network paths probe previously connected computers.
+    pub fn connection_hint(&mut self) {
+        let manual = self.prefs.discobox_refresh_policy.manual;
+        let ids: Vec<_> = self.hosts.iter().filter(|h| !h.is_demo()).map(|h| h.id.clone()).collect();
         for id in ids {
-            self.retry(&id);
+            match self.host(&id).map(|h| &h.connection) {
+                Some(Connection::Recovering { .. }) => self.retry_host(&id, false),
+                Some(Connection::Connected) if !manual => self.refresh_host(&id),
+                _ => {}
+            }
         }
     }
 
@@ -780,7 +795,7 @@ impl State {
             .collect();
         for (id, recovering) in due {
             if recovering {
-                self.retry(&id);
+                self.retry_host(&id, true);
                 changed = true;
             } else {
                 self.refresh_host(&id);
@@ -1816,6 +1831,68 @@ mod tests {
         s.tick(next);
         s.tick(next);
         assert!(s.hosts[0].connection.is_connected());
+    }
+
+    #[test]
+    fn network_hint_retires_the_interrupted_transport_and_resubscribes_to_events() {
+        use crate::client::events::{Publish, Update};
+        use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
+
+        #[derive(Default)]
+        struct Interrupted {
+            stale: AtomicBool,
+            reads: AtomicUsize,
+            retires: AtomicUsize,
+            streams: AtomicUsize,
+        }
+
+        impl crate::client::Client for Interrupted {
+            fn perform(&self, req: &Request) -> crate::client::Result<Vec<u8>> {
+                if matches!(req.operation, Operation::DefaultProject | Operation::Sandboxes) {
+                    self.reads.fetch_add(1, SeqCst);
+                    if self.stale.load(SeqCst) {
+                        return Err(ClientError::new("stale path").kind(ErrorKind::Transport));
+                    }
+                }
+                DemoClient::new(false).perform(req)
+            }
+
+            fn retire_transport(&self) {
+                self.stale.store(false, SeqCst);
+                self.retires.fetch_add(1, SeqCst);
+            }
+
+            fn project_events(self: Arc<Self>, _: String, _: Publish) -> Option<crate::client::EventTask> {
+                self.streams.fetch_add(1, SeqCst);
+                Some(Box::pin(std::future::pending()))
+            }
+        }
+
+        let interrupted = Arc::new(Interrupted::default());
+        let untouched = Arc::new(Interrupted::default());
+        let mut s =
+            connected(vec![Host::new("sleeping", "Sleeping", "x", false, interrupted.clone())], Prefs::default());
+        let generation = s.host("sleeping").unwrap().generation;
+        assert_eq!(interrupted.streams.load(SeqCst), 1);
+        s.hosts.push(Host::new("disconnected", "Disconnected", "x", false, untouched.clone()));
+        s.disconnect("disconnected");
+        interrupted.stale.store(true, SeqCst);
+        s.refresh();
+        s.tick(1.0);
+        s.connection_hint();
+        s.connection_hint();
+        assert_eq!(interrupted.retires.load(SeqCst), 1);
+        s.tick(1.1);
+        s.tick(1.1);
+        assert!(s.host("sleeping").unwrap().connection.is_connected());
+        assert_eq!(interrupted.streams.load(SeqCst), 2);
+        assert_eq!(untouched.reads.load(SeqCst), 0);
+        s.apply(Msg::Events { host: "sleeping".into(), generation, update: Update::Replace(Default::default()) }, 1.1);
+        assert_eq!(s.host("sleeping").unwrap().boxes.len(), 3);
+        let reads = interrupted.reads.load(SeqCst);
+        s.connection_hint();
+        s.connection_hint();
+        assert_eq!(interrupted.reads.load(SeqCst), reads + 1);
     }
 
     #[test]

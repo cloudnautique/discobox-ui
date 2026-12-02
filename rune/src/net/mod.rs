@@ -6,4 +6,5 @@ pub mod endpoint;
 pub mod iroh;
 pub mod paths;
 pub mod peerid;
+pub mod reachability;
 pub mod transport;

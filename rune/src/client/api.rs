@@ -136,6 +136,10 @@ impl Client for ApiClient {
         }))
     }
 
+    fn retire_transport(&self) {
+        runtime().block_on(self.transport.retire_iroh());
+    }
+
     fn perform(&self, request: &Request) -> Result<Vec<u8>> {
         let call = route(request)?;
         let mut res =
