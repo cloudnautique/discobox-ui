@@ -33,7 +33,7 @@ pub fn view(w: &Settings, cx: &mut Cx<Settings>) -> El {
             w.removing = None
         }));
     }
-    root
+    super::widgets::with_popup(root, &w.popup, p.dark, |w: &mut Settings| &mut w.popup)
 }
 
 // ---- building blocks ------------------------------------------------------------------------

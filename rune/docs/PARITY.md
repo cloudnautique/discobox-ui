@@ -28,7 +28,7 @@ Legend: ✅ done · 🟡 partly there · ⬜ not started
 | 18 | Harnesses, credentials, usage | ⬜ | | Harness window, review flow, Credentials pane, usage shelf. |
 | 19 | Editor launch and box links | ⬜ | | Editor detection, SSH confirm, `discobox://` registration per OS. |
 | 20 | Settings window | 🟡 | `src/settings.rs`, `src/ui/settings.rs` | Its own window (⌘, / Ctrl+,, or the gear) with Appearance, Notifications, Connections (editor, Test Connection, peer ID, enrollment), Diagnostics and Keybindings, all live and saved. Still needed: Harnesses and Credentials tabs, read counters in Diagnostics. |
-| — | Menu bar | ⬜ | | §3.5: native on macOS, in-window elsewhere. |
+| — | Menu bar | ✅ | `src/main.rs` (`menu_bar`, `app_menu`), `src/ui/widgets.rs` (`with_popup`) | §3.5: native on macOS (Settings, File, Workspace, Help). On Linux and Windows the toolbar's menu button opens the same menus. On Linux every pop-up and context menu is drawn in the window (`rune-kit` `Menu`), because there are no native ones. |
 
 ## Testing without touching real boxes
 

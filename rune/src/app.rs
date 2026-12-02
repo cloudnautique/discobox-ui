@@ -294,6 +294,8 @@ pub struct State {
     pub chooser: Option<Chooser>,
     /// The Commands sheet (Workspace Help, §3.4) is showing.
     pub commands_open: bool,
+    /// An open pop-up menu drawn in the window where the platform has no native ones (Linux).
+    pub popup: Option<rune::PopupMenuRequest>,
     save_at: Option<f64>,
 }
 
@@ -324,6 +326,7 @@ impl State {
             settings_sent: None,
             chooser: None,
             commands_open: false,
+            popup: None,
             save_at: None,
         };
         // A scope naming a computer that is gone shows them all.

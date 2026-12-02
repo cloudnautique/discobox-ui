@@ -335,6 +335,8 @@ pub struct Settings {
     pub launch_guest_reads_disabled: bool,
     pub jobs: Jobs<Msg>,
     pub title: String,
+    /// An open in-window pop-up menu (Linux).
+    pub popup: Option<rune::PopupMenuRequest>,
 }
 
 thread_local! {
@@ -414,6 +416,7 @@ impl Settings {
             leader: 'a',
             jobs: Jobs::new(),
             title: String::new(),
+            popup: None,
         };
         s.computer_name = TextEdit::new(s.prefs.computer_name.clone().unwrap_or_default());
         s.reset_keybinding_drafts();

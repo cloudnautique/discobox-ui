@@ -209,3 +209,22 @@ pub fn keycap(label: &str, p: &Palette) -> El {
         .border(1.0, p.border)
         .child(text(label.to_string()).font(font::CAPTION).color(p.text_secondary))
 }
+
+/// Lays the open pop-up menu over `base`. Linux has no native pop-up menus, so Rune hands each
+/// request to `App::on_popup_menu`, which stores it in state; here it is drawn in the window.
+pub fn with_popup<S: 'static>(
+    base: El,
+    popup: &Option<rune::PopupMenuRequest>,
+    dark: bool,
+    slot: fn(&mut S) -> &mut Option<rune::PopupMenuRequest>,
+) -> El {
+    let Some(req) = popup else { return base };
+    let kit = rune_kit::Kit::neutral(dark);
+    let mut layer = Vec::new();
+    let _ = rune_kit::Menu::from_popup_menu("popup-fallback", req, move |s: &mut S, picked, tx: &mut rune::Tx| {
+        *slot(s) = None;
+        tx.resolve_popup_menu(picked);
+    })
+    .build(&kit, &mut layer);
+    rune_kit::root(base, layer)
+}

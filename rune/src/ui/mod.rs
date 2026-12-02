@@ -34,7 +34,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if s.commands_open {
         root = root.child(commands::commands(s, &p));
     }
-    root
+    widgets::with_popup(root, &s.popup, p.dark, |s: &mut State| &mut s.popup)
 }
 
 /// "Computer › Box", or just the computer.
@@ -60,6 +60,12 @@ fn toolbar(s: &State, p: &Palette) -> El {
         .fill(p.chrome)
         .border_sides([0.0, 0.0, 1.0, 0.0], p.border)
         .window_drag()
+        .child(if cfg!(target_os = "macos") {
+            el()
+        } else {
+            icon_button("app-menu", &icons::MENU, "Menu", p)
+                .on_press_tx(|s: &mut State, tx: &mut rune::Tx| crate::app_menu(s, tx))
+        })
         .child(
             icon_button("toggle-sidebar", &icons::SIDEBAR, "Toggle sidebar", p)
                 .on_press(|s: &mut State| s.toggle_sidebar()),

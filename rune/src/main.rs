@@ -20,7 +20,7 @@ use app::{Host, Presence, State};
 use client::{Client, DemoClient, Operation, Request};
 use keys::{AppAction, Command, LeaderOutcome};
 use prefs::Prefs;
-use rune::{App, AppSpec, KeyEvent, PowerEvent, Tx, Waker};
+use rune::{App, AppSpec, KeyEvent, MenuItem, PowerEvent, Tx, Waker};
 use std::sync::Arc;
 
 fn demo_requested() -> bool {
@@ -277,6 +277,116 @@ fn init_logging() {
     }
 }
 
+/// A key equivalent for a menu item, when the shortcut is one the menu can show.
+fn equivalent(spec: &str) -> Option<rune::Shortcut> {
+    if spec.trim().is_empty() { None } else { rune::Shortcut::parse_on(spec, rune::KeyPlatform::current()).ok() }
+}
+
+fn item(
+    title: &str,
+    keys: Option<&str>,
+    action: impl Fn(&mut State, &mut Tx) + Send + Sync + 'static,
+) -> MenuItem<State> {
+    let mut it = MenuItem::with_action(title, action).keys_first();
+    if let Some(sc) = keys.and_then(equivalent) {
+        it = it.key_equivalent(sc);
+    }
+    it
+}
+
+/// The menu bar (UX-SPEC §3.5): native on macOS. Elsewhere the same menus open from the
+/// toolbar's menu button ([`app_menu`]).
+fn menu_bar(mut app: App<State>) -> App<State> {
+    // Native menu bars are macOS-only; elsewhere the toolbar's menu button (`app_menu`) has them.
+    if !cfg!(target_os = "macos") {
+        return app;
+    }
+    let prefs = Prefs::load();
+    let shortcuts = prefs.shortcuts();
+    let keys = |a: AppAction| shortcuts.0.get(&a).cloned().unwrap_or_else(|| a.default_chord().to_string());
+    app = app.menu_item(item("Settings…", Some("mod+,"), |s, _| settings::open(s, None)).id("settings"));
+    let new_box = keys(AppAction::NewBox);
+    for it in [
+        item("New Box", Some(&new_box), |s, tx| run_action(s, AppAction::NewBox, tx)).id("new-box"),
+        item("Refresh Workspace", Some("mod+r"), |s, _| s.refresh()).id("refresh"),
+        item("Disconnect Selected Computer", None, |s, tx| run_command(s, Command::Disconnect, tx)).id("disconnect"),
+    ] {
+        app = app.menu_item(it.menu("File"));
+    }
+    for a in AppAction::ALL.into_iter().filter(|a| *a != AppAction::Help && *a != AppAction::NewBox) {
+        let k = keys(a);
+        app = app.menu_item(item(a.title(), Some(&k), move |s, tx| run_action(s, a, tx)).id(a.id()).menu("Workspace"));
+    }
+    app = app.menu_item(MenuItem::separator().menu("Workspace"));
+    for c in Command::ALL {
+        app = app.menu_item(
+            MenuItem::with_action(c.title(), move |s: &mut State, tx| run_command(s, c, tx))
+                .id(format!("leader-{c:?}"))
+                .menu("Workspace"),
+        );
+    }
+    let help = keys(AppAction::Help);
+    app.menu_item(
+        item("Workspace Help", Some(&help), |s, tx| run_action(s, AppAction::Help, tx)).id("help").menu("Help"),
+    )
+}
+
+/// The in-window menu for Windows and Linux: the menu bar's menus from one toolbar button.
+pub fn app_menu(s: &State, tx: &mut Tx) {
+    use rune::{PopupItem, PopupMenu};
+    let entry = |id: String, title: &str, spec: &str| {
+        let it = PopupItem::new(id, title);
+        match equivalent(spec) {
+            Some(k) => it.key_equivalent(k),
+            None => it,
+        }
+    };
+    let action = |a: AppAction| {
+        let spec = s.shortcuts.0.get(&a).cloned().unwrap_or_else(|| a.default_chord().to_string());
+        entry(format!("action:{}", a.id()), a.title(), &spec)
+    };
+    let file = PopupMenu::new()
+        .item(action(AppAction::NewBox))
+        .item(entry("refresh".into(), "Refresh Workspace", "mod+r"))
+        .item(PopupItem::new("disconnect", "Disconnect Selected Computer"));
+    let mut workspace = PopupMenu::new();
+    for a in AppAction::ALL.into_iter().filter(|a| *a != AppAction::Help && *a != AppAction::NewBox) {
+        workspace = workspace.item(action(a));
+    }
+    workspace = workspace.separator();
+    for c in Command::ALL {
+        workspace = workspace.item(PopupItem::new(format!("leader:{c:?}"), c.title()));
+    }
+    let menu = PopupMenu::new()
+        .submenu("File", file)
+        .submenu("Workspace", workspace)
+        .separator()
+        .item(entry("settings".into(), "Settings…", "mod+,"))
+        .item(action(AppAction::Help))
+        .separator()
+        .item(PopupItem::new("quit", "Quit Discobox"));
+    tx.popup_menu(menu, "app-menu", |s: &mut State, picked, tx| {
+        let Some(id) = picked else { return };
+        match id {
+            "refresh" => s.refresh(),
+            "disconnect" => run_command(s, Command::Disconnect, tx),
+            "settings" => settings::open(s, None),
+            "quit" => tx.quit(),
+            other => {
+                if let Some(a) =
+                    other.strip_prefix("action:").and_then(|i| AppAction::ALL.into_iter().find(|a| a.id() == i))
+                {
+                    run_action(s, a, tx);
+                } else if let Some(c) =
+                    other.strip_prefix("leader:").and_then(|n| Command::ALL.into_iter().find(|c| format!("{c:?}") == n))
+                {
+                    run_command(s, c, tx);
+                }
+            }
+        }
+    });
+}
+
 fn main() {
     init_logging();
     if std::env::args().any(|a| a == "--probe") {
@@ -345,7 +455,13 @@ fn main() {
         ..AppSpec::new("Discobox", (1320.0, 850.0), init, ui::view)
     };
     rune::text::add_font(theme::JETBRAINS_MONO);
-    let mut app = App::new(spec).on_focus(on_focus).on_visibility(on_visibility).on_power(on_power);
+    let mut app = menu_bar(
+        App::new(spec)
+            .on_focus(on_focus)
+            .on_visibility(on_visibility)
+            .on_power(on_power)
+            .on_popup_menu(|s: &mut State, req, _| s.popup = Some(req)),
+    );
     let main_handle = app.handle();
     let mut window = rune::WindowSpec::new(
         "settings",
@@ -379,7 +495,8 @@ fn main() {
             ],
             ..AppSpec::new("Settings", (640.0, 680.0), settings::init, ui::settings::view)
         },
-    );
+    )
+    .on_popup_menu(|w: &mut settings::Settings, req, _| w.popup = Some(req));
     window.options.visible = false;
     let (settings_handle, _) = app.window(window);
     settings::install(main_handle, settings_handle);
