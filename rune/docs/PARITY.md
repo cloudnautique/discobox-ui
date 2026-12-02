@@ -10,7 +10,7 @@ Legend: ✅ done · 🟡 partly there · ⬜ not started
 |---|---|---|---|---|
 | 1 | Server client | ✅ | `src/client/`, `src/net/` | Talks to the REST API directly (local socket, named pipe, HTTPS, iroh) instead of through the Go companion. Remaining routes are added with the screens that use them. |
 | 2 | Window shell and theme | ✅ | `src/ui/mod.rs`, `src/theme.rs` | Live switching of `appAppearance` needs the Settings window (20). |
-| 3 | Inventory sidebar | ✅ | `src/ui/sidebar.rs`, `src/app.rs` | Status light animation (§2.18). |
+| 3 | Inventory sidebar and work inbox | ✅ | `src/ui/sidebar.rs`, `src/ui/task_rail.rs`, `src/app.rs` | Opening a lead restores and focuses its agent. The responsive task rail has work links, services and task previews. Interactive attach, file transfers and port forwarding remain in their own rows. Status light animation (§2.18). |
 | 4 | Connection recovery | 🟡 | `src/app.rs` (`Connection`, `fail`, `retry_*`) | Wake, restored connectivity and online route changes probe connected hosts and replace interrupted iroh paths. Repeated automatic retries and Retry now can also replace a stale path. Verify OS wake and network transitions on macOS and Windows. |
 | 5 | Agent terminal | 🟡 | `src/terminal/`, `src/client/attach/`, `src/ui/terminal_status.rs` | Embedded VT with selection, scrollback and clipboard, opt-in resumable websocket attach, and connection status with previous output and reconnect. Still needed: the saved-screen strip, Ctrl-A Ctrl-A, link handling, and native verification on macOS and Windows. |
 | 6 | Search, filters, grouping | ✅ | `src/app.rs`, `src/ui/sidebar.rs` | The tag-filter sheet is a menu for now. |

@@ -16,6 +16,7 @@ struct Inner {
     overrides: HashMap<String, Value>,
     purged: HashSet<String>,
     closed_shells: HashSet<String>,
+    task_changes: HashSet<String>,
     new_boxes: Vec<Value>,
     pending_requests: bool,
     created: u32,
@@ -128,6 +129,14 @@ impl Client for DemoClient {
                 {"id":"web","name":"Development server","description":"Vite preview","status":"running","ports":[5173]},
                 {"id":"api","name":"API","description":"Local application API","status":"running","ports":[8080]}]})),
             Operation::Screen => {
+                if request.exec_id.as_deref() == Some("demo-task-diff") {
+                    if !inner.task_changes.contains(&sandbox) {
+                        return Err(ClientError::new("The Changes session is unavailable."));
+                    }
+                    return ok(json!({"rows":24,"cols":80,"lines":[
+                        "Changes", "", "diff --git a/README.md b/README.md", "+ Verify API pagination."
+                    ],"scrollback":[]}));
+                }
                 let shell = request.exec_id.as_deref().is_some_and(|e| e.starts_with("shell-"));
                 let created = inner.new_boxes.iter().find(|b| b["id"] == sandbox);
                 let prompt = created.and_then(|b| b["config"]["initialPrompt"].as_str()).unwrap_or_default();
@@ -168,7 +177,7 @@ impl Client for DemoClient {
                     ]
                 };
                 ok(
-                    json!({"rows":24,"cols":100,"lines":lines,"scrollback":[],"title":"Native workspace","exited": sandbox == "demo-api"}),
+                    json!({"rows":24,"cols":100,"lines":lines,"scrollback":[],"title":"Native workspace","exited": inner.overrides.get(&sandbox).map_or(sandbox == "demo-api", |b| b["runtime"]["runtimeState"] != "running")}),
                 )
             }
             Operation::NewShell => {
@@ -238,10 +247,31 @@ impl Client for DemoClient {
                 {"id":"demo-hook","source":"Hooks","order":1,"time":"2026-10-26T14:00:00Z","summary":"Agent started a task","detail":"{\"event\": \"task.started\"}"},
                 {"id":"demo-http","source":"HTTP","order":2,"time":"2026-10-26T14:00:01Z","summary":"GET 200 api.example.test","detail":"{\"method\": \"GET\", \"statusCode\": 200}"}],"missing":[],"limited":[]})),
             Operation::AuditBody | Operation::SaveAuditBody => ok(json!({"text":"Offline response"})),
-            Operation::Files => ok(json!({"path":"/workspace","entries":[]})),
+            Operation::Files => {
+                let path = request.remote_path.as_deref().unwrap_or("/workspace/discobox");
+                let entries = if path.ends_with("/src") {
+                    vec![json!({"path":format!("{path}/lib.rs"),"name":"lib.rs","type":"file"})]
+                } else {
+                    vec![
+                        json!({"path":format!("{path}/src"),"name":"src","type":"directory"}),
+                        json!({"path":format!("{path}/README.md"),"name":"README.md","type":"file"}),
+                    ]
+                };
+                ok(json!({"path":path,"entries":entries}))
+            }
             Operation::Tools => ok(json!({"tools":[]})),
             Operation::Upload | Operation::Download => {
                 Err(ClientError::new("File transfer is unavailable in the offline demo."))
+            }
+            Operation::OpenTool if request.name.as_deref() == Some("ai.discobox.diff") => {
+                let running = Self::all_boxes(&inner)
+                    .iter()
+                    .any(|b| b["id"] == sandbox && b["runtime"]["runtimeState"] == "running");
+                if !running {
+                    return Err(ClientError::new("Start this box to see its changes."));
+                }
+                inner.task_changes.insert(sandbox);
+                ok(json!({"id":"demo-task-diff","status":"running","tty":true,"metadata":{"tool":"ai.discobox.diff"}}))
             }
             Operation::OpenTool | Operation::NewAgent => {
                 Err(ClientError::new("Tool execution is unavailable in the offline demo."))

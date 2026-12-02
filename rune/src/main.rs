@@ -126,7 +126,11 @@ fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     if hinted {
         s.connection_hint();
     }
-    let changed = s.tick(now) || hinted;
+    let mut changed = s.tick(now) || hinted;
+    if s.take_agent_focus() {
+        tx.focus(if s.terminal().is_some() { ui::terminal::FOCUS_KEY } else { "pane-agent" }, false);
+        changed = true;
+    }
     settings::sync(s);
     if let Some(at) = s.next_wake() {
         tx.wake_at(at);
@@ -236,18 +240,9 @@ fn run_command(s: &mut State, command: Command, tx: &mut Tx) {
         Command::Help => s.commands_open = true,
         Command::PreviousTerminal => s.cycle_terminal(-1),
         Command::NextTerminal => s.cycle_terminal(1),
-        Command::Agent => {
-            let agent = s.details.as_ref().and_then(|d| d.terminals().first().map(|e| e.id.clone()));
-            if let Some(id) = agent {
-                s.show_terminal(&id);
-            }
-        }
-        Command::Focus => {
-            s.toggle_sidebar();
-            if s.prefs.sidebar_visible == s.prefs.inspector_open {
-                s.toggle_inspector();
-            }
-        }
+        Command::Agent => s.request_agent_focus(),
+        Command::Focus => s.toggle_focus_mode(),
+        Command::Services => s.toggle_task_services(),
         Command::Disconnect => {
             if let Some(id) = s.active_host().map(|h| h.id.clone()) {
                 s.disconnect(&id);
@@ -321,6 +316,15 @@ fn demo_terminal_scene(s: &mut State) {
         s.tick(0.0);
     }
     s.jobs.set_inline(false);
+}
+
+fn task_scene(s: &mut State) {
+    demo_scene(s);
+    s.jobs.set_inline(true);
+    s.open_lead(app::BoxRef::new("demo", "demo-ui"));
+    for _ in 0..4 {
+        s.tick(0.0);
+    }
 }
 
 /// `DISCOBOX_IROH_LOG` (off, error, warn, info, debug, trace, or a filter directive) logs the
@@ -545,6 +549,46 @@ fn main() {
                 s.filter = app::ActivityFilter::Archived;
                 s.box_selection = targets.clone();
                 s.open_box_action(app::actions::Action::Purge, targets);
+                s.jobs.set_inline(false);
+            }),
+            ("task-rail", |s| {
+                task_scene(s);
+                s.jobs.set_inline(false);
+            }),
+            ("task-terminal", |s| {
+                task_scene(s);
+                s.open_task(app::BoxRef::new("demo", "demo-api"));
+                s.tick(0.0);
+                s.jobs.set_inline(false);
+            }),
+            ("task-files", |s| {
+                task_scene(s);
+                let child = app::BoxRef::new("demo", "demo-api");
+                s.box_action(&child, "start", None);
+                for _ in 0..4 {
+                    s.tick(1.0);
+                }
+                s.open_task(child);
+                s.pick_task_tab(app::task_rail::Tab::Files);
+                s.tick(1.0);
+                s.jobs.set_inline(false);
+            }),
+            ("task-services", |s| {
+                task_scene(s);
+                s.toggle_task_services();
+                s.tick(0.0);
+                s.jobs.set_inline(false);
+            }),
+            ("task-changes", |s| {
+                task_scene(s);
+                let child = app::BoxRef::new("demo", "demo-api");
+                s.box_action(&child, "start", None);
+                for _ in 0..4 {
+                    s.tick(1.0);
+                }
+                s.open_task(child);
+                s.pick_task_tab(app::task_rail::Tab::Changes);
+                s.tick(1.0);
                 s.jobs.set_inline(false);
             }),
             ("start-prompt", |s| {

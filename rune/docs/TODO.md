@@ -41,7 +41,7 @@ sidebar and keeps the parts of the Boxes view that carry that detail.
     - the same context menu as box rows (start/stop/archive/copy ID).
   - Sections are collapsible, with Stopped collapsed by default. The empty
     state reads "No work yet".
-- [ ] **Task rail** (`D/OrchestratorTaskRail.swift`), to the right of the
+- [x] **Task rail** (`D/OrchestratorTaskRail.swift`), to the right of the
       lead's terminal:
   - "Tasks · N" with Issue #/PR # links (open in the browser) per work item;
   - child task cards (title, `job` tag · status, activity message);
@@ -52,7 +52,7 @@ sidebar and keeps the parts of the Boxes view that carry that detail.
   - The rail stacks under the terminal when the window is narrow, and hides
     in focus mode, when the agent is maximized, or when the inspector is
     open.
-- [ ] **Opening a lead** restores the agent layout, closes the inspector, and
+- [x] **Opening a lead** restores the agent layout, closes the inspector, and
       focuses the agent (`OrchestratorInboxView.open`).
 - [ ] **Harness usage section** stays docked at the bottom of both sidebar
       modes (see 3).

@@ -389,6 +389,7 @@ pub struct Exec {
     pub status: String,
     pub command: Vec<String>,
     pub startup_command: Vec<String>,
+    pub workdir: Option<String>,
     pub tty: bool,
     pub primary: bool,
     pub harness_id: Option<String>,

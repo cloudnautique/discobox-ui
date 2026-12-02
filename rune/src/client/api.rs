@@ -76,6 +76,11 @@ fn route(req: &Request) -> Result<Call> {
     match req.operation {
         Execs => Ok(agent_get("/execs".into())),
         Services => Ok(agent_get("/services".into())),
+        Files => {
+            let path = req.remote_path.as_deref().unwrap_or_default();
+            let query = url::form_urlencoded::Serializer::new(String::new()).append_pair("path", path).finish();
+            Ok(agent_get(format!("/files/list?{query}")))
+        }
         Screen => {
             let exec = valid_id(req.exec_id.as_deref(), "terminal")?;
             if exec == "primary" {

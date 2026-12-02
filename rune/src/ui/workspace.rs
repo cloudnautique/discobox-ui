@@ -7,7 +7,7 @@ use crate::model::{Indicator, Lifecycle, Sandbox};
 use crate::theme::{Palette, font};
 use rune::{El, ScrollSpec, col, el, icon, row, text};
 
-pub fn workspace(s: &State, p: &Palette) -> El {
+pub fn workspace(s: &State, width: f32, p: &Palette) -> El {
     let Some((h, b)) = s.selected_box() else {
         return col()
             .key("workspace")
@@ -25,11 +25,13 @@ pub fn workspace(s: &State, p: &Palette) -> El {
             )
             .child(text("Boxes on your computers appear in the sidebar.").font(font::CALLOUT).color(p.text_tertiary));
     };
-    let body = row().grow(1.0).min_h(0.0).w_full().child(panes(s, b, p)).child(if s.prefs.inspector_open {
-        row().h_full().child(hairline_v(p)).child(inspector(b, p))
-    } else {
-        el()
-    });
+    let body = row().grow(1.0).min_h(0.0).w_full().child(super::task_rail::attach(s, panes(s, b, p), width, p)).child(
+        if s.prefs.inspector_open && !s.in_focus_mode() && !s.agent_maximized() {
+            row().h_full().child(hairline_v(p)).child(inspector(b, p))
+        } else {
+            el()
+        },
+    );
     col()
         .key("workspace")
         .grow(1.0)
@@ -208,7 +210,7 @@ fn panes(s: &State, b: &Sandbox, p: &Palette) -> El {
     let mut tabs = row().key("tabs").w_full().px(12.0).py(6.0).gap(6.0).center_y();
     let details = s.details.as_ref();
     if let Some(d) = details {
-        for e in d.terminals() {
+        for e in d.terminals().into_iter().filter(|e| !s.agent_maximized() || e.is_harness()) {
             let on = d.exec.as_deref() == Some(e.id.as_str());
             let id = e.id.clone();
             let glyph = &icons::TERMINAL;
@@ -245,8 +247,18 @@ fn panes(s: &State, b: &Sandbox, p: &Palette) -> El {
         Some(_) => "Preview · read-only (refresh paused)".to_string(),
         None => String::new(),
     };
+    let maximize_title = if s.agent_maximized() { "Restore agent layout" } else { "Maximize agent" };
+    tabs = tabs.child(el().grow(1.0)).child(
+        icon_button(
+            "maximize-agent",
+            if s.agent_maximized() { &icons::MINIMIZE } else { &icons::MAXIMIZE },
+            maximize_title,
+            p,
+        )
+        .on_press(|s: &mut State| s.toggle_agent_maximized()),
+    );
     if s.terminal().is_none() {
-        tabs = tabs.child(el().grow(1.0)).child(text(caption).font(font::CAPTION).color(p.text_tertiary)).child(
+        tabs = tabs.child(text(caption).font(font::CAPTION).color(p.text_tertiary)).child(
             icon_button("reload-screen", &icons::REFRESH, "Reload this terminal", p)
                 .on_press(|s: &mut State| s.reload_screen()),
         );
@@ -296,8 +308,18 @@ fn panes(s: &State, b: &Sandbox, p: &Palette) -> El {
         }),
         _ => message("Loading the terminal…".into()),
     };
-    let term =
-        col().key("pane-agent").grow(1.0).min_h(0.0).w_full().radius(8.0).fill(p.terminal_bg).padding(14.0).child(body);
+    let term = col()
+        .key("pane-agent")
+        .focusable(true)
+        .role("region")
+        .label("Agent terminal")
+        .grow(1.0)
+        .min_h(0.0)
+        .w_full()
+        .radius(8.0)
+        .fill(p.terminal_bg)
+        .padding(14.0)
+        .child(body);
     col()
         .key("panes")
         .grow(1.0)
