@@ -139,7 +139,7 @@ each other.
       (`PARITY` 4).
 - [ ] **Settings:** add the Harnesses and Credentials tabs and the read
       counters in Diagnostics (`PARITY` 20).
-- [ ] **Store the iroh identity in the OS secure store** (`PARITY` 12).
+- [x] **Store the iroh identity in the OS secure store** (`PARITY` 12).
 - [ ] **Notifications** for approvals and boxes that need you, per OS.
 
 ## 6. Release

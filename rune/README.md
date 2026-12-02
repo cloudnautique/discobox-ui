@@ -28,10 +28,13 @@ RUNE_SYSTEM_FONTS=off cargo run -- --snap out.png --scene dark --settle   # head
 cargo run -- --probe                       # print each configured computer's boxes and exit
 ```
 
-The app reads the same configuration as the `discobox` CLI, so a computer where
-the CLI works needs nothing more: the client identity, `servers.json`, and iroh
-relay settings. Its own preferences go in `desktop.json` beside them, using
-discobox-ui's key names.
+The app reads the CLI's `servers.json` and iroh relay settings. Rune keeps its
+enrolled peer identity in Keychain on macOS, Credential Manager on Windows,
+or the desktop Secret Service on Linux. If the store has no Discobox identity,
+Rune imports the existing CLI key when present so an existing enrollment works.
+The CLI keeps using its own file, which Rune can read when the secure store is
+unavailable. A fresh Rune identity stays in the secure store. App preferences
+go in `desktop.json`.
 
 Scenes for `--snap`: `demo`, `dark`, `light`, `archived`, `parents`,
 `two-computers`, `recovering`.

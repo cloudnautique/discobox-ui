@@ -130,7 +130,12 @@ impl Transport {
                     Endpoint::Unix(path) => Route::Unix(path),
                     Endpoint::Npipe(path) => Route::Npipe(path),
                     Endpoint::Iroh { peer, addrs } => {
-                        Route::Iroh(Arc::new(IrohPeer::new(peer, addrs, self.iroh.clone())?))
+                        let options = self.iroh.clone();
+                        let peer =
+                            tokio::task::spawn_blocking(move || IrohPeer::new(peer, addrs, options)).await.map_err(
+                                |error| ClientError::new(format!("Couldn’t prepare the Discobox identity: {error}")),
+                            )??;
+                        Route::Iroh(Arc::new(peer))
                     }
                     Endpoint::Named { .. } => unreachable!("resolved above"),
                 })

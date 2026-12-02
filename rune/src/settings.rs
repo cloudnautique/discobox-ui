@@ -75,6 +75,7 @@ impl HostRow {
 pub struct Snapshot {
     pub prefs: Prefs,
     pub hosts: Vec<HostRow>,
+    pub legacy_identity_used: bool,
 }
 
 impl State {
@@ -109,7 +110,7 @@ impl State {
                 }
             })
             .collect();
-        Snapshot { prefs: self.prefs.clone(), hosts }
+        Snapshot { prefs: self.prefs.clone(), hosts, legacy_identity_used: crate::net::identity::legacy_used() }
     }
 }
 
@@ -321,6 +322,7 @@ pub struct Settings {
     pub tab: Tab,
     pub prefs: Prefs,
     pub hosts: Vec<HostRow>,
+    pub legacy_identity_used: bool,
     /// The row picked in the Connections list, by host id.
     pub selected: Option<String>,
     pub computer_name: TextEdit,
@@ -407,6 +409,7 @@ impl Settings {
             launch_guest_reads_disabled: prefs.disable_automatic_guest_reads,
             prefs,
             hosts: Vec::new(),
+            legacy_identity_used: crate::net::identity::legacy_used(),
             selected: None,
             computer_name: TextEdit::new(""),
             editor: None,
@@ -429,6 +432,7 @@ impl Settings {
         }
         self.prefs = snapshot.prefs;
         self.hosts = snapshot.hosts;
+        self.legacy_identity_used = snapshot.legacy_identity_used;
         if self.selected.as_ref().is_none_or(|id| !self.hosts.iter().any(|h| &h.id == id)) {
             self.selected = self.hosts.first().map(|h| h.id.clone());
         }
@@ -457,6 +461,11 @@ impl Settings {
         let mut changed = false;
         for msg in self.jobs.drain() {
             self.apply(msg);
+            changed = true;
+        }
+        let legacy_used = crate::net::identity::legacy_used();
+        if self.legacy_identity_used != legacy_used {
+            self.legacy_identity_used = legacy_used;
             changed = true;
         }
         // The computer's name saves as it's typed; blank is the system's name.
@@ -591,7 +600,7 @@ impl Settings {
         });
     }
 
-    /// "Show My Peer ID": the key the CLI enrolls with, which this app shares.
+    /// "Show My Peer ID": the enrolled key this app uses for remote connections.
     pub fn load_identity(&mut self) {
         let Some(e) = &mut self.editor else { return };
         if e.loading_identity {
@@ -599,10 +608,7 @@ impl Settings {
         }
         e.loading_identity = true;
         self.jobs.spawn(|| {
-            Msg::PeerId(
-                crate::net::config::load_or_create_identity()
-                    .map(|key| PeerId(key.verifying_key().to_bytes()).display()),
-            )
+            Msg::PeerId(crate::net::identity::load().map(|key| PeerId(key.verifying_key().to_bytes()).display()))
         });
     }
 
