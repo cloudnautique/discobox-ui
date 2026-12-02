@@ -62,7 +62,8 @@ pub enum Grouping {
 }
 
 impl Grouping {
-    pub const ALL: [Grouping; 6] = [Grouping::Repository, Grouping::Parent, Grouping::Harness, Grouping::State, Grouping::Tag, Grouping::None];
+    pub const ALL: [Grouping; 6] =
+        [Grouping::Repository, Grouping::Parent, Grouping::Harness, Grouping::State, Grouping::Tag, Grouping::None];
 
     pub fn title(self) -> &'static str {
         match self {
@@ -193,7 +194,9 @@ impl Default for Prefs {
 }
 
 pub fn path() -> PathBuf {
-    std::env::var_os("DISCOBOX_DESKTOP_PREFS").map(PathBuf::from).unwrap_or_else(|| paths::config_dir().join("desktop.json"))
+    std::env::var_os("DISCOBOX_DESKTOP_PREFS")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| paths::config_dir().join("desktop.json"))
 }
 
 impl Prefs {
@@ -263,7 +266,10 @@ mod tests {
 
     #[test]
     fn defaults_survive_a_partial_or_broken_file() {
-        let p: Prefs = serde_json::from_str(r#"{"appAppearance":"dark","boxGrouping":"sideways","savedConnections":7,"confirmShellClose":false}"#).unwrap();
+        let p: Prefs = serde_json::from_str(
+            r#"{"appAppearance":"dark","boxGrouping":"sideways","savedConnections":7,"confirmShellClose":false}"#,
+        )
+        .unwrap();
         assert_eq!(p.app_appearance, Appearance::Dark);
         assert_eq!(p.box_grouping, Grouping::Repository);
         assert!(p.saved_connections.is_empty());
@@ -277,7 +283,12 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("discobox-rune-prefs-{}", std::process::id()));
         let file = dir.join("desktop.json");
         let mut p = Prefs::default();
-        p.saved_connections.push(ConnectionProfile { name: "Lab".into(), endpoint: "discobox://x".into(), relay_urls: "https://r1, https://r2".into(), direct_only: false });
+        p.saved_connections.push(ConnectionProfile {
+            name: "Lab".into(),
+            endpoint: "discobox://x".into(),
+            relay_urls: "https://r1, https://r2".into(),
+            direct_only: false,
+        });
         p.pane_fractions.insert("workspace.local.b1".into(), 0.4);
         p.save_to(&file).unwrap();
         let q = Prefs::load_from(&file);

@@ -1,7 +1,7 @@
 //! The Discobox REST API, called directly: the companion's request surface
 //! (`Companion/internal/bridge`) without the Go process in between.
 
-use super::{BridgeRequest, Client, ClientError, ErrorKind, Operation, Result};
+use super::{Client, ClientError, ErrorKind, Operation, Request, Result};
 use crate::net::endpoint::Endpoint;
 use crate::net::iroh::IrohOptions;
 use crate::net::transport::{Transport, runtime};
@@ -25,7 +25,10 @@ impl ApiClient {
 /// The companion's identifier rule: letters, digits, `_ - . :` and at most 256 bytes.
 fn valid_id(id: Option<&str>, what: &str) -> Result<String> {
     let id = id.unwrap_or("");
-    if id.is_empty() || id.len() > 256 || !id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.' | b':')) {
+    if id.is_empty()
+        || id.len() > 256
+        || !id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.' | b':'))
+    {
         return Err(ClientError::new(format!("invalid {what} identifier")));
     }
     Ok(id.to_string())
@@ -44,7 +47,7 @@ fn get(path: String) -> Call {
     Call { method: "GET", path, body: None, deadline: DEFAULT_DEADLINE, legacy: None }
 }
 
-fn route(req: &BridgeRequest) -> Result<Call> {
+fn route(req: &Request) -> Result<Call> {
     use Operation::*;
     match req.operation {
         ServerPeer => return Ok(get("/server/peer".into())),
@@ -61,7 +64,8 @@ fn route(req: &BridgeRequest) -> Result<Call> {
     let sandbox = valid_id(req.sandbox_id.as_deref(), "box")?;
     let base = format!("{project}/sandboxes/{sandbox}");
     // Reads answered by the box's agent: `/projects/…/agent/…`, with the old alias as fallback.
-    let agent_get = |suffix: String| Call { legacy: Some(format!("/api{base}{suffix}")), ..get(format!("{base}/agent{suffix}")) };
+    let agent_get =
+        |suffix: String| Call { legacy: Some(format!("/api{base}{suffix}")), ..get(format!("{base}/agent{suffix}")) };
     match req.operation {
         Execs => Ok(agent_get("/execs".into())),
         Services => Ok(agent_get("/services".into())),
@@ -84,14 +88,22 @@ fn route(req: &BridgeRequest) -> Result<Call> {
             match action {
                 "start" | "stop" | "upgrade" => Ok(lifecycle(format!("{base}/{action}"), Some("{}"))),
                 "restart" | "repair" | "unarchive" => Ok(lifecycle(format!("{base}/{action}"), None)),
-                "archive" => Ok(Call { method: "DELETE", path: base, body: None, deadline: ARCHIVE_DEADLINE, legacy: None }),
+                "archive" => {
+                    Ok(Call { method: "DELETE", path: base, body: None, deadline: ARCHIVE_DEADLINE, legacy: None })
+                }
                 "rename" => {
                     let name = req.name.as_deref().unwrap_or("").trim();
                     if name.is_empty() || name.len() > 128 || name.chars().any(char::is_control) {
                         return Err(ClientError::new("name must be one printable line of 1–128 bytes"));
                     }
                     let body = serde_json::to_vec(&serde_json::json!({ "name": name })).unwrap();
-                    Ok(Call { method: "PATCH", path: format!("{base}/meta"), body: Some(body), deadline: DEFAULT_DEADLINE, legacy: None })
+                    Ok(Call {
+                        method: "PATCH",
+                        path: format!("{base}/meta"),
+                        body: Some(body),
+                        deadline: DEFAULT_DEADLINE,
+                        legacy: None,
+                    })
                 }
                 other => Err(ClientError::new(format!("{other:?} is not a box action"))),
             }
@@ -113,9 +125,10 @@ pub fn server_error_message(body: &[u8]) -> String {
 }
 
 impl Client for ApiClient {
-    fn perform(&self, request: &BridgeRequest) -> Result<Vec<u8>> {
+    fn perform(&self, request: &Request) -> Result<Vec<u8>> {
         let call = route(request)?;
-        let mut res = runtime().block_on(self.transport.request(call.method, &call.path, call.body.clone(), call.deadline))?;
+        let mut res =
+            runtime().block_on(self.transport.request(call.method, &call.path, call.body.clone(), call.deadline))?;
         if res.status == 404
             && let Some(legacy) = &call.legacy
         {
@@ -141,17 +154,20 @@ mod tests {
 
     #[test]
     fn routes_match_the_companion() {
-        let r = route(&BridgeRequest::new(Operation::Sandboxes).project("default")).unwrap();
+        let r = route(&Request::new(Operation::Sandboxes).project("default")).unwrap();
         assert_eq!((r.method, r.path.as_str()), ("GET", "/projects/default/sandboxes"));
-        let r = route(&BridgeRequest::new(Operation::BoxAction).project("p").sandbox("s").action("archive")).unwrap();
+        let r = route(&Request::new(Operation::BoxAction).project("p").sandbox("s").action("archive")).unwrap();
         assert_eq!((r.method, r.path.as_str()), ("DELETE", "/projects/p/sandboxes/s"));
-        let r = route(&BridgeRequest::new(Operation::BoxAction).project("p").sandbox("s").action("start")).unwrap();
-        assert_eq!((r.method, r.path.as_str(), r.body.as_deref()), ("POST", "/projects/p/sandboxes/s/start", Some(&b"{}"[..])));
-        let r = route(&BridgeRequest::new(Operation::Screen).project("p").sandbox("s").exec("ex_1")).unwrap();
+        let r = route(&Request::new(Operation::BoxAction).project("p").sandbox("s").action("start")).unwrap();
+        assert_eq!(
+            (r.method, r.path.as_str(), r.body.as_deref()),
+            ("POST", "/projects/p/sandboxes/s/start", Some(&b"{}"[..]))
+        );
+        let r = route(&Request::new(Operation::Screen).project("p").sandbox("s").exec("ex_1")).unwrap();
         assert_eq!(r.path, "/projects/p/sandboxes/s/agent/execs/ex_1/screen?scrollback=250");
         assert_eq!(r.legacy.as_deref(), Some("/api/projects/p/sandboxes/s/execs/ex_1/screen?scrollback=250"));
-        assert!(route(&BridgeRequest::new(Operation::Sandboxes).project("../x")).is_err());
-        assert!(route(&BridgeRequest::new(Operation::Screen).project("p").sandbox("s").exec("primary")).is_err());
+        assert!(route(&Request::new(Operation::Sandboxes).project("../x")).is_err());
+        assert!(route(&Request::new(Operation::Screen).project("p").sandbox("s").exec("primary")).is_err());
     }
 
     #[test]

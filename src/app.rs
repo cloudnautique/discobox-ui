@@ -5,7 +5,7 @@
 //! saved servers, and the connections saved in Settings. Each connects, polls and recovers on its
 //! own; the sidebar shows one of them or all of them (the scope).
 
-use crate::client::{BridgeRequest, ClientError, ErrorKind, Operation, SharedClient, decode};
+use crate::client::{ClientError, ErrorKind, Operation, Request, SharedClient, decode};
 use crate::jobs::Jobs;
 use crate::keys::{AppShortcuts, CommandBindings, Leader};
 use crate::model::{Exec, ExecList, Lifecycle, Sandbox, SandboxList, Screen};
@@ -28,7 +28,10 @@ pub enum Connection {
     Connected,
     /// A transport failure; recovery retries on its own at `retry_at` (infinite while a retry
     /// is in flight).
-    Recovering { error: String, retry_at: f64 },
+    Recovering {
+        error: String,
+        retry_at: f64,
+    },
     /// A failure recovery won't retry (refused, certificate, protocol): it needs the person.
     NeedsAction(String),
     /// The person disconnected this computer.
@@ -136,7 +139,13 @@ pub struct Host {
 }
 
 impl Host {
-    pub fn new(id: impl Into<String>, name: impl Into<String>, address: impl Into<String>, local: bool, client: SharedClient) -> Host {
+    pub fn new(
+        id: impl Into<String>,
+        name: impl Into<String>,
+        address: impl Into<String>,
+        local: bool,
+        client: SharedClient,
+    ) -> Host {
         Host {
             id: id.into(),
             name: name.into(),
@@ -166,7 +175,9 @@ impl Host {
     /// Seconds until the next retry, for the banner's countdown.
     pub fn retry_in(&self, now: f64) -> Option<u64> {
         match &self.connection {
-            Connection::Recovering { retry_at, .. } if retry_at.is_finite() => Some((retry_at - now).max(0.0).ceil() as u64),
+            Connection::Recovering { retry_at, .. } if retry_at.is_finite() => {
+                Some((retry_at - now).max(0.0).ceil() as u64)
+            }
             _ => None,
         }
     }
@@ -313,7 +324,9 @@ impl State {
 
     /// The host the person works on: the selected box's, else the scoped one, else the first.
     pub fn active_host(&self) -> Option<&Host> {
-        self.selected.as_ref().and_then(|r| self.host(&r.host))
+        self.selected
+            .as_ref()
+            .and_then(|r| self.host(&r.host))
             .or_else(|| self.prefs.scope.as_ref().and_then(|s| self.host(s)))
             .or_else(|| self.hosts.first())
     }
@@ -351,7 +364,11 @@ impl State {
         self.prefs_changed();
         // A scope chosen shows fresh boxes: re-read inventories older than a few seconds.
         let now = self.now;
-        let ids: Vec<String> = self.scoped_hosts().filter(|h| h.connection.is_connected() && now - h.last_read > STALE_SECONDS).map(|h| h.id.clone()).collect();
+        let ids: Vec<String> = self
+            .scoped_hosts()
+            .filter(|h| h.connection.is_connected() && now - h.last_read > STALE_SECONDS)
+            .map(|h| h.id.clone())
+            .collect();
         for id in ids {
             self.refresh_host(&id);
         }
@@ -382,7 +399,8 @@ impl State {
     // ---- connecting and polling ----------------------------------------------------------
 
     pub fn connect_all(&mut self) {
-        let ids: Vec<String> = self.hosts.iter().filter(|h| h.connection != Connection::Disconnected).map(|h| h.id.clone()).collect();
+        let ids: Vec<String> =
+            self.hosts.iter().filter(|h| h.connection != Connection::Disconnected).map(|h| h.id.clone()).collect();
         for id in ids {
             self.connect(&id);
         }
@@ -401,7 +419,7 @@ impl State {
         let (client, generation, host) = (h.client.clone(), h.generation, h.id.clone());
         self.jobs.spawn(move || {
             let result = client
-                .perform(&BridgeRequest::new(Operation::DefaultProject))
+                .perform(&Request::new(Operation::DefaultProject))
                 .and_then(|body| decode::<Project>(Operation::DefaultProject, &body))
                 .map(|p| p.id)
                 // A client that may not read the project record (a box's own) still reaches it
@@ -433,7 +451,12 @@ impl State {
 
     /// The machine woke or the network came back: hosts in recovery try now.
     pub fn retry_recovering(&mut self) {
-        let ids: Vec<String> = self.hosts.iter().filter(|h| matches!(h.connection, Connection::Recovering { .. })).map(|h| h.id.clone()).collect();
+        let ids: Vec<String> = self
+            .hosts
+            .iter()
+            .filter(|h| matches!(h.connection, Connection::Recovering { .. }))
+            .map(|h| h.id.clone())
+            .collect();
         for id in ids {
             self.retry(&id);
         }
@@ -464,7 +487,7 @@ impl State {
         let (client, generation, host) = (h.client.clone(), h.generation, h.id.clone());
         self.jobs.spawn(move || {
             let result = client
-                .perform(&BridgeRequest::new(Operation::Sandboxes).project(project))
+                .perform(&Request::new(Operation::Sandboxes).project(project))
                 .and_then(|body| decode::<SandboxList>(Operation::Sandboxes, &body))
                 .map(|l| l.sandboxes);
             Msg::Boxes { host, generation, result }
@@ -494,7 +517,8 @@ impl State {
         // Coming forward, a host whose next read is further off than its new cadence reads sooner.
         if presence_rank(presence) < presence_rank(was) {
             let now = self.now;
-            let soon: Vec<(String, f64)> = self.hosts.iter().filter_map(|h| Some((h.id.clone(), self.inventory_interval(&h.id)?))).collect();
+            let soon: Vec<(String, f64)> =
+                self.hosts.iter().filter_map(|h| Some((h.id.clone(), self.inventory_interval(&h.id)?))).collect();
             for (id, interval) in soon {
                 if let Some(h) = self.host_mut(&id) {
                     h.next_refresh = h.next_refresh.min(h.last_read.max(now - interval) + interval);
@@ -512,11 +536,17 @@ impl State {
             changed = true;
         }
         let manual = self.prefs.discobox_refresh_policy.manual;
-        let due: Vec<(String, bool)> = self.hosts.iter().filter_map(|h| match &h.connection {
-            Connection::Connected if now >= h.next_refresh && !h.refreshing && !manual => Some((h.id.clone(), false)),
-            Connection::Recovering { retry_at, .. } if now >= *retry_at => Some((h.id.clone(), true)),
-            _ => None,
-        }).collect();
+        let due: Vec<(String, bool)> = self
+            .hosts
+            .iter()
+            .filter_map(|h| match &h.connection {
+                Connection::Connected if now >= h.next_refresh && !h.refreshing && !manual => {
+                    Some((h.id.clone(), false))
+                }
+                Connection::Recovering { retry_at, .. } if now >= *retry_at => Some((h.id.clone(), true)),
+                _ => None,
+            })
+            .collect();
         for (id, recovering) in due {
             if recovering {
                 self.retry(&id);
@@ -706,12 +736,16 @@ impl State {
         // The first read of a box's terminals happens even under a paused policy: it's asked for.
         let first = !d.loaded && d.error.is_none();
         let execs_due = !d.loading_execs && (first || (self.details_interval(false).is_some() && now >= d.next_execs));
-        let screen_due = !d.loading_screen && d.exec.is_some() && (d.screen.is_none() && d.screen_error.is_none() || (self.details_interval(true).is_some() && now >= d.next_screen));
+        let screen_due = !d.loading_screen
+            && d.exec.is_some()
+            && (d.screen.is_none() && d.screen_error.is_none()
+                || (self.details_interval(true).is_some() && now >= d.next_screen));
         if execs_due {
             let (c, t, p) = (client.clone(), target.clone(), project.clone());
             self.details.as_mut().unwrap().loading_execs = true;
             self.jobs.spawn(move || {
-                let result = c.perform(&BridgeRequest::new(Operation::Execs).project(p).sandbox(&t.id))
+                let result = c
+                    .perform(&Request::new(Operation::Execs).project(p).sandbox(&t.id))
                     .and_then(|body| decode::<ExecList>(Operation::Execs, &body));
                 Msg::Execs { target: t, result }
             });
@@ -721,7 +755,8 @@ impl State {
             d.loading_screen = true;
             let exec = d.exec.clone().unwrap();
             self.jobs.spawn(move || {
-                let result = client.perform(&BridgeRequest::new(Operation::Screen).project(project).sandbox(&target.id).exec(&exec))
+                let result = client
+                    .perform(&Request::new(Operation::Screen).project(project).sandbox(&target.id).exec(&exec))
                     .and_then(|body| decode::<Screen>(Operation::Screen, &body));
                 Msg::Screen { target, exec, result }
             });
@@ -810,7 +845,8 @@ impl State {
                 Some((k, v)) => b.tag(k) == Some(v),
                 None => b.tag(sel).is_some(),
             };
-            let ok = if self.tag_match_all { self.tag_filters.iter().all(hit) } else { self.tag_filters.iter().any(hit) };
+            let ok =
+                if self.tag_match_all { self.tag_filters.iter().all(hit) } else { self.tag_filters.iter().any(hit) };
             if !ok {
                 return false;
             }
@@ -835,11 +871,15 @@ impl State {
     fn group_name(&self, b: &Sandbox) -> String {
         match self.prefs.box_grouping {
             Grouping::Repository => b.repository().unwrap_or_else(|| "No repository".to_string()),
-            Grouping::Harness => b.config.harness_config_id.clone().filter(|h| !h.is_empty()).unwrap_or_else(|| "No harness".to_string()),
+            Grouping::Harness => {
+                b.config.harness_config_id.clone().filter(|h| !h.is_empty()).unwrap_or_else(|| "No harness".to_string())
+            }
             Grouping::State => b.lifecycle().title().to_string(),
             Grouping::Tag => {
                 let key = self.prefs.box_grouping_tag_key.clone().unwrap_or_default();
-                b.tag(&key).map(|v| if v.is_empty() { key.clone() } else { v.to_string() }).unwrap_or_else(|| format!("No {key}"))
+                b.tag(&key)
+                    .map(|v| if v.is_empty() { key.clone() } else { v.to_string() })
+                    .unwrap_or_else(|| format!("No {key}"))
             }
             Grouping::Parent | Grouping::None => String::new(),
         }
@@ -871,15 +911,34 @@ impl State {
             }
         }
         match self.prefs.box_grouping {
-            Grouping::None => rows.extend(boxes.into_iter().map(|(host, b)| SidebarRow::Box { host, b, depth: 0, has_children: false })),
+            Grouping::None => rows.extend(boxes.into_iter().map(|(host, b)| SidebarRow::Box {
+                host,
+                b,
+                depth: 0,
+                has_children: false,
+            })),
             Grouping::Parent => {
                 let roots: Vec<(&Host, &Sandbox)> = boxes
                     .iter()
                     .copied()
-                    .filter(|(h, b)| b.parent_sandbox_id.as_deref().is_none_or(|p| !boxes.iter().any(|(ph, pb)| ph.id == h.id && pb.id == p)))
+                    .filter(|(h, b)| {
+                        b.parent_sandbox_id
+                            .as_deref()
+                            .is_none_or(|p| !boxes.iter().any(|(ph, pb)| ph.id == h.id && pb.id == p))
+                    })
                     .collect();
-                fn walk<'a>(h: &'a Host, b: &'a Sandbox, depth: usize, all: &[(&'a Host, &'a Sandbox)], rows: &mut Vec<SidebarRow<'a>>) {
-                    let children: Vec<&Sandbox> = all.iter().filter(|(ch, c)| ch.id == h.id && c.parent_sandbox_id.as_deref() == Some(&b.id)).map(|(_, c)| *c).collect();
+                fn walk<'a>(
+                    h: &'a Host,
+                    b: &'a Sandbox,
+                    depth: usize,
+                    all: &[(&'a Host, &'a Sandbox)],
+                    rows: &mut Vec<SidebarRow<'a>>,
+                ) {
+                    let children: Vec<&Sandbox> = all
+                        .iter()
+                        .filter(|(ch, c)| ch.id == h.id && c.parent_sandbox_id.as_deref() == Some(&b.id))
+                        .map(|(_, c)| *c)
+                        .collect();
                     rows.push(SidebarRow::Box { host: h, b, depth, has_children: !children.is_empty() });
                     for c in children {
                         walk(h, c, depth + 1, all, rows);
@@ -902,13 +961,20 @@ impl State {
                     groups.sort_by_key(|(_, l)| state_order(l[0].1.lifecycle()));
                 } else {
                     // "No …" groups go last.
-                    groups.sort_by(|a, b| a.0.starts_with("No ").cmp(&b.0.starts_with("No ")).then(natural_cmp(&a.0, &b.0)));
+                    groups.sort_by(|a, b| {
+                        a.0.starts_with("No ").cmp(&b.0.starts_with("No ")).then(natural_cmp(&a.0, &b.0))
+                    });
                 }
                 for (name, list) in groups {
                     let collapsed = self.prefs.collapsed_computer_repository_groups.contains(&self.group_key(&name));
                     rows.push(SidebarRow::Group { name: name.clone(), kind: grouping, count: list.len(), collapsed });
                     if !collapsed {
-                        rows.extend(list.into_iter().map(|(host, b)| SidebarRow::Box { host, b, depth: 0, has_children: false }));
+                        rows.extend(list.into_iter().map(|(host, b)| SidebarRow::Box {
+                            host,
+                            b,
+                            depth: 0,
+                            has_children: false,
+                        }));
                     }
                 }
             }
@@ -1006,7 +1072,7 @@ impl State {
         self.notice = Some((format!("{} {}…", present_participle(action), self.box_title(target)), false));
         let (target, action) = (target.clone(), action.to_string());
         self.jobs.spawn(move || {
-            let mut req = BridgeRequest::new(Operation::BoxAction).project(project).sandbox(&target.id).action(&action);
+            let mut req = Request::new(Operation::BoxAction).project(project).sandbox(&target.id).action(&action);
             if let Some(n) = name {
                 req = req.named(n);
             }
@@ -1021,7 +1087,8 @@ impl State {
 
     /// Boxes, running boxes and boxes needing attention, across the scope.
     pub fn counts(&self) -> (usize, usize, usize) {
-        let live: Vec<&Sandbox> = self.scoped_hosts().flat_map(|h| h.boxes.iter()).filter(|b| !b.is_archived()).collect();
+        let live: Vec<&Sandbox> =
+            self.scoped_hosts().flat_map(|h| h.boxes.iter()).filter(|b| !b.is_archived()).collect();
         let running = live.iter().filter(|b| b.lifecycle() == Lifecycle::Running).count();
         let attention = live.iter().filter(|b| b.needs_attention()).count();
         (live.len(), running, attention)
@@ -1029,7 +1096,9 @@ impl State {
 
     /// Hosts in scope that need the recovery banner: recovering or needing action.
     pub fn troubled_hosts(&self) -> Vec<&Host> {
-        self.scoped_hosts().filter(|h| matches!(h.connection, Connection::Recovering { .. } | Connection::NeedsAction(_))).collect()
+        self.scoped_hosts()
+            .filter(|h| matches!(h.connection, Connection::Recovering { .. } | Connection::NeedsAction(_)))
+            .collect()
     }
 }
 
@@ -1249,7 +1318,7 @@ mod tests {
         use std::sync::atomic::{AtomicBool, Ordering};
         struct Flaky(AtomicBool);
         impl crate::client::Client for Flaky {
-            fn perform(&self, req: &BridgeRequest) -> crate::client::Result<Vec<u8>> {
+            fn perform(&self, req: &Request) -> crate::client::Result<Vec<u8>> {
                 if self.0.load(Ordering::SeqCst) {
                     return Err(ClientError::new("dial: refused").kind(ErrorKind::Transport));
                 }
@@ -1262,7 +1331,9 @@ mod tests {
         flaky.0.store(true, Ordering::SeqCst);
         s.tick(10.0);
         s.tick(10.0);
-        let Connection::Recovering { retry_at, .. } = s.hosts[0].connection else { panic!("{:?}", s.hosts[0].connection) };
+        let Connection::Recovering { retry_at, .. } = s.hosts[0].connection else {
+            panic!("{:?}", s.hosts[0].connection)
+        };
         assert!((10.0 + 2.0 * 0.85..=10.0 + 2.0 * 1.15).contains(&retry_at));
         assert_eq!(s.hosts[0].boxes.len(), 3, "last-known boxes stay");
         assert_eq!(s.troubled_hosts().len(), 1);
@@ -1281,7 +1352,7 @@ mod tests {
     fn refused_connection_needs_action() {
         struct Refused;
         impl crate::client::Client for Refused {
-            fn perform(&self, _: &BridgeRequest) -> crate::client::Result<Vec<u8>> {
+            fn perform(&self, _: &Request) -> crate::client::Result<Vec<u8>> {
                 Err(ClientError::new("certificate").kind(ErrorKind::Certificate))
             }
         }

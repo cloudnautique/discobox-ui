@@ -38,11 +38,12 @@ fn platform_default() -> Endpoint {
 
 #[cfg(unix)]
 fn platform_default() -> Endpoint {
-    let base = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| {
-        // SAFETY: getuid cannot fail.
-        let uid = unsafe { libc_getuid() };
-        std::env::temp_dir().join(format!("discobox-{uid}"))
-    });
+    let base =
+        std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| {
+            // SAFETY: getuid cannot fail.
+            let uid = unsafe { libc_getuid() };
+            std::env::temp_dir().join(format!("discobox-{uid}"))
+        });
     Endpoint::Unix(base.join("discobox").join("server.sock"))
 }
 
@@ -56,11 +57,7 @@ fn npipe_path(host: &str, path: &str) -> String {
     let joined = format!("{host}{path}").replace('/', "\\");
     let trimmed = joined.trim_start_matches('\\');
     let lower = trimmed.to_ascii_lowercase();
-    if lower.starts_with(".\\pipe\\") {
-        format!("\\\\{trimmed}")
-    } else {
-        format!("\\\\.\\pipe\\{trimmed}")
-    }
+    if lower.starts_with(".\\pipe\\") { format!("\\\\{trimmed}") } else { format!("\\\\.\\pipe\\{trimmed}") }
 }
 
 fn hints(url: &url::Url) -> Result<Vec<SocketAddr>, String> {
@@ -118,7 +115,7 @@ impl Endpoint {
             }
             "discobox+http" | "discobox+https" => {
                 let host = url.host_str().filter(|h| !h.is_empty()).ok_or_else(|| format!("{raw:?} names no host"))?;
-                if url.path().trim_matches('/') != "" {
+                if !url.path().trim_matches('/').is_empty() {
                     return Err("a server address has no path".into());
                 }
                 if url.query().is_some() {
@@ -128,7 +125,7 @@ impl Endpoint {
                 Ok(Endpoint::Http(format!("{}://{}{port}", &scheme[9..], host.to_ascii_lowercase())))
             }
             "discobox" | "iroh" => {
-                if url.path().trim_matches('/') != "" {
+                if !url.path().trim_matches('/').is_empty() {
                     return Err("a server address has no path; a box link is discobox://server/box".into());
                 }
                 let host = url.host_str().unwrap_or("");
@@ -206,9 +203,18 @@ mod tests {
         assert_eq!(Endpoint::parse("unix:///run/x.sock").unwrap(), Endpoint::Unix("/run/x.sock".into()));
         assert_eq!(Endpoint::parse("npipe:////./pipe/discobox").unwrap(), Endpoint::Npipe(r"\\.\pipe\discobox".into()));
         assert_eq!(Endpoint::parse("npipe://mine").unwrap(), Endpoint::Npipe(r"\\.\pipe\mine".into()));
-        assert_eq!(Endpoint::parse("discobox+http://Box.Local:8080").unwrap(), Endpoint::Http("http://box.local:8080".into()));
-        assert_eq!(Endpoint::parse("discobox://10.0.0.2:9443").unwrap(), Endpoint::Http("https://10.0.0.2:9443".into()));
-        assert_eq!(Endpoint::parse("discobox://example.com").unwrap(), Endpoint::Named { name: "example.com".into(), addrs: vec![] });
+        assert_eq!(
+            Endpoint::parse("discobox+http://Box.Local:8080").unwrap(),
+            Endpoint::Http("http://box.local:8080".into())
+        );
+        assert_eq!(
+            Endpoint::parse("discobox://10.0.0.2:9443").unwrap(),
+            Endpoint::Http("https://10.0.0.2:9443".into())
+        );
+        assert_eq!(
+            Endpoint::parse("discobox://example.com").unwrap(),
+            Endpoint::Named { name: "example.com".into(), addrs: vec![] }
+        );
         let e = Endpoint::parse(&format!("discobox://{PEER}?addr=192.0.2.1:4433")).unwrap();
         match &e {
             Endpoint::Iroh { peer, addrs } => {

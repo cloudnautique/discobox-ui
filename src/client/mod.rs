@@ -1,21 +1,16 @@
 //! The boundary to a Discobox server. Views never talk to the server: they ask a [`Client`],
-//! which is either the Go companion (`discobox-desktop-bridge`, one process per request, JSON over
-//! stdio) or the offline demo fixtures.
+//! which is either [`ApiClient`] (the REST API over a local socket, HTTPS or iroh) or the offline
+//! demo fixtures. Operations keep discobox-ui's companion names so the two stay comparable.
 
 mod api;
-mod companion;
 mod demo;
 
 pub use api::ApiClient;
-pub use companion::CompanionClient;
 pub use demo::DemoClient;
 
 use serde::Serialize;
 use std::fmt;
 use std::sync::Arc;
-
-/// The companion's wire version. The app and the companion are rebuilt together.
-pub const PROTOCOL_VERSION: u32 = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -77,9 +72,23 @@ impl Operation {
         use Operation::*;
         match self {
             NewShell => Permission::Shell,
-            SetDefaultHarness | UpdateSecretLimits | SaveHarnessChanges | DiscardHarnessChanges
-            | UpdatePoolProxy | ClearPoolCache | DeleteSecret | BoxAction | SaveAuditBody | Upload
-            | Download | OpenTool | NewAgent | Answer | CreateSecret | CloseShell | CloseTerminal
+            SetDefaultHarness
+            | UpdateSecretLimits
+            | SaveHarnessChanges
+            | DiscardHarnessChanges
+            | UpdatePoolProxy
+            | ClearPoolCache
+            | DeleteSecret
+            | BoxAction
+            | SaveAuditBody
+            | Upload
+            | Download
+            | OpenTool
+            | NewAgent
+            | Answer
+            | CreateSecret
+            | CloseShell
+            | CloseTerminal
             | CreateBox => Permission::Manage,
             _ => Permission::Read,
         }
@@ -92,10 +101,10 @@ impl Operation {
     }
 }
 
-/// One request, encoded exactly as the companion's `wire.Request` reads it.
+/// One request, with the field names of discobox-ui's companion `wire.Request`.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct BridgeRequest {
+pub struct Request {
     pub operation: Operation,
     #[serde(rename = "projectID", skip_serializing_if = "Option::is_none")]
     pub project_id: Option<String>,
@@ -123,9 +132,9 @@ pub struct BridgeRequest {
     pub payload: Option<serde_json::Value>,
 }
 
-impl BridgeRequest {
-    pub fn new(operation: Operation) -> BridgeRequest {
-        BridgeRequest {
+impl Request {
+    pub fn new(operation: Operation) -> Request {
+        Request {
             operation,
             project_id: None,
             sandbox_id: None,
@@ -209,7 +218,7 @@ pub type Result<T> = std::result::Result<T, ClientError>;
 
 /// Blocking: every call runs on a worker thread, never the UI thread.
 pub trait Client: Send + Sync {
-    fn perform(&self, request: &BridgeRequest) -> Result<Vec<u8>>;
+    fn perform(&self, request: &Request) -> Result<Vec<u8>>;
 
     fn is_demo(&self) -> bool {
         false
@@ -230,7 +239,7 @@ mod tests {
 
     #[test]
     fn requests_encode_with_the_companions_field_names() {
-        let req = BridgeRequest::new(Operation::BoxAction).project("p").sandbox("s").action("stop");
+        let req = Request::new(Operation::BoxAction).project("p").sandbox("s").action("stop");
         let json = serde_json::to_value(&req).unwrap();
         assert_eq!(json, serde_json::json!({"operation":"boxAction","projectID":"p","sandboxID":"s","action":"stop"}));
     }

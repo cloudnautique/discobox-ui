@@ -72,11 +72,16 @@ impl PeerId {
 
     /// Parse a peer ID, forgiving dashes, case and the look-alikes i/l (1) and o (0).
     pub fn parse(text: &str) -> Result<PeerId, String> {
-        let folded: String = text.trim().chars().filter(|c| *c != '-').map(|c| match c.to_ascii_lowercase() {
-            'i' | 'l' => '1',
-            'o' => '0',
-            c => c,
-        }).collect();
+        let folded: String = text
+            .trim()
+            .chars()
+            .filter(|c| *c != '-')
+            .map(|c| match c.to_ascii_lowercase() {
+                'i' | 'l' => '1',
+                'o' => '0',
+                c => c,
+            })
+            .collect();
         let body = folded.strip_prefix(PREFIX).ok_or_else(|| format!("a peer ID starts with {PREFIX}-"))?;
         let body = body.as_bytes();
         if body.len() != BODY {

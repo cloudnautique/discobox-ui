@@ -64,7 +64,9 @@ impl Servers {
     /// A name the CLI accepts: `[a-z0-9][a-z0-9._-]{0,62}`.
     pub fn valid_name(name: &str) -> bool {
         let b = name.as_bytes();
-        !b.is_empty() && b.len() <= 63 && (b[0].is_ascii_lowercase() || b[0].is_ascii_digit())
+        !b.is_empty()
+            && b.len() <= 63
+            && (b[0].is_ascii_lowercase() || b[0].is_ascii_digit())
             && b.iter().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'.' | b'_' | b'-'))
     }
 }
@@ -189,7 +191,8 @@ fn resolve_skill_path(s: &str, dir: Option<&Path>) -> String {
         return s.to_string();
     }
     if let Some(rest) = s.strip_prefix("~/").or_else(|| (s == "~").then_some("")) {
-        let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from).unwrap_or_default();
+        let home =
+            std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from).unwrap_or_default();
         return home.join(rest).display().to_string();
     }
     match dir {
@@ -224,6 +227,38 @@ pub fn load_or_create_identity_at(path: &Path) -> Result<ed25519_dalek::SigningK
     }
 }
 
+// ---- which server ---------------------------------------------------------------------------
+
+/// The server this app opens on, chosen in the CLI's order: `--server`, `$DISCOBOX_SERVER`, the
+/// primary in `servers.json`, then `$DISCOBOX_SERVER_ADDRESS` or this computer's own socket.
+/// A value without `://` names a registered server. Returns the endpoint and its name, if any.
+pub fn choose_server(flag: Option<&str>) -> Result<(Endpoint, Option<String>), String> {
+    let servers = Servers::load()?;
+    let named = |value: &str| -> Result<(Endpoint, Option<String>), String> {
+        if value.contains("://") {
+            let e = Endpoint::parse(value)?;
+            let name = servers.find(&e).map(|s| s.name.clone());
+            return Ok((e, name));
+        }
+        let s = servers
+            .servers
+            .iter()
+            .find(|s| s.name == value)
+            .ok_or_else(|| format!("no server is registered as {value:?}; see discobox admin remote ls"))?;
+        Ok((Endpoint::parse(&s.address)?, Some(s.name.clone())))
+    };
+    if let Some(v) = flag.map(str::trim).filter(|v| !v.is_empty()) {
+        return named(v);
+    }
+    if let Some(v) = std::env::var("DISCOBOX_SERVER").ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty()) {
+        return named(&v);
+    }
+    if let Some(p) = servers.primary.as_deref().filter(|p| !p.is_empty()) {
+        return named(p);
+    }
+    Ok((super::endpoint::default_local()?, None))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -237,7 +272,11 @@ mod tests {
 
     #[test]
     fn client_yaml_is_strict_and_resolves_paths() {
-        let c = ClientConfig::parse("git:\n  credentials: lend\nnew:\n  skills: [\"team\", \"https://x/y.git\"]\n  userSkills: true\n", Some(Path::new("/etc/db"))).unwrap();
+        let c = ClientConfig::parse(
+            "git:\n  credentials: lend\nnew:\n  skills: [\"team\", \"https://x/y.git\"]\n  userSkills: true\n",
+            Some(Path::new("/etc/db")),
+        )
+        .unwrap();
         assert_eq!(c.git.credentials, GitCredentials::Lend);
         assert_eq!(c.run().skills, vec!["/etc/db/team".to_string(), "https://x/y.git".to_string()]);
         assert!(c.run().user_skills);
@@ -251,7 +290,10 @@ mod tests {
         let d = scratch("servers");
         let p = d.join("servers.json");
         assert_eq!(Servers::load_from(&p).unwrap(), Servers::default());
-        let s = Servers { primary: Some("home".into()), servers: vec![Server { name: "home".into(), address: "https://h.example".into(), id: None }] };
+        let s = Servers {
+            primary: Some("home".into()),
+            servers: vec![Server { name: "home".into(), address: "https://h.example".into(), id: None }],
+        };
         s.save_to(&p).unwrap();
         assert_eq!(Servers::load_from(&p).unwrap(), s);
         assert!(s.find(&Endpoint::parse("https://h.example/").unwrap()).is_some());
@@ -269,33 +311,4 @@ mod tests {
         assert_eq!(a.to_bytes(), b.to_bytes());
         assert!(std::fs::read_to_string(&p).unwrap().starts_with("-----BEGIN PRIVATE KEY-----"));
     }
-}
-
-// ---- which server ---------------------------------------------------------------------------
-
-/// The server this app opens on, chosen in the CLI's order: `--server`, `$DISCOBOX_SERVER`, the
-/// primary in `servers.json`, then `$DISCOBOX_SERVER_ADDRESS` or this computer's own socket.
-/// A value without `://` names a registered server. Returns the endpoint and its name, if any.
-pub fn choose_server(flag: Option<&str>) -> Result<(Endpoint, Option<String>), String> {
-    let servers = Servers::load()?;
-    let named = |value: &str| -> Result<(Endpoint, Option<String>), String> {
-        if value.contains("://") {
-            let e = Endpoint::parse(value)?;
-            let name = servers.find(&e).map(|s| s.name.clone());
-            return Ok((e, name));
-        }
-        let s = servers.servers.iter().find(|s| s.name == value)
-            .ok_or_else(|| format!("no server is registered as {value:?}; see discobox admin remote ls"))?;
-        Ok((Endpoint::parse(&s.address)?, Some(s.name.clone())))
-    };
-    if let Some(v) = flag.map(str::trim).filter(|v| !v.is_empty()) {
-        return named(v);
-    }
-    if let Some(v) = std::env::var("DISCOBOX_SERVER").ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty()) {
-        return named(&v);
-    }
-    if let Some(p) = servers.primary.as_deref().filter(|p| !p.is_empty()) {
-        return named(p);
-    }
-    Ok((super::endpoint::default_local()?, None))
 }

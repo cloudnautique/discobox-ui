@@ -10,7 +10,8 @@ use crate::theme::{Palette, font};
 use rune::{Color, Cursor, El, PopupItem, PopupMenu, ScrollSpec, Tx, col, el, icon, row, text, text_input};
 
 pub fn sidebar(s: &State, p: &Palette) -> El {
-    col().key("sidebar")
+    col()
+        .key("sidebar")
         .w(s.sidebar_width)
         .h_full()
         .min_h(0.0)
@@ -26,12 +27,20 @@ pub fn sidebar(s: &State, p: &Palette) -> El {
 
 fn header(s: &State, p: &Palette) -> El {
     let (total, _, _) = s.counts();
-    row().key("sidebar-header").px(10.0).pt(8.0).pb(6.0).gap(2.0).center_y()
+    row()
+        .key("sidebar-header")
+        .px(10.0)
+        .pt(8.0)
+        .pb(6.0)
+        .gap(2.0)
+        .center_y()
         .child(text("Boxes").font(font::HEADLINE).color(p.text))
         .child(text(total.to_string()).font(font::CAPTION).color(p.text_tertiary).pl(6.0))
         .child(el().grow(1.0))
-        .child(icon_button("filter-menu", &icons::FILTER, "Filter and group boxes", p)
-            .on_press_tx(|s: &mut State, tx| filter_menu(s, tx)))
+        .child(
+            icon_button("filter-menu", &icons::FILTER, "Filter and group boxes", p)
+                .on_press_tx(|s: &mut State, tx| filter_menu(s, tx)),
+        )
         .child(icon_button("sidebar-refresh", &icons::REFRESH, "Refresh", p).on_press(|s: &mut State| s.refresh()))
 }
 
@@ -105,7 +114,8 @@ fn search(s: &State, p: &Palette) -> El {
         .grow(1.0)
         .label("Find a box")
         .on_edit(|s: &mut State| &mut s.search);
-    row().key("search-row")
+    row()
+        .key("search-row")
         .mx(10.0)
         .mb(6.0)
         .h(26.0)
@@ -120,9 +130,10 @@ fn search(s: &State, p: &Palette) -> El {
 
 fn filters(s: &State, p: &Palette) -> El {
     let options: Vec<(ActivityFilter, &str)> = ActivityFilter::ALL.iter().map(|f| (*f, f.title())).collect();
-    row().px(10.0).pb(6.0).child(
-        segmented("activity-filter", &options, s.filter, p, |s: &mut State, f| s.filter = f).w_full(),
-    )
+    row()
+        .px(10.0)
+        .pb(6.0)
+        .child(segmented("activity-filter", &options, s.filter, p, |s: &mut State, f| s.filter = f).w_full())
 }
 
 /// "All:" or "Any:" and a capsule per tag selector, each with ×.
@@ -130,18 +141,34 @@ fn tag_capsules(s: &State, p: &Palette) -> El {
     if s.tag_filters.is_empty() {
         return el();
     }
-    let mut capsules = row().key("tag-filters").px(10.0).pb(6.0).gap(4.0).flex_wrap().center_y()
-        .child(text(if s.tag_match_all { "All:" } else { "Any:" }).font(font::CAPTION_SEMIBOLD).color(p.text_secondary));
+    let mut capsules = row().key("tag-filters").px(10.0).pb(6.0).gap(4.0).flex_wrap().center_y().child(
+        text(if s.tag_match_all { "All:" } else { "Any:" }).font(font::CAPTION_SEMIBOLD).color(p.text_secondary),
+    );
     for sel in &s.tag_filters {
         let remove = sel.clone();
         capsules = capsules.child(
-            row().key(format!("tag-filter-{sel}")).h(18.0).pl(6.0).pr(2.0).gap(2.0).center_y().radius(9.0).fill(p.accent.alpha(0.14))
+            row()
+                .key(format!("tag-filter-{sel}"))
+                .h(18.0)
+                .pl(6.0)
+                .pr(2.0)
+                .gap(2.0)
+                .center_y()
+                .radius(9.0)
+                .fill(p.accent.alpha(0.14))
                 .child(icon(&icons::TAG, 9.0).color(p.accent))
                 .child(text(sel.clone()).font(font::CAPTION).color(p.text))
-                .child(el().size(14.0, 14.0).center().radius(7.0).hover_fill(p.hover).cursor(Cursor::Pointer)
-                    .role("button").label(format!("Remove {sel}"))
-                    .on_press(move |s: &mut State| s.toggle_tag_filter(&remove))
-                    .child(icon(&icons::X, 8.0).color(p.text_secondary))),
+                .child(
+                    el().size(14.0, 14.0)
+                        .center()
+                        .radius(7.0)
+                        .hover_fill(p.hover)
+                        .cursor(Cursor::Pointer)
+                        .role("button")
+                        .label(format!("Remove {sel}"))
+                        .on_press(move |s: &mut State| s.toggle_tag_filter(&remove))
+                        .child(icon(&icons::X, 8.0).color(p.text_secondary)),
+                ),
         );
     }
     capsules
@@ -157,8 +184,15 @@ pub fn connection_color(c: &Connection, p: &Palette) -> Color {
 
 fn computers(s: &State, p: &Palette) -> El {
     let expanded = s.prefs.sidebar_computers_expanded;
-    let scope_name = s.prefs.scope.as_ref().and_then(|id| s.host(id)).map(|h| h.name.clone()).unwrap_or_else(|| "All computers".into());
-    let header = row().key("computers-header")
+    let scope_name = s
+        .prefs
+        .scope
+        .as_ref()
+        .and_then(|id| s.host(id))
+        .map(|h| h.name.clone())
+        .unwrap_or_else(|| "All computers".into());
+    let header = row()
+        .key("computers-header")
         .px(8.0)
         .py(6.0)
         .gap(6.0)
@@ -179,10 +213,19 @@ fn computers(s: &State, p: &Palette) -> El {
     if s.hosts.len() > 1 {
         let on = s.prefs.scope.is_none();
         section = section.child(
-            row().key("computer-all").px(8.0).py(6.0).gap(8.0).center_y().radius(6.0)
+            row()
+                .key("computer-all")
+                .px(8.0)
+                .py(6.0)
+                .gap(8.0)
+                .center_y()
+                .radius(6.0)
                 .fill(if on { p.selection } else { Color::TRANSPARENT })
                 .hover_fill(if on { p.selection } else { p.hover })
-                .cursor(Cursor::Pointer).role("option").checked(on).label("All computers")
+                .cursor(Cursor::Pointer)
+                .role("option")
+                .checked(on)
+                .label("All computers")
                 .on_press(|s: &mut State| s.set_scope(None))
                 .child(icon(&icons::GLOBE, 14.0).color(p.text_secondary))
                 .child(text("All computers").font(font::CALLOUT).color(p.text).truncate().grow(1.0)),
@@ -203,7 +246,8 @@ fn computer_row(s: &State, h: &Host, p: &Palette) -> El {
         help.push_str(&format!("\n{e}"));
     }
     let name = if h.local && !h.is_demo() { format!("{} (This computer)", h.name) } else { h.name.clone() };
-    row().key(format!("computer-{}", h.id))
+    row()
+        .key(format!("computer-{}", h.id))
         .px(8.0)
         .py(6.0)
         .gap(8.0)
@@ -236,7 +280,7 @@ fn computer_menu(s: &State, id: &str, at: impl Into<rune::PopupAnchor>, tx: &mut
         .separator()
         .item(PopupItem::new("copy", "Copy Address"));
     let id = id.to_string();
-    tx.popup_menu(menu, at, move |s: &mut State, picked, tx| match picked.as_deref() {
+    tx.popup_menu(menu, at, move |s: &mut State, picked, tx| match picked {
         Some("all") => s.set_scope(None),
         Some("show") => s.set_scope(Some(id.clone())),
         Some("retry") => s.retry(&id),
@@ -255,25 +299,35 @@ fn list(s: &State, p: &Palette) -> El {
     let rows = s.sidebar_rows();
     let mut list = col().key("box-list").w_full().px(7.0).pb(8.0).gap(1.0).role("list").label("Boxes");
     if !s.loaded() {
-        let message = s.scoped_hosts().find_map(|h| h.connection.error().map(str::to_string)).unwrap_or_else(|| "Loading boxes…".into());
+        let message = s
+            .scoped_hosts()
+            .find_map(|h| h.connection.error().map(str::to_string))
+            .unwrap_or_else(|| "Loading boxes…".into());
         list = list.child(empty_state(&message, p));
     } else if rows.is_empty() {
         let mut empty = empty_state("No matching boxes", p);
         if s.filter != ActivityFilter::All || !s.tag_filters.is_empty() {
-            empty = empty.child(super::widgets::button("clear-filters", "Clear filters", false, p).on_press(|s: &mut State| {
-                s.filter = ActivityFilter::All;
-                s.tag_filters.clear();
-            }));
+            empty = empty.child(super::widgets::button("clear-filters", "Clear filters", false, p).on_press(
+                |s: &mut State| {
+                    s.filter = ActivityFilter::All;
+                    s.tag_filters.clear();
+                },
+            ));
         }
         if s.prefs.scope.is_some() && s.hosts.len() > 1 {
-            empty = empty.child(super::widgets::button("show-all", "Show all computers", false, p).on_press(|s: &mut State| s.set_scope(None)));
+            empty = empty.child(
+                super::widgets::button("show-all", "Show all computers", false, p)
+                    .on_press(|s: &mut State| s.set_scope(None)),
+            );
         }
         list = list.child(empty);
     }
     let show_computer = s.prefs.scope.is_none() && s.hosts.len() > 1;
     for r in rows {
         list = list.child(match r {
-            SidebarRow::Section(title) => text(title).font(font::CAPTION_SEMIBOLD).color(p.text_tertiary).px(4.0).pt(8.0).pb(3.0),
+            SidebarRow::Section(title) => {
+                text(title).font(font::CAPTION_SEMIBOLD).color(p.text_tertiary).px(4.0).pt(8.0).pb(3.0)
+            }
             SidebarRow::Group { name, kind, count, collapsed } => group_header(name, kind, count, collapsed, p),
             SidebarRow::Box { host, b, depth, .. } => box_row(s, host, b, depth, show_computer, p),
         });
@@ -282,7 +336,12 @@ fn list(s: &State, p: &Palette) -> El {
 }
 
 fn empty_state(message: &str, p: &Palette) -> El {
-    col().w_full().padding(16.0).gap(8.0).center().child(text(message.to_string()).font(font::CALLOUT).color(p.text_secondary).max_lines(4))
+    col()
+        .w_full()
+        .padding(16.0)
+        .gap(8.0)
+        .center()
+        .child(text(message.to_string()).font(font::CALLOUT).color(p.text_secondary).max_lines(4))
 }
 
 fn group_header(name: String, kind: Grouping, count: usize, collapsed: bool, p: &Palette) -> El {
@@ -295,12 +354,19 @@ fn group_header(name: String, kind: Grouping, count: usize, collapsed: bool, p: 
     };
     // "owner / repo", the repository in bold.
     let label = match (kind, name.rsplit_once('/')) {
-        (Grouping::Repository, Some((owner, repo))) => row().gap(0.0).grow(1.0).min_w(0.0)
+        (Grouping::Repository, Some((owner, repo))) => row()
+            .gap(0.0)
+            .grow(1.0)
+            .min_w(0.0)
             .child(text(format!("{owner} / ")).font(font::CAPTION).color(p.text_secondary).truncate())
             .child(text(repo.to_string()).font(font::CAPTION_SEMIBOLD).color(p.text_secondary).truncate()),
-        _ => row().grow(1.0).min_w(0.0).child(text(name.clone()).font(font::CAPTION_SEMIBOLD).color(p.text_secondary).truncate()),
+        _ => row()
+            .grow(1.0)
+            .min_w(0.0)
+            .child(text(name.clone()).font(font::CAPTION_SEMIBOLD).color(p.text_secondary).truncate()),
     };
-    row().key(format!("group-{name}"))
+    row()
+        .key(format!("group-{name}"))
         .w_full()
         .pt(10.0)
         .pb(5.0)
@@ -340,7 +406,8 @@ fn box_row(s: &State, h: &Host, b: &Sandbox, depth: usize, show_computer: bool, 
     let (pick, menu_target) = (target.clone(), target.clone());
     // Last-known boxes of a computer that can't be reached are dimmed.
     let dim = !h.connection.is_connected();
-    row().key(format!("box-{}-{}", h.id, b.id))
+    row()
+        .key(format!("box-{}-{}", h.id, b.id))
         .w_full()
         .pl(4.0 + depth.min(5) as f32 * 12.0)
         .pr(6.0)
@@ -361,7 +428,10 @@ fn box_row(s: &State, h: &Host, b: &Sandbox, depth: usize, show_computer: bool, 
         })
         .child(status_light(indicator, p))
         .child(
-            col().grow(1.0).min_w(0.0).gap(2.0)
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(2.0)
                 .child(text(b.title().to_string()).font(font::CALLOUT_MEDIUM).color(p.text).max_lines(2))
                 .child(text(detail.join(" · ")).font(font::CAPTION).color(detail_color).truncate()),
         )
@@ -390,7 +460,7 @@ pub fn box_menu(s: &State, target: &BoxRef, at: impl Into<rune::PopupAnchor>, tx
     }
     menu = menu.separator().item(PopupItem::new("copy-id", "Copy Box ID"));
     let target = target.clone();
-    tx.popup_menu(menu, at, move |s: &mut State, picked, tx| match picked.as_deref() {
+    tx.popup_menu(menu, at, move |s: &mut State, picked, tx| match picked {
         Some("copy-id") => tx.copy(target.id.clone()),
         Some(action) => s.box_action(&target, action, None),
         None => {}
@@ -403,7 +473,8 @@ fn footer(s: &State, p: &Palette) -> El {
     if attention > 0 {
         summary.push_str(&format!(" · {attention} need attention"));
     }
-    row().key("sidebar-footer")
+    row()
+        .key("sidebar-footer")
         .w_full()
         .px(12.0)
         .py(8.0)

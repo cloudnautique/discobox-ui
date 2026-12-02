@@ -166,7 +166,8 @@ impl Sandbox {
             let dir = field("localDirectory")?.trim_end_matches(['/', '\\']);
             dir.rsplit(['/', '\\']).next().filter(|n| !n.is_empty()).map(str::to_string)
         };
-        let raw = field("url").map(str::to_string)
+        let raw = field("url")
+            .map(str::to_string)
             .or_else(from_cache)
             .or_else(folder)
             .or_else(|| self.tag("repository").filter(|v| !v.is_empty()).map(str::to_string))?;
@@ -185,10 +186,15 @@ impl Sandbox {
 
     /// The primary source's branch as the agent reports it, else the `branch` tag.
     pub fn branch(&self) -> Option<String> {
-        let reported = self.runtime.agent_status.as_ref()
-            .and_then(|a| a.get("sources")).and_then(Value::as_array)
+        let reported = self
+            .runtime
+            .agent_status
+            .as_ref()
+            .and_then(|a| a.get("sources"))
+            .and_then(Value::as_array)
             .and_then(|srcs| srcs.iter().find(|s| s.get("slug").and_then(Value::as_str) == Some("primary")))
-            .and_then(|s| s.get("branch")).and_then(Value::as_str);
+            .and_then(|s| s.get("branch"))
+            .and_then(Value::as_str);
         reported.or_else(|| self.tag("branch")).filter(|b| !b.is_empty()).map(str::to_string)
     }
 
@@ -266,7 +272,9 @@ mod tests {
 
     #[test]
     fn search_reads_tags_and_description() {
-        let b = decode(r#"{"id":"x","displayName":"Native","meta":{"description":"Desktop","tags":{"repository":"discobox-ui"}}}"#);
+        let b = decode(
+            r#"{"id":"x","displayName":"Native","meta":{"description":"Desktop","tags":{"repository":"discobox-ui"}}}"#,
+        );
         assert!(b.matches_search("DISCOBOX-ui"));
         assert!(b.matches_search("desk"));
         assert!(!b.matches_search("nothing"));
@@ -288,7 +296,8 @@ mod server_shape {
             "runtime": {"state": "ready", "runtimeState": "running", "displayState": "running",
                 "agentStatus": {"sources": [{"slug": "primary", "branch": "billing"}]}},
             "meta": {"tags": {}}, "unknownField": true
-        }]})).unwrap();
+        }]}))
+        .unwrap();
         let b = &list.sandboxes[0];
         assert_eq!(b.lifecycle(), Lifecycle::Running);
         assert_eq!(b.repository().as_deref(), Some("acme/stats"));
@@ -317,12 +326,18 @@ pub struct Exec {
 
 impl Exec {
     pub fn is_harness(&self) -> bool {
-        self.primary || self.harness_id.as_deref().is_some_and(|h| !h.is_empty()) || self.current_harness_id.as_deref().is_some_and(|h| !h.is_empty())
+        self.primary
+            || self.harness_id.as_deref().is_some_and(|h| !h.is_empty())
+            || self.current_harness_id.as_deref().is_some_and(|h| !h.is_empty())
     }
 
     /// A shell the person opened: a terminal that is neither the agent, a tool, nor a service.
     pub fn is_shell(&self) -> bool {
-        self.tty && !self.is_harness() && !self.metadata.contains_key("tool") && !self.metadata.contains_key("serviceId") && !self.metadata.contains_key("monitorName")
+        self.tty
+            && !self.is_harness()
+            && !self.metadata.contains_key("tool")
+            && !self.metadata.contains_key("serviceId")
+            && !self.metadata.contains_key("monitorName")
     }
 
     pub fn is_running(&self) -> bool {

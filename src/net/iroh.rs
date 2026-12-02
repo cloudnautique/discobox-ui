@@ -8,7 +8,6 @@ use iroh::endpoint::{Builder, Connection, ConnectionError, RecvStream, SendStrea
 use iroh::{EndpointAddr, PublicKey, RelayMode, RelayUrl, SecretKey, TransportAddr};
 use std::net::SocketAddr;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tokio::io::AsyncWriteExt;
 
 /// The ALPN for a client presenting a peer certificate; the server serves it beside the plain one.
 pub const ALPN_CERT: &[u8] = b"discobox/http/1+cert";
@@ -56,27 +55,32 @@ impl IrohPeer {
     }
 
     async fn endpoint(&self) -> Result<&iroh::Endpoint, ClientError> {
-        self.endpoint.get_or_try_init(|| async {
-            let relays: Vec<RelayUrl> = self.options.relays.iter().filter_map(|r| r.parse().ok()).collect();
-            let builder = if self.options.direct_only {
-                Builder::new(presets::Minimal)
-            } else if relays.is_empty() {
-                Builder::new(presets::N0)
-            } else {
-                Builder::new(presets::N0).relay_mode(RelayMode::custom(relays))
-            };
-            // A fresh transport key per process: a relay keeps one connection per key, so two
-            // processes sharing the enrolled key would evict each other.
-            // Relays and discovery are HTTPS: behind a proxy-only network they go through it, and
-            // trust the roots $SSL_CERT_FILE adds (a proxy that re-signs, as a discobox's does).
-            builder
-                .proxy_from_env()
-                .ca_tls_config(iroh::tls::CaTlsConfig::embedded().with_extra_roots(extra_roots()))
-                .secret_key(SecretKey::generate())
-                .bind()
-                .await
-                .map_err(|e| ClientError::new(format!("Couldn’t open a network socket for iroh: {e}")).kind(ErrorKind::Transport))
-        }).await
+        self.endpoint
+            .get_or_try_init(|| async {
+                let relays: Vec<RelayUrl> = self.options.relays.iter().filter_map(|r| r.parse().ok()).collect();
+                let builder = if self.options.direct_only {
+                    Builder::new(presets::Minimal)
+                } else if relays.is_empty() {
+                    Builder::new(presets::N0)
+                } else {
+                    Builder::new(presets::N0).relay_mode(RelayMode::custom(relays))
+                };
+                // A fresh transport key per process: a relay keeps one connection per key, so two
+                // processes sharing the enrolled key would evict each other.
+                // Relays and discovery are HTTPS: behind a proxy-only network they go through it, and
+                // trust the roots $SSL_CERT_FILE adds (a proxy that re-signs, as a discobox's does).
+                builder
+                    .proxy_from_env()
+                    .ca_tls_config(iroh::tls::CaTlsConfig::embedded().with_extra_roots(extra_roots()))
+                    .secret_key(SecretKey::generate())
+                    .bind()
+                    .await
+                    .map_err(|e| {
+                        ClientError::new(format!("Couldn’t open a network socket for iroh: {e}"))
+                            .kind(ErrorKind::Transport)
+                    })
+            })
+            .await
     }
 
     /// The shared connection, dialing (once, for every waiting caller) when there is none.
@@ -86,7 +90,8 @@ impl IrohPeer {
             return Ok(c.clone());
         }
         let ep = self.endpoint().await?;
-        let server = PublicKey::from_bytes(&self.server.0).map_err(|e| ClientError::new(format!("{}: {e}", self.server.display())))?;
+        let server = PublicKey::from_bytes(&self.server.0)
+            .map_err(|e| ClientError::new(format!("{}: {e}", self.server.display())))?;
         let addr = EndpointAddr::from_parts(server, self.addrs.iter().map(|a| TransportAddr::Ip(*a)));
         let conn = match tokio::time::timeout(DIAL_TIMEOUT, ep.connect(addr, ALPN_CERT)).await {
             Ok(Ok(c)) => c,
@@ -101,7 +106,8 @@ impl IrohPeer {
             send.finish().map_err(|e| e.to_string())?;
             let _ = recv.stop(0u32.into());
             Ok::<_, String>(())
-        }).await;
+        })
+        .await;
         match sent {
             Ok(Ok(())) => {}
             Ok(Err(e)) => return Err(self.refusal(&conn).unwrap_or_else(|| unreachable(&self.server, &e))),
@@ -156,7 +162,9 @@ impl IrohPeer {
         if lower.contains("not authorized") || lower.contains("not enrolled") || lower.contains("peer revoked") {
             let me = PeerId(self.issuer.verifying_key().to_bytes()).display();
             return Some(ClientError {
-                message: format!("{reason}. On that computer, run: discobox admin peer add {me} --name \"<this computer>\""),
+                message: format!(
+                    "{reason}. On that computer, run: discobox admin peer add {me} --name \"<this computer>\""
+                ),
                 kind: ErrorKind::Unauthorized,
                 http_status: Some(403),
             });
@@ -186,7 +194,12 @@ fn unix_now() -> u64 {
 /// Relays are HTTPS URLs with no credentials, query or fragment (the companion's rule).
 pub fn validate_relay(raw: &str) -> Result<(), ClientError> {
     let url = url::Url::parse(raw.trim()).map_err(|e| ClientError::new(format!("relay {raw:?}: {e}")))?;
-    if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some() || url.query().is_some() || url.fragment().is_some() {
+    if url.scheme() != "https"
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
         return Err(ClientError::new(format!("relay {raw:?} must be a plain https:// URL")));
     }
     Ok(())

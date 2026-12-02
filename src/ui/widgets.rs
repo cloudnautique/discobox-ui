@@ -21,8 +21,10 @@ pub fn icon_button(key: &str, glyph: &'static Icon, help: &str, p: &Palette) -> 
 
 /// A bordered push button, as `.bordered` in SwiftUI; `prominent` fills it with the accent.
 pub fn button(key: &str, title: &str, prominent: bool, p: &Palette) -> El {
-    let (fill, fg) = if prominent { (p.accent, if p.dark { p.canvas } else { rune::Color::WHITE }) } else { (p.surface, p.text) };
-    row().key(key)
+    let (fill, fg) =
+        if prominent { (p.accent, if p.dark { p.canvas } else { rune::Color::WHITE }) } else { (p.surface, p.text) };
+    row()
+        .key(key)
         .h(24.0)
         .px(10.0)
         .center_y()
@@ -62,18 +64,23 @@ pub fn segmented<S: 'static, T: Copy + PartialEq + 'static>(
     for (i, (value, title)) in options.iter().enumerate() {
         let on = *value == selected;
         let value = *value;
-        let mut seg = el().key(format!("{key}-{i}"))
-            .grow(1.0)
-            .h_full()
-            .center()
-            .radius(4.0)
-            .cursor(Cursor::Pointer)
-            .role("radio")
-            .label(title.to_string())
-            .checked(on)
-            .focusable(true)
-            .on_press(move |s: &mut S| pick(s, value))
-            .child(text(title.to_string()).font(if on { font::CAPTION_SEMIBOLD } else { font::CAPTION }).color(if on { p.text } else { p.text_secondary }));
+        let mut seg =
+            el().key(format!("{key}-{i}"))
+                .grow(1.0)
+                .h_full()
+                .center()
+                .radius(4.0)
+                .cursor(Cursor::Pointer)
+                .role("radio")
+                .label(title.to_string())
+                .checked(on)
+                .focusable(true)
+                .on_press(move |s: &mut S| pick(s, value))
+                .child(
+                    text(title.to_string())
+                        .font(if on { font::CAPTION_SEMIBOLD } else { font::CAPTION })
+                        .color(if on { p.text } else { p.text_secondary }),
+                );
         if on {
             seg = seg.fill(p.canvas).shadow(0.5, 1.0, rune::Color { r: 0.0, g: 0.0, b: 0.0, a: 0.15 });
         } else {
@@ -95,6 +102,11 @@ pub fn hairline_v(p: &Palette) -> El {
 
 /// A small outlined label: tags, repositories, platforms.
 pub fn chip(label: &str, p: &Palette) -> El {
-    row().h(18.0).px(6.0).center_y().radius(4.0).border(1.0, p.border)
+    row()
+        .h(18.0)
+        .px(6.0)
+        .center_y()
+        .radius(4.0)
+        .border(1.0, p.border)
         .child(text(label.to_string()).font(font::CAPTION).color(p.text_secondary))
 }

@@ -9,15 +9,33 @@ use rune::{El, ScrollSpec, col, el, icon, row, text};
 
 pub fn workspace(s: &State, p: &Palette) -> El {
     let Some((h, b)) = s.selected_box() else {
-        return col().key("workspace").grow(1.0).h_full().min_w(0.0).center().fill(p.canvas).gap(8.0)
+        return col()
+            .key("workspace")
+            .grow(1.0)
+            .h_full()
+            .min_w(0.0)
+            .center()
+            .fill(p.canvas)
+            .gap(8.0)
             .child(icon(&icons::LAYERS, 28.0).color(p.text_tertiary))
-            .child(text(if s.loaded() { "Select a box" } else { "Connecting to Discobox…" }).font(font::TITLE2).color(p.text_secondary))
+            .child(
+                text(if s.loaded() { "Select a box" } else { "Connecting to Discobox…" })
+                    .font(font::TITLE2)
+                    .color(p.text_secondary),
+            )
             .child(text("Boxes on your computers appear in the sidebar.").font(font::CALLOUT).color(p.text_tertiary));
     };
-    let body = row().grow(1.0).min_h(0.0).w_full()
-        .child(panes(s, b, p))
-        .child(if s.prefs.inspector_open { row().h_full().child(hairline_v(p)).child(inspector(b, p)) } else { el() });
-    col().key("workspace").grow(1.0).h_full().min_w(0.0).fill(p.canvas)
+    let body = row().grow(1.0).min_h(0.0).w_full().child(panes(s, b, p)).child(if s.prefs.inspector_open {
+        row().h_full().child(hairline_v(p)).child(inspector(b, p))
+    } else {
+        el()
+    });
+    col()
+        .key("workspace")
+        .grow(1.0)
+        .h_full()
+        .min_w(0.0)
+        .fill(p.canvas)
         .child(header(s, h, b, p))
         .child(notice(s, p))
         .child(body)
@@ -33,22 +51,39 @@ fn header(s: &State, h: &Host, b: &Sandbox, p: &Palette) -> El {
     if let Some(branch) = b.branch() {
         chips = chips.child(chip(&branch, p));
     }
-    let title = col().grow(1.0).min_w(0.0).gap(3.0)
-        .child(row().gap(4.0).center_y()
-            .child(status_light(indicator, p))
-            .child(text(b.title().to_string()).font(font::TITLE2).color(p.text).truncate()))
-        .child(row().gap(8.0).center_y().pl(22.0)
-            .child(text(b.lifecycle().title()).font(font::CALLOUT).color(p.text_secondary))
-            .child(chips));
+    let title = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(3.0)
+        .child(
+            row()
+                .gap(4.0)
+                .center_y()
+                .child(status_light(indicator, p))
+                .child(text(b.title().to_string()).font(font::TITLE2).color(p.text).truncate()),
+        )
+        .child(
+            row()
+                .gap(8.0)
+                .center_y()
+                .pl(22.0)
+                .child(text(b.lifecycle().title()).font(font::CALLOUT).color(p.text_secondary))
+                .child(chips),
+        );
     let pending = s.is_pending(&target);
     let id = target.clone();
     let primary = match b.lifecycle() {
-        Lifecycle::Archived => button("restore", "Restore", true, p).on_press(move |s: &mut State| s.box_action(&id, "unarchive", None)),
-        Lifecycle::Running => button("stop", "Stop", false, p).on_press(move |s: &mut State| s.box_action(&id, "stop", None)),
+        Lifecycle::Archived => {
+            button("restore", "Restore", true, p).on_press(move |s: &mut State| s.box_action(&id, "unarchive", None))
+        }
+        Lifecycle::Running => {
+            button("stop", "Stop", false, p).on_press(move |s: &mut State| s.box_action(&id, "stop", None))
+        }
         _ => button("start", "Start", true, p).on_press(move |s: &mut State| s.box_action(&id, "start", None)),
     };
     let more_id = target.clone();
-    row().key("workspace-header")
+    row()
+        .key("workspace-header")
         .w_full()
         .px(16.0)
         .py(10.0)
@@ -58,14 +93,22 @@ fn header(s: &State, h: &Host, b: &Sandbox, p: &Palette) -> El {
         .border_sides([0.0, 0.0, 1.0, 0.0], p.border)
         .child(title)
         .child(primary.opacity(if pending { 0.5 } else { 1.0 }))
-        .child(icon_button("box-more", &icons::ELLIPSIS, "Box actions", p)
-            .on_press_tx(move |s: &mut State, tx| super::sidebar::box_menu(s, &more_id, "box-more", tx)))
+        .child(
+            icon_button("box-more", &icons::ELLIPSIS, "Box actions", p)
+                .on_press_tx(move |s: &mut State, tx| super::sidebar::box_menu(s, &more_id, "box-more", tx)),
+        )
 }
 
 fn notice(s: &State, p: &Palette) -> El {
     let Some((message, error)) = &s.notice else { return el() };
     let color = if *error { p.danger } else { p.text_secondary };
-    row().key("notice").w_full().px(16.0).py(6.0).gap(8.0).center_y()
+    row()
+        .key("notice")
+        .w_full()
+        .px(16.0)
+        .py(6.0)
+        .gap(8.0)
+        .center_y()
         .fill(if *error { p.danger.alpha(0.08) } else { p.surface })
         .border_sides([0.0, 0.0, 1.0, 0.0], p.border)
         .child(icon(if *error { &icons::ALERT } else { &icons::CHECK }, 12.0).color(color))
@@ -84,29 +127,47 @@ fn panes(s: &State, b: &Sandbox, p: &Palette) -> El {
             let id = e.id.clone();
             let glyph = &icons::TERMINAL;
             tabs = tabs.child(
-                row().key(format!("tab-{}", e.id)).h(28.0).px(12.0).gap(6.0).center_y().radius(6.0)
+                row()
+                    .key(format!("tab-{}", e.id))
+                    .h(28.0)
+                    .px(12.0)
+                    .gap(6.0)
+                    .center_y()
+                    .radius(6.0)
                     .fill(if on { p.surface } else { rune::Color::TRANSPARENT })
                     .border(if on { 1.0 } else { 0.0 }, p.border)
                     .hover_fill(if on { p.surface } else { p.hover })
-                    .cursor(rune::Cursor::Pointer).role("tab").checked(on).label(e.title())
+                    .cursor(rune::Cursor::Pointer)
+                    .role("tab")
+                    .checked(on)
+                    .label(e.title())
                     .on_press(move |s: &mut State| s.show_terminal(&id))
                     .child(icon(glyph, 12.0).color(if e.is_running() { p.text_secondary } else { p.text_tertiary }))
-                    .child(text(e.title()).font(if on { font::CALLOUT_MEDIUM } else { font::CALLOUT }).color(if on { p.text } else { p.text_secondary })),
+                    .child(text(e.title()).font(if on { font::CALLOUT_MEDIUM } else { font::CALLOUT }).color(if on {
+                        p.text
+                    } else {
+                        p.text_secondary
+                    })),
             );
         }
     }
     let caption = match details.and_then(|d| d.screen.as_ref().map(|sc| (d, sc))) {
-        Some((d, sc)) if sc.observed_at.is_some() || d.shown().is_some_and(|e| !e.is_running()) => "Saved output".to_string(),
+        Some((d, sc)) if sc.observed_at.is_some() || d.shown().is_some_and(|e| !e.is_running()) => {
+            "Saved output".to_string()
+        }
         Some(_) if s.details_interval(true).is_some() => "Live preview · read-only".to_string(),
         Some(_) => "Preview · read-only (refresh paused)".to_string(),
         None => String::new(),
     };
-    tabs = tabs.child(el().grow(1.0))
-        .child(text(caption).font(font::CAPTION).color(p.text_tertiary))
-        .child(icon_button("reload-screen", &icons::REFRESH, "Reload this terminal", p).on_press(|s: &mut State| s.reload_screen()));
+    tabs = tabs.child(el().grow(1.0)).child(text(caption).font(font::CAPTION).color(p.text_tertiary)).child(
+        icon_button("reload-screen", &icons::REFRESH, "Reload this terminal", p)
+            .on_press(|s: &mut State| s.reload_screen()),
+    );
 
     let fg = p.terminal_fg;
-    let message = |m: String| col().grow(1.0).min_h(0.0).w_full().child(text(m).font(font::MONO).color(fg.alpha(0.7)).max_lines(6));
+    let message = |m: String| {
+        col().grow(1.0).min_h(0.0).w_full().child(text(m).font(font::MONO).color(fg.alpha(0.7)).max_lines(6))
+    };
     let body = match details {
         _ if b.is_archived() => message("This box is archived. Restore it to work in it again.".into()),
         Some(d) if d.screen.is_some() => {
@@ -116,9 +177,14 @@ fn panes(s: &State, b: &Sandbox, p: &Palette) -> El {
             while lines.last().is_some_and(|l| l.trim().is_empty()) {
                 lines.pop();
             }
-            col().grow(1.0).min_h(0.0).w_full()
-                .child(col().w_full().child(text(lines.join("\n")).font(font::MONO).color(fg).selectable(true))
-                    .scroll(ScrollSpec::stick_bottom()).grow(1.0).min_h(0.0))
+            col().grow(1.0).min_h(0.0).w_full().child(
+                col()
+                    .w_full()
+                    .child(text(lines.join("\n")).font(font::MONO).color(fg).selectable(true))
+                    .scroll(ScrollSpec::stick_bottom())
+                    .grow(1.0)
+                    .min_h(0.0),
+            )
         }
         Some(d) if d.screen_error.is_some() => message(d.screen_error.clone().unwrap()),
         Some(d) if d.error.is_some() => message(d.error.clone().unwrap()),
@@ -128,8 +194,13 @@ fn panes(s: &State, b: &Sandbox, p: &Palette) -> El {
         }),
         _ => message("Loading the terminal…".into()),
     };
-    let term = col().key("pane-agent").grow(1.0).min_h(0.0).w_full().radius(8.0).fill(p.terminal_bg).padding(14.0).child(body);
-    col().key("panes").grow(1.0).h_full().min_w(0.0)
+    let term =
+        col().key("pane-agent").grow(1.0).min_h(0.0).w_full().radius(8.0).fill(p.terminal_bg).padding(14.0).child(body);
+    col()
+        .key("panes")
+        .grow(1.0)
+        .h_full()
+        .min_w(0.0)
         .child(tabs)
         .child(col().grow(1.0).min_h(0.0).px(12.0).pb(12.0).child(term))
 }
@@ -153,16 +224,28 @@ fn inspector(b: &Sandbox, p: &Palette) -> El {
     }
     let mut list = col().gap(10.0);
     for (label, value) in facts {
-        list = list.child(col().gap(2.0)
-            .child(text(label).font(font::CAPTION).color(p.text_tertiary))
-            .child(text(value).font(font::CALLOUT).color(p.text).max_lines(2)));
+        list = list.child(
+            col()
+                .gap(2.0)
+                .child(text(label).font(font::CAPTION).color(p.text_tertiary))
+                .child(text(value).font(font::CALLOUT).color(p.text).max_lines(2)),
+        );
     }
-    let mut body = col().key("inspector-body").w_full().padding(14.0).gap(14.0)
+    let mut body = col()
+        .key("inspector-body")
+        .w_full()
+        .padding(14.0)
+        .gap(14.0)
         .child(text("Details").font(font::HEADLINE).color(p.text));
     if let Some(d) = b.description() {
         body = body.child(text(d.to_string()).font(font::CALLOUT).color(p.text_secondary));
     }
     body = body.child(list);
-    col().key("inspector").w(260.0).h_full().min_h(0.0).fill(p.surface)
+    col()
+        .key("inspector")
+        .w(260.0)
+        .h_full()
+        .min_h(0.0)
+        .fill(p.surface)
         .child(body.scroll(ScrollSpec::default()).grow(1.0).min_h(0.0))
 }

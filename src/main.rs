@@ -1,5 +1,9 @@
 //! Discobox: the native client for Discobox boxes, on Rune.
 
+// The port is being built toward parity with discobox-ui (docs/PARITY.md): wire models, routes
+// and config readers land ahead of the screens that use them. Drop this once parity is reached.
+#![allow(dead_code)]
+
 mod app;
 mod client;
 mod jobs;
@@ -11,7 +15,7 @@ mod theme;
 mod ui;
 
 use app::{Host, Presence, State};
-use client::{ApiClient, BridgeRequest, Client, DemoClient, Operation};
+use client::{ApiClient, Client, DemoClient, Operation, Request};
 use keys::{AppAction, Command, LeaderOutcome};
 use net::endpoint::Endpoint;
 use net::iroh::IrohOptions;
@@ -28,11 +32,7 @@ fn flag(name: &str) -> Option<String> {
     let args: Vec<String> = std::env::args().collect();
     let long = format!("--{name}");
     args.iter().enumerate().find_map(|(i, a)| {
-        if a == &long {
-            args.get(i + 1).cloned()
-        } else {
-            a.strip_prefix(&format!("{long}=")).map(str::to_string)
-        }
+        if a == &long { args.get(i + 1).cloned() } else { a.strip_prefix(&format!("{long}=")).map(str::to_string) }
     })
 }
 
@@ -57,7 +57,7 @@ fn api_host(endpoint: Endpoint, name: String, iroh: IrohOptions) -> Host {
 fn configured_hosts(prefs: &Prefs) -> (Vec<Host>, Vec<String>) {
     let mut hosts: Vec<Host> = Vec::new();
     let mut problems = Vec::new();
-    let mut add = |hosts: &mut Vec<Host>, endpoint: Endpoint, name: String, iroh: IrohOptions| {
+    let add = |hosts: &mut Vec<Host>, endpoint: Endpoint, name: String, iroh: IrohOptions| {
         if !hosts.iter().any(|h| h.id == endpoint.key()) {
             hosts.push(api_host(endpoint, name, iroh));
         }
@@ -82,7 +82,12 @@ fn configured_hosts(prefs: &Prefs) -> (Vec<Host>, Vec<String>) {
     }
     for c in &prefs.saved_connections {
         match Endpoint::parse(c.endpoint.trim()) {
-            Ok(e) => add(&mut hosts, e, c.name.clone(), IrohOptions { relays: c.relays(), direct_only: c.direct_only, identity: None }),
+            Ok(e) => add(
+                &mut hosts,
+                e,
+                c.name.clone(),
+                IrohOptions { relays: c.relays(), direct_only: c.direct_only, identity: None },
+            ),
             Err(e) => problems.push(format!("{}: {e}", c.name)),
         }
     }
@@ -121,8 +126,9 @@ fn probe() -> i32 {
     let mut status = 0;
     for h in &hosts {
         println!("server   {} ({})", h.address, h.name);
-        let project = match h.client.perform(&BridgeRequest::new(Operation::DefaultProject)) {
-            Ok(body) => serde_json::from_slice::<serde_json::Value>(&body).ok()
+        let project = match h.client.perform(&Request::new(Operation::DefaultProject)) {
+            Ok(body) => serde_json::from_slice::<serde_json::Value>(&body)
+                .ok()
                 .and_then(|v| v.get("id").and_then(|i| i.as_str()).map(str::to_string))
                 .unwrap_or_else(|| "default".into()),
             Err(e) if e.kind == client::ErrorKind::Unauthorized => {
@@ -136,13 +142,21 @@ fn probe() -> i32 {
             }
         };
         println!("project  {project}");
-        match h.client.perform(&BridgeRequest::new(Operation::Sandboxes).project(&project))
+        match h
+            .client
+            .perform(&Request::new(Operation::Sandboxes).project(&project))
             .and_then(|b| client::decode::<model::SandboxList>(Operation::Sandboxes, &b))
         {
             Ok(list) => {
                 println!("boxes    {}", list.sandboxes.len());
                 for b in &list.sandboxes {
-                    println!("  {:<22} {:<10} {:<40} {}", b.id, b.lifecycle().title(), b.repository().unwrap_or_default(), b.title());
+                    println!(
+                        "  {:<22} {:<10} {:<40} {}",
+                        b.id,
+                        b.lifecycle().title(),
+                        b.repository().unwrap_or_default(),
+                        b.title()
+                    );
                 }
             }
             Err(e) => {
@@ -183,7 +197,8 @@ fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 return true;
             }
             LeaderOutcome::Unknown => {
-                s.notice = Some((format!("No command for that key. Press {} ? for the list.", bindings.leader_label()), true));
+                s.notice =
+                    Some((format!("No command for that key. Press {} ? for the list.", bindings.leader_label()), true));
                 return true;
             }
             // The literal leader and tab numbers go to the terminal, which arrives with the
@@ -345,8 +360,11 @@ fn main() {
                 demo_scene(s);
                 struct Down;
                 impl Client for Down {
-                    fn perform(&self, _: &BridgeRequest) -> client::Result<Vec<u8>> {
-                        Err(client::ClientError::new("Couldn’t reach d1-dtztd73 over iroh: no answer within 30 seconds").kind(client::ErrorKind::Transport))
+                    fn perform(&self, _: &Request) -> client::Result<Vec<u8>> {
+                        Err(client::ClientError::new(
+                            "Couldn’t reach d1-dtztd73 over iroh: no answer within 30 seconds",
+                        )
+                        .kind(client::ErrorKind::Transport))
                     }
                 }
                 s.hosts.push(Host::new("lab", "Lab", "discobox://lab", false, Arc::new(Down)));

@@ -1,7 +1,7 @@
 //! Self-contained fixture data, ported from discobox-ui's `DemoClient`. Demo never opens a socket
 //! or starts a process, so screenshots, previews and headless tests need no server.
 
-use super::{BridgeRequest, Client, ClientError, Operation, Result};
+use super::{Client, ClientError, Operation, Request, Result};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
@@ -53,7 +53,7 @@ impl Client for DemoClient {
         true
     }
 
-    fn perform(&self, request: &BridgeRequest) -> Result<Vec<u8>> {
+    fn perform(&self, request: &Request) -> Result<Vec<u8>> {
         let mut inner = self.inner.lock().expect("demo lock");
         let sandbox = request.sandbox_id.clone().unwrap_or_default();
         match request.operation {
@@ -79,7 +79,9 @@ impl Client for DemoClient {
                     }
                     Some("rename") => b["displayName"] = json!(request.name.clone().unwrap_or_default()),
                     Some("archive") => b["runtime"] = json!({"state":"archived","displayState":"archived"}),
-                    Some("stop") | Some("unarchive") => b["runtime"] = json!({"state":"ready","runtimeState":"stopped"}),
+                    Some("stop") | Some("unarchive") => {
+                        b["runtime"] = json!({"state":"ready","runtimeState":"stopped"})
+                    }
                     _ => b["runtime"] = json!({"state":"ready","runtimeState":"running"}),
                 }
                 inner.overrides.insert(sandbox, b);
@@ -117,15 +119,43 @@ impl Client for DemoClient {
             Operation::Screen => {
                 let shell = request.exec_id.as_deref().is_some_and(|e| e.starts_with("shell-"));
                 let lines: Vec<&str> = if shell {
-                    vec!["discobox /workspace/discobox", "", "$ git status", "On branch feature/native-workspace", "nothing to commit, working tree clean", "", "$ "]
+                    vec![
+                        "discobox /workspace/discobox",
+                        "",
+                        "$ git status",
+                        "On branch feature/native-workspace",
+                        "nothing to commit, working tree clean",
+                        "",
+                        "$ ",
+                    ]
                 } else {
-                    vec!["╭─ Claude Code ───────────────────────────────────────╮", "│ /workspace/discobox                                │", "╰────────────────────────────────────────────────────╯", "", "❯ Build a native workspace for our existing boxes.", "", "● I’ve reviewed the API and the client boundaries.", "  Existing boxes remain available from every client.", "", "  ✓ Project and box navigation", "  ✓ Services and terminal inspection", "  ✓ Read-only by default", "", "Ready for your next message.", ""]
+                    vec![
+                        "╭─ Claude Code ───────────────────────────────────────╮",
+                        "│ /workspace/discobox                                │",
+                        "╰────────────────────────────────────────────────────╯",
+                        "",
+                        "❯ Build a native workspace for our existing boxes.",
+                        "",
+                        "● I’ve reviewed the API and the client boundaries.",
+                        "  Existing boxes remain available from every client.",
+                        "",
+                        "  ✓ Project and box navigation",
+                        "  ✓ Services and terminal inspection",
+                        "  ✓ Read-only by default",
+                        "",
+                        "Ready for your next message.",
+                        "",
+                    ]
                 };
-                ok(json!({"rows":24,"cols":100,"lines":lines,"scrollback":[],"title":"Native workspace","exited": sandbox == "demo-api"}))
+                ok(
+                    json!({"rows":24,"cols":100,"lines":lines,"scrollback":[],"title":"Native workspace","exited": sandbox == "demo-api"}),
+                )
             }
             Operation::NewShell => {
                 inner.closed_shells.remove("shell-1");
-                ok(json!({"id":"shell-1","status":"running","command":["bash"],"workdir":"/workspace/discobox","tty":true}))
+                ok(
+                    json!({"id":"shell-1","status":"running","command":["bash"],"workdir":"/workspace/discobox","tty":true}),
+                )
             }
             Operation::CloseShell | Operation::CloseTerminal => {
                 if let Some(id) = &request.exec_id {
@@ -135,7 +165,9 @@ impl Client for DemoClient {
             }
             Operation::Approvals => {
                 if inner.pending_requests {
-                    ok(json!({"approvalRequests":[{"kind":"credential","credential":{"id":"demo-request","sandboxId":"demo-ui","status":"pending","name":"GitHub","hosts":["api.github.com"],"grantTTLSeconds":3600,"justification":"Read repository issues to investigate a reported bug.","policy":{"statements":[{"effect":"allow","actions":["read"],"resource":{"type":"issue"}}],"resolved":{"primary.repo":"example/project"}}}}]}))
+                    ok(
+                        json!({"approvalRequests":[{"kind":"credential","credential":{"id":"demo-request","sandboxId":"demo-ui","status":"pending","name":"GitHub","hosts":["api.github.com"],"grantTTLSeconds":3600,"justification":"Read repository issues to investigate a reported bug.","policy":{"statements":[{"effect":"allow","actions":["read"],"resource":{"type":"issue"}}],"resolved":{"primary.repo":"example/project"}}}}]}),
+                    )
                 } else {
                     ok(json!({"approvalRequests":[]}))
                 }
@@ -145,15 +177,27 @@ impl Client for DemoClient {
                 ok(json!({}))
             }
             Operation::ApprovalContext => ok(json!({"secrets":[],"held":[],"bindings":[],"fingerprint":"demo"})),
-            Operation::Secrets => ok(json!({"secrets":[{"id":"demo-token","name":"GitHub token","host":"api.github.com","maxGrantTTLSeconds":28800}]})),
+            Operation::Secrets => ok(
+                json!({"secrets":[{"id":"demo-token","name":"GitHub token","host":"api.github.com","maxGrantTTLSeconds":28800}]}),
+            ),
             Operation::CreateSecret => ok(json!({"id":"demo-token"})),
             Operation::DeleteSecret | Operation::UpdateSecretLimits | Operation::ServerPeer => ok(json!({})),
-            Operation::Harnesses => ok(json!({"harnessConfigs":[{"id":"demo-harness","name":"Demo agent","configured":true}]})),
-            Operation::HarnessDetails => ok(json!({"harness":{"id":"demo-harness","name":"Demo agent","revision":2,"saveBack":{"version":1},"configuredFiles":[{"path":"~/.config/agent/settings.json","content":"{}"}]},"bindings":[{"bindingId":"login","secretId":"demo-login","secretName":"Agent subscription","envVar":"AGENT_TOKEN","use":true,"from":"harnessConfig"}],"secrets":[{"id":"demo-login","type":"oauth","name":"Agent subscription"}]})),
-            Operation::HarnessChanges => ok(json!({"changes":{"candidateId":"demo-candidate","harnessConfigId":"demo-harness","state":"pending","configRevision":2,"files":[{"path":"~/.config/agent/settings.json","previous":{"content":"{}"},"file":{"content":"{\"theme\":\"dark\"}"}}],"credentials":[{"provider":"claude-code","envName":"AGENT_TOKEN","type":"oauth","account":"Demo subscription"}],"diagnostics":[]},"fingerprint":"fixture"})),
-            Operation::SaveHarnessChanges => ok(json!({"candidateId":"demo-candidate","harnessConfigId":"demo-harness","configRevision":3,"state":"saved"})),
+            Operation::Harnesses => {
+                ok(json!({"harnessConfigs":[{"id":"demo-harness","name":"Demo agent","configured":true}]}))
+            }
+            Operation::HarnessDetails => ok(
+                json!({"harness":{"id":"demo-harness","name":"Demo agent","revision":2,"saveBack":{"version":1},"configuredFiles":[{"path":"~/.config/agent/settings.json","content":"{}"}]},"bindings":[{"bindingId":"login","secretId":"demo-login","secretName":"Agent subscription","envVar":"AGENT_TOKEN","use":true,"from":"harnessConfig"}],"secrets":[{"id":"demo-login","type":"oauth","name":"Agent subscription"}]}),
+            ),
+            Operation::HarnessChanges => ok(
+                json!({"changes":{"candidateId":"demo-candidate","harnessConfigId":"demo-harness","state":"pending","configRevision":2,"files":[{"path":"~/.config/agent/settings.json","previous":{"content":"{}"},"file":{"content":"{\"theme\":\"dark\"}"}}],"credentials":[{"provider":"claude-code","envName":"AGENT_TOKEN","type":"oauth","account":"Demo subscription"}],"diagnostics":[]},"fingerprint":"fixture"}),
+            ),
+            Operation::SaveHarnessChanges => ok(
+                json!({"candidateId":"demo-candidate","harnessConfigId":"demo-harness","configRevision":3,"state":"saved"}),
+            ),
             Operation::DiscardHarnessChanges => ok(json!({"candidateId":"demo-candidate","state":"discarded"})),
-            Operation::PoolConfiguration | Operation::UpdatePoolProxy => ok(json!({"id":"local","name":"Development","proxy":null,"outbound":{"mode":"direct","source":"server-default","restartRequired":false}})),
+            Operation::PoolConfiguration | Operation::UpdatePoolProxy => ok(
+                json!({"id":"local","name":"Development","proxy":null,"outbound":{"mode":"direct","source":"server-default","restartRequired":false}}),
+            ),
             Operation::PoolResources => {
                 let gib = 1_073_741_824.0_f64;
                 ok(json!({"defaultPoolId":"local","pools":[
@@ -173,9 +217,15 @@ impl Client for DemoClient {
             Operation::AuditBody | Operation::SaveAuditBody => ok(json!({"text":"Offline response"})),
             Operation::Files => ok(json!({"path":"/workspace","entries":[]})),
             Operation::Tools => ok(json!({"tools":[]})),
-            Operation::Upload | Operation::Download => Err(ClientError::new("File transfer is unavailable in the offline demo.")),
-            Operation::OpenTool | Operation::NewAgent => Err(ClientError::new("Tool execution is unavailable in the offline demo.")),
-            Operation::SetDefaultHarness => Err(ClientError::new("Default harness editing is unavailable in the offline demo.")),
+            Operation::Upload | Operation::Download => {
+                Err(ClientError::new("File transfer is unavailable in the offline demo."))
+            }
+            Operation::OpenTool | Operation::NewAgent => {
+                Err(ClientError::new("Tool execution is unavailable in the offline demo."))
+            }
+            Operation::SetDefaultHarness => {
+                Err(ClientError::new("Default harness editing is unavailable in the offline demo."))
+            }
             Operation::CredentialRoutes => Err(ClientError::new("Editing routes requires a connected computer.")),
             Operation::BoxLink => Err(ClientError::new("No box link parser in the demo fixture")),
         }
@@ -191,11 +241,11 @@ mod tests {
     fn the_fixture_lists_three_boxes_and_archive_changes_one() {
         let demo = DemoClient::new(false);
         let list: SandboxList =
-            serde_json::from_slice(&demo.perform(&BridgeRequest::new(Operation::Sandboxes)).unwrap()).unwrap();
+            serde_json::from_slice(&demo.perform(&Request::new(Operation::Sandboxes)).unwrap()).unwrap();
         assert_eq!(list.sandboxes.len(), 3);
-        demo.perform(&BridgeRequest::new(Operation::BoxAction).sandbox("demo-ui").action("archive")).unwrap();
+        demo.perform(&Request::new(Operation::BoxAction).sandbox("demo-ui").action("archive")).unwrap();
         let list: SandboxList =
-            serde_json::from_slice(&demo.perform(&BridgeRequest::new(Operation::Sandboxes)).unwrap()).unwrap();
+            serde_json::from_slice(&demo.perform(&Request::new(Operation::Sandboxes)).unwrap()).unwrap();
         assert!(list.sandboxes.iter().find(|b| b.id == "demo-ui").unwrap().is_archived());
     }
 }

@@ -1,32 +1,57 @@
 # Discobox (Rune)
 
 A native Discobox client for macOS, Windows and Linux, built on
-[Rune](https://github.com/anomalyco/rune). It rebuilds the UX of
-`cloudnautique/discobox-ui` (SwiftUI) feature by feature; `docs/UX-SPEC.md` is
-the reference and §8 is the build order.
+[Rune](https://github.com/anomalyco/rune). It rebuilds the experience of
+`cloudnautique/discobox-ui` (SwiftUI, macOS only) as one cross-platform app
+that feels native on each OS, with its keybindings, menus and settings.
 
-## Shape
-
-- `src/client/`: the boundary to a server. `CompanionClient` runs
-  `discobox-desktop-bridge` (from discobox-ui's `Companion/`), one process per
-  request, JSON over stdio. `DemoClient` serves offline fixtures.
-- `src/app.rs`: state and what changes it (connection, recovery, polling,
-  filters, grouping, box actions). No drawing; unit-tested.
-- `src/jobs.rs`: worker threads whose answers land in `poll`.
-- `src/ui/`: views. `src/theme.rs`: the Studio palette and type scale.
+- `docs/UX-SPEC.md` is the behavioural reference: every screen, string, key and
+  cadence of discobox-ui, with the Windows/Linux equivalents in §7.
+- `docs/WIRE.md` covers the server's routes, the terminal attach protocol and the
+  event stream.
+- `docs/PARITY.md` is the work queue: each slice and what is left.
 
 ## Run
 
 ```sh
-cargo run -- --demo                       # offline fixtures
-DISCOBOX_DESKTOP_BRIDGE=/path/to/discobox-desktop-bridge cargo run
+cargo run                                  # the server the discobox CLI would use, plus its other servers
+cargo run -- --server lab                  # a named server from the CLI's servers.json, or an address
+cargo run -- --demo                        # offline fixtures; safe to click anything
 cargo test
-# headless, no window: render a scene to PNG
-RUNE_SYSTEM_FONTS=off cargo run -- --snap out.png --scene dark --settle
+RUNE_SYSTEM_FONTS=off cargo run -- --snap out.png --scene dark --settle   # headless PNG of a scene
+cargo run -- --probe                       # print each configured computer's boxes and exit
 ```
 
-Linux needs `libxkbcommon-dev` to build and a Vulkan driver (Mesa's lavapipe is
-enough for headless snapshots).
+The app reads the same configuration as the `discobox` CLI, so a computer where
+the CLI works needs nothing more: the client identity, `servers.json`, and iroh
+relay settings. Its own preferences go in `desktop.json` beside them, using
+discobox-ui's key names.
 
-Fonts: JetBrains Mono is bundled under the SIL OFL (`assets/fonts/OFL.txt`).
-Icons are Lucide (ISC).
+Scenes for `--snap`: `demo`, `dark`, `light`, `archived`, `parents`,
+`two-computers`, `recovering`.
+
+Linux needs `libxkbcommon-dev` to build and a Vulkan driver at runtime (Mesa's
+lavapipe is enough for headless snapshots). `RUST_LOG=debug` logs requests to
+stderr.
+
+## Shape
+
+| Path | What it holds |
+|---|---|
+| `src/main.rs` | Startup, the computers to open, key routing, scenes. |
+| `src/app.rs` | All state and everything that changes it: connections, recovery, polling cadence, selection, filters, grouping, box actions, terminal details. There's no drawing here, and it's unit-tested. |
+| `src/ui/` | Views. Each one takes the state and the palette and returns elements. Handlers change `State`. |
+| `src/client/` | The boundary to a server. `ApiClient` speaks the REST API, and `DemoClient` serves fixtures. |
+| `src/net/` | Endpoints, transports (local socket, named pipe, HTTPS, iroh), the CLI's config files, peer identities. |
+| `src/keys.rs` | App shortcuts and leader (Ctrl-A) commands, with defaults per OS and validation. |
+| `src/prefs.rs` | Persisted preferences. |
+| `src/jobs.rs` | Worker threads; their answers land in `poll` on the UI thread. |
+| `src/theme.rs` | The Studio palette and type scale. |
+
+Rune is pre-release and pinned to one revision in `Cargo.toml`. Bump the
+dependency and every `[patch.crates-io]` line together.
+
+## Licences
+
+JetBrains Mono is bundled under the SIL OFL (`assets/fonts/OFL.txt`). Icons are
+from Lucide (ISC).

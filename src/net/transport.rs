@@ -36,7 +36,10 @@ pub fn runtime() -> &'static tokio::runtime::Runtime {
 }
 
 enum Route {
-    Http { base: String, client: reqwest::Client },
+    Http {
+        base: String,
+        client: reqwest::Client,
+    },
     Unix(std::path::PathBuf),
     #[cfg_attr(not(windows), allow(dead_code))]
     Npipe(String),
@@ -64,30 +67,40 @@ impl Transport {
     }
 
     async fn route(&self) -> Result<&Route, ClientError> {
-        self.route.get_or_try_init(|| async {
-            let resolved = match &self.endpoint {
-                Endpoint::Named { name, addrs } => resolve_name(name, addrs).await?,
-                other => other.clone(),
-            };
-            Ok(match resolved {
-                Endpoint::Http(base) => {
-                    let client = reqwest::Client::builder()
-                        .connect_timeout(Duration::from_secs(10))
-                        .redirect(reqwest::redirect::Policy::none())
-                        .build()
-                        .map_err(|e| ClientError::new(format!("HTTP client: {e}")))?;
-                    Route::Http { base, client }
-                }
-                Endpoint::Unix(path) => Route::Unix(path),
-                Endpoint::Npipe(path) => Route::Npipe(path),
-                Endpoint::Iroh { peer, addrs } => Route::Iroh(Arc::new(IrohPeer::new(peer, addrs, self.iroh.clone())?)),
-                Endpoint::Named { .. } => unreachable!("resolved above"),
+        self.route
+            .get_or_try_init(|| async {
+                let resolved = match &self.endpoint {
+                    Endpoint::Named { name, addrs } => resolve_name(name, addrs).await?,
+                    other => other.clone(),
+                };
+                Ok(match resolved {
+                    Endpoint::Http(base) => {
+                        let client = reqwest::Client::builder()
+                            .connect_timeout(Duration::from_secs(10))
+                            .redirect(reqwest::redirect::Policy::none())
+                            .build()
+                            .map_err(|e| ClientError::new(format!("HTTP client: {e}")))?;
+                        Route::Http { base, client }
+                    }
+                    Endpoint::Unix(path) => Route::Unix(path),
+                    Endpoint::Npipe(path) => Route::Npipe(path),
+                    Endpoint::Iroh { peer, addrs } => {
+                        Route::Iroh(Arc::new(IrohPeer::new(peer, addrs, self.iroh.clone())?))
+                    }
+                    Endpoint::Named { .. } => unreachable!("resolved above"),
+                })
             })
-        }).await
+            .await
     }
 
     /// Send one request and read the whole answer, within `deadline`.
-    pub async fn request(&self, method: &str, path: &str, body: Option<Vec<u8>>, deadline: Duration) -> Result<Response, ClientError> {
+    pub async fn request(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<Vec<u8>>,
+        deadline: Duration,
+    ) -> Result<Response, ClientError> {
         match tokio::time::timeout(deadline, self.request_inner(method, path, body)).await {
             Ok(r) => r,
             Err(_) => Err(transport_error(format!("The server didn’t answer within {} seconds", deadline.as_secs()))),
@@ -97,18 +110,24 @@ impl Transport {
     async fn request_inner(&self, method: &str, path: &str, body: Option<Vec<u8>>) -> Result<Response, ClientError> {
         match self.route().await? {
             Route::Http { base, client } => {
-                let method = reqwest::Method::from_bytes(method.as_bytes()).map_err(|e| ClientError::new(e.to_string()))?;
+                let method =
+                    reqwest::Method::from_bytes(method.as_bytes()).map_err(|e| ClientError::new(e.to_string()))?;
                 let mut req = client.request(method, format!("{base}{path}")).header("Accept", "application/json");
                 if let Some(b) = body {
                     req = req.header("Content-Type", "application/json").body(b);
                 }
                 let res = req.send().await.map_err(|e| {
                     let text = error_chain(&e);
-                    let kind = if text.contains("certificate") || text.contains("UnknownIssuer") { ErrorKind::Certificate } else { ErrorKind::Transport };
+                    let kind = if text.contains("certificate") || text.contains("UnknownIssuer") {
+                        ErrorKind::Certificate
+                    } else {
+                        ErrorKind::Transport
+                    };
                     ClientError::new(format!("Couldn’t reach {base}: {text}")).kind(kind)
                 })?;
                 let status = res.status().as_u16();
-                let bytes = res.bytes().await.map_err(|e| transport_error(format!("The answer from {base} broke off: {e}")))?;
+                let bytes =
+                    res.bytes().await.map_err(|e| transport_error(format!("The answer from {base} broke off: {e}")))?;
                 if bytes.len() > MAX_BODY {
                     return Err(ClientError::new("The server’s answer is larger than 8 MiB"));
                 }
@@ -128,9 +147,9 @@ impl Transport {
             Route::Npipe(pipe) => {
                 #[cfg(windows)]
                 {
-                    let stream = tokio::net::windows::named_pipe::ClientOptions::new()
-                        .open(pipe)
-                        .map_err(|e| transport_error(format!("Discobox isn’t running on this computer ({pipe}: {e})")))?;
+                    let stream = tokio::net::windows::named_pipe::ClientOptions::new().open(pipe).map_err(|e| {
+                        transport_error(format!("Discobox isn’t running on this computer ({pipe}: {e})"))
+                    })?;
                     http1(stream, method, path, body).await
                 }
                 #[cfg(not(windows))]
@@ -177,10 +196,10 @@ where
     if body.is_some() {
         req = req.header(hyper::header::CONTENT_TYPE, "application/json");
     }
-    let req = req
-        .body(Full::new(Bytes::from(body.unwrap_or_default())))
-        .map_err(|e| ClientError::new(e.to_string()))?;
-    let res = sender.send_request(req).await.map_err(|e| transport_error(format!("The request didn’t complete: {e}")))?;
+    let req =
+        req.body(Full::new(Bytes::from(body.unwrap_or_default()))).map_err(|e| ClientError::new(e.to_string()))?;
+    let res =
+        sender.send_request(req).await.map_err(|e| transport_error(format!("The request didn’t complete: {e}")))?;
     let status = res.status().as_u16();
     let body = Limited::new(res.into_body(), MAX_BODY)
         .collect()
@@ -209,7 +228,8 @@ async fn resolve_name(name: &str, addrs: &[std::net::SocketAddr]) -> Result<Endp
     };
     let mut peer = None;
     for v in values.iter().map(|v| v.trim()).filter(|v| !v.is_empty()) {
-        let id = super::peerid::PeerId::parse(v).map_err(|e| ClientError::new(format!("{record} holds {v:?}, which is not a peer ID: {e}")))?;
+        let id = super::peerid::PeerId::parse(v)
+            .map_err(|e| ClientError::new(format!("{record} holds {v:?}, which is not a peer ID: {e}")))?;
         match peer {
             Some(p) if p != id => return Err(ClientError::new(format!("{record} names two peers; it must name one"))),
             _ => peer = Some(id),
@@ -217,7 +237,9 @@ async fn resolve_name(name: &str, addrs: &[std::net::SocketAddr]) -> Result<Endp
     }
     match peer {
         Some(peer) => Ok(Endpoint::Iroh { peer, addrs: addrs.to_vec() }),
-        None if !addrs.is_empty() => Err(ClientError::new(format!("addr= is a peer’s sockets, but {record} names no peer, so {name} is an HTTPS server"))),
+        None if !addrs.is_empty() => Err(ClientError::new(format!(
+            "addr= is a peer’s sockets, but {record} names no peer, so {name} is an HTTPS server"
+        ))),
         None => Ok(Endpoint::Http(format!("https://{name}"))),
     }
 }

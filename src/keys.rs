@@ -301,7 +301,11 @@ impl Token {
                 let mut chars = s.chars();
                 match (chars.next(), chars.next()) {
                     (Some(c), None) if !c.is_whitespace() && !c.is_control() => Token::Char(c),
-                    _ => return Err(format!("“{s}” isn’t a key; use one character or left, right, up, down, tab, enter, space")),
+                    _ => {
+                        return Err(format!(
+                            "“{s}” isn’t a key; use one character or left, right, up, down, tab, enter, space"
+                        ));
+                    }
                 }
             }
         })
@@ -351,7 +355,10 @@ pub struct CommandBindings {
 
 impl Default for CommandBindings {
     fn default() -> Self {
-        CommandBindings { leader: 'a', bindings: Command::ALL.iter().map(|c| (*c, c.default_keys().to_string())).collect() }
+        CommandBindings {
+            leader: 'a',
+            bindings: Command::ALL.iter().map(|c| (*c, c.default_keys().to_string())).collect(),
+        }
     }
 }
 
@@ -378,7 +385,8 @@ pub fn parse_keys(spec: &str) -> Result<Vec<Sequence>, String> {
 
 impl CommandBindings {
     pub fn leader_chord(&self) -> Chord {
-        Chord::parse(&format!("ctrl+{}", self.leader.to_ascii_lowercase())).unwrap_or_else(|_| Chord::parse("ctrl+a").unwrap())
+        Chord::parse(&format!("ctrl+{}", self.leader.to_ascii_lowercase()))
+            .unwrap_or_else(|_| Chord::parse("ctrl+a").unwrap())
     }
 
     /// The control byte a doubled leader sends: Ctrl-A is 0x01.
@@ -408,7 +416,9 @@ impl CommandBindings {
                     for seq in seqs {
                         if let Some((_, other)) = all.iter().find(|(s, _)| s == &seq) {
                             out.insert(command, format!("Already used by {}", other.title()));
-                        } else if let Some((_, other)) = all.iter().find(|(s, _)| s.starts_with(&seq) || seq.starts_with(s)) {
+                        } else if let Some((_, other)) =
+                            all.iter().find(|(s, _)| s.starts_with(&seq) || seq.starts_with(s))
+                        {
                             out.insert(command, format!("Overlaps {}: one sequence starts the other", other.title()));
                         } else {
                             all.push((seq, command));
