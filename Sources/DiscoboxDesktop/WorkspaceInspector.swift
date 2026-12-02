@@ -80,6 +80,7 @@ struct WorkspaceInspector: View {
 
 struct ServiceRail: View {
     let box: Sandbox
+    var showPorts: (() -> Void)? = nil
     @Environment(ConnectionSession.self) private var workspace
     @Environment(WorkspaceCommands.self) private var commands
     @Environment(ServiceForwards.self) private var forwards
@@ -92,11 +93,16 @@ struct ServiceRail: View {
         HStack(spacing: 0) {
             Divider()
             VStack(spacing: 10) {
+                if let showPorts {
+                    Button(action: showPorts) {
+                        VStack(spacing: 3) { Image(systemName: "network"); Text("Ports").font(.caption2) }
+                    }.help("Show network services").accessibilityLabel("Show network services")
+                }
                 ScrollView {
                     VStack(spacing: 12) {
                         if session?.loading == true { ProgressView().controlSize(.mini) }
                         if let error = session?.error {
-                            Button { commands.openServices() } label: { Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange) }.help(error)
+                            Button { if let showPorts { showPorts() } else { commands.openServices() } } label: { Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange) }.help(error)
                         }
                         ForEach(session?.ports ?? []) { port in
                             Button { open(port) } label: {
@@ -124,7 +130,7 @@ struct ServiceRail: View {
             }.frame(width: 52)
         }.background(DiscoboxAppearance.chrome)
         .buttonStyle(.borderless)
-        .task(id: "\(workspace.connectionState.connectionID)-\(workspace.connectionState.projectID ?? "")-\(box.id)-\(live)") {
+        .task(id: "\(workspace.connectionState.transportEndpoint)-\(workspace.connectionState.connectionID)-\(workspace.connectionState.projectID ?? "")-\(box.id)-\(live)") {
             if live { _ = forwards.session(box: box.id, workspace: workspace) }
         }
     }

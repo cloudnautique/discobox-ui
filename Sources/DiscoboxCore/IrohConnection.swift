@@ -44,6 +44,14 @@ public actor IrohConnection {
             throw error
         }
     }
+    /// A helper can have a live local socket and an unusable remote path after sleep.
+    /// Retire only an established helper. Concurrent callers share the next startup.
+    func retireEstablished() {
+        guard established else { return }
+        established = false
+        startup = nil
+        slot.retire()
+    }
     public nonisolated func close() { slot.close() }
     deinit { slot.close() }
 

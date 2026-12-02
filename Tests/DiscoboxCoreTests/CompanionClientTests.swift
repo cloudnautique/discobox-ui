@@ -251,3 +251,25 @@ private func protocolManifest() throws -> ProtocolManifest {
     #expect(delivered.map(\.kind) == [.checkpoint, .heartbeat])
     #expect(delivered.first?.id == 45)
 }
+
+@Test func unresponsiveConnectionReadsTimeOutAndCanBeRetried() async throws {
+    let fixture = try FixtureExecutable(script: """
+    #!/bin/sh
+    /bin/cat >/dev/null
+    trap '' TERM
+    exec /bin/sleep 30
+    """)
+    defer { fixture.remove() }
+    let client = CompanionClient(executable: fixture.url, endpoint: "unix://", approvalTimeout: 25, probeTimeout: 0.2)
+    for operation in [BridgeRequest.Operation.defaultProject, .sandboxes] {
+        let started = ContinuousClock.now
+        do {
+            _ = try await client.perform(.init(operation, projectID: "project"))
+            Issue.record("Unresponsive connection read succeeded")
+        } catch {
+            #expect(ConnectionRecovery.canRetry(error))
+            #expect(error.localizedDescription.contains("connection check"))
+        }
+        #expect(ContinuousClock.now - started < .seconds(3))
+    }
+}

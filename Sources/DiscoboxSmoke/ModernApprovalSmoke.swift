@@ -8,6 +8,7 @@ import DiscoboxCore
 @MainActor enum ModernApprovalSmoke {
     static func verify() async throws {
         try await verifySharedCredentialSave()
+        try await verifyTokenRotation()
         for mode in ["use", "sharing", "both", "failure", "new", "new-edited", "deny"] {
             let client = RemoteApprovalFixture(mode: mode)
             let workspace = ConnectionSession()
@@ -135,6 +136,31 @@ import DiscoboxCore
         guard await client.answers == 1 else { throw DiscoboxError("Approval was submitted more than once") }
     }
 
+    private static func verifyTokenRotation() async throws {
+        let client = RemoteApprovalFixture(mode: "rotate")
+        let workspace = ConnectionSession()
+        await workspace.connect(client: client, label: "Fixture")
+        let secret: JSONValue = .object(["id": .string("fixture"), "name": .string("Example credential"), "type": .string("token")])
+        let request = CredentialDetailsRequest(secret: secret, connection: workspace.connectionState.connectionID)
+        var saved = false
+        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 600, height: 350), styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: TokenRotationView(request: request, computer: "Fixture") { saved = true }.environment(workspace))
+        window.makeKeyAndOrderFront(nil)
+        defer { window.orderOut(nil); workspace.disconnect() }
+        try await wait { fields(window).contains { $0 is NSSecureTextField } }
+        guard action(window)?.isEnabled != true else { throw DiscoboxError("An empty token enabled rotation") }
+        let field = fields(window).first { $0 is NSSecureTextField }!
+        window.makeFirstResponder(field)
+        field.stringValue = "fixture-replacement"
+        field.delegate?.controlTextDidChange?(Notification(name: NSControl.textDidChangeNotification, object: field))
+        try await wait { action(window)?.isEnabled == true }
+        guard await client.stores == 0 else { throw DiscoboxError("Typing a replacement submitted it") }
+        action(window)?.performClick(nil)
+        try await wait { saved && !fields(window).contains { $0 is NSSecureTextField } }
+        guard await client.stores == 1 else { throw DiscoboxError("Expected one token rotation") }
+        print("CREDENTIAL_ROTATION_SMOKE_OK")
+    }
+
     private static func verifySharedCredentialSave() async throws {
         let client = RemoteApprovalFixture(mode: "limits")
         let workspace = ConnectionSession()
@@ -220,6 +246,14 @@ private actor RemoteApprovalFixture: DiscoboxClient {
         return .object(fields)
     }
     func perform(_ request: BridgeRequest) async throws -> Data {
+        if request.operation == .rotateToken, mode == "rotate" {
+            guard request.projectID != nil, request.secretID == "fixture", request.requestID == nil,
+                  request.payload == .object(["value": .string("fixture-replacement")]) else {
+                throw DiscoboxError("Incorrect on-demand token rotation")
+            }
+            stores += 1
+            return Data()
+        }
         if request.operation == .updateSecretLimits, mode == "limits" {
             guard request.secretID == "fixture", request.payload?["expectedSecret"]["maxBindingTTLSeconds"] == .number(3600),
                   request.payload?["limits"] == .object(["maxBindingTTLSeconds": .number(7200)]) else {

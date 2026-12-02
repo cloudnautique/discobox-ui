@@ -1,0 +1,19 @@
+#newFactory{margin-left:auto;text-decoration:none}
+.deskHeading{flex-wrap:wrap}
+#factoryDialog{width:min(470px,calc(100vw - 24px));max-height:90dvh;overflow:auto;padding:0;border:1px solid #57515d;border-radius:14px;background:var(--panel);color:var(--ink);box-shadow:0 24px 90px #0009}
+#factoryDialog::backdrop{background:#101014aa}
+.factoryIntro,.factoryFields,.factoryAccess,.factoryActions,.factoryRecipe,#existingFactory{padding:16px 24px}
+.factoryIntro{padding-top:25px}.factoryIntro small{color:var(--lav)}.factoryIntro h2{font-size:24px;margin:5px 0 8px;letter-spacing:-.6px}
+.factoryIntro p,.factoryAccess p,.factoryContext p{color:var(--dim);line-height:1.5}
+.factoryFields{display:grid;grid-template-columns:auto minmax(0,1fr);gap:11px 16px;align-items:center}
+.factoryFields select{font:inherit;color:inherit;background:#323137;border:1px solid #57535d;border-radius:5px;padding:6px}
+.factoryAccess p{margin-top:5px}.factoryRecipe summary{cursor:pointer;color:var(--lav)}
+.factoryRecipe dl,.factoryContext dl{display:grid;grid-template-columns:auto 1fr;gap:8px 12px;font-size:12px}.factoryRecipe dt,.factoryContext dt{color:var(--dim)}.factoryRecipe dd,.factoryContext dd{margin:0;overflow-wrap:anywhere}
+.factoryActions{display:flex;justify-content:flex-end;gap:8px;background:#212126;border-top:1px solid var(--line)}
+#existingFactory{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#34313b;font-size:12px}
+#factoryWorkspace{grid-template-columns:minmax(150px,17%) minmax(0,1fr) minmax(200px,22%)}
+#factoryWorkspace nav>a,.factoryContext a{font-size:12px}.factoryContext{padding:22px 16px}.factoryContext h3{margin-top:28px}.factoryContext p{margin:8px 0 16px}
+#factoryList a,#orchestrators a.factoryLink{display:block;padding:9px;border-radius:5px;color:var(--ink);text-decoration:none}a.factoryLink small{display:block;margin:3px 0;color:var(--dim)}a.factoryLink[aria-current=page]{background:#38343f}
+.factoryPreview header .toolstrip,.factoryPreview #toggle{display:none}
+#factoryTranscript .user{white-space:pre-wrap}
+@media(max-width:760px){#factoryWorkspace{display:flex;height:auto;flex-direction:column}#factoryWorkspace nav{display:block}#factoryWorkspace nav h3,#factoryList{display:none}#factoryWorkspace article{min-height:52dvh}.factoryContext{border-top:1px solid var(--line)}}

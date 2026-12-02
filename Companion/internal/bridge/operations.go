@@ -83,6 +83,7 @@ var operations = map[string]operation{
 	"newShell":         {permission: permissionShell, run: (*Bridge).newShell},
 
 	"setDefaultHarness":     writeOp((*Bridge).setDefaultHarness),
+	"rotateToken":           writeOp((*Bridge).rotateToken),
 	"updateSecretLimits":    writeOp((*Bridge).credentialLimits),
 	"harnessDetails":        readOp((*Bridge).harnessManagement),
 	"harnessChanges":        harnessReviewOp(permissionRead),

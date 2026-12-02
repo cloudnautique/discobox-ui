@@ -4,6 +4,9 @@ import DiscoboxCore
 
 struct ServicesView: View {
     let box: Sandbox
+    var boxSelection: BoxSelectionStore? = nil
+    private var selection: BoxSelectionStore { boxSelection ?? workspace.selection }
+    @State private var refreshing = false
     @State private var demandID = UUID()
     @Environment(ConnectionSession.self) private var workspace
     @Environment(ServiceForwards.self) private var forwards
@@ -11,8 +14,8 @@ struct ServicesView: View {
     private var session: ServiceForwardSession? {
         live ? forwards.existingSession(box: box.id, workspace: workspace) : nil
     }
-    private var live: Bool { workspace.selection.sandboxID == box.id && box.isRunning && !workspace.pending.pendingBoxActions.contains(box.id) }
-    private var services: [Service] { workspace.selection.sandboxID == box.id ? workspace.selection.services : [] }
+    private var live: Bool { selection.sandboxID == box.id && box.isRunning && !workspace.pending.pendingBoxActions.contains(box.id) }
+    private var services: [Service] { selection.sandboxID == box.id ? selection.services : [] }
     private var declaredServices: [Service] {
         services.filter { service in
             service.id != "ai.discobox.desktop" || session?.ports.contains(where: \.isDesktop) != true
@@ -21,7 +24,17 @@ struct ServicesView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                if let error = workspace.selection.serviceError { Notice(text: error, symbol: "exclamationmark.triangle") }
+                HStack {
+                    Text("Services and ports").font(.headline)
+                    Spacer()
+                    Button {
+                        refreshing = true
+                        Task { await selection.refreshVisibleServices(force: true); refreshing = false }
+                    } label: { Image(systemName: "arrow.clockwise") }
+                        .buttonStyle(.borderless).disabled(refreshing)
+                        .accessibilityLabel("Refresh services").help("Refresh services for this box")
+                }
+                if let error = selection.serviceError { Notice(text: error, symbol: "exclamationmark.triangle") }
                 if !live {
                     Text("Saved service state. Start this box to open its ports.").font(.callout).foregroundStyle(.secondary)
                 }
@@ -73,13 +86,12 @@ struct ServicesView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
         }
-        .task(id: "\(workspace.connectionState.connectionID)-\(workspace.connectionState.projectID ?? "")-\(box.id)-\(live)") {
+        .task(id: "\(workspace.connectionState.transportEndpoint)-\(workspace.connectionState.connectionID)-\(workspace.connectionState.projectID ?? "")-\(box.id)-\(live)") {
             if live { _ = forwards.session(box: box.id, workspace: workspace) }
-            let selection = workspace.selection
             selection.showServices(for: box.id, token: demandID)
             await selection.refreshVisibleServices()
         }
-        .onDisappear { workspace.selection.hideServices(demandID) }
+        .onDisappear { selection.hideServices(demandID) }
     }
     private func serviceHeading(_ title: String, symbol: String) -> some View {
         Label(title, systemImage: symbol).font(.callout.weight(.semibold))

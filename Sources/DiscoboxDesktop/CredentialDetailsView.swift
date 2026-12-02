@@ -42,6 +42,14 @@ struct CredentialDetailsView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     Text(secret["name"].string).font(.headline)
                     Text("Shared project credential · " + secret["type"].string).font(.caption).foregroundStyle(.secondary)
+                    if secret["type"].string == "token" {
+                        if let updated = ServerDate.parse(secret["valueUpdatedAt"].string) {
+                            LabeledContent("Token last updated", value: updated.formatted())
+                        }
+                        if let stale = ServerDate.parse(secret["staleAt"].string) {
+                            LabeledContent("Refresh due", value: stale.formatted())
+                        }
+                    }
                     if CredentialLimits.isLegacy(secret) {
                         TextField("Allowed host (empty removes the host restriction)", text: $host)
                     } else {

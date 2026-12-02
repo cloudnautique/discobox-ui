@@ -36,7 +36,10 @@ struct ConnectionLifecycle: View {
             .onChange(of: workspace.approvalStore.approvals, initial: true) { ApprovalNotifications.shared.synchronize(session) }
             .onChange(of: workspace.connectionState.isConnected) { ApprovalNotifications.shared.synchronize(session) }
             .onChange(of: workspace.connectionState.transportEndpoint) { old, new in
-                if !old.isEmpty, old != new { runtime.terminals.closeAll(); runtime.forwards.closeAll() }
+                if !old.isEmpty, old != new {
+                    runtime.terminals.closeTransport(old)
+                    runtime.forwards.closeTransport(old)
+                }
             }
             .onChange(of: workspace.selection.terminalObservation) {
                 guard workspace.connectionState.connectionError == nil, workspace.selection.detailError == nil,

@@ -17,6 +17,7 @@ public actor DemoClient: DiscoboxClient {
 
     public func perform(_ request: BridgeRequest) async throws -> Data {
         switch request.operation {
+        case .rotateToken: throw DiscoboxError("Token rotation requires a connected computer.")
         case .credentialRoutes: throw DiscoboxError("Editing routes requires a connected computer.")
         case .boxLink: throw DiscoboxError("No box link parser in the demo fixture")
         case .serverPeer: return Data("{}".utf8)

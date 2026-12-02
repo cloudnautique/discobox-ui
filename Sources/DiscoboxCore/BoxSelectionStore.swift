@@ -41,9 +41,9 @@ public final class BoxSelectionStore {
         serviceViews[token] = box
     }
     public func hideServices(_ token: UUID) { serviceViews.removeValue(forKey: token) }
-    public func refreshVisibleServices() async {
-        guard let box = sandboxID, serviceViews.values.contains(box),
-              serviceReads.due(at: now(), interval: 30) else { return }
+    public func refreshVisibleServices(force: Bool = false) async {
+        guard let box = sandboxID, serviceViews.values.contains(box), serviceReads.request == nil,
+              force || serviceReads.due(at: now(), interval: 30) else { return }
         await readServices()
     }
     func reconcileDetails(cadence: PollingCadence) async {
@@ -83,10 +83,20 @@ public final class BoxSelectionStore {
     init(connection: ConnectionStore, inventory: BoxInventoryStore, pending: PendingBoxOperations, now: @escaping () -> Date) {
         self.connectionState = connection; self.inventory = inventory; self.pending = pending; self.now = now
     }
-    func reconcileInventory() {
+    @ObservationIgnored private var lastSelectionWasRunning = false
+    func reconcileInventory() -> Bool {
         let running = Set(inventory.sandboxes.filter(\.isRunning).map(\.id))
         recentBoxes = recentBoxes.filter { running.contains($0.key) && now().timeIntervalSince($0.value.loadedAt) < 30 }
         if let sandboxID, !inventory.sandboxes.contains(where: { $0.id == sandboxID }) { clearSelection() }
+        let isRunning = selectedBox?.isRunning == true
+        let justStarted = isRunning && !lastSelectionWasRunning
+        lastSelectionWasRunning = isRunning
+        if justStarted {
+            // A cached terminal inventory from the stopped box is no longer live.
+            execReads = DetailRead()
+            serviceReads = DetailRead()
+        }
+        return justStarted
     }
     private func rememberSelection() {
         guard let sandboxID, selectedBox?.isRunning == true,
@@ -106,6 +116,7 @@ public final class BoxSelectionStore {
         rememberSelection()
         clearSelection()
         sandboxID = id
+        lastSelectionWasRunning = selectedBox?.isRunning == true
         // Reattach the already-retained Ghostty surface before an API round trip.
         // Only recent, live inventories qualify; backend checks still gate a new attach.
         if let id, selectedBox?.isRunning == true, !pending.pendingBoxActions.contains(id),

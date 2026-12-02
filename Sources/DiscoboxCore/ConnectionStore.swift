@@ -17,6 +17,7 @@ public final class ConnectionStore {
     public private(set) var recoveryCount = 0
     @ObservationIgnored var client: (any DiscoboxClient)?
     @ObservationIgnored var recoveryInFlight = false
+    @ObservationIgnored private(set) var transportInterrupted = false
     public var canReconnect: Bool { client != nil }
     /// True while `generation` (a captured connectionID) is still this
     /// connection's lifetime and the calling task has not been cancelled.
@@ -27,7 +28,7 @@ public final class ConnectionStore {
         if closeTransport { client?.closeConnection() }
         client = nil; projectID = nil; transportEndpoint = ""
         isConnected = false; isConnecting = false; isDemo = false
-        connectionError = nil; connectionErrorKind = nil; recovery.reset(); recoveryInFlight = false; recoveryCount = 0
+        connectionError = nil; connectionErrorKind = nil; recovery.reset(); recoveryInFlight = false; recoveryCount = 0; transportInterrupted = false
     }
     func begin(client: any DiscoboxClient, label: String, demo: Bool) {
         self.client = client; endpointLabel = label; transportEndpoint = label
@@ -36,9 +37,12 @@ public final class ConnectionStore {
     func resolveProject() async throws -> Project {
         guard let client else { throw DiscoboxError("Connect to a server first.") }
         let current = connectionID
-        try await prepareTransport()
+        let endpoint = try await client.prepareConnection()
+        guard isCurrent(current) else { throw CancellationError() }
         let project = try await client.decode(.init(.defaultProject), as: Project.self)
         guard isCurrent(current) else { throw CancellationError() }
+        // Switch terminals and port forwards only after the remote host answers.
+        if let endpoint, endpoint != transportEndpoint { transportEndpoint = endpoint }
         return project
     }
     func accept(_ project: Project) { projectID = project.id; isConnected = true }
@@ -56,7 +60,7 @@ public final class ConnectionStore {
     func finishRecovery(_ token: UUID, now: Date) {
         guard token == connectionID else { return }
         recoveryInFlight = false
-        if Task.isCancelled, recovery.isAttempting { failed(URLError(.networkConnectionLost), now: now) }
+        if recovery.isAttempting { failed(URLError(.networkConnectionLost), now: now) }
     }
     func recovered(wasConnected: Bool) -> Bool {
         if connectionError == nil { recovery.reset(); recoveryCount += 1; return true }
@@ -72,11 +76,14 @@ public final class ConnectionStore {
     }
     func didRefresh() {
         connectionError = nil; connectionErrorKind = nil
+        transportInterrupted = false
         if !recoveryInFlight { recovery.reset() }
     }
     func failed(_ error: Error, now: Date) {
         connectionError = error.localizedDescription
         connectionErrorKind = (error as? DiscoboxError)?.kind ?? (ConnectionRecovery.canRetry(error) ? .transport : .other)
+        let status = (error as? DiscoboxError)?.httpStatus
+        transportInterrupted = connectionErrorKind == .transport && (status == nil || status == 502 || status == 504 || status == 408)
         recovery.failed(error, now: now)
     }
     func capture() throws -> SessionAccess {

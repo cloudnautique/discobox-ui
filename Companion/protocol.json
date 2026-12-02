@@ -32,6 +32,7 @@
     "openTool": "manage",
     "poolConfiguration": "read",
     "poolResources": "read",
+    "rotateToken": "manage",
     "sandboxes": "read",
     "saveAuditBody": "manage",
     "saveHarnessChanges": "manage",

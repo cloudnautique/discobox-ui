@@ -29,6 +29,12 @@ import Foundation
     }
     public func list() async throws -> [JSONValue] { try await ScopedAPI(connection: connection).json(.secrets)["secrets"].array }
     public func create(payload: JSONValue) async throws -> JSONValue { try await ScopedAPI(connection: connection).json(.createSecret, payload: payload) }
+    public func rotateToken(id: String, value: String, expiresAt: Date?) async throws {
+        var fields: [String: JSONValue] = ["value": .string(value)]
+        if let expiresAt { fields["expiresAt"] = .string(expiresAt.ISO8601Format()) }
+        let access = try connection.capture()
+        _ = try await access.perform(.init(.rotateToken, projectID: access.scope.project, secretID: id, payload: .object(fields)))
+    }
     public func updateLimits(id: String, payload: JSONValue) async throws -> JSONValue { try await ScopedAPI(connection: connection).json(.updateSecretLimits, secret: id, payload: payload) }
     public func delete(id: String) async throws { _ = try await ScopedAPI(connection: connection).json(.deleteSecret, secret: id) }
 }

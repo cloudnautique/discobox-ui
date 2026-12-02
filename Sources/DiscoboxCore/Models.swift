@@ -96,13 +96,14 @@ public struct Sandbox: Codable, Identifiable, Sendable, Equatable {
 /// Box lifecycle states the client acts on. Unknown or newer server values
 /// are preserved, never coerced into a known state.
 public enum BoxLifecycle: Equatable, Sendable {
-    case running, stopped, starting, stopping, pending, archived, archiving, deleted, deleting, repairing, failed, error
+    case running, stopped, starting, restarting, stopping, pending, archived, archiving, deleted, deleting, repairing, failed, error
     case unknown(String)
     public init(_ raw: String) {
         switch raw.lowercased() {
         case "running": self = .running
         case "stopped": self = .stopped
         case "starting": self = .starting
+        case "restarting": self = .restarting
         case "stopping": self = .stopping
         case "pending": self = .pending
         case "archived": self = .archived
@@ -116,7 +117,7 @@ public enum BoxLifecycle: Equatable, Sendable {
         }
     }
     /// A transition in progress, during which lifecycle actions are refused.
-    public var isTransitioning: Bool { [.starting, .stopping, .archiving, .deleting, .repairing].contains(self) }
+    public var isTransitioning: Bool { [.starting, .restarting, .stopping, .archiving, .deleting, .repairing].contains(self) }
 }
 
 public struct Exec: Codable, Identifiable, Sendable, Equatable {
@@ -179,14 +180,14 @@ public struct ServicesResponse: Decodable, Sendable {
 /// Go and Swift tests both check, so neither side can drift alone.
 public struct BridgeRequest: Encodable, Sendable {
     public static let protocolVersion = 2
-    public enum Operation: String, Encodable, Sendable, CaseIterable { case credentialRoutes, boxLink, serverPeer, setDefaultHarness, updateSecretLimits, harnessDetails, harnessChanges, saveHarnessChanges, discardHarnessChanges, poolConfiguration, updatePoolProxy, approvalContext, poolResources, clearPoolCache, deleteSecret, usageHeaders, usage, boxAction, auditBody, saveAuditBody, files, upload, download, tools, openTool, newAgent, approvals, secrets, answer, createSecret, defaultProject, sandboxes, execs, services, screen, newShell, closeShell, closeTerminal, createBox, harnesses, audit
+    public enum Operation: String, Encodable, Sendable, CaseIterable { case rotateToken, credentialRoutes, boxLink, serverPeer, setDefaultHarness, updateSecretLimits, harnessDetails, harnessChanges, saveHarnessChanges, discardHarnessChanges, poolConfiguration, updatePoolProxy, approvalContext, poolResources, clearPoolCache, deleteSecret, usageHeaders, usage, boxAction, auditBody, saveAuditBody, files, upload, download, tools, openTool, newAgent, approvals, secrets, answer, createSecret, defaultProject, sandboxes, execs, services, screen, newShell, closeShell, closeTerminal, createBox, harnesses, audit
         /// The companion flag this operation needs. It keeps a polling read
         /// from mutating by mistake; it is not a security boundary.
         public enum Permission: String, Sendable { case read, manage, shell }
         public var permission: Permission {
             switch self {
             case .newShell: .shell
-            case .setDefaultHarness, .updateSecretLimits, .saveHarnessChanges, .discardHarnessChanges, .updatePoolProxy,
+            case .rotateToken, .setDefaultHarness, .updateSecretLimits, .saveHarnessChanges, .discardHarnessChanges, .updatePoolProxy,
                  .clearPoolCache, .deleteSecret, .boxAction, .saveAuditBody, .upload, .download, .openTool, .newAgent,
                  .answer, .createSecret, .closeShell, .closeTerminal, .createBox: .manage
             case .credentialRoutes, .boxLink, .serverPeer, .harnessDetails, .harnessChanges, .poolConfiguration, .approvalContext, .poolResources,
