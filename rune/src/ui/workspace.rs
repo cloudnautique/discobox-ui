@@ -216,8 +216,8 @@ fn inspector(b: &Sandbox, p: &Palette) -> El {
     if let Some(model) = &b.config.model {
         facts.push(("Model", model.clone()));
     }
-    if let Some(harness) = &b.config.harness_config_id {
-        facts.push(("Harness", harness.clone()));
+    if let Some(harness) = b.harness_name().or_else(|| b.config.harness_config_id.clone()) {
+        facts.push(("Harness", harness));
     }
     if let Some(parent) = &b.parent_sandbox_id {
         facts.push(("Parent", parent.clone()));

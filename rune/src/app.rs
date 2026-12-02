@@ -1048,7 +1048,7 @@ impl State {
         match self.prefs.box_grouping {
             Grouping::Repository => b.repository().unwrap_or_else(|| "No repository".to_string()),
             Grouping::Harness => {
-                b.config.harness_config_id.clone().filter(|h| !h.is_empty()).unwrap_or_else(|| "No harness".to_string())
+                b.harness_name().or_else(|| b.config.name.clone()).unwrap_or_else(|| "Unknown harness".to_string())
             }
             Grouping::State => b.lifecycle().title().to_string(),
             Grouping::Tag => {

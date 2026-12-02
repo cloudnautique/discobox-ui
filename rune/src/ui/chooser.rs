@@ -112,7 +112,7 @@ pub fn chooser(s: &State, p: &Palette) -> El {
         for r in &rows[i..i + count] {
             let target = BoxRef { host: r.host.id.clone(), id: r.b.id.clone() };
             let on = selected.as_ref() == Some(&target);
-            let harness = r.b.config.harness_config_id.clone().filter(|h| h != &r.b.display_name);
+            let harness = r.b.harness_name().filter(|h| h != &r.b.display_name);
             let metadata: Vec<String> =
                 [harness, r.b.repository(), r.b.branch()].into_iter().flatten().filter(|v| !v.is_empty()).collect();
             let mut details = col()

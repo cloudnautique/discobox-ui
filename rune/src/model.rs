@@ -28,6 +28,9 @@ pub struct Sandbox {
     pub created_at: Option<String>,
     #[serde(default)]
     pub discobox_api: Option<bool>,
+    /// The harness configuration the listing embeds, read for its `name`.
+    #[serde(default)]
+    pub harness_config: Option<Value>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -203,6 +206,17 @@ impl Sandbox {
     }
 
     /// Case-insensitive search over the name, id, description, repository and tags.
+    /// The harness's name as the listing embeds it, else the model (`Models.swift` harnessName).
+    pub fn harness_name(&self) -> Option<String> {
+        self.harness_config
+            .as_ref()
+            .and_then(|c| c.get("name"))
+            .and_then(Value::as_str)
+            .filter(|n| !n.is_empty())
+            .map(str::to_string)
+            .or_else(|| self.config.model.clone())
+    }
+
     pub fn matches_search(&self, query: &str) -> bool {
         let q = query.trim().to_lowercase();
         if q.is_empty() {
@@ -212,6 +226,7 @@ impl Sandbox {
         hay.extend(self.repository());
         hay.extend(self.branch());
         hay.extend(self.description().map(str::to_string));
+        hay.extend(self.harness_name());
         hay.extend(self.config.model.clone());
         if let Some(tags) = self.meta.as_ref().and_then(|m| m.tags.as_ref()) {
             hay.extend(tags.values().cloned());
@@ -278,6 +293,18 @@ mod tests {
         assert!(b.matches_search("DISCOBOX-ui"));
         assert!(b.matches_search("desk"));
         assert!(!b.matches_search("nothing"));
+    }
+
+    #[test]
+    fn harness_name_prefers_the_embedded_config_then_the_model() {
+        let named = decode(
+            r#"{"id":"x","config":{"model":"sonnet","harnessConfigId":"h1"},"harnessConfig":{"id":"h1","name":"Claude Code"}}"#,
+        );
+        assert_eq!(named.harness_name().as_deref(), Some("Claude Code"));
+        assert!(named.matches_search("claude code"));
+        let model = decode(r#"{"id":"x","config":{"model":"sonnet","harnessConfigId":"h1"}}"#);
+        assert_eq!(model.harness_name().as_deref(), Some("sonnet"));
+        assert_eq!(decode(r#"{"id":"x"}"#).harness_name(), None);
     }
 }
 
