@@ -1,0 +1,1455 @@
+//! The app's state and what changes it. Views read this; handlers and landed jobs write it.
+//! Nothing here draws, so it is tested without a window.
+//!
+//! The app knows several computers (hosts): the one the CLI would talk to, the CLI's other
+//! saved servers, and the connections saved in Settings. Each connects, polls and recovers on its
+//! own; the sidebar shows one of them or all of them (the scope).
+
+use crate::client::{ClientError, ErrorKind, Operation, Request, SharedClient, decode};
+use crate::jobs::Jobs;
+use crate::keys::{AppShortcuts, CommandBindings, Leader};
+use crate::model::{Exec, ExecList, Lifecycle, Sandbox, SandboxList, Screen};
+use crate::prefs::{Grouping, Prefs};
+use rune::TextEdit;
+use serde::Deserialize;
+use std::path::PathBuf;
+
+/// Recovery waits between attempts after a transport failure (§5.4), before jitter.
+const BACKOFF: [f64; 5] = [2.0, 4.0, 8.0, 16.0, 30.0];
+const MAX_FAILURES: u32 = 20;
+/// A selected scope re-reads an inventory older than this.
+const STALE_SECONDS: f64 = 5.0;
+/// Preferences are written this long after the last change.
+const SAVE_DELAY: f64 = 0.6;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Connection {
+    Connecting,
+    Connected,
+    /// A transport failure; recovery retries on its own at `retry_at` (infinite while a retry
+    /// is in flight).
+    Recovering {
+        error: String,
+        retry_at: f64,
+    },
+    /// A failure recovery won't retry (refused, certificate, protocol): it needs the person.
+    NeedsAction(String),
+    /// The person disconnected this computer.
+    Disconnected,
+}
+
+impl Connection {
+    pub fn is_connected(&self) -> bool {
+        matches!(self, Connection::Connected)
+    }
+
+    /// The connection badge's text (§2.17).
+    pub fn badge(&self, demo: bool) -> &'static str {
+        match self {
+            Connection::Connected if demo => "Demo",
+            Connection::Connected => "Connected",
+            Connection::Connecting => "Connecting…",
+            Connection::Recovering { retry_at, .. } if retry_at.is_infinite() => "Retrying…",
+            Connection::Recovering { .. } => "Reconnecting…",
+            Connection::NeedsAction(_) => "Connection issue",
+            Connection::Disconnected => "Disconnected",
+        }
+    }
+
+    pub fn error(&self) -> Option<&str> {
+        match self {
+            Connection::Recovering { error, .. } | Connection::NeedsAction(error) => Some(error),
+            _ => None,
+        }
+    }
+}
+
+/// How present the window is, which sets how often hosts are polled (§5.3).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Presence {
+    #[default]
+    Focused,
+    Visible,
+    Hidden,
+}
+
+/// Which boxes the sidebar lists.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ActivityFilter {
+    #[default]
+    All,
+    Running,
+    NeedsAttention,
+    Archived,
+}
+
+impl ActivityFilter {
+    pub const ALL: [ActivityFilter; 4] =
+        [ActivityFilter::All, ActivityFilter::Running, ActivityFilter::NeedsAttention, ActivityFilter::Archived];
+
+    pub fn title(self) -> &'static str {
+        match self {
+            ActivityFilter::All => "All",
+            ActivityFilter::Running => "Running",
+            ActivityFilter::NeedsAttention => "Attention",
+            ActivityFilter::Archived => "Archived",
+        }
+    }
+
+    pub fn admits(self, b: &Sandbox) -> bool {
+        match self {
+            ActivityFilter::All => !b.is_archived(),
+            ActivityFilter::Running => b.is_running(),
+            ActivityFilter::NeedsAttention => !b.is_archived() && b.needs_attention(),
+            ActivityFilter::Archived => b.is_archived(),
+        }
+    }
+}
+
+/// A box on a computer: box ids are only unique per server.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct BoxRef {
+    pub host: String,
+    pub id: String,
+}
+
+impl BoxRef {
+    pub fn new(host: &str, id: &str) -> BoxRef {
+        BoxRef { host: host.to_string(), id: id.to_string() }
+    }
+}
+
+/// One computer the app talks to.
+pub struct Host {
+    pub id: String,
+    pub name: String,
+    /// The address as typed (`unix:///…`, `discobox://d1-…`, `https://…`).
+    pub address: String,
+    pub local: bool,
+    pub client: SharedClient,
+    pub connection: Connection,
+    pub project_id: Option<String>,
+    pub boxes: Vec<Sandbox>,
+    pub loaded: bool,
+    /// How the host's client was configured (address, relays, direct-only); a change to it in
+    /// Settings replaces the client.
+    pub config: String,
+    generation: u64,
+    refreshing: bool,
+    next_refresh: f64,
+    last_read: f64,
+    failures: u32,
+}
+
+impl Host {
+    pub fn new(
+        id: impl Into<String>,
+        name: impl Into<String>,
+        address: impl Into<String>,
+        local: bool,
+        client: SharedClient,
+    ) -> Host {
+        Host {
+            id: id.into(),
+            name: name.into(),
+            address: address.into(),
+            local,
+            client,
+            connection: Connection::Connecting,
+            project_id: None,
+            boxes: Vec::new(),
+            loaded: false,
+            config: String::new(),
+            generation: 0,
+            refreshing: false,
+            next_refresh: 0.0,
+            last_read: f64::NEG_INFINITY,
+            failures: 0,
+        }
+    }
+
+    pub fn is_demo(&self) -> bool {
+        self.client.is_demo()
+    }
+
+    pub fn find(&self, id: &str) -> Option<&Sandbox> {
+        self.boxes.iter().find(|b| b.id == id)
+    }
+
+    /// Seconds until the next retry, for the banner's countdown.
+    pub fn retry_in(&self, now: f64) -> Option<u64> {
+        match &self.connection {
+            Connection::Recovering { retry_at, .. } if retry_at.is_finite() => {
+                Some((retry_at - now).max(0.0).ceil() as u64)
+            }
+            _ => None,
+        }
+    }
+}
+
+/// The selected box's terminals and the screen of the one shown. Screens are read with
+/// `/screen`, which never attaches, resizes, wakes a box or counts as activity.
+pub struct Details {
+    pub target: BoxRef,
+    pub execs: Vec<Exec>,
+    pub loaded: bool,
+    pub error: Option<String>,
+    /// The terminal shown (a concrete exec id).
+    pub exec: Option<String>,
+    pub screen: Option<Screen>,
+    pub screen_error: Option<String>,
+    loading_execs: bool,
+    loading_screen: bool,
+    next_execs: f64,
+    next_screen: f64,
+}
+
+impl Details {
+    fn new(target: BoxRef) -> Details {
+        Details {
+            target,
+            execs: Vec::new(),
+            loaded: false,
+            error: None,
+            exec: None,
+            screen: None,
+            screen_error: None,
+            loading_execs: false,
+            loading_screen: false,
+            next_execs: 0.0,
+            next_screen: f64::INFINITY,
+        }
+    }
+
+    /// The terminal tabs: the agent first, then shells.
+    pub fn terminals(&self) -> Vec<&Exec> {
+        let mut v: Vec<&Exec> = self.execs.iter().filter(|e| e.is_harness() && e.tty).collect();
+        v.sort_by_key(|e| !e.primary);
+        v.extend(self.execs.iter().filter(|e| e.is_shell()));
+        v
+    }
+
+    pub fn shown(&self) -> Option<&Exec> {
+        let id = self.exec.as_ref()?;
+        self.execs.iter().find(|e| &e.id == id)
+    }
+}
+
+#[derive(Deserialize)]
+struct Project {
+    id: String,
+}
+
+pub enum Msg {
+    Project { host: String, generation: u64, result: Result<String, ClientError> },
+    Boxes { host: String, generation: u64, result: Result<Vec<Sandbox>, ClientError> },
+    ActionDone { target: BoxRef, action: String, result: Result<(), ClientError> },
+    Execs { target: BoxRef, result: Result<ExecList, ClientError> },
+    Screen { target: BoxRef, exec: String, result: Result<Screen, ClientError> },
+}
+
+pub struct State {
+    pub hosts: Vec<Host>,
+    pub prefs: Prefs,
+    /// Where preferences are saved; None keeps them in memory (tests, scenes).
+    pub prefs_path: Option<PathBuf>,
+    pub shortcuts: AppShortcuts,
+    pub bindings: CommandBindings,
+    pub leader: Leader,
+    pub presence: Presence,
+    pub selected: Option<BoxRef>,
+    pub details: Option<Details>,
+    pub search: TextEdit,
+    pub filter: ActivityFilter,
+    /// Tag selectors (`key` or `key=value`) and whether a box must match all of them.
+    pub tag_filters: Vec<String>,
+    pub tag_match_all: bool,
+    pub sidebar_width: f32,
+    /// A one-line notice under the toolbar: what the last command did or why it failed.
+    pub notice: Option<(String, bool)>,
+    pub pending_actions: Vec<(BoxRef, String)>,
+    pub jobs: Jobs<Msg>,
+    pub now: f64,
+    /// The window title last set, so it's set only when it changes.
+    pub title: String,
+    /// What the Settings window was last sent, so it's sent only what changed.
+    pub settings_sent: Option<crate::settings::Snapshot>,
+    save_at: Option<f64>,
+}
+
+impl State {
+    pub fn new(hosts: Vec<Host>, prefs: Prefs) -> State {
+        let shortcuts = prefs.shortcuts();
+        let bindings = prefs.bindings();
+        let mut s = State {
+            hosts,
+            prefs,
+            prefs_path: None,
+            shortcuts,
+            bindings,
+            leader: Leader::default(),
+            presence: Presence::Focused,
+            selected: None,
+            details: None,
+            search: TextEdit::new(""),
+            filter: ActivityFilter::All,
+            tag_filters: Vec::new(),
+            tag_match_all: true,
+            sidebar_width: 282.0,
+            notice: None,
+            pending_actions: Vec::new(),
+            jobs: Jobs::new(),
+            now: 0.0,
+            title: String::new(),
+            settings_sent: None,
+            save_at: None,
+        };
+        // A scope naming a computer that is gone shows them all.
+        if s.prefs.scope.as_ref().is_some_and(|id| s.host(id).is_none()) {
+            s.prefs.scope = None;
+        }
+        s
+    }
+
+    pub fn host(&self, id: &str) -> Option<&Host> {
+        self.hosts.iter().find(|h| h.id == id)
+    }
+
+    fn host_mut(&mut self, id: &str) -> Option<&mut Host> {
+        self.hosts.iter_mut().find(|h| h.id == id)
+    }
+
+    pub fn is_demo(&self) -> bool {
+        self.hosts.iter().any(Host::is_demo)
+    }
+
+    /// The hosts the sidebar shows: the scoped one, or all.
+    pub fn scoped_hosts(&self) -> impl Iterator<Item = &Host> {
+        let scope = self.prefs.scope.clone();
+        self.hosts.iter().filter(move |h| scope.as_ref().is_none_or(|s| *s == h.id))
+    }
+
+    /// The host the person works on: the selected box's, else the scoped one, else the first.
+    pub fn active_host(&self) -> Option<&Host> {
+        self.selected
+            .as_ref()
+            .and_then(|r| self.host(&r.host))
+            .or_else(|| self.prefs.scope.as_ref().and_then(|s| self.host(s)))
+            .or_else(|| self.hosts.first())
+    }
+
+    pub fn loaded(&self) -> bool {
+        self.scoped_hosts().any(|h| h.loaded)
+    }
+
+    // ---- preferences ---------------------------------------------------------------------
+
+    /// Note a preference change; it's written shortly after the last one.
+    pub fn prefs_changed(&mut self) {
+        self.save_at = Some(self.now + SAVE_DELAY);
+    }
+
+    pub fn flush_prefs(&mut self) {
+        self.save_at = None;
+        if let Some(path) = &self.prefs_path
+            && let Err(e) = self.prefs.save_to(path)
+        {
+            self.notice = Some((format!("Couldn’t save settings: {e}"), true));
+        }
+    }
+
+    pub fn set_grouping(&mut self, g: Grouping) {
+        self.prefs.box_grouping = g;
+        self.prefs_changed();
+    }
+
+    pub fn set_scope(&mut self, scope: Option<String>) {
+        if self.prefs.scope == scope {
+            return;
+        }
+        self.prefs.scope = scope;
+        self.prefs_changed();
+        // A scope chosen shows fresh boxes: re-read inventories older than a few seconds.
+        let now = self.now;
+        let ids: Vec<String> = self
+            .scoped_hosts()
+            .filter(|h| h.connection.is_connected() && now - h.last_read > STALE_SECONDS)
+            .map(|h| h.id.clone())
+            .collect();
+        for id in ids {
+            self.refresh_host(&id);
+        }
+        if let Some(sel) = &self.selected
+            && self.prefs.scope.as_ref().is_some_and(|s| *s != sel.host)
+        {
+            self.selected = None;
+            let host = self.prefs.scope.clone().unwrap_or_default();
+            self.restore_selection(&host);
+        }
+    }
+
+    pub fn toggle_computers(&mut self) {
+        self.prefs.sidebar_computers_expanded = !self.prefs.sidebar_computers_expanded;
+        self.prefs_changed();
+    }
+
+    /// Preferences changed elsewhere (the Settings window): save them and re-read what derives
+    /// from them.
+    pub fn prefs_applied(&mut self) {
+        self.shortcuts = self.prefs.shortcuts();
+        self.bindings = self.prefs.bindings();
+        self.prefs_changed();
+    }
+
+    /// Bring the hosts in line with the configured ones: add and connect new computers, rename
+    /// or reconfigure known ones, and drop removed ones unless they are still connected (as in
+    /// discobox-ui, removing a saved address leaves an active connection alone).
+    pub fn sync_hosts(&mut self, configured: Vec<Host>) {
+        let ids: Vec<String> = configured.iter().map(|h| h.id.clone()).collect();
+        let mut added = Vec::new();
+        for c in configured {
+            match self.host_mut(&c.id) {
+                Some(h) => {
+                    h.name = c.name;
+                    if h.config != c.config {
+                        h.config = c.config;
+                        h.client = c.client;
+                        added.push(h.id.clone());
+                    }
+                }
+                None => {
+                    added.push(c.id.clone());
+                    self.hosts.push(c);
+                }
+            }
+        }
+        self.hosts.retain(|h| ids.contains(&h.id) || h.is_demo() || h.connection.is_connected());
+        if self.selected.as_ref().is_some_and(|r| self.host(&r.host).is_none()) {
+            self.selected = None;
+            self.details = None;
+        }
+        if self.prefs.scope.as_ref().is_some_and(|id| self.host(id).is_none()) {
+            self.prefs.scope = None;
+        }
+        for id in added {
+            self.connect(&id);
+        }
+    }
+
+    pub fn toggle_inspector(&mut self) {
+        self.prefs.inspector_open = !self.prefs.inspector_open;
+        self.prefs_changed();
+    }
+
+    pub fn toggle_sidebar(&mut self) {
+        self.prefs.sidebar_visible = !self.prefs.sidebar_visible;
+        self.prefs_changed();
+    }
+
+    // ---- connecting and polling ----------------------------------------------------------
+
+    pub fn connect_all(&mut self) {
+        let ids: Vec<String> =
+            self.hosts.iter().filter(|h| h.connection != Connection::Disconnected).map(|h| h.id.clone()).collect();
+        for id in ids {
+            self.connect(&id);
+        }
+    }
+
+    /// Start (or restart) a host: find its default project, then list its boxes. The boxes it
+    /// showed stay until the new list lands.
+    pub fn connect(&mut self, host_id: &str) {
+        let Some(h) = self.host_mut(host_id) else { return };
+        h.generation += 1;
+        // Answers to the old generation are dropped, so nothing is in flight for this one.
+        h.refreshing = false;
+        if !matches!(h.connection, Connection::Recovering { .. }) {
+            h.connection = Connection::Connecting;
+        }
+        let (client, generation, host) = (h.client.clone(), h.generation, h.id.clone());
+        self.jobs.spawn(move || {
+            let result = client
+                .perform(&Request::new(Operation::DefaultProject))
+                .and_then(|body| decode::<Project>(Operation::DefaultProject, &body))
+                .map(|p| p.id)
+                // A client that may not read the project record (a box's own) still reaches it
+                // as `default`, the name the CLI uses; a real refusal resurfaces on the list.
+                .or_else(|e| if e.kind == ErrorKind::Unauthorized { Ok("default".to_string()) } else { Err(e) });
+            Msg::Project { host, generation, result }
+        });
+    }
+
+    pub fn disconnect(&mut self, host_id: &str) {
+        if let Some(h) = self.host_mut(host_id) {
+            h.generation += 1;
+            h.refreshing = false;
+            h.connection = Connection::Disconnected;
+        }
+    }
+
+    /// "Retry now": a recovering or failed host tries at once.
+    pub fn retry(&mut self, host_id: &str) {
+        let Some(h) = self.host_mut(host_id) else { return };
+        if h.connection.is_connected() {
+            return;
+        }
+        if let Connection::Recovering { error, .. } = &h.connection {
+            h.connection = Connection::Recovering { error: error.clone(), retry_at: f64::INFINITY };
+        }
+        self.connect(host_id);
+    }
+
+    /// The machine woke or the network came back: hosts in recovery try now.
+    pub fn retry_recovering(&mut self) {
+        let ids: Vec<String> = self
+            .hosts
+            .iter()
+            .filter(|h| matches!(h.connection, Connection::Recovering { .. }))
+            .map(|h| h.id.clone())
+            .collect();
+        for id in ids {
+            self.retry(&id);
+        }
+    }
+
+    /// Refresh what the person sees: every scoped host, now.
+    pub fn refresh(&mut self) {
+        let ids: Vec<String> = self.scoped_hosts().map(|h| h.id.clone()).collect();
+        for id in ids {
+            match self.host(&id).map(|h| h.connection.clone()) {
+                Some(Connection::Connected) => self.refresh_host(&id),
+                Some(Connection::Disconnected) | None => {}
+                Some(_) => self.retry(&id),
+            }
+        }
+    }
+
+    fn refresh_host(&mut self, host_id: &str) {
+        let Some(h) = self.host_mut(host_id) else { return };
+        let Some(project) = h.project_id.clone() else {
+            self.connect(host_id);
+            return;
+        };
+        if h.refreshing {
+            return;
+        }
+        h.refreshing = true;
+        let (client, generation, host) = (h.client.clone(), h.generation, h.id.clone());
+        self.jobs.spawn(move || {
+            let result = client
+                .perform(&Request::new(Operation::Sandboxes).project(project))
+                .and_then(|body| decode::<SandboxList>(Operation::Sandboxes, &body))
+                .map(|l| l.sandboxes);
+            Msg::Boxes { host, generation, result }
+        });
+    }
+
+    /// How long until a host's inventory is read again (§5.3); None when nothing is scheduled.
+    pub fn inventory_interval(&self, host_id: &str) -> Option<f64> {
+        if self.prefs.discobox_refresh_policy.manual {
+            return None;
+        }
+        let active = self.active_host().is_some_and(|h| h.id == host_id);
+        Some(match (self.presence, active) {
+            (Presence::Focused, true) => 3.0,
+            (Presence::Focused, false) => 10.0,
+            (Presence::Visible, _) => 15.0,
+            (Presence::Hidden, _) => 60.0,
+        })
+    }
+
+    pub fn set_presence(&mut self, presence: Presence) {
+        if self.presence == presence {
+            return;
+        }
+        let was = self.presence;
+        self.presence = presence;
+        // Coming forward, a host whose next read is further off than its new cadence reads sooner.
+        if presence_rank(presence) < presence_rank(was) {
+            let now = self.now;
+            let soon: Vec<(String, f64)> =
+                self.hosts.iter().filter_map(|h| Some((h.id.clone(), self.inventory_interval(&h.id)?))).collect();
+            for (id, interval) in soon {
+                if let Some(h) = self.host_mut(&id) {
+                    h.next_refresh = h.next_refresh.min(h.last_read.max(now - interval) + interval);
+                }
+            }
+        }
+    }
+
+    /// Land answers and run the clocks. True when anything a view reads changed.
+    pub fn tick(&mut self, now: f64) -> bool {
+        self.now = now;
+        let mut changed = false;
+        for msg in self.jobs.drain() {
+            self.apply(msg, now);
+            changed = true;
+        }
+        let manual = self.prefs.discobox_refresh_policy.manual;
+        let due: Vec<(String, bool)> = self
+            .hosts
+            .iter()
+            .filter_map(|h| match &h.connection {
+                Connection::Connected if now >= h.next_refresh && !h.refreshing && !manual => {
+                    Some((h.id.clone(), false))
+                }
+                Connection::Recovering { retry_at, .. } if now >= *retry_at => Some((h.id.clone(), true)),
+                _ => None,
+            })
+            .collect();
+        for (id, recovering) in due {
+            if recovering {
+                self.retry(&id);
+                changed = true;
+            } else {
+                self.refresh_host(&id);
+            }
+        }
+        changed |= self.tick_details(now);
+        if self.leader.expired(now) {
+            self.leader.keys = None;
+            changed = true;
+        }
+        if self.save_at.is_some_and(|at| now >= at) {
+            self.flush_prefs();
+        }
+        // The recovery banner counts down each second.
+        changed || self.hosts.iter().any(|h| h.retry_in(now).is_some())
+    }
+
+    /// When the next clock fires, for `wake_at`.
+    pub fn next_wake(&self) -> Option<f64> {
+        let mut at: Vec<f64> = Vec::new();
+        for h in &self.hosts {
+            match &h.connection {
+                Connection::Connected if !self.prefs.discobox_refresh_policy.manual => at.push(h.next_refresh),
+                Connection::Recovering { retry_at, .. } if retry_at.is_finite() => {
+                    at.push(*retry_at);
+                    at.push(self.now.floor() + 1.0);
+                }
+                _ => {}
+            }
+        }
+        if self.leader.active() {
+            at.push(self.leader.started + crate::keys::LEADER_TIMEOUT);
+        }
+        at.extend(self.save_at);
+        if let Some(d) = &self.details {
+            if self.details_interval(false).is_some() {
+                at.push(d.next_execs);
+            }
+            if self.details_interval(true).is_some() && d.next_screen.is_finite() {
+                at.push(d.next_screen);
+            }
+        }
+        at.into_iter().reduce(f64::min)
+    }
+
+    pub fn apply(&mut self, msg: Msg, now: f64) {
+        match msg {
+            Msg::Project { host, generation, result } => {
+                let Some(h) = self.host_mut(&host).filter(|h| h.generation == generation) else { return };
+                match result {
+                    Ok(id) => {
+                        h.project_id = Some(id);
+                        h.connection = Connection::Connected;
+                        self.refresh_host(&host);
+                    }
+                    Err(e) => self.fail(&host, e, now),
+                }
+            }
+            Msg::Boxes { host, generation, result } => {
+                let Some(h) = self.host_mut(&host).filter(|h| h.generation == generation) else { return };
+                h.refreshing = false;
+                match result {
+                    Ok(boxes) => {
+                        h.boxes = boxes;
+                        h.loaded = true;
+                        h.connection = Connection::Connected;
+                        h.failures = 0;
+                        h.last_read = now;
+                        let interval = self.inventory_interval(&host).unwrap_or(f64::INFINITY);
+                        if let Some(h) = self.host_mut(&host) {
+                            h.next_refresh = now + interval;
+                        }
+                        if let Some(sel) = &self.selected
+                            && sel.host == host
+                            && self.host(&host).and_then(|h| h.find(&sel.id)).is_none()
+                        {
+                            self.selected = None;
+                        }
+                        if self.selected.is_none() {
+                            self.restore_selection(&host);
+                        }
+                    }
+                    Err(e) => self.fail(&host, e, now),
+                }
+            }
+            Msg::Execs { target, result } => {
+                let interval = self.details_interval(false).unwrap_or(f64::INFINITY);
+                let Some(d) = self.details.as_mut().filter(|d| d.target == target) else { return };
+                d.loading_execs = false;
+                d.next_execs = now + interval;
+                match result {
+                    Ok(list) => {
+                        d.execs = list.execs;
+                        d.loaded = true;
+                        d.error = None;
+                        let keep = d.exec.as_ref().is_some_and(|id| d.execs.iter().any(|e| &e.id == id));
+                        if !keep {
+                            d.exec = d.terminals().first().map(|e| e.id.clone());
+                            d.screen = None;
+                            d.screen_error = None;
+                        }
+                        if d.screen.is_none() {
+                            d.next_screen = now;
+                        }
+                    }
+                    Err(e) => d.error = Some(e.message),
+                }
+                self.tick_details(now);
+            }
+            Msg::Screen { target, exec, result } => {
+                let interval = self.details_interval(true).unwrap_or(f64::INFINITY);
+                let Some(d) = self.details.as_mut().filter(|d| d.target == target) else { return };
+                d.loading_screen = false;
+                if d.exec.as_deref() != Some(exec.as_str()) {
+                    return;
+                }
+                // A terminal that has ended, or a stopped box's saved screen, won't change.
+                let settled = d.shown().is_none_or(|e| !e.is_running());
+                d.next_screen = if settled { f64::INFINITY } else { now + interval };
+                match result {
+                    Ok(screen) => {
+                        d.screen = Some(screen);
+                        d.screen_error = None;
+                    }
+                    Err(e) => d.screen_error = Some(e.message),
+                }
+            }
+            Msg::ActionDone { target, action, result } => {
+                self.pending_actions.retain(|(b, a)| !(b == &target && a == &action));
+                match result {
+                    Ok(()) => {
+                        let title = self.box_title(&target);
+                        self.notice = Some((format!("{} {}.", past_tense(&action), title), false));
+                        self.refresh_host(&target.host);
+                    }
+                    Err(e) => self.notice = Some((e.message, true)),
+                }
+            }
+        }
+    }
+
+    fn fail(&mut self, host: &str, e: ClientError, now: f64) {
+        let Some(h) = self.host_mut(host) else { return };
+        h.refreshing = false;
+        if e.kind == ErrorKind::Transport {
+            let wait = BACKOFF[(h.failures as usize).min(BACKOFF.len() - 1)] * jitter(&h.id, h.failures);
+            h.failures = (h.failures + 1).min(MAX_FAILURES);
+            h.connection = Connection::Recovering { error: e.message, retry_at: now + wait.max(0.05) };
+        } else {
+            h.connection = Connection::NeedsAction(e.message);
+        }
+    }
+
+    // ---- the selected box's terminals ------------------------------------------------------
+
+    /// How often the box's terminal list (`screen` false) or the shown screen is re-read.
+    /// Details are the active host's: never while hidden, and not under a paused policy.
+    pub fn details_interval(&self, screen: bool) -> Option<f64> {
+        let policy = self.prefs.discobox_refresh_policy;
+        if policy.manual || policy.pause_details {
+            return None;
+        }
+        match (self.presence, screen) {
+            (Presence::Hidden, _) => None,
+            (Presence::Focused, true) => Some(3.0),
+            (Presence::Visible, true) => Some(15.0),
+            (Presence::Focused, false) => Some(30.0),
+            (Presence::Visible, false) => Some(60.0),
+        }
+    }
+
+    /// Follow the selection, and read terminals and the screen when due.
+    fn tick_details(&mut self, now: f64) -> bool {
+        let mut changed = false;
+        if self.details.as_ref().map(|d| &d.target) != self.selected.as_ref() {
+            self.details = self.selected.clone().map(Details::new);
+            changed = true;
+        }
+        let Some(d) = &self.details else { return changed };
+        let target = d.target.clone();
+        let Some(h) = self.host(&target.host).filter(|h| h.connection.is_connected()) else { return changed };
+        let Some(project) = h.project_id.clone() else { return changed };
+        let client = h.client.clone();
+        // The first read of a box's terminals happens even under a paused policy: it's asked for.
+        let first = !d.loaded && d.error.is_none();
+        let execs_due = !d.loading_execs && (first || (self.details_interval(false).is_some() && now >= d.next_execs));
+        let screen_due = !d.loading_screen
+            && d.exec.is_some()
+            && (d.screen.is_none() && d.screen_error.is_none()
+                || (self.details_interval(true).is_some() && now >= d.next_screen));
+        if execs_due {
+            let (c, t, p) = (client.clone(), target.clone(), project.clone());
+            self.details.as_mut().unwrap().loading_execs = true;
+            self.jobs.spawn(move || {
+                let result = c
+                    .perform(&Request::new(Operation::Execs).project(p).sandbox(&t.id))
+                    .and_then(|body| decode::<ExecList>(Operation::Execs, &body));
+                Msg::Execs { target: t, result }
+            });
+        }
+        if screen_due {
+            let d = self.details.as_mut().unwrap();
+            d.loading_screen = true;
+            let exec = d.exec.clone().unwrap();
+            self.jobs.spawn(move || {
+                let result = client
+                    .perform(&Request::new(Operation::Screen).project(project).sandbox(&target.id).exec(&exec))
+                    .and_then(|body| decode::<Screen>(Operation::Screen, &body));
+                Msg::Screen { target, exec, result }
+            });
+        }
+        changed
+    }
+
+    /// Show another terminal of the selected box.
+    pub fn show_terminal(&mut self, exec: &str) {
+        let Some(d) = self.details.as_mut() else { return };
+        if d.exec.as_deref() == Some(exec) {
+            return;
+        }
+        d.exec = Some(exec.to_string());
+        d.screen = None;
+        d.screen_error = None;
+        d.loading_screen = false;
+        let now = self.now;
+        self.tick_details(now);
+    }
+
+    /// Step through the terminal tabs (the previous/next terminal commands).
+    pub fn cycle_terminal(&mut self, delta: isize) {
+        let Some(d) = &self.details else { return };
+        let ids: Vec<String> = d.terminals().iter().map(|e| e.id.clone()).collect();
+        if ids.is_empty() {
+            return;
+        }
+        let at = d.exec.as_ref().and_then(|x| ids.iter().position(|i| i == x)).unwrap_or(0) as isize;
+        let next = (at + delta).rem_euclid(ids.len() as isize) as usize;
+        self.show_terminal(&ids[next].clone());
+    }
+
+    /// Re-read the shown terminal now (its refresh button).
+    pub fn reload_screen(&mut self) {
+        if let Some(d) = self.details.as_mut() {
+            d.next_screen = 0.0;
+            d.next_execs = 0.0;
+            d.screen_error = None;
+        }
+        let now = self.now;
+        self.tick_details(now);
+    }
+
+    // ---- selection -----------------------------------------------------------------------
+
+    /// After a host lists its boxes: the box last open there, else the first one shown.
+    fn restore_selection(&mut self, host: &str) {
+        let last = self.prefs.last_box.get(host).cloned();
+        if let Some(id) = last
+            && self.host(host).and_then(|h| h.find(&id)).is_some()
+            && self.prefs.scope.as_ref().is_none_or(|s| s == host)
+        {
+            self.selected = Some(BoxRef::new(host, &id));
+            return;
+        }
+        self.selected = self.visible_boxes().first().map(|(h, b)| BoxRef::new(&h.id, &b.id));
+    }
+
+    pub fn select(&mut self, target: BoxRef) {
+        if self.prefs.last_box.get(&target.host) != Some(&target.id) {
+            self.prefs.last_box.insert(target.host.clone(), target.id.clone());
+            self.prefs_changed();
+        }
+        self.selected = Some(target);
+    }
+
+    pub fn box_title(&self, r: &BoxRef) -> String {
+        self.host(&r.host).and_then(|h| h.find(&r.id)).map(|b| b.title().to_string()).unwrap_or_else(|| r.id.clone())
+    }
+
+    pub fn selected_box(&self) -> Option<(&Host, &Sandbox)> {
+        let r = self.selected.as_ref()?;
+        let h = self.host(&r.host)?;
+        Some((h, h.find(&r.id)?))
+    }
+
+    // ---- the sidebar ---------------------------------------------------------------------
+
+    fn admits(&self, h: &Host, b: &Sandbox, query: &str) -> bool {
+        if !self.filter.admits(b) {
+            return false;
+        }
+        if !self.tag_filters.is_empty() {
+            let hit = |sel: &String| match sel.split_once('=') {
+                Some((k, v)) => b.tag(k) == Some(v),
+                None => b.tag(sel).is_some(),
+            };
+            let ok =
+                if self.tag_match_all { self.tag_filters.iter().all(hit) } else { self.tag_filters.iter().any(hit) };
+            if !ok {
+                return false;
+            }
+        }
+        // Each term matches the box or, as discobox-ui's search does, its computer's name.
+        let computer = h.name.to_lowercase();
+        query.split_whitespace().all(|t| computer.contains(&t.to_lowercase()) || b.matches_search(t))
+    }
+
+    /// The boxes the sidebar shows, in its order: filtered, searched, then by name.
+    pub fn visible_boxes(&self) -> Vec<(&Host, &Sandbox)> {
+        let query = self.search.text.clone();
+        let mut v: Vec<(&Host, &Sandbox)> = self
+            .scoped_hosts()
+            .flat_map(|h| h.boxes.iter().map(move |b| (h, b)))
+            .filter(|(h, b)| self.admits(h, b, &query))
+            .collect();
+        v.sort_by(|a, b| natural_cmp(a.1.title(), b.1.title()));
+        v
+    }
+
+    fn group_name(&self, b: &Sandbox) -> String {
+        match self.prefs.box_grouping {
+            Grouping::Repository => b.repository().unwrap_or_else(|| "No repository".to_string()),
+            Grouping::Harness => {
+                b.config.harness_config_id.clone().filter(|h| !h.is_empty()).unwrap_or_else(|| "No harness".to_string())
+            }
+            Grouping::State => b.lifecycle().title().to_string(),
+            Grouping::Tag => {
+                let key = self.prefs.box_grouping_tag_key.clone().unwrap_or_default();
+                b.tag(&key)
+                    .map(|v| if v.is_empty() { key.clone() } else { v.to_string() })
+                    .unwrap_or_else(|| format!("No {key}"))
+            }
+            Grouping::Parent | Grouping::None => String::new(),
+        }
+    }
+
+    /// The persisted key of a collapsed group: `<computer|all>\n<grouping>\n<tagKey>\n<group>`.
+    pub fn group_key(&self, group: &str) -> String {
+        format!(
+            "{}\n{}\n{}\n{}",
+            self.prefs.scope.as_deref().unwrap_or("all"),
+            self.prefs.box_grouping.key(),
+            self.prefs.box_grouping_tag_key.as_deref().unwrap_or(""),
+            group
+        )
+    }
+
+    /// The sidebar's rows: the selected box pinned when the filters hide it, then groups (by
+    /// the chosen grouping) of boxes, each with its depth.
+    pub fn sidebar_rows(&self) -> Vec<SidebarRow<'_>> {
+        let boxes = self.visible_boxes();
+        let mut rows = Vec::new();
+        if let Some((h, b)) = self.selected_box()
+            && !boxes.iter().any(|(vh, vb)| vh.id == h.id && vb.id == b.id)
+        {
+            rows.push(SidebarRow::Section("Current box"));
+            rows.push(SidebarRow::Box { host: h, b, depth: 0, has_children: false });
+            if !boxes.is_empty() {
+                rows.push(SidebarRow::Section("Boxes"));
+            }
+        }
+        match self.prefs.box_grouping {
+            Grouping::None => rows.extend(boxes.into_iter().map(|(host, b)| SidebarRow::Box {
+                host,
+                b,
+                depth: 0,
+                has_children: false,
+            })),
+            Grouping::Parent => {
+                let roots: Vec<(&Host, &Sandbox)> = boxes
+                    .iter()
+                    .copied()
+                    .filter(|(h, b)| {
+                        b.parent_sandbox_id
+                            .as_deref()
+                            .is_none_or(|p| !boxes.iter().any(|(ph, pb)| ph.id == h.id && pb.id == p))
+                    })
+                    .collect();
+                fn walk<'a>(
+                    h: &'a Host,
+                    b: &'a Sandbox,
+                    depth: usize,
+                    all: &[(&'a Host, &'a Sandbox)],
+                    rows: &mut Vec<SidebarRow<'a>>,
+                ) {
+                    let children: Vec<&Sandbox> = all
+                        .iter()
+                        .filter(|(ch, c)| ch.id == h.id && c.parent_sandbox_id.as_deref() == Some(&b.id))
+                        .map(|(_, c)| *c)
+                        .collect();
+                    rows.push(SidebarRow::Box { host: h, b, depth, has_children: !children.is_empty() });
+                    for c in children {
+                        walk(h, c, depth + 1, all, rows);
+                    }
+                }
+                for (h, b) in roots {
+                    walk(h, b, 0, &boxes, &mut rows);
+                }
+            }
+            grouping => {
+                let mut groups: Vec<(String, Vec<(&Host, &Sandbox)>)> = Vec::new();
+                for (h, b) in boxes {
+                    let name = self.group_name(b);
+                    match groups.iter_mut().find(|(g, _)| *g == name) {
+                        Some((_, list)) => list.push((h, b)),
+                        None => groups.push((name, vec![(h, b)])),
+                    }
+                }
+                if grouping == Grouping::State {
+                    groups.sort_by_key(|(_, l)| state_order(l[0].1.lifecycle()));
+                } else {
+                    // "No …" groups go last.
+                    groups.sort_by(|a, b| {
+                        a.0.starts_with("No ").cmp(&b.0.starts_with("No ")).then(natural_cmp(&a.0, &b.0))
+                    });
+                }
+                for (name, list) in groups {
+                    let collapsed = self.prefs.collapsed_computer_repository_groups.contains(&self.group_key(&name));
+                    rows.push(SidebarRow::Group { name: name.clone(), kind: grouping, count: list.len(), collapsed });
+                    if !collapsed {
+                        rows.extend(list.into_iter().map(|(host, b)| SidebarRow::Box {
+                            host,
+                            b,
+                            depth: 0,
+                            has_children: false,
+                        }));
+                    }
+                }
+            }
+        }
+        rows
+    }
+
+    pub fn toggle_group(&mut self, name: &str) {
+        let key = self.group_key(name);
+        let groups = &mut self.prefs.collapsed_computer_repository_groups;
+        if let Some(i) = groups.iter().position(|g| *g == key) {
+            groups.remove(i);
+        } else {
+            groups.push(key);
+        }
+        self.prefs_changed();
+    }
+
+    /// Every tag in scope, as `key` and `key=value` selectors, for the tag filter.
+    pub fn tag_selectors(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for h in self.scoped_hosts() {
+            for b in &h.boxes {
+                if let Some(tags) = b.meta.as_ref().and_then(|m| m.tags.as_ref()) {
+                    for (k, v) in tags {
+                        out.push(k.clone());
+                        if !v.is_empty() {
+                            out.push(format!("{k}={v}"));
+                        }
+                    }
+                }
+            }
+        }
+        out.sort_by(|a, b| natural_cmp(a, b));
+        out.dedup();
+        out
+    }
+
+    /// The tag keys in scope, for "Group by tag".
+    pub fn tag_keys(&self) -> Vec<String> {
+        let mut keys: Vec<String> = self.tag_selectors().into_iter().filter(|s| !s.contains('=')).collect();
+        keys.dedup();
+        keys
+    }
+
+    pub fn toggle_tag_filter(&mut self, selector: &str) {
+        if let Some(i) = self.tag_filters.iter().position(|t| t == selector) {
+            self.tag_filters.remove(i);
+        } else {
+            self.tag_filters.push(selector.to_string());
+        }
+    }
+
+    /// The boxes in sidebar order, as the arrows and the previous/next commands walk them.
+    pub fn box_order(&self) -> Vec<BoxRef> {
+        let mut ids: Vec<BoxRef> = self
+            .sidebar_rows()
+            .iter()
+            .filter_map(|r| match r {
+                SidebarRow::Box { host, b, .. } => Some(BoxRef::new(&host.id, &b.id)),
+                _ => None,
+            })
+            .collect();
+        // The pinned box appears once.
+        let mut seen = std::collections::HashSet::new();
+        ids.retain(|r| seen.insert(r.clone()));
+        ids
+    }
+
+    /// Move the selection by `delta` rows among the visible boxes (↑/↓ in the sidebar).
+    pub fn select_relative(&mut self, delta: isize) {
+        let ids = self.box_order();
+        if ids.is_empty() {
+            return;
+        }
+        let at = self.selected.as_ref().and_then(|s| ids.iter().position(|i| i == s));
+        let next = match at {
+            Some(i) => (i as isize + delta).clamp(0, ids.len() as isize - 1) as usize,
+            None => 0,
+        };
+        self.select(ids[next].clone());
+    }
+
+    // ---- box actions ---------------------------------------------------------------------
+
+    /// Run a box action (start, stop, restart, archive, unarchive, rename, upgrade, repair).
+    pub fn box_action(&mut self, target: &BoxRef, action: &str, name: Option<String>) {
+        let Some(h) = self.host(&target.host) else { return };
+        let Some(project) = h.project_id.clone() else { return };
+        if self.pending_actions.iter().any(|(b, a)| b == target && a == action) {
+            return;
+        }
+        let client = h.client.clone();
+        self.pending_actions.push((target.clone(), action.to_string()));
+        self.notice = Some((format!("{} {}…", present_participle(action), self.box_title(target)), false));
+        let (target, action) = (target.clone(), action.to_string());
+        self.jobs.spawn(move || {
+            let mut req = Request::new(Operation::BoxAction).project(project).sandbox(&target.id).action(&action);
+            if let Some(n) = name {
+                req = req.named(n);
+            }
+            let result = client.perform(&req).map(|_| ());
+            Msg::ActionDone { target, action, result }
+        });
+    }
+
+    pub fn is_pending(&self, target: &BoxRef) -> bool {
+        self.pending_actions.iter().any(|(b, _)| b == target)
+    }
+
+    /// Boxes, running boxes and boxes needing attention, across the scope.
+    pub fn counts(&self) -> (usize, usize, usize) {
+        let live: Vec<&Sandbox> =
+            self.scoped_hosts().flat_map(|h| h.boxes.iter()).filter(|b| !b.is_archived()).collect();
+        let running = live.iter().filter(|b| b.lifecycle() == Lifecycle::Running).count();
+        let attention = live.iter().filter(|b| b.needs_attention()).count();
+        (live.len(), running, attention)
+    }
+
+    /// Hosts in scope that need the recovery banner: recovering or needing action.
+    pub fn troubled_hosts(&self) -> Vec<&Host> {
+        self.scoped_hosts()
+            .filter(|h| matches!(h.connection, Connection::Recovering { .. } | Connection::NeedsAction(_)))
+            .collect()
+    }
+}
+
+pub enum SidebarRow<'a> {
+    Section(&'static str),
+    Group { name: String, kind: Grouping, count: usize, collapsed: bool },
+    Box { host: &'a Host, b: &'a Sandbox, depth: usize, has_children: bool },
+}
+
+fn presence_rank(p: Presence) -> u8 {
+    match p {
+        Presence::Focused => 0,
+        Presence::Visible => 1,
+        Presence::Hidden => 2,
+    }
+}
+
+fn state_order(l: Lifecycle) -> u8 {
+    match l {
+        Lifecycle::Failed => 0,
+        Lifecycle::Running => 1,
+        Lifecycle::Starting | Lifecycle::Provisioning => 2,
+        Lifecycle::Stopping => 3,
+        Lifecycle::Paused => 4,
+        Lifecycle::Stopped => 5,
+        Lifecycle::Unknown => 6,
+        Lifecycle::Archived => 7,
+    }
+}
+
+/// ×0.85–1.15, fixed per host and attempt so tests can bound it and hosts don't retry in step.
+fn jitter(host: &str, attempt: u32) -> f64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    (host, attempt, std::process::id()).hash(&mut h);
+    0.85 + (h.finish() % 10_000) as f64 / 10_000.0 * 0.30
+}
+
+fn past_tense(action: &str) -> &'static str {
+    match action {
+        "start" => "Started",
+        "stop" => "Stopped",
+        "restart" => "Restarted",
+        "archive" => "Archived",
+        "unarchive" => "Restored",
+        "rename" => "Renamed",
+        "purge" => "Purged",
+        "upgrade" => "Upgraded",
+        "repair" => "Repaired",
+        _ => "Updated",
+    }
+}
+
+fn present_participle(action: &str) -> &'static str {
+    match action {
+        "start" => "Starting",
+        "stop" => "Stopping",
+        "restart" => "Restarting",
+        "archive" => "Archiving",
+        "unarchive" => "Restoring",
+        "rename" => "Renaming",
+        "purge" => "Purging",
+        "upgrade" => "Upgrading",
+        "repair" => "Repairing",
+        _ => "Updating",
+    }
+}
+
+/// Finder-style ordering: case-insensitive, with runs of digits compared by value.
+pub fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+    let (mut x, mut y) = (a.chars().peekable(), b.chars().peekable());
+    loop {
+        match (x.peek().copied(), y.peek().copied()) {
+            (None, None) => return std::cmp::Ordering::Equal,
+            (None, _) => return std::cmp::Ordering::Less,
+            (_, None) => return std::cmp::Ordering::Greater,
+            (Some(c), Some(d)) if c.is_ascii_digit() && d.is_ascii_digit() => {
+                let mut n = String::new();
+                while let Some(c) = x.peek().copied().filter(char::is_ascii_digit) {
+                    n.push(c);
+                    x.next();
+                }
+                let mut m = String::new();
+                while let Some(d) = y.peek().copied().filter(char::is_ascii_digit) {
+                    m.push(d);
+                    y.next();
+                }
+                let o = n.trim_start_matches('0').len().cmp(&m.trim_start_matches('0').len()).then(n.cmp(&m));
+                if o.is_ne() {
+                    return o;
+                }
+            }
+            (Some(c), Some(d)) => {
+                let o = c.to_lowercase().cmp(d.to_lowercase());
+                if o.is_ne() {
+                    return o;
+                }
+                x.next();
+                y.next();
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::client::DemoClient;
+    use std::sync::Arc;
+
+    fn demo_host(id: &str, name: &str) -> Host {
+        Host::new(id, name, "demo://", true, Arc::new(DemoClient::new(false)))
+    }
+
+    fn connected(hosts: Vec<Host>, prefs: Prefs) -> State {
+        let mut s = State::new(hosts, prefs);
+        s.jobs.set_inline(true);
+        s.connect_all();
+        s.tick(0.0);
+        s.tick(0.0);
+        s
+    }
+
+    fn demo() -> State {
+        connected(vec![demo_host("local", "This Computer")], Prefs::default())
+    }
+
+    fn r(id: &str) -> BoxRef {
+        BoxRef::new("local", id)
+    }
+
+    #[test]
+    fn connecting_lists_boxes_and_selects_the_first() {
+        let s = demo();
+        assert!(s.hosts[0].connection.is_connected());
+        assert_eq!(s.hosts[0].boxes.len(), 3);
+        assert!(s.selected.is_some());
+    }
+
+    #[test]
+    fn archive_moves_a_box_to_the_archived_filter_and_pins_the_selection() {
+        let mut s = demo();
+        s.select(r("demo-api"));
+        s.box_action(&r("demo-api"), "archive", None);
+        for _ in 0..3 {
+            s.tick(1.0);
+        }
+        assert!(!s.visible_boxes().iter().any(|(_, b)| b.id == "demo-api"));
+        // Still selected, so it's pinned above the list.
+        assert!(matches!(s.sidebar_rows()[0], SidebarRow::Section("Current box")));
+        s.filter = ActivityFilter::Archived;
+        assert!(s.visible_boxes().iter().any(|(_, b)| b.id == "demo-api"));
+        assert_eq!(s.notice.as_ref().unwrap().0, "Archived Review API pagination.");
+    }
+
+    #[test]
+    fn parent_grouping_nests_children() {
+        let mut s = demo();
+        s.prefs.box_grouping = Grouping::Parent;
+        let depths: Vec<(String, usize)> = s
+            .sidebar_rows()
+            .iter()
+            .filter_map(|r| match r {
+                SidebarRow::Box { b, depth, .. } => Some((b.id.clone(), *depth)),
+                _ => None,
+            })
+            .collect();
+        let ui = depths.iter().position(|(id, _)| id == "demo-ui").unwrap();
+        assert_eq!(depths[ui + 1], ("demo-api".to_string(), 1));
+    }
+
+    #[test]
+    fn collapsed_groups_are_keyed_by_scope_and_grouping() {
+        let mut s = demo();
+        let group = match &s.sidebar_rows()[0] {
+            SidebarRow::Group { name, .. } => name.clone(),
+            _ => panic!("expected a group"),
+        };
+        s.toggle_group(&group);
+        assert_eq!(s.prefs.collapsed_computer_repository_groups, vec![format!("all\nrepository\n\n{group}")]);
+        assert!(matches!(&s.sidebar_rows()[0], SidebarRow::Group { collapsed: true, .. }));
+        s.set_grouping(Grouping::State);
+        assert!(s.sidebar_rows().iter().all(|r| !matches!(r, SidebarRow::Group { collapsed: true, .. })));
+    }
+
+    #[test]
+    fn two_hosts_list_together_and_scope_narrows() {
+        let mut s = connected(vec![demo_host("a", "Studio"), demo_host("b", "Lab")], Prefs::default());
+        assert_eq!(s.visible_boxes().len(), 6);
+        s.set_scope(Some("b".into()));
+        assert!(s.visible_boxes().iter().all(|(h, _)| h.id == "b"));
+        assert_eq!(s.selected.as_ref().unwrap().host, "b");
+        // The computer's name narrows a search across all computers.
+        s.set_scope(None);
+        s.search = TextEdit::new("lab");
+        assert_eq!(s.visible_boxes().len(), 3);
+        assert!(s.visible_boxes().iter().all(|(h, _)| h.id == "b"));
+        s.search = TextEdit::new("lab pagination");
+        assert_eq!(s.visible_boxes().len(), 1);
+    }
+
+    #[test]
+    fn cadence_follows_presence_and_the_active_host() {
+        let mut s = State::new(vec![demo_host("a", "A"), demo_host("b", "B")], Prefs::default());
+        assert_eq!(s.inventory_interval("a"), Some(3.0));
+        assert_eq!(s.inventory_interval("b"), Some(10.0));
+        s.set_presence(Presence::Visible);
+        assert_eq!(s.inventory_interval("a"), Some(15.0));
+        s.set_presence(Presence::Hidden);
+        assert_eq!(s.inventory_interval("b"), Some(60.0));
+        s.prefs.discobox_refresh_policy.manual = true;
+        assert_eq!(s.inventory_interval("a"), None);
+    }
+
+    #[test]
+    fn transport_failure_backs_off_with_jitter_and_keeps_the_boxes() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        struct Flaky(AtomicBool);
+        impl crate::client::Client for Flaky {
+            fn perform(&self, req: &Request) -> crate::client::Result<Vec<u8>> {
+                if self.0.load(Ordering::SeqCst) {
+                    return Err(ClientError::new("dial: refused").kind(ErrorKind::Transport));
+                }
+                DemoClient::new(false).perform(req)
+            }
+        }
+        let flaky = Arc::new(Flaky(false.into()));
+        let mut s = connected(vec![Host::new("l", "L", "x", true, flaky.clone())], Prefs::default());
+        assert_eq!(s.hosts[0].boxes.len(), 3);
+        flaky.0.store(true, Ordering::SeqCst);
+        s.tick(10.0);
+        s.tick(10.0);
+        let Connection::Recovering { retry_at, .. } = s.hosts[0].connection else {
+            panic!("{:?}", s.hosts[0].connection)
+        };
+        assert!((10.0 + 2.0 * 0.85..=10.0 + 2.0 * 1.15).contains(&retry_at));
+        assert_eq!(s.hosts[0].boxes.len(), 3, "last-known boxes stay");
+        assert_eq!(s.troubled_hosts().len(), 1);
+        s.tick(retry_at);
+        s.tick(retry_at);
+        let Connection::Recovering { retry_at: next, .. } = s.hosts[0].connection else { panic!() };
+        assert!((retry_at + 4.0 * 0.85..=retry_at + 4.0 * 1.15).contains(&next));
+        flaky.0.store(false, Ordering::SeqCst);
+        s.retry("l");
+        s.tick(next);
+        s.tick(next);
+        assert!(s.hosts[0].connection.is_connected());
+    }
+
+    #[test]
+    fn refused_connection_needs_action() {
+        struct Refused;
+        impl crate::client::Client for Refused {
+            fn perform(&self, _: &Request) -> crate::client::Result<Vec<u8>> {
+                Err(ClientError::new("certificate").kind(ErrorKind::Certificate))
+            }
+        }
+        let s = connected(vec![Host::new("l", "L", "x", false, Arc::new(Refused))], Prefs::default());
+        assert_eq!(s.hosts[0].connection.badge(false), "Connection issue");
+        assert_eq!(s.next_wake(), None);
+    }
+
+    #[test]
+    fn selection_is_remembered_per_computer() {
+        let mut s = demo();
+        s.select(r("demo-api"));
+        let t = connected(vec![demo_host("local", "This Computer")], s.prefs.clone());
+        assert_eq!(t.selected, Some(r("demo-api")));
+    }
+
+    #[test]
+    fn tag_filters_match_all_or_any() {
+        let mut s = demo();
+        s.toggle_tag_filter("branch");
+        assert_eq!(s.visible_boxes().len(), 1);
+        s.toggle_tag_filter("no-such-tag");
+        assert_eq!(s.visible_boxes().len(), 0);
+        s.tag_match_all = false;
+        assert_eq!(s.visible_boxes().len(), 1);
+    }
+
+    #[test]
+    fn selecting_a_box_reads_its_terminals_and_the_agent_screen() {
+        let mut s = demo();
+        s.select(r("demo-ui"));
+        for _ in 0..4 {
+            s.tick(1.0);
+        }
+        let d = s.details.as_ref().unwrap();
+        assert_eq!(d.terminals().iter().map(|e| e.title()).collect::<Vec<_>>(), vec!["Agent", "bash"]);
+        assert_eq!(d.exec.as_deref(), Some("agent-1"));
+        assert!(d.screen.as_ref().unwrap().lines[0].contains("Claude Code"));
+        s.cycle_terminal(1);
+        s.tick(1.0);
+        assert!(s.details.as_ref().unwrap().screen.as_ref().unwrap().lines.iter().any(|l| l.contains("git status")));
+    }
+
+    #[test]
+    fn natural_order() {
+        let mut v = vec!["box 10", "Box 2", "box 1"];
+        v.sort_by(|a, b| natural_cmp(a, b));
+        assert_eq!(v, vec!["box 1", "Box 2", "box 10"]);
+    }
+}

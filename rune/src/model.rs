@@ -1,0 +1,383 @@
+//! Server shapes, decoded leniently: only the fields the app reads are typed, so a newer server's
+//! additions never stop a box from being listed (as `Models.swift` decodes them).
+
+use serde::Deserialize;
+use serde_json::Value;
+
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Sandbox {
+    pub id: String,
+    #[serde(default)]
+    pub project_id: String,
+    #[serde(default)]
+    pub parent_sandbox_id: Option<String>,
+    #[serde(default)]
+    pub display_name: String,
+    #[serde(default)]
+    pub config: Configuration,
+    #[serde(default)]
+    pub runtime: Runtime,
+    #[serde(default)]
+    pub meta: Option<Metadata>,
+    #[serde(default)]
+    pub pool_id: Option<String>,
+    #[serde(default)]
+    pub platform: Option<String>,
+    #[serde(default)]
+    pub created_at: Option<String>,
+    #[serde(default)]
+    pub discobox_api: Option<bool>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Configuration {
+    pub name: Option<String>,
+    pub model: Option<String>,
+    pub harness_config_id: Option<String>,
+    pub source: Option<Value>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Runtime {
+    #[serde(default)]
+    pub state: String,
+    pub runtime_state: Option<String>,
+    pub error_message: Option<String>,
+    pub error_reason: Option<String>,
+    pub last_active_at: Option<String>,
+    pub display_state: Option<String>,
+    pub agent_status: Option<Value>,
+    pub resources: Option<Value>,
+    pub upgrade: Option<Upgrade>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct Upgrade {
+    #[serde(default)]
+    pub available: bool,
+    pub reason: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct Metadata {
+    pub name: Option<String>,
+    pub description: Option<String>,
+    pub tags: Option<std::collections::BTreeMap<String, String>>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct SandboxList {
+    #[serde(default)]
+    pub sandboxes: Vec<Sandbox>,
+}
+
+/// What a box is doing, as the sidebar and the workspace header say it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lifecycle {
+    Running,
+    Starting,
+    Stopping,
+    Stopped,
+    Paused,
+    Archived,
+    Failed,
+    Provisioning,
+    Unknown,
+}
+
+impl Lifecycle {
+    pub fn title(self) -> &'static str {
+        match self {
+            Lifecycle::Running => "Running",
+            Lifecycle::Starting => "Starting",
+            Lifecycle::Stopping => "Stopping",
+            Lifecycle::Stopped => "Stopped",
+            Lifecycle::Paused => "Paused",
+            Lifecycle::Archived => "Archived",
+            Lifecycle::Failed => "Needs attention",
+            Lifecycle::Provisioning => "Preparing",
+            Lifecycle::Unknown => "Unknown",
+        }
+    }
+}
+
+impl Sandbox {
+    /// The box's lifecycle as one value, as discobox-ui reads it: the server's `displayState`
+    /// when it reports one; otherwise `state`, refined by `runtimeState` once ready.
+    pub fn lifecycle(&self) -> Lifecycle {
+        let r = &self.runtime;
+        let raw = match (&r.display_state, r.state.as_str()) {
+            (Some(d), _) if !d.is_empty() => d.as_str(),
+            (_, "ready") => r.runtime_state.as_deref().unwrap_or(""),
+            (_, state) => state,
+        };
+        match raw.to_ascii_lowercase().as_str() {
+            "running" => Lifecycle::Running,
+            "starting" => Lifecycle::Starting,
+            "stopping" => Lifecycle::Stopping,
+            "stopped" | "exited" | "suspended" => Lifecycle::Stopped,
+            "paused" => Lifecycle::Paused,
+            "archived" | "archiving" | "deleted" | "deleting" => Lifecycle::Archived,
+            "failed" | "error" => Lifecycle::Failed,
+            "pending" | "provisioning" | "creating" | "repairing" => Lifecycle::Provisioning,
+            _ => Lifecycle::Unknown,
+        }
+    }
+
+    /// Failed, errored, or carrying an error message: what the Attention filter shows.
+    pub fn needs_attention(&self) -> bool {
+        self.lifecycle() == Lifecycle::Failed || self.runtime.error_message.as_deref().is_some_and(|m| !m.is_empty())
+    }
+
+    pub fn is_running(&self) -> bool {
+        self.lifecycle() == Lifecycle::Running
+    }
+
+    pub fn is_archived(&self) -> bool {
+        self.lifecycle() == Lifecycle::Archived
+    }
+
+    pub fn needs_repair(&self) -> bool {
+        self.lifecycle() == Lifecycle::Failed
+    }
+
+    pub fn tag(&self, key: &str) -> Option<&str> {
+        self.meta.as_ref()?.tags.as_ref()?.get(key).map(String::as_str)
+    }
+
+    pub fn description(&self) -> Option<&str> {
+        self.meta.as_ref()?.description.as_deref().filter(|d| !d.is_empty())
+    }
+
+    /// The repository a box was made from, as `owner/repo`: the source URL; else the pool's
+    /// cache key (`remote/github.com/owner/repo`), which names the remote even for a source sent
+    /// from a local checkout; else that checkout's folder name; else the `repository` tag.
+    pub fn repository(&self) -> Option<String> {
+        let source = self.config.source.as_ref();
+        let field = |k: &str| source.and_then(|s| s.get(k)).and_then(Value::as_str).filter(|v| !v.is_empty());
+        let from_cache = || {
+            let rest = field("cacheKey")?.strip_prefix("remote/")?;
+            Some(rest.split_once('/').map(|(_, path)| path).unwrap_or(rest).to_string())
+        };
+        let folder = || {
+            let dir = field("localDirectory")?.trim_end_matches(['/', '\\']);
+            dir.rsplit(['/', '\\']).next().filter(|n| !n.is_empty()).map(str::to_string)
+        };
+        let raw = field("url")
+            .map(str::to_string)
+            .or_else(from_cache)
+            .or_else(folder)
+            .or_else(|| self.tag("repository").filter(|v| !v.is_empty()).map(str::to_string))?;
+        let mut value = if let Some((_, after)) = raw.split_once("://") {
+            after.split_once('/').map(|(_, path)| path).unwrap_or("").trim_matches('/').to_string()
+        } else if raw.starts_with("git@") {
+            raw.split_once(':').map(|(_, path)| path.to_string()).unwrap_or(raw)
+        } else {
+            raw
+        };
+        if value.ends_with(".git") {
+            value.truncate(value.len() - 4);
+        }
+        (!value.is_empty()).then_some(value)
+    }
+
+    /// The primary source's branch as the agent reports it, else the `branch` tag.
+    pub fn branch(&self) -> Option<String> {
+        let reported = self
+            .runtime
+            .agent_status
+            .as_ref()
+            .and_then(|a| a.get("sources"))
+            .and_then(Value::as_array)
+            .and_then(|srcs| srcs.iter().find(|s| s.get("slug").and_then(Value::as_str) == Some("primary")))
+            .and_then(|s| s.get("branch"))
+            .and_then(Value::as_str);
+        reported.or_else(|| self.tag("branch")).filter(|b| !b.is_empty()).map(str::to_string)
+    }
+
+    pub fn title(&self) -> &str {
+        if self.display_name.is_empty() { &self.id } else { &self.display_name }
+    }
+
+    /// Case-insensitive search over the name, id, description, repository and tags.
+    pub fn matches_search(&self, query: &str) -> bool {
+        let q = query.trim().to_lowercase();
+        if q.is_empty() {
+            return true;
+        }
+        let mut hay: Vec<String> = vec![self.display_name.clone(), self.id.clone()];
+        hay.extend(self.repository());
+        hay.extend(self.branch());
+        hay.extend(self.description().map(str::to_string));
+        hay.extend(self.config.model.clone());
+        if let Some(tags) = self.meta.as_ref().and_then(|m| m.tags.as_ref()) {
+            hay.extend(tags.values().cloned());
+        }
+        let hay: Vec<String> = hay.iter().map(|h| h.to_lowercase()).collect();
+        // Every whitespace-separated term must appear in some field, as discobox-ui matches.
+        q.split_whitespace().all(|term| hay.iter().any(|h| h.contains(term)))
+    }
+}
+
+/// The sidebar's light: power is the steady signal; attention and failures win over it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Indicator {
+    On,
+    Off,
+    Attention,
+    Error,
+    Unavailable,
+}
+
+impl Indicator {
+    pub fn of(box_: &Sandbox, reachable: bool) -> Indicator {
+        if !reachable {
+            return Indicator::Unavailable;
+        }
+        match box_.lifecycle() {
+            Lifecycle::Archived => Indicator::Off,
+            Lifecycle::Failed => Indicator::Error,
+            Lifecycle::Running => Indicator::On,
+            Lifecycle::Stopped | Lifecycle::Paused => Indicator::Off,
+            Lifecycle::Starting | Lifecycle::Stopping | Lifecycle::Provisioning => Indicator::Attention,
+            Lifecycle::Unknown => Indicator::Unavailable,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn decode(json: &str) -> Sandbox {
+        serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn unknown_fields_and_missing_optionals_still_list() {
+        let b = decode(r#"{"id":"x","runtime":{"state":"ready","runtimeState":"running","future":1},"later":true}"#);
+        assert_eq!(b.lifecycle(), Lifecycle::Running);
+        assert_eq!(b.title(), "x");
+    }
+
+    #[test]
+    fn failure_outranks_power() {
+        let b = decode(r#"{"id":"x","runtime":{"state":"failed","runtimeState":"running"}}"#);
+        assert_eq!(Indicator::of(&b, true), Indicator::Error);
+        assert_eq!(Indicator::of(&b, false), Indicator::Unavailable);
+    }
+
+    #[test]
+    fn search_reads_tags_and_description() {
+        let b = decode(
+            r#"{"id":"x","displayName":"Native","meta":{"description":"Desktop","tags":{"repository":"discobox-ui"}}}"#,
+        );
+        assert!(b.matches_search("DISCOBOX-ui"));
+        assert!(b.matches_search("desk"));
+        assert!(!b.matches_search("nothing"));
+    }
+}
+
+#[cfg(test)]
+mod server_shape {
+    use super::*;
+
+    /// The fields a real server listing carries, trimmed: power in `runtime`, the branch in the
+    /// agent's status, and a source sent from a local checkout (no URL, a pool cache key).
+    #[test]
+    fn reads_a_server_listing() {
+        let list: SandboxList = serde_json::from_value(serde_json::json!({"sandboxes": [{
+            "id": "sbx_1", "projectId": "default", "displayName": "billing feature",
+            "config": {"name": "joyful_mcclintock", "source": {"kind": "git", "url": null,
+                "cacheKey": "remote/github.com/acme/stats", "localDirectory": "/home/me/src/stats"}},
+            "runtime": {"state": "ready", "runtimeState": "running", "displayState": "running",
+                "agentStatus": {"sources": [{"slug": "primary", "branch": "billing"}]}},
+            "meta": {"tags": {}}, "unknownField": true
+        }]}))
+        .unwrap();
+        let b = &list.sandboxes[0];
+        assert_eq!(b.lifecycle(), Lifecycle::Running);
+        assert_eq!(b.repository().as_deref(), Some("acme/stats"));
+        assert_eq!(b.branch().as_deref(), Some("billing"));
+        assert!(b.matches_search("stats billing"));
+        assert!(!b.matches_search("stats nope"));
+    }
+}
+
+/// A process in a box: the agent's terminal, a shell, a service or a tool session.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Exec {
+    pub id: String,
+    pub status: String,
+    pub command: Vec<String>,
+    pub startup_command: Vec<String>,
+    pub tty: bool,
+    pub primary: bool,
+    pub harness_id: Option<String>,
+    pub current_harness_id: Option<String>,
+    pub metadata: std::collections::BTreeMap<String, String>,
+    /// Set when the server answered from the box's last report because the box isn't running.
+    pub observed_at: Option<String>,
+}
+
+impl Exec {
+    pub fn is_harness(&self) -> bool {
+        self.primary
+            || self.harness_id.as_deref().is_some_and(|h| !h.is_empty())
+            || self.current_harness_id.as_deref().is_some_and(|h| !h.is_empty())
+    }
+
+    /// A shell the person opened: a terminal that is neither the agent, a tool, nor a service.
+    pub fn is_shell(&self) -> bool {
+        self.tty
+            && !self.is_harness()
+            && !self.metadata.contains_key("tool")
+            && !self.metadata.contains_key("serviceId")
+            && !self.metadata.contains_key("monitorName")
+    }
+
+    pub fn is_running(&self) -> bool {
+        self.status == "running" && self.observed_at.is_none()
+    }
+
+    /// The tab's title, as discobox-ui names terminals.
+    pub fn title(&self) -> String {
+        if self.is_harness() {
+            return "Agent".into();
+        }
+        if self.metadata.get("tool").map(String::as_str) == Some("ai.discobox.diff") {
+            return "Changes".into();
+        }
+        let cmd = self.startup_command.first().or(self.command.first()).cloned().unwrap_or_else(|| "Shell".into());
+        cmd.rsplit('/').next().unwrap_or(&cmd).to_string()
+    }
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ExecList {
+    pub execs: Vec<Exec>,
+    pub observed_at: Option<String>,
+}
+
+/// A terminal's screen as text: what `/screen` answers. Reading it never attaches, resizes,
+/// counts as activity, or starts a box.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Screen {
+    pub rows: usize,
+    pub cols: usize,
+    pub cursor_row: usize,
+    pub cursor_col: usize,
+    pub cursor_visible: bool,
+    pub title: Option<String>,
+    pub alt_screen: bool,
+    pub lines: Vec<String>,
+    pub scrollback: Vec<String>,
+    pub exited: bool,
+    pub observed_at: Option<String>,
+}

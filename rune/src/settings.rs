@@ -1,0 +1,835 @@
+//! The Settings window (UX-SPEC §1.1, §2.17, §3.4, §4). It is a second Rune window with its own
+//! state. It edits the main window's preferences through the main window's handle, and the main
+//! window sends back a [`Snapshot`] of preferences and computers whenever they change, so both
+//! windows show the same thing.
+
+use crate::app::{Connection, State};
+use crate::client::{ApiClient, Client, ErrorKind, Operation, Request};
+use crate::jobs::Jobs;
+use crate::keys::{AppAction, AppShortcuts, Command, CommandBindings};
+use crate::net::endpoint::Endpoint;
+use crate::net::iroh::{IrohOptions, validate_relay};
+use crate::net::peerid::PeerId;
+use crate::prefs::{ConnectionProfile, Prefs};
+use rune::{AppHandle, TextEdit, Tx, Waker};
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tab {
+    Appearance,
+    Notifications,
+    Connections,
+    Diagnostics,
+    Keybindings,
+}
+
+impl Tab {
+    pub const ALL: [Tab; 5] =
+        [Tab::Appearance, Tab::Notifications, Tab::Connections, Tab::Diagnostics, Tab::Keybindings];
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Tab::Appearance => "Appearance",
+            Tab::Notifications => "Notifications",
+            Tab::Connections => "Connections",
+            Tab::Diagnostics => "Diagnostics",
+            Tab::Keybindings => "Keybindings",
+        }
+    }
+}
+
+/// How a computer's connection reads in the Connections list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RowStatus {
+    Connected,
+    Busy(&'static str),
+    Issue,
+    Saved,
+}
+
+/// One computer in Settings › Connections, as the main window sees it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HostRow {
+    pub id: String,
+    pub name: String,
+    pub address: String,
+    pub local: bool,
+    /// Its place in `savedConnections`; None for this computer and the CLI's servers, which
+    /// Settings can't edit.
+    pub saved: Option<usize>,
+    pub status: RowStatus,
+    pub error: Option<String>,
+    /// Connected, connecting or recovering: something Disconnect can stop.
+    pub live: bool,
+}
+
+impl HostRow {
+    pub fn subtitle(&self) -> &'static str {
+        if self.local { "Default local Discobox server" } else { kind_of(&self.address).subtitle() }
+    }
+}
+
+/// What the main window shares with Settings.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Snapshot {
+    pub prefs: Prefs,
+    pub hosts: Vec<HostRow>,
+}
+
+impl State {
+    pub fn settings_snapshot(&self) -> Snapshot {
+        let saved: Vec<Option<String>> = self
+            .prefs
+            .saved_connections
+            .iter()
+            .map(|c| Endpoint::parse(c.endpoint.trim()).ok().map(|e| e.key()))
+            .collect();
+        let hosts = self
+            .hosts
+            .iter()
+            .map(|h| {
+                let status = match &h.connection {
+                    Connection::Connected => RowStatus::Connected,
+                    Connection::Connecting | Connection::Recovering { .. } => {
+                        RowStatus::Busy(h.connection.badge(h.is_demo()))
+                    }
+                    Connection::NeedsAction(_) => RowStatus::Issue,
+                    Connection::Disconnected => RowStatus::Saved,
+                };
+                HostRow {
+                    id: h.id.clone(),
+                    name: h.name.clone(),
+                    address: h.address.clone(),
+                    local: h.local,
+                    saved: saved.iter().position(|k| k.as_deref() == Some(h.id.as_str())),
+                    status,
+                    error: h.connection.error().map(str::to_string),
+                    live: !matches!(h.connection, Connection::Disconnected),
+                }
+            })
+            .collect();
+        Snapshot { prefs: self.prefs.clone(), hosts }
+    }
+}
+
+// ---- the connection editor ------------------------------------------------------------------
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Remote,
+    Socket,
+    Http,
+}
+
+impl Kind {
+    pub const ALL: [Kind; 3] = [Kind::Remote, Kind::Socket, Kind::Http];
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Kind::Remote => "Remote computer",
+            Kind::Socket => "Custom local socket",
+            Kind::Http => "HTTP/S server",
+        }
+    }
+
+    pub fn subtitle(self) -> &'static str {
+        match self {
+            Kind::Remote => "Remote computer",
+            Kind::Socket => "Local socket",
+            Kind::Http => "HTTP/S server",
+        }
+    }
+
+    pub fn placeholder(self) -> &'static str {
+        match self {
+            Kind::Remote => "Paste a discobox:// address",
+            Kind::Socket => "unix:///path/server.sock",
+            Kind::Http => "https://server.example.com",
+        }
+    }
+}
+
+/// The kind an address names, by its prefix; None when the prefix says nothing yet.
+fn detect_kind(address: &str) -> Option<Kind> {
+    let a = address.trim().to_ascii_lowercase();
+    if a.starts_with("unix:") || a.starts_with("npipe:") {
+        Some(Kind::Socket)
+    } else if a.starts_with("http:") || a.starts_with("https:") {
+        Some(Kind::Http)
+    } else if a.starts_with("discobox:") || a.starts_with("iroh:") {
+        Some(Kind::Remote)
+    } else {
+        None
+    }
+}
+
+fn kind_of(address: &str) -> Kind {
+    detect_kind(address).unwrap_or(Kind::Remote)
+}
+
+/// discobox-ui's `ConnectionProfiles.validated`, with its messages.
+pub fn validated(name: &str, endpoint: &str, relays: &str, direct_only: bool) -> Result<ConnectionProfile, String> {
+    let name = name.trim();
+    let raw = endpoint.trim();
+    let (scheme, rest) = raw.split_once("://").unwrap_or(("", raw));
+    let scheme = scheme.to_ascii_lowercase();
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if raw.contains('#') || authority.contains('@') {
+        return Err("Server addresses must not contain credentials or a fragment.".into());
+    }
+    if name.is_empty() {
+        return Err("Give this connection a name.".into());
+    }
+    let schemes: &[&str] = if cfg!(windows) {
+        &["unix", "npipe", "discobox", "iroh", "http", "https"]
+    } else {
+        &["unix", "discobox", "iroh", "http", "https"]
+    };
+    if !schemes.contains(&scheme.as_str()) {
+        return Err("Use a Discobox address, an absolute unix:/// socket address, or an HTTP/S URL.".into());
+    }
+    if ["unix", "npipe", "http", "https"].contains(&scheme.as_str()) && raw.contains('?') {
+        return Err("Socket and HTTP/S server addresses must not contain a query.".into());
+    }
+    if scheme == "unix" && !(rest.is_empty() || rest.starts_with('/')) {
+        return Err("Use an absolute socket address, such as unix:///path/server.sock.".into());
+    }
+    if authority.is_empty() && !["unix", "npipe"].contains(&scheme.as_str()) {
+        return Err("The server address is missing its host or peer ID.".into());
+    }
+    let parsed = Endpoint::parse(raw).map_err(|e| {
+        if ["discobox", "iroh"].contains(&scheme.as_str()) {
+            "Use the server’s peer address, with only optional ?addr=IP:port hints.".to_string()
+        } else {
+            e
+        }
+    })?;
+    let remote = matches!(parsed, Endpoint::Iroh { .. } | Endpoint::Named { .. });
+    let relays = if remote { relays.trim().to_string() } else { String::new() };
+    let profile = ConnectionProfile {
+        name: name.into(),
+        endpoint: raw.into(),
+        relay_urls: relays,
+        direct_only: remote && direct_only,
+    };
+    if !profile.direct_only {
+        for r in profile.relays() {
+            validate_relay(&r).map_err(|e| e.message)?;
+        }
+    }
+    Ok(profile)
+}
+
+/// discobox-ui's `ComputerIdentity.enrollmentCommand`: what to run on the remote computer.
+pub fn enrollment_command(peer: &str, name: &str) -> String {
+    let quote = |v: &str| format!("'{}'", v.replace('\'', "'\\''"));
+    format!("discobox admin peer add {} --name {}", quote(peer), quote(name))
+}
+
+pub struct Editor {
+    /// The endpoint of the saved profile being edited; None adds one.
+    pub original: Option<String>,
+    pub name: TextEdit,
+    pub address: TextEdit,
+    pub kind: Kind,
+    pub relays: TextEdit,
+    pub direct_only: bool,
+    pub enrollment: bool,
+    pub advanced: bool,
+    pub peer_id: Option<String>,
+    pub loading_identity: bool,
+    pub testing: bool,
+    /// Which test is current; an answer to an older one is dropped.
+    pub test_id: u64,
+    /// The name of the profile a test verified.
+    pub tested: Option<String>,
+    pub error: Option<String>,
+    /// The draft the last test or error belongs to; editing it clears them.
+    seen: (String, String, String, bool),
+}
+
+impl Editor {
+    pub fn new(profile: Option<&ConnectionProfile>) -> Editor {
+        let p = profile.cloned().unwrap_or_default();
+        let mut e = Editor {
+            original: profile.map(|p| p.endpoint.clone()),
+            name: TextEdit::new(p.name.clone()),
+            address: TextEdit::new(p.endpoint.clone()),
+            kind: if profile.is_some() { kind_of(&p.endpoint) } else { Kind::Remote },
+            relays: TextEdit::new(p.relay_urls.clone()),
+            direct_only: p.direct_only,
+            enrollment: false,
+            advanced: false,
+            peer_id: None,
+            loading_identity: false,
+            testing: false,
+            test_id: 0,
+            tested: None,
+            error: None,
+            seen: Default::default(),
+        };
+        e.seen = e.draft_key();
+        e
+    }
+
+    fn draft_key(&self) -> (String, String, String, bool) {
+        (self.name.text.clone(), self.address.text.clone(), self.relays.text.clone(), self.direct_only)
+    }
+
+    pub fn fields_empty(&self) -> bool {
+        self.name.text.trim().is_empty() || self.address.text.trim().is_empty()
+    }
+
+    pub fn profile(&self) -> Result<ConnectionProfile, String> {
+        let remote = self.kind == Kind::Remote;
+        validated(
+            &self.name.text,
+            &self.address.text,
+            if remote { &self.relays.text } else { "" },
+            remote && self.direct_only,
+        )
+    }
+
+    /// Follow edits: the kind follows the address's prefix, and a changed draft drops the last
+    /// test result and error.
+    fn observe(&mut self) -> bool {
+        let key = self.draft_key();
+        if key == self.seen {
+            return false;
+        }
+        if key.1 != self.seen.1
+            && let Some(kind) = detect_kind(&key.1)
+        {
+            self.kind = kind;
+        }
+        self.seen = key;
+        self.tested = None;
+        self.error = None;
+        true
+    }
+}
+
+// ---- the window's state ---------------------------------------------------------------------
+
+pub enum Msg {
+    Tested { id: u64, name: String, result: Result<(), (String, bool)> },
+    PeerId(Result<String, String>),
+}
+
+pub struct Settings {
+    pub tab: Tab,
+    pub prefs: Prefs,
+    pub hosts: Vec<HostRow>,
+    /// The row picked in the Connections list, by host id.
+    pub selected: Option<String>,
+    pub computer_name: TextEdit,
+    pub editor: Option<Editor>,
+    /// A saved profile awaiting "Remove saved computer?", by its index.
+    pub removing: Option<usize>,
+    pub shortcut_drafts: Vec<(AppAction, TextEdit)>,
+    pub command_drafts: Vec<(Command, TextEdit)>,
+    pub leader: char,
+    /// Launch-only switches as they were when the app started.
+    pub launch_recovery_disabled: bool,
+    pub launch_guest_reads_disabled: bool,
+    pub jobs: Jobs<Msg>,
+    pub title: String,
+}
+
+thread_local! {
+    static MAIN: RefCell<Option<AppHandle<State>>> = const { RefCell::new(None) };
+    static WINDOW: RefCell<Option<AppHandle<Settings>>> = const { RefCell::new(None) };
+}
+
+/// Connect the two windows. Called once, before the app runs.
+pub fn install(main: AppHandle<State>, window: AppHandle<Settings>) {
+    MAIN.with(|m| *m.borrow_mut() = Some(main));
+    WINDOW.with(|w| *w.borrow_mut() = Some(window));
+}
+
+/// Run `f` on the main window's state.
+fn to_main(f: impl FnOnce(&mut State, &mut Tx) + Send + 'static) {
+    MAIN.with(|m| {
+        if let Some(h) = m.borrow().as_ref() {
+            h.update(f);
+        }
+    });
+}
+
+/// Open Settings (⌘, / Ctrl+,) on `tab`, showing the main window's current preferences.
+pub fn open(s: &State, tab: Option<Tab>) {
+    let snapshot = s.settings_snapshot();
+    WINDOW.with(|w| {
+        let Some(h) = w.borrow().clone() else { return };
+        h.update(move |w: &mut Settings, _| {
+            w.load(snapshot);
+            w.reset_keybinding_drafts();
+            if let Some(tab) = tab {
+                w.tab = tab;
+            }
+        });
+        h.open();
+        h.show();
+        h.focus();
+    });
+}
+
+/// Called from the main window's poll: send Settings what changed, while it is showing.
+pub fn sync(s: &mut State) {
+    let visible = WINDOW.with(|w| w.borrow().as_ref().is_some_and(|h| h.is_visible()));
+    if !visible {
+        return;
+    }
+    let snapshot = s.settings_snapshot();
+    if s.settings_sent.as_ref() == Some(&snapshot) {
+        return;
+    }
+    s.settings_sent = Some(snapshot.clone());
+    WINDOW.with(|w| {
+        if let Some(h) = w.borrow().as_ref() {
+            h.update(move |w: &mut Settings, _| w.load(snapshot));
+        }
+    });
+}
+
+fn drafts<K: Copy, F: Fn(K) -> String>(keys: &[K], value: F) -> Vec<(K, TextEdit)> {
+    keys.iter().map(|k| (*k, TextEdit::new(value(*k)))).collect()
+}
+
+impl Settings {
+    pub fn new(prefs: Prefs) -> Settings {
+        let mut s = Settings {
+            tab: Tab::Appearance,
+            launch_recovery_disabled: prefs.disable_terminal_recovery,
+            launch_guest_reads_disabled: prefs.disable_automatic_guest_reads,
+            prefs,
+            hosts: Vec::new(),
+            selected: None,
+            computer_name: TextEdit::new(""),
+            editor: None,
+            removing: None,
+            shortcut_drafts: Vec::new(),
+            command_drafts: Vec::new(),
+            leader: 'a',
+            jobs: Jobs::new(),
+            title: String::new(),
+        };
+        s.computer_name = TextEdit::new(s.prefs.computer_name.clone().unwrap_or_default());
+        s.reset_keybinding_drafts();
+        s
+    }
+
+    pub fn load(&mut self, snapshot: Snapshot) {
+        if !self.computer_name.focused {
+            self.computer_name = TextEdit::new(snapshot.prefs.computer_name.clone().unwrap_or_default());
+        }
+        self.prefs = snapshot.prefs;
+        self.hosts = snapshot.hosts;
+        if self.selected.as_ref().is_none_or(|id| !self.hosts.iter().any(|h| &h.id == id)) {
+            self.selected = self.hosts.first().map(|h| h.id.clone());
+        }
+    }
+
+    /// Change a preference here and in the main window, which saves it.
+    pub fn patch(&mut self, f: impl Fn(&mut Prefs) + Send + 'static) {
+        f(&mut self.prefs);
+        to_main(move |s, _| {
+            f(&mut s.prefs);
+            s.prefs_applied();
+        });
+    }
+
+    /// Change the saved connections; the main window adds, reconfigures or drops computers.
+    fn patch_connections(&mut self, saved: Vec<ConnectionProfile>) {
+        self.prefs.saved_connections = saved.clone();
+        to_main(move |s, _| {
+            s.prefs.saved_connections = saved;
+            s.prefs_applied();
+            crate::hosts::sync(s);
+        });
+    }
+
+    pub fn tick(&mut self) -> bool {
+        let mut changed = false;
+        for msg in self.jobs.drain() {
+            self.apply(msg);
+            changed = true;
+        }
+        // The computer's name saves as it's typed; blank is the system's name.
+        let typed = self.computer_name.text.trim().to_string();
+        let typed = if typed.is_empty() { None } else { Some(typed) };
+        if typed != self.prefs.computer_name {
+            self.patch(move |p| p.computer_name = typed.clone());
+            changed = true;
+        }
+        if let Some(e) = &mut self.editor {
+            changed |= e.observe();
+        }
+        changed
+    }
+
+    fn apply(&mut self, msg: Msg) {
+        let Some(e) = &mut self.editor else { return };
+        match msg {
+            Msg::Tested { id, .. } if id != e.test_id => {}
+            Msg::Tested { name, result, .. } => {
+                e.testing = false;
+                match result {
+                    Ok(()) => e.tested = Some(name),
+                    Err((message, unauthorized)) => {
+                        e.error = Some(message);
+                        if unauthorized && e.kind == Kind::Remote {
+                            e.enrollment = true;
+                            self.load_identity();
+                        }
+                    }
+                }
+            }
+            Msg::PeerId(result) => {
+                e.loading_identity = false;
+                match result {
+                    Ok(id) => e.peer_id = Some(id),
+                    Err(message) => e.error = Some(message),
+                }
+            }
+        }
+    }
+
+    // ---- connections ---------------------------------------------------------------------
+
+    pub fn selected_row(&self) -> Option<&HostRow> {
+        self.selected.as_ref().and_then(|id| self.hosts.iter().find(|h| &h.id == id))
+    }
+
+    pub fn edit(&mut self, saved: Option<usize>) {
+        let profile = saved.and_then(|i| self.prefs.saved_connections.get(i));
+        self.editor = Some(Editor::new(profile));
+    }
+
+    pub fn save_editor(&mut self) {
+        let Some(e) = &mut self.editor else { return };
+        let profile = match e.profile() {
+            Ok(p) => p,
+            Err(message) => {
+                e.error = Some(message);
+                return;
+            }
+        };
+        let original = e.original.clone();
+        let mut saved: Vec<ConnectionProfile> = self
+            .prefs
+            .saved_connections
+            .iter()
+            .filter(|c| Some(&c.endpoint) != original.as_ref() && c.endpoint != profile.endpoint)
+            .cloned()
+            .collect();
+        if profile.endpoint.trim() != "unix://" {
+            saved.push(profile.clone());
+        }
+        self.selected = Endpoint::parse(&profile.endpoint).ok().map(|e| e.key());
+        self.editor = None;
+        self.patch_connections(saved);
+    }
+
+    pub fn confirm_remove(&mut self) {
+        let Some(i) = self.removing.take() else { return };
+        let mut saved = self.prefs.saved_connections.clone();
+        if i < saved.len() {
+            saved.remove(i);
+        }
+        self.selected = self.hosts.first().map(|h| h.id.clone());
+        self.patch_connections(saved);
+    }
+
+    /// Connect, "Show Boxes" or "Retry now", by what the row needs.
+    pub fn connect(&mut self, id: &str) {
+        let id = id.to_string();
+        to_main(move |s, _| match s.host(&id).map(|h| h.connection.clone()) {
+            Some(Connection::Connected) => s.set_scope(Some(id)),
+            Some(Connection::Disconnected) => s.connect(&id),
+            Some(_) => s.retry(&id),
+            None => {}
+        });
+    }
+
+    pub fn disconnect(&mut self, id: &str) {
+        let id = id.to_string();
+        to_main(move |s, _| s.disconnect(&id));
+    }
+
+    /// "Test Connection": read the default project over a fresh client. It only reads, and
+    /// never touches the main window's connection.
+    pub fn test(&mut self) {
+        let Some(e) = &mut self.editor else { return };
+        let profile = match e.profile() {
+            Ok(p) => p,
+            Err(message) => {
+                e.error = Some(message);
+                return;
+            }
+        };
+        e.error = None;
+        e.tested = None;
+        e.testing = true;
+        e.test_id += 1;
+        let id = e.test_id;
+        self.jobs.spawn(move || {
+            let name = profile.name.clone();
+            let result = Endpoint::parse(&profile.endpoint).map_err(|m| (m, false)).and_then(|endpoint| {
+                let options =
+                    IrohOptions { relays: profile.relays(), direct_only: profile.direct_only, identity: None };
+                ApiClient::new(endpoint, options)
+                    .perform(&Request::new(Operation::DefaultProject))
+                    .map(|_| ())
+                    .map_err(|e| (e.message.clone(), e.kind == ErrorKind::Unauthorized))
+            });
+            Msg::Tested { id, name, result }
+        });
+    }
+
+    /// "Show My Peer ID": the key the CLI enrolls with, which this app shares.
+    pub fn load_identity(&mut self) {
+        let Some(e) = &mut self.editor else { return };
+        if e.loading_identity {
+            return;
+        }
+        e.loading_identity = true;
+        self.jobs.spawn(|| {
+            Msg::PeerId(
+                crate::net::config::load_or_create_identity()
+                    .map(|key| PeerId(key.verifying_key().to_bytes()).display()),
+            )
+        });
+    }
+
+    pub fn resolved_name(&self) -> String {
+        self.prefs.local_name()
+    }
+
+    // ---- keybindings ---------------------------------------------------------------------
+
+    pub fn reset_keybinding_drafts(&mut self) {
+        let shortcuts = self.prefs.shortcuts();
+        let bindings = self.prefs.bindings();
+        self.set_drafts(&shortcuts, &bindings);
+    }
+
+    fn set_drafts(&mut self, shortcuts: &AppShortcuts, bindings: &CommandBindings) {
+        self.shortcut_drafts =
+            drafts(&AppAction::ALL, |a| shortcuts.0.get(&a).cloned().unwrap_or_else(|| a.default_chord().to_string()));
+        self.command_drafts = drafts(&Command::ALL, |c| {
+            bindings.bindings.get(&c).cloned().unwrap_or_else(|| c.default_keys().to_string())
+        });
+        self.leader = bindings.leader;
+    }
+
+    pub fn restore_default_keybindings(&mut self) {
+        self.set_drafts(&AppShortcuts::default(), &CommandBindings::default());
+    }
+
+    pub fn draft_shortcuts(&self) -> AppShortcuts {
+        AppShortcuts(self.shortcut_drafts.iter().map(|(a, t)| (*a, t.text.trim().to_string())).collect())
+    }
+
+    pub fn draft_bindings(&self) -> CommandBindings {
+        CommandBindings {
+            leader: self.leader,
+            bindings: self.command_drafts.iter().map(|(c, t)| (*c, t.text.trim().to_string())).collect(),
+        }
+    }
+
+    pub fn shortcut_errors(&self) -> BTreeMap<AppAction, String> {
+        self.draft_shortcuts().errors()
+    }
+
+    pub fn command_errors(&self) -> BTreeMap<Command, String> {
+        self.draft_bindings().errors()
+    }
+
+    pub fn keybindings_valid(&self) -> bool {
+        self.draft_shortcuts().validate().is_ok() && self.draft_bindings().validate().is_ok()
+    }
+
+    pub fn keybindings_changed(&self) -> bool {
+        self.draft_shortcuts() != self.prefs.shortcuts() || self.draft_bindings() != self.prefs.bindings()
+    }
+
+    pub fn save_keybindings(&mut self) {
+        if !self.keybindings_valid() || !self.keybindings_changed() {
+            return;
+        }
+        let (shortcuts, bindings) = (self.draft_shortcuts(), self.draft_bindings());
+        let shortcuts = if shortcuts == AppShortcuts::default() { None } else { Some(shortcuts) };
+        let bindings = if bindings == CommandBindings::default() { None } else { Some(bindings) };
+        self.patch(move |p| {
+            p.app_shortcuts = shortcuts.clone();
+            p.command_bindings = bindings.clone();
+        });
+    }
+
+    // ---- diagnostics ---------------------------------------------------------------------
+
+    pub fn restore_normal_refresh(&mut self) {
+        self.patch(|p| {
+            p.discobox_refresh_policy = Default::default();
+            p.disable_terminal_recovery = false;
+            p.disable_automatic_guest_reads = false;
+        });
+    }
+}
+
+// ---- the window ---------------------------------------------------------------------------
+
+pub fn init() -> Settings {
+    Settings::new(Prefs::load())
+}
+
+pub fn setup(w: &mut Settings, waker: Waker) {
+    w.jobs.set_waker(waker);
+}
+
+pub fn poll(w: &mut Settings, _now: f64, tx: &mut Tx) -> bool {
+    let changed = w.tick();
+    let title = w.tab.title().to_string();
+    if title != w.title {
+        tx.set_title(title.clone());
+        w.title = title;
+    }
+    changed
+}
+
+pub fn on_key(w: &mut Settings, ev: &rune::KeyEvent, tx: &mut Tx) -> bool {
+    // ⌘S / Ctrl+S saves keybindings, as discobox-ui's Save Keybindings does.
+    if w.tab == Tab::Keybindings && rune::Chord::parse("mod+s").is_ok_and(|c| c.matches(ev)) {
+        w.save_keybindings();
+        return true;
+    }
+    // ⌘W closes the window on macOS, Ctrl+W elsewhere.
+    if rune::Chord::parse("mod+w").is_ok_and(|c| c.matches(ev)) {
+        tx.close_window();
+        return true;
+    }
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn settings() -> Settings {
+        Settings::new(Prefs::default())
+    }
+
+    #[test]
+    fn addresses_validate_with_discobox_ui_messages() {
+        assert_eq!(validated("", "https://a.example", "", false).unwrap_err(), "Give this connection a name.");
+        assert_eq!(
+            validated("A", "https://u:p@a.example", "", false).unwrap_err(),
+            "Server addresses must not contain credentials or a fragment."
+        );
+        assert_eq!(
+            validated("A", "ftp://a.example", "", false).unwrap_err(),
+            "Use a Discobox address, an absolute unix:/// socket address, or an HTTP/S URL."
+        );
+        assert_eq!(
+            validated("A", "https://a.example?x=1", "", false).unwrap_err(),
+            "Socket and HTTP/S server addresses must not contain a query."
+        );
+        assert_eq!(
+            validated("A", "discobox://d1-nope?port=1", "", false).unwrap_err(),
+            "Use the server’s peer address, with only optional ?addr=IP:port hints."
+        );
+        let ok = validated(" Studio ", " https://studio.example ", "https://relay.example", true).unwrap();
+        assert_eq!(ok.name, "Studio");
+        assert_eq!(ok.endpoint, "https://studio.example");
+        // Relays and direct-only are for remote computers only.
+        assert_eq!(ok.relay_urls, "");
+        assert!(!ok.direct_only);
+    }
+
+    #[test]
+    fn the_editor_follows_the_address_and_drops_stale_results() {
+        let mut e = Editor::new(None);
+        assert_eq!(e.kind, Kind::Remote);
+        e.address = TextEdit::new("https://studio.example");
+        e.tested = Some("Studio".into());
+        assert!(e.observe());
+        assert_eq!(e.kind, Kind::Http);
+        assert_eq!(e.tested, None);
+        e.address = TextEdit::new("unix:///tmp/s.sock");
+        e.observe();
+        assert_eq!(e.kind, Kind::Socket);
+        assert!(!e.observe());
+    }
+
+    #[test]
+    fn saving_a_connection_replaces_its_old_address() {
+        let mut w = settings();
+        w.prefs.saved_connections = vec![ConnectionProfile {
+            name: "Lab".into(),
+            endpoint: "https://lab.example".into(),
+            ..Default::default()
+        }];
+        w.edit(Some(0));
+        let e = w.editor.as_mut().unwrap();
+        e.address = TextEdit::new("https://lab2.example");
+        w.save_editor();
+        assert!(w.editor.is_none());
+        assert_eq!(w.prefs.saved_connections.len(), 1);
+        assert_eq!(w.prefs.saved_connections[0].endpoint, "https://lab2.example");
+
+        // An invalid draft stays open with its error.
+        w.edit(None);
+        w.editor.as_mut().unwrap().name = TextEdit::new("X");
+        w.editor.as_mut().unwrap().address = TextEdit::new("ftp://x");
+        w.save_editor();
+        assert!(w.editor.as_ref().unwrap().error.is_some());
+        assert_eq!(w.prefs.saved_connections.len(), 1);
+
+        w.editor = None;
+        w.removing = Some(0);
+        w.confirm_remove();
+        assert!(w.prefs.saved_connections.is_empty());
+    }
+
+    #[test]
+    fn keybinding_drafts_validate_and_save_only_changes() {
+        let mut w = settings();
+        assert!(w.keybindings_valid());
+        assert!(!w.keybindings_changed());
+        w.shortcut_drafts[0].1 = TextEdit::new("shift+q");
+        assert!(w.shortcut_errors().contains_key(&AppAction::NewBox));
+        assert!(!w.keybindings_valid());
+        w.save_keybindings();
+        assert_eq!(w.prefs.app_shortcuts, None);
+
+        w.shortcut_drafts[0].1 = TextEdit::new("mod+shift+y");
+        assert!(w.keybindings_valid() && w.keybindings_changed());
+        w.save_keybindings();
+        assert_eq!(w.prefs.shortcuts().0[&AppAction::NewBox], "mod+shift+y");
+
+        w.restore_default_keybindings();
+        w.save_keybindings();
+        assert_eq!(w.prefs.app_shortcuts, None);
+    }
+
+    #[test]
+    fn the_computer_name_saves_as_typed() {
+        let mut w = settings();
+        w.computer_name = TextEdit::new("  Studio ");
+        w.tick();
+        assert_eq!(w.prefs.computer_name.as_deref(), Some("Studio"));
+        w.computer_name = TextEdit::new("");
+        w.tick();
+        assert_eq!(w.prefs.computer_name, None);
+    }
+
+    #[test]
+    fn enrollment_quotes_for_the_shell() {
+        assert_eq!(
+            enrollment_command("d1-abc", "Bill’s 'Mac'"),
+            "discobox admin peer add 'd1-abc' --name 'Bill’s '\\''Mac'\\'''"
+        );
+    }
+}

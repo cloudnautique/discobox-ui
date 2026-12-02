@@ -1,0 +1,40 @@
+# Parity with discobox-ui
+
+The work queue for the port. Each row is a slice from `UX-SPEC.md` §8, in build
+order, with what exists today and what is left. Tick a box only when the
+slice's "done when" in §8 holds on macOS, Windows and Linux.
+
+Legend: ✅ done · 🟡 partly there · ⬜ not started
+
+| # | Slice | Status | Where | Left to do |
+|---|---|---|---|---|
+| 1 | Server client | ✅ | `src/client/`, `src/net/` | Talks to the REST API directly (local socket, named pipe, HTTPS, iroh) instead of through the Go companion. Remaining routes are added with the screens that use them. |
+| 2 | Window shell and theme | ✅ | `src/ui/mod.rs`, `src/theme.rs` | Live switching of `appAppearance` needs the Settings window (20). |
+| 3 | Inventory sidebar | ✅ | `src/ui/sidebar.rs`, `src/app.rs` | Status light animation (§2.18). |
+| 4 | Connection recovery | 🟡 | `src/app.rs` (`Connection`, `fail`, `retry_*`) | Network-change trigger (wake is wired). |
+| 5 | Agent terminal | 🟡 | `src/ui/workspace.rs` | Read-only screen preview only. Embedded VT (alacritty_terminal), the attach websocket and resumable framing (`WIRE.md`), the key mappings and the read-only strip. |
+| 6 | Search, filters, grouping | ✅ | `src/app.rs`, `src/ui/sidebar.rs` | The tag-filter sheet is a menu for now. |
+| 7 | Box chooser and leader keys | 🟡 | `src/keys.rs`, `src/main.rs` | Leader routing, hint, timeout and app shortcuts are done. Still needed: the ⌘K chooser, the Commands sheet, and Ctrl-A Ctrl-A sending 0x01 (needs 5). |
+| 8 | Shells and tabs | 🟡 | `src/app.rs` (`Details`) | Tabs come from `execs`. Still needed: new/close/rename shell, splits, side by side, saved screens, pane fractions. |
+| 9 | Box actions and stopped flow | 🟡 | `src/ui/sidebar.rs` (`box_menu`), `src/app.rs` (`box_action`) | Context-menu actions are done. Still needed: bulk actions, purge, rename, StoppedBoxBar, BoxStartPrompt, blocking transitioning states. |
+| 10 | New box | ⬜ | | NewBoxSheet: pool health, harness, repository, prompt, manager access, secrets. |
+| 11 | Approvals | ⬜ | | Inbox, status-bar count, the three views, durations, receipts, OS notifications. |
+| 12 | Multi-host | 🟡 | `src/main.rs` (`configured_hosts`), `src/net/` | Hosts come from the CLI config and saved connections, with All-computers scope and per-host cadence. Still needed: ConnectionEditor (Settings › Connections) and the iroh identity in the OS secure store. |
+| 13 | Event stream | ⬜ | | SSE `/projects/{p}/events` (`WIRE.md`), checkpoint staging, cursor, fallback, slow cadence. |
+| 14 | Inspector, services, forwards | 🟡 | `src/ui/workspace.rs` | The inspector shows box facts. Still needed: ServiceRail, port forwards, localhost link rewriting, Desktop window. |
+| 15 | Files | ⬜ | | Browser, upload/download with progress, drag in/out, conflicts. |
+| 16 | Audit and tools | ⬜ | | Audit list/detail/follow/export, Tools sheet, another agent. |
+| 17 | Pool resources and network | ⬜ | | Resources sheet, health levels, clear caches, proxy/CA editor. |
+| 18 | Harnesses, credentials, usage | ⬜ | | Harness window, review flow, Credentials pane, usage shelf. |
+| 19 | Editor launch and box links | ⬜ | | Editor detection, SSH confirm, `discobox://` registration per OS. |
+| 20 | Settings window | ⬜ | `src/prefs.rs`, `src/keys.rs` | Preferences, shortcuts and leader bindings already load, validate and persist. Still needed: the window and its tabs (Appearance, Approvals, Connections, Diagnostics, Keybindings, Harnesses, Credentials). |
+| — | Menu bar | ⬜ | | §3.5: native on macOS, in-window elsewhere. |
+
+## Testing without touching real boxes
+
+Anything that changes a box is exercised against the demo client
+(`--demo`) or a headless scene (`--snap … --scene …`), never against a
+real server. That covers start, stop, archive, purge, rename, shells,
+approvals and terminal attach. Terminal attach counts because attaching
+starts a stopped box and keeps a running one awake. Reads against a real
+server (inventory, execs, `/screen`) are fine.
