@@ -1,6 +1,8 @@
 //! The Discobox REST API, called directly: the companion's request surface
 //! (`Companion/internal/bridge`) without the Go process in between.
 
+pub(super) mod workspace;
+
 use super::{Client, ClientError, ErrorKind, Operation, Request, Result};
 use crate::model::Sandbox;
 use crate::net::endpoint::Endpoint;
@@ -27,6 +29,7 @@ impl ApiClient {
 pub(super) fn valid_id(id: Option<&str>, what: &str) -> Result<String> {
     let id = id.unwrap_or("");
     if id.is_empty()
+        || matches!(id, "." | "..")
         || id.len() > 256
         || !id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.' | b':'))
     {
@@ -136,6 +139,32 @@ pub fn server_error_message(body: &[u8]) -> String {
     }
 }
 
+impl ApiClient {
+    fn call(&self, call: Call) -> Result<Vec<u8>> {
+        self.call_response(call).map(|response| response.body)
+    }
+
+    fn call_response(&self, call: Call) -> Result<crate::net::transport::Response> {
+        let mut res =
+            runtime().block_on(self.transport.request(call.method, &call.path, call.body.clone(), call.deadline))?;
+        if res.status == 404
+            && let Some(legacy) = &call.legacy
+        {
+            res = runtime().block_on(self.transport.request(call.method, legacy, call.body, call.deadline))?;
+        }
+        if (200..300).contains(&res.status) {
+            return Ok(res);
+        }
+        let message = server_error_message(&res.body);
+        let kind = match res.status {
+            401 | 403 => ErrorKind::Unauthorized,
+            502..=504 => ErrorKind::Transport,
+            _ => ErrorKind::Other,
+        };
+        let message = if message.is_empty() { format!("The server answered {}", res.status) } else { message };
+        Err(ClientError { message, kind, http_status: Some(res.status) })
+    }
+}
 impl Client for ApiClient {
     fn project_events(
         self: std::sync::Arc<Self>,
@@ -156,40 +185,36 @@ impl Client for ApiClient {
         Some(&self.transport)
     }
 
+    fn audit_recording(&self, request: &Request) -> Result<super::AuditRecording> {
+        let response = self.audit_body(request)?;
+        Ok(super::AuditRecording { bytes: response.body, truncated_from: response.recording_truncated_from })
+    }
+
     fn perform(&self, request: &Request) -> Result<Vec<u8>> {
-        let call = route(request)?;
-        if request.operation == Operation::BoxAction && request.action.as_deref() == Some("purge") {
-            let base = call.path.strip_suffix("/purge").expect("purge path");
-            let read = runtime().block_on(self.transport.request("GET", base, None, DEFAULT_DEADLINE))?;
-            let archived = read.status == 200
-                && super::decode::<Sandbox>(Operation::Sandboxes, &read.body).is_ok_and(|b| {
-                    Some(b.id.as_str()) == request.sandbox_id.as_deref()
-                        && b.is_archived()
-                        && !b.is_transitioning()
-                        && !b.is_deleted()
-                });
-            if !archived {
-                return Err(ClientError::new("Only archived boxes can be purged from the desktop."));
+        match request.operation {
+            Operation::Audit => self.audit(request),
+            Operation::AuditBody | Operation::SaveAuditBody => self.audit_body(request).map(|response| response.body),
+            Operation::Tools => self.tools(request),
+            Operation::OpenTool | Operation::NewAgent => self.open_workspace_session(request),
+            _ => {
+                let call = route(request)?;
+                if request.operation == Operation::BoxAction && request.action.as_deref() == Some("purge") {
+                    let base = call.path.strip_suffix("/purge").expect("purge path");
+                    let read = runtime().block_on(self.transport.request("GET", base, None, DEFAULT_DEADLINE))?;
+                    let archived = read.status == 200
+                        && super::decode::<Sandbox>(Operation::Sandboxes, &read.body).is_ok_and(|b| {
+                            Some(b.id.as_str()) == request.sandbox_id.as_deref()
+                                && b.is_archived()
+                                && !b.is_transitioning()
+                                && !b.is_deleted()
+                        });
+                    if !archived {
+                        return Err(ClientError::new("Only archived boxes can be purged from the desktop."));
+                    }
+                }
+                self.call(call)
             }
         }
-        let mut res =
-            runtime().block_on(self.transport.request(call.method, &call.path, call.body.clone(), call.deadline))?;
-        if res.status == 404
-            && let Some(legacy) = &call.legacy
-        {
-            res = runtime().block_on(self.transport.request(call.method, legacy, call.body, call.deadline))?;
-        }
-        if (200..300).contains(&res.status) {
-            return Ok(res.body);
-        }
-        let message = server_error_message(&res.body);
-        let kind = match res.status {
-            401 | 403 => ErrorKind::Unauthorized,
-            502..=504 => ErrorKind::Transport,
-            _ => ErrorKind::Other,
-        };
-        let message = if message.is_empty() { format!("The server answered {}", res.status) } else { message };
-        Err(ClientError { message, kind, http_status: Some(res.status) })
     }
 }
 

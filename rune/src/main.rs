@@ -145,7 +145,7 @@ fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
 }
 
 fn route_app_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    if s.new_box.is_some() || s.action_sheet.is_some() || s.editor_modal() {
+    if s.new_box.is_some() || s.action_sheet.is_some() || s.editor_modal() || s.extras.tools.is_some() {
         return false;
     }
     let now = s.now;
@@ -197,7 +197,7 @@ fn route_app_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    if s.new_box.is_some() || s.action_sheet.is_some() || s.editor_modal() {
+    if s.new_box.is_some() || s.action_sheet.is_some() || s.editor_modal() || s.extras.tools.is_some() {
         return false;
     }
     if tx.focused() == Some(ui::terminal::FOCUS_KEY) && s.terminal().is_some() {
@@ -243,6 +243,8 @@ fn run_action(s: &mut State, action: AppAction, tx: &mut Tx) {
 fn run_command(s: &mut State, command: Command, tx: &mut Tx) {
     let _ = tx;
     match command {
+        Command::Audit => ui::audit_tools::open_audit(s, tx),
+        Command::Tools => s.open_tools(),
         Command::PreviousBox => s.select_relative(-1),
         Command::NextBox => s.select_relative(1),
         Command::Refresh => s.refresh(),
@@ -326,6 +328,11 @@ fn demo_box_scene(s: &mut State, box_id: &str) {
         s.tick(0.0);
     }
     s.jobs.set_inline(false);
+}
+
+fn extras_scene(s: &mut State) {
+    demo_box_scene(s, "demo-ui");
+    s.jobs.set_inline(true);
 }
 
 fn task_scene(s: &mut State) {
@@ -642,6 +649,30 @@ fn main() {
                 demo_scene(s);
                 s.jobs.set_inline(true);
                 s.receive_box_link("discobox:///demo-api");
+                s.tick(0.0);
+                s.jobs.set_inline(false);
+            }),
+            ("audit", |s| {
+                extras_scene(s);
+                s.open_audit();
+                s.tick(0.0);
+                s.read_audit_body(app::audit_tools::Part::Response);
+                s.tick(0.0);
+                s.jobs.set_inline(false);
+            }),
+            ("tools", |s| {
+                extras_scene(s);
+                s.open_tools();
+                s.tick(0.0);
+                s.extras.tools.as_mut().unwrap().advanced = true;
+                s.jobs.set_inline(false);
+            }),
+            ("tool-session", |s| {
+                extras_scene(s);
+                s.open_tools();
+                s.tick(0.0);
+                s.launch_tool(Some("ai.discobox.diff"), false);
+                s.tick(0.0);
                 s.tick(0.0);
                 s.jobs.set_inline(false);
             }),

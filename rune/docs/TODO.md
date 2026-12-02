@@ -122,7 +122,7 @@ each other.
 - [x] **Bulk actions, purge and rename** (`PARITY` 9). Covers
       `D/BulkBoxActionView.swift` and `D/BoxActionViews.swift`, plus
       blocking transitioning states.
-- [ ] **Audit and tools** (`PARITY` 16). Covers `D/ToolsView.swift` and
+- [x] **Audit and tools** (`PARITY` 16). Covers `D/ToolsView.swift` and
       the audit list/detail/follow/export.
 - [x] **Editor launch and box links** (`PARITY` 19). Covers
       `D/EditorLauncher.swift`, `D/EditorPicker.swift`,

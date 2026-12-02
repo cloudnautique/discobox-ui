@@ -66,6 +66,7 @@ impl Drop for ConnectionTask {
 
 pub struct Response {
     pub status: u16,
+    pub recording_truncated_from: Option<u64>,
     pub body: Vec<u8>,
 }
 
@@ -169,6 +170,11 @@ impl Transport {
     async fn request_inner(&self, method: &str, path: &str, body: Option<Vec<u8>>) -> Result<Response, ClientError> {
         let response = self.open(method, path, body, "application/json", None).await?;
         let status = response.status();
+        let recording_truncated_from = response
+            .headers()
+            .get("X-Discobox-Audit-Truncated")
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.parse().ok());
         let body = match response {
             EventBody::Http(response) => {
                 let bytes =
@@ -187,7 +193,7 @@ impl Transport {
                 }
             }
         };
-        Ok(Response { status, body: body.to_vec() })
+        Ok(Response { status, body: body.to_vec(), recording_truncated_from })
     }
 
     /// The deadline applies to response headers. The event reader has its own idle deadline.
