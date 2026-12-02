@@ -43,6 +43,10 @@ Linux needs `libxkbcommon-dev` to build and a Vulkan driver at runtime (Mesa's
 lavapipe is enough for headless snapshots). `DISCOBOX_IROH_LOG=debug` logs the
 network layer to stderr.
 
+Native banners use the desktop notification service on Linux. On macOS they
+require an app bundle. Windows toasts require a Start menu shortcut registered
+with the AppUserModelID `Discobox.Desktop`.
+
 ## Shape
 
 | Path | What it holds |

@@ -316,10 +316,13 @@ impl Editor {
 pub enum Msg {
     Tested { id: u64, name: String, result: Result<(), (String, bool)> },
     PeerId(Result<String, String>),
+    NotificationTest(Result<(), String>),
 }
 
 pub struct Settings {
     pub tab: Tab,
+    pub testing_notifications: bool,
+    pub notification_test: Option<Result<(), String>>,
     pub prefs: Prefs,
     pub hosts: Vec<HostRow>,
     pub legacy_identity_used: bool,
@@ -405,6 +408,8 @@ impl Settings {
     pub fn new(prefs: Prefs) -> Settings {
         let mut s = Settings {
             tab: Tab::Appearance,
+            testing_notifications: false,
+            notification_test: None,
             launch_recovery_disabled: prefs.disable_terminal_recovery,
             launch_guest_reads_disabled: prefs.disable_automatic_guest_reads,
             prefs,
@@ -481,9 +486,24 @@ impl Settings {
         changed
     }
 
+    pub fn test_notification(&mut self) {
+        if cfg!(test) || self.testing_notifications {
+            return;
+        }
+        self.testing_notifications = true;
+        self.notification_test = None;
+        self.jobs.spawn(|| Msg::NotificationTest(crate::notifications::Notice::test().deliver()));
+    }
+
     fn apply(&mut self, msg: Msg) {
+        if let Msg::NotificationTest(result) = msg {
+            self.testing_notifications = false;
+            self.notification_test = Some(result);
+            return;
+        }
         let Some(e) = &mut self.editor else { return };
         match msg {
+            Msg::NotificationTest(_) => unreachable!(),
             Msg::Tested { id, .. } if id != e.test_id => {}
             Msg::Tested { name, result, .. } => {
                 e.testing = false;

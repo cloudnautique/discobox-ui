@@ -183,13 +183,14 @@ pub struct Host {
     /// How the host's client was configured (address, relays, direct-only); a change to it in
     /// Settings replaces the client.
     pub config: String,
-    generation: u64,
+    pub(crate) generation: u64,
     refreshing: bool,
     events: crate::event_inventory::EventInventory,
     created_during_refresh: Vec<Sandbox>,
     next_refresh: f64,
     last_read: f64,
     failures: u32,
+    pub notifications: crate::notifications::HostNotices,
 }
 
 impl Host {
@@ -218,6 +219,7 @@ impl Host {
             next_refresh: 0.0,
             last_read: f64::NEG_INFINITY,
             failures: 0,
+            notifications: Default::default(),
         }
     }
 
@@ -295,6 +297,7 @@ struct Project {
 
 pub enum Msg {
     NewBox(new_box::Update),
+    Notifications(Box<crate::notifications::Reply>),
     Project { host: String, generation: u64, result: Result<String, ClientError> },
     Boxes { host: String, generation: u64, result: Result<Vec<Sandbox>, ClientError> },
     Events { host: String, generation: u64, update: crate::client::events::Update },
@@ -355,6 +358,7 @@ pub struct State {
     pub pending_actions: Vec<(BoxRef, String)>,
     pub jobs: Jobs<Msg>,
     pub reachability: Option<crate::net::reachability::Reachability>,
+    pub notification_worker: Option<crate::notifications::NativeWorker>,
     pub now: f64,
     /// The window title last set, so it's set only when it changes.
     pub title: String,
@@ -398,6 +402,7 @@ impl State {
             pending_actions: Vec::new(),
             jobs: Jobs::new(),
             reachability: None,
+            notification_worker: None,
             now: 0.0,
             title: String::new(),
             settings_sent: None,
@@ -420,7 +425,7 @@ impl State {
         self.hosts.iter().find(|h| h.id == id)
     }
 
-    fn host_mut(&mut self, id: &str) -> Option<&mut Host> {
+    pub(crate) fn host_mut(&mut self, id: &str) -> Option<&mut Host> {
         self.hosts.iter_mut().find(|h| h.id == id)
     }
 
@@ -552,6 +557,7 @@ impl State {
     pub fn prefs_applied(&mut self) {
         self.shortcuts = self.prefs.shortcuts();
         self.bindings = self.prefs.bindings();
+        self.sync_notification_preferences();
         self.prefs_changed();
     }
 
@@ -623,6 +629,7 @@ impl State {
         h.created_during_refresh.clear();
         // Answers to the old generation are dropped, so nothing is in flight for this one.
         h.refreshing = false;
+        h.notifications.reconnect();
         if !matches!(h.connection, Connection::Recovering { .. }) {
             h.connection = Connection::Connecting;
         }
@@ -643,6 +650,7 @@ impl State {
     }
 
     pub fn disconnect(&mut self, host_id: &str) {
+        self.clear_host_notifications(host_id);
         if let Some(h) = self.host_mut(host_id) {
             h.generation += 1;
             h.events = Default::default();
@@ -812,6 +820,7 @@ impl State {
             }
         }
         changed |= self.sync_new_box_host();
+        self.poll_notifications(now);
         changed |= self.tick_details(now);
         changed |= self.sync_terminal();
         if self.leader.expired(now) {
@@ -827,7 +836,7 @@ impl State {
 
     /// When the next clock fires, for `wake_at`.
     pub fn next_wake(&self) -> Option<f64> {
-        let mut at: Vec<f64> = Vec::new();
+        let mut at: Vec<f64> = self.next_notification_wake().into_iter().collect();
         for h in &self.hosts {
             match &h.connection {
                 Connection::Connected if !self.prefs.discobox_refresh_policy.manual => at.push(h.next_refresh),
@@ -856,12 +865,14 @@ impl State {
     pub fn apply(&mut self, msg: Msg, now: f64) {
         match msg {
             Msg::NewBox(update) => self.apply_new_box(update),
+            Msg::Notifications(reply) => self.apply_notification(*reply, now),
             Msg::Project { host, generation, result } => {
                 let Some(h) = self.host_mut(&host).filter(|h| h.generation == generation) else { return };
                 match result {
                     Ok(id) => {
-                        h.project_id = Some(id);
+                        h.project_id = Some(id.clone());
                         h.connection = Connection::Connected;
+                        self.notification_project(&host, &id);
                         self.refresh_host(&host);
                         self.subscribe_to_project(&host);
                     }
@@ -894,6 +905,7 @@ impl State {
                         if missing_created {
                             self.refresh_host(&host);
                         }
+                        self.notify_about_boxes(&host, now);
                     }
                     Err(e) => self.fail(&host, e, now),
                 }
@@ -914,6 +926,7 @@ impl State {
                     h.boxes = h.events.rows();
                     h.loaded = true;
                     self.reconcile_inventory_selection(&host);
+                    self.notify_about_boxes(&host, now);
                 }
                 let interval = self.inventory_interval(&host).unwrap_or(f64::INFINITY);
                 if let Some(h) = self.host_mut(&host) {
