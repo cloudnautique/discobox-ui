@@ -301,6 +301,7 @@ pub enum Msg {
     ActionDone { target: BoxRef, action: String, result: Result<(), ClientError> },
     Execs { target: BoxRef, result: Result<ExecList, ClientError> },
     Screen { target: BoxRef, exec: String, result: Result<Screen, ClientError> },
+    Terminal { scope: terminal::Scope, event: crate::client::attach::Event },
 }
 
 /// "Start this box?" (`BoxStartPrompt`, §2.11), shown when the chooser opens a stopped box.
@@ -339,7 +340,10 @@ pub struct State {
     pub presence: Presence,
     pub selected: Option<BoxRef>,
     pub details: Option<Details>,
-    terminal: Option<(BoxRef, String, crate::terminal::Terminal)>,
+    terminal: Option<terminal::Pane>,
+    terminal_cache: Vec<terminal::Pane>,
+    pub live_terminals: bool,
+    pub previous_terminal_open: bool,
     pub search: TextEdit,
     pub filter: ActivityFilter,
     pub sidebar_mode: SidebarMode,
@@ -386,6 +390,9 @@ impl State {
             selected: None,
             details: None,
             terminal: None,
+            terminal_cache: Vec::new(),
+            live_terminals: false,
+            previous_terminal_open: false,
             search: TextEdit::new(""),
             filter: ActivityFilter::All,
             sidebar_mode: SidebarMode::Inbox,
@@ -814,6 +821,7 @@ impl State {
         changed |= self.sync_new_box_host();
         changed |= self.tick_details(now);
         changed |= self.sync_terminal();
+        changed |= self.drain_terminal();
         if self.leader.expired(now) {
             self.leader.keys = None;
             changed = true;
@@ -842,11 +850,12 @@ impl State {
             at.push(self.leader.started + crate::keys::LEADER_TIMEOUT);
         }
         at.extend(self.save_at);
+        at.extend(self.terminal_next_wake());
         if let Some(d) = &self.details {
             if self.details_interval(false).is_some() {
                 at.push(d.next_execs);
             }
-            if self.details_interval(true).is_some() && d.next_screen.is_finite() {
+            if !self.wants_live_terminal() && self.details_interval(true).is_some() && d.next_screen.is_finite() {
                 at.push(d.next_screen);
             }
         }
@@ -967,6 +976,7 @@ impl State {
                     Err(e) => d.screen_error = Some(e.message),
                 }
             }
+            Msg::Terminal { scope, event } => self.apply_terminal(&scope, event),
             Msg::ActionDone { target, action, result } => {
                 self.pending_actions.retain(|(b, a)| !(b == &target && a == &action));
                 let prompted = action == "start" && self.start_prompt.as_ref().is_some_and(|p| p.target == target);
@@ -1044,7 +1054,8 @@ impl State {
         // The first read of a box's terminals happens even under a paused policy: it's asked for.
         let first = !d.loaded && d.error.is_none();
         let execs_due = !d.loading_execs && (first || (self.details_interval(false).is_some() && now >= d.next_execs));
-        let screen_due = !d.loading_screen
+        let screen_due = !self.wants_live_terminal()
+            && !d.loading_screen
             && d.exec.is_some()
             && (d.screen.is_none() && d.screen_error.is_none()
                 || (self.details_interval(true).is_some() && now >= d.next_screen));
@@ -2052,6 +2063,38 @@ mod tests {
         s.select(r("demo-api"));
         s.tick(1.0);
         assert!(s.terminal().is_none());
+    }
+
+    #[test]
+    fn an_attached_pane_keeps_output_across_tab_switches_and_ignores_stale_events() {
+        use crate::client::attach::{Event, Status};
+
+        let mut s = demo();
+        s.select(r("demo-ui"));
+        for _ in 0..4 {
+            s.tick(1.0);
+        }
+        let agent = s.terminal_scope().unwrap();
+        s.terminal_scene(Status::Connected);
+        s.apply(
+            Msg::Terminal { scope: agent.clone(), event: Event::Output(bytes::Bytes::from_static(b"agent output")) },
+            1.0,
+        );
+        s.cycle_terminal(1);
+        s.tick(1.0);
+        assert!(s.terminal_scope().as_ref() != Some(&agent));
+        s.apply(Msg::Terminal { scope: agent.clone(), event: Event::Status(Status::Disconnected(String::new())) }, 1.0);
+        assert!(!s.terminal().unwrap().all_text().contains("agent output"));
+
+        s.cycle_terminal(-1);
+        s.tick(1.0);
+        assert_eq!(s.terminal_status(), Some(&Status::Disconnected(String::new())));
+        assert!(s.previous_terminal().unwrap().contains("agent output"));
+
+        s.connect("local");
+        s.tick(1.0);
+        s.apply(Msg::Terminal { scope: agent, event: Event::Status(Status::Stalled) }, 1.0);
+        assert_ne!(s.terminal_status(), Some(&Status::Stalled));
     }
 
     #[test]

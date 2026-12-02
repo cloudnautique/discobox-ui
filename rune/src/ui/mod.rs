@@ -9,6 +9,7 @@ pub mod settings;
 mod sidebar;
 mod start;
 pub(crate) mod terminal;
+mod terminal_status;
 mod widgets;
 mod workspace;
 
@@ -40,6 +41,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
     if let Some(prompt) = &s.start_prompt {
         root = root.child(start::start_prompt(s, prompt, &p));
+    }
+    if s.previous_terminal_open {
+        root = root.child(terminal_status::previous_output(s, &p));
     }
     if let Some(draft) = &s.new_box {
         root = root.child(new_box::view(s, draft, cx.window_size().1, &p));

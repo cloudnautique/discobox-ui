@@ -64,6 +64,16 @@ impl<M: Send + 'static> Jobs<M> {
         (!self.inline).then(|| Task(crate::net::transport::runtime().spawn(work)))
     }
 
+    /// A long-lived job owns its channels. It wakes the same window as one-shot jobs.
+    pub fn stream_waker(&self) -> impl Fn() + Send + Sync + 'static {
+        let waker = self.waker.clone();
+        move || {
+            if let Some(w) = waker.lock().unwrap().as_ref() {
+                w();
+            }
+        }
+    }
+
     /// Every answer that has landed, oldest first.
     pub fn drain(&mut self) -> Vec<M> {
         let mut out: Vec<M> = std::mem::take(&mut self.inline_queue);

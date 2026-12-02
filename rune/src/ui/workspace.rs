@@ -193,7 +193,7 @@ fn notice(s: &State, p: &Palette) -> El {
 }
 
 /// The box's terminals: a tab per terminal (the agent, then shells) over the shown one's
-/// screen. In demo, the running pane accepts input locally.
+/// screen. A running concrete TTY uses the live pane.
 fn panes(s: &State, b: &Sandbox, p: &Palette) -> El {
     let mut tabs = row().key("tabs").w_full().px(12.0).py(6.0).gap(6.0).center_y();
     let details = s.details.as_ref();
@@ -235,10 +235,12 @@ fn panes(s: &State, b: &Sandbox, p: &Palette) -> El {
         Some(_) => "Preview · read-only (refresh paused)".to_string(),
         None => String::new(),
     };
-    tabs = tabs.child(el().grow(1.0)).child(text(caption).font(font::CAPTION).color(p.text_tertiary)).child(
-        icon_button("reload-screen", &icons::REFRESH, "Reload this terminal", p)
-            .on_press(|s: &mut State| s.reload_screen()),
-    );
+    if s.terminal().is_none() {
+        tabs = tabs.child(el().grow(1.0)).child(text(caption).font(font::CAPTION).color(p.text_tertiary)).child(
+            icon_button("reload-screen", &icons::REFRESH, "Reload this terminal", p)
+                .on_press(|s: &mut State| s.reload_screen()),
+        );
+    }
 
     let fg = p.terminal_fg;
     let message = |m: String| {
@@ -246,7 +248,12 @@ fn panes(s: &State, b: &Sandbox, p: &Palette) -> El {
     };
     let body = match details {
         _ if b.is_archived() => message("This box is archived. Restore it to work in it again.".into()),
-        _ if s.terminal().is_some() => super::terminal::view(s.terminal().unwrap(), p),
+        _ if s.terminal().is_some() => col()
+            .grow(1.0)
+            .min_h(0.0)
+            .w_full()
+            .child(super::terminal::view(s.terminal().unwrap(), p))
+            .child(super::terminal_status::strip(s, p)),
         Some(d) if d.screen.is_some() => {
             let sc = d.screen.as_ref().unwrap();
             let mut lines: Vec<&str> = sc.scrollback.iter().map(String::as_str).collect();

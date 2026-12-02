@@ -3,6 +3,8 @@
 //! demo fixtures. Operations keep discobox-ui's companion names so the two stay comparable.
 
 mod api;
+pub use api::server_error_message;
+pub mod attach;
 mod demo;
 pub(crate) mod events;
 
@@ -230,6 +232,10 @@ pub trait Client: Send + Sync {
 
     /// Retire an interrupted transport so the next request can establish a new path.
     fn retire_transport(&self) {}
+
+    fn terminal_transport(&self) -> Option<&crate::net::transport::Transport> {
+        None
+    }
 
     fn is_demo(&self) -> bool {
         false
