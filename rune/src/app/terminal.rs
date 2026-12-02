@@ -80,6 +80,10 @@ impl State {
             return false;
         }
         let previous_size = self.terminal.as_ref().map(|pane| pane.term.size());
+        let cached = self
+            .terminal_scope()
+            .and_then(|scope| self.terminal_cache.iter().position(|pane| pane.scope == scope))
+            .map(|index| self.terminal_cache.remove(index));
         if let Some(pane) = self.terminal.take()
             && pane.live.is_some()
             && self.selected.as_ref().is_none_or(|selected| {
@@ -96,10 +100,7 @@ impl State {
             }
             self.terminal_cache.push(pane);
         }
-        let cached =
-            self.terminal_scope().and_then(|scope| self.terminal_cache.iter().position(|pane| pane.scope == scope));
-        self.terminal = if let Some(index) = cached {
-            let mut pane = self.terminal_cache.remove(index);
+        self.terminal = if let Some(mut pane) = cached {
             pane.set_visible(visible);
             if let Some(size) = previous_size {
                 pane.resize_session(size);
