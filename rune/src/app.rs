@@ -184,6 +184,7 @@ pub struct Host {
     /// Settings replaces the client.
     pub config: String,
     pub(crate) generation: u64,
+    pub reads: crate::read_counts::ReadCounts,
     refreshing: bool,
     events: crate::event_inventory::EventInventory,
     created_during_refresh: Vec<Sandbox>,
@@ -213,6 +214,7 @@ impl Host {
             loaded: false,
             config: String::new(),
             generation: 0,
+            reads: Default::default(),
             refreshing: false,
             events: Default::default(),
             created_during_refresh: Vec::new(),
@@ -298,6 +300,7 @@ struct Project {
 pub enum Msg {
     NewBox(new_box::Update),
     Notifications(Box<crate::notifications::Reply>),
+    ReadFinished { host: String, generation: u64, scheduled: bool, message: Box<Msg> },
     Project { host: String, generation: u64, result: Result<String, ClientError> },
     Boxes { host: String, generation: u64, result: Result<Vec<Sandbox>, ClientError> },
     Events { host: String, generation: u64, update: crate::client::events::Update },
@@ -634,6 +637,7 @@ impl State {
         h.generation += 1;
         h.events = Default::default();
         h.created_during_refresh.clear();
+        h.reads.retire();
         // Answers to the old generation are dropped, so nothing is in flight for this one.
         h.refreshing = false;
         h.notifications.reconnect();
@@ -641,6 +645,10 @@ impl State {
             h.connection = Connection::Connecting;
         }
         let (client, generation, host) = (h.client.clone(), h.generation, h.id.clone());
+        if let Some(details) = self.details.as_mut().filter(|d| d.target.host == host) {
+            details.loading_execs = false;
+            details.loading_screen = false;
+        }
         self.jobs.spawn(move || {
             if retire_transport {
                 client.retire_transport();
@@ -662,6 +670,7 @@ impl State {
             h.generation += 1;
             h.events = Default::default();
             h.created_during_refresh.clear();
+            h.reads.retire();
             h.refreshing = false;
             h.connection = Connection::Disconnected;
         }
@@ -711,6 +720,10 @@ impl State {
     }
 
     fn refresh_host(&mut self, host_id: &str) {
+        self.read_inventory(host_id, false);
+    }
+
+    fn read_inventory(&mut self, host_id: &str, scheduled: bool) {
         let Some(h) = self.host_mut(host_id) else { return };
         let Some(project) = h.project_id.clone() else {
             self.connect(host_id);
@@ -721,13 +734,17 @@ impl State {
         }
         h.refreshing = true;
         h.events.listing_started();
+        if scheduled {
+            h.reads.start();
+        }
         let (client, generation, host) = (h.client.clone(), h.generation, h.id.clone());
         self.jobs.spawn(move || {
             let result = client
                 .perform(&Request::new(Operation::Sandboxes).project(project))
                 .and_then(|body| decode::<SandboxList>(Operation::Sandboxes, &body))
                 .map(|l| l.sandboxes);
-            Msg::Boxes { host, generation, result }
+            let message = Msg::Boxes { host: host.clone(), generation, result };
+            Msg::ReadFinished { host, generation, scheduled, message: Box::new(message) }
         });
     }
 
@@ -823,12 +840,12 @@ impl State {
                 self.retry_host(&id, true);
                 changed = true;
             } else {
-                self.refresh_host(&id);
+                self.read_inventory(&id, true);
             }
         }
         changed |= self.sync_new_box_host();
         self.poll_notifications(now);
-        changed |= self.tick_details(now);
+        changed |= self.tick_details(now, true);
         changed |= self.sync_terminal();
         changed |= self.drain_terminal();
         if self.leader.expired(now) {
@@ -875,6 +892,13 @@ impl State {
         match msg {
             Msg::NewBox(update) => self.apply_new_box(update),
             Msg::Notifications(reply) => self.apply_notification(*reply, now),
+            Msg::ReadFinished { host, generation, scheduled, message } => {
+                let Some(h) = self.host_mut(&host).filter(|h| h.generation == generation) else { return };
+                if scheduled {
+                    h.reads.finish();
+                }
+                self.apply(*message, now);
+            }
             Msg::Project { host, generation, result } => {
                 let Some(h) = self.host_mut(&host).filter(|h| h.generation == generation) else { return };
                 match result {
@@ -969,7 +993,7 @@ impl State {
                     }
                     Err(e) => d.error = Some(e.message),
                 }
-                self.tick_details(now);
+                self.tick_details(now, false);
             }
             Msg::Screen { target, exec, result } => {
                 let interval = self.details_interval(true).unwrap_or(f64::INFINITY);
@@ -1053,7 +1077,7 @@ impl State {
     }
 
     /// Follow the selection, and read terminals and the screen when due.
-    fn tick_details(&mut self, now: f64) -> bool {
+    fn tick_details(&mut self, now: f64, poll: bool) -> bool {
         let mut changed = false;
         if self.details.as_ref().map(|d| &d.target) != self.selected.as_ref() {
             self.details = self.selected.clone().map(Details::new);
@@ -1064,33 +1088,46 @@ impl State {
         let Some(h) = self.host(&target.host).filter(|h| h.connection.is_connected()) else { return changed };
         let Some(project) = h.project_id.clone() else { return changed };
         let client = h.client.clone();
-        // The first read of a box's terminals happens even under a paused policy: it's asked for.
-        let first = !d.loaded && d.error.is_none();
-        let execs_due = !d.loading_execs && (first || (self.details_interval(false).is_some() && now >= d.next_execs));
-        let screen_due = !self.has_live_terminal()
-            && !d.loading_screen
-            && d.exec.is_some()
-            && (d.screen.is_none() && d.screen_error.is_none()
-                || (self.details_interval(true).is_some() && now >= d.next_screen));
+        let generation = h.generation;
+        // First reads and explicit refreshes are requested. Later reads are scheduled by the clock.
+        let first_execs = !d.loaded && d.error.is_none();
+        let first_screen = d.screen.is_none() && d.screen_error.is_none();
+        let execs_due =
+            !d.loading_execs && (first_execs || (self.details_interval(false).is_some() && now >= d.next_execs));
+        let screen = d.exec.clone().filter(|_| {
+            !self.has_live_terminal()
+                && !d.loading_screen
+                && (first_screen || (self.details_interval(true).is_some() && now >= d.next_screen))
+        });
         if execs_due {
             let (c, t, p) = (client.clone(), target.clone(), project.clone());
+            let scheduled = poll && !first_execs;
             self.details.as_mut().unwrap().loading_execs = true;
+            if scheduled {
+                self.host_mut(&target.host).unwrap().reads.start();
+            }
             self.jobs.spawn(move || {
                 let result = c
                     .perform(&Request::new(Operation::Execs).project(p).sandbox(&t.id))
                     .and_then(|body| decode::<ExecList>(Operation::Execs, &body));
-                Msg::Execs { target: t, result }
+                let host = t.host.clone();
+                let message = Msg::Execs { target: t, result };
+                Msg::ReadFinished { host, generation, scheduled, message: Box::new(message) }
             });
         }
-        if screen_due {
-            let d = self.details.as_mut().unwrap();
-            d.loading_screen = true;
-            let exec = d.exec.clone().unwrap();
+        if let Some(exec) = screen {
+            self.details.as_mut().unwrap().loading_screen = true;
+            let scheduled = poll && !first_screen;
+            if scheduled {
+                self.host_mut(&target.host).unwrap().reads.start();
+            }
             self.jobs.spawn(move || {
                 let result = client
                     .perform(&Request::new(Operation::Screen).project(project).sandbox(&target.id).exec(&exec))
                     .and_then(|body| decode::<Screen>(Operation::Screen, &body));
-                Msg::Screen { target, exec, result }
+                let host = target.host.clone();
+                let message = Msg::Screen { target, exec, result };
+                Msg::ReadFinished { host, generation, scheduled, message: Box::new(message) }
             });
         }
         changed
@@ -1107,7 +1144,7 @@ impl State {
         d.screen_error = None;
         d.loading_screen = false;
         let now = self.now;
-        self.tick_details(now);
+        self.tick_details(now, false);
     }
 
     /// Step through the terminal tabs (the previous/next terminal commands).
@@ -1130,7 +1167,7 @@ impl State {
             d.screen_error = None;
         }
         let now = self.now;
-        self.tick_details(now);
+        self.tick_details(now, false);
     }
 
     // ---- selection -----------------------------------------------------------------------
@@ -1839,6 +1876,24 @@ mod tests {
         s.disconnect("local");
         send(&mut s, Update::Delete("demo-ui".into()));
         assert_eq!(s.hosts[0].boxes.len(), 3);
+    }
+
+    #[test]
+    fn read_counts_track_scheduled_jobs_and_retired_results() {
+        let mut s = demo();
+        assert_eq!(s.hosts[0].reads, Default::default());
+        s.refresh();
+        s.tick(1.0);
+        assert_eq!(s.hosts[0].reads.finished, 0);
+        s.read_inventory("local", true);
+        assert_eq!(s.hosts[0].reads.in_flight, 1);
+        s.tick(2.0);
+        assert_eq!(s.hosts[0].reads.finished, 1);
+        s.read_inventory("local", true);
+        s.disconnect("local");
+        s.tick(2.0);
+        let reads = s.hosts[0].reads;
+        assert_eq!((reads.in_flight, reads.finished, reads.cancelled), (0, 1, 1));
     }
 
     #[test]

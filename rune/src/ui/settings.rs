@@ -7,6 +7,8 @@ use crate::settings::{Editor, Kind, RowStatus, Settings, Tab, enrollment_command
 use crate::theme::{Appearance, Palette, font};
 use rune::{Cursor, Cx, El, PopupItem, PopupMenu, ScrollSpec, Tx, col, edit_access, el, icon, row, text};
 
+mod catalog;
+
 const MAC: bool = cfg!(target_os = "macos");
 
 pub fn view(w: &Settings, cx: &mut Cx<Settings>) -> El {
@@ -17,6 +19,7 @@ pub fn view(w: &Settings, cx: &mut Cx<Settings>) -> El {
         Tab::Connections => connections(w, &p),
         Tab::Diagnostics => form(diagnostics(w, &p)),
         Tab::Keybindings => keybindings(w, &p),
+        Tab::Harnesses | Tab::Credentials => form(catalog::view(w, &p)),
     };
     let mut root = col()
         .key("settings")
@@ -45,6 +48,8 @@ fn tab_icon(tab: Tab) -> &'static rune::Icon {
         Tab::Connections => &icons::NETWORK,
         Tab::Diagnostics => &icons::ACTIVITY,
         Tab::Keybindings => &icons::KEYBOARD,
+        Tab::Harnesses => &icons::TERMINAL,
+        Tab::Credentials => &icons::KEY,
     }
 }
 
@@ -65,7 +70,7 @@ fn tabs(w: &Settings, p: &Palette) -> El {
         let color = if on { p.accent } else { p.text_secondary };
         let mut t = col()
             .key(format!("tab-{}", tab.title().to_lowercase()))
-            .w(84.0)
+            .w(76.0)
             .h(48.0)
             .gap(3.0)
             .center()
@@ -75,7 +80,7 @@ fn tabs(w: &Settings, p: &Palette) -> El {
             .checked(on)
             .focusable(true)
             .label(tab.title())
-            .on_press(move |w: &mut Settings| w.tab = tab)
+            .on_press(move |w: &mut Settings| w.set_tab(tab))
             .child(icon(tab_icon(tab), 18.0).color(color))
             .child(text(tab.title()).font(font::CAPTION).color(if on { p.text } else { p.text_secondary }));
         t = if on { t.fill(p.hover) } else { t.hover_fill(p.hover) };
@@ -305,6 +310,28 @@ fn diagnostics(w: &Settings, p: &Palette) -> Vec<El> {
             );
         }
     }
+    let mut reads = w
+        .hosts
+        .iter()
+        .map(|host| {
+            let count = host.reads;
+            line(
+                &host.name,
+                text(format!(
+                    "{} in flight · {} finished · {} cancelled",
+                    count.in_flight, count.finished, count.cancelled
+                ))
+                .font(font::CAPTION)
+                .color(p.text_secondary),
+                None,
+                p,
+            )
+        })
+        .collect::<Vec<_>>();
+    reads.push(note(
+        "Counts cover this app’s scheduled read helpers. Explicit actions and live streams have separate lifetimes.",
+        p,
+    ));
     let mut sections = vec![
         section(
             Some("Automatic refresh"),
@@ -337,6 +364,7 @@ fn diagnostics(w: &Settings, p: &Palette) -> Vec<El> {
             p,
         ),
         section(Some("Terminal recovery"), recovery, p),
+        section(Some("Scheduled companion reads this session"), reads, p),
     ];
     if w.legacy_identity_used {
         sections.push(section(

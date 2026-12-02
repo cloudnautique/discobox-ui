@@ -11,6 +11,7 @@ use crate::net::endpoint::Endpoint;
 use crate::net::iroh::{IrohOptions, validate_relay};
 use crate::net::peerid::PeerId;
 use crate::prefs::{ConnectionProfile, Prefs};
+use crate::settings_catalog::{Panel, Project, Scope};
 use rune::{AppHandle, TextEdit, Tx, Waker};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -22,11 +23,20 @@ pub enum Tab {
     Connections,
     Diagnostics,
     Keybindings,
+    Harnesses,
+    Credentials,
 }
 
 impl Tab {
-    pub const ALL: [Tab; 5] =
-        [Tab::Appearance, Tab::Notifications, Tab::Connections, Tab::Diagnostics, Tab::Keybindings];
+    pub const ALL: [Tab; 7] = [
+        Tab::Appearance,
+        Tab::Notifications,
+        Tab::Connections,
+        Tab::Diagnostics,
+        Tab::Keybindings,
+        Tab::Harnesses,
+        Tab::Credentials,
+    ];
 
     pub fn title(self) -> &'static str {
         match self {
@@ -35,6 +45,8 @@ impl Tab {
             Tab::Connections => "Connections",
             Tab::Diagnostics => "Diagnostics",
             Tab::Keybindings => "Keybindings",
+            Tab::Harnesses => "Harnesses",
+            Tab::Credentials => "Credentials",
         }
     }
 }
@@ -62,6 +74,8 @@ pub struct HostRow {
     pub error: Option<String>,
     /// Connected, connecting or recovering: something Disconnect can stop.
     pub live: bool,
+    pub project: Option<Project>,
+    pub reads: crate::read_counts::ReadCounts,
 }
 
 impl HostRow {
@@ -76,6 +90,7 @@ pub struct Snapshot {
     pub prefs: Prefs,
     pub hosts: Vec<HostRow>,
     pub legacy_identity_used: bool,
+    pub active_host: Option<String>,
 }
 
 impl State {
@@ -107,10 +122,20 @@ impl State {
                     status,
                     error: h.connection.error().map(str::to_string),
                     live: !matches!(h.connection, Connection::Disconnected),
+                    project: h.project_id.as_ref().filter(|_| h.connection.is_connected()).map(|project| Project {
+                        scope: Scope { host: h.id.clone(), generation: h.generation, project: project.clone() },
+                        client: h.client.clone(),
+                    }),
+                    reads: h.reads,
                 }
             })
             .collect();
-        Snapshot { prefs: self.prefs.clone(), hosts, legacy_identity_used: crate::net::identity::legacy_used() }
+        Snapshot {
+            prefs: self.prefs.clone(),
+            hosts,
+            legacy_identity_used: crate::net::identity::legacy_used(),
+            active_host: self.active_host().map(|h| h.id.clone()),
+        }
     }
 }
 
@@ -317,6 +342,7 @@ pub enum Msg {
     Tested { id: u64, name: String, result: Result<(), (String, bool)> },
     PeerId(Result<String, String>),
     NotificationTest(Result<(), String>),
+    Catalog(crate::settings_catalog::Reply),
 }
 
 pub struct Settings {
@@ -329,6 +355,8 @@ pub struct Settings {
     /// The row picked in the Connections list, by host id.
     pub selected: Option<String>,
     pub computer_name: TextEdit,
+    pub catalog: Panel,
+    pub catalog_host: Option<String>,
     pub editor: Option<Editor>,
     /// A saved profile awaiting "Remove saved computer?", by its index.
     pub removing: Option<usize>,
@@ -373,7 +401,7 @@ pub fn open(s: &State, tab: Option<Tab>) {
             w.load(snapshot);
             w.reset_keybinding_drafts();
             if let Some(tab) = tab {
-                w.tab = tab;
+                w.set_tab(tab);
             }
         });
         h.open();
@@ -417,6 +445,8 @@ impl Settings {
             legacy_identity_used: crate::net::identity::legacy_used(),
             selected: None,
             computer_name: TextEdit::new(""),
+            catalog: Panel::default(),
+            catalog_host: None,
             editor: None,
             removing: None,
             shortcut_drafts: Vec::new(),
@@ -441,6 +471,15 @@ impl Settings {
         if self.selected.as_ref().is_none_or(|id| !self.hosts.iter().any(|h| &h.id == id)) {
             self.selected = self.hosts.first().map(|h| h.id.clone());
         }
+        if self.catalog_row().is_none() {
+            self.catalog_host = snapshot.active_host;
+        }
+        self.sync_catalog();
+    }
+
+    pub fn set_tab(&mut self, tab: Tab) {
+        self.tab = tab;
+        self.sync_catalog();
     }
 
     /// Change a preference here and in the main window, which saves it.
@@ -501,9 +540,14 @@ impl Settings {
             self.notification_test = Some(result);
             return;
         }
+        if let Msg::Catalog(reply) = msg {
+            self.catalog.apply(reply);
+            return;
+        }
         let Some(e) = &mut self.editor else { return };
         match msg {
             Msg::NotificationTest(_) => unreachable!(),
+            Msg::Catalog(_) => unreachable!(),
             Msg::Tested { id, .. } if id != e.test_id => {}
             Msg::Tested { name, result, .. } => {
                 e.testing = false;
