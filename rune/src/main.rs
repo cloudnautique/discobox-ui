@@ -7,6 +7,7 @@
 mod activity;
 mod app;
 mod client;
+mod event_inventory;
 mod hosts;
 mod jobs;
 mod keys;

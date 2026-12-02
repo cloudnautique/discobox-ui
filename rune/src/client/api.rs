@@ -125,6 +125,17 @@ pub fn server_error_message(body: &[u8]) -> String {
 }
 
 impl Client for ApiClient {
+    fn project_events(
+        self: std::sync::Arc<Self>,
+        project: String,
+        publish: super::events::Publish,
+    ) -> Option<super::EventTask> {
+        let id = valid_id(Some(&project), "project").ok()?;
+        Some(Box::pin(async move {
+            super::events::subscribe(&self.transport, &format!("/projects/{id}/events"), &project, publish).await;
+        }))
+    }
+
     fn perform(&self, request: &Request) -> Result<Vec<u8>> {
         let call = route(request)?;
         let mut res =

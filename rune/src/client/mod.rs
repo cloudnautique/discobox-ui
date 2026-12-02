@@ -4,6 +4,7 @@
 
 mod api;
 mod demo;
+pub(crate) mod events;
 
 pub use api::ApiClient;
 pub use demo::DemoClient;
@@ -220,10 +221,16 @@ pub type Result<T> = std::result::Result<T, ClientError>;
 pub trait Client: Send + Sync {
     fn perform(&self, request: &Request) -> Result<Vec<u8>>;
 
+    fn project_events(self: Arc<Self>, _project: String, _publish: events::Publish) -> Option<EventTask> {
+        None
+    }
+
     fn is_demo(&self) -> bool {
         false
     }
 }
+
+type EventTask = std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>;
 
 pub type SharedClient = Arc<dyn Client>;
 

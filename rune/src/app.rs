@@ -184,6 +184,7 @@ pub struct Host {
     pub config: String,
     generation: u64,
     refreshing: bool,
+    events: crate::event_inventory::EventInventory,
     next_refresh: f64,
     last_read: f64,
     failures: u32,
@@ -210,6 +211,7 @@ impl Host {
             config: String::new(),
             generation: 0,
             refreshing: false,
+            events: Default::default(),
             next_refresh: 0.0,
             last_read: f64::NEG_INFINITY,
             failures: 0,
@@ -291,6 +293,7 @@ struct Project {
 pub enum Msg {
     Project { host: String, generation: u64, result: Result<String, ClientError> },
     Boxes { host: String, generation: u64, result: Result<Vec<Sandbox>, ClientError> },
+    Events { host: String, generation: u64, update: crate::client::events::Update },
     ActionDone { target: BoxRef, action: String, result: Result<(), ClientError> },
     Execs { target: BoxRef, result: Result<ExecList, ClientError> },
     Screen { target: BoxRef, exec: String, result: Result<Screen, ClientError> },
@@ -602,6 +605,7 @@ impl State {
     pub fn connect(&mut self, host_id: &str) {
         let Some(h) = self.host_mut(host_id) else { return };
         h.generation += 1;
+        h.events = Default::default();
         // Answers to the old generation are dropped, so nothing is in flight for this one.
         h.refreshing = false;
         if !matches!(h.connection, Connection::Recovering { .. }) {
@@ -623,6 +627,7 @@ impl State {
     pub fn disconnect(&mut self, host_id: &str) {
         if let Some(h) = self.host_mut(host_id) {
             h.generation += 1;
+            h.events = Default::default();
             h.refreshing = false;
             h.connection = Connection::Disconnected;
         }
@@ -675,6 +680,7 @@ impl State {
             return;
         }
         h.refreshing = true;
+        h.events.listing_started();
         let (client, generation, host) = (h.client.clone(), h.generation, h.id.clone());
         self.jobs.spawn(move || {
             let result = client
@@ -685,12 +691,46 @@ impl State {
         });
     }
 
+    fn subscribe_to_project(&mut self, host_id: &str) {
+        let Some(h) = self.host(host_id) else { return };
+        let Some(project) = h.project_id.clone() else { return };
+        let (host, generation) = (h.id.clone(), h.generation);
+        let send = self.jobs.publisher();
+        let publish = Box::new(move |update| send(Msg::Events { host: host.clone(), generation, update }));
+        if let Some(subscription) = h.client.clone().project_events(project, publish) {
+            let task = self.jobs.spawn_task(subscription);
+            if let Some(h) = self.host_mut(host_id) {
+                h.events.task = task;
+            }
+        }
+    }
+
+    fn reconcile_inventory_selection(&mut self, host: &str) {
+        if let Some(sel) = &self.selected
+            && sel.host == host
+            && self.host(host).and_then(|h| h.find(&sel.id)).is_none()
+        {
+            self.selected = None;
+        }
+        if self.selected.is_none() {
+            self.restore_selection(host);
+        }
+    }
+
     /// How long until a host's inventory is read again (§5.3); None when nothing is scheduled.
     pub fn inventory_interval(&self, host_id: &str) -> Option<f64> {
         if self.prefs.discobox_refresh_policy.manual {
             return None;
         }
         let active = self.active_host().is_some_and(|h| h.id == host_id);
+        if self.host(host_id).is_some_and(|h| h.events.current) {
+            let shown = self.prefs.scope.as_deref().is_none_or(|id| id == host_id);
+            return Some(match self.presence {
+                Presence::Focused if shown => 15.0,
+                Presence::Focused | Presence::Visible if shown || active => 60.0,
+                _ => 300.0,
+            });
+        }
         Some(match (self.presence, active) {
             (Presence::Focused, true) => 3.0,
             (Presence::Focused, false) => 10.0,
@@ -796,6 +836,7 @@ impl State {
                         h.project_id = Some(id);
                         h.connection = Connection::Connected;
                         self.refresh_host(&host);
+                        self.subscribe_to_project(&host);
                     }
                     Err(e) => self.fail(&host, e, now),
                 }
@@ -805,7 +846,7 @@ impl State {
                 h.refreshing = false;
                 match result {
                     Ok(boxes) => {
-                        h.boxes = boxes;
+                        h.boxes = h.events.listed(boxes);
                         h.loaded = true;
                         h.connection = Connection::Connected;
                         h.failures = 0;
@@ -814,17 +855,36 @@ impl State {
                         if let Some(h) = self.host_mut(&host) {
                             h.next_refresh = now + interval;
                         }
-                        if let Some(sel) = &self.selected
-                            && sel.host == host
-                            && self.host(&host).and_then(|h| h.find(&sel.id)).is_none()
-                        {
-                            self.selected = None;
-                        }
-                        if self.selected.is_none() {
-                            self.restore_selection(&host);
-                        }
+                        self.reconcile_inventory_selection(&host);
                     }
                     Err(e) => self.fail(&host, e, now),
+                }
+            }
+            Msg::Events { host, generation, update } => {
+                use crate::client::events::Update;
+                let Some(h) =
+                    self.host_mut(&host).filter(|h| h.generation == generation && h.connection.is_connected())
+                else {
+                    return;
+                };
+                let rows_changed = !matches!(update, Update::Offline | Update::Current);
+                let was_current = h.events.current;
+                let hydrate = h.events.apply(update);
+                let current = h.events.current;
+                let last_read = h.last_read;
+                if rows_changed {
+                    h.boxes = h.events.rows();
+                    h.loaded = true;
+                    self.reconcile_inventory_selection(&host);
+                }
+                let interval = self.inventory_interval(&host).unwrap_or(f64::INFINITY);
+                if let Some(h) = self.host_mut(&host) {
+                    if was_current != current {
+                        h.next_refresh = last_read + interval;
+                    }
+                    if hydrate && !h.refreshing && interval.is_finite() {
+                        h.next_refresh = h.next_refresh.min(now + 0.25);
+                    }
                 }
             }
             Msg::Execs { target, result } => {
@@ -903,6 +963,7 @@ impl State {
     fn fail(&mut self, host: &str, e: ClientError, now: f64) {
         let Some(h) = self.host_mut(host) else { return };
         h.refreshing = false;
+        h.events = Default::default();
         if e.kind == ErrorKind::Transport {
             let wait = BACKOFF[(h.failures as usize).min(BACKOFF.len() - 1)] * jitter(&h.id, h.failures);
             h.failures = (h.failures + 1).min(MAX_FAILURES);
@@ -1606,6 +1667,45 @@ mod tests {
         assert!(s.hosts[0].connection.is_connected());
         assert_eq!(s.hosts[0].boxes.len(), 3);
         assert!(s.selected.is_some());
+    }
+
+    #[test]
+    fn events_update_the_inbox_and_newer_state_survives_an_in_flight_listing() {
+        use crate::activity::{Activity, ActivityState};
+        use crate::client::events::Update;
+
+        let mut s = demo();
+        let generation = s.hosts[0].generation;
+        let send = |s: &mut State, update| s.apply(Msg::Events { host: "local".into(), generation, update }, 2.0);
+        let rows = s.hosts[0].boxes.clone();
+        let original_title = s.find_box(&r("demo-ui")).unwrap().display_name.clone();
+
+        s.refresh_host("local");
+        let event = serde_json::from_value(serde_json::json!({
+            "projectId": "demo", "sandboxId": "demo-ui", "name": "demo-ui",
+            "state": "ready", "displayState": "running",
+            "program": { "state": "blocked", "kind": "question" }
+        }))
+        .unwrap();
+        send(&mut s, Update::Replace([("demo-ui".into(), event)].into()));
+        send(&mut s, Update::Delete("demo-api".into()));
+        assert_eq!(s.inventory_interval("local"), Some(15.0));
+
+        s.apply(Msg::Boxes { host: "local".into(), generation, result: Ok(rows.clone()) }, 3.0);
+        assert_eq!(s.hosts[0].boxes.len(), 1);
+        let row = s.find_box(&r("demo-ui")).unwrap();
+        assert_eq!(row.display_name, original_title);
+        assert_eq!(Activity::of(row, 0, true, crate::activity::now()).state, ActivityState::Question);
+
+        send(&mut s, Update::Offline);
+        assert_eq!(s.inventory_interval("local"), Some(3.0));
+        s.refresh_host("local");
+        s.apply(Msg::Boxes { host: "local".into(), generation, result: Ok(rows) }, 4.0);
+        assert_eq!(s.hosts[0].boxes.len(), 3);
+
+        s.disconnect("local");
+        send(&mut s, Update::Delete("demo-ui".into()));
+        assert_eq!(s.hosts[0].boxes.len(), 3);
     }
 
     #[test]
