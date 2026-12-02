@@ -6,7 +6,8 @@ pub const AGENT: &str = concat!(
     "  \x1b[32m●\x1b[m Review the work inbox layout\r\n",
     "    \x1b[36m✓\x1b[m Loaded workspace\r\n",
     "    \x1b[36m✓\x1b[m Checked sidebar states\r\n\r\n",
-    "  The preview is ready for review.\r\n\r\n",
+    "  The preview is ready for review.\r\n",
+    "  Local: \x1b]8;;http://localhost:5173\x1b\\http://localhost:5173\x1b]8;;\x1b\\\r\n\r\n",
     "\x1b[38;5;183m❯\x1b[m ",
 );
 

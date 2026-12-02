@@ -15,8 +15,10 @@ mod keys;
 mod model;
 mod net;
 mod notifications;
+mod port_forward;
 mod prefs;
 mod read_counts;
+mod services;
 mod settings;
 mod settings_catalog;
 mod terminal;
@@ -131,6 +133,9 @@ fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     if s.take_agent_focus() {
         tx.focus(if s.terminal().is_some() { ui::terminal::FOCUS_KEY } else { "pane-agent" }, false);
         changed = true;
+    }
+    if let Some(url) = s.services.take_open_link() {
+        let _ = tx.open_url(url.as_str());
     }
     settings::sync(s);
     if let Some(at) = s.next_wake() {
@@ -344,6 +349,17 @@ fn task_scene(s: &mut State) {
     }
 }
 
+fn service_scene(s: &mut State, open: bool) {
+    demo_scene(s);
+    s.jobs.set_inline(true);
+    s.select(app::BoxRef::new("demo", "demo-ui"));
+    s.prefs.inspector_open = open;
+    for _ in 0..4 {
+        s.tick(0.0);
+    }
+    s.jobs.set_inline(false);
+}
+
 /// `DISCOBOX_IROH_LOG` (off, error, warn, info, debug, trace, or a filter directive) logs the
 /// network layer to stderr, as it does for the CLI.
 fn init_logging() {
@@ -540,6 +556,8 @@ fn main() {
                     s.jobs.set_inline(false);
                 }
             }),
+            ("services", |s| service_scene(s, true)),
+            ("service-rail", |s| service_scene(s, false)),
             ("dark", |s| {
                 demo_scene(s);
                 s.prefs.app_appearance = theme::Appearance::Dark;

@@ -73,6 +73,20 @@ impl Client for DemoClient {
                     .collect();
                 ok(json!({ "sandboxes": boxes }))
             }
+            Operation::Sandbox => {
+                let mut b = Self::all_boxes(&inner)
+                    .into_iter()
+                    .find(|b| b["id"] == sandbox.as_str())
+                    .ok_or_else(|| ClientError::new("Box not found"))?;
+                if b["runtime"]["runtimeState"] == "running" {
+                    b["runtime"]["agentStatus"]["ports"] = json!([
+                        {"port":6900,"protocol":"http","serviceId":"ai.discobox.desktop","serviceName":"Desktop"},
+                        {"port":5173,"protocol":"http","serviceId":"web","serviceName":"Development server"},
+                        {"port":5432,"protocol":"tcp"}
+                    ]);
+                }
+                ok(b)
+            }
             Operation::BoxAction => {
                 let mut b = Self::all_boxes(&inner)
                     .into_iter()
@@ -183,6 +197,7 @@ impl Client for DemoClient {
                         "  ✓ Project and box navigation",
                         "  ✓ Services and terminal inspection",
                         "  ✓ Read-only by default",
+                        "  Local: http://localhost:5173",
                         "",
                         "Ready for your next message.",
                         "",

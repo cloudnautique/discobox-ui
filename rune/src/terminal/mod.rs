@@ -188,6 +188,52 @@ impl Terminal {
         text
     }
 
+    pub fn link_at(&self, x: f32, y: f32) -> Option<String> {
+        use alacritty_terminal::term::cell::Flags;
+
+        if x < 0.0 || y < 0.0 {
+            return None;
+        }
+        let column = (x / CELL_WIDTH) as usize;
+        let row = (y / CELL_HEIGHT) as i32;
+        if column >= self.grid.columns() || row >= self.grid.screen_lines() as i32 {
+            return None;
+        }
+        let grid = self.grid.grid();
+        let target = Line(row - grid.display_offset() as i32);
+        let cell = &grid[Point::new(target, Column(column))];
+        if let Some(link) = cell.hyperlink() {
+            return Some(link.uri().into());
+        }
+
+        let mut line = target;
+        while line > self.grid.topmost_line()
+            && grid[line - 1i32][self.grid.last_column()].flags.contains(Flags::WRAPLINE)
+        {
+            line -= 1;
+        }
+        let mut content = String::new();
+        let mut byte = None;
+        while line <= self.grid.bottommost_line() {
+            for col in 0..self.grid.columns() {
+                let cell = &grid[line][Column(col)];
+                if !cell.flags.intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER | Flags::HIDDEN) {
+                    if line == target && col == column {
+                        byte = Some(content.len());
+                    }
+                    content.push(cell.c);
+                }
+            }
+            if !grid[line][self.grid.last_column()].flags.contains(Flags::WRAPLINE) {
+                break;
+            }
+            line += 1;
+        }
+        let byte = byte?;
+        crate::services::terminal_links(&content)
+            .find_map(|(range, url)| range.contains(&byte).then(|| url.to_string()))
+    }
+
     pub fn selected_text(&self) -> Option<String> {
         self.grid.selection_to_string()
     }
@@ -288,5 +334,20 @@ mod tests {
         term.select_at(0.0, 0.0, true, 1);
         term.select_at(6.9 * CELL_WIDTH, CELL_HEIGHT, false, 1);
         assert_eq!(term.selected_text().as_deref(), Some("wide 界\nsecond"));
+    }
+}
+
+#[cfg(test)]
+mod link_tests {
+    use super::*;
+
+    #[test]
+    fn links_resolve_from_terminal_cells_and_keep_wrapped_paths() {
+        let mut terminal = Terminal::new(Size { cols: 20, rows: 5 });
+        terminal.output(b"$ http://localhost:5173/a?b=2\r\n\x1b]8;;https://127.0.0.1:443/\x1b\\Website\x1b]8;;\x1b\\");
+        assert_eq!(terminal.link_at(6.0 * CELL_WIDTH, 0.0).as_deref(), Some("http://localhost:5173/a?b=2"));
+        assert_eq!(terminal.link_at(1.0 * CELL_WIDTH, CELL_HEIGHT).as_deref(), Some("http://localhost:5173/a?b=2"));
+        assert_eq!(terminal.link_at(1.0 * CELL_WIDTH, 2.0 * CELL_HEIGHT).as_deref(), Some("https://127.0.0.1:443/"));
+        assert!(terminal.link_at(0.0, 0.0).is_none());
     }
 }

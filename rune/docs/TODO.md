@@ -75,7 +75,7 @@ Open Terminal on a running box.
 Each is its own slice. They're listed roughly in the order they build on
 each other.
 
-- [ ] **Services and port forwarding** (`PARITY` 14). Covers
+- [x] **Services and port forwarding** (`PARITY` 14). Covers
       `D/ServicesView.swift`, `D/ServiceForwards.swift`, the ServiceRail, and
       localhost link rewriting. A forward listens on the user's machine and
       tunnels to the box. Starting one doesn't change the box, so a forward

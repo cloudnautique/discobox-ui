@@ -8,6 +8,7 @@ pub mod editor;
 pub mod icons;
 mod inbox;
 pub mod new_box;
+mod services;
 pub mod settings;
 mod sidebar;
 mod start;
@@ -65,6 +66,23 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
     if let Some(tools) = &s.extras.tools {
         root = root.child(audit_tools::tools_sheet(s, tools, cx.window_size().1, &p));
+    }
+    if let Some(error) = &s.services.link_missing {
+        let dismiss = |s: &mut State| s.services.link_missing = None;
+        root = root.child(widgets::sheet(
+            "port-unavailable",
+            440.0,
+            widgets::confirmation(
+                "This box port isn’t forwarded",
+                &icons::ALERT,
+                None,
+                text(error.clone()).wrap_anywhere().font(font::CALLOUT).color(p.text),
+                row().child(el().grow(1.0)).child(button("port-unavailable-ok", "OK", true, &p).on_press(dismiss)),
+                &p,
+            ),
+            &p,
+            dismiss,
+        ));
     }
     widgets::with_popup(root, &s.popup, p.dark, |s: &mut State| &mut s.popup)
 }
