@@ -105,6 +105,7 @@ fn header(s: &State, h: &Host, b: &Sandbox, p: &Palette) -> El {
         .fill(p.chrome)
         .border_sides([0.0, 0.0, 1.0, 0.0], p.border)
         .child(title)
+        .child(super::editor::picker(s, p))
         .child(primary.opacity(if pending { 0.5 } else { 1.0 }))
         .child(
             icon_button("box-more", &icons::ELLIPSIS, "Box actions", p)

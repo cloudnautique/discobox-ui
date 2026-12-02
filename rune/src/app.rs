@@ -6,6 +6,7 @@
 //! own; the sidebar shows one of them or all of them (the scope).
 
 pub mod actions;
+pub mod editor;
 pub mod new_box;
 pub mod task_rail;
 mod terminal;
@@ -304,6 +305,7 @@ pub enum Msg {
     Notifications(Box<crate::notifications::Reply>),
     ReadFinished { host: String, generation: u64, scheduled: bool, message: Box<Msg> },
     Task(Box<task_rail::Update>),
+    Editor(Box<editor::Update>),
     Project { host: String, generation: u64, result: Result<String, ClientError> },
     Boxes { host: String, generation: u64, result: Result<Vec<Sandbox>, ClientError> },
     Events { host: String, generation: u64, update: crate::client::events::Update },
@@ -354,6 +356,7 @@ pub struct State {
     terminal_cache: Vec<terminal::Pane>,
     pub live_terminals: bool,
     pub previous_terminal_open: bool,
+    pub editor: editor::EditorState,
     pub search: TextEdit,
     pub filter: ActivityFilter,
     pub sidebar_mode: SidebarMode,
@@ -406,6 +409,7 @@ impl State {
             selected: None,
             details: None,
             task_rail: Default::default(),
+            editor: Default::default(),
             terminal: None,
             terminal_cache: Vec::new(),
             live_terminals: false,
@@ -867,6 +871,7 @@ impl State {
         self.poll_notifications(now);
         changed |= self.reconcile_task_rail();
         changed |= self.tick_details(now, true);
+        changed |= self.tick_box_link();
         changed |= self.sync_terminal();
         changed |= self.drain_terminal();
         if self.leader.expired(now) {
@@ -922,6 +927,7 @@ impl State {
                 self.apply(*message, now);
             }
             Msg::Task(update) => self.apply_task_rail(*update),
+            Msg::Editor(update) => self.apply_editor(*update),
             Msg::Project { host, generation, result } => {
                 let Some(h) = self.host_mut(&host).filter(|h| h.generation == generation) else { return };
                 match result {
@@ -2024,6 +2030,30 @@ mod tests {
         s.tick(0.6);
         assert!(matches!(&s.task_rail.surface, Surface::Network(pane) if pane.target == lead));
         assert_eq!(s.selected.as_ref(), Some(&lead));
+    }
+
+    #[test]
+    fn local_box_link_uses_the_current_computer_and_does_not_start_a_stopped_box() {
+        let mut s = demo();
+        s.select(r("demo-ui"));
+        s.receive_box_link("discobox:///demo-api");
+        s.tick(1.0);
+        assert_eq!(s.selected.as_ref(), Some(&r("demo-ui")));
+        assert_eq!(s.start_prompt.as_ref().unwrap().target, r("demo-api"));
+        assert!(s.pending_actions.is_empty());
+        assert!(!s.can_open_editor());
+        s.start_prompt_view_saved();
+        assert_eq!(s.selected.as_ref(), Some(&r("demo-api")));
+        assert_eq!(s.selected_box().unwrap().1.lifecycle(), Lifecycle::Stopped);
+    }
+
+    #[test]
+    fn link_lookups_do_not_connect_to_an_unconfigured_host() {
+        let mut s = demo();
+        s.receive_box_link("discobox://unconfigured.example/demo-ui");
+        s.tick(1.0);
+        assert!(s.editor.link_error.as_deref().unwrap().contains("not connected"));
+        assert_eq!(s.hosts.len(), 1);
     }
 
     #[test]

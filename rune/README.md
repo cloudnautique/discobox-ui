@@ -68,3 +68,16 @@ dependency and every `[patch.crates-io]` line together.
 
 JetBrains Mono is bundled under the SIL OFL (`assets/fonts/OFL.txt`). Icons are
 from Lucide (ISC).
+
+
+### Editor launch and box links
+
+Use the workspace’s Editor menu to open VS Code or Zed with the installed Discobox CLI. The
+app prompts for SSH alias setup and asks before starting a stopped box.
+
+Use **File → Register Box Links** to make Rune the system handler for `discobox://` links.
+On macOS run the packaged `Discobox.app`. For a local macOS build, run
+`bash packaging/bundle-macos.sh target/debug/discobox target/Discobox.app` after building.
+On Linux registration writes a desktop entry and uses `xdg-mime` to set the default handler.
+On Windows it registers the current executable for the signed-in user. **File → Open Box Link…**
+also accepts a link directly. Links resolve against connected computers.
