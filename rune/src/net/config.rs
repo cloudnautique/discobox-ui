@@ -1,6 +1,5 @@
 //! The configuration the `discobox` CLI keeps, read and written the same way so this app and the
-//! CLI share it: registered servers (`servers.json`), the client file (`client.yaml`), and the
-//! enrolled iroh identity (`<cli state>/iroh/id_ed25519`).
+//! CLI share registered servers (`servers.json`) and the client file (`client.yaml`).
 
 use super::endpoint::Endpoint;
 use super::paths;
@@ -201,32 +200,6 @@ fn resolve_skill_path(s: &str, dir: Option<&Path>) -> String {
     }
 }
 
-// ---- identity ------------------------------------------------------------------------------
-
-/// The enrolled key's file, shared with the CLI so one enrollment covers both on a computer.
-pub fn identity_path() -> PathBuf {
-    paths::cli_state_dir().join("iroh").join("id_ed25519")
-}
-
-/// Load the enrolled ed25519 key (PEM PKCS#8), creating it the first time as the CLI would.
-pub fn load_or_create_identity() -> Result<ed25519_dalek::SigningKey, String> {
-    load_or_create_identity_at(&identity_path())
-}
-
-pub fn load_or_create_identity_at(path: &Path) -> Result<ed25519_dalek::SigningKey, String> {
-    use ed25519_dalek::pkcs8::{DecodePrivateKey, EncodePrivateKey, spki::der::pem::LineEnding};
-    match std::fs::read_to_string(path) {
-        Ok(pem) => ed25519_dalek::SigningKey::from_pkcs8_pem(&pem).map_err(|e| format!("{}: {e}", path.display())),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            let key = ed25519_dalek::SigningKey::generate(&mut rand::rngs::OsRng);
-            let pem = key.to_pkcs8_pem(LineEnding::LF).map_err(|e| e.to_string())?;
-            paths::write_atomic(path, pem.as_bytes(), true).map_err(|e| format!("{}: {e}", path.display()))?;
-            Ok(key)
-        }
-        Err(e) => Err(format!("{}: {e}", path.display())),
-    }
-}
-
 // ---- which server ---------------------------------------------------------------------------
 
 /// The server this app opens on, chosen in the CLI's order: `--server`, `$DISCOBOX_SERVER`, the
@@ -301,15 +274,5 @@ mod tests {
         std::fs::write(&p, "{").unwrap();
         assert!(Servers::load_from(&p).is_err());
         assert!(Servers::valid_name("home-1.lab") && !Servers::valid_name("Home") && !Servers::valid_name("-x"));
-    }
-
-    #[test]
-    fn identity_persists_as_pem() {
-        let d = scratch("identity");
-        let p = d.join("iroh").join("id_ed25519");
-        let a = load_or_create_identity_at(&p).unwrap();
-        let b = load_or_create_identity_at(&p).unwrap();
-        assert_eq!(a.to_bytes(), b.to_bytes());
-        assert!(std::fs::read_to_string(&p).unwrap().starts_with("-----BEGIN PRIVATE KEY-----"));
     }
 }

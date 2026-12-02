@@ -273,7 +273,7 @@ fn diagnostics(w: &Settings, p: &Palette) -> Vec<El> {
             );
         }
     }
-    vec![
+    let mut sections = vec![
         section(
             Some("Automatic refresh"),
             vec![
@@ -305,10 +305,18 @@ fn diagnostics(w: &Settings, p: &Palette) -> Vec<El> {
             p,
         ),
         section(Some("Terminal recovery"), recovery, p),
-        row().child(
-            button("restore-refresh", "Restore normal refresh", false, p).on_press(Settings::restore_normal_refresh),
-        ),
-    ]
+    ];
+    if w.legacy_identity_used {
+        sections.push(section(
+            Some("Iroh identity"),
+            vec![note("This session used the existing CLI identity because the OS secure store was unavailable.", p)],
+            p,
+        ));
+    }
+    sections.push(row().child(
+        button("restore-refresh", "Restore normal refresh", false, p).on_press(Settings::restore_normal_refresh),
+    ));
+    sections
 }
 
 // ---- Keybindings ----------------------------------------------------------------------------
@@ -686,7 +694,7 @@ fn editor(w: &Settings, e: &Editor, p: &Palette) -> El {
         }));
         if e.enrollment {
             let mut auth = col().px(24.0).pb(10.0).gap(8.0).child(caption_text(
-                "On the remote computer, enroll this app’s peer ID with Discobox. Each computer has its own identity.",
+                "On the remote computer, enroll this app’s peer ID with Discobox. It uses the OS secure store and can import an existing CLI identity.",
                 p,
             ));
             if e.loading_identity {

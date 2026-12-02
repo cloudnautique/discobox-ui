@@ -23,7 +23,7 @@ const REFUSED: u32 = 1;
 pub struct IrohOptions {
     pub relays: Vec<String>,
     pub direct_only: bool,
-    /// The enrolled key's 32-byte seed. None loads (or creates) the CLI's shared key file.
+    /// The enrolled key's 32-byte seed. None loads the key from the OS secure store.
     pub identity: Option<[u8; 32]>,
 }
 
@@ -54,7 +54,7 @@ impl IrohPeer {
         }
         let issuer = match options.identity {
             Some(seed) => ed25519_dalek::SigningKey::from_bytes(&seed),
-            None => super::config::load_or_create_identity().map_err(ClientError::new)?,
+            None => super::identity::load().map_err(ClientError::new)?,
         };
         Ok(IrohPeer { server, addrs, options, issuer, link: Default::default() })
     }

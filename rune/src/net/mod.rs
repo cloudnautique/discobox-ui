@@ -3,6 +3,7 @@
 
 pub mod config;
 pub mod endpoint;
+pub mod identity;
 pub mod iroh;
 pub mod paths;
 pub mod peerid;
