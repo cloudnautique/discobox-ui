@@ -20,7 +20,7 @@ Legend: ✅ done · 🟡 partly there · ⬜ not started
 | 10 | New box | ⬜ | | NewBoxSheet: pool health, harness, repository, prompt, manager access, secrets. |
 | 11 | Approvals | ⬜ | | Inbox, status-bar count, the three views, durations, receipts, OS notifications. |
 | 12 | Multi-host | 🟡 | `src/main.rs` (`configured_hosts`), `src/net/` | Hosts come from the CLI config and saved connections, with All-computers scope and per-host cadence. Still needed: ConnectionEditor (Settings › Connections) and the iroh identity in the OS secure store. |
-| 13 | Event stream | ⬜ | | SSE `/projects/{p}/events` (`WIRE.md`), checkpoint staging, cursor, fallback, slow cadence. |
+| 13 | Event stream | 🟡 | `src/client/events.rs`, `src/event_inventory.rs` | Project SSE, atomic checkpoints, cursor resume, polling fallback and slow reconciliation are implemented. Verify on a real server and on macOS and Windows. |
 | 14 | Inspector, services, forwards | 🟡 | `src/ui/workspace.rs` | The inspector shows box facts. Still needed: ServiceRail, port forwards, localhost link rewriting, Desktop window. |
 | 15 | Files | ⬜ | | Browser, upload/download with progress, drag in/out, conflicts. |
 | 16 | Audit and tools | ⬜ | | Audit list/detail/follow/export, Tools sheet, another agent. |

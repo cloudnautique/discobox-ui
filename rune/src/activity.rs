@@ -119,18 +119,28 @@ impl Activity {
         let completed =
             matches!(reported.as_str(), "done" | "error") && matches!(process.as_str(), "exited" | "failed");
         let session_observed = session.as_ref().and_then(|s| s.get("observedAt")).is_some_and(|v| !v.is_null());
-        if !((process.is_empty() || process == "running" || completed) && !session_observed) {
+        if b.project_program.is_none()
+            && !((process.is_empty() || process == "running" || completed) && !session_observed)
+        {
             return make(ActivityState::Unavailable, "Activity unavailable", "Terminal is not running".into());
         }
         let kind = str_at(&report, "kind");
-        let message = clean_text(&str_at(&report, "msg"), 240);
+        let (state_report, kind_report) = b
+            .project_program
+            .as_ref()
+            .map_or((reported.as_str(), kind.as_str()), |p| (p.state.as_str(), p.kind.as_deref().unwrap_or("")));
+        let message = if state_report == reported && kind_report == kind {
+            clean_text(&str_at(&report, "msg"), 240)
+        } else {
+            String::new()
+        };
         use ActivityState::*;
-        let (state, label) = match reported.as_str() {
+        let (state, label) = match state_report {
             "working" => (Working, "Working"),
             "idle" => (Idle, "Idle"),
             "done" => (Finished, "Finished"),
             "error" => (Failed, "Agent failed"),
-            "blocked" => match kind.as_str() {
+            "blocked" => match kind_report {
                 "permission" => (Approval, "Needs approval"),
                 "question" => (Question, "Needs an answer"),
                 "auth" => (SignIn, "Needs sign-in"),

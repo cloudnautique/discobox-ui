@@ -16,6 +16,51 @@ pub const LOCAL_HOST: &str = "discobox.local";
 /// Bodies larger than this are refused, as the companion refuses them.
 pub const MAX_BODY: usize = 8 << 20;
 
+pub(crate) enum EventBody {
+    Http(reqwest::Response),
+    Http1 { response: hyper::Response<hyper::body::Incoming>, _task: ConnectionTask },
+}
+
+impl EventBody {
+    pub(crate) async fn chunk(&mut self) -> Result<Option<Bytes>, ClientError> {
+        match self {
+            Self::Http(response) => response.chunk().await.map_err(|e| transport_error(e.to_string())),
+            Self::Http1 { response, .. } => {
+                while let Some(frame) = response.body_mut().frame().await {
+                    let frame = frame.map_err(|e| transport_error(e.to_string()))?;
+                    if let Ok(bytes) = frame.into_data() {
+                        return Ok(Some(bytes));
+                    }
+                }
+                Ok(None)
+            }
+        }
+    }
+
+    fn headers(&self) -> &hyper::HeaderMap {
+        match self {
+            Self::Http(response) => response.headers(),
+            Self::Http1 { response, .. } => response.headers(),
+        }
+    }
+
+    fn status(&self) -> u16 {
+        match self {
+            Self::Http(response) => response.status().as_u16(),
+            Self::Http1 { response, .. } => response.status().as_u16(),
+        }
+    }
+}
+
+// A locally opened HTTP connection belongs to one response, including when the request is canceled.
+pub(crate) struct ConnectionTask(tokio::task::JoinHandle<()>);
+
+impl Drop for ConnectionTask {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
 pub struct Response {
     pub status: u16,
     pub body: Vec<u8>,
@@ -108,11 +153,68 @@ impl Transport {
     }
 
     async fn request_inner(&self, method: &str, path: &str, body: Option<Vec<u8>>) -> Result<Response, ClientError> {
+        let response = self.open(method, path, body, "application/json", None).await?;
+        let status = response.status();
+        let body = match response {
+            EventBody::Http(response) => {
+                let bytes =
+                    response.bytes().await.map_err(|e| transport_error(format!("The answer broke off: {e}")))?;
+                if bytes.len() > MAX_BODY {
+                    return Err(ClientError::new("The server’s answer is larger than 8 MiB"));
+                }
+                bytes
+            }
+            EventBody::Http1 { response, _task } => {
+                let body = Limited::new(response.into_body(), MAX_BODY).collect().await;
+                let body = body.map_err(|e| transport_error(format!("The answer broke off: {e}")));
+                match self.route().await? {
+                    Route::Iroh(peer) => body.map_err(|e| peer.explain(e))?.to_bytes(),
+                    _ => body?.to_bytes(),
+                }
+            }
+        };
+        Ok(Response { status, body: body.to_vec() })
+    }
+
+    /// The deadline applies to response headers. The event reader has its own idle deadline.
+    pub(crate) async fn open_events(&self, path: &str, cursor: Option<i64>) -> Result<Option<EventBody>, ClientError> {
+        let response =
+            tokio::time::timeout(Duration::from_secs(15), self.open("GET", path, None, "text/event-stream", cursor))
+                .await
+                .map_err(|_| transport_error("The server didn’t open the event stream within 15 seconds"))??;
+        match response.status() {
+            404 | 405 => return Ok(None),
+            200 => {}
+            status => return Err(ClientError::new(format!("The project event stream answered {status}"))),
+        }
+        let is_event_stream = response
+            .headers()
+            .get(hyper::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.split(';').next())
+            .is_some_and(|value| value.trim().eq_ignore_ascii_case("text/event-stream"));
+        if !is_event_stream {
+            return Err(ClientError::new("The server did not send a project event stream"));
+        }
+        Ok(Some(response))
+    }
+
+    async fn open(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<Vec<u8>>,
+        accept: &'static str,
+        cursor: Option<i64>,
+    ) -> Result<EventBody, ClientError> {
         match self.route().await? {
             Route::Http { base, client } => {
                 let method =
                     reqwest::Method::from_bytes(method.as_bytes()).map_err(|e| ClientError::new(e.to_string()))?;
-                let mut req = client.request(method, format!("{base}{path}")).header("Accept", "application/json");
+                let mut req = client.request(method, format!("{base}{path}")).header("Accept", accept);
+                if let Some(id) = cursor {
+                    req = req.header("Last-Event-ID", id.to_string());
+                }
                 if let Some(b) = body {
                     req = req.header("Content-Type", "application/json").body(b);
                 }
@@ -125,13 +227,7 @@ impl Transport {
                     };
                     ClientError::new(format!("Couldn’t reach {base}: {text}")).kind(kind)
                 })?;
-                let status = res.status().as_u16();
-                let bytes =
-                    res.bytes().await.map_err(|e| transport_error(format!("The answer from {base} broke off: {e}")))?;
-                if bytes.len() > MAX_BODY {
-                    return Err(ClientError::new("The server’s answer is larger than 8 MiB"));
-                }
-                Ok(Response { status, body: bytes.to_vec() })
+                Ok(EventBody::Http(res))
             }
             Route::Unix(path_) => {
                 #[cfg(unix)]
@@ -139,7 +235,7 @@ impl Transport {
                     let stream = tokio::net::UnixStream::connect(path_).await.map_err(|e| {
                         transport_error(format!("Discobox isn’t running on this computer ({}: {e})", path_.display()))
                     })?;
-                    http1(stream, method, path, body).await
+                    http1(stream, method, path, body, accept, cursor).await
                 }
                 #[cfg(not(unix))]
                 Err(ClientError::new(format!("unix sockets aren’t available here ({})", path_.display())))
@@ -150,14 +246,14 @@ impl Transport {
                     let stream = tokio::net::windows::named_pipe::ClientOptions::new().open(pipe).map_err(|e| {
                         transport_error(format!("Discobox isn’t running on this computer ({pipe}: {e})"))
                     })?;
-                    http1(stream, method, path, body).await
+                    http1(stream, method, path, body, accept, cursor).await
                 }
                 #[cfg(not(windows))]
                 Err(ClientError::new(format!("named pipes exist only on Windows ({pipe})")))
             }
             Route::Iroh(peer) => {
                 let stream = peer.open_stream().await?;
-                http1(stream, method, path, body).await.map_err(|e| peer.explain(e))
+                http1(stream, method, path, body, accept, cursor).await.map_err(|e| peer.explain(e))
             }
         }
     }
@@ -178,21 +274,31 @@ fn error_chain(e: &dyn std::error::Error) -> String {
 }
 
 /// One HTTP/1.1 exchange on a fresh byte stream, to `discobox.local`.
-pub async fn http1<S>(io: S, method: &str, path: &str, body: Option<Vec<u8>>) -> Result<Response, ClientError>
+async fn http1<S>(
+    io: S,
+    method: &str,
+    path: &str,
+    body: Option<Vec<u8>>,
+    accept: &'static str,
+    cursor: Option<i64>,
+) -> Result<EventBody, ClientError>
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
     let (mut sender, conn) = hyper::client::conn::http1::handshake(hyper_util::rt::TokioIo::new(io))
         .await
         .map_err(|e| transport_error(format!("The server closed the connection: {e}")))?;
-    tokio::spawn(async move {
+    let task = ConnectionTask(tokio::spawn(async move {
         let _ = conn.await;
-    });
+    }));
     let mut req = hyper::Request::builder()
         .method(method)
         .uri(path)
         .header(hyper::header::HOST, LOCAL_HOST)
-        .header(hyper::header::ACCEPT, "application/json");
+        .header(hyper::header::ACCEPT, accept);
+    if let Some(id) = cursor {
+        req = req.header("Last-Event-ID", id.to_string());
+    }
     if body.is_some() {
         req = req.header(hyper::header::CONTENT_TYPE, "application/json");
     }
@@ -200,13 +306,7 @@ where
         req.body(Full::new(Bytes::from(body.unwrap_or_default()))).map_err(|e| ClientError::new(e.to_string()))?;
     let res =
         sender.send_request(req).await.map_err(|e| transport_error(format!("The request didn’t complete: {e}")))?;
-    let status = res.status().as_u16();
-    let body = Limited::new(res.into_body(), MAX_BODY)
-        .collect()
-        .await
-        .map_err(|e| transport_error(format!("The answer broke off: {e}")))?
-        .to_bytes();
-    Ok(Response { status, body: body.to_vec() })
+    Ok(EventBody::Http1 { response: res, _task: task })
 }
 
 /// `discobox://<name>`: a `_discobox.<name>` TXT record naming one peer makes it that peer; no

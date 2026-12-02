@@ -4,7 +4,7 @@
 use serde::Deserialize;
 use serde_json::Value;
 
-#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Sandbox {
     pub id: String,
@@ -33,6 +33,14 @@ pub struct Sandbox {
     pub harness_config: Option<Value>,
     #[serde(default)]
     pub preparation_status: Option<String>,
+    #[serde(skip)]
+    pub project_program: Option<Program>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct Program {
+    pub state: String,
+    pub kind: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]

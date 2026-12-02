@@ -15,6 +15,14 @@ pub struct Jobs<M> {
     inline_queue: Vec<M>,
 }
 
+pub struct Task(tokio::task::JoinHandle<()>);
+
+impl Drop for Task {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
 impl<M: Send + 'static> Jobs<M> {
     pub fn new() -> Jobs<M> {
         let (tx, rx) = channel();
@@ -36,14 +44,24 @@ impl<M: Send + 'static> Jobs<M> {
             self.inline_queue.push(work());
             return;
         }
+        let publish = self.publisher();
+        std::thread::spawn(move || publish(work()));
+    }
+
+    pub fn publisher(&self) -> impl Fn(M) + Send + Sync + use<M> {
         let tx = self.tx.clone();
         let waker = self.waker.clone();
-        std::thread::spawn(move || {
-            let _ = tx.send(work());
-            if let Some(w) = waker.lock().unwrap().as_ref() {
+        move |message| {
+            if tx.send(message).is_ok()
+                && let Some(w) = waker.lock().unwrap().as_ref()
+            {
                 w();
             }
-        });
+        }
+    }
+
+    pub fn spawn_task(&self, work: impl Future<Output = ()> + Send + 'static) -> Option<Task> {
+        (!self.inline).then(|| Task(crate::net::transport::runtime().spawn(work)))
     }
 
     /// Every answer that has landed, oldest first.
