@@ -110,3 +110,90 @@ pub fn chip(label: &str, p: &Palette) -> El {
         .border(1.0, p.border)
         .child(text(label.to_string()).font(font::CAPTION).color(p.text_secondary))
 }
+
+/// A switch, as SwiftUI's `.switch` toggle style. The caller adds the press handler.
+pub fn switch(key: &str, on: bool, enabled: bool, p: &Palette) -> El {
+    let track = if on { p.accent } else { p.text_tertiary.alpha(0.35) };
+    let knob = el().size(14.0, 14.0).radius(7.0).fill(rune::Color::WHITE).shadow(
+        1.0,
+        1.0,
+        rune::Color { r: 0.0, g: 0.0, b: 0.0, a: 0.2 },
+    );
+    let mut t = row()
+        .key(key)
+        .size(30.0, 18.0)
+        .padding(2.0)
+        .radius(9.0)
+        .fill(track)
+        .center_y()
+        .role("switch")
+        .checked(on)
+        .focusable(enabled)
+        .opacity(if enabled { 1.0 } else { 0.45 });
+    if enabled {
+        t = t.cursor(Cursor::Pointer);
+    }
+    if on {
+        t = t.child(el().grow(1.0));
+    }
+    t.child(knob)
+}
+
+/// A single-line text field with a rounded border.
+pub fn field(key: &str, edit: &rune::TextEdit, placeholder: &str, mono: bool, p: &Palette) -> El {
+    let style = if mono { font::MONO } else { font::BODY };
+    rune::text_input(edit, style)
+        .key(key)
+        .single_line()
+        .placeholder(placeholder.to_string(), p.text_tertiary)
+        .color(p.text)
+        .h(24.0)
+        .px(7.0)
+        .radius(5.0)
+        .fill(p.canvas)
+        .border(1.0, if edit.focused { p.accent } else { p.border })
+        .label(placeholder.to_string())
+}
+
+/// A pop-up button showing the current choice, as `StudioMenuField`. The caller opens the menu.
+pub fn menu_button(key: &str, title: &str, p: &Palette) -> El {
+    row()
+        .key(key)
+        .h(24.0)
+        .pl(9.0)
+        .pr(6.0)
+        .gap(6.0)
+        .center_y()
+        .radius(6.0)
+        .fill(p.surface)
+        .border(1.0, p.border)
+        .hover_fill(p.hover)
+        .cursor(Cursor::Pointer)
+        .focusable(true)
+        .role("button")
+        .label(title.to_string())
+        .child(text(title.to_string()).font(font::CALLOUT).color(p.text))
+        .child(icon(&crate::ui::icons::CHEVRON_DOWN, 11.0).color(p.text_secondary))
+}
+
+/// A modal sheet centred over the window on a dimmed backdrop; Escape calls `dismiss`.
+pub fn sheet<S: 'static>(key: &str, width: f32, content: El, p: &Palette, dismiss: impl Fn(&mut S) + 'static) -> El {
+    el().key(format!("{key}-scrim"))
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .center()
+        .fill(rune::Color { r: 0.0, g: 0.0, b: 0.0, a: if p.dark { 0.45 } else { 0.25 } })
+        .child(
+            rune::col()
+                .key(key)
+                .w(width)
+                .radius(12.0)
+                .fill(p.surface)
+                .border(1.0, p.border)
+                .shadow(16.0, 24.0, rune::Color { r: 0.0, g: 0.0, b: 0.0, a: 0.28 })
+                .role("dialog")
+                .modal(false, dismiss)
+                .child(content),
+        )
+}

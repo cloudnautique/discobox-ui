@@ -131,6 +131,9 @@ pub struct Host {
     pub project_id: Option<String>,
     pub boxes: Vec<Sandbox>,
     pub loaded: bool,
+    /// How the host's client was configured (address, relays, direct-only); a change to it in
+    /// Settings replaces the client.
+    pub config: String,
     generation: u64,
     refreshing: bool,
     next_refresh: f64,
@@ -156,6 +159,7 @@ impl Host {
             project_id: None,
             boxes: Vec::new(),
             loaded: false,
+            config: String::new(),
             generation: 0,
             refreshing: false,
             next_refresh: 0.0,
@@ -268,6 +272,8 @@ pub struct State {
     pub now: f64,
     /// The window title last set, so it's set only when it changes.
     pub title: String,
+    /// What the Settings window was last sent, so it's sent only what changed.
+    pub settings_sent: Option<crate::settings::Snapshot>,
     save_at: Option<f64>,
 }
 
@@ -295,6 +301,7 @@ impl State {
             jobs: Jobs::new(),
             now: 0.0,
             title: String::new(),
+            settings_sent: None,
             save_at: None,
         };
         // A scope naming a computer that is gone shows them all.
@@ -384,6 +391,49 @@ impl State {
     pub fn toggle_computers(&mut self) {
         self.prefs.sidebar_computers_expanded = !self.prefs.sidebar_computers_expanded;
         self.prefs_changed();
+    }
+
+    /// Preferences changed elsewhere (the Settings window): save them and re-read what derives
+    /// from them.
+    pub fn prefs_applied(&mut self) {
+        self.shortcuts = self.prefs.shortcuts();
+        self.bindings = self.prefs.bindings();
+        self.prefs_changed();
+    }
+
+    /// Bring the hosts in line with the configured ones: add and connect new computers, rename
+    /// or reconfigure known ones, and drop removed ones unless they are still connected (as in
+    /// discobox-ui, removing a saved address leaves an active connection alone).
+    pub fn sync_hosts(&mut self, configured: Vec<Host>) {
+        let ids: Vec<String> = configured.iter().map(|h| h.id.clone()).collect();
+        let mut added = Vec::new();
+        for c in configured {
+            match self.host_mut(&c.id) {
+                Some(h) => {
+                    h.name = c.name;
+                    if h.config != c.config {
+                        h.config = c.config;
+                        h.client = c.client;
+                        added.push(h.id.clone());
+                    }
+                }
+                None => {
+                    added.push(c.id.clone());
+                    self.hosts.push(c);
+                }
+            }
+        }
+        self.hosts.retain(|h| ids.contains(&h.id) || h.is_demo() || h.connection.is_connected());
+        if self.selected.as_ref().is_some_and(|r| self.host(&r.host).is_none()) {
+            self.selected = None;
+            self.details = None;
+        }
+        if self.prefs.scope.as_ref().is_some_and(|id| self.host(id).is_none()) {
+            self.prefs.scope = None;
+        }
+        for id in added {
+            self.connect(&id);
+        }
     }
 
     pub fn toggle_inspector(&mut self) {

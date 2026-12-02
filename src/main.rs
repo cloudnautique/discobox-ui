@@ -6,19 +6,19 @@
 
 mod app;
 mod client;
+mod hosts;
 mod jobs;
 mod keys;
 mod model;
 mod net;
 mod prefs;
+mod settings;
 mod theme;
 mod ui;
 
 use app::{Host, Presence, State};
-use client::{ApiClient, Client, DemoClient, Operation, Request};
+use client::{Client, DemoClient, Operation, Request};
 use keys::{AppAction, Command, LeaderOutcome};
-use net::endpoint::Endpoint;
-use net::iroh::IrohOptions;
 use prefs::Prefs;
 use rune::{App, AppSpec, KeyEvent, PowerEvent, Tx, Waker};
 use std::sync::Arc;
@@ -36,77 +36,15 @@ fn flag(name: &str) -> Option<String> {
     })
 }
 
-/// A name for an address no one named: the host of a URL, a peer's short ID.
-fn label(endpoint: &Endpoint) -> String {
-    match endpoint {
-        Endpoint::Http(u) => u.split("://").nth(1).unwrap_or(u).trim_end_matches('/').to_string(),
-        Endpoint::Iroh { peer, .. } => peer.short(),
-        Endpoint::Named { name, .. } => name.clone(),
-        e => e.address(),
-    }
-}
-
-fn api_host(endpoint: Endpoint, name: String, iroh: IrohOptions) -> Host {
-    let local = endpoint.is_local();
-    Host::new(endpoint.key(), name, endpoint.address(), local, Arc::new(ApiClient::new(endpoint, iroh)))
-}
-
-/// The computers the app opens on: the server the CLI would use (this computer by default),
-/// the CLI's other registered servers, then the connections saved in Settings. Each address
-/// appears once. Problems with any one of them are reported, not fatal.
-fn configured_hosts(prefs: &Prefs) -> (Vec<Host>, Vec<String>) {
-    let mut hosts: Vec<Host> = Vec::new();
-    let mut problems = Vec::new();
-    let add = |hosts: &mut Vec<Host>, endpoint: Endpoint, name: String, iroh: IrohOptions| {
-        if !hosts.iter().any(|h| h.id == endpoint.key()) {
-            hosts.push(api_host(endpoint, name, iroh));
-        }
-    };
-    match net::config::choose_server(flag("server").as_deref()) {
-        Ok((endpoint, name)) => {
-            let name = name.unwrap_or_else(|| if endpoint.is_local() { prefs.local_name() } else { label(&endpoint) });
-            add(&mut hosts, endpoint, name, IrohOptions::default());
-        }
-        Err(e) => problems.push(format!("Couldn’t choose a server: {e}")),
-    }
-    match net::config::Servers::load() {
-        Ok(servers) => {
-            for s in servers.servers {
-                match Endpoint::parse(&s.address) {
-                    Ok(e) => add(&mut hosts, e, s.name, IrohOptions::default()),
-                    Err(e) => problems.push(format!("{}: {e}", s.name)),
-                }
-            }
-        }
-        Err(e) => problems.push(e),
-    }
-    for c in &prefs.saved_connections {
-        match Endpoint::parse(c.endpoint.trim()) {
-            Ok(e) => add(
-                &mut hosts,
-                e,
-                c.name.clone(),
-                IrohOptions { relays: c.relays(), direct_only: c.direct_only, identity: None },
-            ),
-            Err(e) => problems.push(format!("{}: {e}", c.name)),
-        }
-    }
-    (hosts, problems)
-}
-
-fn demo_host() -> Host {
-    Host::new("demo", "Demo computer", "demo://", true, Arc::new(DemoClient::new(false)))
-}
-
 fn init() -> State {
     let prefs = Prefs::load();
     if demo_requested() {
-        let mut s = State::new(vec![demo_host()], prefs);
+        let mut s = State::new(vec![hosts::demo()], prefs);
         s.connect_all();
         return s;
     }
-    let (hosts, problems) = configured_hosts(&prefs);
-    let mut s = if hosts.is_empty() { State::new(vec![demo_host()], prefs) } else { State::new(hosts, prefs) };
+    let (hosts, problems) = hosts::configured(&prefs);
+    let mut s = if hosts.is_empty() { State::new(vec![hosts::demo()], prefs) } else { State::new(hosts, prefs) };
     s.prefs_path = Some(prefs::path());
     if !problems.is_empty() {
         s.notice = Some((problems.join(" · "), true));
@@ -119,7 +57,7 @@ fn init() -> State {
 /// It only reads.
 fn probe() -> i32 {
     let prefs = Prefs::load();
-    let (hosts, problems) = configured_hosts(&prefs);
+    let (hosts, problems) = hosts::configured(&prefs);
     for p in problems {
         eprintln!("warning  {p}");
     }
@@ -292,7 +230,7 @@ fn on_power(s: &mut State, event: PowerEvent, _: &mut Tx) {
 
 /// Headless scenes run against the demo with jobs inline, so a snapshot shows data.
 fn demo_scene(s: &mut State) {
-    s.hosts = vec![demo_host()];
+    s.hosts = vec![hosts::demo()];
     s.prefs = Prefs::default();
     s.prefs_path = None;
     s.selected = None;
