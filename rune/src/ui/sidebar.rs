@@ -315,6 +315,7 @@ fn computer_menu(s: &State, id: &str, at: impl Into<rune::PopupAnchor>, tx: &mut
         .item(PopupItem::new("all", "Show All Computers").enabled(s.prefs.scope.is_some()))
         .item(PopupItem::new("show", "Show Workspace"))
         .separator()
+        .item(PopupItem::new("resources", "Pool Resources…").enabled(h.connection.is_connected()))
         .item(PopupItem::new("retry", "Retry now").enabled(connected && !h.connection.is_connected()))
         .item(if connected { PopupItem::new("disconnect", "Disconnect") } else { PopupItem::new("connect", "Connect") })
         .separator()
@@ -323,6 +324,7 @@ fn computer_menu(s: &State, id: &str, at: impl Into<rune::PopupAnchor>, tx: &mut
     tx.popup_menu(menu, at, move |s: &mut State, picked, tx| match picked {
         Some("all") => s.set_scope(None),
         Some("show") => s.set_scope(Some(id.clone())),
+        Some("resources") => s.open_pool_resources(&id),
         Some("retry") => s.retry(&id),
         Some("disconnect") => s.disconnect(&id),
         Some("connect") => s.connect(&id),

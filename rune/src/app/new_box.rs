@@ -1,9 +1,10 @@
 //! New Box destination, launch drafts, and worker jobs.
 
 use super::{BoxRef, Host, Msg, State};
-use crate::activity::{now, parse_server_date};
+use crate::activity::now;
 use crate::client::{ClientError, Operation, Request, Result, decode};
 use crate::model::Sandbox;
+use crate::resources::{self, Pool};
 use rune::TextEdit;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -44,32 +45,6 @@ impl Harness {
 
     pub fn legacy(&self) -> bool {
         self.configured.is_some()
-    }
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Pool {
-    pub id: String,
-    pub name: String,
-    schedulable: Option<bool>,
-    cpu_vcpus: Option<f64>,
-    memory_bytes: Option<f64>,
-    #[serde(default)]
-    pub resources: Value,
-}
-
-impl Pool {
-    pub fn resource_summary(&self) -> String {
-        let resources = &self.resources;
-        let memory = measured(&resources["memory"]["availableBytes"]).map_or("—".into(), bytes);
-        let cpu = |value: Option<f64>| value.map_or("—".into(), |v| format!("{v:.2}"));
-        let used = cpu(measured(&resources["total"]["cpuVcpus"]));
-        let capacity = cpu(self
-            .cpu_vcpus
-            .or_else(|| measured(&resources["total"]["capacityVcpus"]))
-            .or_else(|| measured(&resources["cpu"]["capacityVcpus"])));
-        format!("Memory: {memory} available · CPU: {used} / {capacity} cores")
     }
 }
 
@@ -117,7 +92,7 @@ impl NewBox {
         self.catalog.pools.iter().find(|p| p.id == id)
     }
 
-    fn destination(&self) -> Option<&str> {
+    pub(super) fn destination(&self) -> Option<&str> {
         if self.pool.is_empty() { self.catalog.default_pool_id.as_deref() } else { Some(&self.pool) }
     }
 
@@ -206,6 +181,7 @@ impl NewBox {
             && s.host(&self.host)
                 .is_some_and(|h| h.is_demo() && h.connection.is_connected() && Some(h.generation) == self.generation)
             && self.harness().is_some_and(Harness::configured)
+            && !s.pool_change_pending(&self.host)
             && !self.health().blocked
             && self.secret_payload().is_ok()
     }
@@ -217,72 +193,22 @@ pub struct Health {
     pub blocked: bool,
 }
 
-const GIB: f64 = 1_073_741_824.0;
-
-pub fn bytes(value: f64) -> String {
-    for (size, unit) in [(GIB, "GiB"), (1_048_576.0, "MiB"), (1024.0, "KiB")] {
-        if value >= size {
-            return format!("{:.1} {unit}", value / size);
-        }
-    }
-    format!("{value:.0} B")
-}
-
-fn measured(value: &Value) -> Option<f64> {
-    value.as_f64().filter(|v| *v >= 0.0 && v.is_finite())
-}
-
 fn health(pool: Option<&Pool>, failed: bool, at: f64) -> Health {
-    let outcome = |title: &str, messages: Vec<String>, blocked| Health { title: title.into(), messages, blocked };
-    let unverified = || outcome("Resource availability is unverified", vec![], false);
-    let Some(pool) = pool else { return unverified() };
-    let blocked = |reason: &str| outcome("Pool cannot accept a new box", vec![reason.into()], true);
-    if pool.schedulable == Some(false) {
-        return blocked("This pool is not accepting new boxes.");
+    let Some(pool) = pool else {
+        return Health { title: "Resource availability is unverified".into(), messages: Vec::new(), blocked: false };
+    };
+    let (level, mut messages) = pool.health(at, failed, None);
+    let title = match level {
+        resources::Health::Unknown => "Resource availability is unverified".into(),
+        resources::Health::Healthy => format!("{} data disk available", resources::bytes(pool.disk_free())),
+        resources::Health::Stale => "Resource measurements are out of date".into(),
+        resources::Health::Warning => "Pool resources need attention".into(),
+        resources::Health::Blocked => "Pool cannot accept a new box".into(),
+    };
+    if matches!(level, resources::Health::Healthy | resources::Health::Unknown | resources::Health::Stale) {
+        messages.clear();
     }
-    let r = &pool.resources;
-    let Some(reported) = r["reportedAt"].as_str().and_then(parse_server_date) else { return unverified() };
-    if failed || !(-30.0..=90.0).contains(&(at - reported)) {
-        return outcome("Resource measurements are out of date", vec![], false);
-    }
-    let fs = &r["storage"]["filesystem"];
-    let disk = measured(&fs["totalBytes"])
-        .filter(|v| *v > 0.0)
-        .zip(measured(&fs["freeBytes"]))
-        .filter(|(total, free)| free <= total);
-    if disk.is_some_and(|(_, free)| free == 0.0) {
-        return blocked("The reported data disk has no available space.");
-    }
-    let mut messages = Vec::new();
-    if let Some((total, free)) = disk
-        && free < (2.0 * GIB).max(total * 0.1)
-    {
-        messages.push(format!("Data disk space is low: {} available.", bytes(free)));
-    }
-    let memory = pool
-        .memory_bytes
-        .or_else(|| measured(&r["total"]["capacityBytes"]))
-        .or_else(|| measured(&r["memory"]["capacityBytes"]));
-    if let Some((total, free)) = memory.zip(measured(&r["memory"]["availableBytes"]))
-        && total > 0.0
-        && free < (GIB / 2.0).max(total * 0.05)
-    {
-        messages.push(format!("Available memory is low: {}.", bytes(free)));
-    }
-    let cpu = pool
-        .cpu_vcpus
-        .or_else(|| measured(&r["total"]["capacityVcpus"]))
-        .or_else(|| measured(&r["cpu"]["capacityVcpus"]));
-    if let Some((total, used)) = cpu.zip(measured(&r["total"]["cpuVcpus"]))
-        && total > 0.0
-        && used >= total * 0.9
-    {
-        messages.push("CPU usage is high. Another box may run slowly.".into());
-    }
-    if !messages.is_empty() {
-        return outcome("Pool resources need attention", messages, false);
-    }
-    disk.map_or_else(unverified, |(_, free)| outcome(&format!("{} data disk available", bytes(free)), vec![], false))
+    Health { title, messages, blocked: level == resources::Health::Blocked }
 }
 
 pub fn repository_choice(box_: &Sandbox) -> Option<(&str, String)> {
@@ -496,6 +422,8 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::activity::parse_server_date;
+    use crate::resources::GIB;
 
     #[test]
     fn fresh_pool_reports_distinguish_healthy_and_low_resources() {

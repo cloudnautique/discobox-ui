@@ -15,6 +15,7 @@ mod terminal;
 
 use crate::client::{ClientError, ErrorKind, Operation, Request, SharedClient, decode};
 use crate::jobs::Jobs;
+pub mod pool_resources;
 use crate::keys::{AppShortcuts, CommandBindings, Leader};
 use crate::model::{Exec, ExecList, Lifecycle, Sandbox, SandboxList, Screen};
 use crate::prefs::{Grouping, Prefs};
@@ -337,6 +338,7 @@ pub enum Msg {
     Approvals { host: String, generation: u64, update: crate::approvals::Update },
     Files { identity: crate::files::Identity, sequence: u64, update: crate::files::FilesUpdate },
     Usage(crate::usage::Reply),
+    PoolResources(pool_resources::Target, pool_resources::Reply),
     Project { host: String, generation: u64, result: Result<String, ClientError> },
     Boxes { host: String, generation: u64, result: Result<Vec<Sandbox>, ClientError> },
     Events { host: String, generation: u64, update: crate::client::events::Update },
@@ -372,6 +374,7 @@ pub struct ChooserRow<'a> {
 }
 
 pub struct State {
+    pub pool_resources: Option<pool_resources::Resources>,
     pub hosts: Vec<Host>,
     pub prefs: Prefs,
     /// Where preferences are saved; None keeps them in memory (tests, scenes).
@@ -479,6 +482,7 @@ impl State {
             jobs: Jobs::new(),
             reachability: None,
             notification_worker: None,
+            pool_resources: None,
             now: 0.0,
             title: String::new(),
             settings_sent: None,
@@ -994,6 +998,7 @@ impl State {
             Msg::Approvals { host, generation, update } => self.apply_approvals(host, generation, update, now),
             Msg::Files { identity, sequence, update } => self.apply_files(identity, sequence, update),
             Msg::Usage(reply) => self.apply_usage(reply, now),
+            Msg::PoolResources(target, reply) => self.apply_pool_reply(target, reply),
             Msg::Project { host, generation, result } => {
                 let Some(h) = self.host_mut(&host).filter(|h| h.generation == generation) else { return };
                 match result {

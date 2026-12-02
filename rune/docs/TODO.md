@@ -105,7 +105,7 @@ each other.
 - [x] **Harness usage.** `D/HarnessUsageView.swift` (`HarnessUsageSection`)
       is the usage shelf in the sidebar, fed from `C/HarnessUsage.swift`.
       It's read-only.
-- [ ] **Computer usage: pool resources and network** (`PARITY` 17). Covers
+- [x] **Computer usage: pool resources and network** (`PARITY` 17). Covers
       `D/PoolResourcesView.swift` and `D/PoolNetworkView.swift`: CPU, memory
       and disk per computer, health levels, clear caches, and the proxy/CA
       editor. It opens from the inbox's computer menu. The view is

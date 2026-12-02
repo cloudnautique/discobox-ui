@@ -11,6 +11,7 @@ pub mod icons;
 mod inbox;
 pub mod new_box;
 mod services;
+mod pool_resources;
 pub mod settings;
 mod shells;
 mod sidebar;
@@ -99,6 +100,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
     if s.usage.show_details {
         root = root.child(usage::details(s, &p));
+    }
+    if s.pool_resources.is_some() {
+        root = root.child(pool_resources::view(s, &p));
     }
     widgets::with_popup(root, &s.popup, p.dark, |s: &mut State| &mut s.popup)
 }
