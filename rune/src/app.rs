@@ -368,6 +368,7 @@ pub struct State {
     pub editor: editor::EditorState,
     pub extras: audit_tools::WorkspaceExtras,
     pub services: crate::services::Session,
+    pub desktops: crate::desktop::workspace::Desktops,
     pub search: TextEdit,
     pub filter: ActivityFilter,
     pub sidebar_mode: SidebarMode,
@@ -427,6 +428,7 @@ impl State {
             live_terminals: false,
             previous_terminal_open: false,
             services: crate::services::Session::default(),
+            desktops: crate::desktop::workspace::Desktops::default(),
             search: TextEdit::new(""),
             filter: ActivityFilter::All,
             sidebar_mode: SidebarMode::Inbox,
@@ -889,6 +891,7 @@ impl State {
         changed |= self.sync_terminal();
         changed |= self.drain_terminal();
         changed |= self.tick_services(now);
+        changed |= self.tick_desktop(now);
         if self.leader.expired(now) {
             self.leader.keys = None;
             changed = true;
@@ -919,6 +922,7 @@ impl State {
         at.extend(self.save_at);
         at.extend(self.terminal_next_wake());
         at.extend(self.services.next_wake(self.services_visible()));
+        at.extend(self.desktops.next_wake(self.now));
         if let Some(d) = &self.details {
             if self.details_interval(false).is_some() {
                 at.push(d.next_execs);

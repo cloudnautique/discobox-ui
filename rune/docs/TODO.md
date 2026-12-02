@@ -80,7 +80,7 @@ each other.
       localhost link rewriting. A forward listens on the user's machine and
       tunnels to the box. Starting one doesn't change the box, so a forward
       may be tested read-only against a real box.
-- [ ] **Desktop viewer.** Covers `D/DesktopWindow.swift` and
+- [x] **Desktop viewer.** Covers `D/DesktopWindow.swift` and
       `D/WorkspaceDesktopButton.swift`: the box's desktop in its own window,
       over a forward.
 - [ ] **Files** (`PARITY` 15). Covers `D/FilesView.swift` and

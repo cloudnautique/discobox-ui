@@ -112,6 +112,12 @@ fn header(s: &State, h: &Host, b: &Sandbox, p: &Palette) -> El {
         .child(title)
         .child(super::editor::picker(s, p))
         .child(super::audit_tools::menu(p))
+        .child(
+            button("open-desktop", if s.desktops.is_opening() { "Opening…" } else { "Desktop" }, false, p)
+                .disabled(s.desktops.is_opening() || pending || !b.is_running() || !h.connection.is_connected())
+                .help("Open this box’s desktop in its own window")
+                .on_press(State::open_desktop),
+        )
         .child(primary.opacity(if pending { 0.5 } else { 1.0 }))
         .child(
             icon_button("box-more", &icons::ELLIPSIS, "Box actions", p)

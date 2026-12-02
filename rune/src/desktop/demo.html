@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Desktop — Demo</title>
+<style>
+  body { margin:0; height:100vh; display:grid; place-items:center; background:#241b38; color:#f5f2fb; font:16px system-ui }
+  main { width:min(570px,85%); border:1px solid #5b526a; border-radius:12px; overflow:hidden; box-shadow:0 18px 70px #0005; background:#14101c }
+  h1 { margin:0; padding:12px 18px; font-size:15px; background:#393147 }
+  textarea { box-sizing:border-box; width:100%; min-height:150px; padding:18px; color:inherit; background:transparent; border:0; resize:vertical; font:15px monospace }
+</style>
+<main>
+  <h1>Desktop clipboard demo</h1>
+  <textarea aria-label="Demo desktop text">Select this text to try Copy. Use Paste to send local text here.</textarea>
+</main>
+<script type="module" src="/app.js"></script>
