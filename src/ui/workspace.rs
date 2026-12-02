@@ -2,29 +2,30 @@
 
 use super::icons;
 use super::widgets::{button, chip, hairline_v, icon_button, status_light};
-use crate::app::State;
+use crate::app::{BoxRef, Host, State};
 use crate::model::{Indicator, Lifecycle, Sandbox};
 use crate::theme::{Palette, font};
 use rune::{El, ScrollSpec, col, el, icon, row, text};
 
 pub fn workspace(s: &State, p: &Palette) -> El {
-    let Some(b) = s.selected_box() else {
+    let Some((h, b)) = s.selected_box() else {
         return col().key("workspace").grow(1.0).h_full().min_w(0.0).center().fill(p.canvas).gap(8.0)
             .child(icon(&icons::LAYERS, 28.0).color(p.text_tertiary))
-            .child(text(if s.loaded { "Select a box" } else { "Connecting…" }).font(font::TITLE2).color(p.text_secondary))
+            .child(text(if s.loaded() { "Select a box" } else { "Connecting to Discobox…" }).font(font::TITLE2).color(p.text_secondary))
             .child(text("Boxes on your computers appear in the sidebar.").font(font::CALLOUT).color(p.text_tertiary));
     };
     let body = row().grow(1.0).min_h(0.0).w_full()
         .child(panes(s, b, p))
-        .child(if s.inspector_open { row().h_full().child(hairline_v(p)).child(inspector(b, p)) } else { el() });
+        .child(if s.prefs.inspector_open { row().h_full().child(hairline_v(p)).child(inspector(b, p)) } else { el() });
     col().key("workspace").grow(1.0).h_full().min_w(0.0).fill(p.canvas)
-        .child(header(s, b, p))
+        .child(header(s, h, b, p))
         .child(notice(s, p))
         .child(body)
 }
 
-fn header(s: &State, b: &Sandbox, p: &Palette) -> El {
-    let indicator = Indicator::of(b, true);
+fn header(s: &State, h: &Host, b: &Sandbox, p: &Palette) -> El {
+    let indicator = Indicator::of(b, h.connection.is_connected() || h.loaded);
+    let target = BoxRef::new(&h.id, &b.id);
     let mut chips = row().gap(6.0).center_y();
     if let Some(repo) = b.repository() {
         chips = chips.child(chip(&repo, p));
@@ -39,14 +40,14 @@ fn header(s: &State, b: &Sandbox, p: &Palette) -> El {
         .child(row().gap(8.0).center_y().pl(22.0)
             .child(text(b.lifecycle().title()).font(font::CALLOUT).color(p.text_secondary))
             .child(chips));
-    let pending = s.is_pending(&b.id);
-    let id = b.id.clone();
+    let pending = s.is_pending(&target);
+    let id = target.clone();
     let primary = match b.lifecycle() {
         Lifecycle::Archived => button("restore", "Restore", true, p).on_press(move |s: &mut State| s.box_action(&id, "unarchive", None)),
         Lifecycle::Running => button("stop", "Stop", false, p).on_press(move |s: &mut State| s.box_action(&id, "stop", None)),
         _ => button("start", "Start", true, p).on_press(move |s: &mut State| s.box_action(&id, "start", None)),
     };
-    let more_id = b.id.clone();
+    let more_id = target.clone();
     row().key("workspace-header")
         .w_full()
         .px(16.0)
