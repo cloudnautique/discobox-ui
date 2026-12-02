@@ -43,7 +43,7 @@ pub fn view(s: &State, p: &Palette) -> El {
         };
         footer = footer
             .child(button("pool-confirm", action, true, p).disabled(!current).on_press(State::commit_pool_action));
-        let mut body = col().gap(8.0).child(note(
+        let mut body = col().w_full().gap(8.0).child(note(
             if clear {
                 "Every running box on this pool will stop, including boxes started by another client while this window is open."
             } else {
