@@ -10,6 +10,7 @@ use crate::jobs::Jobs;
 use crate::keys::{AppShortcuts, CommandBindings, Leader};
 use crate::model::{Exec, ExecList, Lifecycle, Sandbox, SandboxList, Screen};
 use crate::prefs::{Grouping, Prefs};
+use crate::work::{self, WorkState};
 use rune::TextEdit;
 use serde::Deserialize;
 use std::path::PathBuf;
@@ -73,7 +74,52 @@ pub enum Presence {
     Hidden,
 }
 
-/// Which boxes the sidebar lists.
+/// The sidebar's two views.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SidebarMode {
+    /// Work grouped by orchestrator and issue (the work inbox).
+    #[default]
+    Inbox,
+    Boxes,
+}
+
+/// The inbox's state filter.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum InboxFilter {
+    #[default]
+    All,
+    NeedsYou,
+    Working,
+    Running,
+    Stopped,
+}
+
+impl InboxFilter {
+    pub const ALL: [InboxFilter; 5] =
+        [InboxFilter::All, InboxFilter::NeedsYou, InboxFilter::Working, InboxFilter::Running, InboxFilter::Stopped];
+
+    pub fn title(self) -> &'static str {
+        match self {
+            InboxFilter::All => "All",
+            InboxFilter::NeedsYou => "Needs you",
+            InboxFilter::Working => "Working",
+            InboxFilter::Running => "Running",
+            InboxFilter::Stopped => "Stopped",
+        }
+    }
+
+    pub fn admits(self, state: WorkState) -> bool {
+        match self {
+            InboxFilter::All => true,
+            InboxFilter::NeedsYou => state == WorkState::NeedsYou,
+            InboxFilter::Working => state == WorkState::Working,
+            InboxFilter::Running => matches!(state, WorkState::Working | WorkState::Ready | WorkState::Running),
+            InboxFilter::Stopped => state == WorkState::Stopped,
+        }
+    }
+}
+
+/// Which boxes the Boxes view lists.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ActivityFilter {
     #[default]
@@ -286,6 +332,10 @@ pub struct State {
     pub details: Option<Details>,
     pub search: TextEdit,
     pub filter: ActivityFilter,
+    pub sidebar_mode: SidebarMode,
+    pub inbox_filter: InboxFilter,
+    /// Inbox sections folded shut; Stopped starts folded.
+    pub inbox_collapsed: Vec<WorkState>,
     /// Tag selectors (`key` or `key=value`) and whether a box must match all of them.
     pub tag_filters: Vec<String>,
     pub tag_match_all: bool,
@@ -324,6 +374,9 @@ impl State {
             details: None,
             search: TextEdit::new(""),
             filter: ActivityFilter::All,
+            sidebar_mode: SidebarMode::Inbox,
+            inbox_filter: InboxFilter::All,
+            inbox_collapsed: vec![WorkState::Stopped],
             tag_filters: Vec::new(),
             tag_match_all: true,
             sidebar_width: 282.0,
@@ -362,6 +415,55 @@ impl State {
     pub fn scoped_hosts(&self) -> impl Iterator<Item = &Host> {
         let scope = self.prefs.scope.clone();
         self.hosts.iter().filter(move |h| scope.as_ref().is_none_or(|s| *s == h.id))
+    }
+
+    /// Every box in scope as the inbox reads it, with its activity and power freshness.
+    pub fn work_items(&self) -> Vec<work::Item<'_>> {
+        let now = crate::activity::now();
+        let mut items = Vec::new();
+        for h in self.scoped_hosts() {
+            let reachable = h.connection.is_connected();
+            for b in &h.boxes {
+                items.push(work::Item {
+                    host: &h.id,
+                    computer: &h.name,
+                    b,
+                    activity: Some(crate::activity::Activity::of(b, 0, reachable, now)),
+                    power: crate::activity::Power::of(b, reachable, now),
+                });
+            }
+        }
+        items
+    }
+
+    /// The families the inbox lists, after search and the state filter.
+    pub fn inbox_families<'a>(&self, items: &'a [work::Item<'a>]) -> Vec<work::Family<'a>> {
+        let query = self.search.text.clone();
+        work::families(items)
+            .into_iter()
+            .filter(|f| self.inbox_filter.admits(f.state()))
+            .filter(|f| f.work.iter().any(|w| w.boxes.iter().any(|b| b.b.matches_search(&query))))
+            .collect()
+    }
+
+    /// The family the selected box belongs to, if any.
+    pub fn selected_family<'a>(&self, items: &'a [work::Item<'a>]) -> Option<work::Family<'a>> {
+        let r = self.selected.as_ref()?;
+        work::families(items).into_iter().find(|f| f.contains(&r.host, &r.id))
+    }
+
+    pub fn toggle_inbox_section(&mut self, state: WorkState) {
+        if let Some(i) = self.inbox_collapsed.iter().position(|s| *s == state) {
+            self.inbox_collapsed.remove(i);
+        } else {
+            self.inbox_collapsed.push(state);
+        }
+    }
+
+    /// Open a lead from the inbox: its agent, with the inspector closed (`OrchestratorInboxView.open`).
+    pub fn open_lead(&mut self, target: BoxRef) {
+        self.prefs.inspector_open = false;
+        self.select(target);
     }
 
     /// The host the person works on: the selected box's, else the scoped one, else the first.
@@ -1691,6 +1793,30 @@ mod tests {
         assert!(s.chooser.is_none());
         assert_eq!(s.selected.as_ref(), Some(&first));
     }
+    #[test]
+    fn the_inbox_groups_leads_and_filters_by_state_and_search() {
+        let mut s = demo();
+        let items = s.work_items();
+        let all = s.inbox_families(&items);
+        let leads: Vec<&str> = all.iter().map(|f| f.lead.b.id.as_str()).collect();
+        assert_eq!(leads, ["demo-tests", "demo-ui"], "needs you first, then working");
+        let ui = &all[1];
+        assert_eq!((ui.state(), ui.task_count()), (WorkState::Working, 1));
+        assert_eq!(ui.work.iter().find(|w| w.id.issue == Some(12)).unwrap().title(), "cloudnautique/discobox #12");
+        drop(all);
+        drop(items);
+        s.inbox_filter = InboxFilter::NeedsYou;
+        let items = s.work_items();
+        assert_eq!(s.inbox_families(&items).len(), 1);
+        drop(items);
+        s.inbox_filter = InboxFilter::All;
+        s.search = TextEdit::new("pagination");
+        let items = s.work_items();
+        let found = s.inbox_families(&items);
+        assert_eq!(found.len(), 1, "a child's match keeps its lead");
+        assert_eq!(found[0].lead.b.id, "demo-ui");
+    }
+
     #[test]
     fn opening_a_stopped_box_from_the_chooser_asks_before_starting_it() {
         let mut s = demo();

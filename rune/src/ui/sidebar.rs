@@ -3,26 +3,63 @@
 
 use super::icons;
 use super::widgets::{icon_button, segmented, status_light};
-use crate::app::{ActivityFilter, BoxRef, Connection, Host, SidebarRow, State};
+use crate::app::{ActivityFilter, BoxRef, Connection, Host, InboxFilter, SidebarMode, SidebarRow, State};
 use crate::model::{Indicator, Sandbox};
 use crate::prefs::Grouping;
 use crate::theme::{Palette, font};
 use rune::{Color, Cursor, El, PopupItem, PopupMenu, ScrollSpec, Tx, col, el, icon, row, text, text_input};
 
 pub fn sidebar(s: &State, p: &Palette) -> El {
-    col()
-        .key("sidebar")
-        .w(s.sidebar_width)
-        .h_full()
-        .min_h(0.0)
-        .fill(p.sidebar)
-        .child(header(s, p))
-        .child(search(s, p))
-        .child(filters(s, p))
-        .child(tag_capsules(s, p))
-        .child(computers(s, p))
-        .child(list(s, p))
-        .child(footer(s, p))
+    let modes = [(SidebarMode::Inbox, "Work inbox"), (SidebarMode::Boxes, "Boxes")];
+    let bar = col().key("sidebar").w(s.sidebar_width).h_full().min_h(0.0).fill(p.sidebar).child(
+        row().px(10.0).pt(8.0).child(
+            segmented("sidebar-mode", &modes, s.sidebar_mode, p, |s: &mut State, m| s.sidebar_mode = m).w_full(),
+        ),
+    );
+    match s.sidebar_mode {
+        SidebarMode::Inbox => bar
+            .child(inbox_header(s, p))
+            .child(search(s, p))
+            .child(inbox_filters(s, p))
+            .child(computers(s, p))
+            .child(super::inbox::list(s, p))
+            .child(footer(s, p)),
+        SidebarMode::Boxes => bar
+            .child(header(s, p))
+            .child(search(s, p))
+            .child(filters(s, p))
+            .child(tag_capsules(s, p))
+            .child(computers(s, p))
+            .child(list(s, p))
+            .child(footer(s, p)),
+    }
+}
+
+fn inbox_header(s: &State, p: &Palette) -> El {
+    let items = s.work_items();
+    let leads = crate::work::families(&items).len();
+    row()
+        .key("inbox-header")
+        .px(10.0)
+        .pt(8.0)
+        .pb(6.0)
+        .gap(2.0)
+        .center_y()
+        .child(text("Work").font(font::HEADLINE).color(p.text))
+        .child(text(leads.to_string()).font(font::CAPTION).color(p.text_tertiary).pl(6.0))
+        .child(el().grow(1.0))
+        .child(
+            icon_button("inbox-refresh", &icons::REFRESH, "Refresh all computers", p)
+                .on_press(|s: &mut State| s.refresh()),
+        )
+}
+
+fn inbox_filters(s: &State, p: &Palette) -> El {
+    let options: Vec<(InboxFilter, &str)> = InboxFilter::ALL.iter().map(|f| (*f, f.title())).collect();
+    row()
+        .px(10.0)
+        .pb(6.0)
+        .child(segmented("inbox-filter", &options, s.inbox_filter, p, |s: &mut State, f| s.inbox_filter = f).w_full())
 }
 
 fn header(s: &State, p: &Palette) -> El {
@@ -335,7 +372,7 @@ fn list(s: &State, p: &Palette) -> El {
     col().w_full().grow(1.0).min_h(0.0).child(list.scroll(ScrollSpec::default()).grow(1.0).min_h(0.0))
 }
 
-fn empty_state(message: &str, p: &Palette) -> El {
+pub(super) fn empty_state(message: &str, p: &Palette) -> El {
     col()
         .w_full()
         .padding(16.0)

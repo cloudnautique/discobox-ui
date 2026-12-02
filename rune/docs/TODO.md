@@ -12,18 +12,18 @@ issue-driven inbox beside the box list. It's the direction, but the Swift
 version loses detail the Boxes view has. So the inbox becomes the default
 sidebar and keeps the parts of the Boxes view that carry that detail.
 
-- [ ] **Agent activity.** Port `C/AgentActivity.swift`: working, idle,
+- [x] **Agent activity.** Port `C/AgentActivity.swift`: working, idle,
       finished, approval, question, sign-in, blocked, failed, unavailable,
       inactive, with label, message and approval count. The inbox's states,
       the status lights and the Needs you / Working filters all come from it.
-- [ ] **Work grouping.** Port `C/OrchestratorWork.swift`
+- [x] **Work grouping.** Port `C/OrchestratorWork.swift`
       (`OrchestratorWork.groups`, `OrchestratorFamily.families`, `state(of:)`,
       `statusLabel(for:)`) into `src/app.rs`, with
       `Tests/DiscoboxCoreTests/OrchestratorWorkTests.swift` as unit tests.
       Work is grouped by root box, then by `repo` + `issue` / `pr` tags
       inherited down the parent outline. The order is Needs you, Changing
       state, Working, Ready, Running, Stopped, Status unknown.
-- [ ] **Sidebar: "Work inbox" | "Boxes", with the inbox first.**
+- [x] **Sidebar: "Work inbox" | "Boxes", with the inbox first.**
   - Keep from the Boxes view:
     - the computer scope selector, which also opens a computer's pool
       resources;

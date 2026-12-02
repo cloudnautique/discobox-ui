@@ -3,6 +3,7 @@
 mod chooser;
 mod commands;
 pub mod icons;
+mod inbox;
 pub mod settings;
 mod sidebar;
 mod start;
