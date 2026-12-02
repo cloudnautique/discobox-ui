@@ -92,7 +92,8 @@ each other.
       `D/ApprovalCredentialPicker.swift` and `D/ApprovalNotifications.swift`:
       the inbox, the status-bar count, durations, receipts, OS notifications,
       and "Review approvals (N)" on task cards. Answering an approval is
-      demo-only.
+      demo-only. The workspace inbox and review forms are wired. Task-card
+      integration and cross-platform notification activation remain.
 - [x] **Secrets and credentials** (`PARITY` 18). Covers
       `D/CredentialDetailsView.swift`, `D/CredentialRouteEditor.swift`,
       `D/NewBoxCredentials.swift` and `D/TokenRotationView.swift` (the token

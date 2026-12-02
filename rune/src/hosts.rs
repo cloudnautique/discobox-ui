@@ -70,7 +70,7 @@ pub fn configured(prefs: &Prefs) -> (Vec<Host>, Vec<String>) {
 }
 
 pub fn demo() -> Host {
-    Host::new("demo", "Demo computer", "demo://", true, Arc::new(DemoClient::new(false)))
+    Host::new("demo", "Demo computer", "demo://", true, Arc::new(DemoClient::new(true)))
 }
 
 /// Settings › Connections changed: re-read the configuration and bring the hosts in line.

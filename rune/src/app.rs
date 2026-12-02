@@ -334,6 +334,7 @@ pub enum Msg {
     Editor(Box<editor::Update>),
     Extra(audit_tools::Update),
     Services { epoch: u64, update: crate::services::Update },
+    Approvals { host: String, generation: u64, update: crate::approvals::Update },
     Project { host: String, generation: u64, result: Result<String, ClientError> },
     Boxes { host: String, generation: u64, result: Result<Vec<Sandbox>, ClientError> },
     Events { host: String, generation: u64, update: crate::client::events::Update },
@@ -390,6 +391,7 @@ pub struct State {
     pub shell_dialog: Option<shells::ShellDialog>,
     shell_layouts: std::collections::HashMap<BoxRef, shells::ShellLayout>,
     shell_operations: std::collections::HashMap<BoxRef, u64>,
+    pub approvals: crate::approvals::Approvals,
     pub search: TextEdit,
     pub filter: ActivityFilter,
     pub sidebar_mode: SidebarMode,
@@ -444,6 +446,7 @@ impl State {
             task_rail: Default::default(),
             editor: Default::default(),
             extras: Default::default(),
+            approvals: crate::approvals::Approvals::default(),
             terminal: None,
             terminal_cache: Vec::new(),
             live_terminals: false,
@@ -913,6 +916,7 @@ impl State {
         changed |= self.tick_details(now, true);
         changed |= self.tick_box_link();
         changed |= self.tick_extras();
+        self.tick_approvals(now);
         changed |= self.sync_terminal();
         changed |= self.drain_terminal();
         changed |= self.tick_services(now);
@@ -947,6 +951,7 @@ impl State {
         at.extend(self.save_at);
         at.extend(self.terminal_next_wake());
         at.extend(self.services.next_wake(self.services_visible()));
+        at.extend(self.approvals.next_wake());
         if let Some(d) = &self.details {
             if self.details_interval(false).is_some() {
                 at.push(d.next_execs);
@@ -977,6 +982,7 @@ impl State {
             Msg::Extra(update) => self.apply_extras(update),
             Msg::Services { epoch, update } => self.apply_services(epoch, update, now),
             Msg::Shell(update) => self.apply_shell(update, now),
+            Msg::Approvals { host, generation, update } => self.apply_approvals(host, generation, update, now),
             Msg::Project { host, generation, result } => {
                 let Some(h) = self.host_mut(&host).filter(|h| h.generation == generation) else { return };
                 match result {

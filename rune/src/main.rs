@@ -6,6 +6,7 @@
 
 mod activity;
 mod app;
+mod approvals;
 mod client;
 mod credentials;
 mod editor;
@@ -270,6 +271,7 @@ fn run_command(s: &mut State, command: Command, tx: &mut Tx) {
         Command::PreviousBox => s.select_relative(-1),
         Command::NextBox => s.select_relative(1),
         Command::Refresh => s.refresh(),
+        Command::Approvals => s.open_approvals(),
         Command::BoxChooser => s.open_chooser(),
         Command::Help => s.commands_open = true,
         Command::PreviousTerminal => s.move_shell_pane(-1),
@@ -397,6 +399,19 @@ fn service_scene(s: &mut State, open: bool) {
     s.select(app::BoxRef::new("demo", "demo-ui"));
     s.prefs.inspector_open = open;
     for _ in 0..4 {
+        s.tick(0.0);
+    }
+    s.jobs.set_inline(false);
+}
+
+fn approval_scene(s: &mut State, id: Option<&str>) {
+    demo_scene(s);
+    s.jobs.set_inline(true);
+    s.open_approvals();
+    s.tick(0.0);
+    let key = s.approvals.rows().find(|item| Some(item.key.id.as_str()) == id).map(|item| item.key.clone());
+    if let Some(key) = key {
+        s.review_approval(key);
         s.tick(0.0);
     }
     s.jobs.set_inline(false);
@@ -612,6 +627,11 @@ fn main() {
             }),
             ("services", |s| service_scene(s, true)),
             ("service-rail", |s| service_scene(s, false)),
+            ("approvals", |s| approval_scene(s, None)),
+            ("approval-review", |s| approval_scene(s, Some("demo-request"))),
+            ("approval-scoped", |s| approval_scene(s, Some("demo-scoped"))),
+            ("approval-trust", |s| approval_scene(s, Some("demo-trust"))),
+            ("approval-consent", |s| approval_scene(s, Some("demo-consent"))),
             ("dark", |s| {
                 demo_scene(s);
                 s.prefs.app_appearance = theme::Appearance::Dark;

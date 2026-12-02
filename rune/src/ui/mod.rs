@@ -1,6 +1,7 @@
 //! Views. Each takes the state and the palette and returns elements; handlers change `State`.
 
 pub mod actions;
+mod approvals;
 pub mod audit_tools;
 mod chooser;
 mod commands;
@@ -87,6 +88,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
     if let Some(dialog) = &s.shell_dialog {
         root = root.child(shells::dialog(dialog, &p));
+    }
+    if s.approvals.open {
+        root = root.child(approvals::sheet(s, &p));
     }
     widgets::with_popup(root, &s.popup, p.dark, |s: &mut State| &mut s.popup)
 }
@@ -208,6 +212,10 @@ fn status_bar(s: &State, p: &Palette) -> El {
         bar = bar.child(text(hint).font(font::MONO_CAPTION).color(p.text_secondary));
     }
     bar = bar.child(el().grow(1.0));
+    let approval_count = s.approvals.count();
+    bar = bar.child(
+        button("approval-inbox", &format!("Approvals ({approval_count})"), false, p).on_press(State::open_approvals),
+    );
     let policy = s.prefs.discobox_refresh_policy;
     if !policy.is_normal() {
         let label = if policy.manual {
