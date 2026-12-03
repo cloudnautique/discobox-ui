@@ -2,7 +2,10 @@ name: Build preview
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [swift]
   push:
+    branches: [swift]
     tags:
       - 'v*'
 
