@@ -366,6 +366,11 @@ fn credential_scene(w: &mut settings::Settings, mode: credentials::Mode, edit_ro
 fn pool_scene(s: &mut State, network: bool, clear: bool) {
     demo_scene(s);
     s.jobs.set_inline(true);
+    if !network && !clear {
+        s.box_action(&app::BoxRef::new("demo", "demo-api"), "start", None);
+        s.tick(0.0);
+        s.notice = None;
+    }
     s.open_pool_resources("demo");
     s.tick(0.0);
     if network {

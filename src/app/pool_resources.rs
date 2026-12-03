@@ -1,5 +1,6 @@
-use super::{BoxRef, Msg, State};
+use super::{Msg, State};
 use crate::client::{ClientError, Operation, Request, SharedClient, decode};
+use crate::model::{Sandbox, SandboxList};
 use crate::resources::{ProxyDraft, Snapshot, Sort, epoch};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
@@ -22,6 +23,7 @@ pub struct Resources {
     pub name: String,
     pub demo: bool,
     pub snapshot: Snapshot,
+    boxes: Vec<Sandbox>,
     pub pool: Option<String>,
     pub selected: HashSet<String>,
     pub sort: Sort,
@@ -40,8 +42,16 @@ pub struct Network {
     pub reviewed: bool,
 }
 
+impl Resources {
+    pub fn lead_title<'a>(&'a self, box_: &'a Sandbox) -> Option<&'a str> {
+        let id = box_.parent_sandbox_id.as_deref()?;
+        Some(self.boxes.iter().find(|lead| lead.id == id).map_or(id, Sandbox::title))
+    }
+}
+
 pub enum Reply {
-    Inventory(Result<Snapshot, ClientError>),
+    Inventory(Result<(Snapshot, Vec<Sandbox>), ClientError>),
+    Stopped { count: usize, error: Option<ClientError> },
     Network(Result<Value, ClientError>),
     Cache(Result<Vec<String>, ClientError>),
     Saved(Result<Value, ClientError>),
@@ -82,6 +92,7 @@ impl State {
             name: h.name.clone(),
             demo: h.is_demo(),
             snapshot: Snapshot::default(),
+            boxes: Vec::new(),
             pool,
             selected: HashSet::new(),
             sort: Sort::default(),
@@ -117,18 +128,18 @@ impl State {
         self.pool_resources.as_ref().is_some_and(|r| self.pool_client(&r.target).is_some())
     }
 
-    pub fn resource_boxes(&self) -> Vec<&crate::model::Sandbox> {
+    pub fn resource_boxes(&self) -> Vec<&Sandbox> {
         let Some(r) = &self.pool_resources else { return Vec::new() };
-        let Some(h) = self.host(&r.target.host) else { return Vec::new() };
         let Some(pool) = &r.pool else { return Vec::new() };
         let mut boxes: Vec<_> =
-            h.boxes.iter().filter(|b| b.pool_id.as_ref() == Some(pool) && !b.is_archived()).collect();
+            r.boxes.iter().filter(|b| b.pool_id.as_ref() == Some(pool) && !b.is_archived()).collect();
         boxes.sort_by(|a, b| {
             r.sort
                 .reading(b)
                 .unwrap_or(-1.0)
                 .total_cmp(&r.sort.reading(a).unwrap_or(-1.0))
                 .then_with(|| a.title().cmp(b.title()))
+                .then_with(|| a.id.cmp(&b.id))
         });
         boxes
     }
@@ -199,9 +210,8 @@ impl State {
         };
         let current: HashSet<_> =
             self.resource_boxes().into_iter().filter(|b| b.is_running()).map(|b| b.id.clone()).collect();
-        let targets: Vec<_> =
-            reviewed.iter().filter(|id| current.contains(*id)).map(|id| BoxRef::new(&r.target.host, id)).collect();
-        if clear && current.iter().any(|id| !reviewed.contains(id)) {
+        let targets: Vec<_> = reviewed.into_iter().filter(|id| current.contains(id)).collect();
+        if clear && targets.len() != current.len() {
             let r = self.pool_resources.as_mut().unwrap();
             r.confirm = None;
             r.error = Some("Running boxes changed. Review cache cleanup again.".into());
@@ -210,11 +220,30 @@ impl State {
         self.pool_resources.as_mut().unwrap().confirm = None;
         if clear {
             self.run_pool_job(Operation::ClearPoolCache, None);
-        } else {
-            for target in targets {
-                self.box_action(&target, "stop", None);
-            }
+        } else if !targets.is_empty() {
+            self.stop_resource_boxes(targets);
         }
+    }
+
+    fn stop_resource_boxes(&mut self, ids: Vec<String>) {
+        let target = self.pool_resources.as_ref().unwrap().target.clone();
+        let Some(client) = self.pool_client(&target).filter(|c| c.is_demo()) else { return };
+        let r = self.pool_resources.as_mut().unwrap();
+        r.busy = true;
+        r.error = None;
+        r.notice = None;
+        self.jobs.spawn(move || {
+            let mut count = 0;
+            let mut error = None;
+            for id in ids {
+                let request = Request::new(Operation::BoxAction).project(&target.project).sandbox(&id).action("stop");
+                match client.perform(&request) {
+                    Ok(_) => count += 1,
+                    Err(e) => error = Some(e),
+                }
+            }
+            Msg::PoolResources(target, Reply::Stopped { count, error })
+        });
     }
 
     fn run_pool_job(&mut self, op: Operation, payload: Option<Value>) {
@@ -238,7 +267,14 @@ impl State {
         self.jobs.spawn(move || {
             let body = client.perform(&request);
             let reply = match op {
-                Operation::PoolResources => Reply::Inventory(body.and_then(|b| decode(op, &b))),
+                Operation::PoolResources => Reply::Inventory(body.and_then(|body| {
+                    let snapshot = decode(op, &body)?;
+                    // Read membership and reports from the full project listing. Event-only
+                    // rows lack pool placement and resource readings.
+                    let list = Request::new(Operation::Sandboxes).project(&target.project);
+                    let boxes = decode::<SandboxList>(list.operation, &client.perform(&list)?)?.sandboxes;
+                    Ok((snapshot, boxes))
+                })),
                 Operation::PoolConfiguration => Reply::Network(body.and_then(|b| decode(op, &b))),
                 Operation::UpdatePoolProxy => Reply::Saved(body.and_then(|b| decode(op, &b))),
                 Operation::ClearPoolCache => Reply::Cache(body.and_then(|b| {
@@ -266,7 +302,7 @@ impl State {
         }
         let saved = matches!(reply, Reply::Saved(_));
         match reply {
-            Reply::Inventory(Ok(snapshot)) => {
+            Reply::Inventory(Ok((snapshot, boxes))) => {
                 if r.pool.as_ref().is_none_or(|id| !snapshot.pools.iter().any(|p| &p.id == id)) {
                     r.pool = snapshot
                         .pools
@@ -281,7 +317,16 @@ impl State {
                     draft.catalog.default_pool_id = snapshot.default_pool_id.clone();
                     draft.catalog.pool_error = None;
                 }
+                r.selected.retain(|id| boxes.iter().any(|b| &b.id == id && !b.is_archived()));
+                r.boxes = boxes;
                 r.snapshot = snapshot;
+            }
+            Reply::Stopped { count, error } => {
+                self.refresh_host(&target.host);
+                self.read_pool_resources();
+                let r = self.pool_resources.as_mut().unwrap();
+                r.notice = Some(format!("{count} boxes stopped."));
+                r.error = error.map(|e| e.message);
             }
             Reply::Network(Ok(original)) | Reply::Saved(Ok(original)) => {
                 r.network = Some(Network { draft: ProxyDraft::new(&original["proxy"]), original, reviewed: false });

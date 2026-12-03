@@ -232,12 +232,13 @@ fn inventory(s: &State, r: &Resources, p: &Palette) -> El {
                 .gap(8.0)
                 .px(10.0)
                 .child(label("Box", p).grow(1.0))
+                .child(note("Lead", p).w(166.0))
                 .child(note("CPU", p).w(85.0))
                 .child(note("Memory", p).w(85.0))
                 .child(note("Disk", p).w(85.0)),
         );
         for b in &boxes {
-            body = body.child(box_row(b, r.selected.contains(&b.id), p));
+            body = body.child(box_row(b, r.lead_title(b), r.selected.contains(&b.id), p));
         }
     }
     if r.demo {
@@ -259,7 +260,7 @@ fn inventory(s: &State, r: &Resources, p: &Palette) -> El {
     body
 }
 
-fn box_row(b: &Sandbox, selected: bool, p: &Palette) -> El {
+fn box_row(b: &Sandbox, lead: Option<&str>, selected: bool, p: &Palette) -> El {
     let id = b.id.clone();
     let mut body = col()
         .gap(6.0)
@@ -271,6 +272,13 @@ fn box_row(b: &Sandbox, selected: bool, p: &Palette) -> El {
                 .gap(8.0)
                 .center_y()
                 .child(label(b.title(), p).truncate().grow(1.0))
+                .child(
+                    text(lead.unwrap_or("—").to_owned())
+                        .font(font::CAPTION)
+                        .color(p.text_secondary)
+                        .truncate()
+                        .w(166.0),
+                )
                 .child(note(&resources::cpu(Sort::Cpu.reading(b)), p).w(85.0))
                 .child(note(&resources::bytes(Sort::Memory.reading(b)), p).w(85.0))
                 .child(note(&resources::bytes(Sort::Disk.reading(b)), p).w(85.0)),
@@ -278,7 +286,7 @@ fn box_row(b: &Sandbox, selected: bool, p: &Palette) -> El {
         .key(format!("pool-box-{id}"))
         .role("checkbox")
         .checked(selected)
-        .label(b.title())
+        .label(lead.map_or_else(|| b.title().to_owned(), |lead| format!("{}, lead {}", b.title(), lead)))
         .focusable(true)
         .on_press(move |s: &mut State| s.toggle_resource_box(id.clone()));
     if selected && let Some(report) = &b.runtime.resources {
