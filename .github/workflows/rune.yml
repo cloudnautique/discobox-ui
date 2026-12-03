@@ -176,9 +176,10 @@ jobs:
       - name: Install Mesa Vulkan software renderer
         timeout-minutes: 5
         run: |
-          if ! dpkg-query -W -f='${Status}' mesa-vulkan-drivers | grep -qx 'install ok installed'; then
-            sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 update
-            sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 install -y mesa-vulkan-drivers
+          if ! dpkg-query -W -f='${Status}' mesa-vulkan-drivers | grep -qx 'install ok installed' &&
+             ! sudo apt-get -o Acquire::Retries=0 -o Acquire::http::Timeout=10 install -y mesa-vulkan-drivers; then
+            sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 update
+            sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 install -y mesa-vulkan-drivers
           fi
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:

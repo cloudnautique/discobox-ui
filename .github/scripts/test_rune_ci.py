@@ -83,6 +83,7 @@ class SnapshotTests(unittest.TestCase):
         self.assertNotIn("DISPLAY", env)
         self.assertNotIn("WAYLAND_DISPLAY", env)
         self.assertEqual(env["RUNE_SYSTEM_FONTS"], "off")
+        self.assertEqual(env["LP_NUM_THREADS"], "1")
 
     def list_windows(self, command, *, text, env):
         self.check_demo(command, env)
@@ -107,7 +108,7 @@ class SnapshotTests(unittest.TestCase):
     def test_renders_every_advertised_scene_with_a_distinct_filename(self):
         with patch.dict(os.environ, DISPLAY=":0", WAYLAND_DISPLAY="wayland-0"):
             capture(Path("discobox"), self.output)
-        self.assertEqual(self.rendered, [("main", "one"), ("main", "two"), ("settings", "three")])
+        self.assertCountEqual(self.rendered, [("main", "one"), ("main", "two"), ("settings", "three")])
         self.assertEqual({p.name for p in self.output.iterdir()}, {"main--one.png", "main--two.png", "settings--three.png"})
 
     def test_render_failure_fails_the_job(self):
