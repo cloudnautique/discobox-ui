@@ -56,6 +56,9 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["N
 keyring = { version = "3.6.3", features = ["apple-native"] }
 notify-rust = { version = "4.19", default-features = false, features = ["preview-macos-un"] }
 
+[target.'cfg(windows)'.build-dependencies]
+embed-resource = "3.0"
+
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
 keyring = { version = "3.6.3", features = ["windows-native"] }

@@ -4,6 +4,8 @@
 <dict>
   <key>CFBundleExecutable</key>
   <string>discobox</string>
+  <key>CFBundleIconFile</key>
+  <string>Discobox</string>
   <key>CFBundleIdentifier</key>
   <string>ai.discobox.Rune</string>
   <key>CFBundleName</key>
