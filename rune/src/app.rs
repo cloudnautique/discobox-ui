@@ -532,7 +532,7 @@ impl State {
                     host: &h.id,
                     computer: &h.name,
                     b,
-                    activity: Some(crate::activity::Activity::of(b, 0, reachable, now)),
+                    activity: Some(self.approvals.box_activity(&h.id, b, reachable, now)),
                     power: crate::activity::Power::of(b, reachable, now),
                 });
             }
@@ -966,7 +966,7 @@ impl State {
         at.extend(self.save_at);
         at.extend(self.terminal_next_wake());
         at.extend(self.services.next_wake(self.services_visible()));
-        at.extend(self.approvals.next_wake());
+        at.extend(self.approvals.next_wake(self.prefs.discobox_refresh_policy.manual));
         at.extend(self.usage_wake());
         at.extend(self.desktops.next_wake(self.now));
         if let Some(d) = &self.details {
@@ -1064,6 +1064,9 @@ impl State {
                     h.loaded = true;
                     self.reconcile_inventory_selection(&host);
                     self.notify_about_boxes(&host, now);
+                }
+                if rows_changed || (!was_current && current) {
+                    self.approval_inventory_changed(&host, now);
                 }
                 let interval = self.inventory_interval(&host).unwrap_or(f64::INFINITY);
                 if let Some(h) = self.host_mut(&host) {
@@ -1931,6 +1934,75 @@ mod tests {
     }
 
     #[test]
+    fn worker_approval_rolls_up_to_its_lead_and_opens_the_task_review() {
+        use crate::client::events::{BoxEvent, Update};
+
+        let client = Arc::new(DemoClient::new(false));
+        let studio = Host::new("studio", "Studio", "demo://", true, client.clone());
+        let mut s = connected(vec![demo_host("local", "This Computer"), studio], Prefs::default());
+        s.prefs.approval_notifications_enabled = false;
+        s.prefs.scope = Some("local".into());
+        s.select(r("demo-ui"));
+
+        let worker = BoxRef::new("studio", "demo-api");
+        let lead = BoxRef::new("studio", "demo-ui");
+        let generation = s.host("studio").unwrap().generation;
+        let send = |s: &mut State, now| {
+            let event: BoxEvent = serde_json::from_value(serde_json::json!({
+                "projectId":"demo", "sandboxId":"demo-api", "parentSandboxId":"demo-ui",
+                "name":"Review API pagination", "state":"ready", "displayState":"stopped", "runtimeState":"stopped"
+            }))
+            .unwrap();
+            let update = Update::Upsert(Box::new(event));
+            s.apply(Msg::Events { host: "studio".into(), generation, update }, now);
+            s.tick(now);
+            s.tick(now);
+        };
+        assert_eq!(s.approvals.count(), 0);
+
+        client.set_worker_approval_pending(true);
+        send(&mut s, 0.1);
+        assert_eq!(s.active_host().unwrap().id, "local");
+        assert_eq!(s.approvals.count(), 1);
+        assert_eq!(s.approvals.count_for_box("local", &worker.id), 0);
+        assert_eq!(s.approvals.count_for_box(&lead.host, &lead.id), 0);
+
+        s.prefs.scope = None;
+        let items = s.work_items();
+        let family = s.inbox_families(&items).into_iter().find(|f| f.lead.key() == ("studio", "demo-ui")).unwrap();
+        assert_eq!(family.state(), work::WorkState::NeedsYou);
+        let source = family.status_source();
+        assert_eq!(source.key(), ("studio", "demo-api"));
+        assert_eq!(source.activity.as_ref().unwrap().approvals, 1);
+        assert_eq!(work::status_label(source), "Needs approval");
+
+        s.open_lead(lead);
+        s.open_task(worker.clone());
+        s.tick(0.1);
+        let mut runtime = rune::Runtime::new(s, crate::ui::view, (1350.0, 900.0), rune::Env::new(true, 1.0));
+        runtime.frame(0.0);
+        let tree = runtime.accessibility_json();
+        fn find_button(node: &serde_json::Value) -> Option<&serde_json::Value> {
+            if node["name"] == "Review approvals (1)" && node["role"] == "button" {
+                return Some(node);
+            }
+            node["children"].as_array()?.iter().find_map(find_button)
+        }
+        let button = find_button(&tree).expect("worker approval review button in the task pane");
+        let key = button["key"].as_str().unwrap();
+        assert!(runtime.accessibility_action(key, rune::accesskit::Action::Click, None));
+        runtime.frame(0.0);
+        let s = &runtime.state;
+        assert_eq!(s.approvals.box_scope.as_ref(), Some(&(worker.host, worker.id)));
+        assert_eq!(s.approvals.rows().next().unwrap().key.id, "demo-worker-consent");
+
+        runtime.state.close_approvals();
+        client.set_worker_approval_pending(false);
+        send(&mut runtime.state, 0.2);
+        assert_eq!(runtime.state.approvals.count(), 0);
+    }
+
+    #[test]
     fn new_box_creates_and_opens_a_demo_manager_with_the_selected_repository() {
         let mut s = demo();
         s.open_new_box();
@@ -2317,7 +2389,7 @@ mod tests {
 
     #[test]
     fn events_update_the_inbox_and_newer_state_survives_an_in_flight_listing() {
-        use crate::activity::{Activity, ActivityState};
+        use crate::activity::ActivityState;
         use crate::client::events::Update;
 
         let mut s = demo();
@@ -2341,7 +2413,7 @@ mod tests {
         assert_eq!(s.hosts[0].boxes.len(), 1);
         let row = s.find_box(&r("demo-ui")).unwrap();
         assert_eq!(row.display_name, original_title);
-        assert_eq!(Activity::of(row, 0, true, crate::activity::now()).state, ActivityState::Question);
+        assert_eq!(s.approvals.box_activity("local", row, true, crate::activity::now()).state, ActivityState::Question);
 
         send(&mut s, Update::Offline);
         assert_eq!(s.inventory_interval("local"), Some(3.0));

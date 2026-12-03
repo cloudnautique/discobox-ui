@@ -1,12 +1,10 @@
 //! Native banners for approvals and boxes that move into Needs you.
 
-use crate::activity::{self, Activity, ActivityState, Power};
-use crate::app::{Host, Msg, Presence, State};
-use crate::client::{ClientError, Operation, Request, decode};
+use crate::activity::{self, ActivityState, Power};
+use crate::app::{Host, Msg, State};
+use crate::approvals::{Approvals, Item as PendingApproval};
 use crate::model::Sandbox;
 use crate::work::{self, Item, WorkState};
-use serde::Deserialize;
-use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{Sender, channel};
 
@@ -80,19 +78,12 @@ struct Active {
 pub struct HostNotices {
     active: HashMap<Key, Active>,
     project: Option<String>,
-    approval_boxes: HashSet<String>,
-    approvals_after: f64,
-    reading_approvals: bool,
-    approvals_unavailable: bool,
     approvals_checked: bool,
     inventory_checked: bool,
 }
 
 impl HostNotices {
     pub fn reconnect(&mut self) {
-        self.approvals_after = 0.0;
-        self.reading_approvals = false;
-        self.approvals_unavailable = false;
         self.approvals_checked = false;
         self.inventory_checked = false;
     }
@@ -105,25 +96,27 @@ impl HostNotices {
         send.push((key, notice));
     }
 
-    fn update_approvals(&mut self, computer: &str, boxes: &[Sandbox], approvals: Vec<Approval>) -> Changes {
+    fn update_approvals<'a>(
+        &mut self,
+        computer: &str,
+        boxes: &[Sandbox],
+        approvals: impl Iterator<Item = &'a PendingApproval>,
+    ) -> Changes {
         let mut changes = Changes::default();
         let mut current = HashSet::new();
-        self.approval_boxes.clear();
         for approval in approvals {
-            if !approval.box_id.is_empty() {
-                self.approval_boxes.insert(approval.box_id.clone());
-            }
-            let box_name = boxes.iter().find(|b| b.id == approval.box_id).map(|b| activity::clean_text(b.title(), 100));
+            let Some(id) = approval.data["id"].as_str().filter(|id| !id.is_empty()) else { continue };
+            let key = Key::Approval { kind: approval.kind().into(), id: id.into() };
+            let box_name =
+                boxes.iter().find(|b| b.id == approval.sandbox()).map(|b| activity::clean_text(b.title(), 100));
             let box_name = box_name.as_deref().filter(|name| !name.is_empty()).unwrap_or("Box");
-            current.insert(approval.key.clone());
+            let title = activity::clean_text(&approval.title(), 120);
+            current.insert(key.clone());
             self.add(
-                approval.key,
+                key,
                 Notice {
                     title: "Approval needed".into(),
-                    body: format!(
-                        "{computer} · {box_name}\n{}\nOpen in Discobox to choose the approval details.",
-                        approval.title
-                    ),
+                    body: format!("{computer} · {box_name}\n{title}\nOpen in Discobox to choose the approval details."),
                 },
                 &mut changes.post,
             );
@@ -179,99 +172,24 @@ impl HostNotices {
     }
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ApprovalList {
-    #[serde(default)]
-    approval_requests: Vec<Value>,
-}
-
-struct Approval {
-    key: Key,
-    box_id: String,
-    title: String,
-}
-
-impl Approval {
-    fn from_row(row: Value) -> Option<Self> {
-        let kind = row.get("kind")?.as_str()?;
-        let request = row.get(kind)?;
-        let id = request.get("id")?.as_str()?;
-        if id.is_empty() || request.get("status").and_then(Value::as_str).is_some_and(|status| status != "pending") {
-            return None;
-        }
-        let field = |key: &str| request.get(key).and_then(Value::as_str).filter(|value| !value.is_empty());
-        let box_id = field("requesterSandboxId").or_else(|| field("sandboxId")).unwrap_or("").to_string();
-        let title = match kind {
-            "trust" => format!("Trust {}", field("host").unwrap_or("host")),
-            "apiAccess" => "Allow Discobox API access?".into(),
-            "adoption" => "Allow this box to lead another box?".into(),
-            "refresh" => format!("Refresh {}", field("secretName").unwrap_or("credential")),
-            "credential" => {
-                let action = if field("reason") == Some("refresh") { "Refresh" } else { "Approve" };
-                format!("{action} {}", field("name").or_else(|| field("wellKnownId")).unwrap_or("credential"))
-            }
-            _ => format!("Review {kind} request"),
-        };
-        Some(Self {
-            key: Key::Approval { kind: kind.into(), id: id.into() },
-            box_id,
-            title: activity::clean_text(&title, 120),
-        })
-    }
-}
-
 pub struct Reply {
     host: String,
     generation: u64,
-    outcome: Outcome,
-}
-
-enum Outcome {
-    Approvals(Result<Vec<Approval>, ClientError>),
-    DeliveryFailures(Vec<(Key, String)>),
-}
-
-fn approvals_interval(presence: Presence, active: bool) -> f64 {
-    match (presence, active) {
-        (Presence::Focused, true) => 2.0,
-        (Presence::Hidden, _) => 10.0,
-        _ => 5.0,
-    }
+    failures: Vec<(Key, String)>,
 }
 
 fn ready(h: &Host) -> bool {
     !h.is_demo() && h.connection.is_connected() && h.project_id.is_some()
 }
 
-fn approval_due(h: &Host) -> bool {
-    !h.notifications.reading_approvals && !h.notifications.approvals_unavailable
-}
-
 impl State {
     pub fn poll_notifications(&mut self, now: f64) {
-        let approvals = self.prefs.approval_notifications_enabled;
+        let approvals = self.prefs.approval_notifications_enabled && !self.prefs.discobox_refresh_policy.manual;
         let boxes = self.prefs.box_attention_notifications_enabled;
-        let read = approvals && !self.prefs.discobox_refresh_policy.manual;
         for h in self.hosts.iter_mut().filter(|h| ready(h)) {
-            let notices = h.notifications.retries(now, boxes, read);
+            let notices = h.notifications.retries(now, boxes, approvals);
             if !notices.is_empty() {
                 queue(&mut self.notification_worker, &self.jobs, h, notices.into());
-            }
-            if read && approval_due(h) && now >= h.notifications.approvals_after {
-                let project = h.project_id.clone().expect("connected project");
-                let client = h.client.clone();
-                let host = h.id.clone();
-                let generation = h.generation;
-                h.notifications.reading_approvals = true;
-                self.jobs.spawn(move || {
-                    let req = Request::new(Operation::Approvals).project(project);
-                    let result = client
-                        .perform(&req)
-                        .and_then(|bytes| decode::<ApprovalList>(Operation::Approvals, &bytes))
-                        .map(|list| list.approval_requests.into_iter().filter_map(Approval::from_row).collect());
-                    Msg::Notifications(Box::new(Reply { host, generation, outcome: Outcome::Approvals(result) }))
-                });
             }
         }
     }
@@ -282,58 +200,34 @@ impl State {
         self.hosts
             .iter()
             .filter(|h| ready(h))
-            .flat_map(|h| {
-                [
-                    (approvals && approval_due(h)).then_some(h.notifications.approvals_after),
-                    h.notifications.next_retry(boxes, approvals),
-                ]
-                .into_iter()
-                .flatten()
-            })
+            .filter_map(|h| h.notifications.next_retry(boxes, approvals))
             .reduce(f64::min)
     }
 
     pub fn apply_notification(&mut self, reply: Reply, now: f64) {
-        let Reply { host, generation, outcome } = reply;
-        let interval = approvals_interval(self.presence, self.active_host().is_some_and(|h| h.id == host));
-        let approvals_enabled = self.prefs.approval_notifications_enabled;
-        let manual = self.prefs.discobox_refresh_policy.manual;
+        let Reply { host, generation, failures } = reply;
         let Some(h) = self.hosts.iter_mut().find(|h| h.id == host && h.generation == generation && ready(h)) else {
             return;
         };
-        let approvals_updated = matches!(&outcome, Outcome::Approvals(_));
-        match outcome {
-            Outcome::Approvals(result) => {
-                h.notifications.reading_approvals = false;
-                h.notifications.approvals_checked = true;
-                h.notifications.approvals_after = now + interval;
-                match result {
-                    Ok(rows) if approvals_enabled && !manual => {
-                        let computer = activity::clean_text(&h.name, 100);
-                        let deliveries = h.notifications.update_approvals(&computer, &h.boxes, rows);
-                        queue(&mut self.notification_worker, &self.jobs, h, deliveries);
-                    }
-                    Err(error) if matches!(error.http_status, Some(401 | 403 | 404 | 405)) => {
-                        h.notifications.approvals_unavailable = true;
-                        h.notifications.approval_boxes.clear();
-                        let withdraw = h.notifications.withdraw_where(|key| matches!(key, Key::Approval { .. }));
-                        queue(&mut self.notification_worker, &self.jobs, h, Changes { withdraw, ..Default::default() });
-                    }
-                    _ => {}
-                }
-            }
-            Outcome::DeliveryFailures(failures) => {
-                for (key, title) in failures {
-                    if let Some(active) = h.notifications.active.get_mut(&key)
-                        && active.notice.title == title
-                    {
-                        active.retry_at = Some(now + RETRY_DELAY);
-                    }
-                }
+        for (key, title) in failures {
+            if let Some(active) = h.notifications.active.get_mut(&key)
+                && active.notice.title == title
+            {
+                active.retry_at = Some(now + RETRY_DELAY);
             }
         }
-        if approvals_updated && h.notifications.inventory_checked {
-            self.notify_about_boxes(&host, now);
+    }
+
+    pub(crate) fn approval_notices_changed(&mut self, host: &str, now: f64) {
+        let Some(h) = self.hosts.iter_mut().find(|h| h.id == host && ready(h)) else { return };
+        h.notifications.approvals_checked = true;
+        if self.prefs.approval_notifications_enabled && !self.prefs.discobox_refresh_policy.manual {
+            let computer = activity::clean_text(&h.name, 100);
+            let changes = h.notifications.update_approvals(&computer, &h.boxes, self.approvals.host_items(host));
+            queue(&mut self.notification_worker, &self.jobs, h, changes);
+        }
+        if h.notifications.inventory_checked {
+            self.notify_about_boxes(host, now);
         }
     }
 
@@ -344,7 +238,7 @@ impl State {
         let approval_alerts = self.prefs.approval_notifications_enabled && !self.prefs.discobox_refresh_policy.manual;
         let Some(h) = self.hosts.iter_mut().find(|h| h.id == host && ready(h)) else { return };
         h.notifications.inventory_checked = true;
-        let mut changes = box_notices(h, approval_alerts, activity::now());
+        let mut changes = box_notices(h, &self.approvals, approval_alerts, activity::now());
         changes.post.extend(h.notifications.retries(now, true, false));
         queue(&mut self.notification_worker, &self.jobs, h, changes);
     }
@@ -379,7 +273,7 @@ impl State {
     }
 }
 
-fn box_notices(h: &mut Host, approval_alerts: bool, wall_time: f64) -> Changes {
+fn box_notices(h: &mut Host, approvals: &Approvals, approval_alerts: bool, wall_time: f64) -> Changes {
     let computer = activity::clean_text(&h.name, 100);
     let ids: HashSet<_> = h.boxes.iter().map(|b| b.id.as_str()).collect();
     let withdraw = h.notifications.withdraw_where(|key| matches!(key, Key::Box(id) if !ids.contains(id.as_str())));
@@ -389,11 +283,11 @@ fn box_notices(h: &mut Host, approval_alerts: bool, wall_time: f64) -> Changes {
         if !power.current {
             continue;
         }
-        let activity = Activity::of(b, 0, true, wall_time);
+        let activity = approvals.box_activity(&h.id, b, true, wall_time);
         let title = if activity.needs_you() { activity.label.clone() } else { "Needs attention".into() };
         let duplicate_approval = approval_alerts
             && activity.state == ActivityState::Approval
-            && (!h.notifications.approvals_checked || h.notifications.approval_boxes.contains(&b.id));
+            && (!h.notifications.approvals_checked || activity.approvals > 0);
         let item = Item { host: &h.id, computer: &h.name, b, power, activity: Some(activity) };
         let key = Key::Box(b.id.clone());
         if !b.is_archived() && !duplicate_approval && work::state_of(&item) == WorkState::NeedsYou {
@@ -441,11 +335,7 @@ impl NativeWorker {
                     }
                 }
                 if !failures.is_empty() {
-                    publish(Msg::Notifications(Box::new(Reply {
-                        host,
-                        generation,
-                        outcome: Outcome::DeliveryFailures(failures),
-                    })));
+                    publish(Msg::Notifications(Box::new(Reply { host, generation, failures })));
                 }
             }
             for dismiss in visible.into_values() {
@@ -473,28 +363,25 @@ mod tests {
 
     #[test]
     fn approval_banners_exclude_payloads_and_do_not_repeat_while_pending() {
-        let approval = || {
-            Approval::from_row(json!({
-                "kind": "credential",
-                "credential": {
-                    "id": "request-1", "status": "pending", "sandboxId": "box-1", "name": "GitHub",
-                    "value": "never show this", "justification": "private details"
-                }
-            }))
-            .unwrap()
+        let approval = PendingApproval {
+            key: crate::approvals::Key { host: "local".into(), kind: "credential".into(), id: "request-1".into() },
+            data: json!({
+                "id": "request-1", "status": "pending", "sandboxId": "box-1", "name": "GitHub",
+                "value": "never show this", "justification": "private details"
+            }),
         };
         let b = Sandbox { id: "box-1".into(), display_name: "Example box".into(), ..Default::default() };
         let mut host = HostNotices::default();
-        let first = host.update_approvals("Laptop", std::slice::from_ref(&b), vec![approval()]);
+        let first = host.update_approvals("Laptop", std::slice::from_ref(&b), std::iter::once(&approval));
         assert_eq!(first.post[0].1.title, "Approval needed");
         assert_eq!(
             first.post[0].1.body,
             "Laptop · Example box\nApprove GitHub\nOpen in Discobox to choose the approval details."
         );
-        assert!(host.update_approvals("Laptop", &[], vec![approval()]).post.is_empty());
-        let resolved = host.update_approvals("Laptop", &[], vec![]);
-        assert_eq!(resolved.withdraw, vec![approval().key]);
-        let unknown_box = host.update_approvals("Laptop", &[], vec![approval()]);
+        assert!(host.update_approvals("Laptop", &[], std::iter::once(&approval)).post.is_empty());
+        let resolved = host.update_approvals("Laptop", &[], std::iter::empty());
+        assert_eq!(resolved.withdraw, vec![Key::Approval { kind: "credential".into(), id: "request-1".into() }]);
+        let unknown_box = host.update_approvals("Laptop", &[], std::iter::once(&approval));
         assert!(unknown_box.post[0].1.body.starts_with("Laptop · Box\n"));
     }
 
@@ -508,14 +395,14 @@ mod tests {
             }}
         })).unwrap();
         host.boxes.push(b);
-        let first = box_notices(&mut host, true, 0.0);
+        let first = box_notices(&mut host, &Approvals::default(), true, 0.0);
         assert_eq!(first.post[0].1.title, "Needs an answer");
-        assert!(box_notices(&mut host, true, 0.0).post.is_empty());
+        assert!(box_notices(&mut host, &Approvals::default(), true, 0.0).post.is_empty());
         host.boxes[0].runtime.agent_status.as_mut().unwrap()["sessions"][0]["programStatus"]["kind"] =
             json!("permission");
-        assert!(box_notices(&mut host, true, 0.0).post.is_empty());
+        assert!(box_notices(&mut host, &Approvals::default(), true, 0.0).post.is_empty());
         host.notifications.approvals_checked = true;
-        assert_eq!(box_notices(&mut host, true, 0.0).post[0].1.title, "Needs approval");
+        assert_eq!(box_notices(&mut host, &Approvals::default(), true, 0.0).post[0].1.title, "Needs approval");
     }
 
     #[test]

@@ -1,7 +1,9 @@
 //! Project approval queues and the captured review context for one request.
 
-use crate::app::{Msg, State};
+use crate::activity::Activity;
+use crate::app::{Msg, Presence, State};
 use crate::client::{ClientError, Operation, Request, Result, decode};
+use crate::model::Sandbox;
 use rune::TextEdit;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -44,7 +46,7 @@ impl Item {
     }
 
     pub fn sandbox(&self) -> &str {
-        self.data["requesterSandboxId"].as_str().or(self.data["sandboxId"].as_str()).unwrap_or_default()
+        string(&self.data, "requesterSandboxId", string(&self.data, "sandboxId", ""))
     }
 
     pub fn title(&self) -> String {
@@ -52,9 +54,11 @@ impl Item {
             "trust" => format!("Trust {}", string(&self.data, "host", "certificate")),
             "adoption" => "Allow this box to lead another box?".into(),
             "apiAccess" => "Allow Discobox API access?".into(),
-            _ if self.refresh() => format!("Refresh {}", string(&self.data, "secretName", "credential")),
+            "refresh" => format!("Refresh {}", string(&self.data, "secretName", "credential")),
             "credential" => {
-                format!("Approve {}", string(&self.data, "name", string(&self.data, "wellKnownId", "credential")))
+                let action = if self.refresh() { "Refresh" } else { "Approve" };
+                let name = string(&self.data, "name", string(&self.data, "wellKnownId", "credential"));
+                format!("{action} {name}")
             }
             other => format!("Review {other} request"),
         }
@@ -74,8 +78,19 @@ struct Inbox {
 struct Queue {
     generation: u64,
     next: Option<f64>,
+    requested: bool,
+    answered_during_read: bool,
     items: Vec<Item>,
     error: Option<String>,
+}
+
+impl Queue {
+    fn request_refresh(&mut self, now: f64) {
+        self.requested = true;
+        if self.next.is_some() {
+            self.next = Some(now);
+        }
+    }
 }
 
 #[derive(Default)]
@@ -383,7 +398,15 @@ impl Approvals {
     }
 
     pub fn count_for_box(&self, host: &str, box_id: &str) -> usize {
-        self.queues.get(host).map_or(0, |q| q.items.iter().filter(|item| item.sandbox() == box_id).count())
+        self.host_items(host).filter(|item| item.sandbox() == box_id).count()
+    }
+
+    pub fn box_activity(&self, host: &str, box_: &Sandbox, reachable: bool, now: f64) -> Activity {
+        Activity::of(box_, self.count_for_box(host, &box_.id), reachable, now)
+    }
+
+    pub(crate) fn host_items(&self, host: &str) -> impl Iterator<Item = &Item> {
+        self.queues.get(host).into_iter().flat_map(|q| &q.items)
     }
 
     pub fn count(&self) -> usize {
@@ -394,8 +417,8 @@ impl Approvals {
         self.queues.values().find_map(|q| q.error.as_deref())
     }
 
-    pub fn next_wake(&self) -> Option<f64> {
-        self.queues.values().filter_map(|q| q.next).reduce(f64::min)
+    pub fn next_wake(&self, manual: bool) -> Option<f64> {
+        self.queues.values().filter(|q| !manual || q.requested).filter_map(|q| q.next).reduce(f64::min)
     }
 }
 
@@ -418,14 +441,21 @@ impl State {
 
     pub fn refresh_approvals(&mut self) {
         for q in self.approvals.queues.values_mut() {
-            if q.next.is_some() {
-                q.next = Some(self.now);
-            }
+            q.request_refresh(self.now);
         }
         self.tick_approvals(self.now);
     }
 
+    pub(crate) fn approval_inventory_changed(&mut self, host: &str, now: f64) {
+        if !self.prefs.discobox_refresh_policy.manual
+            && let Some(queue) = self.approvals.queues.get_mut(host)
+        {
+            queue.request_refresh(now);
+        }
+    }
+
     pub fn tick_approvals(&mut self, now: f64) {
+        let manual = self.prefs.discobox_refresh_policy.manual;
         self.approvals.queues.retain(|id, q| {
             self.hosts.iter().any(|h| h.id == *id && h.connection.is_connected() && h.generation == q.generation)
         });
@@ -433,14 +463,17 @@ impl State {
             let Some(project) = host.project_id.clone() else { continue };
             let q = self.approvals.queues.entry(host.id.clone()).or_insert_with(|| Queue {
                 next: Some(now),
+                requested: true,
+                answered_during_read: false,
                 generation: host.generation,
                 items: Vec::new(),
                 error: None,
             });
-            if q.next.is_none_or(|at| at > now) {
+            if (manual && !q.requested) || q.next.is_none_or(|at| at > now) {
                 continue;
             }
             q.next = None;
+            q.requested = false;
             let (client, id, generation) = (host.client.clone(), host.id.clone(), host.generation);
             self.jobs.spawn(move || {
                 let result = client
@@ -453,7 +486,11 @@ impl State {
                             .enumerate()
                             .filter_map(|(i, row)| {
                                 let kind = row["kind"].as_str()?.to_string();
-                                let data = row.get(&kind).unwrap_or(&Value::Null).clone();
+                                let data = row.get(&kind)?;
+                                if data["status"] != "pending" {
+                                    return None;
+                                }
+                                let data = data.clone();
                                 let request_id =
                                     data["id"].as_str().map(str::to_string).unwrap_or_else(|| format!("unknown-{i}"));
                                 Some(Item { key: Key { host: id.clone(), kind, id: request_id }, data })
@@ -572,8 +609,18 @@ impl State {
         }
         match update {
             Update::Inbox(result) => {
+                let active = self.active_host().is_some_and(|h| h.id == host);
+                let interval = match (self.presence, active) {
+                    (Presence::Focused, true) => 2.0,
+                    (Presence::Hidden, _) => 10.0,
+                    _ => 5.0,
+                };
                 let Some(q) = self.approvals.queues.get_mut(&host) else { return };
-                q.next = Some(now + 20.0);
+                q.next = Some(if q.requested { now } else { now + if result.is_ok() { interval } else { 20.0 } });
+                // An inbox reply already in flight could still contain an answered request.
+                if std::mem::take(&mut q.answered_during_read) {
+                    return;
+                }
                 match result {
                     Ok(items) => {
                         if let Some(review) = self.approvals.review.as_mut().filter(|r| r.item.key.host == host)
@@ -585,8 +632,14 @@ impl State {
                         q.items = items;
                         q.error = None;
                     }
-                    Err(error) => q.error = Some(error.message),
+                    Err(error) => {
+                        if matches!(error.http_status, Some(401 | 403 | 404 | 405)) {
+                            q.items.clear();
+                        }
+                        q.error = Some(error.message);
+                    }
                 }
+                self.approval_notices_changed(&host, now);
             }
             Update::Context { id, result } => {
                 let Some(review) = self.approvals.review.as_mut().filter(|r| r.id == id) else { return };
@@ -613,9 +666,9 @@ impl State {
                     && let Some(q) = self.approvals.queues.get_mut(&host)
                 {
                     q.items.retain(|item| item.key != key);
-                    if q.next.is_some() {
-                        q.next = Some(now);
-                    }
+                    q.answered_during_read = q.next.is_none();
+                    q.request_refresh(now);
+                    self.approval_notices_changed(&host, now);
                 }
                 if let Some(review) = self.approvals.review.as_mut().filter(|r| r.id == id) {
                     review.busy = false;

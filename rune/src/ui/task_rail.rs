@@ -171,6 +171,14 @@ fn task_list(s: &State, family: &Family<'_>, p: &Palette) -> El {
 
 fn task_pane(s: &State, pane: &Pane, p: &Palette) -> El {
     let tabs = segmented("task-view", &Tab::ALL, pane.tab, p, |s: &mut State, tab| s.pick_task_tab(tab)).w_full();
+    let count = s.approvals.count_for_box(&pane.target.host, &pane.target.id);
+    let approvals = (count > 0).then(|| {
+        let target = pane.target.clone();
+        row().child(
+            button("task-review-approvals", &format!("Review approvals ({count})"), false, p)
+                .on_press(move |s: &mut State| s.open_box_approvals(target.host.clone(), target.id.clone())),
+        )
+    });
     let header = col()
         .w_full()
         .px(10.0)
@@ -187,6 +195,7 @@ fn task_pane(s: &State, pane: &Pane, p: &Palette) -> El {
                         .on_press(|s: &mut State| s.read_task_pane()),
                 ),
         )
+        .children(approvals)
         .child(tabs);
     card_body(col().h_full().min_h(0.0).child(header).child(line(p)).child(content(pane, p)), p)
 }
