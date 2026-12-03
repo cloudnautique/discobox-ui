@@ -1,15 +1,23 @@
 name: Rune app
 
-# The cross-platform Rune port, built from rune/. Separate from the Swift app's
-# "Build preview" workflow: it runs on its own branch and paths, and releases on
-# rune-v* tags (the Swift app releases on v* tags).
+# Build the Rune app from the repository root and release on rune-v* tags.
 on:
   push:
-    branches: [rune]
-    paths: ['rune/**', '.github/workflows/rune.yml']
+    branches: [main]
+    paths: &rune-paths
+      - '.github/workflows/rune.yml'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'build.rs'
+      - 'rustfmt.toml'
+      - 'src/**'
+      - 'assets/**'
+      - 'packaging/**'
+      - 'README.md'
     tags: ['rune-v*']
   pull_request:
-    paths: ['rune/**', '.github/workflows/rune.yml']
+    branches: [main]
+    paths: *rune-paths
   workflow_dispatch:
 
 # Keep only the latest run for each PR or branch. Give release tag runs their
@@ -29,10 +37,6 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   RUSTFLAGS: -D warnings
-
-defaults:
-  run:
-    working-directory: rune
 
 jobs:
   # Formatting needs no system packages or build cache, so it reports in seconds.
@@ -95,10 +99,9 @@ jobs:
           pkg-config --print-errors --exists glib-2.0 gtk+-3.0 gdk-x11-3.0 gdk-wayland-3.0 xkbcommon webkit2gtk-4.1 dbus-1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: rune
-          # Share the cache with PRs targeting rune and save it from rune runs.
+          # Share the cache with PRs targeting main and save it from main runs.
           shared-key: rune-lint-${{ runner.os }}
-          save-if: ${{ github.ref == 'refs/heads/rune' }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo clippy --all-targets
 
   build:
@@ -133,10 +136,9 @@ jobs:
         run: *install-linux-dev
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: rune
-          # Keep one cache key per build target across rune and its PRs.
+          # Keep one cache key per build target across main and its PRs.
           shared-key: rune-build-${{ matrix.name }}
-          save-if: ${{ github.ref == 'refs/heads/rune' }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo test
       - name: Verify macOS bundle icon
         if: runner.os == 'macOS'
@@ -151,13 +153,13 @@ jobs:
         if: >-
           ${{ github.event_name == 'workflow_dispatch' ||
             (github.event_name == 'push' &&
-              (github.ref == 'refs/heads/rune' || startsWith(github.ref, 'refs/tags/rune-v'))) }}
+              (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/rune-v'))) }}
       - name: Package
         id: package
         if: >-
           ${{ github.event_name == 'workflow_dispatch' ||
             (github.event_name == 'push' &&
-              (github.ref == 'refs/heads/rune' || startsWith(github.ref, 'refs/tags/rune-v'))) }}
+              (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/rune-v'))) }}
         shell: bash
         run: |
           package="discobox-${{ matrix.name }}"
@@ -176,13 +178,13 @@ jobs:
             archive="$package.tar.gz"
             tar czf "$archive" "$package"
           fi
-          printf 'path=rune/dist/%s\n' "$archive" >> "$GITHUB_OUTPUT"
+          printf 'path=dist/%s\n' "$archive" >> "$GITHUB_OUTPUT"
       # Upload the finished archive directly so Actions downloads take one extraction.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: >-
           ${{ github.event_name == 'workflow_dispatch' ||
             (github.event_name == 'push' &&
-              (github.ref == 'refs/heads/rune' || startsWith(github.ref, 'refs/tags/rune-v'))) }}
+              (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/rune-v'))) }}
         with:
           path: ${{ steps.package.outputs.path }}
           archive: false
@@ -195,9 +197,6 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
-    defaults:
-      run:
-        working-directory: .
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
