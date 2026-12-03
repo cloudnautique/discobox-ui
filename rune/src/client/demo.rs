@@ -28,6 +28,7 @@ struct Inner {
     session_counter: u64,
     new_boxes: Vec<Value>,
     pending_requests: bool,
+    worker_approval_pending: bool,
     answered_requests: HashSet<String>,
     created: u32,
     deleted_demo_secret: bool,
@@ -44,6 +45,10 @@ const BOXES: &str = r#"{"sandboxes":[
 impl DemoClient {
     pub fn new(pending_requests: bool) -> DemoClient {
         DemoClient { inner: Mutex::new(Inner { pending_requests, ..Inner::default() }) }
+    }
+
+    pub fn set_worker_approval_pending(&self, pending: bool) {
+        self.inner.lock().expect("demo fixture").worker_approval_pending = pending;
     }
 
     fn all_boxes(inner: &Inner) -> Vec<Value> {
@@ -67,13 +72,24 @@ fn demo_secret() -> Value {
         "routes":[{"hosts":["api.github.com"],"methods":["GET"],"paths":["/repos/example/project/**"]}]})
 }
 
-fn approval_fixtures() -> Vec<Value> {
-    vec![
-        json!({"kind":"credential","credential":{"id":"demo-request","sandboxId":"demo-ui","status":"pending","name":"GitHub","wellKnownId":"github","hosts":["api.github.com"],"grantTTLSeconds":3600,"justification":"Read repository issues to investigate a reported bug.","policy":{"statements":[{"effect":"allow","actions":["read"],"resource":{"type":"issue"}}],"resolved":{"primary.repo":"example/project"}}}}),
-        json!({"kind":"credential","credential":{"id":"demo-scoped","sandboxId":"demo-ui","status":"pending","name":"GitHub","envName":"GH_TOKEN","justification":"Open a pull request and share access with a review box.","use":{"routes":["GET api.github.com/repos/example/project/**"]},"delegate":{"routes":["GET api.github.com/repos/example/project/pulls/**"]}}}),
-        json!({"kind":"trust","trust":{"id":"demo-trust","sandboxId":"demo-ui","status":"pending","grantTTLSeconds":7200,"host":"preview.example.test:443","justification":"Read the development service’s certificate.","certificates":[{"subject":"preview.example.test","spkiSha256":"4a00611bde40495298203be4edf10c55","isCA":false}]}}),
-        json!({"kind":"apiAccess","apiAccess":{"id":"demo-consent","sandboxId":"demo-ui","status":"pending","reason":"Read project state from the command line.","justification":"Check whether the required test pool has available capacity."}}),
-    ]
+fn approval_fixtures(inner: &Inner) -> Vec<Value> {
+    let mut rows = if inner.pending_requests {
+        vec![
+            json!({"kind":"credential","credential":{"id":"demo-request","sandboxId":"demo-ui","status":"pending","name":"GitHub","wellKnownId":"github","hosts":["api.github.com"],"grantTTLSeconds":3600,"justification":"Read repository issues to investigate a reported bug.","policy":{"statements":[{"effect":"allow","actions":["read"],"resource":{"type":"issue"}}],"resolved":{"primary.repo":"example/project"}}}}),
+            json!({"kind":"credential","credential":{"id":"demo-scoped","sandboxId":"demo-ui","status":"pending","name":"GitHub","envName":"GH_TOKEN","justification":"Open a pull request and share access with a review box.","use":{"routes":["GET api.github.com/repos/example/project/**"]},"delegate":{"routes":["GET api.github.com/repos/example/project/pulls/**"]}}}),
+            json!({"kind":"trust","trust":{"id":"demo-trust","sandboxId":"demo-ui","status":"pending","grantTTLSeconds":7200,"host":"preview.example.test:443","justification":"Read the development service’s certificate.","certificates":[{"subject":"preview.example.test","spkiSha256":"4a00611bde40495298203be4edf10c55","isCA":false}]}}),
+            json!({"kind":"apiAccess","apiAccess":{"id":"demo-consent","sandboxId":"demo-ui","status":"pending","reason":"Read project state from the command line.","justification":"Check whether the required test pool has available capacity."}}),
+        ]
+    } else {
+        Vec::new()
+    };
+    if inner.worker_approval_pending {
+        rows.push(json!({"kind":"apiAccess","apiAccess":{
+            "id":"demo-worker-consent","requesterSandboxId":"demo-api","sandboxId":"demo-ui","status":"pending",
+            "reason":"Read project state from the command line.","justification":"Check the review box’s project status."
+        }}));
+    }
+    rows
 }
 
 fn ok(v: Value) -> Result<Vec<u8>> {
@@ -276,28 +292,23 @@ impl Client for DemoClient {
                 ok(json!({}))
             }
             Operation::Approvals => {
-                let rows = if inner.pending_requests {
-                    let mut rows = approval_fixtures();
-                    rows.retain(|row| {
-                        let kind = row["kind"].as_str().unwrap();
-                        !inner.answered_requests.contains(row[kind]["id"].as_str().unwrap())
-                    });
-                    rows
-                } else {
-                    Vec::new()
-                };
+                let mut rows = approval_fixtures(&inner);
+                rows.retain(|row| {
+                    let kind = row["kind"].as_str().unwrap();
+                    !inner.answered_requests.contains(row[kind]["id"].as_str().unwrap())
+                });
                 ok(json!({"approvalRequests":rows}))
             }
             Operation::Answer => {
                 let id = request.request_id.as_deref().unwrap_or_default();
-                let exists = approval_fixtures().iter().any(|row| row[row["kind"].as_str().unwrap()]["id"] == id);
-                if !exists || !inner.pending_requests || !inner.answered_requests.insert(id.to_string()) {
+                let exists = approval_fixtures(&inner).iter().any(|row| row[row["kind"].as_str().unwrap()]["id"] == id);
+                if !exists || !inner.answered_requests.insert(id.to_string()) {
                     return Err(ClientError::new("This request has already been answered; refresh the inbox."));
                 }
                 ok(json!({}))
             }
             Operation::ApprovalContext => {
-                let row = approval_fixtures()
+                let row = approval_fixtures(&inner)
                     .into_iter()
                     .find(|row| row["credential"]["id"].as_str() == request.request_id.as_deref())
                     .ok_or_else(|| ClientError::new("Request not found"))?;

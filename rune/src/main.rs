@@ -747,6 +747,16 @@ fn main() {
                 task_scene(s);
                 s.jobs.set_inline(false);
             }),
+            ("task-approval", |s| {
+                task_scene(s);
+                let client = client::DemoClient::new(false);
+                client.set_worker_approval_pending(true);
+                s.hosts[0].client = std::sync::Arc::new(client);
+                s.refresh_approvals();
+                s.open_task(app::BoxRef::new("demo", "demo-api"));
+                s.tick(0.0);
+                s.jobs.set_inline(false);
+            }),
             ("task-terminal", |s| {
                 task_scene(s);
                 s.open_task(app::BoxRef::new("demo", "demo-api"));

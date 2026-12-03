@@ -425,21 +425,22 @@ mod tests {
             serde_json::from_value(json!({"id": "box", "projectId": "p", "displayName": "Box", "runtime": runtime}))
                 .unwrap()
         };
-        let check = |b: &Sandbox, current: bool| {
+        let check = |b: &Sandbox, current: bool, approvals| {
             let it = Item {
                 host: "local",
                 computer: "Local",
                 b,
-                activity: Some(Activity::of(b, 0, true, 0.0)),
+                activity: Some(Activity::of(b, approvals, true, 0.0)),
                 power: Power::of(b, current, 0.0),
             };
             (state_of(&it), status_label(&it))
         };
-        assert_eq!(check(&make("running", Some("working")), true).0, WorkState::Working);
-        assert_eq!(check(&make("running", Some("idle")), true), (WorkState::Running, "Idle".to_string()));
-        assert_eq!(check(&make("running", Some("working")), false).0, WorkState::Unknown);
-        assert_eq!(check(&make("stopped", None), true).0, WorkState::Stopped);
-        assert_eq!(check(&make("restarting", None), true).0, WorkState::Transitioning);
-        assert_eq!(check(&make("failed", None), true).0, WorkState::NeedsYou);
+        assert_eq!(check(&make("running", Some("working")), true, 0).0, WorkState::Working);
+        assert_eq!(check(&make("running", Some("idle")), true, 0), (WorkState::Running, "Idle".to_string()));
+        assert_eq!(check(&make("running", Some("working")), false, 0).0, WorkState::Unknown);
+        assert_eq!(check(&make("stopped", None), true, 0).0, WorkState::Stopped);
+        assert_eq!(check(&make("restarting", None), true, 0).0, WorkState::Transitioning);
+        assert_eq!(check(&make("failed", None), true, 0).0, WorkState::NeedsYou);
+        assert_eq!(check(&make("stopped", None), true, 2), (WorkState::NeedsYou, "Needs approval".into()));
     }
 }
