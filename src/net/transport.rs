@@ -16,11 +16,22 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite};
+use url::{Host, Url};
 
 /// The logical host every non-HTTP transport sends (`endpoint.go`).
 pub const LOCAL_HOST: &str = "discobox.local";
 /// Bodies larger than this are refused, as the companion refuses them.
 pub const MAX_BODY: usize = 8 << 20;
+
+fn is_loopback_url(base: &str) -> bool {
+    let Ok(url) = Url::parse(base) else { return false };
+    match url.host() {
+        Some(Host::Domain(host)) => matches!(host, "localhost" | "localhost."),
+        Some(Host::Ipv4(ip)) => ip.is_loopback(),
+        Some(Host::Ipv6(ip)) => ip.is_loopback() || ip.to_ipv4_mapped().is_some_and(|ip| ip.is_loopback()),
+        None => false,
+    }
+}
 
 pub(crate) enum EventBody {
     Http(reqwest::Response),
@@ -186,11 +197,13 @@ impl Transport {
                 };
                 Ok(match resolved {
                     Endpoint::Http(base) => {
-                        let client = reqwest::Client::builder()
+                        let mut builder = reqwest::Client::builder()
                             .connect_timeout(Duration::from_secs(10))
-                            .redirect(reqwest::redirect::Policy::none())
-                            .build()
-                            .map_err(|e| ClientError::new(format!("HTTP client: {e}")))?;
+                            .redirect(reqwest::redirect::Policy::none());
+                        if is_loopback_url(&base) {
+                            builder = builder.no_proxy();
+                        }
+                        let client = builder.build().map_err(|e| ClientError::new(format!("HTTP client: {e}")))?;
                         Route::Http { base, client }
                     }
                     Endpoint::Unix(path) => Route::Unix(path),
@@ -513,5 +526,28 @@ mod tests {
         assert_eq!(retry.next().await.unwrap().unwrap().as_ref(), &bytes[2 * chunk..]);
         assert!(retry.next().await.is_none());
         assert_eq!(reported.load(Ordering::Relaxed), bytes.len() as u64);
+    }
+
+    #[test]
+    fn bypasses_proxies_only_for_loopback_hosts() {
+        for base in [
+            "http://localhost:1234",
+            "https://LOCALHOST.",
+            "http://127.0.0.1",
+            "http://127.10.20.30",
+            "http://[::1]:1234",
+            "http://[::ffff:127.0.0.1]",
+        ] {
+            assert!(is_loopback_url(base), "{base}");
+        }
+        for base in [
+            "https://localhost.example",
+            "http://localhost@example.test",
+            "http://192.168.1.1",
+            "http://[::]",
+            "https://[::ffff:192.0.2.1]",
+        ] {
+            assert!(!is_loopback_url(base), "{base}");
+        }
     }
 }

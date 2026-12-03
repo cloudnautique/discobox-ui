@@ -694,8 +694,8 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn timed_out_cli_keeps_stderr() {
-        let args = ["-c".into(), "printf 'still trying the relay' >&2; while :; do :; done".into()];
-        let error = run_cli_for(Path::new("/bin/sh"), &args, "", Duration::from_millis(150)).unwrap_err();
+        let args = ["-c".into(), "printf 'still trying the relay' >&2; exec /bin/sleep 30".into()];
+        let error = run_cli_for(Path::new("/bin/sh"), &args, "", Duration::from_secs(1)).unwrap_err();
         assert!(error.starts_with("The Discobox CLI timed out."));
         assert!(error.ends_with("still trying the relay"));
     }

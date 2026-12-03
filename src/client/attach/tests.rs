@@ -113,8 +113,17 @@ async fn will_not_attach_to_a_stopped_box_or_a_stale_exec() {
 #[tokio::test]
 async fn resumes_over_websocket_and_resends_only_unacknowledged_input() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let (mut session, worker) =
-        Session::new(Arc::new(api(&listener)), Target::new("project", "box", "exec").unwrap(), None, true, || {});
+    let (mut session, worker) = Session::with_retry_delay(
+        Arc::new(api(&listener)),
+        Target::new("project", "box", "exec").unwrap(),
+        None,
+        true,
+        || {},
+        |attempt, fast| {
+            assert_eq!((attempt, fast), (0, true));
+            Duration::ZERO
+        },
+    );
     let input = session.input();
     let worker = tokio::spawn(worker);
     assert!(timeout(Duration::from_millis(25), listener.accept()).await.is_err());

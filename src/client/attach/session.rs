@@ -54,11 +54,22 @@ impl Session {
         visible: bool,
         wake: impl Fn() + Send + Sync + 'static,
     ) -> (Self, impl Future<Output = ()> + Send + 'static) {
+        Self::with_retry_delay(client, target, size, visible, wake, retry_delay)
+    }
+
+    pub(super) fn with_retry_delay(
+        client: Arc<dyn Client>,
+        target: Target,
+        size: Option<(u16, u16)>,
+        visible: bool,
+        wake: impl Fn() + Send + Sync + 'static,
+        retry_delay: fn(usize, bool) -> Duration,
+    ) -> (Self, impl Future<Output = ()> + Send + 'static) {
         let (events_tx, events) = mpsc::channel(512);
         let (input, input_rx) = mpsc::channel(256);
         let (controls, controls_rx) = watch::channel(Controls { size, visible, reconnect: 0 });
         let session = Self { events, input: Input(input), controls };
-        let worker = run(client, target, input_rx, controls_rx, Delivery { events: events_tx, wake });
+        let worker = run(client, target, input_rx, controls_rx, Delivery { events: events_tx, wake }, retry_delay);
         (session, worker)
     }
 
@@ -337,6 +348,7 @@ async fn run(
     mut input: mpsc::Receiver<Bytes>,
     mut controls: watch::Receiver<Controls>,
     delivery: Delivery<impl Fn()>,
+    retry_delay: fn(usize, bool) -> Duration,
 ) {
     let Some(transport) = client.terminal_transport() else {
         let _ = delivery.status(Status::Disconnected("This connection does not support terminal attach".into())).await;
@@ -380,9 +392,10 @@ async fn run(
         retry_budget.connection_ended(connected_since.map(|at| at.elapsed()));
         let (status, retry_after) = match failure {
             Failure::Closed => break,
-            Failure::Retry(message) => {
-                (Status::Reconnecting(message), Some(retry_budget.network_delay(controls.borrow().visible)))
-            }
+            Failure::Retry(message) => (
+                Status::Reconnecting(message),
+                Some(retry_budget.network_delay(controls.borrow().visible, retry_delay)),
+            ),
             Failure::Rejected(message) => (Status::Disconnected(message), None),
             Failure::Ended(message) => (Status::Ended(message), None),
             Failure::Stalled => (Status::Stalled, retry_budget.stall_delay()),
@@ -433,7 +446,7 @@ impl RetryBudget {
         }
     }
 
-    fn network_delay(&mut self, visible: bool) -> Duration {
+    fn network_delay(&mut self, visible: bool, retry_delay: fn(usize, bool) -> Duration) -> Duration {
         let fast = !self.tried_network && visible;
         let delay = retry_delay(self.attempt, fast);
         self.tried_network = true;
