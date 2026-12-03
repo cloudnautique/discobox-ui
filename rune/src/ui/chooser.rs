@@ -3,11 +3,10 @@
 use super::icons;
 use super::widgets::{keycap, menu_button, sheet, status_light};
 use crate::app::{BoxRef, State};
-use crate::model::Indicator;
 use crate::theme::{Palette, font};
 use rune::{Cursor, El, Key, PopupItem, PopupMenu, ScrollSpec, Tx, col, el, icon, row, text, text_input};
 
-pub fn chooser(s: &State, p: &Palette) -> El {
+pub fn chooser(s: &State, animate_lights: bool, p: &Palette) -> El {
     let Some(c) = &s.chooser else { return el() };
     let rows = s.chooser_rows();
 
@@ -138,8 +137,9 @@ pub fn chooser(s: &State, p: &Palette) -> El {
                 .checked(on)
                 .label(r.b.title().to_string())
                 .on_press(move |s: &mut State| s.chooser_pick(pick.clone()))
-                .child(status_light(Indicator::of(r.b, r.host.connection.is_connected()), p))
+                .child(status_light(s.box_indicator(r.host, r.b), animate_lights, p))
                 .child(details)
+                .children(super::maintenance::indicators(r.b, p))
                 .child(
                     el().max_w(125.0)
                         .px(6.0)

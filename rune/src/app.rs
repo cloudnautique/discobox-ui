@@ -544,6 +544,14 @@ impl State {
         items
     }
 
+    pub fn box_indicator(&self, h: &Host, b: &Sandbox) -> crate::model::Indicator {
+        let now = crate::activity::now();
+        let reachable = h.connection.is_connected();
+        let power = crate::activity::Power::of(b, reachable, now);
+        let activity = self.approvals.box_activity(&h.id, b, reachable, now);
+        crate::model::Indicator::of(b, &activity, reachable, &power)
+    }
+
     /// The families the inbox lists, after search and the state filter.
     pub fn inbox_families<'a>(&self, items: &'a [work::Item<'a>]) -> Vec<work::Family<'a>> {
         let query = self.search.text.clone();

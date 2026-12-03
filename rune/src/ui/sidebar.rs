@@ -4,12 +4,12 @@
 use super::icons;
 use super::widgets::{icon_button, segmented, status_light};
 use crate::app::{ActivityFilter, BoxRef, Connection, Host, InboxFilter, SidebarMode, SidebarRow, State};
-use crate::model::{Indicator, Sandbox};
+use crate::model::{IndicatorState, Sandbox};
 use crate::prefs::Grouping;
 use crate::theme::{Palette, font};
 use rune::{Color, Cursor, El, PopupItem, PopupMenu, ScrollSpec, Tx, col, el, icon, row, text, text_input};
 
-pub fn sidebar(s: &State, p: &Palette) -> El {
+pub fn sidebar(s: &State, animate_lights: bool, p: &Palette) -> El {
     let modes = [(SidebarMode::Inbox, "Work inbox"), (SidebarMode::Boxes, "Boxes")];
     let bar = col().key("sidebar").w(s.sidebar_width).h_full().min_h(0.0).fill(p.sidebar).child(
         row().px(10.0).pt(8.0).child(
@@ -22,7 +22,7 @@ pub fn sidebar(s: &State, p: &Palette) -> El {
             .child(search(s, p))
             .child(inbox_filters(s, p))
             .child(computers(s, p))
-            .child(super::inbox::list(s, p))
+            .child(super::inbox::list(s, animate_lights, p))
             .child(super::usage::shelf(s, p))
             .child(footer(s, p)),
         SidebarMode::Boxes => bar
@@ -31,7 +31,7 @@ pub fn sidebar(s: &State, p: &Palette) -> El {
             .child(filters(s, p))
             .child(tag_capsules(s, p))
             .child(computers(s, p))
-            .child(list(s, p))
+            .child(list(s, animate_lights, p))
             .child(super::actions::bulk_bar(s, p))
             .child(super::usage::shelf(s, p))
             .child(footer(s, p)),
@@ -337,7 +337,7 @@ fn computer_menu(s: &State, id: &str, at: impl Into<rune::PopupAnchor>, tx: &mut
     });
 }
 
-fn list(s: &State, p: &Palette) -> El {
+fn list(s: &State, animate_lights: bool, p: &Palette) -> El {
     let rows = s.sidebar_rows();
     let mut list = col().key("box-list").w_full().px(7.0).pb(8.0).gap(1.0).role("list").label("Boxes");
     if !s.loaded() {
@@ -371,7 +371,7 @@ fn list(s: &State, p: &Palette) -> El {
                 text(title).font(font::CAPTION_SEMIBOLD).color(p.text_tertiary).px(4.0).pt(8.0).pb(3.0)
             }
             SidebarRow::Group { name, kind, count, collapsed } => group_header(name, kind, count, collapsed, p),
-            SidebarRow::Box { host, b, depth, .. } => box_row(s, host, b, depth, show_computer, p),
+            SidebarRow::Box { host, b, depth, .. } => box_row(s, host, b, depth, show_computer, animate_lights, p),
         });
     }
     col().w_full().grow(1.0).min_h(0.0).child(list.scroll(ScrollSpec::default()).grow(1.0).min_h(0.0))
@@ -426,10 +426,18 @@ fn group_header(name: String, kind: Grouping, count: usize, collapsed: bool, p: 
         .child(text(count.to_string()).font(font::CAPTION2).color(p.text_tertiary))
 }
 
-fn box_row(s: &State, h: &Host, b: &Sandbox, depth: usize, show_computer: bool, p: &Palette) -> El {
+fn box_row(
+    s: &State,
+    h: &Host,
+    b: &Sandbox,
+    depth: usize,
+    show_computer: bool,
+    animate_lights: bool,
+    p: &Palette,
+) -> El {
     let target = BoxRef::new(&h.id, &b.id);
     let selected = s.selected.as_ref() == Some(&target) || s.box_selection.contains(&target);
-    let indicator = Indicator::of(b, h.connection.is_connected() || h.loaded);
+    let indicator = s.box_indicator(h, b);
     let mut detail = Vec::new();
     if s.is_pending(&target) {
         detail.push("Working…".to_string());
@@ -444,7 +452,7 @@ fn box_row(s: &State, h: &Host, b: &Sandbox, depth: usize, show_computer: bool, 
     if show_computer {
         detail.push(h.name.clone());
     }
-    let detail_color = if indicator == Indicator::Error { p.activity_failure } else { p.text_secondary };
+    let detail_color = if indicator.state == IndicatorState::Error { p.activity_failure } else { p.text_secondary };
     let (pick, menu_target) = (target.clone(), target.clone());
     // Last-known boxes of a computer that can't be reached are dimmed.
     let dim = !h.connection.is_connected();
@@ -470,13 +478,27 @@ fn box_row(s: &State, h: &Host, b: &Sandbox, depth: usize, show_computer: bool, 
             }
             box_menu(s, &menu_target, press, tx);
         })
-        .child(status_light(indicator, p))
+        .child(status_light(indicator, animate_lights, p))
         .child(
             col()
                 .grow(1.0)
                 .min_w(0.0)
                 .gap(2.0)
-                .child(text(b.title().to_string()).font(font::CALLOUT_MEDIUM).color(p.text).max_lines(2))
+                .child(
+                    row()
+                        .w_full()
+                        .gap(7.0)
+                        .center_y()
+                        .child(
+                            text(b.title().to_string())
+                                .font(font::CALLOUT_MEDIUM)
+                                .color(p.text)
+                                .max_lines(2)
+                                .grow(1.0)
+                                .min_w(0.0),
+                        )
+                        .children(super::maintenance::indicators(b, p)),
+                )
                 .child(text(detail.join(" · ")).font(font::CAPTION).color(detail_color).truncate()),
         )
 }

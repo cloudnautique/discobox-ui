@@ -294,11 +294,19 @@ fn run_command(s: &mut State, command: Command, tx: &mut Tx) {
 }
 
 fn on_focus(s: &mut State, focused: bool, _: &mut Tx) {
-    s.set_presence(if focused { Presence::Focused } else { Presence::Visible });
+    if focused {
+        s.set_presence(Presence::Focused);
+    } else if s.presence != Presence::Hidden {
+        s.set_presence(Presence::Visible);
+    }
 }
 
 fn on_visibility(s: &mut State, visible: bool, _: &mut Tx) {
-    s.set_presence(if visible { Presence::Visible } else { Presence::Hidden });
+    if !visible {
+        s.set_presence(Presence::Hidden);
+    } else if s.presence == Presence::Hidden {
+        s.set_presence(Presence::Visible);
+    }
 }
 
 fn on_power(s: &mut State, event: PowerEvent, _: &mut Tx) {
@@ -396,6 +404,31 @@ fn demo_box_scene(s: &mut State, box_id: &str) {
         s.tick(0.0);
     }
     s.jobs.set_inline(false);
+}
+
+fn indicators_scene(s: &mut State) {
+    demo_scene(s);
+    s.prefs.discobox_refresh_policy.manual = true;
+    s.prefs.inspector_open = false;
+    s.sidebar_mode = app::SidebarMode::Boxes;
+    s.host_mut("demo").unwrap().boxes = serde_json::from_str(
+        r#"[
+            {"id":"indicator-working","displayName":"Working","runtime":{"state":"ready","runtimeState":"running",
+                "agentStatus":{"sessions":[{"primary":true,"execStatus":"running","programStatus":{"state":"working"}}]}}},
+            {"id":"idle","parentSandboxId":"indicator-working","displayName":"Running idle",
+                "runtime":{"state":"ready","runtimeState":"running","upgrade":{"available":true}}},
+            {"id":"warning","displayName":"Running with a warning",
+                "runtime":{"state":"ready","runtimeState":"running","errorMessage":"Optional background setup failed"}},
+            {"id":"repairing","displayName":"Repair in progress","runtime":{"state":"failed","displayState":"repairing"}},
+            {"id":"failed","parentSandboxId":"indicator-working","displayName":"Needs repair",
+                "runtime":{"state":"failed","errorMessage":"Pinned image was removed.","errorReason":"image_unavailable","upgrade":{"available":true}}},
+            {"id":"stopped","displayName":"Stopped","runtime":{"state":"ready","runtimeState":"stopped"}},
+            {"id":"stale","displayName":"Stale power report",
+                "runtime":{"state":"ready","runtimeState":"running","stateReportedAt":"2026-01-01T00:00:00Z"}}
+        ]"#,
+    )
+    .unwrap();
+    s.select(app::BoxRef::new("demo", "indicator-working"));
 }
 
 fn extras_scene(s: &mut State) {
@@ -671,6 +704,16 @@ fn main() {
                 }
             }),
             ("desktop", |s| service_scene(s, true)),
+            ("indicators", indicators_scene),
+            ("indicators-chooser", |s| {
+                indicators_scene(s);
+                s.open_chooser();
+            }),
+            ("indicators-tasks", |s| {
+                indicators_scene(s);
+                s.sidebar_mode = app::SidebarMode::Inbox;
+                s.open_lead(app::BoxRef::new("demo", "indicator-working"));
+            }),
             ("services", |s| service_scene(s, true)),
             ("service-rail", |s| service_scene(s, false)),
             ("approvals", |s| approval_scene(s, None)),

@@ -3,11 +3,11 @@
 use super::icons;
 use super::widgets::{button, chip, hairline_v, icon_button, spinner, status_light};
 use crate::app::{BoxRef, Host, State, actions::Action};
-use crate::model::{Indicator, Lifecycle, Sandbox};
+use crate::model::{Lifecycle, Sandbox};
 use crate::theme::{Palette, font};
 use rune::{El, col, el, icon, row, text};
 
-pub fn workspace(s: &State, width: f32, p: &Palette) -> El {
+pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El {
     let Some((h, b)) = s.selected_box() else {
         return col()
             .key("workspace")
@@ -28,7 +28,7 @@ pub fn workspace(s: &State, width: f32, p: &Palette) -> El {
     let panes = if s.files.visible {
         super::files::pane(s, p)
     } else {
-        super::task_rail::attach(s, super::shells::panes(s, b, p), width, p)
+        super::task_rail::attach(s, super::shells::panes(s, b, p), width, animate_lights, p)
     };
     let body = row().grow(1.0).min_h(0.0).w_full().child(super::audit_tools::companion(s, panes, p)).child(
         if s.in_focus_mode() || s.agent_maximized() {
@@ -45,14 +45,14 @@ pub fn workspace(s: &State, width: f32, p: &Palette) -> El {
         .h_full()
         .min_w(0.0)
         .fill(p.canvas)
-        .child(header(s, h, b, p))
+        .child(header(s, h, b, animate_lights, p))
         .child(notice(s, p))
         .child(stopped_bar(s, h, b, p))
         .child(body)
 }
 
-fn header(s: &State, h: &Host, b: &Sandbox, p: &Palette) -> El {
-    let indicator = Indicator::of(b, h.connection.is_connected() || h.loaded);
+fn header(s: &State, h: &Host, b: &Sandbox, animate_lights: bool, p: &Palette) -> El {
+    let indicator = s.box_indicator(h, b);
     let target = BoxRef::new(&h.id, &b.id);
     let mut chips = row().gap(6.0).center_y();
     if let Some(repo) = b.repository() {
@@ -69,7 +69,7 @@ fn header(s: &State, h: &Host, b: &Sandbox, p: &Palette) -> El {
             row()
                 .gap(4.0)
                 .center_y()
-                .child(status_light(indicator, p))
+                .child(status_light(indicator, animate_lights, p))
                 .child(text(b.title().to_string()).font(font::TITLE2).color(p.text).truncate()),
         )
         .child(

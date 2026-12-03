@@ -1,6 +1,7 @@
 //! Server shapes, decoded leniently: only the fields the app reads are typed, so a newer server's
 //! additions never stop a box from being listed (as `Models.swift` decodes them).
 
+use crate::activity::{Activity, ActivityState, Power};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -190,8 +191,75 @@ impl Sandbox {
         self.lifecycle() == Lifecycle::Archived
     }
 
+    /// The ungrouped lifecycle used by Swift's indicator and maintenance views.
+    fn reported_lifecycle(&self) -> &str {
+        self.runtime.display_state.as_deref().unwrap_or_else(|| {
+            if self.runtime.state == "ready" {
+                self.runtime.runtime_state.as_deref().unwrap_or("")
+            } else {
+                &self.runtime.state
+            }
+        })
+    }
+
+    pub fn archived_or_deleted(&self) -> bool {
+        let lifecycle = self.reported_lifecycle();
+        lifecycle.eq_ignore_ascii_case("archived")
+            || lifecycle.eq_ignore_ascii_case("deleted")
+            || self.runtime.state.eq_ignore_ascii_case("deleted")
+    }
+
+    fn maintenance_state(&self) -> &str {
+        self.runtime.display_state.as_deref().unwrap_or(&self.runtime.state)
+    }
+
+    pub fn running_warning(&self) -> Option<&str> {
+        if !self.reported_lifecycle().eq_ignore_ascii_case("running") {
+            return None;
+        }
+        self.runtime.error_message.as_deref().map(str::trim).filter(|message| !message.is_empty())
+    }
+
+    pub fn is_repairing(&self) -> bool {
+        !self.archived_or_deleted() && self.maintenance_state() == "repairing"
+    }
+
     pub fn needs_repair(&self) -> bool {
-        self.lifecycle() == Lifecycle::Failed
+        !self.archived_or_deleted() && matches!(self.maintenance_state(), "failed" | "error")
+    }
+
+    pub fn upgrade_available(&self) -> bool {
+        self.runtime.upgrade.as_ref().is_some_and(|upgrade| upgrade.available)
+            && !self.archived_or_deleted()
+            && !matches!(
+                self.reported_lifecycle().to_ascii_lowercase().as_str(),
+                "starting" | "restarting" | "stopping" | "archiving" | "deleting" | "repairing"
+            )
+    }
+
+    pub fn repair_tooltip(&self) -> Option<String> {
+        if self.is_repairing() {
+            return Some(
+                "Repair in progress. Discobox is rebuilding this box while keeping its workspace data.".into(),
+            );
+        }
+        if !self.needs_repair() {
+            return None;
+        }
+        let instruction = if self.runtime.error_reason.as_deref() == Some("image_unavailable")
+            && self.upgrade_available()
+        {
+            "The pinned image is unavailable. Right-click this box and choose Upgrade… to rebuild on the current harness."
+        } else {
+            "Right-click this box and choose Repair… to rebuild it while keeping its workspace data."
+        };
+        let reason = self.runtime.error_message.as_deref().map(str::trim).filter(|message| !message.is_empty());
+        Some(["Needs repair.".into(), reason, Some(instruction)].into_iter().flatten().collect::<Vec<_>>().join("\n"))
+    }
+
+    pub fn upgrade_tooltip(&self) -> Option<&'static str> {
+        self.upgrade_available()
+            .then_some("Upgrade available. Right-click this box and choose Upgrade… to update its harness and runtime.")
     }
 
     pub fn tag(&self, key: &str) -> Option<&str> {
@@ -286,7 +354,7 @@ impl Sandbox {
 
 /// The sidebar's light: power is the steady signal; attention and failures win over it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Indicator {
+pub enum IndicatorState {
     On,
     Off,
     Attention,
@@ -294,19 +362,34 @@ pub enum Indicator {
     Unavailable,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Indicator {
+    pub state: IndicatorState,
+    pub is_working: bool,
+}
+
 impl Indicator {
-    pub fn of(box_: &Sandbox, reachable: bool) -> Indicator {
-        if !reachable {
-            return Indicator::Unavailable;
-        }
-        match box_.lifecycle() {
-            Lifecycle::Archived => Indicator::Off,
-            Lifecycle::Failed => Indicator::Error,
-            Lifecycle::Running => Indicator::On,
-            Lifecycle::Stopped | Lifecycle::Paused => Indicator::Off,
-            Lifecycle::Starting | Lifecycle::Stopping | Lifecycle::Provisioning => Indicator::Attention,
-            Lifecycle::Unknown => Indicator::Unavailable,
-        }
+    pub fn of(b: &Sandbox, activity: &Activity, reachable: bool, power: &Power) -> Self {
+        use IndicatorState::*;
+        let lifecycle = b.reported_lifecycle();
+        let state = if !reachable || !power.current {
+            Unavailable
+        } else if b.archived_or_deleted() {
+            Off
+        } else if b.needs_repair() || activity.state == ActivityState::Failed {
+            Error
+        } else if activity.needs_you() || b.running_warning().is_some() || b.is_repairing() {
+            Attention
+        } else if lifecycle.eq_ignore_ascii_case("running") {
+            On
+        } else if lifecycle.eq_ignore_ascii_case("stopped")
+            || b.runtime.runtime_state.as_deref().is_some_and(|state| state.eq_ignore_ascii_case("stopped"))
+        {
+            Off
+        } else {
+            Unavailable
+        };
+        Self { state, is_working: state == On && activity.is_working() }
     }
 }
 
@@ -325,11 +408,109 @@ mod tests {
         assert_eq!(b.title(), "x");
     }
 
+    fn indicator_for(b: &Sandbox, approvals: usize, reachable: bool, now: f64) -> Indicator {
+        let activity = Activity::of(b, approvals, reachable, now);
+        Indicator::of(b, &activity, reachable, &Power::of(b, reachable, now))
+    }
+
     #[test]
-    fn failure_outranks_power() {
-        let b = decode(r#"{"id":"x","runtime":{"state":"failed","runtimeState":"running"}}"#);
-        assert_eq!(Indicator::of(&b, true), Indicator::Error);
-        assert_eq!(Indicator::of(&b, false), Indicator::Unavailable);
+    fn running_lights_stay_on_and_only_working_animates() {
+        for state in [Some("working"), Some("idle"), Some("done"), Some("future-state"), None] {
+            let b = decode(
+                &serde_json::json!({
+                    "id": "box",
+                    "runtime": {"state":"ready","runtimeState":"running","agentStatus":{"sessions":[
+                        {"primary":true,"execStatus":"running","programStatus":{"state":state}}
+                    ]}}
+                })
+                .to_string(),
+            );
+            assert_eq!(
+                indicator_for(&b, 0, true, 0.0),
+                Indicator { state: IndicatorState::On, is_working: state == Some("working") },
+            );
+            assert_eq!(indicator_for(&b, 2, true, 0.0).state, IndicatorState::Attention);
+        }
+    }
+
+    #[test]
+    fn indicator_precedence_matches_swift() {
+        use IndicatorState::*;
+        for (runtime, approvals, reachable, expected) in [
+            (r#"{"state":"ready","runtimeState":"running","errorMessage":"warning"}"#, 0, true, Attention),
+            (r#"{"state":"failed","displayState":"repairing"}"#, 0, true, Attention),
+            (r#"{"state":"failed","runtimeState":"running"}"#, 2, true, Error),
+            (r#"{"state":"failed","runtimeState":"running"}"#, 2, false, Unavailable),
+            (r#"{"state":"ready","runtimeState":"stopped"}"#, 0, true, Off),
+            (r#"{"state":"ready","runtimeState":"stopped","displayState":"starting"}"#, 0, true, Off),
+            (r#"{"state":"archived","stateReportedAt":"stale"}"#, 2, true, Off),
+            (r#"{"state":"deleted","displayState":"running","stateReportedAt":"stale"}"#, 2, true, Off),
+            (r#"{"state":"archiving"}"#, 0, true, Unavailable),
+            (r#"{"state":"deleting"}"#, 0, true, Unavailable),
+            (r#"{"state":"pending","displayState":"starting"}"#, 0, true, Unavailable),
+            (r#"{"state":"ready","runtimeState":"paused"}"#, 0, true, Unavailable),
+            (
+                r#"{"state":"ready","runtimeState":"running","stateReportedAt":"1970-01-01T00:00:00Z"}"#,
+                2,
+                true,
+                Unavailable,
+            ),
+        ] {
+            let b = decode(&format!(r#"{{"id":"box","runtime":{runtime}}}"#));
+            assert_eq!(
+                indicator_for(&b, approvals, reachable, 121.0),
+                Indicator { state: expected, is_working: false },
+                "{runtime}",
+            );
+        }
+        for (state, kind, expected) in [
+            ("blocked", "permission", Attention),
+            ("blocked", "question", Attention),
+            ("blocked", "auth", Attention),
+            ("blocked", "other", Attention),
+            ("error", "", Error),
+        ] {
+            let b = decode(
+                &serde_json::json!({
+                    "id": "box",
+                    "runtime": {"state":"ready","runtimeState":"running","agentStatus":{"sessions":[
+                        {"primary":true,"execStatus":"running","programStatus":{"state":state,"kind":kind}}
+                    ]}}
+                })
+                .to_string(),
+            );
+            assert_eq!(indicator_for(&b, 0, true, 0.0), Indicator { state: expected, is_working: false });
+        }
+    }
+
+    #[test]
+    fn maintenance_uses_the_reported_state_and_swift_help() {
+        let b = decode(
+            r#"{"id":"box","runtime":{"state":"failed","displayState":"repairing","errorMessage":"Old failure","upgrade":{"available":true}}}"#,
+        );
+        assert!(!b.needs_repair() && !b.upgrade_available());
+        assert_eq!(
+            b.repair_tooltip().as_deref(),
+            Some("Repair in progress. Discobox is rebuilding this box while keeping its workspace data."),
+        );
+        let b = decode(
+            r#"{"id":"box","runtime":{"state":"failed","errorReason":"image_unavailable","errorMessage":" Pinned image was removed. ","upgrade":{"available":true}}}"#,
+        );
+        assert_eq!(
+            b.repair_tooltip().as_deref(),
+            Some(
+                "Needs repair.\nPinned image was removed.\nThe pinned image is unavailable. Right-click this box and choose Upgrade… to rebuild on the current harness."
+            ),
+        );
+        assert_eq!(
+            b.upgrade_tooltip(),
+            Some("Upgrade available. Right-click this box and choose Upgrade… to update its harness and runtime."),
+        );
+        let b = decode(
+            r#"{"id":"box","runtime":{"state":"failed","displayState":"running","errorMessage":" Optional background setup failed "}}"#,
+        );
+        assert!(!b.needs_repair());
+        assert_eq!(b.running_warning(), Some("Optional background setup failed"));
     }
 
     #[test]
