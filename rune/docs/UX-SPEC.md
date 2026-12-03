@@ -430,7 +430,8 @@ Toolbar:
 - Refresh.
 - An editable monospace path field.
 
-Default directory: the primary exec's `workdir`, else `/workspace/source`.
+In Rune, Files opens at the selected box's primary exec `workdir` and shows
+loading while that directory is being resolved.
 
 Table:
 - Columns: Name (width 340, min 120) and Size (width 90, range 65–110).

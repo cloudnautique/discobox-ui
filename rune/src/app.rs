@@ -256,7 +256,7 @@ impl Host {
 /// `/screen`, which never attaches, resizes, wakes a box or counts as activity.
 pub struct Details {
     pub previews: std::collections::HashMap<String, shells::Preview>,
-    generation: u64,
+    pub(crate) generation: u64,
     pub target: BoxRef,
     pub execs: Vec<Exec>,
     pub loaded: bool,
@@ -2026,6 +2026,54 @@ mod tests {
     }
 
     #[test]
+    fn files_switch_to_the_selected_boxes_workdir_after_details_arrive() {
+        let mut s = demo();
+        let second = r("demo-api");
+        s.box_action(&second, "start", None);
+        s.select(r("demo-ui"));
+        for _ in 0..4 {
+            s.tick(0.0);
+        }
+        assert!(s.find_box(&second).unwrap().is_running());
+        s.toggle_files();
+        s.tick(0.0);
+        assert!(s.files.loaded);
+        assert_eq!(s.files.directory, "/workspace/discobox");
+
+        s.load_files("/workspace/discobox/src".into());
+        let stale_listing = s.jobs.drain().into_iter().find(|msg| matches!(msg, Msg::Files { .. })).unwrap();
+
+        s.select(second);
+        s.tick(1.0);
+        assert!(!s.details.as_ref().unwrap().loaded);
+        assert!(s.files.loading);
+        assert!(s.files.entries.is_empty());
+        assert!(s.files.error.is_none());
+        let waiting_for_workdir = s.files.directory.is_empty();
+
+        s.tick(1.0);
+        s.tick(1.0);
+        assert!(s.files.loaded, "new box's listing failed: {:?}", s.files.error);
+        assert_eq!(s.files.directory, "/workspace/pagination");
+        assert!(waiting_for_workdir, "the pane should wait for the new box's workdir");
+
+        // Match the old listing's sequence so the box identity must reject it.
+        s.load_files(s.files.directory.clone());
+        s.tick(1.0);
+        s.apply(stale_listing, 1.0);
+        assert_eq!(s.files.directory, "/workspace/pagination");
+        assert!(!s.files.entries.is_empty());
+        assert!(s.files.entries.iter().all(|entry| entry.path.starts_with("/workspace/pagination/")));
+
+        s.select(r("demo-ui"));
+        for _ in 0..3 {
+            s.tick(2.0);
+        }
+        assert!(s.files.loaded);
+        assert_eq!(s.files.directory, "/workspace/discobox");
+    }
+
+    #[test]
     fn file_drag_debounces_hover_and_ignores_a_completion_after_leaving_the_row() {
         use crate::files::DragStatus;
         let mut s = files_demo();
@@ -2524,9 +2572,9 @@ mod tests {
         assert!(s.terminal_in(terminal::Slot::Task).is_none());
         s.tick(0.2);
         assert!(
-            matches!(&s.task_rail.surface.pane().unwrap().content, Some(Ok(Data::Files(dir))) if dir.path == "/workspace/discobox")
+            matches!(&s.task_rail.surface.pane().unwrap().content, Some(Ok(Data::Files(dir))) if dir.path == "/workspace/pagination")
         );
-        s.task_directory("/workspace/discobox/src");
+        s.task_directory("/workspace/pagination/src");
         s.tick(0.3);
         assert!(
             matches!(&s.task_rail.surface.pane().unwrap().content, Some(Ok(Data::Files(dir))) if dir.entries[0].name == "lib.rs")

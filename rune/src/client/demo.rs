@@ -63,8 +63,12 @@ impl DemoClient {
     }
 }
 
-fn demo_shell(id: &str, status: &str) -> Value {
-    json!({"id":id,"status":status,"command":["bash"],"workdir":"/workspace/discobox","tty":true})
+fn demo_workdir(sandbox: &str) -> &'static str {
+    if sandbox == "demo-api" { "/workspace/pagination" } else { "/workspace/discobox" }
+}
+
+fn demo_shell(id: &str, status: &str, workdir: &str) -> Value {
+    json!({"id":id,"status":status,"command":["bash"],"workdir":workdir,"tty":true})
 }
 
 fn demo_secret() -> Value {
@@ -112,7 +116,11 @@ impl Client for DemoClient {
             if !running {
                 return Err(ClientError::new("Start this box to open its files."));
             }
-            inner.box_files.entry(sandbox.into()).or_default().request(path, operation, progress)
+            inner
+                .box_files
+                .entry(sandbox.into())
+                .or_insert_with(|| super::demo_files::DemoFiles::new(demo_workdir(sandbox)))
+                .request(path, operation, progress)
         })
     }
 
@@ -195,14 +203,15 @@ impl Client for DemoClient {
                     .map(|b| b["runtime"]["runtimeState"] != "running")
                     .unwrap_or(sandbox == "demo-api");
                 let status = if stopped { "exited" } else { "running" };
+                let workdir = demo_workdir(&sandbox);
                 let mut rows = vec![
-                    json!({"id":"agent-1","status":status,"command":["bash"],"startupCommand":["claude"],"workdir":"/workspace/discobox","tty":true,"primary":true}),
+                    json!({"id":"agent-1","status":status,"command":["bash"],"startupCommand":["claude"],"workdir":workdir,"tty":true,"primary":true}),
                 ];
                 rows.extend(
                     std::iter::once("shell-1")
                         .chain(inner.shells.get(&sandbox).into_iter().flatten().map(String::as_str))
                         .filter(|id| !inner.closed_shells.contains(&(sandbox.clone(), (*id).to_string())))
-                        .map(|id| demo_shell(id, status)),
+                        .map(|id| demo_shell(id, status, workdir)),
                 );
                 ok(json!({ "execs": rows }))
             }
@@ -281,8 +290,9 @@ impl Client for DemoClient {
                 }
                 inner.shell_counter += 1;
                 let id = format!("shell-{}", inner.shell_counter + 1);
+                let workdir = demo_workdir(&sandbox);
                 inner.shells.entry(sandbox).or_default().push(id.clone());
-                ok(demo_shell(&id, "running"))
+                ok(demo_shell(&id, "running", workdir))
             }
             Operation::CloseShell | Operation::CloseTerminal => {
                 let Some(id) = request.exec_id.as_deref().filter(|id| id.starts_with("shell-")) else {
@@ -511,7 +521,7 @@ impl Client for DemoClient {
             }
             Operation::AuditBody | Operation::SaveAuditBody => Ok(br#"{"message":"Offline recording"}"#.to_vec()),
             Operation::Files => {
-                let path = request.remote_path.as_deref().unwrap_or("/workspace/discobox");
+                let path = request.remote_path.as_deref().unwrap_or_else(|| demo_workdir(&sandbox));
                 let entries = if path.ends_with("/src") {
                     vec![json!({"path":format!("{path}/lib.rs"),"name":"lib.rs","type":"file"})]
                 } else {

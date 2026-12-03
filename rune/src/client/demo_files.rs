@@ -8,18 +8,19 @@ pub(super) struct DemoFiles {
     version: u64,
 }
 
-impl Default for DemoFiles {
-    fn default() -> Self {
+impl DemoFiles {
+    pub(super) fn new(workdir: &str) -> Self {
         let mut data = BTreeMap::new();
-        for path in ["/", "/workspace", "/workspace/discobox", "/workspace/discobox/src", "/workspace/source"] {
+        for path in ["/", "/workspace", workdir] {
             data.insert(path.into(), (None, 1));
         }
+        data.insert(format!("{workdir}/src"), (None, 1));
         for (path, contents) in [
-            ("/workspace/discobox/README.md", "# Discobox\n\nDemo repository.\n"),
-            ("/workspace/discobox/Cargo.toml", "[package]\nname = \"demo\"\n"),
-            ("/workspace/discobox/src/main.rs", "fn main() { println!(\"Hello from a box\"); }\n"),
+            ("README.md", "# Discobox\n\nDemo repository.\n"),
+            ("Cargo.toml", "[package]\nname = \"demo\"\n"),
+            ("src/main.rs", "fn main() { println!(\"Hello from a box\"); }\n"),
         ] {
-            data.insert(path.into(), (Some(contents.as_bytes().to_vec()), 1));
+            data.insert(format!("{workdir}/{path}"), (Some(contents.as_bytes().to_vec()), 1));
         }
         for (name, bytes) in [
             ("Preview.md", include_bytes!("../../assets/demo/file-preview/Preview.md").as_slice()),
@@ -32,17 +33,15 @@ impl Default for DemoFiles {
             ("Preview.svg", include_bytes!("../../assets/brand/favicon.svg").as_slice()),
             ("preview.bin", b"DBOX\0\xff\x81\x01".as_slice()),
         ] {
-            data.insert(format!("/workspace/discobox/{name}"), (Some(bytes.to_vec()), 1));
+            data.insert(format!("{workdir}/{name}"), (Some(bytes.to_vec()), 1));
         }
         data.insert(
-            "/workspace/discobox/large.log".into(),
+            format!("{workdir}/large.log"),
             (Some(b"Build output: waiting for the next job.\n".repeat(140_000)), 1),
         );
         Self { data, version: 1 }
     }
-}
 
-impl DemoFiles {
     pub(super) fn request(&mut self, path: &str, op: FileOp, progress: Progress) -> Result<FileReply> {
         let path = canonical(path)?;
         let entry = self.data.get(&path).map(|data| metadata(&path, data));
