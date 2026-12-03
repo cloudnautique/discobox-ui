@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::{TcpListener, TcpStream};
 
-const ADAPTER: &str = include_str!("../../../Companion/internal/desktop/desktop_bridge.js");
+const ADAPTER: &str = include_str!("desktop_bridge.js");
 const MAX_MODULE: usize = 2 << 20;
 const WEB_READ_DEADLINE: Duration = Duration::from_secs(30);
 type BodyError = Box<dyn Error + Send + Sync>;
