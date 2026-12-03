@@ -610,6 +610,9 @@ Resources sheet:
 - Metric cards: CPU, Memory, Data disk, each with a quota bar.
 - A health notice and a storage breakdown.
 - A table: Box, CPU cores, Memory, Disk, Processes. Multi-select is allowed.
+- Rune reads the flat project sandbox listing when the sheet opens or refreshes.
+  The table shows every non-archived box on the selected pool and identifies
+  each child's current lead. Resource sorting applies across all rows.
 - A "Details" disclosure.
 - Buttons:
   - "Stop Selected…";

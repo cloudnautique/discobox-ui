@@ -2,6 +2,7 @@
 //! or starts a process, so screenshots, previews and headless tests need no server.
 
 use super::{Client, ClientError, Operation, Request, Result};
+use crate::resources::GIB;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
@@ -41,6 +42,10 @@ const BOXES: &str = r#"{"sandboxes":[
   {"id":"demo-api","projectId":"demo","parentSandboxId":"demo-ui","displayName":"Review API pagination","config":{"name":"discobox"},"runtime":{"state":"ready","runtimeState":"stopped"},"meta":{"description":"Inspect the last terminal screen without waking the box.","tags":{"repository":"discobox","repo":"cloudnautique/discobox","issue":"12","job":"review"}},"poolId":"local","platform":"linux/arm64"},
   {"id":"demo-tests","projectId":"demo","displayName":"Investigate integration tests","config":{"name":"discobox"},"runtime":{"state":"failed","errorMessage":"Source delivery needs attention."},"meta":{"tags":{"repository":"discobox"}},"poolId":"remote"}
 ]}"#;
+
+fn box_usage(box_: &Value) -> (f64, f64, f64) {
+    if box_["id"] == "demo-api" { (0.6, GIB, 4.0 * GIB) } else { (1.2, 2.0 * GIB, 2.0 * GIB) }
+}
 
 impl DemoClient {
     pub fn new(pending_requests: bool) -> DemoClient {
@@ -139,7 +144,8 @@ impl Client for DemoClient {
                 let boxes: Vec<Value> = Self::all_boxes(&inner)
                     .into_iter()
                     .map(|mut b| {
-                        b["runtime"]["resources"] = json!({"cpu":{"vcpus":1.2},"memory":{"currentBytes":2147483648.0,"residentBytes":1610612736.0},"storage":{"totalBytes":3221225472.0,"sourcesBytes":1073741824.0,"dataBytes":2147483648.0},"processCount":12});
+                        let (cpu, memory, data) = box_usage(&b);
+                        b["runtime"]["resources"] = json!({"cpu":{"vcpus":cpu},"memory":{"currentBytes":memory,"residentBytes":0.75*memory},"storage":{"totalBytes":GIB+data,"sourcesBytes":GIB,"dataBytes":data},"processCount":12});
                         b
                     })
                     .collect();
@@ -469,15 +475,24 @@ impl Client for DemoClient {
                 }}))
             }
             Operation::PoolResources => {
-                let gib = 1_073_741_824.0_f64;
+                let gib = GIB;
                 let reported = chrono::DateTime::<chrono::Utc>::from(std::time::SystemTime::now()).to_rfc3339();
                 let cache = if inner.cleared_pools.contains("local") { 0.0 } else { 4.0 * gib };
                 let build = if inner.cleared_pools.contains("local") { 0.0 } else { 12.0 * gib };
+                let (mut cpu, mut memory) = (0.2, gib);
+                for b in Self::all_boxes(&inner)
+                    .iter()
+                    .filter(|b| b["poolId"] == "local" && b["runtime"]["runtimeState"] == "running")
+                {
+                    let (box_cpu, box_memory, _) = box_usage(b);
+                    cpu += box_cpu;
+                    memory += box_memory;
+                }
                 ok(json!({"defaultPoolId":"local","pools":[
                     {"id":"local","name":"Development","platform":"linux/arm64","ready":true,"schedulable":true,"resources":{"reportedAt":reported,
                         "cpu":{"vcpus":0.2,"capacityVcpus":8},
                         "memory":{"currentBytes":gib,"capacityBytes":16.0*gib,"availableBytes":10.0*gib},
-                        "total":{"cpuVcpus":1.4,"capacityVcpus":8,"memoryBytes":3.0*gib,"capacityBytes":16.0*gib},
+                        "total":{"cpuVcpus":cpu,"capacityVcpus":8,"memoryBytes":memory,"capacityBytes":16.0*gib},
                         "storage":{"filesystem":{"totalBytes":100.0*gib,"usedBytes":40.0*gib,"freeBytes":55.0*gib},"walk":{"cacheBytes":cache,"dataBytes":24.0*gib,"buildBytes":build,"observedAt":reported}}}},
                     {"id":"remote","name":"Experiments","platform":"linux/arm64","ready":false,"schedulable":false}]}))
             }

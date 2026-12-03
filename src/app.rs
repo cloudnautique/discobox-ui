@@ -2821,6 +2821,77 @@ mod tests {
     }
 
     #[test]
+    fn pool_resources_include_children_missing_from_the_event_inventory() {
+        use crate::client::events::Update;
+        use crate::resources::{GIB, Sort};
+
+        let mut s = demo();
+        s.box_action(&r("demo-api"), "start", None);
+        for _ in 0..3 {
+            s.tick(1.0);
+        }
+        let lead = serde_json::from_value(serde_json::json!({
+            "projectId": "demo", "sandboxId": "demo-ui", "name": "demo-ui",
+            "state": "ready", "displayState": "running", "runtimeState": "running"
+        }))
+        .unwrap();
+        s.apply(
+            Msg::Events {
+                host: "local".into(),
+                generation: s.hosts[0].generation,
+                update: Update::Replace([("demo-ui".into(), lead)].into()),
+            },
+            1.0,
+        );
+        assert!(s.find_box(&r("demo-api")).is_none());
+
+        s.open_pool_resources("local");
+        s.tick(1.0);
+        let boxes = s.resource_boxes();
+        assert_eq!(boxes.iter().map(|b| b.id.as_str()).collect::<Vec<_>>(), ["demo-api", "demo-ui"]);
+        let resources = s.pool_resources.as_ref().unwrap();
+        assert_eq!(resources.lead_title(boxes[0]), Some(boxes[1].title()));
+        assert_eq!(Sort::Disk.reading(boxes[0]), Some(5.0 * GIB));
+        assert_eq!(Sort::Cpu.reading(boxes[0]), Some(0.6));
+        assert_eq!(Sort::Memory.reading(boxes[0]), Some(GIB));
+        let mut pool = resources.snapshot.pools.iter().find(|p| p.id == "local").unwrap().clone();
+        // Older reports only contain the pool service readings.
+        pool.resources.as_object_mut().unwrap().remove("total");
+        assert!((pool.total(Sort::Cpu, &boxes).unwrap() - 2.0).abs() < 1e-9);
+        assert_eq!(pool.total(Sort::Memory, &boxes), Some(4.0 * GIB));
+        for sort in [Sort::Cpu, Sort::Memory] {
+            s.pool_resources.as_mut().unwrap().sort = sort;
+            assert_eq!(s.resource_boxes()[0].id, "demo-ui");
+        }
+
+        s.toggle_resource_box("demo-api".into());
+        s.review_pool_action(false);
+        assert!(matches!(
+            &s.pool_resources.as_ref().unwrap().confirm,
+            Some(pool_resources::Confirm::Stop(ids)) if ids == &["demo-api"]
+        ));
+        s.commit_pool_action();
+        for _ in 0..3 {
+            s.tick(2.0);
+        }
+        let boxes = s.resource_boxes();
+        assert!(boxes.iter().any(|b| b.id == "demo-api" && !b.is_running()));
+        assert!(boxes.iter().any(|b| b.id == "demo-ui" && b.is_running()));
+        assert!(s.find_box(&r("demo-api")).is_none());
+
+        s.choose_resource_pool("remote".into());
+        assert_eq!(s.resource_boxes()[0].id, "demo-tests");
+        // Archive through the demo client while the event inventory still omits the row.
+        let client = &s.host("local").unwrap().client;
+        client
+            .perform(&Request::new(Operation::BoxAction).project("demo").sandbox("demo-tests").action("archive"))
+            .unwrap();
+        s.read_pool_resources();
+        s.tick(2.0);
+        assert!(s.resource_boxes().is_empty());
+    }
+
+    #[test]
     fn events_update_the_inbox_and_newer_state_survives_an_in_flight_listing() {
         use crate::activity::ActivityState;
         use crate::client::events::Update;
