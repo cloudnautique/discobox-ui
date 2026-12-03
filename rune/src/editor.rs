@@ -184,10 +184,96 @@ pub fn valid_cli(path: PathBuf) -> Option<PathBuf> {
 }
 
 pub fn find_cli(prefs: &Prefs) -> Option<PathBuf> {
+    cli_candidates(prefs).into_iter().next()
+}
+
+pub fn cli_candidates(prefs: &Prefs) -> Vec<PathBuf> {
+    let home = user_home();
+    ordered_cli_candidates(prefs.editor_discobox_cli.as_deref(), path_dirs().chain(cli_fallback_dirs(home.as_deref())))
+}
+
+fn ordered_cli_candidates(saved: Option<&str>, paths: impl Iterator<Item = PathBuf>) -> Vec<PathBuf> {
     let name = if cfg!(windows) { "discobox.exe" } else { "discobox" };
-    prefs.editor_discobox_cli.as_ref().and_then(|p| valid_cli(p.into())).or_else(|| {
-        path_dirs().chain(cli_fallback_dirs(user_home().as_deref())).find_map(|dir| valid_cli(dir.join(name)))
-    })
+    let mut candidates = Vec::new();
+    for path in saved.map(PathBuf::from).into_iter().chain(paths.map(|dir| dir.join(name))).filter_map(valid_cli) {
+        if !candidates.contains(&path) {
+            candidates.push(path);
+        }
+    }
+    candidates
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CliFailure {
+    ResponseDecode,
+    UnsupportedTool,
+    Other,
+}
+
+pub fn classify_cli_failure(detail: &str) -> CliFailure {
+    let detail = detail.to_ascii_lowercase();
+    if detail.contains("decode response") || detail.contains("unexpected field") {
+        CliFailure::ResponseDecode
+    } else if detail.contains("unknown command") || detail.contains("unknown flag") {
+        CliFailure::UnsupportedTool
+    } else {
+        CliFailure::Other
+    }
+}
+
+pub fn cli_failure_detail(editor: Editor, cli: &Path, candidates: &[PathBuf], detail: &str) -> String {
+    format_cli_failure(editor, cli, candidates, client_version(cli).as_deref(), detail)
+}
+
+pub(crate) fn format_cli_failure(
+    editor: Editor,
+    cli: &Path,
+    candidates: &[PathBuf],
+    version: Option<&str>,
+    detail: &str,
+) -> String {
+    let advice = match classify_cli_failure(detail) {
+        CliFailure::ResponseDecode => {
+            format!("The Discobox CLI at {} is older than the server. Update it and try again.\n\n", cli.display())
+        }
+        CliFailure::UnsupportedTool => {
+            format!("Update the Discobox CLI to a version that supports tools {}.\n\n", editor.id())
+        }
+        CliFailure::Other => String::new(),
+    };
+    let mut text = format!(
+        "{advice}Discobox CLI used\n{}\n{}\n\n{detail}",
+        cli.display(),
+        version.unwrap_or("Client version unavailable.")
+    );
+    let mut others = candidates.iter().filter(|candidate| *candidate != cli).peekable();
+    if others.peek().is_some() {
+        use std::fmt::Write;
+        text.push_str("\n\nOther Discobox CLI candidates in search order");
+        for path in others {
+            let _ = write!(text, "\n{}", path.display());
+        }
+    }
+    text
+}
+
+fn client_version(cli: &Path) -> Option<String> {
+    let probe = |args: &[&str]| {
+        let args: Vec<OsString> = args.iter().map(Into::into).collect();
+        let (true, output) = run_cli_for(cli, &args, "", Duration::from_secs(2)).ok()? else { return None };
+        output
+            .lines()
+            .map(str::trim)
+            .find(|line| {
+                line.strip_prefix("client version ")
+                    .or_else(|| line.strip_prefix("discobox version "))
+                    .is_some_and(|version| !version.trim().is_empty())
+            })
+            .map(str::to_owned)
+    };
+    // Older CLIs may only support --version. A reserved loopback port keeps
+    // that fallback local even if the CLI also tries to report the server version.
+    probe(&["version", "--client"]).or_else(|| probe(&["--server", "http://127.0.0.1:0", "--version"]))
 }
 
 pub fn ssh_configured(prefs: &Prefs) -> bool {
@@ -401,6 +487,92 @@ pub fn register_linux() -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn classifies_cli_compatibility_errors_without_confusing_the_separator_hint() {
+        let hint = "a command goes after --: discobox tools vscode -- discobox:///sbx_demo";
+        let cases = [
+            (
+                format!(
+                    "decode response: decode ListSandboxesBody: decode SandboxRuntime: unexpected field \"startedFrom\"\n{hint}"
+                ),
+                CliFailure::ResponseDecode,
+            ),
+            ("Unexpected field \"startedFrom\"".into(), CliFailure::ResponseDecode),
+            ("Decode response: unexpected Content-Type".into(), CliFailure::ResponseDecode),
+            ("unknown command \"vscode\"".into(), CliFailure::UnsupportedTool),
+            ("unknown flag: --program".into(), CliFailure::UnsupportedTool),
+            (hint.into(), CliFailure::Other),
+            ("dial unix: connection refused".into(), CliFailure::Other),
+        ];
+        for (detail, expected) in cases {
+            assert_eq!(classify_cli_failure(&detail), expected, "{detail}");
+        }
+    }
+
+    #[test]
+    fn compatibility_detail_identifies_the_cli_and_lists_other_candidates() {
+        let used = PathBuf::from("/usr/local/bin/discobox");
+        let alternative = PathBuf::from("/opt/homebrew/bin/discobox");
+        let candidates = [used.clone(), alternative.clone()];
+        let error = format_cli_failure(
+            Editor::VSCode,
+            &used,
+            &candidates,
+            Some("client version v0.19.0"),
+            "decode response: unexpected field \"startedFrom\"",
+        );
+        assert!(error.starts_with(&format!("The Discobox CLI at {} is older than the server.", used.display())));
+        assert!(error.contains(&format!("Discobox CLI used\n{}\nclient version v0.19.0", used.display())));
+        assert!(error.contains("decode response: unexpected field"));
+        assert!(error.ends_with(&format!("Other Discobox CLI candidates in search order\n{}", alternative.display())));
+        let error = format_cli_failure(Editor::Zed, &used, &[], None, "unknown flag: --program");
+        assert!(error.starts_with("Update the Discobox CLI to a version that supports tools zed."));
+        assert!(error.contains("Client version unavailable."));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn cli_candidates_keep_saved_path_and_search_order() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let temp = tempfile::tempdir().unwrap();
+        let paths = ["saved", "path-first", "path-second", ".local/bin", "homebrew", "local"]
+            .map(|name| temp.path().join(name));
+        let executables = paths.each_ref().map(|dir| {
+            std::fs::create_dir_all(dir).unwrap();
+            let cli = dir.join("discobox");
+            std::fs::write(&cli, "").unwrap();
+            std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o700)).unwrap();
+            cli
+        });
+        let search = paths[1..].iter().cloned().chain([paths[2].clone(), paths[0].clone()]);
+        let candidates = ordered_cli_candidates(executables[0].to_str(), search);
+        assert_eq!(candidates, executables);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn probes_client_version_and_falls_back_for_older_cli() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let temp = tempfile::tempdir().unwrap();
+        let cli = temp.path().join("discobox");
+        std::fs::write(
+            &cli,
+            "#!/bin/sh\n[ \"$*\" = 'version --client' ] || exit 1\nprintf 'client version v0.20.1\n'\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o700)).unwrap();
+        assert_eq!(client_version(&cli).as_deref(), Some("client version v0.20.1"));
+
+        std::fs::write(
+            &cli,
+            "#!/bin/sh\n[ \"$*\" = '--server http://127.0.0.1:0 --version' ] || exit 1\nprintf 'discobox version v0.19.0\nserver version unavailable\n'\n",
+        )
+        .unwrap();
+        assert_eq!(client_version(&cli).as_deref(), Some("discobox version v0.19.0"));
+    }
 
     const PEER: &str = "d1-dtztd73-fe72z95-54a1b3e-nfj0xh3-dw4rebf-6ep2hhn-ebaqm88-eewbp0v";
 
