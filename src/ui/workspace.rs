@@ -9,21 +9,21 @@ use rune::{El, col, el, icon, row, text};
 
 pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El {
     let Some((h, b)) = s.selected_box() else {
-        return col()
-            .key("workspace")
-            .grow(1.0)
-            .h_full()
-            .min_w(0.0)
-            .center()
-            .fill(p.canvas)
-            .gap(8.0)
-            .child(icon(&icons::LAYERS, 28.0).color(p.text_tertiary))
-            .child(
-                text(if s.loaded() { "Select a box" } else { "Connecting to Discobox…" })
-                    .font(font::TITLE2)
-                    .color(p.text_secondary),
-            )
-            .child(text("Boxes on your computers appear in the sidebar.").font(font::CALLOUT).color(p.text_tertiary));
+        return col().key("workspace").grow(1.0).h_full().min_w(0.0).fill(p.canvas).child(notice(s, p)).child(
+            col()
+                .grow(1.0)
+                .center()
+                .gap(8.0)
+                .child(icon(&icons::LAYERS, 28.0).color(p.text_tertiary))
+                .child(
+                    text(if s.loaded() { "Select a box" } else { "Connecting to Discobox…" })
+                        .font(font::TITLE2)
+                        .color(p.text_secondary),
+                )
+                .child(
+                    text("Boxes on your computers appear in the sidebar.").font(font::CALLOUT).color(p.text_tertiary),
+                ),
+        );
     };
     let panes = if s.files.visible {
         super::files::pane(s, p)
@@ -221,7 +221,7 @@ fn notice(s: &State, p: &Palette) -> El {
         .fill(if *error { p.danger.alpha(0.08) } else { p.surface })
         .border_sides([0.0, 0.0, 1.0, 0.0], p.border)
         .child(icon(if *error { &icons::ALERT } else { &icons::CHECK }, 12.0).color(color))
-        .child(text(message.clone()).font(font::CALLOUT).color(color).grow(1.0).truncate())
+        .child(text(message.clone()).font(font::CALLOUT).color(color).grow(1.0).truncate().help(message.clone()))
         .child(icon_button("notice-dismiss", &icons::X, "Dismiss", p).on_press(|s: &mut State| s.notice = None))
 }
 

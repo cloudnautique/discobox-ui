@@ -56,21 +56,32 @@ fn flag(name: &str) -> Option<String> {
 }
 
 fn init() -> State {
-    let prefs = Prefs::load();
     if demo_requested() {
-        let mut s = State::new(vec![hosts::demo()], prefs);
+        let mut s = State::new(vec![hosts::demo()], Prefs::load());
         s.connect_all();
         return s;
     }
-    let (hosts, problems) = hosts::configured(&prefs);
+    let path = prefs::path();
+    let (prefs, prefs_path, settings_problem) = match Prefs::load_from(&path) {
+        Ok(prefs) => (prefs, Some(path), None),
+        Err(error) => (Prefs::default(), None, Some(error)),
+    };
+    let (hosts, mut problems) = hosts::configured(&prefs);
+    if let Some(error) = settings_problem {
+        problems.insert(0, error);
+    }
     let mut s = if hosts.is_empty() { State::new(vec![hosts::demo()], prefs) } else { State::new(hosts, prefs) };
-    s.prefs_path = Some(prefs::path());
+    s.prefs_path = prefs_path;
     s.live_terminals = !std::env::args().any(|arg| arg == "--snap" || arg.starts_with("--snap="));
     if !problems.is_empty() {
         s.notice = Some((problems.join(" · "), true));
     }
     s.connect_all();
     s
+}
+
+fn flush_prefs_on_exit(s: &mut State, _: &mut Tx) {
+    s.flush_prefs();
 }
 
 /// `discobox --probe [--server ADDRESS]`: connect as the window would and print what answers.
@@ -618,7 +629,10 @@ pub fn app_menu(s: &State, tx: &mut Tx) {
             "refresh" => s.refresh(),
             "disconnect" => run_command(s, Command::Disconnect, tx),
             "settings" => settings::open(s, None),
-            "quit" => tx.quit(),
+            "quit" => {
+                flush_prefs_on_exit(s, tx);
+                tx.quit();
+            }
             other => {
                 if let Some(a) =
                     other.strip_prefix("action:").and_then(|i| AppAction::ALL.into_iter().find(|a| a.id() == i))
@@ -992,6 +1006,8 @@ fn main() {
             .on_focus(on_focus)
             .on_visibility(on_visibility)
             .on_power(on_power)
+            .on_close(flush_prefs_on_exit)
+            .on_quit(flush_prefs_on_exit)
             .on_popup_menu(|s: &mut State, req, _| s.popup = Some(req)),
     );
     let main_handle = app.handle();
