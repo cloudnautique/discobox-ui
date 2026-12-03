@@ -63,6 +63,14 @@ jobs:
         with:
           packages: libxkbcommon-dev libwebkit2gtk-4.1-dev libdbus-1-dev
           version: rune-1
+      - name: Verify Linux development packages
+        timeout-minutes: 5
+        run: |
+          if ! pkg-config --exists glib-2.0 xkbcommon webkit2gtk-4.1 dbus-1; then
+            sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 update
+            sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 install -y libglib2.0-dev libxkbcommon-dev libwebkit2gtk-4.1-dev libdbus-1-dev
+            pkg-config --print-errors --exists glib-2.0 xkbcommon webkit2gtk-4.1 dbus-1
+          fi
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rune
@@ -94,6 +102,15 @@ jobs:
         with:
           packages: libxkbcommon-dev libwebkit2gtk-4.1-dev libdbus-1-dev
           version: rune-1
+      - name: Verify Linux development packages
+        if: runner.os == 'Linux'
+        timeout-minutes: 5
+        run: |
+          if ! pkg-config --exists glib-2.0 xkbcommon webkit2gtk-4.1 dbus-1; then
+            sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 update
+            sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 install -y libglib2.0-dev libxkbcommon-dev libwebkit2gtk-4.1-dev libdbus-1-dev
+            pkg-config --print-errors --exists glib-2.0 xkbcommon webkit2gtk-4.1 dbus-1
+          fi
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rune
