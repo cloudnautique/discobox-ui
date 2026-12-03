@@ -662,6 +662,15 @@ fn main() {
                     term.select_demo_title_scene();
                 }
             }),
+            ("terminal-history", |s| {
+                demo_box_scene(s, "demo-ui");
+                if let Some(term) = s.terminal_mut() {
+                    for line in 1..=120 {
+                        term.output(format!("Build log · line {line:03}\r\n").as_bytes());
+                    }
+                    term.scroll(rune::WheelEvent::new(0.0, 84.0 * terminal::CELL_HEIGHT).precise(true));
+                }
+            }),
             ("terminal-connecting", |s| {
                 demo_box_scene(s, "demo-ui");
                 s.terminal_scene(client::attach::Status::Connecting);

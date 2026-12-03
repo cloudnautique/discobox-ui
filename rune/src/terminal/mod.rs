@@ -2,18 +2,20 @@
 
 mod demo;
 mod input;
+mod wheel;
 pub use input::{Edit, edit_key};
 
 use alacritty_terminal::event::{Event, EventListener, WindowSize};
 use alacritty_terminal::grid::{Dimensions, Scroll};
 use alacritty_terminal::index::{Column, Line, Point, Side};
 use alacritty_terminal::selection::{Selection, SelectionType};
-use alacritty_terminal::term::{Config, RenderableContent, Term};
+use alacritty_terminal::term::{Config, RenderableContent, Term, TermMode};
 use alacritty_terminal::vte::ansi::{Processor, Rgb};
 use std::cell::RefCell;
 
 pub const CELL_WIDTH: f32 = 7.8;
 pub const CELL_HEIGHT: f32 = 18.0;
+const SCROLLBACK_LINES: usize = 10_000;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Size {
@@ -65,7 +67,7 @@ pub struct Terminal {
     demo: Option<demo::Prompt>,
     input: Option<crate::client::attach::Input>,
     writable: bool,
-    wheel: f32,
+    wheel: wheel::Wheel,
     select_title_after_layout: bool,
 }
 
@@ -74,14 +76,14 @@ impl Terminal {
         let listener = Replies::default();
         let replies = listener.0.clone();
         Self {
-            grid: Term::new(Config::default(), &size, listener),
+            grid: Term::new(Config { scrolling_history: SCROLLBACK_LINES, ..Config::default() }, &size, listener),
             replies,
             parser: Processor::new(),
             size,
             demo: None,
             input: None,
             writable: false,
-            wheel: 0.0,
+            wheel: wheel::Wheel::default(),
             select_title_after_layout: false,
         }
     }
@@ -101,7 +103,10 @@ impl Terminal {
     }
 
     pub fn set_writable(&mut self, writable: bool) {
-        self.writable = writable;
+        if self.writable != writable {
+            self.wheel = wheel::Wheel::default();
+            self.writable = writable;
+        }
     }
 
     pub fn size(&self) -> Size {
@@ -130,7 +135,12 @@ impl Terminal {
     }
 
     pub fn output(&mut self, bytes: &[u8]) {
+        let wheel_modes = TermMode::ALT_SCREEN | TermMode::MOUSE_MODE | TermMode::ALTERNATE_SCROLL;
+        let old_wheel_modes = *self.grid.mode() & wheel_modes;
         self.parser.advance(&mut self.grid, bytes);
+        if *self.grid.mode() & wheel_modes != old_wheel_modes {
+            self.wheel = wheel::Wheel::default();
+        }
         // Drain parser replies after the escape sequence has changed the terminal's state.
         let replies = self.replies.take();
         for event in replies {
@@ -156,6 +166,7 @@ impl Terminal {
             return;
         }
         if user_input {
+            self.wheel = wheel::Wheel::default();
             self.grid.scroll_display(Scroll::Bottom);
             self.grid.selection = None;
         }
@@ -261,15 +272,6 @@ impl Terminal {
             selection.update(point, side);
         }
     }
-
-    pub fn scroll(&mut self, points: f32) {
-        self.wheel += points / CELL_HEIGHT;
-        let lines = self.wheel.trunc() as i32;
-        self.wheel -= lines as f32;
-        if lines != 0 {
-            self.grid.scroll_display(Scroll::Delta(lines));
-        }
-    }
 }
 
 pub fn palette_rgb(index: usize) -> Rgb {
@@ -329,7 +331,7 @@ mod tests {
     fn scrolls_and_copies_across_screen_and_history() {
         let mut term = Terminal::new(Size { cols: 10, rows: 2 });
         term.output("wide 界\r\nsecond\r\nthird".as_bytes());
-        term.scroll(CELL_HEIGHT);
+        term.scroll(rune::WheelEvent::new(0.0, CELL_HEIGHT).precise(true));
         assert_eq!(term.render().display_offset, 1);
         term.select_at(0.0, 0.0, true, 1);
         term.select_at(6.9 * CELL_WIDTH, CELL_HEIGHT, false, 1);
