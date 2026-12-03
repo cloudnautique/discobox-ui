@@ -775,6 +775,7 @@ impl State {
             h.connection = Connection::Connecting;
         }
         let (client, generation, host) = (h.client.clone(), h.generation, h.id.clone());
+        self.close_interrupted_approval(&host);
         if let Some(details) = self.details.as_mut().filter(|d| d.target.host == host) {
             details.loading_execs = false;
             details.loading_screen = false;
@@ -806,6 +807,7 @@ impl State {
             h.reads.retire();
             h.refreshing = false;
             h.connection = Connection::Disconnected;
+            self.close_interrupted_approval(host_id);
         }
     }
 
@@ -2742,12 +2744,12 @@ mod tests {
         s.tick(4.2);
         let preview = s.extras.audit.as_ref().unwrap().body.as_ref().unwrap();
         assert!(preview.value.as_ref().unwrap().as_ref().unwrap().contains("Offline recording"));
-        let path =
-            std::env::temp_dir().join(format!("rune-audit-{}-{}.bin", std::process::id(), rand::random::<u64>()));
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("recording.bin");
+        std::fs::write(&path, "Existing recording").unwrap();
         s.save_audit_body(Part::Response, "demo-http", path.clone());
         s.tick(4.3);
         let contents = std::fs::read(&path).unwrap();
-        std::fs::remove_file(path).unwrap();
         assert_eq!(contents, br#"{"message":"Offline recording"}"#);
 
         s.extras.audit.as_mut().unwrap().query = TextEdit::new("Agent started");
@@ -2759,6 +2761,28 @@ mod tests {
         s.select(r("demo-api"));
         s.tick(5.3);
         assert!(s.extras.audit.is_none());
+    }
+
+    #[test]
+    fn manual_refresh_pauses_audit_follow_and_its_wake() {
+        let mut s = demo();
+        s.select(r("demo-ui"));
+        s.open_audit();
+        s.tick(1.0);
+        assert!(s.extras_wake().is_some());
+
+        s.prefs.discobox_refresh_policy.manual = true;
+        s.tick(10.0);
+        assert!(s.extras_wake().is_none());
+        assert!(!s.extras.audit.as_ref().unwrap().loading);
+        s.read_audit(false);
+        assert!(s.extras.audit.as_ref().unwrap().loading);
+        s.tick(10.1);
+
+        s.prefs.discobox_refresh_policy.manual = false;
+        assert!(s.extras_wake().is_some());
+        s.tick(20.0);
+        assert!(s.extras.audit.as_ref().unwrap().loading);
     }
 
     #[test]

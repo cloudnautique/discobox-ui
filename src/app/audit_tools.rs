@@ -526,6 +526,7 @@ impl State {
             self.extras.session = None;
             changed = true;
         }
+        let follow_allowed = self.audit_follow_allowed();
         if let Some(a) = &mut self.extras.audit {
             if a.pending_query != a.query.text {
                 a.pending_query.clone_from(&a.query.text);
@@ -537,7 +538,7 @@ impl State {
                 a.reconcile_selection();
                 changed = true;
             }
-            if a.follow && !a.loading && a.next_poll <= self.now && self.presence != super::Presence::Hidden {
+            if a.follow && !a.loading && a.next_poll <= self.now && follow_allowed {
                 self.read_audit(false);
                 changed = true;
             }
@@ -554,6 +555,10 @@ impl State {
         changed
     }
 
+    fn audit_follow_allowed(&self) -> bool {
+        !self.prefs.discobox_refresh_policy.manual && self.presence != super::Presence::Hidden
+    }
+
     pub(super) fn extras_wake(&self) -> Option<f64> {
         let mut next = f64::INFINITY;
         if let Some(a) = &self.extras.audit {
@@ -561,7 +566,7 @@ impl State {
             if a.pending_query != a.query.text {
                 next = next.min(self.now);
             }
-            if a.follow && !a.loading && self.presence != super::Presence::Hidden {
+            if a.follow && !a.loading && self.audit_follow_allowed() {
                 next = next.min(a.next_poll);
             }
         }
@@ -577,11 +582,10 @@ impl State {
 }
 
 fn write_recording(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(path)?;
-    let result = file.write_all(bytes).and_then(|()| file.sync_all());
-    drop(file);
-    if result.is_err() {
-        let _ = std::fs::remove_file(path);
-    }
-    result
+    let parent = path.parent().filter(|dir| !dir.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."));
+    let mut file = tempfile::NamedTempFile::new_in(parent)?;
+    file.write_all(bytes)?;
+    file.as_file().sync_all()?;
+    file.persist(path)?;
+    Ok(())
 }

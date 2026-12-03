@@ -99,6 +99,7 @@ pub struct Approvals {
     pub open: bool,
     pub selected: Option<Key>,
     pub review: Option<Review>,
+    pub interruption: Option<&'static str>,
     pub box_scope: Option<(String, String)>,
     review_id: u64,
 }
@@ -437,6 +438,7 @@ impl State {
     pub fn close_approvals(&mut self) {
         self.approvals.open = false;
         self.approvals.review = None;
+        self.approvals.interruption = None;
     }
 
     pub fn refresh_approvals(&mut self) {
@@ -502,9 +504,22 @@ impl State {
         }
     }
 
+    pub(super) fn close_interrupted_approval(&mut self, host: &str) {
+        self.approvals.queues.remove(host);
+        if let Some(review) = self.approvals.review.take_if(|review| review.item.key.host == host) {
+            let message = if review.busy {
+                "The connection changed before the approval action could be confirmed. Check the inbox before trying again."
+            } else {
+                "The connection changed. Reopen the request from the approval inbox."
+            };
+            self.approvals.interruption = Some(message);
+        }
+    }
+
     pub fn review_approval(&mut self, key: Key) {
         let Some(item) = self.approvals.rows().find(|row| row.key == key).cloned() else { return };
         let Some(generation) = self.host(&key.host).map(|h| h.generation) else { return };
+        self.approvals.interruption = None;
         self.approvals.review_id = self.approvals.review_id.wrapping_add(1);
         self.approvals.review = Some(Review::new(self.approvals.review_id, generation, item));
         self.reload_approval();
@@ -718,6 +733,31 @@ mod tests {
         assert!(seconds("3601", false, Some(3600)).is_err());
         assert!(seconds("0", true, None).is_err());
         assert!(seconds("2592001", true, None).is_err());
+    }
+
+    #[test]
+    fn reconnect_closes_an_approval_with_an_answer_in_flight() {
+        let mut state = State::new(vec![crate::hosts::demo()], Default::default());
+        state.jobs.set_inline(true);
+        state.connect_all();
+        for _ in 0..5 {
+            state.tick(0.0);
+        }
+        state.open_approvals();
+        let key = state.approvals.rows().find(|item| item.key.id == "demo-request").unwrap().key.clone();
+        state.review_approval(key.clone());
+        state.tick(0.0);
+        state.answer_approval(false);
+        assert!(state.approvals.review.as_ref().unwrap().busy);
+        state.connect(&key.host);
+        for _ in 0..5 {
+            state.tick(1.0);
+        }
+        assert!(state.approvals.open);
+        assert!(state.approvals.review.is_none());
+        assert!(state.approvals.interruption.unwrap().contains("could be confirmed"));
+        assert!(state.approvals.count() > 0);
+        assert!(!state.approvals.rows().any(|item| item.key == key));
     }
 
     #[test]

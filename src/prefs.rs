@@ -242,7 +242,11 @@ impl Prefs {
     }
 
     pub fn shortcuts(&self) -> AppShortcuts {
-        self.app_shortcuts.clone().filter(|s| s.validate().is_ok()).unwrap_or_default()
+        let mut shortcuts = self.app_shortcuts.clone().unwrap_or_default();
+        for action in shortcuts.errors().into_keys() {
+            shortcuts.0.insert(action, String::new());
+        }
+        shortcuts
     }
 
     pub fn bindings(&self) -> CommandBindings {
