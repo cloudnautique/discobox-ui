@@ -8,12 +8,13 @@ fn env_path(name: &str) -> Option<PathBuf> {
     std::env::var_os(name).map(PathBuf::from).filter(|p| p.is_absolute())
 }
 
+pub fn user_home() -> Option<PathBuf> {
+    const HOME_VAR: &str = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    env_path(HOME_VAR).or_else(|| dirs::home_dir().filter(|p| p.is_absolute()))
+}
+
 fn home() -> PathBuf {
-    #[cfg(windows)]
-    let var = "USERPROFILE";
-    #[cfg(not(windows))]
-    let var = "HOME";
-    std::env::var_os(var).map(PathBuf::from).unwrap_or_else(std::env::temp_dir)
+    user_home().unwrap_or_else(std::env::temp_dir)
 }
 
 #[cfg(windows)]

@@ -6,7 +6,7 @@ use crate::app::State;
 use crate::app::editor::{Intent, Stage};
 use crate::editor::Editor;
 use crate::theme::{Palette, font};
-use rune::{El, FileDialogOptions, PopupItem, PopupMenu, TextEdit, Tx, el, row, text};
+use rune::{El, FileDialogOptions, PopupItem, PopupMenu, ScrollSpec, TextEdit, Tx, el, row, text};
 
 pub fn picker(s: &State, p: &Palette) -> El {
     let editors: Vec<_> = Editor::ALL.into_iter().filter(|editor| editor.find(&s.prefs).is_some()).collect();
@@ -116,6 +116,10 @@ fn copy(message: &str, p: &Palette) -> El {
     text(message.to_string()).font(font::CALLOUT).color(p.text_secondary).wrap()
 }
 
+fn cli_detail(detail: &str, p: &Palette) -> El {
+    el().w_full().max_h(200.0).scroll(ScrollSpec::default()).child(copy(detail, p).selectable(true))
+}
+
 pub fn launch_dialog(i: &Intent, p: &Palette) -> El {
     let cancel = button("editor-cancel", "Cancel", false, p).on_press(|s: &mut State| s.dismiss_editor());
     let (title, body, footer) = match &i.stage {
@@ -170,22 +174,25 @@ pub fn launch_dialog(i: &Intent, p: &Palette) -> El {
         ),
         Stage::Error(error) => (
             format!("Couldn’t open “{}” in {}", i.title, i.editor.name()),
-            copy(error, p).selectable(true),
+            cli_detail(error, p),
             row().w_full().child(el().grow(1.0)).child(
                 button("editor-error-ok", "OK", true, p).default_button().on_press(|s: &mut State| s.dismiss_editor()),
             ),
         ),
-        Stage::Enroll(command) => {
+        Stage::Enroll { command, detail } => {
             let command = command.clone();
             (
                 format!("Authorize the Discobox CLI on {}", i.computer),
-                copy(
-                    &format!(
-                        "The editor connects using this computer’s CLI identity. Run the enrollment command on {}, then open “{}” again.",
-                        i.computer, i.title
-                    ),
-                    p,
-                ),
+                rune::col()
+                    .gap(12.0)
+                    .child(copy(
+                        &format!(
+                            "The editor connects using this computer’s CLI identity. Run the enrollment command on {}, then open “{}” again.",
+                            i.computer, i.title
+                        ),
+                        p,
+                    ))
+                    .child(cli_detail(detail, p)),
                 row().w_full().gap(8.0).child(cancel).child(el().grow(1.0)).child(
                     button("copy-editor-enrollment", "Copy Enrollment Command", true, p).on_press_tx(
                         move |s: &mut State, tx: &mut Tx| {

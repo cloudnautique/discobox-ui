@@ -15,6 +15,7 @@ pub struct Intent {
     pub editor: Editor,
     pub launcher: PathBuf,
     generation: u64,
+    project: String,
     pub cli: Option<PathBuf>,
     pub stage: Stage,
 }
@@ -27,7 +28,7 @@ pub enum Stage {
     Start,
     Running,
     Error(String),
-    Enroll(String),
+    Enroll { command: String, detail: String },
 }
 
 #[derive(Default)]
@@ -77,7 +78,7 @@ pub enum Update {
 }
 
 impl State {
-    pub(crate) fn demo_editor_confirmation(&mut self) {
+    pub(crate) fn demo_editor_confirmation(&mut self, stage: Stage) {
         let Some((h, b)) = self.selected_box().filter(|(h, _)| h.is_demo()) else { return };
         self.editor.intent = Some(Intent {
             target: BoxRef::new(&h.id, &b.id),
@@ -86,8 +87,9 @@ impl State {
             editor: Editor::VSCode,
             launcher: PathBuf::new(),
             generation: h.generation,
+            project: h.project_id.clone().unwrap_or_default(),
             cli: None,
-            stage: Stage::Ssh,
+            stage,
         });
     }
 
@@ -100,6 +102,7 @@ impl State {
             !h.is_demo()
                 && h.connection.is_connected()
                 && h.project_id.is_some()
+                && h.editor_server.is_some()
                 && !self.selected.as_ref().is_some_and(|id| self.is_pending(id))
                 && !b.is_archived()
                 && !b.is_transitioning()
@@ -114,9 +117,9 @@ impl State {
         }
         let Some((h, b)) = self.selected_box() else { return };
         let Some(program) = chosen.find(&self.prefs) else { return };
-        let direct_only = h.config.ends_with("|true");
+        let (Some(server), Some(project)) = (&h.editor_server, &h.project_id) else { return };
         let cli = editor::find_cli(&self.prefs);
-        let stage = if direct_only {
+        let stage = if server.direct_only {
             Stage::Error(
                 "The Discobox CLI cannot enforce this connection’s direct-only Iroh setting for editor SSH sessions."
                     .into(),
@@ -137,6 +140,7 @@ impl State {
             editor: chosen,
             launcher: program,
             generation: h.generation,
+            project: project.clone(),
             cli,
             stage: stage.clone(),
         });
@@ -198,22 +202,25 @@ impl State {
             !h.is_demo()
                 && h.connection.is_connected()
                 && h.generation == intent.generation
-                && !h.config.ends_with("|true")
+                && h.project_id.as_deref() == Some(intent.project.as_str())
                 && !self.is_pending(&intent.target)
         });
-        let current = host.and_then(|h| Some((h, h.find(&intent.target.id)?, h.project_id.clone()?)));
-        let Some((h, b, project)) = current.filter(|(_, b, _)| {
-            !b.is_archived() && !b.is_transitioning() && (b.is_running() || allow_start && can_start_or_open(b))
+        let current = host.and_then(|h| Some((h, h.find(&intent.target.id)?, h.editor_server.as_ref()?.clone())));
+        let Some((h, b, server)) = current.filter(|(_, b, server)| {
+            !server.direct_only
+                && !b.is_archived()
+                && !b.is_transitioning()
+                && (b.is_running() || allow_start && can_start_or_open(b))
         }) else {
             self.editor.intent.as_mut().unwrap().stage =
                 Stage::Error("The box or its connection changed. Check its current state and try again.".into());
             return;
         };
         let Some(cli) = intent.cli.clone() else { return };
-        let (endpoint, remote, client) = (h.address.clone(), !h.local, h.client.clone());
-        let relays = if remote { h.config.rsplit('|').nth(1).unwrap_or_default().to_string() } else { String::new() };
+        let client = h.client.clone();
         let start = !b.is_running();
-        let args = editor::arguments(intent.editor, &intent.launcher, &endpoint, &project, &intent.target.id);
+        let args =
+            editor::arguments(intent.editor, &intent.launcher, &server.address, &intent.project, &intent.target.id);
         if start {
             self.pending_actions.push((intent.target.clone(), "editor-start".into()));
         }
@@ -225,13 +232,13 @@ impl State {
                     client
                         .perform(
                             &Request::new(Operation::BoxAction)
-                                .project(&project)
+                                .project(&intent.project)
                                 .sandbox(&intent.target.id)
                                 .action("start"),
                         )
                         .map_err(|e| Stage::Error(e.message))?;
                     let boxes: SandboxList = client
-                        .perform(&Request::new(Operation::Sandboxes).project(&project))
+                        .perform(&Request::new(Operation::Sandboxes).project(&intent.project))
                         .and_then(|body| decode(Operation::Sandboxes, &body))
                         .map_err(|e| Stage::Error(e.message))?;
                     if !boxes.sandboxes.iter().any(|b| b.id == intent.target.id && b.is_running()) {
@@ -240,23 +247,26 @@ impl State {
                         ));
                     }
                 }
-                let (success, detail) = editor::run_cli(&cli, &args, &relays).map_err(Stage::Error)?;
+                let (success, detail) = editor::run_cli(&cli, &args, &server.relays).map_err(Stage::Error)?;
                 if success {
                     return Ok(());
                 }
                 let lower = detail.to_ascii_lowercase();
-                if remote
+                if server.remote
                     && ["not authorized", "not enrolled", "unauthorized", "access refused", "403"]
                         .iter()
                         .any(|word| lower.contains(word))
                     && let Ok((true, peer)) =
-                        editor::run_cli(&cli, &["admin".into(), "peer".into(), "id".into()], &relays)
+                        editor::run_cli(&cli, &["admin".into(), "peer".into(), "id".into()], &server.relays)
                     && let Ok(id) = PeerId::parse(&peer)
                 {
-                    return Err(Stage::Enroll(crate::settings::enrollment_command(
-                        &id.display(),
-                        &format!("{} CLI", crate::prefs::system_computer_name()),
-                    )));
+                    return Err(Stage::Enroll {
+                        command: crate::settings::enrollment_command(
+                            &id.display(),
+                            &format!("{} CLI", crate::prefs::system_computer_name()),
+                        ),
+                        detail,
+                    });
                 }
                 let error = if lower.contains("unknown command") || lower.contains("unknown flag") {
                     format!(

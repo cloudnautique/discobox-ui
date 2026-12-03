@@ -21,23 +21,23 @@ pub const ADDRESS_ENV: &str = "DISCOBOX_SERVER_ADDRESS";
 
 /// The local server's endpoint on this OS: `$DISCOBOX_SERVER_ADDRESS`, else the socket under
 /// `$XDG_RUNTIME_DIR` (or `<temp>/discobox-<uid>`), or the `discobox` named pipe on Windows.
-pub fn default_local() -> Result<Endpoint, String> {
+pub fn default_local() -> Result<(Endpoint, Option<String>), String> {
     if let Some(v) = std::env::var(ADDRESS_ENV).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty()) {
         if v.eq_ignore_ascii_case("unix://") || v.eq_ignore_ascii_case("npipe://") {
             return Err(format!("{ADDRESS_ENV} must name a socket path"));
         }
-        return Endpoint::parse(&v);
+        return Ok((Endpoint::parse(&v)?, Some(v)));
     }
-    Ok(platform_default())
+    Ok((platform_default(), None))
 }
 
 #[cfg(windows)]
-fn platform_default() -> Endpoint {
+pub(crate) fn platform_default() -> Endpoint {
     Endpoint::Npipe(r"\\.\pipe\discobox".into())
 }
 
 #[cfg(unix)]
-fn platform_default() -> Endpoint {
+pub(crate) fn platform_default() -> Endpoint {
     let base =
         std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| {
             // SAFETY: getuid cannot fail.

@@ -790,7 +790,14 @@ fn main() {
             ("editor-ssh", |s| {
                 demo_scene(s);
                 s.select(app::BoxRef::new("demo", "demo-ui"));
-                s.demo_editor_confirmation();
+                s.demo_editor_confirmation(app::editor::Stage::Ssh);
+            }),
+            ("editor-error", |s| {
+                demo_scene(s);
+                s.select(app::BoxRef::new("demo", "demo-ui"));
+                s.demo_editor_confirmation(app::editor::Stage::Error(
+                    "OpenSSH could not find the Discobox host alias in the SSH configuration.".into(),
+                ));
             }),
             ("box-link", |s| {
                 demo_scene(s);

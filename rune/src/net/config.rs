@@ -202,23 +202,33 @@ fn resolve_skill_path(s: &str, dir: Option<&Path>) -> String {
 
 // ---- which server ---------------------------------------------------------------------------
 
+pub struct ChosenServer {
+    pub endpoint: Endpoint,
+    pub address: Option<String>,
+    pub name: Option<String>,
+}
+
 /// The server this app opens on, chosen in the CLI's order: `--server`, `$DISCOBOX_SERVER`, the
 /// primary in `servers.json`, then `$DISCOBOX_SERVER_ADDRESS` or this computer's own socket.
-/// A value without `://` names a registered server. Returns the endpoint and its name, if any.
-pub fn choose_server(flag: Option<&str>) -> Result<(Endpoint, Option<String>), String> {
+/// Retain the configured spelling for callers that pass the address back to the CLI.
+pub fn choose_server(flag: Option<&str>) -> Result<ChosenServer, String> {
     let servers = Servers::load()?;
-    let named = |value: &str| -> Result<(Endpoint, Option<String>), String> {
+    let named = |value: &str| -> Result<ChosenServer, String> {
         if value.contains("://") {
-            let e = Endpoint::parse(value)?;
-            let name = servers.find(&e).map(|s| s.name.clone());
-            return Ok((e, name));
+            let endpoint = Endpoint::parse(value)?;
+            let name = servers.find(&endpoint).map(|s| s.name.clone());
+            return Ok(ChosenServer { endpoint, address: Some(value.into()), name });
         }
         let s = servers
             .servers
             .iter()
             .find(|s| s.name == value)
             .ok_or_else(|| format!("no server is registered as {value:?}; see discobox admin remote ls"))?;
-        Ok((Endpoint::parse(&s.address)?, Some(s.name.clone())))
+        Ok(ChosenServer {
+            endpoint: Endpoint::parse(&s.address)?,
+            address: Some(s.address.clone()),
+            name: Some(s.name.clone()),
+        })
     };
     if let Some(v) = flag.map(str::trim).filter(|v| !v.is_empty()) {
         return named(v);
@@ -229,7 +239,8 @@ pub fn choose_server(flag: Option<&str>) -> Result<(Endpoint, Option<String>), S
     if let Some(p) = servers.primary.as_deref().filter(|p| !p.is_empty()) {
         return named(p);
     }
-    Ok((super::endpoint::default_local()?, None))
+    let (endpoint, address) = super::endpoint::default_local()?;
+    Ok(ChosenServer { endpoint, address, name: None })
 }
 
 #[cfg(test)]

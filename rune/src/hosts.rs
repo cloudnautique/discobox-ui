@@ -18,11 +18,13 @@ pub fn label(endpoint: &Endpoint) -> String {
     }
 }
 
-pub fn api_host(endpoint: Endpoint, name: String, iroh: IrohOptions) -> Host {
+fn api_host(endpoint: Endpoint, address: Option<&str>, name: String, iroh: IrohOptions) -> Host {
     let local = endpoint.is_local();
     let config = format!("{}|{}|{}", endpoint.address(), iroh.relays.join(","), iroh.direct_only);
+    let editor_server = crate::editor::Server::new(&endpoint, address, &iroh);
     let mut h = Host::new(endpoint.key(), name, endpoint.address(), local, Arc::new(ApiClient::new(endpoint, iroh)));
     h.config = config;
+    h.editor_server = Some(editor_server);
     h
 }
 
@@ -32,15 +34,15 @@ pub fn api_host(endpoint: Endpoint, name: String, iroh: IrohOptions) -> Host {
 pub fn configured(prefs: &Prefs) -> (Vec<Host>, Vec<String>) {
     let mut hosts: Vec<Host> = Vec::new();
     let mut problems = Vec::new();
-    let add = |hosts: &mut Vec<Host>, endpoint: Endpoint, name: String, iroh: IrohOptions| {
+    let add = |hosts: &mut Vec<Host>, endpoint: Endpoint, address: Option<&str>, name: String, iroh: IrohOptions| {
         if !hosts.iter().any(|h| h.id == endpoint.key()) {
-            hosts.push(api_host(endpoint, name, iroh));
+            hosts.push(api_host(endpoint, address, name, iroh));
         }
     };
     match net::config::choose_server(crate::flag("server").as_deref()) {
-        Ok((endpoint, name)) => {
+        Ok(net::config::ChosenServer { endpoint, address, name }) => {
             let name = name.unwrap_or_else(|| if endpoint.is_local() { prefs.local_name() } else { label(&endpoint) });
-            add(&mut hosts, endpoint, name, IrohOptions::default());
+            add(&mut hosts, endpoint, address.as_deref(), name, IrohOptions::default());
         }
         Err(e) => problems.push(format!("Couldn’t choose a server: {e}")),
     }
@@ -48,7 +50,7 @@ pub fn configured(prefs: &Prefs) -> (Vec<Host>, Vec<String>) {
         Ok(servers) => {
             for s in servers.servers {
                 match Endpoint::parse(&s.address) {
-                    Ok(e) => add(&mut hosts, e, s.name, IrohOptions::default()),
+                    Ok(e) => add(&mut hosts, e, Some(&s.address), s.name, IrohOptions::default()),
                     Err(e) => problems.push(format!("{}: {e}", s.name)),
                 }
             }
@@ -60,6 +62,7 @@ pub fn configured(prefs: &Prefs) -> (Vec<Host>, Vec<String>) {
             Ok(e) => add(
                 &mut hosts,
                 e,
+                Some(&c.endpoint),
                 c.name.clone(),
                 IrohOptions { relays: c.relays(), direct_only: c.direct_only, identity: None },
             ),
