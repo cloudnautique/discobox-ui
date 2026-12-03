@@ -91,6 +91,12 @@ impl Session {
 pub struct Input(mpsc::Sender<Bytes>);
 
 impl Input {
+    #[cfg(test)]
+    pub(crate) fn channel_for_test() -> (Self, mpsc::Receiver<Bytes>) {
+        let (sender, receiver) = mpsc::channel(16);
+        (Self(sender), receiver)
+    }
+
     /// Enqueue all chunks of a keystroke or paste, or decline the whole input.
     pub fn send(&self, data: &[u8]) -> bool {
         let count = data.len().div_ceil(INPUT_CHUNK);

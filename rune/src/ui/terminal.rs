@@ -75,7 +75,7 @@ pub fn view(terminal: &Terminal, slot: Slot, p: &Palette) -> El {
         })
         .on_wheel(move |s: &mut State, ev, _| {
             if let Some(term) = s.terminal_mut_in(slot) {
-                term.scroll(ev.dy);
+                term.scroll(ev);
             }
             true
         })

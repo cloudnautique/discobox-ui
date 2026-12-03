@@ -336,6 +336,13 @@ and saved `/screen` output is read-only. Rune keeps up to eight hidden sessions
 across computers. Automatic recovery resumes the existing session.
 **Reconnect now** starts a fresh session.
 
+The wheel scrolls local primary-screen history unless the program is tracking
+mouse input. Alternate-screen programs can receive wheel reports or cursor keys
+through DEC mode 1007. Rune retains up to 10,000 history lines and parses the
+server's ANSI attach replay, including retained history for the primary screen.
+New output stays below the viewport while you read history. Typing returns to
+the live screen.
+
 Engine:
 - Embedded Ghostty v1.2.3 with font size 13 and JetBrains Mono.
 - The child process is the companion in `--attach` mode (§5.5).

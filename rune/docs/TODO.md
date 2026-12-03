@@ -68,7 +68,8 @@ when a running TTY is available. Stopped boxes keep their Start affordance and
 saved terminal output is read-only.
 
 - [x] Embedded VT (alacritty_terminal) rendering in Rune, with selection,
-      scrollback, copy/paste and the key mappings (§7).
+      10,000 lines of primary scrollback, alternate-screen wheel input,
+      copy/paste and the key mappings (§7).
 - [x] The attach websocket with resumable framing (`WIRE.md`), plus the
       attach status strip (`D/TerminalAttachStatus.swift`).
 - [x] The read-only strip for saved screens, and Ctrl-A Ctrl-A sending 0x01.
