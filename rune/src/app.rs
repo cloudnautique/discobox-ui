@@ -2074,6 +2074,42 @@ mod tests {
     }
 
     #[test]
+    fn files_open_workspace_when_exec_details_have_no_primary_workdir_or_fail() {
+        let shell = Exec { workdir: Some("/workspace/discobox".into()), ..Exec::default() };
+        let relative = Exec { primary: true, workdir: Some("src".into()), ..Exec::default() };
+        for (case, result) in [
+            ("no primary exec", Ok(ExecList { execs: vec![shell], observed_at: None })),
+            ("relative primary workdir", Ok(ExecList { execs: vec![relative], observed_at: None })),
+            ("failed exec listing", Err(ClientError::new("Execs unavailable"))),
+        ] {
+            let mut s = demo();
+            let target = r("demo-ui");
+            s.select(target.clone());
+            s.details = None;
+            s.tick(0.0);
+            s.jobs.drain(); // Replace the demo exec listing with this case's reply.
+            s.toggle_files();
+            assert!(s.files.loading);
+
+            let details = s.details.as_ref().unwrap();
+            s.apply(
+                Msg::Execs { target, generation: details.generation, revision: details.exec_revision, result },
+                0.0,
+            );
+            s.tick(0.0);
+            s.tick(0.0);
+            assert!(!s.files.loading && s.files.loaded, "{case} should fall back to a workspace listing");
+            assert_eq!(s.files.directory, "/workspace");
+            assert!(s.files.error.is_none());
+            assert!(s.files.can_navigate());
+
+            s.load_files("/workspace/discobox/src".into());
+            s.tick(0.0);
+            assert_eq!(s.files.directory, "/workspace/discobox/src");
+        }
+    }
+
+    #[test]
     fn file_drag_debounces_hover_and_ignores_a_completion_after_leaving_the_row() {
         use crate::files::DragStatus;
         let mut s = files_demo();

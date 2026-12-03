@@ -132,19 +132,21 @@ impl State {
             };
         }
 
-        // Bind immediately to invalidate old replies, then wait for this box's execs.
+        // Bind immediately to invalidate old replies, then wait for this box's exec result.
         if self.files.source.is_empty()
             && let Some(identity) = &self.files.identity
-            && let Some(details) =
-                self.details.as_ref().filter(|d| d.target == identity.target && d.generation == identity.generation)
-            && let Some(source) = details
+            && let Some(details) = self.details.as_ref().filter(|d| {
+                d.target == identity.target && d.generation == identity.generation && (d.loaded || d.error.is_some())
+            })
+        {
+            let source = details
                 .execs
                 .iter()
                 .filter(|exec| exec.primary)
                 .filter_map(|exec| exec.workdir.as_ref())
                 .find(|path| path.starts_with('/'))
                 .cloned()
-        {
+                .unwrap_or_else(|| "/workspace".into());
             self.files.source.clone_from(&source);
             self.files.directory.clone_from(&source);
             self.load_files(source);

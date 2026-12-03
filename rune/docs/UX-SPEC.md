@@ -430,8 +430,9 @@ Toolbar:
 - Refresh.
 - An editable monospace path field.
 
-In Rune, Files opens at the selected box's primary exec `workdir` and shows
-loading while that directory is being resolved.
+In Rune, Files shows loading while it reads the selected box's exec details. It
+opens the primary exec's absolute `workdir` when available. If the read completes
+or fails without a usable workdir, Files opens `/workspace`.
 
 Table:
 - Columns: Name (width 340, min 120) and Size (width 90, range 65–110).
