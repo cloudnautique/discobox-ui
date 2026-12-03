@@ -1,6 +1,6 @@
 //! REST calls underlying the companion's audit and tool operations.
 
-use super::{ApiClient, Call, DEFAULT_DEADLINE, get, valid_id};
+use super::{ApiClient, Call, DEFAULT_DEADLINE, get, get_with_legacy, valid_id};
 use crate::client::{ClientError, Operation, Request, Result, decode};
 use crate::model::{Exec, ExecList, Sandbox};
 use serde::{Deserialize, Serialize};
@@ -272,7 +272,7 @@ impl ApiClient {
             Some("stream") => "stream",
             _ => return Err(ClientError::new("Invalid recording part.")),
         };
-        self.call_response(get(format!("/api{project}/pools/{pool}/audit/http/{id}/{part}?sandboxId={box_id}")))
+        self.call_response(get_with_legacy(format!("{project}/pools/{pool}/audit/http/{id}/{part}?sandboxId={box_id}")))
     }
 
     pub(super) fn tools(&self, request: &Request) -> Result<Vec<u8>> {

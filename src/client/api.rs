@@ -58,6 +58,10 @@ fn get(path: String) -> Call {
     Call { method: "GET", path, body: None, deadline: DEFAULT_DEADLINE, legacy: None }
 }
 
+fn get_with_legacy(path: String) -> Call {
+    Call { legacy: Some(format!("/api{path}")), ..get(path) }
+}
+
 fn agent(base: &str, suffix: &str, method: &'static str, body: Option<&[u8]>) -> Call {
     Call {
         method,
@@ -446,6 +450,148 @@ impl ApiClient {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use serde_json::{Value, json};
+    use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+    use tokio::net::TcpListener;
+
+    struct Exchange {
+        method: &'static str,
+        path: String,
+        status: u16,
+        response: &'static str,
+    }
+
+    fn get_reply(path: impl Into<String>, status: u16, response: &'static str) -> Exchange {
+        Exchange { method: "GET", path: path.into(), status, response }
+    }
+
+    fn with_http_script(script: Vec<Exchange>, test: impl FnOnce(ApiClient)) {
+        let rt = runtime();
+        let listener = rt.block_on(TcpListener::bind("127.0.0.1:0")).unwrap();
+        let endpoint = Endpoint::Http(format!("http://{}", listener.local_addr().unwrap()));
+        let server = rt.spawn(async move {
+            for Exchange { method, path, status, response } in script {
+                let (socket, _) = listener.accept().await.unwrap();
+                let mut socket = BufReader::new(socket);
+                let mut line = String::new();
+                socket.read_line(&mut line).await.unwrap();
+                assert_eq!(line, format!("{method} {path} HTTP/1.1\r\n"));
+                let mut length = 0;
+                loop {
+                    line.clear();
+                    assert_ne!(socket.read_line(&mut line).await.unwrap(), 0);
+                    if line == "\r\n" {
+                        break;
+                    }
+                    if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                        length = value.trim().parse().unwrap();
+                    }
+                }
+                if method == "POST" {
+                    let mut body = vec![0; length];
+                    socket.read_exact(&mut body).await.unwrap();
+                    assert_eq!(serde_json::from_slice::<Value>(&body).unwrap(), json!({"candidateId":"candidate"}));
+                }
+                let reply = format!(
+                    "HTTP/1.1 {status} Test\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{response}",
+                    response.len()
+                );
+                socket.write_all(reply.as_bytes()).await.unwrap();
+            }
+        });
+        test(ApiClient::new(endpoint, IrohOptions::default()));
+        rt.block_on(async { tokio::time::timeout(Duration::from_secs(5), server).await.unwrap().unwrap() });
+    }
+
+    #[test]
+    fn harness_changes_use_canonical_reads_and_fall_back_for_legacy_writes() {
+        const BOX: &str = "/projects/p/sandboxes/b";
+        const OWNER: &str =
+            r#"{"id":"b","config":{"harnessConfigId":"h"},"runtime":{"state":"ready","runtimeState":"running"}}"#;
+        const PREVIEW: &str =
+            r#"{"candidateId":"candidate","harnessConfigId":"h","state":"pending","files":[{"path":"config"}]}"#;
+        let path = format!("{BOX}/harness-config-changes");
+        let mut request = Request::new(Operation::SaveHarnessChanges).project("p").sandbox("b");
+        request.harness_id = Some("h".into());
+        let preview: Value = serde_json::from_str(PREVIEW).unwrap();
+        request.payload = Some(json!({
+            "candidateId":"candidate",
+            "fingerprint":crate::harness_management::fingerprint(&preview)
+        }));
+        for legacy in [false, true] {
+            let mut script = vec![get_reply(BOX, 200, OWNER)];
+            let action = format!("{path}/save");
+            if legacy {
+                script.extend([
+                    get_reply(&path, 404, ""),
+                    get_reply(format!("/api{path}"), 200, PREVIEW),
+                    Exchange { method: "POST", path: action.clone(), status: 404, response: "" },
+                    Exchange { method: "POST", path: format!("/api{action}"), status: 200, response: "{}" },
+                ]);
+            } else {
+                script.extend([
+                    get_reply(&path, 200, PREVIEW),
+                    Exchange { method: "POST", path: action, status: 200, response: "{}" },
+                ]);
+            }
+            with_http_script(script, |client| assert_eq!(client.perform(&request).unwrap(), b"{}"));
+        }
+
+        request.operation = Operation::HarnessChanges;
+        with_http_script(
+            vec![get_reply(BOX, 200, OWNER), get_reply(&path, 404, ""), get_reply(format!("/api{path}"), 404, "")],
+            |client| {
+                let body = client.perform(&request).unwrap();
+                assert_eq!(serde_json::from_slice::<Value>(&body).unwrap()["changes"]["state"], "unsupported");
+            },
+        );
+    }
+
+    fn audit_request() -> Request {
+        let mut request = Request::new(Operation::AuditBody).project("p").sandbox("b").action("response");
+        request.pool_id = Some("pool".into());
+        request
+    }
+
+    #[test]
+    fn audit_recording_tries_legacy_only_after_a_canonical_404() {
+        let mut request = audit_request();
+        request.request_id = Some("http_1".into());
+        let path = "/projects/p/pools/pool/audit/http/http_1/response-body?sandboxId=b";
+        with_http_script(vec![get_reply(path, 200, "canonical")], |client| {
+            assert_eq!(client.audit_recording(&request).unwrap().bytes, b"canonical");
+        });
+        with_http_script(vec![get_reply(path, 404, ""), get_reply(format!("/api{path}"), 200, "legacy")], |client| {
+            assert_eq!(client.audit_recording(&request).unwrap().bytes, b"legacy");
+        });
+        with_http_script(vec![get_reply(path, 403, "")], |client| {
+            assert_eq!(client.audit_recording(&request).err().unwrap().http_status, Some(403));
+        });
+    }
+
+    #[test]
+    fn quota_recording_tries_legacy_only_after_a_canonical_404() {
+        let mut request = audit_request().named("codex");
+        request.record_id = Some("http_1".into());
+        request.kind = Some("quota".into());
+        let base = "/projects/p/pools/pool/audit/http/http_1";
+        let path = format!("{base}/response-body?sandboxId=b");
+        let detail =
+            || get_reply(format!("{base}?sandboxId=b"), 200, r#"{"url":"https://chatgpt.com/backend-api/wham/usage"}"#);
+        for (replies, expected) in [
+            (vec![get_reply(&path, 200, "canonical")], json!("canonical")),
+            (vec![get_reply(&path, 404, ""), get_reply(format!("/api{path}"), 200, "legacy")], json!("legacy")),
+            (vec![get_reply(&path, 403, "")], Value::Null),
+        ] {
+            let mut script = vec![detail()];
+            script.extend(replies);
+            with_http_script(script, |client| {
+                let body = client.perform(&request).unwrap();
+                assert_eq!(serde_json::from_slice::<Value>(&body).unwrap()["text"], expected);
+            });
+        }
+    }
 
     #[test]
     fn shell_routes_use_agent_and_support_a_legacy_alias() {

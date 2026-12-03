@@ -1,4 +1,4 @@
-use super::{ApiClient, Call, DEFAULT_DEADLINE, get, valid_id};
+use super::{ApiClient, Call, get, get_with_legacy, valid_id};
 use crate::client::{ClientError, Operation, Request, Result, decode};
 use crate::harness_management::{candidate_action, fingerprint};
 use crate::model::Sandbox;
@@ -34,14 +34,15 @@ impl ApiClient {
         if owner.config.harness_config_id.as_deref() != Some(&harness) || !owner.is_running() {
             return Err(ClientError::new("Choose a running box using this harness."));
         }
-        let path = format!("/api{base}/sandboxes/{sandbox}/harness-config-changes");
-        let preview = match read(path.clone()) {
-            Ok(preview) => preview,
-            Err(e) if e.http_status == Some(404) && req.operation == Operation::HarnessChanges => {
-                return encode(json!({"changes":{"state":"unsupported"}}));
-            }
-            Err(e) => return Err(e),
-        };
+        let path = format!("{base}/sandboxes/{sandbox}/harness-config-changes");
+        let preview =
+            match self.call(get_with_legacy(path.clone())).and_then(|bytes| decode::<Value>(req.operation, &bytes)) {
+                Ok(preview) => preview,
+                Err(e) if e.http_status == Some(404) && req.operation == Operation::HarnessChanges => {
+                    return encode(json!({"changes":{"state":"unsupported"}}));
+                }
+                Err(e) => return Err(e),
+            };
         let transient = matches!(preview["state"].as_str(), Some("unsupported" | "initializing" | "unavailable"))
             && preview["candidateId"].as_str().unwrap_or_default().is_empty()
             && ["files", "credentials"].iter().all(|key| preview[key].as_array().is_none_or(Vec::is_empty));
@@ -55,16 +56,9 @@ impl ApiClient {
         }
         let (action, candidate) = candidate_action(req, &preview)?;
         let body = serde_json::to_vec(&json!({"candidateId":candidate})).expect("JSON");
-        self.call(Call {
-            method: "POST",
-            path: format!("{path}/{action}"),
-            body: Some(body),
-            deadline: DEFAULT_DEADLINE,
-            legacy: None,
-        })
-        .map_err(|_| {
-            ClientError::new(format!("The {action} result could not be confirmed. Review again before retrying."))
-        })
+        self.call(Call { method: "POST", body: Some(body), ..get_with_legacy(format!("{path}/{action}")) }).map_err(
+            |_| ClientError::new(format!("The {action} result could not be confirmed. Review again before retrying.")),
+        )
     }
 }
 
