@@ -6,7 +6,7 @@ pub mod workspace;
 
 use arboard::Clipboard;
 use serde::Deserialize;
-use shortcuts::{Shortcut, ShortcutGate};
+use shortcuts::{Authorization, Shortcut, ShortcutGate};
 use std::io::{Read as _, Write as _};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::rc::Rc;
@@ -68,6 +68,7 @@ enum ViewerEvent {
     Focus,
     Toolbar(String),
     Paste,
+    PasteExpired,
     Remote(RemoteEvent),
 }
 
@@ -114,15 +115,12 @@ pub fn run(title: &str, port: Option<u16>) -> Result<(), Error> {
                 && let Ok(message) = serde_json::from_str(event.body())
             {
                 let event = match message {
-                    RemoteEvent::Shortcut(command) => {
-                        if !ipc_gate.consume(command) {
-                            return;
-                        }
-                        match command {
-                            Shortcut::Paste => ViewerEvent::Paste,
-                            _ => ViewerEvent::Toolbar(command.command().into()),
-                        }
-                    }
+                    RemoteEvent::Shortcut(command) => match ipc_gate.consume(command) {
+                        Authorization::Accepted if command == Shortcut::Paste => ViewerEvent::Paste,
+                        Authorization::Accepted => ViewerEvent::Toolbar(command.command().into()),
+                        Authorization::Expired if command == Shortcut::Paste => ViewerEvent::PasteExpired,
+                        _ => return,
+                    },
                     other => ViewerEvent::Remote(other),
                 };
                 let _ = remote_events.send_event(event);
@@ -197,6 +195,9 @@ pub fn run(title: &str, port: Option<u16>) -> Result<(), Error> {
                 }
                 _ => {}
             },
+            Event::UserEvent(ViewerEvent::PasteExpired) if connected => {
+                update_status(&toolbar, connected, Some("The paste shortcut timed out. Press it again."));
+            }
             Event::UserEvent(ViewerEvent::Paste) if connected => {
                 if let Some(value) = clipboard.as_mut().and_then(|clipboard| clipboard.get_text().ok()) {
                     if value.len() <= MAX_CLIPBOARD {

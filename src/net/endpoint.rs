@@ -122,7 +122,7 @@ impl Endpoint {
         if authority.contains('@') {
             return Err("A server address cannot contain user info".into());
         }
-        if !path.is_empty() || location.contains('\\') {
+        if location.contains('\\') || (!matches!(scheme.as_str(), "http" | "https") && !path.is_empty()) {
             return Err("A server address has no path; a box link is discobox://server/box".into());
         }
         if authority.is_empty() {
@@ -130,7 +130,7 @@ impl Endpoint {
         }
         let url = url::Url::parse(raw).map_err(|e| format!("Invalid server address: {e}"))?;
         match scheme.as_str() {
-            "http" | "https" => Ok(Endpoint::Http(url.origin().ascii_serialization())),
+            "http" | "https" => Ok(Endpoint::Http(url.as_str().trim_end_matches('/').to_string())),
             "discobox+http" | "discobox+https" => {
                 let scheme = &scheme[9..];
                 let url = url::Url::parse(&format!("{scheme}://{authority}"))
@@ -246,9 +246,11 @@ mod tests {
             "https://@example.test",
             "https://example.test?one=two",
             "https://example.test#",
-            "http://example.test/api",
-            "https://example.test/%2e",
-            "https://example.test//",
+            "https://user:secret@example.test/api",
+            "https://example.test/api?one=two",
+            "https://example.test/api#fragment",
+            "discobox://example.test/api",
+            "discobox+https://example.test/api",
             "https:///example.test",
             "discobox+https://user:secret@example.test",
             "discobox://user:secret@example.test",
@@ -263,6 +265,18 @@ mod tests {
             assert!(!error.contains("secret"), "{error}");
         }
         assert_eq!(Endpoint::parse("HTTPS://Example.TEST:443/").unwrap().address(), "https://example.test");
+    }
+
+    #[test]
+    fn http_server_addresses_keep_reverse_proxy_prefixes() {
+        for (raw, expected) in [
+            ("https://Example.TEST:443/Team/discobox/", "https://example.test/Team/discobox"),
+            ("http://localhost:7080/prefix%20with%20spaces", "http://localhost:7080/prefix%20with%20spaces"),
+        ] {
+            let endpoint = Endpoint::parse(raw).unwrap();
+            assert_eq!(endpoint.address(), expected);
+            assert_eq!(Endpoint::parse(&endpoint.address()).unwrap(), endpoint);
+        }
     }
 
     #[test]

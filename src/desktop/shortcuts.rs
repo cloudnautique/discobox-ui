@@ -37,6 +37,15 @@ impl Shortcut {
     }
 }
 
+const SHORTCUT_WINDOW: Duration = Duration::from_secs(1);
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Authorization {
+    Accepted,
+    Expired,
+    Rejected,
+}
+
 #[derive(Default)]
 pub struct ShortcutGate(Cell<Option<(Shortcut, Instant)>>);
 
@@ -55,10 +64,39 @@ impl ShortcutGate {
         self.0.set(None);
     }
 
-    pub fn consume(&self, requested: Shortcut) -> bool {
-        self.0
-            .take()
-            .is_some_and(|(observed, time)| observed == requested && time.elapsed() <= Duration::from_millis(300))
+    pub fn consume(&self, requested: Shortcut) -> Authorization {
+        let Some((_, time)) = self.0.get().filter(|(observed, _)| *observed == requested) else {
+            return Authorization::Rejected;
+        };
+        self.clear();
+        if time.elapsed() <= SHORTCUT_WINDOW { Authorization::Accepted } else { Authorization::Expired }
+    }
+}
+
+#[cfg(any(target_os = "windows", test))]
+fn windows_letter(virtual_key: u32) -> Option<char> {
+    let key = u8::try_from(virtual_key).ok()?;
+    key.is_ascii_uppercase().then(|| char::from(key.to_ascii_lowercase()))
+}
+
+#[cfg(any(target_os = "linux", test))]
+#[derive(Default)]
+struct PressedKey(Cell<Option<u16>>);
+
+#[cfg(any(target_os = "linux", test))]
+impl PressedKey {
+    fn repeat(&self, keycode: u16) -> bool {
+        self.0.replace(Some(keycode)) == Some(keycode)
+    }
+
+    fn release(&self, keycode: u16) {
+        if self.0.get() == Some(keycode) {
+            self.reset();
+        }
+    }
+
+    fn reset(&self) {
+        self.0.set(None);
     }
 }
 
@@ -69,10 +107,13 @@ pub fn observe(window: &Window, remote: &WebView, gate: Rc<ShortcutGate>) -> sup
     use wry::WebViewExtUnix;
 
     let remote = remote.webview();
-    let pressed = Rc::new(Cell::new(None));
+    let pressed = Rc::new(PressedKey::default());
     let keydown = pressed.clone();
+    let release = pressed.clone();
+    let reset_focus = pressed.clone();
+    let gate_on_keydown = gate.clone();
     window.gtk_window().connect_key_press_event(move |window, event| {
-        let repeat = keydown.replace(Some(event.hardware_keycode())) == Some(event.hardware_keycode());
+        let repeat = keydown.repeat(event.hardware_keycode());
         let modifiers = event.state()
             & (ModifierType::CONTROL_MASK
                 | ModifierType::SHIFT_MASK
@@ -80,13 +121,21 @@ pub fn observe(window: &Window, remote: &WebView, gate: Rc<ShortcutGate>) -> sup
                 | ModifierType::SUPER_MASK
                 | ModifierType::META_MASK);
         let focused = window.focused_widget().is_some_and(|focus| remote.is_focus() || focus.is_ancestor(&remote));
-        gate.observe(event.keyval().to_unicode(), focused && modifiers == ModifierType::CONTROL_MASK, repeat);
+        gate_on_keydown.observe(
+            event.keyval().to_unicode(),
+            focused && modifiers == ModifierType::CONTROL_MASK,
+            repeat,
+        );
         gtk::glib::Propagation::Proceed
     });
     window.gtk_window().connect_key_release_event(move |_, event| {
-        if pressed.get() == Some(event.hardware_keycode()) {
-            pressed.set(None);
-        }
+        release.release(event.hardware_keycode());
+        gtk::glib::Propagation::Proceed
+    });
+    window.gtk_window().connect_set_focus(move |_, _| reset_focus.reset());
+    window.gtk_window().connect_focus_out_event(move |_, _| {
+        pressed.reset();
+        gate.clear();
         gtk::glib::Propagation::Proceed
     });
     Ok(())
@@ -158,7 +207,7 @@ pub fn observe(_: &Window, remote: &WebView, gate: Rc<ShortcutGate>) -> super::E
                     event.PhysicalKeyStatus(&mut status)?;
                     let down = |key| GetKeyState(i32::from(key)) < 0;
                     let modifiers = down(VK_CONTROL) && ![VK_SHIFT, VK_MENU, VK_LWIN, VK_RWIN].into_iter().any(down);
-                    gate.observe(char::from_u32(key), modifiers, status.WasKeyDown.as_bool());
+                    gate.observe(windows_letter(key), modifiers, status.WasKeyDown.as_bool());
                 }
             }
         }
@@ -175,21 +224,43 @@ mod tests {
     use super::*;
 
     #[test]
+    fn windows_only_maps_letter_virtual_keys_to_shortcuts() {
+        for (key, expected) in [(0x41, 'a'), (0x43, 'c'), (0x56, 'v'), (0x58, 'x')] {
+            assert_eq!(windows_letter(key), Some(expected));
+        }
+        for key in [0x61, 0x63, 0x76, 0x78, 0x156] {
+            assert_eq!(windows_letter(key), None);
+        }
+    }
+
+    #[test]
+    fn clearing_linux_focus_resets_a_key_whose_release_was_missed() {
+        let pressed = PressedKey::default();
+        assert!(!pressed.repeat(55));
+        assert!(pressed.repeat(55));
+        pressed.reset();
+        assert!(!pressed.repeat(55));
+        pressed.release(55);
+        assert!(!pressed.repeat(55));
+    }
+
+    #[test]
     fn only_a_fresh_matching_native_chord_authorizes_one_shortcut() {
         let gate = ShortcutGate::default();
-        assert!(!gate.consume(Shortcut::Paste));
+        assert_eq!(gate.consume(Shortcut::Paste), Authorization::Rejected);
         gate.observe(Some('c'), true, false);
-        assert!(!gate.consume(Shortcut::Paste));
+        assert_eq!(gate.consume(Shortcut::Paste), Authorization::Rejected);
         gate.observe(Some('v'), false, false);
-        assert!(!gate.consume(Shortcut::Paste));
+        assert_eq!(gate.consume(Shortcut::Paste), Authorization::Rejected);
         gate.observe(Some('v'), true, true);
-        assert!(!gate.consume(Shortcut::Paste));
+        assert_eq!(gate.consume(Shortcut::Paste), Authorization::Rejected);
         gate.observe(Some('r'), true, false);
-        assert!(!gate.consume(Shortcut::Paste));
-        gate.0.set(Some((Shortcut::Paste, Instant::now() - Duration::from_secs(1))));
-        assert!(!gate.consume(Shortcut::Paste));
-        gate.observe(Some('V'), true, false);
-        assert!(gate.consume(Shortcut::Paste));
-        assert!(!gate.consume(Shortcut::Paste));
+        assert_eq!(gate.consume(Shortcut::Paste), Authorization::Rejected);
+        gate.0.set(Some((Shortcut::Paste, Instant::now() - SHORTCUT_WINDOW - Duration::from_millis(1))));
+        assert_eq!(gate.consume(Shortcut::Paste), Authorization::Expired);
+        assert_eq!(gate.consume(Shortcut::Paste), Authorization::Rejected);
+        gate.0.set(Some((Shortcut::Paste, Instant::now() - Duration::from_millis(450))));
+        assert_eq!(gate.consume(Shortcut::Paste), Authorization::Accepted);
+        assert_eq!(gate.consume(Shortcut::Paste), Authorization::Rejected);
     }
 }

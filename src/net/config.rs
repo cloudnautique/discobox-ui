@@ -118,9 +118,15 @@ pub fn verify_named_peer(path: &Path, endpoint: &Endpoint, peer: Option<PeerId>)
     let mut pinned = false;
     for server in servers.servers.iter().filter(|server| matching(server)) {
         if let Some(id) = &server.id {
-            let expected = PeerId::parse(id).map_err(|_| format!("The pinned peer ID for {name} is invalid"))?;
+            let pin_location = || format!("entry {:?} in {}", server.name, path.display());
+            let expected = PeerId::parse(id)
+                .map_err(|_| format!("The pinned peer ID for {name} is invalid ({})", pin_location()))?;
             if Some(expected) != peer {
-                return Err(format!("The peer ID for {name} no longer matches its pinned ID ({})", expected.display()));
+                return Err(format!(
+                    "The peer ID for {name} no longer matches its pinned ID ({}) saved in {}.",
+                    expected.display(),
+                    pin_location()
+                ));
             }
             pinned = true;
         }
@@ -363,6 +369,8 @@ mod tests {
         for changed in [None, Some(second)] {
             let error = verify_named_peer(&path, &alias, changed).unwrap_err();
             assert!(error.contains("no longer matches its pinned ID"));
+            assert!(error.contains(&pin.name));
+            assert!(error.contains(&path.display().to_string()));
             assert_eq!(Servers::load_from(&path).unwrap(), saved);
         }
     }

@@ -564,6 +564,30 @@ mod tests {
     }
 
     #[test]
+    fn http_requests_append_routes_to_the_configured_prefix() {
+        runtime().block_on(async {
+            let listener = tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+            let base = format!("http://{}/Team/discobox/", listener.local_addr().unwrap());
+            let fixture = tokio::spawn(async move {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let mut request = Vec::new();
+                while !request.ends_with(b"\r\n\r\n") {
+                    request.push(stream.read_u8().await.unwrap());
+                }
+                assert!(request.starts_with(b"GET /Team/discobox/projects HTTP/1.1\r\n"));
+                stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n[]").await.unwrap();
+            });
+            let endpoint = Endpoint::parse(&base).unwrap();
+            let response = Transport::new(endpoint, IrohOptions::default())
+                .request("GET", "/projects", None, Duration::from_secs(5))
+                .await
+                .unwrap();
+            assert_eq!(response.body, b"[]");
+            fixture.await.unwrap();
+        });
+    }
+
+    #[test]
     fn reqwest_checks_length_and_stops_reading_chunked_answers_at_the_limit() {
         runtime().block_on(async {
             let oversized = reqwest_reply(b"HTTP/1.1 200 OK\r\nContent-Length: 8388609\r\n\r\n", 0).await;
