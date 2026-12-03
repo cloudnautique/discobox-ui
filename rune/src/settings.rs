@@ -78,7 +78,46 @@ pub struct HostRow {
     pub reads: crate::read_counts::ReadCounts,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ComputerAction {
+    ShowBoxes,
+    Connect,
+    Retry,
+}
+
+impl ComputerAction {
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::ShowBoxes => "Show Boxes",
+            Self::Connect => "Connect",
+            Self::Retry => "Retry now",
+        }
+    }
+
+    fn apply(self, s: &mut State, id: &str) {
+        match self {
+            Self::ShowBoxes => s.show_boxes_from_settings(id),
+            Self::Connect => {
+                if s.host(id).is_some_and(|h| h.connection == Connection::Disconnected) {
+                    s.connect_from_settings(id);
+                }
+            }
+            Self::Retry => s.retry(id),
+        }
+    }
+}
+
 impl HostRow {
+    pub fn connection_action(&self) -> (ComputerAction, bool) {
+        match self.status {
+            RowStatus::Connected => (ComputerAction::ShowBoxes, true),
+            RowStatus::Issue => (ComputerAction::Retry, true),
+            RowStatus::Busy(_) if self.error.is_some() => (ComputerAction::Retry, true),
+            RowStatus::Busy(_) => (ComputerAction::Connect, false),
+            RowStatus::Saved => (ComputerAction::Connect, true),
+        }
+    }
+
     pub fn subtitle(&self) -> &'static str {
         if self.local { "Default local Discobox server" } else { kind_of(&self.address).subtitle() }
     }
@@ -486,6 +525,20 @@ pub fn open(s: &State, tab: Option<Tab>) {
 
 /// Called from the main window's poll: send Settings what changed, while it is showing.
 pub fn sync(s: &mut State) {
+    if s.take_settings_boxes_ready() {
+        // Let Rune request activation while the Settings window can still supply the input serial.
+        MAIN.with(|m| {
+            if let Some(h) = m.borrow().as_ref() {
+                h.open();
+            }
+        });
+        WINDOW.with(|w| {
+            if let Some(h) = w.borrow().as_ref() {
+                h.close();
+            }
+        });
+        return;
+    }
     let handles = [WINDOW.with(|w| w.borrow().clone()), HARNESS_WINDOW.with(|w| w.borrow().clone())];
     if !handles.iter().flatten().any(AppHandle::is_visible) {
         return;
@@ -570,12 +623,12 @@ impl Settings {
     }
 
     /// Change the saved connections; the main window adds, reconfigures or drops computers.
-    fn patch_connections(&mut self, saved: Vec<ConnectionProfile>) {
+    fn patch_connections(&mut self, saved: Vec<ConnectionProfile>, show_boxes_for: Option<String>) {
         self.prefs.saved_connections = saved.clone();
         to_main(move |s, _| {
             s.prefs.saved_connections = saved;
             s.prefs_applied();
-            crate::hosts::sync(s);
+            crate::hosts::sync(s, show_boxes_for.as_deref());
         });
     }
 
@@ -692,7 +745,7 @@ impl Settings {
         }
         self.selected = Endpoint::parse(&profile.endpoint).ok().map(|e| e.key());
         self.editor = None;
-        self.patch_connections(saved);
+        self.patch_connections(saved, self.selected.clone());
     }
 
     pub fn confirm_remove(&mut self) {
@@ -702,18 +755,12 @@ impl Settings {
             saved.remove(i);
         }
         self.selected = self.hosts.first().map(|h| h.id.clone());
-        self.patch_connections(saved);
+        self.patch_connections(saved, None);
     }
 
-    /// Connect, "Show Boxes" or "Retry now", by what the row needs.
-    pub fn connect(&mut self, id: &str) {
-        let id = id.to_string();
-        to_main(move |s, _| match s.host(&id).map(|h| h.connection.clone()) {
-            Some(Connection::Connected) => s.set_scope(Some(id)),
-            Some(Connection::Disconnected) => s.connect(&id),
-            Some(_) => s.retry(&id),
-            None => {}
-        });
+    pub fn connect(&mut self, id: &str, action: ComputerAction) {
+        let id = id.to_owned();
+        to_main(move |s, _| action.apply(s, &id));
     }
 
     pub fn disconnect(&mut self, id: &str) {
@@ -942,6 +989,7 @@ mod tests {
         assert!(w.editor.is_none());
         assert_eq!(w.prefs.saved_connections.len(), 1);
         assert_eq!(w.prefs.saved_connections[0].endpoint, "https://lab2.example");
+        assert_eq!(w.selected, Endpoint::parse("https://lab2.example").ok().map(|endpoint| endpoint.key()));
 
         // An invalid draft stays open with its error.
         w.edit(None);
@@ -955,6 +1003,41 @@ mod tests {
         w.removing = Some(0);
         w.confirm_remove();
         assert!(w.prefs.saved_connections.is_empty());
+    }
+
+    #[test]
+    fn the_settings_computer_action_follows_the_row_status() {
+        let mut s = State::new(vec![crate::hosts::demo()], Prefs::default());
+        s.jobs.set_inline(true);
+        let action = |s: &State| s.settings_snapshot().hosts[0].connection_action();
+
+        s.disconnect("demo");
+        assert_eq!(action(&s), (ComputerAction::Connect, true));
+        action(&s).0.apply(&mut s, "demo");
+        assert_eq!(action(&s), (ComputerAction::Connect, false));
+        s.tick(0.0);
+        s.tick(0.0);
+        assert_eq!(s.prefs.scope.as_deref(), Some("demo"));
+        assert!(s.take_settings_boxes_ready());
+
+        assert_eq!(action(&s), (ComputerAction::ShowBoxes, true));
+        action(&s).0.apply(&mut s, "demo");
+        assert!(s.take_settings_boxes_ready());
+
+        s.set_scope(None);
+        s.hosts[0].connection = Connection::NeedsAction("Offline".into());
+        assert_eq!(action(&s), (ComputerAction::Retry, true));
+        action(&s).0.apply(&mut s, "demo");
+        s.tick(0.0);
+        s.tick(0.0);
+        assert!(s.host("demo").unwrap().connection.is_connected());
+        assert!(s.prefs.scope.is_none());
+        assert!(!s.take_settings_boxes_ready());
+
+        // A Retry picked from a stale menu still cannot become Show Boxes.
+        ComputerAction::Retry.apply(&mut s, "demo");
+        assert!(s.prefs.scope.is_none());
+        assert!(!s.take_settings_boxes_ready());
     }
 
     #[test]

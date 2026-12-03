@@ -639,19 +639,13 @@ fn connections(w: &Settings, p: &Palette) -> El {
                     .on_press(move |w: &mut Settings| w.disconnect(&id)),
             );
         }
-        let title = match h.status {
-            RowStatus::Connected => "Show Boxes",
-            RowStatus::Issue => "Retry now",
-            RowStatus::Busy(_) if h.error.is_some() => "Retry now",
-            _ => "Connect",
-        };
+        let (action, enabled) = h.connection_action();
         let id = h.id.clone();
-        let busy = matches!(h.status, RowStatus::Busy(_)) && h.error.is_none();
-        let b = button("connection-connect", title, true, p);
-        buttons = buttons.child(if busy {
-            b.disabled(true).opacity(0.45)
+        let b = button("connection-connect", action.title(), true, p);
+        buttons = buttons.child(if enabled {
+            b.on_press(move |w: &mut Settings| w.connect(&id, action))
         } else {
-            b.on_press(move |w: &mut Settings| w.connect(&id))
+            b.disabled(true).opacity(0.45)
         });
     }
 
@@ -660,15 +654,15 @@ fn connections(w: &Settings, p: &Palette) -> El {
         c = c.child(text(e).font(font::CALLOUT).color(p.warning).selectable(true).wrap().w_full());
     }
     c.child(buttons).child(caption_text(
-        "Connect to several computers at once. Show Boxes selects a computer without disconnecting the others.",
+        "Show Boxes returns to the main window and shows boxes on this computer. Other computers stay connected.",
         p,
     ))
 }
 
 fn row_menu(w: &Settings, id: &str, at: impl Into<rune::PopupAnchor>, tx: &mut Tx) {
     let Some(h) = w.hosts.iter().find(|h| h.id == id) else { return };
-    let connected = h.status == RowStatus::Connected;
-    let mut menu = PopupMenu::new().item(PopupItem::new("connect", if connected { "Show Boxes" } else { "Connect" }));
+    let (action, enabled) = h.connection_action();
+    let mut menu = PopupMenu::new().item(PopupItem::new("connect", action.title()).enabled(enabled));
     if h.live {
         menu = menu.item(PopupItem::new("disconnect", "Disconnect"));
     }
@@ -683,7 +677,7 @@ fn row_menu(w: &Settings, id: &str, at: impl Into<rune::PopupAnchor>, tx: &mut T
     }
     let (id, address) = (h.id.clone(), h.address.clone());
     tx.popup_menu(menu, at, move |w: &mut Settings, picked, tx| match picked {
-        Some("connect") => w.connect(&id),
+        Some("connect") if enabled => w.connect(&id, action),
         Some("disconnect") => w.disconnect(&id),
         Some("copy") => tx.copy(address.clone()),
         Some(other) => {

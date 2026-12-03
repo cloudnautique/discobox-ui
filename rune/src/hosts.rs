@@ -77,12 +77,12 @@ pub fn demo() -> Host {
 }
 
 /// Settings › Connections changed: re-read the configuration and bring the hosts in line.
-pub fn sync(s: &mut State) {
+pub fn sync(s: &mut State, show_boxes_for: Option<&str>) {
     if s.is_demo() {
         return;
     }
     let (hosts, problems) = configured(&s.prefs);
-    s.sync_hosts(hosts);
+    s.sync_hosts(hosts, show_boxes_for);
     if !problems.is_empty() {
         s.notice = Some((problems.join(" · "), true));
     }
