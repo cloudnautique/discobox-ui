@@ -111,10 +111,15 @@ pub fn menu(s: &State, target: &BoxRef, at: impl Into<rune::PopupAnchor>, tx: &m
             );
         }
     }
+    let count = s.approvals.count_for_box(&target.host, &target.id);
+    if count > 0 {
+        menu = menu.separator().item(PopupItem::new("review-approvals", format!("Review approvals ({count})")));
+    }
     menu = menu.separator().item(PopupItem::new("copy-id", "Copy Box ID"));
     let target = target.clone();
     tx.popup_menu(menu, at, move |s: &mut State, picked, tx| match picked {
         Some("copy-id") => tx.copy(target.id.clone()),
+        Some("review-approvals") => s.open_box_approvals(target.host.clone(), target.id.clone()),
         action => {
             if let Some(action) = action.and_then(Action::parse) {
                 s.open_box_action(action, ids.clone());
