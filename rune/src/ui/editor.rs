@@ -117,7 +117,7 @@ fn copy(message: &str, p: &Palette) -> El {
 }
 
 fn cli_detail(detail: &str, p: &Palette) -> El {
-    el().w_full().max_h(200.0).scroll(ScrollSpec::default()).child(copy(detail, p).selectable(true))
+    el().w_full().max_h(200.0).scroll(ScrollSpec::default()).child(copy(detail, p).w_full().min_w(0.0).selectable(true))
 }
 
 pub fn launch_dialog(i: &Intent, p: &Palette) -> El {

@@ -848,7 +848,13 @@ fn main() {
                 demo_scene(s);
                 s.select(app::BoxRef::new("demo", "demo-ui"));
                 s.demo_editor_confirmation(app::editor::Stage::Error(
-                    "OpenSSH could not find the Discobox host alias in the SSH configuration.".into(),
+                    editor::format_cli_failure(
+                        editor::Editor::VSCode,
+                        std::path::Path::new("/usr/local/bin/discobox"),
+                        &[std::path::PathBuf::from("/opt/homebrew/bin/discobox")],
+                        Some("client version v0.19.0"),
+                        "decode response: decode SandboxRuntime: unexpected field \"startedFrom\"\na command goes after --: discobox tools vscode -- discobox:///demo-ui",
+                    ),
                 ));
             }),
             ("box-link", |s| {

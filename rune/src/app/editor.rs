@@ -2,7 +2,7 @@
 
 use super::{BoxRef, Connection, Msg, StartPrompt, State};
 use crate::client::{Operation, Request, SharedClient, decode};
-use crate::editor::{self, Editor};
+use crate::editor::{self, CliFailure, Editor};
 use crate::model::{Lifecycle, Sandbox, SandboxList};
 use crate::net::{endpoint::Endpoint, peerid::PeerId};
 use std::path::PathBuf;
@@ -218,6 +218,7 @@ impl State {
         };
         let Some(cli) = intent.cli.clone() else { return };
         let client = h.client.clone();
+        let candidates = editor::cli_candidates(&self.prefs);
         let start = !b.is_running();
         let args =
             editor::arguments(intent.editor, &intent.launcher, &server.address, &intent.project, &intent.target.id);
@@ -247,12 +248,16 @@ impl State {
                         ));
                     }
                 }
-                let (success, detail) = editor::run_cli(&cli, &args, &server.relays).map_err(Stage::Error)?;
-                if success {
-                    return Ok(());
-                }
+                let (detail, exited) = match editor::run_cli(&cli, &args, &server.relays) {
+                    Ok((true, _)) => return Ok(()),
+                    Ok((false, detail)) => (detail, true),
+                    Err(detail) => (detail, false),
+                };
+                let error = editor::cli_failure_detail(intent.editor, &cli, &candidates, &detail);
                 let lower = detail.to_ascii_lowercase();
-                if server.remote
+                if exited
+                    && server.remote
+                    && editor::classify_cli_failure(&detail) == CliFailure::Other
                     && ["not authorized", "not enrolled", "unauthorized", "access refused", "403"]
                         .iter()
                         .any(|word| lower.contains(word))
@@ -265,17 +270,9 @@ impl State {
                             &id.display(),
                             &format!("{} CLI", crate::prefs::system_computer_name()),
                         ),
-                        detail,
+                        detail: error,
                     });
                 }
-                let error = if lower.contains("unknown command") || lower.contains("unknown flag") {
-                    format!(
-                        "Update the Discobox CLI to a version that supports tools {}.\n\n{detail}",
-                        intent.editor.id()
-                    )
-                } else {
-                    detail
-                };
                 Err(Stage::Error(error))
             })();
             Msg::Editor(Box::new(Update::Opened { intent, result }))
