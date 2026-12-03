@@ -35,21 +35,40 @@ defaults:
     working-directory: rune
 
 jobs:
-  lint:
+  # Formatting needs no system packages or build cache, so it reports in seconds.
+  fmt:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
-          components: rustfmt, clippy
-      - run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwebkit2gtk-4.1-dev libdbus-1-dev
+          components: rustfmt
+      - run: cargo fmt --check
+
+  lint:
+    runs-on: ubuntu-latest
+    # A cold clippy build takes about five minutes; anything past this is a hang.
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      # Restore the system packages from the Actions cache. Without it, apt-get
+      # update and the webkit2gtk download take 20s-2m and sometimes hang on a
+      # slow mirror.
+      - uses: awalsh128/cache-apt-pkgs-action@v1.6.3
+        timeout-minutes: 5
+        with:
+          packages: libxkbcommon-dev libwebkit2gtk-4.1-dev libdbus-1-dev
+          version: rune-1
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rune
           # Share the cache with PRs targeting rune and save it from rune runs.
           shared-key: rune-lint-${{ runner.os }}
           save-if: ${{ github.ref == 'refs/heads/rune' }}
-      - run: cargo fmt --check
       - run: cargo clippy --all-targets
 
   build:
@@ -64,11 +83,17 @@ jobs:
           - { os: macos-latest, name: macos-arm64, exe: discobox }
           - { os: windows-latest, name: windows-x86_64, exe: discobox.exe }
     runs-on: ${{ matrix.os }}
+    # Cold-cache builds take up to about 25 minutes.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwebkit2gtk-4.1-dev libdbus-1-dev
+        uses: awalsh128/cache-apt-pkgs-action@v1.6.3
+        timeout-minutes: 5
+        with:
+          packages: libxkbcommon-dev libwebkit2gtk-4.1-dev libdbus-1-dev
+          version: rune-1
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rune
@@ -128,8 +153,9 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/rune-v')
-    needs: [lint, build]
+    needs: [fmt, lint, build]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
     defaults:
