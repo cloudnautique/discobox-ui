@@ -78,13 +78,17 @@ impl DemoFiles {
                     complete: bytes.len() <= limit,
                 })
             }
-            FileOp::Download(local) => {
+            FileOp::Download { dest, limit } => {
                 let bytes = self
                     .data
                     .get(&path)
                     .and_then(|data| data.0.as_deref())
                     .ok_or_else(|| ClientError::new("File not found"))?;
-                std::fs::write(local, bytes).map_err(file_error)?;
+                if let Some(limit) = limit {
+                    limit.check(bytes.len() as u64)?;
+                }
+                std::io::Write::write_all(&mut std::fs::File::create_new(dest).map_err(file_error)?, bytes)
+                    .map_err(file_error)?;
                 progress(bytes.len() as u64);
                 Ok(FileReply::Bytes(bytes.len() as u64))
             }

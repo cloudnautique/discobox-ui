@@ -10,6 +10,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::AsyncWriteExt;
+use tokio_util::sync::CancellationToken;
 
 pub type Progress = Arc<dyn Fn(u64) + Send + Sync>;
 pub type FileFuture<'a> = Pin<Box<dyn Future<Output = Result<FileReply>> + Send + 'a>>;
@@ -47,9 +48,38 @@ pub enum FileOp {
     List,
     Stat,
     Mkdir,
-    Download(PathBuf),
+    Download { dest: PathBuf, limit: Option<DownloadLimit> },
     ReadPrefix(usize),
     Upload { source: std::fs::File, size: u64, version: Option<String> },
+}
+
+pub struct DownloadLimit {
+    pub bytes: u64,
+    pub cancelled: CancellationToken,
+}
+
+impl DownloadLimit {
+    pub fn check(&self, bytes: u64) -> Result<()> {
+        if self.cancelled.is_cancelled() {
+            return Err(ClientError::new("Drag download cancelled."));
+        }
+        if bytes > self.bytes {
+            return Err(ClientError::new("File grew during download. Choose Download… to save it."));
+        }
+        Ok(())
+    }
+}
+
+pub async fn cancellable_read<T>(
+    cancellation: Option<&CancellationToken>,
+    read: impl Future<Output = Result<T>>,
+) -> Result<T> {
+    match cancellation {
+        Some(token) => {
+            token.run_until_cancelled(read).await.ok_or_else(|| ClientError::new("Drag download cancelled."))?
+        }
+        None => read.await,
+    }
 }
 
 pub enum FileReply {
@@ -88,12 +118,24 @@ pub async fn request(
     let query: String = url::form_urlencoded::Serializer::new(String::new()).extend_pairs(pairs).finish();
     let agent = format!("{base}/agent/files/{suffix}?{query}");
     let legacy = format!("/api{base}/files/{suffix}?{query}");
-    let mut response = transport.open_file_body(method, &agent, request_body(&operation, path, &progress)?).await?;
+    let cancellation = match &operation {
+        FileOp::Download { limit: Some(limit), .. } => Some(&limit.cancelled),
+        _ => None,
+    };
+    let mut response = cancellable_read(
+        cancellation,
+        transport.open_file_body(method, &agent, request_body(&operation, path, &progress)?),
+    )
+    .await?;
     if matches!(response.status(), 404 | 405) {
         let status = response.status();
-        let body = read_body(&mut response, 4096).await?;
+        let body = cancellable_read(cancellation, read_body(&mut response, 4096)).await?;
         if status == 405 || String::from_utf8_lossy(&body).trim() == "404 page not found" {
-            response = transport.open_file_body(method, &legacy, request_body(&operation, path, &progress)?).await?;
+            response = cancellable_read(
+                cancellation,
+                transport.open_file_body(method, &legacy, request_body(&operation, path, &progress)?),
+            )
+            .await?;
         } else if status == 404 && matches!(operation, FileOp::Stat) {
             return Ok(FileReply::Metadata(None));
         } else {
@@ -109,7 +151,7 @@ pub async fn request(
         return Err(api_error(status, &error));
     }
     if !(200..300).contains(&status) {
-        return Err(api_error(status, &read_body(&mut response, 4096).await?));
+        return Err(api_error(status, &cancellable_read(cancellation, read_body(&mut response, 4096)).await?));
     }
     match operation {
         FileOp::List => serde_json::from_slice(&read_body(&mut response, 8 << 20).await?)
@@ -119,15 +161,34 @@ pub async fn request(
             .map(|entry| FileReply::Metadata(Some(entry)))
             .map_err(file_error),
         FileOp::ReadPrefix(limit) => read_prefix(&mut response, limit).await,
-        FileOp::Download(dest) => {
+        FileOp::Download { dest, limit } => {
+            if let Some(limit) = &limit {
+                limit.check(0)?;
+            }
             let mut file =
                 tokio::fs::OpenOptions::new().create_new(true).write(true).open(dest).await.map_err(file_error)?;
-            let mut size = 0;
-            while let Some(data) = next_chunk(&mut response).await? {
-                file.write_all(&data).await.map_err(file_error)?;
-                progress(data.len() as u64);
-                size += data.len() as u64;
-            }
+            let download = async {
+                let mut size = 0;
+                while let Some(data) =
+                    cancellable_read(limit.as_ref().map(|limit| &limit.cancelled), next_chunk(&mut response)).await?
+                {
+                    size += data.len() as u64;
+                    if let Some(limit) = &limit {
+                        limit.check(size)?;
+                    }
+                    file.write_all(&data).await.map_err(file_error)?;
+                    progress(data.len() as u64);
+                }
+                Ok(size)
+            };
+            let size = match download.await {
+                Ok(size) => size,
+                Err(error) => {
+                    // Finish any queued write before the caller removes the scratch directory.
+                    let _ = file.flush().await;
+                    return Err(error);
+                }
+            };
             file.sync_all().await.map_err(file_error)?;
             Ok(FileReply::Bytes(size))
         }
@@ -230,5 +291,72 @@ mod tests {
         assert!(matches!(reply, FileReply::Prefix { bytes, complete: false } if bytes == b"01234"));
         complete.send(()).unwrap();
         server.join().unwrap();
+    }
+}
+
+#[cfg(test)]
+mod drag_download_tests {
+    use super::*;
+    use crate::net::endpoint::Endpoint;
+    use tokio::io::{AsyncBufReadExt, BufReader};
+    use tokio::net::TcpListener;
+
+    #[tokio::test]
+    async fn bounded_download_rejects_overflow_and_cancels_a_stalled_http_read() {
+        crate::net::transport::runtime();
+        for cancel in [false, true] {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let transport = Transport::new(
+                Endpoint::Http(format!("http://{}", listener.local_addr().unwrap())),
+                Default::default(),
+            );
+            let folder = tempfile::tempdir().unwrap();
+            let dest = folder.path().join("file.txt");
+            let cancelled = CancellationToken::new();
+            let (done, wait) = tokio::sync::oneshot::channel();
+            let server = async {
+                let (socket, _) = listener.accept().await.unwrap();
+                let mut socket = BufReader::new(socket);
+                let mut line = String::new();
+                socket.read_line(&mut line).await.unwrap();
+                assert_eq!(line, "GET /box/agent/files/content?path=%2Ffile.txt HTTP/1.1\r\n");
+                while line != "\r\n" {
+                    line.clear();
+                    assert_ne!(socket.read_line(&mut line).await.unwrap(), 0);
+                }
+                socket.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 8\r\nConnection: close\r\n\r\n").await.unwrap();
+                if cancel {
+                    socket.write_all(b"abc").await.unwrap();
+                    // Keep the response open with five bytes still outstanding.
+                    wait.await.unwrap();
+                } else {
+                    socket.write_all(b"abcdefgh").await.unwrap();
+                }
+            };
+            let progress = {
+                let token = cancelled.clone();
+                Arc::new(move |_| {
+                    if cancel {
+                        token.cancel();
+                    }
+                })
+            };
+            let op = FileOp::Download { dest: dest.clone(), limit: Some(DownloadLimit { bytes: 3, cancelled }) };
+            let download = async {
+                let result = request(&transport, "/box", "/file.txt", op, progress).await;
+                let _ = done.send(());
+                result
+            };
+            let (_, result) =
+                tokio::time::timeout(Duration::from_secs(5), async { tokio::join!(server, download) }).await.unwrap();
+            let Err(error) = result else { panic!("expected the bounded transfer to abort") };
+            let message = if cancel { "cancelled" } else { "grew" };
+            assert!(error.message.contains(message), "{}", error.message);
+            let written = std::fs::read(dest).unwrap();
+            assert!(b"abc".starts_with(&written));
+            if cancel {
+                assert_eq!(written, b"abc");
+            }
+        }
     }
 }

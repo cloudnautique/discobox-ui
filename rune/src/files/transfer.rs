@@ -1,9 +1,9 @@
 //! Recursive file transfer with version checks and local staging.
 
-use crate::client::files::{Entry, FileOp, FileReply, Listing, Progress, file_error};
+use super::drag::{Budget, Export};
+use crate::client::files::{Entry, FileOp, FileReply, Listing, Progress, cancellable_read, file_error};
 use crate::client::{ClientError, Result, SharedClient};
 use std::path::{Component, Path, PathBuf};
-use tempfile::TempDir;
 
 pub struct Access {
     pub client: SharedClient,
@@ -36,34 +36,57 @@ impl Access {
             let name = safe_name(&entry.name)?;
             let stage = tempfile::Builder::new().prefix(".discobox-transfer-").tempdir_in(dest).map_err(file_error)?;
             let staged = stage.path().join("content");
-            self.download_tree(&entry.path, &staged, 0).await?;
+            self.download_tree(&entry.path, &staged, 0, None).await?;
             publish(&staged, &dest.join(name)).map_err(file_error)?;
         }
         Ok(entries.len())
     }
 
-    pub async fn stage(&self, entries: Vec<Entry>) -> Result<(TempDir, Vec<PathBuf>)> {
-        let folder = tempfile::Builder::new().prefix("discobox-drag-").tempdir().map_err(file_error)?;
-        self.save(entries.clone(), folder.path()).await?;
-        let paths = entries.iter().map(|entry| folder.path().join(&entry.name)).collect();
-        Ok((folder, paths))
+    pub async fn stage(&self, entries: Vec<Entry>, cache: &Path, mut budget: Budget) -> Result<Export> {
+        let folder = tempfile::tempdir_in(cache).map_err(file_error)?;
+        let mut paths = Vec::with_capacity(entries.len());
+        for entry in entries {
+            let local = folder.path().join(safe_name(&entry.name)?);
+            self.download_tree(&entry.path, &local, 0, Some(&mut budget)).await?;
+            paths.push(local);
+        }
+        Ok(Export::new(folder, paths, budget))
     }
 
-    async fn download_tree(&self, remote: &str, local: &Path, depth: usize) -> Result<()> {
+    async fn download_tree(
+        &self,
+        remote: &str,
+        local: &Path,
+        depth: usize,
+        mut budget: Option<&mut Budget>,
+    ) -> Result<()> {
         check_depth(depth)?;
-        let before =
-            self.stat(remote).await?.ok_or_else(|| ClientError::new(format!("File no longer exists: {remote}")))?;
+        if let Some(budget) = &mut budget {
+            budget.visit()?;
+        }
+        let cancellation = budget.as_deref().map(Budget::cancellation);
+        let before = cancellable_read(cancellation, self.stat(remote))
+            .await?
+            .ok_or_else(|| ClientError::new(format!("File no longer exists: {remote}")))?;
         if before.directory() {
             tokio::fs::create_dir(local).await.map_err(file_error)?;
-            for entry in self.list(remote).await?.entries {
+            for entry in cancellable_read(cancellation, self.list(remote)).await?.entries {
                 let name = safe_name(&entry.name)?;
-                Box::pin(self.download_tree(&join_remote(remote, name), &local.join(name), depth + 1)).await?;
+                Box::pin(self.download_tree(
+                    &join_remote(remote, name),
+                    &local.join(name),
+                    depth + 1,
+                    budget.as_deref_mut(),
+                ))
+                .await?;
             }
         } else if before.kind == "file" {
-            let FileReply::Bytes(count) = self.request(remote, FileOp::Download(local.into())).await? else {
+            let limit = budget.as_deref_mut().map(|budget| budget.reserve(before.size)).transpose()?;
+            let FileReply::Bytes(count) = self.request(remote, FileOp::Download { dest: local.into(), limit }).await?
+            else {
                 return Err(ClientError::new("Missing download receipt"));
             };
-            let after = self.stat(remote).await?;
+            let after = cancellable_read(budget.as_deref().map(Budget::cancellation), self.stat(remote)).await?;
             if count != before.size || after.is_none_or(|entry| entry.version != before.version || entry.kind != "file")
             {
                 return Err(ClientError::new("Remote file changed during download; partial copy discarded."));
