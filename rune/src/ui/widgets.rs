@@ -296,6 +296,8 @@ pub fn subject(name: &str, glyph: &'static Icon, p: &Palette) -> El {
 #[cfg(test)]
 mod status_light_tests {
     use super::*;
+    use crate::app::{Presence, State};
+    use crate::prefs::Prefs;
     use rune::{Cx, Env, Runtime};
 
     #[test]
@@ -325,5 +327,71 @@ mod status_light_tests {
             rt.set_system_reduced_motion(reduced);
             assert_eq!(rt.frame(0.0), animating, "working={working}, active={active}, reduced={reduced}, top={top}");
         }
+    }
+
+    #[test]
+    fn working_arcs_keep_turning_across_rebuilds_after_the_key_window_is_uncovered() {
+        const STEP: f64 = 1.0 / 60.0;
+        let mut rt = Runtime::new(
+            State::new(Vec::new(), Prefs::default()),
+            |s: &State, cx: &mut Cx<State>| {
+                let ink = Palette::new(true);
+                let indicator = Indicator { state: IndicatorState::On, is_working: true };
+                let animate = s.presence == Presence::Focused && !cx.is_reduced_motion();
+                row()
+                    .child(el().key("box-row-a").child(status_light(indicator, animate, &ink).mark(1)))
+                    .child(el().key("box-row-b").child(status_light(indicator, animate, &ink).mark(2)))
+                    .child(text(s.now.to_string()))
+            },
+            (400.0, 80.0),
+            Env::new(true, 1.0),
+        );
+        rt.track_marks = true;
+        rt.update(|s, tx| crate::on_focus(s, true, tx));
+        rt.frame(0.0);
+
+        let angle = |rt: &Runtime<State>, mark| {
+            rt.instances
+                .iter()
+                .zip(&rt.marks)
+                .find(|(instance, id)| **id == mark && instance.params[1] == rune::render::KIND_GLYPH)
+                .expect("working arc glyph")
+                .0
+                .params[0]
+        };
+        let check_rebuilds = |rt: &mut Runtime<State>, phase| {
+            for _ in 0..12 {
+                let before = [angle(rt, 1), angle(rt, 2)];
+                rt.update(|s, _| s.now += STEP);
+                rt.frame(STEP);
+                for (index, before) in before.into_iter().enumerate() {
+                    let delta = (angle(rt, index as u32 + 1) - before).rem_euclid(std::f32::consts::TAU);
+                    let expected = std::f32::consts::TAU * (STEP / 1.35) as f32;
+                    assert!((delta - expected).abs() < 0.001, "{phase}: arc {index} advanced {delta} radians");
+                }
+            }
+        };
+        check_rebuilds(&mut rt, "before occlusion");
+
+        // The macOS host can suspend and resume drawing without a change of key window.
+        rt.set_live_visible(false);
+        rt.update(|s, tx| crate::on_visibility(s, false, tx));
+        rt.frame(STEP);
+        rt.set_live_visible(true);
+        rt.update(|s, tx| crate::on_visibility(s, true, tx));
+        rt.frame(STEP);
+        check_rebuilds(&mut rt, "after uncovering the key window");
+
+        rt.set_live_visible(false);
+        rt.update(|s, tx| {
+            crate::on_visibility(s, false, tx);
+            crate::on_focus(s, false, tx);
+        });
+        rt.frame(STEP);
+        rt.set_live_visible(true);
+        rt.update(|s, tx| crate::on_visibility(s, true, tx));
+        rt.frame(STEP);
+        assert_eq!(rt.state.presence, Presence::Visible);
+        assert_eq!([angle(&rt, 1), angle(&rt, 2)], [0.0, 0.0]);
     }
 }

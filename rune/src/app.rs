@@ -385,6 +385,7 @@ pub struct State {
     pub bindings: CommandBindings,
     pub leader: Leader,
     pub presence: Presence,
+    window_focused: bool,
     pub selected: Option<BoxRef>,
     pub details: Option<Details>,
     pub task_rail: task_rail::TaskRail,
@@ -452,6 +453,7 @@ impl State {
             bindings,
             leader: Leader::default(),
             presence: Presence::Focused,
+            window_focused: true,
             selected: None,
             details: None,
             task_rail: Default::default(),
@@ -888,7 +890,22 @@ impl State {
         })
     }
 
-    pub fn set_presence(&mut self, presence: Presence) {
+    pub fn set_window_focus(&mut self, focused: bool) {
+        self.window_focused = focused;
+        self.set_window_visible(self.presence != Presence::Hidden);
+    }
+
+    pub fn set_window_visible(&mut self, visible: bool) {
+        // A covered macOS window can become drawable again without a focus event.
+        let presence = match (visible, self.window_focused) {
+            (false, _) => Presence::Hidden,
+            (true, false) => Presence::Visible,
+            (true, true) => Presence::Focused,
+        };
+        self.set_presence(presence);
+    }
+
+    fn set_presence(&mut self, presence: Presence) {
         if self.presence == presence {
             return;
         }
