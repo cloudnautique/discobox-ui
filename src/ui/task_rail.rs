@@ -234,6 +234,11 @@ fn content(s: &State, pane: &Pane, p: &Palette) -> El {
             .child(super::terminal::view(term, Slot::Task, p))
             .child(super::terminal_status::strip(s, Slot::Task, p));
     }
+    let stopped = s.find_box(&pane.target).is_some_and(|b| !b.has_running_runtime());
+    let has_screen = matches!(&pane.content, Some(Ok(Data::Terminal { screen: Some(Ok(_)), .. })));
+    if stopped && (pane.tab != Tab::Terminal || !has_screen) {
+        return col().grow(1.0).w_full().center().padding(10.0).child(caption(pane.tab.start_required(), p));
+    }
     match &pane.content {
         None | Some(Ok(Data::Terminal { screen: None, .. })) => col()
             .grow(1.0)
@@ -262,7 +267,7 @@ fn content(s: &State, pane: &Pane, p: &Palette) -> El {
             while lines.last().is_some_and(|line| line.trim().is_empty()) {
                 lines.pop();
             }
-            let label = if screen.exited || screen.observed_at.is_some() {
+            let label = if stopped || screen.exited || screen.observed_at.is_some() {
                 "Saved terminal state · Read only"
             } else {
                 "Preview · read-only"

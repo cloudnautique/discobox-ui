@@ -104,8 +104,11 @@ impl State {
     fn files_target(&self) -> Option<(BoxRef, u64)> {
         let (host, b) = self.selected_box()?;
         let target = BoxRef::new(&host.id, &b.id);
-        (host.connection.is_connected() && host.project_id.is_some() && b.is_running() && !self.is_pending(&target))
-            .then_some((target, host.generation))
+        (host.connection.is_connected()
+            && host.project_id.is_some()
+            && b.has_running_runtime()
+            && !self.is_pending(&target))
+        .then_some((target, host.generation))
     }
 
     pub fn toggle_files(&mut self) {

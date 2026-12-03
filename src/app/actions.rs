@@ -96,7 +96,7 @@ impl Action {
             return matches!(self, Self::Restore | Self::Purge);
         }
         match self {
-            Self::Start => !b.is_running() && b.runtime.state == "ready",
+            Self::Start => !b.has_running_runtime() && b.runtime.state == "ready",
             Self::Stop | Self::Restart => b.is_running(),
             Self::Archive | Self::Rename | Self::Upgrade | Self::Repair => true,
             Self::Restore | Self::Purge => false,
@@ -234,7 +234,7 @@ impl State {
             if let Some(i) = self.box_selection.iter().position(|id| id == &target) {
                 self.box_selection.remove(i);
                 if let Some(remaining) = self.box_selection.last().cloned() {
-                    self.select(remaining);
+                    self.select_preview(remaining);
                     return;
                 }
             } else {
@@ -245,6 +245,16 @@ impl State {
         }
         self.box_selection_anchor = Some(target.clone());
         self.select(target);
+    }
+
+    pub fn context_click_box_row(&mut self, target: BoxRef) {
+        if !self.box_selection.contains(&target) {
+            self.box_selection = vec![target.clone()];
+            self.box_selection_anchor = Some(target.clone());
+            if self.selected.as_ref() != Some(&target) {
+                self.select_preview(target);
+            }
+        }
     }
 
     pub fn visible_box_selection(&self) -> Vec<BoxRef> {
@@ -277,7 +287,7 @@ impl State {
         self.box_selection = targets;
         if let Some(first) = self.box_selection.first().cloned() {
             self.box_selection_anchor = Some(first.clone());
-            self.select(first);
+            self.select_preview(first);
         }
     }
 
@@ -395,13 +405,6 @@ impl State {
 
     pub(super) fn invalidate_box_actions(&mut self, host: &str) {
         self.pending_actions.retain(|(b, _)| b.host != host);
-        if let Some(p) = &mut self.start_prompt
-            && p.target.host == host
-            && p.working
-        {
-            p.working = false;
-            p.failure = Some("The computer’s connection changed. Check the box’s current state.".into());
-        }
         if self.action_run.as_ref().is_some_and(|run| run.targets[0].id.host == host)
             && let Some(mut run) = self.action_run.take()
         {

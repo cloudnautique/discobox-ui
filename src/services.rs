@@ -65,7 +65,7 @@ impl ReportedPort {
     }
 
     fn from_box(b: Sandbox) -> Vec<Self> {
-        if !b.is_running() {
+        if !b.has_running_runtime() {
             return Vec::new();
         }
         b.runtime
@@ -234,7 +234,7 @@ impl State {
             return None;
         }
         let target = BoxRef::new(&h.id, &b.id);
-        let live = b.is_running() && !self.is_pending(&target);
+        let live = b.has_running_runtime() && !self.is_pending(&target);
         Some(Identity { target, generation: h.generation, live })
     }
 
@@ -248,7 +248,7 @@ impl State {
     }
 
     pub fn refresh_services(&mut self) {
-        if !self.services.reading {
+        if !self.services.reading && self.service_identity().is_some_and(|i| i.live) {
             self.services.next_services = Some(self.now);
         }
     }
@@ -275,7 +275,7 @@ impl State {
                     h.id == id.target.host
                         && h.generation == id.generation
                         && h.connection.is_connected()
-                        && h.find(&id.target.id).is_some_and(Sandbox::is_running)
+                        && h.find(&id.target.id).is_some_and(Sandbox::has_running_runtime)
                 })
         };
         self.services.retained.retain(|id, _| still_running(id));
@@ -290,7 +290,7 @@ impl State {
             let bindings = identity.as_ref().and_then(|id| retained.remove(id)).unwrap_or_default();
             self.services = Session {
                 next_ports: live.then_some(now),
-                next_services: identity.as_ref().map(|_| now),
+                next_services: live.then_some(now),
                 finding: live && bindings.forwards.is_empty(),
                 epoch: self.services.epoch.wrapping_add(1),
                 identity: identity.clone(),
@@ -314,12 +314,12 @@ impl State {
                 let result = c
                     .perform(&Request::new(Operation::Sandbox).project(p).sandbox(b))
                     .and_then(|body| decode::<Sandbox>(Operation::Sandbox, &body))
-                    .map(ReportedPort::from_box);
+                    .map(|b| if b.has_running_runtime() { ReportedPort::from_box(b) } else { Vec::new() });
                 Msg::Services { epoch, update: Update::Ports(result) }
             });
             started = true;
         }
-        if self.services_visible() && self.services.next_services.is_some_and(|at| at <= now) {
+        if identity.live && self.services_visible() && self.services.next_services.is_some_and(|at| at <= now) {
             self.services.reading = true;
             self.services.next_services = None;
             self.jobs.spawn(move || {

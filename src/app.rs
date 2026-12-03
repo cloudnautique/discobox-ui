@@ -265,6 +265,7 @@ pub struct Details {
     pub exec: Option<String>,
     pub screen: Option<Screen>,
     pub screen_error: Option<String>,
+    running: bool,
     loading_execs: bool,
     exec_revision: u64,
     loading_screen: bool,
@@ -286,7 +287,7 @@ impl Details {
         screen.exited || screen.observed_at.is_some() || exec.is_some_and(|exec| !exec.is_running())
     }
 
-    fn new(target: BoxRef, generation: u64) -> Details {
+    fn new(target: BoxRef, generation: u64, running: bool) -> Details {
         Details {
             target,
             generation,
@@ -297,6 +298,7 @@ impl Details {
             exec: None,
             screen: None,
             screen_error: None,
+            running,
             loading_execs: false,
             exec_revision: 0,
             loading_screen: false,
@@ -307,14 +309,14 @@ impl Details {
 
     /// The terminal tabs: the agent first, then shells.
     pub fn terminals(&self) -> Vec<&Exec> {
-        let mut v: Vec<&Exec> = self.execs.iter().filter(|e| e.is_harness() && e.tty).collect();
+        let mut v: Vec<&Exec> = self.execs.iter().filter(|e| e.id != "primary" && e.is_harness() && e.tty).collect();
         v.sort_by_key(|e| !e.primary);
         v.extend(self.execs.iter().filter(|e| e.is_shell()));
         v
     }
 
     pub fn agent(&self) -> Option<&Exec> {
-        self.execs.iter().filter(|e| e.is_harness() && e.tty).min_by_key(|e| !e.primary)
+        self.execs.iter().filter(|e| e.id != "primary" && e.is_harness() && e.tty).min_by_key(|e| !e.primary)
     }
 
     pub fn shown(&self) -> Option<&Exec> {
@@ -350,14 +352,6 @@ pub enum Msg {
     Terminal { scope: terminal::Scope, event: crate::client::attach::Event },
 }
 
-/// "Start this box?" (`BoxStartPrompt`, §2.11), shown when the chooser opens a stopped box.
-pub struct StartPrompt {
-    pub target: BoxRef,
-    pub computer: String,
-    pub working: bool,
-    pub failure: Option<String>,
-}
-
 /// The box chooser (⌘K, §2.4) while it is open.
 #[derive(Default)]
 pub struct Chooser {
@@ -387,6 +381,8 @@ pub struct State {
     pub presence: Presence,
     window_focused: bool,
     pub selected: Option<BoxRef>,
+    /// The selection allowed to attach after a direct pick or a successful Start.
+    live_selection: Option<BoxRef>,
     pub details: Option<Details>,
     pub task_rail: task_rail::TaskRail,
     terminal: Option<terminal::Pane>,
@@ -437,7 +433,6 @@ pub struct State {
     pub commands_open: bool,
     /// An open pop-up menu drawn in the window where the platform has no native ones (Linux).
     pub popup: Option<rune::PopupMenuRequest>,
-    pub start_prompt: Option<StartPrompt>,
     pub new_box: Option<new_box::NewBox>,
     new_box_ticket: u64,
     save_at: Option<f64>,
@@ -457,6 +452,7 @@ impl State {
             presence: Presence::Focused,
             window_focused: true,
             selected: None,
+            live_selection: None,
             details: None,
             task_rail: Default::default(),
             editor: Default::default(),
@@ -501,7 +497,6 @@ impl State {
             chooser: None,
             commands_open: false,
             popup: None,
-            start_prompt: None,
             new_box: None,
             new_box_ticket: 0,
             save_at: None,
@@ -584,10 +579,14 @@ impl State {
 
     /// Open a lead from the inbox: its agent, with the inspector closed (`OrchestratorInboxView.open`).
     pub fn open_lead(&mut self, target: BoxRef) {
+        self.show_lead(target, true);
+    }
+
+    fn show_lead(&mut self, target: BoxRef, interactive: bool) {
         self.restore_agent_layout();
         self.prefs.inspector_open = false;
         self.task_rail.surface = task_rail::Surface::Tasks;
-        self.select(target);
+        self.set_selection(target, interactive);
         self.request_agent_focus();
     }
 
@@ -641,11 +640,9 @@ impl State {
         for id in ids {
             self.refresh_host(&id);
         }
-        if let Some(sel) = &self.selected
-            && self.prefs.scope.as_ref().is_some_and(|s| *s != sel.host)
+        if let Some(host) = self.prefs.scope.clone()
+            && self.selected.as_ref().is_none_or(|sel| sel.host != host)
         {
-            self.selected = None;
-            let host = self.prefs.scope.clone().unwrap_or_default();
             self.restore_selection(&host);
         }
     }
@@ -690,6 +687,7 @@ impl State {
         self.hosts.retain(|h| ids.contains(&h.id) || h.is_demo() || h.connection.is_connected());
         if self.selected.as_ref().is_some_and(|r| self.host(&r.host).is_none()) {
             self.selected = None;
+            self.live_selection = None;
             self.details = None;
         }
         if self.prefs.scope.as_ref().is_some_and(|id| self.host(id).is_none()) {
@@ -1041,10 +1039,16 @@ impl State {
         at.extend(self.desktops.next_wake(self.now));
         at.extend(self.file_drag_wake());
         if let Some(d) = &self.details {
-            if self.details_interval(false).is_some() {
+            if !d.loading_execs && self.details_interval(false).is_some() {
                 at.push(d.next_execs);
             }
-            if !self.has_live_terminal() && self.details_interval(true).is_some() && d.next_screen.is_finite() {
+            if d.exec.is_some()
+                && !d.loading_screen
+                && !self.files.visible
+                && !self.has_live_terminal()
+                && self.details_interval(true).is_some()
+                && d.next_screen.is_finite()
+            {
                 at.push(d.next_screen);
             }
         }
@@ -1175,14 +1179,14 @@ impl State {
                         d.error = None;
                         let keep = d.exec.as_ref().is_some_and(|id| d.execs.iter().any(|e| &e.id == id));
                         if !keep {
-                            d.exec = d.agent().map(|e| e.id.clone());
+                            d.exec = d.agent().or_else(|| d.execs.iter().find(|e| e.is_shell())).map(|e| e.id.clone());
                             d.loading_screen = false;
                         }
                         if !keep || (was_running && d.shown().is_some_and(|exec| !exec.is_running())) {
                             d.screen = None;
                             d.screen_error = None;
                         }
-                        if d.screen.is_none() {
+                        if d.screen.is_none() && (d.running || d.screen_error.is_none()) {
                             d.next_screen = now;
                         }
                     }
@@ -1202,7 +1206,7 @@ impl State {
                 };
                 d.loading_screen = false;
                 // A terminal that has ended, or a stopped box's saved screen, won't change.
-                let settled = d.shown().is_none_or(|e| !e.is_running());
+                let settled = !d.running || d.shown().is_none_or(|e| !e.is_running());
                 d.next_screen = if settled { f64::INFINITY } else { now + interval };
                 match result {
                     Ok(screen) => {
@@ -1225,6 +1229,12 @@ impl State {
                     return;
                 }
                 self.pending_actions.retain(|(b, a)| !(b == &target && a == &action));
+                if result.is_ok() && action == "start" {
+                    if self.selected.as_ref() == Some(&target) {
+                        self.live_selection = Some(target.clone());
+                    }
+                    self.allow_started_task_terminal(&target);
+                }
                 if let Some(sheet) = sheet {
                     if result.is_ok() && action == "purge" {
                         if let Some(h) = self.host_mut(&target.host) {
@@ -1233,23 +1243,6 @@ impl State {
                         self.reconcile_inventory_selection(&target.host);
                     }
                     self.apply_box_action_progress(sheet, &target, result);
-                    return;
-                }
-                let prompted = action == "start" && self.start_prompt.as_ref().is_some_and(|p| p.target == target);
-                if prompted {
-                    match result {
-                        Ok(()) => {
-                            self.start_prompt = None;
-                            self.select(target.clone());
-                            self.refresh_host(&target.host);
-                        }
-                        Err(e) => {
-                            if let Some(p) = &mut self.start_prompt {
-                                p.working = false;
-                                p.failure = Some(e.message);
-                            }
-                        }
-                    }
                     return;
                 }
                 match result {
@@ -1299,10 +1292,29 @@ impl State {
     /// Follow the selection, and read terminals and the screen when due.
     fn tick_details(&mut self, now: f64, poll: bool) -> bool {
         let mut changed = false;
-        let selection =
-            self.selected.as_ref().and_then(|target| self.host(&target.host).map(|h| (target, h.generation)));
-        if self.details.as_ref().map(|d| (&d.target, d.generation)) != selection {
-            self.details = selection.map(|(target, generation)| Details::new(target.clone(), generation));
+        let selection = self.selected.as_ref().and_then(|target| {
+            let host = self.host(&target.host)?;
+            Some((target, host.generation, host.find(&target.id).is_some_and(Sandbox::has_running_runtime)))
+        });
+        if self.details.as_ref().map(|d| (&d.target, d.generation))
+            != selection.map(|(target, generation, _)| (target, generation))
+        {
+            self.details =
+                selection.map(|(target, generation, running)| Details::new(target.clone(), generation, running));
+            changed = true;
+        } else if let (Some(d), Some((_, _, running))) = (&mut self.details, selection)
+            && d.running != running
+        {
+            if !running {
+                self.live_selection = None;
+            }
+            d.running = running;
+            d.exec_revision += 1;
+            d.loading_execs = false;
+            d.loaded = false;
+            d.error = None;
+            d.next_screen = now;
+            d.previews.clear();
             changed = true;
         }
         let Some(d) = &self.details else { return changed };
@@ -1319,7 +1331,8 @@ impl State {
         let screen = d.exec.clone().filter(|_| {
             !self.has_live_terminal()
                 && !d.loading_screen
-                && (first_screen || (self.details_interval(true).is_some() && now >= d.next_screen))
+                && (first_screen
+                    || (!self.files.visible && self.details_interval(true).is_some() && now >= d.next_screen))
         });
         if execs_due {
             let (c, t, p) = (client.clone(), target.clone(), project.clone());
@@ -1398,6 +1411,8 @@ impl State {
 
     /// Restore the last box on this computer. Demo fixtures select their first row by default.
     fn restore_selection(&mut self, host: &str) {
+        self.live_selection = None;
+        self.files.visible = false;
         let last = self.prefs.last_box.get(host).cloned();
         if let Some(id) = last
             && self.host(host).and_then(|h| h.find(&id)).is_some()
@@ -1414,12 +1429,25 @@ impl State {
     }
 
     pub fn select(&mut self, target: BoxRef) {
+        self.set_selection(target, true);
+    }
+
+    pub(crate) fn select_preview(&mut self, target: BoxRef) {
+        self.set_selection(target, false);
+    }
+
+    fn set_selection(&mut self, target: BoxRef, interactive: bool) {
+        self.live_selection =
+            (interactive && self.find_box(&target).is_some_and(Sandbox::has_running_runtime)).then(|| target.clone());
         if !self.box_selection.contains(&target) {
             self.box_selection.clear();
             self.box_selection_anchor = None;
         }
         if self.selected.as_ref() != Some(&target) {
             self.shell_dialog = None;
+            if !interactive {
+                self.files.visible = false;
+            }
         }
         if self.prefs.last_box.get(&target.host) != Some(&target.id) {
             self.prefs.last_box.insert(target.host.clone(), target.id.clone());
@@ -1518,63 +1546,12 @@ impl State {
             if self.prefs.scope.as_ref().is_some_and(|s| *s != t.host) {
                 self.set_scope(None);
             }
-            let stopped = self.find_box(&t).is_some_and(|b| b.lifecycle() == Lifecycle::Stopped);
-            if stopped {
-                let computer = self.host(&t.host).map(|h| h.name.clone()).unwrap_or_default();
-                self.start_prompt = Some(StartPrompt { target: t, computer, working: false, failure: None });
-            } else {
-                self.select(t);
-            }
+            self.select(t);
         }
     }
 
     pub fn find_box(&self, r: &BoxRef) -> Option<&Sandbox> {
         self.host(&r.host)?.find(&r.id)
-    }
-
-    /// The prompt's box still exists on a connected computer.
-    pub fn start_prompt_current(&self) -> bool {
-        self.start_prompt.as_ref().is_some_and(|p| {
-            self.host(&p.target.host).is_some_and(|h| h.connection.is_connected() && h.find(&p.target.id).is_some())
-        })
-    }
-
-    /// The prompt's box is running already (it started elsewhere while the prompt was open).
-    pub fn start_prompt_running(&self) -> bool {
-        self.start_prompt
-            .as_ref()
-            .and_then(|p| self.find_box(&p.target))
-            .is_some_and(|b| b.lifecycle() == Lifecycle::Running)
-    }
-
-    /// "View Saved": open the box without starting it; its terminal shows the saved screen.
-    pub fn start_prompt_view_saved(&mut self) {
-        if let Some(p) = self.start_prompt.take() {
-            self.select(p.target);
-        }
-    }
-
-    /// "Start & Open" (or "Open Box" once it runs): start it, and open it when the start succeeds.
-    pub fn start_prompt_confirm(&mut self) {
-        if self.start_prompt_running() {
-            if let Some(p) = self.start_prompt.take() {
-                self.select(p.target);
-            }
-            return;
-        }
-        if !self.start_prompt_current()
-            || self.start_prompt.as_ref().is_none_or(|p| !self.can_box_action(&p.target, actions::Action::Start))
-        {
-            return;
-        }
-        let Some(p) = &mut self.start_prompt else { return };
-        if p.working {
-            return;
-        }
-        p.working = true;
-        p.failure = None;
-        let target = p.target.clone();
-        self.box_action(&target, "start", None);
     }
 
     /// The selected box's "Start Box" (`StoppedBoxBar`).
@@ -2601,7 +2578,10 @@ mod tests {
         }
         s.open_task(child.clone());
         s.tick(0.2);
-        assert!(s.terminal_in(terminal::Slot::Task).is_some());
+        assert!(matches!(
+            &s.task_rail.surface.pane().unwrap().content,
+            Some(Ok(Data::Terminal { screen: Some(Ok(screen)), .. })) if !screen.exited
+        ));
         assert!(s.terminal().is_some());
         assert_eq!(s.selected.as_ref(), Some(&lead));
         s.pick_task_tab(Tab::Files);
@@ -2639,12 +2619,11 @@ mod tests {
         s.select(r("demo-ui"));
         s.receive_box_link("discobox:///demo-api");
         s.tick(1.0);
-        assert_eq!(s.selected.as_ref(), Some(&r("demo-ui")));
-        assert_eq!(s.start_prompt.as_ref().unwrap().target, r("demo-api"));
+        settle_terminal(&mut s);
         assert!(s.pending_actions.is_empty());
         assert!(!s.can_open_editor());
-        s.start_prompt_view_saved();
         assert_eq!(s.selected.as_ref(), Some(&r("demo-api")));
+        assert!(s.details.as_ref().unwrap().screen.is_some());
         assert_eq!(s.selected_box().unwrap().1.lifecycle(), Lifecycle::Stopped);
     }
 
@@ -3222,14 +3201,19 @@ mod tests {
     }
 
     fn live_terminal_fixture() -> State {
-        let host = Host::new("local", "Fixture", "fixture", true, terminal::terminal_fixture_client());
-        let mut s = State::new(vec![host], Prefs::default());
+        live_terminal_fixture_with_prefs(Prefs::default()).0
+    }
+
+    fn live_terminal_fixture_with_prefs(prefs: Prefs) -> (State, Arc<terminal::TerminalFixture>) {
+        let client = Arc::new(terminal::TerminalFixture::new());
+        let host = Host::new("local", "Fixture", "fixture", true, client.clone());
+        let mut s = State::new(vec![host], prefs);
         // Inline jobs perform fixture reads and never poll the websocket worker.
         s.live_terminals = true;
         s.jobs.set_inline(true);
         s.connect_all();
         settle_terminal(&mut s);
-        s
+        (s, client)
     }
 
     fn settle_terminal(s: &mut State) {
@@ -3252,17 +3236,93 @@ mod tests {
     }
 
     #[test]
-    fn selecting_a_stopped_box_keeps_the_saved_screen_without_creating_a_session() {
-        let mut s = live_terminal_fixture();
-        s.select(r("demo-api"));
-        settle_terminal(&mut s);
+    fn restoring_the_last_running_box_stays_passive_until_the_user_selects_it() {
+        let mut prefs = Prefs::default();
+        prefs.last_box.insert("local".into(), "demo-ui".into());
+        let (mut s, client) = live_terminal_fixture_with_prefs(prefs);
+        let target = r("demo-ui");
+
+        assert_eq!(s.selected.as_ref(), Some(&target));
+        assert!(s.details.as_ref().unwrap().screen.is_some());
         assert!(s.terminal.is_none());
-        assert!(s.details.as_ref().unwrap().screen.as_ref().unwrap().exited);
-        assert!(s.pending_actions.is_empty());
+        assert!(s.terminal_cache.is_empty());
+        assert_eq!(client.attach_attempts(), 0);
+        assert!(client.operations("demo-ui").contains(&Operation::Screen));
+
+        s.select(target);
+        settle_terminal(&mut s);
+        assert!(s.terminal().is_some());
+        assert_eq!(client.attach_attempts(), 1);
     }
 
     #[test]
-    fn keyboard_navigation_and_box_links_attach_the_selected_running_box() {
+    fn restoring_a_selection_across_computers_keeps_the_saved_box_passive() {
+        let (mut s, first) = live_terminal_fixture_with_prefs(Prefs::default());
+        let second = Arc::new(terminal::TerminalFixture::new());
+        s.hosts.push(Host::new("other", "Second Fixture", "fixture", false, second.clone()));
+        s.connect("other");
+        settle_terminal(&mut s);
+
+        s.select(r("demo-ui"));
+        settle_terminal(&mut s);
+        assert_eq!(first.attach_attempts(), 1);
+
+        s.prefs.last_box.insert("other".into(), "demo-ui".into());
+        s.set_scope(Some("other".into()));
+        settle_terminal(&mut s);
+        assert_eq!(s.selected, Some(BoxRef::new("other", "demo-ui")));
+        assert!(s.details.as_ref().unwrap().screen.is_some());
+        assert!(s.terminal().is_none());
+        assert_eq!(second.attach_attempts(), 0);
+
+        s.set_scope(Some("local".into()));
+        settle_terminal(&mut s);
+        assert_eq!(s.selected, Some(r("demo-ui")));
+        assert!(s.details.as_ref().unwrap().screen.is_some());
+        assert!(s.terminal().is_none());
+        assert_eq!(first.attach_attempts(), 1);
+    }
+
+    #[test]
+    fn selecting_a_stopped_box_reads_the_snapshot_without_an_attach_or_action() {
+        let prefs = Prefs { inspector_open: true, inspector_section: "services".into(), ..Prefs::default() };
+        let (mut s, client) = live_terminal_fixture_with_prefs(prefs);
+        s.files.visible = true;
+        s.select(r("demo-api"));
+        settle_terminal(&mut s);
+        s.toggle_shells();
+        s.new_shell(false);
+        s.refresh_services();
+        settle_terminal(&mut s);
+
+        assert!(s.terminal.is_none());
+        assert!(s.details.as_ref().unwrap().screen.as_ref().unwrap().exited);
+        assert!(s.files.identity.is_none());
+        assert!(!s.services.is_available());
+        assert!(s.pending_actions.is_empty());
+        assert_eq!(client.attach_attempts(), 0);
+        let operations = client.operations("demo-api");
+        assert!(operations.contains(&Operation::Screen));
+        assert!(operations.iter().all(|op| {
+            !matches!(
+                op,
+                Operation::BoxAction
+                    | Operation::NewShell
+                    | Operation::Files
+                    | Operation::Services
+                    | Operation::Sandbox
+            )
+        }));
+
+        s.toggle_files();
+        s.start_selected();
+        settle_terminal(&mut s);
+        assert!(s.terminal().is_some());
+        assert_eq!(client.attach_attempts(), 1);
+    }
+
+    #[test]
+    fn keyboard_navigation_attaches_and_box_links_show_a_preview() {
         use crate::client::attach::Status;
         use terminal::Slot;
 
@@ -3284,12 +3344,13 @@ mod tests {
         s.receive_box_link("discobox:///demo-ui");
         settle_terminal(&mut s);
         assert_eq!(s.selected.as_ref(), Some(&running));
-        assert_eq!(s.terminal_status(Slot::Workspace), Some(&Status::Connecting));
+        assert!(s.details.as_ref().unwrap().screen.is_some());
+        assert!(s.terminal_in(Slot::Workspace).is_none());
     }
 
     #[test]
-    fn opening_an_inbox_task_attaches_alongside_the_lead_and_hides_it_on_another_tab() {
-        use crate::client::attach::{Event, Status};
+    fn opening_a_running_task_and_restoring_lead_focus_keeps_both_previews_passive() {
+        use task_rail::Data;
         use terminal::Slot;
 
         let mut s = live_terminal_fixture();
@@ -3297,33 +3358,27 @@ mod tests {
         let child = r("demo-api");
         s.box_action(&child, "start", None);
         settle_terminal(&mut s);
-        s.open_lead(lead.clone());
+        s.receive_box_link("discobox:///demo-ui");
+        settle_terminal(&mut s);
         s.open_task(child.clone());
         settle_terminal(&mut s);
 
         assert_eq!(s.selected.as_ref(), Some(&lead));
-        assert_eq!(s.terminal_status(Slot::Workspace), Some(&Status::Connecting));
-        assert_eq!(s.terminal_status(Slot::Task), Some(&Status::Connecting));
-        let scope = s.terminal_scope_in(Slot::Task).unwrap();
-        s.apply(Msg::Terminal { scope: scope.clone(), event: Event::Status(Status::Connected) }, 1.0);
+        assert!(s.terminal_in(Slot::Workspace).is_none());
+        assert!(s.terminal_in(Slot::Task).is_none());
+        assert!(matches!(
+            &s.task_rail.surface.pane().unwrap().content,
+            Some(Ok(Data::Terminal { screen: Some(Ok(_)), .. }))
+        ));
 
-        s.pick_task_tab(task_rail::Tab::Files);
+        s.close_task_pane();
+        s.take_agent_focus();
         settle_terminal(&mut s);
-        assert!(s.task_terminal.is_none());
-        assert_eq!(s.terminal_cache.len(), 1);
-
-        s.pick_task_tab(task_rail::Tab::Terminal);
-        settle_terminal(&mut s);
-        assert!(s.terminal_scope_in(Slot::Task).as_ref() == Some(&scope));
-        assert_eq!(s.terminal_status(Slot::Task), Some(&Status::Connected));
-        assert!(s.terminal_cache.is_empty());
+        assert!(s.terminal_in(Slot::Workspace).is_none());
 
         s.select(child);
         settle_terminal(&mut s);
-        assert!(matches!(s.task_rail.surface, task_rail::Surface::Tasks));
-        assert!(s.task_terminal.is_none());
-        assert!(s.terminal_scope().as_ref() == Some(&scope));
-        assert_eq!(s.terminal_status(Slot::Workspace), Some(&Status::Connected));
+        assert!(s.terminal_in(Slot::Workspace).is_some());
     }
 
     #[test]
@@ -3332,7 +3387,13 @@ mod tests {
         use terminal::{HIDDEN_SESSION_LIMIT, Slot};
 
         let mut s = live_terminal_fixture();
-        s.hosts.push(Host::new("other", "Second Fixture", "fixture", false, terminal::terminal_fixture_client()));
+        s.hosts.push(Host::new(
+            "other",
+            "Second Fixture",
+            "fixture",
+            false,
+            Arc::new(terminal::TerminalFixture::new()),
+        ));
         s.connect("other");
         settle_terminal(&mut s);
         let template = s.hosts[0].find("demo-ui").unwrap().clone();
@@ -3454,37 +3515,16 @@ mod tests {
     }
 
     #[test]
-    fn opening_a_stopped_box_from_the_chooser_asks_before_starting_it() {
+    fn the_chooser_opens_a_stopped_box_on_its_saved_screen() {
         let mut s = demo();
         s.select(r("demo-ui"));
         s.open_chooser();
         s.chooser_pick(r("demo-api"));
+        settle_terminal(&mut s);
+
         assert!(s.chooser.is_none());
-        assert_eq!(s.selected.as_ref(), Some(&r("demo-ui")), "nothing opens until the prompt is answered");
-        assert!(s.start_prompt_current() && !s.start_prompt_running());
-        assert_eq!(s.start_prompt.as_ref().unwrap().computer, "This Computer");
-
-        s.start_prompt_view_saved();
-        assert!(s.start_prompt.is_none());
         assert_eq!(s.selected.as_ref(), Some(&r("demo-api")));
-        assert_eq!(s.find_box(&r("demo-api")).unwrap().lifecycle(), Lifecycle::Stopped, "viewing doesn't start it");
-
-        s.select(r("demo-ui"));
-        s.open_chooser();
-        s.chooser_pick(r("demo-api"));
-        s.start_prompt_confirm();
-        for _ in 0..3 {
-            s.tick(1.0);
-        }
-        assert!(s.start_prompt.is_none());
-        assert_eq!(s.selected.as_ref(), Some(&r("demo-api")));
-        assert_eq!(s.find_box(&r("demo-api")).unwrap().lifecycle(), Lifecycle::Running);
-
-        // A running box opens straight from the chooser.
-        s.select(r("demo-ui"));
-        s.open_chooser();
-        s.chooser_pick(r("demo-api"));
-        assert!(s.start_prompt.is_none());
-        assert_eq!(s.selected.as_ref(), Some(&r("demo-api")));
+        assert_eq!(s.selected_box().unwrap().1.lifecycle(), Lifecycle::Stopped);
+        assert!(s.details.as_ref().unwrap().screen.as_ref().unwrap().exited);
     }
 }

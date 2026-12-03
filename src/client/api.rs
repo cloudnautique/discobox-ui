@@ -284,7 +284,7 @@ impl Client for ApiClient {
                 return Err(ClientError::new(format!("Couldn’t read the box: HTTP {}", response.status)));
             }
             let info: crate::model::Sandbox = super::decode(Operation::Sandbox, &response.body)?;
-            if !info.is_running() {
+            if !info.has_running_runtime() {
                 return Err(ClientError::new("Box is not running. Start it to open its services."));
             }
             let network = if port.is_udp() { "udp" } else { "tcp" };
@@ -323,7 +323,7 @@ impl Client for ApiClient {
                 return Err(ClientError::new(server_error_message(&res.body)));
             }
             let b: crate::model::Sandbox = serde_json::from_slice(&res.body).map_err(super::files::file_error)?;
-            if !b.is_running() {
+            if !b.has_running_runtime() {
                 return Err(ClientError::new("Start this box to open its files."));
             }
             super::files::request(&self.transport, &base, path, operation, progress).await
@@ -358,6 +358,15 @@ impl Client for ApiClient {
             return runtime().block_on(self.quota(request));
         }
         match request.operation {
+            Operation::Services | Operation::Files => {
+                let message = if request.operation == Operation::Services {
+                    "Start this box to open its services and ports."
+                } else {
+                    "Start this box to open its files."
+                };
+                self.read_running_box(&box_path(request)?, request, message)?;
+                self.call(route(request)?)
+            }
             Operation::NewShell => self.new_shell(request),
             Operation::CloseShell => self.close_shell(request),
             Operation::PoolResources => self.pool_inventory(request),
@@ -388,17 +397,18 @@ impl Client for ApiClient {
 }
 
 impl ApiClient {
-    fn read_running_box(&self, base: &str, request: &Request) -> Result<()> {
+    fn read_running_box(&self, base: &str, request: &Request, message: &str) -> Result<()> {
         let b: Sandbox = decode(request.operation, &self.call(get(base.into()))?)?;
-        if Some(b.id.as_str()) != request.sandbox_id.as_deref() || !b.is_running() {
-            return Err(ClientError::new("Choose a running box to open a shell."));
+        if Some(b.id.as_str()) != request.sandbox_id.as_deref() || !b.has_running_runtime() {
+            return Err(ClientError::new(message));
         }
         Ok(())
     }
 
     fn new_shell(&self, request: &Request) -> Result<Vec<u8>> {
         let base = box_path(request)?;
-        self.read_running_box(&base, request)?;
+        let start_required = "Start this box to open a shell.";
+        self.read_running_box(&base, request, start_required)?;
         let uncertain = |e: ClientError| {
             if e.http_status.is_none() || e.kind == ErrorKind::Transport {
                 ClientError::new(format!("Shell creation may have succeeded. Refresh terminals before retrying: {e}"))
@@ -415,6 +425,7 @@ impl ApiClient {
         let route = format!("/execs/{id}");
         let accepted =
             |e: ClientError| ClientError::new(format!("Shell {id} was created. Refresh before retrying: {e}"));
+        self.read_running_box(&base, request, start_required).map_err(accepted)?;
         self.call(agent(&base, &format!("{route}/start"), "POST", None)).map_err(accepted)?;
         let fetched = self.call(agent(&base, &route, "GET", None)).map_err(accepted)?;
         let confirmed = decode::<ExecRecord>(Operation::NewShell, &fetched).map_err(accepted)?.exec();

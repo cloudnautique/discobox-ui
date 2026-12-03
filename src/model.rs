@@ -171,6 +171,11 @@ impl Sandbox {
         self.lifecycle() == Lifecycle::Running
     }
 
+    /// Gate operations that can wake the agent on both lifecycle and runtime state.
+    pub fn has_running_runtime(&self) -> bool {
+        self.is_running() && self.runtime.runtime_state.as_deref() == Some("running")
+    }
+
     /// The power state as the server words it (`Models.swift` status).
     pub fn status(&self) -> String {
         let r = &self.runtime;

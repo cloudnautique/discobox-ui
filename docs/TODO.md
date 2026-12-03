@@ -64,9 +64,9 @@ sidebar and carries over detail from the Boxes view.
 
 ## 2. Live terminal (`PARITY` 5)
 
-Selecting a running box or opening a running inbox task attaches its terminal
-when a running TTY is available. Stopped boxes keep their Start affordance and
-saved terminal output is read-only.
+Directly selecting a running box attaches its terminal when a running TTY is
+available. Restored selections and inbox task previews read the terminal screen.
+Stopped boxes show saved output and offer an explicit Start control.
 
 - [x] Embedded VT (alacritty_terminal) rendering in Rune, with selection,
       10,000 lines of primary scrollback, alternate-screen wheel input,
@@ -84,9 +84,9 @@ each other.
 
 - [x] **Services and port forwarding** (`PARITY` 14). Covers
       `D/ServicesView.swift`, `D/ServiceForwards.swift`, the ServiceRail, and
-      localhost link rewriting. A forward listens on the user's machine and
-      tunnels to the box. Starting one doesn't change the box, so a forward
-      may be tested read-only against a real box.
+      localhost link rewriting. A forward listens on the user’s machine.
+      Opening its tunnel can start a box, so exercise the tunnel with demo
+      or local fixtures.
 - [x] **Desktop viewer.** Covers `D/DesktopWindow.swift` and
       `D/WorkspaceDesktopButton.swift`: the box's desktop in its own window,
       over a forward.

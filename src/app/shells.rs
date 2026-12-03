@@ -104,7 +104,8 @@ impl State {
     }
 
     pub fn can_new_shell(&self) -> bool {
-        !self.shell_busy() && self.selected_box().is_some_and(|(h, b)| h.connection.is_connected() && b.is_running())
+        !self.shell_busy()
+            && self.selected_box().is_some_and(|(h, b)| h.connection.is_connected() && b.has_running_runtime())
     }
 
     pub fn open_shell_tab(&mut self, exec: &str) {
@@ -254,7 +255,7 @@ impl State {
 
     pub fn can_close_shell(&self, id: &str) -> bool {
         !self.shell_busy()
-            && self.selected_box().is_some_and(|(h, b)| h.connection.is_connected() && b.is_running())
+            && self.selected_box().is_some_and(|(h, b)| h.connection.is_connected() && b.has_running_runtime())
             && self
                 .details
                 .as_ref()
@@ -424,7 +425,7 @@ impl State {
             Update::Preview { exec, result, .. } => {
                 let interval = self.details_interval(true).unwrap_or(f64::INFINITY);
                 let Some(d) = &mut self.details else { return };
-                let running = d.execs.iter().any(|e| e.id == exec && e.is_running());
+                let running = d.running && d.execs.iter().any(|e| e.id == exec && e.is_running());
                 if let Some(p) = d.previews.get_mut(&exec) {
                     p.loading = false;
                     p.next = if running { now + interval } else { f64::INFINITY };

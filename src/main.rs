@@ -237,9 +237,7 @@ fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     }
     match ev.key {
-        rune::Key::Delete if s.chooser.is_none() && s.start_prompt.is_none() && !s.commands_open => {
-            ui::actions::open_purge_for_selection(s)
-        }
+        rune::Key::Delete if s.chooser.is_none() && !s.commands_open => ui::actions::open_purge_for_selection(s),
         rune::Key::Up => {
             s.select_relative(-1);
             true
@@ -935,13 +933,15 @@ fn main() {
             ("pool-resources", |s| pool_scene(s, false, false)),
             ("pool-network", |s| pool_scene(s, true, false)),
             ("pool-clear", |s| pool_scene(s, false, true)),
-            ("start-prompt", |s| {
-                demo_scene(s);
-                s.open_chooser();
-                s.chooser_pick(app::BoxRef::new("demo", "demo-api"));
-            }),
             ("stopped", |s| {
                 demo_box_scene(s, "demo-api");
+            }),
+            ("stopped-without-snapshot", |s| {
+                demo_box_scene(s, "demo-api");
+                if let Some(details) = &mut s.details {
+                    details.screen = None;
+                    details.screen_error = Some("No saved terminal screen".into());
+                }
             }),
             ("commands", |s| {
                 demo_scene(s);

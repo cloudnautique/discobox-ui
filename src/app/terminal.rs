@@ -2,7 +2,7 @@ use super::task_rail::{Data, Surface, Tab};
 use super::{BoxRef, Host, Msg, Presence, State};
 use crate::client::SharedClient;
 use crate::client::attach::{Event, Session, Status, Target};
-use crate::model::{Exec, Lifecycle, Sandbox};
+use crate::model::Exec;
 use crate::terminal::{Size, Terminal};
 use std::sync::Arc;
 
@@ -42,18 +42,21 @@ struct Live {
 }
 
 impl State {
-    fn running_terminal(&self, slot: Slot) -> Option<(&Host, &Sandbox, &BoxRef, &Exec)> {
+    fn running_terminal(&self, slot: Slot) -> Option<(&Host, &BoxRef, &Exec)> {
         if self.files.visible {
             return None;
         }
         let (target, exec) = match slot {
             Slot::Workspace => {
-                let details = self.details.as_ref().filter(|d| Some(&d.target) == self.selected.as_ref())?;
+                let details = self.details.as_ref().filter(|d| {
+                    Some(&d.target) == self.selected.as_ref() && Some(&d.target) == self.live_selection.as_ref()
+                })?;
                 (&details.target, details.shown()?)
             }
             Slot::Task => {
                 let Surface::Task(pane) = &self.task_rail.surface else { return None };
                 if !self.task_rail_visible()
+                    || !pane.attach
                     || pane.tab != Tab::Terminal
                     || Some(&pane.target) == self.selected.as_ref()
                 {
@@ -65,8 +68,12 @@ impl State {
         };
         let host = self.host(&target.host)?;
         let sandbox = host.find(&target.id)?;
-        (sandbox.lifecycle() == Lifecycle::Running && exec.id != "primary" && exec.tty && exec.is_running())
-            .then_some((host, sandbox, target, exec))
+        (sandbox.has_running_runtime()
+            && !self.is_pending(target)
+            && exec.id != "primary"
+            && exec.tty
+            && exec.is_running())
+        .then_some((host, target, exec))
     }
 
     pub(super) fn has_live_terminal(&self) -> bool {
@@ -161,11 +168,15 @@ impl State {
         }
         match slot {
             Slot::Workspace => self.selected.as_ref().filter(|target| {
-                self.details.as_ref().is_none_or(|d| &d.target != *target || !d.loaded && d.error.is_none())
+                Some(*target) == self.live_selection.as_ref()
+                    && self.details.as_ref().is_none_or(|d| &d.target != *target || !d.loaded && d.error.is_none())
             }),
             Slot::Task => match &self.task_rail.surface {
                 Surface::Task(pane)
-                    if self.task_rail_visible() && pane.tab == Tab::Terminal && pane.content.is_none() =>
+                    if self.task_rail_visible()
+                        && pane.attach
+                        && pane.tab == Tab::Terminal
+                        && pane.content.is_none() =>
                 {
                     Some(&pane.target)
                 }
@@ -175,7 +186,7 @@ impl State {
     }
 
     fn make_terminal(&self, slot: Slot, scope: Scope, measured: Option<Size>) -> Option<Pane> {
-        let (host, sandbox, _, exec) = self.running_terminal(slot)?;
+        let (host, _, exec) = self.running_terminal(slot)?;
         let client = host.client.clone();
         let size = measured.unwrap_or(Size::DEFAULT);
         if host.is_demo() {
@@ -185,7 +196,6 @@ impl State {
             || self.presence == Presence::Hidden
             || !host.connection.is_connected()
             || client.terminal_transport().is_none()
-            || sandbox.runtime.runtime_state.as_deref() != Some("running")
         {
             return None;
         }
@@ -205,7 +215,7 @@ impl State {
 
     fn current_pane(&self, slot: Slot) -> Option<&Pane> {
         let pane = self.pane_slot(slot).as_ref()?;
-        let (host, _, target, exec) = self.running_terminal(slot)?;
+        let (host, target, exec) = self.running_terminal(slot)?;
         (&pane.scope.target == target
             && pane.scope.exec == exec.id
             && pane.scope.generation == host.generation
@@ -226,7 +236,7 @@ impl State {
     }
 
     pub fn terminal_scope_in(&self, slot: Slot) -> Option<Scope> {
-        let (host, _, target, exec) = self.running_terminal(slot)?;
+        let (host, target, exec) = self.running_terminal(slot)?;
         Some(Scope {
             target: target.clone(),
             exec: exec.id.clone(),
@@ -360,7 +370,7 @@ impl Pane {
         if !Arc::ptr_eq(&host.client, &self.client)
             || self.scope.project != host.project_id
             || matches!(host.connection, super::Connection::Disconnected)
-            || host.find(&self.scope.target.id).is_none_or(|box_| box_.lifecycle() != Lifecycle::Running)
+            || host.find(&self.scope.target.id).is_none_or(|box_| !box_.has_running_runtime())
         {
             return false;
         }
@@ -371,30 +381,53 @@ impl Pane {
     }
 }
 
-/// An attach fixture looks like a server to State but serves inventory and screens from
-/// the demo. Its attach endpoint names an unused loopback port.
+/// A server-shaped fixture that serves inventory and screens from Demo.
+/// Inline jobs never poll its websocket worker.
 #[cfg(test)]
-pub(super) fn terminal_fixture_client() -> SharedClient {
-    use crate::client::{ApiClient, Client, DemoClient, Request, Result};
-    use crate::net::{endpoint::Endpoint, transport::Transport};
+pub(super) struct TerminalFixture {
+    demo: crate::client::DemoClient,
+    api: crate::client::ApiClient,
+    requests: std::sync::Mutex<Vec<crate::client::Request>>,
+    attaches: std::sync::atomic::AtomicUsize,
+}
 
-    struct Fixture {
-        fixtures: DemoClient,
-        api: ApiClient,
+#[cfg(test)]
+impl TerminalFixture {
+    pub(super) fn new() -> Self {
+        use crate::net::endpoint::Endpoint;
+
+        Self {
+            demo: crate::client::DemoClient::new(false),
+            api: crate::client::ApiClient::new(Endpoint::Http("http://127.0.0.1:0".into()), Default::default()),
+            requests: Default::default(),
+            attaches: Default::default(),
+        }
     }
 
-    impl Client for Fixture {
-        fn perform(&self, request: &Request) -> Result<Vec<u8>> {
-            self.fixtures.perform(request)
-        }
-
-        fn terminal_transport(&self) -> Option<&Transport> {
-            self.api.terminal_transport()
-        }
+    pub(super) fn attach_attempts(&self) -> usize {
+        self.attaches.load(std::sync::atomic::Ordering::Relaxed)
     }
 
-    Arc::new(Fixture {
-        fixtures: DemoClient::new(false),
-        api: ApiClient::new(Endpoint::Http("http://127.0.0.1:0".into()), Default::default()),
-    })
+    pub(super) fn operations(&self, sandbox: &str) -> Vec<crate::client::Operation> {
+        self.requests
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|r| r.sandbox_id.as_deref() == Some(sandbox))
+            .map(|r| r.operation)
+            .collect()
+    }
+}
+
+#[cfg(test)]
+impl crate::client::Client for TerminalFixture {
+    fn perform(&self, request: &crate::client::Request) -> crate::client::Result<Vec<u8>> {
+        self.requests.lock().unwrap().push(request.clone());
+        self.demo.perform(request)
+    }
+
+    fn terminal_transport(&self) -> Option<&crate::net::transport::Transport> {
+        self.attaches.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.api.terminal_transport()
+    }
 }

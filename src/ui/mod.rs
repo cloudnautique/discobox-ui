@@ -17,7 +17,6 @@ mod services;
 pub mod settings;
 mod shells;
 mod sidebar;
-mod start;
 mod task_rail;
 pub(crate) mod terminal;
 mod terminal_status;
@@ -53,9 +52,6 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
     if s.commands_open {
         root = root.child(commands::commands(s, &p));
-    }
-    if let Some(prompt) = &s.start_prompt {
-        root = root.child(start::start_prompt(s, prompt, &p));
     }
     if s.previous_terminal_open.is_some() {
         root = root.child(terminal_status::previous_output(s, &p));
