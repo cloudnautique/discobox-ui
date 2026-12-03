@@ -6,6 +6,7 @@
 
 mod activity;
 mod app;
+mod app_icon;
 mod approvals;
 mod client;
 mod credentials;
@@ -1039,5 +1040,8 @@ fn main() {
     harness_window.options.visible = false;
     let (harness_handle, _) = app.window(harness_window);
     settings::install_harness_window(harness_handle);
+    if let Err(error) = app_icon::install() {
+        eprintln!("Couldn’t set the Discobox icon: {error}");
+    }
     app.run();
 }

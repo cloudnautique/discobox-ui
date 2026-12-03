@@ -451,6 +451,21 @@ pub fn register_linux() -> Result<(), String> {
         .filter(|p| p.is_absolute())
         .or_else(|| user_home().map(|h| h.join(".local/share")))
         .ok_or_else(|| "Couldn’t find the user’s applications directory.".to_string())?;
+    let types = SCHEMES.map(|scheme| format!("x-scheme-handler/{scheme}"));
+    let file = format!("{APP_ID}.desktop");
+    write_linux_entry(&exe, &root, &file, &types)?;
+    for content_type in types {
+        let status =
+            Command::new("xdg-mime").args(["default", &file, &content_type]).status().map_err(|e| e.to_string())?;
+        if !status.success() {
+            return Err(format!("Couldn’t set the default link handler for {content_type}."));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+fn write_linux_entry(exe: &Path, root: &Path, file: &str, types: &[String]) -> Result<(), String> {
     let path = exe
         .to_str()
         .filter(|p| !p.contains(['\n', '\r']))
@@ -466,22 +481,14 @@ pub fn register_linux() -> Result<(), String> {
         }
         escaped.push(ch);
     }
-    let file = format!("{APP_ID}.desktop");
-    let types = SCHEMES.map(|scheme| format!("x-scheme-handler/{scheme}"));
+    let icon = root.join("icons/hicolor/512x512/apps").join(format!("{APP_ID}.png"));
+    crate::net::paths::write_atomic(&icon, crate::app_icon::PNG, false).map_err(|e| e.to_string())?;
     let entry = format!(
-        "[Desktop Entry]\nType=Application\nName=Discobox (Rune)\nExec=\"{escaped}\" %u\nTerminal=false\nMimeType={};\n",
+        "[Desktop Entry]\nType=Application\nName=Discobox (Rune)\nIcon={APP_ID}\nExec=\"{escaped}\" %u\nTerminal=false\nMimeType={};\n",
         types.join(";")
     );
-    crate::net::paths::write_atomic(&root.join("applications").join(&file), entry.as_bytes(), false)
-        .map_err(|e| e.to_string())?;
-    for content_type in types {
-        let status =
-            Command::new("xdg-mime").args(["default", &file, &content_type]).status().map_err(|e| e.to_string())?;
-        if !status.success() {
-            return Err(format!("Couldn’t set the default link handler for {content_type}."));
-        }
-    }
-    Ok(())
+    crate::net::paths::write_atomic(&root.join("applications").join(file), entry.as_bytes(), false)
+        .map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -572,6 +579,20 @@ mod tests {
         )
         .unwrap();
         assert_eq!(client_version(&cli).as_deref(), Some("discobox version v0.19.0"));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_desktop_entry_registers_the_embedded_icon() {
+        let root = tempfile::tempdir().unwrap();
+        let file = format!("{APP_ID}.desktop");
+        let types = SCHEMES.map(|scheme| format!("x-scheme-handler/{scheme}"));
+        write_linux_entry(Path::new("/opt/Discobox (Rune)/discobox"), root.path(), &file, &types).unwrap();
+
+        let entry = std::fs::read_to_string(root.path().join("applications").join(file)).unwrap();
+        assert!(entry.lines().any(|line| line == format!("Icon={APP_ID}")));
+        let icon = root.path().join("icons/hicolor/512x512/apps").join(format!("{APP_ID}.png"));
+        assert_eq!(std::fs::read(icon).unwrap(), crate::app_icon::PNG);
     }
 
     const PEER: &str = "d1-dtztd73-fe72z95-54a1b3e-nfj0xh3-dw4rebf-6ep2hhn-ebaqm88-eewbp0v";

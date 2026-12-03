@@ -154,6 +154,9 @@ each other.
 
 ## 6. Release
 
+- [x] Discobox icon for native windows, the macOS app bundle, the Windows
+      executable and the Linux box-link desktop entry.
+
 - [ ] Signed and notarized macOS `.app` in CI. Today it's a bare binary
       that Gatekeeper quarantines.
 - [ ] A signed Windows build, and Linux packaging (AppImage or .deb).

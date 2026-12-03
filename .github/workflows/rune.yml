@@ -76,6 +76,14 @@ jobs:
           shared-key: rune-build-${{ matrix.name }}
           save-if: ${{ github.ref == 'refs/heads/rune' }}
       - run: cargo test
+      - name: Verify macOS bundle icon
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          app="$RUNNER_TEMP/Discobox Icon Test.app"
+          bash packaging/bundle-macos.sh /usr/bin/true "$app"
+          icon=$(plutil -extract CFBundleIconFile raw -o - "$app/Contents/Info.plist")
+          test -s "$app/Contents/Resources/$icon.icns"
       # PRs run the tests above. Branch, tag, and manual builds also produce artifacts.
       - run: cargo build --release
         if: >-
