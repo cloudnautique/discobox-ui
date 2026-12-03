@@ -379,7 +379,7 @@ pub struct State {
     pub pool_resources: Option<pool_resources::Resources>,
     pub hosts: Vec<Host>,
     pub prefs: Prefs,
-    /// Where preferences are saved; None keeps them in memory (tests, scenes).
+    /// Where preferences are saved; None keeps them in memory.
     pub prefs_path: Option<PathBuf>,
     pub shortcuts: AppShortcuts,
     pub bindings: CommandBindings,
@@ -585,7 +585,9 @@ impl State {
     /// Open a lead from the inbox: its agent, with the inspector closed (`OrchestratorInboxView.open`).
     pub fn open_lead(&mut self, target: BoxRef) {
         self.restore_agent_layout();
-        self.prefs.inspector_open = false;
+        if self.prefs.inspector_open {
+            self.toggle_inspector();
+        }
         self.task_rail.surface = task_rail::Surface::Tasks;
         self.select(target);
         self.request_agent_focus();
@@ -611,13 +613,16 @@ impl State {
         self.save_at = Some(self.now + SAVE_DELAY);
     }
 
-    pub fn flush_prefs(&mut self) {
-        self.save_at = None;
-        if let Some(path) = &self.prefs_path
+    /// Write pending settings immediately. Returns true if a save error changed the notice.
+    pub fn flush_prefs(&mut self) -> bool {
+        if self.save_at.take().is_some()
+            && let Some(path) = &self.prefs_path
             && let Err(e) = self.prefs.save_to(path)
         {
             self.notice = Some((format!("Couldn’t save settings: {e}"), true));
+            return true;
         }
+        false
     }
 
     pub fn set_grouping(&mut self, g: Grouping) {
@@ -1011,7 +1016,7 @@ impl State {
             changed = true;
         }
         if self.save_at.is_some_and(|at| now >= at) {
-            self.flush_prefs();
+            changed |= self.flush_prefs();
         }
         // The recovery banner counts down each second.
         changed || self.hosts.iter().any(|h| h.retry_in(now).is_some())
@@ -2550,6 +2555,59 @@ mod tests {
         assert!(Action::ALL.into_iter().all(|a| !s.can_box_action(&id, a)));
         s.box_action(&id, "archive", None);
         assert!(s.pending_actions.is_empty());
+    }
+
+    #[test]
+    fn settings_notice_is_visible_without_a_selected_box() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("desktop.json");
+        std::fs::write(&path, b"{").unwrap();
+        let mut s = State::new(Vec::new(), Prefs::default());
+        s.notice = Some((Prefs::load_from(&path).unwrap_err(), true));
+
+        let mut rt = rune::Runtime::new(s, crate::ui::view, (1320.0, 850.0), rune::Env::new(true, 1.0));
+        rt.frame(0.0);
+        assert!(rt.find("notice-dismiss").is_some());
+    }
+
+    #[test]
+    fn opening_the_last_lead_saves_the_closed_inspector() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("desktop.json");
+        let mut s = demo();
+        let lead = r("demo-ui");
+        s.select(lead.clone());
+        s.prefs_path = Some(path.clone());
+        s.flush_prefs();
+        assert!(Prefs::load_from(&path).unwrap().inspector_open);
+
+        s.open_lead(lead);
+        s.tick(SAVE_DELAY);
+        assert!(!Prefs::load_from(&path).unwrap().inspector_open);
+    }
+
+    #[test]
+    fn quit_and_window_close_flush_pending_settings_before_the_debounce() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("desktop.json");
+        let mut s = demo();
+        s.prefs_path = Some(path.clone());
+
+        crate::flush_prefs_on_exit(&mut s, &mut rune::Tx::default());
+        assert!(!path.exists());
+        s.set_grouping(Grouping::Parent);
+        assert!(s.save_at.unwrap() > s.now);
+
+        crate::flush_prefs_on_exit(&mut s, &mut rune::Tx::default());
+        assert_eq!(Prefs::load_from(&path).unwrap().box_grouping, Grouping::Parent);
+        assert!(s.save_at.is_none());
+
+        // If Rune runs both hooks, the second flush must leave the saved file alone.
+        let original = std::fs::read_to_string(&path).unwrap();
+        let with_whitespace = format!("{original}\n");
+        std::fs::write(&path, &with_whitespace).unwrap();
+        crate::flush_prefs_on_exit(&mut s, &mut rune::Tx::default());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), with_whitespace);
     }
 
     #[test]

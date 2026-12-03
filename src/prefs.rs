@@ -7,8 +7,11 @@ use crate::keys::{AppShortcuts, CommandBindings};
 use crate::net::paths;
 use crate::theme::Appearance;
 use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::Value;
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::fs;
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
 
 /// A saved computer: a name and the address it is reached at. `This computer` is never saved;
 /// it is always the first host.
@@ -97,8 +100,36 @@ fn shelf_height() -> f64 {
 
 /// Read a field leniently: a value of the wrong shape is its default, not a failed load.
 fn lenient<'de, D: Deserializer<'de>, T: Default + Deserialize<'de>>(d: D) -> Result<T, D::Error> {
-    let v = serde_json::Value::deserialize(d)?;
-    Ok(T::deserialize(v).unwrap_or_default())
+    deserialize_or(d, T::default)
+}
+
+fn deserialize_or<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
+    d: D,
+    default: impl FnOnce() -> T,
+) -> Result<T, D::Error> {
+    let value = Value::deserialize(d)?;
+    Ok(T::deserialize(value).unwrap_or_else(|_| default()))
+}
+
+fn lenient_yes<'de, D: Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
+    deserialize_or(d, yes)
+}
+
+fn inspector_section() -> String {
+    "services".into()
+}
+
+fn lenient_inspector_section<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    deserialize_or(d, inspector_section)
+}
+
+fn lenient_shelf_height<'de, D: Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
+    deserialize_or(d, shelf_height)
+}
+
+fn saved_connections<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<ConnectionProfile>, D::Error> {
+    let entries: Vec<Value> = lenient(d)?;
+    Ok(entries.into_iter().filter(Value::is_object).filter_map(|entry| serde_json::from_value(entry).ok()).collect())
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -106,20 +137,30 @@ fn lenient<'de, D: Deserializer<'de>, T: Default + Deserialize<'de>>(d: D) -> Re
 pub struct Prefs {
     #[serde(deserialize_with = "lenient")]
     pub app_appearance: Appearance,
+    #[serde(deserialize_with = "lenient_yes")]
     pub confirm_shell_close: bool,
+    #[serde(deserialize_with = "lenient_yes")]
     pub inspector_compact_rail: bool,
+    #[serde(deserialize_with = "lenient_inspector_section")]
     pub inspector_section: String,
+    #[serde(deserialize_with = "lenient_yes")]
     pub inspector_open: bool,
+    #[serde(deserialize_with = "lenient_yes")]
     pub sidebar_visible: bool,
+    #[serde(deserialize_with = "lenient_yes")]
     pub approval_notifications_enabled: bool,
+    #[serde(deserialize_with = "lenient_yes")]
     pub box_attention_notifications_enabled: bool,
-    #[serde(deserialize_with = "lenient")]
+    #[serde(deserialize_with = "saved_connections")]
     pub saved_connections: Vec<ConnectionProfile>,
     /// The local computer's display name; None is the system's name.
+    #[serde(deserialize_with = "lenient")]
     pub computer_name: Option<String>,
     #[serde(deserialize_with = "lenient")]
     pub discobox_refresh_policy: RefreshPolicy,
+    #[serde(deserialize_with = "lenient")]
     pub disable_terminal_recovery: bool,
+    #[serde(deserialize_with = "lenient")]
     pub disable_automatic_guest_reads: bool,
     #[serde(rename = "commandBindings.v1", deserialize_with = "lenient")]
     pub command_bindings: Option<CommandBindings>,
@@ -127,23 +168,30 @@ pub struct Prefs {
     pub app_shortcuts: Option<AppShortcuts>,
     #[serde(deserialize_with = "lenient")]
     pub box_grouping: Grouping,
+    #[serde(deserialize_with = "lenient")]
     pub box_grouping_tag_key: Option<String>,
+    #[serde(deserialize_with = "lenient_yes")]
     pub sidebar_computers_expanded: bool,
     /// Keys `<computer|all>\n<grouping>\n<tagKey>\n<group>` of collapsed groups.
     #[serde(deserialize_with = "lenient")]
     pub collapsed_computer_repository_groups: Vec<String>,
+    #[serde(deserialize_with = "lenient_yes")]
     pub harness_usage_expanded: bool,
-    #[serde(default = "shelf_height")]
+    #[serde(deserialize_with = "lenient_shelf_height")]
     pub harness_usage_shelf_height: f64,
     /// Split fractions by key (`workspace.<computer>.<box>`, with `.horizontal`/`.vertical`).
     #[serde(deserialize_with = "lenient")]
     pub pane_fractions: BTreeMap<String, f64>,
+    #[serde(deserialize_with = "lenient")]
     pub last_box_editor: Option<String>,
     #[serde(deserialize_with = "lenient")]
     pub editor_apps: BTreeMap<String, String>,
+    #[serde(deserialize_with = "lenient")]
     pub editor_discobox_cli: Option<String>,
+    #[serde(deserialize_with = "lenient")]
     pub editor_ssh_configured: bool,
     /// The computer scope the sidebar showed last (None is all computers).
+    #[serde(deserialize_with = "lenient")]
     pub scope: Option<String>,
     /// The last box opened on each computer.
     #[serde(deserialize_with = "lenient")]
@@ -180,7 +228,7 @@ impl Default for Prefs {
             app_appearance: Appearance::System,
             confirm_shell_close: yes(),
             inspector_compact_rail: yes(),
-            inspector_section: "services".into(),
+            inspector_section: inspector_section(),
             inspector_open: yes(),
             sidebar_visible: yes(),
             approval_notifications_enabled: yes(),
@@ -218,19 +266,34 @@ pub fn path() -> PathBuf {
 
 impl Prefs {
     pub fn load() -> Prefs {
-        Prefs::load_from(&path())
+        fs::read(path()).ok().and_then(|data| Self::parse(&data).ok()).unwrap_or_default()
     }
 
-    pub fn load_from(path: &std::path::Path) -> Prefs {
-        let Ok(data) = std::fs::read(path) else { return Prefs::default() };
-        serde_json::from_slice(&data).unwrap_or_default()
+    fn parse(data: &[u8]) -> serde_json::Result<Prefs> {
+        let object: serde_json::Map<String, Value> = serde_json::from_slice(data)?;
+        serde_json::from_value(Value::Object(object))
     }
 
-    pub fn save(&self) -> Result<(), String> {
-        self.save_to(&path())
+    pub fn load_from(path: &Path) -> Result<Prefs, String> {
+        let data = match fs::read(path) {
+            Ok(data) => data,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Prefs::default()),
+            Err(e) => {
+                return Err(format!("Settings won’t be saved. Couldn’t read {}: {e}.", path.display()));
+            }
+        };
+        Self::parse(&data).map_err(|e| {
+            let backup = match backup_invalid_file(path, &data) {
+                Ok(backup) => format!("A backup is at {}.", backup.display()),
+                Err(e) => format!("Couldn’t create a backup: {e}."),
+            };
+            format!("Settings won’t be saved. {backup} Couldn’t parse settings at {}: {e}.", path.display())
+        })
     }
 
-    pub fn save_to(&self, path: &std::path::Path) -> Result<(), String> {
+    pub fn save_to(&self, path: &Path) -> Result<(), String> {
+        // Recheck in case the file was replaced or damaged since launch.
+        Self::load_from(path)?;
         let mut data = serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?;
         data.push(b'\n');
         paths::write_atomic(path, &data, false).map_err(|e| format!("{}: {e}", path.display()))
@@ -251,6 +314,34 @@ impl Prefs {
 
     pub fn pane_fraction(&self, key: &str) -> f64 {
         self.pane_fractions.get(key).copied().filter(|f| (0.05..=0.95).contains(f)).unwrap_or(0.55)
+    }
+}
+
+/// Keep the unreadable bytes beside the original without replacing an earlier backup.
+fn backup_invalid_file(path: &Path, data: &[u8]) -> io::Result<PathBuf> {
+    let dir = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."));
+    let mut temp = tempfile::NamedTempFile::new_in(dir)?;
+    temp.write_all(data)?;
+    let mut index = 0;
+    loop {
+        let mut name = path.as_os_str().to_os_string();
+        if index == 0 {
+            name.push(".bak");
+        } else {
+            name.push(format!(".{index}.bak"));
+        }
+        let backup = PathBuf::from(name);
+        match temp.persist_noclobber(&backup) {
+            Ok(_) => return Ok(backup),
+            Err(e) if e.error.kind() == io::ErrorKind::AlreadyExists => {
+                if fs::read(&backup).is_ok_and(|existing| existing == data) {
+                    return Ok(backup);
+                }
+                temp = e.file;
+                index += 1;
+            }
+            Err(e) => return Err(e.error),
+        }
     }
 }
 
@@ -283,8 +374,12 @@ mod tests {
 
     #[test]
     fn defaults_survive_a_partial_or_broken_file() {
-        let p: Prefs = serde_json::from_str(
-            r#"{"appAppearance":"dark","boxGrouping":"sideways","savedConnections":7,"confirmShellClose":false}"#,
+        let p = Prefs::parse(
+            br#"{
+                "appAppearance":"dark", "boxGrouping":"sideways", "savedConnections":7,
+                "confirmShellClose":false, "sidebarVisible":"true", "inspectorSection":42,
+                "harnessUsageShelfHeight":null, "computerName":[], "disableTerminalRecovery":{}
+            }"#,
         )
         .unwrap();
         assert_eq!(p.app_appearance, Appearance::Dark);
@@ -292,13 +387,66 @@ mod tests {
         assert!(p.saved_connections.is_empty());
         assert!(!p.confirm_shell_close);
         assert!(p.inspector_compact_rail);
+        assert!(p.sidebar_visible);
+        assert_eq!(p.inspector_section, "services");
         assert_eq!(p.harness_usage_shelf_height, 150.0);
+        assert_eq!(p.computer_name, None);
+        assert!(!p.disable_terminal_recovery);
+    }
+
+    #[test]
+    fn saved_connections_load_in_order_around_bad_entries() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("desktop.json");
+        fs::write(
+            &path,
+            br#"{
+            "sidebarVisible":false, "savedConnections":[
+                {"name":"Home","endpoint":"discobox://home"},
+                null,
+                {"name":"Missing endpoint"},
+                {"name":"Bad relay","endpoint":"discobox://bad","relayURLs":1},
+                {"name":"Work","endpoint":"discobox://work","directOnly":true}
+            ]
+        }"#,
+        )
+        .unwrap();
+        let prefs = Prefs::load_from(&path).unwrap();
+        assert!(!prefs.sidebar_visible);
+        let names: Vec<_> = prefs.saved_connections.iter().map(|row| row.name.as_str()).collect();
+        assert_eq!(names, ["Home", "Work"]);
+        assert!(prefs.saved_connections[1].direct_only);
+        prefs.save_to(&path).unwrap();
+        assert_eq!(Prefs::load_from(&path).unwrap(), prefs);
+    }
+
+    #[test]
+    fn unreadable_settings_are_backed_up_and_block_saves() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("desktop.json");
+        let backup = dir.path().join("desktop.json.bak");
+        let truncated = br#"{"savedConnections":["#;
+        fs::write(&path, truncated).unwrap();
+        let error = Prefs::load_from(&path).unwrap_err();
+        assert!(error.contains("Couldn’t parse settings"));
+        assert!(error.contains("Settings won’t be saved"));
+        assert!(error.contains(&backup.display().to_string()));
+        assert!(Prefs::default().save_to(&path).is_err());
+        assert_eq!(fs::read(&path).unwrap(), truncated);
+        assert_eq!(fs::read(&backup).unwrap(), truncated);
+
+        // A later corruption gets its own backup, and a non-object root also blocks writes.
+        fs::write(&path, b"[]").unwrap();
+        assert!(Prefs::default().save_to(&path).is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"[]");
+        assert_eq!(fs::read(&backup).unwrap(), truncated);
+        assert_eq!(fs::read(dir.path().join("desktop.json.1.bak")).unwrap(), b"[]");
     }
 
     #[test]
     fn round_trips_through_its_file() {
-        let dir = std::env::temp_dir().join(format!("discobox-rune-prefs-{}", std::process::id()));
-        let file = dir.join("desktop.json");
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("desktop.json");
         let mut p = Prefs::default();
         p.saved_connections.push(ConnectionProfile {
             name: "Lab".into(),
@@ -308,7 +456,7 @@ mod tests {
         });
         p.pane_fractions.insert("workspace.local.b1".into(), 0.4);
         p.save_to(&file).unwrap();
-        let q = Prefs::load_from(&file);
+        let q = Prefs::load_from(&file).unwrap();
         assert_eq!(q, p);
         assert_eq!(q.saved_connections[0].relays(), vec!["https://r1", "https://r2"]);
         assert_eq!(q.pane_fraction("workspace.local.b1"), 0.4);
