@@ -99,13 +99,31 @@ impl Endpoint {
                     _ => Err("unix:// has no default on this computer; name a socket path".into()),
                 };
             }
-            let decoded = url::Url::parse(&format!("file://{path}")).ok().and_then(|u| u.to_file_path().ok());
-            // Check the supplied path as well: file://localhost/... would otherwise
-            // turn a relative path with an authority into an accepted absolute path.
-            if !path.starts_with('/') && !PathBuf::from(path).is_absolute() {
+            let literal = PathBuf::from(path);
+            // Validate the input before a file URL can interpret a relative path as an authority.
+            if !path.starts_with('/') && !literal.is_absolute() {
                 return Err("A unix socket address must contain an absolute path".into());
             }
-            return Ok(Endpoint::Unix(decoded.unwrap_or_else(|| PathBuf::from(path))));
+            #[cfg(not(windows))]
+            let decoded = url::Url::parse(&format!("file://{path}"))
+                .ok()
+                .and_then(|url| url.to_file_path().ok())
+                .unwrap_or(literal);
+            // A slash-rooted Unix path need not be a Windows file URL. In particular,
+            // the URL crate can assert if it interprets a socket name as a bare drive.
+            #[cfg(windows)]
+            let decoded = {
+                let path = percent_encoding::percent_decode_str(path)
+                    .decode_utf8()
+                    .map_err(|_| "A Windows socket path must be UTF-8")?;
+                let path = path
+                    .strip_prefix('/')
+                    .filter(|drive| drive.as_bytes().get(1) == Some(&b':') && std::path::Path::new(drive).is_absolute())
+                    .unwrap_or(&path);
+                let native = PathBuf::from(path);
+                if native.is_absolute() { PathBuf::from(path.replace('/', "\\")) } else { native }
+            };
+            return Ok(Endpoint::Unix(decoded));
         }
         if scheme == "npipe" {
             if rest.is_empty() {
@@ -176,7 +194,11 @@ impl Endpoint {
         match self {
             Endpoint::Http(u) => u.clone(),
             Endpoint::Unix(p) => url::Url::from_file_path(p)
-                .map(|url| format!("unix{}", &url.as_str()[4..]))
+                .map(|url| {
+                    let location = &url.as_str()["file://".len()..];
+                    let root = if url.host_str().is_some() { "//" } else { "" };
+                    format!("unix://{root}{location}")
+                })
                 .unwrap_or_else(|()| format!("unix://{}", p.display())),
             Endpoint::Npipe(p) => format!("npipe://{}", p.trim_start_matches('\\').replace('\\', "/")),
             Endpoint::Iroh { peer, addrs } => with_hints(format!("discobox://{}", peer.display()), addrs),
@@ -257,6 +279,8 @@ mod tests {
             "discobox://example.test#section",
             "discobox://example.test?",
             "unix://relative",
+            "unix://server",
+            "unix://C:relative",
             "unix://localhost/relative",
             "unix:///tmp/server.sock?mode=1",
             "unix:///tmp/server.sock#fragment",
@@ -265,6 +289,25 @@ mod tests {
             assert!(!error.contains("secret"), "{error}");
         }
         assert_eq!(Endpoint::parse("HTTPS://Example.TEST:443/").unwrap().address(), "https://example.test");
+    }
+
+    #[test]
+    fn slash_rooted_socket_paths_remain_parseable_on_windows() {
+        assert!(matches!(Endpoint::parse("unix:///C:"), Ok(Endpoint::Unix(_))));
+        assert_eq!(
+            Endpoint::parse("unix:///run/discobox%20socket.sock").unwrap(),
+            Endpoint::Unix("/run/discobox socket.sock".into())
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_socket_paths_round_trip_without_using_file_url_decoding() {
+        for raw in ["unix:///C:/discobox%20socket.sock", "unix:////server/share/discobox%20socket.sock"] {
+            let socket = Endpoint::parse(raw).unwrap();
+            assert!(matches!(&socket, Endpoint::Unix(path) if path.is_absolute()));
+            assert_eq!(Endpoint::parse(&socket.address()).unwrap(), socket);
+        }
     }
 
     #[test]
