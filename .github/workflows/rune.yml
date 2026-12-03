@@ -46,6 +46,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rune
+          # Share the cache with PRs targeting rune and save it from rune runs.
+          shared-key: rune-lint-${{ runner.os }}
+          save-if: ${{ github.ref == 'refs/heads/rune' }}
       - run: cargo fmt --check
       - run: cargo clippy --all-targets
 
@@ -66,9 +69,21 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rune
+          # Keep one cache key per build target across rune and its PRs.
+          shared-key: rune-build-${{ matrix.name }}
+          save-if: ${{ github.ref == 'refs/heads/rune' }}
       - run: cargo test
+      # PRs run the tests above. Branch, tag, and manual builds also produce artifacts.
       - run: cargo build --release
+        if: >-
+          ${{ github.event_name == 'workflow_dispatch' ||
+            (github.event_name == 'push' &&
+              (github.ref == 'refs/heads/rune' || startsWith(github.ref, 'refs/tags/rune-v'))) }}
       - name: Package
+        if: >-
+          ${{ github.event_name == 'workflow_dispatch' ||
+            (github.event_name == 'push' &&
+              (github.ref == 'refs/heads/rune' || startsWith(github.ref, 'refs/tags/rune-v'))) }}
         shell: bash
         run: |
           mkdir -p dist/discobox-${{ matrix.name }}
@@ -86,6 +101,10 @@ jobs:
             tar czf discobox-${{ matrix.name }}.tar.gz discobox-${{ matrix.name }}
           fi
       - uses: actions/upload-artifact@v4
+        if: >-
+          ${{ github.event_name == 'workflow_dispatch' ||
+            (github.event_name == 'push' &&
+              (github.ref == 'refs/heads/rune' || startsWith(github.ref, 'refs/tags/rune-v'))) }}
         with:
           name: discobox-${{ matrix.name }}
           path: |
