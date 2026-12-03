@@ -78,7 +78,7 @@ pub struct Browser {
 
 impl Browser {
     pub fn can_navigate(&self) -> bool {
-        self.identity.is_some() && self.transfer.is_none() && self.conflict.is_none()
+        self.identity.is_some() && !self.source.is_empty() && self.transfer.is_none() && self.conflict.is_none()
     }
 
     pub fn can_transfer(&self) -> bool {
@@ -116,33 +116,43 @@ impl State {
     pub fn sync_files(&mut self) -> bool {
         let current = self.files.visible.then(|| self.files_target()).flatten();
         let bound = self.files.identity.as_ref().map(|i| (&i.target, i.generation));
-        if current.as_ref().map(|(target, generation)| (target, *generation)) == bound {
-            return false;
+        let changed = current.as_ref().map(|(target, generation)| (target, *generation)) != bound;
+        if changed {
+            let mut drag = std::mem::take(&mut self.files.drag);
+            drag.clear();
+            let counter = self.files.counter.wrapping_add(1);
+            let identity = current.map(|(target, generation)| Identity { target, generation, session: counter });
+            self.files = Browser {
+                visible: self.files.visible,
+                loading: identity.is_some(),
+                identity,
+                counter,
+                drag,
+                ..Browser::default()
+            };
         }
-        let mut drag = std::mem::take(&mut self.files.drag);
-        drag.clear();
-        let counter = self.files.counter.wrapping_add(1);
-        self.files = Browser { visible: self.files.visible, counter, drag, ..Browser::default() };
-        if let Some((target, generation)) = current {
-            let source = self
-                .details
-                .as_ref()
-                .filter(|d| d.target == target)
-                .and_then(|d| {
-                    d.execs
-                        .iter()
-                        .filter(|e| e.primary)
-                        .filter_map(|e| e.workdir.as_ref())
-                        .find(|path| path.starts_with('/'))
-                })
+
+        // Bind immediately to invalidate old replies, then wait for this box's exec result.
+        if self.files.source.is_empty()
+            && let Some(identity) = &self.files.identity
+            && let Some(details) = self.details.as_ref().filter(|d| {
+                d.target == identity.target && d.generation == identity.generation && (d.loaded || d.error.is_some())
+            })
+        {
+            let source = details
+                .execs
+                .iter()
+                .filter(|exec| exec.primary)
+                .filter_map(|exec| exec.workdir.as_ref())
+                .find(|path| path.starts_with('/'))
                 .cloned()
-                .unwrap_or_else(|| "/workspace/source".into());
-            self.files.identity = Some(Identity { target, generation, session: counter });
+                .unwrap_or_else(|| "/workspace".into());
             self.files.source.clone_from(&source);
             self.files.directory.clone_from(&source);
             self.load_files(source);
+            return true;
         }
-        true
+        changed
     }
 
     fn files_access(&self, identity: &Identity, progress: Progress) -> Option<Access> {
