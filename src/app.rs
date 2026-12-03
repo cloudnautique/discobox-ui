@@ -2426,7 +2426,7 @@ mod tests {
         d.prompt = TextEdit::new("Review the new layout.");
         d.manager = new_box::ManagerAccess::On;
         d.pool = "remote".into();
-        assert!(!s.new_box.as_ref().unwrap().can_create(&s));
+        assert!(s.new_box.as_ref().unwrap().create_blocker(&s).is_some());
         s.create_new_box();
         assert!(!s.new_box.as_ref().unwrap().creating);
 
@@ -2436,7 +2436,7 @@ mod tests {
         d.secrets[0].environment = TextEdit::new("OBOT_MCP_TOKEN");
         d.secrets[0].host = TextEdit::new("HTTPS://mcp.example.com");
         d.secrets[0].token = TextEdit::new("fixture-token");
-        assert!(!s.new_box.as_ref().unwrap().can_create(&s));
+        assert!(s.new_box.as_ref().unwrap().create_blocker(&s).is_some());
 
         let d = s.new_box.as_mut().unwrap();
         d.secrets[0].host = TextEdit::new("MCP.EXAMPLE.COM");
@@ -2455,6 +2455,80 @@ mod tests {
         assert_eq!(s.hosts[0].boxes.len(), 4);
         let screen = s.details.as_ref().unwrap().screen.as_ref().unwrap();
         assert!(screen.lines.iter().any(|line| line.contains("Review the new layout.")));
+    }
+
+    #[test]
+    fn new_box_on_iroh_explains_repository_restriction_and_dispatches_empty_box() {
+        use crate::client::{Client, REPOSITORY_CREATE_UNAVAILABLE};
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        struct RemoteFixture {
+            demo: DemoClient,
+            reject_first: AtomicBool,
+        }
+
+        impl Client for RemoteFixture {
+            fn perform(&self, request: &Request) -> crate::client::Result<Vec<u8>> {
+                if request.operation == Operation::CreateBox {
+                    assert_eq!(request.repository.as_deref(), Some(""));
+                    assert_eq!(request.project_id.as_deref(), Some("demo"));
+                    assert_eq!(request.harness_id.as_deref(), Some("demo-harness"));
+                    assert_eq!(request.pool_id.as_deref(), Some("local"));
+                    assert_eq!(request.prompt.as_deref(), Some("Set up a workspace."));
+                    if self.reject_first.swap(false, Ordering::Relaxed) {
+                        return Err(ClientError::new("The selected pool is no longer accepting boxes."));
+                    }
+                }
+                self.demo.perform(request)
+            }
+        }
+
+        let address = "discobox://d1-dtztd73-fe72z95-54a1b3e-nfj0xh3-dw4rebf-6ep2hhn-ebaqm88-eewbp0v";
+        assert!(matches!(
+            crate::net::endpoint::Endpoint::parse(address),
+            Ok(crate::net::endpoint::Endpoint::Iroh { .. })
+        ));
+        let client = Arc::new(RemoteFixture { demo: DemoClient::new(false), reject_first: AtomicBool::new(true) });
+        let mut s = connected(vec![Host::new("lab", "Lab", address, false, client)], Prefs::default());
+        s.open_new_box();
+        s.tick(0.0);
+
+        let d = s.new_box.as_mut().unwrap();
+        d.repository = TextEdit::new("example/project");
+        d.prompt = TextEdit::new("Set up a workspace.");
+        let mut runtime = rune::Runtime::new(s, crate::ui::view, (1350.0, 900.0), rune::Env::new(true, 1.0));
+        let click_create = |runtime: &mut rune::Runtime<State>| {
+            let (x, y) = runtime.find("new-box-create").unwrap();
+            runtime.pointer_down(x, y);
+            runtime.pointer_up(x, y);
+            runtime.frame(0.01);
+        };
+        runtime.frame(0.0);
+        assert!(runtime.accessibility_json().to_string().contains(REPOSITORY_CREATE_UNAVAILABLE));
+        click_create(&mut runtime);
+        assert!(!runtime.state.new_box.as_ref().unwrap().creating);
+
+        runtime.update(|s, _| s.new_box.as_mut().unwrap().repository = TextEdit::new("  "));
+        runtime.frame(0.01);
+        click_create(&mut runtime);
+        assert!(runtime.state.new_box.as_ref().unwrap().creating);
+        runtime.update(|s, _| {
+            s.tick(0.1);
+        });
+        runtime.frame(0.01);
+        assert!(runtime.accessibility_json().to_string().contains("The selected pool is no longer accepting boxes."));
+        click_create(&mut runtime);
+        assert!(runtime.state.new_box.as_ref().unwrap().creating);
+        click_create(&mut runtime);
+        let s = &mut runtime.state;
+        for _ in 0..4 {
+            s.tick(1.0);
+        }
+        assert!(s.new_box.is_none());
+        let (host, box_) = s.selected_box().unwrap();
+        assert_eq!(host.id, "lab");
+        assert_eq!(box_.id, "demo-new-1");
+        assert_eq!(host.boxes.len(), 4);
     }
 
     #[test]

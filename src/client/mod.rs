@@ -18,6 +18,9 @@ use serde::Serialize;
 use std::fmt;
 use std::sync::Arc;
 
+pub const REPOSITORY_CREATE_UNAVAILABLE: &str =
+    "Rune can’t deliver repositories to servers yet. Clear the Repository field to create an empty box.";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Operation {

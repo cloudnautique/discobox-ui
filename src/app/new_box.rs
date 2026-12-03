@@ -175,15 +175,40 @@ impl NewBox {
         health(self.pool(), self.catalog.pool_error.is_some(), now())
     }
 
-    pub fn can_create(&self, s: &State) -> bool {
-        !self.loading
-            && !self.creating
-            && s.host(&self.host)
-                .is_some_and(|h| h.is_demo() && h.connection.is_connected() && Some(h.generation) == self.generation)
-            && self.harness().is_some_and(Harness::configured)
-            && !s.pool_change_pending(&self.host)
-            && !self.health().blocked
-            && self.secret_payload().is_ok()
+    pub fn create_blocker(&self, s: &State) -> Option<String> {
+        if self.creating {
+            return Some("Creating your box…".into());
+        }
+        if self.loading {
+            return Some("Loading harnesses…".into());
+        }
+        let Some(host) = s.host(&self.host).filter(|h| h.connection.is_connected()) else {
+            return Some("Connect to a server first.".into());
+        };
+        if host.project_id.is_none() || Some(host.generation) != self.generation {
+            return Some("Reconnect to load the server’s launch settings.".into());
+        }
+        if !self.harness().is_some_and(Harness::configured) {
+            return Some(
+                if self.catalog.harness_configs.iter().any(Harness::configured) {
+                    "Choose a configured harness."
+                } else {
+                    "No configured harnesses are available. Configure a harness in Settings → Harnesses."
+                }
+                .into(),
+            );
+        }
+        if s.pool_change_pending(&self.host) {
+            return Some("Wait for the pool change to finish.".into());
+        }
+        let health = self.health();
+        if health.blocked {
+            return Some(health.title);
+        }
+        if !host.is_demo() && !self.repository.text.trim().is_empty() {
+            return Some(crate::client::REPOSITORY_CREATE_UNAVAILABLE.into());
+        }
+        self.secret_payload().err().map(|e| e.message)
     }
 }
 
@@ -337,8 +362,8 @@ impl State {
     }
 
     pub fn create_new_box(&mut self) {
-        let Some(d) = self.new_box.as_ref().filter(|d| d.can_create(self)) else { return };
-        let Some(h) = self.host(&d.host).filter(|h| h.is_demo()) else { return };
+        let Some(d) = self.new_box.as_ref().filter(|d| d.create_blocker(self).is_none()) else { return };
+        let Some(h) = self.host(&d.host) else { return };
         let Some(project) = h.project_id.clone() else { return };
         let (ticket, host, generation, client) = (d.ticket, h.id.clone(), h.generation, h.client.clone());
         let mut request = Request::new(Operation::CreateBox).project(project);
@@ -412,7 +437,7 @@ impl State {
                         self.select_preview(target);
                         self.refresh_host(&host);
                     }
-                    Err(_) => d.error = Some("Couldn’t create the demo box.".into()),
+                    Err(e) => d.error = Some(e.message),
                 }
             }
         }
