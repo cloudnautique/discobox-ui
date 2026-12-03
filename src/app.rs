@@ -22,7 +22,9 @@ use crate::prefs::{Grouping, Prefs};
 use crate::work::{self, WorkState};
 use rune::TextEdit;
 use serde::Deserialize;
+use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
+use std::rc::Rc;
 
 /// Recovery waits between attempts after a transport failure (§5.4), before jitter.
 const BACKOFF: [f64; 5] = [2.0, 4.0, 8.0, 16.0, 30.0];
@@ -84,7 +86,7 @@ pub enum Presence {
 }
 
 /// The sidebar's two views.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum SidebarMode {
     /// Work grouped by orchestrator and issue (the work inbox).
     #[default]
@@ -93,7 +95,7 @@ pub enum SidebarMode {
 }
 
 /// The inbox's state filter.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum InboxFilter {
     #[default]
     All,
@@ -129,7 +131,7 @@ impl InboxFilter {
 }
 
 /// Which boxes the Boxes view lists.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ActivityFilter {
     #[default]
     All,
@@ -369,9 +371,31 @@ pub struct ChooserRow<'a> {
     pub b: &'a Sandbox,
 }
 
+struct SearchIndex {
+    revision: u64,
+    entries: Vec<IndexedBox>,
+}
+
+struct IndexedBox {
+    host: usize,
+    sandbox: usize,
+    fields: Vec<String>,
+}
+
+struct WorkCache {
+    revision: (u64, u64, u64),
+    scope: Option<String>,
+    families: Rc<[Rc<work::Family>]>,
+}
+
 pub struct State {
     pub pool_resources: Option<pool_resources::Resources>,
     pub hosts: Vec<Host>,
+    inventory_revision: u64,
+    activity_revision: u64,
+    report_deadline: Cell<Option<(u64, f64)>>,
+    work_cache: RefCell<Option<WorkCache>>,
+    search_index: RefCell<Option<SearchIndex>>,
     pub prefs: Prefs,
     /// Where preferences are saved; None keeps them in memory.
     pub prefs_path: Option<PathBuf>,
@@ -444,6 +468,11 @@ impl State {
         let bindings = prefs.bindings();
         let mut s = State {
             hosts,
+            inventory_revision: 0,
+            activity_revision: 0,
+            report_deadline: Cell::new(None),
+            work_cache: Default::default(),
+            search_index: Default::default(),
             prefs,
             prefs_path: None,
             shortcuts,
@@ -516,6 +545,11 @@ impl State {
         self.hosts.iter_mut().find(|h| h.id == id)
     }
 
+    pub(crate) fn edit_host_inventory(&mut self, id: &str) -> Option<&mut Host> {
+        self.inventory_revision = self.inventory_revision.wrapping_add(1);
+        self.host_mut(id)
+    }
+
     pub fn is_demo(&self) -> bool {
         self.hosts.iter().any(Host::is_demo)
     }
@@ -526,23 +560,55 @@ impl State {
         self.hosts.iter().filter(move |h| scope.as_ref().is_none_or(|s| *s == h.id))
     }
 
-    /// Every box in scope as the inbox reads it, with its activity and power freshness.
-    pub fn work_items(&self) -> Vec<work::Item<'_>> {
+    pub fn inventory_view_revision(&self) -> (u64, u64, u64) {
+        (self.inventory_revision, self.approvals.revision, self.activity_revision)
+    }
+
+    pub fn work_families(&self) -> Rc<[Rc<work::Family>]> {
+        let revision = self.inventory_view_revision();
+        let mut cache = self.work_cache.borrow_mut();
+        if let Some(cached) = cache.as_ref().filter(|c| c.revision == revision && c.scope == self.prefs.scope) {
+            return cached.families.clone();
+        }
         let now = crate::activity::now();
         let mut items = Vec::new();
         for h in self.scoped_hosts() {
             let reachable = h.connection.is_connected();
+            let host: Rc<str> = h.id.as_str().into();
+            let computer: Rc<str> = h.name.as_str().into();
             for b in &h.boxes {
-                items.push(work::Item {
-                    host: &h.id,
-                    computer: &h.name,
-                    b,
+                items.push(Rc::new(work::Item {
+                    host: host.clone(),
+                    computer: computer.clone(),
+                    b: b.clone(),
                     activity: Some(self.approvals.box_activity(&h.id, b, reachable, now)),
                     power: crate::activity::Power::of(b, reachable, now),
-                });
+                }));
             }
         }
-        items
+        let families: Rc<[_]> = work::families(&items).into_iter().map(Rc::new).collect();
+        *cache = Some(WorkCache { revision, scope: self.prefs.scope.clone(), families: families.clone() });
+        families
+    }
+
+    /// Activity indicators age out even when the inventory itself stays unchanged.
+    fn report_wake(&self) -> Option<f64> {
+        let expires = match self.report_deadline.get() {
+            Some((revision, at)) if revision == self.inventory_revision => at,
+            _ => {
+                let now = crate::activity::now();
+                let at = self
+                    .hosts
+                    .iter()
+                    .filter(|h| h.connection.is_connected())
+                    .flat_map(|h| &h.boxes)
+                    .map(|b| crate::activity::next_report_boundary(b, now))
+                    .fold(f64::INFINITY, f64::min);
+                self.report_deadline.set(Some((self.inventory_revision, at)));
+                at
+            }
+        };
+        expires.is_finite().then(|| self.now + (expires - crate::activity::now()).max(0.0))
     }
 
     pub fn box_indicator(&self, h: &Host, b: &Sandbox) -> crate::model::Indicator {
@@ -554,19 +620,20 @@ impl State {
     }
 
     /// The families the inbox lists, after search and the state filter.
-    pub fn inbox_families<'a>(&self, items: &'a [work::Item<'a>]) -> Vec<work::Family<'a>> {
-        let query = self.search.text.clone();
-        work::families(items)
-            .into_iter()
+    pub fn inbox_families(&self) -> Vec<Rc<work::Family>> {
+        let query = &self.search.text;
+        self.work_families()
+            .iter()
             .filter(|f| self.inbox_filter.admits(f.state()))
-            .filter(|f| f.work.iter().any(|w| w.boxes.iter().any(|b| b.b.matches_search(&query))))
+            .filter(|f| f.work.iter().any(|w| w.boxes.iter().any(|b| b.b.matches_search(query))))
+            .cloned()
             .collect()
     }
 
     /// The family the selected box belongs to, if any.
-    pub fn selected_family<'a>(&self, items: &'a [work::Item<'a>]) -> Option<work::Family<'a>> {
+    pub fn selected_family(&self) -> Option<Rc<work::Family>> {
         let r = self.selected.as_ref()?;
-        work::families(items).into_iter().find(|f| f.contains(&r.host, &r.id))
+        self.work_families().iter().find(|f| f.contains(&r.host, &r.id)).cloned()
     }
 
     pub fn toggle_inbox_section(&mut self, state: WorkState) {
@@ -609,6 +676,7 @@ impl State {
 
     /// Note a preference change; it's written shortly after the last one.
     pub fn prefs_changed(&mut self) {
+        self.discover_editors(false);
         self.save_at = Some(self.now + SAVE_DELAY);
     }
 
@@ -670,6 +738,7 @@ impl State {
     /// or reconfigure known ones, and drop removed ones unless they are still connected (as in
     /// discobox-ui, removing a saved address leaves an active connection alone).
     pub fn sync_hosts(&mut self, configured: Vec<Host>, show_boxes_for: Option<&str>) {
+        self.inventory_revision = self.inventory_revision.wrapping_add(1);
         let ids: Vec<String> = configured.iter().map(|h| h.id.clone()).collect();
         let mut added = Vec::new();
         for c in configured {
@@ -766,7 +835,7 @@ impl State {
         self.cancel_settings_connect(host_id);
         self.invalidate_box_actions(host_id);
         self.shell_operations.retain(|target, _| target.host != host_id);
-        let Some(h) = self.host_mut(host_id) else { return };
+        let Some(h) = self.edit_host_inventory(host_id) else { return };
         h.generation += 1;
         h.events = Default::default();
         h.created_during_refresh.clear();
@@ -803,7 +872,7 @@ impl State {
         self.clear_host_notifications(host_id);
         self.invalidate_box_actions(host_id);
         self.shell_operations.retain(|target, _| target.host != host_id);
-        if let Some(h) = self.host_mut(host_id) {
+        if let Some(h) = self.edit_host_inventory(host_id) {
             h.generation += 1;
             h.events = Default::default();
             h.created_during_refresh.clear();
@@ -847,6 +916,7 @@ impl State {
 
     /// Refresh what the person sees: every scoped host, now.
     pub fn refresh(&mut self) {
+        self.request_ports();
         let ids: Vec<String> = self.scoped_hosts().map(|h| h.id.clone()).collect();
         for id in ids {
             match self.host(&id).map(|h| h.connection.clone()) {
@@ -972,9 +1042,13 @@ impl State {
     pub fn tick(&mut self, now: f64) -> bool {
         let mut changed = self.action_sheet_wake().is_some_and(|at| now >= at);
         self.now = now;
-        for msg in self.jobs.drain() {
-            self.apply(msg, now);
+        if self.report_deadline.get().is_some_and(|(_, at)| at.is_finite() && crate::activity::now() >= at) {
+            self.report_deadline.set(None);
+            self.activity_revision = self.activity_revision.wrapping_add(1);
             changed = true;
+        }
+        for msg in self.jobs.drain() {
+            changed |= self.apply(msg, now);
         }
         let manual = self.prefs.discobox_refresh_policy.manual;
         let due: Vec<(String, bool)> = self
@@ -1002,7 +1076,7 @@ impl State {
         changed |= self.tick_details(now, true);
         changed |= self.tick_box_link();
         changed |= self.tick_extras();
-        self.tick_approvals(now);
+        changed |= self.tick_approvals(now);
         changed |= self.tick_usage(now, false);
         changed |= self.sync_terminal();
         changed |= self.drain_terminal();
@@ -1040,8 +1114,9 @@ impl State {
         }
         at.extend(self.save_at);
         at.extend(self.terminal_next_wake());
-        at.extend(self.services.next_wake(self.services_visible()));
-        at.extend(self.approvals.next_wake(self.prefs.discobox_refresh_policy.manual));
+        at.extend(self.services.next_wake(self.ports_wake(), self.services_visible()));
+        at.extend(self.approvals_wake());
+        at.extend(self.report_wake());
         at.extend(self.usage_wake());
         at.extend(self.desktops.next_wake(self.now));
         at.extend(self.file_drag_wake());
@@ -1065,28 +1140,50 @@ impl State {
         at.into_iter().reduce(f64::min)
     }
 
-    pub fn apply(&mut self, msg: Msg, now: f64) {
+    pub fn apply(&mut self, msg: Msg, now: f64) -> bool {
         match msg {
-            Msg::NewBox(update) => self.apply_new_box(update),
-            Msg::Notifications(reply) => self.apply_notification(*reply, now),
+            Msg::Services { epoch, update } => self.apply_services(epoch, update, now),
+            Msg::Terminal { scope, event } => self.apply_terminal(&scope, event),
+            Msg::Approvals { host, generation, update } => self.apply_approvals(host, generation, update, now),
+            Msg::Editor(update) => match *update {
+                editor::Update::Discovered { id, launchers, cli } => self.apply_editor_discovery(id, launchers, cli),
+                update => {
+                    self.apply_editor(update);
+                    true
+                }
+            },
             Msg::ReadFinished { host, generation, scheduled, message } => {
-                let Some(h) = self.host_mut(&host).filter(|h| h.generation == generation) else { return };
+                let Some(h) = self.host_mut(&host).filter(|h| h.generation == generation) else { return false };
                 if scheduled {
                     h.reads.finish();
                 }
-                self.apply(*message, now);
+                self.apply(*message, now)
             }
+            msg => {
+                self.apply_other(msg, now);
+                true
+            }
+        }
+    }
+
+    fn apply_other(&mut self, msg: Msg, now: f64) {
+        match msg {
+            Msg::Services { .. }
+            | Msg::Approvals { .. }
+            | Msg::ReadFinished { .. }
+            | Msg::Editor(_)
+            | Msg::Terminal { .. } => unreachable!(),
+            Msg::NewBox(update) => self.apply_new_box(update),
+            Msg::Notifications(reply) => self.apply_notification(*reply, now),
             Msg::Task(update) => self.apply_task_rail(*update),
-            Msg::Editor(update) => self.apply_editor(*update),
+
             Msg::Extra(update) => self.apply_extras(update),
-            Msg::Services { epoch, update } => self.apply_services(epoch, update, now),
             Msg::Shell(update) => self.apply_shell(update, now),
-            Msg::Approvals { host, generation, update } => self.apply_approvals(host, generation, update, now),
             Msg::Files { identity, sequence, update } => self.apply_files(identity, sequence, update),
             Msg::Usage(reply) => self.apply_usage(reply, now),
             Msg::PoolResources(target, reply) => self.apply_pool_reply(target, reply),
             Msg::Project { host, generation, result } => {
-                let Some(h) = self.host_mut(&host).filter(|h| h.generation == generation) else { return };
+                let Some(h) = self.edit_host_inventory(&host).filter(|h| h.generation == generation) else { return };
                 match result {
                     Ok(id) => {
                         h.project_id = Some(id.clone());
@@ -1111,11 +1208,16 @@ impl State {
                                 missing_created = true;
                             }
                         }
-                        h.boxes = h.events.listed(boxes);
+                        let boxes = h.events.listed(boxes);
+                        let inventory_changed = h.boxes != boxes || !h.loaded || !h.connection.is_connected();
+                        h.boxes = boxes;
                         h.loaded = true;
                         h.connection = Connection::Connected;
                         h.failures = 0;
                         h.last_read = now;
+                        if inventory_changed {
+                            self.inventory_revision = self.inventory_revision.wrapping_add(1);
+                        }
                         let interval = self.inventory_interval(&host).unwrap_or(f64::INFINITY);
                         if let Some(h) = self.host_mut(&host) {
                             h.next_refresh = now + interval;
@@ -1149,8 +1251,13 @@ impl State {
                 let current = h.events.current;
                 let last_read = h.last_read;
                 if rows_changed {
-                    h.boxes = h.events.rows();
+                    let boxes = h.events.rows();
+                    let inventory_changed = h.boxes != boxes || !h.loaded;
+                    h.boxes = boxes;
                     h.loaded = true;
+                    if inventory_changed {
+                        self.inventory_revision = self.inventory_revision.wrapping_add(1);
+                    }
                     self.reconcile_inventory_selection(&host);
                     self.notify_about_boxes(&host, now);
                 }
@@ -1223,7 +1330,6 @@ impl State {
                     Err(e) => d.screen_error = Some(e.message),
                 }
             }
-            Msg::Terminal { scope, event } => self.apply_terminal(&scope, event),
             Msg::ActionDone { target, generation, action, sheet, result } => {
                 if self.host(&target.host).is_none_or(|h| h.generation != generation) {
                     if let Some(sheet) = sheet {
@@ -1244,7 +1350,7 @@ impl State {
                 }
                 if let Some(sheet) = sheet {
                     if result.is_ok() && action == "purge" {
-                        if let Some(h) = self.host_mut(&target.host) {
+                        if let Some(h) = self.edit_host_inventory(&target.host) {
                             h.boxes.retain(|b| b.id != target.id);
                         }
                         self.reconcile_inventory_selection(&target.host);
@@ -1266,7 +1372,7 @@ impl State {
 
     fn fail(&mut self, host: &str, e: ClientError, now: f64) {
         self.cancel_settings_connect(host);
-        let Some(h) = self.host_mut(host) else { return };
+        let Some(h) = self.edit_host_inventory(host) else { return };
         h.refreshing = false;
         h.events = Default::default();
         if e.kind == ErrorKind::Transport {
@@ -1587,7 +1693,7 @@ impl State {
 
     // ---- the sidebar ---------------------------------------------------------------------
 
-    fn admits(&self, h: &Host, b: &Sandbox, query: &str) -> bool {
+    fn admits_sidebar_filters(&self, b: &Sandbox) -> bool {
         if !self.filter.admits(b) {
             return false;
         }
@@ -1602,21 +1708,46 @@ impl State {
                 return false;
             }
         }
-        // Each term matches the box or, as discobox-ui's search does, its computer's name.
-        let computer = h.name.to_lowercase();
-        query.split_whitespace().all(|t| computer.contains(&t.to_lowercase()) || b.matches_search(t))
+        true
     }
 
     /// The boxes the sidebar shows, in its order: filtered, searched, then by name.
     pub fn visible_boxes(&self) -> Vec<(&Host, &Sandbox)> {
-        let query = self.search.text.clone();
-        let mut v: Vec<(&Host, &Sandbox)> = self
-            .scoped_hosts()
-            .flat_map(|h| h.boxes.iter().map(move |b| (h, b)))
-            .filter(|(h, b)| self.admits(h, b, &query))
-            .collect();
-        v.sort_by(|a, b| natural_cmp(a.1.title(), b.1.title()));
-        v
+        let mut cache = self.search_index.borrow_mut();
+        let index = match cache.as_ref() {
+            Some(index) if index.revision == self.inventory_revision => index,
+            _ => {
+                let mut entries = Vec::new();
+                for (host, h) in self.hosts.iter().enumerate() {
+                    let computer = h.name.to_lowercase();
+                    for (sandbox, b) in h.boxes.iter().enumerate() {
+                        let mut fields = b.search_fields();
+                        fields.push(computer.clone());
+                        entries.push(IndexedBox { host, sandbox, fields });
+                    }
+                }
+                entries.sort_by(|a, b| {
+                    natural_cmp(
+                        self.hosts[a.host].boxes[a.sandbox].title(),
+                        self.hosts[b.host].boxes[b.sandbox].title(),
+                    )
+                });
+                cache.insert(SearchIndex { revision: self.inventory_revision, entries })
+            }
+        };
+        let query = self.search.text.to_lowercase();
+        index
+            .entries
+            .iter()
+            .filter_map(|entry| {
+                let h = &self.hosts[entry.host];
+                let b = &h.boxes[entry.sandbox];
+                (self.prefs.scope.as_ref().is_none_or(|id| *id == h.id)
+                    && self.admits_sidebar_filters(b)
+                    && query.split_whitespace().all(|term| entry.fields.iter().any(|field| field.contains(term))))
+                .then_some((h, b))
+            })
+            .collect()
     }
 
     fn group_name(&self, b: &Sandbox) -> String {
@@ -1669,34 +1800,25 @@ impl State {
                 has_children: false,
             })),
             Grouping::Parent => {
-                let roots: Vec<(&Host, &Sandbox)> = boxes
-                    .iter()
-                    .copied()
-                    .filter(|(h, b)| {
-                        b.parent_sandbox_id
-                            .as_deref()
-                            .is_none_or(|p| !boxes.iter().any(|(ph, pb)| ph.id == h.id && pb.id == p))
-                    })
-                    .collect();
-                fn walk<'a>(
-                    h: &'a Host,
-                    b: &'a Sandbox,
-                    depth: usize,
-                    all: &[(&'a Host, &'a Sandbox)],
-                    rows: &mut Vec<SidebarRow<'a>>,
-                ) {
-                    let children: Vec<&Sandbox> = all
-                        .iter()
-                        .filter(|(ch, c)| ch.id == h.id && c.parent_sandbox_id.as_deref() == Some(&b.id))
-                        .map(|(_, c)| *c)
-                        .collect();
-                    rows.push(SidebarRow::Box { host: h, b, depth, has_children: !children.is_empty() });
-                    for c in children {
-                        walk(h, c, depth + 1, all, rows);
+                use std::collections::{HashMap, HashSet};
+                let ids: HashSet<_> = boxes.iter().map(|(h, b)| (h.id.as_str(), b.id.as_str())).collect();
+                let mut children: HashMap<_, Vec<_>> = HashMap::new();
+                let mut pending = Vec::new();
+                for (h, b) in boxes {
+                    if let Some(parent) = b.parent_sandbox_id.as_deref().filter(|p| ids.contains(&(h.id.as_str(), *p)))
+                    {
+                        children.entry((h.id.as_str(), parent)).or_default().push((h, b));
+                    } else {
+                        pending.push((h, b, 0));
                     }
                 }
-                for (h, b) in roots {
-                    walk(h, b, 0, &boxes, &mut rows);
+                pending.reverse();
+                while let Some((host, b, depth)) = pending.pop() {
+                    let nested = children.get(&(host.id.as_str(), b.id.as_str()));
+                    rows.push(SidebarRow::Box { host, b, depth, has_children: nested.is_some() });
+                    if let Some(nested) = nested {
+                        pending.extend(nested.iter().rev().map(|&(h, b)| (h, b, depth + 1)));
+                    }
                 }
             }
             grouping => {
@@ -1934,39 +2056,24 @@ fn present_participle(action: &str) -> &'static str {
 }
 
 /// Finder-style ordering: case-insensitive, with runs of digits compared by value.
-pub fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
-    let (mut x, mut y) = (a.chars().peekable(), b.chars().peekable());
-    loop {
-        match (x.peek().copied(), y.peek().copied()) {
-            (None, None) => return std::cmp::Ordering::Equal,
-            (None, _) => return std::cmp::Ordering::Less,
-            (_, None) => return std::cmp::Ordering::Greater,
-            (Some(c), Some(d)) if c.is_ascii_digit() && d.is_ascii_digit() => {
-                let mut n = String::new();
-                while let Some(c) = x.peek().copied().filter(char::is_ascii_digit) {
-                    n.push(c);
-                    x.next();
-                }
-                let mut m = String::new();
-                while let Some(d) = y.peek().copied().filter(char::is_ascii_digit) {
-                    m.push(d);
-                    y.next();
-                }
-                let o = n.trim_start_matches('0').len().cmp(&m.trim_start_matches('0').len()).then(n.cmp(&m));
-                if o.is_ne() {
-                    return o;
-                }
-            }
-            (Some(c), Some(d)) => {
-                let o = c.to_lowercase().cmp(d.to_lowercase());
-                if o.is_ne() {
-                    return o;
-                }
-                x.next();
-                y.next();
-            }
+pub fn natural_cmp(mut a: &str, mut b: &str) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    while let (Some(x), Some(y)) = (a.chars().next(), b.chars().next()) {
+        let order = if x.is_ascii_digit() && y.is_ascii_digit() {
+            let (n, rest_a) = a.split_at(a.bytes().take_while(u8::is_ascii_digit).count());
+            let (m, rest_b) = b.split_at(b.bytes().take_while(u8::is_ascii_digit).count());
+            (a, b) = (rest_a, rest_b);
+            n.trim_start_matches('0').len().cmp(&m.trim_start_matches('0').len()).then(n.cmp(m))
+        } else {
+            a = &a[x.len_utf8()..];
+            b = &b[y.len_utf8()..];
+            x.to_lowercase().cmp(y.to_lowercase())
+        };
+        if order != Ordering::Equal {
+            return order;
         }
     }
+    a.is_empty().cmp(&b.is_empty()).reverse()
 }
 
 #[cfg(test)]
@@ -2366,8 +2473,8 @@ mod tests {
             .unwrap();
             let update = Update::Upsert(Box::new(event));
             s.apply(Msg::Events { host: "studio".into(), generation, update }, now);
-            s.tick(now);
-            s.tick(now);
+            s.tick(now + 0.5);
+            s.tick(now + 0.5);
         };
         assert_eq!(s.approvals.count(), 0);
 
@@ -2379,8 +2486,7 @@ mod tests {
         assert_eq!(s.approvals.count_for_box(&lead.host, &lead.id), 0);
 
         s.prefs.scope = None;
-        let items = s.work_items();
-        let family = s.inbox_families(&items).into_iter().find(|f| f.lead.key() == ("studio", "demo-ui")).unwrap();
+        let family = s.inbox_families().into_iter().find(|f| f.lead.key() == ("studio", "demo-ui")).unwrap();
         assert_eq!(family.state(), work::WorkState::NeedsYou);
         let source = family.status_source();
         assert_eq!(source.key(), ("studio", "demo-api"));
@@ -2389,7 +2495,7 @@ mod tests {
 
         s.open_lead(lead);
         s.open_task(worker.clone());
-        s.tick(0.1);
+        s.tick(0.6);
         let mut runtime = rune::Runtime::new(s, crate::ui::view, (1350.0, 900.0), rune::Env::new(true, 1.0));
         runtime.frame(0.0);
         let tree = runtime.accessibility_json();
@@ -2409,7 +2515,7 @@ mod tests {
 
         runtime.state.close_approvals();
         client.set_worker_approval_pending(false);
-        send(&mut runtime.state, 0.2);
+        send(&mut runtime.state, 0.7);
         assert_eq!(runtime.state.approvals.count(), 0);
     }
 
@@ -3573,25 +3679,125 @@ mod tests {
         assert_eq!(s.selected.as_ref(), Some(&first));
     }
     #[test]
+    fn work_families_are_shared_until_their_inputs_change() {
+        use std::rc::Rc;
+
+        let mut s = demo();
+        s.select(r("demo-ui"));
+        let initial = s.work_families();
+        assert!(Rc::ptr_eq(&initial, &s.work_families()));
+        s.search.replace_text("pagination");
+        assert_eq!(s.inbox_families().len(), 1);
+        assert!(Rc::ptr_eq(&initial, &s.work_families()));
+
+        let host = s.edit_host_inventory("local").unwrap();
+        host.boxes.iter_mut().find(|b| b.id == "demo-ui").unwrap().display_name = "Renamed lead".into();
+        assert_eq!(s.selected_family().unwrap().lead.title(), "Renamed lead");
+        assert!(!Rc::ptr_eq(&initial, &s.work_families()));
+        let inventory_changed = s.work_families();
+
+        s.approvals.revision += 1;
+        assert!(!Rc::ptr_eq(&inventory_changed, &s.work_families()));
+        let approvals_changed = s.work_families();
+        s.prefs.scope = Some("local".into());
+        assert!(!Rc::ptr_eq(&approvals_changed, &s.work_families()));
+
+        let scoped = s.work_families();
+        s.report_deadline.set(Some((s.inventory_revision, crate::activity::now() - 1.0)));
+        assert!(s.tick(s.now));
+        assert!(!Rc::ptr_eq(&scoped, &s.work_families()));
+    }
+
+    #[test]
+    fn sidebar_search_index_reuses_order_and_invalidates_on_inventory_edits() {
+        let mut s = demo();
+        s.search.replace_text("THIS COMPUTER pagINATion");
+        let ids = |s: &State| s.visible_boxes().into_iter().map(|(_, b)| b.id.clone()).collect::<Vec<_>>();
+        assert_eq!(ids(&s), ["demo-api"]);
+        let revision = s.search_index.borrow().as_ref().unwrap().revision;
+        s.search.replace_text("this computer");
+        assert!(ids(&s).len() > 1);
+        assert_eq!(s.search_index.borrow().as_ref().unwrap().revision, revision);
+
+        let host = s.edit_host_inventory("local").unwrap();
+        host.name = "Renamed computer".into();
+        assert!(ids(&s).is_empty());
+        s.search.replace_text("RENAMED pagination");
+        assert_eq!(ids(&s), ["demo-api"]);
+    }
+
+    #[test]
+    fn memoized_views_update_for_selection_filters_and_inspector_tabs() {
+        use rune::{Env, Runtime};
+
+        let mut s = demo();
+        s.select(r("demo-ui"));
+        s.prefs.inspector_open = true;
+        let mut rt = Runtime::new(s, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        assert!(rt.find("workspace-header").is_some());
+        assert!(rt.find("lead-local-demo-ui").is_some());
+        rt.state.search.replace_text("no matching box");
+        rt.state.toggle_files();
+        rt.state.set_inspector_section("box");
+        rt.invalidate();
+        rt.frame(0.0);
+        assert!(rt.find("lead-local-demo-ui").is_none());
+        assert!(rt.find("inspector-body").is_some());
+        assert!(
+            rt.elements()
+                .iter()
+                .any(|e| { e.key.as_deref() == Some("workspace-files") && e.label.as_deref() == Some("Terminal") })
+        );
+    }
+
+    #[test]
+    fn files_materialize_only_the_visible_rows_and_keep_path_handlers() {
+        use rune::{Env, Runtime};
+
+        let mut s = demo();
+        s.select(r("demo-ui"));
+        for _ in 0..4 {
+            s.tick(0.0);
+        }
+        s.toggle_files();
+        s.tick(0.0);
+        s.files.entries = (0..2000)
+            .map(|i| crate::client::files::Entry {
+                name: format!("file-{i:04}.txt"),
+                path: format!("/workspace/discobox/file-{i:04}.txt"),
+                kind: "file".into(),
+                size: 1,
+                version: String::new(),
+            })
+            .collect();
+        let mut rt = Runtime::new(s, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        let count = rt.elements().iter().filter(|e| e.role == "row").count();
+        assert!((1..100).contains(&count), "{count} file rows built for a 2000-entry directory");
+        let (x, y) = rt.find("file-/workspace/discobox/file-0001.txt").unwrap();
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        rt.frame(0.01);
+        assert!(rt.state.files.selected.contains("/workspace/discobox/file-0001.txt"));
+        assert!(rt.find("file-/workspace/discobox/file-1999.txt").is_none());
+    }
+
+    #[test]
     fn the_inbox_groups_leads_and_filters_by_state_and_search() {
         let mut s = demo();
-        let items = s.work_items();
-        let all = s.inbox_families(&items);
+        let all = s.inbox_families();
         let leads: Vec<&str> = all.iter().map(|f| f.lead.b.id.as_str()).collect();
         assert_eq!(leads, ["demo-tests", "demo-ui"], "needs you first, then working");
         let ui = &all[1];
         assert_eq!((ui.state(), ui.task_count()), (WorkState::Working, 1));
         assert_eq!(ui.work.iter().find(|w| w.id.issue == Some(12)).unwrap().title(), "cloudnautique/discobox #12");
         drop(all);
-        drop(items);
         s.inbox_filter = InboxFilter::NeedsYou;
-        let items = s.work_items();
-        assert_eq!(s.inbox_families(&items).len(), 1);
-        drop(items);
+        assert_eq!(s.inbox_families().len(), 1);
         s.inbox_filter = InboxFilter::All;
         s.search = TextEdit::new("pagination");
-        let items = s.work_items();
-        let found = s.inbox_families(&items);
+        let found = s.inbox_families();
         assert_eq!(found.len(), 1, "a child's match keeps its lead");
         assert_eq!(found[0].lead.b.id, "demo-ui");
     }

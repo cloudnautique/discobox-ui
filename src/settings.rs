@@ -402,6 +402,7 @@ pub struct Settings {
     /// The row picked in the Connections list, by host id.
     pub selected: Option<String>,
     pub computer_name: TextEdit,
+    pub system_computer_name: &'static str,
     pub catalog: Panel,
     pub credentials: crate::credentials::Panel,
     pub catalog_host: Option<String>,
@@ -578,6 +579,7 @@ impl Settings {
             legacy_identity_used: crate::net::identity::legacy_used(),
             selected: None,
             computer_name: TextEdit::new(""),
+            system_computer_name: crate::prefs::system_computer_name(),
             catalog: Panel::default(),
             harness_manager: Default::default(),
             is_harness_window: false,
@@ -827,7 +829,12 @@ impl Settings {
     }
 
     pub fn resolved_name(&self) -> String {
-        self.prefs.local_name()
+        self.prefs
+            .computer_name
+            .as_deref()
+            .filter(|n| !n.trim().is_empty())
+            .unwrap_or(self.system_computer_name)
+            .to_owned()
     }
 
     // ---- keybindings ---------------------------------------------------------------------
@@ -944,6 +951,17 @@ pub fn on_key(w: &mut Settings, ev: &rune::KeyEvent, tx: &mut Tx) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn enrollment_name_uses_the_cached_system_name_as_its_default() {
+        let mut settings = Settings::new(Prefs::default());
+        settings.system_computer_name = "Cached workstation";
+        assert_eq!(settings.resolved_name(), "Cached workstation");
+        settings.prefs.computer_name = Some("Custom computer".into());
+        assert_eq!(settings.resolved_name(), "Custom computer");
+        settings.prefs.computer_name = Some("   ".into());
+        assert_eq!(settings.resolved_name(), "Cached workstation");
+    }
+
     use super::*;
 
     fn settings() -> Settings {

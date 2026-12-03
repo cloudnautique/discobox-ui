@@ -11,8 +11,24 @@ use crate::work::{self, Family, WorkState};
 use rune::{Color, Cursor, El, ScrollSpec, Tx, col, el, icon, row, text};
 
 pub fn list(s: &State, animate_lights: bool, p: &Palette) -> El {
-    let items = s.work_items();
-    let families = s.inbox_families(&items);
+    rune::memo(
+        "inbox-rows",
+        (
+            s.inventory_view_revision(),
+            &s.prefs.scope,
+            &s.search.text,
+            s.inbox_filter,
+            &s.inbox_collapsed,
+            &s.selected,
+            animate_lights,
+            p.dark,
+        ),
+        || rows(s, animate_lights, p),
+    )
+}
+
+fn rows(s: &State, animate_lights: bool, p: &Palette) -> El {
+    let families = s.inbox_families();
     let selected = s.selected.as_ref();
     let mut list = col().key("work-list").w_full().px(7.0).pb(8.0).gap(1.0).role("list").label("Work inbox");
     if !s.loaded() {
@@ -36,7 +52,7 @@ pub fn list(s: &State, animate_lights: bool, p: &Palette) -> El {
     }
     let show_computer = s.prefs.scope.is_none() && s.hosts.len() > 1;
     for state in WorkState::ALL {
-        let leads: Vec<&Family> = families.iter().filter(|f| f.state() == state).collect();
+        let leads: Vec<_> = families.iter().filter(|f| f.state() == state).collect();
         if leads.is_empty() {
             continue;
         }
@@ -74,9 +90,9 @@ fn section_header(state: WorkState, count: usize, collapsed: bool, p: &Palette) 
 }
 
 fn lead_row(s: &State, f: &Family, selected: bool, show_computer: bool, animate_lights: bool, p: &Palette) -> El {
-    let lead = f.lead;
+    let lead = &f.lead;
     let source = f.status_source();
-    let target = BoxRef::new(lead.host, &lead.b.id);
+    let target = BoxRef::new(&lead.host, &lead.b.id);
     let mut status = vec![work::status_label(source)];
     if source.key() != lead.key() {
         status.push(source.title().to_string());
@@ -88,7 +104,7 @@ fn lead_row(s: &State, f: &Family, selected: bool, show_computer: bool, animate_
         .flatten()
         .collect();
     let status_color = if f.state() == WorkState::NeedsYou { p.warning } else { p.text_secondary };
-    let dim = !s.host(lead.host).is_some_and(|h| h.connection.is_connected());
+    let dim = !s.host(&lead.host).is_some_and(|h| h.connection.is_connected());
     let tasks = f.task_count();
     let (pick, menu_target) = (target.clone(), target.clone());
     let mut detail = col()

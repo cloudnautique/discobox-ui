@@ -4,7 +4,7 @@ use crate::activity::{self, ActivityState, Power};
 use crate::app::{Host, Msg, State};
 use crate::approvals::{Approvals, Item as PendingApproval};
 use crate::model::Sandbox;
-use crate::work::{self, Item, WorkState};
+use crate::work::{self, WorkState};
 use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{Sender, channel};
 
@@ -288,9 +288,9 @@ fn box_notices(h: &mut Host, approvals: &Approvals, approval_alerts: bool, wall_
         let duplicate_approval = approval_alerts
             && activity.state == ActivityState::Approval
             && (!h.notifications.approvals_checked || activity.approvals > 0);
-        let item = Item { host: &h.id, computer: &h.name, b, power, activity: Some(activity) };
         let key = Key::Box(b.id.clone());
-        if !b.is_archived() && !duplicate_approval && work::state_of(&item) == WorkState::NeedsYou {
+        if !b.is_archived() && !duplicate_approval && work::state_for(b, Some(&activity), &power) == WorkState::NeedsYou
+        {
             let box_name = activity::clean_text(b.title(), 100);
             h.notifications.add(key, Notice { title, body: format!("{computer} · {box_name}") }, &mut changes.post);
         } else if h.notifications.active.remove(&key).is_some() {

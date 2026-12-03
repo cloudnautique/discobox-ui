@@ -16,33 +16,46 @@ pub fn sidebar(s: &State, animate_lights: bool, p: &Palette) -> El {
             segmented("sidebar-mode", &modes, s.sidebar_mode, p, |s: &mut State, m| s.sidebar_mode = m).w_full(),
         ),
     );
+    let revision = s.inventory_view_revision();
+    let scope = &s.prefs.scope;
+    let heading = rune::memo("sidebar-heading", (revision, scope, s.sidebar_mode, p.dark), || match s.sidebar_mode {
+        SidebarMode::Inbox => inbox_header(s, p),
+        SidebarMode::Boxes => header(s, p),
+    });
+    let computers =
+        rune::memo("computers", (revision, scope, s.prefs.sidebar_computers_expanded, p.dark), || computers(s, p));
+    let footer = rune::memo("sidebar-footer", (revision, scope, p.dark), || footer(s, p));
+    let bar = bar.child(heading).child(search(s, p));
     match s.sidebar_mode {
-        SidebarMode::Inbox => bar
-            .child(inbox_header(s, p))
-            .child(search(s, p))
-            .child(inbox_filters(s, p))
-            .child(computers(s, p))
-            .child(super::inbox::list(s, animate_lights, p))
-            .child(super::usage::shelf(s, p))
-            .child(footer(s, p)),
+        SidebarMode::Inbox => {
+            bar.child(inbox_filters(s, p)).child(computers).child(super::inbox::list(s, animate_lights, p))
+        }
         SidebarMode::Boxes => bar
-            .child(header(s, p))
-            .child(search(s, p))
             .child(filters(s, p))
             .child(tag_capsules(s, p))
-            .child(computers(s, p))
-            .child(list(s, animate_lights, p))
-            .child(super::actions::bulk_bar(s, p))
-            .child(super::usage::shelf(s, p))
-            .child(footer(s, p)),
+            .child(computers)
+            .child(rune::memo(
+                "sidebar-box-rows",
+                (
+                    (revision, scope, &s.search.text, s.filter, &s.tag_filters, s.tag_match_all),
+                    (
+                        s.prefs.box_grouping.key(),
+                        &s.prefs.box_grouping_tag_key,
+                        &s.prefs.collapsed_computer_repository_groups,
+                    ),
+                    (&s.selected, &s.box_selection, &s.pending_actions, animate_lights, p.dark),
+                ),
+                || list(s, animate_lights, p),
+            ))
+            .child(super::actions::bulk_bar(s, p)),
     }
+    .child(super::usage::shelf(s, p))
+    .child(footer)
 }
 
 fn inbox_header(s: &State, p: &Palette) -> El {
-    let items = s.work_items();
-    let leads = crate::work::families(&items).len();
+    let leads = s.work_families().len();
     row()
-        .key("inbox-header")
         .px(10.0)
         .pt(8.0)
         .pb(6.0)
@@ -68,7 +81,6 @@ fn inbox_filters(s: &State, p: &Palette) -> El {
 fn header(s: &State, p: &Palette) -> El {
     let (total, _, _) = s.counts();
     row()
-        .key("sidebar-header")
         .px(10.0)
         .pt(8.0)
         .pb(6.0)
@@ -246,7 +258,7 @@ fn computers(s: &State, p: &Palette) -> El {
         .child(text("Computers").font(font::CAPTION_SEMIBOLD).color(p.text_secondary))
         .child(el().grow(1.0))
         .child(if expanded { el() } else { text(scope_name).font(font::CAPTION2).color(p.text_secondary).truncate() });
-    let mut section = col().key("computers").px(10.0).pb(6.0).gap(1.0).child(header);
+    let mut section = col().px(10.0).pb(6.0).gap(1.0).child(header);
     if !expanded {
         return section;
     }
@@ -513,7 +525,6 @@ fn footer(s: &State, p: &Palette) -> El {
         summary.push_str(&format!(" · {attention} need attention"));
     }
     row()
-        .key("sidebar-footer")
         .w_full()
         .px(12.0)
         .py(8.0)

@@ -1,6 +1,6 @@
 //! Service inventory, local forwards and navigation to URLs printed by a box.
 
-use crate::app::{BoxRef, Msg, State};
+use crate::app::{BoxRef, Msg, Presence, State};
 use crate::client::{Operation, Request, Result, decode};
 use crate::model::Sandbox;
 use crate::port_forward::{Destination, Listener};
@@ -176,7 +176,11 @@ pub struct Session {
     dial_error: Option<String>,
     pub finding: bool,
     pub reading: bool,
-    next_ports: Option<f64>,
+    ports_read_at: Option<f64>,
+    ports_reading: bool,
+    ports_requested: bool,
+    port_failures: u32,
+    pub revision: u64,
     next_services: Option<f64>,
     bindings: Bindings,
     retained: HashMap<Identity, Bindings>,
@@ -206,8 +210,8 @@ impl Session {
         self.identity.as_ref().is_some_and(|i| i.target.host == host && i.target.id == box_id)
     }
 
-    pub fn next_wake(&self, services_visible: bool) -> Option<f64> {
-        self.next_ports
+    pub fn next_wake(&self, ports_wake: Option<f64>, services_visible: bool) -> Option<f64> {
+        ports_wake
             .into_iter()
             .chain(self.next_services.filter(|_| services_visible))
             .chain(self.pending_link.as_ref().map(|(_, at)| *at))
@@ -248,6 +252,7 @@ impl State {
     }
 
     pub fn refresh_services(&mut self) {
+        self.request_ports();
         if !self.services.reading && self.service_identity().is_some_and(|i| i.live) {
             self.services.next_services = Some(self.now);
         }
@@ -261,10 +266,38 @@ impl State {
     pub fn reconnect_ports(&mut self) {
         self.services = Session {
             epoch: self.services.epoch.wrapping_add(1),
+            revision: self.services.revision.wrapping_add(1),
             retained: std::mem::take(&mut self.services.retained),
             ..Session::default()
         };
         self.tick_services(self.now);
+        self.request_ports();
+    }
+
+    pub(crate) fn request_ports(&mut self) {
+        self.services.ports_requested = !self.services.ports_reading;
+    }
+
+    pub(crate) fn ports_wake(&self) -> Option<f64> {
+        let s = &self.services;
+        if s.ports_reading || !s.identity.as_ref().is_some_and(|i| i.live) {
+            return None;
+        }
+        if s.ports_requested {
+            return Some(self.now);
+        }
+        let policy = self.prefs.discobox_refresh_policy;
+        if policy.manual || policy.pause_details {
+            return None;
+        }
+        let interval: f64 = match self.presence {
+            Presence::Focused => 2.0,
+            Presence::Visible => 10.0,
+            Presence::Hidden if s.ports().next().is_some() => 30.0,
+            Presence::Hidden => return None,
+        };
+        let backoff = if s.port_failures == 0 { 0.0 } else { 2_f64.powi(s.port_failures as i32 + 1) };
+        Some(s.ports_read_at.map_or(self.now, |at| at + interval.max(backoff)))
     }
 
     pub fn tick_services(&mut self, now: f64) -> bool {
@@ -292,9 +325,8 @@ impl State {
             }
             let bindings = identity.as_ref().and_then(|id| retained.remove(id)).unwrap_or_default();
             self.services = Session {
-                next_ports: live.then_some(now),
                 next_services: live.then_some(now),
-                finding: live && bindings.forwards.is_empty(),
+                revision: self.services.revision.wrapping_add(1),
                 epoch: self.services.epoch.wrapping_add(1),
                 identity: identity.clone(),
                 bindings,
@@ -304,14 +336,25 @@ impl State {
         }
         changed |= self.finish_terminal_link(now);
         let Some(identity) = identity else { return changed };
+        let read_ports = self.ports_wake().is_some_and(|at| at <= now);
+        let read_services =
+            identity.live && self.services_visible() && self.services.next_services.is_some_and(|at| at <= now);
+        if !read_ports && !read_services {
+            return changed;
+        }
         let host = self.host(&identity.target.host).unwrap();
         let client = host.client.clone();
         let project = host.project_id.clone().unwrap();
         let sandbox = identity.target.id;
         let epoch = self.services.epoch;
-        let mut started = false;
-        if self.services.next_ports.is_some_and(|at| at <= now) {
-            self.services.next_ports = None;
+        if read_ports {
+            self.services.ports_reading = true;
+            self.services.ports_requested = false;
+            if self.services.ports_read_at.is_none() && self.services.bindings.forwards.is_empty() {
+                self.services.finding = true;
+                self.services.revision = self.services.revision.wrapping_add(1);
+                changed = true;
+            }
             let (c, p, b) = (client.clone(), project.clone(), sandbox.clone());
             self.jobs.spawn(move || {
                 let result = c
@@ -320,9 +363,8 @@ impl State {
                     .map(|b| if b.has_running_runtime() { ReportedPort::from_box(b) } else { Vec::new() });
                 Msg::Services { epoch, update: Update::Ports(result) }
             });
-            started = true;
         }
-        if identity.live && self.services_visible() && self.services.next_services.is_some_and(|at| at <= now) {
+        if read_services {
             self.services.reading = true;
             self.services.next_services = None;
             self.jobs.spawn(move || {
@@ -331,25 +373,37 @@ impl State {
                     .and_then(|body| decode::<ServiceList>(Operation::Services, &body));
                 Msg::Services { epoch, update: Update::Services(result) }
             });
-            started = true;
+            self.services.revision = self.services.revision.wrapping_add(1);
         }
-        changed || started
+        changed || read_services
     }
 
-    pub fn apply_services(&mut self, epoch: u64, update: Update, now: f64) {
+    pub fn apply_services(&mut self, epoch: u64, update: Update, now: f64) -> bool {
+        let changed = self.update_services(epoch, update, now);
+        if changed {
+            self.services.revision = self.services.revision.wrapping_add(1);
+        }
+        changed
+    }
+
+    fn update_services(&mut self, epoch: u64, update: Update, now: f64) -> bool {
         if let Update::DialFailed { identity, port, message } = update {
             if Some(identity) == self.service_identity()
                 && self.services.bindings.forwards.get(&port).is_some_and(|f| f.bound_epoch == epoch)
             {
+                if self.services.dial_error.as_ref() == Some(&message) {
+                    return false;
+                }
                 self.services.dial_error = Some(message);
+                return true;
             }
-            return;
+            return false;
         }
         if self.services.epoch != epoch
             || self.services.identity.is_none()
             || self.services.identity != self.service_identity()
         {
-            return;
+            return false;
         }
         match update {
             Update::Services(result) => {
@@ -365,23 +419,44 @@ impl State {
                 }
             }
             Update::Ports(result) => {
-                self.services.finding = false;
-                self.services.next_ports = Some(now + 2.0);
-                self.services.forward_error = None;
+                let was_finding = std::mem::take(&mut self.services.finding);
+                self.services.ports_reading = false;
+                self.services.ports_read_at = Some(now);
+                let was_available = self.services.is_available();
+                let old_error = self.services.forward_error.take();
+                let mut changed = was_finding;
                 match result {
                     Ok(ports) => {
-                        self.services.dial_error = None;
+                        self.services.port_failures = 0;
+                        changed |= self.services.dial_error.take().is_some();
                         self.services.bindings.available.store(true, Ordering::Relaxed);
-                        self.sync_ports(ports);
+                        let mut reports = BTreeMap::new();
+                        for port in ports {
+                            reports.entry(port.key()).or_insert(port);
+                        }
+                        if !self.services.ports().map(|f| &f.report).eq(reports.values()) {
+                            let before: Vec<_> = self.services.ports().map(|f| (f.report.clone(), f.local)).collect();
+                            self.sync_ports(reports.into_values().collect());
+                            changed |= !self
+                                .services
+                                .ports()
+                                .map(|f| (&f.report, f.local))
+                                .eq(before.iter().map(|(report, local)| (report, *local)));
+                        }
                     }
                     Err(e) => {
+                        self.services.port_failures = (self.services.port_failures + 1).min(6);
                         self.services.bindings.available.store(false, Ordering::Relaxed);
                         self.services.forward_error = Some(e.message);
                     }
                 }
+                return changed
+                    || was_available != self.services.is_available()
+                    || old_error != self.services.forward_error;
             }
             Update::DialFailed { .. } => unreachable!("handled before applying poll results"),
         }
+        true
     }
 
     fn sync_ports(&mut self, ports: Vec<ReportedPort>) {
@@ -539,17 +614,17 @@ mod tests {
         assert_eq!(state.services.error(), Some("temporary failure"));
         assert!(!state.services.is_available());
         assert_eq!(state.services.ports().map(Forward::address).collect::<Vec<_>>(), before);
-        state.tick(4.0);
-        state.tick(4.0);
+        state.tick(6.0);
+        state.tick(6.0);
         assert!(state.services.is_available());
         assert_eq!(state.services.error(), None);
         assert_eq!(state.services.ports().map(Forward::address).collect::<Vec<_>>(), before);
 
         state.select(BoxRef::new("demo", "demo-api"));
-        state.tick(4.0);
+        state.tick(6.0);
         assert_eq!(state.services.ports().count(), 0);
         state.select(BoxRef::new("demo", "demo-ui"));
-        state.tick(4.0);
+        state.tick(6.0);
         assert_eq!(state.services.ports().map(Forward::address).collect::<Vec<_>>(), before);
     }
 
@@ -572,7 +647,55 @@ mod tests {
         state.apply_services(old_epoch, Update::Ports(Ok(Vec::new())), 1.0);
         assert!(state.services.identity.is_none());
         assert!(!state.services.is_available());
-        assert!(state.services.next_ports.is_none());
+        assert!(state.ports_wake().is_none());
+    }
+
+    #[test]
+    fn ports_obey_policy_and_presence_and_only_publish_changes() {
+        use crate::app::Host;
+        use crate::client::{ClientError, DemoClient};
+        let host = Host::new("demo", "Demo", "demo://", true, Arc::new(DemoClient::new(false)));
+        let mut state = State::new(vec![host], Default::default());
+        state.jobs.set_inline(true);
+        state.connect_all();
+        for _ in 0..4 {
+            state.tick(0.0);
+        }
+        state.select(BoxRef::new("demo", "demo-ui"));
+        state.tick(0.0);
+        state.tick(0.0);
+        let epoch = state.services.epoch;
+        let ports: Vec<_> = state.services.ports().map(|p| p.report.clone()).collect();
+        assert!(!ports.is_empty());
+        assert_eq!(state.ports_wake(), Some(2.0));
+        state.set_window_focus(false);
+        assert_eq!(state.ports_wake(), Some(10.0));
+        state.set_window_visible(false);
+        assert_eq!(state.ports_wake(), Some(30.0));
+        state.set_window_visible(true);
+        state.set_window_focus(true);
+
+        for manual in [false, true] {
+            state.prefs.discobox_refresh_policy.manual = manual;
+            state.prefs.discobox_refresh_policy.pause_details = !manual;
+            assert_eq!(state.ports_wake(), None);
+            state.request_ports();
+            assert_eq!(state.ports_wake(), Some(state.now));
+            state.services.ports_requested = false;
+        }
+        state.prefs.discobox_refresh_policy.manual = false;
+        assert!(
+            !state.apply(Msg::Services { epoch, update: Update::Ports(Ok(ports.into_iter().rev().collect())) }, 1.0)
+        );
+        let error = || Update::Ports(Err(ClientError::new("temporary failure")));
+        assert!(state.apply_services(epoch, error(), 2.0));
+        assert_eq!(state.ports_wake(), Some(6.0));
+        assert!(!state.apply_services(epoch, error(), 6.0));
+        assert_eq!(state.ports_wake(), Some(14.0));
+        assert!(state.apply_services(epoch, Update::Ports(Ok(vec![])), 14.0));
+        assert_eq!(state.ports_wake(), Some(16.0));
+        state.set_window_visible(false);
+        assert_eq!(state.ports_wake(), None);
     }
 
     #[test]

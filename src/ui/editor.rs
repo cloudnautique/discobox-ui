@@ -9,13 +9,13 @@ use crate::theme::{Palette, font};
 use rune::{El, FileDialogOptions, PopupItem, PopupMenu, ScrollSpec, TextEdit, Tx, el, row, text};
 
 pub fn picker(s: &State, p: &Palette) -> El {
-    let editors: Vec<_> = Editor::ALL.into_iter().filter(|editor| editor.find(&s.prefs).is_some()).collect();
+    let editors = s.editor.installed.as_slice();
     let preferred = s
         .prefs
         .last_box_editor
         .as_deref()
         .and_then(|saved| editors.iter().find(|e| e.id() == saved))
-        .or(if let [editor] = editors.as_slice() { Some(editor) } else { None })
+        .or(if let [editor] = editors { Some(editor) } else { None })
         .copied();
     let enabled = s.can_open_editor();
     let mut picker = row().gap(3.0).center_y();
@@ -36,20 +36,13 @@ pub fn picker(s: &State, p: &Palette) -> El {
             .opacity(if enabled { 1.0 } else { 0.5 })
             .on_press_tx(|s: &mut State, tx: &mut Tx| {
                 let mut menu = PopupMenu::new();
-                let mut found = false;
                 let running = s.selected_box().is_some_and(|(_, b)| b.is_running());
-                for editor in Editor::ALL {
-                    if editor.find(&s.prefs).is_some() {
-                        found = true;
-                        let title = if running {
-                            editor.name().into()
-                        } else {
-                            format!("Start & Open in {}…", editor.name())
-                        };
-                        menu = menu.item(PopupItem::new(editor.id(), title));
-                    }
+                for editor in &s.editor.installed {
+                    let title =
+                        if running { editor.name().into() } else { format!("Start & Open in {}…", editor.name()) };
+                    menu = menu.item(PopupItem::new(editor.id(), title));
                 }
-                if !found {
+                if s.editor.installed.is_empty() {
                     menu = menu.item(PopupItem::new("no-editors", "No supported editor found").enabled(false));
                 }
                 let locate = Editor::ALL.into_iter().fold(PopupMenu::new(), |menu, editor| {

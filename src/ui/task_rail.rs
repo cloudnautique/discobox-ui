@@ -13,8 +13,7 @@ pub fn attach(s: &State, agent: El, width: f32, animate_lights: bool, p: &Palett
     if !s.task_rail_visible() {
         return agent;
     }
-    let items = s.work_items();
-    let Some(family) = s.selected_family(&items) else { return agent };
+    let Some(family) = s.selected_family() else { return agent };
     if !family.has_tasks() && matches!(s.task_rail.surface, Surface::Tasks) {
         return agent;
     }
@@ -80,7 +79,7 @@ fn link(label: String, url: String, p: &Palette) -> El {
         })
 }
 
-fn task_list(s: &State, family: &Family<'_>, animate_lights: bool, p: &Palette) -> El {
+fn task_list(s: &State, family: &Family, animate_lights: bool, p: &Palette) -> El {
     let header = row()
         .w_full()
         .padding(12.0)
@@ -112,7 +111,7 @@ fn task_list(s: &State, family: &Family<'_>, animate_lights: bool, p: &Palette) 
             list = list.child(col().gap(4.0).child(caption(&work.title(), p)).child(refs));
         }
         for item in work.boxes.iter().filter(|item| item.key() != family.lead.key()) {
-            let id = BoxRef::new(item.host, &item.b.id);
+            let id = BoxRef::new(&item.host, &item.b.id);
             let current = s.selected.as_ref() == Some(&id);
             let state = work::status_label(item);
             let note =

@@ -552,13 +552,12 @@ fn connections(w: &Settings, p: &Palette) -> El {
                 .child(text("Add Connection").font(font::CALLOUT_MEDIUM).color(p.text)),
         );
 
-    let system = crate::prefs::system_computer_name();
     let name_row = col()
         .w_full()
         .gap(6.0)
         .child(
             row().w_full().gap(10.0).center_y().child(body_text("This computer’s name", p)).child(
-                field("computer-name", &w.computer_name, &system, false, p)
+                field("computer-name", &w.computer_name, w.system_computer_name, false, p)
                     .grow(1.0)
                     .on_edit(|w: &mut Settings| &mut w.computer_name),
             ),

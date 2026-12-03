@@ -399,7 +399,7 @@ impl State {
                     Ok(box_) => {
                         self.new_box = None;
                         let target = BoxRef::new(&host, &box_.id);
-                        if let Some(h) = self.host_mut(&host) {
+                        if let Some(h) = self.edit_host_inventory(&host) {
                             h.boxes.retain(|b| b.id != box_.id);
                             if h.refreshing {
                                 h.created_during_refresh.push((*box_).clone());
