@@ -34,7 +34,7 @@ mod ui;
 mod usage;
 mod work;
 
-use app::{Host, Presence, State};
+use app::{Host, State};
 use client::{Client, DemoClient, Operation, Request};
 use keys::{AppAction, Command, LeaderOutcome};
 use prefs::Prefs;
@@ -294,19 +294,11 @@ fn run_command(s: &mut State, command: Command, tx: &mut Tx) {
 }
 
 fn on_focus(s: &mut State, focused: bool, _: &mut Tx) {
-    if focused {
-        s.set_presence(Presence::Focused);
-    } else if s.presence != Presence::Hidden {
-        s.set_presence(Presence::Visible);
-    }
+    s.set_window_focus(focused);
 }
 
 fn on_visibility(s: &mut State, visible: bool, _: &mut Tx) {
-    if !visible {
-        s.set_presence(Presence::Hidden);
-    } else if s.presence == Presence::Hidden {
-        s.set_presence(Presence::Visible);
-    }
+    s.set_window_visible(visible);
 }
 
 fn on_power(s: &mut State, event: PowerEvent, _: &mut Tx) {
