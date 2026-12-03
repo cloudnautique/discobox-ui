@@ -377,6 +377,7 @@ struct SearchIndex {
 }
 
 struct IndexedBox {
+    target: BoxRef,
     host: usize,
     sandbox: usize,
     fields: Vec<String>,
@@ -1723,7 +1724,7 @@ impl State {
                     for (sandbox, b) in h.boxes.iter().enumerate() {
                         let mut fields = b.search_fields();
                         fields.push(computer.clone());
-                        entries.push(IndexedBox { host, sandbox, fields });
+                        entries.push(IndexedBox { target: BoxRef::new(&h.id, &b.id), host, sandbox, fields });
                     }
                 }
                 entries.sort_by(|a, b| {
@@ -1740,8 +1741,17 @@ impl State {
             .entries
             .iter()
             .filter_map(|entry| {
-                let h = &self.hosts[entry.host];
-                let b = &h.boxes[entry.sandbox];
+                // Positions are hints. Resolve by identity if the inventory moved.
+                let h = self
+                    .hosts
+                    .get(entry.host)
+                    .filter(|h| h.id == entry.target.host)
+                    .or_else(|| self.host(&entry.target.host))?;
+                let b = h
+                    .boxes
+                    .get(entry.sandbox)
+                    .filter(|b| b.id == entry.target.id)
+                    .or_else(|| h.find(&entry.target.id))?;
                 (self.prefs.scope.as_ref().is_none_or(|id| *id == h.id)
                     && self.admits_sidebar_filters(b)
                     && query.split_whitespace().all(|term| entry.fields.iter().any(|field| field.contains(term))))
@@ -3780,6 +3790,17 @@ mod tests {
         s.report_deadline.set(Some((s.inventory_revision, crate::activity::now() - 1.0)));
         assert!(s.tick(s.now));
         assert!(!Rc::ptr_eq(&scoped, &s.work_families()));
+    }
+
+    #[test]
+    fn sidebar_search_index_resolves_stale_positions_by_identity() {
+        let mut s = demo();
+        s.search.replace_text("pagination");
+        assert_eq!(s.visible_boxes()[0].1.id, "demo-api");
+        s.hosts[0].boxes.reverse();
+        assert_eq!(s.visible_boxes()[0].1.id, "demo-api");
+        s.hosts[0].boxes.retain(|b| b.id != "demo-api");
+        assert!(s.visible_boxes().is_empty());
     }
 
     #[test]

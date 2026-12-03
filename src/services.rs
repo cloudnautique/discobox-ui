@@ -271,11 +271,14 @@ impl State {
             ..Session::default()
         };
         self.tick_services(self.now);
-        self.request_ports();
+        // Reconnecting may already have started a fresh read.
+        if !self.services.ports_reading {
+            self.request_ports();
+        }
     }
 
     pub(crate) fn request_ports(&mut self) {
-        self.services.ports_requested = !self.services.ports_reading;
+        self.services.ports_requested = true;
     }
 
     pub(crate) fn ports_wake(&self) -> Option<f64> {
@@ -648,6 +651,44 @@ mod tests {
         assert!(state.services.identity.is_none());
         assert!(!state.services.is_available());
         assert!(state.ports_wake().is_none());
+    }
+
+    #[test]
+    fn manual_refresh_queues_one_more_ports_read_while_a_read_is_in_flight() {
+        for manual in [true, false] {
+            let mut state = State::new(vec![crate::hosts::demo()], Default::default());
+            state.jobs.set_inline(true);
+            state.connect_all();
+            for _ in 0..4 {
+                state.tick(0.0);
+            }
+            state.select(BoxRef::new("demo", "demo-ui"));
+            state.tick(0.0);
+            state.tick(0.0);
+            state.prefs.discobox_refresh_policy.manual = manual;
+            state.prefs.discobox_refresh_policy.pause_details = !manual;
+
+            state.request_ports();
+            state.tick_services(0.0);
+            let first = state.jobs.drain();
+            assert!(state.services.ports_reading);
+            state.refresh_services();
+            state.refresh_services();
+            assert_eq!(state.ports_wake(), None);
+            for msg in first {
+                state.apply(msg, 0.0);
+            }
+            assert_eq!(state.ports_wake(), Some(0.0));
+            state.tick_services(0.0);
+            let second = state.jobs.drain();
+            let port_replies =
+                second.iter().filter(|msg| matches!(msg, Msg::Services { update: Update::Ports(_), .. })).count();
+            assert_eq!(port_replies, 1);
+            for msg in second {
+                state.apply(msg, 0.0);
+            }
+            assert_eq!(state.ports_wake(), None);
+        }
     }
 
     #[test]

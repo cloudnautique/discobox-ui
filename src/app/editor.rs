@@ -38,6 +38,8 @@ pub struct EditorState {
     pub revision: u64,
     discovery_id: u64,
     discovering: bool,
+    discovered: bool,
+    pending_open: Option<PendingOpen>,
     discovery_prefs: DiscoveryPrefs,
     launchers: Vec<(Editor, PathBuf)>,
     cli: Option<PathBuf>,
@@ -45,6 +47,18 @@ pub struct EditorState {
     pub link_input: Option<rune::TextEdit>,
     link: Option<LinkRequest>,
     link_ticket: u64,
+}
+
+struct PendingOpen {
+    target: BoxRef,
+    generation: u64,
+    editor: Editor,
+}
+
+impl EditorState {
+    pub fn looking_for_editors(&self) -> bool {
+        !self.discovered
+    }
 }
 
 #[derive(Default, PartialEq)]
@@ -121,13 +135,22 @@ impl State {
         }
         self.editor.discovering = false;
         let installed: Vec<_> = launchers.iter().map(|(editor, _)| *editor).collect();
-        let changed = self.editor.installed != installed;
+        let changed = self.editor.looking_for_editors() || self.editor.installed != installed;
+        self.editor.discovered = true;
         if changed {
             self.editor.revision = self.editor.revision.wrapping_add(1);
         }
         self.editor.installed = installed;
         self.editor.launchers = launchers;
         self.editor.cli = cli;
+        if let Some(pending) = self.editor.pending_open.take()
+            && self.selected.as_ref() == Some(&pending.target)
+            && self.host(&pending.target.host).is_some_and(|h| h.generation == pending.generation)
+            && self.can_open_editor()
+        {
+            self.begin_editor(pending.editor);
+            return true;
+        }
         changed
     }
 
@@ -169,7 +192,19 @@ impl State {
             return;
         }
         let Some((h, b)) = self.selected_box() else { return };
-        let Some((_, program)) = self.editor.launchers.iter().find(|(editor, _)| *editor == chosen) else { return };
+        let Some((_, program)) = self.editor.launchers.iter().find(|(editor, _)| *editor == chosen) else {
+            if self.editor.looking_for_editors() || self.editor.discovering {
+                self.editor.pending_open =
+                    Some(PendingOpen { target: BoxRef::new(&h.id, &b.id), generation: h.generation, editor: chosen });
+                self.discover_editors(true);
+            } else {
+                self.notice = Some((
+                    format!("{} was not found. Use Locate Editor… to choose its launcher.", chosen.name()),
+                    true,
+                ));
+            }
+            return;
+        };
         let (Some(server), Some(project)) = (&h.editor_server, &h.project_id) else { return };
         let cli = self.editor.cli.clone();
         let stage = if server.direct_only {
@@ -197,6 +232,7 @@ impl State {
             cli,
             stage: stage.clone(),
         });
+        self.editor.pending_open = None;
         if matches!(stage, Stage::Running) {
             self.send_editor(false);
         }
@@ -636,6 +672,87 @@ mod tests {
 #[cfg(test)]
 mod discovery_tests {
     use super::*;
+
+    fn editor_fixture() -> State {
+        use crate::app::Host;
+        use crate::client::{Client, Result};
+        use std::sync::Arc;
+
+        struct Fixture;
+        impl Client for Fixture {
+            fn perform(&self, _: &Request) -> Result<Vec<u8>> {
+                panic!("editor discovery must not contact a server");
+            }
+        }
+
+        let mut host = Host::new("fixture", "Fixture", "https://fixture.invalid", false, Arc::new(Fixture));
+        host.connection = Connection::Connected;
+        host.project_id = Some("project".into());
+        host.editor_server = Some(editor::Server {
+            address: host.address.clone(),
+            remote: false,
+            relays: String::new(),
+            direct_only: false,
+        });
+        host.boxes.push(
+            serde_json::from_value(serde_json::json!({
+                "id": "box",
+                "displayName": "Fixture box",
+                "runtime": {"displayState":"running","state":"ready","runtimeState":"running"},
+            }))
+            .unwrap(),
+        );
+        let mut state = State::new(vec![host], Default::default());
+        state.jobs.set_inline(true);
+        state.selected = Some(BoxRef::new("fixture", "box"));
+        state
+    }
+
+    #[test]
+    fn editor_open_waits_for_the_first_snapshot() {
+        use rune::{Env, Runtime};
+
+        let mut rt = Runtime::new(editor_fixture(), crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        assert!(rt.accessibility_json().to_string().contains("Looking for editors…"));
+
+        rt.state.begin_editor(Editor::Zed);
+        assert!(rt.state.editor.intent.is_none());
+        let id = rt.state.editor.discovery_id;
+        let launcher = PathBuf::from("/fixture/zed");
+        assert!(!rt.state.apply_editor_discovery(id.wrapping_sub(1), Vec::new(), None));
+        assert!(rt.state.apply_editor_discovery(id, vec![(Editor::Zed, launcher.clone())], None));
+        let intent = rt.state.editor.intent.as_ref().unwrap();
+        assert_eq!(intent.target, BoxRef::new("fixture", "box"));
+        assert_eq!(intent.launcher, launcher);
+        assert!(matches!(intent.stage, Stage::Locate));
+        rt.invalidate();
+        rt.frame(0.0);
+        assert!(!rt.accessibility_json().to_string().contains("Looking for editors…"));
+    }
+
+    #[test]
+    fn an_empty_first_snapshot_finishes_loading_and_reports_the_missing_editor() {
+        let mut state = editor_fixture();
+        state.begin_editor(Editor::Zed);
+        let id = state.editor.discovery_id;
+        assert!(state.apply_editor_discovery(id, Vec::new(), None));
+        assert!(!state.editor.looking_for_editors());
+        assert!(state.editor.pending_open.is_none());
+        assert!(state.editor.intent.is_none());
+        assert!(state.notice.as_ref().is_some_and(|(message, error)| *error && message.contains("Zed was not found")));
+    }
+
+    #[test]
+    fn queued_open_is_discarded_if_the_selected_box_changes() {
+        let mut state = editor_fixture();
+        state.begin_editor(Editor::Zed);
+        state.selected = None;
+        let id = state.editor.discovery_id;
+        state.apply_editor_discovery(id, vec![(Editor::Zed, "/fixture/zed".into())], None);
+        assert!(state.editor.intent.is_none());
+        assert!(state.editor.pending_open.is_none());
+    }
 
     #[test]
     fn editor_discovery_uses_the_latest_worker_snapshot() {
