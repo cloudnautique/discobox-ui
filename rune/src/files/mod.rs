@@ -1,7 +1,10 @@
 //! The Files pane binds each navigation, selection and transfer to a single box.
 
+mod drag;
 pub mod preview;
 mod transfer;
+
+pub use drag::Status as DragStatus;
 
 use crate::app::{BoxRef, Msg, State};
 use crate::client::Result;
@@ -13,7 +16,6 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tempfile::TempDir;
 use transfer::{Access, local_name};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -50,12 +52,6 @@ pub enum Choice {
     Replace,
 }
 
-pub struct Export {
-    _folder: TempDir,
-    pub paths: Vec<PathBuf>,
-    pub remote: Vec<String>,
-}
-
 #[derive(Default)]
 pub struct Browser {
     pub visible: bool,
@@ -72,12 +68,9 @@ pub struct Browser {
     pub conflict: Option<Conflict>,
     pub transfer: Option<String>,
     pub progress: u64,
-    pub export: Option<Export>,
+    pub drag: drag::DragCache,
     pub preview: Option<preview::Preview>,
     preview_ticket: u64,
-    // Keep staged files alive until the user closes the workspace app, even if the file
-    // manager takes the drag's paths and copies them after signalling drop completion.
-    former_exports: Vec<Export>,
     task: Option<Task>,
     sequence: u64,
     counter: u64,
@@ -104,7 +97,7 @@ pub enum FilesUpdate {
     Progress(u64),
     Uploaded(Result<usize>, String),
     Downloaded(Result<usize>, String),
-    Exported(Result<Export>),
+    Drag(u64, drag::Update),
 }
 
 impl State {
@@ -126,10 +119,10 @@ impl State {
         if current.as_ref().map(|(target, generation)| (target, *generation)) == bound {
             return false;
         }
-        let mut former_exports = std::mem::take(&mut self.files.former_exports);
-        former_exports.extend(self.files.export.take());
+        let mut drag = std::mem::take(&mut self.files.drag);
+        drag.clear();
         let counter = self.files.counter.wrapping_add(1);
-        self.files = Browser { visible: self.files.visible, counter, former_exports, ..Browser::default() };
+        self.files = Browser { visible: self.files.visible, counter, drag, ..Browser::default() };
         if let Some((target, generation)) = current {
             let source = self
                 .details
@@ -175,6 +168,7 @@ impl State {
             return;
         }
         self.close_file_preview();
+        self.files.drag.clear();
         self.files.path = TextEdit::new(&path);
         self.files.loading = true;
         self.files.sequence = self.files.sequence.wrapping_add(1);
@@ -237,16 +231,7 @@ impl State {
                     self.load_files(self.files.directory.clone());
                 }
             }
-            FilesUpdate::Exported(result) => {
-                self.finish_transfer();
-                match result {
-                    Ok(export) => {
-                        self.files.former_exports.extend(self.files.export.replace(export));
-                        self.files.receipt = Some("Files ready. Drag again to save.".into());
-                    }
-                    Err(error) => self.files.error = Some(error.message),
-                }
-            }
+            FilesUpdate::Drag(id, update) => self.files.drag.apply(id, update),
         }
     }
 
@@ -267,6 +252,7 @@ impl State {
         Fut: Future<Output = FilesUpdate> + Send + 'static,
     {
         let Some(identity) = self.files.identity.clone() else { return };
+        self.files.drag.clear();
         let publish = Arc::new(self.jobs.publisher());
         self.files.sequence = self.files.sequence.wrapping_add(1);
         let sequence = self.files.sequence;
@@ -376,16 +362,6 @@ impl State {
                 Ok(None) => {}
                 Err(error) => s.files.error = Some(error.to_string()),
             }
-        });
-    }
-
-    pub fn prepare_file_drag(&mut self, entries: Vec<Entry>) {
-        if !self.files.can_transfer() || entries.is_empty() || entries.iter().any(|entry| !entry.transferable()) {
-            return;
-        }
-        let remote = entries.iter().map(|entry| entry.path.clone()).collect();
-        self.start_transfer("Preparing to drag…", move |access| async move {
-            FilesUpdate::Exported(access.stage(entries).await.map(|(_folder, paths)| Export { _folder, paths, remote }))
         });
     }
 

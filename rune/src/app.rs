@@ -1004,6 +1004,7 @@ impl State {
         changed |= self.tick_services(now);
         self.tick_shell_previews();
         changed |= self.sync_files();
+        changed |= self.tick_file_drag(now);
         changed |= self.tick_desktop(now);
         if self.leader.expired(now) {
             self.leader.keys = None;
@@ -1038,6 +1039,7 @@ impl State {
         at.extend(self.approvals.next_wake(self.prefs.discobox_refresh_policy.manual));
         at.extend(self.usage_wake());
         at.extend(self.desktops.next_wake(self.now));
+        at.extend(self.file_drag_wake());
         if let Some(d) = &self.details {
             if self.details_interval(false).is_some() {
                 at.push(d.next_execs);
@@ -2008,6 +2010,88 @@ mod tests {
 
     fn r(id: &str) -> BoxRef {
         BoxRef::new("local", id)
+    }
+
+    fn files_demo() -> State {
+        let mut s = demo();
+        s.select(r("demo-ui"));
+        for _ in 0..4 {
+            s.tick(0.0);
+        }
+        s.toggle_files();
+        s.load_files("/workspace/discobox".into());
+        s.tick(0.0);
+        assert!(s.files.loaded);
+        s
+    }
+
+    #[test]
+    fn file_drag_debounces_hover_and_ignores_a_completion_after_leaving_the_row() {
+        use crate::files::DragStatus;
+        let mut s = files_demo();
+        let row = "/workspace/discobox/README.md";
+        s.hover_file_drag(row, true, 1.0);
+        let due = s.file_drag_wake().unwrap();
+        assert!(due > 1.0);
+        assert!(!s.tick_file_drag(1.0));
+        assert!(matches!(s.files.drag.status(row), Some(DragStatus::Downloading(0))));
+        assert!(s.file_drag_item(row).is_none());
+
+        s.hover_file_drag(row, false, 1.05);
+        assert!(s.file_drag_wake().is_none());
+        assert!(!s.tick_file_drag(due));
+
+        s.hover_file_drag(row, true, 2.0);
+        s.tick(3.0); // Queues the inline worker's result for the next tick.
+        s.hover_file_drag(row, false, 3.0);
+        s.hover_file_drag(row, true, 3.0);
+        s.tick(3.0);
+        assert!(matches!(s.files.drag.status(row), Some(DragStatus::Downloading(0))));
+        assert!(s.file_drag_item(row).is_none(), "the previous hover's result is stale");
+
+        s.tick(4.0);
+        s.tick(4.0);
+        assert!(matches!(s.files.drag.status(row), Some(DragStatus::Ready)));
+        let item = s.file_drag_item(row).unwrap();
+        let path = &item.paths()[0];
+        let cache = path.parent().unwrap().parent().unwrap();
+        assert!(std::fs::read_to_string(path).unwrap().starts_with("# Discobox"));
+        s.finish_file_drag(row, rune::DragOutcome::Cancelled, 4.0);
+        s.hover_file_drag(row, false, 4.0);
+        assert!(!path.exists(), "leaving removes a path with no native consumers");
+        drop(s);
+        assert!(!cache.exists(), "the session removes the parent cache on shutdown");
+    }
+
+    #[test]
+    fn a_plain_press_drags_the_selection_and_native_paths_survive_navigation() {
+        use crate::files::DragStatus;
+        let mut s = files_demo();
+        let folder = "/workspace/discobox/src";
+        let file = "/workspace/discobox/README.md";
+        s.select_file_row(folder, false, true, 1.0);
+        s.select_file_row(file, true, true, 1.0);
+        s.select_file_row(file, false, true, 1.0);
+        assert_eq!(s.files.selected.len(), 2);
+        assert!(s.file_drag_item(file).is_none(), "a cold press waits for the download");
+
+        s.tick(2.0);
+        s.tick(2.0);
+        assert!(matches!(s.files.drag.status(folder), Some(DragStatus::Ready)));
+        let item = s.file_drag_item(file).unwrap();
+        assert_eq!(item.paths().len(), 2);
+        assert!(item.paths()[0].join("main.rs").is_file());
+        assert!(item.paths()[1].is_file());
+
+        s.load_files("/workspace".into());
+        assert!(s.file_drag_item(file).is_none());
+        assert!(item.paths().iter().all(|p| p.exists()));
+        s.finish_file_drag(file, rune::DragOutcome::Copied, 2.0);
+        let cleanup = s.file_drag_wake().unwrap();
+        s.tick(cleanup - 1.0);
+        assert!(item.paths().iter().all(|p| p.exists()), "the receiver has time to copy");
+        s.tick(cleanup);
+        assert!(item.paths().iter().all(|p| !p.exists()));
     }
 
     #[test]

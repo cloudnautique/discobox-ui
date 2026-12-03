@@ -1,9 +1,9 @@
 use super::{icons, widgets};
 use crate::app::State;
 use crate::client::files::Entry;
-use crate::files::{Choice, Conflict};
+use crate::files::{Choice, Conflict, DragStatus};
 use crate::theme::{Palette, font};
-use rune::{DragItem, El, PopupAnchor, PopupItem, PopupMenu, ScrollSpec, Tx, col, el, icon, row, text};
+use rune::{El, PopupAnchor, PopupItem, PopupMenu, ScrollSpec, Tx, col, el, icon, row, text};
 
 pub fn pane(s: &State, p: &Palette) -> El {
     let b = &s.files;
@@ -188,6 +188,23 @@ fn file_row(s: &State, entry: &Entry, p: &Palette) -> El {
     let drag = entry.path.clone();
     let directory = entry.directory();
     let preview = entry.path.clone();
+    let draggable = native_drag() && s.files.can_transfer() && entry.transferable();
+    let mut name = col()
+        .min_w(0.0)
+        .grow(1.0)
+        .instant_changes()
+        .child(text(entry.name.clone()).font(font::CALLOUT).color(p.text).truncate());
+    let label = |value: String| text(value).font(font::CAPTION).color(p.text_secondary).truncate();
+    let status = match s.files.drag.status(&entry.path) {
+        Some(DragStatus::Downloading(0)) => Some(label("Downloading… drag when ready".into())),
+        Some(DragStatus::Downloading(bytes)) => Some(label(format!("Downloading… drag when ready · {}", size(bytes)))),
+        Some(DragStatus::Ready) => Some(label("Ready to drag".into())),
+        Some(DragStatus::Failed(error)) => Some(label("Can’t drag · use Download…".into()).help(error)),
+        None => None,
+    };
+    if let Some(status) = status {
+        name = name.child(status);
+    }
     let mut element = row()
         .key(format!("file-{}", entry.path))
         .h(32.0)
@@ -202,13 +219,9 @@ fn file_row(s: &State, entry: &Entry, p: &Palette) -> El {
         .label(entry.name.clone())
         .on_press_tx(move |s: &mut State, tx| {
             let mods = tx.mods();
-            if mods.primary() || mods.shift {
-                if !s.files.selected.remove(&click) {
-                    s.files.selected.insert(click.clone());
-                }
-            } else {
-                s.files.selected.clear();
-                s.files.selected.insert(click.clone());
+            s.select_file_row(&click, mods.primary() || mods.shift, draggable, tx.clock());
+            if let Some(at) = s.file_drag_wake() {
+                tx.wake_at(at);
             }
         })
         .on_key_preview(move |s: &mut State, ev, tx| {
@@ -224,38 +237,38 @@ fn file_row(s: &State, entry: &Entry, p: &Palette) -> El {
             false
         })
         .on_secondary_press(move |s: &mut State, press, tx| open_row_menu(s, &menu, press, tx))
+        .on_drag_end({
+            let end = drag.clone();
+            move |s: &mut State, outcome, tx| {
+                s.finish_file_drag(&end, outcome, tx.clock());
+                if let Some(at) = s.file_drag_wake() {
+                    tx.wake_at(at);
+                }
+            }
+        })
         .child(icon(if directory { &icons::FOLDER } else { &icons::FILE }, 14.0).color(if directory {
             p.accent
         } else {
             p.text_secondary
         }))
-        .child(text(entry.name.clone()).font(font::CALLOUT).color(p.text).truncate().grow(1.0))
+        .child(name)
         .child(
             text(if directory { "—".into() } else { size(entry.size) })
                 .w(90.0)
                 .font(font::CAPTION)
                 .color(p.text_secondary),
         );
-    if s.files.export.as_ref().is_some_and(|export| export.remote.contains(&drag)) {
-        element = element.drag_out(move |s: &State| {
-            let staged = s.files.export.as_ref()?;
-            staged
-                .remote
-                .contains(&drag)
-                .then(|| staged.paths.iter().fold(DragItem::new(), |item, path| item.file(path.clone())))
-        });
-    } else if native_drag() && s.files.can_transfer() && entry.transferable() {
-        let entry = entry.clone();
-        element = element.on_drag(move |s: &mut State, gesture, _| {
-            if gesture.phase == rune::Phase::Move && gesture.dx.abs().max(gesture.dy.abs()) >= 12.0 {
-                let entries = if s.files.selected.contains(&entry.path) {
-                    s.files.selected_entries()
-                } else {
-                    vec![entry.clone()]
-                };
-                s.prepare_file_drag(entries);
-            }
-        });
+    if draggable {
+        let hover = drag.clone();
+        element = element
+            .press_on_down()
+            .on_hover_change(move |s: &mut State, inside, tx| {
+                s.hover_file_drag(&hover, inside, tx.clock());
+                if let Some(at) = s.file_drag_wake() {
+                    tx.wake_at(at);
+                }
+            })
+            .drag_out(move |s: &State| s.file_drag_item(&drag));
     }
     if directory {
         element = element.on_double_press(move |s: &mut State| s.load_files(enter.clone()));
@@ -279,14 +292,11 @@ fn open_row_menu(s: &State, entry: &Entry, at: impl Into<PopupAnchor>, tx: &mut 
     if !entry.directory() {
         menu = menu.item(PopupItem::new("preview", "Preview").enabled(s.files.can_transfer()));
     }
-    let menu = menu
-        .item(PopupItem::new("download", "Download…").enabled(enabled))
-        .item(PopupItem::new("drag", "Prepare to Drag").enabled(enabled && native_drag()))
-        .item(PopupItem::new("copy", "Copy Path"));
+    let menu =
+        menu.item(PopupItem::new("download", "Download…").enabled(enabled)).item(PopupItem::new("copy", "Copy Path"));
     tx.popup_menu(menu, at, move |s: &mut State, picked, tx| match picked {
         Some("preview") => super::file_preview::open(s, &path, tx),
         Some("download") => s.choose_file_download(selected.clone(), tx),
-        Some("drag") => s.prepare_file_drag(selected.clone()),
         Some("copy") => tx.copy(path.clone()),
         _ => {}
     });

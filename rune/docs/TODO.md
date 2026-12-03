@@ -93,9 +93,8 @@ each other.
       `D/FilesTable.swift`: the browser, download with progress, upload, drag
       in and out, and conflicts. Browsing and downloading are reads; upload is
       demo-only. Rune has the browser, progress and cancellation, uploads,
-      downloads, conflicts, drag-in, staged drag-out and read-only file previews.
-      Direct drag-out and
-      X11 drag sources remain.
+      downloads, conflicts, read-only file previews, drag-in and direct native
+      row drag-out with a bounded cache. File promises and X11 drag sources remain.
 - [ ] **Approvals** (`PARITY` 11). Covers `D/ApprovalViews.swift`,
       `D/ScopedCredentialApprovalView.swift`, `D/ConsentApprovalView.swift`,
       `D/ApprovalCredentialPicker.swift` and `D/ApprovalNotifications.swift`:
