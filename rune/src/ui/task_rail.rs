@@ -1,7 +1,7 @@
 //! The work inbox's task cards and task workspace.
 
 use super::icons;
-use super::widgets::{button, field, hairline_v, icon_button, segmented, spinner};
+use super::widgets::{button, field, hairline_v, icon_button, segmented, spinner, status_light};
 use crate::app::task_rail::{Data, Pane, Surface, Tab};
 use crate::app::terminal::Slot;
 use crate::app::{BoxRef, State};
@@ -9,7 +9,7 @@ use crate::theme::{Palette, font};
 use crate::work::{self, Family};
 use rune::{El, ScrollSpec, Tx, col, el, icon, row, text};
 
-pub fn attach(s: &State, agent: El, width: f32, p: &Palette) -> El {
+pub fn attach(s: &State, agent: El, width: f32, animate_lights: bool, p: &Palette) -> El {
     if !s.task_rail_visible() {
         return agent;
     }
@@ -19,7 +19,7 @@ pub fn attach(s: &State, agent: El, width: f32, p: &Palette) -> El {
         return agent;
     }
     let rail = match &s.task_rail.surface {
-        Surface::Tasks => task_list(s, &family, p),
+        Surface::Tasks => task_list(s, &family, animate_lights, p),
         Surface::Task(pane) => task_pane(s, pane, p),
         Surface::Network(pane) => network_pane(s, pane, p),
     };
@@ -80,7 +80,7 @@ fn link(label: String, url: String, p: &Palette) -> El {
         })
 }
 
-fn task_list(s: &State, family: &Family<'_>, p: &Palette) -> El {
+fn task_list(s: &State, family: &Family<'_>, animate_lights: bool, p: &Palette) -> El {
     let header = row()
         .w_full()
         .padding(12.0)
@@ -135,6 +135,7 @@ fn task_list(s: &State, family: &Family<'_>, p: &Palette) -> El {
                         .w_full()
                         .gap(6.0)
                         .center_y()
+                        .child(status_light(item.indicator(), animate_lights, p))
                         .child(
                             text(item.title().to_string())
                                 .font(font::CALLOUT_SEMIBOLD)

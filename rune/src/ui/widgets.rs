@@ -1,8 +1,8 @@
 //! Small controls shared by every screen, drawn in the Studio palette.
 
-use crate::model::Indicator;
+use crate::model::{Indicator, IndicatorState};
 use crate::theme::{Palette, font};
-use rune::{Cursor, El, Icon, el, icon, row, text};
+use rune::{Cursor, El, Icon, LoopSpec, el, icon, row, text};
 
 /// A borderless toolbar button: an icon that takes a hover wash, with a tooltip.
 pub fn icon_button(key: &str, glyph: &'static Icon, help: &str, p: &Palette) -> El {
@@ -39,17 +39,29 @@ pub fn button(key: &str, title: &str, prominent: bool, p: &Palette) -> El {
         .child(text(title.to_string()).font(font::CALLOUT_MEDIUM).color(fg))
 }
 
-/// The sidebar's status light: a 6 pt dot (a ring when the box can't be reached).
-pub fn status_light(indicator: Indicator, p: &Palette) -> El {
-    let color = match indicator {
-        Indicator::On => p.success,
-        Indicator::Off | Indicator::Unavailable => p.text_secondary.alpha(0.55),
-        Indicator::Attention => p.activity_attention,
-        Indicator::Error => p.activity_failure,
+// 64% of a 14 pt circle, centered in the 18 pt icon to leave space for the stroke.
+static WORKING_ARC: Icon = Icon {
+    name: "box-working-arc",
+    view: 18.0,
+    body: r#"<path d="M16 9 A7 7 0 1 1 4.538 3.606" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/>"#,
+};
+
+pub fn status_light(indicator: Indicator, animate: bool, p: &Palette) -> El {
+    let color = match indicator.state {
+        IndicatorState::On => p.success,
+        IndicatorState::Off | IndicatorState::Unavailable => p.text_secondary.alpha(0.55),
+        IndicatorState::Attention => p.activity_attention,
+        IndicatorState::Error => p.activity_failure,
     };
     let dot = el().size(6.0, 6.0).radius(3.0);
-    let dot = if indicator == Indicator::Unavailable { dot.border(1.0, color) } else { dot.fill(color) };
-    el().size(18.0, 18.0).center().child(dot)
+    let dot = if indicator.state == IndicatorState::Unavailable { dot.border(1.0, color) } else { dot.fill(color) };
+    let light = el().size(18.0, 18.0).min_w(18.0).min_h(18.0).center().a11y_hidden().child(dot);
+    if !indicator.is_working {
+        return light;
+    }
+    let arc = icon(&WORKING_ARC, 18.0).key("working-arc").absolute(0.0, 0.0).color(color);
+    // Rune schedules paint-only icon frames while the arc is visible.
+    light.child(if animate { arc.looping(LoopSpec::rotation(1.35)) } else { arc })
 }
 
 /// A segmented control: one choice of a few, as macOS draws `.segmented` pickers.
@@ -279,4 +291,39 @@ pub fn subject(name: &str, glyph: &'static Icon, p: &Palette) -> El {
         .border(0.5, p.border)
         .child(icon(glyph, 14.0).color(p.text_secondary))
         .child(text(name.to_string()).font(font::BODY_MEDIUM).color(p.text).wrap().max_lines(4))
+}
+
+#[cfg(test)]
+mod status_light_tests {
+    use super::*;
+    use rune::{Cx, Env, Runtime};
+
+    #[test]
+    fn only_visible_working_lights_in_an_active_window_keep_animating() {
+        for (working, active, reduced, top, animating) in [
+            (true, true, false, 0.0, true),
+            (false, true, false, 0.0, false),
+            (true, false, false, 0.0, false),
+            (true, true, true, 0.0, false),
+            (true, true, false, 120.0, false),
+        ] {
+            let mut rt = Runtime::new(
+                (working, active, top),
+                |&(working, active, top), cx: &mut Cx<_>| {
+                    el().size(80.0, 80.0).child(
+                        status_light(
+                            Indicator { state: IndicatorState::On, is_working: working },
+                            active && !cx.is_reduced_motion(),
+                            &Palette::new(true),
+                        )
+                        .absolute(0.0, top),
+                    )
+                },
+                (80.0, 80.0),
+                Env::new(true, 1.0),
+            );
+            rt.set_system_reduced_motion(reduced);
+            assert_eq!(rt.frame(0.0), animating, "working={working}, active={active}, reduced={reduced}, top={top}");
+        }
+    }
 }

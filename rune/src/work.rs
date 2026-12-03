@@ -3,7 +3,7 @@
 //! start a work item, and children without their own reference inherit their parent's.
 
 use crate::activity::{Activity, ActivityState, Power};
-use crate::model::{Lifecycle, Sandbox};
+use crate::model::{Indicator, Lifecycle, Sandbox};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 /// A box on a computer, with what the inbox reads about it (`ConnectedBox`).
@@ -23,6 +23,18 @@ impl Item<'_> {
 
     pub fn title(&self) -> &str {
         self.b.title()
+    }
+
+    pub fn indicator(&self) -> Indicator {
+        let fallback;
+        let activity = match &self.activity {
+            Some(activity) => activity,
+            None => {
+                fallback = Activity::of(self.b, 0, self.power.current, crate::activity::now());
+                &fallback
+            }
+        };
+        Indicator::of(self.b, activity, self.power.current, &self.power)
     }
 }
 

@@ -16,6 +16,10 @@ sidebar and keeps the parts of the Boxes view that carry that detail.
       finished, approval, question, sign-in, blocked, failed, unavailable,
       inactive, with label, message and approval count. The inbox's states,
       the status lights and the Needs you / Working filters all come from it.
+- [x] **Activity and maintenance indicators.** Port `BoxIndicator.swift`,
+      `BoxStatusLight.swift`, and `BoxMaintenanceIndicators.swift`. Sidebar,
+      inbox, task cards, workspace, and chooser share the indicator. Only a
+      visible working light animates. Boxes and chooser show maintenance badges.
 - [x] **Work grouping.** Port `C/OrchestratorWork.swift`
       (`OrchestratorWork.groups`, `OrchestratorFamily.families`, `state(of:)`,
       `statusLabel(for:)`) into `src/app.rs`, with

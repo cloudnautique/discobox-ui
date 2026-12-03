@@ -66,6 +66,17 @@ lucide!(
     r#"<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>"#
 );
 lucide!(GAUGE, "gauge", r#"<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>"#);
+lucide!(UPGRADE, "upgrade", r#"<circle cx="12" cy="12" r="9"/><path d="M12 16V8m-4 4 4-4 4 4"/>"#);
+lucide!(
+    REPAIR,
+    "repair",
+    r#"<path d="m4 3 4 1 1 3-2 2-3-1-1-4 3 2 1-1-2-3m4 6 11 11-2 2L7 10m6-1 3-3 1-2 4-2 1 1-2 4-2 1-3 3m-4 4-5 5a2 2 0 0 1-3-3l5-5"/>"#
+);
+lucide!(
+    REPAIR_FILLED,
+    "repair-filled",
+    r#"<path fill="currentColor" d="m4 3 4 1 1 3-2 2-3-1-1-4 3 2 1-1-2-3m4 6 11 11-2 2L7 10Z"/><path fill="currentColor" d="m13 9 3-3 1-2 4-2 1 1-2 4-2 1-3 3Zm-2 6-5 5a2 2 0 0 1-3-3l5-5Z"/>"#
+);
 lucide!(X, "x", r#"<path d="M18 6 6 18"/><path d="m6 6 12 12"/>"#);
 lucide!(
     ELLIPSIS,

@@ -9,6 +9,7 @@ pub mod editor;
 mod files;
 pub mod icons;
 mod inbox;
+mod maintenance;
 pub mod new_box;
 mod pool_resources;
 mod services;
@@ -23,18 +24,19 @@ mod usage;
 mod widgets;
 mod workspace;
 
-use crate::app::{Connection, State};
+use crate::app::{Connection, Presence, State};
 use crate::theme::{Palette, font};
 use rune::{Cx, El, col, el, icon, row, text};
 use widgets::{button, hairline_v, icon_button};
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let p = Palette::new(s.prefs.app_appearance.is_dark(cx.system_dark()));
+    let animate_lights = s.presence == Presence::Focused && !cx.is_reduced_motion();
     let mut body = row().grow(1.0).min_h(0.0).w_full();
     let sidebar = s.prefs.sidebar_visible && !s.in_focus_mode();
     let width = cx.window_size().0 - if sidebar { s.sidebar_width } else { 0.0 };
     if sidebar {
-        body = body.child(sidebar::sidebar(s, &p)).child(hairline_v(&p));
+        body = body.child(sidebar::sidebar(s, animate_lights, &p)).child(hairline_v(&p));
     }
     let mut root = col()
         .key("root")
@@ -43,10 +45,10 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .fill(p.canvas)
         .child(toolbar(s, &p))
         .child(recovery_banners(s, &p))
-        .child(body.child(workspace::workspace(s, width, &p)))
+        .child(body.child(workspace::workspace(s, width, animate_lights, &p)))
         .child(status_bar(s, &p));
     if s.chooser.is_some() {
-        root = root.child(chooser::chooser(s, &p));
+        root = root.child(chooser::chooser(s, animate_lights, &p));
     }
     if s.commands_open {
         root = root.child(commands::commands(s, &p));

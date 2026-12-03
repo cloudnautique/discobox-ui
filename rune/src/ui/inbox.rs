@@ -6,12 +6,11 @@ use super::icons;
 use super::sidebar::{box_menu, empty_state};
 use super::widgets::status_light;
 use crate::app::{BoxRef, InboxFilter, State};
-use crate::model::Indicator;
 use crate::theme::{Palette, font};
 use crate::work::{self, Family, WorkState};
 use rune::{Color, Cursor, El, ScrollSpec, Tx, col, el, icon, row, text};
 
-pub fn list(s: &State, p: &Palette) -> El {
+pub fn list(s: &State, animate_lights: bool, p: &Palette) -> El {
     let items = s.work_items();
     let families = s.inbox_families(&items);
     let selected = s.selected.as_ref();
@@ -48,7 +47,7 @@ pub fn list(s: &State, p: &Palette) -> El {
         }
         for f in leads {
             let on = selected.is_some_and(|r| f.contains(&r.host, &r.id));
-            list = list.child(lead_row(s, f, on, show_computer, p));
+            list = list.child(lead_row(s, f, on, show_computer, animate_lights, p));
         }
     }
     col().w_full().grow(1.0).min_h(0.0).child(list.scroll(ScrollSpec::default()).grow(1.0).min_h(0.0))
@@ -74,18 +73,7 @@ fn section_header(state: WorkState, count: usize, collapsed: bool, p: &Palette) 
         .child(text(count.to_string()).font(font::CAPTION2).color(p.text_tertiary))
 }
 
-/// The light for a family: the source box's power, warmed to attention while it needs you.
-fn indicator(f: &Family) -> Indicator {
-    let source = f.status_source();
-    let base = Indicator::of(source.b, source.power.current);
-    match f.state() {
-        WorkState::NeedsYou if base != Indicator::Error => Indicator::Attention,
-        WorkState::Unknown => Indicator::Unavailable,
-        _ => base,
-    }
-}
-
-fn lead_row(s: &State, f: &Family, selected: bool, show_computer: bool, p: &Palette) -> El {
+fn lead_row(s: &State, f: &Family, selected: bool, show_computer: bool, animate_lights: bool, p: &Palette) -> El {
     let lead = f.lead;
     let source = f.status_source();
     let target = BoxRef::new(lead.host, &lead.b.id);
@@ -135,7 +123,7 @@ fn lead_row(s: &State, f: &Family, selected: bool, show_computer: bool, p: &Pale
             s.select(menu_target.clone());
             box_menu(s, &menu_target, press, tx);
         })
-        .child(status_light(indicator(f), p))
+        .child(status_light(source.indicator(), animate_lights, p))
         .child(detail)
         .child(if tasks > 0 {
             row()

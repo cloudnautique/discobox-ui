@@ -26,7 +26,7 @@ impl Power {
     pub fn of(b: &Sandbox, reachable: bool, now: f64) -> Power {
         let reason = if !reachable {
             Some("The connection or box list is out of date")
-        } else if let Some(reported) = b.runtime.state_reported_at.as_deref().filter(|_| !b.is_archived()) {
+        } else if let Some(reported) = b.runtime.state_reported_at.as_deref().filter(|_| !b.archived_or_deleted()) {
             match parse_server_date(reported) {
                 Some(t) if (now - t).abs() <= MAXIMUM_REPORT_AGE => None,
                 _ => Some("The pool has not confirmed this box’s power state recently"),
