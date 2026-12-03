@@ -53,6 +53,9 @@ jobs:
       - run: cargo clippy --all-targets
 
   build:
+    env:
+      # Reserve thin LTO for release tags and include the setting in the Rust cache key.
+      CARGO_PROFILE_RELEASE_LTO: ${{ startsWith(github.ref, 'refs/tags/rune-v') && 'thin' || 'off' }}
     strategy:
       fail-fast: false
       matrix:
