@@ -57,9 +57,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, name: linux-x86_64, exe: discobox, extension: tar.gz }
-          - { os: macos-latest, name: macos-arm64, exe: discobox, extension: tar.gz }
-          - { os: windows-latest, name: windows-x86_64, exe: discobox.exe, extension: zip }
+          - { os: ubuntu-latest, name: linux-x86_64, exe: discobox }
+          - { os: macos-latest, name: macos-arm64, exe: discobox }
+          - { os: windows-latest, name: windows-x86_64, exe: discobox.exe }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -80,6 +80,7 @@ jobs:
             (github.event_name == 'push' &&
               (github.ref == 'refs/heads/rune' || startsWith(github.ref, 'refs/tags/rune-v'))) }}
       - name: Package
+        id: package
         if: >-
           ${{ github.event_name == 'workflow_dispatch' ||
             (github.event_name == 'push' &&
@@ -87,7 +88,6 @@ jobs:
         shell: bash
         run: |
           package="discobox-${{ matrix.name }}"
-          archive="$package.${{ matrix.extension }}"
           mkdir -p "dist/$package"
           cp README.md assets/fonts/OFL.txt "dist/$package/"
           if [ "$RUNNER_OS" = macOS ]; then
@@ -97,10 +97,13 @@ jobs:
           fi
           cd dist
           if [ "$RUNNER_OS" = Windows ]; then
+            archive="$package.zip"
             7z a -tzip "$archive" "$package" >/dev/null
           else
+            archive="$package.tar.gz"
             tar czf "$archive" "$package"
           fi
+          printf 'path=rune/dist/%s\n' "$archive" >> "$GITHUB_OUTPUT"
       # Upload the finished archive directly so Actions downloads take one extraction.
       - uses: actions/upload-artifact@v7
         if: >-
@@ -108,7 +111,7 @@ jobs:
             (github.event_name == 'push' &&
               (github.ref == 'refs/heads/rune' || startsWith(github.ref, 'refs/tags/rune-v'))) }}
         with:
-          path: rune/dist/discobox-${{ matrix.name }}.${{ matrix.extension }}
+          path: ${{ steps.package.outputs.path }}
           archive: false
           if-no-files-found: error
 
