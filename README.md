@@ -1,84 +1,84 @@
-# Discobox (Rune)
+# Discobox
 
-A native Discobox client for macOS, Windows and Linux, built on
-[Rune](https://github.com/anomalyco/rune). It rebuilds the experience of the
-SwiftUI app in this repository (`../Sources`, macOS only) as one cross-platform
-app that feels native on each OS, with its keybindings, menus and settings.
+Discobox is a native client for macOS, Windows, and Linux, built on
+[Rune](https://github.com/anomalyco/rune). The macOS SwiftUI app lives on the
+[`swift` branch](https://github.com/cloudnautique/discobox-ui/tree/swift).
 
-It lives on the `rune` branch, in this folder, and builds on its own: run
-`cargo` from `rune/`. CI is `.github/workflows/rune.yml`. Every run uploads
-Linux, macOS and Windows builds as workflow artifacts, and a `rune-v*` tag
-publishes them as a pre-release. The Swift app's workflow and `v*` tags are
-untouched.
+## Build, run, and test
 
-- `docs/UX-SPEC.md` is the behavioural reference: every screen, string, key and
-  cadence of discobox-ui, with the Windows/Linux equivalents in §7.
-- `docs/WIRE.md` covers the server's routes, the terminal attach protocol and the
-  event stream.
-- `docs/PARITY.md` is the work queue: each slice and what is left.
-
-## Run
+Install the stable Rust toolchain. On Ubuntu, install the libraries needed by
+the Desktop viewer and the Linux renderer.
 
 ```sh
-cargo run                                  # the server the discobox CLI would use, plus its other servers
-cargo run -- --server lab                  # a named server from the CLI's servers.json, or an address
-cargo run -- --demo                        # offline fixtures; safe to click anything
-cargo test
-RUNE_SYSTEM_FONTS=off cargo run -- --snap out.png --scene dark --settle   # headless PNG of a scene
-cargo run -- --probe                       # print each configured computer's boxes and exit
+sudo apt-get install pkg-config libglib2.0-dev libxkbcommon-dev libwebkit2gtk-4.1-dev libdbus-1-dev
 ```
 
-The app reads the CLI's `servers.json` and iroh relay settings. Rune keeps its
-enrolled peer identity in Keychain on macOS, Credential Manager on Windows,
-or the desktop Secret Service on Linux. If the store has no Discobox identity,
-Rune imports the existing CLI key when present so an existing enrollment works.
-The CLI keeps using its own file, which Rune can read when the secure store is
-unavailable. A fresh Rune identity stays in the secure store. App preferences
-go in `desktop.json`.
+Run these commands from the repository root.
 
-Scenes for `--snap`: `demo`, `dark`, `light`, `archived`, `parents`,
-`two-computers`, `recovering`, `services`, `service-rail`, `desktop`.
+```sh
+cargo build
+cargo run -- --demo
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+```
 
-On Ubuntu, install `libxkbcommon-dev`, `libwebkit2gtk-4.1-dev` and `libdbus-1-dev` to build.
-Linux uses WebKitGTK 4.1 for the Desktop viewer and a Vulkan driver to render Rune.
-Mesa’s lavapipe is sufficient for headless snapshots. `DISCOBOX_IROH_LOG=debug` logs the
-network layer to stderr.
+Demo mode uses offline fixtures. To render a headless scene, write the PNG
+under the ignored `target/` directory.
 
-Native banners use the desktop notification service on Linux. On macOS they
-require an app bundle. Windows toasts require a Start menu shortcut registered
-with the AppUserModelID `Discobox.Desktop`.
+```sh
+mkdir -p target/snapshots
+RUNE_SYSTEM_FONTS=off cargo run -- --demo --snap target/snapshots/dark.png --scene dark --settle
+```
 
-## Shape
+Other scenes include `light`, `archived`, `parents`, `two-computers`,
+`recovering`, `services`, `service-rail`, and `desktop`. Linux needs a Vulkan
+driver. Mesa's lavapipe works for headless rendering.
 
-| Path | What it holds |
-|---|---|
-| `src/main.rs` | Startup, the computers to open, key routing, scenes. |
-| `src/app.rs` | All state and everything that changes it: connections, recovery, polling cadence, selection, filters, grouping, box actions, terminal details. There's no drawing here, and it's unit-tested. |
-| `src/ui/` | Views. Each one takes the state and the palette and returns elements. Handlers change `State`. |
-| `src/client/` | The boundary to a server. `ApiClient` speaks the REST API, and `DemoClient` serves fixtures. |
-| `src/net/` | Endpoints, transports (local socket, named pipe, HTTPS, iroh), the CLI's config files, peer identities. |
-| `src/keys.rs` | App shortcuts and leader (Ctrl-A) commands, with defaults per OS and validation. |
-| `src/prefs.rs` | Persisted preferences. |
-| `src/jobs.rs` | Worker threads; their answers land in `poll` on the UI thread. |
-| `src/theme.rs` | The Studio palette and type scale. |
+## Packages and desktop integration
 
-Rune is pre-release and pinned to one revision in `Cargo.toml`. Bump the
-dependency and every `[patch.crates-io]` line together.
+The [Rune workflow](.github/workflows/rune.yml) tests Linux, macOS, and Windows
+on pull requests and pushes to `main`. Pushes to `main` and manual runs upload
+packages. A `rune-v*` tag publishes the packages as a prerelease.
 
-## Licences
+On macOS, build and open an app bundle to use native notifications and register
+`discobox://` links.
 
-JetBrains Mono is bundled under the SIL OFL (`assets/fonts/OFL.txt`). Icons are
-from Lucide (ISC).
+```sh
+cargo build --release
+bash packaging/bundle-macos.sh target/release/discobox target/Discobox.app
+```
 
+Use **File → Register Box Links** to register the handler. On Linux this writes
+a desktop entry and updates the default handler with `xdg-mime`. On Windows the
+handler uses the executable's current location. Windows notifications require a
+Start menu shortcut with the AppUserModelID `Discobox.Desktop`.
 
-### Editor launch and box links
+The workspace's **Editor** menu opens VS Code or Zed through the installed
+Discobox CLI. The app prompts before setting up SSH aliases or starting a
+stopped box.
 
-Use the workspace’s Editor menu to open VS Code or Zed with the installed Discobox CLI. The
-app prompts for SSH alias setup and asks before starting a stopped box.
+## Configuration
 
-Use **File → Register Box Links** to make Rune the system handler for `discobox://` links.
-On macOS run the packaged `Discobox.app`. For a local macOS build, run
-`bash packaging/bundle-macos.sh target/debug/discobox target/Discobox.app` after building.
-On Linux registration writes a desktop entry and uses `xdg-mime` to set the default handler.
-On Windows it registers the current executable for the signed-in user. **File → Open Box Link…**
-also accepts a link directly. Links resolve against connected computers.
+Discobox reads the CLI's `servers.json` and iroh relay settings. It stores its
+peer identity in Keychain on macOS, Credential Manager on Windows, or Secret
+Service on Linux. An existing CLI key can be imported on first use. App
+preferences live in `desktop.json`. Set `DISCOBOX_IROH_LOG=debug` to log iroh
+activity to stderr.
+
+## Development
+
+- [Parity status](docs/PARITY.md) and [work list](docs/TODO.md)
+- [SwiftUI behavior reference](docs/UX-SPEC.md)
+- [Server wire protocols](docs/WIRE.md)
+- [Development guidance](CLAUDE.md)
+
+App state lives in `src/app.rs` and `src/app/`. Views live in `src/ui/`.
+The API and demo clients live in `src/client/`, with transports and identity
+handling in `src/net/`. Keep the Rune dependency and all `[patch.crates-io]`
+entries at the same pinned revision in `Cargo.toml`.
+
+## Licenses
+
+Discobox is [Apache 2.0 licensed](LICENSE). JetBrains Mono is bundled under the
+[SIL Open Font License](assets/fonts/OFL.txt). Icons are from Lucide (ISC).

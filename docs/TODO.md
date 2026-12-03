@@ -1,16 +1,17 @@
 # To do
 
-The ordered work list for the port. `PARITY.md` keeps the per-slice status;
-this file says what to build next and why. Swift references are under
-`../Sources/DiscoboxDesktop` (D/) and `../Sources/DiscoboxCore` (C/). Check an
-item off when it works in the demo and, read-only, against a real server.
+The ordered work list complements the per-slice status in [PARITY.md](PARITY.md).
+Swift references use [`D/`](https://github.com/cloudnautique/discobox-ui/tree/swift/Sources/DiscoboxDesktop)
+for the desktop app and [`C/`](https://github.com/cloudnautique/discobox-ui/tree/swift/Sources/DiscoboxCore)
+for core code. References to Swift tests also use the [`swift` branch](https://github.com/cloudnautique/discobox-ui/tree/swift).
+Check an item off when it works in the demo and can be verified with read-only
+checks against a real server.
 
 ## 1. Work inbox as the primary view
 
-Upstream's `explore/orchestrator-work-inbox` (merged into `rune`) adds an
-issue-driven inbox beside the box list. It's the direction, but the Swift
-version loses detail the Boxes view has. So the inbox becomes the default
-sidebar and keeps the parts of the Boxes view that carry that detail.
+The SwiftUI work inbox changes from `explore/orchestrator-work-inbox` added an
+issue-driven inbox beside the box list. Rune uses the inbox as its default
+sidebar and carries over detail from the Boxes view.
 
 - [x] **Agent activity.** Port `C/AgentActivity.swift`: working, idle,
       finished, approval, question, sign-in, blocked, failed, unavailable,

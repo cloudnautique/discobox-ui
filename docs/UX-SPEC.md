@@ -1,11 +1,12 @@
 # Discobox Desktop — UX Specification (reference for the Rune port)
 
-Source of truth: the macOS SwiftUI app at `discobox-ui` (SwiftUI and AppKit, macOS 14+). This document describes its behaviour so that the Rust/Rune rebuild can match it on macOS, Windows and Linux without reopening the Swift code.
+This reference records the behavior of the [macOS SwiftUI app](https://github.com/cloudnautique/discobox-ui/tree/swift)
+for the Rune client on macOS, Windows, and Linux. The file references point to
+the Swift branch.
 
-Path conventions:
-- `D/` means `Sources/DiscoboxDesktop/`.
-- `C/` means `Sources/DiscoboxCore/`.
-- Every section cites the files it was taken from.
+- [`D/`](https://github.com/cloudnautique/discobox-ui/tree/swift/Sources/DiscoboxDesktop) is the Swift desktop app.
+- [`C/`](https://github.com/cloudnautique/discobox-ui/tree/swift/Sources/DiscoboxCore) is the Swift core.
+- Paths such as `ARCHITECTURE.md` and `Companion/` start at the [Swift repository root](https://github.com/cloudnautique/discobox-ui/tree/swift).
 
 Wording conventions:
 - **must** marks behaviour the port has to reproduce.

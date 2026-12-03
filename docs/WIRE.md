@@ -6,9 +6,10 @@ This is a read-only investigation. I changed nothing and sent no mutating reques
 
 So the exec, service and screen JSON shapes come from the spec and code only; I could not check them live.
 
-Short paths used in cites:
-- `D` = `/workspace/discobox`
-- `U` = `/workspace/discobox-ui`
+Source references use these repository roots.
+
+- `D/` points to the [Discobox server and CLI](https://github.com/discobox-ai/discobox).
+- `U/` points to the [SwiftUI app and its Go companion](https://github.com/cloudnautique/discobox-ui/tree/swift).
 
 ---
 

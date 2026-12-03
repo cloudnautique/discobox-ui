@@ -1,9 +1,9 @@
-# Working on the Rune port (rune/)
+# Working on Discobox with Rune
 
-This is a port of the SwiftUI app in this repo (`../Sources`) to Rune. Behaviour comes
-from `docs/UX-SPEC.md`, whose `D/` and `C/` paths are `../Sources/DiscoboxDesktop/` and
-`../Sources/DiscoboxCore/`. Reproduce what they say rather than inventing it, and keep the UI copy verbatim. Pick
-work from `docs/PARITY.md` and update its row when a slice moves.
+[The SwiftUI app](https://github.com/cloudnautique/discobox-ui/tree/swift) is the basis of the
+[behavior reference](docs/UX-SPEC.md). Follow the reference and keep its UI copy
+verbatim. Pick work from [the parity table](docs/PARITY.md) and update the
+corresponding row when a slice moves.
 
 ## Never touch real boxes while testing
 
@@ -17,7 +17,7 @@ one awake.
 
 - State and logic live in `src/app.rs`, and views in `src/ui/` stay pure.
   - Unit-test new behaviour in `app.rs`, with a demo `State` and inline jobs (see its tests).
-  - Add a `--snap` scene in `main.rs` for each new screen, and look at the PNG.
+  - Add a `--snap` scene in `src/main.rs` for each new screen and inspect the PNG under `target/snapshots/`.
 - Talk to the server only from worker threads, through `Jobs`. Results come back
   as `Msg` and are applied in `State::apply`. Each result carries the host's
   generation, and a stale one is dropped.

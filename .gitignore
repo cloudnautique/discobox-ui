@@ -1,3 +1,36 @@
-target/
+# Rune build products and rendered captures
+/target/
+/dist/
 *.png
-!assets/**/*.png
+!/assets/**/*.png
+
+# Machine-local settings and agent state
+.DS_Store
+.idea/
+.vscode/
+.agents/
+.codex/
+
+# Credentials, signing material, and local environment
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+.netrc
+.aws/
+.ssh/
+credentials.json
+secrets.json
+
+# Runtime data, diagnostics, and captures
+*.log
+*.sock
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+/screenshots/
+/captures/
