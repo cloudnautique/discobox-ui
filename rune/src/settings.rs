@@ -344,6 +344,7 @@ pub enum Msg {
     PeerId(Result<String, String>),
     NotificationTest(Result<(), String>),
     Catalog(crate::settings_catalog::Reply),
+    Credential(crate::credentials::Reply),
 }
 
 pub struct Settings {
@@ -359,6 +360,7 @@ pub struct Settings {
     pub selected: Option<String>,
     pub computer_name: TextEdit,
     pub catalog: Panel,
+    pub credentials: crate::credentials::Panel,
     pub catalog_host: Option<String>,
     pub editor: Option<Editor>,
     /// A saved profile awaiting "Remove saved computer?", by its index.
@@ -521,6 +523,7 @@ impl Settings {
             catalog: Panel::default(),
             harness_manager: Default::default(),
             is_harness_window: false,
+            credentials: crate::credentials::Panel::default(),
             catalog_host: None,
             editor: None,
             removing: None,
@@ -623,9 +626,15 @@ impl Settings {
             self.catalog.apply(reply);
             return;
         }
+        if let Msg::Credential(reply) = msg {
+            self.apply_credential(reply);
+            return;
+        }
         let Some(e) = &mut self.editor else { return };
         match msg {
-            Msg::NotificationTest(_) | Msg::Catalog(_) | Msg::HarnessManagement(_) => unreachable!(),
+            Msg::NotificationTest(_) | Msg::Catalog(_) | Msg::HarnessManagement(_) | Msg::Credential(_) => {
+                unreachable!()
+            }
             Msg::Tested { id, .. } if id != e.test_id => {}
             Msg::Tested { name, result, .. } => {
                 e.testing = false;

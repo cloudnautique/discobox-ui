@@ -32,6 +32,7 @@ zeroize = "1"
 serde_yaml_ng = "0.10"
 url = "2"
 sha2 = "0.10"
+time = { version = "0.3", features = ["formatting", "parsing"] }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["env-filter", "fmt", "ansi"] }
 # HTTPS servers, honouring the proxy settings; crypto from ring, which iroh already builds.
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }

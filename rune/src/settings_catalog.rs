@@ -131,6 +131,7 @@ impl Settings {
         if self.catalog.key == key {
             return;
         }
+        self.reset_credential();
         self.catalog = Panel { key, serial: self.catalog.serial + 1, search: TextEdit::new(""), ..Panel::default() };
         self.refresh_catalog();
     }

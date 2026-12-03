@@ -1,6 +1,8 @@
 //! The Discobox REST API, called directly: the companion's request surface
 //! (`Companion/internal/bridge`) without the Go process in between.
 
+#[path = "credential_api.rs"]
+mod credential_api;
 mod harness;
 pub(super) mod workspace;
 
@@ -283,6 +285,15 @@ impl Client for ApiClient {
                 | Operation::DiscardHarnessChanges
         ) {
             return self.harness(request);
+        }
+        if matches!(
+            request.operation,
+            Operation::CredentialDetails
+                | Operation::UpdateSecretLimits
+                | Operation::RotateToken
+                | Operation::DeleteSecret
+        ) {
+            return runtime().block_on(self.credential(request));
         }
         match request.operation {
             Operation::NewShell => self.new_shell(request),

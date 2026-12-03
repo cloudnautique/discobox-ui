@@ -20,6 +20,8 @@ use std::sync::Arc;
 #[serde(rename_all = "camelCase")]
 pub enum Operation {
     CredentialRoutes,
+    CredentialDetails,
+    RotateToken,
     BoxLink,
     ServerPeer,
     SetDefaultHarness,
@@ -79,6 +81,7 @@ impl Operation {
             NewShell => Permission::Shell,
             SetDefaultHarness
             | UpdateSecretLimits
+            | RotateToken
             | SaveHarnessChanges
             | DiscardHarnessChanges
             | UpdatePoolProxy
@@ -107,7 +110,7 @@ impl Operation {
 }
 
 /// One request, with the field names of discobox-ui's companion `wire.Request`.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Request {
     pub operation: Operation,
@@ -133,12 +136,22 @@ pub struct Request {
     pub prompt: Option<String>,
     #[serde(rename = "requestID", skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
+    #[serde(rename = "secretID", skip_serializing_if = "Option::is_none")]
+    pub secret_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub payload: Option<serde_json::Value>,
+    #[serde(skip)]
+    pub sensitive_value: Option<zeroize::Zeroizing<String>>,
     #[serde(rename = "discoboxAPI", skip_serializing_if = "Option::is_none")]
     pub discobox_api: Option<bool>,
+}
+
+impl fmt::Debug for Request {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Request").field("operation", &self.operation).finish_non_exhaustive()
+    }
 }
 
 impl Request {
@@ -156,8 +169,10 @@ impl Request {
             remote_path: None,
             prompt: None,
             request_id: None,
+            secret_id: None,
             kind: None,
             payload: None,
+            sensitive_value: None,
             discobox_api: None,
         }
     }
@@ -279,6 +294,17 @@ pub fn decode<T: serde::de::DeserializeOwned>(op: Operation, body: &[u8]) -> Res
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn debug_and_request_serialization_keep_replacement_tokens_private() {
+        let mut req = Request::new(Operation::RotateToken);
+        req.payload = Some(serde_json::json!({"detail": "redact-this-payload"}));
+        req.sensitive_value = Some(zeroize::Zeroizing::new("fixture-token".to_owned()));
+        let debug = format!("{req:?}");
+        assert!(!debug.contains("redact-this-payload"));
+        assert!(!debug.contains("fixture-token"));
+        assert!(!serde_json::to_string(&req).unwrap().contains("fixture-token"));
+    }
 
     #[test]
     fn requests_encode_with_the_companions_field_names() {

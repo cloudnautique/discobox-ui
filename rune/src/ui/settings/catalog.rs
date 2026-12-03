@@ -1,4 +1,5 @@
 use super::{button, field, line, menu_button, note, section};
+use crate::credentials::Mode;
 use crate::settings::{Settings, Tab};
 use crate::settings_catalog::Catalog;
 use crate::theme::{Palette, font};
@@ -87,7 +88,21 @@ pub(super) fn view(w: &Settings, p: &Palette) -> Vec<El> {
                             .map(String::as_str)
                             .collect::<Vec<_>>()
                             .join(" · ");
-                        line(&credential.name, el(), Some(&kind_and_host), p)
+                        let mut actions = row().gap(6.0).center_y();
+                        for (mode, title) in
+                            [(Mode::Rotate, "Rotate token…"), (Mode::Details, "Details…"), (Mode::Delete, "Delete…")]
+                        {
+                            if mode == Mode::Rotate && credential.kind != "token" {
+                                continue;
+                            }
+                            let id = credential.id.clone();
+                            let name = credential.name.clone();
+                            actions =
+                                actions.child(button(title, title, false, p).disabled(w.catalog.busy).on_press(
+                                    move |w: &mut Settings| w.open_credential(id.clone(), name.clone(), mode),
+                                ));
+                        }
+                        line(&credential.name, actions, Some(&kind_and_host), p)
                     })
                     .collect()
             }
