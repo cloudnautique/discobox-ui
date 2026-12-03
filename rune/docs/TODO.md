@@ -54,7 +54,7 @@ sidebar and keeps the parts of the Boxes view that carry that detail.
     open.
 - [x] **Opening a lead** restores the agent layout, closes the inspector, and
       focuses the agent (`OrchestratorInboxView.open`).
-- [ ] **Harness usage section** stays docked at the bottom of both sidebar
+- [x] **Harness usage section** stays docked at the bottom of both sidebar
       modes (see 3).
 
 ## 2. Live terminal (`PARITY` 5)
@@ -80,7 +80,7 @@ each other.
       localhost link rewriting. A forward listens on the user's machine and
       tunnels to the box. Starting one doesn't change the box, so a forward
       may be tested read-only against a real box.
-- [ ] **Desktop viewer.** Covers `D/DesktopWindow.swift` and
+- [x] **Desktop viewer.** Covers `D/DesktopWindow.swift` and
       `D/WorkspaceDesktopButton.swift`: the box's desktop in its own window,
       over a forward.
 - [ ] **Files** (`PARITY` 15). Covers `D/FilesView.swift` and
@@ -102,10 +102,10 @@ each other.
       rotation from Settings is new upstream). Rune’s Credentials tab supports
       details, route and limit edits, deletion and rotation. Launch-time
       secrets still need the New Box sheet integration.
-- [ ] **Harness usage.** `D/HarnessUsageView.swift` (`HarnessUsageSection`)
+- [x] **Harness usage.** `D/HarnessUsageView.swift` (`HarnessUsageSection`)
       is the usage shelf in the sidebar, fed from `C/HarnessUsage.swift`.
       It's read-only.
-- [ ] **Computer usage: pool resources and network** (`PARITY` 17). Covers
+- [x] **Computer usage: pool resources and network** (`PARITY` 17). Covers
       `D/PoolResourcesView.swift` and `D/PoolNetworkView.swift`: CPU, memory
       and disk per computer, health levels, clear caches, and the proxy/CA
       editor. It opens from the inbox's computer menu. The view is

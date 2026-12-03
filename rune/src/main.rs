@@ -9,6 +9,7 @@ mod app;
 mod approvals;
 mod client;
 mod credentials;
+mod desktop;
 mod editor;
 mod event_inventory;
 mod files;
@@ -23,12 +24,14 @@ mod notifications;
 mod port_forward;
 mod prefs;
 mod read_counts;
+mod resources;
 mod services;
 mod settings;
 mod settings_catalog;
 mod terminal;
 mod theme;
 mod ui;
+mod usage;
 mod work;
 
 use app::{Host, Presence, State};
@@ -356,6 +359,21 @@ fn credential_scene(w: &mut settings::Settings, mode: credentials::Mode, edit_ro
 }
 
 /// Headless scenes run against the demo with jobs inline, so a snapshot shows data.
+fn pool_scene(s: &mut State, network: bool, clear: bool) {
+    demo_scene(s);
+    s.jobs.set_inline(true);
+    s.open_pool_resources("demo");
+    s.tick(0.0);
+    if network {
+        s.read_pool_network();
+        s.tick(0.0);
+    }
+    if clear {
+        s.review_pool_action(true);
+    }
+    s.jobs.set_inline(false);
+}
+
 fn demo_scene(s: &mut State) {
     s.hosts = vec![hosts::demo()];
     s.prefs = Prefs::default();
@@ -577,6 +595,23 @@ pub fn app_menu(s: &State, tx: &mut Tx) {
 }
 
 fn main() {
+    let mut args = std::env::args().skip(1);
+    if args.next().as_deref() == Some("--desktop-window") {
+        let title = args.next().unwrap_or_else(|| "Discobox".into());
+        let port = match args.next().as_deref() {
+            Some("demo") => None,
+            Some(port) => match port.parse::<u16>() {
+                Ok(port) if port != 0 => Some(port),
+                _ => std::process::exit(2),
+            },
+            None => std::process::exit(2),
+        };
+        if let Err(error) = desktop::run(&title, port) {
+            eprintln!("Couldn’t open Desktop: {error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     init_logging();
     if std::env::args().any(|a| a == "--probe") {
         std::process::exit(probe());
@@ -639,6 +674,7 @@ fn main() {
                     s.jobs.set_inline(false);
                 }
             }),
+            ("desktop", |s| service_scene(s, true)),
             ("services", |s| service_scene(s, true)),
             ("service-rail", |s| service_scene(s, false)),
             ("approvals", |s| approval_scene(s, None)),
@@ -650,6 +686,10 @@ fn main() {
             ("files-conflict", |s| {
                 files_scene(s);
                 s.files.conflict = Some(files::Conflict::demo());
+            }),
+            ("usage", |s| {
+                demo_scene(s);
+                s.usage.show_details = true;
             }),
             ("dark", |s| {
                 demo_scene(s);
@@ -797,6 +837,9 @@ fn main() {
                 shell_scene(s, false);
                 s.request_shell_rename("shell-2");
             }),
+            ("pool-resources", |s| pool_scene(s, false, false)),
+            ("pool-network", |s| pool_scene(s, true, false)),
+            ("pool-clear", |s| pool_scene(s, false, true)),
             ("start-prompt", |s| {
                 demo_scene(s);
                 s.open_chooser();

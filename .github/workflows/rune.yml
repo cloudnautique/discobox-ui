@@ -42,7 +42,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
-      - run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev
+      - run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwebkit2gtk-4.1-dev libdbus-1-dev
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rune
@@ -65,7 +65,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev
+        run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwebkit2gtk-4.1-dev libdbus-1-dev
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rune

@@ -128,7 +128,12 @@ fn services(s: &State, h: &Host, b: &Sandbox, p: &Palette) -> El {
     body.child(
         button("reconnect-ports", "Reconnect ports", false, p)
             .disabled(!live || session.finding)
-            .on_press(State::reconnect_ports),
+            .on_press(|s: &mut State| {
+                if let Some(target) = &s.selected {
+                    s.desktops.close(target);
+                }
+                s.reconnect_ports();
+            }),
     ).child(text("Desktop opens in the app. Other web ports open in your browser. Other ports provide a local address to copy. Forwards stay available while this app is connected.")
         .wrap().font(font::CAPTION).color(p.text_secondary))
 }
@@ -180,6 +185,13 @@ fn port_row(s: &State, forward: &Forward, show_name: bool, p: &Palette) -> El {
         text(format!("Box {} · {}", report.port, proto.to_uppercase())).font(font::CALLOUT).color(p.text).grow(1.0),
     );
     match proto {
+        "http" if report.is_desktop() => {
+            info = info.child(
+                button("open", "Open Desktop", false, p)
+                    .disabled(s.desktops.is_opening())
+                    .on_press(State::open_desktop),
+            );
+        }
         "http" | "https" => {
             info = info.child(
                 button("open", "Open", false, p)
@@ -261,6 +273,7 @@ pub fn rail(s: &State, h: &Host, b: &Sandbox, p: &Palette) -> El {
             report.protocol().to_uppercase()
         );
         let scheme = if report.protocol() == "https" { "https" } else { "http" };
+        let is_desktop = report.is_desktop() && report.protocol() == "http";
         let copy = address.clone();
         let mut item = col()
             .key(format!("rail-{}-{}", key.0, key.1))
@@ -280,7 +293,9 @@ pub fn rail(s: &State, h: &Host, b: &Sandbox, p: &Palette) -> El {
             })
             .help(tooltip)
             .on_press_tx(move |s: &mut State, tx| {
-                if key.1 {
+                if is_desktop {
+                    s.open_desktop();
+                } else if key.1 {
                     tx.copy(copy.clone());
                 } else {
                     s.open_service_port(key, scheme, tx);

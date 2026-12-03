@@ -314,7 +314,7 @@ fn resources(d: &NewBox, p: &Palette) -> El {
             .child(if health.messages.is_empty() { caption(&health.title, p) } else { warning(&health.title, p) })
             .child(el().grow(1.0))
             .child(
-                button("new-box-resources", "Details", false, p)
+                button("new-box-resources", if d.show_resources { "Hide Details" } else { "Details" }, false, p)
                     .disabled(d.creating)
                     .on_press(|s: &mut State| draft(s).show_resources ^= true),
             ),
@@ -327,12 +327,16 @@ fn resources(d: &NewBox, p: &Palette) -> El {
     }
     if d.show_resources {
         if let Some(pool) = d.pool() {
-            summary = summary.child(caption(&pool.resource_summary(), p));
+            let memory = crate::resources::bytes(crate::resources::number(&pool.resources["memory"]["availableBytes"]));
+            let cpu = crate::resources::cpu(crate::resources::number(&pool.resources["total"]["cpuVcpus"]));
+            let capacity = crate::resources::cpu(pool.cpu_capacity());
+            summary = summary.child(caption(&format!("Memory available {memory} · CPU {cpu} of {capacity}"), p));
         }
-        summary = summary.child(caption(
-            "Cache free space is not reported. A separate cache disk can be full even when the data disk has space.",
-            p,
-        ));
+        summary = summary.child(caption(crate::resources::CACHE_NOTE, p)).child(
+            button("new-box-manage-resources", "Manage Resources…", false, p)
+                .disabled(d.creating || d.loading)
+                .on_press(State::open_new_box_resources),
+        );
     }
     summary
 }

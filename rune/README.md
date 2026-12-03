@@ -37,10 +37,11 @@ unavailable. A fresh Rune identity stays in the secure store. App preferences
 go in `desktop.json`.
 
 Scenes for `--snap`: `demo`, `dark`, `light`, `archived`, `parents`,
-`two-computers`, `recovering`.
+`two-computers`, `recovering`, `services`, `service-rail`, `desktop`.
 
-Linux needs `libxkbcommon-dev` to build and a Vulkan driver at runtime (Mesa's
-lavapipe is enough for headless snapshots). `DISCOBOX_IROH_LOG=debug` logs the
+On Ubuntu, install `libxkbcommon-dev`, `libwebkit2gtk-4.1-dev` and `libdbus-1-dev` to build.
+Linux uses WebKitGTK 4.1 for the Desktop viewer and a Vulkan driver to render Rune.
+Mesa’s lavapipe is sufficient for headless snapshots. `DISCOBOX_IROH_LOG=debug` logs the
 network layer to stderr.
 
 Native banners use the desktop notification service on Linux. On macOS they
