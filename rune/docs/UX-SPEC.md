@@ -663,6 +663,7 @@ Connection list (Settings › Connections and Welcome):
 - "This computer" (`unix://`), plus the saved profiles.
 - Row status: "Connected", "Needs authorization", or "Saved".
 - Row actions: Connect / "Show Boxes" / "Retry now", "Edit…", "Remove…", "Copy Address", Disconnect.
+- Rune returns to the main window and scopes it to the computer after **Show Boxes** or a successful **Connect** from Settings. Other computers stay connected.
 
 ConnectionEditor:
 - Name.

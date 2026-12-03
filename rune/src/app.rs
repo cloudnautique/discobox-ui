@@ -430,6 +430,8 @@ pub struct State {
     pub title: String,
     /// What the Settings window was last sent, so it's sent only what changed.
     pub settings_sent: Option<crate::settings::Snapshot>,
+    settings_connect: Option<(String, u64)>,
+    settings_boxes_ready: bool,
     pub chooser: Option<Chooser>,
     /// The Commands sheet (Workspace Help, §3.4) is showing.
     pub commands_open: bool,
@@ -494,6 +496,8 @@ impl State {
             now: 0.0,
             title: String::new(),
             settings_sent: None,
+            settings_connect: None,
+            settings_boxes_ready: false,
             chooser: None,
             commands_open: false,
             popup: None,
@@ -663,7 +667,7 @@ impl State {
     /// Bring the hosts in line with the configured ones: add and connect new computers, rename
     /// or reconfigure known ones, and drop removed ones unless they are still connected (as in
     /// discobox-ui, removing a saved address leaves an active connection alone).
-    pub fn sync_hosts(&mut self, configured: Vec<Host>) {
+    pub fn sync_hosts(&mut self, configured: Vec<Host>, show_boxes_for: Option<&str>) {
         let ids: Vec<String> = configured.iter().map(|h| h.id.clone()).collect();
         let mut added = Vec::new();
         for c in configured {
@@ -691,8 +695,15 @@ impl State {
         if self.prefs.scope.as_ref().is_some_and(|id| self.host(id).is_none()) {
             self.prefs.scope = None;
         }
+        if self.settings_connect.as_ref().is_some_and(|(id, _)| self.host(id).is_none()) {
+            self.settings_connect = None;
+        }
         for id in added {
-            self.connect(&id);
+            if show_boxes_for == Some(id.as_str()) {
+                self.connect_from_settings(&id);
+            } else {
+                self.connect(&id);
+            }
         }
     }
 
@@ -722,7 +733,34 @@ impl State {
         self.connect_host(host_id, false);
     }
 
+    pub fn connect_from_settings(&mut self, host_id: &str) {
+        let Some(h) = self.host_mut(host_id) else { return };
+        // A saved configuration starts its own attempt even if the old one was recovering.
+        h.connection = Connection::Connecting;
+        self.connect(host_id);
+        self.settings_connect = self.host(host_id).map(|h| (h.id.clone(), h.generation));
+    }
+
+    pub fn show_boxes_from_settings(&mut self, host_id: &str) {
+        if self.host(host_id).is_some_and(|host| host.connection.is_connected()) {
+            self.settings_connect = None;
+            self.set_scope(Some(host_id.to_owned()));
+            self.settings_boxes_ready = true;
+        }
+    }
+
+    pub fn take_settings_boxes_ready(&mut self) -> bool {
+        std::mem::take(&mut self.settings_boxes_ready)
+    }
+
+    fn cancel_settings_connect(&mut self, host_id: &str) {
+        if self.settings_connect.as_ref().is_some_and(|(id, _)| id == host_id) {
+            self.settings_connect = None;
+        }
+    }
+
     fn connect_host(&mut self, host_id: &str, retire_transport: bool) {
+        self.cancel_settings_connect(host_id);
         self.invalidate_box_actions(host_id);
         self.shell_operations.retain(|target, _| target.host != host_id);
         let Some(h) = self.host_mut(host_id) else { return };
@@ -757,6 +795,7 @@ impl State {
     }
 
     pub fn disconnect(&mut self, host_id: &str) {
+        self.cancel_settings_connect(host_id);
         self.clear_host_notifications(host_id);
         self.invalidate_box_actions(host_id);
         self.shell_operations.retain(|target, _| target.host != host_id);
@@ -1068,6 +1107,13 @@ impl State {
                         if let Some(h) = self.host_mut(&host) {
                             h.next_refresh = now + interval;
                         }
+                        if self
+                            .settings_connect
+                            .as_ref()
+                            .is_some_and(|(id, attempt)| id == &host && *attempt == generation)
+                        {
+                            self.show_boxes_from_settings(&host);
+                        }
                         self.reconcile_inventory_selection(&host);
                         if missing_created {
                             self.refresh_host(&host);
@@ -1217,6 +1263,7 @@ impl State {
     }
 
     fn fail(&mut self, host: &str, e: ClientError, now: f64) {
+        self.cancel_settings_connect(host);
         let Some(h) = self.host_mut(host) else { return };
         h.refreshing = false;
         h.events = Default::default();
@@ -1961,6 +2008,104 @@ mod tests {
 
     fn r(id: &str) -> BoxRef {
         BoxRef::new("local", id)
+    }
+
+    #[test]
+    fn show_boxes_from_settings_scopes_the_workspace_and_requests_a_single_window_handoff() {
+        let mut s = connected(vec![demo_host("local", "This Computer"), demo_host("lab", "Lab")], Prefs::default());
+        s.select(r("demo-ui"));
+        s.show_boxes_from_settings("lab");
+        assert_eq!(s.prefs.scope.as_deref(), Some("lab"));
+        assert!(s.selected.as_ref().is_none_or(|selected| selected.host == "lab"));
+        assert!(s.host("local").unwrap().connection.is_connected());
+        assert!(s.take_settings_boxes_ready());
+        assert!(!s.take_settings_boxes_ready());
+
+        s.show_boxes_from_settings("lab");
+        assert!(s.take_settings_boxes_ready(), "Show Boxes still closes Settings when already scoped");
+    }
+
+    #[test]
+    fn settings_connect_shows_boxes_only_after_the_inventory_loads() {
+        let mut s = demo();
+        s.disconnect("local");
+        s.connect_from_settings("local");
+        s.tick(0.0);
+        assert!(s.host("local").unwrap().connection.is_connected());
+        assert!(!s.take_settings_boxes_ready());
+        assert!(s.prefs.scope.is_none());
+
+        s.tick(0.0);
+        assert_eq!(s.prefs.scope.as_deref(), Some("local"));
+        assert!(s.take_settings_boxes_ready());
+        assert!(!s.take_settings_boxes_ready());
+    }
+
+    #[test]
+    fn saving_a_new_settings_computer_opens_its_boxes_after_it_connects() {
+        for show_boxes_for in [Some("lab"), None] {
+            let mut s = demo();
+            s.sync_hosts(vec![demo_host("local", "This Computer"), demo_host("lab", "Lab")], show_boxes_for);
+            for _ in 0..4 {
+                s.tick(0.0);
+            }
+            assert!(s.host("lab").unwrap().connection.is_connected());
+            assert_eq!(s.prefs.scope.as_deref(), show_boxes_for);
+            assert_eq!(s.take_settings_boxes_ready(), show_boxes_for.is_some());
+        }
+    }
+
+    #[test]
+    fn saving_a_computer_supersedes_its_automatic_recovery() {
+        let mut s = demo();
+        s.hosts[0].connection = Connection::Recovering { error: "offline".into(), retry_at: 0.0 };
+        let mut saved = demo_host("local", "This Computer");
+        saved.config = "updated connection".into();
+        s.sync_hosts(vec![saved], Some("local"));
+        for _ in 0..4 {
+            s.tick(0.0);
+        }
+
+        assert!(s.host("local").unwrap().connection.is_connected());
+        assert_eq!(s.prefs.scope.as_deref(), Some("local"));
+        assert!(s.take_settings_boxes_ready());
+    }
+
+    #[test]
+    fn a_failed_settings_connect_never_hands_off_on_retry_or_recovery() {
+        for automatic in [false, true] {
+            let mut s = demo();
+            s.disconnect("local");
+            s.connect_from_settings("local");
+            let generation = s.host("local").unwrap().generation;
+            s.apply(
+                Msg::Project {
+                    host: "local".into(),
+                    generation,
+                    result: Err(ClientError::new("offline").kind(ErrorKind::Transport)),
+                },
+                0.0,
+            );
+            s.retry_host("local", automatic);
+            for _ in 0..4 {
+                s.tick(0.0);
+            }
+            assert!(s.host("local").unwrap().connection.is_connected());
+            assert!(s.prefs.scope.is_none());
+            assert!(!s.take_settings_boxes_ready());
+        }
+    }
+
+    #[test]
+    fn disconnecting_cancels_the_settings_handoff_for_an_in_flight_connect() {
+        let mut s = demo();
+        s.disconnect("local");
+        s.connect_from_settings("local");
+        s.tick(0.0);
+        s.disconnect("local");
+        s.tick(0.0);
+        assert!(s.prefs.scope.is_none());
+        assert!(!s.take_settings_boxes_ready());
     }
 
     #[test]
