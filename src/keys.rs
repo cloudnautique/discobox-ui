@@ -4,7 +4,7 @@
 //! Off macOS the primary modifier is Ctrl, and Ctrl-A stays the leader, so app shortcuts
 //! default to Ctrl+Shift chords that leave the terminal's own control keys alone (§7).
 
-use rune::{Chord, ChordKey, Key, KeyEvent};
+use rune::{Chord, ChordKey, ChordMod, Key, KeyEvent, KeyPlatform};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -107,8 +107,10 @@ impl Default for AppShortcuts {
 }
 
 /// Fixed shortcuts that can't be rebound: Refresh, Toggle Sidebar, Settings.
+pub const REFRESH_SHORTCUT: &str = if cfg!(target_os = "macos") { "mod+r" } else { "mod+shift+r" };
+
 pub fn fixed_refresh() -> Chord {
-    Chord::parse("mod+r").unwrap()
+    Chord::parse(REFRESH_SHORTCUT).unwrap()
 }
 pub fn fixed_sidebar() -> Chord {
     Chord::parse(if cfg!(target_os = "macos") { "ctrl+mod+s" } else { "mod+shift+b" }).unwrap()
@@ -117,9 +119,17 @@ pub fn fixed_settings() -> Chord {
     Chord::parse("mod+,").unwrap()
 }
 
+fn fixed_shortcuts() -> [Chord; 3] {
+    [fixed_refresh(), fixed_sidebar(), fixed_settings()]
+}
+
 impl AppShortcuts {
+    pub fn spec(&self, action: AppAction) -> &str {
+        self.0.get(&action).map(String::as_str).unwrap_or_else(|| action.default_chord())
+    }
+
     pub fn chord(&self, action: AppAction) -> Option<Chord> {
-        let spec = self.0.get(&action).map(String::as_str).unwrap_or(action.default_chord());
+        let spec = self.spec(action);
         if spec.trim().is_empty() { None } else { Chord::parse(spec).ok() }
     }
 
@@ -132,16 +142,16 @@ impl AppShortcuts {
         let mut out = BTreeMap::new();
         let mut seen: Vec<(Chord, AppAction)> = Vec::new();
         for action in AppAction::ALL {
-            let spec = self.0.get(&action).map(String::as_str).unwrap_or(action.default_chord()).trim().to_string();
+            let spec = self.spec(action).trim();
             if spec.is_empty() {
                 continue;
             }
-            match validate_shortcut(&spec) {
+            match validate_shortcut(spec) {
                 Err(e) => {
                     out.insert(action, e);
                 }
                 Ok(chord) => {
-                    if let Some((_, other)) = seen.iter().find(|(c, _)| *c == chord) {
+                    if let Some((_, other)) = seen.iter().find(|(c, _)| c.same_keys(&chord, KeyPlatform::current())) {
                         out.insert(action, format!("Already used by {}", other.title()));
                     } else {
                         seen.push((chord, action));
@@ -164,22 +174,25 @@ impl AppShortcuts {
 /// Shift, Option/Alt or Control, and must not take a reserved chord or a fixed one.
 pub fn validate_shortcut(spec: &str) -> Result<Chord, String> {
     let chord = Chord::parse(spec).map_err(|_| format!("“{spec}” isn’t a shortcut; try mod+shift+k"))?;
-    let primary = chord.has(rune::ChordMod::Primary) || (cfg!(target_os = "macos") && chord.has(rune::ChordMod::Super));
-    if !primary && !matches!(chord.key(), ChordKey::Function(_)) {
-        return Err(format!("Include {}", if cfg!(target_os = "macos") { "⌘" } else { "Ctrl" }));
+    let platform = KeyPlatform::current();
+    let modifiers = chord.mods_on(platform);
+    if fixed_shortcuts().iter().any(|fixed| fixed.same_keys(&chord, platform)) {
+        return Err("That shortcut is fixed".into());
+    }
+    if !modifiers.contains(&ChordMod::Primary) && !matches!(chord.key(), ChordKey::Function(_)) {
+        return Err(format!("Include {}", if platform == KeyPlatform::Mac { "⌘" } else { "Ctrl" }));
     }
     if let ChordKey::Char(c) = chord.key() {
-        let plain = !chord.has(rune::ChordMod::Shift) && !chord.has(rune::ChordMod::Alt);
+        if platform != KeyPlatform::Mac && c.is_ascii_alphabetic() && modifiers == [ChordMod::Primary] {
+            return Err("Ctrl+letter shortcuts are reserved for the terminal".into());
+        }
+        let plain = !modifiers.contains(&ChordMod::Shift) && !modifiers.contains(&ChordMod::Alt);
         if plain && "acvxzqw,rs".contains(c) {
             return Err("That shortcut belongs to the system or to Discobox".into());
         }
-        // Off macOS, Ctrl+Shift+C/V copy and paste in the terminal.
-        if !cfg!(target_os = "macos") && chord.has(rune::ChordMod::Shift) && (c == 'c' || c == 'v') {
-            return Err("Ctrl+Shift+C and V copy and paste in terminals".into());
+        if platform != KeyPlatform::Mac && modifiers == [ChordMod::Primary, ChordMod::Shift] && "acv".contains(c) {
+            return Err("Ctrl+Shift+A, C and V select all, copy and paste in terminals".into());
         }
-    }
-    if [fixed_refresh(), fixed_sidebar(), fixed_settings()].contains(&chord) {
-        return Err("That shortcut is fixed".into());
     }
     Ok(chord)
 }
@@ -559,6 +572,43 @@ mod tests {
     fn defaults_are_valid() {
         AppShortcuts::default().validate().unwrap();
         CommandBindings::default().validate().unwrap();
+    }
+
+    #[test]
+    #[cfg(not(target_os = "macos"))]
+    fn fixed_and_default_shortcuts_leave_control_letters_to_the_terminal() {
+        let chords = fixed_shortcuts()
+            .into_iter()
+            .chain(AppAction::ALL.map(|action| Chord::parse(action.default_chord()).unwrap()));
+        for chord in chords {
+            for letter in 'a'..='z' {
+                assert!(!chord.matches(&ctrl(letter)), "{chord:?} takes Ctrl+{letter}");
+            }
+        }
+        let mut refresh = ctrl('r');
+        refresh.mods.shift = true;
+        assert!(fixed_refresh().matches(&refresh));
+    }
+
+    #[test]
+    fn shortcuts_reject_the_leader_and_terminal_edit_keys() {
+        let leader = CommandBindings { leader: 'k', ..CommandBindings::default() };
+        assert!(validate_shortcut(&leader.leader_label()).is_err());
+        if !cfg!(target_os = "macos") {
+            for spec in ["mod+k", "ctrl+g", "mod+shift+a", "ctrl+shift+c", "ctrl+shift+v"] {
+                assert!(validate_shortcut(spec).is_err(), "accepted {spec}");
+            }
+        }
+    }
+
+    #[test]
+    fn shortcut_collisions_use_platform_modifier_aliases() {
+        let alias = if cfg!(target_os = "macos") { "cmd" } else { "ctrl" };
+        let mut shortcuts = AppShortcuts::default();
+        shortcuts.0.insert(AppAction::NewBox, "mod+shift+y".into());
+        shortcuts.0.insert(AppAction::SwitchBox, format!("{alias}+shift+y"));
+        assert_eq!(shortcuts.errors().get(&AppAction::SwitchBox).unwrap(), "Already used by New Box");
+        assert_eq!(validate_shortcut(&format!("{alias}+,")).unwrap_err(), "That shortcut is fixed");
     }
 
     #[test]

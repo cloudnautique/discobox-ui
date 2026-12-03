@@ -259,8 +259,11 @@ impl State {
     }
 
     pub fn reconnect_ports(&mut self) {
-        self.services.identity = None;
-        self.services.bindings = Bindings::default();
+        self.services = Session {
+            epoch: self.services.epoch.wrapping_add(1),
+            retained: std::mem::take(&mut self.services.retained),
+            ..Session::default()
+        };
         self.tick_services(self.now);
     }
 
@@ -342,7 +345,10 @@ impl State {
             }
             return;
         }
-        if self.services.epoch != epoch || self.services.identity != self.service_identity() {
+        if self.services.epoch != epoch
+            || self.services.identity.is_none()
+            || self.services.identity != self.service_identity()
+        {
             return;
         }
         match update {
@@ -545,6 +551,28 @@ mod tests {
         state.select(BoxRef::new("demo", "demo-ui"));
         state.tick(4.0);
         assert_eq!(state.services.ports().map(Forward::address).collect::<Vec<_>>(), before);
+    }
+
+    #[test]
+    fn reconnect_with_no_selection_ignores_an_in_flight_ports_reply() {
+        let mut state = State::new(vec![crate::hosts::demo()], Default::default());
+        state.jobs.set_inline(true);
+        state.connect_all();
+        for _ in 0..4 {
+            state.tick(0.0);
+        }
+        state.select(BoxRef::new("demo", "demo-ui"));
+        state.tick(0.0);
+        assert!(state.services.identity.is_some());
+        let old_epoch = state.services.epoch;
+
+        state.selected = None;
+        state.reconnect_ports();
+        assert_ne!(state.services.epoch, old_epoch);
+        state.apply_services(old_epoch, Update::Ports(Ok(Vec::new())), 1.0);
+        assert!(state.services.identity.is_none());
+        assert!(!state.services.is_available());
+        assert!(state.services.next_ports.is_none());
     }
 
     #[test]

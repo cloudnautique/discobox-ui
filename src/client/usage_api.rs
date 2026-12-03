@@ -155,7 +155,7 @@ impl ApiClient {
         if kind == "claude-headers" || req.name.as_deref() != Some(kind) {
             return Err(ClientError::new("Not a recorded quota response"));
         }
-        let endpoint = format!("/api{canonical}/response-body{query}");
+        let endpoint = format!("{canonical}/response-body{query}");
         let body = self.transport.quota_recording(&endpoint).await?;
         serialize(&json!({"text":body.map(|body| String::from_utf8_lossy(&body).into_owned()),"truncated":false}))
     }

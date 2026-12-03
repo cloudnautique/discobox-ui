@@ -4,10 +4,9 @@ use super::api::server_error_message;
 use super::{ClientError, Result};
 use crate::net::transport::{RequestBody, Transport};
 use serde::{Deserialize, Serialize};
-use std::io::Seek;
 use std::path::PathBuf;
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::io::AsyncWriteExt;
 use tokio_util::sync::CancellationToken;
@@ -122,24 +121,18 @@ pub async fn request(
         FileOp::Download { limit: Some(limit), .. } => Some(&limit.cancelled),
         _ => None,
     };
-    let mut response = cancellable_read(
-        cancellation,
-        transport.open_file_body(method, &agent, request_body(&operation, path, &progress)?),
-    )
-    .await?;
+    let body = request_body(&operation, path, &progress)?;
+    let mut response = cancellable_read(cancellation, transport.open_file_body(method, &agent, body.clone())).await?;
     if matches!(response.status(), 404 | 405) {
         let status = response.status();
-        let body = cancellable_read(cancellation, read_body(&mut response, 4096)).await?;
-        if status == 405 || String::from_utf8_lossy(&body).trim() == "404 page not found" {
-            response = cancellable_read(
-                cancellation,
-                transport.open_file_body(method, &legacy, request_body(&operation, path, &progress)?),
-            )
-            .await?;
+        let error = cancellable_read(cancellation, read_body(&mut response, 4096)).await?;
+        if status == 405 || String::from_utf8_lossy(&error).trim() == "404 page not found" {
+            drop(response);
+            response = cancellable_read(cancellation, transport.open_file_body(method, &legacy, body)).await?;
         } else if status == 404 && matches!(operation, FileOp::Stat) {
             return Ok(FileReply::Metadata(None));
         } else {
-            return Err(api_error(status, &body));
+            return Err(api_error(status, &error));
         }
     }
     let status = response.status();
@@ -202,11 +195,12 @@ fn request_body(operation: &FileOp, path: &str, progress: &Progress) -> Result<O
         FileOp::Mkdir => Some(RequestBody::Json(
             serde_json::to_vec(&serde_json::json!({"path":path,"parents":true})).unwrap().into(),
         )),
-        FileOp::Upload { source, size, .. } => {
-            let mut file = source.try_clone().map_err(file_error)?;
-            file.rewind().map_err(file_error)?;
-            Some(RequestBody::File { file: tokio::fs::File::from_std(file), size: *size, progress: progress.clone() })
-        }
+        FileOp::Upload { source, size, .. } => Some(RequestBody::File {
+            file: Arc::new(Mutex::new(source.try_clone().map_err(file_error)?)),
+            size: *size,
+            progress: progress.clone(),
+            reported: Arc::default(),
+        }),
         _ => None,
     })
 }
@@ -295,11 +289,61 @@ mod tests {
 }
 
 #[cfg(test)]
-mod drag_download_tests {
+mod transfer_http_tests {
     use super::*;
     use crate::net::endpoint::Endpoint;
-    use tokio::io::{AsyncBufReadExt, BufReader};
+    use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
     use tokio::net::TcpListener;
+
+    #[tokio::test]
+    async fn legacy_upload_replays_the_whole_file_and_reports_each_byte_once() {
+        use std::sync::atomic::{AtomicU64, Ordering};
+
+        crate::net::transport::runtime();
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let transport =
+            Transport::new(Endpoint::Http(format!("http://{}", listener.local_addr().unwrap())), Default::default());
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("upload.bin");
+        let bytes: Vec<_> = (0..150_000).map(|index| (index % 251) as u8).collect();
+        std::fs::write(&path, &bytes).unwrap();
+        let total = bytes.len() as u64;
+        let progress = Arc::new(AtomicU64::new(0));
+        let report = progress.clone();
+        let upload = request(
+            &transport,
+            "/box",
+            "/file",
+            FileOp::Upload { source: std::fs::File::open(path).unwrap(), size: total, version: None },
+            Arc::new(move |delta| {
+                report.fetch_add(delta, Ordering::Relaxed);
+            }),
+        );
+        let server = async {
+            for (path, status) in
+                [("/box/agent/files/content", "405 Method Not Allowed"), ("/api/box/files/content", "200 OK")]
+            {
+                let (socket, _) = listener.accept().await.unwrap();
+                let mut socket = BufReader::new(socket);
+                let mut line = String::new();
+                socket.read_line(&mut line).await.unwrap();
+                assert_eq!(line, format!("PUT {path}?path=%2Ffile&ifExists=fail HTTP/1.1\r\n"));
+                while line != "\r\n" {
+                    line.clear();
+                    assert_ne!(socket.read_line(&mut line).await.unwrap(), 0);
+                }
+                let mut body = vec![0; bytes.len()];
+                socket.read_exact(&mut body).await.unwrap();
+                assert_eq!(body, bytes);
+                let reply = format!("HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                socket.write_all(reply.as_bytes()).await.unwrap();
+            }
+        };
+        let (reply, ()) =
+            tokio::time::timeout(Duration::from_secs(5), async { tokio::join!(upload, server) }).await.unwrap();
+        assert!(matches!(reply.unwrap(), FileReply::Bytes(size) if size == total));
+        assert_eq!(progress.load(Ordering::Relaxed), total);
+    }
 
     #[tokio::test]
     async fn bounded_download_rejects_overflow_and_cancels_a_stalled_http_read() {

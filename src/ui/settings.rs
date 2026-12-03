@@ -286,7 +286,7 @@ fn notifications(w: &Settings, p: &Palette) -> Vec<El> {
 fn diagnostics(w: &Settings, p: &Palette) -> Vec<El> {
     let policy = w.prefs.discobox_refresh_policy;
     let paused = policy.manual || w.launch_guest_reads_disabled;
-    let primary = if MAC { "⌘R" } else { "Ctrl+R" };
+    let primary = crate::keys::display(crate::keys::REFRESH_SHORTCUT);
     let manual_note = format!(
         "Manual mode pauses scheduled reads, including approval checks. Box events continue to arrive. Use {primary} to refresh the workspace and open the approval inbox to check requests."
     );
@@ -855,7 +855,7 @@ fn editor(w: &Settings, e: &Editor, p: &Palette) -> El {
         .center_y()
         .child(button("connection-cancel", "Cancel", false, p).on_press(|w: &mut Settings| w.editor = None))
         .child(el().grow(1.0));
-    if e.testing {
+    if e.testing() {
         footer = footer.child(text("Testing…").font(font::CAPTION).color(p.text_secondary));
     }
     footer = footer
@@ -863,7 +863,7 @@ fn editor(w: &Settings, e: &Editor, p: &Palette) -> El {
             "connection-test",
             "Test Connection",
             false,
-            ready && !e.testing && !e.loading_identity,
+            ready && !e.testing() && !e.loading_identity,
             p,
             Settings::test,
         ))

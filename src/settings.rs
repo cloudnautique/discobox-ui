@@ -304,14 +304,13 @@ pub struct Editor {
     pub advanced: bool,
     pub peer_id: Option<String>,
     pub loading_identity: bool,
-    pub testing: bool,
-    /// Which test is current; an answer to an older one is dropped.
-    pub test_id: u64,
+    /// The in-flight test for this draft.
+    test_id: Option<u64>,
     /// The name of the profile a test verified.
     pub tested: Option<String>,
     pub error: Option<String>,
     /// The draft the last test or error belongs to; editing it clears them.
-    seen: (String, String, String, bool),
+    seen: (String, String, String, bool, Option<Kind>),
 }
 
 impl Editor {
@@ -328,8 +327,7 @@ impl Editor {
             advanced: false,
             peer_id: None,
             loading_identity: false,
-            testing: false,
-            test_id: 0,
+            test_id: None,
             tested: None,
             error: None,
             seen: Default::default(),
@@ -338,8 +336,12 @@ impl Editor {
         e
     }
 
-    fn draft_key(&self) -> (String, String, String, bool) {
-        (self.name.text.clone(), self.address.text.clone(), self.relays.text.clone(), self.direct_only)
+    fn draft_key(&self) -> (String, String, String, bool, Option<Kind>) {
+        (self.name.text.clone(), self.address.text.clone(), self.relays.text.clone(), self.direct_only, Some(self.kind))
+    }
+
+    pub fn testing(&self) -> bool {
+        self.test_id.is_some()
     }
 
     pub fn fields_empty(&self) -> bool {
@@ -359,7 +361,7 @@ impl Editor {
     /// Follow edits: the kind follows the address's prefix, and a changed draft drops the last
     /// test result and error.
     fn observe(&mut self) -> bool {
-        let key = self.draft_key();
+        let mut key = self.draft_key();
         if key == self.seen {
             return false;
         }
@@ -367,8 +369,10 @@ impl Editor {
             && let Some(kind) = detect_kind(&key.1)
         {
             self.kind = kind;
+            key.4 = Some(kind);
         }
         self.seen = key;
+        self.test_id = None;
         self.tested = None;
         self.error = None;
         true
@@ -402,6 +406,7 @@ pub struct Settings {
     pub credentials: crate::credentials::Panel,
     pub catalog_host: Option<String>,
     pub editor: Option<Editor>,
+    next_test_id: u64,
     /// A saved profile awaiting "Remove saved computer?", by its index.
     pub removing: Option<usize>,
     pub shortcut_drafts: Vec<(AppAction, TextEdit)>,
@@ -579,6 +584,7 @@ impl Settings {
             credentials: crate::credentials::Panel::default(),
             catalog_host: None,
             editor: None,
+            next_test_id: 0,
             removing: None,
             shortcut_drafts: Vec::new(),
             command_drafts: Vec::new(),
@@ -688,9 +694,13 @@ impl Settings {
             Msg::NotificationTest(_) | Msg::Catalog(_) | Msg::HarnessManagement(_) | Msg::Credential(_) => {
                 unreachable!()
             }
-            Msg::Tested { id, .. } if id != e.test_id => {}
-            Msg::Tested { name, result, .. } => {
-                e.testing = false;
+            Msg::Tested { id, name, result } => {
+                e.observe();
+                if e.test_id != Some(id) {
+                    return;
+                }
+                e.test_id = None;
+                e.tested = None;
                 match result {
                     Ok(()) => e.tested = Some(name),
                     Err((message, unauthorized)) => {
@@ -768,22 +778,28 @@ impl Settings {
         to_main(move |s, _| s.disconnect(&id));
     }
 
-    /// "Test Connection": read the default project over a fresh client. It only reads, and
-    /// never touches the main window's connection.
-    pub fn test(&mut self) {
-        let Some(e) = &mut self.editor else { return };
+    fn begin_connection_test(&mut self) -> Option<(u64, ConnectionProfile)> {
+        let e = self.editor.as_mut()?;
+        e.observe();
+        e.tested = None;
         let profile = match e.profile() {
             Ok(p) => p,
             Err(message) => {
                 e.error = Some(message);
-                return;
+                return None;
             }
         };
+        self.next_test_id = self.next_test_id.wrapping_add(1);
+        let id = self.next_test_id;
         e.error = None;
-        e.tested = None;
-        e.testing = true;
-        e.test_id += 1;
-        let id = e.test_id;
+        e.test_id = Some(id);
+        Some((id, profile))
+    }
+
+    /// "Test Connection": read the default project over a fresh client. It only reads, and
+    /// never touches the main window's connection.
+    pub fn test(&mut self) {
+        let Some((id, profile)) = self.begin_connection_test() else { return };
         self.jobs.spawn(move || {
             let name = profile.name.clone();
             let result = Endpoint::parse(&profile.endpoint).map_err(|m| (m, false)).and_then(|endpoint| {
@@ -817,14 +833,13 @@ impl Settings {
     // ---- keybindings ---------------------------------------------------------------------
 
     pub fn reset_keybinding_drafts(&mut self) {
-        let shortcuts = self.prefs.shortcuts();
+        let shortcuts = self.prefs.app_shortcuts.clone().unwrap_or_default();
         let bindings = self.prefs.bindings();
         self.set_drafts(&shortcuts, &bindings);
     }
 
     fn set_drafts(&mut self, shortcuts: &AppShortcuts, bindings: &CommandBindings) {
-        self.shortcut_drafts =
-            drafts(&AppAction::ALL, |a| shortcuts.0.get(&a).cloned().unwrap_or_else(|| a.default_chord().to_string()));
+        self.shortcut_drafts = drafts(&AppAction::ALL, |a| shortcuts.spec(a).to_string());
         self.command_drafts = drafts(&Command::ALL, |c| {
             bindings.bindings.get(&c).cloned().unwrap_or_else(|| c.default_keys().to_string())
         });
@@ -859,7 +874,10 @@ impl Settings {
     }
 
     pub fn keybindings_changed(&self) -> bool {
-        self.draft_shortcuts() != self.prefs.shortcuts() || self.draft_bindings() != self.prefs.bindings()
+        self.shortcut_drafts.iter().any(|(action, draft)| {
+            let saved = self.prefs.app_shortcuts.as_ref().map_or_else(|| action.default_chord(), |s| s.spec(*action));
+            draft.text.trim() != saved
+        }) || self.draft_bindings() != self.prefs.bindings()
     }
 
     pub fn save_keybindings(&mut self) {
@@ -975,6 +993,38 @@ mod tests {
     }
 
     #[test]
+    fn connection_test_replies_belong_to_the_editor_and_draft_that_started_them() {
+        let mut w = settings();
+        w.prefs.saved_connections = ["A", "B"]
+            .map(|name| ConnectionProfile {
+                name: name.into(),
+                endpoint: format!("https://{name}.example"),
+                ..ConnectionProfile::default()
+            })
+            .to_vec();
+        w.edit(Some(0));
+        let (a, _) = w.begin_connection_test().unwrap();
+        w.edit(Some(1));
+        let (b, _) = w.begin_connection_test().unwrap();
+        w.apply(Msg::Tested { id: a, name: "A".into(), result: Ok(()) });
+        assert!(w.editor.as_ref().unwrap().testing());
+        assert!(w.editor.as_ref().unwrap().tested.is_none());
+        w.apply(Msg::Tested { id: b, name: "B".into(), result: Ok(()) });
+        assert_eq!(w.editor.as_ref().unwrap().tested.as_deref(), Some("B"));
+
+        let (retry, _) = w.begin_connection_test().unwrap();
+        w.apply(Msg::Tested { id: retry, name: "B".into(), result: Err(("Unavailable".into(), false)) });
+        assert!(w.editor.as_ref().unwrap().tested.is_none());
+        assert_eq!(w.editor.as_ref().unwrap().error.as_deref(), Some("Unavailable"));
+
+        let (edited, _) = w.begin_connection_test().unwrap();
+        w.editor.as_mut().unwrap().address.replace_text("https://other.example");
+        w.apply(Msg::Tested { id: edited, name: "B".into(), result: Ok(()) });
+        assert!(!w.editor.as_ref().unwrap().testing());
+        assert!(w.editor.as_ref().unwrap().tested.is_none());
+    }
+
+    #[test]
     fn saving_a_connection_replaces_its_old_address() {
         let mut w = settings();
         w.prefs.saved_connections = vec![ConnectionProfile {
@@ -1059,6 +1109,24 @@ mod tests {
         w.restore_default_keybindings();
         w.save_keybindings();
         assert_eq!(w.prefs.app_shortcuts, None);
+    }
+
+    #[test]
+    #[cfg(not(target_os = "macos"))]
+    fn unsafe_saved_shortcuts_remain_editable_without_disabling_other_customizations() {
+        let mut shortcuts = AppShortcuts::default();
+        shortcuts.0.insert(AppAction::NewBox, "mod+g".into());
+        shortcuts.0.insert(AppAction::Help, "f2".into());
+        let mut w = Settings::new(Prefs { app_shortcuts: Some(shortcuts), ..Prefs::default() });
+        assert!(w.prefs.shortcuts().chord(AppAction::NewBox).is_none());
+        assert_eq!(w.prefs.shortcuts().spec(AppAction::Help), "f2");
+        assert!(w.shortcut_errors().contains_key(&AppAction::NewBox));
+        assert!(!w.keybindings_changed());
+
+        w.shortcut_drafts[0].1.replace_text("");
+        w.save_keybindings();
+        assert!(w.keybindings_valid());
+        assert!(!w.keybindings_changed());
     }
 
     #[test]

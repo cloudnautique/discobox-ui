@@ -555,21 +555,21 @@ fn menu_bar(mut app: App<State>) -> App<State> {
     }
     let prefs = Prefs::load();
     let shortcuts = prefs.shortcuts();
-    let keys = |a: AppAction| shortcuts.0.get(&a).cloned().unwrap_or_else(|| a.default_chord().to_string());
+    let keys = |action: AppAction| shortcuts.spec(action);
     app = app.menu_item(item("Settings…", Some("mod+,"), |s, _| settings::open(s, None)).id("settings"));
     let new_box = keys(AppAction::NewBox);
     for it in [
-        item("New Box", Some(&new_box), |s, tx| run_action(s, AppAction::NewBox, tx)).id("new-box"),
+        item("New Box", Some(new_box), |s, tx| run_action(s, AppAction::NewBox, tx)).id("new-box"),
         item("Open Box Link…", None, |s, _| ui::editor::open_link_entry(s)).id("open-box-link"),
         item("Register Box Links", None, |s, _| s.register_box_links()).id("register-box-links"),
-        item("Refresh Workspace", Some("mod+r"), |s, _| s.refresh()).id("refresh"),
+        item("Refresh Workspace", Some(keys::REFRESH_SHORTCUT), |s, _| s.refresh()).id("refresh"),
         item("Disconnect Selected Computer", None, |s, tx| run_command(s, Command::Disconnect, tx)).id("disconnect"),
     ] {
         app = app.menu_item(it.menu("File"));
     }
     for a in AppAction::ALL.into_iter().filter(|a| *a != AppAction::Help && *a != AppAction::NewBox) {
         let k = keys(a);
-        app = app.menu_item(item(a.title(), Some(&k), move |s, tx| run_action(s, a, tx)).id(a.id()).menu("Workspace"));
+        app = app.menu_item(item(a.title(), Some(k), move |s, tx| run_action(s, a, tx)).id(a.id()).menu("Workspace"));
     }
     app = app.menu_item(MenuItem::separator().menu("Workspace"));
     for c in Command::ALL {
@@ -581,7 +581,7 @@ fn menu_bar(mut app: App<State>) -> App<State> {
     }
     let help = keys(AppAction::Help);
     app.menu_item(
-        item("Workspace Help", Some(&help), |s, tx| run_action(s, AppAction::Help, tx)).id("help").menu("Help"),
+        item("Workspace Help", Some(help), |s, tx| run_action(s, AppAction::Help, tx)).id("help").menu("Help"),
     )
 }
 
@@ -595,15 +595,12 @@ pub fn app_menu(s: &State, tx: &mut Tx) {
             None => it,
         }
     };
-    let action = |a: AppAction| {
-        let spec = s.shortcuts.0.get(&a).cloned().unwrap_or_else(|| a.default_chord().to_string());
-        entry(format!("action:{}", a.id()), a.title(), &spec)
-    };
+    let action = |a: AppAction| entry(format!("action:{}", a.id()), a.title(), s.shortcuts.spec(a));
     let file = PopupMenu::new()
         .item(action(AppAction::NewBox))
         .item(PopupItem::new("open-box-link", "Open Box Link…"))
         .item(PopupItem::new("register-box-links", "Register Box Links"))
-        .item(entry("refresh".into(), "Refresh Workspace", "mod+r"))
+        .item(entry("refresh".into(), "Refresh Workspace", keys::REFRESH_SHORTCUT))
         .item(PopupItem::new("disconnect", "Disconnect Selected Computer"));
     let mut workspace = PopupMenu::new();
     for a in AppAction::ALL.into_iter().filter(|a| *a != AppAction::Help && *a != AppAction::NewBox) {

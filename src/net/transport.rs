@@ -11,10 +11,11 @@ use crate::client::{ClientError, ErrorKind};
 use bytes::Bytes;
 use futures_util::StreamExt;
 use http_body_util::{BodyExt, Full, Limited, StreamBody, combinators::UnsyncBoxBody};
-use std::sync::{Arc, OnceLock};
+use std::io::{Read, Seek, SeekFrom};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite};
-use tokio_util::io::ReaderStream;
 
 /// The logical host every non-HTTP transport sends (`endpoint.go`).
 pub const LOCAL_HOST: &str = "discobox.local";
@@ -66,9 +67,15 @@ impl Drop for ConnectionTask {
     }
 }
 
+#[derive(Clone)]
 pub(crate) enum RequestBody {
     Json(Bytes),
-    File { file: tokio::fs::File, size: u64, progress: Arc<dyn Fn(u64) + Send + Sync> },
+    File {
+        file: Arc<Mutex<std::fs::File>>,
+        size: u64,
+        progress: crate::client::files::Progress,
+        reported: Arc<AtomicU64>,
+    },
 }
 
 impl RequestBody {
@@ -88,12 +95,33 @@ impl RequestBody {
 }
 
 fn file_chunks(
-    file: tokio::fs::File,
-    progress: Arc<dyn Fn(u64) + Send + Sync>,
+    file: Arc<Mutex<std::fs::File>>,
+    size: u64,
+    progress: crate::client::files::Progress,
+    reported: Arc<AtomicU64>,
 ) -> impl futures_util::Stream<Item = std::io::Result<Bytes>> + Send + 'static {
-    ReaderStream::with_capacity(file, 64 * 1024).inspect(move |chunk| {
-        if let Ok(chunk) = chunk {
-            progress(chunk.len() as u64);
+    futures_util::stream::try_unfold(0, move |offset| {
+        let (file, progress, reported) = (file.clone(), progress.clone(), reported.clone());
+        async move {
+            if offset == size {
+                return Ok(None);
+            }
+            let bytes = tokio::task::spawn_blocking(move || {
+                // Each attempt has its own logical offset. Keep the seek and read together
+                // even if a read from a canceled HTTP body is still running.
+                let mut bytes = vec![0; (size - offset).min(64 * 1024) as usize];
+                let mut file = file.lock().map_err(|_| std::io::Error::other("Upload file lock poisoned"))?;
+                file.seek(SeekFrom::Start(offset))?;
+                file.read_exact(&mut bytes)?;
+                Ok::<_, std::io::Error>(Bytes::from(bytes))
+            })
+            .await??;
+            let end = offset + bytes.len() as u64;
+            let previous = reported.fetch_max(end, Ordering::Relaxed);
+            if end > previous {
+                progress(end - previous);
+            }
+            Ok(Some((bytes, end)))
         }
     })
 }
@@ -278,6 +306,10 @@ impl Transport {
     pub(crate) async fn quota_recording(&self, path: &str) -> Result<Option<Vec<u8>>, ClientError> {
         tokio::time::timeout(Duration::from_secs(6), async {
             let mut response = self.open("GET", path, None, "*/*", None).await?;
+            if response.status() == 404 {
+                drop(response);
+                response = self.open("GET", &format!("/api{path}"), None, "*/*", None).await?;
+            }
             if response.status() != 200 || response.headers().contains_key("X-Discobox-Audit-Truncated") {
                 return Ok(None);
             }
@@ -314,8 +346,8 @@ impl Transport {
                     req = req.header("Content-Type", b.content_type()).header("Content-Length", b.size());
                     req = match b {
                         RequestBody::Json(data) => req.body(data),
-                        RequestBody::File { file, progress, .. } => {
-                            req.body(reqwest::Body::wrap_stream(file_chunks(file, progress)))
+                        RequestBody::File { file, size, progress, reported } => {
+                            req.body(reqwest::Body::wrap_stream(file_chunks(file, size, progress, reported)))
                         }
                     };
                 }
@@ -406,9 +438,10 @@ where
             .header(hyper::header::CONTENT_LENGTH, body.size());
     }
     let body: UnsyncBoxBody<Bytes, std::io::Error> = match body {
-        Some(RequestBody::File { file, progress, .. }) => {
-            StreamBody::new(file_chunks(file, progress).map(|chunk| chunk.map(hyper::body::Frame::data))).boxed_unsync()
-        }
+        Some(RequestBody::File { file, size, progress, reported }) => StreamBody::new(
+            file_chunks(file, size, progress, reported).map(|chunk| chunk.map(hyper::body::Frame::data)),
+        )
+        .boxed_unsync(),
         json => Full::new(match json {
             Some(RequestBody::Json(data)) => data,
             _ => Bytes::new(),
@@ -454,5 +487,31 @@ async fn resolve_name(name: &str, addrs: &[std::net::SocketAddr]) -> Result<Endp
             "addr= is a peer’s sockets, but {record} names no peer, so {name} is an HTTPS server"
         ))),
         None => Ok(Endpoint::Http(format!("https://{name}"))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn overlapping_upload_attempts_read_from_independent_offsets() {
+        let mut file = tempfile::tempfile().unwrap();
+        let bytes: Vec<_> = (0..160_000).map(|index| (index % 251) as u8).collect();
+        std::io::Write::write_all(&mut file, &bytes).unwrap();
+        let file = Arc::new(Mutex::new(file));
+        let reported = Arc::new(AtomicU64::new(0));
+        let stream = || file_chunks(file.clone(), bytes.len() as u64, Arc::new(|_| {}), reported.clone());
+        let (first, retry) = (stream(), stream());
+        tokio::pin!(first, retry);
+        let chunk = 64 * 1024;
+        assert_eq!(first.next().await.unwrap().unwrap().as_ref(), &bytes[..chunk]);
+        assert_eq!(retry.next().await.unwrap().unwrap().as_ref(), &bytes[..chunk]);
+        assert_eq!(retry.next().await.unwrap().unwrap().as_ref(), &bytes[chunk..2 * chunk]);
+        assert_eq!(first.next().await.unwrap().unwrap().as_ref(), &bytes[chunk..2 * chunk]);
+        assert_eq!(first.next().await.unwrap().unwrap().as_ref(), &bytes[2 * chunk..]);
+        assert_eq!(retry.next().await.unwrap().unwrap().as_ref(), &bytes[2 * chunk..]);
+        assert!(retry.next().await.is_none());
+        assert_eq!(reported.load(Ordering::Relaxed), bytes.len() as u64);
     }
 }

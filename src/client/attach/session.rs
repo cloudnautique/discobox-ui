@@ -345,9 +345,7 @@ async fn run(
         }
     }
     let mut session = Resume::new();
-    let mut attempt = 0;
-    let mut fast_retry = true;
-    let mut stalls = 0;
+    let mut retry_budget = RetryBudget::default();
     let mut had_stream = false;
     loop {
         let revision = controls.borrow().reconnect;
@@ -371,28 +369,15 @@ async fn run(
             _ = delivery.events.closed() => break,
             failure = failing => match failure { Ok(()) => break, Err(error) => error },
         };
-        if connected_since.is_some_and(|at| at.elapsed() >= Duration::from_secs(30)) {
-            attempt = 0;
-            fast_retry = true;
-        }
+        retry_budget.connection_ended(connected_since.map(|at| at.elapsed()));
         let (status, retry_after) = match failure {
             Failure::Closed => break,
             Failure::Retry(message) => {
-                let delay = retry_delay(attempt, fast_retry && controls.borrow().visible);
-                if fast_retry && controls.borrow().visible {
-                    fast_retry = false;
-                } else {
-                    attempt += 1;
-                    fast_retry = false;
-                }
-                (Status::Reconnecting(message), Some(delay))
+                (Status::Reconnecting(message), Some(retry_budget.network_delay(controls.borrow().visible)))
             }
             Failure::Rejected(message) => (Status::Disconnected(message), None),
             Failure::Ended(message) => (Status::Ended(message), None),
-            Failure::Stalled => {
-                stalls += 1;
-                (Status::Stalled, (stalls < 3).then_some(Duration::from_secs(30)))
-            }
+            Failure::Stalled => (Status::Stalled, retry_budget.stall_delay()),
         };
         if delivery.status(status).await.is_err() {
             break;
@@ -420,11 +405,39 @@ async fn run(
                     break;
                 }
                 session = Resume::new();
-                attempt = 0;
-                fast_retry = true;
-                stalls = 0;
+                retry_budget = RetryBudget::default();
             }
         }
+    }
+}
+
+#[derive(Default)]
+struct RetryBudget {
+    attempt: usize,
+    tried_network: bool,
+    stalls: usize,
+}
+
+impl RetryBudget {
+    fn connection_ended(&mut self, connected_for: Option<Duration>) {
+        if connected_for.is_some_and(|duration| duration >= Duration::from_secs(30)) {
+            *self = Self::default();
+        }
+    }
+
+    fn network_delay(&mut self, visible: bool) -> Duration {
+        let fast = !self.tried_network && visible;
+        let delay = retry_delay(self.attempt, fast);
+        self.tried_network = true;
+        if !fast {
+            self.attempt += 1;
+        }
+        delay
+    }
+
+    fn stall_delay(&mut self) -> Option<Duration> {
+        self.stalls += 1;
+        (self.stalls < 3).then_some(Duration::from_secs(30))
     }
 }
 
@@ -435,4 +448,22 @@ fn retry_delay(attempt: usize, fast: bool) -> Duration {
     }
     let seconds = [30.0, 60.0, 120.0, 240.0, 270.0][attempt.min(4)];
     Duration::from_secs_f64(seconds * (1.0 + jitter / 9.0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn healthy_connections_restore_the_stall_retry_budget() {
+        let mut budget = RetryBudget::default();
+        for _ in 0..5 {
+            budget.connection_ended(Some(Duration::from_secs(30)));
+            assert!(budget.stall_delay().is_some());
+        }
+        budget.connection_ended(Some(Duration::from_secs(2)));
+        assert!(budget.stall_delay().is_some());
+        budget.connection_ended(None);
+        assert!(budget.stall_delay().is_none());
+    }
 }

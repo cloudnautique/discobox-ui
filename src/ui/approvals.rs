@@ -16,6 +16,9 @@ fn inbox(s: &State, p: &Palette) -> El {
     let selected =
         s.approvals.selected.as_ref().filter(|key| items.iter().any(|row| &row.key == *key)).cloned().or(first);
     let mut list = col().gap(8.0).w_full();
+    if let Some(message) = s.approvals.interruption {
+        list = list.child(text(message).wrap().font(font::CALLOUT).color(p.warning));
+    }
     if let Some(error) = s.approvals.error() {
         list = list.child(text(error.to_string()).wrap().font(font::CALLOUT).color(p.warning));
     }
