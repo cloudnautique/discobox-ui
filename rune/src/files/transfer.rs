@@ -13,7 +13,7 @@ pub struct Access {
 }
 
 impl Access {
-    async fn request(&self, path: &str, op: FileOp) -> Result<FileReply> {
+    pub(super) async fn request(&self, path: &str, op: FileOp) -> Result<FileReply> {
         self.client.files(&self.project, &self.sandbox, path, op, self.progress.clone()).await
     }
 
@@ -24,7 +24,7 @@ impl Access {
         }
     }
 
-    async fn stat(&self, path: &str) -> Result<Option<Entry>> {
+    pub(super) async fn stat(&self, path: &str) -> Result<Option<Entry>> {
         match self.request(path, FileOp::Stat).await? {
             FileReply::Metadata(entry) => Ok(entry),
             _ => Err(ClientError::new("Missing file metadata")),

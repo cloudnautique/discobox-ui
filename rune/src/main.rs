@@ -216,6 +216,9 @@ fn route_app_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if s.files.preview.is_some() {
+        return ui::file_preview::key(s, ev, tx);
+    }
     if s.new_box.is_some()
         || s.action_sheet.is_some()
         || s.editor_modal()
@@ -491,6 +494,14 @@ fn files_scene(s: &mut State) {
     s.jobs.set_inline(false);
 }
 
+fn file_preview_scene(s: &mut State, name: &str) {
+    files_scene(s);
+    s.jobs.set_inline(true);
+    s.show_file_preview(&format!("/workspace/discobox/{name}"));
+    s.tick(0.0);
+    s.jobs.set_inline(false);
+}
+
 /// `DISCOBOX_IROH_LOG` (off, error, warn, info, debug, trace, or a filter directive) logs the
 /// network layer to stderr, as it does for the CLI.
 fn init_logging() {
@@ -724,6 +735,10 @@ fn main() {
             ("approval-trust", |s| approval_scene(s, Some("demo-trust"))),
             ("approval-consent", |s| approval_scene(s, Some("demo-consent"))),
             ("files", files_scene),
+            ("file-preview-markdown", |s| file_preview_scene(s, "Preview.md")),
+            ("file-preview-code", |s| file_preview_scene(s, "preview.rs")),
+            ("file-preview-image", |s| file_preview_scene(s, "Discobox.png")),
+            ("file-preview-unsupported", |s| file_preview_scene(s, "preview.bin")),
             ("files-conflict", |s| {
                 files_scene(s);
                 s.files.conflict = Some(files::Conflict::demo());

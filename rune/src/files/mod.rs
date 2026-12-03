@@ -1,5 +1,6 @@
 //! The Files pane binds each navigation, selection and transfer to a single box.
 
+pub mod preview;
 mod transfer;
 
 use crate::app::{BoxRef, Msg, State};
@@ -72,6 +73,8 @@ pub struct Browser {
     pub transfer: Option<String>,
     pub progress: u64,
     pub export: Option<Export>,
+    pub preview: Option<preview::Preview>,
+    preview_ticket: u64,
     // Keep staged files alive until the user closes the workspace app, even if the file
     // manager takes the drag's paths and copies them after signalling drop completion.
     former_exports: Vec<Export>,
@@ -96,6 +99,7 @@ impl Browser {
 
 pub enum FilesUpdate {
     Listed(Result<Listing>),
+    Previewed { ticket: u64, result: Box<Result<preview::Loaded>> },
     Preflight(Result<Conflict>),
     Progress(u64),
     Uploaded(Result<usize>, String),
@@ -170,6 +174,7 @@ impl State {
         if path.trim().is_empty() {
             return;
         }
+        self.close_file_preview();
         self.files.path = TextEdit::new(&path);
         self.files.loading = true;
         self.files.sequence = self.files.sequence.wrapping_add(1);
@@ -189,6 +194,7 @@ impl State {
             return;
         }
         match update {
+            FilesUpdate::Previewed { ticket, result } => self.apply_file_preview(ticket, *result),
             FilesUpdate::Listed(result) => {
                 self.files.loading = false;
                 match result {

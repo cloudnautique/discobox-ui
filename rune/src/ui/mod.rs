@@ -6,6 +6,7 @@ pub mod audit_tools;
 mod chooser;
 mod commands;
 pub mod editor;
+pub(crate) mod file_preview;
 mod files;
 pub mod icons;
 mod inbox;
@@ -96,6 +97,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
     if s.approvals.open {
         root = root.child(approvals::sheet(s, &p));
+    }
+    if let Some(preview) = &s.files.preview {
+        root = root.child(file_preview::view(s, preview, cx.window_size(), &p));
     }
     if let Some(conflict) = &s.files.conflict {
         root = root.child(files::conflict(conflict, &p));
