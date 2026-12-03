@@ -278,6 +278,30 @@ impl Client for ApiClient {
         })
     }
 
+    fn files<'a>(
+        &'a self,
+        project: &'a str,
+        sandbox: &'a str,
+        path: &'a str,
+        operation: super::files::FileOp,
+        progress: super::files::Progress,
+    ) -> super::files::FileFuture<'a> {
+        Box::pin(async move {
+            let project = valid_id(Some(project), "project")?;
+            let sandbox = valid_id(Some(sandbox), "box")?;
+            let base = format!("/projects/{project}/sandboxes/{sandbox}");
+            let res = self.transport.request("GET", &base, None, DEFAULT_DEADLINE).await?;
+            if res.status != 200 {
+                return Err(ClientError::new(server_error_message(&res.body)));
+            }
+            let b: crate::model::Sandbox = serde_json::from_slice(&res.body).map_err(super::files::file_error)?;
+            if !b.is_running() {
+                return Err(ClientError::new("Start this box to open its files."));
+            }
+            super::files::request(&self.transport, &base, path, operation, progress).await
+        })
+    }
+
     fn perform(&self, request: &Request) -> Result<Vec<u8>> {
         if matches!(
             request.operation,

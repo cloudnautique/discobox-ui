@@ -6,7 +6,9 @@ mod api;
 pub use api::server_error_message;
 pub mod attach;
 mod demo;
+mod demo_files;
 pub(crate) mod events;
+pub mod files;
 
 pub use api::ApiClient;
 pub use api::workspace::{AuditPage, AuditRecord, SOURCES as AUDIT_SOURCES, Tool, ToolList, valid_ref};
@@ -270,6 +272,17 @@ pub trait Client: Send + Sync {
     {
         let _ = (project, sandbox, port);
         Box::pin(async { Err(ClientError::new("Port forwarding is unavailable on this computer")) })
+    }
+
+    fn files<'a>(
+        &'a self,
+        _project: &'a str,
+        _sandbox: &'a str,
+        _path: &'a str,
+        _operation: files::FileOp,
+        _progress: files::Progress,
+    ) -> files::FileFuture<'a> {
+        Box::pin(async { Err(ClientError::new("Files unavailable")) })
     }
 
     fn terminal_transport(&self) -> Option<&crate::net::transport::Transport> {

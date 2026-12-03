@@ -6,6 +6,7 @@ pub mod audit_tools;
 mod chooser;
 mod commands;
 pub mod editor;
+mod files;
 pub mod icons;
 mod inbox;
 pub mod new_box;
@@ -91,6 +92,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
     if s.approvals.open {
         root = root.child(approvals::sheet(s, &p));
+    }
+    if let Some(conflict) = &s.files.conflict {
+        root = root.child(files::conflict(conflict, &p));
     }
     widgets::with_popup(root, &s.popup, p.dark, |s: &mut State| &mut s.popup)
 }

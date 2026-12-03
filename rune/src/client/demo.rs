@@ -30,6 +30,7 @@ struct Inner {
     created: u32,
     deleted_demo_secret: bool,
     demo_secret: Option<Value>,
+    box_files: HashMap<String, super::demo_files::DemoFiles>,
 }
 
 const BOXES: &str = r#"{"sandboxes":[
@@ -78,6 +79,25 @@ fn ok(v: Value) -> Result<Vec<u8>> {
 }
 
 impl Client for DemoClient {
+    fn files<'a>(
+        &'a self,
+        _: &'a str,
+        sandbox: &'a str,
+        path: &'a str,
+        operation: super::files::FileOp,
+        progress: super::files::Progress,
+    ) -> super::files::FileFuture<'a> {
+        Box::pin(async move {
+            let mut inner = self.inner.lock().expect("demo lock");
+            let running =
+                Self::all_boxes(&inner).iter().any(|b| b["id"] == sandbox && b["runtime"]["runtimeState"] == "running");
+            if !running {
+                return Err(ClientError::new("Start this box to open its files."));
+            }
+            inner.box_files.entry(sandbox.into()).or_default().request(path, operation, progress)
+        })
+    }
+
     fn is_demo(&self) -> bool {
         true
     }
