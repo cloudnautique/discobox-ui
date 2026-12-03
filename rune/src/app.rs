@@ -178,7 +178,7 @@ impl BoxRef {
 pub struct Host {
     pub id: String,
     pub name: String,
-    /// The address as typed (`unix:///…`, `discobox://d1-…`, `https://…`).
+    /// The canonical address (`unix:///…`, `discobox://d1-…`, `https://…`).
     pub address: String,
     pub local: bool,
     pub client: SharedClient,
@@ -189,6 +189,7 @@ pub struct Host {
     /// How the host's client was configured (address, relays, direct-only); a change to it in
     /// Settings replaces the client.
     pub config: String,
+    pub editor_server: Option<crate::editor::Server>,
     pub(crate) generation: u64,
     pub reads: crate::read_counts::ReadCounts,
     refreshing: bool,
@@ -219,6 +220,7 @@ impl Host {
             boxes: Vec::new(),
             loaded: false,
             config: String::new(),
+            editor_server: None,
             generation: 0,
             reads: Default::default(),
             refreshing: false,
@@ -656,7 +658,8 @@ impl State {
             match self.host_mut(&c.id) {
                 Some(h) => {
                     h.name = c.name;
-                    if h.config != c.config {
+                    if h.config != c.config || h.editor_server != c.editor_server {
+                        h.editor_server = c.editor_server;
                         h.config = c.config;
                         h.client = c.client;
                         added.push(h.id.clone());
