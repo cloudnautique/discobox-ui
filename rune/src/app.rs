@@ -2109,6 +2109,90 @@ mod tests {
     }
 
     #[test]
+    fn file_preview_follows_keyboard_selection_and_limits_large_reads() {
+        use crate::files::preview::{Body, FIRST_KB};
+        use rune::{Env, Key, KeyEvent, Mods, Runtime};
+
+        let mut s = demo();
+        s.select(r("demo-ui"));
+        for _ in 0..4 {
+            s.tick(0.0);
+        }
+        s.toggle_files();
+        s.tick(0.0);
+        let mut rt = Runtime::new(s, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
+        rt.on_key = Some(crate::on_key);
+        rt.frame(0.0);
+
+        let (x, y) = rt.find("file-/workspace/discobox/Preview.md").unwrap();
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        rt.frame(0.01);
+        let press = |rt: &mut Runtime<State>, key| {
+            rt.key(KeyEvent { key, mods: Mods::default() });
+            rt.frame(0.01);
+            rt.state.tick(0.0);
+            rt.frame(0.01);
+        };
+
+        press(&mut rt, Key::Text(" ".into()));
+        let preview = rt.state.files.preview.as_ref().unwrap();
+        assert!(preview.document().unwrap().markdown);
+
+        press(&mut rt, Key::Right);
+        let preview = rt.state.files.preview.as_ref().unwrap();
+        assert_eq!(preview.entry.name, "preview.rs");
+        assert_eq!(preview.document().unwrap().language.as_deref(), Some("rs"));
+        press(&mut rt, Key::Command('f'));
+        rt.state.files.preview.as_mut().unwrap().find.as_mut().unwrap().replace_text("println");
+        press(&mut rt, Key::Enter);
+        assert_eq!(rt.state.files.preview.as_ref().unwrap().matches.len(), 1);
+        press(&mut rt, Key::Escape);
+        assert!(rt.state.files.preview.is_none());
+
+        let s = &mut rt.state;
+        s.show_file_preview("/workspace/discobox/Discobox.png");
+        s.show_file_preview("/workspace/discobox/preview.bin");
+        s.tick(0.0);
+        let preview = s.files.preview.as_ref().unwrap();
+        assert!(matches!(
+            preview.loaded.as_ref().unwrap().as_ref().unwrap().body,
+            Body::Unavailable { kind: "Binary file", can_read_first: false }
+        ));
+        s.show_file_preview("/workspace/discobox/large.log");
+        s.tick(0.0);
+        let preview = s.files.preview.as_ref().unwrap();
+        assert!(matches!(
+            preview.loaded.as_ref().unwrap().as_ref().unwrap().body,
+            Body::Unavailable { can_read_first: true, .. }
+        ));
+        s.preview_first_bytes();
+        s.tick(0.0);
+        let doc = s.files.preview.as_ref().unwrap().document().unwrap();
+        assert!(doc.partial);
+        assert_eq!(doc.text.len(), FIRST_KB * 1000);
+
+        for (name, kind) in [
+            ("Discobox.gif", "GIF image"),
+            ("Discobox.jpg", "JPEG image"),
+            ("Discobox.png", "PNG image"),
+            ("Discobox.webp", "WebP image"),
+            ("Preview.svg", "SVG image"),
+        ] {
+            s.show_file_preview(&format!("/workspace/discobox/{name}"));
+            s.tick(0.0);
+            let preview = s.files.preview.as_ref().unwrap();
+            let Body::Image { image, kind: actual } = &preview.loaded.as_ref().unwrap().as_ref().unwrap().body else {
+                panic!("{name} should decode as an image");
+            };
+            assert_eq!(*actual, kind);
+            assert!(image.intrinsic_size().is_some());
+        }
+        s.toggle_files();
+        assert!(s.files.preview.is_none());
+    }
+
+    #[test]
     fn worker_approval_rolls_up_to_its_lead_and_opens_the_task_review() {
         use crate::client::events::{BoxEvent, Update};
 

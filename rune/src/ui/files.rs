@@ -28,6 +28,15 @@ pub fn pane(s: &State, p: &Palette) -> El {
             },
         ))
         .child(el().grow(1.0))
+        .child(
+            widgets::button("files-preview", "Preview", false, p)
+                .disabled(b.preview_selection().is_none())
+                .on_press_tx(|s: &mut State, tx| {
+                    if let Some(path) = s.files.preview_selection().map(|entry| entry.path.clone()) {
+                        super::file_preview::open(s, &path, tx);
+                    }
+                }),
+        )
         .child(widgets::menu_button("files-upload", "Upload…", p).disabled(!b.can_transfer()).on_press_tx(
             |_: &mut State, tx| {
                 let menu = PopupMenu::new()
@@ -178,6 +187,7 @@ fn file_row(s: &State, entry: &Entry, p: &Palette) -> El {
     let menu = entry.clone();
     let drag = entry.path.clone();
     let directory = entry.directory();
+    let preview = entry.path.clone();
     let mut element = row()
         .key(format!("file-{}", entry.path))
         .h(32.0)
@@ -200,6 +210,18 @@ fn file_row(s: &State, entry: &Entry, p: &Palette) -> El {
                 s.files.selected.clear();
                 s.files.selected.insert(click.clone());
             }
+        })
+        .on_key_preview(move |s: &mut State, ev, tx| {
+            if !directory
+                && matches!(&ev.key, rune::Key::Text(value) if value == " ")
+                && ev.mods == rune::Mods::default()
+            {
+                if !tx.key_repeat() {
+                    super::file_preview::open(s, &preview, tx);
+                }
+                return true;
+            }
+            false
         })
         .on_secondary_press(move |s: &mut State, press, tx| open_row_menu(s, &menu, press, tx))
         .child(icon(if directory { &icons::FOLDER } else { &icons::FILE }, 14.0).color(if directory {
@@ -242,6 +264,8 @@ fn file_row(s: &State, entry: &Entry, p: &Palette) -> El {
             element =
                 element.on_drop_files(move |s: &mut State, paths, _| s.upload_files(paths.to_vec(), dest.clone()));
         }
+    } else {
+        element = element.on_double_press_tx(move |s: &mut State, tx| super::file_preview::open(s, &enter, tx));
     }
     element
 }
@@ -251,11 +275,16 @@ fn open_row_menu(s: &State, entry: &Entry, at: impl Into<PopupAnchor>, tx: &mut 
         if s.files.selected.contains(&entry.path) { s.files.selected_entries() } else { vec![entry.clone()] };
     let enabled = s.files.can_transfer() && selected.iter().all(Entry::transferable);
     let path = entry.path.clone();
-    let menu = PopupMenu::new()
+    let mut menu = PopupMenu::new();
+    if !entry.directory() {
+        menu = menu.item(PopupItem::new("preview", "Preview").enabled(s.files.can_transfer()));
+    }
+    let menu = menu
         .item(PopupItem::new("download", "Download…").enabled(enabled))
         .item(PopupItem::new("drag", "Prepare to Drag").enabled(enabled && native_drag()))
         .item(PopupItem::new("copy", "Copy Path"));
     tx.popup_menu(menu, at, move |s: &mut State, picked, tx| match picked {
+        Some("preview") => super::file_preview::open(s, &path, tx),
         Some("download") => s.choose_file_download(selected.clone(), tx),
         Some("drag") => s.prepare_file_drag(selected.clone()),
         Some("copy") => tx.copy(path.clone()),
@@ -301,7 +330,7 @@ fn native_drag() -> bool {
     !cfg!(target_os = "linux") || std::env::var_os("WAYLAND_DISPLAY").is_some()
 }
 
-fn size(bytes: u64) -> String {
+pub(super) fn size(bytes: u64) -> String {
     match bytes {
         0..=999 => format!("{bytes} B"),
         1000..=999_999 => format!("{:.1} KB", bytes as f64 / 1e3),

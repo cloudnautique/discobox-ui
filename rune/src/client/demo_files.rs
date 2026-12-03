@@ -21,6 +21,23 @@ impl Default for DemoFiles {
         ] {
             data.insert(path.into(), (Some(contents.as_bytes().to_vec()), 1));
         }
+        for (name, bytes) in [
+            ("Preview.md", include_bytes!("../../assets/demo/file-preview/Preview.md").as_slice()),
+            ("preview.rs", include_bytes!("../../assets/demo/file-preview/preview.rs").as_slice()),
+            ("Notes.txt", b"Local demo notes.\nSelect a file and press Space to preview it.\n".as_slice()),
+            ("Discobox.gif", include_bytes!("../../assets/demo/file-preview/Discobox.gif").as_slice()),
+            ("Discobox.jpg", include_bytes!("../../assets/demo/file-preview/Discobox.jpg").as_slice()),
+            ("Discobox.webp", include_bytes!("../../assets/demo/file-preview/Discobox.webp").as_slice()),
+            ("Discobox.png", crate::app_icon::PNG),
+            ("Preview.svg", include_bytes!("../../assets/brand/favicon.svg").as_slice()),
+            ("preview.bin", b"DBOX\0\xff\x81\x01".as_slice()),
+        ] {
+            data.insert(format!("/workspace/discobox/{name}"), (Some(bytes.to_vec()), 1));
+        }
+        data.insert(
+            "/workspace/discobox/large.log".into(),
+            (Some(b"Build output: waiting for the next job.\n".repeat(140_000)), 1),
+        );
         Self { data, version: 1 }
     }
 }
@@ -49,6 +66,17 @@ impl DemoFiles {
                 }
                 self.data.entry(path).or_insert((None, 1));
                 Ok(FileReply::Bytes(0))
+            }
+            FileOp::ReadPrefix(limit) => {
+                let bytes = self
+                    .data
+                    .get(&path)
+                    .and_then(|data| data.0.as_deref())
+                    .ok_or_else(|| ClientError::new("File not found"))?;
+                Ok(FileReply::Prefix {
+                    bytes: bytes[..bytes.len().min(limit)].to_vec(),
+                    complete: bytes.len() <= limit,
+                })
             }
             FileOp::Download(local) => {
                 let bytes = self

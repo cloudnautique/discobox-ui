@@ -48,6 +48,7 @@ pub enum FileOp {
     Stat,
     Mkdir,
     Download(PathBuf),
+    ReadPrefix(usize),
     Upload { source: std::fs::File, size: u64, version: Option<String> },
 }
 
@@ -55,6 +56,7 @@ pub enum FileReply {
     Listing(Listing),
     Metadata(Option<Entry>),
     Bytes(u64),
+    Prefix { bytes: Vec<u8>, complete: bool },
 }
 
 pub async fn request(
@@ -116,6 +118,7 @@ pub async fn request(
         FileOp::Stat => serde_json::from_slice(&read_body(&mut response, 1 << 20).await?)
             .map(|entry| FileReply::Metadata(Some(entry)))
             .map_err(file_error),
+        FileOp::ReadPrefix(limit) => read_prefix(&mut response, limit).await,
         FileOp::Download(dest) => {
             let mut file =
                 tokio::fs::OpenOptions::new().create_new(true).write(true).open(dest).await.map_err(file_error)?;
@@ -164,6 +167,19 @@ async fn read_body(response: &mut crate::net::transport::EventBody, limit: usize
     Ok(content)
 }
 
+async fn read_prefix(response: &mut crate::net::transport::EventBody, limit: usize) -> Result<FileReply> {
+    let mut bytes = Vec::new();
+    while let Some(chunk) = next_chunk(response).await? {
+        let remaining = limit - bytes.len();
+        if chunk.len() > remaining {
+            bytes.extend_from_slice(&chunk[..remaining]);
+            return Ok(FileReply::Prefix { bytes, complete: false });
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(FileReply::Prefix { bytes, complete: true })
+}
+
 fn api_error(status: u16, body: &[u8]) -> ClientError {
     let detail = server_error_message(body);
     let detail = if status == 404 && detail == "404 page not found" {
@@ -178,4 +194,41 @@ fn api_error(status: u16, body: &[u8]) -> ClientError {
 
 pub fn file_error(error: impl std::fmt::Display) -> ClientError {
     ClientError::new(error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+
+    #[test]
+    fn preview_stops_reading_at_the_byte_cap() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let endpoint = crate::net::endpoint::Endpoint::Http(format!("http://{}", listener.local_addr().unwrap()));
+        let (complete, client_done) = std::sync::mpsc::channel::<()>();
+        let server = std::thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            let lines: Vec<_> =
+                BufReader::new(&socket).lines().map(|line| line.unwrap()).take_while(|line| !line.is_empty()).collect();
+            assert_eq!(lines[0], "GET /projects/p/sandboxes/b/agent/files/content?path=%2Fa%2Bb HTTP/1.1");
+            socket.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 100000\r\n\r\n0123456789").unwrap();
+            // Leave the rest of the response unwritten. The preview must return before EOF.
+            let _ = client_done.recv_timeout(Duration::from_secs(10));
+        });
+        let transport = Transport::new(endpoint, Default::default());
+        let reply = crate::net::transport::runtime()
+            .block_on(async {
+                tokio::time::timeout(
+                    Duration::from_secs(5),
+                    request(&transport, "/projects/p/sandboxes/b", "/a+b", FileOp::ReadPrefix(5), Arc::new(|_| {})),
+                )
+                .await
+            })
+            .unwrap()
+            .unwrap();
+        assert!(matches!(reply, FileReply::Prefix { bytes, complete: false } if bytes == b"01234"));
+        complete.send(()).unwrap();
+        server.join().unwrap();
+    }
 }

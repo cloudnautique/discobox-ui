@@ -64,6 +64,17 @@ impl<M: Send + 'static> Jobs<M> {
         (!self.inline).then(|| Task(crate::net::transport::runtime().spawn(work)))
     }
 
+    pub fn spawn_cancellable(&mut self, work: impl Future<Output = M> + Send + 'static) -> Option<Task> {
+        let runtime = crate::net::transport::runtime();
+        if self.inline {
+            self.inline_queue.push(runtime.block_on(work));
+            None
+        } else {
+            let publish = self.publisher();
+            Some(Task(runtime.spawn(async move { publish(work.await) })))
+        }
+    }
+
     /// A long-lived job owns its channels. It wakes the same window as one-shot jobs.
     pub fn stream_waker(&self) -> impl Fn() + Send + Sync + 'static {
         let waker = self.waker.clone();
