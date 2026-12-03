@@ -6,12 +6,15 @@ on:
     branches: [main]
     paths: &rune-paths
       - '.github/workflows/rune.yml'
+      - '.gitignore'
+      - 'CLAUDE.md'
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'build.rs'
       - 'rustfmt.toml'
       - 'src/**'
       - 'assets/**'
+      - 'docs/**'
       - 'packaging/**'
       - 'README.md'
     tags: ['rune-v*']
