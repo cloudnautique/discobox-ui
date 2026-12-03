@@ -122,20 +122,20 @@ impl Lifecycle {
 impl Sandbox {
     /// The box's lifecycle as one value, as discobox-ui reads it: the server's `displayState`
     /// when it reports one; otherwise `state`, refined by `runtimeState` once ready.
-    fn raw_lifecycle(&self) -> String {
+    fn raw_lifecycle(&self) -> std::borrow::Cow<'_, str> {
         let r = &self.runtime;
         let raw = match (&r.display_state, r.state.as_str()) {
             (Some(d), _) if !d.is_empty() => d.as_str(),
             (_, "ready") => r.runtime_state.as_deref().unwrap_or(""),
             (_, state) => state,
         };
-        raw.to_ascii_lowercase()
+        if raw.bytes().any(|b| b.is_ascii_uppercase()) { raw.to_ascii_lowercase().into() } else { raw.into() }
     }
 
     /// A transition in progress, or still pending (`BoxLifecycle.isTransitioning`, `.pending`).
     pub fn is_transitioning(&self) -> bool {
         matches!(
-            self.raw_lifecycle().as_str(),
+            self.raw_lifecycle().as_ref(),
             "starting"
                 | "restarting"
                 | "stopping"
@@ -149,7 +149,7 @@ impl Sandbox {
     }
 
     pub fn lifecycle(&self) -> Lifecycle {
-        match self.raw_lifecycle().as_str() {
+        match self.raw_lifecycle().as_ref() {
             "running" => Lifecycle::Running,
             "starting" | "restarting" => Lifecycle::Starting,
             "stopping" => Lifecycle::Stopping,
@@ -342,18 +342,21 @@ impl Sandbox {
         if q.is_empty() {
             return true;
         }
-        let mut hay: Vec<String> = vec![self.display_name.clone(), self.id.clone()];
-        hay.extend(self.repository());
-        hay.extend(self.branch());
-        hay.extend(self.description().map(str::to_string));
-        hay.extend(self.harness_name());
-        hay.extend(self.config.model.clone());
+        let hay = self.search_fields();
+        q.split_whitespace().all(|term| hay.iter().any(|field| field.contains(term)))
+    }
+
+    pub(crate) fn search_fields(&self) -> Vec<String> {
+        let mut fields = vec![self.display_name.clone(), self.id.clone()];
+        fields.extend(self.repository());
+        fields.extend(self.branch());
+        fields.extend(self.description().map(str::to_string));
+        fields.extend(self.harness_name());
+        fields.extend(self.config.model.clone());
         if let Some(tags) = self.meta.as_ref().and_then(|m| m.tags.as_ref()) {
-            hay.extend(tags.values().cloned());
+            fields.extend(tags.values().cloned());
         }
-        let hay: Vec<String> = hay.iter().map(|h| h.to_lowercase()).collect();
-        // Every whitespace-separated term must appear in some field, as discobox-ui matches.
-        q.split_whitespace().all(|term| hay.iter().any(|h| h.contains(term)))
+        fields.into_iter().map(|field| field.to_lowercase()).collect()
     }
 }
 

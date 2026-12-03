@@ -233,7 +233,7 @@ impl State {
 
     pub fn open_task(&mut self, target: BoxRef) {
         if self.selected.as_ref() == Some(&target)
-            || !self.selected_family(&self.work_items()).is_some_and(|family| {
+            || !self.selected_family().is_some_and(|family| {
                 family.lead.key() != (target.host.as_str(), target.id.as_str())
                     && family.contains(&target.host, &target.id)
             })
@@ -416,7 +416,7 @@ impl State {
                 Surface::Task(_) => {
                     self.selected.as_ref() != Some(&pane.target)
                         && self
-                            .selected_family(&self.work_items())
+                            .selected_family()
                             .is_some_and(|family| family.contains(&pane.target.host, &pane.target.id))
                 }
                 Surface::Network(_) => self.selected.as_ref() == Some(&pane.target),

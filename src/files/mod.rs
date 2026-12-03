@@ -74,9 +74,14 @@ pub struct Browser {
     task: Option<Task>,
     sequence: u64,
     counter: u64,
+    listing_revision: u64,
 }
 
 impl Browser {
+    pub fn rows_revision(&self) -> (u64, u64) {
+        (self.counter, self.listing_revision)
+    }
+
     pub fn can_navigate(&self) -> bool {
         self.identity.is_some() && !self.source.is_empty() && self.transfer.is_none() && self.conflict.is_none()
     }
@@ -212,6 +217,7 @@ impl State {
                         self.files.directory = list.path;
                         self.files.path = TextEdit::new(&self.files.directory);
                         self.files.entries = list.entries;
+                        self.files.listing_revision = self.files.listing_revision.wrapping_add(1);
                         self.files.entries.sort_by(|a, b| {
                             b.directory()
                                 .cmp(&a.directory())

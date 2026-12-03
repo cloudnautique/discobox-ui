@@ -62,6 +62,14 @@ impl Session {
         (session, worker)
     }
 
+    #[cfg(test)]
+    pub(crate) fn event_fixture() -> (Self, mpsc::Sender<Event>) {
+        let (sender, events) = mpsc::channel(16);
+        let (input, _) = Input::channel_for_test();
+        let (controls, _) = watch::channel(Controls { size: None, visible: false, reconnect: 0 });
+        (Self { events, input, controls }, sender)
+    }
+
     pub fn resize(&self, cols: u16, rows: u16) {
         self.controls.send_if_modified(|current| {
             let changed = current.size != Some((cols, rows));

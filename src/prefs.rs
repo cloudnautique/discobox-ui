@@ -301,7 +301,7 @@ impl Prefs {
 
     /// The name shown for this computer: the saved one, else the system's.
     pub fn local_name(&self) -> String {
-        self.computer_name.clone().filter(|n| !n.trim().is_empty()).unwrap_or_else(system_computer_name)
+        self.computer_name.clone().filter(|n| !n.trim().is_empty()).unwrap_or_else(|| system_computer_name().to_owned())
     }
 
     pub fn shortcuts(&self) -> AppShortcuts {
@@ -350,7 +350,12 @@ fn backup_invalid_file(path: &Path, data: &[u8]) -> io::Result<PathBuf> {
 }
 
 /// This computer's name as the OS knows it, for "<name> (This computer)".
-pub fn system_computer_name() -> String {
+pub fn system_computer_name() -> &'static str {
+    static NAME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    NAME.get_or_init(detect_computer_name)
+}
+
+fn detect_computer_name() -> String {
     #[cfg(windows)]
     if let Some(n) = std::env::var_os("COMPUTERNAME") {
         return n.to_string_lossy().to_string();

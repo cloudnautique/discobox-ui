@@ -142,6 +142,7 @@ fn setup(s: &mut State, waker: Waker) {
         s.reachability = Some(net::reachability::Reachability::start(waker.clone()));
     }
     s.jobs.set_waker(waker);
+    s.discover_editors(true);
 }
 
 fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
@@ -308,6 +309,9 @@ fn run_command(s: &mut State, command: Command, tx: &mut Tx) {
 
 fn on_focus(s: &mut State, focused: bool, _: &mut Tx) {
     s.set_window_focus(focused);
+    if focused {
+        s.discover_editors(true);
+    }
 }
 
 fn on_visibility(s: &mut State, visible: bool, _: &mut Tx) {
@@ -421,7 +425,7 @@ fn indicators_scene(s: &mut State) {
     s.prefs.discobox_refresh_policy.manual = true;
     s.prefs.inspector_open = false;
     s.sidebar_mode = app::SidebarMode::Boxes;
-    s.host_mut("demo").unwrap().boxes = serde_json::from_str(
+    s.edit_host_inventory("demo").unwrap().boxes = serde_json::from_str(
         r#"[
             {"id":"indicator-working","displayName":"Working","runtime":{"state":"ready","runtimeState":"running",
                 "agentStatus":{"sessions":[{"primary":true,"execStatus":"running","programStatus":{"state":"working"}}]}}},

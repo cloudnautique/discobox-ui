@@ -30,14 +30,51 @@ pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El
     } else {
         super::task_rail::attach(s, super::shells::panes(s, b, p), width, animate_lights, p)
     };
-    let body = row().grow(1.0).min_h(0.0).w_full().child(super::audit_tools::companion(s, panes, p)).child(
-        if s.in_focus_mode() || s.agent_maximized() {
-            el()
-        } else if s.prefs.inspector_open {
-            row().h_full().child(hairline_v(p)).child(super::services::inspector(s, h, b, box_facts(b, p), p))
-        } else {
-            super::services::rail(s, h, b, p)
-        },
+    let revision = s.inventory_view_revision();
+    let desktop_opening = s.desktops.is_opening();
+    let inspector = if s.in_focus_mode() || s.agent_maximized() {
+        el()
+    } else {
+        rune::memo(
+            "workspace-inspector",
+            (
+                revision,
+                &s.selected,
+                s.services.revision,
+                desktop_opening,
+                s.prefs.inspector_open,
+                &s.prefs.inspector_section,
+                s.prefs.inspector_compact_rail,
+                p.dark,
+            ),
+            || {
+                if s.prefs.inspector_open {
+                    row().h_full().child(hairline_v(p)).child(super::services::inspector(s, h, b, box_facts(b, p), p))
+                } else {
+                    super::services::rail(s, h, b, p)
+                }
+            },
+        )
+    };
+    let body = row().grow(1.0).min_h(0.0).w_full().child(super::audit_tools::companion(s, panes, p)).child(inspector);
+    let header = rune::memo(
+        "workspace-header",
+        (
+            revision,
+            &s.selected,
+            &s.pending_actions,
+            s.files.visible,
+            desktop_opening,
+            s.editor.revision,
+            &s.prefs.last_box_editor,
+            (
+                s.can_open_editor(),
+                s.selected.as_ref().is_some_and(|target| s.can_box_action(target, primary_action(b))),
+            ),
+            animate_lights,
+            p.dark,
+        ),
+        || header(s, h, b, animate_lights, p),
     );
     col()
         .key("workspace")
@@ -45,10 +82,20 @@ pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El
         .h_full()
         .min_w(0.0)
         .fill(p.canvas)
-        .child(header(s, h, b, animate_lights, p))
+        .child(header)
         .child(notice(s, p))
         .child(stopped_bar(s, h, b, p))
         .child(body)
+}
+
+fn primary_action(b: &Sandbox) -> Action {
+    if b.is_archived() {
+        Action::Restore
+    } else if b.has_running_runtime() {
+        Action::Stop
+    } else {
+        Action::Start
+    }
 }
 
 fn header(s: &State, h: &Host, b: &Sandbox, animate_lights: bool, p: &Palette) -> El {
@@ -82,13 +129,7 @@ fn header(s: &State, h: &Host, b: &Sandbox, animate_lights: bool, p: &Palette) -
         );
     let pending = s.is_pending(&target);
     let id = target.clone();
-    let primary = if b.is_archived() {
-        Action::Restore
-    } else if b.has_running_runtime() {
-        Action::Stop
-    } else {
-        Action::Start
-    };
+    let primary = primary_action(b);
     let available = s.can_box_action(&target, primary);
     let primary = if !primary.available(b) {
         el()
@@ -105,7 +146,6 @@ fn header(s: &State, h: &Host, b: &Sandbox, animate_lights: bool, p: &Palette) -
     };
     let more_id = target.clone();
     row()
-        .key("workspace-header")
         .w_full()
         .px(16.0)
         .py(10.0)

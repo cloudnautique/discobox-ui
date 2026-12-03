@@ -101,10 +101,18 @@ pub fn pane(s: &State, p: &Palette) -> El {
         }
         body = body.child(empty);
     } else {
-        let mut rows = col().w_full();
-        for entry in &b.entries {
-            rows = rows.child(file_row(s, entry, p));
-        }
+        let palette = *p;
+        let rows = col()
+            .key("file-rows")
+            .w_full()
+            .growth(rune::GrowthSpec::default())
+            .virtual_rows(
+                b.entries.len(),
+                32.0,
+                |s: &State, i| format!("file-{}", s.files.entries[i].path).into(),
+                move |s: &State, i| file_row(s, &s.files.entries[i], &palette),
+            )
+            .virtual_rows_version(b.rows_revision());
         body = body
             .child(
                 row()
@@ -116,7 +124,7 @@ pub fn pane(s: &State, p: &Palette) -> El {
                     .child(text("Size").w(90.0).font(font::CAPTION_SEMIBOLD).color(p.text_secondary)),
             )
             .child(widgets::hairline_h(p))
-            .child(rows.scroll(ScrollSpec::default()).grow(1.0).min_h(0.0));
+            .child(col().key("files-scroll").scroll(ScrollSpec::default()).grow(1.0).min_h(0.0).child(rows));
     }
     if b.can_transfer() {
         body = body.on_drop_files(|s: &mut State, paths, _| s.upload_files(paths.to_vec(), s.files.directory.clone()));
@@ -182,12 +190,12 @@ pub fn pane(s: &State, p: &Palette) -> El {
 
 fn file_row(s: &State, entry: &Entry, p: &Palette) -> El {
     let active = s.files.selected.contains(&entry.path);
-    let click = entry.path.clone();
-    let enter = entry.path.clone();
-    let menu = entry.clone();
-    let drag = entry.path.clone();
     let directory = entry.directory();
-    let preview = entry.path.clone();
+    let entry = std::rc::Rc::new(entry.clone());
+    let click = entry.clone();
+    let key_preview = entry.clone();
+    let menu = entry.clone();
+    let drag = entry.clone();
     let draggable = native_drag() && s.files.can_transfer() && entry.transferable();
     let mut name = col()
         .min_w(0.0)
@@ -206,7 +214,6 @@ fn file_row(s: &State, entry: &Entry, p: &Palette) -> El {
         name = name.child(status);
     }
     let mut element = row()
-        .key(format!("file-{}", entry.path))
         .h(32.0)
         .px(12.0)
         .center_y()
@@ -219,7 +226,7 @@ fn file_row(s: &State, entry: &Entry, p: &Palette) -> El {
         .label(entry.name.clone())
         .on_press_tx(move |s: &mut State, tx| {
             let mods = tx.mods();
-            s.select_file_row(&click, mods.primary() || mods.shift, draggable, tx.clock());
+            s.select_file_row(&click.path, mods.primary() || mods.shift, draggable, tx.clock());
             if let Some(at) = s.file_drag_wake() {
                 tx.wake_at(at);
             }
@@ -230,7 +237,7 @@ fn file_row(s: &State, entry: &Entry, p: &Palette) -> El {
                 && ev.mods == rune::Mods::default()
             {
                 if !tx.key_repeat() {
-                    super::file_preview::open(s, &preview, tx);
+                    super::file_preview::open(s, &key_preview.path, tx);
                 }
                 return true;
             }
@@ -240,7 +247,7 @@ fn file_row(s: &State, entry: &Entry, p: &Palette) -> El {
         .on_drag_end({
             let end = drag.clone();
             move |s: &mut State, outcome, tx| {
-                s.finish_file_drag(&end, outcome, tx.clock());
+                s.finish_file_drag(&end.path, outcome, tx.clock());
                 if let Some(at) = s.file_drag_wake() {
                     tx.wake_at(at);
                 }
@@ -263,22 +270,22 @@ fn file_row(s: &State, entry: &Entry, p: &Palette) -> El {
         element = element
             .press_on_down()
             .on_hover_change(move |s: &mut State, inside, tx| {
-                s.hover_file_drag(&hover, inside, tx.clock());
+                s.hover_file_drag(&hover.path, inside, tx.clock());
                 if let Some(at) = s.file_drag_wake() {
                     tx.wake_at(at);
                 }
             })
-            .drag_out(move |s: &State| s.file_drag_item(&drag));
+            .drag_out(move |s: &State| s.file_drag_item(&drag.path));
     }
     if directory {
-        element = element.on_double_press(move |s: &mut State| s.load_files(enter.clone()));
+        let enter = entry.clone();
+        element = element.on_double_press(move |s: &mut State| s.load_files(enter.path.clone()));
         if s.files.can_transfer() {
-            let dest = entry.path.clone();
-            element =
-                element.on_drop_files(move |s: &mut State, paths, _| s.upload_files(paths.to_vec(), dest.clone()));
+            element = element
+                .on_drop_files(move |s: &mut State, paths, _| s.upload_files(paths.to_vec(), entry.path.clone()));
         }
     } else {
-        element = element.on_double_press_tx(move |s: &mut State, tx| super::file_preview::open(s, &enter, tx));
+        element = element.on_double_press_tx(move |s: &mut State, tx| super::file_preview::open(s, &entry.path, tx));
     }
     element
 }

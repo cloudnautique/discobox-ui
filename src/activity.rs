@@ -13,6 +13,18 @@ pub fn now() -> f64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0)
 }
 
+/// The next time a report can cross the freshness window, in wall-clock seconds.
+pub fn next_report_boundary(b: &Sandbox, now: f64) -> f64 {
+    [b.runtime.state_reported_at.as_deref(), b.runtime.agent_status.as_ref().and_then(|s| s["observedAt"].as_str())]
+        .into_iter()
+        .flatten()
+        .filter_map(parse_server_date)
+        // Reports remain current through the end of the window.
+        .flat_map(|at| [at - MAXIMUM_REPORT_AGE, at + MAXIMUM_REPORT_AGE + 0.001])
+        .filter(|at| *at > now)
+        .fold(f64::INFINITY, f64::min)
+}
+
 /// Whether the box's reported power state is current (`BoxPowerStatus`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Power {

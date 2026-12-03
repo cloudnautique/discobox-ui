@@ -34,10 +34,23 @@ pub enum Stage {
 #[derive(Default)]
 pub struct EditorState {
     pub intent: Option<Intent>,
+    pub installed: Vec<Editor>,
+    pub revision: u64,
+    discovery_id: u64,
+    discovering: bool,
+    discovery_prefs: DiscoveryPrefs,
+    launchers: Vec<(Editor, PathBuf)>,
+    cli: Option<PathBuf>,
     pub link_error: Option<String>,
     pub link_input: Option<rune::TextEdit>,
     link: Option<LinkRequest>,
     link_ticket: u64,
+}
+
+#[derive(Default, PartialEq)]
+struct DiscoveryPrefs {
+    apps: std::collections::BTreeMap<String, String>,
+    cli: Option<String>,
 }
 
 #[derive(Clone)]
@@ -72,12 +85,52 @@ pub struct Destination {
 }
 
 pub enum Update {
+    Discovered { id: u64, launchers: Vec<(Editor, PathBuf)>, cli: Option<PathBuf> },
     Opened { intent: Intent, result: Result<(), Stage> },
     Link { number: u64, source: Option<BoxRef>, result: Result<Destination, String> },
     Registered(Result<(), String>),
 }
 
 impl State {
+    pub(crate) fn discover_editors(&mut self, force: bool) {
+        let prefs =
+            DiscoveryPrefs { apps: self.prefs.editor_apps.clone(), cli: self.prefs.editor_discobox_cli.clone() };
+        if self.editor.discovery_prefs == prefs && (!force || self.editor.discovering) {
+            return;
+        }
+        self.editor.discovery_prefs = prefs;
+        self.editor.discovering = true;
+        self.editor.discovery_id = self.editor.discovery_id.wrapping_add(1);
+        let id = self.editor.discovery_id;
+        let prefs = self.prefs.clone();
+        self.jobs.spawn(move || {
+            let launchers = Editor::ALL.into_iter().filter_map(|e| e.find(&prefs).map(|path| (e, path))).collect();
+            let cli = editor::find_cli(&prefs);
+            Msg::Editor(Box::new(Update::Discovered { id, launchers, cli }))
+        });
+    }
+
+    pub(super) fn apply_editor_discovery(
+        &mut self,
+        id: u64,
+        launchers: Vec<(Editor, PathBuf)>,
+        cli: Option<PathBuf>,
+    ) -> bool {
+        if id != self.editor.discovery_id {
+            return false;
+        }
+        self.editor.discovering = false;
+        let installed: Vec<_> = launchers.iter().map(|(editor, _)| *editor).collect();
+        let changed = self.editor.installed != installed;
+        if changed {
+            self.editor.revision = self.editor.revision.wrapping_add(1);
+        }
+        self.editor.installed = installed;
+        self.editor.launchers = launchers;
+        self.editor.cli = cli;
+        changed
+    }
+
     pub(crate) fn demo_editor_confirmation(&mut self, stage: Stage) {
         let Some((h, b)) = self.selected_box().filter(|(h, _)| h.is_demo()) else { return };
         self.editor.intent = Some(Intent {
@@ -116,9 +169,9 @@ impl State {
             return;
         }
         let Some((h, b)) = self.selected_box() else { return };
-        let Some(program) = chosen.find(&self.prefs) else { return };
+        let Some((_, program)) = self.editor.launchers.iter().find(|(editor, _)| *editor == chosen) else { return };
         let (Some(server), Some(project)) = (&h.editor_server, &h.project_id) else { return };
-        let cli = editor::find_cli(&self.prefs);
+        let cli = self.editor.cli.clone();
         let stage = if server.direct_only {
             Stage::Error(
                 "The Discobox CLI cannot enforce this connection’s direct-only Iroh setting for editor SSH sessions."
@@ -138,7 +191,7 @@ impl State {
             title: b.title().into(),
             computer: h.name.clone(),
             editor: chosen,
-            launcher: program,
+            launcher: program.clone(),
             generation: h.generation,
             project: project.clone(),
             cli,
@@ -340,6 +393,7 @@ impl State {
 
     pub(super) fn apply_editor(&mut self, update: Update) {
         match update {
+            Update::Discovered { .. } => unreachable!("handled by State::apply"),
             Update::Opened { mut intent, result } => {
                 self.pending_actions.retain(|(target, kind)| target != &intent.target || kind != "editor-start");
                 if self.host(&intent.target.host).is_none_or(|h| h.generation != intent.generation) {
@@ -370,8 +424,9 @@ impl State {
                 match result {
                     Err(e) => self.editor.link_error = Some(e),
                     Ok(Destination { host, generation, id, found }) => {
-                        let Some(h) =
-                            self.host_mut(&host).filter(|h| h.generation == generation && h.connection.is_connected())
+                        let Some(h) = self
+                            .edit_host_inventory(&host)
+                            .filter(|h| h.generation == generation && h.connection.is_connected())
                         else {
                             return;
                         };
@@ -575,5 +630,29 @@ mod tests {
         ] {
             assert!(parse_link(raw).is_err(), "{raw}");
         }
+    }
+}
+
+#[cfg(test)]
+mod discovery_tests {
+    use super::*;
+
+    #[test]
+    fn editor_discovery_uses_the_latest_worker_snapshot() {
+        let mut state = State::new(Vec::new(), Default::default());
+        state.jobs.set_inline(true);
+        state.discover_editors(true);
+        let first = state.editor.discovery_id;
+        state.prefs.editor_apps.insert(Editor::Zed.id().into(), "/configured/Zed".into());
+        state.prefs_changed();
+        let latest = state.editor.discovery_id;
+        assert_ne!(first, latest);
+        assert!(state.apply_editor_discovery(latest, vec![(Editor::Zed, "/configured/Zed".into())], None));
+        let revision = state.editor.revision;
+        assert!(!state.apply_editor_discovery(first, Vec::new(), None));
+        assert_eq!(state.editor.installed, [Editor::Zed]);
+        assert_eq!(state.editor.revision, revision);
+        state.prefs_changed();
+        assert_eq!(state.editor.discovery_id, latest);
     }
 }

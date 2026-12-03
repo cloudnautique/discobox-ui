@@ -5,20 +5,21 @@
 use crate::activity::{Activity, ActivityState, Power};
 use crate::model::{Indicator, Lifecycle, Sandbox};
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::rc::Rc;
 
 /// A box on a computer, with what the inbox reads about it (`ConnectedBox`).
 #[derive(Clone, Debug)]
-pub struct Item<'a> {
-    pub host: &'a str,
-    pub computer: &'a str,
-    pub b: &'a Sandbox,
+pub struct Item {
+    pub host: Rc<str>,
+    pub computer: Rc<str>,
+    pub b: Sandbox,
     pub activity: Option<Activity>,
     pub power: Power,
 }
 
-impl Item<'_> {
+impl Item {
     pub fn key(&self) -> (&str, &str) {
-        (self.host, &self.b.id)
+        (&self.host, &self.b.id)
     }
 
     pub fn title(&self) -> &str {
@@ -30,11 +31,11 @@ impl Item<'_> {
         let activity = match &self.activity {
             Some(activity) => activity,
             None => {
-                fallback = Activity::of(self.b, 0, self.power.current, crate::activity::now());
+                fallback = Activity::of(&self.b, 0, self.power.current, crate::activity::now());
                 &fallback
             }
         };
-        Indicator::of(self.b, activity, self.power.current, &self.power)
+        Indicator::of(&self.b, activity, self.power.current, &self.power)
     }
 }
 
@@ -79,18 +80,21 @@ fn has_tag(b: &Sandbox, key: &str) -> bool {
 }
 
 pub fn state_of(item: &Item) -> WorkState {
-    let b = item.b;
-    if let Some(a) = &item.activity
+    state_for(&item.b, item.activity.as_ref(), &item.power)
+}
+
+pub(crate) fn state_for(b: &Sandbox, activity: Option<&Activity>, power: &Power) -> WorkState {
+    if let Some(a) = activity
         && a.approvals > 0
         && a.state == ActivityState::Approval
     {
         return WorkState::NeedsYou;
     }
-    if !item.power.current {
+    if !power.current {
         return WorkState::Unknown;
     }
     if b.needs_attention()
-        || item.activity.as_ref().is_some_and(Activity::needs_you)
+        || activity.is_some_and(Activity::needs_you)
         || has_tag(b, "needs-input")
         || has_tag(b, "blocked")
     {
@@ -102,10 +106,10 @@ pub fn state_of(item: &Item) -> WorkState {
     if has_tag(b, "ready") {
         return WorkState::Ready;
     }
-    if item.activity.as_ref().is_some_and(Activity::is_working) {
+    if activity.is_some_and(Activity::is_working) {
         return WorkState::Working;
     }
-    if item.power.running {
+    if power.running {
         return WorkState::Running;
     }
     if b.lifecycle() == Lifecycle::Stopped {
@@ -115,7 +119,7 @@ pub fn state_of(item: &Item) -> WorkState {
 }
 
 pub fn status_label(item: &Item) -> String {
-    let b = item.b;
+    let b = &item.b;
     if let Some(a) = &item.activity
         && a.approvals > 0
         && a.state == ActivityState::Approval
@@ -167,15 +171,15 @@ pub struct WorkId {
 
 /// One issue or pull request under one orchestrator.
 #[derive(Clone, Debug)]
-pub struct Work<'a> {
+pub struct Work {
     pub id: WorkId,
-    pub orchestrator: &'a Item<'a>,
-    pub boxes: Vec<&'a Item<'a>>,
+    pub orchestrator: Rc<Item>,
+    pub boxes: Vec<Rc<Item>>,
     pub pull_requests: BTreeSet<u32>,
     pub state: WorkState,
 }
 
-impl Work<'_> {
+impl Work {
     pub fn title(&self) -> String {
         match (self.id.issue, self.id.pull) {
             (Some(i), _) => format!("{} #{i}", self.id.repository),
@@ -204,13 +208,13 @@ impl Work<'_> {
 /// Depth-first parent outline (`BoxParentOutline.visibleRows`): roots in input order, each
 /// followed by its children. A parent counts only on the same computer and project; a cycle
 /// loses one edge so every box stays reachable.
-pub fn outline<'a>(items: &'a [Item<'a>]) -> Vec<(&'a Item<'a>, usize)> {
+fn outline(items: &[Rc<Item>]) -> Vec<(&Rc<Item>, usize)> {
     let index: HashMap<(&str, &str), usize> = items.iter().enumerate().map(|(i, it)| (it.key(), i)).collect();
     let mut parent: Vec<Option<usize>> = items
         .iter()
         .map(|it| {
             let p = it.b.parent_sandbox_id.as_deref()?;
-            let &pi = index.get(&(it.host, p))?;
+            let &pi = index.get(&(it.host.as_ref(), p))?;
             (items[pi].b.project_id == it.b.project_id && pi != index[&it.key()]).then_some(pi)
         })
         .collect();
@@ -246,24 +250,21 @@ pub fn outline<'a>(items: &'a [Item<'a>]) -> Vec<(&'a Item<'a>, usize)> {
     rows
 }
 
-pub fn groups<'a>(items: &'a [Item<'a>]) -> Vec<Work<'a>> {
-    let live: Vec<Item<'a>> = items.iter().filter(|i| !i.b.is_archived()).cloned().collect();
-    // `outline` borrows its input; leak-free by re-resolving rows to the caller's items.
-    let pos: HashMap<(&str, &str), usize> = items.iter().enumerate().map(|(i, it)| (it.key(), i)).collect();
-    let rows: Vec<(&'a Item<'a>, usize)> =
-        outline(&live).into_iter().map(|(it, d)| (&items[pos[&it.key()]], d)).collect();
+pub fn groups(items: &[Rc<Item>]) -> Vec<Work> {
+    let live: Vec<_> = items.iter().filter(|i| !i.b.is_archived()).cloned().collect();
+    let rows = outline(&live);
 
     let mut order: Vec<WorkId> = Vec::new();
-    let mut map: HashMap<WorkId, Work<'a>> = HashMap::new();
+    let mut map: HashMap<WorkId, Work> = HashMap::new();
     let mut path: Vec<WorkId> = Vec::new();
-    let mut root: Option<&'a Item<'a>> = None;
+    let mut root: Option<&Rc<Item>> = None;
     for (item, depth) in rows {
         if depth == 0 {
             root = Some(item);
         }
         let Some(r) = root else { continue };
         path.truncate(depth);
-        let b = item.b;
+        let b = &item.b;
         let repository = b.tag("repo").unwrap_or("").to_string();
         let number = |k: &str| b.tag(k).and_then(|v| v.parse::<u32>().ok()).filter(|n| *n > 0);
         let (issue, pull) = (number("issue"), number("pr"));
@@ -284,7 +285,7 @@ pub fn groups<'a>(items: &'a [Item<'a>]) -> Vec<Work<'a>> {
             order.push(id.clone());
             Work {
                 id: id.clone(),
-                orchestrator: r,
+                orchestrator: r.clone(),
                 boxes: Vec::new(),
                 pull_requests: BTreeSet::new(),
                 state: WorkState::Unknown,
@@ -293,42 +294,42 @@ pub fn groups<'a>(items: &'a [Item<'a>]) -> Vec<Work<'a>> {
         if work.boxes.is_empty() {
             work.state = state_of(item);
         }
-        work.boxes.push(item);
+        work.boxes.push(item.clone());
         if has_reference && let Some(p) = pull {
             work.pull_requests.insert(p);
         }
         work.state = work.state.min(state_of(item));
     }
-    let mut out: Vec<Work<'a>> = order.into_iter().filter_map(|id| map.remove(&id)).collect();
-    out.sort_by(|a, b| {
+    let mut out: Vec<_> = order.into_iter().filter_map(|id| map.remove(&id)).map(|work| (work.title(), work)).collect();
+    out.sort_by(|(a_title, a), (b_title, b)| {
         a.state
             .cmp(&b.state)
-            .then_with(|| crate::app::natural_cmp(&a.title(), &b.title()))
+            .then_with(|| crate::app::natural_cmp(a_title, b_title))
             .then_with(|| a.id.root.cmp(&b.id.root))
     });
-    out
+    out.into_iter().map(|(_, work)| work).collect()
 }
 
 /// A lead box and every work item under it (`OrchestratorFamily`).
 #[derive(Clone, Debug)]
-pub struct Family<'a> {
-    pub lead: &'a Item<'a>,
-    pub work: Vec<Work<'a>>,
+pub struct Family {
+    pub lead: Rc<Item>,
+    pub work: Vec<Work>,
 }
 
-impl<'a> Family<'a> {
+impl Family {
     pub fn state(&self) -> WorkState {
         self.work[0].state
     }
 
     /// The box whose state put the family in its section: the lead, or a child that's working
     /// or needs you while the lead is idle.
-    pub fn status_source(&self) -> &'a Item<'a> {
+    pub fn status_source(&self) -> &Item {
         let state = self.state();
-        if state_of(self.lead) == state {
-            return self.lead;
+        if state_of(&self.lead) == state {
+            return &self.lead;
         }
-        self.work[0].boxes.iter().copied().find(|b| state_of(b) == state).unwrap_or(self.lead)
+        self.work[0].boxes.iter().find(|b| state_of(b) == state).unwrap_or(&self.lead)
     }
 
     /// Boxes other than the lead.
@@ -337,7 +338,7 @@ impl<'a> Family<'a> {
     }
 
     pub fn contains(&self, host: &str, id: &str) -> bool {
-        self.work.iter().any(|w| w.boxes.iter().any(|b| b.host == host && b.b.id == id))
+        self.work.iter().any(|w| w.boxes.iter().any(|b| b.host.as_ref() == host && b.b.id == id))
     }
 
     pub fn has_tasks(&self) -> bool {
@@ -345,9 +346,9 @@ impl<'a> Family<'a> {
     }
 }
 
-pub fn families<'a>(items: &'a [Item<'a>]) -> Vec<Family<'a>> {
+pub fn families(items: &[Rc<Item>]) -> Vec<Family> {
     let mut order: Vec<(String, String)> = Vec::new();
-    let mut by_root: HashMap<(String, String), Vec<Work<'a>>> = HashMap::new();
+    let mut by_root: HashMap<(String, String), Vec<Work>> = HashMap::new();
     for w in groups(items) {
         let k = w.id.root.clone();
         if !by_root.contains_key(&k) {
@@ -355,10 +356,10 @@ pub fn families<'a>(items: &'a [Item<'a>]) -> Vec<Family<'a>> {
         }
         by_root.entry(k).or_default().push(w);
     }
-    let mut out: Vec<Family<'a>> = order
+    let mut out: Vec<Family> = order
         .into_iter()
         .filter_map(|k| by_root.remove(&k))
-        .map(|work| Family { lead: work[0].orchestrator, work })
+        .map(|work| Family { lead: work[0].orchestrator.clone(), work })
         .collect();
     out.sort_by(|a, b| {
         a.state()
@@ -383,8 +384,14 @@ mod tests {
         .unwrap()
     }
 
-    fn item<'a>(host: &'a str, b: &'a Sandbox) -> Item<'a> {
-        Item { host, computer: host, b, activity: None, power: Power::of(b, true, 0.0) }
+    fn item(host: &str, b: &Sandbox) -> Rc<Item> {
+        Rc::new(Item {
+            host: host.into(),
+            computer: host.into(),
+            b: b.clone(),
+            activity: None,
+            power: Power::of(b, true, 0.0),
+        })
     }
 
     #[test]
@@ -403,7 +410,7 @@ mod tests {
             ("local", sandbox("unsafe", None, json!({"repo": "../escape", "pr": "10"}), false)),
             ("local", sandbox("retired", Some("lead"), t, true)),
         ];
-        let items: Vec<Item> = boxes.iter().map(|(h, b)| item(h, b)).collect();
+        let items: Vec<_> = boxes.iter().map(|(h, b)| item(h, b)).collect();
         let groups = groups(&items);
         let families = families(&items);
 
@@ -422,7 +429,7 @@ mod tests {
         assert_eq!(work.title(), "sample/app #12");
         assert_eq!(work.pull_requests, BTreeSet::from([18]));
         assert_eq!(work.github_url(18, true).as_deref(), Some("https://github.com/sample/app/pull/18"));
-        assert_eq!(groups.iter().find(|g| g.orchestrator.host == "laptop").unwrap().boxes.len(), 1);
+        assert_eq!(groups.iter().find(|g| g.orchestrator.host.as_ref() == "laptop").unwrap().boxes.len(), 1);
         assert_eq!(groups.iter().find(|g| g.orchestrator.b.id == "review").unwrap().state, WorkState::Ready);
         assert_eq!(groups.iter().find(|g| g.orchestrator.b.id == "unsafe").unwrap().github_url(10, true), None);
     }
@@ -439,9 +446,9 @@ mod tests {
         };
         let check = |b: &Sandbox, current: bool, approvals| {
             let it = Item {
-                host: "local",
-                computer: "Local",
-                b,
+                host: "local".into(),
+                computer: "Local".into(),
+                b: b.clone(),
                 activity: Some(Activity::of(b, approvals, true, 0.0)),
                 power: Power::of(b, current, 0.0),
             };

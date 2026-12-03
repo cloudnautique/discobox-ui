@@ -1,5 +1,5 @@
 use super::task_rail::{Data, Surface, Tab};
-use super::{BoxRef, Host, Msg, Presence, State};
+use super::{BoxRef, Host, Presence, State};
 use crate::client::SharedClient;
 use crate::client::attach::{Event, Session, Status, Target};
 use crate::model::Exec;
@@ -297,21 +297,23 @@ impl State {
                 let Some(session) = pane.live.as_mut().and_then(|live| live.session.as_mut()) else { continue };
                 for _ in 0..limit {
                     let Ok(event) = session.events.try_recv() else { break };
-                    messages.push(Msg::Terminal { scope: pane.scope.clone(), event });
+                    messages.push((pane.scope.clone(), event));
                 }
             }
         }
-        let changed = !messages.is_empty();
-        for message in messages {
-            self.apply(message, self.now);
+        let mut changed = false;
+        for (scope, event) in messages {
+            changed |= self.apply_terminal(&scope, event);
         }
         changed
     }
 
-    pub(super) fn apply_terminal(&mut self, scope: &Scope, event: Event) {
+    pub(super) fn apply_terminal(&mut self, scope: &Scope, event: Event) -> bool {
         if !self.host(&scope.target.host).is_some_and(|host| host.generation == scope.generation) {
-            return;
+            return false;
         }
+        let visible = self.presence != Presence::Hidden
+            && Slot::ALL.into_iter().any(|slot| self.current_pane(slot).is_some_and(|pane| pane.scope == *scope));
         let Some(pane) = self
             .terminal
             .iter_mut()
@@ -319,9 +321,9 @@ impl State {
             .chain(&mut self.terminal_cache)
             .find(|pane| pane.scope == *scope)
         else {
-            return;
+            return false;
         };
-        let Some(live) = &mut pane.live else { return };
+        let Some(live) = &mut pane.live else { return false };
         match event {
             Event::Output(bytes) => pane.term.output(&bytes),
             Event::Status(status) => {
@@ -335,6 +337,7 @@ impl State {
                 live.status = status;
             }
         }
+        visible
     }
 
     /// Headless scenes exercise the strip without dialing an endpoint.
@@ -429,5 +432,41 @@ impl crate::client::Client for TerminalFixture {
     fn terminal_transport(&self) -> Option<&crate::net::transport::Transport> {
         self.attaches.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         self.api.terminal_transport()
+    }
+}
+
+#[cfg(test)]
+mod perf_tests {
+    use super::*;
+
+    #[test]
+    fn hidden_terminal_output_updates_the_grid_without_invalidating_the_view() {
+        let mut state = State::new(vec![crate::hosts::demo()], Default::default());
+        state.jobs.set_inline(true);
+        state.connect_all();
+        for _ in 0..4 {
+            state.tick(0.0);
+        }
+        state.select(BoxRef::new("demo", "demo-ui"));
+        for _ in 0..4 {
+            state.tick(0.0);
+        }
+        let mut pane = state.terminal.take().unwrap();
+        let (session, sender) = Session::event_fixture();
+        pane.live = Some(Live { session: Some(session), _task: None, status: Status::Connected, previous: None });
+        state.terminal_cache.push(pane);
+        sender
+            .try_send(Event::Output(bytes::Bytes::from_static(b"\r\nfrom cached pane")))
+            .unwrap_or_else(|_| panic!("fixture receiver"));
+        assert!(state.terminal_next_wake().is_some());
+        assert!(!state.drain_terminal());
+        assert!(state.terminal_cache[0].term.all_text().contains("from cached pane"));
+
+        state.terminal = state.terminal_cache.pop();
+        sender
+            .try_send(Event::Output(bytes::Bytes::from_static(b"\r\nfrom visible pane")))
+            .unwrap_or_else(|_| panic!("fixture receiver"));
+        assert!(state.drain_terminal());
+        assert!(state.terminal().unwrap().all_text().contains("from visible pane"));
     }
 }
