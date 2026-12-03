@@ -78,6 +78,36 @@ fn box_path(req: &Request) -> Result<String> {
     Ok(format!("/projects/{project}/sandboxes/{sandbox}"))
 }
 
+fn create_box_call(req: &Request, project: &str) -> Result<Call> {
+    use serde_json::json;
+
+    if req.repository.as_deref().is_some_and(|repo| !repo.trim().is_empty()) {
+        return Err(ClientError::new(super::REPOSITORY_CREATE_UNAVAILABLE));
+    }
+    let harness = valid_id(req.harness_id.as_deref(), "harness")?;
+    let name = format!("box-{:016x}", rand::random::<u64>());
+    let mut body = json!({ "config": { "name": name, "harnessConfigId": harness } });
+    if let Some(prompt) = req.prompt.as_deref().filter(|prompt| !prompt.trim().is_empty()) {
+        body["config"]["prompt"] = json!([prompt]);
+    }
+    if let Some(secrets) = req.payload.as_ref().and_then(|payload| payload.get("secrets")) {
+        body["config"]["secrets"] = secrets.clone();
+    }
+    if let Some(pool) = req.pool_id.as_deref() {
+        body["poolId"] = json!(valid_id(Some(pool), "pool")?);
+    }
+    if req.discobox_api == Some(true) {
+        body["discoboxApi"] = json!(true);
+    }
+    Ok(Call {
+        method: "POST",
+        path: format!("{project}/sandboxes"),
+        body: Some(serde_json::to_vec(&body).expect("JSON")),
+        deadline: DEFAULT_DEADLINE,
+        legacy: None,
+    })
+}
+
 fn route(req: &Request) -> Result<Call> {
     use Operation::*;
     match req.operation {
@@ -95,6 +125,7 @@ fn route(req: &Request) -> Result<Call> {
         }
         Harnesses => return Ok(get(format!("{project}/harness-configs"))),
         Sandboxes => return Ok(get(format!("{project}/sandboxes"))),
+        CreateBox => return create_box_call(req, &project),
         Approvals => return Ok(get(format!("{project}/approval-requests?status=pending"))),
         PoolConfiguration => {
             let pool = valid_id(req.pool_id.as_deref(), "pool")?;
@@ -374,6 +405,7 @@ impl Client for ApiClient {
             Operation::NewShell => self.new_shell(request),
             Operation::CloseShell => self.close_shell(request),
             Operation::PoolResources => self.pool_inventory(request),
+            Operation::CreateBox => self.create_box(request),
             Operation::Audit => self.audit(request),
             Operation::AuditBody | Operation::SaveAuditBody => self.audit_body(request).map(|response| response.body),
             Operation::Tools => self.tools(request),
@@ -401,6 +433,32 @@ impl Client for ApiClient {
 }
 
 impl ApiClient {
+    fn create_box(&self, request: &Request) -> Result<Vec<u8>> {
+        let call = route(request)?;
+        let uncertain =
+            || ClientError::new("The server may have created the box. Refresh the box list before retrying.");
+        let body = self.call(call).map_err(|mut error| {
+            if error.http_status.is_none() || error.kind == ErrorKind::Transport {
+                return uncertain();
+            }
+            if let Some(secrets) = request.payload.as_ref().and_then(|payload| payload["secrets"].as_array()) {
+                for value in secrets.iter().filter_map(|secret| secret["value"].as_str()).filter(|v| !v.is_empty()) {
+                    let escaped = serde_json::to_string(value).expect("JSON string");
+                    error.message = error.message.replace(&escaped[1..escaped.len() - 1], "<redacted>");
+                    error.message = error.message.replace(value, "<redacted>");
+                }
+            }
+            error
+        })?;
+        let created: Sandbox = decode(Operation::CreateBox, &body).map_err(|_| uncertain())?;
+        if Some(created.project_id.as_str()) != request.project_id.as_deref()
+            || valid_id(Some(&created.id), "box").is_err()
+        {
+            return Err(uncertain());
+        }
+        Ok(body)
+    }
+
     fn read_running_box(&self, base: &str, request: &Request, message: &str) -> Result<()> {
         let b: Sandbox = decode(request.operation, &self.call(get(base.into()))?)?;
         if Some(b.id.as_str()) != request.sandbox_id.as_deref() || !b.has_running_runtime() {
@@ -619,6 +677,42 @@ mod tests {
         assert_eq!(close.legacy.as_deref(), Some("/api/projects/p/sandboxes/b/execs/shell-1"));
         assert!(route(&request.clone().exec("primary")).is_err());
         assert!(route(&request.exec("..")).is_err());
+    }
+
+    #[test]
+    fn create_box_posts_without_a_local_source_or_a_legacy_retry() {
+        let mut request = Request::new(Operation::CreateBox).project("p");
+        request.harness_id = Some("h".into());
+        let empty = route(&request).unwrap();
+        assert_eq!((empty.method, empty.path.as_str()), ("POST", "/projects/p/sandboxes"));
+        assert!(empty.legacy.is_none());
+        let body: Value = serde_json::from_slice(&empty.body.unwrap()).unwrap();
+        let name = body["config"]["name"].as_str().unwrap();
+        assert!(name.starts_with("box-"));
+        assert_eq!(body, json!({"config": {"name": name, "harnessConfigId": "h"}}));
+
+        let secrets = json!([{"env": "TOKEN", "host": "mcp.example.com", "value": "fixture-token"}]);
+        request.repository = Some(" ".into());
+        request.prompt = Some("Set up a workspace.".into());
+        request.pool_id = Some("pool".into());
+        request.discobox_api = Some(true);
+        request.payload = Some(json!({"secrets": secrets}));
+        let body: Value = serde_json::from_slice(&route(&request).unwrap().body.unwrap()).unwrap();
+        assert_eq!(
+            body,
+            json!({
+                "poolId": "pool",
+                "discoboxApi": true,
+                "config": {
+                    "name": body["config"]["name"],
+                    "harnessConfigId": "h",
+                    "prompt": ["Set up a workspace."],
+                    "secrets": secrets
+                }
+            })
+        );
+        request.repository = Some("example/project".into());
+        assert_eq!(route(&request).err().unwrap().message, super::super::REPOSITORY_CREATE_UNAVAILABLE);
     }
 
     #[test]

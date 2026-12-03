@@ -363,7 +363,7 @@ pub fn view(s: &State, d: &NewBox, height: f32, p: &Palette) -> El {
     if let Some(spec) = s.shortcuts.0.get(&AppAction::NewBox).filter(|v| !v.is_empty()) {
         header = header.child(keycap(&display(spec), p));
     }
-    let mut form = col()
+    let form = col()
         .w_full()
         .padding(24.0)
         .gap(18.0)
@@ -388,38 +388,26 @@ pub fn view(s: &State, d: &NewBox, height: f32, p: &Palette) -> El {
         )
         .child(manager(s, d, p))
         .child(secrets(d, p));
-    if let Err(e) = d.secret_payload() {
-        form = form.child(warning(&e.message, p));
-    }
+    let blocker = d.create_blocker(s);
+    let can_create = blocker.is_none();
+    let health = d.health();
+    let mut footer = col().gap(12.0).px(24.0).py(16.0).fill(p.chrome).child(resources(d, p));
+    let mut extra_summary = 22.0 * health.messages.len() as f32 + if d.show_resources { 68.0 } else { 0.0 };
     if let Some(e) = &d.error {
-        form = form.child(warning(e, p));
+        footer = footer.child(warning(e, p));
+        extra_summary += 48.0;
     }
-    if d.loading || d.creating {
-        let label = if d.creating { "Preparing source and creating your box…" } else { "Loading harnesses…" };
-        form = form.child(row().gap(8.0).center_y().child(spinner(14.0, p)).child(caption(label, p)));
-        if d.creating {
-            form = form.child(caption(
-                "Repository delivery can take several minutes. This window stays open until it finishes.",
-                p,
-            ));
-        }
-    } else if d.catalog.harness_configs.iter().all(|h| !h.configured()) && !d.host.is_empty() && d.error.is_none() {
-        form = form
-            .child(caption("No configured harnesses are available. Configure a harness in Settings → Harnesses.", p));
-    }
-    if let Some(h) = s.host(&d.host).filter(|h| !h.is_demo() || !h.connection.is_connected()) {
-        let msg = if h.connection.is_connected() {
-            "Box creation is available in Demo."
+    if let Some(reason) = blocker.as_deref().filter(|reason| !health.blocked || *reason != health.title) {
+        let status = if d.loading || d.creating {
+            row().gap(8.0).center_y().child(spinner(14.0, p)).child(caption(reason, p))
         } else {
-            "Connect to a server first."
+            caption(reason, p)
         };
-        form = form.child(caption(msg, p));
-    } else if d.host.is_empty() {
-        form = form.child(caption("Connect to a server first.", p));
+        footer = footer.child(status);
+        extra_summary += 44.0;
     }
     let title = if d.manager(s) { "Create Manager Box" } else { "Create Box" };
-    let can_create = d.can_create(s);
-    let footer = col().gap(12.0).px(24.0).py(16.0).fill(p.chrome).child(resources(d, p)).child(
+    let footer = footer.child(
         row()
             .center_y()
             .gap(12.0)
@@ -437,7 +425,6 @@ pub fn view(s: &State, d: &NewBox, height: f32, p: &Palette) -> El {
                     .on_press(|s: &mut State| s.create_new_box()),
             ),
     );
-    let extra_summary = 22.0 * d.health().messages.len() as f32 + if d.show_resources { 68.0 } else { 0.0 };
     let form_height = (height - 196.0 - extra_summary).clamp(180.0, 580.0);
     let content = col()
         .child(header)
