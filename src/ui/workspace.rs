@@ -82,10 +82,12 @@ fn header(s: &State, h: &Host, b: &Sandbox, animate_lights: bool, p: &Palette) -
         );
     let pending = s.is_pending(&target);
     let id = target.clone();
-    let primary = match b.lifecycle() {
-        Lifecycle::Archived => Action::Restore,
-        Lifecycle::Running => Action::Stop,
-        _ => Action::Start,
+    let primary = if b.is_archived() {
+        Action::Restore
+    } else if b.has_running_runtime() {
+        Action::Stop
+    } else {
+        Action::Start
     };
     let available = s.can_box_action(&target, primary);
     let primary = if !primary.available(b) {
@@ -134,14 +136,14 @@ fn header(s: &State, h: &Host, b: &Sandbox, animate_lights: bool, p: &Palette) -
 /// `StoppedBoxBar` (§1.3): a box that isn't running stays actionable even when filters hide its row.
 fn stopped_bar(s: &State, h: &Host, b: &Sandbox, p: &Palette) -> El {
     let life = b.lifecycle();
-    if life == Lifecycle::Running {
+    if b.has_running_runtime() {
         return el();
     }
     let target = BoxRef::new(&h.id, &b.id);
     let starting = life == Lifecycle::Starting || s.pending_actions.iter().any(|(t, a)| *t == target && a == "start");
     let title = if starting {
         "Starting box…".to_string()
-    } else if life == Lifecycle::Stopped {
+    } else if matches!(life, Lifecycle::Stopped | Lifecycle::Running) {
         "Box stopped".to_string()
     } else {
         format!("Box · {}", life.title())

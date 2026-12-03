@@ -13,7 +13,7 @@ use tokio_tungstenite::{WebSocketStream, tungstenite::Message};
 const BOX: &str = "/projects/project/sandboxes/box";
 const EXEC: &str = "/projects/project/sandboxes/box/agent/execs/exec";
 const ATTACH: &str = "/projects/project/sandboxes/box/agent/execs/exec/attach?replay=true";
-const RUNNING: &str = r#"{"id":"box","runtime":{"runtimeState":"running"}}"#;
+const RUNNING: &str = r#"{"id":"box","runtime":{"state":"ready","runtimeState":"running"}}"#;
 const EXEC_RUNNING: &str = r#"{"id":"exec","tty":true,"status":"running"}"#;
 type Socket = WebSocketStream<TcpStream>;
 
@@ -86,13 +86,20 @@ async fn will_not_attach_to_a_stopped_box_or_a_stale_exec() {
 
     let server = async {
         reply(&listener, BOX, r#"{"id":"box","runtime":{"runtimeState":"stopped"}}"#).await;
+        reply(
+            &listener,
+            BOX,
+            r#"{"id":"box","runtime":{"state":"ready","runtimeState":"running","displayState":"frozen"}}"#,
+        )
+        .await;
         reply(&listener, BOX, RUNNING).await;
         reply(&listener, EXEC, r#"{"id":"exec","tty":true,"status":"running","observedAt":"2026-12-02T18:00:00Z"}"#)
             .await;
     };
     let check = async {
-        assert!(matches!(target.connect(transport).await, Err(ConnectError::Ended(_))));
-        assert!(matches!(target.connect(transport).await, Err(ConnectError::Ended(_))));
+        for _ in 0..3 {
+            assert!(matches!(target.connect(transport).await, Err(ConnectError::Ended(_))));
+        }
     };
     timeout(Duration::from_secs(3), async {
         tokio::join!(server, check);

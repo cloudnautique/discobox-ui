@@ -61,20 +61,17 @@ fn tags(b: &Sandbox, p: &Palette) -> El {
 fn services(s: &State, h: &Host, b: &Sandbox, p: &Palette) -> El {
     let session = &s.services;
     let current = session.is_for(&h.id, &b.id);
-    let live = b.is_running() && h.connection.is_connected();
+    let live = b.has_running_runtime() && h.connection.is_connected();
     let mut body = col().w_full().gap(14.0).padding(14.0).child(
         row().center_y().child(text("Services and ports").font(font::HEADLINE).color(p.text).grow(1.0)).child(
             icon_button("refresh-services", &icons::REFRESH, "Refresh services", p)
-                .disabled(current && session.reading)
+                .disabled(!live || (current && session.reading))
                 .on_press(State::refresh_services),
         ),
     );
-    if !b.is_running() {
-        body = body.child(
-            text("Saved service state. Start this box to open its ports.")
-                .wrap()
-                .font(font::CALLOUT)
-                .color(p.text_secondary),
+    if !b.has_running_runtime() {
+        return body.child(
+            text("Start this box to open its services and ports.").wrap().font(font::CALLOUT).color(p.text_secondary),
         );
     }
     if !current {
@@ -242,7 +239,7 @@ fn port_row(s: &State, forward: &Forward, show_name: bool, p: &Palette) -> El {
 }
 
 pub fn rail(s: &State, h: &Host, b: &Sandbox, p: &Palette) -> El {
-    if !s.prefs.inspector_compact_rail || !b.is_running() || !s.services.is_for(&h.id, &b.id) {
+    if !s.prefs.inspector_compact_rail || !b.has_running_runtime() || !s.services.is_for(&h.id, &b.id) {
         return el();
     }
     let mut list = col().w_full().gap(4.0).padding(4.0);

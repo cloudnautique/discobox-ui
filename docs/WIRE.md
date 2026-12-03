@@ -213,6 +213,25 @@ Source references use these repository roots.
 - `sentAt` exists internally but is not in the published schema (`text.go:31`).
 - discobox-ui never polls `/screen` during inventory refresh; it loads it explicitly for a saved-output pane (`U/ARCHITECTURE.md` "Terminal strategy").
 
+#### Selection and box activity
+
+| Operation | Desktop behavior |
+| --- | --- |
+| Sandbox inventory or metadata, including reported ports | Server-side reads used for selection and running-state checks. |
+| Exec list and terminal metadata | Read terminal IDs and status, including saved records for stopped boxes. |
+| Terminal `/screen` | Shows the last recorded output without starting or keeping the box awake. Use it for restored selections, task previews and stopped boxes. |
+| Terminal `/attach` | Can start a stopped box and counts as activity. The desktop requires a direct selection of a running box or a successful explicit Start. Every dial checks the box and exec first. |
+| Creating or starting an exec, including a shell | An agent action. New Shell requires a running box and checks the box before creating the exec. |
+| Service list | The server can answer from inventory without starting the box. The desktop shows Start guidance for services and ports on a stopped box. |
+| Agent file reads and TCP/UDP port tunnels | File list, stat, and content can start a stopped box. Opening a tunnel can also start it. The desktop checks that the box is running before these requests. |
+
+The running-state check and subsequent agent request are separate on this
+wire protocol. An atomic guarantee against a concurrent stop requires a
+server-side running-only operation.
+
+[Server route classification](https://github.com/discobox-ai/discobox/blob/d67c8972a8cdab0546400c0d9ee1a0c339295b12/server/internal/server/sandbox_agent_terminals_proxy.go#L25-L107)
+and [TCP/UDP tunnel handler](https://github.com/discobox-ai/discobox/blob/d67c8972a8cdab0546400c0d9ee1a0c339295b12/server/internal/server/sandbox_tunnel_proxy.go#L67).
+
 ---
 
 ### 4. Project event stream

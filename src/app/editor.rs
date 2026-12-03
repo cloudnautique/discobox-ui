@@ -1,6 +1,6 @@
 //! Editor launch confirmation and navigation for links received from the OS.
 
-use super::{BoxRef, Connection, Msg, StartPrompt, State};
+use super::{BoxRef, Connection, Msg, State};
 use crate::client::{Operation, Request, SharedClient, decode};
 use crate::editor::{self, CliFailure, Editor};
 use crate::model::{Lifecycle, Sandbox, SandboxList};
@@ -380,20 +380,16 @@ impl State {
                         {
                             h.boxes.push(*b);
                         }
-                        let Some(b) = h.find(&id) else { return };
-                        let stopped = b.lifecycle() == Lifecycle::Stopped;
-                        let computer = h.name.clone();
+                        if h.find(&id).is_none() {
+                            return;
+                        }
                         let target = BoxRef::new(&host, &id);
                         if self.prefs.scope.as_ref().is_some_and(|s| s != &host) {
                             self.set_scope(None);
                         }
                         self.prefs.inspector_open = false;
                         self.prefs_changed();
-                        if stopped {
-                            self.start_prompt = Some(StartPrompt { target, computer, working: false, failure: None });
-                        } else {
-                            self.open_lead(target);
-                        }
+                        self.show_lead(target, false);
                         if let Some(handle) = editor::handle() {
                             handle.focus();
                         }

@@ -5,7 +5,7 @@ use super::widgets::{button, confirmation, field, icon_button, sheet, spinner};
 use crate::app::shells::ShellDialog;
 use crate::app::terminal::Slot;
 use crate::app::{Details, State};
-use crate::model::{Exec, Lifecycle, Sandbox, Screen};
+use crate::model::{Exec, Sandbox, Screen};
 use crate::theme::{Palette, font};
 use rune::{El, PopupItem, PopupMenu, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Kit, SplitAxis, SplitPane};
@@ -21,10 +21,11 @@ pub fn toolbar(s: &State, p: &Palette) -> El {
         .map_or(0, |d| d.execs.iter().filter(|e| e.is_shell()).count());
     let title = if count == 0 { "New shell".into() } else { format!("Shells · {count}") };
     let enabled = count > 0 || s.can_new_shell();
-    button("toggle-shells", &title, false, p)
-        .disabled(!enabled)
-        .opacity(if enabled { 1.0 } else { 0.5 })
-        .on_press(|s: &mut State| s.toggle_shells())
+    let mut control = button("toggle-shells", &title, false, p);
+    if !enabled && s.selected_box().is_some_and(|(_, b)| !b.has_running_runtime()) {
+        control = control.help("Start this box to open a new shell.");
+    }
+    control.disabled(!enabled).opacity(if enabled { 1.0 } else { 0.5 }).on_press(|s: &mut State| s.toggle_shells())
 }
 
 pub fn panes(s: &State, b: &Sandbox, p: &Palette) -> El {
@@ -45,6 +46,7 @@ pub fn panes(s: &State, b: &Sandbox, p: &Palette) -> El {
     for shell in &shells {
         tabs = tabs.child(shell_tab(s, shell, visible.contains(&shell.id.as_str()), p));
     }
+    let new_shell_hint = if b.has_running_runtime() { "New shell" } else { "Start this box to open a new shell." };
     let bar = row()
         .w_full()
         .px(8.0)
@@ -53,7 +55,7 @@ pub fn panes(s: &State, b: &Sandbox, p: &Palette) -> El {
         .center_y()
         .child(row().grow(1.0).min_w(0.0).scroll_x().child(tabs))
         .child(
-            icon_button("new-shell", &icons::PLUS, "New shell", p)
+            icon_button("new-shell", &icons::PLUS, new_shell_hint, p)
                 .disabled(!s.can_new_shell())
                 .on_press(|s: &mut State| s.new_shell(false)),
         )
@@ -259,7 +261,7 @@ fn split_menu(s: &State, tx: &mut Tx) {
 }
 
 fn agent_pane(s: &State, b: &Sandbox, d: Option<&Details>, p: &Palette) -> El {
-    let exec = d.and_then(Details::agent);
+    let exec = d.and_then(|details| details.agent().or_else(|| details.shown()));
     let preview = d.zip(exec).map_or((None, None), |(d, e)| read_preview(d, e));
     let active = d.and_then(Details::shown).is_some_and(Exec::is_harness);
     let bar = row()
@@ -326,7 +328,7 @@ fn read_caption(s: &State, e: &Exec, screen: Option<&Screen>, p: &Palette) -> El
         return el();
     }
     let Some(screen) = screen else { return el() };
-    if Details::is_saved_screen(screen, Some(e)) {
+    if s.selected_box().is_some_and(|(_, b)| !b.has_running_runtime()) || Details::is_saved_screen(screen, Some(e)) {
         return el();
     }
     let label = if s.details_interval(true).is_none() {
@@ -348,9 +350,7 @@ pub fn terminal(
     let fg = p.terminal_fg;
     let message = |m: &str| text(m.to_string()).font(font::MONO).color(fg.alpha(0.7)).max_lines(6);
     let mut show_saved_strip = false;
-    let body = if b.is_archived() {
-        message("This box is archived. Restore it to work in it again.")
-    } else if let Some(terminal) = s
+    let body = if let Some(terminal) = s
         .terminal()
         .filter(|_| d.and_then(Details::shown).zip(e).is_some_and(|(shown, current)| shown.id == current.id))
     {
@@ -361,7 +361,7 @@ pub fn terminal(
             .child(super::terminal::view(terminal, Slot::Workspace, p))
             .child(super::terminal_status::strip(s, Slot::Workspace, p))
     } else if let Some(screen) = screen {
-        show_saved_strip = b.is_running() && Details::is_saved_screen(screen, e);
+        show_saved_strip = !b.has_running_runtime() || Details::is_saved_screen(screen, e);
         let mut lines: Vec<_> = screen.scrollback.iter().chain(&screen.lines).map(String::as_str).collect();
         while lines.last().is_some_and(|line| line.trim().is_empty()) {
             lines.pop();
@@ -373,7 +373,11 @@ pub fn terminal(
             .scroll(ScrollSpec::stick_bottom())
             .scroll_xy()
             .child(super::workspace::terminal_text(lines.join("\n"), p))
-    } else if e.is_some_and(|e| e.is_shell() && !e.is_running()) && b.is_running() {
+    } else if b.is_archived() {
+        message("This box is archived. Restore it to work in it again.")
+    } else if !b.has_running_runtime() {
+        message("This box is stopped. Start this box to open its terminal.")
+    } else if e.is_some_and(|e| e.is_shell() && !e.is_running()) {
         col()
             .gap(8.0)
             .child(message("Shell ended"))
@@ -381,11 +385,7 @@ pub fn terminal(
     } else if let Some(error) = error.or_else(|| d.and_then(|d| d.error.as_deref())) {
         message(error)
     } else if e.is_none() && d.is_some_and(|d| d.loaded) {
-        message(if b.lifecycle() == Lifecycle::Running {
-            "This box has no agent terminal yet."
-        } else {
-            "Start this box to open its terminal."
-        })
+        message("This box has no agent terminal yet.")
     } else {
         message("Loading the terminal…")
     };

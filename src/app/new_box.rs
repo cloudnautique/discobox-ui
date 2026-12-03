@@ -409,7 +409,7 @@ impl State {
                         if self.prefs.scope.as_ref().is_some_and(|scope| scope != &host) {
                             self.set_scope(Some(host.clone()));
                         }
-                        self.select(target);
+                        self.select_preview(target);
                         self.refresh_host(&host);
                     }
                     Err(_) => d.error = Some("Couldn’t create the demo box.".into()),

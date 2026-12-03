@@ -120,7 +120,9 @@ fn lead_row(s: &State, f: &Family, selected: bool, show_computer: bool, animate_
         .label(format!("{}, {}", lead.title(), work::status_label(source)))
         .on_press(move |s: &mut State| s.open_lead(pick.clone()))
         .on_secondary_press(move |s: &mut State, press, tx: &mut Tx| {
-            s.select(menu_target.clone());
+            if s.selected.as_ref() != Some(&menu_target) {
+                s.select_preview(menu_target.clone());
+            }
             box_menu(s, &menu_target, press, tx);
         })
         .child(status_light(source.indicator(), animate_lights, p))

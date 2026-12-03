@@ -473,9 +473,7 @@ fn box_row(
         .label(format!("{}, {}", b.title(), b.lifecycle().title()))
         .on_press_tx(move |s: &mut State, tx: &mut Tx| s.click_box_row(pick.clone(), tx.mods()))
         .on_secondary_press(move |s: &mut State, press, tx: &mut Tx| {
-            if !s.box_selection.contains(&menu_target) {
-                s.click_box_row(menu_target.clone(), rune::Mods::default());
-            }
+            s.context_click_box_row(menu_target.clone());
             box_menu(s, &menu_target, press, tx);
         })
         .child(status_light(indicator, animate_lights, p))
