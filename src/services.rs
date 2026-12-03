@@ -474,7 +474,11 @@ impl State {
             if self.services.bindings.forwards.contains_key(&key) {
                 continue;
             }
-            if let Some(mut f) = previous.remove(&key).filter(|f| f.report.dial_host() == port.dial_host()) {
+            if let Some(mut f) = previous.remove(&key).filter(|f| {
+                f.report.dial_host() == port.dial_host()
+                    && f.report.protocol() == port.protocol()
+                    && f.report.is_desktop() == port.is_desktop()
+            }) {
                 f.report = port;
                 self.services.bindings.forwards.insert(key, f);
                 continue;

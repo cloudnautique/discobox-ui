@@ -48,7 +48,7 @@ pub fn configured(prefs: &Prefs) -> (Vec<Host>, Vec<String>) {
     }
     match net::config::Servers::load() {
         Ok(servers) => {
-            for s in servers.servers {
+            for s in servers.servers.into_iter().filter(|server| !server.is_dns_pin()) {
                 match Endpoint::parse(&s.address) {
                     Ok(e) => add(&mut hosts, e, Some(&s.address), s.name, IrohOptions::default()),
                     Err(e) => problems.push(format!("{}: {e}", s.name)),

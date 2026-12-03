@@ -1,12 +1,15 @@
 //! The desktop viewer runs in its own process so the OS webview owns its event loop.
 
-mod proxy;
+pub(crate) mod proxy;
+mod shortcuts;
 pub mod workspace;
 
 use arboard::Clipboard;
 use serde::Deserialize;
+use shortcuts::{Shortcut, ShortcutGate};
 use std::io::{Read as _, Write as _};
 use std::process::{Child, ChildStdin, Command, Stdio};
+use std::rc::Rc;
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
 use tao::window::{Fullscreen, Window, WindowBuilder};
@@ -16,6 +19,7 @@ use wry::{NewWindowResponse, WebView, WebViewBuilder};
 const MAX_CLIPBOARD: usize = 1 << 20;
 const TOOLBAR_HEIGHT: f64 = 42.0;
 type Error = Box<dyn std::error::Error>;
+type ErrorResult<T> = Result<T, Error>;
 
 pub struct Viewer {
     process: Child,
@@ -56,18 +60,22 @@ enum RemoteEvent {
     Ready(bool),
     Clipboard(String),
     Error(String),
-    Shortcut { command: String, nonce: String },
+    Shortcut(Shortcut),
 }
 
 enum ViewerEvent {
     Close,
     Focus,
     Toolbar(String),
+    Paste,
     Remote(RemoteEvent),
 }
 
 pub fn run(title: &str, port: Option<u16>) -> Result<(), Error> {
-    let origin = crate::net::transport::runtime().block_on(proxy::listen(port))?;
+    let origin = match port {
+        Some(port) => format!("http://127.0.0.1:{port}"),
+        None => crate::net::transport::runtime().block_on(proxy::demo_url())?,
+    };
     let event_loop = EventLoopBuilder::<ViewerEvent>::with_user_event().build();
     let window = WindowBuilder::new()
         .with_title(format!("Desktop — {title}"))
@@ -88,11 +96,11 @@ pub fn run(title: &str, port: Option<u16>) -> Result<(), Error> {
     });
     let remote_events = event_loop.create_proxy();
     let toolbar_events = event_loop.create_proxy();
+    let shortcut_gate = Rc::new(ShortcutGate::default());
+    let ipc_gate = shortcut_gate.clone();
     let allowed_origin = Url::parse(&origin)?.origin();
     let ipc_origin = allowed_origin.clone();
-    let nonce = format!("{:032x}", rand::random::<u128>());
     let shortcut_script = include_str!("shortcuts.js")
-        .replace("__DISCOBOX_NONCE__", &nonce)
         .replace("__DISCOBOX_MAC__", if cfg!(target_os = "macos") { "true" } else { "false" });
     let remote = WebViewBuilder::new()
         .with_initialization_script(shortcut_script)
@@ -106,11 +114,14 @@ pub fn run(title: &str, port: Option<u16>) -> Result<(), Error> {
                 && let Ok(message) = serde_json::from_str(event.body())
             {
                 let event = match message {
-                    RemoteEvent::Shortcut { command, nonce: received } => {
-                        if received != nonce || !matches!(command.as_str(), "copy" | "cut" | "select-all" | "paste") {
+                    RemoteEvent::Shortcut(command) => {
+                        if !ipc_gate.consume(command) {
                             return;
                         }
-                        ViewerEvent::Toolbar(command)
+                        match command {
+                            Shortcut::Paste => ViewerEvent::Paste,
+                            _ => ViewerEvent::Toolbar(command.command().into()),
+                        }
                     }
                     other => ViewerEvent::Remote(other),
                 };
@@ -118,7 +129,7 @@ pub fn run(title: &str, port: Option<u16>) -> Result<(), Error> {
             }
         });
     // The remote view's IPC can report status or offer a copy. The trusted toolbar
-    // has its own IPC connection for reading the computer's clipboard.
+    // has its own IPC connection for viewer controls.
     let toolbar = WebViewBuilder::new()
         .with_incognito(true)
         .with_html(
@@ -134,6 +145,10 @@ pub fn run(title: &str, port: Option<u16>) -> Result<(), Error> {
             }
         });
     let (toolbar, remote) = build_views(&window, toolbar, remote)?;
+    #[cfg(target_os = "macos")]
+    let native_monitor = shortcuts::observe(&window, &remote, shortcut_gate.clone())?;
+    #[cfg(not(target_os = "macos"))]
+    shortcuts::observe(&window, &remote, shortcut_gate.clone())?;
     let mut clipboard = Clipboard::new().ok();
     let mut connected = false;
     let mut shortcuts = false;
@@ -143,11 +158,14 @@ pub fn run(title: &str, port: Option<u16>) -> Result<(), Error> {
     let mut error: Option<String> = None;
 
     event_loop.run(move |event, _, flow| {
+        #[cfg(target_os = "macos")]
+        let _monitor = &native_monitor;
         *flow = ControlFlow::Wait;
         match event {
             Event::WindowEvent { event: WindowEvent::CloseRequested, .. } | Event::UserEvent(ViewerEvent::Close) => {
                 *flow = ControlFlow::Exit;
             }
+            Event::WindowEvent { event: WindowEvent::Focused(false), .. } => shortcut_gate.clear(),
             Event::UserEvent(ViewerEvent::Focus) => {
                 window.set_minimized(false);
                 window.set_focus();
@@ -179,6 +197,18 @@ pub fn run(title: &str, port: Option<u16>) -> Result<(), Error> {
                 }
                 _ => {}
             },
+            Event::UserEvent(ViewerEvent::Paste) if connected => {
+                if let Some(value) = clipboard.as_mut().and_then(|clipboard| clipboard.get_text().ok()) {
+                    if value.len() <= MAX_CLIPBOARD {
+                        let value = serde_json::to_string(&value).expect("serialize clipboard text");
+                        let _ = remote.evaluate_script(&format!("window.discoboxNative.paste({value},{shortcuts})"));
+                        let _ = remote.focus();
+                        update_status(&toolbar, connected, None);
+                    } else {
+                        update_status(&toolbar, connected, Some("Paste is limited to 1 MiB of text."));
+                    }
+                }
+            }
             Event::UserEvent(ViewerEvent::Toolbar(command)) => match command.as_str() {
                 "copy" | "cut" | "select-all" if connected => {
                     let key = match command.as_str() {
@@ -195,17 +225,17 @@ pub fn run(title: &str, port: Option<u16>) -> Result<(), Error> {
                     let _ = remote.evaluate_script(&format!("window.discoboxNative.command('{key}',{shortcuts})"));
                     let _ = remote.focus();
                 }
-                "paste" if connected => {
-                    if let Some(value) = clipboard.as_mut().and_then(|clipboard| clipboard.get_text().ok()) {
-                        if value.len() <= MAX_CLIPBOARD {
-                            let value = serde_json::to_string(&value).expect("serialize clipboard text");
-                            let _ =
-                                remote.evaluate_script(&format!("window.discoboxNative.paste({value},{shortcuts})"));
-                            let _ = remote.focus();
+                "paste-focus" if connected => {
+                    let _ = remote.focus();
+                    update_status(
+                        &toolbar,
+                        connected,
+                        Some(if cfg!(target_os = "macos") {
+                            "Press ⌘V to paste into the desktop."
                         } else {
-                            update_status(&toolbar, connected, Some("Paste is limited to 1 MiB of text."));
-                        }
-                    }
+                            "Press Ctrl+V to paste into the desktop."
+                        }),
+                    );
                 }
                 "shortcuts-on" => shortcuts = true,
                 "shortcuts-off" => shortcuts = false,
@@ -214,6 +244,7 @@ pub fn run(title: &str, port: Option<u16>) -> Result<(), Error> {
                     let _ = toolbar.evaluate_script(&format!("window.updateClipboardSync({sync})"));
                 }
                 "reconnect" => {
+                    shortcut_gate.clear();
                     connected = false;
                     copy_requested = false;
                     copied = None;

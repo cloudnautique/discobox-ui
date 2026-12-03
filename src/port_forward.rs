@@ -11,11 +11,12 @@ use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{TcpListener, TcpStream, UdpSocket};
+use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
+use tokio::net::{TcpListener, UdpSocket};
 use tokio::sync::mpsc;
 use tokio::task::{JoinHandle, JoinSet};
 use tokio_tungstenite::tungstenite::Message;
+use tokio_util::sync::CancellationToken;
 
 const MAX_FRAME: usize = 16 << 20;
 const INPUT: u8 = 0;
@@ -59,7 +60,12 @@ impl Destination {
     pub fn listen(self) -> io::Result<(u16, Listener)> {
         let rt = runtime();
         let _guard = rt.enter();
-        let addr = (Ipv4Addr::LOCALHOST, self.port.port);
+        let desktop = self.port.is_desktop();
+        let http = self.port.protocol() == "http";
+        if desktop && !http {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "Desktop requires a guarded HTTP forward"));
+        }
+        let addr = (Ipv4Addr::LOCALHOST, if desktop { 0 } else { self.port.port });
         let fallback = (Ipv4Addr::LOCALHOST, 0);
         if self.port.is_udp() {
             let socket = std::net::UdpSocket::bind(addr).or_else(|_| std::net::UdpSocket::bind(fallback))?;
@@ -69,11 +75,32 @@ impl Destination {
             Ok((local, Listener(rt.spawn(serve_udp(socket, self)))))
         } else {
             let listener = std::net::TcpListener::bind(addr).or_else(|_| std::net::TcpListener::bind(fallback))?;
+            let listener = if desktop && listener.local_addr()?.port() == self.port.port {
+                // Keep this socket open while rebinding so a known box port never becomes the desktop proxy.
+                std::net::TcpListener::bind(fallback)?
+            } else {
+                listener
+            };
             listener.set_nonblocking(true)?;
             let local = listener.local_addr()?.port();
             let listener = TcpListener::from_std(listener)?;
-            Ok((local, Listener(rt.spawn(serve_tcp(listener, self)))))
+            let task = if http {
+                rt.spawn(crate::desktop::proxy::forward(listener, self))
+            } else {
+                rt.spawn(serve_tcp(listener, self))
+            };
+            Ok((local, Listener(task)))
         }
+    }
+
+    /// Give the HTTP proxy a direct byte stream without exposing a raw loopback listener.
+    pub async fn connect_http(&self, lifetime: CancellationToken) -> io::Result<DuplexStream> {
+        let tunnel = self.dial().await.ok_or_else(|| io::Error::other("The box port is unavailable"))?;
+        let (proxy, relay) = tokio::io::duplex(64 * 1024);
+        tokio::spawn(async move {
+            lifetime.run_until_cancelled(relay_tcp(relay, tunnel)).await;
+        });
+        Ok(proxy)
     }
 }
 
@@ -95,9 +122,9 @@ async fn serve_tcp(listener: TcpListener, destination: Destination) {
     }
 }
 
-async fn relay_tcp(stream: TcpStream, ws: WebSocket) -> Result<()> {
+async fn relay_tcp(stream: impl tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin, ws: WebSocket) -> Result<()> {
     let (mut ws_write, mut ws_read) = ws.split();
-    let (mut read, mut write) = stream.into_split();
+    let (mut read, mut write) = tokio::io::split(stream);
     let send = async {
         let mut buffer = [0; 32 * 1024];
         loop {
@@ -228,6 +255,41 @@ fn relay_error(error: impl std::fmt::Display) -> ClientError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tokio::net::TcpStream;
+
+    #[test]
+    fn http_forwards_allow_only_local_hosts_and_desktop_uses_a_different_port() {
+        runtime().block_on(async {
+            let http = reqwest::Client::builder().no_proxy().timeout(Duration::from_secs(5)).build().unwrap();
+            for desktop in [false, true] {
+                let reserved = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+                let remote = reserved.local_addr().unwrap().port();
+                drop(reserved);
+                let destination = Destination {
+                    client: Arc::new(crate::client::DemoClient::default()),
+                    project: "demo".into(),
+                    sandbox: "demo-ui".into(),
+                    port: serde_json::from_value(serde_json::json!({
+                        "port": remote, "protocol": "http",
+                        "serviceId": desktop.then_some("ai.discobox.desktop")
+                    }))
+                    .unwrap(),
+                    available: Arc::new(AtomicBool::new(false)),
+                    on_error: Arc::new(|_| panic!("a blocked or unavailable request must not dial the server")),
+                };
+                let (local, _listener) = destination.listen().unwrap();
+                if desktop {
+                    assert_ne!(local, remote);
+                }
+                let url = format!("http://127.0.0.1:{local}");
+                let blocked = http.get(&url).header("Host", "unrelated.test").send().await.unwrap();
+                assert_eq!(blocked.status(), reqwest::StatusCode::FORBIDDEN);
+                let allowed = http.get(&url).send().await.unwrap();
+                // The allowed request reached the proxy, but the demo destination is unavailable.
+                assert_eq!(allowed.status(), reqwest::StatusCode::BAD_GATEWAY);
+            }
+        });
+    }
 
     #[test]
     fn tcp_forward_uses_local_fallback_and_preserves_half_close() {

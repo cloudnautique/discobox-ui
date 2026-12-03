@@ -10,7 +10,7 @@ use super::iroh::{IrohOptions, IrohPeer};
 use crate::client::{ClientError, ErrorKind};
 use bytes::Bytes;
 use futures_util::StreamExt;
-use http_body_util::{BodyExt, Full, Limited, StreamBody, combinators::UnsyncBoxBody};
+use http_body_util::{BodyExt, Full, StreamBody, combinators::UnsyncBoxBody};
 use std::io::{Read, Seek, SeekFrom};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -41,6 +41,28 @@ impl EventBody {
                 Ok(None)
             }
         }
+    }
+
+    async fn read_capped(mut self) -> Result<Vec<u8>, ClientError> {
+        let too_large = || ClientError::new("The server’s answer is larger than 8 MiB");
+        let length = self
+            .headers()
+            .get(hyper::header::CONTENT_LENGTH)
+            .and_then(|length| length.to_str().ok())
+            .and_then(|length| length.parse::<u64>().ok());
+        if length.is_some_and(|length| length > MAX_BODY as u64) {
+            return Err(too_large());
+        }
+        let mut body = Vec::new();
+        while let Some(chunk) =
+            self.chunk().await.map_err(|error| transport_error(format!("The answer broke off: {error}")))?
+        {
+            if chunk.len() > MAX_BODY - body.len() {
+                return Err(too_large());
+            }
+            body.extend_from_slice(&chunk);
+        }
+        Ok(body)
     }
 
     fn headers(&self) -> &hyper::HeaderMap {
@@ -181,7 +203,21 @@ impl Transport {
         self.route
             .get_or_try_init(|| async {
                 let resolved = match &self.endpoint {
-                    Endpoint::Named { name, addrs } => resolve_name(name, addrs).await?,
+                    Endpoint::Named { name, addrs } => {
+                        let resolved = resolve_name(name, addrs).await?;
+                        let named = self.endpoint.clone();
+                        let peer = match &resolved {
+                            Endpoint::Iroh { peer, .. } => Some(*peer),
+                            _ => None,
+                        };
+                        tokio::task::spawn_blocking(move || {
+                            super::config::verify_named_peer(&super::config::servers_path(), &named, peer)
+                        })
+                        .await
+                        .map_err(|e| ClientError::new(format!("Couldn’t check the server’s peer ID: {e}")))?
+                        .map_err(ClientError::new)?;
+                        resolved
+                    }
                     other => other.clone(),
                 };
                 Ok(match resolved {
@@ -247,25 +283,15 @@ impl Transport {
             .get("X-Discobox-Audit-Truncated")
             .and_then(|value| value.to_str().ok())
             .and_then(|value| value.parse().ok());
-        let body = match response {
-            EventBody::Http(response) => {
-                let bytes =
-                    response.bytes().await.map_err(|e| transport_error(format!("The answer broke off: {e}")))?;
-                if bytes.len() > MAX_BODY {
-                    return Err(ClientError::new("The server’s answer is larger than 8 MiB"));
-                }
-                bytes
-            }
-            EventBody::Http1 { response, _task } => {
-                let body = Limited::new(response.into_body(), MAX_BODY).collect().await;
-                let body = body.map_err(|e| transport_error(format!("The answer broke off: {e}")));
-                match self.route().await? {
-                    Route::Iroh(peer) => body.map_err(|e| peer.explain(e))?.to_bytes(),
-                    _ => body?.to_bytes(),
-                }
-            }
+        let body = response.read_capped().await;
+        let body = match body {
+            Err(error) if error.kind == ErrorKind::Transport => match self.route().await? {
+                Route::Iroh(peer) => return Err(peer.explain(error)),
+                _ => return Err(error),
+            },
+            result => result?,
         };
-        Ok(Response { status, body: body.to_vec(), recording_truncated_from })
+        Ok(Response { status, body, recording_truncated_from })
     }
 
     /// The deadline applies to response headers. The event reader has its own idle deadline.
@@ -493,6 +519,82 @@ async fn resolve_name(name: &str, addrs: &[std::net::SocketAddr]) -> Result<Endp
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::net::Ipv4Addr;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    async fn send_reply(mut io: impl AsyncRead + AsyncWrite + Unpin, reply: &'static [u8], chunks: usize) {
+        let mut request = Vec::new();
+        while !request.ends_with(b"\r\n\r\n") {
+            request.push(io.read_u8().await.unwrap());
+        }
+        if io.write_all(reply).await.is_err() {
+            return;
+        }
+        let chunk = vec![0; MAX_BODY / 8];
+        for _ in 0..chunks {
+            let prefix = format!("{:x}\r\n", chunk.len());
+            if io.write_all(prefix.as_bytes()).await.is_err()
+                || io.write_all(&chunk).await.is_err()
+                || io.write_all(b"\r\n").await.is_err()
+            {
+                return;
+            }
+        }
+        if chunks != 0 {
+            let _ = io.write_all(b"0\r\n\r\n").await;
+        }
+    }
+
+    async fn reqwest_reply(reply: &'static [u8], chunks: usize) -> EventBody {
+        let listener = tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            send_reply(listener.accept().await.unwrap().0, reply, chunks).await;
+        });
+        EventBody::Http(
+            reqwest::Client::builder()
+                .no_proxy()
+                .build()
+                .unwrap()
+                .get(format!("http://{address}/"))
+                .send()
+                .await
+                .unwrap(),
+        )
+    }
+
+    #[test]
+    fn reqwest_checks_length_and_stops_reading_chunked_answers_at_the_limit() {
+        runtime().block_on(async {
+            let oversized = reqwest_reply(b"HTTP/1.1 200 OK\r\nContent-Length: 8388609\r\n\r\n", 0).await;
+            assert_too_large(oversized.read_capped().await.unwrap_err());
+            let chunked = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n";
+            let exact = reqwest_reply(chunked, 8).await;
+            assert_eq!(exact.read_capped().await.unwrap().len(), MAX_BODY);
+            let oversized = reqwest_reply(chunked, 9).await;
+            assert_too_large(oversized.read_capped().await.unwrap_err());
+        });
+    }
+
+    #[test]
+    fn shared_local_and_iroh_reader_distinguishes_oversized_from_broken_answers() {
+        runtime().block_on(async {
+            let (client, server) = tokio::io::duplex(64 * 1024);
+            tokio::spawn(send_reply(server, b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n", 9));
+            let response = http1(client, "GET", "/", None, "*/*", None).await.unwrap();
+            assert_too_large(response.read_capped().await.unwrap_err());
+
+            let (client, server) = tokio::io::duplex(64 * 1024);
+            tokio::spawn(send_reply(server, b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nX", 0));
+            let response = http1(client, "GET", "/", None, "*/*", None).await.unwrap();
+            assert_eq!(response.read_capped().await.unwrap_err().kind, ErrorKind::Transport);
+        });
+    }
+
+    fn assert_too_large(error: ClientError) {
+        assert_eq!(error.kind, ErrorKind::Other);
+        assert_eq!(error.message, "The server’s answer is larger than 8 MiB");
+    }
 
     #[tokio::test]
     async fn overlapping_upload_attempts_read_from_independent_offsets() {

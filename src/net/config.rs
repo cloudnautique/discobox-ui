@@ -3,7 +3,9 @@
 
 use super::endpoint::Endpoint;
 use super::paths;
+use super::peerid::PeerId;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 
 // ---- servers.json --------------------------------------------------------------------------
@@ -16,6 +18,22 @@ pub struct Server {
     /// The server's peer ID, dashed, when it was learned.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
+}
+
+impl Server {
+    /// A first-use pin is trust state, not a new connection to open at startup.
+    pub fn is_dns_pin(&self) -> bool {
+        self.id.is_some()
+            && matches!(
+                Endpoint::parse(&self.address),
+                Ok(Endpoint::Named { name, .. }) if self.name == dns_pin_name(&name)
+            )
+    }
+}
+
+fn dns_pin_name(name: &str) -> String {
+    let digest = format!("{:x}", Sha256::digest(name));
+    format!("dns-pin-{}", &digest[..32])
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -47,9 +65,14 @@ impl Servers {
     }
 
     /// Save under the CLI's lock file, so a concurrent `discobox admin remote` is not lost.
-    pub fn save_to(&self, path: &Path) -> Result<(), String> {
+    #[cfg(test)]
+    fn save_to(&self, path: &Path) -> Result<(), String> {
         let lock = path.with_extension("lock");
         let _guard = FileLock::acquire(&lock, std::time::Duration::from_secs(5))?;
+        self.write(path)
+    }
+
+    fn write(&self, path: &Path) -> Result<(), String> {
         let mut data = serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?;
         data.push(b'\n');
         paths::write_atomic(path, &data, true).map_err(|e| format!("{}: {e}", path.display()))
@@ -68,6 +91,56 @@ impl Servers {
             && (b[0].is_ascii_lowercase() || b[0].is_ascii_digit())
             && b.iter().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'.' | b'_' | b'-'))
     }
+}
+
+/// Check the TXT result against all registrations for this DNS name. Hold the CLI lock
+/// across the read and write so concurrent first uses agree on a single peer.
+pub fn verify_named_peer(path: &Path, endpoint: &Endpoint, peer: Option<PeerId>) -> Result<(), String> {
+    let Endpoint::Named { name, .. } = endpoint else { unreachable!("named endpoint required") };
+    if peer.is_some()
+        && let Some(dir) = path.parent()
+    {
+        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    // A missing directory cannot contain a pin. HTTPS fallback without a pin need not create it.
+    if peer.is_none()
+        && path
+            .parent()
+            .is_some_and(|dir| std::fs::metadata(dir).is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound))
+    {
+        return Ok(());
+    }
+    let lock = path.with_extension("lock");
+    let _guard = FileLock::acquire(&lock, std::time::Duration::from_secs(5))?;
+    let mut servers = Servers::load_from(path)?;
+    let key = endpoint.key();
+    let matching = |s: &Server| Endpoint::parse(&s.address).is_ok_and(|endpoint| endpoint.key() == key);
+    let mut pinned = false;
+    for server in servers.servers.iter().filter(|server| matching(server)) {
+        if let Some(id) = &server.id {
+            let expected = PeerId::parse(id).map_err(|_| format!("The pinned peer ID for {name} is invalid"))?;
+            if Some(expected) != peer {
+                return Err(format!("The peer ID for {name} no longer matches its pinned ID ({})", expected.display()));
+            }
+            pinned = true;
+        }
+    }
+    if let Some(peer) = peer.filter(|_| !pinned) {
+        let id = Some(peer.display());
+        if let Some(server) = servers.servers.iter_mut().find(|server| matching(server)) {
+            server.id = id;
+        } else {
+            let registration = dns_pin_name(name);
+            if servers.servers.iter().any(|s| s.name == registration) {
+                return Err(format!(
+                    "Couldn’t save the peer ID for {name}: its pin registration name is already in use"
+                ));
+            }
+            servers.servers.push(Server { name: registration, address: endpoint.address(), id });
+        }
+        servers.write(path)?;
+    }
+    Ok(())
 }
 
 /// An exclusive lock file, created with `create_new`, as `servers.lock` is held by the CLI.
@@ -216,7 +289,7 @@ pub fn choose_server(flag: Option<&str>) -> Result<ChosenServer, String> {
     let named = |value: &str| -> Result<ChosenServer, String> {
         if value.contains("://") {
             let endpoint = Endpoint::parse(value)?;
-            let name = servers.find(&endpoint).map(|s| s.name.clone());
+            let name = servers.find(&endpoint).filter(|s| !s.is_dns_pin()).map(|s| s.name.clone());
             return Ok(ChosenServer { endpoint, address: Some(value.into()), name });
         }
         let s = servers
@@ -268,6 +341,50 @@ mod tests {
         assert!(ClientConfig::parse("gti: {}\n", None).unwrap_err().contains("gti"));
         assert!(ClientConfig::parse("run: {}\nnew: {}\n", None).is_err());
         assert_eq!(ClientConfig::parse("\n", None).unwrap(), ClientConfig::default());
+    }
+
+    #[test]
+    fn named_peer_pins_persist_and_reject_changes_or_https_fallback() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("discobox/servers.json");
+        let endpoint = Endpoint::parse("discobox://host.test").unwrap();
+        let alias = Endpoint::parse("discobox://HOST.test.?addr=127.0.0.1:1234").unwrap();
+        let first = PeerId([1; 32]);
+        let second = PeerId([2; 32]);
+        verify_named_peer(&path, &endpoint, None).unwrap();
+        assert!(!path.exists());
+        verify_named_peer(&path, &endpoint, Some(first)).unwrap();
+
+        let saved = Servers::load_from(&path).unwrap();
+        let pin = saved.find(&alias).unwrap();
+        assert!(pin.is_dns_pin());
+        assert_eq!(pin.id.as_deref(), Some(first.display().as_str()));
+        verify_named_peer(&path, &alias, Some(first)).unwrap();
+        for changed in [None, Some(second)] {
+            let error = verify_named_peer(&path, &alias, changed).unwrap_err();
+            assert!(error.contains("no longer matches its pinned ID"));
+            assert_eq!(Servers::load_from(&path).unwrap(), saved);
+        }
+    }
+
+    #[test]
+    fn pinning_an_existing_registration_preserves_its_name_and_primary() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("servers.json");
+        let endpoint = Endpoint::parse("discobox://host.test").unwrap();
+        let mut initial = Servers {
+            primary: Some("work".into()),
+            servers: vec![
+                Server { name: "work".into(), address: endpoint.address(), id: None },
+                Server { name: "other".into(), address: "https://other.test".into(), id: None },
+            ],
+        };
+        initial.save_to(&path).unwrap();
+        let peer = PeerId([3; 32]);
+        verify_named_peer(&path, &endpoint, Some(peer)).unwrap();
+        initial.servers[0].id = Some(peer.display());
+        assert!(!initial.servers[0].is_dns_pin());
+        assert_eq!(Servers::load_from(&path).unwrap(), initial);
     }
 
     #[test]

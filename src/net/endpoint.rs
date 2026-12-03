@@ -61,6 +61,9 @@ fn npipe_path(host: &str, path: &str) -> String {
 }
 
 fn hints(url: &url::Url) -> Result<Vec<SocketAddr>, String> {
+    if url.query() == Some("") {
+        return Err("A peer address query must contain addr=IP:port".into());
+    }
     let mut addrs = Vec::new();
     for (k, v) in url.query_pairs() {
         if k != "addr" {
@@ -77,25 +80,34 @@ impl Endpoint {
         if raw.is_empty() {
             return Err("an address is required".into());
         }
-        let Some((scheme, _)) = raw.split_once("://") else {
-            return Err(format!("{raw:?} is not an address; try unix://, https://host or discobox://d1-…"));
+        let Some((scheme, rest)) = raw.split_once("://") else {
+            return Err("Expected an address like unix://, https://host or discobox://d1-…".into());
         };
         let scheme = scheme.to_ascii_lowercase();
+        if rest.contains('#') || rest.chars().any(char::is_control) {
+            return Err("A server address cannot contain a fragment or control characters".into());
+        }
+        if rest.contains('?') && !matches!(scheme.as_str(), "discobox" | "iroh") {
+            return Err("Only peer addresses can contain a query (addr=IP:port)".into());
+        }
         // unix and npipe paths are not URLs a host parser accepts on every platform.
         if scheme == "unix" {
-            let path = &raw[7..];
+            let path = rest;
             if path.is_empty() {
                 return match platform_default() {
                     e @ Endpoint::Unix(_) => Ok(e),
                     _ => Err("unix:// has no default on this computer; name a socket path".into()),
                 };
             }
-            let path = path.split('?').next().unwrap_or(path);
             let decoded = url::Url::parse(&format!("file://{path}")).ok().and_then(|u| u.to_file_path().ok());
+            // Check the supplied path as well: file://localhost/... would otherwise
+            // turn a relative path with an authority into an accepted absolute path.
+            if !path.starts_with('/') && !PathBuf::from(path).is_absolute() {
+                return Err("A unix socket address must contain an absolute path".into());
+            }
             return Ok(Endpoint::Unix(decoded.unwrap_or_else(|| PathBuf::from(path))));
         }
         if scheme == "npipe" {
-            let rest = &raw[8..];
             if rest.is_empty() {
                 return match platform_default() {
                     e @ Endpoint::Npipe(_) => Ok(e),
@@ -105,29 +117,27 @@ impl Endpoint {
             let (host, path) = rest.split_once('/').map(|(h, p)| (h, format!("/{p}"))).unwrap_or((rest, String::new()));
             return Ok(Endpoint::Npipe(npipe_path(host, &path)));
         }
-        let url = url::Url::parse(raw).map_err(|e| format!("{raw:?}: {e}"))?;
+        let location = rest.split('?').next().unwrap_or(rest);
+        let (authority, path) = location.split_once('/').unwrap_or((location, ""));
+        if authority.contains('@') {
+            return Err("A server address cannot contain user info".into());
+        }
+        if !path.is_empty() || location.contains('\\') {
+            return Err("A server address has no path; a box link is discobox://server/box".into());
+        }
+        if authority.is_empty() {
+            return Err("This address names no server".into());
+        }
+        let url = url::Url::parse(raw).map_err(|e| format!("Invalid server address: {e}"))?;
         match scheme.as_str() {
-            "http" | "https" => {
-                if url.host_str().unwrap_or("").is_empty() {
-                    return Err(format!("{raw:?} names no host"));
-                }
-                Ok(Endpoint::Http(raw.trim_end_matches('/').to_string()))
-            }
+            "http" | "https" => Ok(Endpoint::Http(url.origin().ascii_serialization())),
             "discobox+http" | "discobox+https" => {
-                let host = url.host_str().filter(|h| !h.is_empty()).ok_or_else(|| format!("{raw:?} names no host"))?;
-                if !url.path().trim_matches('/').is_empty() {
-                    return Err("a server address has no path".into());
-                }
-                if url.query().is_some() {
-                    return Err("addr= is for peer addresses, not HTTP ones".into());
-                }
-                let port = url.port().map(|p| format!(":{p}")).unwrap_or_default();
-                Ok(Endpoint::Http(format!("{}://{}{port}", &scheme[9..], host.to_ascii_lowercase())))
+                let scheme = &scheme[9..];
+                let url = url::Url::parse(&format!("{scheme}://{authority}"))
+                    .map_err(|e| format!("Invalid server address: {e}"))?;
+                Ok(Endpoint::Http(url.origin().ascii_serialization()))
             }
             "discobox" | "iroh" => {
-                if !url.path().trim_matches('/').is_empty() {
-                    return Err("a server address has no path; a box link is discobox://server/box".into());
-                }
                 let host = url.host_str().unwrap_or("");
                 if host.is_empty() {
                     return Err("this address names no server".into());
@@ -141,13 +151,14 @@ impl Endpoint {
                 }
                 // An IP or an explicit port is a plain HTTPS server.
                 if host.parse::<std::net::IpAddr>().is_ok() || host.starts_with('[') || url.port().is_some() {
-                    if !addrs.is_empty() {
+                    if url.query().is_some() {
                         return Err("addr= is for peer addresses".into());
                     }
                     let port = url.port().map(|p| format!(":{p}")).unwrap_or_default();
                     return Ok(Endpoint::Http(format!("https://{}{port}", host.to_ascii_lowercase())));
                 }
-                Ok(Endpoint::Named { name: host.to_ascii_lowercase(), addrs })
+                let name = url::Host::parse(host).map_err(|e| format!("Invalid server name: {e}"))?;
+                Ok(Endpoint::Named { name: name.to_string().trim_end_matches('.').to_ascii_lowercase(), addrs })
             }
             other => Err(format!("{other}:// is not an address discobox speaks")),
         }
@@ -164,7 +175,9 @@ impl Endpoint {
         };
         match self {
             Endpoint::Http(u) => u.clone(),
-            Endpoint::Unix(p) => format!("unix://{}", p.display()),
+            Endpoint::Unix(p) => url::Url::from_file_path(p)
+                .map(|url| format!("unix{}", &url.as_str()[4..]))
+                .unwrap_or_else(|()| format!("unix://{}", p.display())),
             Endpoint::Npipe(p) => format!("npipe://{}", p.trim_start_matches('\\').replace('\\', "/")),
             Endpoint::Iroh { peer, addrs } => with_hints(format!("discobox://{}", peer.display()), addrs),
             Endpoint::Named { name, addrs } => with_hints(format!("discobox://{name}"), addrs),
@@ -224,6 +237,32 @@ mod tests {
             other => panic!("{other:?}"),
         }
         assert_eq!(Endpoint::parse(&e.address()).unwrap(), e);
+    }
+
+    #[test]
+    fn rejects_credentials_and_components_that_are_not_server_addresses() {
+        for raw in [
+            "https://user:secret@example.test",
+            "https://@example.test",
+            "https://example.test?one=two",
+            "https://example.test#",
+            "http://example.test/api",
+            "https://example.test/%2e",
+            "https://example.test//",
+            "https:///example.test",
+            "discobox+https://user:secret@example.test",
+            "discobox://user:secret@example.test",
+            "discobox://example.test#section",
+            "discobox://example.test?",
+            "unix://relative",
+            "unix://localhost/relative",
+            "unix:///tmp/server.sock?mode=1",
+            "unix:///tmp/server.sock#fragment",
+        ] {
+            let error = Endpoint::parse(raw).unwrap_err();
+            assert!(!error.contains("secret"), "{error}");
+        }
+        assert_eq!(Endpoint::parse("HTTPS://Example.TEST:443/").unwrap().address(), "https://example.test");
     }
 
     #[test]
