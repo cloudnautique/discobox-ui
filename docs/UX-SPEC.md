@@ -1,0 +1,1506 @@
+# Discobox Desktop — UX Specification (reference for the Rune port)
+
+This reference records the behavior of the [macOS SwiftUI app](https://github.com/cloudnautique/discobox-ui/tree/swift)
+for the Rune client on macOS, Windows, and Linux. The file references point to
+the Swift branch.
+
+- [`D/`](https://github.com/cloudnautique/discobox-ui/tree/swift/Sources/DiscoboxDesktop) is the Swift desktop app.
+- [`C/`](https://github.com/cloudnautique/discobox-ui/tree/swift/Sources/DiscoboxCore) is the Swift core.
+- Paths such as `ARCHITECTURE.md` and `Companion/` start at the [Swift repository root](https://github.com/cloudnautique/discobox-ui/tree/swift).
+
+Wording conventions:
+- **must** marks behaviour the port has to reproduce.
+- Strings in quotes are the exact UI copy. Keep them verbatim, including the typographic quotes and ellipses ("…", "’").
+
+---
+
+## 0. Concepts and glossary
+
+Files: `ARCHITECTURE.md`, `C/Models.swift`, `C/ConnectionSession.swift`.
+
+| Term | Meaning |
+|---|---|
+| Computer / host | One connection to a Discobox server. The UI says "computer"; the code calls it ConnectionSession. There is one session per normalized endpoint, and several can be connected at the same time. |
+| Endpoint | One of: `unix:///path.sock` (local; `unix://` means the default local profile), `discobox://<peer>[?addr=…]` or `iroh://…` (remote over Iroh), or `http(s)://host`. |
+| Project | Resolved once per connect with `GET /projects/default`. **Never shown in the UI.** It is passed as `projectID` on every request. |
+| Box | A sandbox (`sbx_…`). Identity is `BoxLocation = (connection id, box id)`. |
+| Exec | A process or terminal inside a box. The *primary* or harness exec is the **Agent**. The others are shells, tools and services. |
+| Harness | The agent configuration (for example Claude or Codex), stored as `harnessConfigs`. |
+| Pool | The compute pool that a box is placed on. |
+| Companion | The `discobox-desktop-bridge` Go helper. It sits next to the app executable and can be overridden with env `DISCOBOX_DESKTOP_BRIDGE`. **All server I/O goes through it.** The UI never speaks HTTP or Iroh directly. |
+| Generation | A UUID minted on every (re)connect. Responses that carry an older generation are dropped. |
+| Approval request | Something a box asks a human to decide. Kinds: `credential` (legacy, or *binding* with use/delegate), `trust` (certificate), `refresh`, `adoption`, `apiAccess`, and unknown future kinds. |
+
+---
+
+## 1. Window and layout
+
+### 1.1 Windows / scenes
+
+Files: `D/DiscoboxApp.swift`, `D/AuxiliaryWindows.swift`, `D/DesktopWindow.swift`, `D/HarnessManagementView.swift`.
+
+| Window | Id / kind | Size | Notes |
+|---|---|---|---|
+| Main workspace | `Window("Discobox", id:"workspace")` | min 1000×650, default 1320×850 | Single instance. Transparent titlebar with the chrome background; content is *not* full-size under the titlebar. |
+| Settings | Settings scene | 640×680, TabView | Tabs: Appearance, Notifications ("Approvals"), Connections, Diagnostics, Keybindings, Harnesses, Credentials. The last two carry a ComputerPicker at the top. |
+| Desktop | WindowGroup "Desktop", one per box | default 1150×800, min 750×500 | Title "Desktop — Computer › Box". Hosts the box's remote desktop in a web view. |
+| Harness login | WindowGroup "Shared login and settings" | 720×640 | Title "<harness> · Shared login and settings". |
+| Manage Harnesses | WindowGroup | 900×620 | Harness list and editor. |
+| Sheets | Modal on the workspace | Per sheet (see §2) | The key monitor is suspended while any sheet is attached. |
+
+Startup behaviour (`DiscoboxApp.swift`):
+- Connect to the local profile `unix://` automatically.
+- With `--demo`, start the DemoClient and select the `demo-ui` box.
+- Start reachability monitoring (a network-path monitor) and the notification centre.
+- Register the URL scheme `discobox://` for box links (§2.20).
+- On quit: disconnect all hosts and cancel all in-flight companion requests (SIGTERM).
+
+### 1.2 Main window anatomy
+
+File: `D/WorkspaceView.swift`.
+
+```
+┌ titlebar: "Computer › Box"   toolbar: [sidebar] … [New shell|Shells · N] [Editor ▾] [Desktop] [Services] [⋯] ┐
+├ notices: recovery banner → commandError banner (Dismiss)                                                       ┤
+├────────────── HSplit ─────────────────────────────────────────────────────────────────────────────────────────┤
+│ Sidebar 220/282/360 │ Detail (BoxWorkspaceView)                               │ Inspector 320/360/480 or Rail 52 │
+├ status bar (30 high, chrome bg) ──────────────────────────────────────────────────────────────────────────────┤
+│ [N waiting] | leader hint (mono) …                 [Refresh override] [● Connected] Computer [↻]              │
+└─────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+Top-level states of the workspace:
+
+| State | Content |
+|---|---|
+| Connecting, no inventory yet | Centred spinner, "Connecting to Discobox…", Cancel button. |
+| No connections | `WelcomeView`: headline "Your boxes. A native workspace.", an embedded ConnectionSettings list, and the button "Explore demo workspace". |
+| Connected | The split layout above. |
+
+Sidebar:
+- Width min 220, ideal 282, max 360.
+- Toggled with the toolbar button or ⌃⌘S.
+- Hidden in *focus mode* (agent maximized).
+
+Inspector:
+- Expanded width min 320, ideal 360, max 480.
+- Collapsed it becomes the 52-wide **ServiceRail**; when the rail is disabled it is hidden.
+- Auto-collapse rule: if the available detail width is less than `requiredDetailMin + 322`, the inspector collapses to the rail. `requiredDetailMin` is:
+  - 360 by default;
+  - 720 when the workspace is split (agent plus companion);
+  - 1080 when shells are side by side.
+- Side-by-side shells revert to stacked when the width falls below 1140.
+
+Status bar (30 high, chrome background, left to right):
+- Red capsule button "N waiting", shown when approvals are pending. It opens the Approval Inbox.
+- "Approval inbox unavailable" (secondary) when the approvals read fails.
+- The leader hint in monospace while a leader sequence is in progress (§3.2).
+- A spacer.
+- `RefreshOverrideBadge`, shown when the refresh policy is not normal (§4).
+- `ConnectionStatusBadge`: a dot plus text (§2.17).
+- The computer name.
+- A reconnect button, shown when the connection is not connected.
+
+Window title: "Computer › Box". It is just "Computer" when no box is selected.
+
+Toolbar (`D/StudioToolbar.swift`, `D/WorkspaceView.swift`, `D/EditorPicker.swift`, `D/WorkspaceDesktopButton.swift`):
+
+| Item | Behaviour |
+|---|---|
+| Sidebar toggle | Same as ⌃⌘S. |
+| Shell button (92 wide) | The label is "New shell" when the box has no shells, otherwise "Shells · N". With no shells it creates one; with shells it toggles the shells area (same as ⌘J). |
+| EditorPicker | A primary button showing the editor icon and name (icon only when the content width is under 1150), plus a chevron menu. Details in §2.19. |
+| Desktop (83 wide) | Opens the Desktop window for the box (§2.14). |
+| Services | Toggles the inspector to its Services section. |
+| ⋯ menu | Box Inspector, Files, "Tools & Additional Agent…", a divider, then the box actions available for the box (§2.10). |
+
+### 1.3 Detail area (box workspace)
+
+Files: `D/BoxWorkspaceView.swift`, `D/WorkspaceTabs.swift`, `C/WorkspaceLayout.swift`, `C/WorkspaceSizing.swift`, `D/SplitPersistence.swift`.
+
+Top bars, stacked when present:
+1. The detailError notice.
+2. The "running-warning" notice.
+3. `StoppedBoxBar`. It shows "Box stopped" with a **Start Box** button, or "Starting box…" with a spinner.
+
+Below the bars is an HSplit:
+- The **Agent pane** (min 280×180) on the left.
+- The **Companion area** on the right: tabs or split panes holding shells, Files, Audit and tools.
+
+Split fraction rules:
+- The default preferred fraction is 0.55. The minimum pane size is 360.
+- If both minimums cannot fit, split 50/50.
+- The fraction is persisted in UserDefaults `paneFraction.<key>`:
+  - the main split uses `workspace.<computerID>.<boxID>`;
+  - shell splits add the suffix `.horizontal` or `.vertical`.
+
+Workspace layout model, one per box (`WorkspaceLayout`):
+- Tab ids: `agent`, `exec:<execID>`, `audit`, `files`.
+- State: `selected`, `lastCompanion`, `splitIDs` (at most 2 shells shown split), `shellSideBySide` (bool), `agentFocused` (bool), and `names[tabID]` (custom tab names, max 60 characters).
+- `moveTab(±1)` cycles **companion tabs only**.
+- `movePane(±1)` cycles the agent plus the visible companions.
+
+Terminal frame: corner radius 7, a 1 px border, and an 8 px inset (`terminalInset`) around the terminal surface.
+
+---
+
+## 2. Screens and views
+
+### 2.1 Sidebar: header, filters, search
+
+Files: `D/WorkspaceView.swift`, `D/BoxActivityFilters.swift`, `C/BoxFilter*.swift`, `C/BoxGrouping*.swift`.
+
+Header row:
+- A filter menu (line.3.horizontal.decrease icon).
+- `+` (New box, ⌘N), a refresh button, and the box count.
+
+Filter menu contents:
+- Filters: "All boxes", "Running", "Needs attention", "Archived".
+- "Group by" submenu: Repository, Parent box, Harness, State, None, "Tag…".
+- "Filter by tag…".
+- "Clear tag filters".
+
+Search field ("Find a box"):
+- Multi-term, case-insensitive, AND across terms.
+- Each term is matched against: name, id, repository, harness name, model, branch, description, tag values and computer name.
+
+Activity quick-filter chips:
+- "Needs you" (states attention, approval, question, signIn, blocked) and "Working".
+- Counts are computed *before* the quick filter is applied.
+- When a box is selected but filtered out, it is pinned in a "Current box" section so the selection stays visible.
+
+Tag filter capsules:
+- Shown when a tag filter is active, with the prefix "All:" or "Any:" followed by one capsule per selector, each with ×.
+- Selector syntax: a bare `key` means the tag is present; `key=value` means an exact match.
+- Match mode is all or any.
+
+`TagFilterSheet`: a segmented control "Match all" / "Match any", a search field, and a checkbox list of keys and key=value pairs; Done/Cancel.
+
+Grouping:
+- Kinds: repository (default), parent, harness, state, tag (needs a key, stored in `boxGroupingTagKey`), none.
+- `RepositoryGroupHeader` shows:
+  - a disclosure chevron;
+  - a symbol (folder for a repository, terminal for a harness, tag for a tag, a circle for state);
+  - the text "owner / **repo**" (repo in bold);
+  - the count;
+  - an accent `+` that creates a box pre-filled with that repository.
+- Repository source: `config.source.url`, else `config.source.localDirectory`, else `meta.tags.repository`.
+- Branch source: the primary entry of `runtime.agentStatus.sources` (slug "primary"), else `meta.tags.branch`.
+
+### 2.2 Sidebar: computers and box list
+
+File: `D/ComputersSidebar.swift`.
+
+**Computers section**
+- Collapsible; the state is stored in `sidebarComputersExpanded`.
+- Rows:
+  - "All computers".
+  - One row per host:
+    - icon `desktopcomputer` for unix hosts, `laptopcomputer` otherwise;
+    - the name;
+    - an orange approval count;
+    - a connection status dot;
+    - a resources button that opens PoolResources.
+- Host context menu: Show All Computers, Show Workspace, "Manage Resources…", "Retry now", Disconnect or Connect.
+
+**Box list sections**, in order:
+1. "Current box" (the pin).
+2. "New boxes": `CreatedBoxRow` entries for boxes just created this session. Each has a **Reveal** button and a dismiss ×.
+3. Grouped rows.
+
+Collapsed groups are persisted in `collapsedComputerRepositoryGroups` as a JSON array of keys of the form `"<computerID|all>\n<grouping>\n<tagKey>\n<group>"`.
+
+Parent grouping shows an outline: indent 12 per depth level, capped at 5 levels.
+
+**BoxRow** (`D/WorkspaceView.swift`):
+- Line 1:
+  - the status light (§2.18);
+  - the title (callout, medium weight, up to 2 lines);
+  - a trailing tinted action: "Review" or "Review N" when approvals are pending, else "Open" on hover/selection;
+  - maintenance icons (upgrade available, needs repair, and so on; `D/BoxMaintenanceIndicators.swift`).
+- Line 2, caption, secondary: "harness · repo · computer". The computer is shown only in the All-computers scope.
+  - A mini progress indicator appears while an action is pending.
+  - The branch is shown with the `arrow.triangle.branch` symbol, max width 90, truncated in the middle.
+- Optional line 3: "N children need attention".
+
+Row interactions:
+- Click selects the box and opens its workspace.
+- Context menu:
+  - "Open Workspace", "Open Shell".
+  - "Open in Editor" submenu: the editors found, then "Locate Editor…".
+  - A divider, then the box actions (§2.10).
+- With a multi-selection the menu shows "<Action> N Selected Boxes…".
+- Swipe actions: trailing **Archive** (orange); leading **Start** (green) or **Stop** (orange).
+- The Delete key on the selection opens Purge.
+
+Bulk bar:
+- Shown in the Archived filter or when two or more rows are selected.
+- Contents: "N selected", "Select All", an "Actions…" menu (start, stop, archive, unarchive, upgrade, repair), "Purge Selected…", and a hint caption.
+
+Empty state:
+- "No matching boxes".
+- Buttons, as applicable: "Clear activity filter", "Show all computers", Connect / "Retry now".
+
+Sheets opened from here: PoolResourcesView (§2.15), BulkBoxActionSheet, BulkPurgeSheet (§2.10).
+
+### 2.3 Harness usage shelf (bottom of sidebar)
+
+Files: `D/HarnessUsageView.swift`, `C/HarnessUsage*.swift`.
+
+Layout:
+- A disclosure header; its state is stored in `harnessUsageExpanded` (default true).
+- A resizable height via a drag handle, stored in `harnessUsageShelfHeight` (default 150, clamp 120–320).
+
+Rows (one per computer × harness):
+- The harness name.
+- Window bars "5h" and "Week": a percent bar 5 high, orange at 90% or more.
+- "Refresh delayed" when a read is backing off.
+- "Last reading …" (relative) when the last reading is older than 15 minutes.
+
+Details sheet:
+- Per-window rows with the reset text: "Resets in 2h 10m", "Tomorrow", or a weekday name.
+- "No readings · N".
+- A "Refresh usage" button that forces a read.
+
+Data reads:
+- The `usage` op is paged (`usagePage {host, after, limit}`); `usageHeaders` is also used.
+- Polling: every 20 s when focused, 60 s otherwise. It runs only while the shelf is visible and not paused (§5.3).
+- The collection budget is 20 s per cycle.
+
+### 2.4 Box chooser (switcher)
+
+File: `D/WorkspaceView.swift` (BoxChooser).
+
+- Opened with ⌘K or the leader key `d`. Sheet size 560×580.
+- Header: "Switch box" with a keycap showing the shortcut.
+- Search field, auto-focused, 13 pt, accent border. Placeholder: "Find a box, harness, or repository".
+- A computer scope menu (200 wide; "All computers" or one host) and a result count.
+
+Groups, ranked:
+
+| Rank | Group | Header colour |
+|---|---|---|
+| 0 | Needs attention | orange |
+| 1 | Running | normal |
+| 2 | Status unknown / other | normal |
+| 3 | Stopped | normal |
+
+Rows:
+- Min height 56, corner radius 7. The selected row has the `selection` fill.
+- Contents:
+  - status light;
+  - name;
+  - metadata "harness · repo · branch";
+  - maintenance icons;
+  - a computer chip (max 125 wide, radius 4);
+  - a `↵` glyph on the selected row.
+
+Keys:
+- ↑/↓ move the selection.
+- ↵ opens the box. For a stopped box the footer label reads "Open…" and ↵ shows `BoxStartPrompt` (§2.11).
+- Esc closes.
+
+Footer keycaps: "↑ ↓ Navigate", "↵ Open", "esc Close". Empty state: "No matching boxes".
+
+### 2.5 Agent pane
+
+File: `D/BoxWorkspaceView.swift`.
+
+Header (42 high, chrome background):
+- The `sparkles` symbol and "Agent", then the harness name (secondary).
+- A red "!" button when approvals are pending for this box.
+- `HarnessChangesControl` (§2.16).
+- An ⋯ menu: "Manage harness login and settings…", "New Shell", Files, Changes, Audit, Tools.
+- A maximize/restore button (leader `z`).
+
+Content states, in priority order:
+
+| Condition | UI |
+|---|---|
+| Live agent exec | `LiveTerminal` (§2.6) |
+| Box creation failed | Title "Box needs attention", the error text, and a "Box Actions" menu |
+| Box starting | "Starting your box…" with the `preparationStatus` line |
+| Running, no agent exec yet | "Waiting for the agent…" |
+| Preparing | "Preparing the box…" |
+| No harness | "No harness terminal" |
+
+Maximize ("focus"):
+- Snapshots the layout (sidebar, inspector, splits), hides everything except the agent, and restores the snapshot on toggle.
+
+### 2.6 Live terminal
+
+Files: `D/GhosttyTerminal.swift`, `D/TerminalAttachStatus.swift`, `D/TerminalTextView.swift`, `C/Terminal*.swift`.
+
+Rune attaches when a selected running box or open inbox task has a running TTY.
+A fresh launch waits for a selection. Stopped boxes keep their Start affordance,
+and saved `/screen` output is read-only. Rune keeps up to eight hidden sessions
+across computers. Automatic recovery resumes the existing session.
+**Reconnect now** starts a fresh session.
+
+The wheel scrolls local primary-screen history unless the program is tracking
+mouse input. Alternate-screen programs can receive wheel reports or cursor keys
+through DEC mode 1007. Rune retains up to 10,000 history lines and parses the
+server's ANSI attach replay, including retained history for the primary screen.
+New output stays below the viewport while you read history. Typing returns to
+the live screen.
+
+Engine:
+- Embedded Ghostty v1.2.3 with font size 13 and JetBrains Mono.
+- The child process is the companion in `--attach` mode (§5.5).
+- A status FIFO reports the attach state.
+
+Status strip (shown only when not connected), with buttons on the right:
+
+| Attach state | Text | Buttons |
+|---|---|---|
+| connecting | "Connecting terminal…" | — |
+| reconnecting | "Reconnecting terminal…" | Reconnect now |
+| disconnected / ended | "Terminal disconnected · output is read-only" | Copy Text, Previous Output…, Reconnect now |
+| output-stalled | "Terminal output stalled · output is read-only" | same as disconnected |
+
+Previous Output…:
+- A sheet 760 wide showing the saved screen and scrollback text, read-only and selectable, with Copy.
+
+Reconnect policy:
+- Recovery is throttled to once per 10 s per terminal identity.
+- On screen: an expedited retry after 1–1.25 s.
+- Hidden sessions start at 30 s.
+- Exponential backoff capped at 5 min.
+- Stall handling: no output for 5 s marks the terminal stalled, then the client waits 30 s. Three stalls force a manual reconnect.
+
+Session cache (TerminalStore, per computer):
+- Up to 8 hidden live sessions are kept (LRU).
+- Previous-output budget is 32 MB in total and 8 MB per screen.
+- Fast box switching cache: 12 boxes, 30 s.
+
+Key handling (must match):
+
+| Key | Sends / does |
+|---|---|
+| Shift-Enter | ESC CR (`\x1b\r`) |
+| Ctrl-Enter | LF (`\n`) |
+| ⌘C / ⌘V / ⌘A | copy selection / paste / select all |
+| Ctrl-<key> | passed to the terminal; the leader is intercepted first (§3.2) |
+| ⌘-other | goes to the app menus and shortcuts |
+
+Link clicks:
+- A `discobox://` link opens that box (§2.20).
+- `http(s)://localhost:<port>` or `127.0.0.1` is rewritten through the box's forwarded port (§2.13). If the port is not forwarded, an alert says "This box port isn’t forwarded".
+- Anything else opens in the system browser.
+
+### 2.7 Companion area: shells, tabs, splits
+
+Files: `D/BoxWorkspaceView.swift`, `D/WorkspaceTabs.swift`.
+
+Tab bar:
+- The selected tab has a `surface` background with radius 5.
+- Titles come from the exec:
+  - "Agent" for the primary or harness exec;
+  - "Changes" for tool `ai.discobox.diff`;
+  - otherwise the basename of the command.
+- A custom name overrides the title.
+- Duplicate titles are numbered "X 2", "X 3", and so on.
+
+Trailing controls:
+- `+` creates a new shell (op `newShell`).
+- A Split/Merge menu: "Merge into Tabs", "Stack Shells", "Shells Side by Side", "Split with <tab>", "New Shell and Split".
+- An ⋯ tools menu.
+- A chevron that hides the companion area (⌘J).
+
+Tab context menu: "Select Tab", "Rename Tab…", "Split with…" (submenu), "Close".
+
+Close flow (`TerminalCloseSheet`):
+- Title "Close X?" with a checkbox "Don’t ask again when closing shells", which writes `confirmShellClose=false`.
+- Closing calls `closeShell` for a shell or `closeTerminal` for a tool terminal.
+
+ConsoleView states:
+- A live terminal.
+- A saved screen labelled "Saved terminal state · Read only", read with the `screen` op (scrollback 250).
+- "Shell ended".
+- "Terminal unavailable".
+
+### 2.8 Files tab
+
+Files: `D/FilesView.swift`, `D/FilesTable.swift`, `C/FileBrowser.swift`.
+
+Toolbar:
+- "Source" (jumps to the source directory).
+- "Up".
+- "Upload…".
+- Download (the selection).
+- Refresh.
+- An editable monospace path field.
+
+In Rune, Files shows loading while it reads the selected box's exec details. It
+opens the primary exec's absolute `workdir` when available. If the read completes
+or fails without a usable workdir, Files opens `/workspace`.
+
+Table:
+- Columns: Name (width 340, min 120) and Size (width 90, range 65–110).
+- Row height 32. Directories sort first, then by name.
+- Icons: `folder.fill` in accent, `doc`, `link`.
+- Double-clicking a folder enters it.
+- Row context menu: "Download…", "Copy Path".
+
+Drag and drop:
+- Dropping files in uploads them.
+- Dragging rows out downloads them to the drop location.
+
+States:
+- An overlay "Files unavailable" with "Try Again".
+- An empty folder shows "Drop files into this folder".
+- A transfer bar with progress and Cancel. Progress comes from the companion's stderr byte counts (§5.2).
+
+Footer:
+- Left: "N items" or "N selected".
+- Right: the last transfer receipt, or the hint "Drag in to upload · Drag out to save".
+
+`FileConflictSheet`:
+- Buttons: Cancel, "Skip Existing" (default), "Replace".
+- Replace sends `action:"replace"` on `upload`.
+
+Ops: `files` (list `remotePath`), `upload` (`localPath` → `remotePath`), `download`.
+
+### 2.9 Audit tab
+
+File: `D/WorkspaceActions.swift` (AuditView).
+
+Toolbar:
+- A Source menu: All, HTTP, Credentials, Refresh, Hooks, Execs.
+- A "Follow" toggle. While on, it polls every 3 s.
+- A search field, debounced 180 ms.
+
+Notices:
+- Unavailable trails.
+- The recent-event limit was reached.
+- The retention limit (32 MiB / 50,000 events) was reached.
+
+Layout: a vertical split with the event list on top (2/3) and the detail below (1/3).
+
+HTTP records:
+- Buttons "Request body" and "Response body", which load the body with `auditBody`.
+- An Export menu with request, response and stream, which calls `saveAuditBody`; the user picks the destination path.
+
+Footer: "N retained events", "Load older", and "Last read <time>".
+
+Paging payloads for `audit`:
+- `{since, after}` for newer events.
+- `{before}` for older events.
+
+### 2.10 Box actions
+
+Files: `C/BoxAction.swift`, `C/BoxLifecycle.swift`, `D/BoxActionViews.swift`, `D/BulkBoxActionView.swift`.
+
+Lifecycle states:
+- running, stopped, starting, stopping, pending, archived, archiving, deleted, deleting, repairing, failed, error, unknown.
+- The *transitioning* states (starting, stopping, pending, archiving, deleting, repairing) block all actions.
+
+| Action | Label | Available when |
+|---|---|---|
+| start | Start | not running and `runtime.state == "ready"` |
+| stop | Stop | running |
+| archive | Archive | not archived |
+| unarchive | Restore | archived |
+| upgrade | Upgrade | `runtime.upgrade.available` |
+| repair | Repair | needs repair / failed |
+| purge | Purge… / Delete | any state; it is the *only* action besides Restore for archived boxes |
+| rename | Rename… | not archived |
+
+Each action also has:
+- its own symbol;
+- a progress title (for example "Stopping…");
+- an explanation sentence shown in the confirmation sheet.
+
+`BoxActionSheet` (StudioDialog):
+- An icon, the title, and the explanation.
+- Rename: a text field, max 128 bytes UTF-8.
+- Purge: the user must type `DELETE` to enable the button.
+- After 10 s in flight it shows "Still waiting…".
+- Op: `boxAction` with `action` and, for rename, `name`.
+
+`BulkBoxActionSheet`:
+- Title "<Action> N boxes?" followed by a list of boxes with their pool.
+- Bulk actions: start, stop, archive, unarchive, upgrade, repair.
+
+`BulkPurgeSheet`: the same, plus the DELETE confirmation.
+
+### 2.11 Stopped box flow
+
+File: `D/BoxStartView.swift`.
+
+`BoxStartPrompt`, shown when opening a stopped box from the chooser or a link:
+- Buttons: Cancel, "View Saved" (opens it read-only with saved screens), "Start & Open" (default).
+
+`StoppedBoxBar`: described in §1.3.
+
+### 2.12 Inspector
+
+File: `D/WorkspaceInspector.swift`.
+
+- A segmented control: **Services**, **Box**, **Tags**, plus a close ×.
+- The selected section is stored in `inspectorSection` (default "services").
+
+Box section:
+- Box: Status, ID, Pool, Platform.
+- Agent: Model, Harness, "Manager API access".
+- Resources: CPU, Memory, Disk, and "Manage Pool Resources…".
+- Observed state: raw runtime fields and their timestamps.
+
+Tags section: key/value rows.
+
+ServiceRail (collapsed, 52 wide):
+- One icon per forwarded port: desktop for the desktop service, network for TCP, globe for HTTP. The local port number is printed under the icon.
+- Click opens the port.
+- Context menu: "Open as HTTP", "Open as HTTPS", "Copy Address".
+
+### 2.13 Services
+
+Files: `D/ServicesView.swift`, `D/ServiceForwards.swift`.
+
+Section order:
+1. **Desktop**: service id `ai.discobox.desktop`.
+2. Declared services. Each shows:
+   - name, status, description;
+   - its ports;
+   - "Declared ports: … · not forwarded" when declared ports are missing;
+   - a problem text.
+3. "Other ports".
+
+Port row:
+- "Box <port> · <PROTO>".
+- An Open button. For TCP it is a menu: HTTP or HTTPS.
+- A copy button.
+- The caption "On this computer: <url>".
+
+Footer: "Reconnect ports", which restarts `--forward`.
+
+Forwards:
+- One `--forward` process runs per open box (§5.5) and lives while the box workspace is visible.
+- Data comes from the `services` op plus the NDJSON from `--forward`.
+
+### 2.14 Desktop window
+
+Files: `D/DesktopWindow.swift`, `D/WorkspaceDesktopButton.swift`.
+
+Opening:
+- The Desktop button waits up to 10 s for the desktop port to be forwarded.
+- If it never appears: "No Desktop service is available…".
+- It then runs the companion `--desktop --desktop-url <url>`, which returns `{"url":"http://127.0.0.1:port"}`.
+
+Web view: a non-persistent data store.
+
+Toolbar:
+- The status, "Connected" or "Connecting…".
+- Copy and Paste.
+- A "Terminal shortcuts" checkbox, which passes ⌘-keys through.
+- A menu:
+  - "Sync remote clipboard" (default on, limit 1 MiB);
+  - Reconnect;
+  - "Open in Browser";
+  - "Full Screen".
+
+⌘C, ⌘X, ⌘A and ⌘V are bridged into the remote session.
+
+### 2.15 Pool resources and network
+
+Files: `D/PoolResourcesView.swift`, `D/PoolNetworkView.swift`, `C/PoolResourceHealth.swift`.
+
+Resources sheet:
+- A pool picker, "Sort by" (Disk, CPU, Memory), and Refresh.
+- Metric cards: CPU, Memory, Data disk, each with a quota bar.
+- A health notice and a storage breakdown.
+- A table: Box, CPU cores, Memory, Disk, Processes. Multi-select is allowed.
+- A "Details" disclosure.
+- Buttons:
+  - "Stop Selected…";
+  - "Network & Trust…";
+  - "Clear Caches…", which confirms with "Stop Boxes & Clear Caches" and calls `clearPoolCache`.
+- Op: `poolResources`.
+
+Health levels:
+
+| Level | Rule |
+|---|---|
+| unknown | no report |
+| stale | report age outside −30…+90 s |
+| warning | data disk free < max(2 GiB, 10%); or memory free < max(512 MiB, 5%); or CPU ≥ 90% |
+| blocked | data disk free = 0 or the pool is not accepting boxes. Disables Create Box. |
+| healthy | otherwise |
+
+Network sheet:
+- "Use server defaults" toggle.
+- Outbound mode: Direct, Explicit proxy, Inherit.
+- Proxy URL and credentials.
+- A CA PEM text area.
+- The checkbox "I reviewed…", required to save.
+- A read-only effective config.
+- Save calls `updatePoolProxy`. Reads use `poolConfiguration`.
+
+### 2.16 Harnesses
+
+Files: `D/HarnessManagementView.swift`, `D/HarnessConfigurationView.swift`, `D/HarnessLaunchSettings.swift`, `D/ManagementSettings.swift`.
+
+Harness window sections:
+- "Saved login".
+- "Configuration": Saved files, Personal overrides, Bundle defaults.
+- "Harness software".
+- "Save changes from a box": a source-box picker, "Open box", "New box to sign in…", "Review changes".
+
+Review step:
+- The checkbox "Share these login and configuration changes".
+- "Save changes" (or "Retry box update"), and Back.
+- Op: `saveHarnessChanges`.
+
+Window menu: "Refresh saved state", "Advanced console…" (companion `--harness-console`), "Discard unsaved changes…" (op `discardHarnessChanges`).
+
+"NEW BOX DEFAULTS": the toggle "Enable Discobox API access", stored in `harnessLaunchDefaults.v1`.
+
+HarnessChangesControl (agent header):
+- Its label is one of "Review harness changes…", "Finish update…" or "Retry harness check".
+- It drives an alert "Update the X harness?" with "Review changes…" / "Later".
+- Prompting is tracked with `HarnessLoginPrompts` so that each change asks once.
+- Ops: `harnessChanges`, `harnessDetails`.
+
+Settings › Harnesses pane:
+- A list of harnesses with a "Default" badge.
+- Buttons: "Make Default" (`setDefaultHarness`), "Login & Settings…", Refresh.
+
+### 2.17 Connections and recovery
+
+Files: `D/ConnectionSettings.swift`, `D/ConnectionRecoveryView.swift`, `D/IrohIdentity.swift`, `C/ConnectionRecovery.swift`.
+
+Connection list (Settings › Connections and Welcome):
+- "This computer" (`unix://`), plus the saved profiles.
+- Row status: "Connected", "Needs authorization", or "Saved".
+- Row actions: Connect / "Show Boxes" / "Retry now", "Edit…", "Remove…", "Copy Address", Disconnect.
+- Rune returns to the main window and scopes it to the computer after **Show Boxes** or a successful **Connect** from Settings. Other computers stay connected.
+
+ConnectionEditor:
+- Name.
+- "Connect to": Remote computer, Custom local socket, or HTTP/S server. The kind is auto-detected from the address prefix.
+- Address: a monospace multi-line field.
+- "Authorize this computer" disclosure: "Show My Peer ID", "Copy Peer ID", "Copy Enrollment Command".
+- Advanced: "Direct connections only" and "HTTPS relay URLs".
+- Buttons: "Test Connection" (`serverPeer`, 5 s timeout) and "Save".
+
+Validation:
+- The scheme must be unix, discobox, iroh, http or https.
+- No userinfo and no fragment.
+- `discobox://` allows only `?addr=` query hints.
+- `unix:` needs an absolute path.
+
+Client identity:
+- A 32-byte Ed25519 seed.
+- On macOS it is stored in the Keychain: service `ai.discobox.desktop.iroh`, account `client-identity-v1`, accessibility WhenUnlockedThisDeviceOnly.
+- It is passed to the companion over stdin (`--iroh-proxy` / `--iroh-identity`), never in argv.
+
+Connection badge:
+
+| Text | Dot |
+|---|---|
+| "Connecting…" | orange |
+| "Reconnecting…" | orange |
+| "Retrying…" | orange |
+| "Connection issue" (requires action) | gray |
+| "Demo" | green |
+| "Connected" | green |
+| "Disconnected" | gray |
+
+Recovery banner:
+- Title: "Reconnecting to X", or "Connection to X needs attention" when action is required.
+- Body: "Trying again in N seconds. Your last-known boxes stay visible." (a live countdown).
+- Buttons: "Retry now", "Disconnect".
+- The last-known inventory stays on screen, dimmed; nothing is cleared on a transient failure.
+
+### 2.18 Status light and agent activity
+
+Files: `D/BoxStatusLight.swift`, `C/AgentActivity.swift`, `C/BoxIndicator.swift`.
+
+Light geometry and states:
+- A 6 px dot centred in an 18 px frame.
+- Colours:
+  - on: green;
+  - off: secondary at 0.55 opacity;
+  - unavailable: a hollow ring;
+  - attention: `activityAttention`;
+  - error: `activityFailure`.
+- Working adds a 14 px arc (trim 0–0.64, line 1.25) rotating once per 1.35 s. It is static under reduce-motion or when the app is inactive.
+
+Activity states:
+
+| State | Label | Symbol |
+|---|---|---|
+| working | Working | waveform.path |
+| idle | Idle | minus.circle |
+| finished | Finished | checkmark.circle |
+| approval | Needs approval | hand.raised |
+| question | Needs an answer | bubble.left.and.bubble.right |
+| signIn | Needs sign-in | key / person.crop.circle.badge.exclamationmark |
+| blocked | Needs input | exclamationmark.triangle |
+| failed | Agent failed | exclamationmark.triangle |
+| unavailable | Status unavailable | questionmark.circle |
+| inactive | Activity unavailable | power |
+
+Rules:
+- Pending approvals override the reported state.
+- If `agentStatus.observedAt` (or `runtime.stateReportedAt`) is older than 120 s, the label becomes "Status unknown".
+
+StatusLabel dot colours:
+- green: running;
+- red: failed or error;
+- orange: starting, pending, awaiting source, stopping, repairing.
+
+### 2.19 Editor launch
+
+Files: `D/EditorLauncher.swift`, `D/EditorCommand.swift`, `D/EditorPicker.swift`.
+
+Supported editors:
+
+| Editor | Bundle id | Launcher path |
+|---|---|---|
+| VS Code | `com.microsoft.VSCode` | `Contents/Resources/app/bin/code` |
+| Zed | `dev.zed.Zed` | `Contents/MacOS/cli` |
+
+Preferences:
+- `lastBoxEditor` (string).
+- `editorApp.<vscode|zed>` (URL, from "Locate Editor…").
+- `editorDiscoboxCLI` (URL).
+- `editorSSHConfigured` (bool).
+- Preferred editor: the last one used if it is still installed, else the only one installed, else none. With none, the menu button reads "Editor ⌄".
+
+Picker:
+- The primary button tooltip is "Open|Start and open <box> in <Editor>".
+- The menu lists "<Editor>", or "Start & Open in <Editor>…" when the box is stopped, then "Locate Editor…". With no editors it shows "No supported editor found".
+
+Enabled when all of these hold:
+- connected, no error, not demo;
+- the box is not archived or deleted and not transitioning;
+- the box is running or startable;
+- no pending action on the box;
+- the box's pool is not clearing.
+
+Flow:
+1. Find the app.
+2. Reject remote profiles that are `directOnly`.
+3. Find the `discobox` CLI. Search order: the saved path, then `$PATH`, then `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`. If none is found, show a file picker: "Locate the installed discobox CLI…", with prompt "Use CLI".
+4. SSH setup confirm, unless `editorSSHConfigured` is set or `$XDG_STATE_HOME/discobox/cli/ssh/include-preference` contains `enabled`:
+   - title "Use Discobox SSH aliases for editors";
+   - buttons "Copy Setup Command" (copies `discobox admin ssh-config enable`), "Already Configured", "Cancel".
+5. If the box is stopped: "Start “Box”?" → "Start & Open in <Editor>", then start it.
+6. Run: `discobox --auto-start-server=false --server <endpoint> --project <p> tools <vscode|zed> --program <launcher> discobox:///<boxID>`.
+   - The environment is filtered to HOME, USER, LOGNAME, SHELL, PATH, TMPDIR, LANG, SSH_AUTH_SOCK, XDG_*, LC_*, plus `DISCOBOX_IROH_RELAY_URLS` for remote profiles with relays.
+   - Timeout 60 s; the last 8 KiB of output is kept.
+7. Errors:
+   - For a remote auth failure, run `discobox admin peer id` and show "Authorize the Discobox CLI on X" with "Copy Enrollment Command".
+   - "unknown command" / "unknown flag" gives "Update the Discobox CLI…".
+   - Anything else: the alert "Couldn’t open “Box” in Editor".
+
+### 2.20 Box links
+
+File: `D/BoxLinkNavigation.swift`.
+
+- Formats: `discobox:///sbx_…` (the current or local computer) and `discobox://<peer>/sbx_…`.
+- Resolved through the `boxLink` op.
+- An invalid link shows "This is not a supported Discobox box link."
+- A link to a stopped box shows BoxStartPrompt.
+
+### 2.21 New box sheet
+
+Files: `D/WorkspaceActions.swift` (NewBoxSheet), `D/NewBoxCredentials.swift`.
+
+Layout:
+- Width 560; the scroll body is at most 580 high.
+- Header: "New box", subtitle "Create a workspace for your agent.", and a ⌘N keycap.
+
+Card "DESTINATION & AGENT" (destination rows are 43 high):
+- Computer.
+- Pool, default "Automatic placement".
+- Harness: "Default" or a named harness; unconfigured harnesses are marked "not configured". Includes "Saved settings…".
+
+Repository:
+- A text field, placeholder "owner/repository or Git URL".
+- A recent-repositories menu.
+
+"Starting prompt": a text editor, 100 high.
+
+"MANAGER ACCESS": a menu with "Harness default", "Off", "Enable". The default comes from `harnessLaunchDefaults.v1`.
+
+"Box secrets" (collapsible; count shown, or "Optional"):
+- Help text: "API keys and MCP tokens used by this box. Agent sign-in is managed separately in Settings → Harnesses."
+- Per secret:
+  - "Environment variable" (placeholder `OBOT_MCP_TOKEN`);
+  - "Allowed host";
+  - "Secret value" (secure field, placeholder "Paste token");
+  - remove ×.
+- "Add secret" / "Add another secret".
+- Help: "Use ${VARIABLE} in your MCP headers…".
+- "Token drafts are cleared when you change computers or close this window."
+
+Footer:
+- A resource summary for the chosen pool, with a health warning. A blocked pool disables Create.
+- Buttons: Cancel and "Create Box". The button reads "Create Manager Box" when API access is enabled.
+
+While creating: "Preparing source and creating your box…".
+
+Op: `createBox`, with `repository`, `prompt`, `harnessID`, `poolID`, `discoboxAPI`, and a payload carrying the secrets.
+
+### 2.22 Tools sheet
+
+File: `D/ToolsView.swift`.
+
+- Title "Tools & review", 620×640.
+- The list comes from the `tools` op. A tool is enabled when `runs == "sandbox"` and it has no `problem`. Opening one calls `openTool`.
+- "Advanced review": Base and Head ref fields, then "Open review" (tool `ai.discobox.diff`).
+- "Open another agent session" calls `newAgent`.
+
+### 2.23 Approvals
+
+Files: `D/ApprovalViews.swift`, `D/ConsentApprovalView.swift`, `D/ScopedCredentialApprovalView.swift`, `D/ApprovalCredentialPicker.swift`, `D/CredentialBindingConflictNotice.swift`, `C/ApprovalDuration.swift`.
+
+Inbox sheet (720 wide):
+- Rows: icon, title, intent, box, destination, justification, and a "Review" button.
+- ↵ reviews the selected row.
+- Footer: Close, refresh, "N pending", "Review selected".
+- Review mode adds "Back to requests".
+
+Review routing:
+
+| Request | View |
+|---|---|
+| credential with binding | Scoped credential view |
+| legacy credential, trust (certificate) | Legacy view |
+| refresh, adoption, apiAccess | Consent view |
+| unknown kind | "Request needs a compatible client" |
+
+Legacy view:
+- An identity card.
+- Credential picker:
+  - existing secrets;
+  - "+ New credential…", which opens an inline token form (`createSecret`);
+  - "Use the server-configured credential".
+- Trust requests: a certificate chooser and the checkbox "I reviewed…", which is required.
+- A duration menu.
+- "Requested permissions" and a "Full request" disclosure.
+- Buttons: "Later" (Esc), "Deny", "Approve" / "Update credential" (default).
+- After a decision a receipt view is shown.
+
+Duration presets:
+- 15 min (900), 30 min (1800), 1 h (3600), 8 h (28800), 24 h (86400).
+- "No expiry" (0), credentials only.
+- "Automatic", credentials only.
+- "Custom…". Trust durations must be between 1 s and 30 days.
+
+Consent view:
+- The body must be scrolled to the end before Approve is enabled; until then it shows "Read to the end to enable approval."
+- Approve title by kind: "Enable API access" (apiAccess), "Allow leadership" (adoption), "Update credential" (refresh).
+- For refresh, Deny reads "Dismiss request".
+
+Scoped view:
+- "Requested access", plus a "More options" disclosure with partial use/share toggles.
+- A lifetime menu.
+- Delivery: Protected placeholder, Raw env, Raw file. The raw options need `allowRaw`.
+- Existing access: Replace or "Add beside".
+- Scope: routes, hosts, or anywhere.
+- "Effect on existing access", plus a conflict notice with "Keep existing access and add requested use".
+- Buttons: Reload, Deny, and the apply button, titled "Approve use & sharing", "Approve sharing", "Approve use only" or "Approve".
+- Uses the `approvalContext` fingerprint. The answer is rejected if the request changed in the meantime.
+
+Ops:
+- Reads: `approvals`, `approvalContext`, `secrets`.
+- Writes: `answer` (`requestID`, `kind`, payload decision), `createSecret`.
+- All of these use a 25 s client timeout.
+
+### 2.24 Credentials (Settings pane and details)
+
+Files: `D/ManagementSettings.swift`, `D/CredentialDetailsView.swift`, `D/CredentialRouteEditor.swift`.
+
+Pane:
+- Search, then rows "name" over "type · host".
+- "Details…".
+- "Delete…": a confirmation dialog, then `deleteSecret`.
+- Refresh.
+
+Details:
+- Routes (`credentialRoutes`), max lifetime, "Edit routes".
+- Changes go through a save-review sheet, then `updateSecretLimits`.
+
+### 2.25 Notifications
+
+File: `D/ApprovalNotifications.swift`.
+
+- A local notification is posted per new approval.
+- Content:
+  - title "Approval needed";
+  - subtitle "Computer · Box";
+  - body: the request title plus a hint.
+- The payload carries only a SHA-256 of the computer key (no secrets).
+- The category is always *review*, with actions "Review…", "Deny", "Later". The *direct* category is defined but unused.
+- Clicking opens the app on that box's approval.
+- If delivery fails, it retries after 30 s.
+
+Settings pane "Approvals":
+- Toggle `approvalNotificationsEnabled` (default true).
+- "Allow…", "Open Settings…", "Test Notification", "Check Again".
+
+---
+
+## 3. Keyboard
+
+### 3.1 App shortcuts (no leader)
+
+Files: `C/AppShortcuts.swift`, `D/WorkspaceCommands.swift`.
+
+| Action id | Default (mac) | Effect |
+|---|---|---|
+| newBox | ⌘N | New box sheet |
+| switchBox | ⌘K | Box chooser |
+| previousTab | ⇧⌘[ | Previous companion tab |
+| nextTab | ⇧⌘] | Next companion tab |
+| previousPane | ⌘[ | Previous pane (agent ↔ companions) |
+| nextPane | ⌘] | Next pane |
+| toggleInspector | ⌥⌘I | Inspector expand/collapse |
+| toggleShells | ⌘J | Show/hide companion area |
+| help | ⌘H | Commands sheet (overrides macOS Hide) |
+
+Fixed shortcuts (not customisable):
+
+| Shortcut | Action |
+|---|---|
+| ⌘R | Refresh Workspace |
+| ⌃⌘S | Toggle sidebar |
+| ⌥⌘H | Hide Others |
+| ⌘S | Save in Keybindings settings |
+| ⌘, | Settings |
+
+Customisation rules:
+- Every shortcut must include ⌘ (port: Ctrl on Windows/Linux, see §7). Allowed extra modifiers: ⇧, ⌥, ⌃.
+- `{` and `}` are aliases for ⇧[ and ⇧].
+- Reserved, cannot be used: plain ⌘ with a, c, v, x, z, q, w, comma, r, s.
+- Duplicates are rejected. An empty value disables the action.
+- Stored as JSON in `appShortcuts.v1` (map of action id → string such as `"cmd+shift+["`). Invalid data falls back to the defaults.
+
+Routing: app shortcuts are checked first, and they also fire inside text fields.
+
+### 3.2 Leader commands
+
+File: `C/CommandBindings.swift`.
+
+Leader: **Ctrl-A** by default. It can be changed to Ctrl plus any single letter A–Z.
+
+| Command | Default keys | Action |
+|---|---|---|
+| tools | `o` | Tools sheet |
+| changes | `v` | Open tool `ai.discobox.diff` |
+| files | `f` | Files tab |
+| approvals | `!` | Approval inbox |
+| audit | `A` | Audit tab |
+| agent | `a`, `0` | Focus agent pane |
+| previousTerminal | `h`, `left` | Previous exec tab |
+| nextTerminal | `l`, `right` | Next exec tab |
+| newShell | `s` | New shell |
+| services | `S 0` (sequence) | Inspector › Services |
+| boxChooser | `d` | Box chooser |
+| previousBox | `[` | Previous box in the sidebar order |
+| nextBox | `]` | Next box |
+| focus | `z` | Maximize agent toggle |
+| refresh | `r` | Refresh |
+| help | `?` | Commands sheet |
+| disconnect | `q` | Disconnect computer |
+| (fixed) | `1`–`9` | Select exec tab N (reserved) |
+
+Grammar:
+- `,` separates alternatives; a space separates the keys of a sequence. At most 3 keys per sequence.
+- Named tokens: `left`, `right`, `up`, `down`, `tab`, `enter`, `space`.
+- Reserved keys: Esc, the leader itself, and the digits 1–9.
+- A binding that is a prefix of another is rejected.
+
+Runtime behaviour:
+- Pressing the leader twice sends the literal control byte (for example 0x01) to the terminal.
+- A partial sequence times out after 3 s; Esc cancels it.
+- While in progress, the status bar shows `ctrl+a  <keys so far>…   Esc to cancel`.
+- An unknown sequence shows "No command for that sequence · ctrl+a ? shows commands".
+- Leader routing is skipped while a text field has focus, and the whole monitor is skipped while a sheet is open.
+- Stored as JSON in `commandBindings.v1` (`{leader, bindings:{command:"keys"}}`). Invalid data falls back to the defaults.
+
+### 3.3 Other keys
+
+| Context | Key | Effect |
+|---|---|---|
+| Chooser / Inbox | ↑ ↓ ↵ Esc | Navigate, open/review, close |
+| Approval sheet | Esc | Later |
+| Approval sheet | ↵ | Default (Approve) |
+| Sidebar | Delete | Purge selected… |
+| Terminal | see §2.6 | — |
+
+### 3.4 Keybindings settings and Commands sheet
+
+File: `D/WorkspaceCommands.swift`.
+
+Settings › Keybindings:
+- Section "App Shortcuts · No Leader Required": one text field per action, validated live with inline errors.
+- A "Leader" menu: Control–A … Control–Z.
+- Commands: one text field per command.
+- Buttons: "Restore Defaults", "Save Keybindings" (⌘S).
+
+CommandsSheet (560 wide):
+- Lists both sets as keycap rows.
+- Clicking a leader row runs that command.
+
+### 3.5 Menu bar
+
+File: `D/DiscoboxApp.swift`.
+
+| Menu | Items |
+|---|---|
+| Discobox (app) | About, Settings… ⌘,, Hide Discobox, Hide Others ⌥⌘H, Show All, Quit ⌘Q |
+| File | New Box ⌘N, **Refresh Workspace ⌘R**, **Disconnect Selected Computer** |
+| Edit | standard |
+| Workspace | the app-shortcut actions except help (with current shortcuts), a divider, then every leader command (label, no key equivalent) |
+| Window | standard |
+| Help | Workspace Help (⌘H) |
+
+---
+
+## 4. Settings and persisted preferences
+
+Files: `D/WorkspaceInspector.swift` (AppearanceSettings), `D/ApprovalNotifications.swift`, `D/ConnectionSettings.swift`, `D/RefreshDiagnosticsSettings.swift`, `D/WorkspaceCommands.swift`, `D/ManagementSettings.swift`, plus the files named per row.
+
+All values below live in UserDefaults on macOS. The port uses a per-user config file (§7).
+
+| Key | Type | Default | Pane / origin | Effect |
+|---|---|---|---|---|
+| `appAppearance` | enum system/light/dark | system | Appearance (segmented) | App colour scheme |
+| `confirmShellClose` | bool | true | Appearance › Terminals "Confirm before closing a shell" | Shows TerminalCloseSheet |
+| `inspectorCompactRail` | bool | true | Appearance › Inspector (rail/hidden) | A collapsed inspector shows the 52-wide rail rather than nothing |
+| `inspectorSection` | string | "services" | implicit | Last inspector segment |
+| `approvalNotificationsEnabled` | bool | true | Approvals | System notifications |
+| `savedConnections` | JSON `[{name,endpoint,relayURLs,directOnly}]` | [] | Connections | Remote profiles |
+| `computerName` | string | system name | Connections | Display name of the local computer |
+| `serverEndpoint` | string | `unix://` | Connections | Legacy/local endpoint |
+| `discoboxRefreshPolicy` | JSON `{manual,pauseDetails,pauseUsage}` | all false | Diagnostics | manual: no scheduled reads; pauseDetails: no exec/service reads; pauseUsage: no usage reads |
+| `DiscoboxDisableTerminalRecovery` | bool | false | Diagnostics (applies at launch) | No automatic terminal reconnect |
+| `DiscoboxDisableAutomaticGuestReads` | bool | false | Diagnostics (applies at launch) | No automatic in-box reads |
+| `commandBindings.v1` | JSON | defaults §3.2 | Keybindings | Leader and commands |
+| `appShortcuts.v1` | JSON | defaults §3.1 | Keybindings | App shortcuts |
+| `boxGrouping` | string | "repository" | sidebar filter menu | Grouping kind |
+| `boxGroupingTagKey` | string | — | sidebar | Tag key for tag grouping |
+| `sidebarComputersExpanded` | bool | true | sidebar | Computers section open |
+| `collapsedComputerRepositoryGroups` | JSON [string] | [] | sidebar | Collapsed groups (§2.2) |
+| `harnessUsageExpanded` | bool | true | sidebar shelf | Shelf open |
+| `harnessUsageShelfHeight` | double | 150 (120–320) | sidebar shelf | Shelf height |
+| `paneFraction.<key>` | double | 0.55 | splits | Split fractions (§1.3) |
+| `harnessLaunchDefaults.v1` | JSON | `{discoboxAPI:false}` | Harness window "NEW BOX DEFAULTS" | Default manager access in New Box |
+| `HarnessLoginPrompts.defaultsKey` | JSON | {} | implicit | Harness-change prompts already shown |
+| `lastBoxEditor` | string | — | implicit | Preferred editor |
+| `editorApp.vscode` / `editorApp.zed` | URL | — | "Locate Editor…" | Editor app location |
+| `editorDiscoboxCLI` | URL | — | CLI picker | `discobox` CLI path |
+| `editorSSHConfigured` | bool | false | SSH confirm | Skip the SSH alias prompt |
+| Keychain `ai.discobox.desktop.iroh` / `client-identity-v1` | 32-byte seed | generated | — | Iroh client identity |
+
+Diagnostics pane (`RefreshDiagnosticsSettings.swift`):
+- Toggles: "Manual refresh", "Pause terminal/service inventory reads", "Pause harness usage reads".
+- The two launch-only toggles, labelled as such.
+- Live read counters per operation and trigger.
+- "Restore normal refresh".
+
+Diagnostics log: `~/Library/Logs/Discobox/diagnostics/transport.jsonl` (JSON lines from the companion's `--diagnostic-connection` id).
+
+---
+
+## 5. Data flow
+
+Files: `C/Client.swift`, `C/ConnectionSession.swift`, `C/PollingCadence.swift`, `C/ConnectionRecovery.swift`, `C/ProjectEvents.swift`, `C/Models.swift`, `D/ConnectionRuntime.swift`, `Companion/protocol.json`, `Companion/internal/wire/wire.go`.
+
+### 5.1 Companion op per screen
+
+| Screen | Ops (read unless noted) |
+|---|---|
+| Connect | `serverPeer` (remote; 5 s), `defaultProject` |
+| Sidebar / inventory | `sandboxes` (+ `--events` stream), `harnesses` |
+| Box workspace | `execs`, `services`, `screen` (saved output), `newShell` (shell), `closeShell` / `closeTerminal` (manage) |
+| Inspector | `sandboxes` (details), `services`, `poolResources` |
+| Files | `files`, `upload` / `download` (manage) |
+| Audit | `audit`, `auditBody`, `saveAuditBody` (manage) |
+| Tools | `tools`, `openTool` / `newAgent` (manage) |
+| New box | `harnesses`, `poolResources`, `createBox` (manage) |
+| Box actions | `boxAction` (manage) |
+| Pool | `poolResources`, `poolConfiguration`, `updatePoolProxy` / `clearPoolCache` (manage) |
+| Approvals | `approvals`, `approvalContext`, `secrets`, `answer` / `createSecret` (manage) |
+| Credentials | `secrets`, `credentialRoutes`, `updateSecretLimits` / `deleteSecret` (manage) |
+| Harness mgmt | `harnesses`, `harnessDetails`, `harnessChanges`, `saveHarnessChanges` / `discardHarnessChanges` / `setDefaultHarness` (manage) |
+| Usage shelf | `usage`, `usageHeaders` |
+| Links | `boxLink` |
+
+### 5.2 Request/response envelope (one process per request)
+
+Invocation:
+
+```
+discobox-desktop-bridge --endpoint <endpoint> [--allow-manage | --allow-shell]
+env: DISCOBOX_UI_READ_TRIGGER=scheduled|requested  DISCOBOX_UI_GENERATION=<uuid>
+stdin:  exactly one JSON request object, then EOF
+stdout: exactly one JSON response object
+stderr: progress lines "<bytes>\n" (transfers only)
+```
+
+Rules:
+- `--allow-manage` is passed for manage ops, `--allow-shell` for `newShell`, and nothing for reads.
+- Request:
+  - The request carries **no version field**.
+  - Nil fields are omitted.
+  - The companion rejects unknown fields, bodies over 128 KiB, and trailing data.
+  - The fields are `operation`, `projectID`, `sandboxID`, `execID`, `harnessID`, `poolID`, `repository`, `prompt`, `name`, `requestID`, `kind`, `secretID`, `recordID`, `toolID`, `link`, `action`, `payload` (any JSON), `remotePath`, `localPath`, `discoboxAPI` (bool), `usagePage` (`{host, after?, limit}`).
+- Response:
+  - `{version:2, status:<HTTP status>, body:<base64>, error?, errorKind?: "transport"|"certificate"}`.
+  - A version other than 2 gives the error "Unsupported companion protocol version. Rebuild the app and companion together."
+  - The response is capped at 12 MiB.
+
+Example: list boxes (`sandboxes`, a scheduled read).
+
+```
+$ DISCOBOX_UI_READ_TRIGGER=scheduled DISCOBOX_UI_GENERATION=6f1c…  discobox-desktop-bridge --endpoint unix://
+stdin:
+{"operation":"sandboxes","projectID":"prj_1"}
+stdout:
+{"version":2,"status":200,"body":"eyJzYW5kYm94ZXMiOlt7ImlkIjoic2J4XzAxIiwicHJvamVjdElkIjoicHJqXzEiLCJkaXNwbGF5TmFtZSI6ImFwaS1maXgiLCJwb29sSWQiOiJwb29sX2xvY2FsIiwiY29uZmlnIjp7Im5hbWUiOiJhcGktZml4IiwiaGFybmVzc0NvbmZpZ0lkIjoiaGNfY2xhdWRlIn0sInJ1bnRpbWUiOnsic3RhdGUiOiJyZWFkeSIsInJ1bnRpbWVTdGF0ZSI6InJ1bm5pbmciLCJkaXNwbGF5U3RhdGUiOiJydW5uaW5nIn19XX0="}
+body (decoded):
+{"sandboxes":[{"id":"sbx_01","projectId":"prj_1","displayName":"api-fix","poolId":"pool_local",
+  "config":{"name":"api-fix","harnessConfigId":"hc_claude"},
+  "runtime":{"state":"ready","runtimeState":"running","displayState":"running"}}]}
+```
+
+Failure example: `{"version":2,"status":0,"error":"dial: connection refused","errorKind":"transport"}`.
+
+Route map (in the companion):
+
+| Op | Route |
+|---|---|
+| serverPeer | GET /peer |
+| defaultProject | GET /projects/default |
+| harnesses | /projects/{p}/harness-configs |
+| sandboxes | /projects/{p}/sandboxes (adds preparationStatus) |
+| execs | /api/projects/{p}/sandboxes/{s}/execs |
+| services | /api/projects/{p}/sandboxes/{s}/services |
+| screen | …/execs/{e}/screen?scrollback=250 (refuses `primary`) |
+
+Response bodies:
+- `sandboxes`: `{sandboxes:[Sandbox]}`.
+- `execs`: `{execs:[Exec], observedAt}`.
+- `services`: `{services:[Service], observedAt}`.
+- `harnesses`: `{harnessConfigs:[{id,name,configured?}]}`.
+- `approvals`: `{approvalRequests:[{kind, <kind>:{id,status,requesterSandboxId|sandboxId,…}}]}`.
+- Project: `{id,name,default,defaultPoolId,defaultHarnessConfigId}`.
+
+Sandbox fields:
+- Top level: `id`, `projectId`, `parentSandboxId`, `displayName`, `poolId`, `platform`, `createdAt`, `harnessConfig`, `discoboxApi`, `preparationStatus`.
+- `config`: `{name, model, harnessConfigId, source{url|localDirectory}}`.
+- `runtime`: `{state, runtimeState, errorMessage, errorReason, lastActiveAt, displayState, stateReportedAt, agentStatus{observedAt, sources[], ports[]…}, resources, upgrade{available,reason}}`.
+- `meta`: `{name, description, tags:{string:string}}`.
+
+Exec fields: `{id, status, command, startupCommand, workdir, tty, primary, observedAt, metadata.tool, harnessId}`.
+
+Error mapping (client):
+
+| Condition | Result |
+|---|---|
+| 401 / 403 | `unauthorized`: "Access refused (N). For Iroh, enroll this app’s peer ID…" (requires action) |
+| 408, 425, 429, 500–504, or errorKind transport | `transport`, retryable |
+| errorKind certificate | requires action |
+| other non-2xx | "HTTP N: <detail>", where detail is the body's `detail`, `error` or `message` |
+
+Timeouts:
+- Client-side:
+  - approval ops (`approvalContext`, `approvals`, `secrets`, `answer`, `createSecret`): 25 s;
+  - `serverPeer`: 5 s.
+- Companion-side:
+  - default 15 s;
+  - lifecycle `boxAction`: 30 min (archive 30 s);
+  - `createBox`, upload/download, `clearPoolCache`: 30 min;
+  - harness review: 90 s.
+- On timeout or cancel the client sends SIGTERM, then SIGKILL after 0.5 s.
+
+### 5.3 Polling cadence
+
+Presence is one of:
+- **focused**: the app is active and the window is key;
+- **visible**: the window is on screen;
+- **hidden**: minimized, occluded or app hidden.
+
+| Loop | focused, active host | focused, other host | visible | hidden |
+|---|---|---|---|---|
+| Inventory (`sandboxes`) | 3 s | 10 s | 15 s | 60 s |
+| Approvals | 2 s | 5 s | 5 s | 10 s |
+| Details (`execs` + `services`, active host only) | 30 s | — | 60 s | never |
+| Resources | 30 s | 30 s | 30 s | paused |
+| Usage (shelf visible) | 20 s | 20 s | 60 s | — |
+
+Rules:
+- With a healthy event stream, inventory slows to:
+  - 15 s when focused and the computer is shown;
+  - else 60 s when visible and (active host or shown);
+  - else 300 s.
+- Selecting a computer or scope re-reads any inventory older than 5 s.
+- The inventory loop waits one interval before its first poll; the other loops poll immediately.
+- A recovery retry waits at least 50 ms.
+- When `manual` is set, all scheduled reads stop. Only user-requested reads run (trigger `requested`).
+
+### 5.4 Connect and recovery
+
+Connect sequence, per host:
+1. New generation UUID.
+2. `defaultProject`.
+3. Start `--events`.
+4. Prefetch the catalog (`harnesses`; cached 60 s).
+5. Refresh the inventory.
+
+Retry (`retryConnection`):
+- Re-resolve the project. If it changed, run a fresh connect.
+- Triggered automatically (`probeHealthy`) when the network path becomes satisfied or the machine wakes from sleep.
+
+Backoff for transient (retryable) errors:
+- 2, 4, 8, 16, 30 s, each with ×0.85–1.15 jitter, capped at 30 s.
+- The failure count caps at 20.
+- A non-retryable error sets `requiresAction`: there is no automatic retry, and the banner says "needs attention".
+
+During recovery the last-known inventory remains visible. Responses from an old generation are discarded.
+
+### 5.5 Long-running companion modes (wire formats)
+
+**`--attach`** (Ghostty child, one per terminal):
+
+```
+discobox-desktop-bridge --attach --endpoint E --project P --box B --exec X \
+  --diagnostic-connection <uuid> [--no-auto-reconnect] [--attach-status <fifo>]
+```
+
+- Every argument is single-quote shell-escaped, because Ghostty runs the command through a shell.
+- The terminal byte stream is the process stdio.
+- The status FIFO carries JSON lines: `{"state":"connecting|connected|reconnecting|reconnected|disconnected|ended|output-stalled","error":"…"}`. `error` is at most 512 bytes.
+- Pane visibility is signalled by creating or removing `<fifo>.visible`. The companion attaches more lazily when the file is absent.
+
+**`--events`** (one per host):
+
+```
+discobox-desktop-bridge --events --endpoint E --project P --diagnostic-connection <uuid> [--after-event-id N]
+```
+
+- It proxies SSE from `/api/projects/{p}/events`, using Last-Event-ID.
+- stdout is NDJSON: `{"version":1,"kind":"event|checkpoint|reset|heartbeat|retry|unsupported|error","id":"…","type":"sandbox.created|sandbox.updated|sandbox.deleted","data":{…},"retry":<ms>}`.
+- `data` is `{projectId, sandboxId, name, state, displayState, runtimeState?, errorMessage?, tags?, program{state,kind}?, parentSandboxId?}`.
+- The server pings at least every 15 s; the helper exits after 50 s idle. An HTTP 404 or 405 produces `unsupported`.
+- stderr is discarded. Lines are limited to 1 MiB and replay to 16 MiB.
+
+Client replay rules:
+- Events before the first `checkpoint` are staged. The checkpoint replaces the inventory with the staged set.
+- After that, events patch the inventory.
+- `reset` restages.
+- The cursor (last id) survives reconnects.
+
+Event-stream reconnect:
+- Delay `min(60, hint × 2^failures)` seconds plus up to 20% jitter.
+- `hint` is 2 s by default, or the `retry` frame value.
+- `failures` caps at 6 and resets on a heartbeat.
+- After `unsupported`, stop and rely on polling.
+
+**`--forward`** (one per open box):
+
+```
+discobox-desktop-bridge --forward --endpoint E --project P --box B
+```
+
+- stdin is held open; EOF stops it.
+- Every 2 s it reads the box's `runtime.agentStatus.ports` and binds loopback forwards.
+- stdout is NDJSON: `{"ports":[{"port":3000,"local":53121,"protocol":"tcp|http","serviceId":"…","serviceName":"…"}],"error":"…"}`.
+
+**`--desktop`**: `--desktop --desktop-url <url>` prints `{"url":"http://127.0.0.1:<port>"}` or `{"error":"…"}`.
+
+**Others**:
+- `--iroh-proxy` and `--iroh-identity`: the identity seed goes over stdin.
+- `--harness-console --project P`: Advanced console.
+- `--terminal-demo`.
+
+---
+
+## 6. Visual identity
+
+Files: `D/DiscoboxApp.swift` (DiscoboxAppearance), `D/BrandTokens.swift`, `D/BrandTypography.swift`, `D/StudioDialog.swift`, `D/StudioToolbar.swift`.
+
+### 6.1 Studio palette (used by the app UI)
+
+Values are sRGB 0–1 (hex in parentheses).
+
+| Token | Light | Dark |
+|---|---|---|
+| accent | .50 .37 .72 (#805EB8) | .74 .64 .90 (#BDA3E6) |
+| canvas | .985 .985 .993 (#FBFBFD) | .125 .125 .14 (#202024) |
+| chrome | .972 .972 .98 (#F8F8FA) | .162 .16 .18 (#29292E) |
+| sidebar | .943 .939 .96 (#F0EFF5) | .147 .145 .164 (#25252A) |
+| surface | .958 .954 .973 (#F4F3F8) | .18 .175 .20 (#2E2D33) |
+| border | .86 .85 .89 (#DBD9E3) | .225 .22 .25 (#393840) |
+| activityAttention | .588 .388 .078 (#966314) | .898 .702 .427 (#E5B36D) |
+| activityFailure | .729 .271 .306 (#BA454E) | .925 .557 .592 (#EC8E97) |
+| warning / danger / success | system orange / red / green | system |
+| selection | accent @ 0.14 | accent @ 0.14 |
+
+Surface usage:
+
+| Surface | Token |
+|---|---|
+| Window and terminal background | canvas |
+| Toolbar, status bar, agent header, dialog footers | chrome |
+| Sidebar | sidebar |
+| Cards, selected tab | surface |
+| Hairlines | border |
+
+### 6.2 Brand tokens
+
+These are generated and lint-checked. They are used for the terminal theme and brand marks; they do **not** override the Studio palette.
+
+| Token | Light | Dark |
+|---|---|---|
+| ink | #f7f4fa | #0a0410 |
+| inkRaised | #ffffff | #150b1f |
+| inkSunken | #eee8f4 | #06020a |
+| line | #e1d8ea | #2a1839 |
+| lineBright | #c9bad8 | #3d2352 |
+| text | #1d1424 | #f4ecf9 |
+| textMuted | #5e4f6c | #b0a0bf |
+| textFaint | #8a7b98 | #7c6a8c |
+| magenta | #a81fbd | #f45cff |
+| brand | #9e4aa7 | #9e4aa7 |
+| violet | #6d22b0 | #8b2fd6 |
+| gold / onGold | #e8c200 / #0a0410 | #ffd700 / #0a0410 |
+| ok | #1a7a34 | #5fff5f |
+| green | #237a3a | #87ff87 |
+| salmon | #b4532a | #ffaf87 |
+| warn | #a35f00 | #ffaf00 |
+| err | #b3261e | #ff6b62 |
+| info | #2c5fb8 | #87afff |
+| selection | #f3defa | #2a1530 |
+
+### 6.3 Typography
+
+- UI font: the system font (SF Pro). Text styles used: callout (rows, buttons), caption (metadata), title3 semibold (dialog titles), 13 pt (chooser search).
+- Monospace: JetBrains Mono Regular, bundled and privately registered. Used for the terminal (13 pt), path fields, address fields and the leader hint.
+- Port mapping: Windows uses Segoe UI Variable; Linux uses Inter, or the system sans. Callout ≈ 12 pt, caption ≈ 10 pt, title3 ≈ 15 pt.
+
+### 6.4 Metrics
+
+| Element | Value |
+|---|---|
+| Status bar height | 30 |
+| Agent header height | 42 |
+| Service rail width | 52 |
+| Terminal inset / radius | 8 / 7 |
+| Selected tab radius | 5 |
+| Chooser row min height / radius | 56 / 7 |
+| Computer chip max width / radius | 125 / 4 |
+| Dialog header icon | 36×36, radius 10 |
+| Dialog padding / footer vertical padding | 24 / 16 |
+| Card radius / border | 6 / 0.5 |
+| Keycap radius | 4 |
+| Destination row height | 43 |
+| Quota bar height | 5 (orange ≥ 90%) |
+| Status light dot / frame / working arc | 6 / 18 / 14 (line 1.25, 1.35 s per turn) |
+| Default dialog width | 560 |
+| Outline indent | 12 per level, max 5 |
+| Files row height | 32 |
+
+### 6.5 Glyphs (SF Symbols, with suggested Lucide equivalents)
+
+| Use | SF Symbol | Lucide |
+|---|---|---|
+| Agent | sparkles | sparkles |
+| Local / remote computer | desktopcomputer / laptopcomputer | monitor / laptop |
+| Branch | arrow.triangle.branch | git-branch |
+| Folder / file / link | folder.fill / doc / link | folder / file / link |
+| Group: repository / harness / tag / state | folder / terminal / tag / circle | folder / terminal / tag / circle |
+| Activity | waveform.path, hand.raised, bubble.left.and.bubble.right, key, exclamationmark.triangle, checkmark.circle, minus.circle, power, questionmark.circle | activity, hand, messages-square, key-round, triangle-alert, circle-check, circle-minus, power, circle-help |
+| Services | desktop / network / globe | monitor / network / globe |
+| Editor menu | chevron.left.forwardslash.chevron.right | code |
+| Filter | line.3.horizontal.decrease | list-filter |
+
+Keycaps are drawn as rounded rectangles: radius 4, border, caption monospace.
+
+---
+
+## 7. macOS-isms and their Windows / Linux equivalents
+
+Files: `D/DiscoboxApp.swift`, `D/GhosttyTerminal.swift`, `D/ConnectionSettings.swift`, `D/IrohIdentity.swift`, `D/ApprovalNotifications.swift`, `D/DesktopWindow.swift`, `D/EditorLauncher.swift`, `D/FilesTable.swift`, `D/ConnectionRecoveryView.swift`.
+
+| macOS mechanism | Windows | Linux |
+|---|---|---|
+| ⌘ as the primary modifier | Ctrl. Leader stays Ctrl-A, so app shortcuts become Ctrl+Shift where they would clash with the terminal (e.g. Ctrl+Shift+C/V for copy/paste in terminals) | Same as Windows |
+| ⌘H Help (overrides Hide) | F1 or Ctrl+H | F1 or Ctrl+H |
+| Global menu bar | In-window menu bar (or a hamburger menu in the titlebar) with the same menus | Same; also export over DBus `com.canonical.AppMenu` when available |
+| Settings scene (⌘,) | Settings window, Ctrl+, | Settings window, Ctrl+, |
+| Transparent titlebar, unified toolbar | Custom-drawn titlebar with chrome colour, Mica optional | Client-side decorations with chrome colour; respect the server-side decoration preference |
+| UserDefaults | JSON at `%APPDATA%\Discobox\settings.json` (same key names) | `$XDG_CONFIG_HOME/discobox/settings.json` |
+| Keychain seed | Windows Credential Manager / DPAPI (`ai.discobox.desktop.iroh`/`client-identity-v1`) | Secret Service (libsecret); fallback to an 0600 file in `$XDG_DATA_HOME` |
+| UNUserNotificationCenter with actions | Toast notifications with action buttons (AUMID registration) | `org.freedesktop.Notifications` with actions |
+| `discobox://` URL scheme | Registry `HKCU\Software\Classes\discobox` | `.desktop` file with `x-scheme-handler/discobox` |
+| NWPathMonitor and wake notification | `NetworkListManager` events and `WM_POWERBROADCAST` | NetworkManager DBus / netlink and logind `PrepareForSleep` |
+| Ghostty (libghostty) terminal | Embedded VT engine (e.g. alacritty_terminal / wezterm-term) with the same key mappings §2.6 | Same |
+| Companion via named FIFO + `.visible` marker | Named pipe `\\.\pipe\…` and a marker file | mkfifo works as-is |
+| SIGTERM → SIGKILL after 0.5 s | `CTRL_BREAK_EVENT` to the process group, then `TerminateProcess` | Same as macOS |
+| WKWebView (Desktop window, non-persistent) | WebView2 with an in-memory profile | WebKitGTK with an ephemeral context |
+| NSWorkspace app lookup by bundle id | Registry App Paths / `code.cmd` on PATH / `zed.exe` | `code` / `zed` on PATH, `.desktop` lookups |
+| Editor launcher paths in the .app bundle | `…\Microsoft VS Code\bin\code.cmd`, `Zed\zed.exe` | `/usr/bin/code`, `~/.local/bin/zed` |
+| NSOpenPanel sheet | Native file dialog (IFileDialog) | XDG Desktop Portal FileChooser |
+| NSAlert sheet | In-window modal dialog styled as StudioDialog | Same |
+| NSTableView (Files) | Virtualized list with resizable columns, drag in/out via OLE | Same, drag via XDND |
+| Swipe actions on rows | Hover-revealed buttons and the context menu | Same |
+| HSplitView with persisted fractions | Splitter widget, same persistence keys | Same |
+| SF Symbols | Lucide icon set (§6.5) | Lucide |
+| reduceMotion / app inactive | `SPI_GETCLIENTAREAANIMATION` / window activation | `gtk-enable-animations` / focus |
+| Log path `~/Library/Logs/Discobox/…` | `%LOCALAPPDATA%\Discobox\Logs\…` | `$XDG_STATE_HOME/discobox/logs/…` |
+| `unix://` local socket | Named pipe or AF_UNIX (Win10+), as the server supports | AF_UNIX |
+| Hide / Hide Others / Show All | Omit | Omit |
+| App-private font registration | `AddFontMemResourceEx` / bundled via the toolkit | fontconfig app font dir / bundled |
+
+---
+
+## 8. Suggested build order (thin vertical slices)
+
+Each slice is shippable and must work on all three OSes.
+
+1. **Companion client.** Spawn the companion, send the request JSON, parse the envelope, decode base64, map errors, apply timeouts and SIGTERM/SIGKILL.
+   - Done when a CLI harness prints the `sandboxes` list for `unix://` and every error class in §5.2 is unit-tested.
+2. **Window shell and theme.** Main window 1320×850 (min 1000×650), Studio palette light/dark/system, JetBrains Mono, status bar and titlebar.
+   - Done when `appAppearance` switches live and screenshots match §6 tokens.
+3. **Single-host inventory sidebar.** `defaultProject` → `sandboxes`, BoxRow with status light, 3/15/60 s polling by presence.
+   - Done when boxes appear, update within 3 s when focused, and back off when hidden.
+4. **Connection recovery.** Badge, banner with countdown, backoff 2–30 s, network and wake triggers, generation guard.
+   - Done when killing the server shows "Reconnecting to X", keeps the list, and recovers automatically.
+5. **Agent terminal.** `--attach` in the embedded VT, status FIFO strip, key mappings, link handling.
+   - Done when you can type into the agent of a running box, and a disconnect shows the read-only strip with working Reconnect now.
+6. **Search, filters, grouping.** Search terms, the 4 filters, quick chips, grouping kinds, collapsed-group persistence, tag filter sheet.
+   - Done when all §2.1 cases are reproduced and survive a restart.
+7. **Box chooser and leader keys.** ⌘K chooser with ranked groups; leader routing, status hint and timeout; app shortcuts; Commands sheet.
+   - Done when every §3 default binding works and Ctrl-A Ctrl-A sends 0x01.
+8. **Shells and companion tabs.** `execs`, `newShell`, tabs, split/merge/side-by-side, rename, close confirm, saved screens, pane fractions.
+   - Done when two shells are side by side next to the agent, and the layout persists per box.
+9. **Box actions and stopped flow.** Single and bulk actions, purge with DELETE, StoppedBoxBar, BoxStartPrompt, swipe/context menus.
+   - Done when start/stop/archive/restore/rename/purge round-trip and the UI blocks transitioning states.
+10. **New box.** NewBoxSheet including pool health, harness, repository, prompt, manager access and secrets.
+    - Done when a created box appears under "New boxes" and opens with its agent starting.
+11. **Approvals.** Inbox, status-bar count, Legacy/Consent/Scoped views, durations, receipts, OS notifications.
+    - Done when each approval kind can be approved and denied, and a notification click opens the review.
+12. **Multi-host.** Saved connections, ConnectionEditor validation, Iroh identity in the secure store, All-computers scope, per-host cadence.
+    - Done when a remote and a local host show together with correct chips and independent recovery.
+13. **Event stream.** `--events` with checkpoint staging, cursor, backoff and fallback; slowed polling.
+    - Done when box changes appear within about 1 s and polling drops to the §5.3 slow cadence.
+14. **Inspector, services, forwards.** Inspector sections, ServiceRail, `--forward`, localhost link rewriting, Desktop window.
+    - Done when a box web port opens in the browser via its loopback port and the Desktop window shows the remote desktop.
+15. **Files.** Browser, upload/download with progress, drag in/out, conflict sheet.
+    - Done when a folder round-trips with Replace/Skip semantics.
+16. **Audit and Tools.** Audit list/detail/follow/export; Tools sheet; review refs; another agent.
+    - Done when following audit shows new HTTP records within 3 s and Changes opens via leader `v`.
+17. **Pool resources and network.** Resources sheet, health levels, stop selected, clear caches, proxy/CA editor.
+    - Done when the warning and blocked levels render correctly and blocked disables Create Box.
+18. **Harnesses, credentials, usage.** Harness window and review flow, HarnessChangesControl, Credentials pane, usage shelf.
+    - Done when a login made in a box can be saved and shared, and the 5h/Week bars refresh at 20 s.
+19. **Editor launch and box links.** Editor detection, CLI lookup, SSH confirm, `discobox://` scheme registration.
+    - Done when "Open in VS Code" works on a running box, and clicking a `discobox://` link in a browser focuses that box.
+20. **Diagnostics and keybinding settings.** Refresh policy, launch-only toggles, counters, keybinding editor with validation.
+    - Done when Manual refresh stops all scheduled reads (counters flat), and custom bindings persist and validate per §3.

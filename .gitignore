@@ -1,8 +1,8 @@
-# Build products and dependency checkouts
-.build/
-.swiftpm/
-dist/
-/discobox/
+# Rune build products and rendered captures
+/target/
+/dist/
+*.png
+!/assets/**/*.png
 
 # Machine-local settings and agent state
 .DS_Store
@@ -10,8 +10,6 @@ dist/
 .vscode/
 .agents/
 .codex/
-xcuserdata/
-*.xcuserstate
 
 # Credentials, signing material, and local environment
 .env
@@ -21,8 +19,6 @@ xcuserdata/
 *.key
 *.p12
 *.pfx
-*.mobileprovision
-*.provisionprofile
 .netrc
 .aws/
 .ssh/
@@ -36,6 +32,5 @@ secrets.json
 *.sqlite3
 *.sqlite-wal
 *.sqlite-shm
-*.xcresult/
 /screenshots/
 /captures/
