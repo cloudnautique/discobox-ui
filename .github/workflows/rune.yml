@@ -1,6 +1,7 @@
 name: Rune app
 
 # Build the Rune app from the repository root and release on rune-v* tags.
+# Baseline run for the CI optimization comparison.
 on:
   push:
     branches: [main]
