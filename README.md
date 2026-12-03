@@ -37,9 +37,11 @@ driver. Mesa's lavapipe works for headless rendering.
 
 ## Packages and desktop integration
 
-The [Rune workflow](.github/workflows/rune.yml) tests Linux, macOS, and Windows
-on pull requests and pushes to `main`. Pushes to `main` and manual runs upload
-packages. A `rune-v*` tag publishes the packages as a prerelease.
+The [Rune workflow](.github/workflows/rune.yml) tests Linux and Windows on code
+pull requests and adds macOS when macOS-related files change. Code pushes to
+`main`, manual runs, and `rune-v*` tags test all three platforms. Linux also
+renders and uploads screenshots of every demo scene. Pushes to `main` and
+manual runs upload packages. A `rune-v*` tag publishes the packages as a prerelease.
 
 On macOS, build and open an app bundle to use native notifications and register
 `discobox://` links.
