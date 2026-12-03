@@ -3,6 +3,7 @@
 use super::icons;
 use super::widgets::{button, confirmation, field, icon_button, sheet, spinner};
 use crate::app::shells::ShellDialog;
+use crate::app::terminal::Slot;
 use crate::app::{Details, State};
 use crate::model::{Exec, Lifecycle, Sandbox, Screen};
 use crate::theme::{Palette, font};
@@ -88,8 +89,7 @@ pub fn panes(s: &State, b: &Sandbox, p: &Palette) -> El {
                         }),
                     )
                     .child(el().grow(1.0))
-                    .child(read_caption(s, e, preview.0, p))
-                    .child(open_terminal(s, Some(e), p)),
+                    .child(read_caption(s, e, preview.0, p)),
             )
             .child(terminal(s, b, Some(d), Some(e), preview, p))
     };
@@ -295,7 +295,6 @@ fn agent_pane(s: &State, b: &Sandbox, d: Option<&Details>, p: &Palette) -> El {
             .on_press(|s: &mut State| s.toggle_agent_maximized()),
         )
         .child(exec.map_or_else(el, |e| read_caption(s, e, preview.0, p)))
-        .child(open_terminal(s, exec, p))
         .child(if s.shell_busy() { spinner(14.0, p) } else { el() })
         .child(
             icon_button("reload-screen", &icons::REFRESH, "Reload terminals", p)
@@ -320,19 +319,6 @@ fn read_preview<'a>(d: &'a Details, exec: &Exec) -> ReadPreview<'a> {
         return (d.screen.as_ref(), d.screen_error.as_deref());
     }
     d.previews.get(&exec.id).map_or((None, None), |p| (p.screen.as_ref(), p.error.as_deref()))
-}
-
-fn open_terminal(s: &State, exec: Option<&Exec>, p: &Palette) -> El {
-    if s.can_open_terminal() && exec.zip(s.details.as_ref().and_then(Details::shown)).is_some_and(|(a, b)| a.id == b.id)
-    {
-        button("open-live-terminal", "Open Terminal", true, p).on_press_tx(|s: &mut State, tx| {
-            if s.open_terminal() {
-                tx.focus_when_shown(super::terminal::FOCUS_KEY, false);
-            }
-        })
-    } else {
-        el()
-    }
 }
 
 fn read_caption(s: &State, e: &Exec, screen: Option<&Screen>, p: &Palette) -> El {
@@ -372,8 +358,8 @@ pub fn terminal(
             .grow(1.0)
             .min_h(0.0)
             .w_full()
-            .child(super::terminal::view(terminal, p))
-            .child(super::terminal_status::strip(s, p))
+            .child(super::terminal::view(terminal, Slot::Workspace, p))
+            .child(super::terminal_status::strip(s, Slot::Workspace, p))
     } else if let Some(screen) = screen {
         show_saved_strip = b.is_running() && Details::is_saved_screen(screen, e);
         let mut lines: Vec<_> = screen.scrollback.iter().chain(&screen.lines).map(String::as_str).collect();

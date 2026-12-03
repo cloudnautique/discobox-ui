@@ -6,10 +6,20 @@ use alacritty_terminal::vte::ansi::{Color as AnsiColor, CursorShape};
 use rune::{Color, El, Phase, TextStyle, col, el, icon, row, text};
 
 use crate::app::State;
+use crate::app::terminal::Slot;
 use crate::terminal::{self, CELL_HEIGHT, CELL_WIDTH, Edit, Size, Terminal};
 use crate::theme::{Palette, font};
 
 pub const FOCUS_KEY: &str = "terminal-vt";
+const TASK_FOCUS_KEY: &str = "task-terminal-vt";
+
+pub fn focused_slot(key: Option<&str>) -> Option<Slot> {
+    match key {
+        Some(FOCUS_KEY) => Some(Slot::Workspace),
+        Some(TASK_FOCUS_KEY) => Some(Slot::Task),
+        _ => None,
+    }
+}
 
 pub fn saved_strip(p: &Palette) -> El {
     row()
@@ -25,10 +35,14 @@ pub fn saved_strip(p: &Palette) -> El {
         .child(text("Saved terminal state · Read only").font(font::CAPTION).color(p.text_secondary))
 }
 
-pub fn view(terminal: &Terminal, p: &Palette) -> El {
+pub fn view(terminal: &Terminal, slot: Slot, p: &Palette) -> El {
+    let focus_key = match slot {
+        Slot::Workspace => FOCUS_KEY,
+        Slot::Task => TASK_FOCUS_KEY,
+    };
     let content = terminal.render();
     let mut pane = col()
-        .key(FOCUS_KEY)
+        .key(focus_key)
         .grow(1.0)
         .min_h(0.0)
         .w_full()
@@ -38,45 +52,46 @@ pub fn view(terminal: &Terminal, p: &Palette) -> El {
         .no_focus_ring()
         .label("Terminal")
         .cursor(rune::Cursor::Text)
-        .on_layout(|s: &mut State, [_, _, width, height]| {
-            s.resize_terminal(Size::from_points(width, height));
+        .on_layout(move |s: &mut State, [_, _, width, height]| {
+            s.resize_terminal(slot, Size::from_points(width, height));
         })
-        .on_drag(|s: &mut State, drag, tx| {
+        .on_drag(move |s: &mut State, drag, tx| {
             if drag.phase == Phase::Up
                 && !drag.cancelled()
                 && tx.mods().primary()
                 && drag.dx.abs().max(drag.dy.abs()) <= 4.0
-                && let Some(url) = s.terminal().and_then(|term| term.link_at(drag.x, drag.y))
+                && slot == Slot::Workspace
+                && let Some(url) = s.terminal_in(slot).and_then(|term| term.link_at(drag.x, drag.y))
             {
                 s.open_terminal_url(&url, tx);
                 return;
             }
-            if let Some(term) = s.terminal_mut() {
+            if let Some(term) = s.terminal_mut_in(slot) {
                 if drag.phase == Phase::Down {
-                    tx.focus(FOCUS_KEY, false);
+                    tx.focus(focus_key, false);
                 }
                 term.select_at(drag.x, drag.y, drag.phase == Phase::Down, drag.clicks);
             }
         })
-        .on_wheel(|s: &mut State, ev, _| {
-            if let Some(term) = s.terminal_mut() {
+        .on_wheel(move |s: &mut State, ev, _| {
+            if let Some(term) = s.terminal_mut_in(slot) {
                 term.scroll(ev.dy);
             }
             true
         })
-        .on_paste(|s: &mut State, text, _| {
-            if let Some(term) = s.terminal_mut() {
+        .on_paste(move |s: &mut State, text, _| {
+            if let Some(term) = s.terminal_mut_in(slot) {
                 term.paste(text);
             }
         })
-        .on_key_preview(|s: &mut State, ev, tx| {
+        .on_key_preview(move |s: &mut State, ev, tx| {
             if s.new_box.is_some() {
                 return false;
             }
             if crate::route_app_key(s, ev, tx) {
                 return true;
             }
-            let Some(term) = s.terminal_mut() else { return false };
+            let Some(term) = s.terminal_mut_in(slot) else { return false };
             match terminal::edit_key(ev) {
                 Some(Edit::Copy) => {
                     if let Some(text) = term.selected_text() {
@@ -85,11 +100,11 @@ pub fn view(terminal: &Terminal, p: &Palette) -> El {
                 }
                 Some(Edit::SelectAll) => term.select_all(),
                 Some(Edit::Paste) => {
-                    let identity = s.terminal_scope();
+                    let identity = s.terminal_scope_in(slot);
                     tx.read_clipboard(move |s: &mut State, clipboard, tx| {
-                        if tx.focused() == Some(FOCUS_KEY)
-                            && identity == s.terminal_scope()
-                            && let Some(term) = s.terminal_mut()
+                        if tx.focused() == Some(focus_key)
+                            && identity == s.terminal_scope_in(slot)
+                            && let Some(term) = s.terminal_mut_in(slot)
                         {
                             term.paste(clipboard.text());
                         }

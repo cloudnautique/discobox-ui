@@ -59,16 +59,17 @@ sidebar and keeps the parts of the Boxes view that carry that detail.
 
 ## 2. Live terminal (`PARITY` 5)
 
-The agent pane shows a read-only `/screen` preview until you choose
-Open Terminal on a running box.
+Selecting a running box or opening a running inbox task attaches its terminal
+when a running TTY is available. Stopped boxes keep their Start affordance and
+saved terminal output is read-only.
 
 - [x] Embedded VT (alacritty_terminal) rendering in Rune, with selection,
       scrollback, copy/paste and the key mappings (§7).
-- [x] The opt-in attach websocket with resumable framing (`WIRE.md`), plus the
+- [x] The attach websocket with resumable framing (`WIRE.md`), plus the
       attach status strip (`D/TerminalAttachStatus.swift`).
 - [x] The read-only strip for saved screens, and Ctrl-A Ctrl-A sending 0x01.
 - [x] Tested with `--demo`, headless scenes and local protocol fixtures. An attach can
-      start a stopped box and keeps a running one awake.
+      keep a running box awake.
 
 ## 3. Missing feature areas
 

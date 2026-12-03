@@ -1,8 +1,9 @@
-//! The work inbox's task cards and read-only task workspace.
+//! The work inbox's task cards and task workspace.
 
 use super::icons;
 use super::widgets::{button, field, hairline_v, icon_button, segmented, spinner};
 use crate::app::task_rail::{Data, Pane, Surface, Tab};
+use crate::app::terminal::Slot;
 use crate::app::{BoxRef, State};
 use crate::theme::{Palette, font};
 use crate::work::{self, Family};
@@ -188,7 +189,7 @@ fn task_pane(s: &State, pane: &Pane, p: &Palette) -> El {
                 ),
         )
         .child(tabs);
-    card_body(col().h_full().min_h(0.0).child(header).child(line(p)).child(content(pane, p)), p)
+    card_body(col().h_full().min_h(0.0).child(header).child(line(p)).child(content(s, pane, p)), p)
 }
 
 fn network_pane(s: &State, pane: &Pane, p: &Palette) -> El {
@@ -209,12 +210,22 @@ fn network_pane(s: &State, pane: &Pane, p: &Palette) -> El {
             icon_button("close-task-services", &icons::X, "Close network services", p)
                 .on_press(|s: &mut State| s.close_task_pane()),
         );
-    card_body(col().h_full().min_h(0.0).child(header).child(line(p)).child(content(pane, p)), p)
+    card_body(col().h_full().min_h(0.0).child(header).child(line(p)).child(content(s, pane, p)), p)
 }
 
-fn content(pane: &Pane, p: &Palette) -> El {
+fn content(s: &State, pane: &Pane, p: &Palette) -> El {
+    if pane.tab == Tab::Terminal
+        && let Some(term) = s.terminal_in(Slot::Task)
+    {
+        return col()
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .child(super::terminal::view(term, Slot::Task, p))
+            .child(super::terminal_status::strip(s, Slot::Task, p));
+    }
     match &pane.content {
-        None => col()
+        None | Some(Ok(Data::Terminal { screen: None, .. })) => col()
             .grow(1.0)
             .min_h(0.0)
             .w_full()
@@ -223,7 +234,7 @@ fn content(pane: &Pane, p: &Palette) -> El {
             .padding(10.0)
             .child(spinner(16.0, p))
             .child(caption(pane.tab.loading(), p)),
-        Some(Err(e)) => col()
+        Some(Err(e)) | Some(Ok(Data::Terminal { screen: Some(Err(e)), .. })) => col()
             .grow(1.0)
             .min_h(0.0)
             .w_full()
@@ -236,7 +247,7 @@ fn content(pane: &Pane, p: &Palette) -> El {
                 button("retry-task", if pane.tab == Tab::Terminal { "Reload terminal" } else { "Try again" }, false, p)
                     .on_press(|s: &mut State| s.read_task_pane()),
             ),
-        Some(Ok(Data::Terminal(screen))) => {
+        Some(Ok(Data::Changes(screen) | Data::Terminal { screen: Some(Ok(screen)), .. })) => {
             let mut lines: Vec<_> = screen.scrollback.iter().chain(&screen.lines).map(String::as_str).collect();
             while lines.last().is_some_and(|line| line.trim().is_empty()) {
                 lines.pop();

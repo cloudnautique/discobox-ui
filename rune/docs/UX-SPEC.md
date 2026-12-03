@@ -330,11 +330,11 @@ Maximize ("focus"):
 
 Files: `D/GhosttyTerminal.swift`, `D/TerminalAttachStatus.swift`, `D/TerminalTextView.swift`, `C/Terminal*.swift`.
 
-Rune shows the read-only `/screen` preview when a box or terminal is selected.
-Choose **Open Terminal** on a running TTY to attach and give the terminal focus.
-This keeps startup, restored selection, and sidebar navigation read-only. Rune
-keeps up to eight hidden sessions across computers. Automatic recovery resumes
-the existing session. **Reconnect now** starts a fresh session.
+Rune attaches when a selected running box or open inbox task has a running TTY.
+A fresh launch waits for a selection. Stopped boxes keep their Start affordance,
+and saved `/screen` output is read-only. Rune keeps up to eight hidden sessions
+across computers. Automatic recovery resumes the existing session.
+**Reconnect now** starts a fresh session.
 
 Engine:
 - Embedded Ghostty v1.2.3 with font size 13 and JetBrains Mono.
