@@ -54,7 +54,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if let Some(prompt) = &s.start_prompt {
         root = root.child(start::start_prompt(s, prompt, &p));
     }
-    if s.previous_terminal_open {
+    if s.previous_terminal_open.is_some() {
         root = root.child(terminal_status::previous_output(s, &p));
     }
     if let Some(draft) = &s.new_box {

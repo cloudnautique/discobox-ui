@@ -79,7 +79,8 @@ impl Entry {
 }
 
 pub enum Data {
-    Terminal(Screen),
+    Terminal { exec: Box<Exec>, screen: Option<Result<Screen>> },
+    Changes(Screen),
     Files(Directory),
     Services(Services),
 }
@@ -92,6 +93,7 @@ pub struct Pane {
     generation: u64,
     ticket: u64,
     changes_exec: Option<String>,
+    running: bool,
 }
 
 #[derive(Default)]
@@ -249,6 +251,7 @@ impl State {
             generation,
             ticket: 0,
             changes_exec: None,
+            running: false,
         })
     }
 
@@ -274,8 +277,13 @@ impl State {
         let Some(h) = self.host(&pane.target.host) else { return };
         let Some(project) = h.project_id.clone() else { return };
         let connected = h.connection.is_connected() && h.generation == pane.generation;
-        let running = h.find(&pane.target.id).is_some_and(|b| b.is_running());
-        let status = h.find(&pane.target.id).map_or_else(|| "Box unavailable.".into(), |b| b.status());
+        let sandbox = h.find(&pane.target.id);
+        let running = sandbox.is_some_and(|b| b.is_running());
+        let status = sandbox.map_or_else(|| "Box unavailable.".into(), |b| b.status());
+        let live = self.live_terminals
+            && h.project_id.is_some()
+            && h.client.terminal_transport().is_some()
+            && sandbox.is_some_and(|b| b.runtime.runtime_state.as_deref() == Some("running"));
         let target = pane.target.clone();
         let (client, tab, generation, path, changes_exec) =
             (h.client.clone(), pane.tab, h.generation, pane.path.text.trim().to_string(), pane.changes_exec.clone());
@@ -292,6 +300,7 @@ impl State {
         let ticket = self.task_rail.next_ticket;
         let pane = self.task_rail.surface.pane_mut().unwrap();
         pane.ticket = ticket;
+        pane.running = running;
         pane.content = error.map(|error| Err(ClientError::new(error)));
         if pane.content.is_some() {
             return;
@@ -305,17 +314,17 @@ impl State {
                 client
                     .perform(&request(Operation::Screen).exec(id))
                     .and_then(|body| decode::<Screen>(Operation::Screen, &body))
-                    .map(Data::Terminal)
             };
             let content = match tab {
                 Tab::Terminal => execs().and_then(|list| {
                     let exec = list
                         .execs
-                        .iter()
+                        .into_iter()
                         .filter(|e| e.tty && e.id != "primary" && e.is_harness())
                         .min_by_key(|e| !e.primary)
                         .ok_or_else(|| ClientError::new("No agent terminal is available for this task."))?;
-                    screen(exec.id.clone()).map(|screen| (screen, None))
+                    let screen = (!(running && live && exec.is_running())).then(|| screen(exec.id.clone()));
+                    Ok((Data::Terminal { exec: Box::new(exec), screen }, None))
                 }),
                 Tab::Files => {
                     let mut req = request(Operation::Files);
@@ -350,7 +359,7 @@ impl State {
                         },
                         Ok,
                     );
-                    exec.and_then(|id| screen(id.clone()).map(|screen| (screen, Some(id))))
+                    exec.and_then(|id| screen(id.clone()).map(|screen| (Data::Changes(screen), Some(id))))
                 }
             };
             Msg::Task(Box::new(Update { target, generation, ticket, content }))
@@ -384,14 +393,22 @@ impl State {
         }
         if let Some(pane) = self.task_rail.surface.pane() {
             let visible = match &self.task_rail.surface {
-                Surface::Task(_) => self
-                    .selected_family(&self.work_items())
-                    .is_some_and(|family| family.contains(&pane.target.host, &pane.target.id)),
+                Surface::Task(_) => {
+                    self.selected.as_ref() != Some(&pane.target)
+                        && self
+                            .selected_family(&self.work_items())
+                            .is_some_and(|family| family.contains(&pane.target.host, &pane.target.id))
+                }
                 Surface::Network(_) => self.selected.as_ref() == Some(&pane.target),
                 Surface::Tasks => true,
             };
             if !visible || self.host(&pane.target.host).is_none_or(|h| h.generation != pane.generation) {
                 self.task_rail.surface = Surface::Tasks;
+                return true;
+            }
+            if pane.tab == Tab::Terminal && self.find_box(&pane.target).is_some_and(|b| b.is_running() != pane.running)
+            {
+                self.read_task_pane();
                 return true;
             }
         }

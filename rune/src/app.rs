@@ -11,7 +11,7 @@ pub mod editor;
 pub mod new_box;
 pub mod shells;
 pub mod task_rail;
-mod terminal;
+pub(crate) mod terminal;
 
 use crate::client::{ClientError, ErrorKind, Operation, Request, SharedClient, decode};
 use crate::jobs::Jobs;
@@ -388,8 +388,9 @@ pub struct State {
     pub task_rail: task_rail::TaskRail,
     terminal: Option<terminal::Pane>,
     terminal_cache: Vec<terminal::Pane>,
+    task_terminal: Option<terminal::Pane>,
     pub live_terminals: bool,
-    pub previous_terminal_open: bool,
+    pub previous_terminal_open: Option<terminal::Slot>,
     pub editor: editor::EditorState,
     pub extras: audit_tools::WorkspaceExtras,
     pub services: crate::services::Session,
@@ -458,8 +459,9 @@ impl State {
             usage: crate::usage::Usage::default(),
             terminal: None,
             terminal_cache: Vec::new(),
+            task_terminal: None,
             live_terminals: false,
-            previous_terminal_open: false,
+            previous_terminal_open: None,
             services: crate::services::Session::default(),
             shell_dialog: None,
             shell_layouts: Default::default(),
@@ -2091,7 +2093,7 @@ mod tests {
         s.tick(0.0);
         let pane = s.task_rail.surface.pane().unwrap();
         assert_eq!(pane.target, child);
-        assert!(matches!(&pane.content, Some(Ok(Data::Terminal(screen))) if screen.exited));
+        assert!(matches!(&pane.content, Some(Ok(Data::Terminal { screen: Some(Ok(screen)), .. })) if screen.exited));
         s.pick_task_tab(Tab::Changes);
         assert!(matches!(&s.task_rail.surface.pane().unwrap().content, Some(Err(_))));
         assert!(s.pending_actions.is_empty());
@@ -2100,7 +2102,13 @@ mod tests {
         for _ in 0..4 {
             s.tick(0.1);
         }
+        s.open_task(child.clone());
+        s.tick(0.2);
+        assert!(s.terminal_in(terminal::Slot::Task).is_some());
+        assert!(s.terminal().is_some());
+        assert_eq!(s.selected.as_ref(), Some(&lead));
         s.pick_task_tab(Tab::Files);
+        assert!(s.terminal_in(terminal::Slot::Task).is_none());
         s.tick(0.2);
         assert!(
             matches!(&s.task_rail.surface.pane().unwrap().content, Some(Ok(Data::Files(dir))) if dir.path == "/workspace/discobox")
@@ -2118,7 +2126,7 @@ mod tests {
         s.pick_task_tab(Tab::Changes);
         s.tick(0.5);
         assert!(
-            matches!(&s.task_rail.surface.pane().unwrap().content, Some(Ok(Data::Terminal(screen))) if screen.lines[0] == "Changes")
+            matches!(&s.task_rail.surface.pane().unwrap().content, Some(Ok(Data::Changes(screen))) if screen.lines[0] == "Changes")
         );
 
         s.close_task_pane();
@@ -2636,51 +2644,158 @@ mod tests {
 
         s.cycle_terminal(-1);
         s.tick(1.0);
-        assert_eq!(s.terminal_status(), Some(&Status::Disconnected(String::new())));
-        assert!(s.previous_terminal().unwrap().contains("agent output"));
+        assert_eq!(s.terminal_status(terminal::Slot::Workspace), Some(&Status::Disconnected(String::new())));
+        assert!(s.previous_terminal(terminal::Slot::Workspace).unwrap().contains("agent output"));
 
         s.connect("local");
         s.tick(1.0);
         s.apply(Msg::Terminal { scope: agent, event: Event::Status(Status::Stalled) }, 1.0);
-        assert_ne!(s.terminal_status(), Some(&Status::Stalled));
+        assert_ne!(s.terminal_status(terminal::Slot::Workspace), Some(&Status::Stalled));
     }
 
-    #[test]
-    fn restored_and_keyboard_selections_preview_until_the_user_opens_the_terminal() {
-        let host = Host::new("local", "Fixture", "fixture", true, terminal::terminal_preview_client());
+    fn live_terminal_fixture() -> State {
+        let host = Host::new("local", "Fixture", "fixture", true, terminal::terminal_fixture_client());
         let mut s = State::new(vec![host], Prefs::default());
+        // Inline jobs perform fixture reads and never poll the websocket worker.
         s.live_terminals = true;
         s.jobs.set_inline(true);
         s.connect_all();
+        settle_terminal(&mut s);
+        s
+    }
+
+    fn settle_terminal(s: &mut State) {
         for _ in 0..4 {
             s.tick(1.0);
         }
+    }
+
+    #[test]
+    fn selecting_a_running_box_creates_a_session_without_selecting_one_at_launch() {
+        use crate::client::attach::Status;
+
+        let mut s = live_terminal_fixture();
         assert!(s.selected.is_none());
-
-        s.prefs.last_box.insert("local".into(), "demo-ui".into());
-        s.restore_selection("local");
-        for _ in 0..4 {
-            s.tick(1.0);
-        }
-        assert!(s.can_open_terminal());
-        assert!(s.details.as_ref().unwrap().screen.is_some());
-        assert!(s.terminal().is_none());
-
-        s.select_relative(-1);
-        s.tick(1.0);
-        assert!(s.terminal().is_none());
+        assert!(s.terminal.is_none());
         s.select(r("demo-ui"));
-        for _ in 0..4 {
-            s.tick(1.0);
+        settle_terminal(&mut s);
+        assert_eq!(s.terminal_status(terminal::Slot::Workspace), Some(&Status::Connecting));
+        assert!(s.terminal().is_some());
+    }
+
+    #[test]
+    fn selecting_a_stopped_box_keeps_the_saved_screen_without_creating_a_session() {
+        let mut s = live_terminal_fixture();
+        s.select(r("demo-api"));
+        settle_terminal(&mut s);
+        assert!(s.terminal.is_none());
+        assert!(s.details.as_ref().unwrap().screen.as_ref().unwrap().exited);
+        assert!(s.pending_actions.is_empty());
+    }
+
+    #[test]
+    fn keyboard_navigation_and_box_links_attach_the_selected_running_box() {
+        use crate::client::attach::Status;
+        use terminal::Slot;
+
+        let mut s = live_terminal_fixture();
+        let running = r("demo-ui");
+        let stopped = r("demo-api");
+        let order = s.box_order();
+        let row = |target| order.iter().position(|entry| entry == target).unwrap() as isize;
+
+        s.select(stopped.clone());
+        settle_terminal(&mut s);
+        s.select_relative(row(&running) - row(&stopped));
+        settle_terminal(&mut s);
+        assert_eq!(s.selected.as_ref(), Some(&running));
+        assert_eq!(s.terminal_status(Slot::Workspace), Some(&Status::Connecting));
+
+        s.select(stopped);
+        settle_terminal(&mut s);
+        s.receive_box_link("discobox:///demo-ui");
+        settle_terminal(&mut s);
+        assert_eq!(s.selected.as_ref(), Some(&running));
+        assert_eq!(s.terminal_status(Slot::Workspace), Some(&Status::Connecting));
+    }
+
+    #[test]
+    fn opening_an_inbox_task_attaches_alongside_the_lead_and_hides_it_on_another_tab() {
+        use crate::client::attach::{Event, Status};
+        use terminal::Slot;
+
+        let mut s = live_terminal_fixture();
+        let lead = r("demo-ui");
+        let child = r("demo-api");
+        s.box_action(&child, "start", None);
+        settle_terminal(&mut s);
+        s.open_lead(lead.clone());
+        s.open_task(child.clone());
+        settle_terminal(&mut s);
+
+        assert_eq!(s.selected.as_ref(), Some(&lead));
+        assert_eq!(s.terminal_status(Slot::Workspace), Some(&Status::Connecting));
+        assert_eq!(s.terminal_status(Slot::Task), Some(&Status::Connecting));
+        let scope = s.terminal_scope_in(Slot::Task).unwrap();
+        s.apply(Msg::Terminal { scope: scope.clone(), event: Event::Status(Status::Connected) }, 1.0);
+
+        s.pick_task_tab(task_rail::Tab::Files);
+        settle_terminal(&mut s);
+        assert!(s.task_terminal.is_none());
+        assert_eq!(s.terminal_cache.len(), 1);
+
+        s.pick_task_tab(task_rail::Tab::Terminal);
+        settle_terminal(&mut s);
+        assert!(s.terminal_scope_in(Slot::Task).as_ref() == Some(&scope));
+        assert_eq!(s.terminal_status(Slot::Task), Some(&Status::Connected));
+        assert!(s.terminal_cache.is_empty());
+
+        s.select(child);
+        settle_terminal(&mut s);
+        assert!(matches!(s.task_rail.surface, task_rail::Surface::Tasks));
+        assert!(s.task_terminal.is_none());
+        assert!(s.terminal_scope().as_ref() == Some(&scope));
+        assert_eq!(s.terminal_status(Slot::Workspace), Some(&Status::Connected));
+    }
+
+    #[test]
+    fn switching_running_boxes_keeps_up_to_eight_hidden_sessions_across_computers() {
+        use crate::client::attach::{Event, Status};
+        use terminal::{HIDDEN_SESSION_LIMIT, Slot};
+
+        let mut s = live_terminal_fixture();
+        s.hosts.push(Host::new("other", "Second Fixture", "fixture", false, terminal::terminal_fixture_client()));
+        s.connect("other");
+        settle_terminal(&mut s);
+        let template = s.hosts[0].find("demo-ui").unwrap().clone();
+        let targets: Vec<_> = (0..HIDDEN_SESSION_LIMIT + 2)
+            .map(|index| {
+                let host = &mut s.hosts[index % 2];
+                let mut sandbox = template.clone();
+                sandbox.id = format!("running-{index}");
+                let target = BoxRef::new(&host.id, &sandbox.id);
+                host.boxes.push(sandbox);
+                target
+            })
+            .collect();
+        for (index, target) in targets.iter().enumerate() {
+            s.select(target.clone());
+            settle_terminal(&mut s);
+            assert_eq!(s.terminal_status(Slot::Workspace), Some(&Status::Connecting));
+            let scope = s.terminal_scope().unwrap();
+            s.apply(Msg::Terminal { scope, event: Event::Status(Status::Connected) }, 1.0);
+            assert_eq!(s.terminal_cache.len(), index.min(HIDDEN_SESSION_LIMIT));
         }
 
-        // Allow workers to spawn, then check a normal tick still leaves the preview in place.
-        s.jobs.set_inline(false);
-        s.tick(1.0);
-        assert!(s.terminal().is_none());
-        // The worker waits for a pane layout before dialing.
-        assert!(s.open_terminal());
-        assert_eq!(s.terminal_status(), Some(&crate::client::attach::Status::Connecting));
+        s.select(targets[1].clone());
+        settle_terminal(&mut s);
+        assert_eq!(s.terminal_status(Slot::Workspace), Some(&Status::Connected));
+        assert_eq!(s.terminal_cache.len(), HIDDEN_SESSION_LIMIT);
+
+        s.select(targets[0].clone());
+        settle_terminal(&mut s);
+        assert_eq!(s.terminal_status(Slot::Workspace), Some(&Status::Connecting));
+        assert_eq!(s.terminal_cache.len(), HIDDEN_SESSION_LIMIT);
     }
 
     #[test]

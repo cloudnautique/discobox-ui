@@ -139,7 +139,7 @@ fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     }
     let mut changed = s.tick(now) || hinted;
     if s.take_agent_focus() {
-        tx.focus(if s.terminal().is_some() { ui::terminal::FOCUS_KEY } else { "pane-agent" }, false);
+        tx.focus_when_shown(if s.terminal().is_some() { ui::terminal::FOCUS_KEY } else { "pane-agent" }, false);
         changed = true;
     }
     if let Some(url) = s.services.take_open_link() {
@@ -185,8 +185,8 @@ fn route_app_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 return true;
             }
             LeaderOutcome::Literal(byte) => {
-                if tx.focused() == Some(ui::terminal::FOCUS_KEY)
-                    && let Some(terminal) = s.terminal_mut()
+                if let Some(slot) = ui::terminal::focused_slot(tx.focused())
+                    && let Some(terminal) = s.terminal_mut_in(slot)
                 {
                     terminal.send_literal(byte);
                 }
@@ -223,7 +223,7 @@ fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     {
         return false;
     }
-    if tx.focused() == Some(ui::terminal::FOCUS_KEY) && s.terminal().is_some() {
+    if ui::terminal::focused_slot(tx.focused()).is_some_and(|slot| s.terminal_in(slot).is_some()) {
         return false;
     }
     if route_app_key(s, ev, tx) {
@@ -636,10 +636,6 @@ fn main() {
                     term.select_demo_title_scene();
                 }
             }),
-            ("terminal-preview", |s| {
-                demo_box_scene(s, "demo-ui");
-                s.terminal_preview_scene();
-            }),
             ("terminal-connecting", |s| {
                 demo_box_scene(s, "demo-ui");
                 s.terminal_scene(client::attach::Status::Connecting);
@@ -659,7 +655,7 @@ fn main() {
             ("terminal-previous", |s| {
                 demo_box_scene(s, "demo-ui");
                 s.terminal_scene(client::attach::Status::Disconnected(String::new()));
-                s.previous_terminal_open = true;
+                s.previous_terminal_open = Some(app::terminal::Slot::Workspace);
             }),
             ("terminal-saved", |s| {
                 demo_box_scene(s, "demo-ui");
@@ -755,6 +751,17 @@ fn main() {
                 task_scene(s);
                 s.open_task(app::BoxRef::new("demo", "demo-api"));
                 s.tick(0.0);
+                s.jobs.set_inline(false);
+            }),
+            ("task-live-terminal", |s| {
+                task_scene(s);
+                let child = app::BoxRef::new("demo", "demo-api");
+                s.box_action(&child, "start", None);
+                for _ in 0..4 {
+                    s.tick(1.0);
+                }
+                s.open_task(child);
+                s.tick(1.0);
                 s.jobs.set_inline(false);
             }),
             ("task-files", |s| {
