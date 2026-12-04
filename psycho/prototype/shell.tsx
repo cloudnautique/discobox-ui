@@ -1,8 +1,11 @@
 // The prototype's sidebar: computer, primary nav, then Needs you / Managers / Working.
 import type { Child } from "@rune/ui";
-import type { PrototypeModel, Screen, SideItem } from "../model";
+import type { PrototypeModel, Screen } from "../model";
 import { Btn, C, Dot, Label, Light, T, go } from "./kit";
-import { dispatch } from "@app";
+import { ago, approvalShort, taskSub } from "./copy";
+
+/** One row of the sidebar's lists. */
+type SideItem = { title: string; sub: string; light: string; review?: string; selected?: boolean };
 
 type Nav = { k: string; glyph: string; title: string; screen?: Screen; count?: number; attention?: boolean; classic?: boolean };
 
@@ -26,9 +29,10 @@ function NavRow(p: { n: Nav; selected: boolean; dim: boolean }) {
 
 function Item(p: { item: SideItem; k: string; onPress?: () => void }) {
   const it = p.item;
+  const selected = it.selected === true;
   return (
-    <row key={p.k} px={8} py={7} gap={9} align="center" radius={7} fill={it.selected ? C.window : C.sidebar}
-      border={it.selected ? C.line : C.sidebar} borderWidth={1}
+    <row key={p.k} px={8} py={7} gap={9} align="center" radius={7} fill={selected ? C.window : C.sidebar}
+      border={selected ? C.line : C.sidebar} borderWidth={1}
       {...(p.onPress !== undefined ? { onPress: p.onPress, cursor: "pointer" as const, hover: C.hover, role: "button" as const, label: it.title } : {})}>
       <row w={12} center><Light state={it.light} /></row>
       <col gap={1} grow={1} minW={0}>
@@ -50,16 +54,27 @@ function Section(p: { title: string; children?: Child }) {
 }
 
 export function Sidebar({ m }: { m: PrototypeModel }) {
-  const screen = m.screen === "setup" ? (m.hasManager ? "manager" : "home") : m.screen === "explainer" ? "credentials" : m.screen;
+  const g = m.manager;
+  const hasManager = g !== undefined;
+  const needsYou: SideItem[] = m.approvals.map((a) => ({
+    title: approvalShort(a), sub: `${a.boxName} · ${ago(a.age)}`, light: "attention", review: a.id,
+  }));
+  const managers: SideItem[] = g === undefined ? [] : [{
+    title: g.name, sub: g.repo ?? "No repository yet", light: g.repo === undefined ? "idle" : "working", selected: m.screen === "manager",
+  }];
+  const working: SideItem[] = (g?.tasks ?? [])
+    .filter((t) => t.state === "working" || t.state === "waiting")
+    .map((t) => ({ title: t.title, sub: taskSub(t), light: t.state === "waiting" ? "attention" : "working" }));
+  const screen = m.screen === "setup" ? (hasManager ? "manager" : "home") : m.screen === "explainer" ? "credentials" : m.screen;
   const nav: Nav[] = [
     { k: "nav-home", glyph: "H", title: "Home", screen: "home" },
-    { k: "nav-managers", glyph: "M", title: "Managers", screen: m.hasManager ? "manager" : "home", count: m.managers.length },
-    { k: "nav-inbox", glyph: "I", title: "Inbox", screen: "inbox", count: m.inboxCount, attention: true },
+    { k: "nav-managers", glyph: "M", title: "Managers", screen: hasManager ? "manager" : "home", count: managers.length },
+    { k: "nav-inbox", glyph: "I", title: "Inbox", screen: "inbox", count: m.approvals.length, attention: true },
     { k: "nav-boxes", glyph: "B", title: "Boxes", classic: true },
     { k: "nav-credentials", glyph: "K", title: "Credentials", screen: "credentials" },
   ];
   const selected = (n: Nav) =>
-    n.k === "nav-managers" ? screen === "manager" : n.k === "nav-home" ? screen === "home" : n.screen === screen && n.k !== "nav-managers";
+    n.k === "nav-managers" ? screen === "manager" : n.k === "nav-home" ? screen === "home" : n.screen === screen;
   return (
     <col key="proto-sidebar" w={232} h="full" fill={C.sidebar} px={10} pt={12} pb={10} gap={12}>
       <row h={34} px={8} gap={8} align="center" radius={8} fill={C.window} border={C.line} borderWidth={1}>
@@ -68,24 +83,24 @@ export function Sidebar({ m }: { m: PrototypeModel }) {
         <Label>Demo</Label>
       </row>
       <col gap={2}>
-        {nav.map((n) => <NavRow n={n} selected={selected(n)} dim={!m.hasManager && n.k !== "nav-home" && n.k !== "nav-credentials"} />)}
+        {nav.map((n) => <NavRow n={n} selected={selected(n)} dim={!hasManager && n.k !== "nav-home" && n.k !== "nav-credentials"} />)}
       </col>
       <col grow={1} minH={0} gap={4} scrollY>
-        {m.needsYou.length > 0 && (
-          <Section title={`Needs you · ${m.needsYou.length}`}>
-            {m.needsYou.map((it, i) => (
-              <Item k={`side-needs-${i}`} item={it} onPress={() => { if (it.review !== undefined) dispatch({ type: "proto", op: { op: "review", id: it.review } }); }} />
+        {needsYou.length > 0 && (
+          <Section title={`Needs you · ${needsYou.length}`}>
+            {needsYou.map((it, i) => (
+              <Item k={`side-needs-${i}`} item={it} onPress={go({ op: "review", id: it.review ?? "" })} />
             ))}
           </Section>
         )}
-        {m.managers.length > 0 && (
+        {managers.length > 0 && (
           <Section title="Managers">
-            {m.managers.map((it, i) => <Item k={`side-manager-${i}`} item={it} onPress={go({ op: "nav", screen: "manager" })} />)}
+            {managers.map((it, i) => <Item k={`side-manager-${i}`} item={it} onPress={go({ op: "nav", screen: "manager" })} />)}
           </Section>
         )}
-        {m.working.length > 0 && (
-          <Section title={`Working · ${m.working.length}`}>
-            {m.working.map((it, i) => <Item k={`side-working-${i}`} item={it} />)}
+        {working.length > 0 && (
+          <Section title={`Working · ${working.length}`}>
+            {working.map((it, i) => <Item k={`side-working-${i}`} item={it} onPress={go({ op: "nav", screen: "manager" })} />)}
           </Section>
         )}
       </col>

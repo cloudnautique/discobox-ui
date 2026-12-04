@@ -1,8 +1,18 @@
 // The Credentials page, the "How credentials work" explainer, the Inbox, and the two sheets:
 // adding a credential (granting up front) and the approval moment (granting on demand).
 import type { Child } from "@rune/ui";
-import type { PrototypeModel, SheetModel } from "../model";
+import type { ApprovalModel, PrototypeModel, SheetModel } from "../model";
 import { Btn, C, Card, Check, CheckRow, Dot, Hairline, Label, Link, P, Pill, Radio, T, Tile, Toggle, VLine, go } from "./kit";
+import { DURATIONS, accessRoute, accessText, accessVerb, ago, approvalTitle, expiresSoon, expiry, initials } from "./copy";
+
+/** The manager's name, or the one setup suggests. */
+function managerName(m: PrototypeModel): string {
+  return m.manager?.name ?? m.setup?.name ?? "the manager";
+}
+
+function repoOf(m: PrototypeModel): string {
+  return m.manager?.repo ?? m.setup?.repo ?? "acme/terraform-provider-acme";
+}
 
 // ── Credentials page ────────────────────────────────────────────────────────────────────────
 
@@ -20,7 +30,7 @@ export function Credentials({ m }: { m: PrototypeModel }) {
         <Card key={`cred-req-${i}`} accent pad={14} gap={8}>
           <row gap={10} align="center">
             <Dot color={C.accent} />
-            <text {...T.headline} grow={1}>{a.title}</text>
+            <text {...T.headline} grow={1}>{approvalTitle(a, managerName(m))}</text>
             <Btn k={`cred-review-${i}`} small onPress={go({ op: "review", id: a.id })}>Review</Btn>
           </row>
         </Card>
@@ -29,26 +39,32 @@ export function Credentials({ m }: { m: PrototypeModel }) {
         <row w="full" px={14} py={8} gap={14} fill={C.canvas}>
           <box w={28} /><text {...T.label} w={190}>CREDENTIAL</text><text {...T.label} grow={1}>USED BY · WHERE</text><text {...T.label} w={110}>EXPIRES</text>
         </row>
-        {m.credentials.map((c) => (
-          <col w="full">
-            <Hairline />
-            <row w="full" px={14} py={12} gap={14} align="center">
-              <Tile>{c.tile}</Tile>
-              <col gap={2} w={190}>
-                <text {...T.headline}>{c.name}</text>
-                <text {...T.caption}>{c.source}</text>
-              </col>
-              <col gap={2} grow={1} minW={0}>
-                <text {...T.callout} noWrap truncate>{c.used}</text>
-                <text {...T.mono} color={C.ink2} noWrap truncate>{c.scope}</text>
-              </col>
-              <row w={110} gap={6} align="center">
-                <Dot size={6} color={c.warn ? C.accent : C.ink3} />
-                <text {...T.caption} color={c.warn ? C.accent : C.ink2}>{c.expiry}</text>
+        {m.credentials.map((c) => {
+          const g = m.manager;
+          const mine = g?.github?.credential === c.name;
+          const users = [...(mine && g !== undefined ? [g.github?.share === true ? `${g.name} and the workers it starts` : g.name] : []), ...c.usedBy];
+          const soon = expiresSoon(c.expiresInHours);
+          return (
+            <col w="full">
+              <Hairline />
+              <row w="full" px={14} py={12} gap={14} align="center">
+                <Tile>{c.name.startsWith("GitHub") ? "GH" : "TF"}</Tile>
+                <col gap={2} w={190}>
+                  <text {...T.headline}>{c.name}</text>
+                  <text {...T.caption}>{c.source === "server" ? "Server · set by admin" : `Pasted ${c.added ?? "just now"}`}</text>
+                </col>
+                <col gap={2} grow={1} minW={0}>
+                  <text {...T.callout} color={users.length > 0 ? C.ink : C.ink3} noWrap truncate>{users.length > 0 ? users.join(", ") : "Not in use"}</text>
+                  <text {...T.mono} color={C.ink2} noWrap truncate>{c.route}</text>
+                </col>
+                <row w={110} gap={6} align="center">
+                  <Dot size={6} color={soon ? C.accent : C.ink3} />
+                  <text {...T.caption} color={soon ? C.accent : C.ink2}>{expiry(c.expiresInHours)}</text>
+                </row>
               </row>
-            </row>
-          </col>
-        ))}
+            </col>
+          );
+        })}
       </col>
       <P>Add a credential from a manager’s setup, or approve one when a box asks. (The prototype adds GitHub through setup.)</P>
     </col>
@@ -159,8 +175,8 @@ export function Inbox({ m }: { m: PrototypeModel }) {
             <row gap={10} align="center">
               <Dot color={C.accent} />
               <col gap={2} grow={1} minW={0}>
-                <text {...T.headline}>{a.title}</text>
-                <text {...T.caption}>{a.sub}</text>
+                <text {...T.headline}>{approvalTitle(a, managerName(m))}</text>
+                <text {...T.caption}>{`${a.reason} · ${ago(a.age)}`}</text>
               </col>
               <Btn k={`inbox-review-${i}`} small kind="primary" onPress={go({ op: "review", id: a.id })}>Review</Btn>
             </row>
@@ -204,14 +220,14 @@ function SourceRow(p: { k: string; on: boolean; title: string; body: string; chi
 function CredentialSheet({ s, m }: { s: Extract<SheetModel, { kind: "credential" }>; m: PrototypeModel }) {
   return (
     <col w="full" fill={C.window} radius={12} clip>
-      <SheetHeader tile="GH" title="Add GitHub access" sub={`For ${s.manager}. You choose where it works and for how long.`} />
+      <SheetHeader tile="GH" title="Add GitHub access" sub={`For ${managerName(m)}. You choose where it works and for how long.`} />
       <Hairline />
       <col w="full" px={24} py={16} gap={16}>
         <col gap={8} w="full">
           <Label>1 · Where the token comes from</Label>
           <SourceRow k="src-paste" index={0} on={s.source === 0} title="Paste a token" body="A fine-grained GitHub token. It is stored by your Discobox computer, never inside a box.">
             <protoField field="token" placeholder="github_pat_… (any text works in the demo)" mono />
-            <text {...T.caption}>{s.checked !== "" ? `${s.checked} · saved as “GitHub · acme”` : "Saved as “GitHub · acme” so other boxes can ask for it later."}</text>
+            <text {...T.caption}>{s.tokenOk ? "Checked · acme · saved as “GitHub · acme”" : "Saved as “GitHub · acme” so other boxes can ask for it later."}</text>
           </SourceRow>
           <SourceRow k="src-saved" index={1} on={s.source === 1} title="Use one you saved" body="GitHub · personal (added Nov 12)." />
           <SourceRow k="src-server" index={2} on={s.source === 2} title="Use the server’s" body="Your Discobox server has a GitHub credential configured by its admin." />
@@ -219,16 +235,17 @@ function CredentialSheet({ s, m }: { s: Extract<SheetModel, { kind: "credential"
         <col gap={8} w="full">
           <Label>2 · Where it works</Label>
           <col w="full" radius={10} border={C.line} borderWidth={1} pad={12} gap={8} fill={C.canvas}>
-            <CheckRow k="scope-0" on={s.scopes[0] === true} label="Read this repo’s code, PRs and issues" onPress={go({ op: "toggleScope", index: 0 })} />
+            <row gap={8} align="center"><Check on /><text {...T.callout}>Read this repo’s code, PRs and issues</text><text {...T.caption}>· always</text></row>
             <CheckRow k="scope-1" on={s.scopes[1] === true} label="Add labels and comments" onPress={go({ op: "toggleScope", index: 1 })} />
             <CheckRow k="scope-2" on={s.scopes[2] === true} label="Push branches and open pull requests" onPress={go({ op: "toggleScope", index: 2 })} />
             <Hairline />
-            {s.routes.map((r) => <text {...T.mono} color={C.ink2} noWrap truncate>{r}</text>)}
+            <text {...T.mono} color={C.ink2} noWrap truncate>{s.route}</text>
+            {s.scopes[2] === true && <text {...T.mono} color={C.ink2} noWrap truncate>{`POST  github.com/${repoOf(m)}.git/**`}</text>}
           </col>
         </col>
         <col gap={8} w="full">
           <Label>3 · For how long</Label>
-          <segmented name="proto-cred-duration" options={m.durations} selected={s.duration} onPick={({ index }) => go({ op: "setDuration", index })()} />
+          <segmented name="proto-cred-duration" options={DURATIONS} selected={s.duration} onPick={({ index }) => go({ op: "setDuration", index })()} />
           <text {...T.caption}>Then the manager asks again.</text>
         </col>
         <col gap={6} w="full">
@@ -256,32 +273,47 @@ function Fact(p: { label: string; children?: Child }) {
   );
 }
 
-function ApprovalSheet({ s, m }: { s: Extract<SheetModel, { kind: "approval" }>; m: PrototypeModel }) {
+function ApprovalSheet({ a, m }: { a: ApprovalModel; m: PrototypeModel }) {
+  const manager = managerName(m);
+  const repo = repoOf(m);
+  const duration = DURATIONS[a.duration] ?? "";
+  const asked = a.task !== undefined ? `started by ${manager}` : "while running “Assess the repo”";
+  const means = [
+    `${a.boxName} can ${accessVerb(a.access, repo)}, for ${duration}.`,
+    a.delegated
+      ? `It’s ${manager}’s access, passed on. It can never be more than ${manager} has.`
+      : "It can’t push code, read other repos, or see your token.",
+    "Deny, and it carries on without it and tells you what it skipped.",
+  ];
+  const g = m.manager?.github;
+  const has = a.delegated && g !== undefined
+    ? [`${manager} holds ${g.credential}${g.share ? " · shared with its workers" : ""}`]
+    : g !== undefined ? [g.credential] : ["Nothing yet"];
   return (
     <row w="full" fill={C.window} radius={12} clip>
       <col grow={1} minW={0}>
-        <SheetHeader tile={s.initials} title={s.title} sub={s.sub} trailing={<Pill accent>Waiting for you</Pill>} />
+        <SheetHeader tile={initials(a.boxName)} title={approvalTitle(a, manager)} sub={`It asked ${ago(a.age)}, ${asked}.`} trailing={<Pill accent>Waiting for you</Pill>} />
         <col w="full" px={24} pb={6} gap={14}>
           <col w="full" pad={14} gap={4} radius={10} fill={C.canvas} border={C.line} borderWidth={1}>
             <Label>Its reason</Label>
-            <text {...T.body} w="full" wrap>{`“${s.reason}”`}</text>
+            <text {...T.body} w="full" wrap>{`“${a.reason}”`}</text>
           </col>
           <col w="full" radius={10} border={C.line} borderWidth={1}>
-            <Fact label="Credential"><text {...T.callout}>{s.credential}</text></Fact>
+            <Fact label="Credential"><text {...T.callout}>{a.delegated ? `${a.credential} · from ${manager}` : a.credential}</text></Fact>
             <Hairline />
             <Fact label="Where it works">
-              <text {...T.callout}>{s.scope}</text>
-              <text {...T.mono} color={C.ink2} noWrap truncate>{s.route}</text>
+              <text {...T.callout}>{accessText(a.access, repo)}</text>
+              <text {...T.mono} color={C.ink2} noWrap truncate>{accessRoute(a.access, repo)}</text>
             </Fact>
             <Hairline />
             <Fact label="For how long">
-              <segmented name="proto-approval-duration" options={m.durations} selected={s.duration} onPick={({ index }) => go({ op: "setDuration", index })()} />
+              <segmented name="proto-approval-duration" options={DURATIONS} selected={a.duration} onPick={({ index }) => go({ op: "setDuration", index })()} />
             </Fact>
             <Hairline />
             <Fact label="Sharing">
-              {s.delegated
+              {a.delegated
                 ? <text {...T.callout} color={C.ink2}>Already shared by its manager. It can’t pass this on.</text>
-                : <Toggle k="approval-share" on={s.share} label="Let boxes it starts use this too" onPress={go({ op: "toggleShare" })} />}
+                : <Toggle k="approval-share" on={a.share} label="Let boxes it starts use this too" onPress={go({ op: "toggleShare" })} />}
             </Fact>
             <Hairline />
             <Fact label="The box gets"><text {...T.callout}>A stand-in token. Your real token never enters the box.</text></Fact>
@@ -291,16 +323,16 @@ function ApprovalSheet({ s, m }: { s: Extract<SheetModel, { kind: "approval" }>;
           <Btn k="approval-later" kind="ghost" onPress={go({ op: "closeSheet" })}>Later</Btn>
           <box grow={1} />
           <Btn k="approval-deny" onPress={go({ op: "deny" })}>Deny</Btn>
-          <Btn k="approval-approve" kind="primary" onPress={go({ op: "approve" })}>{s.approve}</Btn>
+          <Btn k="approval-approve" kind="primary" onPress={go({ op: "approve" })}>{`Approve for ${duration}`}</Btn>
         </row>
       </col>
       <VLine />
       <col w={250} pad={20} gap={12}>
         <text {...T.headline}>What approving means</text>
-        {s.means.map((t) => <P>{t}</P>)}
+        {means.map((t) => <P>{t}</P>)}
         <Hairline />
         <text {...T.headline}>Already has</text>
-        {s.has.map((t) => <row gap={8} align="center"><Dot size={6} color={C.ink} /><text {...T.caption} color={C.ink}>{t}</text></row>)}
+        {has.map((t) => <row gap={8} align="center"><Dot size={6} color={C.ink} /><text {...T.caption} color={C.ink}>{t}</text></row>)}
         <box grow={1} />
         <Link k="approval-explain" onPress={go({ op: "explain" })}>How credentials work →</Link>
       </col>
@@ -311,5 +343,7 @@ function ApprovalSheet({ s, m }: { s: Extract<SheetModel, { kind: "approval" }>;
 export function prototypeSheet(_view: unknown, m: PrototypeModel) {
   const s = m.sheet;
   if (s === undefined) return <col />;
-  return s.kind === "credential" ? <CredentialSheet s={s} m={m} /> : <ApprovalSheet s={s} m={m} />;
+  if (s.kind === "credential") return <CredentialSheet s={s} m={m} />;
+  const a = m.approvals.find((x) => x.id === s.id);
+  return a !== undefined ? <ApprovalSheet a={a} m={m} /> : <col />;
 }

@@ -369,3 +369,18 @@ CI). The scenes use static fixture data, never a server.
 To seed a real view from a scene: move its component into `psycho/<view>/`, replace the fixture
 data with a model from `src/ui/psycho/<view>.rs`, swap the `C` greys for palette roles, and
 follow `docs/PSYCHOSCRIPT.md` → Porting a view.
+
+## Working prototype
+
+`discobox --demo` opens on a working version of this design (`--classic` for the old layout).
+Everything is fake and in-process; nothing reaches a server.
+
+| Where | What |
+| --- | --- |
+| `src/app/prototype.rs` | State and behaviour: the setup walkthrough, the manager, approvals, credentials, and the fake clock that plays the assessment and the workers after it. Data only: no UI copy. |
+| `src/ui/psycho/prototype.rs` | The typed model the script reads: that state, with times as ages in seconds. Also the two Rust pieces: `protoField` (text fields) and the sheet overlay. |
+| `psycho/prototype/copy.ts` | The words: option lists, the assessment's script, and how ages, expiries and access are said. |
+| `psycho/prototype/*.tsx` | Every screen, in PsychoScript. Changes go through `dispatch({ type: "proto", op })`. |
+
+Text inputs and the modal overlay stay in Rust, as CLAUDE.md asks. The terminal and file
+tabs point at the classic view. `--snap` scenes `proto-*` in `src/main.rs` cover each screen.

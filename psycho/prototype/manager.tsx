@@ -1,21 +1,26 @@
 // The manager's page: header and tabs, the first assessment, the first report, the no-repo
 // state, and the ongoing task view (task rail and inbox, evolved).
-import type { ManagerModel, PrototypeModel } from "../model";
+import type { ApprovalModel, ManagerModel, PrototypeModel } from "../model";
 import { Btn, C, Card, Dot, Hairline, Label, Light, Link, Meter, P, Pill, T, Tile, VLine, go } from "./kit";
+import {
+  DURATIONS, RECENT, STEPS, SUGGESTIONS, accessVerb, activityText, agentLog, ago, grantText, initials, jobStatus, jobTitle,
+  jobWhen, managerStatus, managerSubtitle, stepDetail, stepState, taskSub,
+} from "./copy";
 
 const TABS = ["Overview", "Reports", "Jobs", "Terminal", "Files"];
 
 function Header({ g }: { g: ManagerModel }) {
+  const [status, attention] = managerStatus(g);
   return (
     <col w="full">
       <row w="full" px={28} pt={18} pb={12} gap={14} align="center">
-        <Tile dark size={40}>{g.initials}</Tile>
+        <Tile dark size={40}>{initials(g.name)}</Tile>
         <col gap={3} grow={1} minW={0}>
           <row gap={10} align="center">
             <text {...T.title}>{g.name}</text>
-            <Pill accent={g.statusAccent}>{g.status}</Pill>
+            <Pill accent={attention}>{status}</Pill>
           </row>
-          <text {...T.calloutSecondary}>{g.subtitle}</text>
+          <text {...T.calloutSecondary}>{managerSubtitle(g)}</text>
         </col>
         <Btn k="mgr-terminal" small onPress={go({ op: "setTab", tab: 3 })}>Open terminal</Btn>
       </row>
@@ -34,21 +39,22 @@ function Header({ g }: { g: ManagerModel }) {
 
 // ── First assessment ────────────────────────────────────────────────────────────────────────
 
-function Assessment({ g }: { g: ManagerModel }) {
+function Assessment({ g, m }: { g: ManagerModel; m: PrototypeModel }) {
   const a = g.assessment;
   if (a === undefined) return null;
+  const next = g.jobs[0];
   return (
     <row w="full" gap={20} align="start">
       <col grow={1} minW={0} gap={16}>
-        {g.waiting !== undefined && <Waiting g={g} />}
+        <Waiting g={g} m={m} />
         <Card gap={4} pad={20}>
           <row gap={10} align="center">
             <text {...T.title} grow={1}>{`Assessing ${g.repo ?? ""}`}</text>
-            <text {...T.caption}>{a.left}</text>
+            <text {...T.caption}>{a.waiting ? "Paused" : `About ${a.secondsLeft} s left`}</text>
           </row>
           <P>You can leave this page. The report opens here when it’s ready.</P>
           <box h={8} />
-          {a.steps.map((st) => (
+          {STEPS.map((title, i) => ({ title, i, state: stepState(i, a) })).map((st) => (
             <row w="full" gap={12} align="center" h={34}>
               <row w={20} center>
                 {st.state === "done" ? <row w={18} h={18} radius={9} center fill={C.ink}><text size={10} weight={700} color={C.inverse}>✓</text></row>
@@ -57,26 +63,26 @@ function Assessment({ g }: { g: ManagerModel }) {
                       : <Dot ring size={12} />}
               </row>
               <text {...T.body} color={st.state === "next" || st.state === "skipped" ? C.ink3 : C.ink} grow={1}>{st.title}</text>
-              <text {...T.caption} color={st.state === "waiting" ? C.accent : C.ink2}>{st.detail}</text>
+              <text {...T.caption} color={st.state === "waiting" ? C.accent : C.ink2}>{stepDetail(st.i, st.state, a.percent)}</text>
             </row>
           ))}
         </Card>
         <Card gap={10} pad={16} fill={C.canvas}>
           <row gap={8} align="center"><Label>Live from the agent</Label><box grow={1} /><Link k="assess-terminal" onPress={go({ op: "setTab", tab: 3 })}>Open terminal</Link></row>
           <col w="full" gap={7} pad={12} radius={8} fill={C.window} border={C.line} borderWidth={1}>
-            {a.log.map((line) => <text {...T.mono} color={C.ink2} noWrap truncate>{line}</text>)}
+            {agentLog(a.step, a.waiting).map((line) => <text {...T.mono} color={C.ink2} noWrap truncate>{line}</text>)}
           </col>
         </Card>
       </col>
       <col w={270} gap={12}>
         <Card gap={8} pad={14}>
           <text {...T.headline}>While you wait</text>
-          <P>{g.jobs.length > 0 ? `Its next job is “${g.jobs[0]?.label ?? ""}”. You can change it after reading the report.` : "Add jobs after reading the report."}</P>
+          <P>{next !== undefined ? `Its next job is “${jobTitle(next)}”. You can change it after reading the report.` : "Add jobs after reading the report."}</P>
         </Card>
         <Card gap={8} pad={14}>
           <text {...T.headline}>Access in use</text>
-          {g.access.length > 0
-            ? g.access.map((x) => <row gap={8} align="center"><Dot size={6} color={C.ink} /><text {...T.caption} color={C.ink}>{x}</text></row>)
+          {g.github !== undefined
+            ? <row gap={8} align="center"><Dot size={6} color={C.ink} /><text {...T.caption} color={C.ink}>{`${g.github.credential} · this repo · ${grantText(g.github)}`}</text></row>
             : <text {...T.caption}>None yet</text>}
           <P>If it needs anything else, it will ask you here.</P>
         </Card>
@@ -85,17 +91,20 @@ function Assessment({ g }: { g: ManagerModel }) {
   );
 }
 
-function Waiting({ g }: { g: ManagerModel }) {
-  const w = g.waiting;
-  if (w === undefined) return null;
+function Waiting({ g, m }: { g: ManagerModel; m: PrototypeModel }) {
+  const a: ApprovalModel | undefined = m.approvals[0];
+  if (a === undefined) return null;
+  const body = a.delegated
+    ? `It wants ${g.name}’s GitHub access, shared, to ${accessVerb(a.access, g.repo ?? "")}. Until you answer, that task is paused. The others carry on.`
+    : "It needs GitHub to read pull requests and issues. The assessment is paused until you answer.";
   return (
     <Card accent pad={14} gap={6}>
       <row gap={10} align="center">
         <Dot color={C.accent} />
-        <text {...T.headline} grow={1}>{w.title}</text>
-        <Btn k={`banner-review-${w.id}`} small kind="primary" onPress={go({ op: "review", id: w.id })}>Review</Btn>
+        <text {...T.headline} grow={1}>{`${a.boxName} is waiting for you`}</text>
+        <Btn k={`banner-review-${a.id}`} small kind="primary" onPress={go({ op: "review", id: a.id })}>Review</Btn>
       </row>
-      <P>{w.body}</P>
+      <P>{body}</P>
     </Card>
   );
 }
@@ -137,14 +146,9 @@ function LabelBar(p: { name: string; n: number; note?: string }) {
   );
 }
 
-const SUGGESTIONS = [
-  ["Nudge reviews over 7 days", "Pings the requested reviewers on Mondays and Thursdays."],
-  ["Triage new issues daily", "Labels and asks for repro details."],
-  ["Clean up stale issues", "Weekly. Proposes closes and asks you first."],
-];
-
 function Report({ g }: { g: ManagerModel }) {
-  if (g.report === undefined) {
+  const r = g.report;
+  if (r === undefined) {
     return (
       <Card pad={20} gap={6}>
         <text {...T.headline}>No reports yet</text>
@@ -156,15 +160,15 @@ function Report({ g }: { g: ManagerModel }) {
     <row w="full" gap={20} align="start">
       <col grow={1} minW={0} gap={16}>
         <col gap={4} w="full">
-          <row gap={8} align="center"><Pill accent>First report</Pill><text {...T.caption}>{g.report}</text></row>
+          <row gap={8} align="center"><Pill accent>First report</Pill><text {...T.caption}>{`Finished ${ago(r.age)}`}</text></row>
           <text {...T.display}>{`${g.repo ?? ""}, at a glance`}</text>
-          <P style={T.bodySecondary}>{g.limited
+          <P style={T.bodySecondary}>{r.limited
             ? "Without GitHub access this report covers the code only: labels and staleness from the clone. Approve GitHub to see pull requests and issues."
             : "Reviews are the bottleneck: 5 of 14 pull requests have waited more than a week. Issues are mostly labelled, but 12 have none and “needs-triage” has become a parking lot."}</P>
         </col>
         <row gap={12} w="full">
-          <Metric value={g.limited ? "—" : "14"} title="Open pull requests" detail={g.limited ? "Needs GitHub" : "5 waiting on review > 7 days"} accent={!g.limited} />
-          <Metric value={g.limited ? "—" : "63"} title="Open issues" detail={g.limited ? "Needs GitHub" : "8 opened this week"} />
+          <Metric value={r.limited ? "—" : "14"} title="Open pull requests" detail={r.limited ? "Needs GitHub" : "5 waiting on review > 7 days"} accent={!r.limited} />
+          <Metric value={r.limited ? "—" : "63"} title="Open issues" detail={r.limited ? "Needs GitHub" : "8 opened this week"} />
           <Metric value="27" title="Labels" detail="9 never used in a year" />
           <Metric value="21" title="Going stale" detail="No activity in 60+ days" />
         </row>
@@ -172,7 +176,7 @@ function Report({ g }: { g: ManagerModel }) {
           <col grow={1} w={1} minW={0} gap={8}>
             <text {...T.headline}>Pull requests waiting on someone</text>
             <col w="full" radius={10} border={C.line} borderWidth={1}>
-              {g.limited ? <row pad={14}><P>Needs GitHub access.</P></row> : <col w="full">
+              {r.limited ? <row pad={14}><P>Needs GitHub access.</P></row> : <col w="full">
                 <ListRow lead="#1174" title="Add aws_acme_listener data source" tag="CI failing" meta="review · 12 d" accent />
                 <Hairline />
                 <ListRow lead="#1169" title="Support import for acme_bucket_policy" meta="review · 9 d" />
@@ -208,7 +212,7 @@ function Report({ g }: { g: ManagerModel }) {
         <text {...T.headline}>What next?</text>
         <P>Suggested from this report. Each becomes one of the manager’s jobs.</P>
         {SUGGESTIONS.map(([title, body], i) => {
-          const made = g.made[i] === true;
+          const made = g.jobs.some((j) => j.kind === "suggested" && j.index === i);
           return (
             <col w="full" pad={14} gap={8} radius={10} fill={C.window} border={i === 0 && !made ? C.accentLine : C.line} borderWidth={1}>
               <text {...T.headline}>{title ?? ""}</text>
@@ -241,7 +245,7 @@ function NoRepo({ g }: { g: ManagerModel }) {
           <Btn k="add-repo" kind="primary" onPress={go({ op: "addRepo" })}>Add repo</Btn>
         </row>
         <row gap={8} wrap>
-          {["acme/terraform-provider-acme", "acme/infra-live"].map((r, i) => (
+          {RECENT.slice(0, 2).map((r, i) => (
             <row key={`norepo-recent-${i}`} h={22} px={9} center radius={11} fill={C.window} border={C.line} borderWidth={1}
               cursor="pointer" hover={C.hover} role="button" label={r} onPress={go({ op: "pickRecent", repo: r })}>
               <text size={11} color={C.ink2}>{r}</text>
@@ -272,10 +276,10 @@ function Jobs({ g }: { g: ManagerModel }) {
             {i > 0 && <Hairline />}
             <row w="full" px={14} py={11} gap={12} align="center">
               <col gap={2} grow={1} minW={0}>
-                <text {...T.headline}>{j.label}</text>
-                <text {...T.caption}>{j.detail ?? ""}</text>
+                <text {...T.headline}>{jobTitle(j)}</text>
+                <text {...T.caption}>{jobStatus(j, g)}</text>
               </col>
-              <Pill outline>{j.value}</Pill>
+              <Pill outline>{jobWhen(j)}</Pill>
             </row>
           </col>
         ))}
@@ -284,24 +288,25 @@ function Jobs({ g }: { g: ManagerModel }) {
   );
 }
 
-function Overview({ g }: { g: ManagerModel }) {
+function Overview({ g, m }: { g: ManagerModel; m: PrototypeModel }) {
+  const r = g.report;
   return (
     <col w="full" gap={18}>
-      <Waiting g={g} />
+      <Waiting g={g} m={m} />
       <Jobs g={g} />
       <col gap={8} w="full">
         <row gap={8} align="center"><text {...T.headline} grow={1}>Latest report</text><Link k="all-reports" onPress={go({ op: "setTab", tab: 1 })}>Open report</Link></row>
         <Card pad={14} gap={6}>
-          <row gap={8} align="center"><text {...T.headline} grow={1}>First assessment</text><text {...T.caption}>{g.report ?? ""}</text></row>
-          <P>{g.limited ? "Code-only: pull requests and issues need GitHub." : "5 of 14 PRs wait on review > 7 days · 12 issues have no label · 21 items going stale."}</P>
+          <row gap={8} align="center"><text {...T.headline} grow={1}>First assessment</text><text {...T.caption}>{r !== undefined ? `Finished ${ago(r.age)}` : ""}</text></row>
+          <P>{r?.limited === true ? "Code-only: pull requests and issues need GitHub." : "5 of 14 PRs wait on review > 7 days · 12 issues have no label · 21 items going stale."}</P>
         </Card>
       </col>
       <col gap={6} w="full">
         <Label>Activity</Label>
-        {g.activity.map((a) => (
+        {g.activity.slice(0, 6).map((a) => (
           <row gap={12} align="center" h={22}>
-            <text {...T.caption} w={70}>{a.label}</text>
-            <text {...T.callout} color={C.ink2} noWrap truncate>{a.value}</text>
+            <text {...T.caption} w={70}>{ago(a.age)}</text>
+            <text {...T.callout} color={C.ink2} noWrap truncate>{activityText(a.what, g.repo ?? "")}</text>
           </row>
         ))}
       </col>
@@ -309,7 +314,10 @@ function Overview({ g }: { g: ManagerModel }) {
   );
 }
 
-function Rail({ g }: { g: ManagerModel }) {
+function Rail({ g, m }: { g: ManagerModel; m: PrototypeModel }) {
+  const tasks = g.tasks.map((t, i) => ({ t, i, review: m.approvals.find((a) => a.task === i) })).reverse();
+  const shared = g.activity.flatMap((a) =>
+    a.what.kind === "answered" && a.what.approved && a.what.access === "editLabels" ? [`GitHub labels → ${a.what.boxName}`] : []);
   return (
     <col w={310} h="full" pad={16} gap={10} fill={C.sidebar}>
       <row gap={8} align="center">
@@ -317,25 +325,30 @@ function Rail({ g }: { g: ManagerModel }) {
       </row>
       {g.tasks.length === 0 && <P>Workers the manager starts show up here.</P>}
       <col gap={10} grow={1} minH={0} scrollY>
-        {g.tasks.map((t, i) => (
+        {tasks.map(({ t, i, review }) => (
           <col key={`task-${i}`} w="full" pad={12} gap={6} radius={10} fill={C.window} border={t.state === "waiting" ? C.accentLine : C.line} borderWidth={1}>
             <row gap={8} align="center">
-              <Light state={t.state} />
-              <text {...T.headline} grow={1} minW={0} noWrap truncate>{t.title}</text>
+              <Light state={t.state === "denied" ? "idle" : t.state} />
+              <text {...T.headline} grow={1} minW={0} noWrap truncate color={t.state === "denied" ? C.ink3 : C.ink}>{t.title}</text>
             </row>
             <row gap={8} align="center">
-              <text {...T.caption} grow={1} minW={0} noWrap truncate>{t.sub}</text>
+              <text {...T.caption} grow={1} minW={0} noWrap truncate>{taskSub(t)}</text>
               {t.link !== "" && <text size={12} weight={500} color={C.accent}>{t.link}</text>}
             </row>
-            {t.review !== undefined && (
-              <row><Btn k={`task-review-${i}`} small kind="primary" onPress={go({ op: "review", id: t.review })}>Review approvals (1)</Btn></row>
+            {review !== undefined && (
+              <row><Btn k={`task-review-${i}`} small kind="primary" onPress={go({ op: "review", id: review.id })}>Review approvals (1)</Btn></row>
             )}
           </col>
         ))}
       </col>
       <col w="full" pad={12} gap={6} radius={10} fill={C.window} border={C.line} borderWidth={1}>
-        <Label>Shared access</Label>
-        <text {...T.caption} color={C.ink}>{g.shared}</text>
+        <Label>Access</Label>
+        {g.github !== undefined
+          ? <text {...T.caption} color={C.ink}>{`Holds ${g.github.credential} · ${DURATIONS[g.github.duration] ?? ""}`}</text>
+          : <text {...T.caption} color={C.ink}>Holds nothing yet</text>}
+        {g.github?.share === true && shared.length === 0 && <text {...T.caption}>Its workers may ask for it. None has yet.</text>}
+        {g.github !== undefined && !g.github.share && <text {...T.caption}>Not shared with its workers.</text>}
+        {shared.map((x) => <text {...T.caption} color={C.ink}>{`Shared: ${x}`}</text>)}
       </col>
     </col>
   );
@@ -359,8 +372,8 @@ export function Manager({ m }: { m: PrototypeModel }) {
       : g.tab === 3 ? <Stub what="The terminal" />
         : g.tab === 4 ? <Stub what="Files" />
           : g.repo === undefined ? <NoRepo g={g} />
-            : g.assessment !== undefined ? <Assessment g={g} />
-              : <Overview g={g} />;
+            : g.assessment !== undefined ? <Assessment g={g} m={m} />
+              : <Overview g={g} m={m} />;
   const rail = g.tab === 0 && g.repo !== undefined && g.assessment === undefined;
   return (
     <col grow={1} minW={0} h="full" fill={C.window}>
@@ -368,7 +381,7 @@ export function Manager({ m }: { m: PrototypeModel }) {
       <row grow={1} minH={0} w="full">
         <col grow={1} minW={0} h="full" px={28} pt={20} pb={20} gap={16} scrollY>{body}</col>
         {rail && <VLine />}
-        {rail && <Rail g={g} />}
+        {rail && <Rail g={g} m={m} />}
       </row>
     </col>
   );

@@ -9,23 +9,15 @@ use serde::{Deserialize, Serialize};
 
 /// Seconds each step of the first assessment takes.
 pub const STEP_SECONDS: f64 = 1.8;
-/// The assessment's steps, in order. Steps 1 and 2 need GitHub.
-pub const STEPS: [&str; 6] = [
-    "Clone the repository",
-    "Read open pull requests",
-    "Read open issues",
-    "Look at how labels are used",
-    "Find what’s going stale",
-    "Write the report",
-];
-pub const DURATIONS: [&str; 4] = ["1 hour", "8 hours", "24 hours", "30 days"];
-pub const SCHEDULES: [&str; 3] = ["Every day at 09:00", "Weekdays at 09:00", "Mondays at 09:00"];
-pub const JOBS: [&str; 4] = ["Triage new issues", "Keep pull requests moving", "Watch CI on main", "My own job"];
-pub const SUGGESTIONS: [(&str, &str, &str); 3] = [
-    ("Nudge reviews over 7 days", "Pings the requested reviewers on Mondays and Thursdays.", "Mon, Thu"),
-    ("Triage new issues daily", "Labels and asks for repro details.", "Daily · 09:00"),
-    ("Clean up stale issues", "Weekly. Proposes closes and asks you first.", "Weekly"),
-];
+/// How many steps the first assessment has (`STEPS` in psycho/prototype/copy.ts). Steps 1 and 2
+/// read pull requests and issues, and need GitHub.
+pub const STEP_COUNT: usize = 6;
+/// The grant lifetimes on offer, in hours (`DURATIONS` in copy.ts).
+pub const DURATION_HOURS: [u32; 4] = [1, 8, 24, 720];
+/// How many schedules, starter jobs and report suggestions the script offers (copy.ts).
+pub const SCHEDULE_COUNT: u8 = 3;
+pub const JOB_COUNT: u8 = 4;
+pub const SUGGESTION_COUNT: usize = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
@@ -105,7 +97,10 @@ pub enum Op {
     Restart {},
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Where GitHub stands during setup.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
 pub enum Need {
     Missing,
     Ready,
@@ -118,9 +113,8 @@ pub struct Setup {
     pub job: u8,
     pub schedule: u8,
     pub github: Need,
-    /// The duration chosen for GitHub, and whether workers may use it.
-    pub github_duration: u8,
-    pub github_share: bool,
+    /// The GitHub grant chosen in setup, once `github` is `Ready`.
+    pub grant: Option<Grant>,
 }
 
 #[derive(Clone)]
@@ -131,12 +125,23 @@ pub struct CredentialDraft {
     pub share: bool,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Requester {
     /// The manager itself, for the first assessment.
     Assessment,
-    /// A worker asking for access its manager shares.
+    /// A worker, the manager's task at this index, asking for access its manager shares.
     Worker(usize),
+}
+
+/// What a box asks to do with GitHub.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub enum Access {
+    /// Read code, pull requests and issues.
+    ReadRepo,
+    /// Edit the repository's labels.
+    EditLabels,
 }
 
 #[derive(Clone)]
@@ -144,11 +149,11 @@ pub struct Approval {
     pub id: String,
     pub requester: Requester,
     pub box_name: String,
-    pub title: String,
+    /// The agent's own words.
     pub reason: String,
-    pub scope: String,
-    pub route: String,
-    pub while_running: String,
+    pub access: Access,
+    /// The credential it would use.
+    pub credential: String,
     pub asked_at: f64,
     pub duration: u8,
     pub share: bool,
@@ -161,11 +166,16 @@ pub enum Sheet {
     Approval(String),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
 pub enum TaskState {
     Working,
+    /// Paused on an approval.
     Waiting,
     Done,
+    /// Ended without the access it asked for.
+    Denied,
 }
 
 #[derive(Clone)]
@@ -175,14 +185,29 @@ pub struct Task {
     pub link: String,
     pub state: TaskState,
     pub since: f64,
-    pub note: String,
 }
 
-#[derive(Clone)]
-pub struct Job {
-    pub title: String,
-    pub when: String,
-    pub last: String,
+/// A manager's job: the one picked in setup, or one made from a report suggestion.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Job {
+    Picked { job: u8, schedule: u8 },
+    Suggested { index: u8 },
+}
+
+/// One line of a manager's activity.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Activity {
+    Created,
+    RepoAdded,
+    ReportReady,
+    Answered { approved: bool, box_name: String, access: Access },
+    JobAdded { index: u8 },
+    Started { box_name: String, title: String },
+    Finished { box_name: String, title: String },
 }
 
 pub struct Assessment {
@@ -193,9 +218,19 @@ pub struct Assessment {
     pub limited: bool,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
 pub struct Grant {
+    pub credential: String,
     pub duration: u8,
     pub share: bool,
+}
+
+pub struct Report {
+    pub at: f64,
+    /// Written without GitHub.
+    pub limited: bool,
 }
 
 pub struct Manager {
@@ -204,21 +239,31 @@ pub struct Manager {
     pub tab: u8,
     pub jobs: Vec<Job>,
     pub assessment: Option<Assessment>,
-    /// When the first report finished, and whether it lacked GitHub.
-    pub report: Option<(f64, bool)>,
+    pub report: Option<Report>,
     pub github: Option<Grant>,
     pub tasks: Vec<Task>,
-    pub activity: Vec<(f64, String)>,
-    pub made_jobs: [bool; 3],
+    pub activity: Vec<(f64, Activity)>,
     /// How many of the scripted worker events have happened.
     pub events: usize,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub enum Source {
+    Pasted,
+    Server,
+}
+
 pub struct Credential {
     pub name: String,
-    pub source: String,
-    pub scope: String,
-    pub expiry: String,
+    pub source: Source,
+    /// When it was added, as the server dates it; `None` for one added this session.
+    pub added: Option<&'static str>,
+    pub route: String,
+    pub expires_in_hours: Option<u32>,
+    /// Boxes using it other than the prototype's manager.
+    pub used_by: Vec<String>,
 }
 
 pub struct Prototype {
@@ -238,6 +283,12 @@ pub struct Prototype {
     pub now: f64,
 }
 
+/// The saved GitHub credential, and the server's.
+pub const PERSONAL: &str = "GitHub · personal";
+pub const SERVER: &str = "GitHub · acme-org";
+/// What a pasted token is saved as.
+pub const PASTED: &str = "GitHub · acme";
+
 impl Default for Prototype {
     fn default() -> Self {
         Prototype {
@@ -250,16 +301,28 @@ impl Default for Prototype {
             approvals: Vec::new(),
             credentials: vec![
                 Credential {
-                    name: "GitHub · personal".into(),
-                    source: "Pasted Nov 12".into(),
-                    scope: "api.github.com/**".into(),
-                    expiry: "No expiry".into(),
+                    name: PERSONAL.into(),
+                    source: Source::Pasted,
+                    added: Some("Nov 12"),
+                    route: "api.github.com/**".into(),
+                    expires_in_hours: None,
+                    used_by: Vec::new(),
+                },
+                Credential {
+                    name: SERVER.into(),
+                    source: Source::Server,
+                    added: Some("Oct 3"),
+                    route: "api.github.com/repos/acme/**".into(),
+                    expires_in_hours: None,
+                    used_by: Vec::new(),
                 },
                 Credential {
                     name: "Terraform Cloud".into(),
-                    source: "Server · set by admin".into(),
-                    scope: "app.terraform.io/api/v2/**".into(),
-                    expiry: "In 6 hours".into(),
+                    source: Source::Server,
+                    added: Some("Oct 3"),
+                    route: "app.terraform.io/api/v2/**".into(),
+                    expires_in_hours: Some(6),
+                    used_by: vec!["infra-live-box".into()],
                 },
             ],
             repo: TextEdit::default(),
@@ -345,8 +408,7 @@ impl Prototype {
                     job: 0,
                     schedule: 0,
                     github: Need::Missing,
-                    github_duration: 3,
-                    github_share: true,
+                    grant: None,
                 });
                 if !with_repo {
                     self.repo = TextEdit::default();
@@ -381,11 +443,11 @@ impl Prototype {
             Op::PickRecent { repo } => self.repo = TextEdit::new(&repo),
             Op::PickJob { index } => {
                 let Some(setup) = &mut self.setup else { return false };
-                setup.job = index.min(JOBS.len() as u8 - 1);
+                setup.job = index.min(JOB_COUNT - 1);
             }
             Op::PickSchedule { index } => {
                 let Some(setup) = &mut self.setup else { return false };
-                setup.schedule = index.min(SCHEDULES.len() as u8 - 1);
+                setup.schedule = index.min(SCHEDULE_COUNT - 1);
             }
             Op::DecideLater {} => {
                 let Some(setup) = &mut self.setup else { return false };
@@ -396,11 +458,12 @@ impl Prototype {
             }
             Op::AddCredential {} => {
                 self.token = TextEdit::default().secure();
+                let grant = self.setup.as_ref().and_then(|s| s.grant.clone());
                 self.sheet = Some(Sheet::Credential(CredentialDraft {
                     source: 0,
                     scopes: [true, true, false],
-                    duration: 3,
-                    share: true,
+                    duration: grant.as_ref().map_or(3, |g| g.duration),
+                    share: grant.as_ref().is_none_or(|g| g.share),
                 }));
             }
             Op::SetSource { index } => {
@@ -409,11 +472,15 @@ impl Prototype {
             }
             Op::ToggleScope { index } => {
                 let Some(Sheet::Credential(d)) = &mut self.sheet else { return false };
+                // Reading the repo is what every job needs; it can't be turned off.
+                if index == 0 {
+                    return false;
+                }
                 let Some(on) = d.scopes.get_mut(index as usize) else { return false };
                 *on = !*on;
             }
             Op::SetDuration { index } => {
-                let index = index.min(DURATIONS.len() as u8 - 1);
+                let index = index.min(DURATION_HOURS.len() as u8 - 1);
                 match &mut self.sheet {
                     Some(Sheet::Credential(d)) => d.duration = index,
                     Some(Sheet::Approval(id)) => {
@@ -442,22 +509,30 @@ impl Prototype {
                     return false;
                 }
                 let d = d.clone();
-                if d.source == 0 {
-                    self.credentials.insert(
-                        0,
-                        Credential {
-                            name: "GitHub · acme".into(),
-                            source: "Pasted just now".into(),
-                            scope: self.github_scope(&d),
-                            expiry: format!("In {}", DURATIONS[d.duration as usize]),
-                        },
-                    );
-                }
+                let credential = match d.source {
+                    0 => {
+                        let route = self.github_route(&d);
+                        self.credentials.retain(|c| c.name != PASTED);
+                        self.credentials.insert(
+                            0,
+                            Credential {
+                                name: PASTED.into(),
+                                source: Source::Pasted,
+                                added: None,
+                                route,
+                                expires_in_hours: Some(DURATION_HOURS[d.duration as usize]),
+                                used_by: Vec::new(),
+                            },
+                        );
+                        PASTED
+                    }
+                    1 => PERSONAL,
+                    _ => SERVER,
+                };
                 self.token = TextEdit::default().secure();
                 if let Some(setup) = &mut self.setup {
                     setup.github = Need::Ready;
-                    setup.github_duration = d.duration;
-                    setup.github_share = d.share;
+                    setup.grant = Some(Grant { credential: credential.into(), duration: d.duration, share: d.share });
                 }
                 self.sheet = None;
             }
@@ -486,7 +561,7 @@ impl Prototype {
                 m.repo = Some(slug);
                 m.tab = 0;
                 m.assessment = Some(Assessment { step: 0, step_started: now, waiting: false, limited: false });
-                m.activity.insert(0, (now, "Repository added · first assessment started".into()));
+                m.activity.insert(0, (now, Activity::RepoAdded));
             }
             Op::Review { id } => {
                 if self.approval(&id).is_none() {
@@ -503,19 +578,15 @@ impl Prototype {
             }
             Op::MakeJob { index } => {
                 let Some(m) = &mut self.manager else { return false };
-                let Some((title, _, when)) = SUGGESTIONS.get(index as usize) else { return false };
-                if m.made_jobs[index as usize] {
+                if index as usize >= SUGGESTION_COUNT {
                     return false;
                 }
-                m.made_jobs[index as usize] = true;
-                if !m.jobs.iter().any(|j| j.title == *title) {
-                    m.jobs.push(Job {
-                        title: (*title).into(),
-                        when: (*when).into(),
-                        last: "From the first report · not run yet".into(),
-                    });
+                let job = Job::Suggested { index };
+                if m.jobs.contains(&job) {
+                    return false;
                 }
-                m.activity.insert(0, (now, format!("Added job “{title}”")));
+                m.jobs.push(job);
+                m.activity.insert(0, (now, Activity::JobAdded { index }));
             }
             Op::Classic {} => self.classic = true,
             Op::Restart {} => *self = Prototype { now, ..Prototype::default() },
@@ -530,7 +601,8 @@ impl Prototype {
         }
     }
 
-    fn github_scope(&self, d: &CredentialDraft) -> String {
+    /// The route a pasted GitHub token is held to, from the scopes ticked.
+    pub fn github_route(&self, d: &CredentialDraft) -> String {
         let repo = self.slug().unwrap_or_else(|| "acme/terraform-provider-acme".into());
         let mut methods = vec!["GET"];
         if d.scopes[1] || d.scopes[2] {
@@ -542,16 +614,8 @@ impl Prototype {
     fn start_manager(&mut self, setup: Setup, now: f64) {
         let repo = if setup.with_repo { self.slug() } else { None };
         let name = self.manager_name();
-        let mut jobs = Vec::new();
-        if repo.is_some() {
-            jobs.push(Job {
-                title: JOBS[setup.job as usize].into(),
-                when: SCHEDULES[setup.schedule as usize].replace(" at ", " · "),
-                last: "Starts after the first assessment".into(),
-            });
-        }
-        let github = (setup.github == Need::Ready)
-            .then_some(Grant { duration: setup.github_duration, share: setup.github_share });
+        let jobs =
+            if repo.is_some() { vec![Job::Picked { job: setup.job, schedule: setup.schedule }] } else { Vec::new() };
         let assessment =
             repo.as_ref().map(|_| Assessment { step: 0, step_started: now, waiting: false, limited: false });
         self.manager = Some(Manager {
@@ -561,10 +625,9 @@ impl Prototype {
             jobs,
             assessment,
             report: None,
-            github,
+            github: setup.grant.filter(|_| setup.github == Need::Ready),
             tasks: Vec::new(),
-            activity: vec![(now, "Manager created".into())],
-            made_jobs: [false; 3],
+            activity: vec![(now, Activity::Created)],
             events: 0,
         });
         self.screen = Screen::Manager;
@@ -574,12 +637,12 @@ impl Prototype {
         let Some(index) = self.approvals.iter().position(|a| a.id == id) else { return };
         let a = self.approvals.remove(index);
         let Some(m) = &mut self.manager else { return };
-        let verb = if approve { "Approved" } else { "Denied" };
-        m.activity.insert(0, (now, format!("{verb}: {} · {}", a.box_name, a.scope)));
+        m.activity
+            .insert(0, (now, Activity::Answered { approved: approve, box_name: a.box_name.clone(), access: a.access }));
         match a.requester {
             Requester::Assessment => {
                 if approve {
-                    m.github = Some(Grant { duration: a.duration, share: a.share });
+                    m.github = Some(Grant { credential: a.credential.clone(), duration: a.duration, share: a.share });
                 }
                 if let Some(assessment) = &mut m.assessment {
                     assessment.waiting = false;
@@ -593,13 +656,7 @@ impl Prototype {
             Requester::Worker(task) => {
                 if let Some(t) = m.tasks.get_mut(task) {
                     t.since = now;
-                    if approve {
-                        t.state = TaskState::Working;
-                        t.note = String::new();
-                    } else {
-                        t.state = TaskState::Done;
-                        t.note = "skipped: access denied".into();
-                    }
+                    t.state = if approve { TaskState::Working } else { TaskState::Denied };
                 }
             }
         }
@@ -611,7 +668,7 @@ impl Prototype {
         if m.assessment.as_ref().is_some_and(|a| !a.waiting) {
             return Some(self.now + 0.2);
         }
-        let report = m.report?.0;
+        let report = m.report.as_ref()?.at;
         (m.events < EVENTS.len()).then(|| report + EVENTS[m.events].0).or_else(|| {
             m.tasks.iter().filter(|t| t.state == TaskState::Working).map(|t| t.since + WORK_SECONDS).reduce(f64::min)
         })
@@ -625,7 +682,7 @@ impl Prototype {
         let mut ask = None;
         if let Some(a) = &mut m.assessment {
             changed = true;
-            while !a.waiting && a.step < STEPS.len() && now - a.step_started >= STEP_SECONDS {
+            while !a.waiting && a.step < STEP_COUNT && now - a.step_started >= STEP_SECONDS {
                 a.step += 1;
                 a.step_started += STEP_SECONDS;
                 if a.step == 1 && m.github.is_none() && !a.limited {
@@ -633,27 +690,22 @@ impl Prototype {
                     ask = Some(a.step_started);
                 }
             }
-            if a.step >= STEPS.len() {
+            if a.step >= STEP_COUNT {
                 let limited = a.limited;
                 m.assessment = None;
-                m.report = Some((now, limited));
+                m.report = Some(Report { at: now, limited });
                 m.tab = 1;
-                m.activity.insert(0, (now, "First report ready".into()));
-                for job in &mut m.jobs {
-                    job.last = "Next run tomorrow · 09:00".into();
-                }
+                m.activity.insert(0, (now, Activity::ReportReady));
             }
         }
-        if let (Some(at), Some(repo)) = (ask, m.repo.clone()) {
+        if let Some(at) = ask {
             self.approvals.push(Approval {
                 id: "assess-github".into(),
                 requester: Requester::Assessment,
                 box_name: m.name.clone(),
-                title: format!("{} wants to use GitHub", m.name),
                 reason: "Read open pull requests and issues to write the first assessment.".into(),
-                scope: format!("Read code, pull requests and issues on {repo}"),
-                route: format!("GET  api.github.com/repos/{repo}/**"),
-                while_running: "while running “Assess the repo”".into(),
+                access: Access::ReadRepo,
+                credential: PERSONAL.into(),
                 asked_at: at,
                 duration: 1,
                 share: false,
@@ -661,53 +713,42 @@ impl Prototype {
             });
         }
         let Some(m) = &mut self.manager else { return changed };
-        if let Some((report, limited)) = m.report
+        if let Some(report) = &m.report
             && m.repo.is_some()
-            && !limited
+            && !report.limited
         {
-            while m.events < EVENTS.len() && now >= report + EVENTS[m.events].0 {
+            let at = report.at;
+            while m.events < EVENTS.len() && now >= at + EVENTS[m.events].0 {
                 let event = EVENTS[m.events].1;
                 m.events += 1;
                 changed = true;
-                let repo = m.repo.clone().unwrap_or_default();
-                match event {
-                    Event::Worker { title, box_name, link } => {
-                        m.tasks.push(Task {
-                            title: title.into(),
-                            box_name: box_name.into(),
-                            link: link.into(),
-                            state: TaskState::Working,
-                            since: now,
-                            note: String::new(),
-                        });
-                        m.activity.insert(0, (now, format!("Started {box_name}: {title}")));
-                    }
-                    Event::Ask => {
-                        let task = m.tasks.len();
-                        m.tasks.push(Task {
-                            title: "Sync label colours".into(),
-                            box_name: "worker-label-sync".into(),
-                            link: String::new(),
-                            state: TaskState::Waiting,
-                            since: now,
-                            note: "needs approval".into(),
-                        });
-                        self.approvals.push(Approval {
-                            id: "label-sync".into(),
-                            requester: Requester::Worker(task),
-                            box_name: "worker-label-sync".into(),
-                            title: format!("worker-label-sync wants GitHub access from {}", m.name),
-                            reason: "Recolour 9 labels so “bug” and “panic” match, as the first report suggested."
-                                .into(),
-                            scope: format!("Edit labels on {repo}"),
-                            route: format!("PATCH  api.github.com/repos/{repo}/labels/**"),
-                            while_running: format!("started by {}", m.name),
-                            asked_at: now,
-                            duration: 0,
-                            share: false,
-                            delegated: true,
-                        });
-                    }
+                let (title, box_name, link) = match event {
+                    Event::Worker { title, box_name, link } => (title, box_name, link),
+                    Event::Ask { title, box_name } => (title, box_name, ""),
+                };
+                let task = m.tasks.len();
+                let ask = matches!(event, Event::Ask { .. });
+                m.tasks.push(Task {
+                    title: title.into(),
+                    box_name: box_name.into(),
+                    link: link.into(),
+                    state: if ask { TaskState::Waiting } else { TaskState::Working },
+                    since: now,
+                });
+                m.activity.insert(0, (now, Activity::Started { box_name: box_name.into(), title: title.into() }));
+                if ask {
+                    self.approvals.push(Approval {
+                        id: "label-sync".into(),
+                        requester: Requester::Worker(task),
+                        box_name: box_name.into(),
+                        reason: "Recolour 9 labels so “bug” and “panic” match, as the first report suggested.".into(),
+                        access: Access::EditLabels,
+                        credential: m.github.as_ref().map(|g| g.credential.clone()).unwrap_or_default(),
+                        asked_at: now,
+                        duration: 0,
+                        share: false,
+                        delegated: true,
+                    });
                 }
             }
         }
@@ -715,7 +756,7 @@ impl Prototype {
         for t in m.tasks.iter_mut().filter(|t| t.state == TaskState::Working && now >= t.since + WORK_SECONDS) {
             t.state = TaskState::Done;
             t.since = now;
-            m.activity.insert(0, (now, format!("Finished {}: {}", t.box_name, t.title)));
+            m.activity.insert(0, (now, Activity::Finished { box_name: t.box_name.clone(), title: t.title.clone() }));
             changed = true;
         }
         changed
@@ -732,15 +773,18 @@ enum Event {
         box_name: &'static str,
         link: &'static str,
     },
-    /// A worker asks for GitHub access its manager can share.
-    Ask,
+    /// A worker that asks for GitHub access its manager can share before it starts.
+    Ask {
+        title: &'static str,
+        box_name: &'static str,
+    },
 }
 
 /// What happens after the first report, in seconds after it.
 const EVENTS: [(f64, Event); 3] = [
     (4.0, Event::Worker { title: "Triage 4 new issues", box_name: "worker-triage", link: "Issue #1193" }),
     (7.0, Event::Worker { title: "Rebase #1174 on main", box_name: "worker-rebase", link: "PR #1174" }),
-    (11.0, Event::Ask),
+    (11.0, Event::Ask { title: "Sync label colours", box_name: "worker-label-sync" }),
 ];
 
 #[cfg(test)]
@@ -780,13 +824,14 @@ mod tests {
         p.token = TextEdit::new("github_pat_example");
         run(&mut p, [Op::SaveCredential {}, Op::Next {}, Op::StartManager {}]);
         assert_eq!(p.screen, Screen::Manager);
-        assert_eq!(p.credentials[0].name, "GitHub · acme");
+        assert_eq!(p.credentials[0].name, PASTED);
+        assert_eq!(p.manager.as_ref().unwrap().github.as_ref().map(|g| g.credential.as_str()), Some(PASTED));
         for i in 1..=8 {
             p.tick(i as f64 * STEP_SECONDS);
         }
         let m = p.manager.as_ref().unwrap();
         assert!(p.approvals.is_empty());
-        assert_eq!(m.report.map(|r| r.1), Some(false));
+        assert_eq!(m.report.as_ref().map(|r| r.limited), Some(false));
         assert_eq!(m.tab, 1, "the report opens");
     }
 
@@ -805,7 +850,7 @@ mod tests {
         for i in 1..=6 {
             p.tick(10.0 + i as f64 * STEP_SECONDS);
         }
-        assert_eq!(p.manager.as_ref().unwrap().report.map(|r| r.1), Some(false));
+        assert_eq!(p.manager.as_ref().unwrap().report.as_ref().map(|r| r.limited), Some(false));
     }
 
     #[test]
@@ -818,7 +863,7 @@ mod tests {
         for i in 1..=4 {
             p.tick(STEP_SECONDS + i as f64 * STEP_SECONDS);
         }
-        assert_eq!(p.manager.as_ref().unwrap().report.map(|r| r.1), Some(true));
+        assert_eq!(p.manager.as_ref().unwrap().report.as_ref().map(|r| r.limited), Some(true));
     }
 
     #[test]
@@ -830,16 +875,46 @@ mod tests {
         for i in 1..=7 {
             p.tick(i as f64 * STEP_SECONDS);
         }
-        let report = p.manager.as_ref().unwrap().report.unwrap().0;
+        let report = p.manager.as_ref().unwrap().report.as_ref().unwrap().at;
         p.tick(report + 12.0);
         let m = p.manager.as_ref().unwrap();
         assert_eq!(m.tasks.len(), 3);
         assert_eq!(m.tasks[2].state, TaskState::Waiting);
         run(&mut p, [Op::Review { id: "label-sync".into() }]);
         assert!(!p.apply(Op::ToggleShare {}, p.now), "a delegated grant can't be shared on");
+        assert_eq!(p.approvals[0].credential, PERSONAL, "it asks for the credential its manager was given");
         run(&mut p, [Op::Approve {}]);
         p.tick(report + 12.0 + WORK_SECONDS);
         assert!(p.manager.as_ref().unwrap().tasks.iter().all(|t| t.state == TaskState::Done));
+    }
+
+    #[test]
+    fn a_denied_worker_ends_without_access() {
+        let mut p = Prototype::default();
+        setup_with_repo(&mut p);
+        run(&mut p, [Op::AddCredential {}, Op::SetSource { index: 2 }, Op::SaveCredential {}, Op::Next {}]);
+        run(&mut p, [Op::StartManager {}]);
+        for i in 1..=7 {
+            p.tick(i as f64 * STEP_SECONDS);
+        }
+        let report = p.manager.as_ref().unwrap().report.as_ref().unwrap().at;
+        p.tick(report + 12.0);
+        assert_eq!(p.approvals[0].credential, SERVER);
+        run(&mut p, [Op::Review { id: "label-sync".into() }, Op::Deny {}]);
+        let m = p.manager.as_ref().unwrap();
+        assert_eq!(m.tasks[2].state, TaskState::Denied);
+        assert!(matches!(m.activity[0].1, Activity::Answered { approved: false, access: Access::EditLabels, .. }));
+    }
+
+    #[test]
+    fn report_suggestions_become_jobs_once() {
+        let mut p = Prototype::default();
+        setup_with_repo(&mut p);
+        run(&mut p, [Op::DecideLater {}, Op::StartManager {}, Op::MakeJob { index: 2 }]);
+        assert!(!p.apply(Op::MakeJob { index: 2 }, 0.0), "already a job");
+        assert!(!p.apply(Op::MakeJob { index: 9 }, 0.0));
+        let m = p.manager.as_ref().unwrap();
+        assert_eq!(m.jobs, [Job::Picked { job: 0, schedule: 0 }, Job::Suggested { index: 2 }]);
     }
 
     #[test]

@@ -2,12 +2,34 @@
 import type { Child } from "@rune/ui";
 import type { PrototypeModel, SetupModel } from "../model";
 import { Btn, C, Card, Check, Dot, Hairline, Label, Link, P, Pill, Radio, T, Tile, VLine, go } from "./kit";
+import { DURATIONS, JOBS, RECENT, SCHEDULES, grantText, initials, managerStatus, managerSubtitle } from "./copy";
+
+/** The repository setup will watch, as `owner/repo · main`. */
+function watches(s: SetupModel): string {
+  return s.withRepo ? `${s.repo ?? ""} · main` : "Nothing yet";
+}
+
+function jobName(s: SetupModel): string {
+  return JOBS[s.job]?.[0] ?? "";
+}
+
+function schedule(s: SetupModel): string {
+  return (SCHEDULES[s.schedule] ?? "").toLowerCase();
+}
+
+/** What setup has chosen for GitHub, in a line. */
+function credentialsText(s: SetupModel): string {
+  if (s.github === "ready" && s.grant !== undefined) return `${s.grant.credential}, for this repo only, ${DURATIONS[s.grant.duration] ?? ""}${s.grant.share ? " · shared with workers" : ""}`;
+  if (s.github === "later") return "None yet. It asks when a job needs access.";
+  return "";
+}
 
 // ── Home ────────────────────────────────────────────────────────────────────────────────────
 
 export function Home({ m }: { m: PrototypeModel }) {
   const mgr = m.manager;
   if (mgr !== undefined) {
+    const [status, attention] = managerStatus(mgr);
     return (
       <col grow={1} h="full" fill={C.canvas} center>
         <col w={640} gap={20}>
@@ -17,20 +39,20 @@ export function Home({ m }: { m: PrototypeModel }) {
           </col>
           <Card gap={10}>
             <row gap={12} align="center">
-              <Tile dark size={36}>{mgr.initials}</Tile>
+              <Tile dark size={36}>{initials(mgr.name)}</Tile>
               <col gap={2} grow={1} minW={0}>
                 <text {...T.headline}>{mgr.name}</text>
-                <text {...T.caption}>{mgr.subtitle}</text>
+                <text {...T.caption}>{managerSubtitle(mgr)}</text>
               </col>
-              <Pill accent={mgr.statusAccent}>{mgr.status}</Pill>
+              <Pill accent={attention}>{status}</Pill>
               <Btn k="home-open-manager" kind="primary" small onPress={go({ op: "nav", screen: "manager" })}>Open</Btn>
             </row>
           </Card>
-          {m.inboxCount > 0 && (
+          {m.approvals.length > 0 && (
             <Card accent pad={14} gap={6}>
               <row gap={10} align="center">
                 <Dot color={C.accent} />
-                <text {...T.headline} grow={1}>{`${m.inboxCount} ${m.inboxCount === 1 ? "request needs" : "requests need"} you`}</text>
+                <text {...T.headline} grow={1}>{`${m.approvals.length} ${m.approvals.length === 1 ? "request needs" : "requests need"} you`}</text>
                 <Btn k="home-inbox" small onPress={go({ op: "nav", screen: "inbox" })}>Open inbox</Btn>
               </row>
             </Card>
@@ -81,6 +103,12 @@ export function Home({ m }: { m: PrototypeModel }) {
 const STEPS = ["Repository", "Job", "Credentials", "Review & start"];
 
 function Stepper({ s, name }: { s: SetupModel; name: string }) {
+  const done = [
+    s.withRepo ? s.repo ?? "" : "Skipped",
+    s.withRepo ? `Assess, then ${jobName(s).toLowerCase()}` : "One-off jobs",
+    s.github === "ready" ? s.grant?.credential ?? "GitHub" : s.github === "later" ? "When it asks" : "",
+    "",
+  ];
   return (
     <col w={248} h="full" fill={C.sidebar} px={16} pt={20} pb={16} gap={20}>
       <col gap={4}>
@@ -90,17 +118,17 @@ function Stepper({ s, name }: { s: SetupModel; name: string }) {
       <col gap={4}>
         {STEPS.map((title, i) => {
           const skipped = i === 0 && !s.withRepo;
-          const done = i < s.step && !skipped;
+          const isDone = i < s.step && !skipped;
           const current = i === s.step;
           return (
             <row px={8} py={8} gap={10} align="start" radius={8} fill={current ? C.window : C.sidebar} border={current ? C.line : C.sidebar} borderWidth={1}>
-              <row w={20} h={20} radius={10} center fill={done ? C.ink : current ? C.accent : C.window}
-                border={done ? C.ink : current ? C.accent : C.lineStrong} borderWidth={1}>
-                <text size={10} weight={700} color={done || current ? C.inverse : C.ink3}>{done ? "✓" : skipped ? "–" : String(i + 1)}</text>
+              <row w={20} h={20} radius={10} center fill={isDone ? C.ink : current ? C.accent : C.window}
+                border={isDone ? C.ink : current ? C.accent : C.lineStrong} borderWidth={1}>
+                <text size={10} weight={700} color={isDone || current ? C.inverse : C.ink3}>{isDone ? "✓" : skipped ? "–" : String(i + 1)}</text>
               </row>
               <col gap={2} grow={1} minW={0}>
-                <text size={13} weight={current ? 600 : 500} color={done || current ? C.ink : C.ink3}>{title}</text>
-                {(done || skipped) && (s.done[i] ?? "") !== "" && <text {...T.caption} noWrap truncate>{s.done[i] ?? ""}</text>}
+                <text size={13} weight={current ? 600 : 500} color={isDone || current ? C.ink : C.ink3}>{title}</text>
+                {(isDone || skipped) && (done[i] ?? "") !== "" && <text {...T.caption} noWrap truncate>{done[i] ?? ""}</text>}
               </col>
             </row>
           );
@@ -117,22 +145,27 @@ function Stepper({ s, name }: { s: SetupModel; name: string }) {
 }
 
 function Summary({ s, name }: { s: SetupModel; name: string }) {
+  const rows: [string, string][] = [
+    ["Watches", s.withRepo && s.repo === undefined ? "" : watches(s)],
+    ["Jobs", s.step < 2 ? "" : s.withRepo ? `1. Assess the repo (runs once, now)\n2. ${jobName(s)} · ${schedule(s)}` : "One-off jobs until it has a repo"],
+    ["Credentials", s.step < 3 ? "" : credentialsText(s)],
+  ];
   return (
     <col w={290} h="full" fill={C.canvas} px={20} pt={24} gap={16}>
       <text {...T.headline}>Your manager</text>
       <Card gap={14}>
         <row gap={10} align="center">
-          <Tile dark>{s.initials}</Tile>
+          <Tile dark>{initials(name)}</Tile>
           <col gap={2} grow={1} minW={0}>
             <text {...T.headline} noWrap truncate>{name}</text>
             <text {...T.caption}>Claude · Automatic placement</text>
           </col>
         </row>
         <Hairline />
-        {s.summary.map((r) => (
+        {rows.map(([label, value]) => (
           <col gap={3} w="full">
-            <Label>{r.label}</Label>
-            {r.value !== "" ? <P style={T.callout}>{r.value}</P> : <text {...T.callout} color={C.ink3}>Not set yet</text>}
+            <Label>{label}</Label>
+            {value !== "" ? <P style={T.callout}>{value}</P> : <text {...T.callout} color={C.ink3}>Not set yet</text>}
           </col>
         ))}
       </Card>
@@ -178,11 +211,13 @@ function RepoStep({ s }: { s: SetupModel }) {
       <Section title="Repository" help="A GitHub URL or owner/repository.">
         <protoField field="repo" placeholder="owner/repository or Git URL" />
         <row gap={8} align="center" h={20}>
-          {s.lookup !== "" && <Dot color={s.found ? C.ink : C.ink3} size={6} />}
-          <text {...T.caption} color={s.found ? C.ink : C.ink2}>{s.lookup !== "" ? s.lookup : "Try one of these:"}</text>
+          {s.repoTyped && <Dot color={s.repo !== undefined ? C.ink : C.ink3} size={6} />}
+          <text {...T.caption} color={s.repo !== undefined ? C.ink : C.ink2}>
+            {!s.repoTyped ? "Try one of these:" : s.repo !== undefined ? `Found · ${s.repo}` : "Use owner/repository or a GitHub URL"}
+          </text>
         </row>
         <row gap={8} wrap>
-          {["acme/terraform-provider-acme", "acme/infra-live", "acme/docs"].map((r, i) => (
+          {RECENT.map((r, i) => (
             <row key={`recent-${i}`} h={22} px={9} center radius={11} fill={C.window} border={C.line} borderWidth={1}
               cursor="pointer" hover={C.hover} role="button" label={r} onPress={go({ op: "pickRecent", repo: r })}>
               <text size={11} color={C.ink2}>{r}</text>
@@ -201,14 +236,7 @@ function RepoStep({ s }: { s: SetupModel }) {
   );
 }
 
-const JOBS: [string, string, string?][] = [
-  ["Triage new issues", "Labels new issues, asks for missing details, and flags duplicates. Never closes anything without asking.", "Suggested"],
-  ["Keep pull requests moving", "Nudges reviewers on PRs waiting more than a few days and rebases its own branches."],
-  ["Watch CI on main", "When main goes red, finds the change that broke it and opens an issue."],
-  ["Write my own", "Describe the job in your own words. It becomes the manager’s standing prompt."],
-];
-
-function JobStep({ s, m }: { s: SetupModel; m: PrototypeModel }) {
+function JobStep({ s }: { s: SetupModel }) {
   if (!s.withRepo) {
     return (
       <col gap={16} w="full">
@@ -237,14 +265,14 @@ function JobStep({ s, m }: { s: SetupModel; m: PrototypeModel }) {
         </col>
       </Section>
       <Section title="When">
-        <segmented name="proto-schedule" options={m.schedules} selected={s.schedule}
+        <segmented name="proto-schedule" options={SCHEDULES} selected={s.schedule}
           onPick={({ index }) => go({ op: "pickSchedule", index })()} />
       </Section>
     </col>
   );
 }
 
-function Need(p: { tile: string; name: string; state: string; why: string; scope: string; action?: Child }) {
+function Need(p: { tile: string; name: string; state: string; why: string; scope: string; note?: string; action?: Child }) {
   const badge = p.state === "ready" ? <row gap={6} align="center"><Dot color={C.ink} size={7} /><text {...T.caption} color={C.ink}>Ready</text></row>
     : p.state === "missing" ? <row gap={6} align="center"><Dot color={C.accent} size={7} /><text {...T.caption} color={C.accent}>Needed</text></row>
       : p.state === "later" ? <row gap={6} align="center"><Dot ring size={7} /><text {...T.caption}>It will ask</text></row>
@@ -257,6 +285,7 @@ function Need(p: { tile: string; name: string; state: string; why: string; scope
         <row gap={8} align="center"><text {...T.headline}>{p.name}</text>{badge}</row>
         <P>{p.why}</P>
         <text {...T.mono} color={C.ink2} noWrap truncate>{p.scope}</text>
+        {p.note !== undefined && <text {...T.caption} color={C.ink}>{p.note}</text>}
       </col>
       {p.action}
     </row>
@@ -267,8 +296,9 @@ function CredentialsStep({ s }: { s: SetupModel }) {
   return (
     <col gap={20} w="full">
       <col w="full" radius={12} border={C.line} borderWidth={1}>
-        <Need tile="GH" name="GitHub" state={s.github} scope={s.githubScope}
+        <Need tile="GH" name="GitHub" state={s.github} scope={`GET, POST, PATCH  api.github.com/repos/${s.repo ?? "owner/repo"}/**`}
           why={s.withRepo ? "Read pull requests, issues and labels. The triage job also needs to add labels and comments." : "Only once it has a repo. You can add it now or later."}
+          {...(s.grant !== undefined ? { note: `${s.grant.credential} · ${grantText(s.grant)}` } : {})}
           action={s.github === "ready"
             ? <Btn k="cred-github-change" small onPress={go({ op: "addCredential" })}>Change…</Btn>
             : <Btn k="cred-github-add" small kind="primary" onPress={go({ op: "addCredential" })}>Add…</Btn>} />
@@ -300,17 +330,27 @@ function CredentialsStep({ s }: { s: SetupModel }) {
 }
 
 function ReviewStep({ s }: { s: SetupModel }) {
+  const credentials = credentialsText(s);
+  const rows: [string, string, string?][] = [
+    ["Repository", s.withRepo ? watches(s) : "None yet: add one later"],
+    s.withRepo
+      ? ["Jobs", "Assess the repo, now", `Then: ${jobName(s)}, ${schedule(s)}`]
+      : ["Jobs", "None yet", "Give it one-off jobs from its page."],
+    ["Agent", "Claude · Automatic placement", "Stays running while it has jobs"],
+    ["Credentials", credentials !== "" ? credentials : "None", "Anything else, it asks you first."],
+    ["Discobox API", "On", "Lets the manager start and stop its own worker boxes."],
+  ];
   return (
     <col gap={16} w="full">
       <col w="full" radius={12} border={C.line} borderWidth={1}>
-        {s.review.map((r, i) => (
+        {rows.map(([label, value, detail], i) => (
           <col w="full">
             {i > 0 && <Hairline />}
             <row w="full" px={14} py={12} gap={16} align="start">
-              <text {...T.calloutSecondary} w={110}>{r.label}</text>
+              <text {...T.calloutSecondary} w={110}>{label}</text>
               <col gap={2} grow={1} minW={0}>
-                <P style={T.callout}>{r.value}</P>
-                {r.detail !== undefined && <P>{r.detail}</P>}
+                <P style={T.callout}>{value}</P>
+                {detail !== undefined && <P>{detail}</P>}
               </col>
             </row>
           </col>
@@ -351,7 +391,7 @@ export function Setup({ m }: { m: PrototypeModel }) {
             <P style={T.bodySecondary}>{leads[s.step] ?? ""}</P>
           </col>
           <col maxW={640} w="full">
-            {s.step === 0 ? <RepoStep s={s} /> : s.step === 1 ? <JobStep s={s} m={m} /> : s.step === 2 ? <CredentialsStep s={s} /> : <ReviewStep s={s} />}
+            {s.step === 0 ? <RepoStep s={s} /> : s.step === 1 ? <JobStep s={s} /> : s.step === 2 ? <CredentialsStep s={s} /> : <ReviewStep s={s} />}
           </col>
         </col>
         <Hairline />

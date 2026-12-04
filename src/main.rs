@@ -797,6 +797,20 @@ fn main() {
                 ];
                 proto_scene(s, &ops, true, 25.0)
             }),
+            ("proto-credentials", |s| {
+                use app::prototype::{Op, Screen};
+                let ops = [
+                    Op::Begin { with_repo: true },
+                    Op::Next {},
+                    Op::Next {},
+                    Op::AddCredential {},
+                    Op::SaveCredential {},
+                    Op::Next {},
+                    Op::StartManager {},
+                    Op::Nav { screen: Screen::Credentials },
+                ];
+                proto_scene(s, &ops, true, 25.0)
+            }),
             ("proto-no-repo", |s| {
                 use app::prototype::Op;
                 proto_scene(
