@@ -1,11 +1,21 @@
+//! The service rail and the port menu. The inspector beside a box is drawn by
+//! `psycho/inspector/` (`ui::psycho::inspector`); the Rust inspector below is compiled only in
+//! tests, as the parity oracle for that script, until its port is confirmed and it is removed.
+
 use super::icons;
-use super::widgets::{button, hairline_h, icon_button, segmented, spinner};
+use super::widgets::{icon_button, spinner};
 use crate::app::{Host, State};
 use crate::model::Sandbox;
-use crate::services::{Forward, Service};
 use crate::theme::{Palette, font};
-use rune::{El, Icon, PopupAnchor, PopupItem, PopupMenu, ScrollSpec, Tx, col, el, icon, row, text};
+use rune::{El, PopupAnchor, PopupItem, PopupMenu, ScrollSpec, Tx, col, el, icon, row, text};
+#[cfg(test)]
+use {
+    super::widgets::{button, hairline_h, segmented},
+    crate::services::{Forward, Service},
+    rune::Icon,
+};
 
+#[cfg(test)]
 pub fn inspector(s: &State, h: &Host, b: &Sandbox, box_facts: El, p: &Palette) -> El {
     let section = match s.prefs.inspector_section.as_str() {
         "box" => "box",
@@ -40,6 +50,7 @@ pub fn inspector(s: &State, h: &Host, b: &Sandbox, box_facts: El, p: &Palette) -
         .child(body.scroll(ScrollSpec::default()).grow(1.0).min_h(0.0))
 }
 
+#[cfg(test)]
 fn tags(b: &Sandbox, p: &Palette) -> El {
     let mut list = col().w_full().padding(14.0).gap(10.0);
     if let Some(tags) = b.meta.as_ref().and_then(|m| m.tags.as_ref()).filter(|t| !t.is_empty()) {
@@ -58,6 +69,7 @@ fn tags(b: &Sandbox, p: &Palette) -> El {
     list
 }
 
+#[cfg(test)]
 fn services(s: &State, h: &Host, b: &Sandbox, p: &Palette) -> El {
     let session = &s.services;
     let current = session.is_for(&h.id, &b.id);
@@ -135,6 +147,7 @@ fn services(s: &State, h: &Host, b: &Sandbox, p: &Palette) -> El {
         .wrap().font(font::CAPTION).color(p.text_secondary))
 }
 
+#[cfg(test)]
 fn heading(title: &str, glyph: &'static Icon, p: &Palette) -> El {
     row()
         .gap(7.0)
@@ -143,6 +156,7 @@ fn heading(title: &str, glyph: &'static Icon, p: &Palette) -> El {
         .child(text(title.to_string()).font(font::CALLOUT_MEDIUM).color(p.text))
 }
 
+#[cfg(test)]
 fn service_view(s: &State, service: &Service, p: &Palette) -> El {
     let mut chars = service.status.chars();
     let status = chars.next().map(|c| c.to_uppercase().to_string() + chars.as_str()).unwrap_or_default();
@@ -172,6 +186,7 @@ fn service_view(s: &State, service: &Service, p: &Palette) -> El {
     card
 }
 
+#[cfg(test)]
 fn port_row(s: &State, forward: &Forward, show_name: bool, p: &Palette) -> El {
     let report = &forward.report;
     let key = report.key();
@@ -316,7 +331,7 @@ pub fn rail(s: &State, h: &Host, b: &Sandbox, p: &Palette) -> El {
     )
 }
 
-fn port_menu(s: &State, key: (u16, bool), address: String, anchor: impl Into<PopupAnchor>, tx: &mut Tx) {
+pub(crate) fn port_menu(s: &State, key: (u16, bool), address: String, anchor: impl Into<PopupAnchor>, tx: &mut Tx) {
     let mut menu = PopupMenu::new();
     if !key.1 {
         menu = menu

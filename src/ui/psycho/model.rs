@@ -1,0 +1,38 @@
+//! What a script may ask the app to do.
+//!
+//! Every view's model is a Rust type in that view's module (`inspector.rs`), and [`Action`] lists
+//! every request a script can make. In tests `ts-rs` writes all of them to `psycho/model.ts`, so
+//! `tsc -p psycho` checks the scripts against the Rust definitions, and CI fails when the
+//! committed file and the Rust types disagree. Requests are decoded with serde, which enforces
+//! the same types at run time.
+
+use super::inspector::{Scheme, Section};
+use serde::{Deserialize, Serialize};
+
+/// Everything a script may ask the app to do: `dispatch({ type: "…", … })`. Anything that doesn't
+/// decode into one of these is refused with a `TypeError`. Variants without data are empty
+/// structs, because serde lets a unit variant of an internally tagged enum ignore extra fields.
+///
+/// A script's `disabled` is presentation, not permission: each view's `apply` checks again what
+/// the Rust view would have disabled.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
+pub enum Action {
+    // The inspector (`inspector.rs`).
+    SetSection { section: Section },
+    CloseInspector {},
+    RefreshServices {},
+    ReconnectPorts {},
+    OpenDesktop {},
+    OpenPort { port: u16, udp: bool, scheme: Scheme },
+    PortMenu { port: u16, udp: bool },
+    CopyAddress { port: u16, udp: bool },
+}
+
+impl Action {
+    /// Decodes what a script passed to `dispatch`.
+    pub fn decode(data: &rune_psychoscript::Data) -> Result<Action, String> {
+        data.decode::<Action>().map_err(|e| format!("dispatch: {e}"))
+    }
+}

@@ -12,7 +12,10 @@ pub mod icons;
 mod inbox;
 mod maintenance;
 pub mod new_box;
+#[cfg(test)]
+pub(crate) mod parity;
 mod pool_resources;
+pub(crate) mod psycho;
 mod services;
 pub mod settings;
 mod shells;
