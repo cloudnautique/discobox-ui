@@ -39,8 +39,10 @@ fi
 net=(-o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20)
 delay=5
 for ((attempt = 1; attempt <= attempts; attempt++)); do
+    # The cache folder is under the runner's home, which apt's _apt download user can't enter, so
+    # download as root (apt falls back to that anyway, with a warning).
     if timeout "$install_timeout" "${sudo[@]}" apt-get "${net[@]}" -o "Dir::Cache::archives=$archives" \
-        install -y mesa-vulkan-drivers; then
+        -o APT::Sandbox::User=root install -y mesa-vulkan-drivers; then
         # apt wrote the packages as root; the cache save step reads them as the runner user.
         "${sudo[@]}" chown -R "$(id -u):$(id -g)" "$archives"
         report
