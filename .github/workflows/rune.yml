@@ -144,15 +144,41 @@ jobs:
         timeout-minutes: 5
         run: *install-linux-dev
       # The pixel-parity tests (src/ui/parity.rs) render on a headless GPU: lavapipe on Linux.
-      - name: Install Mesa Vulkan software renderer
+      # Its packages are cached (keyed by the Mesa version in the runner's own package index), so
+      # a warm run installs without a mirror; .github/scripts/install-mesa.sh retries a cold one.
+      - &mesa-key
+        name: Name the Mesa package cache
         if: runner.os == 'Linux'
-        timeout-minutes: 5
-        run: &install-lavapipe |
-          if ! dpkg-query -W -f='${Status}' mesa-vulkan-drivers | grep -qx 'install ok installed' &&
-             ! sudo apt-get -o Acquire::Retries=0 -o Acquire::http::Timeout=10 install -y mesa-vulkan-drivers; then
-            sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 update
-            sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 install -y mesa-vulkan-drivers
-          fi
+        id: mesa-key
+        run: |
+          version=$(apt-cache policy mesa-vulkan-drivers | awk '/Candidate:/ {print $2}')
+          prefix="mesa-debs-$(. /etc/os-release && echo "$ID-$VERSION_ID")-$(uname -m)-"
+          echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
+          echo "key=$prefix${version:-unknown}" >> "$GITHUB_OUTPUT"
+      - &mesa-restore
+        name: Restore the Mesa packages
+        if: runner.os == 'Linux'
+        id: mesa-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/mesa-debs
+          key: ${{ steps.mesa-key.outputs.key }}
+          restore-keys: ${{ steps.mesa-key.outputs.prefix }}
+      - &mesa-install
+        name: Install Mesa Vulkan software renderer
+        if: runner.os == 'Linux'
+        id: mesa
+        # At most three attempts of 100 s, with an index refresh and backoff between them: about
+        # 8.5 minutes if every mirror stalls, seconds from a warm cache.
+        timeout-minutes: 10
+        run: bash .github/scripts/install-mesa.sh
+      - &mesa-save
+        name: Save the Mesa packages
+        if: runner.os == 'Linux' && steps.mesa-cache.outputs.cache-hit != 'true' && steps.mesa.outputs.debs != '0'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/mesa-debs
+          key: ${{ steps.mesa-key.outputs.key }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           # Keep one cache key per build target across main and its PRs.
@@ -204,9 +230,10 @@ jobs:
         if: steps.verify-linux-dev.outputs.needs-apt == 'true'
         timeout-minutes: 5
         run: *install-linux-dev
-      - name: Install Mesa Vulkan software renderer
-        timeout-minutes: 5
-        run: *install-lavapipe
+      - *mesa-key
+      - *mesa-restore
+      - *mesa-install
+      - *mesa-save
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: rune-test-linux-x86_64

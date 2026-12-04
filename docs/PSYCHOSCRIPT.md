@@ -50,6 +50,8 @@ Rust model types (src/ui/psycho/<view>.rs)
 | The embedded copy is the tree | `embedded_scripts_are_the_tree` |
 
 Parity needs a GPU adapter: lavapipe on Linux CI (`mesa-vulkan-drivers`), Metal on macOS.
+CI installs lavapipe with `.github/scripts/install-mesa.sh` from a package cache keyed by the
+Mesa version, retrying a stalled mirror with backoff.
 Without one the tests fail unless `RUNE_ALLOW_NO_GPU=1` is set (the Windows runner does that).
 
 ## Porting a view
