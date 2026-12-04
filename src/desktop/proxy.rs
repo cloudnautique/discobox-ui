@@ -363,6 +363,9 @@ mod tests {
                         .header(header::HOST, authority)
                         .body(Full::<Bytes>::default())
                         .unwrap();
+                    // Keep-alive hands the connection back only once the last reply has been
+                    // read to the end; sending before then fails with "connection was not ready".
+                    send.ready().await.unwrap();
                     let reply = send.send_request(request).await.unwrap();
                     assert_eq!(reply.status(), StatusCode::OK);
                     assert_eq!(reply.into_body().collect().await.unwrap().to_bytes().as_ref(), path.as_bytes());
