@@ -46,10 +46,12 @@ pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El
                 &s.prefs.inspector_section,
                 s.prefs.inspector_compact_rail,
                 p.dark,
+                // A hot-reloaded script shows without anything else changing.
+                s.psycho.version(),
             ),
             || {
                 if s.prefs.inspector_open {
-                    row().h_full().child(hairline_v(p)).child(super::services::inspector(s, h, b, box_facts(b, p), p))
+                    row().h_full().child(hairline_v(p)).child(inspector(s, h, b, p))
                 } else {
                     super::services::rail(s, h, b, p)
                 }
@@ -86,6 +88,16 @@ pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El
         .child(notice(s, p))
         .child(stopped_bar(s, h, b, p))
         .child(body)
+}
+
+/// The inspector, drawn by `psycho/inspector/view.tsx`. In parity tests the Rust view it
+/// replaced draws instead, to compare the two pixel for pixel.
+fn inspector(s: &State, h: &Host, b: &Sandbox, p: &Palette) -> El {
+    #[cfg(test)]
+    if super::parity::rust_oracle() {
+        return super::services::inspector(s, h, b, box_facts(b, p), p);
+    }
+    s.psycho.render("inspector", &super::psycho::inspector::model(s, h, b), p)
 }
 
 fn primary_action(b: &Sandbox) -> Action {
@@ -265,7 +277,8 @@ fn notice(s: &State, p: &Palette) -> El {
         .child(icon_button("notice-dismiss", &icons::X, "Dismiss", p).on_press(|s: &mut State| s.notice = None))
 }
 
-fn box_facts(b: &Sandbox, p: &Palette) -> El {
+/// The Box section's label and value pairs, in order.
+pub(crate) fn box_fact_list(b: &Sandbox) -> Vec<(&'static str, String)> {
     let mut facts: Vec<(&str, String)> = vec![("Box", b.id.clone()), ("Status", b.lifecycle().title().to_string())];
     if let Some(pool) = &b.pool_id {
         facts.push(("Pool", pool.clone()));
@@ -282,8 +295,14 @@ fn box_facts(b: &Sandbox, p: &Palette) -> El {
     if let Some(parent) = &b.parent_sandbox_id {
         facts.push(("Parent", parent.clone()));
     }
+    facts
+}
+
+/// The Rust Box section, kept as the parity oracle for `psycho/inspector` (`ui::parity`).
+#[cfg(test)]
+pub(super) fn box_facts(b: &Sandbox, p: &Palette) -> El {
     let mut list = col().gap(10.0);
-    for (label, value) in facts {
+    for (label, value) in box_fact_list(b) {
         list = list.child(
             col()
                 .gap(2.0)

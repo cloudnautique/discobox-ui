@@ -390,6 +390,8 @@ struct WorkCache {
 }
 
 pub struct State {
+    /// The views written in TSX (`psycho/`) and the script that draws them.
+    pub psycho: crate::ui::psycho::PsychoUi,
     pub pool_resources: Option<pool_resources::Resources>,
     pub hosts: Vec<Host>,
     inventory_revision: u64,
@@ -468,6 +470,7 @@ impl State {
         let shortcuts = prefs.shortcuts();
         let bindings = prefs.bindings();
         let mut s = State {
+            psycho: crate::ui::psycho::PsychoUi::start(),
             hosts,
             inventory_revision: 0,
             activity_revision: 0,

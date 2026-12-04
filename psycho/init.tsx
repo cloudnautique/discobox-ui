@@ -1,0 +1,4 @@
+// The entry the app starts from (src/ui/psycho/mod.rs). Each export is a view the app renders
+// as `name(view, model)`; the app lists them in `VIEWS` and pins them whenever the script
+// (re)starts. Models are generated from Rust into ./model.ts.
+export { inspector } from "./inspector/view";

@@ -304,6 +304,23 @@ pub(crate) type EventTask = std::pin::Pin<Box<dyn std::future::Future<Output = (
 
 pub type SharedClient = Arc<dyn Client>;
 
+/// `value` as JSON bytes with every object's keys sorted, so a hash of it doesn't depend on the
+/// order the server sent fields in (serde_json keeps insertion order in this app).
+pub fn canonical_json(value: &serde_json::Value) -> Vec<u8> {
+    fn sorted(value: &serde_json::Value) -> serde_json::Value {
+        match value {
+            serde_json::Value::Object(map) => {
+                let mut entries: Vec<_> = map.iter().collect();
+                entries.sort_unstable_by(|a, b| a.0.cmp(b.0));
+                serde_json::Value::Object(entries.into_iter().map(|(k, v)| (k.clone(), sorted(v))).collect())
+            }
+            serde_json::Value::Array(items) => serde_json::Value::Array(items.iter().map(sorted).collect()),
+            other => other.clone(),
+        }
+    }
+    serde_json::to_vec(&sorted(value)).expect("JSON")
+}
+
 /// Decode a body into `T`, naming the operation when the server's answer can't be read.
 pub fn decode<T: serde::de::DeserializeOwned>(op: Operation, body: &[u8]) -> Result<T> {
     serde_json::from_slice(body)
@@ -313,6 +330,19 @@ pub fn decode<T: serde::de::DeserializeOwned>(op: Operation, body: &[u8]) -> Res
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn canonical_json_ignores_key_order() {
+        // serde_json keeps insertion order here, so these two serialize differently ...
+        let a: serde_json::Value = serde_json::from_str(r#"{"b":1,"a":{"y":[{"q":1,"p":2}],"x":null}}"#).unwrap();
+        let b: serde_json::Value = serde_json::from_str(r#"{"a":{"x":null,"y":[{"p":2,"q":1}]},"b":1}"#).unwrap();
+        assert_ne!(serde_json::to_vec(&a).unwrap(), serde_json::to_vec(&b).unwrap());
+        // ... and canonically the same, nested objects included; arrays keep their order.
+        assert_eq!(canonical_json(&a), canonical_json(&b));
+        assert_eq!(canonical_json(&a), br#"{"a":{"x":null,"y":[{"p":2,"q":1}]},"b":1}"#);
+        let c: serde_json::Value = serde_json::from_str(r#"[2,1]"#).unwrap();
+        assert_ne!(canonical_json(&c), canonical_json(&serde_json::json!([1, 2])));
+    }
 
     #[test]
     fn debug_and_request_serialization_keep_replacement_tokens_private() {

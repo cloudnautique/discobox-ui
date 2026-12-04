@@ -29,3 +29,27 @@ A smaller API would let an app defer `drag_out` at the threshold and fulfill
 it once the payload is ready. Rune would have to retain the originating
 pointer gesture, permit a late native start while the same button remains
 held, and cancel that request on button release or gesture cancellation.
+
+## rune-psychoscript
+
+The TSX views (`docs/PSYCHOSCRIPT.md`) work around these. Most were first raised in the
+PsychoScript spike report (§8) and are still open at Rune `e644685`.
+
+1. **Ship `.d.ts` for `@rune/ui` and its JSX intrinsics**, generated from `ui/props.rs`, with a
+   way for host nodes to declare their props. We hand-write `psycho/rune.d.ts` and check it
+   against `prop_names()` in a test.
+2. **A `wrapAnywhere` text prop** (`El::wrap_anywhere`). We register a `wrapAnywhere` host node.
+3. **A `style` prop that keeps a frozen object.** JSX spread (`<text {...CAPTION}>`) copies
+   props into a fresh object and misses the frozen-style fast path.
+4. **Named text styles** (`font: "callout"`), so scripts don't repeat sizes and weights.
+5. **`onSecondaryPress` and script-side popup menus.** Popups open from Rust for now.
+6. **A11y: a `radiogroup` role and a `checked` prop.** Without them a script can't draw the
+   segmented control as the radio group it is, so it is a Rust host node (`segmented`) that
+   calls `widgets::segmented_with`.
+7. **Looser dependency pins.** `oxc_allocator` requires `allocator-api2 = "=0.2.21"` and
+   psychoscript requires `idna_adapter <1.2`. Both hold back crates the app already used at
+   newer versions (`idna_adapter` 1.2 switches `url` to the ICU4X backend). psychoscript also
+   enables serde_json's `preserve_order` and `float_roundtrip`, which change behaviour across
+   the app through feature unification.
+8. **`menuTrigger` should be opt-in per platform, or documented as press-on-down.** The Rust
+   `menu_button` opens on release, so the scripts don't use `menuTrigger`.

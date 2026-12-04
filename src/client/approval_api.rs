@@ -179,8 +179,7 @@ impl ApiClient {
             (self.approval_json(&secrets_path).await?["secrets"].clone(), json!([]), json!([]))
         };
         let mut snapshot = json!({"request":request,"secrets":secrets,"held":held,"bindings":bindings});
-        let serialized = serde_json::to_vec(&snapshot).map_err(decode_error)?;
-        snapshot["fingerprint"] = json!(format!("{:x}", Sha256::digest(serialized)));
+        snapshot["fingerprint"] = json!(context_fingerprint(&snapshot));
         Ok(snapshot)
     }
 
@@ -209,4 +208,30 @@ fn decode_error(error: serde_json::Error) -> ClientError {
 
 fn scoped(request: &Value) -> bool {
     !request["use"].is_null() || !request["delegate"].is_null()
+}
+
+/// The approval context's hash, over canonical JSON (sorted keys), so the same context read twice
+/// hashes the same whatever order the server sent its fields in.
+fn context_fingerprint(snapshot: &Value) -> String {
+    format!("{:x}", Sha256::digest(crate::client::canonical_json(snapshot)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_context_fingerprint_ignores_field_order() {
+        let a: Value =
+            serde_json::from_str(r#"{"request":{"id":"r","sandboxId":"b"},"secrets":[],"held":[],"bindings":[]}"#)
+                .unwrap();
+        let b: Value =
+            serde_json::from_str(r#"{"bindings":[],"held":[],"secrets":[],"request":{"sandboxId":"b","id":"r"}}"#)
+                .unwrap();
+        assert_eq!(context_fingerprint(&a), context_fingerprint(&b));
+        let c: Value =
+            serde_json::from_str(r#"{"request":{"id":"r","sandboxId":"c"},"secrets":[],"held":[],"bindings":[]}"#)
+                .unwrap();
+        assert_ne!(context_fingerprint(&a), context_fingerprint(&c));
+    }
 }

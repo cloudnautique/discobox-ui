@@ -141,6 +141,7 @@ fn setup(s: &mut State, waker: Waker) {
     if !demo_requested() {
         s.reachability = Some(net::reachability::Reachability::start(waker.clone()));
     }
+    s.psycho.set_waker(waker.clone());
     s.jobs.set_waker(waker);
     s.discover_editors(true);
 }
@@ -151,6 +152,7 @@ fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
         s.connection_hint();
     }
     let mut changed = s.tick(now) || hinted;
+    changed |= ui::psycho::PsychoUi::poll(s, now, tx);
     if s.take_agent_focus() {
         tx.focus_when_shown(if s.terminal().is_some() { ui::terminal::FOCUS_KEY } else { "pane-agent" }, false);
         changed = true;
@@ -747,6 +749,18 @@ fn main() {
             }),
             ("services", |s| service_scene(s, true)),
             ("service-rail", |s| service_scene(s, false)),
+            ("services-light", |s| {
+                service_scene(s, true);
+                s.prefs.app_appearance = theme::Appearance::Light;
+            }),
+            ("inspector-box", |s| {
+                service_scene(s, true);
+                s.prefs.inspector_section = "box".into();
+            }),
+            ("inspector-tags", |s| {
+                service_scene(s, true);
+                s.prefs.inspector_section = "tags".into();
+            }),
             ("approvals", |s| approval_scene(s, None)),
             ("approval-review", |s| approval_scene(s, Some("demo-request"))),
             ("approval-scoped", |s| approval_scene(s, Some("demo-scoped"))),

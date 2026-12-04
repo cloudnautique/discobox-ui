@@ -53,6 +53,17 @@ jobs:
       - run: rustc --version
       - run: cargo fmt --check
 
+  # Type-check the TSX views against the bindings generated from Rust (psycho/model.ts).
+  # The build job checks that the committed bindings match the Rust types.
+  scripts:
+    needs: changes
+    if: needs.changes.outputs.build == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: npx --yes -p typescript@5.9.3 tsc -p psycho
+
   lint:
     needs: changes
     if: needs.changes.outputs.build == 'true'
@@ -132,6 +143,16 @@ jobs:
         if: steps.verify-linux-dev.outputs.needs-apt == 'true'
         timeout-minutes: 5
         run: *install-linux-dev
+      # The pixel-parity tests (src/ui/parity.rs) render on a headless GPU: lavapipe on Linux.
+      - name: Install Mesa Vulkan software renderer
+        if: runner.os == 'Linux'
+        timeout-minutes: 5
+        run: &install-lavapipe |
+          if ! dpkg-query -W -f='${Status}' mesa-vulkan-drivers | grep -qx 'install ok installed' &&
+             ! sudo apt-get -o Acquire::Retries=0 -o Acquire::http::Timeout=10 install -y mesa-vulkan-drivers; then
+            sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 update
+            sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 install -y mesa-vulkan-drivers
+          fi
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           # Keep one cache key per build target across main and its PRs.
@@ -144,7 +165,17 @@ jobs:
           HTTPS_PROXY: http://127.0.0.1:9
           ALL_PROXY: http://127.0.0.1:9
           NO_PROXY: ''
+          # Linux and macOS must run the parity tests; a Windows runner may have no adapter.
+          RUNE_ALLOW_NO_GPU: ${{ runner.os == 'Windows' && '1' || '' }}
         run: cargo test --locked --offline --profile ci
+      # The tests regenerate psycho/model.ts from the Rust types (ts-rs). A difference means the
+      # committed bindings, and so the `scripts` job's type-check, are stale.
+      - name: Check the generated script bindings
+        if: runner.os == 'Linux'
+        run: |
+          git status --porcelain -- psycho
+          git diff --exit-code -- psycho
+          test -z "$(git status --porcelain -- psycho)"
       - name: Verify macOS bundle icon
         if: runner.os == 'macOS'
         shell: bash
@@ -175,12 +206,7 @@ jobs:
         run: *install-linux-dev
       - name: Install Mesa Vulkan software renderer
         timeout-minutes: 5
-        run: |
-          if ! dpkg-query -W -f='${Status}' mesa-vulkan-drivers | grep -qx 'install ok installed' &&
-             ! sudo apt-get -o Acquire::Retries=0 -o Acquire::http::Timeout=10 install -y mesa-vulkan-drivers; then
-            sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 update
-            sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 install -y mesa-vulkan-drivers
-          fi
+        run: *install-lavapipe
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: rune-test-linux-x86_64
@@ -262,7 +288,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/rune-v')
-    needs: [fmt, lint, build, snap, package]
+    needs: [fmt, scripts, lint, build, snap, package]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

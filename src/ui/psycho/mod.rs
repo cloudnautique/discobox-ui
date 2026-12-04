@@ -1,0 +1,330 @@
+//! Views written in TSX (`psycho/`), run by rune-psychoscript.
+//!
+//! - Rust keeps the state and everything that changes it. A scripted view gets a typed snapshot
+//!   of what it shows (a model such as [`inspector::InspectorModel`]) and lays it out.
+//! - A press in a script calls `dispatch({ type, … })` from `@app`. It must decode (serde) into
+//!   [`Action`], and the view's `apply` runs it against `State` in the same transaction,
+//!   re-checking what the Rust view would have disabled. A script never holds a reference into
+//!   `State`.
+//! - In tests `ts-rs` writes the models and [`Action`] to `psycho/model.ts`, and CI runs
+//!   `tsc -p psycho` against it, so a field renamed on either side fails the build.
+//! - Release builds run the copies of `psycho/` built into the binary (see `build.rs`); there is
+//!   no disk path, environment variable or watcher in them. Only the `psycho-dev` feature, which
+//!   a release build refuses, reads `psycho/` from disk and reloads it on save.
+//!
+//! Terminal, file tables, editors and text input, drag and drop, popups and key routing stay
+//! in Rust. A scripted view that needs one places it as a host node.
+
+#[cfg(all(feature = "psycho-dev", not(debug_assertions)))]
+compile_error!("the psycho-dev feature loads UI scripts from disk and is for debug builds only");
+
+pub mod inspector;
+mod model;
+
+pub use model::Action;
+
+use super::icons;
+use super::widgets::spinner;
+use crate::app::State;
+use crate::theme::{Palette, font};
+use rune::{Color, El, Icon, TextStyle, Tx};
+use rune_psychoscript::{Data, HostNode, JsFn, LogLevel, Script, ScriptOptions, Sources, Val};
+use serde::Serialize;
+use std::cell::RefCell;
+use std::hash::{Hash, Hasher};
+use std::rc::Rc;
+
+/// `psycho/` as built into the binary: `(path, source)` for every `.ts`/`.tsx` file, written by
+/// `build.rs`. Type-only files (`model.ts`) are erased at load.
+const EMBEDDED: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/psycho_sources.rs"));
+
+/// The views `psycho/init.tsx` exports, each `name(view, model)`. Pinned on every VM start, so
+/// a hot reload that drops one shows an error in its place instead of a stale view.
+const VIEWS: [&str; 1] = ["inspector"];
+
+/// The running script and what it asked for.
+pub struct PsychoUi {
+    script: Script,
+    actions: Rc<RefCell<Vec<Action>>>,
+    views: Rc<RefCell<[Option<JsFn>; VIEWS.len()]>>,
+}
+
+impl PsychoUi {
+    /// Starts the scripts: from `psycho/` with hot reload under `psycho-dev`, otherwise from the
+    /// copy built into the binary.
+    pub fn start() -> PsychoUi {
+        let actions: Rc<RefCell<Vec<Action>>> = Rc::default();
+        let views: Rc<RefCell<[Option<JsFn>; VIEWS.len()]>> = Rc::default();
+        let script = Script::with_options("ui", sources(), options(actions.clone(), views.clone()));
+        #[cfg(feature = "psycho-dev")]
+        if let Some(dir) = dev::dir()
+            && let Err(e) = script.watch(&dir)
+        {
+            eprintln!("psycho: not watching {}: {e}", dir.display());
+        }
+        PsychoUi { script, actions, views }
+    }
+
+    pub fn set_waker(&self, waker: rune::Waker) {
+        self.script.set_waker(waker);
+    }
+
+    /// Moves whenever script code runs or is reloaded. Rust memos around a scripted view include
+    /// it, so a hot reload shows without anything else changing.
+    pub fn version(&self) -> u64 {
+        self.script.version()
+    }
+
+    /// Renders the exported view `name` with `model`, rebuilt only when the model, the script
+    /// or the appearance changed. The model becomes a JS value only on a miss.
+    pub fn render<M: Serialize + Hash>(&self, name: &'static str, model: &M, p: &Palette) -> El {
+        let index = VIEWS.iter().position(|v| *v == name).expect("a view listed in VIEWS");
+        let Some(f) = self.views.borrow()[index].clone() else {
+            let why = self.script.error().map_or_else(|| format!("psycho/init.tsx exports no {name}"), |e| e.message);
+            return rune::text(format!("The {name} view isn’t running: {why}"))
+                .wrap()
+                .font(font::CALLOUT)
+                .color(p.danger)
+                .padding(14.0);
+        };
+        let mut hasher = std::hash::DefaultHasher::new();
+        model.hash(&mut hasher);
+        let el = self.script.render_fn_with::<State>(name, hasher.finish(), p.dark, &f, |ctx| {
+            let json = serde_json::to_value(model).unwrap_or_default();
+            vec![Data::from_json(&json).to_val(ctx)]
+        });
+        #[cfg(feature = "psycho-dev")]
+        dev::note_reload_rendered(&self.script);
+        el
+    }
+
+    /// Runs due script tasks and the actions they asked for. True when anything ran.
+    pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
+        let ran = s.psycho.script.poll(now, tx);
+        let pending: Vec<Action> = s.psycho.actions.borrow_mut().drain(..).collect();
+        let acted = !pending.is_empty();
+        for action in pending {
+            apply(s, action, Some(tx));
+        }
+        ran || acted
+    }
+
+    #[cfg(test)]
+    pub(crate) fn script(&self) -> &Script {
+        &self.script
+    }
+}
+
+/// Runs one action from a script against `State`.
+pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
+    match action {
+        Action::SetSection { .. }
+        | Action::CloseInspector {}
+        | Action::RefreshServices {}
+        | Action::ReconnectPorts {}
+        | Action::OpenDesktop {}
+        | Action::OpenPort { .. }
+        | Action::PortMenu { .. }
+        | Action::CopyAddress { .. } => inspector::apply(s, action, tx),
+    }
+}
+
+/// The built-in copy of `psycho/`, starting from `init.tsx`.
+pub(crate) fn embedded() -> Sources {
+    EMBEDDED.iter().fold(Sources::new(), |all, (path, text)| all.with(path, *text)).entry("init.tsx")
+}
+
+fn sources() -> Sources {
+    #[cfg(feature = "psycho-dev")]
+    if let Some(dir) = dev::dir() {
+        match Sources::from_dir(&dir) {
+            Ok(sources) => return sources.entry("init.tsx"),
+            Err(e) => eprintln!("psycho: can’t read {}: {e}; using the built-in scripts", dir.display()),
+        }
+    }
+    embedded()
+}
+
+#[cfg(feature = "psycho-dev")]
+mod dev {
+    use std::cell::Cell;
+    use std::path::PathBuf;
+
+    /// `DISCOBOX_PSYCHO_DIR`, or the source tree's `psycho/`.
+    pub fn dir() -> Option<PathBuf> {
+        let dir = std::env::var_os("DISCOBOX_PSYCHO_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| concat!(env!("CARGO_MANIFEST_DIR"), "/psycho").into());
+        dir.join("init.tsx").is_file().then_some(dir)
+    }
+
+    thread_local! {
+        static REPORTED: Cell<u64> = const { Cell::new(0) };
+    }
+
+    /// Logs the first render after each hot reload, with its compile and swap times.
+    pub fn note_reload_rendered(script: &rune_psychoscript::Script) {
+        let m = script.metrics();
+        if m.reloads > REPORTED.replace(m.reloads) {
+            let r = m.last_reload.unwrap_or_default();
+            eprintln!(
+                "psycho: reloaded (compile {:.2} ms, swap {:.2} ms)",
+                r.compile.as_secs_f64() * 1e3,
+                r.swap.as_secs_f64() * 1e3
+            );
+        }
+    }
+}
+
+fn options(actions: Rc<RefCell<Vec<Action>>>, views: Rc<RefCell<[Option<JsFn>; VIEWS.len()]>>) -> ScriptOptions {
+    let themes = [Palette::new(false), Palette::new(true)];
+    let queue = actions.clone();
+    ScriptOptions::new()
+        .palette(Rc::new(move |name, dark| color(&themes[usize::from(dark)], name)))
+        .node(
+            HostNode::new("icon", |args| {
+                let name = args.content().ok_or("icon needs an icon name")?;
+                let glyph = icon(name).ok_or_else(|| format!("no icon {name:?}"))?;
+                let size = args.number("size").unwrap_or(15.0) as f32;
+                let tint = args.color("color").or_else(|| args.palette("text-secondary")).unwrap_or(Color::WHITE);
+                Ok(rune::icon(glyph, size).color(tint))
+            })
+            .props(|name| matches!(name, "size" | "color")),
+        )
+        .node(
+            HostNode::new("spinner", |args| {
+                Ok(spinner(args.number("size").unwrap_or(14.0) as f32, &Palette::new(args.dark())))
+            })
+            .props(|name| name == "size"),
+        )
+        .node(
+            // Text that may break inside a word, for addresses and error messages
+            // (`El::wrap_anywhere`, which `@rune/ui` text has no prop for yet).
+            HostNode::new("wrapAnywhere", |args| {
+                let content = args.content().unwrap_or_default().to_owned();
+                let style = args.string("font").map_or(Some(font::CALLOUT), text_style);
+                let style = style.ok_or_else(|| format!("no font {:?}", args.string("font").unwrap_or_default()))?;
+                let tint = args.color("color").or_else(|| args.palette("text")).unwrap_or(Color::WHITE);
+                Ok(rune::text(content).wrap_anywhere().font(style).color(tint).selectable(args.flag("selectable")))
+            })
+            .props(|name| matches!(name, "font" | "color" | "selectable")),
+        )
+        .node(
+            // One choice of a few: `widgets::segmented_with`, so the radio group and its `checked`
+            // state are the Rust control's (`@rune/ui` has no `radiogroup` role or `checked`
+            // prop yet). `onPick` receives `{ index }`.
+            HostNode::new("segmented", |args| {
+                let name = args.string("name").ok_or("segmented needs a name")?.to_owned();
+                let titles: Vec<String> = match args.data("options") {
+                    Some(Data::List(items)) => items
+                        .into_iter()
+                        .map(|item| match item {
+                            Data::String(title) => Ok(title),
+                            _ => Err("segmented options are strings".to_owned()),
+                        })
+                        .collect::<Result<_, _>>()?,
+                    _ => return Err("segmented needs options".into()),
+                };
+                let titles: Vec<&str> = titles.iter().map(String::as_str).collect();
+                let selected = args.number("selected").filter(|n| *n >= 0.0).map(|n| n as usize);
+                let p = Palette::new(args.dark());
+                let bar = super::widgets::segmented_with(&name, &titles, selected, &p, |seg, i| {
+                    args.on_press_with(seg, "onPick", vec![("index", Data::Integer(i as i64))])
+                });
+                Ok(match args.number("grow") {
+                    Some(grow) => bar.grow(grow as f32),
+                    None => bar,
+                })
+            })
+            .props(|name| matches!(name, "name" | "options" | "selected" | "grow" | "onPick")),
+        )
+        .setup(move |host| {
+            let queue = queue.clone();
+            let ctx = host.ctx();
+            let dispatch = ctx.new_local_fn("dispatch", move |ctx, args| {
+                let data = Data::from_val(ctx, args.get(0));
+                match Action::decode(&data) {
+                    Ok(action) => {
+                        queue.borrow_mut().push(action);
+                        Ok(Val::UNDEFINED)
+                    }
+                    Err(message) => Err(ctx.type_error(&message)),
+                }
+            });
+            let app = ctx.new_object(1);
+            ctx.obj_set_str(app, "dispatch", dispatch);
+            host.register_module("@app", app);
+            Ok(())
+        })
+        .start(move |ctx, exports, _vm| {
+            let mut pinned = views.borrow_mut();
+            for (slot, name) in pinned.iter_mut().zip(VIEWS) {
+                *slot = ctx.obj_get_str(exports, name).and_then(|v| JsFn::pin(ctx, v));
+            }
+            Ok(())
+        })
+        .around(move |s, mut tx, run| {
+            run(tx.as_deref_mut());
+            let Some(s) = s.downcast_mut::<State>() else { return };
+            let pending: Vec<Action> = actions.borrow_mut().drain(..).collect();
+            for action in pending {
+                apply(s, action, tx.as_deref_mut());
+            }
+        })
+        .on_log(|level, line| {
+            if level != LogLevel::Info || cfg!(feature = "psycho-dev") {
+                eprintln!("psycho {level:?}: {line}");
+            }
+        })
+}
+
+/// The palette roles scripts name, in kebab case (`rune.d.ts`, `Color`).
+fn color(p: &Palette, name: &str) -> Option<Color> {
+    Some(match name {
+        "accent" => p.accent,
+        "canvas" => p.canvas,
+        "chrome" => p.chrome,
+        "sidebar" => p.sidebar,
+        "surface" => p.surface,
+        "border" => p.border,
+        "selection" => p.selection,
+        "hover" => p.hover,
+        "text" => p.text,
+        "text-secondary" => p.text_secondary,
+        "text-tertiary" => p.text_tertiary,
+        "success" => p.success,
+        "warning" => p.warning,
+        "danger" => p.danger,
+        _ => return None,
+    })
+}
+
+/// The app's text styles by name (`theme::font`), for host nodes that take a `font` prop.
+fn text_style(name: &str) -> Option<TextStyle> {
+    Some(match name {
+        "caption" => font::CAPTION,
+        "callout" => font::CALLOUT,
+        "callout-medium" => font::CALLOUT_MEDIUM,
+        "body" => font::BODY,
+        "headline" => font::HEADLINE,
+        _ => return None,
+    })
+}
+
+/// The icons scripts may name (`rune.d.ts`, `IconName`).
+fn icon(name: &str) -> Option<&'static Icon> {
+    Some(match name {
+        "x" => &icons::X,
+        "copy" => &icons::COPY,
+        "refresh" => &icons::REFRESH,
+        "monitor" => &icons::MONITOR,
+        "network" => &icons::NETWORK,
+        "globe" => &icons::GLOBE,
+        "chevron-down" => &icons::CHEVRON_DOWN,
+        "alert" => &icons::ALERT,
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod tests;
