@@ -106,11 +106,13 @@ impl Queue {
             (Presence::Hidden, _) => 10.0,
             _ => 5.0,
         };
-        let last = self.read_at.unwrap_or(now);
-        if self.failures > 0 {
-            return Some(last + 20.0 * 2_f64.powi(self.failures as i32 - 1));
-        }
-        let regular = self.read_at.map_or(now, |at| at + interval);
+        let delay = if self.failures > 0 {
+            let backoff = 20.0 * 2_f64.powi(self.failures as i32 - 1);
+            if presence == Presence::Focused && active { backoff.min(30.0) } else { backoff }
+        } else {
+            interval
+        };
+        let regular = self.read_at.map_or(now, |at| at + delay);
         Some(self.event_at.map_or(regular, |at| at.min(regular)))
     }
 
@@ -489,6 +491,7 @@ impl State {
         if !self.prefs.discobox_refresh_policy.manual
             && let Some(queue) = self.approvals.queues.get_mut(host)
         {
+            queue.failures = 0;
             queue.event_at = Some(now + 0.5);
         }
     }
@@ -815,25 +818,50 @@ mod tests {
         assert_eq!(state.approvals_wake(), None);
         assert!(!inbox(&mut state, 1.25, Ok(vec![])));
         assert_eq!(state.approvals_wake(), Some(1.625));
+        state.tick_approvals(1.625);
+        assert_eq!(state.jobs.drain().len(), 1);
         let error = || Err(ClientError::new("temporary failure"));
         assert!(inbox(&mut state, 2.0, error()));
         assert_eq!(state.approvals_wake(), Some(22.0));
-        state.approval_inventory_changed("demo", 3.0);
-        assert_eq!(state.approvals_wake(), Some(22.0));
+        state.tick_approvals(22.0);
+        assert_eq!(state.jobs.drain().len(), 1);
         assert!(!inbox(&mut state, 22.0, error()));
         assert_eq!(state.approvals_wake(), Some(62.0));
+        state.set_window_visible(true);
+        assert_eq!(state.approvals_wake(), Some(52.0));
+        state.set_window_visible(false);
+
+        state.approval_inventory_changed("demo", 23.0);
+        assert_eq!(state.approvals.queues["demo"].failures, 0);
+        assert_eq!(state.approvals_wake(), Some(23.5));
+        state.tick_approvals(23.5);
+        assert_eq!(state.jobs.drain().len(), 1);
+        state.approval_inventory_changed("demo", 24.0);
+        assert!(!inbox(&mut state, 24.25, error()));
+        assert_eq!(state.approvals_wake(), Some(24.5));
 
         let pending = Item {
             key: Key { host: "demo".into(), kind: "apiAccess".into(), id: "pending".into() },
             data: json!({"id":"pending","sandboxId":"demo-ui"}),
         };
-        state.approvals.queues.get_mut("demo").unwrap().event_at = None;
-        assert!(inbox(&mut state, 62.0, Ok(vec![pending.clone()])));
+        state.tick_approvals(24.5);
+        assert_eq!(state.jobs.drain().len(), 1);
+        assert!(inbox(&mut state, 25.0, Ok(vec![pending.clone()])));
         assert_eq!(state.approvals.count_for_box("demo", "demo-ui"), 1);
-        assert_eq!(state.approvals_wake(), Some(72.0));
+        assert_eq!(state.approvals_wake(), Some(35.0));
         let revision = state.approvals.revision;
-        assert!(!inbox(&mut state, 72.0, Ok(vec![pending])));
+        state.tick_approvals(35.0);
+        assert_eq!(state.jobs.drain().len(), 1);
+        assert!(!inbox(&mut state, 35.0, Ok(vec![pending])));
         assert_eq!(state.approvals.revision, revision);
+    }
+
+    #[test]
+    fn long_backoff_is_capped_only_for_the_focused_host() {
+        let q = Queue { failures: 5, read_at: Some(10.0), ..Queue::default() };
+        assert_eq!(q.wake(20.0, false, Presence::Focused, true), Some(40.0));
+        assert_eq!(q.wake(20.0, false, Presence::Focused, false), Some(330.0));
+        assert_eq!(q.wake(20.0, false, Presence::Hidden, true), Some(330.0));
     }
 
     use super::*;
