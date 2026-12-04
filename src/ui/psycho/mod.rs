@@ -9,14 +9,18 @@
 //! - In tests `ts-rs` writes the models and [`Action`] to `psycho/model.ts`, and CI runs
 //!   `tsc -p psycho` against it, so a field renamed on either side fails the build.
 //! - Release builds run the copies of `psycho/` built into the binary (see `build.rs`); there is
-//!   no disk path, environment variable or watcher in them. Only the `psycho-dev` feature, which
-//!   a release build refuses, reads `psycho/` from disk and reloads it on save.
+//!   no disk path, environment variable or watcher in them. Only the `psycho-dev` feature reads
+//!   `psycho/` from disk and reloads it on save. An optimised build refuses it unless it is the
+//!   separate Discobox Dev app (`dev-app`), and CI checks the release binary has no reloader.
 //!
 //! Terminal, file tables, editors and text input, drag and drop, popups and key routing stay
 //! in Rust. A scripted view that needs one places it as a host node.
 
-#[cfg(all(feature = "psycho-dev", not(debug_assertions)))]
-compile_error!("the psycho-dev feature loads UI scripts from disk and is for debug builds only");
+#[cfg(all(feature = "psycho-dev", not(debug_assertions), not(feature = "dev-app")))]
+compile_error!(
+    "the psycho-dev feature loads UI scripts from disk: use it in debug builds, or build the separate \
+     Discobox Dev app with --features dev-app"
+);
 
 pub mod inspector;
 mod model;
@@ -102,6 +106,10 @@ impl PsychoUi {
     /// Runs due script tasks and the actions they asked for. True when anything ran.
     pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
         let ran = s.psycho.script.poll(now, tx);
+        #[cfg(feature = "psycho-dev")]
+        if let Some(notice) = dev::check(&s.psycho.script) {
+            s.notice = Some(notice);
+        }
         let pending: Vec<Action> = s.psycho.actions.borrow_mut().drain(..).collect();
         let acted = !pending.is_empty();
         for action in pending {
@@ -147,21 +155,77 @@ fn sources() -> Sources {
     embedded()
 }
 
+/// What a Discobox Dev build says when the scripts folder's `model.ts` (written by `cargo test`
+/// from the Rust types) isn't the one built in: the scripts may use fields this build doesn't
+/// send, or miss ones it does.
+#[cfg(any(test, feature = "psycho-dev"))]
+pub(crate) fn model_mismatch(built: &str, disk: Option<&str>) -> Option<String> {
+    use sha2::{Digest, Sha256};
+    let short = |text: &str| format!("{:x}", Sha256::digest(text))[..8].to_owned();
+    match disk {
+        Some(disk) if disk == built => None,
+        Some(disk) => Some(format!(
+            "This build doesn’t match your scripts: psycho/model.ts is {} in your folder and {} in the build. \
+             Get the Discobox Dev build for your commit.",
+            short(disk),
+            short(built)
+        )),
+        None => Some("Your scripts folder has no model.ts, so this build can’t check that it matches.".into()),
+    }
+}
+
 #[cfg(feature = "psycho-dev")]
 mod dev {
     use std::cell::Cell;
     use std::path::PathBuf;
 
-    /// `DISCOBOX_PSYCHO_DIR`, or the source tree's `psycho/`.
-    pub fn dir() -> Option<PathBuf> {
-        let dir = std::env::var_os("DISCOBOX_PSYCHO_DIR")
+    /// `--psycho-dir`, then `DISCOBOX_PSYCHO_DIR`, then (debug builds) the source tree's `psycho/`.
+    fn requested() -> Option<PathBuf> {
+        crate::flag("psycho-dir")
             .map(PathBuf::from)
-            .unwrap_or_else(|| concat!(env!("CARGO_MANIFEST_DIR"), "/psycho").into());
-        dir.join("init.tsx").is_file().then_some(dir)
+            .or_else(|| std::env::var_os("DISCOBOX_PSYCHO_DIR").map(PathBuf::from))
+            .or_else(source_tree)
+    }
+
+    #[cfg(debug_assertions)]
+    fn source_tree() -> Option<PathBuf> {
+        Some(concat!(env!("CARGO_MANIFEST_DIR"), "/psycho").into())
+    }
+
+    #[cfg(not(debug_assertions))]
+    fn source_tree() -> Option<PathBuf> {
+        None
+    }
+
+    /// The scripts folder to load and watch, when it has an `init.tsx`.
+    pub fn dir() -> Option<PathBuf> {
+        requested().filter(|dir| dir.join("init.tsx").is_file())
     }
 
     thread_local! {
         static REPORTED: Cell<u64> = const { Cell::new(0) };
+        static CHECKED: Cell<Option<u64>> = const { Cell::new(None) };
+    }
+
+    /// At start and after each reload: what to say about the scripts folder, if anything, and
+    /// whether it is a problem.
+    pub fn check(script: &rune_psychoscript::Script) -> Option<(String, bool)> {
+        let reloads = script.metrics().reloads;
+        if CHECKED.replace(Some(reloads)) == Some(reloads) {
+            return None;
+        }
+        let Some(dir) = requested() else {
+            return cfg!(feature = "dev-app").then(|| {
+                let text = "Discobox Dev is running its built-in scripts. Start it with --psycho-dir path/to/psycho to edit them.";
+                (text.to_owned(), false)
+            });
+        };
+        if !dir.join("init.tsx").is_file() {
+            return Some((format!("{} has no init.tsx, so the built-in scripts are running.", dir.display()), true));
+        }
+        let built = super::EMBEDDED.iter().find(|(path, _)| *path == "model.ts").map_or("", |(_, text)| text);
+        let disk = std::fs::read_to_string(dir.join("model.ts")).ok();
+        super::model_mismatch(built, disk.as_deref()).map(|text| (text, true))
     }
 
     /// Logs the first render after each hot reload, with its compile and swap times.

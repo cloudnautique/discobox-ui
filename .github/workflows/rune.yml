@@ -117,6 +117,9 @@ jobs:
           shared-key: rune-lint-${{ runner.os }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo clippy --profile ci --all-targets -- -D warnings
+      # The Discobox Dev app's reloader (dev-build.yml) is in no default build: lint it here so it
+      # keeps compiling.
+      - run: cargo clippy --profile ci --all-targets --features dev-app -- -D warnings
 
   build:
     needs: changes
@@ -202,6 +205,16 @@ jobs:
           git status --porcelain -- psycho
           git diff --exit-code -- psycho
           test -z "$(git status --porcelain -- psycho)"
+      # Release binaries must not load UI scripts from disk (src/ui/psycho/mod.rs): only the
+      # separate Discobox Dev app has the reloader. Check the default feature set's binary.
+      - name: Check the app has no script reloader
+        if: runner.os == 'Linux'
+        run: |
+          cargo build --locked --offline --profile ci --bin discobox
+          if grep -aq -e DISCOBOX_PSYCHO_DIR -e psycho-dir target/ci/discobox; then
+            echo "::error::the app binary contains the UI script reloader (psycho-dev); release builds must not"
+            exit 1
+          fi
       - name: Verify macOS bundle icon
         if: runner.os == 'macOS'
         shell: bash
@@ -285,6 +298,13 @@ jobs:
           shared-key: rune-release-${{ matrix.name }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo build --locked --release
+      - name: Check the release binary has no script reloader
+        shell: bash
+        run: |
+          if grep -aq -e DISCOBOX_PSYCHO_DIR -e psycho-dir target/release/${{ matrix.exe }}; then
+            echo "::error::the release binary contains the UI script reloader (psycho-dev)"
+            exit 1
+          fi
       - name: Package
         id: package
         shell: bash
