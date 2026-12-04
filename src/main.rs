@@ -411,7 +411,7 @@ fn proto_scene(s: &mut State, ops: &[app::prototype::Op], repo: bool, at: f64) {
     s.prototype = Some(p);
     if let Some((id, files)) = focus {
         s.jobs.set_inline(true);
-        s.select(app::BoxRef::new("demo", id));
+        s.select(app::BoxRef::new("demo", &id));
         if files == Some(true) {
             s.toggle_files();
         }

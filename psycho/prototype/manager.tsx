@@ -24,7 +24,7 @@ function Header({ g }: { g: ManagerModel }) {
         </col>
         <row gap={8}>
           {g.tab !== 3 && <Btn k="mgr-terminal" small onPress={go({ op: "setTab", tab: 3 })}>Open terminal</Btn>}
-          <Btn k="mgr-boxes" small kind="ghost" onPress={go({ op: "openManagerBox" })}>Open in Boxes</Btn>
+          <Btn k="mgr-boxes" small kind="ghost" onPress={go({ op: "openManagerBox" })}>Open its box</Btn>
         </row>
       </row>
       <row px={28} gap={22} h={34} align="end">

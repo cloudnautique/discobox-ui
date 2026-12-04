@@ -134,9 +134,9 @@ fn pool_sheet(s: &State, p: &Palette) -> El {
     widgets::sheet("pool-resources", 760.0, content, p, State::close_pool_resources)
 }
 
-/// What the new shell shows live from the classic app, beside or under its scripted views: in
-/// Boxes, the classic toolbar, box list, workspace and status bar; on a manager's Terminal or
-/// Files tab, its box's terminal panes or files. These redraw every frame, so they are placed
+/// What the new shell shows live from the classic app, under its scripted views: in Boxes, the
+/// open box's workspace (terminal panes or files, and the inspector) without the classic header;
+/// on a manager's Terminal or Files tab, its box's terminal panes or files. These redraw every frame, so they are placed
 /// next to the memoized scripts rather than inside them as host nodes.
 fn prototype_live(
     s: &State,
@@ -148,24 +148,16 @@ fn prototype_live(
     use crate::app::prototype::{MANAGER_BOX, Screen};
     match proto.screen {
         Screen::Boxes => {
-            let sidebar = s.prefs.sidebar_visible && !s.in_focus_mode();
-            let width =
-                cx.window_size().0 - psycho::prototype::RAIL_WIDTH - if sidebar { s.sidebar_width } else { 0.0 };
-            let mut body = row().grow(1.0).min_h(0.0).w_full();
-            if sidebar {
-                body = body.child(sidebar::sidebar(s, animate_lights, p)).child(hairline_v(p));
-            }
+            let width = cx.window_size().0 - psycho::prototype::SIDEBAR_WIDTH;
             Some(
                 col()
                     .key("proto-boxes")
                     .grow(1.0)
-                    .h_full()
-                    .min_w(0.0)
+                    .min_h(0.0)
+                    .w_full()
                     .fill(p.canvas)
-                    .child(toolbar(s, p))
                     .child(recovery_banners(s, p))
-                    .child(body.child(workspace::workspace(s, width, animate_lights, p)))
-                    .child(status_bar(s, p)),
+                    .child(workspace::body(s, width, animate_lights, p)),
             )
         }
         Screen::Manager => {

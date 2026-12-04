@@ -384,19 +384,20 @@ Everything is fake and in-process; nothing reaches a server.
 
 Text inputs and the modal overlay stay in Rust, as CLAUDE.md asks.
 
-### The classic app inside the new shell
+### Boxes in the new shell
 
-The classic app is the new shell's **Boxes** section, not a separate mode. Rust lays the window
-out from scripted views and fills two slots with live classic surfaces (`ui::prototype_live`):
+There is one sidebar, scripted (`shell.tsx`): Home, Inbox and Credentials; what needs you; your
+managers with the boxes they run nested under them; and every other box as a tree, children
+under their parent (`parentSandboxId`). Choosing a box opens it with a scripted header (`boxes.tsx`:
+name, state, repo and branch, Files, Desktop, Details, Start or Stop) over the classic
+workspace's live parts, which Rust places under it (`ui::prototype_live`): the agent terminal
+and shell tabs or the file browser, and the inspector. A manager's Terminal and Files tabs do
+the same under the manager's header. In the demo the manager runs in the demo box `demo-ui` and
+each worker stands for a demo box, and the header says which.
 
-- **Boxes**: the classic toolbar, box list, workspace (agent terminal, shells, inspector) and
-  status bar. The sidebar folds to a rail of icons (`Rail` in `shell.tsx`) to give them room.
-- **A manager's Terminal and Files tabs**: its box's agent terminal panes or file browser, under
-  the scripted header. In the demo the manager runs in the demo box `demo-ui`, and each worker
-  stands for a demo box, so "Open box" lands on a real workspace.
-
-These redraw every frame, so they sit beside the memoized scripts rather than inside them as
-host nodes. The classic overlays (chooser, command palette, new box, action sheets) are mounted
-by both shells, and app shortcuts are routed from state, so they work on every screen. Choosing
-a box with the chooser (⌘K, Ctrl+Shift+K elsewhere) opens it in Boxes. "Classic view" remains a
-full-window escape hatch. `--snap` scenes `proto-*` in `src/main.rs` cover each screen.
+Terminals, files and the inspector redraw every frame, so they sit beside the memoized scripts
+rather than inside them as host nodes. The classic overlays (chooser, command palette, new box,
+action sheets) are mounted by both shells, and app shortcuts are routed from state, so they work
+on every screen; choosing a box with the chooser (⌘K, Ctrl+Shift+K elsewhere) opens it.
+"Classic view" remains a full-window escape hatch. `--snap` scenes `proto-*` in `src/main.rs`
+cover each screen.

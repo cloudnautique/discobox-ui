@@ -5,7 +5,8 @@
 //! in Rust: `protoField` host nodes bound to the prototype's `TextEdit`s, and `widgets::sheet`.
 
 use crate::app::prototype::{
-    Access, Activity, Field, Grant, Job, Need, Op, Prototype, Requester, STEP_SECONDS, Screen, Sheet, Source, TaskState,
+    Access, Activity, Field, Grant, Job, MANAGER_BOX, Need, Op, Prototype, Requester, STEP_SECONDS, Screen, Sheet,
+    Source, TaskState,
 };
 use crate::app::{BoxRef, State};
 use crate::theme::Palette;
@@ -73,6 +74,48 @@ pub struct TaskModel {
     pub state: TaskState,
     /// Seconds since its state last changed.
     pub age: u32,
+    /// The demo box it stands for, opened from the sidebar.
+    pub demo_box: String,
+}
+
+/// A box in the inventory, for the sidebar's tree and the open box's header.
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct BoxModel {
+    pub id: String,
+    pub title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub parent: Option<String>,
+    /// The power state as the server words it: `Running`, `Stopped`, `Failed`.
+    pub status: String,
+    pub running: bool,
+    pub attention: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub repo: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub branch: Option<String>,
+}
+
+/// The box open in Boxes, for its scripted header.
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct OpenBoxModel {
+    pub id: String,
+    pub files: bool,
+    pub inspector: bool,
+    pub desktop_opening: bool,
+    /// An action on it is in flight.
+    pub pending: bool,
+    /// Its primary action, `start`, `stop` or `restore`, when it has one, and whether it can run now.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub primary: Option<String>,
+    pub primary_enabled: bool,
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
@@ -188,6 +231,17 @@ pub struct PrototypeModel {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub sheet: Option<SheetModel>,
+    /// Every box on the computer, parents before their children.
+    pub boxes: Vec<BoxModel>,
+    /// The box the manager runs in (`MANAGER_BOX`).
+    pub manager_box: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub open_box: Option<OpenBoxModel>,
+    /// The manager's worker task the open box was opened as, by index.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub opened_task: Option<u8>,
     /// Changes whenever a text field's text, caret or focus does, so the memoized view redraws.
     pub fields: String,
 }
@@ -251,6 +305,7 @@ fn manager_model(p: &Prototype, now: f64) -> Option<ManagerModel> {
                 link: t.link.clone(),
                 state: t.state,
                 age: age(now, t.since),
+                demo_box: t.demo_box.into(),
             })
             .collect(),
         activity: m
@@ -316,8 +371,48 @@ pub fn model(s: &State, p: &Prototype) -> PrototypeModel {
             })
             .collect(),
         sheet: sheet_model(p),
+        boxes: boxes(s),
+        manager_box: MANAGER_BOX.into(),
+        open_box: open_box(s),
+        opened_task: p.opened_task,
         fields: fields_rev(p),
     }
+}
+
+fn boxes(s: &State) -> Vec<BoxModel> {
+    let Some(h) = s.active_host() else { return Vec::new() };
+    let live: Vec<_> = h.boxes.iter().filter(|b| !b.archived_or_deleted()).collect();
+    let item = |b: &crate::model::Sandbox| BoxModel {
+        id: b.id.clone(),
+        title: b.title().into(),
+        parent: b.parent_sandbox_id.clone().filter(|p| live.iter().any(|o| &o.id == p)),
+        status: b.status(),
+        running: b.has_running_runtime(),
+        attention: b.needs_attention(),
+        repo: b.repository(),
+        branch: b.branch(),
+    };
+    let mut out: Vec<BoxModel> = Vec::new();
+    for b in live.iter().filter(|b| item(b).parent.is_none()) {
+        out.push(item(b));
+        out.extend(live.iter().filter(|c| c.parent_sandbox_id.as_deref() == Some(&b.id)).map(|c| item(c)));
+    }
+    out
+}
+
+fn open_box(s: &State) -> Option<OpenBoxModel> {
+    let (h, b) = s.selected_box()?;
+    let target = BoxRef::new(&h.id, &b.id);
+    let primary = crate::ui::psycho::workspace::primary_action(b);
+    Some(OpenBoxModel {
+        id: b.id.clone(),
+        files: s.files.visible,
+        inspector: s.prefs.inspector_open,
+        desktop_opening: s.desktops.is_opening(),
+        pending: s.is_pending(&target),
+        primary: primary.available(b).then(|| primary.id().trim_start_matches("box-").to_string()),
+        primary_enabled: s.can_box_action(&target, primary),
+    })
 }
 
 thread_local! {
@@ -325,26 +420,22 @@ thread_local! {
     static FIELDS: RefCell<[TextEdit; 3]> = RefCell::new(Default::default());
 }
 
-/// The navigation rail's width on Boxes (`RAIL` in psycho/prototype/shell.tsx, plus its hairline).
-pub const RAIL_WIDTH: f32 = 57.0;
+/// The sidebar's width (`Sidebar` in psycho/prototype/shell.tsx, plus its hairline).
+pub const SIDEBAR_WIDTH: f32 = 233.0;
 
-/// The whole window: the scripted navigation (`prototypeNav`) beside the scripted page
-/// (`prototype`), or beside `live` — the classic surfaces `ui::prototype_live` hands in — on
-/// Boxes. On a manager's Terminal and Files tabs, `live` sits under the page's header.
+/// The whole window: the scripted sidebar (`prototypeNav`) beside the scripted page
+/// (`prototype`). `live`, the classic surfaces `ui::prototype_live` hands in, goes under the
+/// page: in Boxes, the open box's terminal, files and inspector under its scripted header; on a
+/// manager's Terminal and Files tabs, the same under the manager's header.
 pub fn view(s: &State, p: &Prototype, live: Option<El>) -> El {
     // The prototype is light only for now (docs/design/onboarding/README.md).
     let palette = &Palette::new(false);
     FIELDS.with(|f| *f.borrow_mut() = [p.repo.clone(), p.name.clone(), p.token.clone()]);
     let m = model(s, p);
-    let page = match (p.screen, live) {
-        (Screen::Boxes, Some(live)) => live,
-        (_, live) => {
-            let page = s.psycho.render("prototype", &m, palette);
-            match live {
-                Some(live) => rune::col().w_full().h_full().child(page).child(live),
-                None => page,
-            }
-        }
+    let page = s.psycho.render("prototype", &m, palette);
+    let page = match live {
+        Some(live) => rune::col().w_full().h_full().child(page).child(live),
+        None => page,
     };
     let mut body = rune::row().key("proto-body").w_full().grow(1.0).min_h(0.0);
     if p.screen != Screen::Setup {
@@ -387,12 +478,32 @@ pub fn field_node(field: &str, placeholder: &str, mono: bool, _app: &Palette) ->
 /// Runs a request from the script.
 pub fn apply(s: &mut State, op: Op) {
     let now = s.now;
+    // The open box's header acts on the classic app's own state.
+    match op {
+        Op::BoxFiles {} => return s.toggle_files(),
+        Op::BoxInspector {} => return s.toggle_inspector(),
+        Op::BoxDesktop {} => return s.open_desktop(),
+        Op::BoxPrimary {} => {
+            let Some((h, b)) = s.selected_box() else { return };
+            let target = BoxRef::new(&h.id, &b.id);
+            let primary = crate::ui::psycho::workspace::primary_action(b);
+            if !s.can_box_action(&target, primary) {
+                return;
+            }
+            return if primary == crate::app::actions::Action::Start {
+                s.start_selected()
+            } else {
+                s.open_box_action(primary, vec![target])
+            };
+        }
+        _ => {}
+    }
     let Some(p) = &mut s.prototype else { return };
     p.apply(op, now);
-    // Showing a demo box: select it in the classic app, with its files or its terminal.
+    // Showing a box: select it in the classic app, with its files or its terminal.
     let Some((id, files)) = p.focus.take() else { return };
     let Some(host) = s.active_host().map(|h| h.id.clone()) else { return };
-    s.select(BoxRef::new(&host, id));
+    s.select(BoxRef::new(&host, &id));
     if files.is_some_and(|f| f != s.files.visible) {
         s.toggle_files();
     }

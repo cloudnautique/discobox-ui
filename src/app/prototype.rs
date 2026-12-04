@@ -101,6 +101,17 @@ pub enum Op {
     },
     /// Opens the manager's own box, in Boxes.
     OpenManagerBox {},
+    /// Opens any box from the sidebar, in Boxes.
+    SelectBox {
+        id: String,
+    },
+    /// The open box's header: show its files or its terminal, toggle the inspector, open its
+    /// desktop, and its primary action (start, stop or restore). The shell carries these out on
+    /// the classic app's state.
+    BoxFiles {},
+    BoxInspector {},
+    BoxDesktop {},
+    BoxPrimary {},
     Classic {},
     Restart {},
 }
@@ -292,9 +303,11 @@ pub struct Prototype {
     pub token: TextEdit,
     pub now: f64,
     /// A demo box to select, and whether to show its files, for the shell to carry out.
-    pub focus: Option<(&'static str, Option<bool>)>,
+    pub focus: Option<(String, Option<bool>)>,
     /// The classic selection last seen, once the inventory loaded; `None` before.
     pub seen: Option<Option<String>>,
+    /// The worker task whose box is open in Boxes, when it was opened as that task.
+    pub opened_task: Option<u8>,
 }
 
 /// The demo box the prototype's manager runs in: its terminal is the manager's.
@@ -348,6 +361,7 @@ impl Default for Prototype {
             now: 0.0,
             focus: None,
             seen: None,
+            opened_task: None,
         }
     }
 }
@@ -571,21 +585,29 @@ impl Prototype {
                 let Some(m) = &mut self.manager else { return false };
                 m.tab = tab.min(4);
                 if m.tab >= 3 {
-                    self.focus = Some((MANAGER_BOX, Some(m.tab == 4)));
+                    self.focus = Some((MANAGER_BOX.into(), Some(m.tab == 4)));
                 }
             }
             Op::OpenTask { index } => {
                 let Some(t) = self.manager.as_ref().and_then(|m| m.tasks.get(index as usize)) else { return false };
-                self.focus = Some((t.demo_box, Some(false)));
+                self.focus = Some((t.demo_box.into(), Some(false)));
                 self.screen = Screen::Boxes;
+                self.opened_task = Some(index);
             }
             Op::OpenManagerBox {} => {
                 if self.manager.is_none() {
                     return false;
                 }
-                self.focus = Some((MANAGER_BOX, Some(false)));
+                self.focus = Some((MANAGER_BOX.into(), Some(false)));
                 self.screen = Screen::Boxes;
+                self.opened_task = None;
             }
+            Op::SelectBox { id } => {
+                self.focus = Some((id, Some(false)));
+                self.screen = Screen::Boxes;
+                self.opened_task = None;
+            }
+            Op::BoxFiles {} | Op::BoxInspector {} | Op::BoxDesktop {} | Op::BoxPrimary {} => {}
             Op::AddRepo {} => {
                 let Some(slug) = self.slug() else { return false };
                 let Some(m) = &mut self.manager else { return false };
@@ -711,11 +733,11 @@ impl Prototype {
         }
         self.seen = Some(selected.clone());
         let live = self.screen == Screen::Manager && self.manager.as_ref().is_some_and(|m| m.tab >= 3);
+        self.opened_task = None;
         if selected.is_some() && self.screen != Screen::Boxes && !live && !self.classic {
             self.screen = Screen::Boxes;
-            return true;
         }
-        false
+        true
     }
 
     /// When the prototype next needs a frame.
@@ -1008,10 +1030,10 @@ mod tests {
         let mut p = Prototype::default();
         setup_with_repo(&mut p);
         run(&mut p, [Op::DecideLater {}, Op::StartManager {}, Op::SetTab { tab: 4 }]);
-        assert_eq!(p.focus.take(), Some((MANAGER_BOX, Some(true))), "Files shows the manager's box");
+        assert_eq!(p.focus.take(), Some((MANAGER_BOX.into(), Some(true))), "Files shows the manager's box");
         assert!(!p.apply(Op::OpenTask { index: 0 }, 0.0), "no workers yet");
         run(&mut p, [Op::OpenManagerBox {}]);
-        assert_eq!((p.screen, p.focus), (Screen::Boxes, Some((MANAGER_BOX, Some(false)))));
+        assert_eq!((p.screen, p.focus), (Screen::Boxes, Some((MANAGER_BOX.into(), Some(false)))));
     }
 
     #[test]
