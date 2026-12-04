@@ -159,7 +159,6 @@ each other.
 - [x] Discobox icon for native windows, the macOS app bundle, the Windows
       executable and the Linux box-link desktop entry.
 
-- [ ] Signed and notarized macOS `.app` in CI. Today it's a bare binary
-      that Gatekeeper quarantines.
+- [ ] Sign and notarize the macOS `Discobox.app` bundle produced by CI.
 - [ ] A signed Windows build, and Linux packaging (AppImage or .deb).
-- [ ] A `rune-v*` tag that cuts a pre-release with all three.
+- [x] Publish all three packages as a prerelease on `rune-v*` tags.
