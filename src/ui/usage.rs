@@ -2,8 +2,12 @@ use super::{icons, widgets};
 use crate::app::State;
 use crate::theme::{Palette, font};
 use crate::usage::{Computer, Window, unix_now};
-use rune::{El, Phase, ScrollSpec, col, el, icon, row, text};
+#[cfg(test)]
+use rune::icon;
+use rune::{El, Phase, ScrollSpec, col, el, row, text};
 
+/// The Rust shelf, kept as the parity oracle for `psycho/usage/shelf.tsx` (`ui::parity`).
+#[cfg(test)]
 pub fn shelf(s: &State, p: &Palette) -> El {
     let expanded = s.prefs.harness_usage_expanded;
     let count = s.hosts.iter().filter(|h| h.connection.is_connected()).count();
@@ -37,29 +41,7 @@ pub fn shelf(s: &State, p: &Palette) -> El {
     }));
     let mut result = col().key("harness-usage").w_full().child(widgets::hairline_h(p));
     if expanded {
-        result = result.child(
-            el().key("usage-resize")
-                .h(6.0)
-                .w_full()
-                .center()
-                .cursor(rune::Cursor::ResizeNs)
-                .label("Resize harness usage")
-                .help("Drag to resize harness usage")
-                .on_drag(|s: &mut State, drag, _| match drag.phase {
-                    Phase::Down => s.usage.resize_origin = Some(s.prefs.harness_usage_shelf_height),
-                    Phase::Move => {
-                        if let Some(height) = s.usage.resize_origin {
-                            s.prefs.harness_usage_shelf_height =
-                                (height - f64::from(drag.dy)).clamp(120.0, 320.0).round();
-                        }
-                    }
-                    Phase::Up => {
-                        s.usage.resize_origin = None;
-                        s.prefs_changed();
-                    }
-                })
-                .child(el().size(28.0, 3.0).radius(2.0).fill(p.border)),
-        );
+        result = result.child(resize_handle(p));
     }
     result = result.child(header);
     if expanded {
@@ -77,6 +59,31 @@ pub fn shelf(s: &State, p: &Palette) -> El {
         );
     }
     result
+}
+
+/// The drag handle above the expanded shelf that sets `harnessUsageShelfHeight` (120 to 320).
+/// The scripted shelf places it as the `usageResize` host node: drags stay in Rust.
+pub(crate) fn resize_handle(p: &Palette) -> El {
+    el().key("usage-resize")
+        .h(6.0)
+        .w_full()
+        .center()
+        .cursor(rune::Cursor::ResizeNs)
+        .label("Resize harness usage")
+        .help("Drag to resize harness usage")
+        .on_drag(|s: &mut State, drag, _| match drag.phase {
+            Phase::Down => s.usage.resize_origin = Some(s.prefs.harness_usage_shelf_height),
+            Phase::Move => {
+                if let Some(height) = s.usage.resize_origin {
+                    s.prefs.harness_usage_shelf_height = (height - f64::from(drag.dy)).clamp(120.0, 320.0).round();
+                }
+            }
+            Phase::Up => {
+                s.usage.resize_origin = None;
+                s.prefs_changed();
+            }
+        })
+        .child(el().size(28.0, 3.0).radius(2.0).fill(p.border))
 }
 
 pub fn details(s: &State, p: &Palette) -> El {
@@ -145,19 +152,7 @@ fn computer_card(computer: &Computer, full: bool, p: &Palette) -> El {
         }
     }
     for reading in computer.snapshot.readings.values() {
-        let elapsed = unix_now().saturating_sub(reading.timestamp).max(0);
-        let age = if elapsed < 60 {
-            if full { "Updated just now".into() } else { "Last reading just now".into() }
-        } else {
-            let prefix = if !full {
-                "Last reading"
-            } else if elapsed / 60 > 15 {
-                "Observed"
-            } else {
-                "Updated"
-            };
-            format!("{prefix} {} ago", abbreviated(elapsed))
-        };
+        let age = reading_age(unix_now().saturating_sub(reading.timestamp).max(0), full);
         card = card.child(
             row()
                 .gap(5.0)
@@ -187,15 +182,7 @@ fn computer_card(computer: &Computer, full: bool, p: &Palette) -> El {
 }
 
 fn quota(window: &Window, full: bool, p: &Palette) -> El {
-    let title = if full {
-        window.title.as_str()
-    } else {
-        match window.title.as_str() {
-            "5-hour window" => "5h",
-            "Weekly" => "Week",
-            title => title,
-        }
-    };
+    let title = if full { window.title.as_str() } else { short_title(&window.title) };
     let color = if window.used >= 90.0 { p.warning } else { p.accent };
     let track = row()
         .grow(1.0)
@@ -222,6 +209,31 @@ fn quota(window: &Window, full: bool, p: &Palette) -> El {
         item = item.child(text(reset).font(font::CAPTION).color(p.text_secondary).w(120.0).help(help));
     }
     item
+}
+
+/// How old a reading is, `elapsed` seconds after it: "Last reading 2 d ago" on the shelf,
+/// "Updated 3 min ago" or "Observed 1 hr ago" in the details sheet.
+pub(crate) fn reading_age(elapsed: i64, full: bool) -> String {
+    if elapsed < 60 {
+        return if full { "Updated just now".into() } else { "Last reading just now".into() };
+    }
+    let prefix = if !full {
+        "Last reading"
+    } else if elapsed / 60 > 15 {
+        "Observed"
+    } else {
+        "Updated"
+    };
+    format!("{prefix} {} ago", abbreviated(elapsed))
+}
+
+/// A quota window's title as the shelf shows it.
+pub(crate) fn short_title(title: &str) -> &str {
+    match title {
+        "5-hour window" => "5h",
+        "Weekly" => "Week",
+        title => title,
+    }
 }
 
 fn abbreviated(seconds: i64) -> String {

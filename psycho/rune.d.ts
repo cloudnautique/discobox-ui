@@ -68,13 +68,14 @@ declare module "@rune/ui" {
   // This app's host nodes (src/ui/psycho/mod.rs, `options`).
 
   /** Icon names the `icon` host node knows (src/ui/psycho/mod.rs, `icon`). */
-  export type IconName = "x" | "copy" | "refresh" | "monitor" | "network" | "globe" | "chevron-down" | "alert";
+  export type IconName = "x" | "copy" | "refresh" | "monitor" | "network" | "globe" | "chevron-down" | "chevron-right" | "alert";
   /** The app's text styles (`theme::font`) the `wrapAnywhere` host node takes. */
   export type FontName = "caption" | "callout" | "callout-medium" | "body" | "headline";
 
   export interface IconProps { key?: string; size?: number; color?: Color }
   export interface SpinnerProps { key?: string; size?: number }
   export interface WrapAnywhereProps { key?: string; font?: FontName; color?: Color; selectable?: boolean }
+  export interface UsageResizeProps { key?: string }
   export interface SegmentedProps {
     key?: string;
     /** The bar's key; segment `i` is keyed `<name>-<i>`. */
@@ -102,6 +103,8 @@ declare namespace JSX {
     spinner: import("@rune/ui").SpinnerProps;
     /** Text that may break inside a word (addresses, errors): `El::wrap_anywhere`. */
     wrapAnywhere: import("@rune/ui").WrapAnywhereProps & { children: string };
+    /** The usage shelf's resize handle (a drag, kept in Rust). */
+    usageResize: import("@rune/ui").UsageResizeProps;
     /** One choice of a few, as a radio group (`widgets::segmented`). */
     segmented: import("@rune/ui").SegmentedProps;
   }

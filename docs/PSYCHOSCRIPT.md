@@ -25,8 +25,10 @@ Rust model types (src/ui/psycho/<view>.rs)
   `src/ui/psycho/mod.rs` lists them, and they are pinned whenever the script starts or reloads.
   `PsychoUi::render(name, &model, palette)` draws one, memoized on the model's hash, the script
   version and the appearance.
-- **Host nodes** are Rust widgets that scripts place as JSX tags: `icon`, `spinner` and
-  `wrapAnywhere` today. The terminal, file tables, editors and text input, drag and drop, popups
+- **Host nodes** are Rust widgets that scripts place as JSX tags: `icon`, `spinner`,
+  `wrapAnywhere`, `segmented` and `usageResize` today. `segmented` is the Rust radio group
+  (`widgets::segmented_with`), because `@rune/ui` has no `radiogroup` role or `checked` prop.
+  The terminal, file tables, editors and text input, drag and drop, popups
   and key routing stay in Rust. A scripted view that needs one of them gets it as a host node.
   Popups open from `apply` (for example `PortMenu`).
 
@@ -77,7 +79,7 @@ Order from the spike report: read-mostly views first.
 | View | Script | Status |
 | --- | --- | --- |
 | Inspector (Services, Box, Tags) | `psycho/inspector/` | 🟡 Scripted, at pixel and accessibility parity in 14 scenes (light and dark; Services read, finding with errors, Open enabled, desktop opening, no ports, empty, a service problem; Box and Tags for running, stopped and failed boxes). The Rust view remains as the test oracle; removing it is next. |
-| Usage shelf | — | ⬜ |
+| Usage shelf | `psycho/usage/` | 🟡 Scripted, at pixel and accessibility parity in 7 scenes. The resize handle stays a Rust host node (`usageResize`), and the Details sheet stays Rust. The Rust shelf remains as the test oracle. |
 | Task rail cards | — | ⬜ |
 | Settings pages | — | ⬜ |
 | Sidebar rows (`virtualList`) | — | ⬜ |

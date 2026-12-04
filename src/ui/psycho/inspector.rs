@@ -267,5 +267,7 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
                 tx.copy(address);
             }
         }
+        // Other views' actions; `psycho::apply` never routes them here.
+        _ => {}
     }
 }
