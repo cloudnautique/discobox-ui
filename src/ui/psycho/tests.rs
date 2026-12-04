@@ -41,8 +41,8 @@ fn lab(box_id: &str, section: &str) -> State {
 }
 
 /// Presses a probe the script draws in place of the inspector, which dispatches `action` (JSON),
-/// and returns the links the app asked to open.
-fn press_probe(s: State, action: &str) -> Vec<String> {
+/// and returns the runtime after the press.
+fn press_probe_runtime(s: State, action: &str) -> Runtime<State> {
     let source = format!(
         "import {{ dispatch }} from \"@app\";\n\
          export function inspector() {{ return <col><box key=\"probe\" w={{40}} h={{40}} onPress={{() => dispatch({action})}} /></col>; }}"
@@ -51,16 +51,17 @@ fn press_probe(s: State, action: &str) -> Vec<String> {
     let mut rt = Runtime::new(s, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
     rt.frame(0.0);
     let Some((x, y)) = rt.find("probe") else {
-        panic!(
-            "no probe: {:?} {:?}",
-            rt.state.psycho.script.error(),
-            rt.state.psycho.script.log().into_iter().map(|l| l.message).collect::<Vec<_>>()
-        )
+        panic!("no probe: {:?}", rt.state.psycho.script.error());
     };
     rt.pointer_down(x, y);
     rt.pointer_up(x, y);
     rt.frame(0.01);
-    rt.take_url_requests()
+    rt
+}
+
+/// [`press_probe_runtime`], returning the links the app asked to open.
+fn press_probe(s: State, action: &str) -> Vec<String> {
+    press_probe_runtime(s, action).take_url_requests()
 }
 
 fn json(text: &str) -> Data {
@@ -201,6 +202,38 @@ fn open_port_derives_the_scheme_from_the_forward() {
     }
     // The demo never opens a port.
     assert!(press_probe(demo("demo-ui", "services"), r#"{ type: "openPort", port: 5173, udp: false }"#).is_empty());
+}
+
+/// The TCP port's Open menu, pressed in the scripted inspector, is the Rust popup, and its
+/// HTTPS item opens the forward as `https://`.
+#[test]
+fn the_scripted_tcp_port_menu_opens_the_rust_popup() {
+    let mut rt = Runtime::new(lab("demo-ui", "services"), crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    let (x, y) = rt.find("port-5432-false/open").expect("the TCP port's Open menu");
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(0.01);
+    let menu = rt.popup_menu().expect("the port menu opened");
+    for id in ["http", "https", "copy"] {
+        assert!(menu.find(id).is_some_and(|item| item.is_enabled()), "{id} missing or disabled");
+    }
+    rt.resolve_popup(Some("https")).unwrap();
+    rt.frame(0.02);
+    assert_eq!(rt.take_url_requests(), ["https://127.0.0.1:5432"]);
+}
+
+/// `portMenu` is refused for anything but a TCP port the box reports, and in the demo.
+#[test]
+fn port_menu_is_refused_for_other_ports() {
+    let menu = r#"{ type: "portMenu", port: 5432, udp: false }"#;
+    assert!(press_probe_runtime(lab("demo-ui", "services"), menu).popup_menu().is_some(), "the probe can open it");
+    for refused in [5173, 6900, 9999] {
+        let action = format!("{{ type: \"portMenu\", port: {refused}, udp: false }}");
+        let rt = press_probe_runtime(lab("demo-ui", "services"), &action);
+        assert!(rt.popup_menu().is_none(), "port {refused} opened a menu");
+    }
+    assert!(press_probe_runtime(demo("demo-ui", "services"), menu).popup_menu().is_none(), "the demo opened a menu");
 }
 
 /// Open Desktop needs a desktop forward on the selected box.
