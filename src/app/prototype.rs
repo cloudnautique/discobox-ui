@@ -29,6 +29,8 @@ pub enum Screen {
     Inbox,
     Credentials,
     Explainer,
+    /// The classic box list and workspace, inside the new shell.
+    Boxes,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -93,6 +95,12 @@ pub enum Op {
     MakeJob {
         index: u8,
     },
+    /// Opens the box a worker task runs in, in Boxes.
+    OpenTask {
+        index: u8,
+    },
+    /// Opens the manager's own box, in Boxes.
+    OpenManagerBox {},
     Classic {},
     Restart {},
 }
@@ -182,6 +190,8 @@ pub enum TaskState {
 pub struct Task {
     pub title: String,
     pub box_name: String,
+    /// The demo box it stands for, in Boxes.
+    pub demo_box: &'static str,
     pub link: String,
     pub state: TaskState,
     pub since: f64,
@@ -281,7 +291,14 @@ pub struct Prototype {
     pub name: TextEdit,
     pub token: TextEdit,
     pub now: f64,
+    /// A demo box to select, and whether to show its files, for the shell to carry out.
+    pub focus: Option<(&'static str, Option<bool>)>,
+    /// The classic selection last seen, once the inventory loaded; `None` before.
+    pub seen: Option<Option<String>>,
 }
+
+/// The demo box the prototype's manager runs in: its terminal is the manager's.
+pub const MANAGER_BOX: &str = "demo-ui";
 
 /// The saved GitHub credential, and the server's.
 pub const PERSONAL: &str = "GitHub · personal";
@@ -329,6 +346,8 @@ impl Default for Prototype {
             name: TextEdit::default(),
             token: TextEdit::default().secure(),
             now: 0.0,
+            focus: None,
+            seen: None,
         }
     }
 }
@@ -551,6 +570,21 @@ impl Prototype {
             Op::SetTab { tab } => {
                 let Some(m) = &mut self.manager else { return false };
                 m.tab = tab.min(4);
+                if m.tab >= 3 {
+                    self.focus = Some((MANAGER_BOX, Some(m.tab == 4)));
+                }
+            }
+            Op::OpenTask { index } => {
+                let Some(t) = self.manager.as_ref().and_then(|m| m.tasks.get(index as usize)) else { return false };
+                self.focus = Some((t.demo_box, Some(false)));
+                self.screen = Screen::Boxes;
+            }
+            Op::OpenManagerBox {} => {
+                if self.manager.is_none() {
+                    return false;
+                }
+                self.focus = Some((MANAGER_BOX, Some(false)));
+                self.screen = Screen::Boxes;
             }
             Op::AddRepo {} => {
                 let Some(slug) = self.slug() else { return false };
@@ -589,7 +623,7 @@ impl Prototype {
                 m.activity.insert(0, (now, Activity::JobAdded { index }));
             }
             Op::Classic {} => self.classic = true,
-            Op::Restart {} => *self = Prototype { now, ..Prototype::default() },
+            Op::Restart {} => *self = Prototype { now, seen: self.seen.take(), ..Prototype::default() },
         }
         true
     }
@@ -662,6 +696,28 @@ impl Prototype {
         }
     }
 
+    /// Follows the classic selection: a box chosen with the chooser, the palette or the arrow keys
+    /// opens in Boxes. The selection the inventory restores on load is only noted.
+    pub fn follow(&mut self, selected: Option<String>, loaded: bool) -> bool {
+        if !loaded {
+            return false;
+        }
+        let Some(seen) = &self.seen else {
+            self.seen = Some(selected);
+            return false;
+        };
+        if *seen == selected {
+            return false;
+        }
+        self.seen = Some(selected.clone());
+        let live = self.screen == Screen::Manager && self.manager.as_ref().is_some_and(|m| m.tab >= 3);
+        if selected.is_some() && self.screen != Screen::Boxes && !live && !self.classic {
+            self.screen = Screen::Boxes;
+            return true;
+        }
+        false
+    }
+
     /// When the prototype next needs a frame.
     pub fn next_wake(&self) -> Option<f64> {
         let m = self.manager.as_ref()?;
@@ -722,15 +778,16 @@ impl Prototype {
                 let event = EVENTS[m.events].1;
                 m.events += 1;
                 changed = true;
-                let (title, box_name, link) = match event {
-                    Event::Worker { title, box_name, link } => (title, box_name, link),
-                    Event::Ask { title, box_name } => (title, box_name, ""),
+                let (title, box_name, link, demo_box) = match event {
+                    Event::Worker { title, box_name, link, demo_box } => (title, box_name, link, demo_box),
+                    Event::Ask { title, box_name, demo_box } => (title, box_name, "", demo_box),
                 };
                 let task = m.tasks.len();
                 let ask = matches!(event, Event::Ask { .. });
                 m.tasks.push(Task {
                     title: title.into(),
                     box_name: box_name.into(),
+                    demo_box,
                     link: link.into(),
                     state: if ask { TaskState::Waiting } else { TaskState::Working },
                     since: now,
@@ -772,19 +829,38 @@ enum Event {
         title: &'static str,
         box_name: &'static str,
         link: &'static str,
+        demo_box: &'static str,
     },
     /// A worker that asks for GitHub access its manager can share before it starts.
     Ask {
         title: &'static str,
         box_name: &'static str,
+        demo_box: &'static str,
     },
 }
 
-/// What happens after the first report, in seconds after it.
+/// What happens after the first report, in seconds after it. Each worker stands for a demo box
+/// (src/client/demo.rs), so "Open box" lands on a real workspace.
 const EVENTS: [(f64, Event); 3] = [
-    (4.0, Event::Worker { title: "Triage 4 new issues", box_name: "worker-triage", link: "Issue #1193" }),
-    (7.0, Event::Worker { title: "Rebase #1174 on main", box_name: "worker-rebase", link: "PR #1174" }),
-    (11.0, Event::Ask { title: "Sync label colours", box_name: "worker-label-sync" }),
+    (
+        4.0,
+        Event::Worker {
+            title: "Triage 4 new issues",
+            box_name: "worker-triage",
+            link: "Issue #1193",
+            demo_box: "demo-api",
+        },
+    ),
+    (
+        7.0,
+        Event::Worker {
+            title: "Rebase #1174 on main",
+            box_name: "worker-rebase",
+            link: "PR #1174",
+            demo_box: "demo-tests",
+        },
+    ),
+    (11.0, Event::Ask { title: "Sync label colours", box_name: "worker-label-sync", demo_box: "demo-api" }),
 ];
 
 #[cfg(test)]
@@ -915,6 +991,27 @@ mod tests {
         assert!(!p.apply(Op::MakeJob { index: 9 }, 0.0));
         let m = p.manager.as_ref().unwrap();
         assert_eq!(m.jobs, [Job::Picked { job: 0, schedule: 0 }, Job::Suggested { index: 2 }]);
+    }
+
+    #[test]
+    fn choosing_a_box_elsewhere_opens_boxes() {
+        let mut p = Prototype::default();
+        assert!(!p.follow(Some("demo-ui".into()), false), "nothing before the inventory loads");
+        assert!(!p.follow(Some("demo-ui".into()), true), "the restored selection is only noted");
+        assert_eq!(p.screen, Screen::Home);
+        assert!(p.follow(Some("demo-api".into()), true));
+        assert_eq!(p.screen, Screen::Boxes);
+    }
+
+    #[test]
+    fn tasks_and_tabs_open_their_demo_boxes() {
+        let mut p = Prototype::default();
+        setup_with_repo(&mut p);
+        run(&mut p, [Op::DecideLater {}, Op::StartManager {}, Op::SetTab { tab: 4 }]);
+        assert_eq!(p.focus.take(), Some((MANAGER_BOX, Some(true))), "Files shows the manager's box");
+        assert!(!p.apply(Op::OpenTask { index: 0 }, 0.0), "no workers yet");
+        run(&mut p, [Op::OpenManagerBox {}]);
+        assert_eq!((p.screen, p.focus), (Screen::Boxes, Some((MANAGER_BOX, Some(false)))));
     }
 
     #[test]

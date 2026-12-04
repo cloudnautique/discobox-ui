@@ -1052,8 +1052,11 @@ impl State {
     pub fn tick(&mut self, now: f64) -> bool {
         let mut changed = self.action_sheet_wake().is_some_and(|at| now >= at);
         self.now = now;
+        let loaded = self.loaded();
+        let selected = self.selected.as_ref().map(|b| b.id.clone());
         if let Some(p) = &mut self.prototype {
             changed |= p.tick(now);
+            changed |= p.follow(selected, loaded);
         }
         if self.report_deadline.get().is_some_and(|(_, at)| at.is_finite() && crate::activity::now() >= at) {
             self.report_deadline.set(None);

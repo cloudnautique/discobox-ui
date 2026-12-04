@@ -22,7 +22,10 @@ function Header({ g }: { g: ManagerModel }) {
           </row>
           <text {...T.calloutSecondary}>{managerSubtitle(g)}</text>
         </col>
-        <Btn k="mgr-terminal" small onPress={go({ op: "setTab", tab: 3 })}>Open terminal</Btn>
+        <row gap={8}>
+          {g.tab !== 3 && <Btn k="mgr-terminal" small onPress={go({ op: "setTab", tab: 3 })}>Open terminal</Btn>}
+          <Btn k="mgr-boxes" small kind="ghost" onPress={go({ op: "openManagerBox" })}>Open in Boxes</Btn>
+        </row>
       </row>
       <row px={28} gap={22} h={34} align="end">
         {TABS.map((t, i) => (
@@ -335,6 +338,9 @@ function Rail({ g, m }: { g: ManagerModel; m: PrototypeModel }) {
               <text {...T.caption} grow={1} minW={0} noWrap truncate>{taskSub(t)}</text>
               {t.link !== "" && <text size={12} weight={500} color={C.accent}>{t.link}</text>}
             </row>
+            <row gap={10} align="center">
+              <Link k={`task-open-${i}`} onPress={go({ op: "openTask", index: i })}>Open box →</Link>
+            </row>
             {review !== undefined && (
               <row><Btn k={`task-review-${i}`} small kind="primary" onPress={go({ op: "review", id: review.id })}>Review approvals (1)</Btn></row>
             )}
@@ -354,24 +360,35 @@ function Rail({ g, m }: { g: ManagerModel; m: PrototypeModel }) {
   );
 }
 
-function Stub(p: { what: string }) {
+/** Over a live tab: whose terminal or files these are, since the pane under it is the box's own. */
+function LiveBar({ g }: { g: ManagerModel }) {
   return (
-    <Card pad={20} gap={8}>
-      <text {...T.headline}>{`${p.what} stays in the classic view for now`}</text>
-      <P>The terminal and file tables are Rust views. In the real build they sit in this tab as host nodes; the prototype sends you to the classic window instead.</P>
-      <row><Btn k="stub-classic" small onPress={go({ op: "classic" })}>Open classic view</Btn></row>
-    </Card>
+    <row w="full" px={28} py={8} gap={10} align="center" fill={C.canvas}>
+      <Dot color={C.ink} size={6} />
+      <text {...T.caption} color={C.ink} grow={1} noWrap truncate>{g.tab === 3
+        ? `${g.name}’s agent session. Type to talk to it; shell tabs open beside it.`
+        : `${g.name}’s workspace files.`}</text>
+      <text {...T.caption} noWrap>Demo: this is the demo box “Native macOS workspace”.</text>
+    </row>
   );
 }
 
 export function Manager({ m }: { m: PrototypeModel }) {
   const g = m.manager;
   if (g === undefined) return <col grow={1} />;
+  if (g.tab >= 3) {
+    // Terminal and Files: Rust puts the box's live pane under this.
+    return (
+      <col w="full" fill={C.window}>
+        <Header g={g} />
+        <LiveBar g={g} />
+        <Hairline />
+      </col>
+    );
+  }
   const body = g.tab === 1 ? <Report g={g} />
     : g.tab === 2 ? <Jobs g={g} />
-      : g.tab === 3 ? <Stub what="The terminal" />
-        : g.tab === 4 ? <Stub what="Files" />
-          : g.repo === undefined ? <NoRepo g={g} />
+      : g.repo === undefined ? <NoRepo g={g} />
             : g.assessment !== undefined ? <Assessment g={g} m={m} />
               : <Overview g={g} m={m} />;
   const rail = g.tab === 0 && g.repo !== undefined && g.assessment === undefined;

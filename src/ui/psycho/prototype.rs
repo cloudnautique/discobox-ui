@@ -4,10 +4,10 @@
 //! views). The script asks for changes with `Action::Proto`. Text fields and the modal sheet stay
 //! in Rust: `protoField` host nodes bound to the prototype's `TextEdit`s, and `widgets::sheet`.
 
-use crate::app::State;
 use crate::app::prototype::{
     Access, Activity, Field, Grant, Job, Need, Op, Prototype, Requester, STEP_SECONDS, Screen, Sheet, Source, TaskState,
 };
+use crate::app::{BoxRef, State};
 use crate::theme::Palette;
 use rune::{El, TextEdit};
 use serde::Serialize;
@@ -325,15 +325,34 @@ thread_local! {
     static FIELDS: RefCell<[TextEdit; 3]> = RefCell::new(Default::default());
 }
 
-/// The whole window, drawn by the script.
-pub fn view(s: &State, p: &Prototype, _app: &Palette) -> El {
+/// The navigation rail's width on Boxes (`RAIL` in psycho/prototype/shell.tsx, plus its hairline).
+pub const RAIL_WIDTH: f32 = 57.0;
+
+/// The whole window: the scripted navigation (`prototypeNav`) beside the scripted page
+/// (`prototype`), or beside `live` — the classic surfaces `ui::prototype_live` hands in — on
+/// Boxes. On a manager's Terminal and Files tabs, `live` sits under the page's header.
+pub fn view(s: &State, p: &Prototype, live: Option<El>) -> El {
     // The prototype is light only for now (docs/design/onboarding/README.md).
     let palette = &Palette::new(false);
     FIELDS.with(|f| *f.borrow_mut() = [p.repo.clone(), p.name.clone(), p.token.clone()]);
     let m = model(s, p);
-    let mut root = rune::col().key("root").w_full().h_full().child(
-        rune::col().key("proto-page").w_full().grow(1.0).min_h(0.0).child(s.psycho.render("prototype", &m, palette)),
-    );
+    let page = match (p.screen, live) {
+        (Screen::Boxes, Some(live)) => live,
+        (_, live) => {
+            let page = s.psycho.render("prototype", &m, palette);
+            match live {
+                Some(live) => rune::col().w_full().h_full().child(page).child(live),
+                None => page,
+            }
+        }
+    };
+    let mut body = rune::row().key("proto-body").w_full().grow(1.0).min_h(0.0);
+    if p.screen != Screen::Setup {
+        body =
+            body.child(s.psycho.render("prototypeNav", &m, palette)).child(super::super::widgets::hairline_v(palette));
+    }
+    body = body.child(rune::col().key("proto-page").grow(1.0).min_w(0.0).h_full().child(page));
+    let mut root = rune::col().key("root").w_full().h_full().fill(palette.surface).child(body);
     if let Some(sheet) = &m.sheet {
         let width = if matches!(sheet, SheetModel::Approval { .. }) { 860.0 } else { 600.0 };
         let content = s.psycho.render("prototypeSheet", &m, palette);
@@ -368,8 +387,19 @@ pub fn field_node(field: &str, placeholder: &str, mono: bool, _app: &Palette) ->
 /// Runs a request from the script.
 pub fn apply(s: &mut State, op: Op) {
     let now = s.now;
+    let Some(p) = &mut s.prototype else { return };
+    p.apply(op, now);
+    // Showing a demo box: select it in the classic app, with its files or its terminal.
+    let Some((id, files)) = p.focus.take() else { return };
+    let Some(host) = s.active_host().map(|h| h.id.clone()) else { return };
+    s.select(BoxRef::new(&host, id));
+    if files.is_some_and(|f| f != s.files.visible) {
+        s.toggle_files();
+    }
+    let selected = s.selected.as_ref().map(|b| b.id.clone());
     if let Some(p) = &mut s.prototype {
-        p.apply(op, now);
+        // The prototype chose this; it isn't a selection to follow.
+        p.seen = Some(selected);
     }
 }
 

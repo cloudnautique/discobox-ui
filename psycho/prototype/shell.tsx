@@ -1,11 +1,11 @@
 // The prototype's sidebar: computer, primary nav, then Needs you / Managers / Working.
 import type { Child } from "@rune/ui";
 import type { PrototypeModel, Screen } from "../model";
-import { Btn, C, Dot, Label, Light, T, go } from "./kit";
-import { ago, approvalShort, taskSub } from "./copy";
+import { Btn, C, Dot, Label, Light, T, Tile, go } from "./kit";
+import { ago, approvalShort, initials, taskSub } from "./copy";
 
 /** One row of the sidebar's lists. */
-type SideItem = { title: string; sub: string; light: string; review?: string; selected?: boolean };
+type SideItem = { title: string; sub: string; light: string; review?: string; selected?: boolean; task?: number };
 
 type Nav = { k: string; glyph: string; title: string; screen?: Screen; count?: number; attention?: boolean; classic?: boolean };
 
@@ -63,14 +63,15 @@ export function Sidebar({ m }: { m: PrototypeModel }) {
     title: g.name, sub: g.repo ?? "No repository yet", light: g.repo === undefined ? "idle" : "working", selected: m.screen === "manager",
   }];
   const working: SideItem[] = (g?.tasks ?? [])
-    .filter((t) => t.state === "working" || t.state === "waiting")
-    .map((t) => ({ title: t.title, sub: taskSub(t), light: t.state === "waiting" ? "attention" : "working" }));
+    .map((t, i) => ({ t, i }))
+    .filter(({ t }) => t.state === "working" || t.state === "waiting")
+    .map(({ t, i }) => ({ title: t.title, sub: taskSub(t), light: t.state === "waiting" ? "attention" : "working", task: i }));
   const screen = m.screen === "setup" ? (hasManager ? "manager" : "home") : m.screen === "explainer" ? "credentials" : m.screen;
   const nav: Nav[] = [
     { k: "nav-home", glyph: "H", title: "Home", screen: "home" },
     { k: "nav-managers", glyph: "M", title: "Managers", screen: hasManager ? "manager" : "home", count: managers.length },
     { k: "nav-inbox", glyph: "I", title: "Inbox", screen: "inbox", count: m.approvals.length, attention: true },
-    { k: "nav-boxes", glyph: "B", title: "Boxes", classic: true },
+    { k: "nav-boxes", glyph: "B", title: "Boxes", screen: "boxes" },
     { k: "nav-credentials", glyph: "K", title: "Credentials", screen: "credentials" },
   ];
   const selected = (n: Nav) =>
@@ -83,7 +84,7 @@ export function Sidebar({ m }: { m: PrototypeModel }) {
         <Label>Demo</Label>
       </row>
       <col gap={2}>
-        {nav.map((n) => <NavRow n={n} selected={selected(n)} dim={!hasManager && n.k !== "nav-home" && n.k !== "nav-credentials"} />)}
+        {nav.map((n) => <NavRow n={n} selected={selected(n)} dim={!hasManager && n.k !== "nav-home" && n.k !== "nav-credentials" && n.k !== "nav-boxes"} />)}
       </col>
       <col grow={1} minH={0} gap={4} scrollY>
         {needsYou.length > 0 && (
@@ -100,7 +101,7 @@ export function Sidebar({ m }: { m: PrototypeModel }) {
         )}
         {working.length > 0 && (
           <Section title={`Working · ${working.length}`}>
-            {working.map((it, i) => <Item k={`side-working-${i}`} item={it} onPress={go({ op: "nav", screen: "manager" })} />)}
+            {working.map((it, i) => <Item k={`side-working-${i}`} item={it} onPress={go({ op: "openTask", index: it.task ?? 0 })} />)}
           </Section>
         )}
       </col>
@@ -111,6 +112,46 @@ export function Sidebar({ m }: { m: PrototypeModel }) {
           <Btn k="proto-restart" small kind="ghost" onPress={go({ op: "restart" })}>Start over</Btn>
         </row>
       </col>
+    </col>
+  );
+}
+
+/** The rail's width; `RAIL_WIDTH` in src/ui/psycho/prototype.rs adds its hairline. */
+export const RAIL = 56;
+
+function RailButton(p: { k: string; glyph: string; title: string; selected: boolean; badge?: number; onPress: () => void }) {
+  return (
+    <col key={p.k} w={40} h={40} center radius={9} fill={p.selected ? C.window : C.sidebar}
+      border={p.selected ? C.line : C.sidebar} borderWidth={1} role="button" label={p.title} cursor="pointer" focusable
+      hover={p.selected ? C.window : C.hover} onPress={p.onPress}>
+      <row w={22} h={22} center radius={6} fill={p.selected ? C.accentSoft : C.block}>
+        <text size={10.5} weight={700} color={p.selected ? C.accent : C.ink2}>{p.glyph}</text>
+      </row>
+      {p.badge !== undefined && p.badge > 0 && <text size={9} weight={700} color={C.accent}>{String(p.badge)}</text>}
+    </col>
+  );
+}
+
+/** The sidebar folded to icons, on Boxes, so the classic box list and terminal get the room. */
+export function Rail({ m }: { m: PrototypeModel }) {
+  const g = m.manager;
+  const waiting = m.approvals.length;
+  return (
+    <col key="proto-rail" w={RAIL} h="full" fill={C.sidebar} pt={12} pb={10} gap={6} align="center">
+      <RailButton k="rail-home" glyph="H" title="Home" selected={false} onPress={go({ op: "nav", screen: "home" })} />
+      <RailButton k="rail-managers" glyph="M" title="Managers" selected={false}
+        onPress={go({ op: "nav", screen: g !== undefined ? "manager" : "home" })} />
+      <RailButton k="rail-inbox" glyph="I" title="Inbox" selected={false} badge={waiting} onPress={go({ op: "nav", screen: "inbox" })} />
+      <RailButton k="rail-boxes" glyph="B" title="Boxes" selected onPress={go({ op: "nav", screen: "boxes" })} />
+      <RailButton k="rail-credentials" glyph="K" title="Credentials" selected={false} onPress={go({ op: "nav", screen: "credentials" })} />
+      <box grow={1} />
+      {g !== undefined && (
+        <col key="rail-manager" w={40} h={40} center radius={9} role="button" label={g.name} cursor="pointer" focusable
+          hover={C.hover} onPress={go({ op: "nav", screen: "manager" })}>
+          <Tile dark size={28}>{initials(g.name)}</Tile>
+        </col>
+      )}
+      {waiting > 0 && <Dot color={C.accent} />}
     </col>
   );
 }

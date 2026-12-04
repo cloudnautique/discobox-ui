@@ -34,17 +34,21 @@ use widgets::{button, hairline_v, icon_button};
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let p = Palette::new(s.prefs.app_appearance.is_dark(cx.system_dark()));
-    if let Some(proto) = s.prototype.as_ref().filter(|proto| !proto.classic) {
-        return psycho::prototype::view(s, proto, &p);
-    }
     let animate_lights = s.presence == Presence::Focused && !cx.is_reduced_motion();
+    if let Some(proto) = s.prototype.as_ref().filter(|proto| !proto.classic) {
+        // The new shell is light only for now; the classic pieces it hosts match it.
+        let light = Palette::new(false);
+        let live = prototype_live(s, proto, cx, animate_lights, &light);
+        let root = psycho::prototype::view(s, proto, live);
+        return overlays(s, cx, &light, root);
+    }
     let mut body = row().grow(1.0).min_h(0.0).w_full();
     let sidebar = s.prefs.sidebar_visible && !s.in_focus_mode();
     let width = cx.window_size().0 - if sidebar { s.sidebar_width } else { 0.0 };
     if sidebar {
         body = body.child(sidebar::sidebar(s, animate_lights, &p)).child(hairline_v(&p));
     }
-    let mut root = col()
+    let root = col()
         .key("root")
         .w_full()
         .h_full()
@@ -53,6 +57,15 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .child(recovery_banners(s, &p))
         .child(body.child(workspace::workspace(s, width, animate_lights, &p)))
         .child(status_bar(s, &p));
+    overlays(s, cx, &p, root)
+}
+
+/// The sheets, dialogs and popups over the window: the chooser, the command palette, new box,
+/// box actions and the rest. Both the classic window and the new shell mount them, so their
+/// shortcuts work in either.
+fn overlays(s: &State, cx: &mut Cx<State>, p: &Palette, mut root: El) -> El {
+    let animate_lights = s.presence == Presence::Focused && !cx.is_reduced_motion();
+    let p = *p;
     if s.chooser.is_some() {
         root = root.child(chooser::chooser(s, animate_lights, &p));
     }
@@ -121,6 +134,64 @@ fn pool_sheet(s: &State, p: &Palette) -> El {
     widgets::sheet("pool-resources", 760.0, content, p, State::close_pool_resources)
 }
 
+/// What the new shell shows live from the classic app, beside or under its scripted views: in
+/// Boxes, the classic toolbar, box list, workspace and status bar; on a manager's Terminal or
+/// Files tab, its box's terminal panes or files. These redraw every frame, so they are placed
+/// next to the memoized scripts rather than inside them as host nodes.
+fn prototype_live(
+    s: &State,
+    proto: &crate::app::prototype::Prototype,
+    cx: &mut Cx<State>,
+    animate_lights: bool,
+    p: &Palette,
+) -> Option<El> {
+    use crate::app::prototype::{MANAGER_BOX, Screen};
+    match proto.screen {
+        Screen::Boxes => {
+            let sidebar = s.prefs.sidebar_visible && !s.in_focus_mode();
+            let width =
+                cx.window_size().0 - psycho::prototype::RAIL_WIDTH - if sidebar { s.sidebar_width } else { 0.0 };
+            let mut body = row().grow(1.0).min_h(0.0).w_full();
+            if sidebar {
+                body = body.child(sidebar::sidebar(s, animate_lights, p)).child(hairline_v(p));
+            }
+            Some(
+                col()
+                    .key("proto-boxes")
+                    .grow(1.0)
+                    .h_full()
+                    .min_w(0.0)
+                    .fill(p.canvas)
+                    .child(toolbar(s, p))
+                    .child(recovery_banners(s, p))
+                    .child(body.child(workspace::workspace(s, width, animate_lights, p)))
+                    .child(status_bar(s, p)),
+            )
+        }
+        Screen::Manager => {
+            let tab = proto.manager.as_ref().map_or(0, |m| m.tab);
+            if tab < 3 {
+                return None;
+            }
+            let pane = match s.selected_box() {
+                Some((_, b)) if b.id == MANAGER_BOX => {
+                    if tab == 4 {
+                        files::pane(s, p)
+                    } else {
+                        shells::panes(s, b, p)
+                    }
+                }
+                _ => col()
+                    .grow(1.0)
+                    .center()
+                    .child(text("Connecting to the manager’s box…").font(font::CALLOUT).color(p.text_secondary)),
+            };
+            Some(col().key("proto-live").grow(1.0).min_h(0.0).w_full().fill(p.canvas).child(pane))
+        }
+        _ => None,
+    }
+}
+
 /// "Computer › Box", or just the computer.
 pub fn window_title(s: &State) -> String {
     let host = s.active_host().map(|h| h.name.clone()).unwrap_or_else(|| "Discobox".into());
@@ -156,7 +227,7 @@ fn toolbar(s: &State, p: &Palette) -> El {
         )
         .child(text(window_title(s)).font(font::HEADLINE).color(p.text).pl(6.0).truncate())
         .child(el().grow(1.0))
-        .child(if s.prototype.is_some() {
+        .child(if s.prototype.as_ref().is_some_and(|proto| proto.classic) {
             button("prototype-open", "Try the new design", true, p).on_press(|s: &mut State| {
                 if let Some(proto) = &mut s.prototype {
                     proto.classic = false;

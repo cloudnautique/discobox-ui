@@ -254,6 +254,10 @@ fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if tx.text_focused() {
         return false;
     }
+    // The new shell's own pages don't show the box list, so the arrows leave it alone there.
+    if s.prototype.as_ref().is_some_and(|p| !p.classic && p.screen != app::prototype::Screen::Boxes) {
+        return false;
+    }
     match ev.key {
         rune::Key::Delete if s.chooser.is_none() && !s.commands_open => ui::actions::open_purge_for_selection(s),
         rune::Key::Up => {
@@ -403,7 +407,19 @@ fn proto_scene(s: &mut State, ops: &[app::prototype::Op], repo: bool, at: f64) {
         }
     }
     s.now = t;
+    let focus = p.focus.take();
     s.prototype = Some(p);
+    if let Some((id, files)) = focus {
+        s.jobs.set_inline(true);
+        s.select(app::BoxRef::new("demo", id));
+        if files == Some(true) {
+            s.toggle_files();
+        }
+        for _ in 0..4 {
+            s.tick(t);
+        }
+        s.jobs.set_inline(false);
+    }
 }
 
 /// Headless scenes run against the demo with jobs inline, so a snapshot shows data.
@@ -810,6 +826,32 @@ fn main() {
                     Op::Nav { screen: Screen::Credentials },
                 ];
                 proto_scene(s, &ops, true, 25.0)
+            }),
+            ("proto-boxes", |s| {
+                use app::prototype::Op;
+                let ops = [
+                    Op::Begin { with_repo: true },
+                    Op::Next {},
+                    Op::Next {},
+                    Op::AddCredential {},
+                    Op::SaveCredential {},
+                    Op::Next {},
+                    Op::StartManager {},
+                    Op::OpenTask { index: 0 },
+                ];
+                proto_scene(s, &ops, true, 25.0)
+            }),
+            ("proto-manager-terminal", |s| {
+                use app::prototype::Op;
+                let ops = [
+                    Op::Begin { with_repo: true },
+                    Op::Next {},
+                    Op::Next {},
+                    Op::DecideLater {},
+                    Op::StartManager {},
+                    Op::SetTab { tab: 3 },
+                ];
+                proto_scene(s, &ops, true, 0.0)
             }),
             ("proto-no-repo", |s| {
                 use app::prototype::Op;
