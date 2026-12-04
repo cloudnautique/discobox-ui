@@ -58,6 +58,10 @@ fn flag(name: &str) -> Option<String> {
 fn init() -> State {
     if demo_requested() {
         let mut s = State::new(vec![hosts::demo()], Prefs::load());
+        // The onboarding prototype opens in demo mode; `--classic` keeps today's window.
+        if !std::env::args().any(|a| a == "--classic") && flag("snap").is_none() && flag("scene").is_none() {
+            s.prototype = Some(app::prototype::Prototype::default());
+        }
         s.connect_all();
         return s;
     }
@@ -375,6 +379,31 @@ fn credential_scene(w: &mut settings::Settings, mode: credentials::Mode, edit_ro
         w.edit_credential_routes();
     }
     w.jobs.set_inline(false);
+}
+
+/// The onboarding prototype after `ops`, with its clock run to `at` seconds.
+fn proto_scene(s: &mut State, ops: &[app::prototype::Op], repo: bool, at: f64) {
+    use app::prototype::{Op, Prototype};
+    demo_scene(s);
+    let mut p = Prototype::default();
+    let mut t = 0.0;
+    for op in ops {
+        if matches!(op, Op::Next {}) && repo && p.repo.text.is_empty() {
+            p.repo = rune::TextEdit::new("acme/terraform-provider-acme");
+        }
+        if matches!(op, Op::SaveCredential {}) {
+            p.token = rune::TextEdit::new("github_pat_demo_token");
+        }
+        p.apply(op.clone(), t);
+        if matches!(op, Op::StartManager {}) {
+            while t < at {
+                t += 0.5;
+                p.tick(t);
+            }
+        }
+    }
+    s.now = t;
+    s.prototype = Some(p);
 }
 
 /// Headless scenes run against the demo with jobs inline, so a snapshot shows data.
@@ -700,6 +729,87 @@ fn main() {
         on_key: Some(on_key),
         scenes: &[
             ("demo", |s| demo_scene(s)),
+            ("proto-first-run", |s| proto_scene(s, &[], false, 0.0)),
+            ("proto-setup-repo", |s| {
+                use app::prototype::Op;
+                proto_scene(
+                    s,
+                    &[Op::Begin { with_repo: true }, Op::PickRecent { repo: "acme/terraform-provider-acme".into() }],
+                    true,
+                    0.0,
+                )
+            }),
+            ("proto-setup-credentials", |s| {
+                use app::prototype::Op;
+                proto_scene(s, &[Op::Begin { with_repo: true }, Op::Next {}, Op::Next {}], true, 0.0)
+            }),
+            ("proto-add-credential", |s| {
+                use app::prototype::Op;
+                proto_scene(
+                    s,
+                    &[Op::Begin { with_repo: true }, Op::Next {}, Op::Next {}, Op::AddCredential {}],
+                    true,
+                    0.0,
+                )
+            }),
+            ("proto-assessment", |s| {
+                use app::prototype::Op;
+                let ops =
+                    [Op::Begin { with_repo: true }, Op::Next {}, Op::Next {}, Op::DecideLater {}, Op::StartManager {}];
+                proto_scene(s, &ops, true, 3.0)
+            }),
+            ("proto-approval", |s| {
+                use app::prototype::Op;
+                let ops = [
+                    Op::Begin { with_repo: true },
+                    Op::Next {},
+                    Op::Next {},
+                    Op::DecideLater {},
+                    Op::StartManager {},
+                    Op::Review { id: "assess-github".into() },
+                ];
+                proto_scene(s, &ops, true, 3.0)
+            }),
+            ("proto-report", |s| {
+                use app::prototype::Op;
+                let ops = [
+                    Op::Begin { with_repo: true },
+                    Op::Next {},
+                    Op::Next {},
+                    Op::AddCredential {},
+                    Op::SaveCredential {},
+                    Op::Next {},
+                    Op::StartManager {},
+                ];
+                proto_scene(s, &ops, true, 12.0)
+            }),
+            ("proto-task-view", |s| {
+                use app::prototype::Op;
+                let ops = [
+                    Op::Begin { with_repo: true },
+                    Op::Next {},
+                    Op::Next {},
+                    Op::AddCredential {},
+                    Op::SaveCredential {},
+                    Op::Next {},
+                    Op::StartManager {},
+                    Op::SetTab { tab: 0 },
+                ];
+                proto_scene(s, &ops, true, 25.0)
+            }),
+            ("proto-no-repo", |s| {
+                use app::prototype::Op;
+                proto_scene(
+                    s,
+                    &[Op::Begin { with_repo: false }, Op::Next {}, Op::Next {}, Op::StartManager {}],
+                    false,
+                    0.0,
+                )
+            }),
+            ("proto-explainer", |s| {
+                use app::prototype::Op;
+                proto_scene(s, &[Op::Begin { with_repo: true }, Op::Explain {}], true, 0.0)
+            }),
             ("terminal", |s| {
                 demo_box_scene(s, "demo-ui");
                 if let Some(term) = s.terminal_mut() {

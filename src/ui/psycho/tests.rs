@@ -300,6 +300,7 @@ fn rune_types_match_the_engine() {
         ("StatusLightProps", "statusLight"),
         ("SemanticsProps", "semantics"),
         ("ContextMenuProps", "contextMenu"),
+        ("ProtoFieldProps", "protoField"),
     ] {
         // Each declared prop renders without an unknown-prop error (strict in debug builds) ...
         let props: Vec<_> = declared(interface).into_iter().filter(|p| p != "key").collect();
@@ -316,6 +317,8 @@ fn rune_types_match_the_engine() {
             "role" => "\"option\"",
             "menu" => "\"box\"",
             "host" | "box" => "\"demo\"",
+            "field" => "\"repo\"",
+            "placeholder" => "\"Repository\"",
             _ => "true",
         };
         let attrs: String = props.iter().map(|p| format!(" {p}={{{}}}", sample(p))).collect();

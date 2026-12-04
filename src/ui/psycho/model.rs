@@ -194,6 +194,10 @@ pub enum Action {
     RunCommand {
         command: Command,
     },
+    // The onboarding prototype (`prototype.rs`, demo only).
+    Proto {
+        op: crate::app::prototype::Op,
+    },
 }
 
 impl Action {

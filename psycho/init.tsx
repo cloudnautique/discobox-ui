@@ -12,3 +12,4 @@ export { commands } from "./commands/sheet";
 export { poolResources } from "./pool/sheet";
 export { settingsTabs } from "./settings/tabs";
 export { settingsSheet } from "./settings/sheets";
+export { prototype, prototypeSheet } from "./prototype/view";

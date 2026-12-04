@@ -1,0 +1,372 @@
+// Home (first run) and the manager setup walkthrough: Repository → Job → Credentials → Review.
+import type { Child } from "@rune/ui";
+import type { PrototypeModel, SetupModel } from "../model";
+import { Btn, C, Card, Check, Dot, Hairline, Label, Link, P, Pill, Radio, T, Tile, VLine, go } from "./kit";
+
+// ── Home ────────────────────────────────────────────────────────────────────────────────────
+
+export function Home({ m }: { m: PrototypeModel }) {
+  const mgr = m.manager;
+  if (mgr !== undefined) {
+    return (
+      <col grow={1} h="full" fill={C.canvas} center>
+        <col w={640} gap={20}>
+          <col gap={6}>
+            <Label>{`Connected to ${m.computer}`}</Label>
+            <text {...T.display}>Welcome back</text>
+          </col>
+          <Card gap={10}>
+            <row gap={12} align="center">
+              <Tile dark size={36}>{mgr.initials}</Tile>
+              <col gap={2} grow={1} minW={0}>
+                <text {...T.headline}>{mgr.name}</text>
+                <text {...T.caption}>{mgr.subtitle}</text>
+              </col>
+              <Pill accent={mgr.statusAccent}>{mgr.status}</Pill>
+              <Btn k="home-open-manager" kind="primary" small onPress={go({ op: "nav", screen: "manager" })}>Open</Btn>
+            </row>
+          </Card>
+          {m.inboxCount > 0 && (
+            <Card accent pad={14} gap={6}>
+              <row gap={10} align="center">
+                <Dot color={C.accent} />
+                <text {...T.headline} grow={1}>{`${m.inboxCount} ${m.inboxCount === 1 ? "request needs" : "requests need"} you`}</text>
+                <Btn k="home-inbox" small onPress={go({ op: "nav", screen: "inbox" })}>Open inbox</Btn>
+              </row>
+            </Card>
+          )}
+          <P>The prototype keeps one manager. “Start over” in the sidebar begins again from the first run.</P>
+        </col>
+      </col>
+    );
+  }
+  return (
+    <col grow={1} h="full" fill={C.canvas} center>
+      <col w={760} gap={24}>
+        <col gap={6}>
+          <Label>{`Connected to ${m.computer}`}</Label>
+          <text {...T.display}>Set up your first manager</text>
+          <P style={T.bodySecondary}>A manager is a box that keeps running. It watches a repository, runs the jobs you give it, and reports back.</P>
+        </col>
+        <row gap={12} align="stretch">
+          <Card grow={1} accent>
+            <Tile accent>R</Tile>
+            <text {...T.headline}>Start from a repo</text>
+            <P>Point it at a GitHub repository. Its first job reads the repo and reports back.</P>
+            <box grow={1} />
+            <Btn k="begin-repo" kind="primary" onPress={go({ op: "begin", withRepo: true })}>Choose a repo</Btn>
+          </Card>
+          <Card grow={1}>
+            <Tile>+</Tile>
+            <text {...T.headline}>Start without a repo</text>
+            <P>Create the manager now and add a repo later.</P>
+            <box grow={1} />
+            <Btn k="begin-empty" onPress={go({ op: "begin", withRepo: false })}>Create empty manager</Btn>
+          </Card>
+          <Card grow={1} fill={C.canvas}>
+            <row gap={8} align="center"><Tile>C</Tile><Pill>Coming soon</Pill></row>
+            <text {...T.headline} color={C.ink2}>Set it up with Claude</text>
+            <P>Add the Discobox MCP server and Claude walks you through it.</P>
+            <box grow={1} />
+            <Btn k="begin-claude" disabled>Not available yet</Btn>
+          </Card>
+        </row>
+      </col>
+    </col>
+  );
+}
+
+// ── Setup walkthrough ───────────────────────────────────────────────────────────────────────
+
+const STEPS = ["Repository", "Job", "Credentials", "Review & start"];
+
+function Stepper({ s, name }: { s: SetupModel; name: string }) {
+  return (
+    <col w={248} h="full" fill={C.sidebar} px={16} pt={20} pb={16} gap={20}>
+      <col gap={4}>
+        <Label>New manager</Label>
+        <text {...T.title} noWrap truncate>{name}</text>
+      </col>
+      <col gap={4}>
+        {STEPS.map((title, i) => {
+          const skipped = i === 0 && !s.withRepo;
+          const done = i < s.step && !skipped;
+          const current = i === s.step;
+          return (
+            <row px={8} py={8} gap={10} align="start" radius={8} fill={current ? C.window : C.sidebar} border={current ? C.line : C.sidebar} borderWidth={1}>
+              <row w={20} h={20} radius={10} center fill={done ? C.ink : current ? C.accent : C.window}
+                border={done ? C.ink : current ? C.accent : C.lineStrong} borderWidth={1}>
+                <text size={10} weight={700} color={done || current ? C.inverse : C.ink3}>{done ? "✓" : skipped ? "–" : String(i + 1)}</text>
+              </row>
+              <col gap={2} grow={1} minW={0}>
+                <text size={13} weight={current ? 600 : 500} color={done || current ? C.ink : C.ink3}>{title}</text>
+                {(done || skipped) && (s.done[i] ?? "") !== "" && <text {...T.caption} noWrap truncate>{s.done[i] ?? ""}</text>}
+              </col>
+            </row>
+          );
+        })}
+      </col>
+      <box grow={1} />
+      <Card pad={12} gap={6}>
+        <text {...T.headline}>New to credentials?</text>
+        <P>Boxes never see your real tokens. See how access is granted and taken back.</P>
+        <Link k="setup-explain" onPress={go({ op: "explain" })}>How credentials work →</Link>
+      </Card>
+    </col>
+  );
+}
+
+function Summary({ s, name }: { s: SetupModel; name: string }) {
+  return (
+    <col w={290} h="full" fill={C.canvas} px={20} pt={24} gap={16}>
+      <text {...T.headline}>Your manager</text>
+      <Card gap={14}>
+        <row gap={10} align="center">
+          <Tile dark>{s.initials}</Tile>
+          <col gap={2} grow={1} minW={0}>
+            <text {...T.headline} noWrap truncate>{name}</text>
+            <text {...T.caption}>Claude · Automatic placement</text>
+          </col>
+        </row>
+        <Hairline />
+        {s.summary.map((r) => (
+          <col gap={3} w="full">
+            <Label>{r.label}</Label>
+            {r.value !== "" ? <P style={T.callout}>{r.value}</P> : <text {...T.callout} color={C.ink3}>Not set yet</text>}
+          </col>
+        ))}
+      </Card>
+      {s.withRepo && (
+        <Card pad={12} gap={6} accent>
+          <text {...T.headline} color={C.accent}>First thing it does</text>
+          <P>Reads the repo and reports back: open PRs, open issues, how labels are used, and what is going stale.</P>
+        </Card>
+      )}
+    </col>
+  );
+}
+
+function Section(p: { title: string; help?: string; children?: Child }) {
+  return (
+    <col gap={8} w="full">
+      <col gap={2} w="full">
+        <text {...T.headline}>{p.title}</text>
+        {p.help !== undefined && <P>{p.help}</P>}
+      </col>
+      {p.children}
+    </col>
+  );
+}
+
+function Choice(p: { k: string; on: boolean; title: string; body: string; tag?: string; onPress: () => void }) {
+  return (
+    <row key={p.k} w="full" pad={14} gap={12} align="start" radius={10} fill={p.on ? C.accentSoft : C.window}
+      border={p.on ? C.accentLine : C.line} borderWidth={1} role="radio" label={p.title} selected={p.on}
+      cursor="pointer" focusable hover={p.on ? C.accentSoft : C.canvas} onPress={p.onPress}>
+      <Radio on={p.on} />
+      <col gap={3} grow={1} minW={0}>
+        <row gap={8} align="center"><text {...T.headline}>{p.title}</text>{p.tag !== undefined && <Pill>{p.tag}</Pill>}</row>
+        <P>{p.body}</P>
+      </col>
+    </row>
+  );
+}
+
+function RepoStep({ s }: { s: SetupModel }) {
+  return (
+    <col gap={20} w="full">
+      <Section title="Repository" help="A GitHub URL or owner/repository.">
+        <protoField field="repo" placeholder="owner/repository or Git URL" />
+        <row gap={8} align="center" h={20}>
+          {s.lookup !== "" && <Dot color={s.found ? C.ink : C.ink3} size={6} />}
+          <text {...T.caption} color={s.found ? C.ink : C.ink2}>{s.lookup !== "" ? s.lookup : "Try one of these:"}</text>
+        </row>
+        <row gap={8} wrap>
+          {["acme/terraform-provider-acme", "acme/infra-live", "acme/docs"].map((r, i) => (
+            <row key={`recent-${i}`} h={22} px={9} center radius={11} fill={C.window} border={C.line} borderWidth={1}
+              cursor="pointer" hover={C.hover} role="button" label={r} onPress={go({ op: "pickRecent", repo: r })}>
+              <text size={11} color={C.ink2}>{r}</text>
+            </row>
+          ))}
+        </row>
+      </Section>
+      <Card pad={14} gap={6} fill={C.canvas}>
+        <text {...T.headline}>A folder on this computer?</text>
+        <P>Not yet. A manager starts from a remote Git URL for now. Push your checkout to GitHub first, or start without a repo and add one later.</P>
+      </Card>
+      <Section title="Name" help="Shown in the sidebar and in approval requests. Leave it empty to use the suggestion.">
+        <protoField field="name" placeholder={s.name} />
+      </Section>
+    </col>
+  );
+}
+
+const JOBS: [string, string, string?][] = [
+  ["Triage new issues", "Labels new issues, asks for missing details, and flags duplicates. Never closes anything without asking.", "Suggested"],
+  ["Keep pull requests moving", "Nudges reviewers on PRs waiting more than a few days and rebases its own branches."],
+  ["Watch CI on main", "When main goes red, finds the change that broke it and opens an issue."],
+  ["Write my own", "Describe the job in your own words. It becomes the manager’s standing prompt."],
+];
+
+function JobStep({ s, m }: { s: SetupModel; m: PrototypeModel }) {
+  if (!s.withRepo) {
+    return (
+      <col gap={16} w="full">
+        <Card pad={14} gap={6} fill={C.canvas}>
+          <text {...T.headline}>No repository, so no recurring jobs yet</text>
+          <P>Without a repo the manager takes one-off jobs you give it from its page. When you add a repo, it assesses it first and then you can pick a recurring job.</P>
+        </Card>
+      </col>
+    );
+  }
+  return (
+    <col gap={20} w="full">
+      <Card pad={14} gap={8} fill={C.canvas}>
+        <row gap={8} align="center">
+          <Check on />
+          <text {...T.headline} grow={1}>First: assess the repo</text>
+          <Pill>Runs once, right away</Pill>
+        </row>
+        <P>Open PRs and who they wait on, open issues by label, how labels are used, and what has gone stale. You get a report when it is done.</P>
+      </Card>
+      <Section title="Then, on a schedule">
+        <col gap={8} w="full">
+          {JOBS.map(([title, body, tag], i) => (
+            <Choice k={`job-${i}`} on={s.job === i} title={title} body={body} {...(tag !== undefined ? { tag } : {})} onPress={go({ op: "pickJob", index: i })} />
+          ))}
+        </col>
+      </Section>
+      <Section title="When">
+        <segmented name="proto-schedule" options={m.schedules} selected={s.schedule}
+          onPick={({ index }) => go({ op: "pickSchedule", index })()} />
+      </Section>
+    </col>
+  );
+}
+
+function Need(p: { tile: string; name: string; state: string; why: string; scope: string; action?: Child }) {
+  const badge = p.state === "ready" ? <row gap={6} align="center"><Dot color={C.ink} size={7} /><text {...T.caption} color={C.ink}>Ready</text></row>
+    : p.state === "missing" ? <row gap={6} align="center"><Dot color={C.accent} size={7} /><text {...T.caption} color={C.accent}>Needed</text></row>
+      : p.state === "later" ? <row gap={6} align="center"><Dot ring size={7} /><text {...T.caption}>It will ask</text></row>
+        : p.state === "optional" ? <row gap={6} align="center"><Dot ring size={7} /><text {...T.caption}>Optional</text></row>
+          : <row gap={6} align="center"><Dot ring size={7} /><text {...T.caption}>Managed in Settings</text></row>;
+  return (
+    <row w="full" px={14} py={12} gap={12} align="center">
+      <Tile>{p.tile}</Tile>
+      <col gap={2} grow={1} minW={0}>
+        <row gap={8} align="center"><text {...T.headline}>{p.name}</text>{badge}</row>
+        <P>{p.why}</P>
+        <text {...T.mono} color={C.ink2} noWrap truncate>{p.scope}</text>
+      </col>
+      {p.action}
+    </row>
+  );
+}
+
+function CredentialsStep({ s }: { s: SetupModel }) {
+  return (
+    <col gap={20} w="full">
+      <col w="full" radius={12} border={C.line} borderWidth={1}>
+        <Need tile="GH" name="GitHub" state={s.github} scope={s.githubScope}
+          why={s.withRepo ? "Read pull requests, issues and labels. The triage job also needs to add labels and comments." : "Only once it has a repo. You can add it now or later."}
+          action={s.github === "ready"
+            ? <Btn k="cred-github-change" small onPress={go({ op: "addCredential" })}>Change…</Btn>
+            : <Btn k="cred-github-add" small kind="primary" onPress={go({ op: "addCredential" })}>Add…</Btn>} />
+        <Hairline />
+        <Need tile="C" name="Claude sign-in" state="settings" scope="Settings → Harnesses → Claude"
+          why="The agent’s own sign-in. Managed per harness, not per box." />
+        <Hairline />
+        <Need tile="TF" name="Terraform registry" state="optional" scope="GET  registry.terraform.io/**"
+          why="Only if a job should read private modules. Skip this for now." />
+      </col>
+      <Card pad={14} gap={10} fill={C.canvas}>
+        <text {...T.headline}>What happens when you add one</text>
+        <row gap={20} align="start" w="full">
+          {[
+            ["1", "You paste a token, or pick one you saved before."],
+            ["2", "It stays on your Discobox computer. The box gets a stand-in."],
+            ["3", "The real token is swapped in only for the hosts and paths listed above."],
+          ].map(([n, body]) => (
+            <col gap={6} grow={1} w={1} minW={0}>
+              <Tile size={20}>{n ?? ""}</Tile>
+              <P>{body ?? ""}</P>
+            </col>
+          ))}
+        </row>
+        <Link k="cred-explain" onPress={go({ op: "explain" })}>How credentials work →</Link>
+      </Card>
+    </col>
+  );
+}
+
+function ReviewStep({ s }: { s: SetupModel }) {
+  return (
+    <col gap={16} w="full">
+      <col w="full" radius={12} border={C.line} borderWidth={1}>
+        {s.review.map((r, i) => (
+          <col w="full">
+            {i > 0 && <Hairline />}
+            <row w="full" px={14} py={12} gap={16} align="start">
+              <text {...T.calloutSecondary} w={110}>{r.label}</text>
+              <col gap={2} grow={1} minW={0}>
+                <P style={T.callout}>{r.value}</P>
+                {r.detail !== undefined && <P>{r.detail}</P>}
+              </col>
+            </row>
+          </col>
+        ))}
+      </col>
+    </col>
+  );
+}
+
+const TITLES = ["Which repository should it watch?", "What should it do?", "Give it access", "Ready to start"];
+
+export function Setup({ m }: { m: PrototypeModel }) {
+  const s = m.setup;
+  if (s === undefined) return <col grow={1} />;
+  const leads = [
+    "The manager clones this repository, keeps it up to date, and runs its jobs against it. You can change it later.",
+    s.withRepo
+      ? "Every manager starts by assessing the repo. Then pick the job it repeats. You can add more jobs, or change this one, at any time."
+      : "It starts without a repository.",
+    "The manager asks for what its jobs need. Grant it now, or leave it and approve each request when the manager asks.",
+    s.withRepo
+      ? "Discobox creates the box, clones the repo and starts the first job. The manager keeps running until you stop it."
+      : "Discobox creates the box. Add a repository from its page when you’re ready.",
+  ];
+  const first = s.withRepo ? 0 : 1;
+  const next = s.step === 3
+    ? <Btn k="setup-start" kind="primary" onPress={go({ op: "startManager" })}>Start manager</Btn>
+    : <Btn k="setup-next" kind="primary" disabled={!s.canContinue} onPress={go({ op: "next" })}>Continue</Btn>;
+  return (
+    <row grow={1} h="full" minW={0}>
+      <Stepper s={s} name={s.name} />
+      <VLine />
+      <col grow={1} minW={0} h="full" fill={C.window}>
+        <col grow={1} minH={0} px={40} pt={32} pb={24} gap={22} scrollY>
+          <col gap={6} maxW={640} w="full">
+            <text {...T.caption}>{`Step ${s.step + 1} of 4`}</text>
+            <text {...T.display}>{TITLES[s.step] ?? ""}</text>
+            <P style={T.bodySecondary}>{leads[s.step] ?? ""}</P>
+          </col>
+          <col maxW={640} w="full">
+            {s.step === 0 ? <RepoStep s={s} /> : s.step === 1 ? <JobStep s={s} m={m} /> : s.step === 2 ? <CredentialsStep s={s} /> : <ReviewStep s={s} />}
+          </col>
+        </col>
+        <Hairline />
+        <row h={60} px={40} gap={10} align="center">
+          {s.step > first
+            ? <Btn k="setup-back" onPress={go({ op: "back" })}>Back</Btn>
+            : <Btn k="setup-cancel" kind="ghost" onPress={go({ op: "cancelSetup" })}>Cancel</Btn>}
+          <box grow={1} />
+          {s.step === 0 && <Btn k="setup-skip" kind="ghost" onPress={go({ op: "skipRepo" })}>Skip, add a repo later</Btn>}
+          {s.step === 2 && s.github === "missing" && <Btn k="setup-later" kind="ghost" onPress={go({ op: "decideLater" })}>Decide when it asks</Btn>}
+          {next}
+        </row>
+      </col>
+      <VLine />
+      <Summary s={s} name={s.name} />
+    </row>
+  );
+}

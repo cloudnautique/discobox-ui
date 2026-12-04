@@ -34,6 +34,9 @@ use widgets::{button, hairline_v, icon_button};
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let p = Palette::new(s.prefs.app_appearance.is_dark(cx.system_dark()));
+    if let Some(proto) = s.prototype.as_ref().filter(|proto| !proto.classic) {
+        return psycho::prototype::view(s, proto, &p);
+    }
     let animate_lights = s.presence == Presence::Focused && !cx.is_reduced_motion();
     let mut body = row().grow(1.0).min_h(0.0).w_full();
     let sidebar = s.prefs.sidebar_visible && !s.in_focus_mode();
@@ -153,6 +156,15 @@ fn toolbar(s: &State, p: &Palette) -> El {
         )
         .child(text(window_title(s)).font(font::HEADLINE).color(p.text).pl(6.0).truncate())
         .child(el().grow(1.0))
+        .child(if s.prototype.is_some() {
+            button("prototype-open", "Try the new design", true, p).on_press(|s: &mut State| {
+                if let Some(proto) = &mut s.prototype {
+                    proto.classic = false;
+                }
+            })
+        } else {
+            el()
+        })
         .child(shells::toolbar(s, p))
         .child(icon_button("new-box", &icons::PLUS, "New box", p).on_press_tx(new_box::open))
         .child(icon_button("refresh", &icons::REFRESH, "Refresh workspace", p).on_press(|s: &mut State| s.refresh()))

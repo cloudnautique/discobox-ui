@@ -29,6 +29,7 @@ pub mod inspector;
 mod model;
 pub mod pool;
 pub mod settings;
+pub mod prototype;
 pub mod usage;
 pub mod work;
 pub mod workspace;
@@ -52,20 +53,7 @@ const EMBEDDED: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/psycho_sou
 
 /// The views `psycho/init.tsx` exports, each `name(view, model)`. Pinned on every VM start, so
 /// a hot reload that drops one shows an error in its place instead of a stale view.
-const VIEWS: [&str; 12] = [
-    "inspector",
-    "usageShelf",
-    "boxList",
-    "taskServices",
-    "inbox",
-    "workspaceHeader",
-    "stoppedBar",
-    "settingsPage",
-    "commands",
-    "poolResources",
-    "settingsTabs",
-    "settingsSheet",
-];
+const VIEWS: [&str; 14] = ["inspector", "usageShelf", "boxList", "taskServices", "inbox", "workspaceHeader", "stoppedBar", "settingsPage", "commands", "poolResources", "settingsTabs", "settingsSheet", "prototype", "prototypeSheet"];
 
 /// The running script and what it asked for.
 pub struct PsychoUi {
@@ -256,6 +244,7 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::ReviewPoolStop {}
         | Action::ReviewPoolClear {}
         | Action::CommitPool {} => pool::apply(s, action, tx),
+        Action::Proto { op } => prototype::apply(s, op),
     }
 }
 
@@ -536,6 +525,16 @@ fn options(actions: Rc<RefCell<Vec<Action>>>, views: Rc<RefCell<[Option<JsFn>; V
                 }
             })
             .props(|name| matches!(name, "menu" | "host" | "box" | "computer")),
+        )
+        .node(
+            // A text field of the onboarding prototype: the app's own field, bound to the
+            // prototype's `TextEdit` (text input stays in Rust).
+            HostNode::new("protoField", |args| {
+                let field = args.string("field").ok_or("protoField needs a field")?.to_owned();
+                let placeholder = args.string("placeholder").unwrap_or_default().to_owned();
+                prototype::field_node(&field, &placeholder, args.flag("mono"), &Palette::new(args.dark()))
+            })
+            .props(|name| matches!(name, "field" | "placeholder" | "mono")),
         )
         .node(
             // The usage shelf's resize handle: a drag, which stays in Rust.

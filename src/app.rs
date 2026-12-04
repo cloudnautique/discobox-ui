@@ -16,6 +16,7 @@ pub(crate) mod terminal;
 use crate::client::{ClientError, ErrorKind, Operation, Request, SharedClient, decode};
 use crate::jobs::Jobs;
 pub mod pool_resources;
+pub mod prototype;
 use crate::keys::{AppShortcuts, CommandBindings, Leader};
 use crate::model::{Exec, ExecList, Lifecycle, Sandbox, SandboxList, Screen};
 use crate::prefs::{Grouping, Prefs};
@@ -392,6 +393,8 @@ struct WorkCache {
 pub struct State {
     /// The views written in TSX (`psycho/`) and the script that draws them.
     pub psycho: crate::ui::psycho::PsychoUi,
+    /// The onboarding prototype, in demo mode only (`--demo`).
+    pub prototype: Option<prototype::Prototype>,
     pub pool_resources: Option<pool_resources::Resources>,
     pub hosts: Vec<Host>,
     inventory_revision: u64,
@@ -472,6 +475,7 @@ impl State {
         let bindings = prefs.bindings();
         let mut s = State {
             psycho: crate::ui::psycho::PsychoUi::start(),
+            prototype: None,
             hosts,
             inventory_revision: 0,
             activity_revision: 0,
@@ -1048,6 +1052,9 @@ impl State {
     pub fn tick(&mut self, now: f64) -> bool {
         let mut changed = self.action_sheet_wake().is_some_and(|at| now >= at);
         self.now = now;
+        if let Some(p) = &mut self.prototype {
+            changed |= p.tick(now);
+        }
         if self.report_deadline.get().is_some_and(|(_, at)| at.is_finite() && crate::activity::now() >= at) {
             self.report_deadline.set(None);
             self.activity_revision = self.activity_revision.wrapping_add(1);
@@ -1126,6 +1133,7 @@ impl State {
         at.extend(self.approvals_wake());
         at.extend(self.report_wake());
         at.extend(self.usage_wake());
+        at.extend(self.prototype.as_ref().and_then(|p| p.next_wake()));
         at.extend(self.desktops.next_wake(self.now));
         at.extend(self.file_drag_wake());
         if let Some(d) = &self.details {
