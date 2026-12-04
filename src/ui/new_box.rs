@@ -6,7 +6,7 @@ use crate::app::State;
 use crate::app::new_box::{ManagerAccess, NewBox, SecretDraft, recent_repositories, repository_choice};
 use crate::keys::{AppAction, display};
 use crate::theme::{Palette, font};
-use rune::{El, PopupItem, PopupMenu, ScrollSpec, Tx, col, el, icon, row, text, text_input};
+use rune::{El, PopupItem, PopupMenu, ScrollSpec, Tx, auto_grow, col, el, icon, row, text, text_input};
 
 type Pick = fn(&mut State, &str, &mut Tx);
 
@@ -185,6 +185,29 @@ fn repository(s: &State, d: &NewBox, p: &Palette) -> El {
                 draft(s).repository = rune::TextEdit::new(id);
                 tx.focus("new-box-prompt", false);
             })),
+    )
+}
+
+fn starting_prompt(d: &NewBox, p: &Palette) -> El {
+    let input = text_input(&d.prompt, font::BODY)
+        .key("new-box-prompt")
+        .w_full()
+        .wrap_anywhere()
+        .placeholder("What would you like the agent to work on?", p.text_tertiary)
+        .label("Starting prompt")
+        .color(p.text)
+        .disabled(d.creating)
+        .reveal_caret_on_focus(true)
+        .on_edit(|s: &mut State| &mut draft(s).prompt);
+    col().gap(8.0).child(section("Starting prompt", p)).child(
+        col()
+            .w_full()
+            .role("textbox")
+            .padding(10.0)
+            .fill(p.canvas)
+            .radius(8.0)
+            .border(1.0, if d.prompt.focused { p.accent } else { p.border })
+            .child(auto_grow(input, 5, 10).key("new-box-prompt-scroll")),
     )
 }
 
@@ -369,23 +392,7 @@ pub fn view(s: &State, d: &NewBox, height: f32, p: &Palette) -> El {
         .gap(18.0)
         .child(destinations(s, d, p))
         .child(repository(s, d, p))
-        .child(
-            col().gap(8.0).child(section("Starting prompt", p)).child(
-                text_input(&d.prompt, font::BODY)
-                    .key("new-box-prompt")
-                    .h(100.0)
-                    .w_full()
-                    .padding(10.0)
-                    .fill(p.canvas)
-                    .radius(8.0)
-                    .border(1.0, if d.prompt.focused { p.accent } else { p.border })
-                    .placeholder("What would you like the agent to work on?", p.text_tertiary)
-                    .label("Starting prompt")
-                    .color(p.text)
-                    .disabled(d.creating)
-                    .on_edit(|s: &mut State| &mut draft(s).prompt),
-            ),
-        )
+        .child(starting_prompt(d, p))
         .child(manager(s, d, p))
         .child(secrets(d, p));
     let blocker = d.create_blocker(s);
@@ -429,7 +436,7 @@ pub fn view(s: &State, d: &NewBox, height: f32, p: &Palette) -> El {
     let content = col()
         .child(header)
         .child(el().h(1.0).fill(p.border))
-        .child(el().w_full().h(form_height).scroll(ScrollSpec::default()).child(form))
+        .child(col().w_full().h(form_height).scroll(ScrollSpec::default()).child(form))
         .child(el().h(1.0).fill(p.border))
         .child(footer);
     sheet("new-box", 560.0, content, p, |s: &mut State| s.close_new_box())

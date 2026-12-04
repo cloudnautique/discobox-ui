@@ -412,6 +412,14 @@ fn demo_scene(s: &mut State) {
     s.jobs.set_inline(false);
 }
 
+fn new_box_scene(s: &mut State) {
+    demo_scene(s);
+    s.jobs.set_inline(true);
+    s.open_new_box();
+    s.tick(0.0);
+    s.jobs.set_inline(false);
+}
+
 fn demo_box_scene(s: &mut State, box_id: &str) {
     demo_scene(s);
     s.jobs.set_inline(true);
@@ -791,20 +799,18 @@ fn main() {
                 demo_scene(s);
                 s.open_chooser();
             }),
-            ("new-box", |s| {
-                demo_scene(s);
-                s.jobs.set_inline(true);
-                s.open_new_box();
-                s.tick(0.0);
-                s.jobs.set_inline(false);
+            ("new-box", new_box_scene),
+            ("new-box-long-prompt", |s| {
+                new_box_scene(s);
+                let prompt = &mut s.new_box.as_mut().unwrap().prompt;
+                prompt.replace_text(
+                    "Review the workspace setup and trace how the application loads its settings. Update the setup guide with the steps a new contributor needs to run the demo locally. "
+                        .repeat(8),
+                );
             }),
             ("new-box-blocked", |s| {
-                demo_scene(s);
-                s.jobs.set_inline(true);
-                s.open_new_box();
-                s.tick(0.0);
+                new_box_scene(s);
                 s.new_box.as_mut().unwrap().pool = "remote".into();
-                s.jobs.set_inline(false);
             }),
             ("box-rename", |s| {
                 demo_scene(s);
