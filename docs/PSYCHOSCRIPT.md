@@ -36,9 +36,82 @@ Rust model types (src/ui/psycho/<view>.rs)
 
 - `build.rs` embeds every `.ts`/`.tsx` file under `psycho/` (not `.d.ts`). Release binaries run
   only these copies: no disk path, environment variable or watcher.
-- `cargo run --features psycho-dev -- --demo` reads `psycho/` from disk (or
-  `DISCOBOX_PSYCHO_DIR`) and reloads on save. A broken save keeps the running view and logs the
-  error. The feature is a `compile_error!` in release builds.
+- `cargo run --features psycho-dev -- --demo` reads `psycho/` from disk and reloads on save. A
+  broken save keeps the running view and logs the error. The folder is `--psycho-dir`, then
+  `DISCOBOX_PSYCHO_DIR`, then (debug builds only) the source tree's `psycho/`.
+- An optimised build refuses `psycho-dev` (`compile_error!`) unless it is the separate Discobox
+  Dev app (`--features dev-app`, below). CI checks every PR's app binary and every release
+  binary for the reloader, and lints the `dev-app` build so it keeps compiling.
+
+## Discobox Dev: edit the views with only Node
+
+Discobox Dev is a separate macOS app: an optimised build of Discobox that loads the TSX views
+from your checkout and reloads them when you save. It has its own name and bundle id
+(`ai.discobox.Rune.dev`), so it never replaces Discobox, and it doesn't claim `discobox://`
+links. Nothing builds it automatically.
+
+**Build it.** In GitHub, go to Actions › **Discobox Dev** › **Run workflow** and enter a branch,
+tag or commit (`main` by default). Or, from a terminal:
+
+```sh
+gh workflow run dev-build.yml -f ref=main
+```
+
+A maintainer can also push a `dev-v*` tag on a commit on main (`git tag dev-v1 && git push
+origin dev-v1`); tags elsewhere fail. Expect up to about 25 minutes for a cold build; later runs
+reuse the cache and are faster.
+
+**Download it.** Open the run and download `discobox-dev-macos-arm64-<commit>.zip` under
+Artifacts (kept 30 days), or:
+
+```sh
+gh run download --repo cloudnautique/discobox-ui -n discobox-dev-macos-arm64-<commit>
+```
+
+**Open it.** The app is signed ad hoc only: no Developer ID or notarization credentials are
+set up for this workflow. A copy downloaded through a browser is quarantined, so macOS refuses
+the first launch. Clear it once:
+
+```sh
+xattr -dr com.apple.quarantine "Discobox Dev.app"
+```
+
+or Control-click the app and choose Open (on recent macOS: try once, then System Settings ›
+Privacy & Security › Open Anyway). The zip's `README.txt` says the same.
+
+**Run it against your checkout.**
+
+```sh
+"Discobox Dev.app/Contents/MacOS/discobox" --psycho-dir ~/src/discobox-ui/psycho
+# add --demo to work against built-in sample data instead of a server
+```
+
+Edit `psycho/**/*.tsx` and save: the window redraws in a few milliseconds and keeps its state.
+A save that doesn't compile keeps the last working view and logs the error to the terminal.
+Started without `--psycho-dir`, it runs its built-in scripts and says so under the toolbar.
+
+**Type-check with only Node.** `psycho/model.ts` (the Rust types) and `psycho/rune.d.ts` are
+committed, so your editor gets types and completion from them, and:
+
+```sh
+npx -p typescript@5.9.3 tsc -p psycho
+```
+
+**Keep the build and your checkout together.** The build compares your folder's
+`psycho/model.ts` with the one it was built from, at start and after every reload. When they
+differ it says "This build doesn’t match your scripts…" under the toolbar, with both hashes.
+Your scripts may then use fields this build doesn't send. Build Discobox Dev for your commit.
+
+**What still needs Rust.** A script sees only the model Rust sends and can only ask for the
+`Action`s Rust accepts. New data, a new action or a new host node is a Rust change: someone with
+the toolchain makes it, regenerates `model.ts` with `cargo test`, and then a new Discobox Dev
+build has it. Push a branch with your TSX changes and CI runs the Rust side (parity, bindings,
+build). While a view still has its Rust parity oracle, a visual change fails `parity_*` until
+the Rust view matches. Removing the oracles is planned.
+
+**Trust.** Discobox Dev runs whatever scripts are in the folder you point it at. A script can
+only ask for the allowlisted `Action`s, which Rust checks again, but treat it as a developer tool
+and don't hand it to users.
 
 ## Checks
 
@@ -50,6 +123,7 @@ Rust model types (src/ui/psycho/<view>.rs)
 | Unknown props fail | strict props in debug and CI builds |
 | Parity with the Rust view | `parity_*` tests: the whole window rendered offscreen twice (Rust view, then script) on a headless GPU must match byte for byte, and so must the accessibility trees (`a11y_json`: roles, labels, keys, states, actions, rects), except each node's internal path (`A11Y_IGNORED` in `src/ui/parity.rs`). On failure, `target/snapshots/parity/<scene>-{rust,script,diff}.png` or `<scene>-{rust,script}.a11y.json` |
 | The embedded copy is the tree | `embedded_scripts_are_the_tree` |
+| No reloader in the app | CI `build` (Linux, every PR) and `package` (release binaries) grep the binary for the reloader; `lint` also runs clippy with `--features dev-app` |
 
 Parity needs a GPU adapter: lavapipe on Linux CI (`mesa-vulkan-drivers`), Metal on macOS.
 CI installs lavapipe with `.github/scripts/install-mesa.sh` from a package cache keyed by the

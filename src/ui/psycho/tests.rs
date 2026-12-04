@@ -578,3 +578,15 @@ fn psycho_bench() {
     println!("model snapshot              {}", stats(snaps));
     let _ = p;
 }
+
+/// Discobox Dev compares the scripts folder's `model.ts` with the one built in.
+#[test]
+fn a_dev_build_says_when_the_scripts_model_differs() {
+    let built = EMBEDDED.iter().find(|(path, _)| *path == "model.ts").expect("model.ts is embedded").1;
+    assert_eq!(model_mismatch(built, Some(built)), None);
+    let newer = format!("{built}export type Extra = {{ field: string }};\n");
+    let notice = model_mismatch(built, Some(&newer)).expect("a different model.ts is reported");
+    assert!(notice.starts_with("This build doesn’t match your scripts: psycho/model.ts is "), "{notice}");
+    assert!(notice.matches(|c: char| c.is_ascii_hexdigit()).count() >= 16, "{notice}");
+    assert!(model_mismatch(built, None).is_some(), "a folder without model.ts is reported");
+}

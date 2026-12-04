@@ -12,9 +12,13 @@ path = "src/main.rs"
 [features]
 default = []
 # Development only: read the UI scripts from psycho/ on disk and hot reload them on save
-# (`cargo run --features psycho-dev -- --demo`). A release build refuses this feature; release
-# binaries always run the copies built in.
+# (`cargo run --features psycho-dev -- --demo`). An optimised build refuses this feature unless
+# it is the Discobox Dev app below; release binaries always run the copies built in, and CI checks
+# that they contain no reloader.
 psycho-dev = ["rune-psychoscript/watch"]
+# The separate Discobox Dev app (.github/workflows/dev-build.yml): an optimised build with the
+# reloader, run with `--psycho-dir path/to/psycho`. Never shipped as Discobox.
+dev-app = ["psycho-dev"]
 
 [dependencies]
 # Rune is pre-release: pin a rev of `dev` (never rewritten). Bump every line below together.
