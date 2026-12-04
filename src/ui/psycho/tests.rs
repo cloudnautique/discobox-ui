@@ -113,7 +113,9 @@ fn embedded_scripts_are_the_tree() {
         assert_eq!(std::fs::read_to_string(root.join(path)).unwrap(), *text, "{path} is stale");
     }
     let paths: Vec<_> = EMBEDDED.iter().map(|(p, _)| *p).collect();
-    for path in ["init.tsx", "widgets.tsx", "model.ts", "inspector/view.tsx", "inspector/services.tsx"] {
+    for path in
+        ["init.tsx", "widgets.tsx", "model.ts", "inspector/view.tsx", "inspector/services.tsx", "usage/shelf.tsx"]
+    {
         assert!(paths.contains(&path), "{path} isn't built in: {paths:?}");
     }
     assert!(!paths.iter().any(|p| p.ends_with(".d.ts")), "declaration files are for tsc only");
@@ -262,6 +264,7 @@ fn rune_types_match_the_engine() {
         ("SpinnerProps", "spinner"),
         ("WrapAnywhereProps", "wrapAnywhere"),
         ("SegmentedProps", "segmented"),
+        ("UsageResizeProps", "usageResize"),
     ] {
         // Each declared prop renders without an unknown-prop error (strict in debug builds) ...
         let props: Vec<_> = declared(interface).into_iter().filter(|p| p != "key").collect();
@@ -395,6 +398,96 @@ fn parity_inspector_service_problem() {
         row.problem = Some("The development server exited with status 1 after 3 restarts.".into());
         s
     });
+}
+
+// The usage shelf at the foot of the sidebar.
+
+#[test]
+fn parity_usage_shelf() {
+    assert_parity("usage-expanded", || demo("demo-ui", "services"));
+    assert_parity("usage-expanded-light", || {
+        let mut s = demo("demo-ui", "services");
+        s.prefs.app_appearance = crate::theme::Appearance::Light;
+        s
+    });
+    assert_parity("usage-collapsed", || {
+        let mut s = demo("demo-ui", "services");
+        s.prefs.harness_usage_expanded = false;
+        s
+    });
+}
+
+#[test]
+fn parity_usage_shelf_states() {
+    assert_parity("usage-delayed-warning-reading", || {
+        let mut s = demo("demo-ui", "services");
+        s.prefs.harness_usage_shelf_height = 140.0;
+        for computer in s.usage.computers.values_mut() {
+            computer.reading = true;
+            computer.error = Some("The usage records couldn’t be read.".into());
+            for reading in computer.snapshot.readings.values_mut() {
+                for window in &mut reading.windows {
+                    window.used = 95.4;
+                }
+            }
+        }
+        s
+    });
+    assert_parity("usage-no-readings", || {
+        let mut s = demo("demo-ui", "services");
+        for computer in s.usage.computers.values_mut() {
+            computer.snapshot.readings.clear();
+        }
+        s
+    });
+    assert_parity("usage-loading", || {
+        let mut s = demo("demo-ui", "services");
+        for computer in s.usage.computers.values_mut() {
+            computer.snapshot.readings.clear();
+            computer.reading = true;
+        }
+        s
+    });
+    assert_parity("usage-no-computers", || {
+        let mut s = demo("demo-ui", "services");
+        s.usage.computers.clear();
+        s
+    });
+}
+
+#[test]
+fn the_scripted_usage_shelf_toggles_and_opens_details() {
+    let s = demo("demo-ui", "services");
+    assert!(s.prefs.harness_usage_expanded, "the demo starts expanded");
+    let mut rt = Runtime::new(s, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    assert!(rt.find("usage-resize").is_some(), "no resize handle while expanded");
+    let (x, y) = rt.find("toggle-harness-usage").expect("shelf heading");
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(0.01);
+    assert!(!rt.state.prefs.harness_usage_expanded);
+    rt.frame(0.02);
+    assert!(rt.find("usage-resize").is_none(), "the handle stays while collapsed");
+    let (x, y) = rt.find("usage-details").expect("Details…");
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(0.03);
+    assert!(rt.state.usage.show_details);
+}
+
+#[test]
+fn the_usage_resize_handle_still_drags() {
+    let s = demo("demo-ui", "services");
+    let start = s.prefs.harness_usage_shelf_height;
+    let mut rt = Runtime::new(s, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    let (x, y) = rt.find("usage-resize").expect("resize handle");
+    rt.pointer_down(x, y);
+    rt.pointer_move(x, y - 40.0);
+    rt.pointer_up(x, y - 40.0);
+    rt.frame(0.01);
+    assert_eq!(rt.state.prefs.harness_usage_shelf_height, (start + 40.0).clamp(120.0, 320.0));
 }
 
 // Measurements: cargo test --release psycho_bench -- --ignored --nocapture

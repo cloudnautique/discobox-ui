@@ -8,9 +8,25 @@
  * A script's `disabled` is presentation, not permission: each view's `apply` checks again what
  * the Rust view would have disabled.
  */
-export type Action = { "type": "setSection", section: Section, } | { "type": "closeInspector", } | { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, };
+export type Action = { "type": "setSection", section: Section, } | { "type": "closeInspector", } | { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, } | { "type": "toggleUsage", } | { "type": "usageDetails", };
+
+export type ComputerCard = { name: string, 
+/**
+ * The last refresh's error; the card shows "Refresh delayed" with it as help.
+ */
+delayed?: string, readings: Array<HarnessReading>, 
+/**
+ * What to say when there are no readings.
+ */
+empty?: string, };
 
 export type Fact = { label: string, value: string, };
+
+export type HarnessReading = { name: string, 
+/**
+ * `Last reading 2 d ago`.
+ */
+age: string, bars: Array<QuotaBar>, };
 
 export type InspectorModel = { section: Section, facts: Array<Fact>, description?: string, tags: Array<Tag>, services: ServicesModel, };
 
@@ -26,6 +42,27 @@ proto: string,
  * The local address the forward listens on.
  */
 address: string, name?: string, desktop: boolean, };
+
+/**
+ * One quota window's bar.
+ */
+export type QuotaBar = { 
+/**
+ * `5h`, `Week`, or the window's own title.
+ */
+title: string, 
+/**
+ * Used, from 0 to 1, and the rest: the bar's two flex weights, as the Rust view computed them.
+ */
+used: number, rest: number, 
+/**
+ * `38%`.
+ */
+percent: string, 
+/**
+ * 90% or more used.
+ */
+warning: boolean, };
 
 export type Section = "services" | "box" | "tags";
 
@@ -58,3 +95,17 @@ live: boolean, reading: boolean, finding: boolean,
 canOpen: boolean, desktopOpening: boolean, errors: Array<string>, desktop: Array<Port>, rows: Array<ServiceRow>, other: Array<Port>, empty: boolean, };
 
 export type Tag = { key: string, value: string, };
+
+export type UsageShelfModel = { expanded: boolean, 
+/**
+ * `1 computer`, `2 computers`.
+ */
+computersLabel: string, 
+/**
+ * Expanded and a computer is being read.
+ */
+reading: boolean, 
+/**
+ * The cards' maximum height before they scroll (`harnessUsageShelfHeight`, 120 to 320).
+ */
+maxHeight: number, cards: Array<ComputerCard>, };

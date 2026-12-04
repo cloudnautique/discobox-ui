@@ -49,8 +49,18 @@ pub fn sidebar(s: &State, animate_lights: bool, p: &Palette) -> El {
             ))
             .child(super::actions::bulk_bar(s, p)),
     }
-    .child(super::usage::shelf(s, p))
+    .child(usage_shelf(s, p))
     .child(footer)
+}
+
+/// The harness usage shelf, drawn by `psycho/usage/shelf.tsx`. In parity tests the Rust view it
+/// replaced draws instead.
+fn usage_shelf(s: &State, p: &Palette) -> El {
+    #[cfg(test)]
+    if super::parity::rust_oracle() {
+        return super::usage::shelf(s, p);
+    }
+    s.psycho.render("usageShelf", &super::psycho::usage::model(s), p)
 }
 
 fn inbox_header(s: &State, p: &Palette) -> El {

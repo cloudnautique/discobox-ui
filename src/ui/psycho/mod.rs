@@ -20,6 +20,7 @@ compile_error!("the psycho-dev feature loads UI scripts from disk and is for deb
 
 pub mod inspector;
 mod model;
+pub mod usage;
 
 pub use model::Action;
 
@@ -40,7 +41,7 @@ const EMBEDDED: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/psycho_sou
 
 /// The views `psycho/init.tsx` exports, each `name(view, model)`. Pinned on every VM start, so
 /// a hot reload that drops one shows an error in its place instead of a stale view.
-const VIEWS: [&str; 1] = ["inspector"];
+const VIEWS: [&str; 2] = ["inspector", "usageShelf"];
 
 /// The running script and what it asked for.
 pub struct PsychoUi {
@@ -126,6 +127,7 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::OpenPort { .. }
         | Action::PortMenu { .. }
         | Action::CopyAddress { .. } => inspector::apply(s, action, tx),
+        Action::ToggleUsage {} | Action::UsageDetails {} => usage::apply(s, action),
     }
 }
 
@@ -238,6 +240,11 @@ fn options(actions: Rc<RefCell<Vec<Action>>>, views: Rc<RefCell<[Option<JsFn>; V
             })
             .props(|name| matches!(name, "name" | "options" | "selected" | "grow" | "onPick")),
         )
+        .node(
+            // The usage shelf's resize handle: a drag, which stays in Rust.
+            HostNode::new("usageResize", |args| Ok(super::usage::resize_handle(&Palette::new(args.dark()))))
+                .props(|_| false),
+        )
         .setup(move |host| {
             let queue = queue.clone();
             let ctx = host.ctx();
@@ -321,6 +328,7 @@ fn icon(name: &str) -> Option<&'static Icon> {
         "network" => &icons::NETWORK,
         "globe" => &icons::GLOBE,
         "chevron-down" => &icons::CHEVRON_DOWN,
+        "chevron-right" => &icons::CHEVRON_RIGHT,
         "alert" => &icons::ALERT,
         _ => return None,
     })

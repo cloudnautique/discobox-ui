@@ -40,6 +40,9 @@ pub enum Action {
         port: u16,
         udp: bool,
     },
+    // The usage shelf (`usage.rs`).
+    ToggleUsage {},
+    UsageDetails {},
 }
 
 impl Action {

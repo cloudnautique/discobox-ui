@@ -2,3 +2,4 @@
 // as `name(view, model)`; the app lists them in `VIEWS` and pins them whenever the script
 // (re)starts. Models are generated from Rust into ./model.ts.
 export { inspector } from "./inspector/view";
+export { usageShelf } from "./usage/shelf";
