@@ -1003,6 +1003,8 @@ fn main() {
     let mut app = menu_bar(
         App::new(spec)
             .app_id(editor::APP_ID)
+            // Keep Linux trackpad scrolling 1:1, as before Rune added synthetic momentum.
+            .trackpad_momentum(false)
             .on_open_url(|s, raw, _| s.receive_box_link(raw))
             .on_focus(on_focus)
             .on_visibility(on_visibility)
@@ -1054,6 +1056,7 @@ fn main() {
             ..AppSpec::new("Settings", (640.0, 680.0), settings::init, ui::settings::view)
         },
     )
+    .trackpad_momentum(false)
     .on_popup_menu(|w: &mut settings::Settings, req, _| w.popup = Some(req));
     window.options.visible = false;
     let (settings_handle, _) = app.window(window);
@@ -1082,6 +1085,7 @@ fn main() {
             )
         },
     )
+    .trackpad_momentum(false)
     .on_popup_menu(|w: &mut settings::Settings, req, _| w.popup = Some(req));
     harness_window.options.visible = false;
     let (harness_handle, _) = app.window(harness_window);
