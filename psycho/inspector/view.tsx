@@ -5,14 +5,15 @@
 // view this replaced.
 import { dispatch } from "@app";
 import type { InspectorModel, Section } from "../model";
-import { CALLOUT_MEDIUM, CALLOUT_SECONDARY, HEADLINE, Hairline, IconButton, Segmented } from "../widgets";
+import { CALLOUT_MEDIUM, CALLOUT_SECONDARY, HEADLINE, Hairline, IconButton } from "../widgets";
 import { Services } from "./services";
 
-const SECTIONS = [["services", "Services"], ["box", "Box"], ["tags", "Tags"]] as const satisfies readonly (readonly [Section, string])[];
+const SECTIONS: readonly Section[] = ["services", "box", "tags"];
+const TITLES = ["Services", "Box", "Tags"];
 
 function BoxFacts({ m }: { m: InspectorModel }) {
   return (
-    <col key="inspector-body" w="full" pad={14} gap={14}>
+    <col w="full" pad={14} gap={14}>
       <text {...HEADLINE}>Details</text>
       {m.description !== undefined && <text {...CALLOUT_SECONDARY}>{m.description}</text>}
       <col gap={10}>
@@ -46,12 +47,16 @@ export function inspector(_view: unknown, m: InspectorModel) {
   return (
     <col key="inspector" w={300} h="full" minH={0} fill="surface">
       <row gap={6} pad={8} align="center">
-        <Segmented key="inspector-section" options={SECTIONS} selected={m.section}
-          pick={(section) => dispatch({ type: "setSection", section })} />
+        <segmented name="inspector-section" options={TITLES} selected={SECTIONS.indexOf(m.section)} grow={1}
+          onPick={({ index }) => {
+            const section = SECTIONS[index];
+            if (section !== undefined) dispatch({ type: "setSection", section });
+          }} />
         <IconButton key="close-inspector" glyph="x" help="Close inspector" onPress={() => dispatch({ type: "closeInspector" })} />
       </row>
       <Hairline />
-      <col grow={1} minH={0} scrollY>
+      {/* The Rust view scrolls the section's body itself, and keys it in the Box section. */}
+      <col {...(m.section === "box" ? { key: "inspector-body" } : {})} grow={1} minH={0} scrollY>
         {m.section === "box" ? <BoxFacts m={m} /> : m.section === "tags" ? <Tags m={m} /> : <Services m={m.services} />}
       </col>
     </col>

@@ -27,7 +27,7 @@ use super::icons;
 use super::widgets::spinner;
 use crate::app::State;
 use crate::theme::{Palette, font};
-use rune::{Color, El, Icon, Shadow, TextStyle, Tx};
+use rune::{Color, El, Icon, TextStyle, Tx};
 use rune_psychoscript::{Data, HostNode, JsFn, LogLevel, Script, ScriptOptions, Sources, Val};
 use serde::Serialize;
 use std::cell::RefCell;
@@ -181,7 +181,6 @@ fn options(actions: Rc<RefCell<Vec<Action>>>, views: Rc<RefCell<[Option<JsFn>; V
     let queue = actions.clone();
     ScriptOptions::new()
         .palette(Rc::new(move |name, dark| color(&themes[usize::from(dark)], name)))
-        .shadows(Rc::new(|name, _| (name == "segment").then(|| vec![segment_shadow()])))
         .node(
             HostNode::new("icon", |args| {
                 let name = args.content().ok_or("icon needs an icon name")?;
@@ -209,6 +208,35 @@ fn options(actions: Rc<RefCell<Vec<Action>>>, views: Rc<RefCell<[Option<JsFn>; V
                 Ok(rune::text(content).wrap_anywhere().font(style).color(tint).selectable(args.flag("selectable")))
             })
             .props(|name| matches!(name, "font" | "color" | "selectable")),
+        )
+        .node(
+            // One choice of a few: `widgets::segmented_with`, so the radio group and its `checked`
+            // state are the Rust control's (`@rune/ui` has no `radiogroup` role or `checked`
+            // prop yet). `onPick` receives `{ index }`.
+            HostNode::new("segmented", |args| {
+                let name = args.string("name").ok_or("segmented needs a name")?.to_owned();
+                let titles: Vec<String> = match args.data("options") {
+                    Some(Data::List(items)) => items
+                        .into_iter()
+                        .map(|item| match item {
+                            Data::String(title) => Ok(title),
+                            _ => Err("segmented options are strings".to_owned()),
+                        })
+                        .collect::<Result<_, _>>()?,
+                    _ => return Err("segmented needs options".into()),
+                };
+                let titles: Vec<&str> = titles.iter().map(String::as_str).collect();
+                let selected = args.number("selected").filter(|n| *n >= 0.0).map(|n| n as usize);
+                let p = Palette::new(args.dark());
+                let bar = super::widgets::segmented_with(&name, &titles, selected, &p, |seg, i| {
+                    args.on_press_with(seg, "onPick", vec![("index", Data::Integer(i as i64))])
+                });
+                Ok(match args.number("grow") {
+                    Some(grow) => bar.grow(grow as f32),
+                    None => bar,
+                })
+            })
+            .props(|name| matches!(name, "name" | "options" | "selected" | "grow" | "onPick")),
         )
         .setup(move |host| {
             let queue = queue.clone();
@@ -248,11 +276,6 @@ fn options(actions: Rc<RefCell<Vec<Action>>>, views: Rc<RefCell<[Option<JsFn>; V
                 eprintln!("psycho {level:?}: {line}");
             }
         })
-}
-
-/// The selected segment's lift in `widgets::segmented`.
-fn segment_shadow() -> Shadow {
-    Shadow { y: 0.5, blur: 1.0, color: Color { r: 0.0, g: 0.0, b: 0.0, a: 0.15 }, ..Shadow::default() }
 }
 
 /// The palette roles scripts name, in kebab case (`rune.d.ts`, `Color`).

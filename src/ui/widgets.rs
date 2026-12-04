@@ -72,11 +72,28 @@ pub fn segmented<S: 'static, T: Copy + PartialEq + 'static>(
     p: &Palette,
     pick: fn(&mut S, T),
 ) -> El {
+    let titles: Vec<&str> = options.iter().map(|(_, title)| *title).collect();
+    let on = options.iter().position(|(value, _)| *value == selected);
+    segmented_with(key, &titles, on, p, |seg, i| {
+        let value = options[i].0;
+        seg.on_press(move |s: &mut S| pick(s, value))
+    })
+}
+
+/// [`segmented`]'s bar with `press` attaching each segment's handler (by index). The scripted
+/// views place this as the `segmented` host node, so the radio group, its `checked` state and
+/// the pixels stay exactly the Rust control's.
+pub fn segmented_with(
+    key: &str,
+    titles: &[&str],
+    selected: Option<usize>,
+    p: &Palette,
+    press: impl Fn(El, usize) -> El,
+) -> El {
     let mut bar = row().key(key).h(22.0).padding(2.0).gap(2.0).radius(6.0).fill(p.hover).role("radiogroup");
-    for (i, (value, title)) in options.iter().enumerate() {
-        let on = *value == selected;
-        let value = *value;
-        let mut seg =
+    for (i, title) in titles.iter().enumerate() {
+        let on = selected == Some(i);
+        let seg =
             el().key(format!("{key}-{i}"))
                 .grow(1.0)
                 .h_full()
@@ -87,12 +104,12 @@ pub fn segmented<S: 'static, T: Copy + PartialEq + 'static>(
                 .label(title.to_string())
                 .checked(on)
                 .focusable(true)
-                .on_press(move |s: &mut S| pick(s, value))
                 .child(
                     text(title.to_string())
                         .font(if on { font::CAPTION_SEMIBOLD } else { font::CAPTION })
                         .color(if on { p.text } else { p.text_secondary }),
                 );
+        let mut seg = press(seg, i);
         if on {
             seg = seg.fill(p.canvas).shadow(0.5, 1.0, rune::Color { r: 0.0, g: 0.0, b: 0.0, a: 0.15 });
         } else {

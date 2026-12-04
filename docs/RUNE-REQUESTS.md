@@ -43,10 +43,13 @@ PsychoScript spike report (§8) and are still open at Rune `e644685`.
    props into a fresh object and misses the frozen-style fast path.
 4. **Named text styles** (`font: "callout"`), so scripts don't repeat sizes and weights.
 5. **`onSecondaryPress` and script-side popup menus.** Popups open from Rust for now.
-6. **A11y: a `radiogroup` role and a `checked` prop**, so the segmented control stops reading
-   as tabs.
+6. **A11y: a `radiogroup` role and a `checked` prop.** Without them a script can't draw the
+   segmented control as the radio group it is, so it is a Rust host node (`segmented`) that
+   calls `widgets::segmented_with`.
 7. **Looser dependency pins.** `oxc_allocator` requires `allocator-api2 = "=0.2.21"` and
    psychoscript requires `idna_adapter <1.2`. Both hold back crates the app already used at
    newer versions (`idna_adapter` 1.2 switches `url` to the ICU4X backend). psychoscript also
    enables serde_json's `preserve_order` and `float_roundtrip`, which change behaviour across
    the app through feature unification.
+8. **`menuTrigger` should be opt-in per platform, or documented as press-on-down.** The Rust
+   `menu_button` opens on release, so the scripts don't use `menuTrigger`.

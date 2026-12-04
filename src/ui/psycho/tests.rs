@@ -1,4 +1,4 @@
-use super::inspector::{self, Scheme, Section};
+use super::inspector::{self, Section};
 use super::*;
 use crate::app::BoxRef;
 use crate::prefs::Prefs;
@@ -22,6 +22,47 @@ fn demo(box_id: &str, section: &str) -> State {
     s
 }
 
+/// The demo's answers from a client that says it isn't the demo, so Open buttons are enabled
+/// (`canOpen`). Forwards were already bound by the demo (no listeners), and every request still
+/// goes to the in-process fixture, never a server.
+struct LabClient(crate::client::DemoClient);
+
+impl crate::client::Client for LabClient {
+    fn perform(&self, request: &crate::client::Request) -> crate::client::Result<Vec<u8>> {
+        self.0.perform(request)
+    }
+}
+
+fn lab(box_id: &str, section: &str) -> State {
+    let mut s = demo(box_id, section);
+    s.hosts[0].client = std::sync::Arc::new(LabClient(crate::client::DemoClient::new(true)));
+    assert!(!s.is_demo() && s.services.is_available());
+    s
+}
+
+/// Presses a probe the script draws in place of the inspector, which dispatches `action` (JSON),
+/// and returns the links the app asked to open.
+fn press_probe(s: State, action: &str) -> Vec<String> {
+    let source = format!(
+        "import {{ dispatch }} from \"@app\";\n\
+         export function inspector() {{ return <col><box key=\"probe\" w={{40}} h={{40}} onPress={{() => dispatch({action})}} /></col>; }}"
+    );
+    s.psycho.script.reload(embedded().with("init.tsx", source.as_str())).unwrap();
+    let mut rt = Runtime::new(s, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    let Some((x, y)) = rt.find("probe") else {
+        panic!(
+            "no probe: {:?} {:?}",
+            rt.state.psycho.script.error(),
+            rt.state.psycho.script.log().into_iter().map(|l| l.message).collect::<Vec<_>>()
+        )
+    };
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(0.01);
+    rt.take_url_requests()
+}
+
 fn json(text: &str) -> Data {
     Data::from_json(&serde_json::from_str(text).unwrap())
 }
@@ -33,13 +74,13 @@ fn actions_are_a_fixed_list() {
         Ok(Action::SetSection { section: Section::Tags })
     );
     assert_eq!(
-        Action::decode(&json(r#"{"type":"openPort","port":8080,"udp":false,"scheme":"https"}"#)),
-        Ok(Action::OpenPort { port: 8080, udp: false, scheme: Scheme::Https })
+        Action::decode(&json(r#"{"type":"openPort","port":8080,"udp":false}"#)),
+        Ok(Action::OpenPort { port: 8080, udp: false })
     );
     for refused in [
         r#"{"type":"setSection","section":"settings"}"#,
         r#"{"type":"archiveBox"}"#,
-        r#"{"type":"openPort","port":8080,"udp":false,"scheme":"file"}"#,
+        r#"{"type":"openPort","port":8080,"udp":false,"scheme":"https"}"#,
         r#"{"type":"copyAddress","port":70000,"udp":false}"#,
         r#"{"type":"copyAddress","port":80}"#,
         // A unit variant would accept this; the empty-struct variants refuse it.
@@ -137,6 +178,38 @@ fn apply_refuses_what_the_view_disables() {
     assert!(!inspector::model(&s, s.selected_box().unwrap().0, s.selected_box().unwrap().1).services.can_open);
 }
 
+/// The scheme comes from the forward: an HTTP port opens as `http://`, and a TCP port, the
+/// desktop's port and a port the box doesn't report open nothing, whatever the script sends.
+#[test]
+fn open_port_derives_the_scheme_from_the_forward() {
+    assert!(
+        inspector::model(
+            &lab("demo-ui", "services"),
+            &lab("demo-ui", "services").hosts[0],
+            lab("demo-ui", "services").selected_box().unwrap().1
+        )
+        .services
+        .can_open
+    );
+    let opened = press_probe(lab("demo-ui", "services"), r#"{ type: "openPort", port: 5173, udp: false }"#);
+    assert_eq!(opened, ["http://127.0.0.1:5173"]);
+    for refused in [5432, 6900, 9999] {
+        let action = format!("{{ type: \"openPort\", port: {refused}, udp: false }}");
+        assert_eq!(press_probe(lab("demo-ui", "services"), &action), Vec::<String>::new(), "port {refused} opened");
+    }
+    // The demo never opens a port.
+    assert!(press_probe(demo("demo-ui", "services"), r#"{ type: "openPort", port: 5173, udp: false }"#).is_empty());
+}
+
+/// Open Desktop needs a desktop forward on the selected box.
+#[test]
+fn open_desktop_needs_a_desktop_forward() {
+    let mut s = demo("demo-ui", "services");
+    s.services.clear_ports_for_test();
+    apply(&mut s, Action::OpenDesktop {}, None);
+    assert!(!s.desktops.is_opening(), "opened a desktop the box doesn't report");
+}
+
 #[test]
 fn the_model_follows_the_box() {
     let s = demo("demo-ui", "services");
@@ -184,14 +257,23 @@ fn rune_types_match_the_engine() {
         let unknown: Vec<_> = props.iter().filter(|p| p.as_str() != "key" && !engine.contains(p.as_str())).collect();
         assert!(unknown.is_empty(), "rune.d.ts {interface} declares props the engine doesn't read: {unknown:?}");
     }
-    for (interface, node) in [("IconProps", "icon"), ("SpinnerProps", "spinner"), ("WrapAnywhereProps", "wrapAnywhere")]
-    {
+    for (interface, node) in [
+        ("IconProps", "icon"),
+        ("SpinnerProps", "spinner"),
+        ("WrapAnywhereProps", "wrapAnywhere"),
+        ("SegmentedProps", "segmented"),
+    ] {
         // Each declared prop renders without an unknown-prop error (strict in debug builds) ...
         let props: Vec<_> = declared(interface).into_iter().filter(|p| p != "key").collect();
         let sample = |p: &str| match p {
             "size" => "12",
             "color" => "\"text\"",
             "font" => "\"caption\"",
+            "name" => "\"pick\"",
+            "options" => "[\"One\", \"Two\"]",
+            "selected" => "0",
+            "grow" => "1",
+            "onPick" => "() => {}",
             _ => "true",
         };
         let attrs: String = props.iter().map(|p| format!(" {p}={{{}}}", sample(p))).collect();
@@ -271,6 +353,46 @@ fn parity_inspector_finding_with_errors() {
         s.services.read_error = Some(
             "Couldn’t read services: unix:///run/discobox/agent-socket-0123456789abcdef0123456789abcdef refused".into(),
         );
+        s
+    });
+}
+
+#[test]
+fn parity_inspector_can_open() {
+    assert_parity("inspector-can-open", || lab("demo-ui", "services"));
+}
+
+#[test]
+fn parity_inspector_desktop_opening() {
+    assert_parity("inspector-desktop-opening", || {
+        let mut s = demo("demo-ui", "services");
+        s.desktops.start_opening_for_test(BoxRef::new("demo", "demo-ui"));
+        s
+    });
+}
+
+#[test]
+fn parity_inspector_no_ports() {
+    // Services that declare ports the box doesn't report ("missing"), then nothing at all.
+    assert_parity("inspector-no-ports", || {
+        let mut s = demo("demo-ui", "services");
+        s.services.clear_ports_for_test();
+        s
+    });
+    assert_parity("inspector-empty", || {
+        let mut s = demo("demo-ui", "services");
+        s.services.clear_ports_for_test();
+        s.services.rows.clear();
+        s
+    });
+}
+
+#[test]
+fn parity_inspector_service_problem() {
+    assert_parity("inspector-service-problem", || {
+        let mut s = demo("demo-ui", "services");
+        let row = s.services.rows.first_mut().expect("the demo box has services");
+        row.problem = Some("The development server exited with status 1 after 3 restarts.".into());
         s
     });
 }

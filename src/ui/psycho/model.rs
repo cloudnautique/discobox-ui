@@ -6,7 +6,7 @@
 //! committed file and the Rust types disagree. Requests are decoded with serde, which enforces
 //! the same types at run time.
 
-use super::inspector::{Scheme, Section};
+use super::inspector::Section;
 use serde::{Deserialize, Serialize};
 
 /// Everything a script may ask the app to do: `dispatch({ type: "…", … })`. Anything that doesn't
@@ -20,14 +20,26 @@ use serde::{Deserialize, Serialize};
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
 pub enum Action {
     // The inspector (`inspector.rs`).
-    SetSection { section: Section },
+    SetSection {
+        section: Section,
+    },
     CloseInspector {},
     RefreshServices {},
     ReconnectPorts {},
     OpenDesktop {},
-    OpenPort { port: u16, udp: bool, scheme: Scheme },
-    PortMenu { port: u16, udp: bool },
-    CopyAddress { port: u16, udp: bool },
+    /// Opens an HTTP or HTTPS port in the browser, with the scheme its forward reports.
+    OpenPort {
+        port: u16,
+        udp: bool,
+    },
+    PortMenu {
+        port: u16,
+        udp: bool,
+    },
+    CopyAddress {
+        port: u16,
+        udp: bool,
+    },
 }
 
 impl Action {

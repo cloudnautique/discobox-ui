@@ -70,8 +70,9 @@ fn saveable(preview: &Value) -> bool {
                     .any(|field| preview[field].as_array().is_some_and(|v| !v.is_empty())))
 }
 
+/// The preview's hash, independent of the order its fields arrived in.
 pub fn fingerprint(preview: &Value) -> String {
-    format!("{:x}", Sha256::digest(serde_json::to_vec(preview).expect("JSON")))
+    format!("{:x}", Sha256::digest(crate::client::canonical_json(preview)))
 }
 
 pub fn candidate_action<'a>(request: &Request, preview: &'a Value) -> Result<(&'static str, &'a str), ClientError> {
@@ -319,6 +320,21 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_fingerprint_ignores_field_order() {
+        let a: Value =
+            serde_json::from_str(r#"{"candidateId":"c","state":"pending","files":[{"path":"a","op":"write"}]}"#)
+                .unwrap();
+        let b: Value =
+            serde_json::from_str(r#"{"files":[{"op":"write","path":"a"}],"state":"pending","candidateId":"c"}"#)
+                .unwrap();
+        assert_eq!(fingerprint(&a), fingerprint(&b));
+        let c: Value =
+            serde_json::from_str(r#"{"candidateId":"c","state":"pending","files":[{"path":"b","op":"write"}]}"#)
+                .unwrap();
+        assert_ne!(fingerprint(&a), fingerprint(&c));
+    }
 
     #[test]
     fn demo_save_updates_the_files_and_default_is_scoped_to_the_fixture() {

@@ -75,6 +75,16 @@ declare module "@rune/ui" {
   export interface IconProps { key?: string; size?: number; color?: Color }
   export interface SpinnerProps { key?: string; size?: number }
   export interface WrapAnywhereProps { key?: string; font?: FontName; color?: Color; selectable?: boolean }
+  export interface SegmentedProps {
+    key?: string;
+    /** The bar's key; segment `i` is keyed `<name>-<i>`. */
+    name: string;
+    options: string[];
+    /** The chosen option's index, or -1 for none. */
+    selected: number;
+    grow?: number;
+    onPick: (event: { index: number }) => void;
+  }
 }
 
 declare namespace JSX {
@@ -92,6 +102,8 @@ declare namespace JSX {
     spinner: import("@rune/ui").SpinnerProps;
     /** Text that may break inside a word (addresses, errors): `El::wrap_anywhere`. */
     wrapAnywhere: import("@rune/ui").WrapAnywhereProps & { children: string };
+    /** One choice of a few, as a radio group (`widgets::segmented`). */
+    segmented: import("@rune/ui").SegmentedProps;
   }
   interface IntrinsicAttributes { key?: string }
 }

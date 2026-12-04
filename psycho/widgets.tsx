@@ -36,34 +36,9 @@ export function MenuButton(p: { key: string; title: string; onPress: Press; disa
   return (
     <row key={p.key} h={24} pl={9} pr={6} gap={6} align="center" radius={6} fill="surface" border="border"
       borderWidth={1} hover="hover" cursor="pointer" focusable role="button" label={p.title}
-      disabled={p.disabled === true} menuTrigger onPress={p.onPress}>
+      disabled={p.disabled === true} onPress={p.onPress}>
       <text {...CALLOUT} noWrap>{p.title}</text>
       <icon size={11} color="text-secondary">{"chevron-down" as const}</icon>
-    </row>
-  );
-}
-
-/** `segmented`: one choice of a few, as a pill bar. */
-export function Segmented<T extends string>(p: {
-  key: string;
-  options: readonly (readonly [T, string])[];
-  selected: T;
-  pick: (value: T) => void;
-}) {
-  return (
-    <row key={p.key} grow={1} h={22} pad={2} gap={2} radius={6} fill="hover" role="tablist">
-      {p.options.map(([value, title], i) => {
-        const on = value === p.selected;
-        return (
-          <row key={`${p.key}-${i}`} grow={1} h="full" center radius={4} cursor="pointer" role="tab" focusable
-            label={title} selected={on} fill={on ? "canvas" : undefined} shadow={on ? "segment" : undefined}
-            hover={on ? undefined : "hover"} onPress={() => p.pick(value)}>
-            <text size={10.5} weight={on ? "semibold" : "regular"} color={on ? "text" : "text-secondary"}>
-              {title}
-            </text>
-          </row>
-        );
-      })}
     </row>
   );
 }

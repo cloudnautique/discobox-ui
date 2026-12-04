@@ -21,6 +21,11 @@ fn embed_scripts() {
     let mut files = Vec::new();
     collect(&root, &root, &mut files);
     files.sort();
+    // Every view comes from init.tsx; without it the app would start with no views at all.
+    assert!(
+        files.iter().any(|(rel, _)| rel == "init.tsx"),
+        "psycho/init.tsx is missing: it exports every scripted view (see docs/PSYCHOSCRIPT.md)"
+    );
     let mut out = String::from("&[\n");
     for (rel, abs) in files {
         out.push_str(&format!("    ({rel:?}, include_str!({abs:?})),\n"));

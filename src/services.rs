@@ -229,6 +229,12 @@ impl Session {
     pub fn is_available(&self) -> bool {
         self.bindings.available.load(Ordering::Relaxed)
     }
+
+    /// Tests: forget every forward, as if the box reported no ports.
+    #[cfg(test)]
+    pub(crate) fn clear_ports_for_test(&mut self) {
+        self.bindings.forwards.clear();
+    }
 }
 
 impl State {

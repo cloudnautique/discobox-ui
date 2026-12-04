@@ -18,7 +18,9 @@ Rust model types (src/ui/psycho/<view>.rs)
   lays it out. It never holds a reference into `State`.
 - **Requests are an allowlist.** `dispatch` decodes into `Action` (`src/ui/psycho/model.rs`) or
   throws a `TypeError`. The view's `apply` runs it in the same transaction and checks again
-  whatever the view disables: a script's `disabled` is presentation, not permission.
+  whatever the view disables: a script's `disabled` is presentation, not permission. Anything
+  security-relevant is derived in Rust, not taken from the script: `openPort` names a port, and
+  the URL scheme comes from that port's forward.
 - **One script, many views.** `psycho/init.tsx` exports each view. `VIEWS` in
   `src/ui/psycho/mod.rs` lists them, and they are pinned whenever the script starts or reloads.
   `PsychoUi::render(name, &model, palette)` draws one, memoized on the model's hash, the script
@@ -44,7 +46,7 @@ Rust model types (src/ui/psycho/<view>.rs)
 | Scripts type-check against it | `npx -p typescript@5.9.3 tsc -p psycho` (CI `scripts` job) |
 | `psycho/rune.d.ts` (hand-written) matches the engine | `rune_types_match_the_engine`: every declared prop is one rune-psychoscript reads, and host nodes accept exactly their declared props |
 | Unknown props fail | strict props in debug and CI builds |
-| Pixel parity with the Rust view | `parity_*` tests: the whole window rendered offscreen twice (Rust view, then script) on a headless GPU must match byte for byte. On failure, `target/snapshots/parity/<scene>-{rust,script,diff}.png` |
+| Parity with the Rust view | `parity_*` tests: the whole window rendered offscreen twice (Rust view, then script) on a headless GPU must match byte for byte, and so must the accessibility trees (`a11y_json`: roles, labels, keys, states, actions, rects), except each node's internal path (`A11Y_IGNORED` in `src/ui/parity.rs`). On failure, `target/snapshots/parity/<scene>-{rust,script,diff}.png` or `<scene>-{rust,script}.a11y.json` |
 | The embedded copy is the tree | `embedded_scripts_are_the_tree` |
 
 Parity needs a GPU adapter: lavapipe on Linux CI (`mesa-vulkan-drivers`), Metal on macOS.
@@ -72,7 +74,7 @@ Order from the spike report: read-mostly views first.
 
 | View | Script | Status |
 | --- | --- | --- |
-| Inspector (Services, Box, Tags) | `psycho/inspector/` | 🟡 Scripted, at pixel parity in 9 scenes. The Rust view remains as the test oracle; removing it is next. |
+| Inspector (Services, Box, Tags) | `psycho/inspector/` | 🟡 Scripted, at pixel and accessibility parity in 14 scenes (light and dark; Services read, finding with errors, Open enabled, desktop opening, no ports, empty, a service problem; Box and Tags for running, stopped and failed boxes). The Rust view remains as the test oracle; removing it is next. |
 | Usage shelf | — | ⬜ |
 | Task rail cards | — | ⬜ |
 | Settings pages | — | ⬜ |

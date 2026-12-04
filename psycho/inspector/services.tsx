@@ -22,8 +22,7 @@ function PortRow({ m, port, showName }: { m: ServicesModel; port: Port; showName
   if (port.proto === "http" && port.desktop) {
     open = <Button key="open" title="Open Desktop" disabled={m.desktopOpening} onPress={() => dispatch({ type: "openDesktop" })} />;
   } else if (port.proto === "http" || port.proto === "https") {
-    const scheme = port.proto;
-    open = <Button key="open" title="Open" disabled={!m.canOpen} onPress={() => dispatch({ type: "openPort", ...target, scheme })} />;
+    open = <Button key="open" title="Open" disabled={!m.canOpen} onPress={() => dispatch({ type: "openPort", ...target })} />;
   } else if (port.proto === "tcp") {
     open = <MenuButton key="open" title="Open" disabled={!m.canOpen} onPress={() => dispatch({ type: "portMenu", ...target })} />;
   }

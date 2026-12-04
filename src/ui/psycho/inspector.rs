@@ -41,23 +41,6 @@ impl Section {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
-#[serde(rename_all = "lowercase")]
-pub enum Scheme {
-    Http,
-    Https,
-}
-
-impl Scheme {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Scheme::Http => "http",
-            Scheme::Https => "https",
-        }
-    }
-}
-
 #[derive(Clone, Debug, Hash, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
 pub struct Fact {
@@ -226,7 +209,10 @@ fn services(s: &State, h: &Host, b: &Sandbox) -> ServicesModel {
 pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
     let live =
         |s: &State| s.selected_box().is_some_and(|(h, b)| b.has_running_runtime() && h.connection.is_connected());
-    let address = |s: &State, key| s.services.ports().find(|f| f.report.key() == key).map(Forward::address);
+    fn forward(s: &State, key: (u16, bool)) -> Option<&Forward> {
+        s.services.ports().find(|f| f.report.key() == key)
+    }
+    let address = |s: &State, key| forward(s, key).map(Forward::address);
     match action {
         Action::SetSection { section } => s.set_inspector_section(section.pref()),
         Action::CloseInspector {} => s.toggle_inspector(),
@@ -246,20 +232,29 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
             s.reconnect_ports();
         }
         Action::OpenDesktop {} => {
-            if !s.desktops.is_opening() {
+            // Only a box that reports a desktop has the button.
+            if !s.desktops.is_opening() && s.services.ports().any(|f| f.report.is_desktop()) {
                 s.open_desktop();
             }
         }
-        Action::OpenPort { port, udp, scheme } => {
-            if let Some(tx) = tx
+        Action::OpenPort { port, udp } => {
+            // The scheme comes from the forward, never from the script: only an HTTP or HTTPS
+            // port that isn't the desktop has an Open button.
+            let scheme = forward(s, (port, udp))
+                .filter(|f| !f.report.is_desktop())
+                .map(|f| f.report.protocol())
+                .filter(|proto| matches!(*proto, "http" | "https"));
+            if let (Some(tx), Some(scheme)) = (tx, scheme)
                 && !s.is_demo()
                 && s.services.is_available()
             {
-                s.open_service_port((port, udp), scheme.as_str(), tx);
+                s.open_service_port((port, udp), scheme, tx);
             }
         }
         Action::PortMenu { port, udp } => {
-            if let (Some(tx), Some(address)) = (tx, address(s, (port, udp)))
+            // Only a plain TCP port has the menu.
+            let tcp = forward(s, (port, udp)).is_some_and(|f| f.report.protocol() == "tcp");
+            if let (Some(tx), Some(address), true) = (tx, address(s, (port, udp)), tcp)
                 && !s.is_demo()
                 && s.services.is_available()
             {

@@ -39,6 +39,9 @@ pub struct Frame {
     pub width: u32,
     pub height: u32,
     pub rgba: Vec<u8>,
+    /// The accessibility tree (`Runtime::a11y_json`): roles, names, states and actions, which
+    /// pixels can't show.
+    pub a11y: String,
 }
 
 /// A headless GPU, or `None` (after one skip line) when there is no adapter and
@@ -59,7 +62,7 @@ pub fn render(gpu: &Gpu, s: State, size: (u32, u32), dark: bool) -> Frame {
     let mut renderer = Renderer::new(&gpu.device, OFFSCREEN_FORMAT);
     let target = Offscreen::new(&gpu.device, size.0, size.1);
     renderer.render_runtime_to_offscreen(&gpu.device, &gpu.queue, &target, &mut rt);
-    Frame { width: size.0, height: size.1, rgba: target.read(&gpu.device) }
+    Frame { width: size.0, height: size.1, rgba: target.read(&gpu.device), a11y: rt.a11y_json() }
 }
 
 /// The smallest rectangle `(x0, y0, x1, y1)` (exclusive end) holding every differing pixel, and
@@ -87,9 +90,47 @@ fn snapshot_path(name: &str, suffix: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("target/snapshots/parity/{name}-{suffix}.png"))
 }
 
-/// Fails unless `rust` and `script` are identical, after writing both and a diff (differing
-/// pixels in magenta over a dimmed copy of the Rust frame) for inspection.
+/// What an accessibility item may differ in between the two renders: only `p`, the node's
+/// internal path, because a scripted view's subtree sits under the script's own root
+/// (`…/js:ui:inspector/…` where the Rust view has `…/inspector/…`). Everything a screen reader or
+/// automation sees is compared: kind, role, label and text, key (`i`), rect, font, description,
+/// checked/selected/disabled state, actions and the rest.
+const A11Y_IGNORED: &[&str] = &["p"];
+
+fn a11y_items(json: &str) -> Vec<serde_json::Value> {
+    let mut items: Vec<serde_json::Value> = serde_json::from_str(json).expect("a11y_json is a JSON array");
+    for item in &mut items {
+        if let Some(fields) = item.as_object_mut() {
+            fields.retain(|field, _| !A11Y_IGNORED.contains(&field.as_str()));
+        }
+    }
+    items
+}
+
+/// Fails unless `rust` and `script` have the same accessibility tree and identical pixels. On a
+/// pixel mismatch both frames and a diff (differing pixels in magenta over a dimmed copy of the
+/// Rust frame) are written for inspection; on a tree mismatch, both trees.
 pub fn assert_same(name: &str, rust: &Frame, script: &Frame) {
+    let (rust_items, script_items) = (a11y_items(&rust.a11y), a11y_items(&script.a11y));
+    if rust_items != script_items {
+        let dir = snapshot_path(name, "x").with_file_name("");
+        let _ = std::fs::create_dir_all(&dir);
+        let _ = std::fs::write(dir.join(format!("{name}-rust.a11y.json")), &rust.a11y);
+        let _ = std::fs::write(dir.join(format!("{name}-script.a11y.json")), &script.a11y);
+        let at = rust_items
+            .iter()
+            .zip(&script_items)
+            .position(|(a, b)| a != b)
+            .unwrap_or(rust_items.len().min(script_items.len()));
+        panic!(
+            "{name}: the accessibility trees differ at item {at} ({} vs {} items)\n rust:   {:?}\n script: {:?}\nsee {}",
+            rust_items.len(),
+            script_items.len(),
+            rust_items.get(at),
+            script_items.get(at),
+            dir.join(format!("{name}-script.a11y.json")).display()
+        );
+    }
     let Some(((x0, y0, x1, y1), n)) = difference(rust, script) else {
         // Keep the script frame for reviewers: it is what the app now shows.
         let _ = write_png(&snapshot_path(name, "script"), script.width, script.height, &script.rgba);

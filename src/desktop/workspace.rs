@@ -24,6 +24,12 @@ impl Desktops {
         self.waiting.is_some()
     }
 
+    /// Tests: a desktop opening for `target`, without starting a viewer.
+    #[cfg(test)]
+    pub(crate) fn start_opening_for_test(&mut self, target: BoxRef) {
+        self.waiting = Some(Opening { target, generation: 0, deadline: f64::INFINITY });
+    }
+
     pub fn next_wake(&self, now: f64) -> Option<f64> {
         self.waiting
             .as_ref()
