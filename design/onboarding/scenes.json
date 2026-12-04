@@ -1,0 +1,15 @@
+[
+  { "export": "firstRun", "file": "01-first-run.png", "size": [1320, 850] },
+  { "export": "setupRepo", "file": "02-setup-repo.png", "size": [1320, 850] },
+  { "export": "setupJob", "file": "03-setup-job.png", "size": [1320, 850] },
+  { "export": "setupCredentials", "file": "04-setup-credentials.png", "size": [1320, 850] },
+  { "export": "credentialAdd", "file": "05-credential-add.png", "size": [1320, 850] },
+  { "export": "credentialsExplainer", "file": "06-credentials-explainer.png", "size": [1320, 850] },
+  { "export": "setupReview", "file": "07-setup-review.png", "size": [1320, 850] },
+  { "export": "assessmentRunning", "file": "08-assessment-running.png", "size": [1320, 850] },
+  { "export": "assessmentReport", "file": "09-assessment-report.png", "size": [1320, 850] },
+  { "export": "noRepoManager", "file": "10-no-repo-manager.png", "size": [1320, 850] },
+  { "export": "taskView", "file": "11-task-view.png", "size": [1320, 850] },
+  { "export": "approvalMoment", "file": "12-approval-moment.png", "size": [1320, 850] },
+  { "export": "credentialsPage", "file": "13-credentials-page.png", "size": [1320, 850] }
+]

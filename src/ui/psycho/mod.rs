@@ -667,4 +667,6 @@ fn icon(name: &str) -> Option<&'static Icon> {
 }
 
 #[cfg(test)]
+mod design;
+#[cfg(test)]
 mod tests;
