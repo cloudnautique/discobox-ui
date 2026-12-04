@@ -363,6 +363,9 @@ mod tests {
                         .header(header::HOST, authority)
                         .body(Full::<Bytes>::default())
                         .unwrap();
+                    // Collecting the previous body can finish before Hyper's connection task
+                    // is ready to accept another request on this socket.
+                    send.ready().await.unwrap();
                     let reply = send.send_request(request).await.unwrap();
                     assert_eq!(reply.status(), StatusCode::OK);
                     assert_eq!(reply.into_body().collect().await.unwrap().to_bytes().as_ref(), path.as_bytes());
