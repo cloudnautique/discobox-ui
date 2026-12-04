@@ -3850,6 +3850,78 @@ mod tests {
     }
 
     #[test]
+    fn long_new_box_prompt_grows_clips_and_scrolls_inside_the_sheet() {
+        use rune::runtime::ElementInfo;
+        use rune::{Env, Ime, Key, KeyEvent, Mods, Runtime};
+
+        fn element(rt: &Runtime<State>, key: &str) -> ElementInfo {
+            rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).unwrap()
+        }
+
+        let mut s = demo();
+        s.open_new_box();
+        s.tick(0.0);
+        let mut rt = Runtime::new(s, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
+        let settle = |rt: &mut Runtime<State>| {
+            for _ in 0..60 {
+                rt.frame(1.0 / 60.0);
+            }
+        };
+        let viewport = |rt: &Runtime<State>| element(rt, "new-box-prompt-scroll");
+        let prompt = |rt: &Runtime<State>| element(rt, "new-box-prompt");
+        let bottom = |r: [f32; 4]| r[1] + r[3];
+
+        settle(&mut rt);
+        let empty = viewport(&rt).rect;
+        let x = empty[0] + 20.0;
+        let y = bottom(empty) - 10.0;
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        settle(&mut rt);
+        assert!(prompt(&rt).focused);
+
+        rt.ime(Ime::Commit("Review the workspace setup and document the steps to run the demo. ".repeat(8)));
+        settle(&mut rt);
+        let grown = viewport(&rt).rect[3];
+        assert!(grown > empty[3], "soft-wrapped text grows the prompt");
+
+        rt.ime(Ime::Commit("\nReview each step with a clean workspace.".repeat(24)));
+        settle(&mut rt);
+        let scroller = viewport(&rt);
+        let input = prompt(&rt);
+        assert!(scroller.rect[3] > grown && scroller.rect[3] <= 200.0);
+        assert!(scroller.clips && scroller.scroll_axes == [false, true]);
+        assert!(input.rect[3] > scroller.rect[3]);
+        assert!(input.visible[1] >= scroller.rect[1] - 1.0 && bottom(input.visible) <= bottom(scroller.rect) + 1.0);
+        assert!(input.scrolled[1] > scroller.scrolled[1]);
+
+        let manager = element(&rt, "new-box-manager").rect;
+        let [x, y, w, h] = scroller.visible;
+        rt.wheel(x + w / 2.0, y + h / 2.0, 60.0);
+        settle(&mut rt);
+        assert!(prompt(&rt).scrolled[1] < input.scrolled[1]);
+        assert_eq!(element(&rt, "new-box-manager").rect, manager);
+
+        rt.ime(Ime::Commit("!".into()));
+        settle(&mut rt);
+        let caret = prompt(&rt).caret.unwrap();
+        let visible = viewport(&rt).visible;
+        assert!(caret[1] >= visible[1] - 1.0 && bottom(caret) <= bottom(visible) + 1.0);
+        assert_eq!(viewport(&rt).rect[3], scroller.rect[3]);
+        rt.key(KeyEvent { key: Key::Left, mods: Mods { shift: true, ..Mods::default() } });
+        settle(&mut rt);
+        let edit = &rt.state.new_box.as_ref().unwrap().prompt;
+        let (start, end) = edit.range();
+        assert_eq!(&edit.text[start..end], "!");
+
+        let (x, y) = rt.find("new-box-repository").unwrap();
+        rt.wheel(x, y, -150.0);
+        settle(&mut rt);
+        assert!(element(&rt, "new-box-manager").rect[1] < manager[1]);
+        assert!(element(&rt, "new-box-secrets").visible[3] > 0.0);
+    }
+
+    #[test]
     fn files_materialize_only_the_visible_rows_and_keep_path_handlers() {
         use rune::{Env, Runtime};
 
