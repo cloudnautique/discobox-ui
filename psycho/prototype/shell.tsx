@@ -107,7 +107,7 @@ export function Sidebar({ m }: { m: PrototypeModel }) {
         )}
         <Section title="Managers" action={<Add k="side-manager-add" label="New manager" onPress={go({ op: "begin", withRepo: true })} />}>
           {m.managers.length === 0 && (
-            <row px={8} py={4}><text {...T.caption} color={C.ink3}>A manager watches a repo and runs its jobs.</text></row>
+            <row px={8} py={4} w="full"><text {...T.caption} color={C.ink3} grow={1} wrap>A manager watches a repo and runs its jobs. Add one with +.</text></row>
           )}
           {m.managers.map((g, gi) => {
             const here = gi === m.current;
