@@ -194,11 +194,17 @@ impl State {
     }
 
     fn make_terminal(&self, slot: Slot, scope: Scope, measured: Option<Size>) -> Option<Pane> {
-        let (host, _, exec) = self.running_terminal(slot)?;
+        let (host, target, exec) = self.running_terminal(slot)?;
         let client = host.client.clone();
         let size = measured.unwrap_or(Size::DEFAULT);
         if host.is_demo() {
-            return Some(Pane { scope, client, term: Terminal::demo(size, exec.is_harness()), measured, live: None });
+            // The prototype's managers and workers open on their own story.
+            let intro = exec.is_harness().then(|| self.prototype.as_ref()?.terminal_intro(&target.id)).flatten();
+            let term = match intro {
+                Some(intro) => Terminal::demo_with(size, &intro),
+                None => Terminal::demo(size, exec.is_harness()),
+            };
+            return Some(Pane { scope, client, term, measured, live: None });
         }
         if !self.live_terminals
             || self.presence == Presence::Hidden

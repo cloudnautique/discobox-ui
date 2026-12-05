@@ -27,26 +27,36 @@ function credentialsText(s: SetupModel): string {
 // ── Home ────────────────────────────────────────────────────────────────────────────────────
 
 export function Home({ m }: { m: PrototypeModel }) {
-  const mgr = m.manager;
-  if (mgr !== undefined) {
-    const [status, attention] = managerStatus(mgr);
+  if (m.managers.length > 0) {
     return (
       <col grow={1} h="full" fill={C.canvas} center>
         <col w={640} gap={20}>
-          <col gap={6}>
-            <Label>{`Connected to ${m.computer}`}</Label>
-            <text {...T.display}>Welcome back</text>
-          </col>
-          <Card gap={10}>
-            <row gap={12} align="center">
-              <Tile dark size={36}>{initials(mgr.name)}</Tile>
-              <col gap={2} grow={1} minW={0}>
-                <text {...T.headline}>{mgr.name}</text>
-                <text {...T.caption}>{managerSubtitle(mgr)}</text>
-              </col>
-              <Pill accent={attention}>{status}</Pill>
-              <Btn k="home-open-manager" kind="primary" small onPress={go({ op: "nav", screen: "manager" })}>Open</Btn>
-            </row>
+          <row gap={12} align="end" w="full">
+            <col gap={6} grow={1}>
+              <Label>{`Connected to ${m.computer}`}</Label>
+              <text {...T.display}>Welcome back</text>
+            </col>
+            <Btn k="home-new-manager" small onPress={go({ op: "begin", withRepo: true })}>New manager</Btn>
+          </row>
+          <Card gap={0} pad={0}>
+            {m.managers.map((g, i) => {
+              const [status, attention] = managerStatus(g);
+              return (
+                <col w="full">
+                  {i > 0 && <Hairline />}
+                  <row key={`home-manager-${i}`} w="full" px={16} py={12} gap={12} align="center">
+                    <Tile dark size={36}>{initials(g.name)}</Tile>
+                    <col gap={2} grow={1} minW={0}>
+                      <text {...T.headline}>{g.name}</text>
+                      <text {...T.caption}>{managerSubtitle(g)}</text>
+                    </col>
+                    <Pill accent={attention}>{status}</Pill>
+                    <Btn k={`home-open-manager-${i}`} kind={i === m.current ? "primary" : "secondary"} small
+                      onPress={go({ op: "openManager", index: i })}>Open</Btn>
+                  </row>
+                </col>
+              );
+            })}
           </Card>
           {m.approvals.length > 0 && (
             <Card accent pad={14} gap={6}>
@@ -57,7 +67,7 @@ export function Home({ m }: { m: PrototypeModel }) {
               </row>
             </Card>
           )}
-          <P>The prototype keeps one manager. “Start over” in the sidebar begins again from the first run.</P>
+          <P>Each manager runs in a box of its own, and its workers in boxes under it. “Start over” in the sidebar removes them and begins again from the first run.</P>
         </col>
       </col>
     );

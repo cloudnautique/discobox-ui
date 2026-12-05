@@ -407,19 +407,14 @@ fn proto_scene(s: &mut State, ops: &[app::prototype::Op], repo: bool, at: f64) {
         }
     }
     s.now = t;
-    let focus = p.focus.take();
     s.prototype = Some(p);
-    if let Some((id, files)) = focus {
-        s.jobs.set_inline(true);
-        s.select(app::BoxRef::new("demo", &id));
-        if files == Some(true) {
-            s.toggle_files();
-        }
-        for _ in 0..4 {
-            s.tick(t);
-        }
-        s.jobs.set_inline(false);
+    // The demo computer makes the prototype's boxes, and the one it opens is selected.
+    s.jobs.set_inline(true);
+    s.prototype_focus();
+    for _ in 0..6 {
+        s.tick(t);
     }
+    s.jobs.set_inline(false);
 }
 
 /// Headless scenes run against the demo with jobs inline, so a snapshot shows data.
@@ -837,7 +832,27 @@ fn main() {
                     Op::SaveCredential {},
                     Op::Next {},
                     Op::StartManager {},
-                    Op::OpenTask { index: 0 },
+                    Op::OpenTask { manager: 0, index: 0 },
+                ];
+                proto_scene(s, &ops, true, 25.0)
+            }),
+            ("proto-two-managers", |s| {
+                use app::prototype::Op;
+                let ops = [
+                    Op::Begin { with_repo: true },
+                    Op::Next {},
+                    Op::Next {},
+                    Op::AddCredential {},
+                    Op::SaveCredential {},
+                    Op::Next {},
+                    Op::StartManager {},
+                    Op::Begin { with_repo: true },
+                    Op::PickRecent { repo: "acme/docs".into() },
+                    Op::Next {},
+                    Op::Next {},
+                    Op::DecideLater {},
+                    Op::StartManager {},
+                    Op::OpenTask { manager: 0, index: 0 },
                 ];
                 proto_scene(s, &ops, true, 25.0)
             }),

@@ -190,8 +190,17 @@ impl Client for DemoClient {
                 inner.created += 1;
                 let mut b: Value = serde_json::from_str::<Value>(BOXES).expect("fixture")["sandboxes"][0].clone();
                 b["id"] = json!(format!("demo-new-{}", inner.created));
-                b["displayName"] = json!("New demo box");
+                b["displayName"] = json!(request.name.as_deref().unwrap_or("New demo box"));
                 b["meta"] = json!({});
+                // The prototype's managers and workers: a parent, and tags to show.
+                if let Some(payload) = &request.payload {
+                    if let Some(parent) = payload["parentSandboxId"].as_str() {
+                        b["parentSandboxId"] = json!(parent);
+                    }
+                    if payload["tags"].is_object() {
+                        b["meta"]["tags"] = payload["tags"].clone();
+                    }
+                }
                 b["config"] = json!({"harnessConfigId": request.harness_id, "initialPrompt": request.prompt});
                 if let Some(repository) = request.repository.as_deref().filter(|r| !r.is_empty()) {
                     b["config"]["source"] = json!({"url": repository});

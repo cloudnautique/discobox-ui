@@ -95,7 +95,7 @@ function Assessment({ g, m }: { g: ManagerModel; m: PrototypeModel }) {
 }
 
 function Waiting({ g, m }: { g: ManagerModel; m: PrototypeModel }) {
-  const a: ApprovalModel | undefined = m.approvals[0];
+  const a: ApprovalModel | undefined = m.approvals.find((x) => x.manager === m.current);
   if (a === undefined) return null;
   const body = a.delegated
     ? `It wants ${g.name}’s GitHub access, shared, to ${accessVerb(a.access, g.repo ?? "")}. Until you answer, that task is paused. The others carry on.`
@@ -318,7 +318,7 @@ function Overview({ g, m }: { g: ManagerModel; m: PrototypeModel }) {
 }
 
 function Rail({ g, m }: { g: ManagerModel; m: PrototypeModel }) {
-  const tasks = g.tasks.map((t, i) => ({ t, i, review: m.approvals.find((a) => a.task === i) })).reverse();
+  const tasks = g.tasks.map((t, i) => ({ t, i, review: m.approvals.find((a) => a.manager === m.current && a.task === i) })).reverse();
   const shared = g.activity.flatMap((a) =>
     a.what.kind === "answered" && a.what.approved && a.what.access === "editLabels" ? [`GitHub labels → ${a.what.boxName}`] : []);
   return (
@@ -339,7 +339,7 @@ function Rail({ g, m }: { g: ManagerModel; m: PrototypeModel }) {
               {t.link !== "" && <text size={12} weight={500} color={C.accent}>{t.link}</text>}
             </row>
             <row gap={10} align="center">
-              <Link k={`task-open-${i}`} onPress={go({ op: "openTask", index: i })}>Open box →</Link>
+              <Link k={`task-open-${i}`} onPress={go({ op: "openTask", manager: m.current, index: i })}>Open box →</Link>
             </row>
             {review !== undefined && (
               <row><Btn k={`task-review-${i}`} small kind="primary" onPress={go({ op: "review", id: review.id })}>Review approvals (1)</Btn></row>
@@ -368,7 +368,6 @@ function LiveBar({ g }: { g: ManagerModel }) {
       <text {...T.caption} color={C.ink} grow={1} noWrap truncate>{g.tab === 3
         ? `${g.name}’s agent session. Type to talk to it; shell tabs open beside it.`
         : `${g.name}’s workspace files.`}</text>
-      <text {...T.caption} noWrap>Demo: this is the demo box “Native macOS workspace”.</text>
     </row>
   );
 }

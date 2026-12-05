@@ -97,10 +97,15 @@ pub enum Op {
     },
     /// Opens the box a worker task runs in, in Boxes.
     OpenTask {
+        manager: u8,
         index: u8,
     },
     /// Opens the manager's own box, in Boxes.
     OpenManagerBox {},
+    /// Shows another manager's page.
+    OpenManager {
+        index: u8,
+    },
     /// Opens any box from the sidebar, in Boxes.
     SelectBox {
         id: String,
@@ -146,10 +151,10 @@ pub struct CredentialDraft {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Requester {
-    /// The manager itself, for the first assessment.
-    Assessment,
+    /// The manager at this index itself, for the first assessment.
+    Assessment(usize),
     /// A worker, the manager's task at this index, asking for access its manager shares.
-    Worker(usize),
+    Worker(usize, usize),
 }
 
 /// What a box asks to do with GitHub.
@@ -201,8 +206,8 @@ pub enum TaskState {
 pub struct Task {
     pub title: String,
     pub box_name: String,
-    /// The demo box it stands for, in Boxes.
-    pub demo_box: &'static str,
+    /// The demo box it runs in, once the demo computer made it.
+    pub box_id: Option<String>,
     pub link: String,
     pub state: TaskState,
     pub since: f64,
@@ -266,6 +271,24 @@ pub struct Manager {
     pub activity: Vec<(f64, Activity)>,
     /// How many of the scripted worker events have happened.
     pub events: usize,
+    /// The demo box the manager runs in, once the demo computer made it.
+    pub box_id: Option<String>,
+}
+
+/// Whose demo box one is: a manager's, or a worker task's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Owner {
+    Manager(usize),
+    Task(usize, usize),
+}
+
+/// A demo box the prototype wants made, for the shell to ask the demo computer for.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Wanted {
+    pub owner: Owner,
+    pub title: String,
+    pub prompt: String,
+    pub repo: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
@@ -294,7 +317,9 @@ pub struct Prototype {
     /// Where the explainer's Back goes.
     pub explained_from: Screen,
     pub setup: Option<Setup>,
-    pub manager: Option<Manager>,
+    pub managers: Vec<Manager>,
+    /// The manager whose page shows.
+    pub current: usize,
     pub sheet: Option<Sheet>,
     pub approvals: Vec<Approval>,
     pub credentials: Vec<Credential>,
@@ -307,11 +332,15 @@ pub struct Prototype {
     /// The classic selection last seen, once the inventory loaded; `None` before.
     pub seen: Option<Option<String>>,
     /// The worker task whose box is open in Boxes, when it was opened as that task.
-    pub opened_task: Option<u8>,
+    pub opened_task: Option<(usize, usize)>,
+    /// Demo boxes to make, and the ones made, for Start over to remove.
+    pub wanted: Vec<Wanted>,
+    pub made: Vec<String>,
+    /// Demo boxes Start over left for the shell to remove.
+    pub discard: Vec<String>,
+    /// A box opened before the demo computer had made it: it opens once made.
+    pub awaiting: Option<Owner>,
 }
-
-/// The demo box the prototype's manager runs in: its terminal is the manager's.
-pub const MANAGER_BOX: &str = "demo-ui";
 
 /// The saved GitHub credential, and the server's.
 pub const PERSONAL: &str = "GitHub · personal";
@@ -326,7 +355,8 @@ impl Default for Prototype {
             screen: Screen::Home,
             explained_from: Screen::Home,
             setup: None,
-            manager: None,
+            managers: Vec::new(),
+            current: 0,
             sheet: None,
             approvals: Vec::new(),
             credentials: vec![
@@ -362,6 +392,10 @@ impl Default for Prototype {
             focus: None,
             seen: None,
             opened_task: None,
+            wanted: Vec::new(),
+            made: Vec::new(),
+            discard: Vec::new(),
+            awaiting: None,
         }
     }
 }
@@ -417,6 +451,102 @@ impl Prototype {
         }
     }
 
+    /// The manager whose page shows.
+    pub fn manager(&self) -> Option<&Manager> {
+        self.managers.get(self.current)
+    }
+
+    fn manager_mut(&mut self) -> Option<&mut Manager> {
+        self.managers.get_mut(self.current)
+    }
+
+    /// The task opened in Boxes, if any.
+    pub fn opened(&self) -> Option<&Task> {
+        let (m, t) = self.opened_task?;
+        self.managers.get(m)?.tasks.get(t)
+    }
+
+    /// The demo box an owner runs in, once made.
+    pub fn box_of(&self, owner: Owner) -> Option<&str> {
+        match owner {
+            Owner::Manager(m) => self.managers.get(m)?.box_id.as_deref(),
+            Owner::Task(m, t) => self.managers.get(m)?.tasks.get(t)?.box_id.as_deref(),
+        }
+    }
+
+    /// Opens an owner's box in Boxes, or waits for the demo computer to make it.
+    fn open(&mut self, owner: Owner, files: bool) {
+        match self.box_of(owner) {
+            Some(id) => {
+                self.focus = Some((id.to_owned(), Some(files)));
+                self.awaiting = None;
+            }
+            None => self.awaiting = Some(owner),
+        }
+    }
+
+    /// The demo computer made a box the prototype asked for.
+    pub fn placed(&mut self, owner: Owner, id: String) {
+        let slot = match owner {
+            Owner::Manager(m) => self.managers.get_mut(m).map(|m| &mut m.box_id),
+            Owner::Task(m, t) => self.managers.get_mut(m).and_then(|m| m.tasks.get_mut(t)).map(|t| &mut t.box_id),
+        };
+        let Some(slot) = slot else { return };
+        *slot = Some(id.clone());
+        self.made.push(id);
+        if self.awaiting == Some(owner) {
+            let files = matches!(owner, Owner::Manager(m) if self.screen == Screen::Manager && m == self.current
+                && self.managers[m].tab == 4);
+            self.open(owner, files);
+        }
+    }
+
+    /// What a prototype box's agent terminal opens on: the manager's watch, or a worker's task.
+    pub fn terminal_intro(&self, box_id: &str) -> Option<String> {
+        const HEAD: &str = "\x1b[38;5;183mClaude Code\x1b[m\n";
+        let (ok, dot, dim, end) = ("\x1b[36m✓\x1b[m", "\x1b[32m●\x1b[m", "\x1b[2m", "\x1b[m");
+        for m in &self.managers {
+            let dir = m.repo.as_deref().and_then(|r| r.split('/').nth(1)).unwrap_or("workspace");
+            if m.box_id.as_deref() == Some(box_id) {
+                let mut lines = vec![format!("{dim}~/{dir}{end}\n")];
+                match &m.repo {
+                    None => lines.push(format!("  {dot} {} is waiting for a repository to watch.", m.name)),
+                    Some(repo) => {
+                        lines.push(format!("  {dot} Managing {repo}"));
+                        lines.push(format!("    {ok} Cloned {repo}"));
+                        if m.report.is_some() {
+                            lines.push(format!("    {ok} Wrote the first report"));
+                        } else {
+                            lines.push("    … Assessing the repository".into());
+                        }
+                        for t in &m.tasks {
+                            lines.push(format!("    {ok} Started {} for “{}”", t.box_name, t.title));
+                        }
+                        lines.push(String::new());
+                        lines.push("  Ask me to run a job, or what any worker is doing.".into());
+                    }
+                }
+                return Some(format!("{HEAD}{}", lines.join("\n")));
+            }
+            if let Some(t) = m.tasks.iter().find(|t| t.box_id.as_deref() == Some(box_id)) {
+                let what = if t.link.is_empty() { t.title.clone() } else { format!("{} · {}", t.title, t.link) };
+                let mut lines = vec![
+                    format!("{dim}~/{dir} · started by {}{end}\n", m.name),
+                    format!("  {dot} {what}"),
+                    format!("    {ok} Checked out main"),
+                ];
+                lines.push(match t.state {
+                    TaskState::Waiting => "    … Waiting for you to approve GitHub access".into(),
+                    TaskState::Denied => "    ✗ GitHub access denied: skipped the label changes".into(),
+                    TaskState::Working => "    … Working".into(),
+                    TaskState::Done => format!("    {ok} Done. Reported back to {}", m.name),
+                });
+                return Some(format!("{HEAD}{}", lines.join("\n")));
+            }
+        }
+        None
+    }
+
     pub fn approval(&self, id: &str) -> Option<&Approval> {
         self.approvals.iter().find(|a| a.id == id)
     }
@@ -429,7 +559,7 @@ impl Prototype {
                 if screen == Screen::Setup && self.setup.is_none() {
                     return false;
                 }
-                if screen == Screen::Manager && self.manager.is_none() {
+                if screen == Screen::Manager && self.manager().is_none() {
                     return false;
                 }
                 self.screen = screen;
@@ -443,9 +573,8 @@ impl Prototype {
                     github: Need::Missing,
                     grant: None,
                 });
-                if !with_repo {
-                    self.repo = TextEdit::default();
-                }
+                self.repo = TextEdit::default();
+                self.name = TextEdit::default();
                 self.screen = Screen::Setup;
             }
             Op::Next {} => {
@@ -465,7 +594,7 @@ impl Prototype {
             }
             Op::CancelSetup {} => {
                 self.setup = None;
-                self.screen = if self.manager.is_some() { Screen::Manager } else { Screen::Home };
+                self.screen = if self.manager().is_some() { Screen::Manager } else { Screen::Home };
             }
             Op::SkipRepo {} => {
                 let Some(setup) = &mut self.setup else { return false };
@@ -582,35 +711,52 @@ impl Prototype {
                 self.start_manager(setup, now);
             }
             Op::SetTab { tab } => {
-                let Some(m) = &mut self.manager else { return false };
+                let current = self.current;
+                let Some(m) = self.manager_mut() else { return false };
                 m.tab = tab.min(4);
-                if m.tab >= 3 {
-                    self.focus = Some((MANAGER_BOX.into(), Some(m.tab == 4)));
+                let tab = m.tab;
+                if tab >= 3 {
+                    self.open(Owner::Manager(current), tab == 4);
                 }
             }
-            Op::OpenTask { index } => {
-                let Some(t) = self.manager.as_ref().and_then(|m| m.tasks.get(index as usize)) else { return false };
-                self.focus = Some((t.demo_box.into(), Some(false)));
-                self.screen = Screen::Boxes;
-                self.opened_task = Some(index);
-            }
-            Op::OpenManagerBox {} => {
-                if self.manager.is_none() {
+            Op::OpenTask { manager, index } => {
+                let owner = (manager as usize, index as usize);
+                if self.managers.get(owner.0).and_then(|m| m.tasks.get(owner.1)).is_none() {
                     return false;
                 }
-                self.focus = Some((MANAGER_BOX.into(), Some(false)));
+                self.current = owner.0;
+                self.open(Owner::Task(owner.0, owner.1), false);
+                self.screen = Screen::Boxes;
+                self.opened_task = Some(owner);
+            }
+            Op::OpenManagerBox {} => {
+                if self.manager().is_none() {
+                    return false;
+                }
+                self.open(Owner::Manager(self.current), false);
                 self.screen = Screen::Boxes;
                 self.opened_task = None;
             }
+            Op::OpenManager { index } => {
+                if index as usize >= self.managers.len() {
+                    return false;
+                }
+                self.current = index as usize;
+                self.screen = Screen::Manager;
+                if self.managers[self.current].tab >= 3 {
+                    self.managers[self.current].tab = 0;
+                }
+            }
             Op::SelectBox { id } => {
                 self.focus = Some((id, Some(false)));
+                self.awaiting = None;
                 self.screen = Screen::Boxes;
                 self.opened_task = None;
             }
             Op::BoxFiles {} | Op::BoxInspector {} | Op::BoxDesktop {} | Op::BoxPrimary {} => {}
             Op::AddRepo {} => {
                 let Some(slug) = self.slug() else { return false };
-                let Some(m) = &mut self.manager else { return false };
+                let Some(m) = self.manager_mut() else { return false };
                 if m.repo.is_some() {
                     return false;
                 }
@@ -633,7 +779,7 @@ impl Prototype {
                 self.sheet = None;
             }
             Op::MakeJob { index } => {
-                let Some(m) = &mut self.manager else { return false };
+                let Some(m) = self.manager_mut() else { return false };
                 if index as usize >= SUGGESTION_COUNT {
                     return false;
                 }
@@ -645,7 +791,11 @@ impl Prototype {
                 m.activity.insert(0, (now, Activity::JobAdded { index }));
             }
             Op::Classic {} => self.classic = true,
-            Op::Restart {} => *self = Prototype { now, seen: self.seen.take(), ..Prototype::default() },
+            Op::Restart {} => {
+                let mut discard = std::mem::take(&mut self.made);
+                discard.append(&mut self.discard);
+                *self = Prototype { now, seen: self.seen.take(), discard, ..Prototype::default() }
+            }
         }
         true
     }
@@ -674,7 +824,13 @@ impl Prototype {
             if repo.is_some() { vec![Job::Picked { job: setup.job, schedule: setup.schedule }] } else { Vec::new() };
         let assessment =
             repo.as_ref().map(|_| Assessment { step: 0, step_started: now, waiting: false, limited: false });
-        self.manager = Some(Manager {
+        let index = self.managers.len();
+        let prompt = match &repo {
+            Some(repo) => format!("You manage {repo}. Run its jobs, and start a worker box for each piece of work."),
+            None => "You are a manager. Wait for a repository to watch.".to_owned(),
+        };
+        self.wanted.push(Wanted { owner: Owner::Manager(index), title: name.clone(), prompt, repo: repo.clone() });
+        self.managers.push(Manager {
             name,
             repo,
             tab: 0,
@@ -685,18 +841,23 @@ impl Prototype {
             tasks: Vec::new(),
             activity: vec![(now, Activity::Created)],
             events: 0,
+            box_id: None,
         });
+        self.current = index;
         self.screen = Screen::Manager;
     }
 
     fn answer(&mut self, id: &str, approve: bool, now: f64) {
         let Some(index) = self.approvals.iter().position(|a| a.id == id) else { return };
         let a = self.approvals.remove(index);
-        let Some(m) = &mut self.manager else { return };
+        let owner = match a.requester {
+            Requester::Assessment(m) | Requester::Worker(m, _) => m,
+        };
+        let Some(m) = self.managers.get_mut(owner) else { return };
         m.activity
             .insert(0, (now, Activity::Answered { approved: approve, box_name: a.box_name.clone(), access: a.access }));
         match a.requester {
-            Requester::Assessment => {
+            Requester::Assessment(_) => {
                 if approve {
                     m.github = Some(Grant { credential: a.credential.clone(), duration: a.duration, share: a.share });
                 }
@@ -709,7 +870,7 @@ impl Prototype {
                     }
                 }
             }
-            Requester::Worker(task) => {
+            Requester::Worker(_, task) => {
                 if let Some(t) = m.tasks.get_mut(task) {
                     t.since = now;
                     t.state = if approve { TaskState::Working } else { TaskState::Denied };
@@ -732,7 +893,8 @@ impl Prototype {
             return false;
         }
         self.seen = Some(selected.clone());
-        let live = self.screen == Screen::Manager && self.manager.as_ref().is_some_and(|m| m.tab >= 3);
+        self.awaiting = None;
+        let live = self.screen == Screen::Manager && self.manager().is_some_and(|m| m.tab >= 3);
         self.opened_task = None;
         if selected.is_some() && self.screen != Screen::Boxes && !live && !self.classic {
             self.screen = Screen::Boxes;
@@ -742,7 +904,10 @@ impl Prototype {
 
     /// When the prototype next needs a frame.
     pub fn next_wake(&self) -> Option<f64> {
-        let m = self.manager.as_ref()?;
+        self.managers.iter().filter_map(|m| self.wake_for(m)).reduce(f64::min)
+    }
+
+    fn wake_for(&self, m: &Manager) -> Option<f64> {
         if m.assessment.as_ref().is_some_and(|a| !a.waiting) {
             return Some(self.now + 0.2);
         }
@@ -755,7 +920,15 @@ impl Prototype {
     /// Runs the fake clock. True when anything the view shows changed.
     pub fn tick(&mut self, now: f64) -> bool {
         self.now = now;
-        let Some(m) = &mut self.manager else { return false };
+        let mut changed = false;
+        for i in 0..self.managers.len() {
+            changed |= self.tick_manager(i, now);
+        }
+        changed
+    }
+
+    fn tick_manager(&mut self, index: usize, now: f64) -> bool {
+        let m = &mut self.managers[index];
         let mut changed = false;
         let mut ask = None;
         if let Some(a) = &mut m.assessment {
@@ -777,10 +950,11 @@ impl Prototype {
             }
         }
         if let Some(at) = ask {
+            let box_name = m.name.clone();
             self.approvals.push(Approval {
-                id: "assess-github".into(),
-                requester: Requester::Assessment,
-                box_name: m.name.clone(),
+                id: format!("assess-{index}"),
+                requester: Requester::Assessment(index),
+                box_name,
                 reason: "Read open pull requests and issues to write the first assessment.".into(),
                 access: Access::ReadRepo,
                 credential: PERSONAL.into(),
@@ -790,7 +964,7 @@ impl Prototype {
                 delegated: false,
             });
         }
-        let Some(m) = &mut self.manager else { return changed };
+        let m = &mut self.managers[index];
         if let Some(report) = &m.report
             && m.repo.is_some()
             && !report.limited
@@ -800,25 +974,32 @@ impl Prototype {
                 let event = EVENTS[m.events].1;
                 m.events += 1;
                 changed = true;
-                let (title, box_name, link, demo_box) = match event {
-                    Event::Worker { title, box_name, link, demo_box } => (title, box_name, link, demo_box),
-                    Event::Ask { title, box_name, demo_box } => (title, box_name, "", demo_box),
+                let (title, box_name, link) = match event {
+                    Event::Worker { title, box_name, link } => (title, box_name, link),
+                    Event::Ask { title, box_name } => (title, box_name, ""),
                 };
                 let task = m.tasks.len();
                 let ask = matches!(event, Event::Ask { .. });
                 m.tasks.push(Task {
                     title: title.into(),
                     box_name: box_name.into(),
-                    demo_box,
+                    box_id: None,
                     link: link.into(),
                     state: if ask { TaskState::Waiting } else { TaskState::Working },
                     since: now,
                 });
                 m.activity.insert(0, (now, Activity::Started { box_name: box_name.into(), title: title.into() }));
+                let prompt = if link.is_empty() { title.to_owned() } else { format!("{title} ({link})") };
+                self.wanted.push(Wanted {
+                    owner: Owner::Task(index, task),
+                    title: title.into(),
+                    prompt: format!("{prompt}. You were started by {}.", m.name),
+                    repo: m.repo.clone(),
+                });
                 if ask {
                     self.approvals.push(Approval {
-                        id: "label-sync".into(),
-                        requester: Requester::Worker(task),
+                        id: format!("label-sync-{index}"),
+                        requester: Requester::Worker(index, task),
                         box_name: box_name.into(),
                         reason: "Recolour 9 labels so “bug” and “panic” match, as the first report suggested.".into(),
                         access: Access::EditLabels,
@@ -831,7 +1012,6 @@ impl Prototype {
                 }
             }
         }
-        let Some(m) = &mut self.manager else { return changed };
         for t in m.tasks.iter_mut().filter(|t| t.state == TaskState::Working && now >= t.since + WORK_SECONDS) {
             t.state = TaskState::Done;
             t.since = now;
@@ -851,38 +1031,20 @@ enum Event {
         title: &'static str,
         box_name: &'static str,
         link: &'static str,
-        demo_box: &'static str,
     },
     /// A worker that asks for GitHub access its manager can share before it starts.
     Ask {
         title: &'static str,
         box_name: &'static str,
-        demo_box: &'static str,
     },
 }
 
-/// What happens after the first report, in seconds after it. Each worker stands for a demo box
-/// (src/client/demo.rs), so "Open box" lands on a real workspace.
+/// What happens after the first report, in seconds after it. Each worker gets a demo box of its
+/// own, under its manager's, so "Open box" lands on a real workspace.
 const EVENTS: [(f64, Event); 3] = [
-    (
-        4.0,
-        Event::Worker {
-            title: "Triage 4 new issues",
-            box_name: "worker-triage",
-            link: "Issue #1193",
-            demo_box: "demo-api",
-        },
-    ),
-    (
-        7.0,
-        Event::Worker {
-            title: "Rebase #1174 on main",
-            box_name: "worker-rebase",
-            link: "PR #1174",
-            demo_box: "demo-tests",
-        },
-    ),
-    (11.0, Event::Ask { title: "Sync label colours", box_name: "worker-label-sync", demo_box: "demo-api" }),
+    (4.0, Event::Worker { title: "Triage 4 new issues", box_name: "worker-triage", link: "Issue #1193" }),
+    (7.0, Event::Worker { title: "Rebase #1174 on main", box_name: "worker-rebase", link: "PR #1174" }),
+    (11.0, Event::Ask { title: "Sync label colours", box_name: "worker-label-sync" }),
 ];
 
 #[cfg(test)]
@@ -923,11 +1085,11 @@ mod tests {
         run(&mut p, [Op::SaveCredential {}, Op::Next {}, Op::StartManager {}]);
         assert_eq!(p.screen, Screen::Manager);
         assert_eq!(p.credentials[0].name, PASTED);
-        assert_eq!(p.manager.as_ref().unwrap().github.as_ref().map(|g| g.credential.as_str()), Some(PASTED));
+        assert_eq!(p.manager().unwrap().github.as_ref().map(|g| g.credential.as_str()), Some(PASTED));
         for i in 1..=8 {
             p.tick(i as f64 * STEP_SECONDS);
         }
-        let m = p.manager.as_ref().unwrap();
+        let m = p.manager().unwrap();
         assert!(p.approvals.is_empty());
         assert_eq!(m.report.as_ref().map(|r| r.limited), Some(false));
         assert_eq!(m.tab, 1, "the report opens");
@@ -941,14 +1103,14 @@ mod tests {
         p.tick(STEP_SECONDS);
         assert_eq!(p.approvals.len(), 1);
         p.tick(10.0);
-        assert!(p.manager.as_ref().unwrap().assessment.as_ref().unwrap().waiting, "paused until answered");
-        run(&mut p, [Op::Review { id: "assess-github".into() }, Op::SetDuration { index: 2 }, Op::Approve {}]);
+        assert!(p.manager().unwrap().assessment.as_ref().unwrap().waiting, "paused until answered");
+        run(&mut p, [Op::Review { id: "assess-0".into() }, Op::SetDuration { index: 2 }, Op::Approve {}]);
         assert!(p.approvals.is_empty() && p.sheet.is_none());
-        assert_eq!(p.manager.as_ref().unwrap().github.as_ref().map(|g| g.duration), Some(2));
+        assert_eq!(p.manager().unwrap().github.as_ref().map(|g| g.duration), Some(2));
         for i in 1..=6 {
             p.tick(10.0 + i as f64 * STEP_SECONDS);
         }
-        assert_eq!(p.manager.as_ref().unwrap().report.as_ref().map(|r| r.limited), Some(false));
+        assert_eq!(p.manager().unwrap().report.as_ref().map(|r| r.limited), Some(false));
     }
 
     #[test]
@@ -957,11 +1119,11 @@ mod tests {
         setup_with_repo(&mut p);
         run(&mut p, [Op::DecideLater {}, Op::StartManager {}]);
         p.tick(STEP_SECONDS);
-        run(&mut p, [Op::Review { id: "assess-github".into() }, Op::Deny {}]);
+        run(&mut p, [Op::Review { id: "assess-0".into() }, Op::Deny {}]);
         for i in 1..=4 {
             p.tick(STEP_SECONDS + i as f64 * STEP_SECONDS);
         }
-        assert_eq!(p.manager.as_ref().unwrap().report.as_ref().map(|r| r.limited), Some(true));
+        assert_eq!(p.manager().unwrap().report.as_ref().map(|r| r.limited), Some(true));
     }
 
     #[test]
@@ -973,17 +1135,17 @@ mod tests {
         for i in 1..=7 {
             p.tick(i as f64 * STEP_SECONDS);
         }
-        let report = p.manager.as_ref().unwrap().report.as_ref().unwrap().at;
+        let report = p.manager().unwrap().report.as_ref().unwrap().at;
         p.tick(report + 12.0);
-        let m = p.manager.as_ref().unwrap();
+        let m = p.manager().unwrap();
         assert_eq!(m.tasks.len(), 3);
         assert_eq!(m.tasks[2].state, TaskState::Waiting);
-        run(&mut p, [Op::Review { id: "label-sync".into() }]);
+        run(&mut p, [Op::Review { id: "label-sync-0".into() }]);
         assert!(!p.apply(Op::ToggleShare {}, p.now), "a delegated grant can't be shared on");
         assert_eq!(p.approvals[0].credential, PERSONAL, "it asks for the credential its manager was given");
         run(&mut p, [Op::Approve {}]);
         p.tick(report + 12.0 + WORK_SECONDS);
-        assert!(p.manager.as_ref().unwrap().tasks.iter().all(|t| t.state == TaskState::Done));
+        assert!(p.manager().unwrap().tasks.iter().all(|t| t.state == TaskState::Done));
     }
 
     #[test]
@@ -995,11 +1157,11 @@ mod tests {
         for i in 1..=7 {
             p.tick(i as f64 * STEP_SECONDS);
         }
-        let report = p.manager.as_ref().unwrap().report.as_ref().unwrap().at;
+        let report = p.manager().unwrap().report.as_ref().unwrap().at;
         p.tick(report + 12.0);
         assert_eq!(p.approvals[0].credential, SERVER);
-        run(&mut p, [Op::Review { id: "label-sync".into() }, Op::Deny {}]);
-        let m = p.manager.as_ref().unwrap();
+        run(&mut p, [Op::Review { id: "label-sync-0".into() }, Op::Deny {}]);
+        let m = p.manager().unwrap();
         assert_eq!(m.tasks[2].state, TaskState::Denied);
         assert!(matches!(m.activity[0].1, Activity::Answered { approved: false, access: Access::EditLabels, .. }));
     }
@@ -1011,7 +1173,7 @@ mod tests {
         run(&mut p, [Op::DecideLater {}, Op::StartManager {}, Op::MakeJob { index: 2 }]);
         assert!(!p.apply(Op::MakeJob { index: 2 }, 0.0), "already a job");
         assert!(!p.apply(Op::MakeJob { index: 9 }, 0.0));
-        let m = p.manager.as_ref().unwrap();
+        let m = p.manager().unwrap();
         assert_eq!(m.jobs, [Job::Picked { job: 0, schedule: 0 }, Job::Suggested { index: 2 }]);
     }
 
@@ -1026,14 +1188,55 @@ mod tests {
     }
 
     #[test]
-    fn tasks_and_tabs_open_their_demo_boxes() {
+    fn managers_and_workers_get_demo_boxes_of_their_own() {
         let mut p = Prototype::default();
         setup_with_repo(&mut p);
-        run(&mut p, [Op::DecideLater {}, Op::StartManager {}, Op::SetTab { tab: 4 }]);
-        assert_eq!(p.focus.take(), Some((MANAGER_BOX.into(), Some(true))), "Files shows the manager's box");
-        assert!(!p.apply(Op::OpenTask { index: 0 }, 0.0), "no workers yet");
-        run(&mut p, [Op::OpenManagerBox {}]);
-        assert_eq!((p.screen, p.focus), (Screen::Boxes, Some((MANAGER_BOX.into(), Some(false)))));
+        run(&mut p, [Op::AddCredential {}, Op::SetSource { index: 1 }, Op::SaveCredential {}, Op::Next {}]);
+        run(&mut p, [Op::StartManager {}]);
+        let wanted = std::mem::take(&mut p.wanted);
+        assert_eq!(wanted.len(), 1);
+        assert_eq!((wanted[0].owner, wanted[0].title.as_str()), (Owner::Manager(0), "terraform-manager"));
+        run(&mut p, [Op::SetTab { tab: 4 }]);
+        assert_eq!((p.focus.clone(), p.awaiting), (None, Some(Owner::Manager(0))), "it opens once made");
+        p.placed(Owner::Manager(0), "box-m".into());
+        assert_eq!(p.focus.take(), Some(("box-m".into(), Some(true))), "Files shows the manager's box");
+        assert!(!p.apply(Op::OpenTask { manager: 0, index: 0 }, 0.0), "no workers yet");
+        for i in 1..=7 {
+            p.tick(i as f64 * STEP_SECONDS);
+        }
+        let report = p.manager().unwrap().report.as_ref().unwrap().at;
+        p.tick(report + 8.0);
+        let wanted = std::mem::take(&mut p.wanted);
+        assert_eq!(wanted.iter().map(|w| w.owner).collect::<Vec<_>>(), [Owner::Task(0, 0), Owner::Task(0, 1)]);
+        p.placed(Owner::Task(0, 1), "box-w".into());
+        run(&mut p, [Op::OpenTask { manager: 0, index: 1 }]);
+        assert_eq!(
+            (p.screen, p.focus.take(), p.opened_task),
+            (Screen::Boxes, Some(("box-w".into(), Some(false))), Some((0, 1)))
+        );
+        run(&mut p, [Op::Restart {}]);
+        assert_eq!(p.discard, ["box-m", "box-w"], "Start over removes them");
+        assert!(p.managers.is_empty());
+    }
+
+    #[test]
+    fn another_manager_starts_beside_the_first() {
+        let mut p = Prototype::default();
+        setup_with_repo(&mut p);
+        run(&mut p, [Op::DecideLater {}, Op::StartManager {}, Op::Begin { with_repo: true }]);
+        assert!(p.repo.text.is_empty(), "a new manager starts from an empty form");
+        p.repo = TextEdit::new("acme/docs");
+        run(&mut p, [Op::Next {}, Op::Next {}, Op::DecideLater {}, Op::StartManager {}]);
+        assert_eq!(p.managers.len(), 2);
+        assert_eq!((p.current, p.manager().unwrap().name.as_str()), (1, "docs-manager"));
+        p.tick(STEP_SECONDS);
+        assert_eq!(p.approvals.iter().map(|a| a.id.as_str()).collect::<Vec<_>>(), ["assess-0", "assess-1"]);
+        run(&mut p, [Op::OpenManager { index: 0 }, Op::Review { id: "assess-1".into() }, Op::Approve {}]);
+        assert!(
+            p.managers[1].github.is_some() && p.managers[0].github.is_none(),
+            "each answer goes to its own manager"
+        );
+        assert!(!p.apply(Op::OpenManager { index: 2 }, 0.0));
     }
 
     #[test]
@@ -1042,12 +1245,12 @@ mod tests {
         run(&mut p, [Op::Begin { with_repo: false }]);
         assert!(!p.apply(Op::Back {}, 0.0), "the repository step was skipped");
         run(&mut p, [Op::Next {}, Op::Next {}, Op::StartManager {}]);
-        let m = p.manager.as_ref().unwrap();
+        let m = p.manager().unwrap();
         assert!(m.repo.is_none() && m.assessment.is_none());
         assert_eq!(m.name, "my-manager");
         assert!(!p.apply(Op::AddRepo {}, 0.0), "needs a repository");
         p.repo = TextEdit::new("acme/web");
         run(&mut p, [Op::AddRepo {}]);
-        assert!(p.manager.as_ref().unwrap().assessment.is_some());
+        assert!(p.manager().unwrap().assessment.is_some());
     }
 }

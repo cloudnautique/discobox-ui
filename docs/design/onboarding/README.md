@@ -387,13 +387,19 @@ Text inputs and the modal overlay stay in Rust, as CLAUDE.md asks.
 ### Boxes in the new shell
 
 There is one sidebar, scripted (`shell.tsx`): Home, Inbox and Credentials; what needs you; your
-managers with the boxes they run nested under them; and every other box as a tree, children
+managers, with "+" to start another, and the worker boxes each runs nested under it; and every other box as a tree, children
 under their parent (`parentSandboxId`). Choosing a box opens it with a scripted header (`boxes.tsx`:
 name, state, repo and branch, Files, Desktop, Details, Start or Stop) over the classic
 workspace's live parts, which Rust places under it (`ui::prototype_live`): the agent terminal
 and shell tabs or the file browser, and the inspector. A manager's Terminal and Files tabs do
-the same under the manager's header. In the demo the manager runs in the demo box `demo-ui` and
-each worker stands for a demo box, and the header says which.
+the same under the manager's header.
+
+The boxes are real demo boxes. Starting a manager asks the demo computer for a box of its own
+(`CreateBox`, named after the manager), and each worker it starts gets a box under the manager's
+(`parentSandboxId`), so the classic view, the chooser and the inspector all see them. Their agent
+terminals open on what they are doing. Boxes you start yourself stay under Boxes: a manager does
+not claim them. "Start over" archives and purges the boxes the prototype made
+(`src/app/prototype_boxes.rs`).
 
 Terminals, files and the inspector redraw every frame, so they sit beside the memoized scripts
 rather than inside them as host nodes. The classic overlays (chooser, command palette, new box,

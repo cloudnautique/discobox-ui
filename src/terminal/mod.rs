@@ -96,6 +96,16 @@ impl Terminal {
         terminal
     }
 
+    /// A demo agent terminal that opens on the given text, then a prompt.
+    pub fn demo_with(size: Size, intro: &str) -> Self {
+        let mut terminal = Self::new(size);
+        terminal.writable = true;
+        terminal.demo = Some(demo::Prompt::default());
+        terminal.output(intro.replace('\n', "\r\n").as_bytes());
+        terminal.output(demo::PROMPT.as_bytes());
+        terminal
+    }
+
     pub fn live(size: Size, input: Option<crate::client::attach::Input>) -> Self {
         let mut terminal = Self::new(size);
         terminal.input = input;

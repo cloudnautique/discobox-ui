@@ -26,9 +26,12 @@ export function BoxPage({ m }: { m: PrototypeModel }) {
       </col>
     );
   }
-  const g = m.manager;
-  const task = m.openedTask !== undefined ? g?.tasks[m.openedTask] : undefined;
-  const isManager = task === undefined && g !== undefined && b.id === m.managerBox;
+  const opened = m.openedTask;
+  const task = opened !== undefined ? m.managers[opened[0]]?.tasks[opened[1]] : undefined;
+  // The manager this box belongs to: the one it runs, or the one whose worker it is.
+  const g = opened !== undefined ? m.managers[opened[0]] : m.managers.find((x) => x.boxId === b.id);
+  const isManager = task === undefined && g !== undefined;
+  const index = g !== undefined ? m.managers.indexOf(g) : -1;
   const title = task?.title ?? (isManager ? g.name : b.title);
   const tile = task !== undefined ? initials(task.boxName) : isManager ? initials(g.name) : initials(b.title);
   const primary = open.primary !== undefined ? PRIMARY[open.primary] ?? "" : "";
@@ -47,10 +50,10 @@ export function BoxPage({ m }: { m: PrototypeModel }) {
             {isManager && <text {...T.caption}>{`Manager · ${g.repo ?? "no repository yet"}`}</text>}
             {task === undefined && !isManager && b.repo !== undefined && <Chip>{b.repo}</Chip>}
             {task === undefined && !isManager && b.branch !== undefined && <Chip>{b.branch}</Chip>}
-            {(task !== undefined || isManager) && <text {...T.caption} color={C.ink3}>{`· demo box “${b.title}”`}</text>}
+
           </row>
         </col>
-        {isManager && <Btn k="box-manager" small kind="ghost" onPress={go({ op: "nav", screen: "manager" })}>Manager page</Btn>}
+        {g !== undefined && <Btn k="box-manager" small kind="ghost" onPress={go({ op: "openManager", index })}>{isManager ? "Manager page" : `Open ${g.name}`}</Btn>}
         <Btn k="box-files" small onPress={go({ op: "boxFiles" })}>{open.files ? "Terminal" : "Files"}</Btn>
         <Btn k="box-desktop" small disabled={!b.running || open.desktopOpening || open.pending} onPress={go({ op: "boxDesktop" })}>
           {open.desktopOpening ? "Opening…" : "Desktop"}

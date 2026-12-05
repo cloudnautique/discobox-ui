@@ -145,7 +145,7 @@ fn prototype_live(
     animate_lights: bool,
     p: &Palette,
 ) -> Option<El> {
-    use crate::app::prototype::{MANAGER_BOX, Screen};
+    use crate::app::prototype::Screen;
     match proto.screen {
         Screen::Boxes => {
             let width = cx.window_size().0 - psycho::prototype::SIDEBAR_WIDTH;
@@ -161,12 +161,13 @@ fn prototype_live(
             )
         }
         Screen::Manager => {
-            let tab = proto.manager.as_ref().map_or(0, |m| m.tab);
+            let m = proto.manager()?;
+            let tab = m.tab;
             if tab < 3 {
                 return None;
             }
             let pane = match s.selected_box() {
-                Some((_, b)) if b.id == MANAGER_BOX => {
+                Some((_, b)) if m.box_id.as_ref() == Some(&b.id) => {
                     if tab == 4 {
                         files::pane(s, p)
                     } else {

@@ -5,8 +5,7 @@
 //! in Rust: `protoField` host nodes bound to the prototype's `TextEdit`s, and `widgets::sheet`.
 
 use crate::app::prototype::{
-    Access, Activity, Field, Grant, Job, MANAGER_BOX, Need, Op, Prototype, Requester, STEP_SECONDS, Screen, Sheet,
-    Source, TaskState,
+    Access, Activity, Field, Grant, Job, Need, Op, Prototype, Requester, STEP_SECONDS, Screen, Sheet, Source, TaskState,
 };
 use crate::app::{BoxRef, State};
 use crate::theme::Palette;
@@ -74,8 +73,10 @@ pub struct TaskModel {
     pub state: TaskState,
     /// Seconds since its state last changed.
     pub age: u32,
-    /// The demo box it stands for, opened from the sidebar.
-    pub demo_box: String,
+    /// The demo box it runs in, once made.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub box_id: Option<String>,
 }
 
 /// A box in the inventory, for the sidebar's tree and the open box's header.
@@ -151,6 +152,10 @@ pub struct ManagerModel {
     pub tasks: Vec<TaskModel>,
     /// Newest first.
     pub activity: Vec<ActivityModel>,
+    /// The demo box it runs in, once made.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub box_id: Option<String>,
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
@@ -159,6 +164,8 @@ pub struct ManagerModel {
 pub struct ApprovalModel {
     pub id: String,
     pub box_name: String,
+    /// The manager it belongs to, by index into `managers`.
+    pub manager: u32,
     /// The manager's worker task that asked, by index; none when the manager itself asked.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
@@ -225,6 +232,9 @@ pub struct PrototypeModel {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub manager: Option<ManagerModel>,
+    /// Every manager, in the order they were made; `manager` is the one at `current`.
+    pub managers: Vec<ManagerModel>,
+    pub current: u32,
     /// Requests waiting for an answer, oldest first.
     pub approvals: Vec<ApprovalModel>,
     pub credentials: Vec<CredentialModel>,
@@ -233,15 +243,13 @@ pub struct PrototypeModel {
     pub sheet: Option<SheetModel>,
     /// Every box on the computer, parents before their children.
     pub boxes: Vec<BoxModel>,
-    /// The box the manager runs in (`MANAGER_BOX`).
-    pub manager_box: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub open_box: Option<OpenBoxModel>,
-    /// The manager's worker task the open box was opened as, by index.
+    /// The worker task the open box was opened as: its manager's index, and its own.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
-    pub opened_task: Option<u8>,
+    pub opened_task: Option<(u32, u32)>,
     /// Changes whenever a text field's text, caret or focus does, so the memoized view redraws.
     pub fields: String,
 }
@@ -275,8 +283,7 @@ fn setup_model(p: &Prototype) -> Option<SetupModel> {
     })
 }
 
-fn manager_model(p: &Prototype, now: f64) -> Option<ManagerModel> {
-    let m = p.manager.as_ref()?;
+fn manager_model(m: &crate::app::prototype::Manager, now: f64) -> ManagerModel {
     let assessment = m.assessment.as_ref().map(|a| {
         let into = if a.waiting { 0.0 } else { ((now - a.step_started) / STEP_SECONDS).clamp(0.0, 0.99) };
         let left = ((crate::app::prototype::STEP_COUNT - a.step) as f64 - into) * STEP_SECONDS;
@@ -288,7 +295,7 @@ fn manager_model(p: &Prototype, now: f64) -> Option<ManagerModel> {
             seconds_left: left.ceil() as u32,
         }
     });
-    Some(ManagerModel {
+    ManagerModel {
         name: m.name.clone(),
         repo: m.repo.clone(),
         tab: m.tab,
@@ -305,7 +312,7 @@ fn manager_model(p: &Prototype, now: f64) -> Option<ManagerModel> {
                 link: t.link.clone(),
                 state: t.state,
                 age: age(now, t.since),
-                demo_box: t.demo_box.into(),
+                box_id: t.box_id.clone(),
             })
             .collect(),
         activity: m
@@ -313,7 +320,8 @@ fn manager_model(p: &Prototype, now: f64) -> Option<ManagerModel> {
             .iter()
             .map(|(at, what)| ActivityModel { age: age(now, *at), what: what.clone() })
             .collect(),
-    })
+        box_id: m.box_id.clone(),
+    }
 }
 
 fn sheet_model(p: &Prototype) -> Option<SheetModel> {
@@ -338,16 +346,21 @@ pub fn model(s: &State, p: &Prototype) -> PrototypeModel {
         explained_from: p.explained_from,
         computer: s.active_host().map(|h| h.name.clone()).unwrap_or_else(|| "Demo computer".into()),
         setup: setup_model(p),
-        manager: manager_model(p, now),
+        manager: p.manager().map(|m| manager_model(m, now)),
+        managers: p.managers.iter().map(|m| manager_model(m, now)).collect(),
+        current: p.current as u32,
         approvals: p
             .approvals
             .iter()
             .map(|a| ApprovalModel {
                 id: a.id.clone(),
                 box_name: a.box_name.clone(),
+                manager: match a.requester {
+                    Requester::Worker(m, _) | Requester::Assessment(m) => m as u32,
+                },
                 task: match a.requester {
-                    Requester::Worker(i) => Some(i as u32),
-                    Requester::Assessment => None,
+                    Requester::Worker(_, i) => Some(i as u32),
+                    Requester::Assessment(_) => None,
                 },
                 reason: a.reason.clone(),
                 access: a.access,
@@ -372,9 +385,8 @@ pub fn model(s: &State, p: &Prototype) -> PrototypeModel {
             .collect(),
         sheet: sheet_model(p),
         boxes: boxes(s),
-        manager_box: MANAGER_BOX.into(),
         open_box: open_box(s),
-        opened_task: p.opened_task,
+        opened_task: p.opened_task.map(|(m, t)| (m as u32, t as u32)),
         fields: fields_rev(p),
     }
 }
@@ -500,18 +512,7 @@ pub fn apply(s: &mut State, op: Op) {
     }
     let Some(p) = &mut s.prototype else { return };
     p.apply(op, now);
-    // Showing a box: select it in the classic app, with its files or its terminal.
-    let Some((id, files)) = p.focus.take() else { return };
-    let Some(host) = s.active_host().map(|h| h.id.clone()) else { return };
-    s.select(BoxRef::new(&host, &id));
-    if files.is_some_and(|f| f != s.files.visible) {
-        s.toggle_files();
-    }
-    let selected = s.selected.as_ref().map(|b| b.id.clone());
-    if let Some(p) = &mut s.prototype {
-        // The prototype chose this; it isn't a selection to follow.
-        p.seen = Some(selected);
-    }
+    s.prototype_focus();
 }
 
 fn hex_white() -> rune::Color {

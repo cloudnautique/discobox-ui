@@ -1,17 +1,22 @@
 // The Credentials page, the "How credentials work" explainer, the Inbox, and the two sheets:
 // adding a credential (granting up front) and the approval moment (granting on demand).
 import type { Child } from "@rune/ui";
-import type { ApprovalModel, PrototypeModel, SheetModel } from "../model";
+import type { ApprovalModel, ManagerModel, PrototypeModel, SheetModel } from "../model";
 import { Btn, C, Card, Check, CheckRow, Dot, Hairline, Label, Link, P, Pill, Radio, T, Tile, Toggle, VLine, go } from "./kit";
 import { DURATIONS, accessRoute, accessText, accessVerb, ago, approvalTitle, expiresSoon, expiry, initials } from "./copy";
 
-/** The manager's name, or the one setup suggests. */
+/** The manager being set up, or else the one showing. */
 function managerName(m: PrototypeModel): string {
-  return m.manager?.name ?? m.setup?.name ?? "the manager";
+  return m.setup?.name ?? m.manager?.name ?? "the manager";
 }
 
 function repoOf(m: PrototypeModel): string {
-  return m.manager?.repo ?? m.setup?.repo ?? "acme/terraform-provider-acme";
+  return m.setup?.repo ?? m.manager?.repo ?? "acme/terraform-provider-acme";
+}
+
+/** The manager a request belongs to. */
+function ownerOf(m: PrototypeModel, a: ApprovalModel): ManagerModel | undefined {
+  return m.managers[a.manager];
 }
 
 // ── Credentials page ────────────────────────────────────────────────────────────────────────
@@ -30,7 +35,7 @@ export function Credentials({ m }: { m: PrototypeModel }) {
         <Card key={`cred-req-${i}`} accent pad={14} gap={8}>
           <row gap={10} align="center">
             <Dot color={C.accent} />
-            <text {...T.headline} grow={1}>{approvalTitle(a, managerName(m))}</text>
+            <text {...T.headline} grow={1}>{approvalTitle(a, ownerOf(m, a)?.name ?? "")}</text>
             <Btn k={`cred-review-${i}`} small onPress={go({ op: "review", id: a.id })}>Review</Btn>
           </row>
         </Card>
@@ -40,9 +45,8 @@ export function Credentials({ m }: { m: PrototypeModel }) {
           <box w={28} /><text {...T.label} w={190}>CREDENTIAL</text><text {...T.label} grow={1}>USED BY · WHERE</text><text {...T.label} w={110}>EXPIRES</text>
         </row>
         {m.credentials.map((c) => {
-          const g = m.manager;
-          const mine = g?.github?.credential === c.name;
-          const users = [...(mine && g !== undefined ? [g.github?.share === true ? `${g.name} and the workers it starts` : g.name] : []), ...c.usedBy];
+          const holders = m.managers.filter((g) => g.github?.credential === c.name);
+          const users = [...holders.map((g) => g.github?.share === true ? `${g.name} and the workers it starts` : g.name), ...c.usedBy];
           const soon = expiresSoon(c.expiresInHours);
           return (
             <col w="full">
@@ -175,7 +179,7 @@ export function Inbox({ m }: { m: PrototypeModel }) {
             <row gap={10} align="center">
               <Dot color={C.accent} />
               <col gap={2} grow={1} minW={0}>
-                <text {...T.headline}>{approvalTitle(a, managerName(m))}</text>
+                <text {...T.headline}>{approvalTitle(a, ownerOf(m, a)?.name ?? "")}</text>
                 <text {...T.caption}>{`${a.reason} · ${ago(a.age)}`}</text>
               </col>
               <Btn k={`inbox-review-${i}`} small kind="primary" onPress={go({ op: "review", id: a.id })}>Review</Btn>
@@ -274,8 +278,9 @@ function Fact(p: { label: string; children?: Child }) {
 }
 
 function ApprovalSheet({ a, m }: { a: ApprovalModel; m: PrototypeModel }) {
-  const manager = managerName(m);
-  const repo = repoOf(m);
+  const owner = ownerOf(m, a);
+  const manager = owner?.name ?? "the manager";
+  const repo = owner?.repo ?? "acme/terraform-provider-acme";
   const duration = DURATIONS[a.duration] ?? "";
   const asked = a.task !== undefined ? `started by ${manager}` : "while running “Assess the repo”";
   const means = [
@@ -285,7 +290,7 @@ function ApprovalSheet({ a, m }: { a: ApprovalModel; m: PrototypeModel }) {
       : "It can’t push code, read other repos, or see your token.",
     "Deny, and it carries on without it and tells you what it skipped.",
   ];
-  const g = m.manager?.github;
+  const g = owner?.github;
   const has = a.delegated && g !== undefined
     ? [`${manager} holds ${g.credential}${g.share ? " · shared with its workers" : ""}`]
     : g !== undefined ? [g.credential] : ["Nothing yet"];

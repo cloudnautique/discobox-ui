@@ -17,6 +17,7 @@ use crate::client::{ClientError, ErrorKind, Operation, Request, SharedClient, de
 use crate::jobs::Jobs;
 pub mod pool_resources;
 pub mod prototype;
+mod prototype_boxes;
 use crate::keys::{AppShortcuts, CommandBindings, Leader};
 use crate::model::{Exec, ExecList, Lifecycle, Sandbox, SandboxList, Screen};
 use crate::prefs::{Grouping, Prefs};
@@ -337,22 +338,72 @@ pub enum Msg {
     NewBox(new_box::Update),
     Notifications(Box<crate::notifications::Reply>),
     Shell(shells::Update),
-    ReadFinished { host: String, generation: u64, scheduled: bool, message: Box<Msg> },
+    ReadFinished {
+        host: String,
+        generation: u64,
+        scheduled: bool,
+        message: Box<Msg>,
+    },
     Task(Box<task_rail::Update>),
     Editor(Box<editor::Update>),
     Extra(audit_tools::Update),
-    Services { slot: crate::services::Slot, epoch: u64, update: crate::services::Update },
-    Approvals { host: String, generation: u64, update: crate::approvals::Update },
-    Files { identity: crate::files::Identity, sequence: u64, update: crate::files::FilesUpdate },
+    Services {
+        slot: crate::services::Slot,
+        epoch: u64,
+        update: crate::services::Update,
+    },
+    Approvals {
+        host: String,
+        generation: u64,
+        update: crate::approvals::Update,
+    },
+    Files {
+        identity: crate::files::Identity,
+        sequence: u64,
+        update: crate::files::FilesUpdate,
+    },
     Usage(crate::usage::Reply),
     PoolResources(pool_resources::Target, pool_resources::Reply),
-    Project { host: String, generation: u64, result: Result<String, ClientError> },
-    Boxes { host: String, generation: u64, result: Result<Vec<Sandbox>, ClientError> },
-    Events { host: String, generation: u64, update: crate::client::events::Update },
-    ActionDone { target: BoxRef, generation: u64, action: String, sheet: Option<u64>, result: Result<(), ClientError> },
-    Execs { target: BoxRef, generation: u64, revision: u64, result: Result<ExecList, ClientError> },
-    Screen { target: BoxRef, generation: u64, exec: String, result: Result<Screen, ClientError> },
-    Terminal { scope: terminal::Scope, event: crate::client::attach::Event },
+    Project {
+        host: String,
+        generation: u64,
+        result: Result<String, ClientError>,
+    },
+    Boxes {
+        host: String,
+        generation: u64,
+        result: Result<Vec<Sandbox>, ClientError>,
+    },
+    Events {
+        host: String,
+        generation: u64,
+        update: crate::client::events::Update,
+    },
+    ActionDone {
+        target: BoxRef,
+        generation: u64,
+        action: String,
+        sheet: Option<u64>,
+        result: Result<(), ClientError>,
+    },
+    Execs {
+        target: BoxRef,
+        generation: u64,
+        revision: u64,
+        result: Result<ExecList, ClientError>,
+    },
+    Screen {
+        target: BoxRef,
+        generation: u64,
+        exec: String,
+        result: Result<Screen, ClientError>,
+    },
+    Terminal {
+        scope: terminal::Scope,
+        event: crate::client::attach::Event,
+    },
+    /// The prototype's demo boxes, made or removed.
+    Proto(Box<prototype_boxes::Update>),
 }
 
 /// The box chooser (⌘K, §2.4) while it is open.
@@ -1058,6 +1109,7 @@ impl State {
             changed |= p.tick(now);
             changed |= p.follow(selected, loaded);
         }
+        self.prototype_boxes();
         if self.report_deadline.get().is_some_and(|(_, at)| at.is_finite() && crate::activity::now() >= at) {
             self.report_deadline.set(None);
             self.activity_revision = self.activity_revision.wrapping_add(1);
@@ -1193,6 +1245,7 @@ impl State {
             | Msg::Editor(_)
             | Msg::Terminal { .. } => unreachable!(),
             Msg::NewBox(update) => self.apply_new_box(update),
+            Msg::Proto(update) => self.apply_prototype_boxes(*update),
             Msg::Notifications(reply) => self.apply_notification(*reply, now),
             Msg::Task(update) => self.apply_task_rail(*update),
 
@@ -2126,6 +2179,47 @@ mod tests {
 
     fn r(id: &str) -> BoxRef {
         BoxRef::new("local", id)
+    }
+
+    #[test]
+    fn the_prototype_runs_its_manager_and_workers_in_demo_boxes() {
+        use crate::app::prototype::{Op, Owner, Prototype, STEP_SECONDS};
+        let mut s = demo();
+        let mut p = Prototype::default();
+        for op in [Op::Begin { with_repo: true }, Op::Next {}, Op::Next {}, Op::DecideLater {}] {
+            if p.repo.text.is_empty() {
+                p.repo = rune::TextEdit::new("acme/web");
+            }
+            p.apply(op, 0.0);
+        }
+        p.apply(Op::StartManager {}, 0.0);
+        p.apply(Op::SetTab { tab: 3 }, 0.0);
+        s.prototype = Some(p);
+        s.tick(0.0);
+        s.tick(0.0);
+        let manager = s.prototype.as_ref().and_then(|p| p.box_of(Owner::Manager(0))).expect("made").to_owned();
+        let made = s.host("local").unwrap().find(&manager).expect("in the inventory");
+        assert_eq!(made.title(), "web-manager");
+        assert_eq!(s.selected.as_ref().map(|b| b.id.as_str()), Some(manager.as_str()), "its terminal opens");
+        // Approve the assessment's ask, let the report land, then the first worker.
+        let p = s.prototype.as_mut().unwrap();
+        p.tick(STEP_SECONDS);
+        for op in [Op::Review { id: "assess-0".into() }, Op::Approve {}] {
+            p.apply(op, STEP_SECONDS);
+        }
+        let mut t = STEP_SECONDS;
+        while s.prototype.as_ref().unwrap().manager().unwrap().tasks.is_empty() {
+            t += 1.0;
+            s.tick(t);
+        }
+        s.tick(t);
+        let worker = s.prototype.as_ref().and_then(|p| p.box_of(Owner::Task(0, 0))).expect("made").to_owned();
+        let w = s.host("local").unwrap().find(&worker).unwrap();
+        assert_eq!(w.parent_sandbox_id.as_deref(), Some(manager.as_str()), "a worker runs under its manager");
+        s.prototype.as_mut().unwrap().apply(Op::Restart {}, t);
+        s.tick(t);
+        s.tick(t);
+        assert!(s.host("local").unwrap().find(&manager).is_none(), "Start over removes them");
     }
 
     fn files_demo() -> State {

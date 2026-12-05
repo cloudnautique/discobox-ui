@@ -1,5 +1,6 @@
 // The prototype's sidebar: the computer, Home / Inbox / Credentials, then what needs you, your
-// managers with the boxes they run nested under them, and every other box as a tree.
+// managers (with "+" for another) and the worker boxes each runs under it, and every other box
+// on the computer as a tree.
 import type { Child } from "@rune/ui";
 import type { BoxModel, PrototypeModel, Screen } from "../model";
 import { Btn, C, Dot, Label, Light, T, go } from "./kit";
@@ -59,12 +60,27 @@ function boxSub(b: BoxModel): string {
   return where !== "" ? `${b.status} · ${where}` : b.status;
 }
 
+/** The "+" beside a section's title. */
+function Add(p: { k: string; label: string; onPress: () => void }) {
+  return (
+    <row key={p.k} w={20} h={20} center radius={5} role="button" label={p.label} cursor="pointer" focusable
+      hover={C.hover} onPress={p.onPress}>
+      <text size={15} weight={500} color={C.ink2}>+</text>
+    </row>
+  );
+}
+
+function taskLight(state: string): string {
+  return state === "waiting" ? "attention" : state === "working" ? "working" : state === "done" ? "done" : "idle";
+}
+
 export function Sidebar({ m }: { m: PrototypeModel }) {
-  const g = m.manager;
   const open = m.screen === "boxes" ? m.openBox?.id : undefined;
-  // In the demo the manager and its workers stand for demo boxes; those appear under it.
-  const claimed = new Set(g !== undefined ? [m.managerBox, ...g.tasks.map((t) => t.demoBox)] : []);
-  const others = m.boxes.filter((b) => !claimed.has(b.id));
+  const opened = m.openedTask;
+  // A manager's box and everything under it belong to the manager; the rest are yours.
+  const owned = new Set(m.managers.map((g) => g.boxId).filter((id) => id !== undefined));
+  for (const b of m.boxes) if (b.parent !== undefined && owned.has(b.parent)) owned.add(b.id);
+  const others = m.boxes.filter((b) => !owned.has(b.id));
   const shown = new Set(others.map((b) => b.id));
   const nav: Nav[] = [
     { k: "nav-home", glyph: "H", title: "Home", screen: "home" },
@@ -89,21 +105,32 @@ export function Sidebar({ m }: { m: PrototypeModel }) {
             ))}
           </Section>
         )}
-        <Section title="Managers"
-          action={g === undefined ? undefined : <text size={11} color={C.ink3}>{String(1)}</text>}>
-          {g === undefined
-            ? <Row k="side-manager-new" title="Set up a manager" sub="It watches a repo and runs jobs" light="idle" onPress={go({ op: "nav", screen: "home" })} />
-            : <col gap={2} w="full">
-              <Row k="side-manager-0" title={g.name} sub={g.repo ?? "No repository yet"}
-                light={g.repo === undefined ? "idle" : g.assessment !== undefined ? "working" : "done"}
-                selected={m.screen === "manager" || (open === m.managerBox && m.openedTask === undefined)}
-                onPress={go({ op: "nav", screen: "manager" })} />
-              {g.tasks.map((t, i) => (
-                <Row k={`side-worker-${i}`} depth={1} title={t.title} sub={taskSub(t)}
-                  light={t.state === "waiting" ? "attention" : t.state === "working" ? "working" : t.state === "done" ? "done" : "idle"}
-                  selected={open !== undefined && m.openedTask === i} onPress={go({ op: "openTask", index: i })} />
-              ))}
-            </col>}
+        <Section title="Managers" action={<Add k="side-manager-add" label="New manager" onPress={go({ op: "begin", withRepo: true })} />}>
+          {m.managers.length === 0 && (
+            <row px={8} py={4}><text {...T.caption} color={C.ink3}>A manager watches a repo and runs its jobs.</text></row>
+          )}
+          {m.managers.map((g, gi) => {
+            const here = gi === m.current;
+            const tasked = new Set(g.tasks.map((t) => t.boxId).filter((id) => id !== undefined));
+            const extra = m.boxes.filter((b) => g.boxId !== undefined && b.parent === g.boxId && !tasked.has(b.id));
+            return (
+              <col gap={2} w="full">
+                <Row k={`side-manager-${gi}`} title={g.name} sub={g.repo ?? "No repository yet"}
+                  light={g.repo === undefined ? "idle" : g.assessment !== undefined ? "working" : "done"}
+                  selected={(m.screen === "manager" && here) || (open !== undefined && open === g.boxId && opened === undefined)}
+                  onPress={go({ op: "openManager", index: gi })} />
+                {g.tasks.map((t, i) => (
+                  <Row k={`side-worker-${gi}-${i}`} depth={1} title={t.title} sub={taskSub(t)} light={taskLight(t.state)}
+                    selected={open !== undefined && opened !== undefined && opened[0] === gi && opened[1] === i}
+                    onPress={go({ op: "openTask", manager: gi, index: i })} />
+                ))}
+                {extra.map((b) => (
+                  <Row k={`side-box-${b.id}`} depth={1} title={b.title} sub={boxSub(b)} light={boxLight(b)}
+                    selected={open === b.id && opened === undefined} onPress={go({ op: "selectBox", id: b.id })} />
+                ))}
+              </col>
+            );
+          })}
         </Section>
         <Section title={`Boxes · ${others.length}`}>
           {others.length === 0 && <row px={8} py={4}><text {...T.caption} color={C.ink3}>Boxes you start yourself show up here.</text></row>}
