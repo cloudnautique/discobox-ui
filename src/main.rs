@@ -397,6 +397,31 @@ fn credential_scene(w: &mut settings::Settings, mode: credentials::Mode, edit_ro
 }
 
 /// The onboarding prototype after `ops`, with its clock run to `at` seconds.
+/// Runs the prototype's clock, and the app's, to `at`.
+fn proto_clock(s: &mut State, at: f64) {
+    if let Some(p) = &mut s.prototype {
+        p.tick(at);
+    }
+    s.now = at;
+}
+
+/// Onboarding with the agent, signed in and checked: each answer given once the conversation
+/// waits for it, and the clock run on to `at`.
+fn proto_agent(s: &mut State, ops: &[app::prototype::Op], at: f64) {
+    use app::prototype::Op;
+    proto_scene(s, &[Op::SignIn {}, Op::CheckHarness {}], false, 0.0);
+    let p = s.prototype.as_mut().unwrap();
+    p.tick(5.0);
+    p.apply(Op::StartAgent {}, 5.0);
+    let mut t = 5.0;
+    for op in ops {
+        t += 30.0;
+        p.tick(t);
+        p.apply(op.clone(), t);
+    }
+    proto_clock(s, at.max(t + 30.0));
+}
+
 fn proto_scene(s: &mut State, ops: &[app::prototype::Op], repo: bool, at: f64) {
     use app::prototype::{Op, Prototype};
     demo_scene(s);
@@ -822,45 +847,66 @@ fn main() {
                 ];
                 proto_scene(s, &ops, true, 0.0)
             }),
-            ("proto-claude", |s| {
+            ("proto-harness-check", |s| {
                 use app::prototype::Op;
-                proto_scene(s, &[Op::BeginClaude {}], false, 0.0)
+                proto_scene(s, &[Op::SignIn {}, Op::CheckHarness {}], false, 0.0);
+                proto_clock(s, 1.5);
             }),
-            ("proto-claude-asks", |s| {
+            ("proto-harness-key", |s| {
                 use app::prototype::Op;
-                proto_scene(s, &[Op::BeginClaude {}, Op::ClaudeSimulate {}], false, 0.0);
+                proto_scene(s, &[Op::PickAgent { index: 1 }, Op::PickAuth { index: 1 }], false, 0.0);
                 if let Some(p) = &mut s.prototype {
-                    p.tick(20.0);
+                    p.token = rune::TextEdit::new("sk-demo-key-123").secure();
                 }
             }),
-            ("proto-claude-approve", |s| {
+            ("proto-agent-asks", |s| proto_agent(s, &[], 20.0)),
+            ("proto-agent-box", |s| {
                 use app::prototype::Op;
-                proto_scene(s, &[Op::BeginClaude {}, Op::ClaudeSimulate {}], false, 0.0);
-                if let Some(p) = &mut s.prototype {
-                    p.tick(20.0);
-                    p.apply(Op::ClaudeReply { index: 0 }, 20.0);
-                    p.tick(40.0);
-                    p.apply(Op::Review { id: "claude-boxes".into() }, 40.0);
-                }
-                s.now = 40.0;
+                proto_agent(
+                    s,
+                    &[Op::AgentReply { index: 0 }, Op::AgentReply { index: 0 }, Op::AgentReply { index: 0 }],
+                    80.0,
+                )
             }),
-            ("proto-claude-done", |s| {
+            ("proto-agent-approve", |s| {
                 use app::prototype::Op;
-                proto_scene(s, &[Op::BeginClaude {}, Op::ClaudeSimulate {}], false, 0.0);
-                if let Some(p) = &mut s.prototype {
-                    p.tick(20.0);
-                    p.apply(Op::ClaudeReply { index: 0 }, 20.0);
-                    p.tick(40.0);
-                    for id in ["claude-boxes", "claude-github"] {
-                        p.apply(Op::Review { id: id.into() }, 40.0);
-                        p.apply(Op::Approve {}, 40.0);
-                    }
-                    p.tick(45.0);
+                let ops = [
+                    Op::AgentReply { index: 0 },
+                    Op::AgentReply { index: 0 },
+                    Op::AgentReply { index: 0 },
+                    Op::AgentConfirm {},
+                ];
+                proto_agent(s, &ops, 120.0)
+            }),
+            ("proto-agent-terminal", |s| {
+                use app::prototype::Op;
+                let ops = [
+                    Op::AgentReply { index: 0 },
+                    Op::AgentReply { index: 0 },
+                    Op::AgentReply { index: 0 },
+                    Op::AgentConfirm {},
+                    Op::AgentPane { terminal: true },
+                ];
+                proto_agent(s, &ops, 120.0)
+            }),
+            ("proto-agent-done", |s| {
+                use app::prototype::Op;
+                let ops = [
+                    Op::AgentReply { index: 0 },
+                    Op::AgentReply { index: 0 },
+                    Op::AgentReply { index: 0 },
+                    Op::AgentConfirm {},
+                ];
+                proto_agent(s, &ops, 120.0);
+                let t = s.now;
+                let p = s.prototype.as_mut().unwrap();
+                for id in ["agent-github", "agent-boxes"] {
+                    p.apply(Op::AgentAnswer { id: id.into(), approve: true }, t);
                 }
-                s.now = 45.0;
+                proto_clock(s, t + 6.0);
                 s.jobs.set_inline(true);
                 for _ in 0..4 {
-                    s.tick(45.0);
+                    s.tick(t + 6.0);
                 }
                 s.jobs.set_inline(false);
             }),

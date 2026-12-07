@@ -9,7 +9,8 @@ import { BoxPage } from "./boxes";
 import { Home, Setup } from "./setup";
 import { Manager } from "./manager";
 import { Credentials, Explainer, Inbox } from "./credentials";
-import { ClaudeSetup } from "./claude";
+import { Harness } from "./harness";
+import { AgentSetup } from "./agent";
 
 export { prototypeSheet } from "./credentials";
 
@@ -20,8 +21,9 @@ export function prototype(_view: unknown, m: PrototypeModel) {
         : m.screen === "explainer" ? <Explainer m={m} />
           : m.screen === "inbox" ? <Inbox m={m} />
             : m.screen === "boxes" ? <BoxPage m={m} />
-              : m.screen === "claude" ? <ClaudeSetup m={m} />
-              : <Home m={m} />;
+              : m.screen === "harness" ? <Harness m={m} />
+                : m.screen === "agent" ? <AgentSetup m={m} />
+                  : <Home m={m} />;
   const live = m.screen === "boxes" || (m.screen === "manager" && (m.manager?.tab ?? 0) >= 3);
   // In Boxes, and on a manager's Terminal and Files tabs, the page is only a header; Rust puts
   // the live terminal, files and inspector under it.

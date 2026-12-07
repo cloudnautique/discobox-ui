@@ -31,8 +31,10 @@ pub enum Screen {
     Explainer,
     /// The classic box list and workspace, inside the new shell.
     Boxes,
-    /// Setting a manager up with Claude, through the Discobox MCP server.
-    Claude,
+    /// Setting up the agent that runs onboarding: which one, its sign-in, and a check it runs.
+    Harness,
+    /// Onboarding with that agent: its conversation, and what it has set up.
+    Agent,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -130,13 +132,38 @@ pub enum Op {
     BoxPrimary {},
     Classic {},
     Restart {},
-    /// Shows the "Set it up with Claude" page.
-    BeginClaude {},
-    /// Plays the demo conversation, standing in for Claude connecting over MCP.
-    ClaudeSimulate {},
-    /// Answers the factory's question in the demo conversation: the job, by index.
-    ClaudeReply {
+    /// Shows the harness page, the first step of onboarding.
+    BeginHarness {},
+    /// Picks the agent the harness runs (`AGENTS` in copy.ts).
+    PickAgent {
         index: u8,
+    },
+    /// 0 signs in with the agent's own account, 1 attaches an API key as a credential.
+    PickAuth {
+        index: u8,
+    },
+    /// Signs the agent in. In the demo nothing opens: it is signed in at once.
+    SignIn {},
+    /// Saves the pasted key as a credential and gives it to the harness.
+    AttachKey {},
+    /// Runs the agent once, to show it starts and answers.
+    CheckHarness {},
+    /// Starts onboarding with the checked agent.
+    StartAgent {},
+    /// Answers what the agent asked, by index into the choices it offered.
+    AgentReply {
+        index: u8,
+    },
+    /// Confirms the manager box the agent proposed.
+    AgentConfirm {},
+    /// Answers one of the agent's access requests from the card in its conversation.
+    AgentAnswer {
+        id: String,
+        approve: bool,
+    },
+    /// Shows the agent as a chat, or as its terminal.
+    AgentPane {
+        terminal: bool,
     },
 }
 
@@ -189,8 +216,8 @@ pub enum Requester {
     Assessment(usize),
     /// A worker, the manager's task at this index, asking for access its manager shares.
     Worker(usize, usize),
-    /// The manager Claude is setting up, before it exists.
-    Claude,
+    /// The manager the onboarding agent is setting up, before it exists.
+    Agent,
 }
 
 /// What a box asks to do with GitHub.
@@ -272,8 +299,10 @@ pub enum Activity {
     Cloned {
         factory: String,
     },
-    /// Set up by Claude, through the Discobox MCP server.
-    ByClaude,
+    /// Set up by the onboarding agent (`AGENTS` in copy.ts).
+    ByAgent {
+        agent: u8,
+    },
     RepoAdded,
     ReportReady,
     Answered {
@@ -408,43 +437,114 @@ pub struct Prototype {
     /// A box opened before the demo computer had made it: it opens once made.
     pub awaiting: Option<Owner>,
     pub factory: TextEdit,
-    /// Setting a manager up with Claude.
-    pub claude: Option<ClaudeSetup>,
+    /// The agent that runs onboarding, once picked.
+    pub harness: Option<Harness>,
+    /// Onboarding with that agent, once started.
+    pub agent: Option<AgentSetup>,
 }
 
-/// Where the demo conversation with Claude stands. Its lines are the script's (`CLAUDE` in
-/// copy.ts); this holds how many show, and what they wait on.
-pub struct ClaudeSetup {
+/// The agent that runs onboarding, in a harness on the demo computer.
+#[derive(Default)]
+pub struct Harness {
+    /// Index into `AGENTS` in copy.ts.
+    pub agent: u8,
+    /// 0 the agent's own sign-in, 1 an API key held as a credential.
+    pub auth: u8,
+    pub signed_in: bool,
+    /// The credential holding its key, by name, once attached.
+    pub key: Option<String>,
+    /// When its check started.
+    pub check: Option<f64>,
+}
+
+/// How many agents a harness offers, and what each signs in with by API key: the credential
+/// it is saved as, and where it may go.
+pub const AGENT_COUNT: u8 = 3;
+pub const AGENT_KEYS: [(&str, &str); 3] = [
+    ("Anthropic API key", "api.anthropic.com/**"),
+    ("OpenAI API key", "api.openai.com/**"),
+    ("Gemini API key", "generativelanguage.googleapis.com/**"),
+];
+/// The check's steps (`CHECKS` in copy.ts), one every `CHECK_SECONDS`.
+pub const CHECK_COUNT: usize = 4;
+pub const CHECK_SECONDS: f64 = 0.9;
+
+impl Harness {
+    /// The check's steps done by `now`.
+    pub fn checked(&self, now: f64) -> usize {
+        self.check.map_or(0, |at| (((now - at) / CHECK_SECONDS).max(0.0) as usize).min(CHECK_COUNT))
+    }
+
+    pub fn ready(&self, now: f64) -> bool {
+        self.checked(now) == CHECK_COUNT
+    }
+}
+
+/// Where onboarding with the agent stands. Its lines are the script's (`agentLines` in copy.ts);
+/// this holds how many show, what was answered, and what they wait on.
+pub struct AgentSetup {
+    pub agent: u8,
     /// Lines of the conversation shown so far.
     pub said: usize,
     /// When the last one appeared.
     pub at: f64,
-    /// The job picked in the conversation.
+    /// The answers, by index into `AGENT_FACTORIES`, `AGENT_REPOS` and `JOBS`.
+    pub factory: Option<u8>,
+    pub repo: Option<u8>,
     pub job: Option<u8>,
     pub boxes: Need,
     pub github: Need,
     pub grant: Option<Grant>,
     /// The manager it started.
     pub manager: Option<usize>,
+    /// Showing its terminal instead of the chat.
+    pub terminal: bool,
 }
 
-/// What Claude sets up in the demo conversation.
-pub const CLAUDE_REPO: &str = "acme/web";
-pub const CLAUDE_NAME: &str = "web-manager";
+/// What the agent offers: factories (`FACTORIES` in copy.ts) and repositories.
+pub const AGENT_FACTORIES: [&str; 2] = [DEMO_FACTORY, "acme/factory"];
+pub const AGENT_REPOS: [&str; 3] = ["acme/web", "acme/terraform-provider-acme", "acme/docs"];
 /// The demo factory: public, so it clones without a credential. A placeholder name.
 pub const DEMO_FACTORY: &str = "discobox-ai/factory-demo";
-/// How many lines the demo conversation has, and when it waits: for the user's reply once
-/// `CLAUDE_ASK` lines show, for the approvals once `CLAUDE_APPROVE` do. Requests go out once
-/// `CLAUDE_REQUESTS` show, and the manager starts once `CLAUDE_START` do.
-pub const CLAUDE_LINES: usize = 11;
-pub const CLAUDE_ASK: usize = 4;
-pub const CLAUDE_REQUESTS: usize = 8;
-pub const CLAUDE_APPROVE: usize = 9;
-pub const CLAUDE_START: usize = 10;
+/// How many lines the conversation has, and where it waits: for an answer once `ASK_*` lines
+/// show, for the box to be confirmed once `CONFIRM_BOX` do, and for the access it asked for
+/// once `AGENT_APPROVE` do. It asks for GitHub once `ASK_GITHUB` lines show and for the
+/// Discobox API once `AGENT_APPROVE` do, and starts the manager once `AGENT_START` do.
+pub const AGENT_LINES: usize = 19;
+pub const ASK_FACTORY: usize = 3;
+pub const ASK_REPO: usize = 6;
+pub const ASK_JOB: usize = 8;
+pub const CONFIRM_BOX: usize = 10;
+pub const ASK_GITHUB: usize = 14;
+pub const AGENT_APPROVE: usize = 16;
+pub const AGENT_START: usize = 18;
 /// Seconds between lines of the conversation.
-pub const CLAUDE_SECONDS: f64 = 1.4;
+pub const AGENT_SECONDS: f64 = 1.2;
 
-/// What a new manager starts with, from the walkthrough or from Claude.
+impl AgentSetup {
+    pub fn repo(&self) -> &'static str {
+        AGENT_REPOS[self.repo.unwrap_or(0) as usize]
+    }
+
+    pub fn factory(&self) -> &'static str {
+        AGENT_FACTORIES[self.factory.unwrap_or(0) as usize]
+    }
+
+    pub fn name(&self) -> String {
+        default_name(Some(self.repo()))
+    }
+
+    /// What it waits on the user for, if anything, given whether its requests are answered.
+    pub fn waiting(&self, answered: bool) -> bool {
+        match self.said {
+            ASK_FACTORY | ASK_REPO | ASK_JOB | CONFIRM_BOX => true,
+            AGENT_APPROVE => !answered,
+            n => n >= AGENT_LINES,
+        }
+    }
+}
+
+/// What a new manager starts with, from the walkthrough or from the onboarding agent.
 struct Plan {
     name: String,
     factory: Option<String>,
@@ -453,7 +553,7 @@ struct Plan {
     schedule: u8,
     github: Option<Grant>,
     boxes: bool,
-    by_claude: bool,
+    by_agent: Option<u8>,
 }
 
 /// In the demo, a factory is public when discobox-ai publishes it; any other is private.
@@ -473,7 +573,7 @@ impl Default for Prototype {
     fn default() -> Self {
         Prototype {
             classic: false,
-            screen: Screen::Home,
+            screen: Screen::Harness,
             explained_from: Screen::Home,
             setup: None,
             managers: Vec::new(),
@@ -518,7 +618,8 @@ impl Default for Prototype {
             discard: Vec::new(),
             awaiting: None,
             factory: TextEdit::default(),
-            claude: None,
+            harness: Some(Harness::default()),
+            agent: None,
         }
     }
 }
@@ -905,7 +1006,7 @@ impl Prototype {
                     schedule: setup.schedule,
                     github: setup.grant.filter(|_| setup.github == Need::Ready),
                     boxes: setup.boxes,
-                    by_claude: false,
+                    by_agent: None,
                 };
                 self.start_manager(plan, now);
             }
@@ -990,33 +1091,116 @@ impl Prototype {
                 m.activity.insert(0, (now, Activity::JobAdded { index }));
             }
             Op::Classic {} => self.classic = true,
-            Op::BeginClaude {} => {
-                self.screen = Screen::Claude;
+            Op::BeginHarness {} => {
+                self.harness.get_or_insert_with(Harness::default);
+                self.screen = Screen::Harness;
                 self.sheet = None;
             }
-            Op::ClaudeSimulate {} => {
-                if self.claude.is_some() {
+            Op::PickAgent { index } => {
+                let Some(h) = &mut self.harness else { return false };
+                if index >= AGENT_COUNT || self.agent.is_some() {
                     return false;
                 }
-                self.claude = Some(ClaudeSetup {
-                    said: 1,
-                    at: now,
-                    job: None,
-                    boxes: Need::Missing,
-                    github: Need::Missing,
-                    grant: None,
-                    manager: None,
-                });
-                self.screen = Screen::Claude;
+                *h = Harness { agent: index, auth: h.auth, ..Harness::default() };
             }
-            Op::ClaudeReply { index } => {
-                let Some(c) = &mut self.claude else { return false };
-                if c.said != CLAUDE_ASK || c.job.is_some() {
+            Op::PickAuth { index } => {
+                let Some(h) = &mut self.harness else { return false };
+                if index > 1 || h.check.is_some() {
                     return false;
                 }
-                c.job = Some(index.min(JOB_COUNT - 1));
-                c.said += 1;
-                c.at = now;
+                h.auth = index;
+            }
+            Op::SignIn {} => {
+                let Some(h) = &mut self.harness else { return false };
+                if h.auth != 0 {
+                    return false;
+                }
+                h.signed_in = true;
+            }
+            Op::AttachKey {} => {
+                let Some(h) = &mut self.harness else { return false };
+                if h.auth != 1 || self.token.text.trim().len() < 8 {
+                    return false;
+                }
+                let (name, route) = AGENT_KEYS[h.agent as usize];
+                h.key = Some(name.into());
+                h.signed_in = true;
+                self.token = TextEdit::default().secure();
+                if !self.credentials.iter().any(|c| c.name == name) {
+                    self.credentials.push(Credential {
+                        name: name.into(),
+                        source: Source::Pasted,
+                        added: None,
+                        route: route.into(),
+                        expires_in_hours: None,
+                        used_by: vec!["onboarding".into()],
+                    });
+                }
+            }
+            Op::CheckHarness {} => {
+                let Some(h) = &mut self.harness else { return false };
+                if !h.signed_in || h.check.is_some() {
+                    return false;
+                }
+                h.check = Some(now);
+            }
+            Op::StartAgent {} => {
+                let Some(h) = &self.harness else { return false };
+                if !h.ready(now) {
+                    return false;
+                }
+                if self.agent.is_none() {
+                    self.agent = Some(AgentSetup {
+                        agent: h.agent,
+                        said: 1,
+                        at: now,
+                        factory: None,
+                        repo: None,
+                        job: None,
+                        boxes: Need::Missing,
+                        github: Need::Missing,
+                        grant: None,
+                        manager: None,
+                        terminal: false,
+                    });
+                }
+                self.screen = Screen::Agent;
+            }
+            Op::AgentReply { index } => {
+                let Some(a) = &mut self.agent else { return false };
+                let (slot, count) = match a.said {
+                    ASK_FACTORY => (&mut a.factory, AGENT_FACTORIES.len()),
+                    ASK_REPO => (&mut a.repo, AGENT_REPOS.len()),
+                    ASK_JOB => (&mut a.job, JOB_COUNT as usize - 1),
+                    _ => return false,
+                };
+                if index as usize >= count {
+                    return false;
+                }
+                *slot = Some(index);
+                a.said += 1;
+                a.at = now;
+            }
+            Op::AgentConfirm {} => {
+                let Some(a) = &mut self.agent else { return false };
+                if a.said != CONFIRM_BOX {
+                    return false;
+                }
+                a.said += 1;
+                a.at = now;
+            }
+            Op::AgentAnswer { id, approve } => {
+                if self.approvals.iter().all(|a| a.id != id || a.requester != Requester::Agent) {
+                    return false;
+                }
+                self.answer(&id, approve, now);
+                if matches!(&self.sheet, Some(Sheet::Approval(open)) if *open == id) {
+                    self.sheet = None;
+                }
+            }
+            Op::AgentPane { terminal } => {
+                let Some(a) = &mut self.agent else { return false };
+                a.terminal = terminal;
             }
             Op::Restart {} => {
                 let mut discard = std::mem::take(&mut self.made);
@@ -1052,7 +1236,7 @@ impl Prototype {
     }
 
     fn start_manager(&mut self, plan: Plan, now: f64) -> usize {
-        let Plan { name, factory, repo, job, schedule, github, boxes, by_claude } = plan;
+        let Plan { name, factory, repo, job, schedule, github, boxes, by_agent } = plan;
         let jobs = if repo.is_some() { vec![Job::Picked { job, schedule }] } else { Vec::new() };
         let assessment =
             repo.as_ref().map(|_| Assessment { step: 0, step_started: now, waiting: false, limited: false });
@@ -1078,8 +1262,8 @@ impl Prototype {
         if let Some(factory) = &factory {
             activity.insert(0, (now, Activity::Cloned { factory: factory.clone() }));
         }
-        if by_claude {
-            activity.insert(0, (now, Activity::ByClaude));
+        if let Some(agent) = by_agent {
+            activity.insert(0, (now, Activity::ByAgent { agent }));
         }
         self.managers.push(Manager {
             name,
@@ -1106,8 +1290,8 @@ impl Prototype {
         let a = self.approvals.remove(index);
         let owner = match a.requester {
             Requester::Assessment(m) | Requester::Worker(m, _) => m,
-            Requester::Claude => {
-                let Some(c) = &mut self.claude else { return };
+            Requester::Agent => {
+                let Some(c) = &mut self.agent else { return };
                 let need = if approve { Need::Ready } else { Need::Later };
                 if a.access == Access::ManageBoxes {
                     c.boxes = need;
@@ -1142,7 +1326,7 @@ impl Prototype {
                     t.state = if approve { TaskState::Working } else { TaskState::Denied };
                 }
             }
-            Requester::Claude => {}
+            Requester::Agent => {}
         }
     }
 
@@ -1171,48 +1355,41 @@ impl Prototype {
 
     /// When the prototype next needs a frame.
     pub fn next_wake(&self) -> Option<f64> {
-        let claude = self.claude.as_ref().filter(|c| self.claude_moving(c)).map(|c| c.at + CLAUDE_SECONDS);
-        self.managers.iter().filter_map(|m| self.wake_for(m)).chain(claude).reduce(f64::min)
+        let agent = self.agent.as_ref().filter(|a| !a.waiting(self.agent_answered())).map(|a| a.at + AGENT_SECONDS);
+        let check = self
+            .harness
+            .as_ref()
+            .filter(|h| h.check.is_some() && !h.ready(self.now))
+            .map(|h| h.check.unwrap_or(0.0) + (h.checked(self.now) + 1) as f64 * CHECK_SECONDS);
+        self.managers.iter().filter_map(|m| self.wake_for(m)).chain(agent).chain(check).reduce(f64::min)
     }
 
-    /// The demo conversation has a line to say and isn't waiting on the user.
-    fn claude_moving(&self, c: &ClaudeSetup) -> bool {
-        let answered = !self.approvals.iter().any(|a| a.requester == Requester::Claude);
-        c.said < CLAUDE_LINES && c.said != CLAUDE_ASK && (c.said != CLAUDE_APPROVE || answered)
+    /// None of the agent's requests waits for an answer.
+    fn agent_answered(&self) -> bool {
+        !self.approvals.iter().any(|a| a.requester == Requester::Agent)
     }
 
-    /// Plays the demo conversation: one line every `CLAUDE_SECONDS`, the requests and the start
-    /// as their lines appear.
-    fn tick_claude(&mut self, now: f64) -> bool {
+    /// Plays the agent's conversation: one line every `AGENT_SECONDS` while it isn't waiting on
+    /// the user, its requests and the start as their lines appear.
+    fn tick_agent(&mut self, now: f64) -> bool {
         let mut changed = false;
         loop {
-            let Some(c) = &self.claude else { return changed };
-            if !self.claude_moving(c) || now < c.at + CLAUDE_SECONDS {
+            let answered = self.agent_answered();
+            let Some(a) = &mut self.agent else { return changed };
+            if a.waiting(answered) || now < a.at + AGENT_SECONDS {
                 return changed;
             }
-            let c = self.claude.as_mut().unwrap();
-            c.said += 1;
-            c.at += CLAUDE_SECONDS;
-            let (said, at) = (c.said, c.at);
+            a.said += 1;
+            a.at += AGENT_SECONDS;
             changed = true;
-            if said == CLAUDE_REQUESTS {
+            let (said, at, name, repo, factory) = (a.said, a.at, a.name(), a.repo(), a.factory());
+            if said == ASK_GITHUB {
+                let clone = if factory_private(factory) { format!(", and clone {factory}") } else { String::new() };
                 self.approvals.push(Approval {
-                    id: "claude-boxes".into(),
-                    requester: Requester::Claude,
-                    box_name: CLAUDE_NAME.into(),
-                    reason: "Create, start and stop the worker boxes it runs jobs in.".into(),
-                    access: Access::ManageBoxes,
-                    credential: "Discobox API".into(),
-                    asked_at: at,
-                    duration: 3,
-                    share: false,
-                    delegated: false,
-                });
-                self.approvals.push(Approval {
-                    id: "claude-github".into(),
-                    requester: Requester::Claude,
-                    box_name: CLAUDE_NAME.into(),
-                    reason: format!("Push branches, open pull requests and review them on {CLAUDE_REPO}."),
+                    id: "agent-github".into(),
+                    requester: Requester::Agent,
+                    box_name: name.clone(),
+                    reason: format!("Push branches, open pull requests and review them on {repo}{clone}."),
                     access: Access::PushReview,
                     credential: PERSONAL.into(),
                     asked_at: at,
@@ -1221,23 +1398,37 @@ impl Prototype {
                     delegated: false,
                 });
             }
-            if said == CLAUDE_START {
-                let c = self.claude.as_ref().unwrap();
+            if said == AGENT_APPROVE {
+                self.approvals.push(Approval {
+                    id: "agent-boxes".into(),
+                    requester: Requester::Agent,
+                    box_name: name.clone(),
+                    reason: "Create, start and stop the worker boxes it runs jobs in.".into(),
+                    access: Access::ManageBoxes,
+                    credential: "Discobox API".into(),
+                    asked_at: at,
+                    duration: 3,
+                    share: false,
+                    delegated: false,
+                });
+            }
+            if said == AGENT_START {
+                let a = self.agent.as_ref().unwrap();
                 let plan = Plan {
-                    name: CLAUDE_NAME.into(),
-                    factory: Some(DEMO_FACTORY.into()),
-                    repo: Some(CLAUDE_REPO.into()),
-                    job: c.job.unwrap_or(0),
+                    name,
+                    factory: Some(factory.into()),
+                    repo: Some(repo.into()),
+                    job: a.job.unwrap_or(0),
                     schedule: 0,
-                    github: c.grant.clone(),
-                    boxes: c.boxes == Need::Ready,
-                    by_claude: true,
+                    github: a.grant.clone(),
+                    boxes: a.boxes == Need::Ready,
+                    by_agent: Some(a.agent),
                 };
                 let screen = self.screen;
                 let index = self.start_manager(plan, at);
-                // The Claude page stays up; the manager shows in the sidebar.
+                // The conversation stays up; the manager shows in the sidebar.
                 self.screen = screen;
-                self.claude.as_mut().unwrap().manager = Some(index);
+                self.agent.as_mut().unwrap().manager = Some(index);
             }
         }
     }
@@ -1254,8 +1445,15 @@ impl Prototype {
 
     /// Runs the fake clock. True when anything the view shows changed.
     pub fn tick(&mut self, now: f64) -> bool {
+        let before = self.now;
         self.now = now;
-        let mut changed = self.tick_claude(now);
+        let mut changed = self.tick_agent(now);
+        if let Some(h) = &self.harness
+            && h.check.is_some()
+            && h.checked(now) != h.checked(before)
+        {
+            changed = true;
+        }
         for i in 0..self.managers.len() {
             changed |= self.tick_manager(i, now);
         }
@@ -1526,7 +1724,7 @@ mod tests {
         let mut p = Prototype::default();
         assert!(!p.follow(Some("demo-ui".into()), false), "nothing before the inventory loads");
         assert!(!p.follow(Some("demo-ui".into()), true), "the restored selection is only noted");
-        assert_eq!(p.screen, Screen::Home);
+        assert_eq!(p.screen, Screen::Harness);
         assert!(p.follow(Some("demo-api".into()), true));
         assert_eq!(p.screen, Screen::Boxes);
     }
@@ -1631,29 +1829,59 @@ mod tests {
     }
 
     #[test]
-    fn claude_sets_a_manager_up_and_the_app_approves_its_access() {
+    fn onboarding_starts_with_the_agent_and_its_check() {
         let mut p = Prototype::default();
-        run(&mut p, [Op::BeginClaude {}]);
-        assert_eq!((p.screen, p.claude.is_none()), (Screen::Claude, true), "instructions first");
-        run(&mut p, [Op::ClaudeSimulate {}]);
-        assert!(!p.apply(Op::ClaudeSimulate {}, 0.0), "one conversation at a time");
-        p.tick(20.0);
-        assert_eq!(p.claude.as_ref().unwrap().said, CLAUDE_ASK, "it waits for the reply");
-        run(&mut p, [Op::ClaudeReply { index: 1 }]);
-        p.now = 20.0;
-        p.tick(40.0);
-        assert_eq!(p.claude.as_ref().unwrap().said, CLAUDE_APPROVE, "it waits for the approvals");
-        assert_eq!(p.approvals.iter().map(|a| a.access).collect::<Vec<_>>(), [Access::ManageBoxes, Access::PushReview]);
-        assert!(p.managers.is_empty(), "nothing starts before you approve");
-        run(&mut p, [Op::Review { id: "claude-boxes".into() }, Op::Approve {}]);
-        run(&mut p, [Op::Review { id: "claude-github".into() }, Op::Approve {}]);
+        assert_eq!(p.screen, Screen::Harness, "the first step is the harness");
+        assert!(!p.apply(Op::CheckHarness {}, 0.0), "it checks once signed in");
+        assert!(!p.apply(Op::StartAgent {}, 0.0));
+        run(&mut p, [Op::PickAgent { index: 1 }, Op::PickAuth { index: 1 }]);
+        assert!(!p.apply(Op::AttachKey {}, 0.0), "a key needs pasting first");
+        p.token = TextEdit::new("sk-demo-key-123");
+        run(&mut p, [Op::AttachKey {}, Op::CheckHarness {}]);
+        let key = p.credentials.iter().find(|c| c.name == AGENT_KEYS[1].0).expect("the key is a credential");
+        assert_eq!(key.route, AGENT_KEYS[1].1);
+        assert!(!p.apply(Op::StartAgent {}, 1.0), "not before the check finishes");
+        p.tick(CHECK_SECONDS * CHECK_COUNT as f64);
+        run(&mut p, [Op::StartAgent {}]);
+        assert_eq!((p.screen, p.agent.as_ref().map(|a| a.agent)), (Screen::Agent, Some(1)));
+        assert!(!p.apply(Op::PickAgent { index: 0 }, p.now), "the agent is fixed once onboarding starts");
+    }
+
+    #[test]
+    fn the_agent_onboards_and_the_app_approves_its_access() {
+        let mut p = Prototype::default();
+        run(&mut p, [Op::SignIn {}, Op::CheckHarness {}]);
+        p.tick(10.0);
+        run(&mut p, [Op::StartAgent {}]);
+        let said = |p: &Prototype| p.agent.as_ref().unwrap().said;
+        p.tick(30.0);
+        assert_eq!(said(&p), ASK_FACTORY, "it waits for the factory");
+        assert!(!p.apply(Op::AgentConfirm {}, 30.0), "nothing to confirm yet");
+        run(&mut p, [Op::AgentReply { index: 0 }]);
         p.tick(60.0);
-        let c = p.claude.as_ref().unwrap();
-        assert_eq!((c.said, c.manager), (CLAUDE_LINES, Some(0)));
+        assert_eq!(said(&p), ASK_REPO);
+        run(&mut p, [Op::AgentReply { index: 0 }]);
+        p.tick(90.0);
+        assert_eq!(said(&p), ASK_JOB);
+        run(&mut p, [Op::AgentReply { index: 1 }]);
+        p.tick(120.0);
+        assert_eq!(said(&p), CONFIRM_BOX, "it asks before it makes the box");
+        run(&mut p, [Op::AgentConfirm {}]);
+        p.tick(150.0);
+        assert_eq!(said(&p), AGENT_APPROVE, "it waits for the approvals");
+        assert_eq!(p.approvals.iter().map(|a| a.access).collect::<Vec<_>>(), [Access::PushReview, Access::ManageBoxes]);
+        assert!(p.managers.is_empty(), "nothing starts before you answer");
+        run(&mut p, [Op::AgentAnswer { id: "agent-github".into(), approve: true }]);
+        run(&mut p, [Op::Review { id: "agent-boxes".into() }, Op::Approve {}]);
+        p.tick(180.0);
+        let a = p.agent.as_ref().unwrap();
+        assert_eq!((a.said, a.manager), (AGENT_LINES, Some(0)));
         let m = &p.managers[0];
-        assert_eq!((m.name.as_str(), m.factory.as_deref(), m.boxes), (CLAUDE_NAME, Some(DEMO_FACTORY), true));
+        assert_eq!((m.name.as_str(), m.factory.as_deref(), m.boxes), ("web-manager", Some(DEMO_FACTORY), true));
         assert_eq!(m.jobs, [Job::Picked { job: 1, schedule: 0 }]);
         assert!(m.github.as_ref().is_some_and(|g| g.share), "GitHub is shared with its workers");
-        assert_eq!(p.screen, Screen::Claude, "the Claude page stays up");
+        assert!(m.assessment.is_some() || m.report.is_some(), "its first assessment runs");
+        assert!(m.activity.iter().any(|(_, a)| *a == Activity::ByAgent { agent: 0 }), "it says who set it up");
+        assert_eq!(p.screen, Screen::Agent, "the conversation stays up");
     }
 }

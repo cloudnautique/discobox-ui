@@ -23,8 +23,8 @@ onboarding prototype in front. Nothing reaches a server:
 - the computer and its boxes, including the boxes managers and workers run in;
 - managers, their factories, setup questions, assessments, reports and jobs;
 - approvals, credentials and grants;
-- the "Set it up with Claude" page: there is no MCP server, and "Simulate Claude" plays a
-  scripted conversation.
+- the onboarding agent: no agent is installed or signed in (an API key you paste is kept only
+  in the prototype's memory), and its conversation is scripted.
 
 The sidebar says so at the bottom ("Prototype on sample data").
 

@@ -9,6 +9,7 @@ manager box that does useful work on a repo, and how a first-time user gets cred
 without having to understand the proxy first.
 
 - [Flows](#flows)
+- [Revised again: an agent sets you up](#revised-again-an-agent-sets-you-up)
 - [Revised: start from a factory, or with Claude](#revised-start-from-a-factory-or-with-claude)
 - [Screens](#screens)
 - [How credentials work, for this design](#how-credentials-work-for-this-design)
@@ -22,7 +23,12 @@ without having to understand the proxy first.
 ```mermaid
 flowchart LR
   A[Connect a computer] --> B{Any manager?}
-  B -- no --> C[14 First run:<br/>choose a path]
+  B -- no --> HA[20 Harness:<br/>agent, sign-in, check]
+  HA -- Start onboarding --> AG[22 The agent asks:<br/>factory, repo, job]
+  AG --> AB[23 Confirm the manager box]
+  AB --> AA[24 Approve its access<br/>in cards it raises]
+  AA --> AD[26 Manager started] --> J
+  HA -- Set up with forms instead --> C[14 First run:<br/>choose a path]
   B -- yes --> K[11 Task view]
   C -- Start from a factory --> D[15 Factory]
   D -- private factory --> D1[Add clone access]
@@ -37,17 +43,16 @@ flowchart LR
   F -- Continue / Decide GitHub when it asks --> I[Review & start]
   I -- clones the factory and the repo --> J[08 First assessment running] --> R[09 First report]
   I -- no repo --> N[10 Manager without a repo] -- Add repo --> J
-  C -- Set it up with Claude --> CL[18 Connect the MCP server]
-  CL -- Claude asks, you answer in Claude --> CA[18 Approve its access here]
-  CA --> CD[19 Manager started] --> J
+  C -- Set up with an agent --> HA
   R -- Make it a job --> K
   K -- a box asks --> M[12 Approval moment]
   K --> P[13 Credentials page]
 ```
 
-1. **First run.** After connecting, a computer with no manager opens on Home with one
-   question: how do you want to start? *Start from a factory* (recommended), *Start without a
-   repo*, or *Set it up with Claude*.
+1. **First run: the harness.** After connecting, a computer with no manager opens on the
+   harness: choose the agent (Claude Code, Codex, Gemini CLI), sign it in or attach its API key
+   as a credential, and check that it runs. From then on **the agent drives onboarding** (6).
+   The forms (*Start from a factory*, *Start without a repo*) are the fallback.
 2. **Manager setup from a factory.** A four-step walkthrough: Factory, the factory's questions,
    Access, then Review & start. A *factory* is a template repo that defines the manager; see
    below. *Start without a repo* is the same walkthrough with the factory step skipped and no
@@ -63,12 +68,91 @@ flowchart LR
 5. **Ongoing.** The manager page with today's task rail and inbox, evolved. Approval requests
    reach you there, as a banner on the manager, as a "Needs you" row in the sidebar, and as a
    task card in the rail.
-6. **Set it up with Claude.** Add the Discobox MCP server to Claude, and ask it for a manager.
-   Claude picks the factory, asks the factory's questions in the conversation, creates the
-   manager and asks for its access. You approve that access in Discobox, since Claude can't
-   grant it, and the manager starts.
+6. **Onboarding with the agent.** The agent from (1) runs in a box of its own and talks to you
+   in a chat pane (or its terminal). It explains factories and asks which one, asks the
+   factory's questions, proposes the manager box and waits for you to confirm it, explains each
+   credential as it asks for it, then starts the manager and its first assessment. It calls the
+   app's actions as tools. What you must decide shows as a card it raises: the box to confirm,
+   and each access request, with Approve, Deny and Details… (the full approval sheet). It can
+   ask for access but never grant it.
 
 What's left to build to make this real is in [TODO.md](TODO.md).
+
+## Revised again: an agent sets you up
+
+Onboarding no longer starts with forms. The first step sets up a **harness**, the agent
+onboarding runs on, and from then on that agent walks you through the rest in a conversation.
+Forms are only the fallback ("Set up with forms instead", screens 14 to 17) and the confirmation
+step: the cards the agent raises. This replaces "Set it up with Claude" over MCP (the old screens
+18 and 19): the agent runs inside Discobox, so there is nothing to connect from outside.
+
+Screens 20 to 26 are `--snap` scenes of the working prototype (table under
+[Working prototype](#working-prototype)).
+
+### 20 · Harness: choose the agent
+
+![Harness](20-harness.png)
+
+Step 1 of 2, full window with no sidebar. Three parts, each ticked when done:
+
+- **Agent**: Claude Code, Codex or Gemini CLI. Fixed once onboarding starts.
+- **Sign it in**: the agent's own sign-in (its login stays in the onboarding box), or an API
+  key.
+- **Check it runs**: start the onboarding box, install the agent, sign in, ask it to say hello.
+  *Start onboarding with …* waits for the check.
+
+"Set up with forms instead" goes to the forms.
+
+### 21 · Harness: an API key
+
+![Harness, API key](21-harness-key.png)
+
+A key is saved as an ordinary credential (`Anthropic API key`, routed to `api.anthropic.com/**`
+only) and shows on the Credentials page. The box gets a stand-in, never the key.
+
+### 22 · The agent asks
+
+![The agent asks](22-agent-asks.png)
+
+Step 2 of 2. The conversation on the left, **Set up so far** on the right: the agent, factory,
+its questions, manager box, GitHub, Discobox API, first assessment. The agent introduces itself
+and what it will do, says it can't grant anything, lists factories with a tool call, explains
+what a factory is, and asks. What it waits for is pinned under the conversation: here, the
+factories as choices. Then the factory's questions, the repository and the job, the same way.
+
+### 23 · Confirm the manager box
+
+![Confirm the box](23-agent-box.png)
+
+Before it creates anything the agent explains the manager box (its own box, cloned from the
+factory, outliving the conversation, with workers under it) and raises a card with the name,
+computer, source, repository and first job. *Create box*, or *Change it in the form*.
+
+### 24 · Approve its access
+
+![Approve its access](24-agent-approve.png)
+
+It explains each credential, then asks for it: GitHub (push and review on the repo, a stand-in
+token, shared with workers), then the Discobox API (its own worker boxes; workers start with
+none and ask). Each request is a card with the access, its route, the credential and lifetime,
+and Approve, Deny or Details…, which opens the approval sheet (12) to change lifetime or
+sharing. The requests are ordinary approvals: they are also in the sidebar's Needs you and the
+Inbox. Denying GitHub still starts the manager, which then skips pull requests and issues.
+
+### 25 · The same, as its terminal
+
+![Terminal](25-agent-terminal.png)
+
+Chat and Terminal show the same session. The terminal is the agent's own TUI, tool calls
+included. The cards stay pinned under it.
+
+### 26 · Done
+
+![Done](26-agent-done.png)
+
+The agent starts the manager and its first assessment. The manager is in the sidebar,
+*Open web-manager* goes to its page, and its activity says which agent set it up. The
+conversation stays open for more.
 
 ## Revised: start from a factory, or with Claude
 
@@ -86,7 +170,7 @@ taken from the working prototype (`--snap` scenes `proto-setup-*` and `proto-cla
 
 ![First run, revised](14-first-run-factory.png)
 
-*Set it up with Claude* is no longer Coming soon: it opens the MCP setup page (18).
+The third card is now *Set up with an agent*, which opens the harness (20).
 
 ### 15 · Setup: factory
 
@@ -122,27 +206,11 @@ Review & start then lists the factory, the repo it works on, jobs, agent, Discob
 GitHub. Starting creates the box from the factory repo; its terminal shows it cloning the
 factory, reading `FACTORY.md`, cloning the repo and starting the assessment.
 
-### 18 · Set it up with Claude
+### 18, 19 · Set it up with Claude (superseded by 20 to 26)
 
-![Set it up with Claude](18-claude-approve.png)
-
-The page has the user's side on the left and Claude's on the right:
-
-- **Left, in Discobox:** 1. add the MCP server (a `claude mcp add` command, or a custom
-  connector in the Claude apps; the URL is a placeholder), 2. ask Claude for a manager, 3.
-  approve what it asks for. Under them is a progress card: connected, picked a factory, answered
-  the factory's questions, access approved (n of 2), manager started.
-- **Right, in Claude (simulated):** the conversation, tool calls included. Claude asks the
-  factory's question in chat, and the user answers there.
-- Claude's two requests, the Discobox API and GitHub, are ordinary approvals: in the progress
-  card, the sidebar's Needs you, and the Inbox. The sheet says plainly what each allows.
-
-### 19 · Claude done
-
-![Claude done](19-claude-done.png)
-
-The manager appears in the sidebar as soon as it starts, and "Open web-manager" goes to its page,
-where the assessment is already running. Its activity notes it was set up by Claude.
+These showed Claude connected from outside over a Discobox MCP server, with the conversation in
+Claude and approvals in Discobox. The agent now runs inside Discobox and drives onboarding
+itself; the tools it would call are the same (TODO.md).
 
 ## Screens
 
@@ -360,8 +428,9 @@ The copy above rests on this model. It is drawn from the client code (`src/appro
 8. **Navigation.** Should Home, Managers, Inbox, Boxes and Credentials replace the current
    sidebar header and filters, or sit above them? This touches every screen, so it should be
    settled before porting.
-9. **Claude path.** Resolved for the prototype: it is a full path (18, 19). What the MCP
-   server's tools are, and how Claude authenticates to it, are open in [TODO.md](TODO.md).
+9. **Agent path.** Resolved: it is the main path (20 to 26), and the forms are the fallback.
+   How the onboarding agent gets its prompt and tools, and what it may do without asking, is in
+   [TODO.md](TODO.md).
 10. **Name.** Do we say "manager" everywhere, including where the API and today's UI say "Manager
     access" and "Discobox API"?
 
@@ -474,7 +543,8 @@ which starts on sample data and reloads the TSX from a folder.
 | `src/ui/psycho/prototype.rs` | The typed model the script reads: that state, with times as ages in seconds. Also the two Rust pieces: `protoField` (text fields) and the sheet overlay. |
 | `psycho/prototype/copy.ts` | The words: option lists, the assessment's script, and how ages, expiries and access are said. |
 | `psycho/prototype/*.tsx` | Every screen, in PsychoScript. Changes go through `dispatch({ type: "proto", op })`. |
-| `psycho/prototype/claude.tsx` | "Set it up with Claude": the MCP instructions, progress, and the simulated conversation. "Simulate Claude" plays it on the prototype's clock; its requests are real prototype approvals. |
+| `psycho/prototype/harness.tsx` | Step 1, the harness: agent, sign-in or API key, and the check, played on the prototype's clock. |
+| `psycho/prototype/agent.tsx` | Step 2, onboarding with the agent: the conversation as chat or terminal, the cards it raises, and what's set up so far. The conversation is `agentLines` in copy.ts, played on the prototype's clock; its requests are real prototype approvals. |
 
 Text inputs and the modal overlay stay in Rust, as CLAUDE.md asks.
 
@@ -501,3 +571,15 @@ action sheets) are mounted by both shells, and app shortcuts are routed from sta
 on every screen; choosing a box with the chooser (⌘K, Ctrl+Shift+K elsewhere) opens it.
 "Classic view" remains a full-window escape hatch. `--snap` scenes `proto-*` in `src/main.rs`
 cover each screen.
+
+Screens 20 to 26 above are these scenes, copied from `target/snapshots/` (PNGs are not
+committed):
+
+```sh
+for s in first-run:20-harness harness-key:21-harness-key agent-asks:22-agent-asks \
+         agent-box:23-agent-box agent-approve:24-agent-approve \
+         agent-terminal:25-agent-terminal agent-done:26-agent-done; do
+  RUNE_SYSTEM_FONTS=off ./target/debug/discobox --demo --snap docs/design/onboarding/${s#*:}.png \
+    --scene proto-${s%%:*} --settle
+done
+```

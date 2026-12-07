@@ -31,37 +31,81 @@ export const FACTORIES: [string, string, string][] = [
   ["acme/factory", "Your team’s factory. Private, so Discobox needs a credential to clone it.", "Private"],
 ];
 
-/** What Claude sets up in the demo conversation (`CLAUDE_*` in prototype.rs). */
-export const CLAUDE_REPO = "acme/web";
-export const CLAUDE_FACTORY = "discobox-ai/factory-demo";
+/** The agents a harness runs: name, what signs it in, and its API key's provider
+ * (`AGENT_KEYS` in prototype.rs). Only the agent's own CLI runs; Discobox doesn't wrap it. */
+export const AGENTS: { name: string; by: string; account: string; key: string; cli: string; version: string }[] = [
+  { name: "Claude Code", by: "Anthropic", account: "Sign in with your Claude account", key: "Anthropic API key", cli: "claude", version: "2.1.4" },
+  { name: "Codex", by: "OpenAI", account: "Sign in with ChatGPT", key: "OpenAI API key", cli: "codex", version: "0.58.0" },
+  { name: "Gemini CLI", by: "Google", account: "Sign in with Google", key: "Gemini API key", cli: "gemini", version: "0.14.0" },
+];
 
-/** The Discobox MCP server's address, as Claude is told it. A placeholder: it isn't built yet. */
-export function mcpUrl(computer: string): string {
-  const host = computer.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  return `https://${host || "your-computer"}.discobox.local/mcp`;
+export function agentName(index: number): string {
+  return AGENTS[index]?.name ?? "the agent";
 }
 
-export type ChatLine = { who: "you" | "claude" | "tool"; text: string; tool?: string };
-
-/** The demo conversation in Claude, line by line (`CLAUDE_LINES` in prototype.rs; it waits
- * after line 3 for the reply and after line 8 for the approvals). The tools are the MCP
- * server's, as proposed in docs/design/onboarding/TODO.md. */
-export function claudeLines(computer: string, job: number | undefined, boxes: string, github: string): ChatLine[] {
-  const picked = job !== undefined ? JOBS[job]?.[0] ?? "" : "";
-  const answer = (n: string) => n === "ready" ? "approved" : n === "later" ? "denied" : "pending";
+/** What the harness check runs, one step at a time (`CHECK_COUNT` in prototype.rs). */
+export function checks(agent: number, computer: string): [string, string][] {
+  const a = AGENTS[agent] ?? AGENTS[0]!;
   return [
-    { who: "you", text: `Set up a Discobox manager for ${CLAUDE_REPO}.` },
-    { who: "tool", tool: "discobox · whoami", text: `Connected to ${computer}` },
-    { who: "tool", tool: "discobox · list_factories", text: `${CLAUDE_FACTORY} · public` },
-    { who: "claude", text: `I’ll use the demo factory, ${CLAUDE_FACTORY}. Its FACTORY.md asks two things: which repository to work on, and which job to run after the first assessment. You said ${CLAUDE_REPO}. Which job should it run?` },
-    { who: "you", text: picked },
-    { who: "tool", tool: "discobox · create_manager", text: `web-manager · from ${CLAUDE_FACTORY} · works on ${CLAUDE_REPO}` },
-    { who: "tool", tool: "discobox · request_access", text: `Discobox API · its own worker boxes · ${answer(boxes)}` },
-    { who: "tool", tool: "discobox · request_access", text: `GitHub · push and review on ${CLAUDE_REPO} · ${answer(github)}` },
-    { who: "claude", text: `I’ve asked for two things. Approve them in Discobox, since I can’t grant access myself: the Discobox API, so web-manager can run its own worker boxes, and GitHub, so it can push branches and review pull requests on ${CLAUDE_REPO}.` },
-    { who: "tool", tool: "discobox · start_manager", text: "web-manager · running" },
-    { who: "claude", text: `web-manager is running. Its box cloned the factory and ${CLAUDE_REPO}, and its first job is assessing the repo. The report shows up on its page in Discobox.` },
+    [`Start the onboarding box on ${computer}`, "onboarding · running"],
+    [`Install ${a.name}`, `${a.cli} ${a.version}`],
+    ["Sign in", "signed in"],
+    ["Ask it to say hello", "“Hello. Ready when you are.”"],
   ];
+}
+
+/** What the agent offers, as `AGENT_FACTORIES` and `AGENT_REPOS` in prototype.rs. */
+export const AGENT_FACTORIES = ["discobox-ai/factory-demo", "acme/factory"];
+export const AGENT_REPOS = ["acme/web", "acme/terraform-provider-acme", "acme/docs"];
+
+/** A line of the onboarding conversation. A `card` line is one the agent raises in Discobox
+ * for the user to act on: the manager box to confirm, or an access request to answer. */
+export type ChatLine =
+  | { who: "you" | "agent"; text: string }
+  | { who: "tool"; tool: string; text: string }
+  | { who: "card"; card: "box" | "github" | "boxes"; text: string };
+
+/** The onboarding conversation, line by line (`AGENT_LINES` in prototype.rs, which says where it
+ * waits). The tools are the app's actions as the onboarding agent would call them; see
+ * docs/design/onboarding/TODO.md. */
+export function agentLines(m: { agent: number; factory?: number; repo?: number; job?: number; name: string; boxes: string; github: string }, computer: string): ChatLine[] {
+  const agent = agentName(m.agent);
+  const factory = AGENT_FACTORIES[m.factory ?? 0] ?? "";
+  const repo = AGENT_REPOS[m.repo ?? 0] ?? "";
+  const job = JOBS[m.job ?? 0]?.[0] ?? "";
+  const priv = factory.startsWith("acme/");
+  const answer = (n: string) => n === "ready" ? "approved" : n === "later" ? "denied" : "waiting for you";
+  return [
+    { who: "agent", text: `Hi. I’m ${agent}, running in a box on ${computer}. I’ll set up your first manager with you: a factory, a box for it to live in, the access it needs, and a first look at one of your repositories. I’ll explain each thing before I ask, and I can’t grant anything myself. You approve access in Discobox.` },
+    { who: "tool", tool: "discobox · list_factories", text: `${AGENT_FACTORIES.length} factories · ${AGENT_FACTORIES.join(", ")}` },
+    { who: "agent", text: "A factory is a repository of instructions for managers: what to ask you, how to look at a repo, which jobs it can run. The demo factory works on one repository and assesses it first. Which should I use?" },
+    { who: "you", text: factory },
+    { who: "tool", tool: "discobox · read_factory", text: `${factory} · FACTORY.md asks for a repository and a first job` },
+    { who: "agent", text: "It needs two answers. First, which repository should the manager look after?" },
+    { who: "you", text: repo },
+    { who: "agent", text: `And once it has assessed ${repo}, what should it keep doing?` },
+    { who: "you", text: job },
+    { who: "agent", text: `The manager lives in a box of its own on ${computer}, called ${m.name}. It clones ${factory} there and keeps running after this conversation ends. Each job it runs gets a worker box under it. Shall I create it?` },
+    { who: "you", text: `Create ${m.name}` },
+    { who: "tool", tool: "discobox · create_box", text: `${m.name} · from ${factory} · cloning` },
+    { who: "agent", text: `Now access. First GitHub, so ${m.name} can read ${repo}, push branches and open and review pull requests${priv ? `, and clone ${factory}, which is private` : ""}. The box never sees your token. It gets a stand-in that only works on those routes, for as long as you say, and its workers can borrow it.` },
+    { who: "card", card: "github", text: `GitHub · push and review on ${repo} · ${answer(m.github)}` },
+    { who: "agent", text: "Second, the Discobox API, so it can create, start and stop its own worker boxes. Workers start with no credentials and ask for what they need, the same way I just did." },
+    { who: "card", card: "boxes", text: `Discobox API · its own worker boxes · ${answer(m.boxes)}` },
+    { who: "agent", text: m.github === "later" ? `Noted. Without GitHub it can still read the code, but it skips pull requests and issues. Starting ${m.name} and its first assessment of ${repo}.` : `Thanks. Starting ${m.name} and its first assessment of ${repo}: it reads the code, CI, open issues and pull requests, and writes a report with jobs it suggests.` },
+    { who: "tool", tool: "discobox · start_manager", text: `${m.name} · running · assessing ${repo}` },
+    { who: "agent", text: `${m.name} is running. The assessment takes a few minutes and its report shows on ${m.name}’s page. I’m still here if you want to change anything, add a credential or set up another manager.` },
+  ];
+}
+
+/** The choices the agent offers while it waits on the user. */
+export function agentChoices(asking: string): [string, string][] {
+  switch (asking) {
+    case "factory": return FACTORIES.map(([repo, what]) => [repo, what]);
+    case "repo": return AGENT_REPOS.map((r, i) => [r, i === 0 ? "Recently pushed" : "Seen on this computer"]);
+    case "job": return JOBS.slice(0, 3).map(([title, what]) => [title, what]);
+    default: return [];
+  }
 }
 
 /** Repositories the demo computer has seen. */
@@ -217,7 +261,7 @@ export function activityText(a: ManagerModel["activity"][number]["what"], repo: 
   switch (a.kind) {
     case "created": return "Manager created";
     case "cloned": return `Cloned the factory ${a.factory} · following FACTORY.md`;
-    case "byClaude": return "Set up by Claude, through the Discobox MCP server";
+    case "byAgent": return `Set up with ${agentName(a.agent)} during onboarding`;
     case "repoAdded": return "Repository added · first assessment started";
     case "reportReady": return "First report ready";
     case "answered": return `${a.approved ? "Approved" : "Denied"}: ${a.boxName} · ${accessVerb(a.access, repo)}`;
@@ -237,5 +281,5 @@ export function managerStatus(g: ManagerModel): [string, boolean] {
 
 export function managerSubtitle(g: ManagerModel): string {
   const from = g.factory !== undefined ? ` · from ${g.factory}` : "";
-  return g.repo !== undefined ? `Working on ${g.repo} · main${from}` : "No repository yet · Claude";
+  return g.repo !== undefined ? `Working on ${g.repo} · main${from}` : "No repository yet";
 }

@@ -1,15 +1,16 @@
 # Onboarding: what's left to build
 
 The prototype (`discobox --demo`) fakes everything below. This is what it would take to make
-the three first-run paths real: start from a factory, start without a repo, and set it up with
-Claude. Items are in priority order within each section, and the sections are in the order
+onboarding real: the harness and the agent that drives onboarding, and the two form paths
+behind it, start from a factory and start without a repo. Items are in priority order within each section, and the sections are in the order
 they unblock each other.
 
 Each item is tagged:
 
 - **[app]**: this repo only (Rust and PsychoScript).
 - **[server]**: Discobox server routes, storage or the egress proxy.
-- **[mcp]**: the Discobox MCP server.
+- **[mcp]**: the Discobox MCP server the onboarding agent calls.
+- **[rune]**: the UI toolkit.
 - **[factory]**: conventions for factory repos, and the demo factory itself.
 - **[decide]**: a product decision, needed before the work it blocks.
 
@@ -82,63 +83,96 @@ These make "Start from a factory" work against a real computer.
 14. **[server] Read-only delegation default.** Carried over: can a grant share only its GET
     routes with workers? The access step now defaults to sharing push and review.
 
-## P1: set it up with Claude (MCP)
+## P0: onboarding driven by an agent
 
-15. **[mcp] Build the Discobox MCP server.** Remote (streamable HTTP) so the `claude mcp add
-    --transport http discobox <url>` line and Claude apps' custom connectors both work. It
-    runs on, or next to, the Discobox server. **[decide]** where it is hosted and its URL
-    scheme; the prototype's `https://<computer>.discobox.local/mcp` is a placeholder.
-16. **[mcp] Authentication.** OAuth (the MCP authorization flow), so Claude signs in to
-    Discobox in the browser and the user picks the computer and project. No pasted API keys.
-    The token it gets must not be able to grant credentials (see 19).
-17. **[mcp] Tools**, as the prototype's conversation shows them:
-    - `whoami`: the computer, project and user it is connected as.
-    - `list_factories`: suggested and recently used factories, with public or private.
-    - `inspect_factory(repo)`: its questions, jobs and access needs (server route from 3).
-    - `create_manager(factory, answers, name)`: creates the manager as a draft, not started.
-    - `request_access(manager, kind, justification)`: files an approval request for the
-      Discobox API, GitHub on the repo, or clone access. Returns its id and status.
-    - `get_setup_status(manager)`: what is still pending, so Claude can poll or wait.
-    - `start_manager(manager)`: starts it once its required access is answered.
-    - `get_report(manager)`: the first report, once ready, so Claude can summarise it.
-18. **[server] Draft managers.** `create_manager` needs a manager that exists before it starts,
-    so approvals can name it and the app can show it as "Setting up with Claude". Today a box
-    is created and started together. **[decide]** draft box, or a separate setup object that
-    becomes a box on start.
-19. **[server] Approvals filed on the user's behalf.** Requests made through MCP land in the
-    same approval queue (`Approvals` and `Answer` exist) and are answered only in Discobox.
-    Claude can't answer them. They need a requester that is a draft manager, not a running box.
-20. **[app] Show MCP setup progress live.** The Claude page's progress card (connected, picked a
-    factory, answered the questions, access n of 2, started) needs a server-side setup status
-    the app polls or is pushed. Replace "Simulate Claude" with that. Keep the simulated mode for
-    `--demo`.
-21. **[app] Reflect a connected MCP client.** Show which Claude clients are connected to this
-    computer and allow disconnecting them, probably under Settings.
+Onboarding starts by setting up a harness (screens 20 and 21), and from then on the agent drives
+it in a chat or terminal pane (22 to 26). This replaces "Set it up with Claude" over MCP: the
+agent runs inside Discobox, in an onboarding box, and calls Discobox's actions as tools. It still
+needs the tools listed in (19), served to the agent instead of to an outside Claude.
+
+15. **[app] Harness setup, for real.** A list of supported agents (Claude Code, Codex, Gemini CLI
+    to start), each with how to install it, how it signs in, and its API key's credential name
+    and route (`AGENT_KEYS` in `src/app/prototype.rs`). The check runs the agent once,
+    non-interactively, in the onboarding box and shows its answer or its error. **[decide]**
+    whether the harness is also what managers use by default (the screen says they can).
+16. **[app][server] Agent sign-in inside a box.** The agents' own sign-in opens a browser or
+    prints a URL and code. The app has to surface that from the onboarding box (open the URL on
+    this computer, show the code) and notice when it finishes. An API key instead is an ordinary
+    credential (exists), routed to the provider only, so the box holds a stand-in.
+17. **[server] The onboarding box.** A box made for onboarding, from an image with the agents
+    and the Discobox tools installed, holding the harness's sign-in. **[decide]** whether it is
+    kept after onboarding (to answer "add another manager" later) or archived, and whether it
+    counts against the user's box quota.
+18. **[app][factory] The onboarding prompt.** What the agent is told, versioned with the app and
+    written into the onboarding box as the instructions file each agent reads on start
+    (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`), plus a first message to begin. It says: the goal
+    (a running manager with its first assessment); the order (factory, its questions, the box,
+    access, start); explain each thing before asking; ask choices through `ask_user` so the app
+    can show them; never ask for a secret in chat (secrets only go in through Discobox); and
+    stop and say so when a tool is refused. A factory may add its own onboarding notes, read
+    with `read_factory`, but cannot override these rules.
+19. **[server] The agent's tools.** A Discobox MCP server inside the onboarding box (all three
+    agents speak MCP), with a token for this onboarding only. As the prototype's conversation
+    calls them:
+    - `list_factories`, `read_factory(repo)`: suggested and recent factories; a factory's
+      questions, jobs and access needs (server route from 3).
+    - `list_repos`: repositories this computer has seen, for the repository question.
+    - `ask_user(question, choices)`: shows choices in the app. The answer comes back as the
+      user's message.
+    - `create_box(name, factory, repo, job)`: proposes the manager box. Returns a pending card;
+      the box is created only when the user presses *Create box* (see 20).
+    - `request_access(box, kind, reason)`: files an approval for GitHub on the repo, the
+      Discobox API, or clone access, answered only in Discobox (exists: `Approvals`,
+      `Answer`). Returns its id and status.
+    - `get_status(box)`, `start_manager(box)`, `get_report(box)`: what's pending; start it
+      once its access is answered; the first report, to summarise.
+20. **[server] What it may do without asking.** Enforced by the token, not only the prompt:
+    - **Without asking:** read factories, repositories this computer knows, its own setup's
+      status and reports; ask questions; file access requests.
+    - **Only after a card the user confirms:** create a box, start a manager. The tool returns a
+      pending action and the app's confirm runs it, so a prompt injected through a factory or a
+      repo can't skip the confirmation.
+    - **Never:** answer or grant an approval, read a credential's value, touch boxes it didn't
+      create, push to a repository. Denied tool calls show in the conversation.
+21. **[app] The conversation pane.** The terminal is the agent's own TUI (the live terminal
+    exists). The chat view needs the session as structured events: messages, tool calls and
+    results, and `ask_user`/confirm cards. **[decide]** read each agent's streaming JSON output,
+    or use one protocol across agents (the Agent Client Protocol is a candidate). Replies are
+    free text as well as choices; the prototype only offers choices.
+22. **[app] Cards in the conversation.** Render pending `create_box` confirmations and access
+    requests as cards (Approve, Deny, Details… to the approval sheet), and keep what needs the
+    user pinned under the conversation, since a script can't scroll a view to its end yet.
+    **[rune]** stick-to-bottom scrolling for the chat.
+23. **[app] Fallbacks.** If the harness check fails, or the user prefers, the forms (screens 14
+    to 17) do the same setup. *Change it in the form* on the box card opens them pre-filled
+    with the agent's answers.
+24. **[decide] Cost and accounts.** Onboarding runs on the user's agent account or key. Say so on
+    the harness screen, and show usage if the agent reports it.
 
 ## P1: app work that isn't blocked
 
-22. **[app] Factory field validation and lookup state.** A "Checking…" state while (3) runs, and
+25. **[app] Factory field validation and lookup state.** A "Checking…" state while (3) runs, and
     errors for "not a factory" (no `FACTORY.md`) and "can't reach it".
-23. **[app] Port the walkthrough from the prototype to the real shell.** The prototype keeps its
+26. **[app] Port the walkthrough from the prototype to the real shell.** The prototype keeps its
     own state (`src/app/prototype.rs`). Move setup, approvals and managers onto the app's real
     state and jobs, view by view, as CLAUDE.md asks (parity tests before removing Rust views).
-24. **[app] Managers as real objects.** Find managers from box tags (`manager`, `factory`,
-    `repo`) and parentage, rather than prototype state, so a manager made elsewhere (CLI, MCP)
+27. **[app] Managers as real objects.** Find managers from box tags (`manager`, `factory`,
+    `repo`) and parentage, rather than prototype state, so a manager made elsewhere (CLI, an agent)
     shows up in the sidebar with its workers under it.
-25. **[app] The empty-manager path.** Keep it as it is. Its Add repo needs (6) and (7), and
+28. **[app] The empty-manager path.** Keep it as it is. Its Add repo needs (6) and (7), and
     probably a factory choice once a factory is what defines the jobs.
-26. **[app] Live worker terminals.** A worker's terminal shows what it is doing when opened,
+29. **[app] Live worker terminals.** A worker's terminal shows what it is doing when opened,
     and doesn't update while open in the prototype. Real boxes fix this for free.
 
 ## P2: later
 
-27. **[factory] Factory versioning.** Pin a manager to the factory commit it was made from, and
+30. **[factory] Factory versioning.** Pin a manager to the factory commit it was made from, and
     offer "update from factory" when it moves.
-28. **[server] Factory catalogue.** An org-level list of approved factories for
+31. **[server] Factory catalogue.** An org-level list of approved factories for
     `list_factories` and the Factory step.
-29. **[app] Local factories.** A factory from a local checkout, once local sources can be pushed.
-30. **[app] Agent sign-in in the Claude path.** Decide whether the MCP path should also check
-    the harness sign-in, and how it says so in chat.
+32. **[app] Local factories.** A factory from a local checkout, once local sources can be pushed.
+33. **[app] Switch the onboarding agent.** Changing agent after onboarding started (the
+    prototype fixes it) means a new session; decide what carries over.
 
 ## Open questions
 
@@ -148,8 +182,10 @@ These make "Start from a factory" work against a real computer.
   placement" either way.
 - Should one factory be able to define several managers (for example "web" and "infra"), and
   ask which to create?
-- For the Claude path, should Claude be able to start the manager with GitHub still pending,
-  as "Decide GitHub when it asks" does in the walkthrough? The prototype starts it once both
-  requests are answered, approved or denied.
+- Should the onboarding agent be able to start the manager with GitHub still pending, as
+  "Decide GitHub when it asks" does in the forms? The prototype starts it once both requests
+  are answered, approved or denied.
+- Is the onboarding agent the same session that later answers "what is my manager doing?", or
+  does onboarding end when the manager starts?
 - What happens when the Discobox API is denied? The prototype starts the manager without
   workers: it reports but can't run jobs. Is that useful, or should start be refused?

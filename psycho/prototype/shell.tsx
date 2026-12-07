@@ -87,7 +87,7 @@ export function Sidebar({ m }: { m: PrototypeModel }) {
     { k: "nav-inbox", glyph: "I", title: "Inbox", screen: "inbox", count: m.approvals.length },
     { k: "nav-credentials", glyph: "K", title: "Credentials", screen: "credentials" },
   ];
-  const navScreen = m.screen === "explainer" ? "credentials" : m.screen === "claude" ? "home" : m.screen;
+  const navScreen = m.screen === "explainer" ? "credentials" : m.screen === "agent" || m.screen === "harness" ? "home" : m.screen;
   return (
     <col key="proto-sidebar" w={232} h="full" fill={C.sidebar} px={10} pt={12} pb={10} gap={10}>
       <row h={34} px={8} gap={8} align="center" radius={8} fill={C.window} border={C.line} borderWidth={1}>

@@ -3,7 +3,7 @@
 import type { Child } from "@rune/ui";
 import type { ApprovalModel, ManagerModel, PrototypeModel, SheetModel } from "../model";
 import { Btn, C, Card, Check, CheckRow, Dot, Hairline, Label, Link, P, Pill, Radio, T, Tile, Toggle, VLine, go } from "./kit";
-import { CLAUDE_REPO, DURATIONS, accessRoute, accessText, accessVerb, ago, approvalTitle, computerName, expiresSoon, expiry, initials } from "./copy";
+import { AGENT_REPOS, DURATIONS, accessRoute, accessText, accessVerb, ago, approvalTitle, computerName, expiresSoon, expiry, initials } from "./copy";
 
 /** The manager being set up, or else the one showing. */
 function managerName(m: PrototypeModel): string {
@@ -14,18 +14,18 @@ function repoOf(m: PrototypeModel): string {
   return m.setup?.repo ?? m.manager?.repo ?? "acme/terraform-provider-acme";
 }
 
-/** The manager a request belongs to; none while Claude is still setting it up. */
+/** The manager a request belongs to; none while the onboarding agent is still setting it up. */
 function ownerOf(m: PrototypeModel, a: ApprovalModel): ManagerModel | undefined {
   return a.manager !== undefined ? m.managers[a.manager] : undefined;
 }
 
-/** The name and repo a request speaks of: its manager's, or the one Claude is setting up. */
+/** The name and repo a request speaks of: its manager's, or the one the agent is setting up. */
 function ownerName(m: PrototypeModel, a: ApprovalModel): string {
   return ownerOf(m, a)?.name ?? a.boxName;
 }
 
 function ownerRepo(m: PrototypeModel, a: ApprovalModel): string {
-  return a.manager === undefined ? CLAUDE_REPO : ownerOf(m, a)?.repo ?? "acme/terraform-provider-acme";
+  return a.manager === undefined ? AGENT_REPOS[m.agent?.repo ?? 0] ?? "" : ownerOf(m, a)?.repo ?? "acme/terraform-provider-acme";
 }
 
 // ── Credentials page ────────────────────────────────────────────────────────────────────────
@@ -302,7 +302,7 @@ function ApprovalSheet({ a, m }: { a: ApprovalModel; m: PrototypeModel }) {
   const repo = ownerRepo(m, a);
   const boxes = a.access === "manageBoxes";
   const duration = DURATIONS[a.duration] ?? "";
-  const asked = a.task !== undefined ? `started by ${manager}` : a.manager === undefined ? "while Claude sets it up" : "while running “Assess the repo”";
+  const asked = a.task !== undefined ? `started by ${manager}` : a.manager === undefined ? "while onboarding sets it up" : "while running “Assess the repo”";
   const means = [
     `${a.boxName} can ${accessVerb(a.access, repo)}, for ${duration}.`,
     a.delegated

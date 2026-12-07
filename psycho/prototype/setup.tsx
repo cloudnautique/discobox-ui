@@ -4,7 +4,7 @@
 import type { Child } from "@rune/ui";
 import type { PrototypeModel, SetupModel } from "../model";
 import { Btn, C, Card, Check, Dot, Hairline, Label, Link, P, Pill, Radio, T, Tile, VLine, go } from "./kit";
-import { DURATIONS, FACTORIES, JOBS, RECENT, SCHEDULES, computerName, grantText, initials, managerStatus, managerSubtitle } from "./copy";
+import { DURATIONS, FACTORIES, JOBS, RECENT, SCHEDULES, agentName, computerName, grantText, initials, managerStatus, managerSubtitle } from "./copy";
 
 /** The repository it will work on, as `owner/repo · main`. */
 function watches(s: SetupModel): string {
@@ -45,7 +45,9 @@ export function Home({ m }: { m: PrototypeModel }) {
               <Label>{`Connected to ${computerName(m)}`}</Label>
               <text {...T.display}>Welcome back</text>
             </col>
-            <Btn k="home-claude" small kind="ghost" onPress={go({ op: "beginClaude" })}>Set up with Claude</Btn>
+            <Btn k="home-agent" small kind="ghost" onPress={go(m.agent !== undefined ? { op: "startAgent" } : { op: "beginHarness" })}>
+              {m.agent !== undefined ? `Ask ${agentName(m.agent.agent)}` : "Set up with an agent"}
+            </Btn>
             <Btn k="home-new-manager" small onPress={go({ op: "begin", fromFactory: true })}>New manager</Btn>
           </row>
           <Card gap={0} pad={0}>
@@ -88,15 +90,22 @@ export function Home({ m }: { m: PrototypeModel }) {
         <col gap={6}>
           <Label>{`Connected to ${computerName(m)}`}</Label>
           <text {...T.display}>Set up your first manager</text>
-          <P style={T.bodySecondary}>A manager is a box that keeps running. It follows a factory’s instructions, works on a repository, runs its jobs in worker boxes, and reports back.</P>
+          <P style={T.bodySecondary}>A manager is a box that keeps running. It follows a factory’s instructions, works on a repository, runs its jobs in worker boxes, and reports back. An agent can walk you through it, or you can fill in the forms.</P>
         </col>
         <row gap={12} align="stretch">
           <Card grow={1} accent>
-            <Tile accent>F</Tile>
-            <text {...T.headline}>Start from a factory</text>
-            <P>A factory is a repo that defines the manager: its instructions, the questions it asks you, and its jobs. Try the demo factory.</P>
+            <Tile accent>A</Tile>
+            <text {...T.headline}>Set up with an agent</text>
+            <P>Choose Claude Code, Codex or another agent and sign it in. It walks you through the factory, the manager and its access, and asks before anything is granted.</P>
             <box grow={1} />
-            <Btn k="begin-factory" kind="primary" onPress={go({ op: "begin", fromFactory: true })}>Choose a factory</Btn>
+            <Btn k="begin-agent" kind="primary" onPress={go({ op: "beginHarness" })}>Choose an agent</Btn>
+          </Card>
+          <Card grow={1}>
+            <Tile>F</Tile>
+            <text {...T.headline}>Fill in the forms</text>
+            <P>Pick a factory, answer its questions and grant access yourself, step by step.</P>
+            <box grow={1} />
+            <Btn k="begin-factory" onPress={go({ op: "begin", fromFactory: true })}>Choose a factory</Btn>
           </Card>
           <Card grow={1}>
             <Tile>+</Tile>
@@ -104,13 +113,6 @@ export function Home({ m }: { m: PrototypeModel }) {
             <P>Create the manager now and add a repo later.</P>
             <box grow={1} />
             <Btn k="begin-empty" onPress={go({ op: "begin", fromFactory: false })}>Create empty manager</Btn>
-          </Card>
-          <Card grow={1}>
-            <row gap={8} align="center"><Tile>C</Tile><Pill>Prototype</Pill></row>
-            <text {...T.headline}>Set it up with Claude</text>
-            <P>Add the Discobox MCP server to Claude, and Claude walks you through it. You approve its access here.</P>
-            <box grow={1} />
-            <Btn k="begin-claude" onPress={go({ op: "beginClaude" })}>Set it up with Claude</Btn>
           </Card>
         </row>
       </col>

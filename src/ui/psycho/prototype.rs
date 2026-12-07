@@ -5,8 +5,8 @@
 //! in Rust: `protoField` host nodes bound to the prototype's `TextEdit`s, and `widgets::sheet`.
 
 use crate::app::prototype::{
-    Access, Activity, CLAUDE_APPROVE, CLAUDE_ASK, Field, Grant, Job, Need, Op, Prototype, Purpose, Requester,
-    STEP_SECONDS, Screen, Sheet, Source, TaskState, factory_private,
+    AGENT_APPROVE, ASK_FACTORY, ASK_JOB, ASK_REPO, Access, Activity, CONFIRM_BOX, Field, Grant, Job, Need, Op,
+    Prototype, Purpose, Requester, STEP_SECONDS, Screen, Sheet, Source, TaskState, factory_private,
 };
 use crate::app::{BoxRef, State};
 use crate::theme::Palette;
@@ -254,35 +254,87 @@ pub struct PrototypeModel {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub opened_task: Option<(u32, u32)>,
-    /// Setting a manager up with Claude, once the demo conversation started.
+    /// The agent that runs onboarding, once picked.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
-    pub claude: Option<ClaudeModel>,
+    pub harness: Option<HarnessModel>,
+    /// Onboarding with that agent, once started.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub agent: Option<AgentModel>,
     /// Changes whenever a text field's text, caret or focus does, so the memoized view redraws.
     pub fields: String,
 }
 
-/// The demo conversation with Claude, and what it has set up.
+/// The agent that runs onboarding, and how far its setup got.
 #[derive(Clone, Debug, Hash, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
 #[serde(rename_all = "camelCase")]
-pub struct ClaudeModel {
-    /// Lines of the conversation shown (`CLAUDE` in copy.ts).
+pub struct HarnessModel {
+    /// Index into `AGENTS` in copy.ts.
+    pub agent: u8,
+    /// 0 the agent's own sign-in, 1 an API key held as a credential.
+    pub auth: u8,
+    pub signed_in: bool,
+    /// The credential holding its key, once attached.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub key: Option<String>,
+    /// A pasted key looks long enough to be one.
+    pub key_ok: bool,
+    /// Steps of the check done (`CHECKS` in copy.ts); none before it starts.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub checked: Option<u8>,
+    pub ready: bool,
+    /// Onboarding with it has started, so the agent is fixed.
+    pub started: bool,
+}
+
+/// What the onboarding agent waits on the user for.
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub enum AgentAsk {
+    Factory,
+    Repo,
+    Job,
+    /// To confirm the manager box it proposed.
+    Confirm,
+    /// To answer the access it asked for.
+    Approve,
+}
+
+/// Onboarding with the agent: its conversation so far, and what it has set up.
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct AgentModel {
+    pub agent: u8,
+    /// Lines of the conversation shown (`agentLines` in copy.ts).
     pub said: u8,
-    /// It waits for the user's reply in Claude.
-    pub asking: bool,
-    /// It waits for the user to approve its requests in Discobox.
-    pub approving: bool,
-    /// The job picked in the conversation, by index into `JOBS`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub asking: Option<AgentAsk>,
+    /// The answers, by index into the choices it offered.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub factory: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub repo: Option<u8>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub job: Option<u8>,
+    /// The manager's name, from the repository.
+    pub name: String,
     pub boxes: Need,
     pub github: Need,
     /// The manager it started, by index into `managers`.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub manager: Option<u32>,
+    pub terminal: bool,
 }
 
 fn age(now: f64, at: f64) -> u32 {
@@ -396,11 +448,11 @@ pub fn model(s: &State, p: &Prototype) -> PrototypeModel {
                 box_name: a.box_name.clone(),
                 manager: match a.requester {
                     Requester::Worker(m, _) | Requester::Assessment(m) => Some(m as u32),
-                    Requester::Claude => None,
+                    Requester::Agent => None,
                 },
                 task: match a.requester {
                     Requester::Worker(_, i) => Some(i as u32),
-                    Requester::Assessment(_) | Requester::Claude => None,
+                    Requester::Assessment(_) | Requester::Agent => None,
                 },
                 reason: a.reason.clone(),
                 access: a.access,
@@ -427,14 +479,38 @@ pub fn model(s: &State, p: &Prototype) -> PrototypeModel {
         boxes: boxes(s),
         open_box: open_box(s),
         opened_task: p.opened_task.map(|(m, t)| (m as u32, t as u32)),
-        claude: p.claude.as_ref().map(|c| ClaudeModel {
-            said: c.said as u8,
-            asking: c.said == CLAUDE_ASK,
-            approving: c.said == CLAUDE_APPROVE,
-            job: c.job,
-            boxes: c.boxes,
-            github: c.github,
-            manager: c.manager.map(|m| m as u32),
+        harness: p.harness.as_ref().map(|h| HarnessModel {
+            agent: h.agent,
+            auth: h.auth,
+            signed_in: h.signed_in,
+            key: h.key.clone(),
+            key_ok: p.token.text.trim().len() >= 8,
+            checked: h.check.map(|_| h.checked(now) as u8),
+            ready: h.ready(now),
+            started: p.agent.is_some(),
+        }),
+        agent: p.agent.as_ref().map(|a| {
+            let pending = p.approvals.iter().any(|r| r.requester == Requester::Agent);
+            AgentModel {
+                agent: a.agent,
+                said: a.said as u8,
+                asking: match a.said {
+                    ASK_FACTORY => Some(AgentAsk::Factory),
+                    ASK_REPO => Some(AgentAsk::Repo),
+                    ASK_JOB => Some(AgentAsk::Job),
+                    CONFIRM_BOX => Some(AgentAsk::Confirm),
+                    AGENT_APPROVE if pending => Some(AgentAsk::Approve),
+                    _ => None,
+                },
+                factory: a.factory,
+                repo: a.repo,
+                job: a.job,
+                name: a.name(),
+                boxes: a.boxes,
+                github: a.github,
+                manager: a.manager.map(|m| m as u32),
+                terminal: a.terminal,
+            }
         }),
         fields: fields_rev(p),
     }
@@ -492,7 +568,7 @@ pub fn view(s: &State, p: &Prototype, live: Option<El>) -> El {
         None => page,
     };
     let mut body = rune::row().key("proto-body").w_full().grow(1.0).min_h(0.0);
-    if p.screen != Screen::Setup {
+    if !matches!(p.screen, Screen::Setup | Screen::Harness) {
         body =
             body.child(s.psycho.render("prototypeNav", &m, palette)).child(super::super::widgets::hairline_v(palette));
     }
