@@ -1,9 +1,9 @@
 //! The Settings window's view (UX-SPEC §1.1, §2.17, §3.4, §4), with discobox-ui's copy.
 
 use super::icons;
-use super::widgets::{button, field, hairline_h, menu_button, sheet, switch};
+use super::widgets::{button, field, menu_button, sheet, switch};
 use crate::prefs::Prefs;
-use crate::settings::{Editor, Kind, RowStatus, Settings, Tab, enrollment_command};
+use crate::settings::{Editor, Kind, Settings, Tab, enrollment_command};
 use crate::theme::{Palette, font};
 use rune::{Cursor, Cx, El, PopupItem, PopupMenu, ScrollSpec, Tx, col, edit_access, el, icon, row, text};
 
@@ -45,10 +45,6 @@ pub fn view(w: &Settings, cx: &mut Cx<Settings>) -> El {
 
 /// Appearance, Notifications and Diagnostics, drawn by `psycho/settings/pages.tsx`.
 fn scripted_page(w: &Settings, p: &Palette) -> El {
-    #[cfg(test)]
-    if super::parity::rust_oracle() && w.tab == Tab::Connections {
-        return connections(w, p);
-    }
     let Some(model) = super::psycho::settings::model(w) else { return el() };
     let page = super::psycho::with_slots(fields(w, p), || w.psycho.render_in::<Settings, _>("settingsPage", &model, p));
     // The script mounts under its own key, so the form keeps its name here.
@@ -215,158 +211,6 @@ fn link_button(key: &str, title: &str, p: &Palette) -> El {
 }
 
 // ---- Connections ----------------------------------------------------------------------------
-
-fn status_badge(status: RowStatus, p: &Palette) -> El {
-    let (label, color) = match status {
-        RowStatus::Connected => ("Connected", p.success),
-        RowStatus::Busy(t) => (t, p.warning),
-        RowStatus::Issue => ("Needs authorization", p.warning),
-        RowStatus::Saved => ("Saved", p.text_tertiary),
-    };
-    let mut r = row().gap(5.0).center_y().label(label);
-    if status != RowStatus::Saved {
-        r = r.child(el().size(7.0, 7.0).radius(3.5).fill(color));
-    }
-    r.child(text(label).font(font::CAPTION).color(if status == RowStatus::Saved { p.text_tertiary } else { color }))
-}
-
-fn connections(w: &Settings, p: &Palette) -> El {
-    let header = row()
-        .w_full()
-        .center_y()
-        .child(
-            row()
-                .gap(8.0)
-                .center_y()
-                .child(icon(&icons::NETWORK, 18.0).color(p.accent))
-                .child(text("Connections").font(font::TITLE2).color(p.text)),
-        )
-        .child(el().grow(1.0))
-        .child(
-            row()
-                .key("connections-add")
-                .h(24.0)
-                .px(9.0)
-                .gap(5.0)
-                .center_y()
-                .radius(6.0)
-                .fill(p.surface)
-                .border(1.0, p.border)
-                .hover_fill(p.hover)
-                .cursor(Cursor::Pointer)
-                .focusable(true)
-                .role("button")
-                .label("Add Connection")
-                .on_press(|w: &mut Settings| w.edit(None))
-                .child(icon(&icons::PLUS, 12.0).color(p.text))
-                .child(text("Add Connection").font(font::CALLOUT_MEDIUM).color(p.text)),
-        );
-
-    let name_row = col()
-        .w_full()
-        .gap(6.0)
-        .child(
-            row().w_full().gap(10.0).center_y().child(body_text("This computer’s name", p)).child(
-                field("computer-name", &w.computer_name, w.system_computer_name, false, p)
-                    .grow(1.0)
-                    .on_edit(|w: &mut Settings| &mut w.computer_name),
-            ),
-        )
-        .child(caption_text(
-            "Used in the sidebar and remote peer registration commands. Leave blank to use the system computer name.",
-            p,
-        ));
-
-    let mut list = col().w_full();
-    for (i, h) in w.hosts.iter().enumerate() {
-        if i > 0 {
-            list = list.child(hairline_h(p));
-        }
-        let on = w.selected.as_deref() == Some(h.id.as_str());
-        let name = if h.local { format!("{} (This computer)", h.name) } else { h.name.clone() };
-        let (select_id, menu_id) = (h.id.clone(), h.id.clone());
-        let mut r = row()
-            .key(format!("connection-{i}"))
-            .w_full()
-            .px(12.0)
-            .py(9.0)
-            .gap(12.0)
-            .center_y()
-            .cursor(Cursor::Pointer)
-            .role("option")
-            .checked(on)
-            .label(name.clone())
-            .on_press(move |w: &mut Settings| w.selected = Some(select_id.clone()))
-            .on_secondary_press(move |w: &mut Settings, press, tx: &mut Tx| {
-                w.selected = Some(menu_id.clone());
-                row_menu(w, &menu_id, press, tx);
-            })
-            .child(
-                el().w(26.0)
-                    .center()
-                    .child(icon(if h.local { &icons::MONITOR } else { &icons::NETWORK }, 18.0).color(p.text_secondary)),
-            )
-            .child(
-                col()
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .gap(3.0)
-                    .child(text(name).font(font::BODY_MEDIUM).color(p.text).truncate())
-                    .child(text(h.subtitle()).font(font::CAPTION).color(p.text_secondary).truncate()),
-            )
-            .child(status_badge(h.status, p));
-        r = if on { r.fill(p.selection) } else { r.hover_fill(p.hover) };
-        list = list.child(r);
-    }
-    let list = el()
-        .w_full()
-        .grow(1.0)
-        .min_h(160.0)
-        .radius(8.0)
-        .fill(p.canvas)
-        .border(1.0, p.border)
-        .scroll(ScrollSpec::default())
-        .child(list);
-
-    let selected = w.selected_row();
-    let editable = selected.is_some_and(|h| h.saved.is_some());
-    let mut buttons = row().w_full().gap(8.0).center_y();
-    buttons = buttons
-        .child(action("connection-edit", "Edit…", false, editable, p, |w| {
-            let i = w.selected_row().and_then(|h| h.saved);
-            w.edit(i);
-        }))
-        .child(action("connection-remove", "Remove…", false, editable, p, |w| {
-            w.removing = w.selected_row().and_then(|h| h.saved);
-        }))
-        .child(el().grow(1.0));
-    if let Some(h) = selected {
-        if h.live {
-            let id = h.id.clone();
-            buttons = buttons.child(
-                button("connection-disconnect", "Disconnect", false, p)
-                    .on_press(move |w: &mut Settings| w.disconnect(&id)),
-            );
-        }
-        let (action, enabled) = h.connection_action();
-        let id = h.id.clone();
-        let b = button("connection-connect", action.title(), true, p);
-        buttons = buttons.child(if enabled {
-            b.on_press(move |w: &mut Settings| w.connect(&id, action))
-        } else {
-            b.disabled(true).opacity(0.45)
-        });
-    }
-
-    let mut c = col().w_full().h_full().padding(24.0).gap(16.0).child(header).child(name_row).child(list);
-    if let Some(e) = selected.and_then(|h| h.error.clone()) {
-        c = c.child(text(e).font(font::CALLOUT).color(p.warning).selectable(true).wrap().w_full());
-    }
-    c.child(buttons).child(caption_text(
-        "Show Boxes returns to the main window and shows boxes on this computer. Other computers stay connected.",
-        p,
-    ))
-}
 
 pub(crate) fn row_menu(w: &Settings, id: &str, at: impl Into<rune::PopupAnchor>, tx: &mut Tx) {
     let Some(h) = w.hosts.iter().find(|h| h.id == id) else { return };

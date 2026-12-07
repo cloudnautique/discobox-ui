@@ -888,37 +888,6 @@ mod settings_window {
         w
     }
 
-    #[track_caller]
-    fn parity_of(name: &str, w: impl Fn() -> Settings) {
-        use crate::ui::parity;
-        let Some(gpu) = parity::gpu() else { return };
-        for dark in [true, false] {
-            let view = crate::ui::settings::view;
-            let rust = parity::with_rust_views(|| parity::render_view(&gpu, w(), view, SIZE, dark));
-            let script = parity::render_view(&gpu, w(), view, SIZE, dark);
-            parity::assert_same(&format!("{name}-{}", if dark { "dark" } else { "light" }), &rust, &script);
-        }
-    }
-
-    #[test]
-    fn parity_settings_connections() {
-        parity_of("settings-connections", two_computers);
-        parity_of("settings-connections-saved", || {
-            let mut w = two_computers();
-            w.selected = Some("lab".into());
-            if let Some(h) = w.hosts.iter_mut().find(|h| h.id == "lab") {
-                h.error = Some("The computer at discobox://d1-lab didn’t answer.".into());
-            }
-            w
-        });
-        parity_of("settings-connections-named", || {
-            let mut w = two_computers();
-            w.computer_name = rune::TextEdit::new("Studio");
-            w.selected = None;
-            w
-        });
-    }
-
     #[test]
     fn connections_select_and_refuse_what_the_page_disables() {
         let mut rt = runtime(two_computers(), true);
@@ -1055,5 +1024,8 @@ mod settings_window {
         let a11y = scene(window(Tab::Keybindings));
         says(&a11y, &["App Shortcuts · No Leader Required", "Start a command with", "Control–A", "Save Keybindings"]);
         says(&a11y, &["\"o\":\"textbox\"", "Restore Defaults"]);
+        let a11y = scene(two_computers());
+        says(&a11y, &["Demo computer (This computer)", "\"t\":\"Lab\""]);
+        says(&a11y, &["Add Connection", "This computer’s name", "Show Boxes returns to the main window"]);
     }
 }
