@@ -2186,11 +2186,12 @@ mod tests {
         use crate::app::prototype::{Op, Owner, Prototype, STEP_SECONDS};
         let mut s = demo();
         let mut p = Prototype::default();
-        for op in [Op::Begin { with_repo: true }, Op::Next {}, Op::Next {}, Op::DecideLater {}] {
-            if p.repo.text.is_empty() {
-                p.repo = rune::TextEdit::new("acme/web");
-            }
-            p.apply(op, 0.0);
+        p.apply(Op::Begin { from_factory: true }, 0.0);
+        p.apply(Op::PickFactory { repo: crate::app::prototype::DEMO_FACTORY.into() }, 0.0);
+        p.apply(Op::Next {}, 0.0);
+        p.repo = rune::TextEdit::new("acme/web");
+        for op in [Op::Next {}, Op::AllowBoxes {}, Op::DecideLater {}] {
+            assert!(p.apply(op, 0.0));
         }
         p.apply(Op::StartManager {}, 0.0);
         p.apply(Op::SetTab { tab: 3 }, 0.0);
@@ -2200,6 +2201,7 @@ mod tests {
         let manager = s.prototype.as_ref().and_then(|p| p.box_of(Owner::Manager(0))).expect("made").to_owned();
         let made = s.host("local").unwrap().find(&manager).expect("in the inventory");
         assert_eq!(made.title(), "web-manager");
+        assert_eq!(made.repository().as_deref(), Some("discobox-ai/factory-demo"), "its box clones the factory");
         assert_eq!(s.selected.as_ref().map(|b| b.id.as_str()), Some(manager.as_str()), "its terminal opens");
         // Approve the assessment's ask, let the report land, then the first worker.
         let p = s.prototype.as_mut().unwrap();

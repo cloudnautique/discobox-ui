@@ -5,7 +5,8 @@
 //! in Rust: `protoField` host nodes bound to the prototype's `TextEdit`s, and `widgets::sheet`.
 
 use crate::app::prototype::{
-    Access, Activity, Field, Grant, Job, Need, Op, Prototype, Requester, STEP_SECONDS, Screen, Sheet, Source, TaskState,
+    Access, Activity, CLAUDE_APPROVE, CLAUDE_ASK, Field, Grant, Job, Need, Op, Prototype, Purpose, Requester,
+    STEP_SECONDS, Screen, Sheet, Source, TaskState, factory_private,
 };
 use crate::app::{BoxRef, State};
 use crate::theme::Palette;
@@ -19,10 +20,24 @@ use std::hash::{Hash, Hasher};
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct SetupModel {
-    /// 0 Repository, 1 Job, 2 Credentials, 3 Review & start.
+    /// 0 Factory, 1 The factory's questions, 2 Access, 3 Review & start.
     pub step: u8,
-    pub with_repo: bool,
+    /// From a factory repo; otherwise an empty manager, which skips step 0.
+    pub from_factory: bool,
     pub can_continue: bool,
+    /// The factory typed so far, as `owner/repo`, when it reads as one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub factory: Option<String>,
+    pub factory_typed: bool,
+    /// The factory is private: it needs a credential to be cloned.
+    pub factory_private: bool,
+    /// The credential it will be cloned with, once added.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub clone: Option<Grant>,
+    /// Discobox API access is allowed: it may create and manage its own worker boxes.
+    pub boxes: bool,
     /// The repository typed so far, as `owner/repo`, when it reads as one.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
@@ -132,6 +147,12 @@ pub struct ActivityModel {
 #[serde(rename_all = "camelCase")]
 pub struct ManagerModel {
     pub name: String,
+    /// The factory repo it was made from.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub factory: Option<String>,
+    /// It may create and manage its own worker boxes.
+    pub boxes: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub repo: Option<String>,
@@ -164,8 +185,11 @@ pub struct ManagerModel {
 pub struct ApprovalModel {
     pub id: String,
     pub box_name: String,
-    /// The manager it belongs to, by index into `managers`.
-    pub manager: u32,
+    /// The manager it belongs to, by index into `managers`; none for the one Claude is still
+    /// setting up.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub manager: Option<u32>,
     /// The manager's worker task that asked, by index; none when the manager itself asked.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
@@ -201,11 +225,12 @@ pub struct CredentialModel {
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum SheetModel {
-    /// Adding GitHub access during setup.
+    /// Adding GitHub access, or clone access to a private factory, during setup.
     Credential {
+        purpose: Purpose,
         /// 0 paste a token, 1 the saved one, 2 the server's.
         source: u8,
-        /// Read the repo, edit labels and comments, push and open PRs.
+        /// Read the repo, push branches and open PRs, review and approve PRs.
         scopes: Vec<bool>,
         duration: u8,
         share: bool,
@@ -250,8 +275,35 @@ pub struct PrototypeModel {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub opened_task: Option<(u32, u32)>,
+    /// Setting a manager up with Claude, once the demo conversation started.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub claude: Option<ClaudeModel>,
     /// Changes whenever a text field's text, caret or focus does, so the memoized view redraws.
     pub fields: String,
+}
+
+/// The demo conversation with Claude, and what it has set up.
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct ClaudeModel {
+    /// Lines of the conversation shown (`CLAUDE` in copy.ts).
+    pub said: u8,
+    /// It waits for the user's reply in Claude.
+    pub asking: bool,
+    /// It waits for the user to approve its requests in Discobox.
+    pub approving: bool,
+    /// The job picked in the conversation, by index into `JOBS`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub job: Option<u8>,
+    pub boxes: Need,
+    pub github: Need,
+    /// The manager it started, by index into `managers`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub manager: Option<u32>,
 }
 
 fn age(now: f64, at: f64) -> u32 {
@@ -260,7 +312,7 @@ fn age(now: f64, at: f64) -> u32 {
 
 fn fields_rev(p: &Prototype) -> String {
     let mut h = std::hash::DefaultHasher::new();
-    for e in [&p.repo, &p.name, &p.token] {
+    for e in [&p.repo, &p.name, &p.token, &p.factory] {
         (e.text.len(), e.anchor, e.focus, e.focused).hash(&mut h);
         e.text.hash(&mut h);
     }
@@ -271,8 +323,13 @@ fn setup_model(p: &Prototype) -> Option<SetupModel> {
     let setup = p.setup.as_ref()?;
     Some(SetupModel {
         step: setup.step,
-        with_repo: setup.with_repo,
+        from_factory: setup.from_factory,
         can_continue: p.can_continue(),
+        factory: p.factory_slug(),
+        factory_typed: !p.factory.text.trim().is_empty(),
+        factory_private: p.factory_slug().is_some_and(|f| factory_private(&f)),
+        clone: setup.clone.clone(),
+        boxes: setup.boxes,
         repo: p.slug(),
         repo_typed: !p.repo.text.trim().is_empty(),
         name: p.manager_name(),
@@ -297,6 +354,8 @@ fn manager_model(m: &crate::app::prototype::Manager, now: f64) -> ManagerModel {
     });
     ManagerModel {
         name: m.name.clone(),
+        factory: m.factory.clone(),
+        boxes: m.boxes,
         repo: m.repo.clone(),
         tab: m.tab,
         assessment,
@@ -327,6 +386,7 @@ fn manager_model(m: &crate::app::prototype::Manager, now: f64) -> ManagerModel {
 fn sheet_model(p: &Prototype) -> Option<SheetModel> {
     Some(match p.sheet.as_ref()? {
         Sheet::Credential(d) => SheetModel::Credential {
+            purpose: d.purpose,
             source: d.source,
             scopes: d.scopes.to_vec(),
             duration: d.duration,
@@ -356,11 +416,12 @@ pub fn model(s: &State, p: &Prototype) -> PrototypeModel {
                 id: a.id.clone(),
                 box_name: a.box_name.clone(),
                 manager: match a.requester {
-                    Requester::Worker(m, _) | Requester::Assessment(m) => m as u32,
+                    Requester::Worker(m, _) | Requester::Assessment(m) => Some(m as u32),
+                    Requester::Claude => None,
                 },
                 task: match a.requester {
                     Requester::Worker(_, i) => Some(i as u32),
-                    Requester::Assessment(_) => None,
+                    Requester::Assessment(_) | Requester::Claude => None,
                 },
                 reason: a.reason.clone(),
                 access: a.access,
@@ -387,6 +448,15 @@ pub fn model(s: &State, p: &Prototype) -> PrototypeModel {
         boxes: boxes(s),
         open_box: open_box(s),
         opened_task: p.opened_task.map(|(m, t)| (m as u32, t as u32)),
+        claude: p.claude.as_ref().map(|c| ClaudeModel {
+            said: c.said as u8,
+            asking: c.said == CLAUDE_ASK,
+            approving: c.said == CLAUDE_APPROVE,
+            job: c.job,
+            boxes: c.boxes,
+            github: c.github,
+            manager: c.manager.map(|m| m as u32),
+        }),
         fields: fields_rev(p),
     }
 }
@@ -429,7 +499,7 @@ fn open_box(s: &State) -> Option<OpenBoxModel> {
 
 thread_local! {
     /// The prototype's text fields as the current frame shows them, for the `protoField` host node.
-    static FIELDS: RefCell<[TextEdit; 3]> = RefCell::new(Default::default());
+    static FIELDS: RefCell<[TextEdit; 4]> = RefCell::new(Default::default());
 }
 
 /// The sidebar's width (`Sidebar` in psycho/prototype/shell.tsx, plus its hairline).
@@ -442,7 +512,7 @@ pub const SIDEBAR_WIDTH: f32 = 233.0;
 pub fn view(s: &State, p: &Prototype, live: Option<El>) -> El {
     // The prototype is light only for now (docs/design/onboarding/README.md).
     let palette = &Palette::new(false);
-    FIELDS.with(|f| *f.borrow_mut() = [p.repo.clone(), p.name.clone(), p.token.clone()]);
+    FIELDS.with(|f| *f.borrow_mut() = [p.repo.clone(), p.name.clone(), p.token.clone(), p.factory.clone()]);
     let m = model(s, p);
     let page = s.psycho.render("prototype", &m, palette);
     let page = match live {
@@ -475,6 +545,7 @@ pub fn field_node(field: &str, placeholder: &str, mono: bool, _app: &Palette) ->
         "repo" => Field::Repo,
         "name" => Field::Name,
         "token" => Field::Token,
+        "factory" => Field::Factory,
         other => return Err(format!("no prototype field {other:?}")),
     };
     let edit = FIELDS.with(|f| f.borrow()[which as usize].clone());

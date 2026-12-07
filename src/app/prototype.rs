@@ -31,6 +31,8 @@ pub enum Screen {
     Explainer,
     /// The classic box list and workspace, inside the new shell.
     Boxes,
+    /// Setting a manager up with Claude, through the Discobox MCP server.
+    Claude,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -40,6 +42,7 @@ pub enum Field {
     Repo,
     Name,
     Token,
+    Factory,
 }
 
 /// What the prototype's script may ask for, inside `Action::Proto`.
@@ -50,9 +53,9 @@ pub enum Op {
     Nav {
         screen: Screen,
     },
-    /// Starts the setup walkthrough, from a repo or without one.
+    /// Starts the setup walkthrough, from a factory repo or as an empty manager.
     Begin {
-        with_repo: bool,
+        from_factory: bool,
     },
     Next {},
     Back {},
@@ -61,6 +64,14 @@ pub enum Op {
     PickRecent {
         repo: String,
     },
+    /// Picks a factory repo: the template that defines the manager.
+    PickFactory {
+        repo: String,
+    },
+    /// Allows, or takes back, the manager's Discobox API access: its own worker boxes.
+    AllowBoxes {},
+    /// Adds the credential a private factory repo needs to be cloned.
+    AddCloneCredential {},
     PickJob {
         index: u8,
     },
@@ -119,6 +130,14 @@ pub enum Op {
     BoxPrimary {},
     Classic {},
     Restart {},
+    /// Shows the "Set it up with Claude" page.
+    BeginClaude {},
+    /// Plays the demo conversation, standing in for Claude connecting over MCP.
+    ClaudeSimulate {},
+    /// Answers the factory's question in the demo conversation: the job, by index.
+    ClaudeReply {
+        index: u8,
+    },
 }
 
 /// Where GitHub stands during setup.
@@ -133,16 +152,31 @@ pub enum Need {
 
 pub struct Setup {
     pub step: u8,
-    pub with_repo: bool,
+    /// From a factory repo; otherwise an empty manager.
+    pub from_factory: bool,
     pub job: u8,
     pub schedule: u8,
     pub github: Need,
     /// The GitHub grant chosen in setup, once `github` is `Ready`.
     pub grant: Option<Grant>,
+    /// The Discobox API access it gets: create and manage its own worker boxes.
+    pub boxes: bool,
+    /// The credential a private factory is cloned with.
+    pub clone: Option<Grant>,
+}
+
+/// What a credential sheet adds: GitHub on the target repo, or clone access to a private factory.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub enum Purpose {
+    Github,
+    Clone,
 }
 
 #[derive(Clone)]
 pub struct CredentialDraft {
+    pub purpose: Purpose,
     pub source: u8,
     pub scopes: [bool; 3],
     pub duration: u8,
@@ -155,6 +189,8 @@ pub enum Requester {
     Assessment(usize),
     /// A worker, the manager's task at this index, asking for access its manager shares.
     Worker(usize, usize),
+    /// The manager Claude is setting up, before it exists.
+    Claude,
 }
 
 /// What a box asks to do with GitHub.
@@ -166,6 +202,10 @@ pub enum Access {
     ReadRepo,
     /// Edit the repository's labels.
     EditLabels,
+    /// Push branches, open pull requests, and review and approve them.
+    PushReview,
+    /// The Discobox API: create, start and stop its own worker boxes.
+    ManageBoxes,
 }
 
 #[derive(Clone)]
@@ -228,12 +268,30 @@ pub enum Job {
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Activity {
     Created,
+    /// Cloned its factory repo, and is following its instructions.
+    Cloned {
+        factory: String,
+    },
+    /// Set up by Claude, through the Discobox MCP server.
+    ByClaude,
     RepoAdded,
     ReportReady,
-    Answered { approved: bool, box_name: String, access: Access },
-    JobAdded { index: u8 },
-    Started { box_name: String, title: String },
-    Finished { box_name: String, title: String },
+    Answered {
+        approved: bool,
+        box_name: String,
+        access: Access,
+    },
+    JobAdded {
+        index: u8,
+    },
+    Started {
+        box_name: String,
+        title: String,
+    },
+    Finished {
+        box_name: String,
+        title: String,
+    },
 }
 
 pub struct Assessment {
@@ -261,7 +319,12 @@ pub struct Report {
 
 pub struct Manager {
     pub name: String,
+    /// The factory repo it was made from, which its box clones as its own source.
+    pub factory: Option<String>,
+    /// The repo it works on, from the factory's questions.
     pub repo: Option<String>,
+    /// It may create and manage its own worker boxes (Discobox API).
+    pub boxes: bool,
     pub tab: u8,
     pub jobs: Vec<Job>,
     pub assessment: Option<Assessment>,
@@ -288,7 +351,11 @@ pub struct Wanted {
     pub owner: Owner,
     pub title: String,
     pub prompt: String,
+    /// The repo the box clones as its own source: a manager's factory, a worker's target.
+    pub source: Option<String>,
+    /// The repo it works on.
     pub repo: Option<String>,
+    pub factory: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
@@ -340,6 +407,58 @@ pub struct Prototype {
     pub discard: Vec<String>,
     /// A box opened before the demo computer had made it: it opens once made.
     pub awaiting: Option<Owner>,
+    pub factory: TextEdit,
+    /// Setting a manager up with Claude.
+    pub claude: Option<ClaudeSetup>,
+}
+
+/// Where the demo conversation with Claude stands. Its lines are the script's (`CLAUDE` in
+/// copy.ts); this holds how many show, and what they wait on.
+pub struct ClaudeSetup {
+    /// Lines of the conversation shown so far.
+    pub said: usize,
+    /// When the last one appeared.
+    pub at: f64,
+    /// The job picked in the conversation.
+    pub job: Option<u8>,
+    pub boxes: Need,
+    pub github: Need,
+    pub grant: Option<Grant>,
+    /// The manager it started.
+    pub manager: Option<usize>,
+}
+
+/// What Claude sets up in the demo conversation.
+pub const CLAUDE_REPO: &str = "acme/web";
+pub const CLAUDE_NAME: &str = "web-manager";
+/// The demo factory: public, so it clones without a credential. A placeholder name.
+pub const DEMO_FACTORY: &str = "discobox-ai/factory-demo";
+/// How many lines the demo conversation has, and when it waits: for the user's reply once
+/// `CLAUDE_ASK` lines show, for the approvals once `CLAUDE_APPROVE` do. Requests go out once
+/// `CLAUDE_REQUESTS` show, and the manager starts once `CLAUDE_START` do.
+pub const CLAUDE_LINES: usize = 11;
+pub const CLAUDE_ASK: usize = 4;
+pub const CLAUDE_REQUESTS: usize = 8;
+pub const CLAUDE_APPROVE: usize = 9;
+pub const CLAUDE_START: usize = 10;
+/// Seconds between lines of the conversation.
+pub const CLAUDE_SECONDS: f64 = 1.4;
+
+/// What a new manager starts with, from the walkthrough or from Claude.
+struct Plan {
+    name: String,
+    factory: Option<String>,
+    repo: Option<String>,
+    job: u8,
+    schedule: u8,
+    github: Option<Grant>,
+    boxes: bool,
+    by_claude: bool,
+}
+
+/// In the demo, a factory is public when discobox-ai publishes it; any other is private.
+pub fn factory_private(slug: &str) -> bool {
+    !slug.starts_with("discobox-ai/")
 }
 
 /// The saved GitHub credential, and the server's.
@@ -347,6 +466,8 @@ pub const PERSONAL: &str = "GitHub · personal";
 pub const SERVER: &str = "GitHub · acme-org";
 /// What a pasted token is saved as.
 pub const PASTED: &str = "GitHub · acme";
+/// What a token pasted to clone a private factory is saved as.
+pub const PASTED_CLONE: &str = "GitHub · factory clone";
 
 impl Default for Prototype {
     fn default() -> Self {
@@ -396,6 +517,8 @@ impl Default for Prototype {
             made: Vec::new(),
             discard: Vec::new(),
             awaiting: None,
+            factory: TextEdit::default(),
+            claude: None,
         }
     }
 }
@@ -429,11 +552,24 @@ impl Prototype {
             Field::Repo => &mut self.repo,
             Field::Name => &mut self.name,
             Field::Token => &mut self.token,
+            Field::Factory => &mut self.factory,
         }
     }
 
+    /// The repo the manager works on, as typed so far.
     pub fn slug(&self) -> Option<String> {
         repo_slug(&self.repo.text)
+    }
+
+    /// The factory repo, as typed so far.
+    pub fn factory_slug(&self) -> Option<String> {
+        repo_slug(&self.factory.text)
+    }
+
+    /// The factory typed is private and nothing to clone it with was added yet.
+    pub fn needs_clone(&self) -> bool {
+        let added = self.setup.as_ref().is_some_and(|s| s.clone.is_some());
+        self.factory_slug().is_some_and(|f| factory_private(&f)) && !added
     }
 
     pub fn manager_name(&self) -> String {
@@ -444,8 +580,11 @@ impl Prototype {
     /// Whether the current setup step's Continue is enabled.
     pub fn can_continue(&self) -> bool {
         match &self.setup {
-            Some(setup) if setup.step == 0 && setup.with_repo => self.slug().is_some(),
-            Some(setup) if setup.step == 2 => setup.github != Need::Missing || !setup.with_repo,
+            Some(setup) if setup.step == 0 && setup.from_factory => {
+                self.factory_slug().is_some() && !self.needs_clone()
+            }
+            Some(setup) if setup.step == 1 && setup.from_factory => self.slug().is_some(),
+            Some(setup) if setup.step == 2 => setup.boxes && (setup.github != Need::Missing || !setup.from_factory),
             Some(_) => true,
             None => false,
         }
@@ -508,11 +647,16 @@ impl Prototype {
         for m in &self.managers {
             let dir = m.repo.as_deref().and_then(|r| r.split('/').nth(1)).unwrap_or("workspace");
             if m.box_id.as_deref() == Some(box_id) {
-                let mut lines = vec![format!("{dim}~/{dir}{end}\n")];
+                let home = m.factory.as_deref().and_then(|f| f.split('/').nth(1)).unwrap_or(dir);
+                let mut lines = vec![format!("{dim}~/{home}{end}\n")];
                 match &m.repo {
                     None => lines.push(format!("  {dot} {} is waiting for a repository to watch.", m.name)),
                     Some(repo) => {
                         lines.push(format!("  {dot} Managing {repo}"));
+                        if let Some(factory) = &m.factory {
+                            lines.push(format!("    {ok} Cloned the factory {factory}: this box's source"));
+                            lines.push(format!("    {ok} Read FACTORY.md: assess {repo} first, then run its jobs"));
+                        }
                         lines.push(format!("    {ok} Cloned {repo}"));
                         if m.report.is_some() {
                             lines.push(format!("    {ok} Wrote the first report"));
@@ -564,17 +708,20 @@ impl Prototype {
                 }
                 self.screen = screen;
             }
-            Op::Begin { with_repo } => {
+            Op::Begin { from_factory } => {
                 self.setup = Some(Setup {
-                    step: if with_repo { 0 } else { 1 },
-                    with_repo,
+                    step: if from_factory { 0 } else { 1 },
+                    from_factory,
                     job: 0,
                     schedule: 0,
                     github: Need::Missing,
                     grant: None,
+                    boxes: false,
+                    clone: None,
                 });
                 self.repo = TextEdit::default();
                 self.name = TextEdit::default();
+                self.factory = TextEdit::default();
                 self.screen = Screen::Setup;
             }
             Op::Next {} => {
@@ -586,7 +733,7 @@ impl Prototype {
             }
             Op::Back {} => {
                 let Some(setup) = &mut self.setup else { return false };
-                let first = if setup.with_repo { 0 } else { 1 };
+                let first = if setup.from_factory { 0 } else { 1 };
                 if setup.step <= first {
                     return false;
                 }
@@ -598,11 +745,24 @@ impl Prototype {
             }
             Op::SkipRepo {} => {
                 let Some(setup) = &mut self.setup else { return false };
-                setup.with_repo = false;
+                setup.from_factory = false;
                 setup.step = 1;
+                setup.clone = None;
                 self.repo = TextEdit::default();
+                self.factory = TextEdit::default();
             }
             Op::PickRecent { repo } => self.repo = TextEdit::new(&repo),
+            Op::PickFactory { repo } => {
+                self.factory = TextEdit::new(&repo);
+                // Clone access was for the factory picked before.
+                if let Some(setup) = &mut self.setup {
+                    setup.clone = None;
+                }
+            }
+            Op::AllowBoxes {} => {
+                let Some(setup) = &mut self.setup else { return false };
+                setup.boxes = !setup.boxes;
+            }
             Op::PickJob { index } => {
                 let Some(setup) = &mut self.setup else { return false };
                 setup.job = index.min(JOB_COUNT - 1);
@@ -616,16 +776,33 @@ impl Prototype {
                 if setup.github == Need::Missing {
                     setup.github = Need::Later;
                 }
-                setup.step = 3;
+                // It still needs its Discobox API access before review.
+                if setup.boxes {
+                    setup.step = 3;
+                }
             }
             Op::AddCredential {} => {
                 self.token = TextEdit::default().secure();
                 let grant = self.setup.as_ref().and_then(|s| s.grant.clone());
                 self.sheet = Some(Sheet::Credential(CredentialDraft {
+                    purpose: Purpose::Github,
                     source: 0,
-                    scopes: [true, true, false],
+                    scopes: [true, true, true],
                     duration: grant.as_ref().map_or(3, |g| g.duration),
                     share: grant.as_ref().is_none_or(|g| g.share),
+                }));
+            }
+            Op::AddCloneCredential {} => {
+                if self.factory_slug().is_none() {
+                    return false;
+                }
+                self.token = TextEdit::default().secure();
+                self.sheet = Some(Sheet::Credential(CredentialDraft {
+                    purpose: Purpose::Clone,
+                    source: 0,
+                    scopes: [true, false, false],
+                    duration: 3,
+                    share: false,
                 }));
             }
             Op::SetSource { index } => {
@@ -634,8 +811,9 @@ impl Prototype {
             }
             Op::ToggleScope { index } => {
                 let Some(Sheet::Credential(d)) = &mut self.sheet else { return false };
-                // Reading the repo is what every job needs; it can't be turned off.
-                if index == 0 {
+                // Reading the repo is what every job needs; it can't be turned off. Clone access
+                // is only that.
+                if index == 0 || d.purpose == Purpose::Clone {
                     return false;
                 }
                 let Some(on) = d.scopes.get_mut(index as usize) else { return false };
@@ -654,6 +832,7 @@ impl Prototype {
                 }
             }
             Op::ToggleShare {} => match &mut self.sheet {
+                Some(Sheet::Credential(d)) if d.purpose == Purpose::Clone => return false,
                 Some(Sheet::Credential(d)) => d.share = !d.share,
                 Some(Sheet::Approval(id)) => {
                     let id = id.clone();
@@ -671,14 +850,15 @@ impl Prototype {
                     return false;
                 }
                 let d = d.clone();
+                let pasted = if d.purpose == Purpose::Clone { PASTED_CLONE } else { PASTED };
                 let credential = match d.source {
                     0 => {
                         let route = self.github_route(&d);
-                        self.credentials.retain(|c| c.name != PASTED);
+                        self.credentials.retain(|c| c.name != pasted);
                         self.credentials.insert(
                             0,
                             Credential {
-                                name: PASTED.into(),
+                                name: pasted.into(),
                                 source: Source::Pasted,
                                 added: None,
                                 route,
@@ -686,15 +866,20 @@ impl Prototype {
                                 used_by: Vec::new(),
                             },
                         );
-                        PASTED
+                        pasted
                     }
                     1 => PERSONAL,
                     _ => SERVER,
                 };
                 self.token = TextEdit::default().secure();
+                let grant = Grant { credential: credential.into(), duration: d.duration, share: d.share };
                 if let Some(setup) = &mut self.setup {
-                    setup.github = Need::Ready;
-                    setup.grant = Some(Grant { credential: credential.into(), duration: d.duration, share: d.share });
+                    if d.purpose == Purpose::Clone {
+                        setup.clone = Some(grant);
+                    } else {
+                        setup.github = Need::Ready;
+                        setup.grant = Some(grant);
+                    }
                 }
                 self.sheet = None;
             }
@@ -707,8 +892,22 @@ impl Prototype {
                 self.screen = Screen::Explainer;
             }
             Op::StartManager {} => {
+                if !self.setup.as_ref().is_some_and(|s| s.boxes) {
+                    return false;
+                }
                 let Some(setup) = self.setup.take() else { return false };
-                self.start_manager(setup, now);
+                let from_factory = setup.from_factory;
+                let plan = Plan {
+                    name: self.manager_name(),
+                    factory: if from_factory { self.factory_slug() } else { None },
+                    repo: if from_factory { self.slug() } else { None },
+                    job: setup.job,
+                    schedule: setup.schedule,
+                    github: setup.grant.filter(|_| setup.github == Need::Ready),
+                    boxes: setup.boxes,
+                    by_claude: false,
+                };
+                self.start_manager(plan, now);
             }
             Op::SetTab { tab } => {
                 let current = self.current;
@@ -791,6 +990,34 @@ impl Prototype {
                 m.activity.insert(0, (now, Activity::JobAdded { index }));
             }
             Op::Classic {} => self.classic = true,
+            Op::BeginClaude {} => {
+                self.screen = Screen::Claude;
+                self.sheet = None;
+            }
+            Op::ClaudeSimulate {} => {
+                if self.claude.is_some() {
+                    return false;
+                }
+                self.claude = Some(ClaudeSetup {
+                    said: 1,
+                    at: now,
+                    job: None,
+                    boxes: Need::Missing,
+                    github: Need::Missing,
+                    grant: None,
+                    manager: None,
+                });
+                self.screen = Screen::Claude;
+            }
+            Op::ClaudeReply { index } => {
+                let Some(c) = &mut self.claude else { return false };
+                if c.said != CLAUDE_ASK || c.job.is_some() {
+                    return false;
+                }
+                c.job = Some(index.min(JOB_COUNT - 1));
+                c.said += 1;
+                c.at = now;
+            }
             Op::Restart {} => {
                 let mut discard = std::mem::take(&mut self.made);
                 discard.append(&mut self.discard);
@@ -809,42 +1036,69 @@ impl Prototype {
 
     /// The route a pasted GitHub token is held to, from the scopes ticked.
     pub fn github_route(&self, d: &CredentialDraft) -> String {
+        if d.purpose == Purpose::Clone {
+            let factory = self.factory_slug().unwrap_or_else(|| "owner/factory".into());
+            return format!("GET github.com/{factory}.git/**");
+        }
         let repo = self.slug().unwrap_or_else(|| "acme/terraform-provider-acme".into());
         let mut methods = vec!["GET"];
         if d.scopes[1] || d.scopes[2] {
             methods.extend(["POST", "PATCH"]);
         }
+        if d.scopes[2] {
+            methods.push("PUT");
+        }
         format!("{} api.github.com/repos/{repo}/**", methods.join(", "))
     }
 
-    fn start_manager(&mut self, setup: Setup, now: f64) {
-        let repo = if setup.with_repo { self.slug() } else { None };
-        let name = self.manager_name();
-        let jobs =
-            if repo.is_some() { vec![Job::Picked { job: setup.job, schedule: setup.schedule }] } else { Vec::new() };
+    fn start_manager(&mut self, plan: Plan, now: f64) -> usize {
+        let Plan { name, factory, repo, job, schedule, github, boxes, by_claude } = plan;
+        let jobs = if repo.is_some() { vec![Job::Picked { job, schedule }] } else { Vec::new() };
         let assessment =
             repo.as_ref().map(|_| Assessment { step: 0, step_started: now, waiting: false, limited: false });
         let index = self.managers.len();
-        let prompt = match &repo {
-            Some(repo) => format!("You manage {repo}. Run its jobs, and start a worker box for each piece of work."),
-            None => "You are a manager. Wait for a repository to watch.".to_owned(),
+        let prompt = match (&factory, &repo) {
+            (Some(_), Some(repo)) => {
+                format!("Follow FACTORY.md in this repository. You work on {repo}: assess it, then run its jobs.")
+            }
+            (_, Some(repo)) => {
+                format!("You manage {repo}. Run its jobs, and start a worker box for each piece of work.")
+            }
+            _ => "You are a manager. Wait for a repository to watch.".to_owned(),
         };
-        self.wanted.push(Wanted { owner: Owner::Manager(index), title: name.clone(), prompt, repo: repo.clone() });
+        self.wanted.push(Wanted {
+            owner: Owner::Manager(index),
+            title: name.clone(),
+            prompt,
+            source: factory.clone(),
+            repo: repo.clone(),
+            factory: factory.clone(),
+        });
+        let mut activity = vec![(now, Activity::Created)];
+        if let Some(factory) = &factory {
+            activity.insert(0, (now, Activity::Cloned { factory: factory.clone() }));
+        }
+        if by_claude {
+            activity.insert(0, (now, Activity::ByClaude));
+        }
         self.managers.push(Manager {
             name,
+            factory,
             repo,
+            boxes,
             tab: 0,
             jobs,
             assessment,
             report: None,
-            github: setup.grant.filter(|_| setup.github == Need::Ready),
+            github,
             tasks: Vec::new(),
-            activity: vec![(now, Activity::Created)],
+            activity,
             events: 0,
             box_id: None,
         });
         self.current = index;
         self.screen = Screen::Manager;
+        index
     }
 
     fn answer(&mut self, id: &str, approve: bool, now: f64) {
@@ -852,6 +1106,18 @@ impl Prototype {
         let a = self.approvals.remove(index);
         let owner = match a.requester {
             Requester::Assessment(m) | Requester::Worker(m, _) => m,
+            Requester::Claude => {
+                let Some(c) = &mut self.claude else { return };
+                let need = if approve { Need::Ready } else { Need::Later };
+                if a.access == Access::ManageBoxes {
+                    c.boxes = need;
+                } else {
+                    c.github = need;
+                    c.grant =
+                        approve.then_some(Grant { credential: a.credential, duration: a.duration, share: a.share });
+                }
+                return;
+            }
         };
         let Some(m) = self.managers.get_mut(owner) else { return };
         m.activity
@@ -876,6 +1142,7 @@ impl Prototype {
                     t.state = if approve { TaskState::Working } else { TaskState::Denied };
                 }
             }
+            Requester::Claude => {}
         }
     }
 
@@ -904,7 +1171,75 @@ impl Prototype {
 
     /// When the prototype next needs a frame.
     pub fn next_wake(&self) -> Option<f64> {
-        self.managers.iter().filter_map(|m| self.wake_for(m)).reduce(f64::min)
+        let claude = self.claude.as_ref().filter(|c| self.claude_moving(c)).map(|c| c.at + CLAUDE_SECONDS);
+        self.managers.iter().filter_map(|m| self.wake_for(m)).chain(claude).reduce(f64::min)
+    }
+
+    /// The demo conversation has a line to say and isn't waiting on the user.
+    fn claude_moving(&self, c: &ClaudeSetup) -> bool {
+        let answered = !self.approvals.iter().any(|a| a.requester == Requester::Claude);
+        c.said < CLAUDE_LINES && c.said != CLAUDE_ASK && (c.said != CLAUDE_APPROVE || answered)
+    }
+
+    /// Plays the demo conversation: one line every `CLAUDE_SECONDS`, the requests and the start
+    /// as their lines appear.
+    fn tick_claude(&mut self, now: f64) -> bool {
+        let mut changed = false;
+        loop {
+            let Some(c) = &self.claude else { return changed };
+            if !self.claude_moving(c) || now < c.at + CLAUDE_SECONDS {
+                return changed;
+            }
+            let c = self.claude.as_mut().unwrap();
+            c.said += 1;
+            c.at += CLAUDE_SECONDS;
+            let (said, at) = (c.said, c.at);
+            changed = true;
+            if said == CLAUDE_REQUESTS {
+                self.approvals.push(Approval {
+                    id: "claude-boxes".into(),
+                    requester: Requester::Claude,
+                    box_name: CLAUDE_NAME.into(),
+                    reason: "Create, start and stop the worker boxes it runs jobs in.".into(),
+                    access: Access::ManageBoxes,
+                    credential: "Discobox API".into(),
+                    asked_at: at,
+                    duration: 3,
+                    share: false,
+                    delegated: false,
+                });
+                self.approvals.push(Approval {
+                    id: "claude-github".into(),
+                    requester: Requester::Claude,
+                    box_name: CLAUDE_NAME.into(),
+                    reason: format!("Push branches, open pull requests and review them on {CLAUDE_REPO}."),
+                    access: Access::PushReview,
+                    credential: PERSONAL.into(),
+                    asked_at: at,
+                    duration: 1,
+                    share: true,
+                    delegated: false,
+                });
+            }
+            if said == CLAUDE_START {
+                let c = self.claude.as_ref().unwrap();
+                let plan = Plan {
+                    name: CLAUDE_NAME.into(),
+                    factory: Some(DEMO_FACTORY.into()),
+                    repo: Some(CLAUDE_REPO.into()),
+                    job: c.job.unwrap_or(0),
+                    schedule: 0,
+                    github: c.grant.clone(),
+                    boxes: c.boxes == Need::Ready,
+                    by_claude: true,
+                };
+                let screen = self.screen;
+                let index = self.start_manager(plan, at);
+                // The Claude page stays up; the manager shows in the sidebar.
+                self.screen = screen;
+                self.claude.as_mut().unwrap().manager = Some(index);
+            }
+        }
     }
 
     fn wake_for(&self, m: &Manager) -> Option<f64> {
@@ -920,7 +1255,7 @@ impl Prototype {
     /// Runs the fake clock. True when anything the view shows changed.
     pub fn tick(&mut self, now: f64) -> bool {
         self.now = now;
-        let mut changed = false;
+        let mut changed = self.tick_claude(now);
         for i in 0..self.managers.len() {
             changed |= self.tick_manager(i, now);
         }
@@ -967,6 +1302,7 @@ impl Prototype {
         let m = &mut self.managers[index];
         if let Some(report) = &m.report
             && m.repo.is_some()
+            && m.boxes
             && !report.limited
         {
             let at = report.at;
@@ -994,7 +1330,9 @@ impl Prototype {
                     owner: Owner::Task(index, task),
                     title: title.into(),
                     prompt: format!("{prompt}. You were started by {}.", m.name),
+                    source: m.repo.clone(),
                     repo: m.repo.clone(),
+                    factory: m.factory.clone(),
                 });
                 if ask {
                     self.approvals.push(Approval {
@@ -1057,11 +1395,17 @@ mod tests {
         }
     }
 
+    /// From the demo factory, working on acme/terraform-provider-acme, with the Discobox API
+    /// allowed: on the access step, with GitHub still to decide.
     fn setup_with_repo(p: &mut Prototype) {
-        run(p, [Op::Begin { with_repo: true }]);
-        assert!(!p.can_continue(), "Continue needs a repository");
+        run(p, [Op::Begin { from_factory: true }]);
+        assert!(!p.can_continue(), "Continue needs a factory");
+        run(p, [Op::PickFactory { repo: DEMO_FACTORY.into() }, Op::Next {}]);
+        assert!(!p.can_continue(), "the factory asks which repository");
         p.repo = TextEdit::new("https://github.com/acme/terraform-provider-acme.git");
-        run(p, [Op::Next {}, Op::PickJob { index: 0 }, Op::Next {}]);
+        run(p, [Op::PickJob { index: 0 }, Op::Next {}]);
+        assert!(!p.can_continue(), "the Discobox API is needed");
+        run(p, [Op::AllowBoxes {}]);
     }
 
     #[test]
@@ -1223,10 +1567,13 @@ mod tests {
     fn another_manager_starts_beside_the_first() {
         let mut p = Prototype::default();
         setup_with_repo(&mut p);
-        run(&mut p, [Op::DecideLater {}, Op::StartManager {}, Op::Begin { with_repo: true }]);
-        assert!(p.repo.text.is_empty(), "a new manager starts from an empty form");
-        p.repo = TextEdit::new("acme/docs");
-        run(&mut p, [Op::Next {}, Op::Next {}, Op::DecideLater {}, Op::StartManager {}]);
+        run(&mut p, [Op::DecideLater {}, Op::StartManager {}, Op::Begin { from_factory: true }]);
+        assert!(p.repo.text.is_empty() && p.factory.text.is_empty(), "a new manager starts from an empty form");
+        run(
+            &mut p,
+            [Op::PickFactory { repo: DEMO_FACTORY.into() }, Op::Next {}, Op::PickRecent { repo: "acme/docs".into() }],
+        );
+        run(&mut p, [Op::Next {}, Op::AllowBoxes {}, Op::DecideLater {}, Op::StartManager {}]);
         assert_eq!(p.managers.len(), 2);
         assert_eq!((p.current, p.manager().unwrap().name.as_str()), (1, "docs-manager"));
         p.tick(STEP_SECONDS);
@@ -1242,9 +1589,11 @@ mod tests {
     #[test]
     fn a_manager_without_a_repo_waits_for_one() {
         let mut p = Prototype::default();
-        run(&mut p, [Op::Begin { with_repo: false }]);
-        assert!(!p.apply(Op::Back {}, 0.0), "the repository step was skipped");
-        run(&mut p, [Op::Next {}, Op::Next {}, Op::StartManager {}]);
+        run(&mut p, [Op::Begin { from_factory: false }]);
+        assert!(!p.apply(Op::Back {}, 0.0), "the factory step was skipped");
+        run(&mut p, [Op::Next {}]);
+        assert!(!p.can_continue(), "it still needs the Discobox API");
+        run(&mut p, [Op::AllowBoxes {}, Op::Next {}, Op::StartManager {}]);
         let m = p.manager().unwrap();
         assert!(m.repo.is_none() && m.assessment.is_none());
         assert_eq!(m.name, "my-manager");
@@ -1252,5 +1601,59 @@ mod tests {
         p.repo = TextEdit::new("acme/web");
         run(&mut p, [Op::AddRepo {}]);
         assert!(p.manager().unwrap().assessment.is_some());
+    }
+
+    #[test]
+    fn a_private_factory_asks_for_clone_access_first() {
+        let mut p = Prototype::default();
+        run(&mut p, [Op::Begin { from_factory: true }, Op::PickFactory { repo: "acme/factory".into() }]);
+        assert!(p.needs_clone() && !p.can_continue(), "a private factory can't be cloned yet");
+        run(&mut p, [Op::AddCloneCredential {}, Op::SetSource { index: 1 }]);
+        assert!(!p.apply(Op::ToggleShare {}, 0.0), "clone access isn't shared");
+        run(&mut p, [Op::SaveCredential {}, Op::Next {}]);
+        let setup = p.setup.as_ref().unwrap();
+        assert_eq!(setup.clone.as_ref().map(|g| g.credential.as_str()), Some(PERSONAL));
+        assert_eq!(setup.github, Need::Missing, "GitHub on the target repo is still to decide");
+        p.repo = TextEdit::new("acme/web");
+        run(&mut p, [Op::Next {}, Op::AllowBoxes {}, Op::DecideLater {}, Op::StartManager {}]);
+        let m = p.manager().unwrap();
+        assert_eq!(
+            (m.factory.as_deref(), m.repo.as_deref(), m.name.as_str()),
+            (Some("acme/factory"), Some("acme/web"), "web-manager")
+        );
+        let w = &p.wanted[0];
+        assert_eq!(
+            (w.source.as_deref(), w.repo.as_deref()),
+            (Some("acme/factory"), Some("acme/web")),
+            "its box clones the factory"
+        );
+        assert!(!factory_private(DEMO_FACTORY));
+    }
+
+    #[test]
+    fn claude_sets_a_manager_up_and_the_app_approves_its_access() {
+        let mut p = Prototype::default();
+        run(&mut p, [Op::BeginClaude {}]);
+        assert_eq!((p.screen, p.claude.is_none()), (Screen::Claude, true), "instructions first");
+        run(&mut p, [Op::ClaudeSimulate {}]);
+        assert!(!p.apply(Op::ClaudeSimulate {}, 0.0), "one conversation at a time");
+        p.tick(20.0);
+        assert_eq!(p.claude.as_ref().unwrap().said, CLAUDE_ASK, "it waits for the reply");
+        run(&mut p, [Op::ClaudeReply { index: 1 }]);
+        p.now = 20.0;
+        p.tick(40.0);
+        assert_eq!(p.claude.as_ref().unwrap().said, CLAUDE_APPROVE, "it waits for the approvals");
+        assert_eq!(p.approvals.iter().map(|a| a.access).collect::<Vec<_>>(), [Access::ManageBoxes, Access::PushReview]);
+        assert!(p.managers.is_empty(), "nothing starts before you approve");
+        run(&mut p, [Op::Review { id: "claude-boxes".into() }, Op::Approve {}]);
+        run(&mut p, [Op::Review { id: "claude-github".into() }, Op::Approve {}]);
+        p.tick(60.0);
+        let c = p.claude.as_ref().unwrap();
+        assert_eq!((c.said, c.manager), (CLAUDE_LINES, Some(0)));
+        let m = &p.managers[0];
+        assert_eq!((m.name.as_str(), m.factory.as_deref(), m.boxes), (CLAUDE_NAME, Some(DEMO_FACTORY), true));
+        assert_eq!(m.jobs, [Job::Picked { job: 1, schedule: 0 }]);
+        assert!(m.github.as_ref().is_some_and(|g| g.share), "GitHub is shared with its workers");
+        assert_eq!(p.screen, Screen::Claude, "the Claude page stays up");
     }
 }

@@ -1,6 +1,6 @@
 //! The prototype's boxes are real demo boxes. A manager the prototype starts, and each worker
-//! it runs, is made on the demo computer with `CreateBox`, the worker as a child of its manager's
-//! box; Start over archives and purges them again. Demo computers only: nothing here runs
+//! it runs, is made on the demo computer with `CreateBox`: a manager's box clones its factory
+//! repo, a worker's the repo it works on, as a child of its manager's box; Start over archives and purges them again. Demo computers only: nothing here runs
 //! against a server.
 
 use super::{BoxRef, Msg, State};
@@ -43,7 +43,7 @@ impl State {
             let mut request = Request::new(Operation::CreateBox).project(project.clone());
             request.name = Some(want.title);
             request.prompt = Some(want.prompt);
-            request.repository = want.repo.as_ref().map(|r| format!("https://github.com/{r}.git"));
+            request.repository = want.source.as_ref().map(|r| format!("https://github.com/{r}.git"));
             let mut tags = json!({ "manager": "" });
             if let Owner::Task(..) = want.owner {
                 tags = json!({ "worker": "" });
@@ -51,6 +51,9 @@ impl State {
             if let Some(repo) = &want.repo {
                 tags["repo"] = json!(repo);
                 tags["branch"] = json!("main");
+            }
+            if let Some(factory) = &want.factory {
+                tags["factory"] = json!(factory);
             }
             request.payload = Some(json!({ "parentSandboxId": parent, "tags": tags }));
             let (client, host, owner) = (client.clone(), host.clone(), want.owner);

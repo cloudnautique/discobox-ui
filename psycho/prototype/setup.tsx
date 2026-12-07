@@ -1,12 +1,21 @@
-// Home (first run) and the manager setup walkthrough: Repository → Job → Credentials → Review.
+// Home (first run) and the manager setup walkthrough: Factory → its questions → Access → Review.
+// A factory is a template repo that defines the manager; its box clones it and follows it. The
+// empty-manager path skips the factory step.
 import type { Child } from "@rune/ui";
 import type { PrototypeModel, SetupModel } from "../model";
 import { Btn, C, Card, Check, Dot, Hairline, Label, Link, P, Pill, Radio, T, Tile, VLine, go } from "./kit";
-import { DURATIONS, JOBS, RECENT, SCHEDULES, grantText, initials, managerStatus, managerSubtitle } from "./copy";
+import { DURATIONS, FACTORIES, JOBS, RECENT, SCHEDULES, grantText, initials, managerStatus, managerSubtitle } from "./copy";
 
-/** The repository setup will watch, as `owner/repo · main`. */
+/** The repository it will work on, as `owner/repo · main`. */
 function watches(s: SetupModel): string {
-  return s.withRepo ? `${s.repo ?? ""} · main` : "Nothing yet";
+  return s.fromFactory ? `${s.repo ?? ""} · main` : "Nothing yet";
+}
+
+function factoryText(s: SetupModel): string {
+  if (!s.fromFactory) return "None: an empty manager";
+  const f = s.factory ?? "";
+  if (!s.factoryPrivate) return `${f} · public`;
+  return s.clone !== undefined ? `${f} · private, cloned with ${s.clone.credential}` : `${f} · private`;
 }
 
 function jobName(s: SetupModel): string {
@@ -19,7 +28,7 @@ function schedule(s: SetupModel): string {
 
 /** What setup has chosen for GitHub, in a line. */
 function credentialsText(s: SetupModel): string {
-  if (s.github === "ready" && s.grant !== undefined) return `${s.grant.credential}, for this repo only, ${DURATIONS[s.grant.duration] ?? ""}${s.grant.share ? " · shared with workers" : ""}`;
+  if (s.github === "ready" && s.grant !== undefined) return `${s.grant.credential}, push and review on this repo only, ${DURATIONS[s.grant.duration] ?? ""}${s.grant.share ? " · shared with workers" : ""}`;
   if (s.github === "later") return "None yet. It asks when a job needs access.";
   return "";
 }
@@ -36,7 +45,8 @@ export function Home({ m }: { m: PrototypeModel }) {
               <Label>{`Connected to ${m.computer}`}</Label>
               <text {...T.display}>Welcome back</text>
             </col>
-            <Btn k="home-new-manager" small onPress={go({ op: "begin", withRepo: true })}>New manager</Btn>
+            <Btn k="home-claude" small kind="ghost" onPress={go({ op: "beginClaude" })}>Set up with Claude</Btn>
+            <Btn k="home-new-manager" small onPress={go({ op: "begin", fromFactory: true })}>New manager</Btn>
           </row>
           <Card gap={0} pad={0}>
             {m.managers.map((g, i) => {
@@ -78,29 +88,29 @@ export function Home({ m }: { m: PrototypeModel }) {
         <col gap={6}>
           <Label>{`Connected to ${m.computer}`}</Label>
           <text {...T.display}>Set up your first manager</text>
-          <P style={T.bodySecondary}>A manager is a box that keeps running. It watches a repository, runs the jobs you give it, and reports back.</P>
+          <P style={T.bodySecondary}>A manager is a box that keeps running. It follows a factory’s instructions, works on a repository, runs its jobs in worker boxes, and reports back.</P>
         </col>
         <row gap={12} align="stretch">
           <Card grow={1} accent>
-            <Tile accent>R</Tile>
-            <text {...T.headline}>Start from a repo</text>
-            <P>Point it at a GitHub repository. Its first job reads the repo and reports back.</P>
+            <Tile accent>F</Tile>
+            <text {...T.headline}>Start from a factory</text>
+            <P>A factory is a repo that defines the manager: its instructions, the questions it asks you, and its jobs. Try the demo factory.</P>
             <box grow={1} />
-            <Btn k="begin-repo" kind="primary" onPress={go({ op: "begin", withRepo: true })}>Choose a repo</Btn>
+            <Btn k="begin-factory" kind="primary" onPress={go({ op: "begin", fromFactory: true })}>Choose a factory</Btn>
           </Card>
           <Card grow={1}>
             <Tile>+</Tile>
             <text {...T.headline}>Start without a repo</text>
             <P>Create the manager now and add a repo later.</P>
             <box grow={1} />
-            <Btn k="begin-empty" onPress={go({ op: "begin", withRepo: false })}>Create empty manager</Btn>
+            <Btn k="begin-empty" onPress={go({ op: "begin", fromFactory: false })}>Create empty manager</Btn>
           </Card>
-          <Card grow={1} fill={C.canvas}>
-            <row gap={8} align="center"><Tile>C</Tile><Pill>Coming soon</Pill></row>
-            <text {...T.headline} color={C.ink2}>Set it up with Claude</text>
-            <P>Add the Discobox MCP server and Claude walks you through it.</P>
+          <Card grow={1}>
+            <row gap={8} align="center"><Tile>C</Tile><Pill>Prototype</Pill></row>
+            <text {...T.headline}>Set it up with Claude</text>
+            <P>Add the Discobox MCP server to Claude, and Claude walks you through it. You approve its access here.</P>
             <box grow={1} />
-            <Btn k="begin-claude" disabled>Not available yet</Btn>
+            <Btn k="begin-claude" onPress={go({ op: "beginClaude" })}>Set it up with Claude</Btn>
           </Card>
         </row>
       </col>
@@ -110,13 +120,15 @@ export function Home({ m }: { m: PrototypeModel }) {
 
 // ── Setup walkthrough ───────────────────────────────────────────────────────────────────────
 
-const STEPS = ["Repository", "Job", "Credentials", "Review & start"];
+const STEPS = ["Factory", "Its questions", "Access", "Review & start"];
 
 function Stepper({ s, name }: { s: SetupModel; name: string }) {
+  const access = [s.boxes ? "Discobox API" : "", s.github === "ready" ? "GitHub" : s.github === "later" ? "GitHub when it asks" : ""]
+    .filter((x) => x !== "").join(", ");
   const done = [
-    s.withRepo ? s.repo ?? "" : "Skipped",
-    s.withRepo ? `Assess, then ${jobName(s).toLowerCase()}` : "One-off jobs",
-    s.github === "ready" ? s.grant?.credential ?? "GitHub" : s.github === "later" ? "When it asks" : "",
+    s.fromFactory ? s.factory ?? "" : "Skipped",
+    s.fromFactory ? `${s.repo ?? ""} · ${jobName(s).toLowerCase()}` : "One-off jobs",
+    access,
     "",
   ];
   return (
@@ -127,9 +139,10 @@ function Stepper({ s, name }: { s: SetupModel; name: string }) {
       </col>
       <col gap={4}>
         {STEPS.map((title, i) => {
-          const skipped = i === 0 && !s.withRepo;
+          const skipped = i === 0 && !s.fromFactory;
           const isDone = i < s.step && !skipped;
           const current = i === s.step;
+          const label = i === 1 && !s.fromFactory ? "Jobs" : title;
           return (
             <row px={8} py={8} gap={10} align="start" radius={8} fill={current ? C.window : C.sidebar} border={current ? C.line : C.sidebar} borderWidth={1}>
               <row w={20} h={20} radius={10} center fill={isDone ? C.ink : current ? C.accent : C.window}
@@ -137,7 +150,7 @@ function Stepper({ s, name }: { s: SetupModel; name: string }) {
                 <text size={10} weight={700} color={isDone || current ? C.inverse : C.ink3}>{isDone ? "✓" : skipped ? "–" : String(i + 1)}</text>
               </row>
               <col gap={2} grow={1} minW={0}>
-                <text size={13} weight={current ? 600 : 500} color={isDone || current ? C.ink : C.ink3}>{title}</text>
+                <text size={13} weight={current ? 600 : 500} color={isDone || current ? C.ink : C.ink3}>{label}</text>
                 {(isDone || skipped) && (done[i] ?? "") !== "" && <text {...T.caption} noWrap truncate>{done[i] ?? ""}</text>}
               </col>
             </row>
@@ -155,10 +168,12 @@ function Stepper({ s, name }: { s: SetupModel; name: string }) {
 }
 
 function Summary({ s, name }: { s: SetupModel; name: string }) {
+  const access = [s.boxes ? "Discobox API: its own worker boxes" : "", credentialsText(s)].filter((x) => x !== "").join("\n");
   const rows: [string, string][] = [
-    ["Watches", s.withRepo && s.repo === undefined ? "" : watches(s)],
-    ["Jobs", s.step < 2 ? "" : s.withRepo ? `1. Assess the repo (runs once, now)\n2. ${jobName(s)} · ${schedule(s)}` : "One-off jobs until it has a repo"],
-    ["Credentials", s.step < 3 ? "" : credentialsText(s)],
+    ["Factory", s.fromFactory && s.factory === undefined ? "" : factoryText(s)],
+    ["Works on", s.step < 1 || (s.fromFactory && s.repo === undefined) ? "" : watches(s)],
+    ["Jobs", s.step < 2 ? "" : s.fromFactory ? `1. Assess the repo (runs once, now)\n2. ${jobName(s)} · ${schedule(s)}` : "One-off jobs until it has a repo"],
+    ["Access", s.step < 3 ? "" : access],
   ];
   return (
     <col w={290} h="full" fill={C.canvas} px={20} pt={24} gap={16}>
@@ -179,10 +194,10 @@ function Summary({ s, name }: { s: SetupModel; name: string }) {
           </col>
         ))}
       </Card>
-      {s.withRepo && (
+      {s.fromFactory && (
         <Card pad={12} gap={6} accent>
           <text {...T.headline} color={C.accent}>First thing it does</text>
-          <P>Reads the repo and reports back: open PRs, open issues, how labels are used, and what is going stale.</P>
+          <P>Clones the factory into its box and follows FACTORY.md. The factory’s first job reads the repo and reports back.</P>
         </Card>
       )}
     </col>
@@ -201,53 +216,72 @@ function Section(p: { title: string; help?: string; children?: Child }) {
   );
 }
 
-function Choice(p: { k: string; on: boolean; title: string; body: string; tag?: string; onPress: () => void }) {
+function Choice(p: { k: string; on: boolean; title: string; body: string; tag?: string; mono?: boolean; onPress: () => void }) {
   return (
     <row key={p.k} w="full" pad={14} gap={12} align="start" radius={10} fill={p.on ? C.accentSoft : C.window}
       border={p.on ? C.accentLine : C.line} borderWidth={1} role="radio" label={p.title} selected={p.on}
       cursor="pointer" focusable hover={p.on ? C.accentSoft : C.canvas} onPress={p.onPress}>
       <Radio on={p.on} />
       <col gap={3} grow={1} minW={0}>
-        <row gap={8} align="center"><text {...T.headline}>{p.title}</text>{p.tag !== undefined && <Pill>{p.tag}</Pill>}</row>
+        <row gap={8} align="center"><text {...(p.mono === true ? T.mono : T.headline)} color={C.ink}>{p.title}</text>{p.tag !== undefined && <Pill>{p.tag}</Pill>}</row>
         <P>{p.body}</P>
       </col>
     </row>
   );
 }
 
-function RepoStep({ s }: { s: SetupModel }) {
+function Chips(p: { k: string; items: string[] }) {
+  return (
+    <row gap={8} wrap>
+      {p.items.map((r, i) => (
+        <row key={`${p.k}-${i}`} h={22} px={9} center radius={11} fill={C.window} border={C.line} borderWidth={1}
+          cursor="pointer" hover={C.hover} role="button" label={r} onPress={go({ op: "pickRecent", repo: r })}>
+          <text size={11} color={C.ink2}>{r}</text>
+        </row>
+      ))}
+    </row>
+  );
+}
+
+function FactoryStep({ s }: { s: SetupModel }) {
+  const f = s.factory;
+  const status = !s.factoryTyped ? "Pick one, or enter your own:"
+    : f === undefined ? "Use owner/repository or a GitHub URL"
+      : s.factoryPrivate ? `Found · ${f} · private` : `Found · ${f} · public`;
   return (
     <col gap={20} w="full">
-      <Section title="Repository" help="A GitHub URL or owner/repository.">
-        <protoField field="repo" placeholder="owner/repository or Git URL" />
-        <row gap={8} align="center" h={20}>
-          {s.repoTyped && <Dot color={s.repo !== undefined ? C.ink : C.ink3} size={6} />}
-          <text {...T.caption} color={s.repo !== undefined ? C.ink : C.ink2}>
-            {!s.repoTyped ? "Try one of these:" : s.repo !== undefined ? `Found · ${s.repo}` : "Use owner/repository or a GitHub URL"}
-          </text>
-        </row>
-        <row gap={8} wrap>
-          {RECENT.map((r, i) => (
-            <row key={`recent-${i}`} h={22} px={9} center radius={11} fill={C.window} border={C.line} borderWidth={1}
-              cursor="pointer" hover={C.hover} role="button" label={r} onPress={go({ op: "pickRecent", repo: r })}>
-              <text size={11} color={C.ink2}>{r}</text>
-            </row>
+      <Section title="Factory repo" help="It holds FACTORY.md: the manager’s standing instructions, the questions it asks before it starts, and the jobs it can run.">
+        <col gap={8} w="full">
+          {FACTORIES.map(([repo, body, tag], i) => (
+            <Choice k={`factory-${i}`} on={f === repo} title={repo} body={body} tag={tag} mono onPress={go({ op: "pickFactory", repo })} />
           ))}
+        </col>
+        <protoField field="factory" placeholder="owner/factory-repo or Git URL" />
+        <row gap={8} align="center" h={20}>
+          {s.factoryTyped && <Dot color={f !== undefined ? C.ink : C.ink3} size={6} />}
+          <text {...T.caption} color={f !== undefined ? C.ink : C.ink2}>{status}</text>
         </row>
       </Section>
+      {s.factoryPrivate && f !== undefined && (
+        <col w="full" radius={12} border={s.clone !== undefined ? C.line : C.accentLine} borderWidth={1}>
+          <Need tile="GH" name={`Clone ${f}`} state={s.clone !== undefined ? "ready" : "missing"} scope={`GET  github.com/${f}.git/**`}
+            why="This factory is private. Discobox needs read access to clone it into the manager’s box. Only this repo, read-only."
+            {...(s.clone !== undefined ? { note: `${s.clone.credential} · ${DURATIONS[s.clone.duration] ?? ""}` } : {})}
+            action={s.clone !== undefined
+              ? <Btn k="clone-change" small onPress={go({ op: "addCloneCredential" })}>Change…</Btn>
+              : <Btn k="clone-add" small kind="primary" onPress={go({ op: "addCloneCredential" })}>Add…</Btn>} />
+        </col>
+      )}
       <Card pad={14} gap={6} fill={C.canvas}>
-        <text {...T.headline}>A folder on this computer?</text>
-        <P>Not yet. A manager starts from a remote Git URL for now. Push your checkout to GitHub first, or start without a repo and add one later.</P>
+        <text {...T.headline}>Which repo does it work on?</text>
+        <P>The factory asks, next. A factory can be reused: each manager made from it answers its questions with a repo of its own.</P>
       </Card>
-      <Section title="Name" help="Shown in the sidebar and in approval requests. Leave it empty to use the suggestion.">
-        <protoField field="name" placeholder={s.name} />
-      </Section>
     </col>
   );
 }
 
-function JobStep({ s }: { s: SetupModel }) {
-  if (!s.withRepo) {
+function QuestionsStep({ s }: { s: SetupModel }) {
+  if (!s.fromFactory) {
     return (
       <col gap={16} w="full">
         <Card pad={14} gap={6} fill={C.canvas}>
@@ -259,15 +293,26 @@ function JobStep({ s }: { s: SetupModel }) {
   }
   return (
     <col gap={20} w="full">
+      <row gap={8} align="center"><Label>From FACTORY.md</Label><text {...T.mono} color={C.ink2}>{s.factory ?? ""}</text></row>
+      <Section title="Which repository should it work on?" help="A GitHub URL or owner/repository. It clones this beside the factory.">
+        <protoField field="repo" placeholder="owner/repository or Git URL" />
+        <row gap={8} align="center" h={20}>
+          {s.repoTyped && <Dot color={s.repo !== undefined ? C.ink : C.ink3} size={6} />}
+          <text {...T.caption} color={s.repo !== undefined ? C.ink : C.ink2}>
+            {!s.repoTyped ? "Try one of these:" : s.repo !== undefined ? `Found · ${s.repo}` : "Use owner/repository or a GitHub URL"}
+          </text>
+        </row>
+        <Chips k="recent" items={RECENT} />
+      </Section>
       <Card pad={14} gap={8} fill={C.canvas}>
         <row gap={8} align="center">
           <Check on />
           <text {...T.headline} grow={1}>First: assess the repo</text>
-          <Pill>Runs once, right away</Pill>
+          <Pill>The factory’s first job</Pill>
         </row>
         <P>Open PRs and who they wait on, open issues by label, how labels are used, and what has gone stale. You get a report when it is done.</P>
       </Card>
-      <Section title="Then, on a schedule">
+      <Section title="Then, which job should it repeat?">
         <col gap={8} w="full">
           {JOBS.map(([title, body, tag], i) => (
             <Choice k={`job-${i}`} on={s.job === i} title={title} body={body} {...(tag !== undefined ? { tag } : {})} onPress={go({ op: "pickJob", index: i })} />
@@ -277,6 +322,9 @@ function JobStep({ s }: { s: SetupModel }) {
       <Section title="When">
         <segmented name="proto-schedule" options={SCHEDULES} selected={s.schedule}
           onPick={({ index }) => go({ op: "pickSchedule", index })()} />
+      </Section>
+      <Section title="Name" help="Shown in the sidebar and in approval requests. Leave it empty to use the suggestion.">
+        <protoField field="name" placeholder={s.name} />
       </Section>
     </col>
   );
@@ -302,22 +350,31 @@ function Need(p: { tile: string; name: string; state: string; why: string; scope
   );
 }
 
-function CredentialsStep({ s }: { s: SetupModel }) {
+function AccessStep({ s, computer }: { s: SetupModel; computer: string }) {
+  const repo = s.repo ?? "owner/repo";
   return (
     <col gap={20} w="full">
       <col w="full" radius={12} border={C.line} borderWidth={1}>
-        <Need tile="GH" name="GitHub" state={s.github} scope={`GET, POST, PATCH  api.github.com/repos/${s.repo ?? "owner/repo"}/**`}
-          why={s.withRepo ? "Read pull requests, issues and labels. The triage job also needs to add labels and comments." : "Only once it has a repo. You can add it now or later."}
+        <Need tile="DB" name="Discobox API" state={s.boxes ? "ready" : "missing"} scope={`${computer} · /agent/sandboxes/** · only boxes it creates`}
+          why={`Lets ${s.name} manage itself: create, start and stop its worker boxes, and read their terminals. It can’t touch boxes it didn’t create.`}
+          action={s.boxes
+            ? <Btn k="cred-boxes-undo" small kind="ghost" onPress={go({ op: "allowBoxes" })}>Undo</Btn>
+            : <Btn k="cred-boxes-allow" small kind="primary" onPress={go({ op: "allowBoxes" })}>Allow</Btn>} />
+        <Hairline />
+        <Need tile="GH" name={s.fromFactory ? `GitHub · ${repo}` : "GitHub"} state={s.github} scope={`GET, POST, PATCH, PUT  api.github.com/repos/${repo}/**`}
+          why={s.fromFactory ? "Push branches and open pull requests, and review and approve them. Its workers use it, shared, to do the work." : "Only once it has a repo. You can add it now or later."}
           {...(s.grant !== undefined ? { note: `${s.grant.credential} · ${grantText(s.grant)}` } : {})}
           action={s.github === "ready"
             ? <Btn k="cred-github-change" small onPress={go({ op: "addCredential" })}>Change…</Btn>
-            : <Btn k="cred-github-add" small kind="primary" onPress={go({ op: "addCredential" })}>Add…</Btn>} />
+            : <Btn k="cred-github-add" small kind={s.boxes ? "primary" : "secondary"} onPress={go({ op: "addCredential" })}>Add…</Btn>} />
+        {s.clone !== undefined && s.factory !== undefined && <Hairline />}
+        {s.clone !== undefined && s.factory !== undefined && (
+          <Need tile="GH" name={`Clone ${s.factory}`} state="ready" scope={`GET  github.com/${s.factory}.git/**`}
+            why="Added with the factory. Only Discobox uses it, to clone the factory into the box." note={`${s.clone.credential} · ${DURATIONS[s.clone.duration] ?? ""}`} />
+        )}
         <Hairline />
         <Need tile="C" name="Claude sign-in" state="settings" scope="Settings → Harnesses → Claude"
           why="The agent’s own sign-in. Managed per harness, not per box." />
-        <Hairline />
-        <Need tile="TF" name="Terraform registry" state="optional" scope="GET  registry.terraform.io/**"
-          why="Only if a job should read private modules. Skip this for now." />
       </col>
       <Card pad={14} gap={10} fill={C.canvas}>
         <text {...T.headline}>What happens when you add one</text>
@@ -342,13 +399,14 @@ function CredentialsStep({ s }: { s: SetupModel }) {
 function ReviewStep({ s }: { s: SetupModel }) {
   const credentials = credentialsText(s);
   const rows: [string, string, string?][] = [
-    ["Repository", s.withRepo ? watches(s) : "None yet: add one later"],
-    s.withRepo
+    ["Factory", factoryText(s), s.fromFactory ? "Its box clones the factory and follows FACTORY.md." : undefined],
+    ["Works on", s.fromFactory ? watches(s) : "None yet: add one later"],
+    s.fromFactory
       ? ["Jobs", "Assess the repo, now", `Then: ${jobName(s)}, ${schedule(s)}`]
       : ["Jobs", "None yet", "Give it one-off jobs from its page."],
     ["Agent", "Claude · Automatic placement", "Stays running while it has jobs"],
-    ["Credentials", credentials !== "" ? credentials : "None", "Anything else, it asks you first."],
-    ["Discobox API", "On", "Lets the manager start and stop its own worker boxes."],
+    ["Discobox API", s.boxes ? "Its own worker boxes" : "Not allowed", "Create, start and stop them. Nothing else in the project."],
+    ["GitHub", credentials !== "" ? credentials : "None", "Anything else, it asks you first."],
   ];
   return (
     <col gap={16} w="full">
@@ -370,22 +428,28 @@ function ReviewStep({ s }: { s: SetupModel }) {
   );
 }
 
-const TITLES = ["Which repository should it watch?", "What should it do?", "Give it access", "Ready to start"];
-
 export function Setup({ m }: { m: PrototypeModel }) {
   const s = m.setup;
   if (s === undefined) return <col grow={1} />;
+  const titles = [
+    "Which factory should it start from?",
+    s.fromFactory ? "The factory’s questions" : "What should it do?",
+    "Give it access",
+    "Ready to start",
+  ];
   const leads = [
-    "The manager clones this repository, keeps it up to date, and runs its jobs against it. You can change it later.",
-    s.withRepo
-      ? "Every manager starts by assessing the repo. Then pick the job it repeats. You can add more jobs, or change this one, at any time."
+    "A factory is a repo that defines a manager. The manager’s box clones it as its own source and starts working from its instructions.",
+    s.fromFactory
+      ? `${s.factory ?? "The factory"} asks these before it starts: which repo to work on, and what to do there.`
       : "It starts without a repository.",
-    "The manager asks for what its jobs need. Grant it now, or leave it and approve each request when the manager asks.",
-    s.withRepo
-      ? "Discobox creates the box, clones the repo and starts the first job. The manager keeps running until you stop it."
+    s.fromFactory
+      ? "Two things let it work: the Discobox API, to run its own worker boxes, and GitHub, to push and review on the repo. Grant GitHub now, or approve it when the manager asks."
+      : "The Discobox API lets it run its own worker boxes. GitHub can wait until it has a repo.",
+    s.fromFactory
+      ? "Discobox creates the box, clones the factory and starts it. The factory’s first job assesses the repo. The manager keeps running until you stop it."
       : "Discobox creates the box. Add a repository from its page when you’re ready.",
   ];
-  const first = s.withRepo ? 0 : 1;
+  const first = s.fromFactory ? 0 : 1;
   const next = s.step === 3
     ? <Btn k="setup-start" kind="primary" onPress={go({ op: "startManager" })}>Start manager</Btn>
     : <Btn k="setup-next" kind="primary" disabled={!s.canContinue} onPress={go({ op: "next" })}>Continue</Btn>;
@@ -397,11 +461,11 @@ export function Setup({ m }: { m: PrototypeModel }) {
         <col grow={1} minH={0} px={40} pt={32} pb={24} gap={22} scrollY>
           <col gap={6} maxW={640} w="full">
             <text {...T.caption}>{`Step ${s.step + 1} of 4`}</text>
-            <text {...T.display}>{TITLES[s.step] ?? ""}</text>
+            <text {...T.display}>{titles[s.step] ?? ""}</text>
             <P style={T.bodySecondary}>{leads[s.step] ?? ""}</P>
           </col>
           <col maxW={640} w="full">
-            {s.step === 0 ? <RepoStep s={s} /> : s.step === 1 ? <JobStep s={s} /> : s.step === 2 ? <CredentialsStep s={s} /> : <ReviewStep s={s} />}
+            {s.step === 0 ? <FactoryStep s={s} /> : s.step === 1 ? <QuestionsStep s={s} /> : s.step === 2 ? <AccessStep s={s} computer={m.computer} /> : <ReviewStep s={s} />}
           </col>
         </col>
         <Hairline />
@@ -410,8 +474,8 @@ export function Setup({ m }: { m: PrototypeModel }) {
             ? <Btn k="setup-back" onPress={go({ op: "back" })}>Back</Btn>
             : <Btn k="setup-cancel" kind="ghost" onPress={go({ op: "cancelSetup" })}>Cancel</Btn>}
           <box grow={1} />
-          {s.step === 0 && <Btn k="setup-skip" kind="ghost" onPress={go({ op: "skipRepo" })}>Skip, add a repo later</Btn>}
-          {s.step === 2 && s.github === "missing" && <Btn k="setup-later" kind="ghost" onPress={go({ op: "decideLater" })}>Decide when it asks</Btn>}
+          {s.step === 0 && <Btn k="setup-skip" kind="ghost" onPress={go({ op: "skipRepo" })}>Skip: start an empty manager</Btn>}
+          {s.step === 2 && s.github === "missing" && <Btn k="setup-later" kind="ghost" disabled={!s.boxes} onPress={go({ op: "decideLater" })}>Decide GitHub when it asks</Btn>}
           {next}
         </row>
       </col>

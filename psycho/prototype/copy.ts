@@ -23,6 +23,47 @@ export const SUGGESTIONS: [string, string, string][] = [
   ["Clean up stale issues", "Weekly. Proposes closes and asks you first.", "Mondays · 09:00"],
 ];
 
+/** Factory repos setup offers: the repo, what it is, and a tag. The demo one is public; the
+ * team one is private, so it needs a credential to clone (`factory_private` in prototype.rs).
+ * `discobox-ai/factory-demo` is a placeholder name. */
+export const FACTORIES: [string, string, string][] = [
+  ["discobox-ai/factory-demo", "Works on one repository: assesses it first, then runs the job you pick. Public.", "Suggested"],
+  ["acme/factory", "Your team’s factory. Private, so Discobox needs a credential to clone it.", "Private"],
+];
+
+/** What Claude sets up in the demo conversation (`CLAUDE_*` in prototype.rs). */
+export const CLAUDE_REPO = "acme/web";
+export const CLAUDE_FACTORY = "discobox-ai/factory-demo";
+
+/** The Discobox MCP server's address, as Claude is told it. A placeholder: it isn't built yet. */
+export function mcpUrl(computer: string): string {
+  const host = computer.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  return `https://${host || "your-computer"}.discobox.local/mcp`;
+}
+
+export type ChatLine = { who: "you" | "claude" | "tool"; text: string; tool?: string };
+
+/** The demo conversation in Claude, line by line (`CLAUDE_LINES` in prototype.rs; it waits
+ * after line 3 for the reply and after line 8 for the approvals). The tools are the MCP
+ * server's, as proposed in docs/design/onboarding/TODO.md. */
+export function claudeLines(computer: string, job: number | undefined, boxes: string, github: string): ChatLine[] {
+  const picked = job !== undefined ? JOBS[job]?.[0] ?? "" : "";
+  const answer = (n: string) => n === "ready" ? "approved" : n === "later" ? "denied" : "pending";
+  return [
+    { who: "you", text: `Set up a Discobox manager for ${CLAUDE_REPO}.` },
+    { who: "tool", tool: "discobox · whoami", text: `Connected to ${computer}` },
+    { who: "tool", tool: "discobox · list_factories", text: `${CLAUDE_FACTORY} · public` },
+    { who: "claude", text: `I’ll use the demo factory, ${CLAUDE_FACTORY}. Its FACTORY.md asks two things: which repository to work on, and which job to run after the first assessment. You said ${CLAUDE_REPO}. Which job should it run?` },
+    { who: "you", text: picked },
+    { who: "tool", tool: "discobox · create_manager", text: `web-manager · from ${CLAUDE_FACTORY} · works on ${CLAUDE_REPO}` },
+    { who: "tool", tool: "discobox · request_access", text: `Discobox API · its own worker boxes · ${answer(boxes)}` },
+    { who: "tool", tool: "discobox · request_access", text: `GitHub · push and review on ${CLAUDE_REPO} · ${answer(github)}` },
+    { who: "claude", text: `I’ve asked for two things. Approve them in Discobox, since I can’t grant access myself: the Discobox API, so web-manager can run its own worker boxes, and GitHub, so it can push branches and review pull requests on ${CLAUDE_REPO}.` },
+    { who: "tool", tool: "discobox · start_manager", text: "web-manager · running" },
+    { who: "claude", text: `web-manager is running. Its box cloned the factory and ${CLAUDE_REPO}, and its first job is assessing the repo. The report shows up on its page in Discobox.` },
+  ];
+}
+
 /** Repositories the demo computer has seen. */
 export const RECENT = ["acme/terraform-provider-acme", "acme/infra-live", "acme/docs"];
 
@@ -101,7 +142,12 @@ export function expiresSoon(hours: number | undefined): boolean {
 
 /** `Read code, pull requests and issues on acme/web`. */
 export function accessText(access: Access, repo: string): string {
-  return access === "readRepo" ? `Read code, pull requests and issues on ${repo}` : `Edit labels on ${repo}`;
+  switch (access) {
+    case "readRepo": return `Read code, pull requests and issues on ${repo}`;
+    case "editLabels": return `Edit labels on ${repo}`;
+    case "pushReview": return `Push branches, open pull requests and review them on ${repo}`;
+    case "manageBoxes": return "Create, start and stop its own worker boxes";
+  }
 }
 
 /** The lower-case phrase, for sentences: `can edit labels on acme/web`. */
@@ -111,7 +157,12 @@ export function accessVerb(access: Access, repo: string): string {
 }
 
 export function accessRoute(access: Access, repo: string): string {
-  return access === "readRepo" ? `GET  api.github.com/repos/${repo}/**` : `PATCH  api.github.com/repos/${repo}/labels/**`;
+  switch (access) {
+    case "readRepo": return `GET  api.github.com/repos/${repo}/**`;
+    case "editLabels": return `PATCH  api.github.com/repos/${repo}/labels/**`;
+    case "pushReview": return `GET, POST, PATCH, PUT  api.github.com/repos/${repo}/** · github.com/${repo}.git`;
+    case "manageBoxes": return "Discobox API  /agent/sandboxes/** · only boxes it creates";
+  }
 }
 
 export function grantText(g: { duration: number; share: boolean }): string {
@@ -119,11 +170,13 @@ export function grantText(g: { duration: number; share: boolean }): string {
 }
 
 export function approvalTitle(a: ApprovalModel, manager: string): string {
+  if (a.access === "manageBoxes") return `${a.boxName} wants to run worker boxes`;
   return a.delegated ? `${a.boxName} wants GitHub access from ${manager}` : `${a.boxName} wants to use GitHub`;
 }
 
 /** The short form, for the sidebar. */
 export function approvalShort(a: ApprovalModel): string {
+  if (a.access === "manageBoxes") return "Approve Discobox API";
   return a.delegated ? "Approve GitHub sharing" : "Approve GitHub access";
 }
 
@@ -148,6 +201,8 @@ export function taskSub(t: TaskModel): string {
 export function activityText(a: ManagerModel["activity"][number]["what"], repo: string): string {
   switch (a.kind) {
     case "created": return "Manager created";
+    case "cloned": return `Cloned the factory ${a.factory} · following FACTORY.md`;
+    case "byClaude": return "Set up by Claude, through the Discobox MCP server";
     case "repoAdded": return "Repository added · first assessment started";
     case "reportReady": return "First report ready";
     case "answered": return `${a.approved ? "Approved" : "Denied"}: ${a.boxName} · ${accessVerb(a.access, repo)}`;
@@ -166,5 +221,6 @@ export function managerStatus(g: ManagerModel): [string, boolean] {
 }
 
 export function managerSubtitle(g: ManagerModel): string {
-  return g.repo !== undefined ? `Watching ${g.repo} · main · Claude` : "No repository yet · Claude";
+  const from = g.factory !== undefined ? ` · from ${g.factory}` : "";
+  return g.repo !== undefined ? `Working on ${g.repo} · main${from}` : "No repository yet · Claude";
 }

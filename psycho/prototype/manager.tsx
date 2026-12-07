@@ -349,6 +349,7 @@ function Rail({ g, m }: { g: ManagerModel; m: PrototypeModel }) {
       </col>
       <col w="full" pad={12} gap={6} radius={10} fill={C.window} border={C.line} borderWidth={1}>
         <Label>Access</Label>
+        <text {...T.caption} color={C.ink}>{g.boxes ? "Discobox API · its own worker boxes" : "No Discobox API: it can’t start workers"}</text>
         {g.github !== undefined
           ? <text {...T.caption} color={C.ink}>{`Holds ${g.github.credential} · ${DURATIONS[g.github.duration] ?? ""}`}</text>
           : <text {...T.caption} color={C.ink}>Holds nothing yet</text>}

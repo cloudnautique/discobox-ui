@@ -3,7 +3,7 @@
 import type { Child } from "@rune/ui";
 import type { ApprovalModel, ManagerModel, PrototypeModel, SheetModel } from "../model";
 import { Btn, C, Card, Check, CheckRow, Dot, Hairline, Label, Link, P, Pill, Radio, T, Tile, Toggle, VLine, go } from "./kit";
-import { DURATIONS, accessRoute, accessText, accessVerb, ago, approvalTitle, expiresSoon, expiry, initials } from "./copy";
+import { CLAUDE_REPO, DURATIONS, accessRoute, accessText, accessVerb, ago, approvalTitle, expiresSoon, expiry, initials } from "./copy";
 
 /** The manager being set up, or else the one showing. */
 function managerName(m: PrototypeModel): string {
@@ -14,9 +14,18 @@ function repoOf(m: PrototypeModel): string {
   return m.setup?.repo ?? m.manager?.repo ?? "acme/terraform-provider-acme";
 }
 
-/** The manager a request belongs to. */
+/** The manager a request belongs to; none while Claude is still setting it up. */
 function ownerOf(m: PrototypeModel, a: ApprovalModel): ManagerModel | undefined {
-  return m.managers[a.manager];
+  return a.manager !== undefined ? m.managers[a.manager] : undefined;
+}
+
+/** The name and repo a request speaks of: its manager's, or the one Claude is setting up. */
+function ownerName(m: PrototypeModel, a: ApprovalModel): string {
+  return ownerOf(m, a)?.name ?? a.boxName;
+}
+
+function ownerRepo(m: PrototypeModel, a: ApprovalModel): string {
+  return a.manager === undefined ? CLAUDE_REPO : ownerOf(m, a)?.repo ?? "acme/terraform-provider-acme";
 }
 
 // ── Credentials page ────────────────────────────────────────────────────────────────────────
@@ -35,7 +44,7 @@ export function Credentials({ m }: { m: PrototypeModel }) {
         <Card key={`cred-req-${i}`} accent pad={14} gap={8}>
           <row gap={10} align="center">
             <Dot color={C.accent} />
-            <text {...T.headline} grow={1}>{approvalTitle(a, ownerOf(m, a)?.name ?? "")}</text>
+            <text {...T.headline} grow={1}>{approvalTitle(a, ownerName(m, a))}</text>
             <Btn k={`cred-review-${i}`} small onPress={go({ op: "review", id: a.id })}>Review</Btn>
           </row>
         </Card>
@@ -179,7 +188,7 @@ export function Inbox({ m }: { m: PrototypeModel }) {
             <row gap={10} align="center">
               <Dot color={C.accent} />
               <col gap={2} grow={1} minW={0}>
-                <text {...T.headline}>{approvalTitle(a, ownerOf(m, a)?.name ?? "")}</text>
+                <text {...T.headline}>{approvalTitle(a, ownerName(m, a))}</text>
                 <text {...T.caption}>{`${a.reason} · ${ago(a.age)}`}</text>
               </col>
               <Btn k={`inbox-review-${i}`} small kind="primary" onPress={go({ op: "review", id: a.id })}>Review</Btn>
@@ -222,16 +231,20 @@ function SourceRow(p: { k: string; on: boolean; title: string; body: string; chi
 }
 
 function CredentialSheet({ s, m }: { s: Extract<SheetModel, { kind: "credential" }>; m: PrototypeModel }) {
+  const clone = s.purpose === "clone";
+  const factory = m.setup?.factory ?? "owner/factory";
+  const saved = clone ? "GitHub · factory clone" : "GitHub · acme";
   return (
     <col w="full" fill={C.window} radius={12} clip>
-      <SheetHeader tile="GH" title="Add GitHub access" sub={`For ${managerName(m)}. You choose where it works and for how long.`} />
+      <SheetHeader tile="GH" title={clone ? "Add clone access" : "Add GitHub access"}
+        sub={clone ? `So Discobox can clone ${factory} into ${managerName(m)}’s box. Read-only, this repo only.` : `For ${managerName(m)}. You choose where it works and for how long.`} />
       <Hairline />
       <col w="full" px={24} py={16} gap={16}>
         <col gap={8} w="full">
           <Label>1 · Where the token comes from</Label>
           <SourceRow k="src-paste" index={0} on={s.source === 0} title="Paste a token" body="A fine-grained GitHub token. It is stored by your Discobox computer, never inside a box.">
             <protoField field="token" placeholder="github_pat_… (any text works in the demo)" mono />
-            <text {...T.caption}>{s.tokenOk ? "Checked · acme · saved as “GitHub · acme”" : "Saved as “GitHub · acme” so other boxes can ask for it later."}</text>
+            <text {...T.caption}>{s.tokenOk ? `Checked · acme · saved as “${saved}”` : `Saved as “${saved}” so other boxes can ask for it later.`}</text>
           </SourceRow>
           <SourceRow k="src-saved" index={1} on={s.source === 1} title="Use one you saved" body="GitHub · personal (added Nov 12)." />
           <SourceRow k="src-server" index={2} on={s.source === 2} title="Use the server’s" body="Your Discobox server has a GitHub credential configured by its admin." />
@@ -239,30 +252,36 @@ function CredentialSheet({ s, m }: { s: Extract<SheetModel, { kind: "credential"
         <col gap={8} w="full">
           <Label>2 · Where it works</Label>
           <col w="full" radius={10} border={C.line} borderWidth={1} pad={12} gap={8} fill={C.canvas}>
-            <row gap={8} align="center"><Check on /><text {...T.callout}>Read this repo’s code, PRs and issues</text><text {...T.caption}>· always</text></row>
-            <CheckRow k="scope-1" on={s.scopes[1] === true} label="Add labels and comments" onPress={go({ op: "toggleScope", index: 1 })} />
-            <CheckRow k="scope-2" on={s.scopes[2] === true} label="Push branches and open pull requests" onPress={go({ op: "toggleScope", index: 2 })} />
+            {clone
+              ? <row gap={8} align="center"><Check on /><text {...T.callout}>{`Clone ${factory}`}</text><text {...T.caption}>· only this</text></row>
+              : <col gap={8} w="full">
+                <row gap={8} align="center"><Check on /><text {...T.callout}>Read this repo’s code, PRs and issues</text><text {...T.caption}>· always</text></row>
+                <CheckRow k="scope-1" on={s.scopes[1] === true} label="Push branches and open pull requests" onPress={go({ op: "toggleScope", index: 1 })} />
+                <CheckRow k="scope-2" on={s.scopes[2] === true} label="Review and approve pull requests" onPress={go({ op: "toggleScope", index: 2 })} />
+              </col>}
             <Hairline />
             <text {...T.mono} color={C.ink2} noWrap truncate>{s.route}</text>
-            {s.scopes[2] === true && <text {...T.mono} color={C.ink2} noWrap truncate>{`POST  github.com/${repoOf(m)}.git/**`}</text>}
+            {!clone && s.scopes[1] === true && <text {...T.mono} color={C.ink2} noWrap truncate>{`POST  github.com/${repoOf(m)}.git/git-receive-pack`}</text>}
           </col>
         </col>
         <col gap={8} w="full">
           <Label>3 · For how long</Label>
           <segmented name="proto-cred-duration" options={DURATIONS} selected={s.duration} onPick={({ index }) => go({ op: "setDuration", index })()} />
-          <text {...T.caption}>Then the manager asks again.</text>
+          <text {...T.caption}>{clone ? "Discobox clones it again when the box is rebuilt, so a longer grant saves asking." : "Then the manager asks again."}</text>
         </col>
-        <col gap={6} w="full">
-          <Label>4 · Sharing</Label>
-          <Toggle k="cred-share" on={s.share} label="Its workers may use it, never more than you allowed here" onPress={go({ op: "toggleShare" })} />
-        </col>
+        {!clone && (
+          <col gap={6} w="full">
+            <Label>4 · Sharing</Label>
+            <Toggle k="cred-share" on={s.share} label="Its workers may use it, never more than you allowed here" onPress={go({ op: "toggleShare" })} />
+          </col>
+        )}
       </col>
       <Hairline />
       <row w="full" px={24} py={14} gap={10} align="center">
         <Link k="cred-sheet-explain" onPress={go({ op: "explain" })}>How credentials work</Link>
         <box grow={1} />
         <Btn k="cred-cancel" onPress={go({ op: "closeSheet" })}>Cancel</Btn>
-        <Btn k="cred-save" kind="primary" disabled={!s.ready} onPress={go({ op: "saveCredential" })}>Add access</Btn>
+        <Btn k="cred-save" kind="primary" disabled={!s.ready} onPress={go({ op: "saveCredential" })}>{clone ? "Add clone access" : "Add access"}</Btn>
       </row>
     </col>
   );
@@ -279,16 +298,18 @@ function Fact(p: { label: string; children?: Child }) {
 
 function ApprovalSheet({ a, m }: { a: ApprovalModel; m: PrototypeModel }) {
   const owner = ownerOf(m, a);
-  const manager = owner?.name ?? "the manager";
-  const repo = owner?.repo ?? "acme/terraform-provider-acme";
+  const manager = ownerName(m, a);
+  const repo = ownerRepo(m, a);
+  const boxes = a.access === "manageBoxes";
   const duration = DURATIONS[a.duration] ?? "";
-  const asked = a.task !== undefined ? `started by ${manager}` : "while running “Assess the repo”";
+  const asked = a.task !== undefined ? `started by ${manager}` : a.manager === undefined ? "while Claude sets it up" : "while running “Assess the repo”";
   const means = [
     `${a.boxName} can ${accessVerb(a.access, repo)}, for ${duration}.`,
     a.delegated
       ? `It’s ${manager}’s access, passed on. It can never be more than ${manager} has.`
-      : "It can’t push code, read other repos, or see your token.",
-    "Deny, and it carries on without it and tells you what it skipped.",
+      : boxes ? "It can’t see, start or stop boxes it didn’t create."
+        : a.access === "pushReview" ? "It can’t read other repos, or see your token." : "It can’t push code, read other repos, or see your token.",
+    boxes ? "Deny, and it starts without workers: it reports, but can’t run jobs." : "Deny, and it carries on without it and tells you what it skipped.",
   ];
   const g = owner?.github;
   const has = a.delegated && g !== undefined
@@ -304,7 +325,7 @@ function ApprovalSheet({ a, m }: { a: ApprovalModel; m: PrototypeModel }) {
             <text {...T.body} w="full" wrap>{`“${a.reason}”`}</text>
           </col>
           <col w="full" radius={10} border={C.line} borderWidth={1}>
-            <Fact label="Credential"><text {...T.callout}>{a.delegated ? `${a.credential} · from ${manager}` : a.credential}</text></Fact>
+            <Fact label="Credential"><text {...T.callout}>{a.delegated ? `${a.credential} · from ${manager}` : boxes ? `${a.credential} · issued by ${m.computer}` : a.credential}</text></Fact>
             <Hairline />
             <Fact label="Where it works">
               <text {...T.callout}>{accessText(a.access, repo)}</text>
@@ -318,10 +339,11 @@ function ApprovalSheet({ a, m }: { a: ApprovalModel; m: PrototypeModel }) {
             <Fact label="Sharing">
               {a.delegated
                 ? <text {...T.callout} color={C.ink2}>Already shared by its manager. It can’t pass this on.</text>
+                : boxes ? <text {...T.callout} color={C.ink2}>Not shared. Its workers can’t start boxes.</text>
                 : <Toggle k="approval-share" on={a.share} label="Let boxes it starts use this too" onPress={go({ op: "toggleShare" })} />}
             </Fact>
             <Hairline />
-            <Fact label="The box gets"><text {...T.callout}>A stand-in token. Your real token never enters the box.</text></Fact>
+            <Fact label="The box gets"><text {...T.callout}>{boxes ? "A stand-in for a Discobox API token that only reaches its own boxes." : "A stand-in token. Your real token never enters the box."}</text></Fact>
           </col>
         </col>
         <row w="full" px={24} py={16} gap={10} align="center">

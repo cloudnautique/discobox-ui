@@ -392,8 +392,22 @@ fn proto_scene(s: &mut State, ops: &[app::prototype::Op], repo: bool, at: f64) {
     let mut p = Prototype::default();
     let mut t = 0.0;
     for op in ops {
-        if matches!(op, Op::Next {}) && repo && p.repo.text.is_empty() {
-            p.repo = rune::TextEdit::new("acme/terraform-provider-acme");
+        // Fill in what each step needs before going past it: the demo factory, the repo it works
+        // on, and the Discobox API.
+        if let Some(setup) = &p.setup {
+            let next = matches!(op, Op::Next {});
+            match setup.step {
+                0 if next && setup.from_factory && p.factory.text.is_empty() => {
+                    p.factory = rune::TextEdit::new(app::prototype::DEMO_FACTORY)
+                }
+                1 if next && repo && p.repo.text.is_empty() => {
+                    p.repo = rune::TextEdit::new("acme/terraform-provider-acme")
+                }
+                2 if !setup.boxes && !matches!(op, Op::AllowBoxes {}) => {
+                    p.apply(Op::AllowBoxes {}, t);
+                }
+                _ => {}
+            }
         }
         if matches!(op, Op::SaveCredential {}) {
             p.token = rune::TextEdit::new("github_pat_demo_token");
@@ -741,50 +755,137 @@ fn main() {
         scenes: &[
             ("demo", |s| demo_scene(s)),
             ("proto-first-run", |s| proto_scene(s, &[], false, 0.0)),
-            ("proto-setup-repo", |s| {
-                use app::prototype::Op;
+            ("proto-setup-factory", |s| {
+                use app::prototype::{DEMO_FACTORY, Op};
                 proto_scene(
                     s,
-                    &[Op::Begin { with_repo: true }, Op::PickRecent { repo: "acme/terraform-provider-acme".into() }],
+                    &[Op::Begin { from_factory: true }, Op::PickFactory { repo: DEMO_FACTORY.into() }],
                     true,
                     0.0,
                 )
             }),
+            ("proto-setup-private-factory", |s| {
+                use app::prototype::Op;
+                proto_scene(
+                    s,
+                    &[Op::Begin { from_factory: true }, Op::PickFactory { repo: "acme/factory".into() }],
+                    true,
+                    0.0,
+                )
+            }),
+            ("proto-clone-credential", |s| {
+                use app::prototype::Op;
+                let ops = [
+                    Op::Begin { from_factory: true },
+                    Op::PickFactory { repo: "acme/factory".into() },
+                    Op::AddCloneCredential {},
+                ];
+                proto_scene(s, &ops, true, 0.0)
+            }),
+            ("proto-setup-questions", |s| {
+                use app::prototype::Op;
+                let ops = [
+                    Op::Begin { from_factory: true },
+                    Op::Next {},
+                    Op::PickRecent { repo: "acme/terraform-provider-acme".into() },
+                ];
+                proto_scene(s, &ops, true, 0.0)
+            }),
+            ("proto-setup-review", |s| {
+                use app::prototype::Op;
+                let ops = [
+                    Op::Begin { from_factory: true },
+                    Op::Next {},
+                    Op::Next {},
+                    Op::AddCredential {},
+                    Op::SetSource { index: 1 },
+                    Op::SaveCredential {},
+                    Op::Next {},
+                ];
+                proto_scene(s, &ops, true, 0.0)
+            }),
+            ("proto-claude", |s| {
+                use app::prototype::Op;
+                proto_scene(s, &[Op::BeginClaude {}], false, 0.0)
+            }),
+            ("proto-claude-asks", |s| {
+                use app::prototype::Op;
+                proto_scene(s, &[Op::BeginClaude {}, Op::ClaudeSimulate {}], false, 0.0);
+                if let Some(p) = &mut s.prototype {
+                    p.tick(20.0);
+                }
+            }),
+            ("proto-claude-approve", |s| {
+                use app::prototype::Op;
+                proto_scene(s, &[Op::BeginClaude {}, Op::ClaudeSimulate {}], false, 0.0);
+                if let Some(p) = &mut s.prototype {
+                    p.tick(20.0);
+                    p.apply(Op::ClaudeReply { index: 0 }, 20.0);
+                    p.tick(40.0);
+                    p.apply(Op::Review { id: "claude-boxes".into() }, 40.0);
+                }
+                s.now = 40.0;
+            }),
+            ("proto-claude-done", |s| {
+                use app::prototype::Op;
+                proto_scene(s, &[Op::BeginClaude {}, Op::ClaudeSimulate {}], false, 0.0);
+                if let Some(p) = &mut s.prototype {
+                    p.tick(20.0);
+                    p.apply(Op::ClaudeReply { index: 0 }, 20.0);
+                    p.tick(40.0);
+                    for id in ["claude-boxes", "claude-github"] {
+                        p.apply(Op::Review { id: id.into() }, 40.0);
+                        p.apply(Op::Approve {}, 40.0);
+                    }
+                    p.tick(45.0);
+                }
+                s.now = 45.0;
+                s.jobs.set_inline(true);
+                for _ in 0..4 {
+                    s.tick(45.0);
+                }
+                s.jobs.set_inline(false);
+            }),
             ("proto-setup-credentials", |s| {
                 use app::prototype::Op;
-                proto_scene(s, &[Op::Begin { with_repo: true }, Op::Next {}, Op::Next {}], true, 0.0)
+                proto_scene(s, &[Op::Begin { from_factory: true }, Op::Next {}, Op::Next {}], true, 0.0)
             }),
             ("proto-add-credential", |s| {
                 use app::prototype::Op;
                 proto_scene(
                     s,
-                    &[Op::Begin { with_repo: true }, Op::Next {}, Op::Next {}, Op::AddCredential {}],
+                    &[Op::Begin { from_factory: true }, Op::Next {}, Op::Next {}, Op::AddCredential {}],
                     true,
                     0.0,
                 )
             }),
             ("proto-assessment", |s| {
                 use app::prototype::Op;
-                let ops =
-                    [Op::Begin { with_repo: true }, Op::Next {}, Op::Next {}, Op::DecideLater {}, Op::StartManager {}];
+                let ops = [
+                    Op::Begin { from_factory: true },
+                    Op::Next {},
+                    Op::Next {},
+                    Op::DecideLater {},
+                    Op::StartManager {},
+                ];
                 proto_scene(s, &ops, true, 3.0)
             }),
             ("proto-approval", |s| {
                 use app::prototype::Op;
                 let ops = [
-                    Op::Begin { with_repo: true },
+                    Op::Begin { from_factory: true },
                     Op::Next {},
                     Op::Next {},
                     Op::DecideLater {},
                     Op::StartManager {},
-                    Op::Review { id: "assess-github".into() },
+                    Op::Review { id: "assess-0".into() },
                 ];
                 proto_scene(s, &ops, true, 3.0)
             }),
             ("proto-report", |s| {
                 use app::prototype::Op;
                 let ops = [
-                    Op::Begin { with_repo: true },
+                    Op::Begin { from_factory: true },
                     Op::Next {},
                     Op::Next {},
                     Op::AddCredential {},
@@ -797,7 +898,7 @@ fn main() {
             ("proto-task-view", |s| {
                 use app::prototype::Op;
                 let ops = [
-                    Op::Begin { with_repo: true },
+                    Op::Begin { from_factory: true },
                     Op::Next {},
                     Op::Next {},
                     Op::AddCredential {},
@@ -811,7 +912,7 @@ fn main() {
             ("proto-credentials", |s| {
                 use app::prototype::{Op, Screen};
                 let ops = [
-                    Op::Begin { with_repo: true },
+                    Op::Begin { from_factory: true },
                     Op::Next {},
                     Op::Next {},
                     Op::AddCredential {},
@@ -825,7 +926,7 @@ fn main() {
             ("proto-boxes", |s| {
                 use app::prototype::Op;
                 let ops = [
-                    Op::Begin { with_repo: true },
+                    Op::Begin { from_factory: true },
                     Op::Next {},
                     Op::Next {},
                     Op::AddCredential {},
@@ -839,14 +940,14 @@ fn main() {
             ("proto-two-managers", |s| {
                 use app::prototype::Op;
                 let ops = [
-                    Op::Begin { with_repo: true },
+                    Op::Begin { from_factory: true },
                     Op::Next {},
                     Op::Next {},
                     Op::AddCredential {},
                     Op::SaveCredential {},
                     Op::Next {},
                     Op::StartManager {},
-                    Op::Begin { with_repo: true },
+                    Op::Begin { from_factory: true },
                     Op::PickRecent { repo: "acme/docs".into() },
                     Op::Next {},
                     Op::Next {},
@@ -859,7 +960,7 @@ fn main() {
             ("proto-manager-terminal", |s| {
                 use app::prototype::Op;
                 let ops = [
-                    Op::Begin { with_repo: true },
+                    Op::Begin { from_factory: true },
                     Op::Next {},
                     Op::Next {},
                     Op::DecideLater {},
@@ -872,14 +973,14 @@ fn main() {
                 use app::prototype::Op;
                 proto_scene(
                     s,
-                    &[Op::Begin { with_repo: false }, Op::Next {}, Op::Next {}, Op::StartManager {}],
+                    &[Op::Begin { from_factory: false }, Op::Next {}, Op::Next {}, Op::StartManager {}],
                     false,
                     0.0,
                 )
             }),
             ("proto-explainer", |s| {
                 use app::prototype::Op;
-                proto_scene(s, &[Op::Begin { with_repo: true }, Op::Explain {}], true, 0.0)
+                proto_scene(s, &[Op::Begin { from_factory: true }, Op::Explain {}], true, 0.0)
             }),
             ("terminal", |s| {
                 demo_box_scene(s, "demo-ui");

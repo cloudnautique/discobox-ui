@@ -87,7 +87,7 @@ export function Sidebar({ m }: { m: PrototypeModel }) {
     { k: "nav-inbox", glyph: "I", title: "Inbox", screen: "inbox", count: m.approvals.length },
     { k: "nav-credentials", glyph: "K", title: "Credentials", screen: "credentials" },
   ];
-  const navScreen = m.screen === "explainer" ? "credentials" : m.screen;
+  const navScreen = m.screen === "explainer" ? "credentials" : m.screen === "claude" ? "home" : m.screen;
   return (
     <col key="proto-sidebar" w={232} h="full" fill={C.sidebar} px={10} pt={12} pb={10} gap={10}>
       <row h={34} px={8} gap={8} align="center" radius={8} fill={C.window} border={C.line} borderWidth={1}>
@@ -105,9 +105,9 @@ export function Sidebar({ m }: { m: PrototypeModel }) {
             ))}
           </Section>
         )}
-        <Section title="Managers" action={<Add k="side-manager-add" label="New manager" onPress={go({ op: "begin", withRepo: true })} />}>
+        <Section title="Managers" action={<Add k="side-manager-add" label="New manager" onPress={go({ op: "begin", fromFactory: true })} />}>
           {m.managers.length === 0 && (
-            <row px={8} py={4} w="full"><text {...T.caption} color={C.ink3} grow={1} wrap>A manager watches a repo and runs its jobs. Add one with +.</text></row>
+            <row px={8} py={4} w="full"><text {...T.caption} color={C.ink3} grow={1} wrap>A manager follows a factory repo and runs its jobs. Add one with +.</text></row>
           )}
           {m.managers.map((g, gi) => {
             const here = gi === m.current;
