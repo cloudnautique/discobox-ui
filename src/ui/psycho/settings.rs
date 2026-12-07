@@ -273,6 +273,59 @@ pub fn tabs_model(w: &Settings) -> SettingsTabsModel {
 pub enum SettingsSheet {
     /// "Remove saved computer?", for the saved connection named `name`.
     Remove { name: String },
+    /// Add or edit a connection. Its fields are the slots `connection-name`,
+    /// `connection-address` and `relay-urls`; Cancel, Test Connection and Save stay Rust.
+    Editor(EditorModel),
+}
+
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct EditorModel {
+    /// Editing a saved connection rather than adding one.
+    pub editing: bool,
+    pub kind: crate::settings::Kind,
+    /// The kind's title, for the "Connect to" menu button.
+    pub kind_title: String,
+    pub enrollment: bool,
+    pub loading_identity: bool,
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub peer_id: Option<String>,
+    pub advanced: bool,
+    pub direct_only: bool,
+    /// The name a test verified.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tested: Option<String>,
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// What the fields show (text, caret, focus), so typing renders again.
+    #[cfg_attr(test, ts(skip))]
+    #[serde(skip)]
+    pub fields: u64,
+}
+
+pub fn editor_sheet(e: &crate::settings::Editor) -> SettingsSheet {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::hash::DefaultHasher::new();
+    for edit in [&e.name, &e.address, &e.relays] {
+        (&edit.text, edit.anchor, edit.focus, edit.focused).hash(&mut h);
+    }
+    SettingsSheet::Editor(EditorModel {
+        editing: e.original.is_some(),
+        kind: e.kind,
+        kind_title: e.kind.title().to_owned(),
+        enrollment: e.enrollment,
+        loading_identity: e.loading_identity,
+        peer_id: e.peer_id.clone(),
+        advanced: e.advanced,
+        direct_only: e.direct_only,
+        tested: e.tested.clone(),
+        error: e.error.clone(),
+        fields: h.finish(),
+    })
 }
 
 /// "Remove saved computer?" for the saved connection at `index`.
@@ -447,6 +500,43 @@ pub fn apply(w: &mut Settings, action: Action, tx: Option<&mut Tx>) {
                 w.disconnect(&id);
             }
         }
+        Action::KindMenu {} => {
+            if let (Some(e), Some(tx)) = (&w.editor, tx) {
+                kind_menu(e.kind, tx);
+            }
+        }
+        Action::ToggleEnrollment {} => {
+            if let Some(e) = &mut w.editor {
+                e.enrollment = !e.enrollment;
+            }
+        }
+        Action::ToggleAdvanced {} => {
+            if let Some(e) = &mut w.editor {
+                e.advanced = !e.advanced;
+            }
+        }
+        Action::SetDirectOnly { on } => {
+            if let Some(e) = &mut w.editor {
+                e.direct_only = on;
+            }
+        }
+        Action::ShowPeerId {} => {
+            if w.editor.as_ref().is_some_and(|e| !e.loading_identity) {
+                w.load_identity();
+            }
+        }
+        // Copies only what the editor shows: the peer ID once loaded, and its enrollment command.
+        Action::CopyPeerId {} | Action::CopyEnrollment {} => {
+            let peer = w.editor.as_ref().and_then(|e| e.peer_id.clone());
+            if let (Some(peer), Some(tx)) = (peer, tx) {
+                let text = if action == (Action::CopyPeerId {}) {
+                    peer
+                } else {
+                    crate::settings::enrollment_command(&peer, &w.resolved_name())
+                };
+                tx.copy(text);
+            }
+        }
         Action::LeaderMenu {} => {
             if let Some(tx) = tx {
                 leader_menu(w.leader, tx);
@@ -483,6 +573,20 @@ fn compact_rail_menu(rail: bool, tx: &mut Tx) {
         if let Some(id) = picked {
             let on = id == "rail";
             w.patch(move |prefs| prefs.inspector_compact_rail = on);
+        }
+    });
+}
+
+/// "Connect to": the kind of connection the editor adds.
+fn kind_menu(kind: crate::settings::Kind, tx: &mut Tx) {
+    use crate::settings::Kind;
+    let mut menu = PopupMenu::new();
+    for k in Kind::ALL {
+        menu = menu.item(PopupItem::new(k.title(), k.title()).checked(k == kind));
+    }
+    tx.popup_menu(menu, "connection-kind", |w: &mut Settings, picked, _| {
+        if let (Some(e), Some(t)) = (w.editor.as_mut(), picked) {
+            e.kind = Kind::ALL.into_iter().find(|k| k.title() == t).unwrap_or(Kind::Remote);
         }
     });
 }

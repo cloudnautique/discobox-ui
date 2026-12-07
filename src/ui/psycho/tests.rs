@@ -916,6 +916,91 @@ mod settings_window {
         assert!(w.editor.is_some());
     }
 
+    #[track_caller]
+    fn parity_of(name: &str, w: impl Fn() -> Settings) {
+        use crate::ui::parity;
+        let Some(gpu) = parity::gpu() else { return };
+        for dark in [true, false] {
+            let view = crate::ui::settings::view;
+            let rust = parity::with_rust_views(|| parity::render_view(&gpu, w(), view, SIZE, dark));
+            let script = parity::render_view(&gpu, w(), view, SIZE, dark);
+            parity::assert_same(&format!("{name}-{}", if dark { "dark" } else { "light" }), &rust, &script);
+        }
+    }
+
+    const PEER: &str = "d1-abcdefg-hijkmnp-qrstvwx-yz01234-56789ab-cdefghj-kmnpqrs-tvwxyz0";
+
+    #[test]
+    fn parity_settings_connection_editor() {
+        parity_of("settings-editor-new", || {
+            let mut w = two_computers();
+            w.edit(None);
+            w
+        });
+        parity_of("settings-editor-authorize", || {
+            let mut w = two_computers();
+            w.edit(None);
+            let e = w.editor.as_mut().unwrap();
+            e.enrollment = true;
+            e.advanced = true;
+            e.peer_id = Some(PEER.into());
+            w
+        });
+        parity_of("settings-editor-saved", || {
+            let mut w = two_computers();
+            w.edit(Some(0));
+            let e = w.editor.as_mut().unwrap();
+            e.tested = Some("Lab".into());
+            e.error = Some("Couldn’t reach discobox://d1-lab: the relay refused the connection.".into());
+            e.enrollment = true;
+            e.loading_identity = true;
+            w
+        });
+        parity_of("settings-editor-socket", || {
+            let mut w = two_computers();
+            w.edit(None);
+            let e = w.editor.as_mut().unwrap();
+            e.kind = crate::settings::Kind::Socket;
+            e.advanced = true;
+            w
+        });
+        parity_of("settings-editor-direct", || {
+            let mut w = two_computers();
+            w.edit(None);
+            let e = w.editor.as_mut().unwrap();
+            e.advanced = true;
+            e.direct_only = true;
+            w
+        });
+    }
+
+    #[test]
+    fn the_editor_toggles_and_types_through_the_script() {
+        let mut w = two_computers();
+        w.edit(None);
+        let mut rt = runtime(w, true);
+        press(&mut rt, "enrollment");
+        assert!(rt.state.editor.as_ref().unwrap().enrollment);
+        press(&mut rt, "advanced");
+        assert!(rt.state.editor.as_ref().unwrap().advanced);
+        press(&mut rt, "direct-only");
+        assert!(rt.state.editor.as_ref().unwrap().direct_only);
+        press(&mut rt, "connection-name");
+        rt.paste("Studio");
+        rt.frame(1.0);
+        assert_eq!(rt.state.editor.as_ref().unwrap().name.text, "Studio");
+        says(&rt.a11y_json(), &["Show My Peer ID"]);
+
+        // Refusals: no editor, or an identity already loading.
+        let mut w = two_computers();
+        area::apply(&mut w, Action::ToggleAdvanced {}, None);
+        assert!(w.editor.is_none());
+        w.edit(None);
+        w.editor.as_mut().unwrap().loading_identity = true;
+        area::apply(&mut w, Action::ShowPeerId {}, None);
+        assert!(w.editor.as_ref().unwrap().peer_id.is_none());
+    }
+
     #[test]
     fn scene_remove_dialog() {
         let mut w = two_computers();

@@ -220,6 +220,13 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::BoxMenu { .. } => workspace::apply(s, action, tx),
         // The Settings window's (`settings::apply`).
         Action::SetSettingsTab { .. }
+        | Action::KindMenu {}
+        | Action::ToggleEnrollment {}
+        | Action::ToggleAdvanced {}
+        | Action::SetDirectOnly { .. }
+        | Action::ShowPeerId {}
+        | Action::CopyPeerId {}
+        | Action::CopyEnrollment {}
         | Action::SetTheme { .. }
         | Action::SetPref { .. }
         | Action::TestNotification {}
@@ -649,6 +656,7 @@ fn icon(name: &str) -> Option<&'static Icon> {
         "activity" => &icons::ACTIVITY,
         "keyboard" => &icons::KEYBOARD,
         "key" => &icons::KEY,
+        "check-circle" => &icons::CHECK_CIRCLE,
         _ => return None,
     })
 }

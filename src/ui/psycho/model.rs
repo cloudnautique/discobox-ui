@@ -130,6 +130,16 @@ pub enum Action {
         computer: Option<String>,
     },
     // Settings (`settings.rs`), in the Settings window.
+    // The connection editor sheet.
+    KindMenu {},
+    ToggleEnrollment {},
+    ToggleAdvanced {},
+    SetDirectOnly {
+        on: bool,
+    },
+    ShowPeerId {},
+    CopyPeerId {},
+    CopyEnrollment {},
     SetSettingsTab {
         tab: crate::settings::Tab,
     },

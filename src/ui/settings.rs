@@ -3,7 +3,7 @@
 use super::icons;
 use super::widgets::{button, field, menu_button, sheet, switch};
 use crate::prefs::Prefs;
-use crate::settings::{Editor, Kind, Settings, Tab, enrollment_command};
+use crate::settings::{Editor, Kind, Settings, Tab};
 use crate::theme::{Palette, font};
 use rune::{Cursor, Cx, El, PopupItem, PopupMenu, ScrollSpec, Tx, col, edit_access, el, icon, row, text};
 
@@ -204,6 +204,70 @@ pub(crate) fn row_menu(w: &Settings, id: &str, at: impl Into<rune::PopupAnchor>,
 }
 
 fn editor(w: &Settings, e: &Editor, p: &Palette) -> El {
+    #[cfg(test)]
+    if super::parity::rust_oracle() {
+        return rust_editor(w, e, p);
+    }
+    let body = super::psycho::with_slots(editor_fields(e, p), || {
+        w.psycho.render_in::<Settings, _>("settingsSheet", &super::psycho::settings::editor_sheet(e), p)
+    });
+    col().w_full().child(body).child(editor_footer(e, p))
+}
+
+/// The editor's text fields, which the script places by name (`slot`).
+fn editor_fields(e: &Editor, p: &Palette) -> Vec<(String, El)> {
+    let address_label = if e.kind == Kind::Socket { "Socket address" } else { "Server address" };
+    let address = rune::text_input(&e.address, font::MONO)
+        .key("connection-address")
+        .placeholder(e.kind.placeholder(), p.text_tertiary)
+        .caret(p.accent, p.accent.alpha(0.3))
+        .w_full()
+        .h(64.0)
+        .padding(7.0)
+        .radius(6.0)
+        .fill(p.canvas)
+        .border(1.0, if e.address.focused { p.accent } else { p.border })
+        .label(address_label)
+        .on_edit(|w: &mut Settings| &mut w.editor.as_mut().expect("editor open").address);
+    let name = field("connection-name", &e.name, "Studio", false, p)
+        .w(260.0)
+        .autofocus()
+        .on_edit(|w: &mut Settings| &mut w.editor.as_mut().expect("editor open").name);
+    let relays = field("relay-urls", &e.relays, "Optional, comma-separated", false, p)
+        .grow(1.0)
+        .on_edit(|w: &mut Settings| &mut w.editor.as_mut().expect("editor open").relays);
+    let relays = if e.direct_only { relays.disabled(true) } else { relays };
+    vec![("connection-name".into(), name), ("connection-address".into(), address), ("relay-urls".into(), relays)]
+}
+
+/// Cancel, Test Connection and Save, the default button.
+fn editor_footer(e: &Editor, p: &Palette) -> El {
+    let ready = !e.fields_empty();
+    let mut footer = row()
+        .w_full()
+        .px(20.0)
+        .py(14.0)
+        .gap(8.0)
+        .center_y()
+        .child(button("connection-cancel", "Cancel", false, p).on_press(|w: &mut Settings| w.editor = None))
+        .child(el().grow(1.0));
+    if e.testing() {
+        footer = footer.child(text("Testing…").font(font::CAPTION).color(p.text_secondary));
+    }
+    footer
+        .child(action(
+            "connection-test",
+            "Test Connection",
+            false,
+            ready && !e.testing() && !e.loading_identity,
+            p,
+            Settings::test,
+        ))
+        .child(action("connection-save", "Save", true, ready, p, Settings::save_editor).default_button())
+}
+
+#[cfg(test)]
+fn rust_editor(w: &Settings, e: &Editor, p: &Palette) -> El {
     let title = if e.original.is_none() { "Add connection" } else { "Edit connection" };
     let header = row()
         .w_full()
@@ -284,7 +348,8 @@ fn editor(w: &Settings, e: &Editor, p: &Palette) -> El {
                     )))
                 }
                 Some(peer) => {
-                    let (copy_peer, copy_cmd) = (peer.clone(), enrollment_command(peer, &w.resolved_name()));
+                    let (copy_peer, copy_cmd) =
+                        (peer.clone(), crate::settings::enrollment_command(peer, &w.resolved_name()));
                     auth =
                         auth.child(text(peer.clone()).font(font::MONO_CAPTION).color(p.text).selectable(true)).child(
                             row()
