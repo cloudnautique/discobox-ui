@@ -611,8 +611,13 @@ Resources sheet:
 - A health notice and a storage breakdown.
 - A table: Box, CPU cores, Memory, Disk, Processes. Multi-select is allowed.
 - Rune reads the flat project sandbox listing when the sheet opens or refreshes.
-  The table shows every non-archived box on the selected pool and identifies
-  each child's current lead. Resource sorting applies across all rows.
+  The table shows every non-archived box on the selected pool, stopped ones
+  included, and identifies each child's current lead. Boxes the event inventory
+  has but the listing omits are added from it. A box with no reported pool is on
+  the project's only pool; with several pools it is counted in "N boxes have no
+  reported pool." Resource sorting applies across all rows.
+- A stopped row shows its disk, reads "Idle" for CPU and memory, and can't be
+  selected: only running boxes can be stopped.
 - A "Details" disclosure.
 - Buttons:
   - "Stop Selected…";

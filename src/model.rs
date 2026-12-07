@@ -321,6 +321,11 @@ impl Sandbox {
         reported.or_else(|| self.tag("branch")).filter(|b| !b.is_empty()).map(str::to_string)
     }
 
+    /// The pool the box is placed on, if the listing reports one (an empty id is none).
+    pub fn reported_pool(&self) -> Option<&str> {
+        self.pool_id.as_deref().map(str::trim).filter(|id| !id.is_empty())
+    }
+
     pub fn title(&self) -> &str {
         if self.display_name.is_empty() { &self.id } else { &self.display_name }
     }

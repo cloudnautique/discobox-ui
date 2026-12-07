@@ -68,6 +68,17 @@ impl Sort {
             _ => None,
         }
     }
+
+    /// The reading as the Pool resources table shows it. A box that isn't running uses no CPU
+    /// or memory, so those read "Idle"; its disk still counts.
+    pub fn shown(self, b: &Sandbox) -> String {
+        match self {
+            Sort::Disk => bytes(self.reading(b)),
+            _ if !b.is_running() => "Idle".into(),
+            Sort::Cpu => cpu(self.reading(b)),
+            Sort::Memory => bytes(self.reading(b)),
+        }
+    }
 }
 
 pub fn epoch() -> f64 {

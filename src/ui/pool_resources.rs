@@ -241,6 +241,10 @@ fn inventory(s: &State, r: &Resources, p: &Palette) -> El {
             body = body.child(box_row(b, r.lead_title(b), r.selected.contains(&b.id), p));
         }
     }
+    let unplaced = s.unplaced_resource_boxes();
+    if unplaced > 0 {
+        body = body.child(note(&format!("{unplaced} boxes have no reported pool."), p));
+    }
     if r.demo {
         body = body.child(
             row()
@@ -279,15 +283,16 @@ fn box_row(b: &Sandbox, lead: Option<&str>, selected: bool, p: &Palette) -> El {
                         .truncate()
                         .w(166.0),
                 )
-                .child(note(&resources::cpu(Sort::Cpu.reading(b)), p).w(85.0))
-                .child(note(&resources::bytes(Sort::Memory.reading(b)), p).w(85.0))
-                .child(note(&resources::bytes(Sort::Disk.reading(b)), p).w(85.0)),
+                .child(note(&Sort::Cpu.shown(b), p).w(85.0))
+                .child(note(&Sort::Memory.shown(b), p).w(85.0))
+                .child(note(&Sort::Disk.shown(b), p).w(85.0)),
         )
         .key(format!("pool-box-{id}"))
         .role("checkbox")
         .checked(selected)
         .label(lead.map_or_else(|| b.title().to_owned(), |lead| format!("{}, lead {}", b.title(), lead)))
-        .focusable(true)
+        .focusable(b.is_running())
+        .disabled(!b.is_running())
         .on_press(move |s: &mut State| s.toggle_resource_box(id.clone()));
     if selected && let Some(report) = &b.runtime.resources {
         if let Some(age) = report["observedAt"].as_str().and_then(resources::report_age) {
