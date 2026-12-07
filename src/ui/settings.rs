@@ -407,10 +407,6 @@ fn disclosure(key: &str, title: &str, open: bool, p: &Palette, toggle: fn(&mut S
 }
 
 fn remove_dialog(w: &Settings, i: usize, p: &Palette) -> El {
-    #[cfg(test)]
-    if super::parity::rust_oracle() {
-        return rust_remove_dialog(w, i, p);
-    }
     let words = w.psycho.render_in::<Settings, _>("settingsSheet", &super::psycho::settings::remove_sheet(w, i), p);
     col().w_full().padding(20.0).gap(10.0).child(words).child(remove_buttons(p))
 }
@@ -438,45 +434,5 @@ fn remove_buttons(p: &Palette) -> El {
                 .default_button()
                 .on_press(Settings::confirm_remove)
                 .child(text("Remove").font(font::CALLOUT_MEDIUM).color(rune::Color::WHITE)),
-        )
-}
-
-#[cfg(test)]
-fn rust_remove_dialog(w: &Settings, i: usize, p: &Palette) -> El {
-    let name = w.prefs.saved_connections.get(i).map(|c| c.name.clone()).unwrap_or_default();
-    col()
-        .w_full()
-        .padding(20.0)
-        .gap(10.0)
-        .child(text("Remove saved computer?").font(font::HEADLINE).color(p.text))
-        .child(caption_text(
-            &format!(
-                "Remove {name}? This removes the saved address. Access and any active connection remain available."
-            ),
-            p,
-        ))
-        .child(
-            row()
-                .w_full()
-                .pt(8.0)
-                .gap(8.0)
-                .child(el().grow(1.0))
-                .child(button("remove-cancel", "Cancel", false, p).on_press(|w: &mut Settings| w.removing = None))
-                .child(
-                    row()
-                        .key("remove-confirm")
-                        .h(24.0)
-                        .px(10.0)
-                        .center_y()
-                        .radius(6.0)
-                        .fill(p.danger)
-                        .cursor(Cursor::Pointer)
-                        .focusable(true)
-                        .role("button")
-                        .label("Remove")
-                        .default_button()
-                        .on_press(Settings::confirm_remove)
-                        .child(text("Remove").font(font::CALLOUT_MEDIUM).color(rune::Color::WHITE)),
-                ),
         )
 }
