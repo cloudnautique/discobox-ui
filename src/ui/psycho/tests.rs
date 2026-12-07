@@ -297,6 +297,9 @@ fn rune_types_match_the_engine() {
         ("WrapAnywhereProps", "wrapAnywhere"),
         ("SegmentedProps", "segmented"),
         ("UsageResizeProps", "usageResize"),
+        ("StatusLightProps", "statusLight"),
+        ("SemanticsProps", "semantics"),
+        ("ContextMenuProps", "contextMenu"),
     ] {
         // Each declared prop renders without an unknown-prop error (strict in debug builds) ...
         let props: Vec<_> = declared(interface).into_iter().filter(|p| p != "key").collect();
@@ -309,12 +312,18 @@ fn rune_types_match_the_engine() {
             "selected" => "0",
             "grow" => "1",
             "onPick" => "() => {}",
+            "light" => "\"on\"",
+            "role" => "\"option\"",
+            "menu" => "\"box\"",
+            "host" | "box" => "\"demo\"",
             _ => "true",
         };
         let attrs: String = props.iter().map(|p| format!(" {p}={{{}}}", sample(p))).collect();
         let child = if node == "icon" {
             "x"
-        } else if node == "spinner" {
+        } else if node == "semantics" || node == "contextMenu" {
+            "<box />"
+        } else if node == "spinner" || node == "statusLight" {
             ""
         } else {
             "words"
@@ -550,4 +559,93 @@ fn a_dev_build_says_when_the_scripts_model_differs() {
     assert!(notice.starts_with("This build doesn’t match your scripts: psycho/model.ts is "), "{notice}");
     assert!(notice.matches(|c: char| c.is_ascii_hexdigit()).count() >= 16, "{notice}");
     assert!(model_mismatch(built, None).is_some(), "a folder without model.ts is reported");
+}
+
+// Pixel parity for the box list's move to TSX (`ui::parity`), deleted with the Rust view.
+
+fn boxes_mode(box_id: &str) -> State {
+    let mut s = demo(box_id, "services");
+    s.sidebar_mode = crate::app::SidebarMode::Boxes;
+    s
+}
+
+fn assert_parity(name: &str, make: impl Fn() -> State) {
+    let Some(gpu) = crate::ui::parity::gpu() else { return };
+    let dark = make().prefs.app_appearance.is_dark(true);
+    let rust =
+        crate::ui::parity::with_rust_views(|| crate::ui::parity::render(&gpu, make(), crate::ui::parity::SIZE, dark));
+    let script = crate::ui::parity::render(&gpu, make(), crate::ui::parity::SIZE, dark);
+    crate::ui::parity::assert_same(name, &rust, &script);
+}
+
+#[test]
+fn parity_box_list() {
+    assert_parity("box-list", || boxes_mode("demo-ui"));
+    assert_parity("box-list-light", || {
+        let mut s = boxes_mode("demo-ui");
+        s.prefs.app_appearance = crate::theme::Appearance::Light;
+        s
+    });
+}
+
+#[test]
+fn parity_box_list_groupings() {
+    for g in [
+        crate::prefs::Grouping::None,
+        crate::prefs::Grouping::Parent,
+        crate::prefs::Grouping::Harness,
+        crate::prefs::Grouping::State,
+        crate::prefs::Grouping::Tag,
+    ] {
+        assert_parity(&format!("box-list-{}", g.key()), || {
+            let mut s = boxes_mode("demo-ui");
+            s.prefs.box_grouping = g;
+            s
+        });
+    }
+}
+
+#[test]
+fn parity_box_list_states() {
+    assert_parity("box-list-collapsed", || {
+        let mut s = boxes_mode("demo-ui");
+        let name = match s.sidebar_rows().into_iter().find(|r| matches!(r, crate::app::SidebarRow::Group { .. })) {
+            Some(crate::app::SidebarRow::Group { name, .. }) => name,
+            _ => panic!("no group"),
+        };
+        s.toggle_group(&name);
+        s
+    });
+    assert_parity("box-list-multi-select", || {
+        let mut s = boxes_mode("demo-ui");
+        let all: Vec<_> = s.hosts[0].boxes.iter().take(3).map(|b| BoxRef::new("demo", &b.id)).collect();
+        s.box_selection = all;
+        s
+    });
+    assert_parity("box-list-pending", || {
+        let mut s = boxes_mode("demo-ui");
+        s.pending_actions.push((BoxRef::new("demo", "demo-api"), "start".into()));
+        s
+    });
+    assert_parity("box-list-no-match", || {
+        let mut s = boxes_mode("demo-ui");
+        s.search.text = "zzzz-no-such-box".into();
+        s
+    });
+    assert_parity("box-list-filtered-empty", || {
+        let mut s = boxes_mode("demo-ui");
+        s.search.text = "zzzz-no-such-box".into();
+        s.filter = crate::app::ActivityFilter::Running;
+        s
+    });
+    assert_parity("box-list-archived", || {
+        let mut s = boxes_mode("demo-ui");
+        s.filter = crate::app::ActivityFilter::Archived;
+        s
+    });
+    assert_parity("box-list-loading", || {
+        let mut s = boxes_mode("demo-ui");
+        s.hosts[0].loaded = false;
+        s
+    });
 }

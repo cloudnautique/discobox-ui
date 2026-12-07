@@ -6,6 +6,7 @@
 //! committed file and the Rust types disagree. Requests are decoded with serde, which enforces
 //! the same types at run time.
 
+use super::boxes::{BoxKey, Filter};
 use super::inspector::Section;
 use serde::{Deserialize, Serialize};
 
@@ -43,6 +44,33 @@ pub enum Action {
     // The usage shelf (`usage.rs`).
     ToggleUsage {},
     UsageDetails {},
+    // Boxes (`boxes.rs`).
+    /// A press on a box row: `shift` extends the selection, `add` (⌘, or Ctrl off macOS)
+    /// toggles the box in it.
+    SelectBox {
+        key: BoxKey,
+        shift: bool,
+        add: bool,
+    },
+    /// Opens the confirmation sheet for a box action by id (`start`, `stop`, `archive`, …),
+    /// as the box menu does. Nothing runs until it is confirmed there.
+    BoxAction {
+        key: BoxKey,
+        action: String,
+    },
+    ToggleGroup {
+        name: String,
+    },
+    SetFilter {
+        filter: Filter,
+    },
+    ClearFilters {},
+    // Connections (`connections.rs`).
+    /// Scopes the sidebar to one computer by id, or to all with none.
+    SetScope {
+        #[cfg_attr(test, ts(optional))]
+        computer: Option<String>,
+    },
 }
 
 impl Action {

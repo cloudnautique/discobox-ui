@@ -8,7 +8,111 @@
  * A script's `disabled` is presentation, not permission: each view's `apply` checks again what
  * the Rust view would have disabled.
  */
-export type Action = { "type": "setSection", section: Section, } | { "type": "closeInspector", } | { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, } | { "type": "toggleUsage", } | { "type": "usageDetails", };
+export type Action = { "type": "setSection", section: Section, } | { "type": "closeInspector", } | { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, } | { "type": "toggleUsage", } | { "type": "usageDetails", } | { "type": "selectBox", key: BoxKey, shift: boolean, add: boolean, } | { "type": "boxAction", key: BoxKey, action: string, } | { "type": "toggleGroup", name: string, } | { "type": "setFilter", filter: Filter, } | { "type": "clearFilters", } | { "type": "setScope", computer?: string, };
+
+/**
+ * Everything about one box a view may show.
+ */
+export type BoxItem = { key: BoxKey, title: string, description?: string, 
+/**
+ * `running`, `stopped`, … (`Lifecycle`, lower case).
+ */
+lifecycle: string, 
+/**
+ * `Running`, `Stopped`, …
+ */
+lifecycleTitle: string, light: Light, 
+/**
+ * The status light's working arc.
+ */
+working: boolean, repository?: string, branch?: string, harness?: string, 
+/**
+ * The computer's name.
+ */
+computer: string, 
+/**
+ * The computer is connected; last-known boxes of one that isn't are dimmed.
+ */
+reachable: boolean, 
+/**
+ * The id of an action in flight (`start`, `stop`, …).
+ */
+pending?: string, 
+/**
+ * The runtime's error message.
+ */
+error?: string, 
+/**
+ * Running with a warning.
+ */
+warning?: string, repair?: Repair, 
+/**
+ * The upgrade badge's tooltip, when an upgrade is available.
+ */
+upgrade?: string, 
+/**
+ * Selected, or part of the multiple selection.
+ */
+selected: boolean, 
+/**
+ * The box actions available now, by id (`start`, `stop`, `archive`, …).
+ */
+actions: Array<string>, 
+/**
+ * `key=value` or `key` for each tag.
+ */
+tags: Array<string>, };
+
+/**
+ * A box's identity: the computer it is on and its id. Every box action names one.
+ */
+export type BoxKey = { host: string, box: string, };
+
+/**
+ * What the sidebar's box list slot receives (`psycho/boxes/list.tsx`).
+ */
+export type BoxListModel = { boxes: BoxesModel, connections: ConnectionsModel, 
+/**
+ * Status lights may spin: the window is active and motion isn't reduced.
+ */
+animateLights: boolean, };
+
+/**
+ * One row of the box list, in order.
+ */
+export type BoxRow = { "row": "section", title: string, } | { "row": "group", name: string, kind: GroupKind, count: number, collapsed: boolean, } | { "row": "box", item: BoxItem, depth: number, hasChildren: boolean, };
+
+export type BoxesModel = { 
+/**
+ * Some computer in scope has listed its boxes.
+ */
+loaded: boolean, rows: Array<BoxRow>, search: string, filter: Filter, tagFilters: Array<string>, tagMatchAll: boolean, grouping: GroupKind, 
+/**
+ * More than one computer and no scope: rows name their computer.
+ */
+showComputer: boolean, 
+/**
+ * Live boxes in scope, running ones, and ones that need attention.
+ */
+total: number, running: number, attention: number, 
+/**
+ * Boxes in the multiple selection.
+ */
+selection: number, };
+
+export type Computer = { id: string, name: string, address: string, local: boolean, demo: boolean, state: ConnectionState, 
+/**
+ * `Connected`, `Reconnecting…`, `Demo`, … (§2.17).
+ */
+badge: string, error?: string, 
+/**
+ * It has listed its boxes.
+ */
+loaded: boolean, 
+/**
+ * Its live boxes.
+ */
+boxes: number, };
 
 export type ComputerCard = { name: string, 
 /**
@@ -20,7 +124,32 @@ delayed?: string, readings: Array<HarnessReading>,
  */
 empty?: string, };
 
+/**
+ * A connection's state (`Connection`), without its data.
+ */
+export type ConnectionState = "connecting" | "connected" | "recovering" | "needsAction" | "disconnected";
+
+export type ConnectionsModel = { computers: Array<Computer>, 
+/**
+ * The computer the sidebar is scoped to, by id; none for all.
+ */
+scope?: string, 
+/**
+ * The first connection error among the computers in scope.
+ */
+scopeError?: string, };
+
 export type Fact = { label: string, value: string, };
+
+/**
+ * `ActivityFilter`.
+ */
+export type Filter = "all" | "running" | "needsAttention" | "archived";
+
+/**
+ * `Grouping`, as the sidebar groups boxes.
+ */
+export type GroupKind = "repository" | "parent" | "harness" | "state" | "tag" | "none";
 
 export type HarnessReading = { name: string, 
 /**
@@ -29,6 +158,11 @@ export type HarnessReading = { name: string,
 age: string, bars: Array<QuotaBar>, };
 
 export type InspectorModel = { section: Section, facts: Array<Fact>, description?: string, tags: Array<Tag>, services: ServicesModel, };
+
+/**
+ * The status light's colour (`widgets::status_light`).
+ */
+export type Light = "on" | "off" | "attention" | "error" | "unavailable";
 
 /**
  * One forwarded port.
@@ -63,6 +197,11 @@ percent: string,
  * 90% or more used.
  */
 warning: boolean, };
+
+/**
+ * A repair badge: needed (filled, red) or in progress, with its tooltip.
+ */
+export type Repair = { needed: boolean, tooltip: string, };
 
 export type Section = "services" | "box" | "tags";
 

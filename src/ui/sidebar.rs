@@ -44,8 +44,10 @@ pub fn sidebar(s: &State, animate_lights: bool, p: &Palette) -> El {
                         &s.prefs.collapsed_computer_repository_groups,
                     ),
                     (&s.selected, &s.box_selection, &s.pending_actions, animate_lights, p.dark),
+                    // A hot-reloaded script shows without anything else changing.
+                    s.psycho.version(),
                 ),
-                || list(s, animate_lights, p),
+                || box_list(s, animate_lights, p),
             ))
             .child(super::actions::bulk_bar(s, p)),
     }
@@ -352,6 +354,21 @@ fn computer_menu(s: &State, id: &str, at: impl Into<rune::PopupAnchor>, tx: &mut
         }
         _ => {}
     });
+}
+
+/// The box list, drawn by `psycho/boxes/list.tsx`. In parity tests the Rust view it replaces
+/// draws instead.
+fn box_list(s: &State, animate_lights: bool, p: &Palette) -> El {
+    #[cfg(test)]
+    if super::parity::rust_oracle() {
+        return list(s, animate_lights, p);
+    }
+    let model = super::psycho::boxes::BoxListModel {
+        boxes: super::psycho::boxes::model(s),
+        connections: super::psycho::connections::model(s),
+        animate_lights,
+    };
+    s.psycho.render("boxList", &model, p)
 }
 
 fn list(s: &State, animate_lights: bool, p: &Palette) -> El {
