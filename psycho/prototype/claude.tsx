@@ -4,7 +4,7 @@
 // prototype's clock, and the requests it makes are real prototype approvals.
 import type { ClaudeModel, PrototypeModel } from "../model";
 import { Btn, C, Card, Dot, Hairline, Label, P, Pill, T, Tile, VLine, go } from "./kit";
-import { CLAUDE_FACTORY, CLAUDE_REPO, JOBS, approvalShort, claudeLines, mcpUrl } from "./copy";
+import { CLAUDE_FACTORY, CLAUDE_REPO, JOBS, approvalShort, claudeLines, computerName, mcpUrl } from "./copy";
 
 function Mono(p: { children: string }) {
   return (
@@ -64,7 +64,7 @@ function Progress({ c, m }: { c: ClaudeModel | undefined; m: PrototypeModel }) {
         <Pill>Simulated</Pill>
       </row>
       <box h={6} />
-      <Mark on={c.said >= 2} title="Claude connected" detail={m.computer} />
+      <Mark on={c.said >= 2} title="Claude connected" detail={computerName(m)} />
       <Mark on={c.said >= 3} title="Picked a factory" detail={CLAUDE_FACTORY} />
       <Mark on={c.said >= 5} now={c.asking} title="Answered the factory’s questions" detail={c.said >= 5 ? `${CLAUDE_REPO} · ${job}` : "you answer in Claude"} />
       <Mark on={c.said >= 8 && asks.length === 0} now={c.said >= 8 && asks.length > 0} title="Access approved here" detail={c.said >= 8 ? `${answered} of 2` : ""} />
@@ -84,7 +84,7 @@ function Progress({ c, m }: { c: ClaudeModel | undefined; m: PrototypeModel }) {
 
 /** What the user sees in Claude: the conversation so far, and the reply it waits for. */
 function Chat({ c, m }: { c: ClaudeModel | undefined; m: PrototypeModel }) {
-  const lines = c !== undefined ? claudeLines(m.computer, c.job, c.boxes, c.github).slice(0, c.said) : [];
+  const lines = c !== undefined ? claudeLines(computerName(m), c.job, c.boxes, c.github).slice(0, c.said) : [];
   const typing = c !== undefined && !c.asking && !c.approving && c.said < 11;
   return (
     <col w={430} h="full" fill={C.canvas}>
@@ -132,14 +132,14 @@ function Chat({ c, m }: { c: ClaudeModel | undefined; m: PrototypeModel }) {
 
 export function ClaudeSetup({ m }: { m: PrototypeModel }) {
   const c = m.claude;
-  const url = mcpUrl(m.computer);
+  const url = mcpUrl(computerName(m));
   return (
     <row grow={1} h="full" minW={0}>
       <col grow={1} minW={0} h="full" fill={C.window} px={40} pt={28} pb={24} gap={20} scrollY>
         <col gap={6} maxW={620} w="full">
           <Label>Set it up with Claude</Label>
           <text {...T.display}>Let Claude set up your manager</text>
-          <P style={T.bodySecondary}>{`Add the Discobox MCP server to Claude. Claude asks you what the factory needs to know, sets the manager up on ${m.computer}, and you approve its access here. Claude can’t grant access itself.`}</P>
+          <P style={T.bodySecondary}>{`Add the Discobox MCP server to Claude. Claude asks you what the factory needs to know, sets the manager up on ${computerName(m)}, and you approve its access here. Claude can’t grant access itself.`}</P>
         </col>
         <col maxW={620} w="full" gap={18}>
           <Step n="1" title="Add the Discobox MCP server to Claude" done={c !== undefined}>

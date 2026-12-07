@@ -1,9 +1,9 @@
 // A box, open in the new shell: its header, scripted here, over the classic workspace (agent
 // terminal and shells, or files, and the inspector), which Rust places under it
 // (`ui::prototype_live`). Opened from a manager's worker, the header speaks of the worker.
-import type { BoxModel, PrototypeModel } from "../model";
+import type { BoxItem, PrototypeModel } from "../model";
 import { Btn, C, Dot, Hairline, Light, Pill, T, Tile, go } from "./kit";
-import { initials, taskSub } from "./copy";
+import { boxAttention, boxRunning, initials, taskSub } from "./copy";
 
 const PRIMARY: Record<string, string> = { start: "Start", stop: "Stop", restore: "Restore" };
 
@@ -17,7 +17,7 @@ function Chip(p: { children: string }) {
 
 export function BoxPage({ m }: { m: PrototypeModel }) {
   const open = m.openBox;
-  const b: BoxModel | undefined = m.boxes.find((x) => x.id === open?.id);
+  const b: BoxItem | undefined = m.boxes.find((x) => x.key.box === open?.id);
   if (open === undefined || b === undefined) {
     return (
       <col w="full" px={24} py={16} gap={4} fill={C.window}>
@@ -29,7 +29,7 @@ export function BoxPage({ m }: { m: PrototypeModel }) {
   const opened = m.openedTask;
   const task = opened !== undefined ? m.managers[opened[0]]?.tasks[opened[1]] : undefined;
   // The manager this box belongs to: the one it runs, or the one whose worker it is.
-  const g = opened !== undefined ? m.managers[opened[0]] : m.managers.find((x) => x.boxId === b.id);
+  const g = opened !== undefined ? m.managers[opened[0]] : m.managers.find((x) => x.boxId === b.key.box);
   const isManager = task === undefined && g !== undefined;
   const index = g !== undefined ? m.managers.indexOf(g) : -1;
   const title = task?.title ?? (isManager ? g.name : b.title);
@@ -41,21 +41,21 @@ export function BoxPage({ m }: { m: PrototypeModel }) {
         <Tile dark={task === undefined} size={34}>{tile}</Tile>
         <col gap={4} grow={1} minW={0}>
           <row gap={8} align="center">
-            <Light state={b.attention ? "attention" : b.running ? "done" : "idle"} />
+            <Light state={boxAttention(b) ? "attention" : boxRunning(b) ? "done" : "idle"} />
             <text {...T.title} noWrap truncate>{title}</text>
-            <Pill accent={b.attention}>{b.status}</Pill>
+            <Pill accent={boxAttention(b)}>{b.lifecycleTitle}</Pill>
           </row>
           <row gap={6} align="center">
             {task !== undefined && <text {...T.caption}>{`${taskSub(task)} · a worker of ${g?.name ?? ""}`}</text>}
             {isManager && <text {...T.caption}>{`Manager · ${g.repo ?? "no repository yet"}`}</text>}
-            {task === undefined && !isManager && b.repo !== undefined && <Chip>{b.repo}</Chip>}
+            {task === undefined && !isManager && b.repository !== undefined && <Chip>{b.repository}</Chip>}
             {task === undefined && !isManager && b.branch !== undefined && <Chip>{b.branch}</Chip>}
 
           </row>
         </col>
         {g !== undefined && <Btn k="box-manager" small kind="ghost" onPress={go({ op: "openManager", index })}>{isManager ? "Manager page" : `Open ${g.name}`}</Btn>}
         <Btn k="box-files" small onPress={go({ op: "boxFiles" })}>{open.files ? "Terminal" : "Files"}</Btn>
-        <Btn k="box-desktop" small disabled={!b.running || open.desktopOpening || open.pending} onPress={go({ op: "boxDesktop" })}>
+        <Btn k="box-desktop" small disabled={!boxRunning(b) || open.desktopOpening || open.pending} onPress={go({ op: "boxDesktop" })}>
           {open.desktopOpening ? "Opening…" : "Desktop"}
         </Btn>
         <Btn k="box-inspector" small kind={open.inspector ? "secondary" : "ghost"} onPress={go({ op: "boxInspector" })}>

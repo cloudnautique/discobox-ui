@@ -1,7 +1,7 @@
 // The prototype's words: option lists, the assessment's script, and how ages, expiries and
 // access are said. The model (src/ui/psycho/prototype.rs) carries indices, ids and ages in
 // seconds; everything a person reads is built here or in the views.
-import type { Access, ApprovalModel, Job, ManagerModel, TaskModel } from "../model";
+import type { Access, ApprovalModel, BoxItem, ConnectionsModel, Job, ManagerModel, TaskModel } from "../model";
 
 /** Grant lifetimes, as `DURATION_HOURS` in src/app/prototype.rs. */
 export const DURATIONS = ["1 hour", "8 hours", "24 hours", "30 days"];
@@ -112,6 +112,21 @@ export function agentLog(step: number, waiting: boolean): string[] {
     case 3: return ["› gh label list --json name,description", "› 9 labels unused for a year"];
     default: return ["› Writing report.md"];
   }
+}
+
+// ── Boxes and computers, from the `boxes` and `connections` area models ─────────────────────
+
+/** The computer the prototype runs on: the one demo computer. */
+export function computerName(m: { connections: ConnectionsModel }): string {
+  return m.connections.computers[0]?.name ?? "Demo computer";
+}
+
+export function boxRunning(b: BoxItem): boolean {
+  return b.lifecycle === "running";
+}
+
+export function boxAttention(b: BoxItem): boolean {
+  return b.light === "attention" || b.light === "error";
 }
 
 // ── Saying things ───────────────────────────────────────────────────────────────────────────

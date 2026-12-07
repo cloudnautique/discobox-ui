@@ -3,7 +3,7 @@
 import type { Child } from "@rune/ui";
 import type { ApprovalModel, ManagerModel, PrototypeModel, SheetModel } from "../model";
 import { Btn, C, Card, Check, CheckRow, Dot, Hairline, Label, Link, P, Pill, Radio, T, Tile, Toggle, VLine, go } from "./kit";
-import { CLAUDE_REPO, DURATIONS, accessRoute, accessText, accessVerb, ago, approvalTitle, expiresSoon, expiry, initials } from "./copy";
+import { CLAUDE_REPO, DURATIONS, accessRoute, accessText, accessVerb, ago, approvalTitle, computerName, expiresSoon, expiry, initials } from "./copy";
 
 /** The manager being set up, or else the one showing. */
 function managerName(m: PrototypeModel): string {
@@ -36,7 +36,7 @@ export function Credentials({ m }: { m: PrototypeModel }) {
       <row gap={12} align="end" w="full">
         <col gap={6} grow={1} minW={0}>
           <text {...T.display}>Credentials</text>
-          <P style={T.bodySecondary}>{`Tokens on ${m.computer}, and which boxes may use them. Boxes only ever see stand-ins.`}</P>
+          <P style={T.bodySecondary}>{`Tokens on ${computerName(m)}, and which boxes may use them. Boxes only ever see stand-ins.`}</P>
         </col>
         <Link k="creds-explain" onPress={go({ op: "explain" })}>How credentials work</Link>
       </row>
@@ -325,7 +325,7 @@ function ApprovalSheet({ a, m }: { a: ApprovalModel; m: PrototypeModel }) {
             <text {...T.body} w="full" wrap>{`“${a.reason}”`}</text>
           </col>
           <col w="full" radius={10} border={C.line} borderWidth={1}>
-            <Fact label="Credential"><text {...T.callout}>{a.delegated ? `${a.credential} · from ${manager}` : boxes ? `${a.credential} · issued by ${m.computer}` : a.credential}</text></Fact>
+            <Fact label="Credential"><text {...T.callout}>{a.delegated ? `${a.credential} · from ${manager}` : boxes ? `${a.credential} · issued by ${computerName(m)}` : a.credential}</text></Fact>
             <Hairline />
             <Fact label="Where it works">
               <text {...T.callout}>{accessText(a.access, repo)}</text>

@@ -2,9 +2,9 @@
 // managers (with "+" for another) and the worker boxes each runs under it, and every other box
 // on the computer as a tree.
 import type { Child } from "@rune/ui";
-import type { BoxModel, PrototypeModel, Screen } from "../model";
+import type { BoxItem, PrototypeModel, Screen } from "../model";
 import { Btn, C, Dot, Label, Light, T, go } from "./kit";
-import { ago, approvalShort, taskSub } from "./copy";
+import { ago, approvalShort, boxAttention, boxRunning, computerName, taskSub } from "./copy";
 
 type Nav = { k: string; glyph: string; title: string; screen: Screen; count?: number };
 
@@ -50,14 +50,14 @@ function Section(p: { title: string; action?: Child; children?: Child }) {
   );
 }
 
-function boxLight(b: BoxModel): string {
-  return b.attention ? "attention" : b.running ? "done" : "idle";
+function boxLight(b: BoxItem): string {
+  return boxAttention(b) ? "attention" : boxRunning(b) ? "done" : "idle";
 }
 
-function boxSub(b: BoxModel): string {
-  if (b.attention) return b.status;
-  const where = [b.repo, b.branch].filter((x) => x !== undefined).join(" · ");
-  return where !== "" ? `${b.status} · ${where}` : b.status;
+function boxSub(b: BoxItem): string {
+  if (boxAttention(b)) return b.lifecycleTitle;
+  const where = [b.repository, b.branch].filter((x) => x !== undefined).join(" · ");
+  return where !== "" ? `${b.lifecycleTitle} · ${where}` : b.lifecycleTitle;
 }
 
 /** The "+" beside a section's title. */
@@ -79,9 +79,9 @@ export function Sidebar({ m }: { m: PrototypeModel }) {
   const opened = m.openedTask;
   // A manager's box and everything under it belong to the manager; the rest are yours.
   const owned = new Set(m.managers.map((g) => g.boxId).filter((id) => id !== undefined));
-  for (const b of m.boxes) if (b.parent !== undefined && owned.has(b.parent)) owned.add(b.id);
-  const others = m.boxes.filter((b) => !owned.has(b.id));
-  const shown = new Set(others.map((b) => b.id));
+  for (const b of m.boxes) if (b.parent !== undefined && owned.has(b.parent)) owned.add(b.key.box);
+  const others = m.boxes.filter((b) => !owned.has(b.key.box));
+  const shown = new Set(others.map((b) => b.key.box));
   const nav: Nav[] = [
     { k: "nav-home", glyph: "H", title: "Home", screen: "home" },
     { k: "nav-inbox", glyph: "I", title: "Inbox", screen: "inbox", count: m.approvals.length },
@@ -92,7 +92,7 @@ export function Sidebar({ m }: { m: PrototypeModel }) {
     <col key="proto-sidebar" w={232} h="full" fill={C.sidebar} px={10} pt={12} pb={10} gap={10}>
       <row h={34} px={8} gap={8} align="center" radius={8} fill={C.window} border={C.line} borderWidth={1}>
         <Dot color={C.accent} size={7} />
-        <text size={12} weight={600} color={C.ink} grow={1} noWrap truncate>{m.computer}</text>
+        <text size={12} weight={600} color={C.ink} grow={1} noWrap truncate>{computerName(m)}</text>
         <Label>Demo</Label>
       </row>
       <col gap={2}>{nav.map((n) => <NavRow n={n} selected={n.screen === navScreen} />)}</col>
@@ -112,7 +112,7 @@ export function Sidebar({ m }: { m: PrototypeModel }) {
           {m.managers.map((g, gi) => {
             const here = gi === m.current;
             const tasked = new Set(g.tasks.map((t) => t.boxId).filter((id) => id !== undefined));
-            const extra = m.boxes.filter((b) => g.boxId !== undefined && b.parent === g.boxId && !tasked.has(b.id));
+            const extra = m.boxes.filter((b) => g.boxId !== undefined && b.parent === g.boxId && !tasked.has(b.key.box));
             return (
               <col gap={2} w="full">
                 <Row k={`side-manager-${gi}`} title={g.name} sub={g.repo ?? "No repository yet"}
@@ -125,8 +125,8 @@ export function Sidebar({ m }: { m: PrototypeModel }) {
                     onPress={go({ op: "openTask", manager: gi, index: i })} />
                 ))}
                 {extra.map((b) => (
-                  <Row k={`side-box-${b.id}`} depth={1} title={b.title} sub={boxSub(b)} light={boxLight(b)}
-                    selected={open === b.id && opened === undefined} onPress={go({ op: "selectBox", id: b.id })} />
+                  <Row k={`side-box-${b.key.box}`} depth={1} title={b.title} sub={boxSub(b)} light={boxLight(b)}
+                    selected={open === b.key.box && opened === undefined} onPress={go({ op: "selectBox", id: b.key.box })} />
                 ))}
               </col>
             );
@@ -135,9 +135,9 @@ export function Sidebar({ m }: { m: PrototypeModel }) {
         <Section title={`Boxes · ${others.length}`}>
           {others.length === 0 && <row px={8} py={4}><text {...T.caption} color={C.ink3}>Boxes you start yourself show up here.</text></row>}
           {others.map((b) => (
-            <Row k={`side-box-${b.id}`} depth={b.parent !== undefined && shown.has(b.parent) ? 1 : 0} title={b.title}
-              sub={boxSub(b)} light={boxLight(b)} selected={open === b.id && m.openedTask === undefined}
-              onPress={go({ op: "selectBox", id: b.id })} />
+            <Row k={`side-box-${b.key.box}`} depth={b.parent !== undefined && shown.has(b.parent) ? 1 : 0} title={b.title}
+              sub={boxSub(b)} light={boxLight(b)} selected={open === b.key.box && m.openedTask === undefined}
+              onPress={go({ op: "selectBox", id: b.key.box })} />
           ))}
         </Section>
       </col>

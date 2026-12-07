@@ -4,7 +4,7 @@
 import type { Child } from "@rune/ui";
 import type { PrototypeModel, SetupModel } from "../model";
 import { Btn, C, Card, Check, Dot, Hairline, Label, Link, P, Pill, Radio, T, Tile, VLine, go } from "./kit";
-import { DURATIONS, FACTORIES, JOBS, RECENT, SCHEDULES, grantText, initials, managerStatus, managerSubtitle } from "./copy";
+import { DURATIONS, FACTORIES, JOBS, RECENT, SCHEDULES, computerName, grantText, initials, managerStatus, managerSubtitle } from "./copy";
 
 /** The repository it will work on, as `owner/repo · main`. */
 function watches(s: SetupModel): string {
@@ -42,7 +42,7 @@ export function Home({ m }: { m: PrototypeModel }) {
         <col w={640} gap={20}>
           <row gap={12} align="end" w="full">
             <col gap={6} grow={1}>
-              <Label>{`Connected to ${m.computer}`}</Label>
+              <Label>{`Connected to ${computerName(m)}`}</Label>
               <text {...T.display}>Welcome back</text>
             </col>
             <Btn k="home-claude" small kind="ghost" onPress={go({ op: "beginClaude" })}>Set up with Claude</Btn>
@@ -86,7 +86,7 @@ export function Home({ m }: { m: PrototypeModel }) {
     <col grow={1} h="full" fill={C.canvas} center>
       <col w={760} gap={24}>
         <col gap={6}>
-          <Label>{`Connected to ${m.computer}`}</Label>
+          <Label>{`Connected to ${computerName(m)}`}</Label>
           <text {...T.display}>Set up your first manager</text>
           <P style={T.bodySecondary}>A manager is a box that keeps running. It follows a factory’s instructions, works on a repository, runs its jobs in worker boxes, and reports back.</P>
         </col>
@@ -465,7 +465,7 @@ export function Setup({ m }: { m: PrototypeModel }) {
             <P style={T.bodySecondary}>{leads[s.step] ?? ""}</P>
           </col>
           <col maxW={640} w="full">
-            {s.step === 0 ? <FactoryStep s={s} /> : s.step === 1 ? <QuestionsStep s={s} /> : s.step === 2 ? <AccessStep s={s} computer={m.computer} /> : <ReviewStep s={s} />}
+            {s.step === 0 ? <FactoryStep s={s} /> : s.step === 1 ? <QuestionsStep s={s} /> : s.step === 2 ? <AccessStep s={s} computer={computerName(m)} /> : <ReviewStep s={s} />}
           </col>
         </col>
         <Hairline />

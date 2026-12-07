@@ -94,28 +94,6 @@ pub struct TaskModel {
     pub box_id: Option<String>,
 }
 
-/// A box in the inventory, for the sidebar's tree and the open box's header.
-#[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
-#[serde(rename_all = "camelCase")]
-pub struct BoxModel {
-    pub id: String,
-    pub title: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub parent: Option<String>,
-    /// The power state as the server words it: `Running`, `Stopped`, `Failed`.
-    pub status: String,
-    pub running: bool,
-    pub attention: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub repo: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub branch: Option<String>,
-}
-
 /// The box open in Boxes, for its scripted header.
 #[derive(Clone, Debug, Hash, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
@@ -250,7 +228,8 @@ pub enum SheetModel {
 pub struct PrototypeModel {
     pub screen: Screen,
     pub explained_from: Screen,
-    pub computer: String,
+    /// The computers (`connections` area); the prototype runs on the one demo computer.
+    pub connections: super::connections::ConnectionsModel,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub setup: Option<SetupModel>,
@@ -266,8 +245,8 @@ pub struct PrototypeModel {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub sheet: Option<SheetModel>,
-    /// Every box on the computer, parents before their children.
-    pub boxes: Vec<BoxModel>,
+    /// Every box on the computer, parents before their children (`boxes` area items).
+    pub boxes: Vec<super::boxes::BoxItem>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub open_box: Option<OpenBoxModel>,
@@ -404,7 +383,7 @@ pub fn model(s: &State, p: &Prototype) -> PrototypeModel {
     PrototypeModel {
         screen: p.screen,
         explained_from: p.explained_from,
-        computer: s.active_host().map(|h| h.name.clone()).unwrap_or_else(|| "Demo computer".into()),
+        connections: super::connections::model(s),
         setup: setup_model(p),
         manager: p.manager().map(|m| manager_model(m, now)),
         managers: p.managers.iter().map(|m| manager_model(m, now)).collect(),
@@ -461,23 +440,16 @@ pub fn model(s: &State, p: &Prototype) -> PrototypeModel {
     }
 }
 
-fn boxes(s: &State) -> Vec<BoxModel> {
+fn boxes(s: &State) -> Vec<super::boxes::BoxItem> {
     let Some(h) = s.active_host() else { return Vec::new() };
     let live: Vec<_> = h.boxes.iter().filter(|b| !b.archived_or_deleted()).collect();
-    let item = |b: &crate::model::Sandbox| BoxModel {
-        id: b.id.clone(),
-        title: b.title().into(),
-        parent: b.parent_sandbox_id.clone().filter(|p| live.iter().any(|o| &o.id == p)),
-        status: b.status(),
-        running: b.has_running_runtime(),
-        attention: b.needs_attention(),
-        repo: b.repository(),
-        branch: b.branch(),
-    };
-    let mut out: Vec<BoxModel> = Vec::new();
-    for b in live.iter().filter(|b| item(b).parent.is_none()) {
-        out.push(item(b));
-        out.extend(live.iter().filter(|c| c.parent_sandbox_id.as_deref() == Some(&b.id)).map(|c| item(c)));
+    let parent = |b: &crate::model::Sandbox| b.parent_sandbox_id.clone().filter(|p| live.iter().any(|o| &o.id == p));
+    let mut out = Vec::new();
+    for b in live.iter().filter(|b| parent(b).is_none()) {
+        out.push(super::boxes::item(s, h, b));
+        out.extend(
+            live.iter().filter(|c| c.parent_sandbox_id.as_deref() == Some(&b.id)).map(|c| super::boxes::item(s, h, c)),
+        );
     }
     out
 }
