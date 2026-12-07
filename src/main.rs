@@ -8,6 +8,7 @@ mod activity;
 mod app;
 mod app_icon;
 mod approvals;
+mod brand;
 mod client;
 mod credentials;
 mod desktop;
@@ -43,7 +44,7 @@ use rune::{App, AppSpec, KeyEvent, MenuItem, PowerEvent, Tx, Waker};
 use std::sync::Arc;
 
 fn demo_requested() -> bool {
-    std::env::args().any(|a| a == "--demo") || std::env::var_os("DISCOBOX_DEMO").is_some()
+    brand::demo(&std::env::args().collect::<Vec<_>>(), std::env::var_os("DISCOBOX_DEMO").is_some())
 }
 
 /// `--name value` or `--name=value`.
@@ -74,11 +75,21 @@ fn init() -> State {
     if let Some(error) = settings_problem {
         problems.insert(0, error);
     }
+    let hosts_empty = hosts.is_empty();
     let mut s = if hosts.is_empty() { State::new(vec![hosts::demo()], prefs) } else { State::new(hosts, prefs) };
     s.prefs_path = prefs_path;
     s.live_terminals = !std::env::args().any(|arg| arg == "--snap" || arg.starts_with("--snap="));
     if !problems.is_empty() {
         s.notice = Some((problems.join(" · "), true));
+    } else if brand::NEXT {
+        // `--live`: the classic window on the user's own computers. The onboarding prototype
+        // only ever runs on sample data.
+        let text = if hosts_empty {
+            format!("{} found no server, so this is sample data.", brand::NAME)
+        } else {
+            "Live: these are your real computers. Onboarding is off here; it runs on sample data without --live.".into()
+        };
+        s.notice = Some((text, false));
     }
     s.connect_all();
     s
@@ -631,13 +642,18 @@ fn menu_bar(mut app: App<State>) -> App<State> {
     let keys = |action: AppAction| shortcuts.spec(action);
     app = app.menu_item(item("Settings…", Some("mod+,"), |s, _| settings::open(s, None)).id("settings"));
     let new_box = keys(AppAction::NewBox);
-    for it in [
+    let mut file = vec![
         item("New Box", Some(new_box), |s, tx| run_action(s, AppAction::NewBox, tx)).id("new-box"),
         item("Open Box Link…", None, |s, _| ui::editor::open_link_entry(s)).id("open-box-link"),
-        item("Register Box Links", None, |s, _| s.register_box_links()).id("register-box-links"),
+    ];
+    if brand::BOX_LINKS {
+        file.push(item("Register Box Links", None, |s, _| s.register_box_links()).id("register-box-links"));
+    }
+    file.extend([
         item("Refresh Workspace", Some(keys::REFRESH_SHORTCUT), |s, _| s.refresh()).id("refresh"),
         item("Disconnect Selected Computer", None, |s, tx| run_command(s, Command::Disconnect, tx)).id("disconnect"),
-    ] {
+    ]);
+    for it in file {
         app = app.menu_item(it.menu("File"));
     }
     for a in AppAction::ALL.into_iter().filter(|a| *a != AppAction::Help && *a != AppAction::NewBox) {
@@ -721,7 +737,7 @@ pub fn app_menu(s: &State, tx: &mut Tx) {
 fn main() {
     let mut args = std::env::args().skip(1);
     if args.next().as_deref() == Some("--desktop-window") {
-        let title = args.next().unwrap_or_else(|| "Discobox".into());
+        let title = args.next().unwrap_or_else(|| brand::NAME.into());
         let port = match args.next().as_deref() {
             Some("demo") => None,
             Some(port) => match port.parse::<u16>() {
@@ -740,7 +756,9 @@ fn main() {
     if std::env::args().any(|a| a == "--probe") {
         std::process::exit(probe());
     }
-    rune::url_schemes(editor::SCHEMES);
+    if brand::BOX_LINKS {
+        rune::url_schemes(editor::SCHEMES);
+    }
     if !demo_requested() && flag("snap").is_none() && flag("scene").is_none() && !rune::single_instance(editor::APP_ID)
     {
         return;
@@ -1325,7 +1343,7 @@ fn main() {
                 s.jobs.set_inline(false);
             }),
         ],
-        ..AppSpec::new("Discobox", (1320.0, 850.0), init, ui::view)
+        ..AppSpec::new(brand::NAME, (1320.0, 850.0), init, ui::view)
     };
     rune::text::add_font(theme::JETBRAINS_MONO);
     let mut app = menu_bar(
@@ -1333,7 +1351,12 @@ fn main() {
             .app_id(editor::APP_ID)
             // Keep Linux trackpad scrolling 1:1, as before Rune added synthetic momentum.
             .trackpad_momentum(false)
-            .on_open_url(|s, raw, _| s.receive_box_link(raw))
+            .on_open_url(|s, raw, _| {
+                // Next leaves discobox:// links to Discobox.
+                if brand::BOX_LINKS {
+                    s.receive_box_link(raw)
+                }
+            })
             .on_focus(on_focus)
             .on_visibility(on_visibility)
             .on_power(on_power)

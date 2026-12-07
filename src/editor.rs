@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-pub const APP_ID: &str = "ai.discobox.Rune";
+pub const APP_ID: &str = crate::brand::APP_ID;
 pub const SCHEMES: [&str; 3] = ["discobox", "discobox+http", "discobox+https"];
 
 thread_local! {

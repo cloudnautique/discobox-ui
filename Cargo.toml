@@ -19,6 +19,10 @@ psycho-dev = ["rune-psychoscript/watch"]
 # The separate Discobox Dev app (.github/workflows/dev-build.yml): an optimised build with the
 # reloader, run with `--psycho-dir path/to/psycho`. Never shipped as Discobox.
 dev-app = ["psycho-dev"]
+# Discobox UI Next (.github/workflows/next-build.yml): the onboarding prototype as its own app,
+# with its own name, bundle id and config folder, on sample data unless run with --live
+# (src/brand.rs). It reloads TSX from --psycho-dir as Discobox Dev does.
+next-app = ["dev-app"]
 
 [dependencies]
 # Rune is pre-release: pin a rev of `dev` (never rewritten). Bump every line below together.

@@ -142,7 +142,7 @@ export function Sidebar({ m }: { m: PrototypeModel }) {
         </Section>
       </col>
       <col gap={6} pad={10} radius={10} fill={C.window} border={C.line} borderWidth={1}>
-        <text {...T.caption}>Prototype · demo data only</text>
+        <text {...T.caption} wrap>Prototype on sample data. Nothing here reaches a real server.</text>
         <row gap={6}>
           <Btn k="proto-classic" small onPress={go({ op: "classic" })}>Classic view</Btn>
           <Btn k="proto-restart" small kind="ghost" onPress={go({ op: "restart" })}>Start over</Btn>
