@@ -54,7 +54,7 @@ pub enum Action {
     },
     /// Opens the confirmation sheet for a box action by id (`start`, `stop`, `archive`, …),
     /// as the box menu does. Nothing runs until it is confirmed there.
-    BoxAction {
+    ConfirmBox {
         key: BoxKey,
         action: String,
     },

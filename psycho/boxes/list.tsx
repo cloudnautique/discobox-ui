@@ -143,15 +143,29 @@ function Row(p: { row: BoxRow; m: BoxListModel }) {
   }
 }
 
+function rowKey(row: BoxRow, index: number): string {
+  switch (row.row) {
+    case "section":
+      return `section-${index}`;
+    case "group":
+      return `group-${row.name}`;
+    case "box":
+      return `box-${row.item.key.host}-${row.item.key.box}`;
+  }
+}
+
+// The app renders this view only when its model changed, so each render's rows are new.
+let renders = 0;
+
 export function boxList(_view: unknown, m: BoxListModel) {
   const rows = m.boxes.rows;
-  const empty = !m.boxes.loaded || rows.length === 0;
+  renders += 1;
   return (
     <col w="full" grow={1} minH={0}>
-      <col key="box-list" w="full" px={7} pb={8} gap={1} role="list" label="Boxes" scrollY grow={1} minH={0}>
-        {empty && <Empty m={m} />}
-        {rows.map((row) => <Row row={row} m={m} />)}
-      </col>
+      {(!m.boxes.loaded || rows.length === 0) && <Empty m={m} />}
+      <virtualList key="box-list" px={7} pb={8} gap={1} role="list" label="Boxes" grow={1} minH={0}
+        count={m.boxes.loaded ? rows.length : 0} estimatedRowHeight={44} version={renders}
+        rowKey={(i) => rowKey(rows[i]!, i)} renderRow={(i) => <Row row={rows[i]!} m={m} />} />
     </col>
   );
 }

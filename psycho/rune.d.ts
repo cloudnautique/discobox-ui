@@ -59,6 +59,17 @@ declare module "@rune/ui" {
     textAlign?: "start" | "center" | "end";
   }
 
+  /** `ui.virtualList`: lays out only the rows in view (`El::virtual_rows`), measuring each. */
+  export interface VirtualListProps extends Props {
+    count: number;
+    estimatedRowHeight: number;
+    /** Rows are rebuilt when this changes. */
+    version?: number | string;
+    renderRow: (index: number) => Node;
+    rowKey?: (index: number) => string;
+    rowVersions?: number[];
+  }
+
   export function row(props?: Props | null, children?: Child[]): Node;
   export function col(props?: Props | null, children?: Child[]): Node;
   export function box(props?: Props | null, children?: Child[]): Node;
@@ -118,6 +129,7 @@ declare namespace JSX {
     col: import("@rune/ui").Props & { children?: Children };
     box: import("@rune/ui").Props & { children?: Children };
     spacer: import("@rune/ui").Props;
+    virtualList: import("@rune/ui").VirtualListProps;
     text: import("@rune/ui").TextProps & { children?: string | number | (string | number)[] };
     // Host nodes.
     icon: import("@rune/ui").IconProps & { children: import("@rune/ui").IconName };

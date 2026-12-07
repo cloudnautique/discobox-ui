@@ -160,7 +160,7 @@ pub enum BoxRow {
         collapsed: bool,
     },
     Box {
-        item: BoxItem,
+        item: Box<BoxItem>,
         depth: u32,
         has_children: bool,
     },
@@ -278,7 +278,7 @@ pub fn model(s: &State) -> BoxesModel {
                 BoxRow::Group { name, kind: kind.into(), count: count as u32, collapsed }
             }
             SidebarRow::Box { host, b, depth, has_children } => {
-                BoxRow::Box { item: item(s, host, b), depth: depth as u32, has_children }
+                BoxRow::Box { item: Box::new(item(s, host, b)), depth: depth as u32, has_children }
             }
         })
         .collect();
@@ -309,7 +309,7 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
                 s.click_box_row(key.as_ref(), mods);
             }
         }
-        Action::BoxAction { key, action } => {
+        Action::ConfirmBox { key, action } => {
             // The same confirmation sheet the box menu opens; it checks the box and whether the
             // action is available, and nothing runs until it is confirmed.
             if let Some(action) = crate::app::actions::Action::parse(&action) {

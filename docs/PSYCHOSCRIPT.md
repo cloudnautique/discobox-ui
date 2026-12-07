@@ -26,7 +26,9 @@ Rust model types (src/ui/psycho/<view>.rs)
   `PsychoUi::render(name, &model, palette)` draws one, memoized on the model's hash, the script
   version and the appearance.
 - **Host nodes** are Rust widgets that scripts place as JSX tags: `icon`, `spinner`,
-  `wrapAnywhere`, `segmented` and `usageResize` today. `segmented` is the Rust radio group
+  `wrapAnywhere`, `segmented`, `usageResize`, `statusLight`, `semantics` and `contextMenu` today.
+  `semantics` sets what `@rune/ui` can't on its one child (the `option` role, `checked`,
+  `expanded`), and `contextMenu` opens a Rust menu (the box menu) on a right click. `segmented` is the Rust radio group
   (`widgets::segmented_with`), because `@rune/ui` has no `radiogroup` role or `checked` prop.
   The terminal, file tables, editors and text input, drag and drop, popups
   and key routing stay in Rust. A scripted view that needs one of them gets it as a host node.
@@ -138,8 +140,8 @@ one more button, needed a new model field or `Action`. From here on the boundary
 **area**, not by view, and each area sends everything a UI could reasonably show and accepts
 everything the app can do there. A view picks what it uses, so most UI changes are TSX only.
 
-**Areas.** One Rust module per area in `src/ui/psycho/areas/`, each with a model type and its
-actions:
+**Areas.** One Rust module per area in `src/ui/psycho/` (`boxes.rs`, `connections.rs`, …), each with a
+model type and its actions:
 
 | Area | Model (what any view may show) | Actions (what any view may ask) |
 | --- | --- | --- |
@@ -204,9 +206,10 @@ Order from the spike report: read-mostly views first.
 | --- | --- | --- |
 | Inspector (Services, Box, Tags) | `psycho/inspector/` | ✅ Scripted. Moved at pixel and accessibility parity in 14 scenes; the Rust view is removed, and `scene_inspector_*` plus behaviour tests cover it. |
 | Usage shelf | `psycho/usage/` | ✅ Scripted. Moved at pixel and accessibility parity in 7 scenes; the Rust shelf is removed. The resize handle stays a Rust host node (`usageResize`), and the Details sheet stays Rust. |
+| Sidebar box list (`virtualList`) | `psycho/boxes/list.tsx` | ✅ Scripted on the `boxes` and `connections` areas. Moved at pixel and accessibility parity in 15 scenes (groupings, collapsed group, multiple selection, pending, empty, filtered, archived, loading, light); the Rust list is removed. Then switched to `virtualList`. |
 | Task rail cards | — | ⬜ |
 | Settings pages | — | ⬜ |
-| Sidebar rows (`virtualList`) | — | ⬜ |
+| Inbox rows, workspace header | — | ⬜ Next, on the same areas |
 
 ## Rune gaps we work around
 

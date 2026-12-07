@@ -42,10 +42,12 @@ PsychoScript spike report (§8) and are still open at Rune `e644685`.
 3. **A `style` prop that keeps a frozen object.** JSX spread (`<text {...CAPTION}>`) copies
    props into a fresh object and misses the frozen-style fast path.
 4. **Named text styles** (`font: "callout"`), so scripts don't repeat sizes and weights.
-5. **`onSecondaryPress` and script-side popup menus.** Popups open from Rust for now.
+5. **`onSecondaryPress` and script-side popup menus.** Popups open from Rust for now; the
+   `contextMenu` host node attaches the Rust box menu to a script-drawn row.
 6. **A11y: a `radiogroup` role and a `checked` prop.** Without them a script can't draw the
    segmented control as the radio group it is, so it is a Rust host node (`segmented`) that
-   calls `widgets::segmented_with`.
+   calls `widgets::segmented_with`. The box list needs the `option` role, `checked` and
+   `expanded` as well, which the `semantics` host node sets on its child.
 7. **Looser dependency pins.** `oxc_allocator` requires `allocator-api2 = "=0.2.21"` and
    psychoscript requires `idna_adapter <1.2`. Both hold back crates the app already used at
    newer versions (`idna_adapter` 1.2 switches `url` to the ICU4X backend). psychoscript also

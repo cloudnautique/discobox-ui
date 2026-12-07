@@ -139,7 +139,7 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::CopyAddress { .. } => inspector::apply(s, action, tx),
         Action::ToggleUsage {} | Action::UsageDetails {} => usage::apply(s, action),
         Action::SelectBox { .. }
-        | Action::BoxAction { .. }
+        | Action::ConfirmBox { .. }
         | Action::ToggleGroup { .. }
         | Action::SetFilter { .. }
         | Action::ClearFilters {} => boxes::apply(s, action, tx),
