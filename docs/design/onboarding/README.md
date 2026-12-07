@@ -9,6 +9,7 @@ manager box that does useful work on a repo, and how a first-time user gets cred
 without having to understand the proxy first.
 
 - [Flows](#flows)
+- [Revised: start from a factory, or with Claude](#revised-start-from-a-factory-or-with-claude)
 - [Screens](#screens)
 - [How credentials work, for this design](#how-credentials-work-for-this-design)
 - [Decisions](#decisions)
@@ -21,41 +22,131 @@ without having to understand the proxy first.
 ```mermaid
 flowchart LR
   A[Connect a computer] --> B{Any manager?}
-  B -- no --> C[01 First run:<br/>choose a path]
+  B -- no --> C[14 First run:<br/>choose a path]
   B -- yes --> K[11 Task view]
-  C -- Start from a repo --> D[02 Repository]
-  C -- Start without a repo --> D2[02 Repository<br/>'Skip, add a repo later']
-  C -. Set it up with Claude .-> X[Coming soon]
-  D --> E[03 Job] --> F[04 Credentials]
-  D2 --> E
+  C -- Start from a factory --> D[15 Factory]
+  D -- private factory --> D1[Add clone access]
+  D1 --> D
+  D --> Q[16 The factory's questions:<br/>repo, job, schedule, name]
+  C -- Start without a repo --> E2[Jobs: none yet]
+  Q --> F[17 Access:<br/>Discobox API + GitHub]
+  E2 --> F
   F -- Add… --> G[05 Add GitHub access]
   F -- How credentials work --> H[06 Explainer]
   G --> F
-  F -- Continue / Decide when it asks --> I[07 Review & start]
-  I --> J[08 First assessment running] --> R[09 First report]
+  F -- Continue / Decide GitHub when it asks --> I[Review & start]
+  I -- clones the factory and the repo --> J[08 First assessment running] --> R[09 First report]
   I -- no repo --> N[10 Manager without a repo] -- Add repo --> J
+  C -- Set it up with Claude --> CL[18 Connect the MCP server]
+  CL -- Claude asks, you answer in Claude --> CA[18 Approve its access here]
+  CA --> CD[19 Manager started] --> J
   R -- Make it a job --> K
   K -- a box asks --> M[12 Approval moment]
   K --> P[13 Credentials page]
 ```
 
 1. **First run.** After connecting, a computer with no manager opens on Home with one
-   question: how do you want to start? The paths are *Start from a repo* (recommended),
-   *Start without a repo*, and *Set it up with Claude*, which is shown but disabled as Coming soon.
-2. **Manager setup.** A four-step walkthrough: Repository, Job, Credentials, then Review & start.
-   *Start without a repo* is the same walkthrough with the repository step skipped.
-3. **Credentials.** In the walkthrough you can grant what the manager will need, or skip and
-   approve each request later. The explainer is one click away from every credential surface.
-4. **First assessment.** The first job is always "Assess the repo". The user watches it work,
-   then gets the report. **The report is the payoff**: it should be worth reading on its own,
-   and every suggestion in it turns into a recurring job with one click.
+   question: how do you want to start? *Start from a factory* (recommended), *Start without a
+   repo*, or *Set it up with Claude*.
+2. **Manager setup from a factory.** A four-step walkthrough: Factory, the factory's questions,
+   Access, then Review & start. A *factory* is a template repo that defines the manager; see
+   below. *Start without a repo* is the same walkthrough with the factory step skipped and no
+   questions to answer.
+3. **Credentials.** Two matter: the Discobox API, so the manager can manage itself (create,
+   start and stop its own worker boxes), and GitHub on the repo it works on, to push and to
+   review and approve pull requests. A private factory adds a third, clone access, asked for
+   only when the factory needs it. GitHub can be granted up front or approved when the manager
+   asks. The explainer is one click away from every credential surface.
+4. **First assessment.** The factory's first job is always "Assess the repo". The user watches
+   it work, then gets the report. **The report is the payoff**: it should be worth reading on
+   its own, and every suggestion in it turns into a recurring job with one click.
 5. **Ongoing.** The manager page with today's task rail and inbox, evolved. Approval requests
    reach you there, as a banner on the manager, as a "Needs you" row in the sidebar, and as a
    task card in the rail.
+6. **Set it up with Claude.** Add the Discobox MCP server to Claude, and ask it for a manager.
+   Claude picks the factory, asks the factory's questions in the conversation, creates the
+   manager and asks for its access. You approve that access in Discobox, since Claude can't
+   grant it, and the manager starts.
+
+What's left to build to make this real is in [TODO.md](TODO.md).
+
+## Revised: start from a factory, or with Claude
+
+The first pass treated "Start from a repo" as "pick a repo to watch". That was wrong. You start
+from a **factory repo**: a template repo that defines the manager itself, its standing
+instructions (`FACTORY.md`), the questions it asks before it starts, and the jobs it can run.
+The manager's box clones the factory as its own source and works from its instructions. The
+repo it works on comes from the factory's questions. The prototype suggests
+`discobox-ai/factory-demo`; **that name is a placeholder** until the demo factory exists.
+
+Screens 02, 03, 04 and 07 below show the first pass and are superseded by these, which are
+taken from the working prototype (`--snap` scenes `proto-setup-*` and `proto-claude-*`).
+
+### 14 · First run: three paths
+
+![First run, revised](14-first-run-factory.png)
+
+*Set it up with Claude* is no longer Coming soon: it opens the MCP setup page (18).
+
+### 15 · Setup: factory
+
+![Setup, factory](15-setup-factory.png)
+
+- The demo factory is suggested and public. Your own can be picked or typed (`owner/repo` or a
+  Git URL).
+- A **private** factory shows a *Clone* row, Needed, with its route
+  (`GET github.com/owner/factory.git/**`). Add… opens the add-access sheet in its clone form:
+  read-only, this repo only, no sharing. A public factory never asks.
+- "Skip: start an empty manager" is the empty-manager path.
+
+### 16 · Setup: the factory's questions
+
+![Setup, questions](16-setup-questions.png)
+
+What `FACTORY.md` asks, rendered as a form: which repository to work on, the recurring job and
+its schedule, after the fixed first job (assess the repo). The manager's name follows the repo.
+
+### 17 · Setup: access
+
+![Setup, access](17-setup-access.png)
+
+- **Discobox API**, Needed: lets the manager create, start and stop its worker boxes and read
+  their terminals, and nothing else in the project. Allow, or Undo. Continue waits for it.
+- **GitHub on the repo**, Needed: push branches and open PRs, and review and approve them.
+  Add… opens the add-access sheet (05) with those scopes, shared with workers by default.
+  "Decide GitHub when it asks" defers it to an approval (12).
+- Clone access, if the factory needed it, shows as Ready. Claude sign-in still points to
+  Settings.
+
+Review & start then lists the factory, the repo it works on, jobs, agent, Discobox API and
+GitHub. Starting creates the box from the factory repo; its terminal shows it cloning the
+factory, reading `FACTORY.md`, cloning the repo and starting the assessment.
+
+### 18 · Set it up with Claude
+
+![Set it up with Claude](18-claude-approve.png)
+
+The page has the user's side on the left and Claude's on the right:
+
+- **Left, in Discobox:** 1. add the MCP server (a `claude mcp add` command, or a custom
+  connector in the Claude apps; the URL is a placeholder), 2. ask Claude for a manager, 3.
+  approve what it asks for. Under them is a progress card: connected, picked a factory, answered
+  the factory's questions, access approved (n of 2), manager started.
+- **Right, in Claude (simulated):** the conversation, tool calls included. Claude asks the
+  factory's question in chat, and the user answers there.
+- Claude's two requests, the Discobox API and GitHub, are ordinary approvals: in the progress
+  card, the sidebar's Needs you, and the Inbox. The sheet says plainly what each allows.
+
+### 19 · Claude done
+
+![Claude done](19-claude-done.png)
+
+The manager appears in the sidebar as soon as it starts, and "Open web-manager" goes to its page,
+where the assessment is already running. Its activity notes it was set up by Claude.
 
 ## Screens
 
-### 01 · First run: choose a path
+### 01 · First run: choose a path (first pass; see 14)
 
 ![First run](01-first-run.png)
 
@@ -64,7 +155,7 @@ flowchart LR
 - "Set it up with Claude" is visible but disabled with a **Coming soon** pill, so people learn
   the option exists. A later version can link to the MCP setup.
 
-### 02 · Setup: repository
+### 02 · Setup: repository (superseded by 15 and 16)
 
 ![Setup, repository](02-setup-repo.png)
 
@@ -75,7 +166,7 @@ flowchart LR
   remote Git URL, and the app can't push a local checkout yet.
 - The right-hand "Your manager" panel fills in as you go (see 03 and 07).
 
-### 03 · Setup: job
+### 03 · Setup: job (superseded by 16)
 
 ![Setup, job](03-setup-job.png)
 
@@ -85,7 +176,7 @@ flowchart LR
   asking.
 - A schedule and the harness. Harness is today's harness picker.
 
-### 04 · Setup: credentials (granting up front)
+### 04 · Setup: credentials (superseded by 17)
 
 ![Setup, credentials](04-setup-credentials.png)
 
@@ -122,7 +213,7 @@ The sheet asks four numbered questions, so a first-time user can answer them top
 - It lives under Credentials. The walkthrough, the add sheet, the approval sheet and the
   Credentials page all link to it.
 
-### 07 · Setup: review & start
+### 07 · Setup: review & start (first pass)
 
 ![Setup, review](07-setup-review.png)
 
@@ -269,8 +360,8 @@ The copy above rests on this model. It is drawn from the client code (`src/appro
 8. **Navigation.** Should Home, Managers, Inbox, Boxes and Credentials replace the current
    sidebar header and filters, or sit above them? This touches every screen, so it should be
    settled before porting.
-9. **Coming soon placement.** Is "Set it up with Claude" right on the first-run screen, or should
-   it wait until the MCP server ships?
+9. **Claude path.** Resolved for the prototype: it is a full path (18, 19). What the MCP
+   server's tools are, and how Claude authenticates to it, are open in [TODO.md](TODO.md).
 10. **Name.** Do we say "manager" everywhere, including where the API and today's UI say "Manager
     access" and "Discobox API"?
 
@@ -381,6 +472,7 @@ Everything is fake and in-process; nothing reaches a server.
 | `src/ui/psycho/prototype.rs` | The typed model the script reads: that state, with times as ages in seconds. Also the two Rust pieces: `protoField` (text fields) and the sheet overlay. |
 | `psycho/prototype/copy.ts` | The words: option lists, the assessment's script, and how ages, expiries and access are said. |
 | `psycho/prototype/*.tsx` | Every screen, in PsychoScript. Changes go through `dispatch({ type: "proto", op })`. |
+| `psycho/prototype/claude.tsx` | "Set it up with Claude": the MCP instructions, progress, and the simulated conversation. "Simulate Claude" plays it on the prototype's clock; its requests are real prototype approvals. |
 
 Text inputs and the modal overlay stay in Rust, as CLAUDE.md asks.
 
@@ -395,7 +487,7 @@ and shell tabs or the file browser, and the inspector. A manager's Terminal and 
 the same under the manager's header.
 
 The boxes are real demo boxes. Starting a manager asks the demo computer for a box of its own
-(`CreateBox`, named after the manager), and each worker it starts gets a box under the manager's
+(`CreateBox`, named after the manager, with its factory repo as the source), and each worker it starts gets a box under the manager's
 (`parentSandboxId`), so the classic view, the chooser and the inspector all see them. Their agent
 terminals open on what they are doing. Boxes you start yourself stay under Boxes: a manager does
 not claim them. "Start over" archives and purges the boxes the prototype made
