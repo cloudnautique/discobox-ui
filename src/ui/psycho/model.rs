@@ -158,6 +158,17 @@ pub enum Action {
     // The credential sheet.
     EditCredentialRoutes {},
     ToggleCredentialExpiry {},
+    // The harness window's body (`harness.rs`).
+    ToggleHarnessSection {
+        key: String,
+    },
+    ToggleHarnessManagerDefault {},
+    MakeHarnessDefault {},
+    HarnessSourceMenu {},
+    OpenHarnessSource {},
+    ReviewHarness {},
+    NewBoxForHarness {},
+    ToggleHarnessReviewed {},
     SetSettingsTab {
         tab: crate::settings::Tab,
     },

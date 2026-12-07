@@ -25,6 +25,7 @@ compile_error!(
 pub mod boxes;
 pub mod commands;
 pub mod connections;
+pub mod harness;
 pub mod inspector;
 mod model;
 pub mod pool;
@@ -52,7 +53,7 @@ const EMBEDDED: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/psycho_sou
 
 /// The views `psycho/init.tsx` exports, each `name(view, model)`. Pinned on every VM start, so
 /// a hot reload that drops one shows an error in its place instead of a stale view.
-const VIEWS: [&str; 12] = [
+const VIEWS: [&str; 13] = [
     "inspector",
     "usageShelf",
     "boxList",
@@ -65,6 +66,7 @@ const VIEWS: [&str; 12] = [
     "poolResources",
     "settingsTabs",
     "settingsSheet",
+    "harnessBody",
 ];
 
 /// The running script and what it asked for.
@@ -234,6 +236,14 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::CopyEnrollment {}
         | Action::EditCredentialRoutes {}
         | Action::ToggleCredentialExpiry {}
+        | Action::ToggleHarnessSection { .. }
+        | Action::ToggleHarnessManagerDefault {}
+        | Action::MakeHarnessDefault {}
+        | Action::HarnessSourceMenu {}
+        | Action::OpenHarnessSource {}
+        | Action::ReviewHarness {}
+        | Action::NewBoxForHarness {}
+        | Action::ToggleHarnessReviewed {}
         | Action::SetTheme { .. }
         | Action::SetPref { .. }
         | Action::TestNotification {}
