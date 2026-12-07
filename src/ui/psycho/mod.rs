@@ -27,6 +27,7 @@ pub mod connections;
 pub mod inspector;
 mod model;
 pub mod usage;
+pub mod work;
 
 pub use model::Action;
 
@@ -47,7 +48,7 @@ const EMBEDDED: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/psycho_sou
 
 /// The views `psycho/init.tsx` exports, each `name(view, model)`. Pinned on every VM start, so
 /// a hot reload that drops one shows an error in its place instead of a stale view.
-const VIEWS: [&str; 4] = ["inspector", "usageShelf", "boxList", "taskServices"];
+const VIEWS: [&str; 5] = ["inspector", "usageShelf", "boxList", "taskServices", "inbox"];
 
 /// The running script and what it asked for.
 pub struct PsychoUi {
@@ -149,6 +150,9 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::SetFilter { .. }
         | Action::ClearFilters {} => boxes::apply(s, action, tx),
         Action::SetScope { .. } => connections::apply(s, action),
+        Action::OpenLead { .. } | Action::ToggleInboxSection { .. } | Action::SetInboxFilter { .. } => {
+            work::apply(s, action)
+        }
     }
 }
 
@@ -360,7 +364,8 @@ fn options(actions: Rc<RefCell<Vec<Action>>>, views: Rc<RefCell<[Option<JsFn>; V
         )
         .node(
             // A secondary press (right click) on the one child opens a Rust menu: `menu="box"`
-            // with `host` and `box` is the box menu (`actions::menu`). `@rune/ui` has no
+            // with `host` and `box` is the box menu (`actions::menu`); `menu="lead"` is the same
+            // menu on a work inbox row, which previews the box first. `@rune/ui` has no
             // `onSecondaryPress` yet, and popups stay in Rust.
             HostNode::new("contextMenu", |args| {
                 let child = args.children.pop().filter(|_| args.children.is_empty());
@@ -372,6 +377,18 @@ fn options(actions: Rc<RefCell<Vec<Action>>>, views: Rc<RefCell<[Option<JsFn>; V
                         let target = crate::app::BoxRef::new(host, id);
                         Ok(el.on_secondary_press(move |s: &mut State, press, tx: &mut Tx| {
                             s.context_click_box_row(target.clone());
+                            super::actions::menu(s, &target, press, tx);
+                        }))
+                    }
+                    // A lead's row in the work inbox previews the box instead of selecting it.
+                    Some("lead") => {
+                        let host = args.string("host").ok_or("a lead menu needs host")?;
+                        let id = args.string("box").ok_or("a lead menu needs box")?;
+                        let target = crate::app::BoxRef::new(host, id);
+                        Ok(el.on_secondary_press(move |s: &mut State, press, tx: &mut Tx| {
+                            if s.selected.as_ref() != Some(&target) {
+                                s.select_preview(target.clone());
+                            }
                             super::actions::menu(s, &target, press, tx);
                         }))
                     }
@@ -479,6 +496,7 @@ fn icon(name: &str) -> Option<&'static Icon> {
         "repair" => &icons::REPAIR,
         "repair-filled" => &icons::REPAIR_FILLED,
         "upgrade" => &icons::UPGRADE,
+        "branch" => &icons::BRANCH,
         _ => return None,
     })
 }

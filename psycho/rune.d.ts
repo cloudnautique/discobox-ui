@@ -81,7 +81,7 @@ declare module "@rune/ui" {
 
   /** Icon names the `icon` host node knows (src/ui/psycho/mod.rs, `icon`). */
   export type IconName = "x" | "copy" | "refresh" | "monitor" | "network" | "globe" | "chevron-down" | "chevron-right" | "alert"
-    | "terminal" | "tag" | "circle" | "folder" | "repair" | "repair-filled" | "upgrade";
+    | "terminal" | "tag" | "circle" | "folder" | "repair" | "repair-filled" | "upgrade" | "branch";
   /** The app's text styles (`theme::font`) the `wrapAnywhere` host node takes. */
   export type FontName = "caption" | "callout" | "callout-medium" | "body" | "headline";
 
@@ -104,7 +104,7 @@ declare module "@rune/ui" {
   }
   export interface ContextMenuProps {
     key?: string;
-    menu: "box";
+    menu: "box" | "lead";
     host: string;
     box: string;
   }

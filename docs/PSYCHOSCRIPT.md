@@ -209,7 +209,8 @@ Order from the spike report: read-mostly views first.
 | Sidebar box list (`virtualList`) | `psycho/boxes/list.tsx` | ✅ Scripted on the `boxes` and `connections` areas. Moved at pixel and accessibility parity in 15 scenes (groupings, collapsed group, multiple selection, pending, empty, filtered, archived, loading, light); the Rust list is removed. Then switched to `virtualList`. |
 | Task rail cards | — | ⬜ |
 | Settings pages | — | ⬜ |
-| Inbox rows, workspace header | — | ⬜ Next, on the same areas |
+| Work inbox rows (`virtualList`) | `psycho/boxes/inbox.tsx` | ✅ Scripted on the `boxes` area's inbox model (`work.rs`). Moved at pixel and accessibility parity in 17 scenes; the Rust rows are removed. |
+| Workspace header | — | ⬜ Next, on the same areas |
 
 ## Rune gaps we work around
 
