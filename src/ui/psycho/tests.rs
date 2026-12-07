@@ -1212,20 +1212,6 @@ fn pool_scenes() -> Vec<PoolScene> {
     ]
 }
 
-/// Pixel and accessibility parity with the Rust sheet this replaced (`ui::parity`).
-#[test]
-fn parity_pool_resources() {
-    let Some(gpu) = crate::ui::parity::gpu() else { return };
-    for (name, make) in pool_scenes() {
-        let dark = make().prefs.app_appearance.is_dark(true);
-        let rust = crate::ui::parity::with_rust_views(|| {
-            crate::ui::parity::render(&gpu, make(), crate::ui::parity::SIZE, dark)
-        });
-        let script = crate::ui::parity::render(&gpu, make(), crate::ui::parity::SIZE, dark);
-        crate::ui::parity::assert_same(name, &rust, &script);
-    }
-}
-
 /// The accessibility item whose text starts with `label`.
 fn item(a11y: &str, label: &str) -> serde_json::Value {
     let items: Vec<serde_json::Value> = serde_json::from_str(a11y).unwrap();

@@ -15,8 +15,6 @@ pub mod new_box;
 #[cfg(test)]
 pub(crate) mod parity;
 mod pool_network;
-#[cfg(test)]
-mod pool_resources;
 pub(crate) mod psycho;
 mod services;
 pub mod settings;
@@ -114,13 +112,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     widgets::with_popup(root, &s.popup, p.dark, |s: &mut State| &mut s.popup)
 }
 
-/// The Pool resources sheet: Rust's modal sheet around `psycho/pool/sheet.tsx`. In parity tests
-/// the Rust view it replaced draws instead.
+/// The Pool resources sheet: Rust's modal sheet around `psycho/pool/sheet.tsx`.
 fn pool_sheet(s: &State, p: &Palette) -> El {
-    #[cfg(test)]
-    if parity::rust_oracle() {
-        return pool_resources::view(s, p);
-    }
     let content = s.psycho.render("poolResources", &psycho::pool::model(s), p);
     widgets::sheet("pool-resources", 760.0, content, p, State::close_pool_resources)
 }
