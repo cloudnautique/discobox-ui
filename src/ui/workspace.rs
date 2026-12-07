@@ -1,9 +1,9 @@
 //! The right side: the selected box's header and actions, its panes, and the inspector.
 
 use super::icons;
-use super::widgets::{button, chip, hairline_v, icon_button, spinner, status_light};
-use crate::app::{BoxRef, Host, State, actions::Action};
-use crate::model::{Lifecycle, Sandbox};
+use super::widgets::{hairline_v, icon_button};
+use crate::app::{Host, State};
+use crate::model::Sandbox;
 use crate::theme::{Palette, font};
 use rune::{El, col, el, icon, row, text};
 
@@ -71,7 +71,9 @@ pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El
             &s.prefs.last_box_editor,
             (
                 s.can_open_editor(),
-                s.selected.as_ref().is_some_and(|target| s.can_box_action(target, primary_action(b))),
+                s.selected
+                    .as_ref()
+                    .is_some_and(|target| s.can_box_action(target, super::psycho::workspace::primary_action(b))),
             ),
             animate_lights,
             p.dark,
@@ -92,23 +94,14 @@ pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El
         .child(body)
 }
 
-/// The header, drawn by `psycho/workspace/header.tsx`. In parity tests the Rust view it replaces
-/// draws instead.
+/// The header, drawn by `psycho/workspace/header.tsx`.
 fn scripted_header(s: &State, h: &Host, b: &Sandbox, animate_lights: bool, p: &Palette) -> El {
-    #[cfg(test)]
-    if super::parity::rust_oracle() {
-        return header(s, h, b, animate_lights, p);
-    }
     s.psycho.render("workspaceHeader", &super::psycho::workspace::model(s, h, b, animate_lights), p)
 }
 
-/// The stopped bar, drawn by `psycho/workspace/header.tsx`. In parity tests the Rust view it
-/// replaces draws instead.
+/// `StoppedBoxBar` (§1.3), drawn by `psycho/workspace/header.tsx`: a box that isn't running
+/// stays actionable even when filters hide its row.
 fn scripted_stopped_bar(s: &State, h: &Host, b: &Sandbox, animate_lights: bool, p: &Palette) -> El {
-    #[cfg(test)]
-    if super::parity::rust_oracle() {
-        return stopped_bar(s, h, b, p);
-    }
     if b.has_running_runtime() {
         return el();
     }
@@ -118,166 +111,6 @@ fn scripted_stopped_bar(s: &State, h: &Host, b: &Sandbox, animate_lights: bool, 
 /// The inspector, drawn by `psycho/inspector/view.tsx`.
 fn inspector(s: &State, h: &Host, b: &Sandbox, p: &Palette) -> El {
     s.psycho.render("inspector", &super::psycho::inspector::model(s, h, b), p)
-}
-
-fn primary_action(b: &Sandbox) -> Action {
-    if b.is_archived() {
-        Action::Restore
-    } else if b.has_running_runtime() {
-        Action::Stop
-    } else {
-        Action::Start
-    }
-}
-
-fn header(s: &State, h: &Host, b: &Sandbox, animate_lights: bool, p: &Palette) -> El {
-    let indicator = s.box_indicator(h, b);
-    let target = BoxRef::new(&h.id, &b.id);
-    let mut chips = row().gap(6.0).center_y();
-    if let Some(repo) = b.repository() {
-        chips = chips.child(chip(&repo, p));
-    }
-    if let Some(branch) = b.branch() {
-        chips = chips.child(chip(&branch, p));
-    }
-    let title = col()
-        .grow(1.0)
-        .min_w(0.0)
-        .gap(3.0)
-        .child(
-            row()
-                .gap(4.0)
-                .center_y()
-                .child(status_light(indicator, animate_lights, p))
-                .child(text(b.title().to_string()).font(font::TITLE2).color(p.text).truncate()),
-        )
-        .child(
-            row()
-                .gap(8.0)
-                .center_y()
-                .pl(22.0)
-                .child(text(b.lifecycle().title()).font(font::CALLOUT).color(p.text_secondary))
-                .child(chips),
-        );
-    let pending = s.is_pending(&target);
-    let id = target.clone();
-    let primary = primary_action(b);
-    let available = s.can_box_action(&target, primary);
-    let primary = if !primary.available(b) {
-        el()
-    } else {
-        button(primary.id(), primary.title(), primary != Action::Stop, p).disabled(!available).on_press(
-            move |s: &mut State| {
-                if primary == Action::Start {
-                    s.start_selected();
-                } else {
-                    s.open_box_action(primary, vec![id.clone()]);
-                }
-            },
-        )
-    };
-    let more_id = target.clone();
-    row()
-        .w_full()
-        .px(16.0)
-        .py(10.0)
-        .gap(10.0)
-        .center_y()
-        .fill(p.chrome)
-        .border_sides([0.0, 0.0, 1.0, 0.0], p.border)
-        .child(title)
-        .child(super::editor::picker(s, p))
-        .child(super::audit_tools::menu(p))
-        .child(
-            button("workspace-files", if s.files.visible { "Terminal" } else { "Files" }, false, p)
-                .on_press(State::toggle_files),
-        )
-        .child(
-            button("open-desktop", if s.desktops.is_opening() { "Opening…" } else { "Desktop" }, false, p)
-                .disabled(s.desktops.is_opening() || pending || !b.is_running() || !h.connection.is_connected())
-                .help("Open this box’s desktop in its own window")
-                .on_press(State::open_desktop),
-        )
-        .child(primary.opacity(if pending { 0.5 } else { 1.0 }))
-        .child(
-            icon_button("box-more", &icons::ELLIPSIS, "Box actions", p)
-                .on_press_tx(move |s: &mut State, tx| super::sidebar::box_menu(s, &more_id, "box-more", tx)),
-        )
-}
-
-/// `StoppedBoxBar` (§1.3): a box that isn't running stays actionable even when filters hide its row.
-fn stopped_bar(s: &State, h: &Host, b: &Sandbox, p: &Palette) -> El {
-    let life = b.lifecycle();
-    if b.has_running_runtime() {
-        return el();
-    }
-    let target = BoxRef::new(&h.id, &b.id);
-    let starting = life == Lifecycle::Starting || s.pending_actions.iter().any(|(t, a)| *t == target && a == "start");
-    let title = if starting {
-        "Starting box…".to_string()
-    } else if matches!(life, Lifecycle::Stopped | Lifecycle::Running) {
-        "Box stopped".to_string()
-    } else {
-        format!("Box · {}", life.title())
-    };
-    let detail = if starting {
-        b.preparation_status
-            .clone()
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| "Waiting for Discobox to finish preparing this box.".to_string())
-    } else if b.is_archived() {
-        "Restore the box to continue working. Saved terminal output is read-only.".to_string()
-    } else {
-        "Saved terminal output is read-only. Start the box to continue working.".to_string()
-    };
-    let mut bar = row()
-        .key("stopped-bar")
-        .w_full()
-        .px(16.0)
-        .py(12.0)
-        .gap(10.0)
-        .center_y()
-        .fill(p.chrome)
-        .border_sides([0.0, 0.0, 1.0, 0.0], p.border)
-        .child(if starting { spinner(14.0, p) } else { icon(&icons::PAUSE_CIRCLE, 16.0).color(p.text_secondary) })
-        .child(
-            col()
-                .grow(1.0)
-                .min_w(0.0)
-                .gap(3.0)
-                .child(text(title).font(font::CALLOUT_SEMIBOLD).color(p.text))
-                .child(text(detail).font(font::CAPTION).color(p.text_secondary).wrap()),
-        );
-    let can_start = Action::Start.available(b);
-    if can_start || starting {
-        let enabled = !starting && s.can_box_action(&target, Action::Start);
-        bar = bar.child(
-            row()
-                .key("start-selected")
-                .h(24.0)
-                .px(10.0)
-                .gap(6.0)
-                .center_y()
-                .radius(6.0)
-                .fill(p.surface)
-                .border(1.0, p.border)
-                .hover_fill(p.hover)
-                .cursor(rune::Cursor::Pointer)
-                .focusable(true)
-                .role("button")
-                .label("Start Box")
-                .disabled(!enabled)
-                .opacity(if enabled { 1.0 } else { 0.5 })
-                .on_press(move |s: &mut State| {
-                    if enabled {
-                        s.start_selected()
-                    }
-                })
-                .child(icon(&icons::PLAY, 11.0).color(p.accent))
-                .child(text("Start Box").font(font::CALLOUT_MEDIUM).color(p.text)),
-        );
-    }
-    bar
 }
 
 fn notice(s: &State, p: &Palette) -> El {

@@ -766,62 +766,56 @@ fn a_lead_row_opens_its_work_and_its_menu() {
     assert_eq!(s.selected, Some(BoxRef::new("demo", "demo-ui")));
 }
 
-// Pixel parity for the workspace header's move to TSX (`ui::parity`), deleted with the Rust view.
+// The workspace header and stopped bar (`psycho/workspace/header.tsx`).
 
-fn assert_parity(name: &str, make: impl Fn() -> State) {
-    let Some(gpu) = crate::ui::parity::gpu() else { return };
-    let dark = make().prefs.app_appearance.is_dark(true);
-    let render = |s| crate::ui::parity::render(&gpu, s, crate::ui::parity::SIZE, dark);
-    let rust = crate::ui::parity::with_rust_views(|| render(make()));
-    crate::ui::parity::assert_same(name, &rust, &render(make()));
+#[test]
+fn scene_workspace_header() {
+    let a11y = scene(demo("demo-ui", "services"));
+    says(&a11y, &["Native macOS workspace", "Files", "Desktop", "Stop", "Box actions", "Workspace tools"]);
+    never_says(&a11y, &["Box stopped"]);
+    let a11y = scene(demo("demo-api", "services"));
+    says(&a11y, &["Start", "Box stopped", "Start Box", "Saved terminal output is read-only."]);
+    let mut s = demo("demo-api", "services");
+    s.pending_actions.push((BoxRef::new("demo", "demo-api"), "start".into()));
+    says(&scene(s), &["Starting box…", "Waiting for Discobox to finish preparing this box."]);
+    let mut s = demo("demo-ui", "services");
+    s.files.visible = true;
+    says(&scene(s), &["Terminal"]);
+    let mut s = demo("demo-ui", "services");
+    s.editor.installed = crate::editor::Editor::ALL[..1].to_vec();
+    says(&scene(s), &[crate::editor::Editor::ALL[0].name()]);
 }
 
 #[test]
-fn parity_workspace_header() {
-    for id in ["demo-ui", "demo-api", "demo-tests"] {
-        assert_parity(&format!("header-{id}"), || demo(id, "services"));
-    }
-    assert_parity("header-light", || {
-        let mut s = demo("demo-api", "services");
-        s.prefs.app_appearance = crate::theme::Appearance::Light;
-        s
-    });
+fn header_buttons_act_on_the_selected_box() {
+    let mut rt = runtime(demo("demo-ui", "services"));
+    press(&mut rt, "workspace-files");
+    assert!(rt.state.files.visible);
+    press(&mut rt, "stop");
+    let sheet = rt.state.action_sheet.as_ref().expect("Stop asks first");
+    assert!(sheet.action == crate::app::actions::Action::Stop);
+    let mut rt = runtime(demo("demo-ui", "services"));
+    press(&mut rt, "box-more");
+    assert!(rt.popup_menu().expect("the box menu").find("copy-id").is_some());
 }
 
 #[test]
-fn parity_workspace_header_states() {
-    assert_parity("header-files", || {
-        let mut s = demo("demo-ui", "services");
-        s.files.visible = true;
-        s
-    });
-    assert_parity("header-desktop-opening", || {
-        let mut s = demo("demo-ui", "services");
-        s.desktops.start_opening_for_test(BoxRef::new("demo", "demo-ui"));
-        s
-    });
-    assert_parity("header-pending-stop", || {
-        let mut s = demo("demo-ui", "services");
-        s.pending_actions.push((BoxRef::new("demo", "demo-ui"), "stop".into()));
-        s
-    });
-    assert_parity("header-starting", || {
-        let mut s = demo("demo-api", "services");
-        s.pending_actions.push((BoxRef::new("demo", "demo-api"), "start".into()));
-        s
-    });
-    assert_parity("header-preparing", || {
-        let mut s = demo("demo-api", "services");
-        s.pending_actions.push((BoxRef::new("demo", "demo-api"), "start".into()));
-        s.hosts[0].boxes.iter_mut().find(|b| b.id == "demo-api").unwrap().preparation_status =
-            Some("Cloning cloudnautique/discobox-ui…".into());
-        s
-    });
-    for (name, editors) in [("one", 1), ("two", 2)] {
-        assert_parity(&format!("header-editors-{name}"), || {
-            let mut s = demo("demo-ui", "services");
-            s.editor.installed = crate::editor::Editor::ALL[..editors].to_vec();
-            s
-        });
-    }
+fn header_menus_open_rust_popups() {
+    let mut rt = runtime(demo("demo-ui", "services"));
+    press(&mut rt, "workspace-tools-menu");
+    assert!(rt.popup_menu().expect("the tools menu").find("audit").is_some());
+}
+
+#[test]
+fn start_box_needs_the_selected_box() {
+    let mut s = demo("demo-api", "services");
+    apply(&mut s, json_action(r#"{"type":"startBox","key":{"host":"demo","box":"demo-ui"}}"#), None);
+    assert!(s.pending_actions.is_empty(), "not the box the header shows");
+    let mut rt = runtime(demo("demo-api", "services"));
+    press(&mut rt, "start-selected");
+    assert!(
+        rt.state.pending_actions.iter().any(|(b, a)| b.id == "demo-api" && a == "start")
+            || rt.state.selected_box().is_some_and(|(_, b)| b.has_running_runtime()),
+        "the stopped bar starts the box"
+    );
 }
