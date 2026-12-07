@@ -135,8 +135,6 @@ pub struct InboxModel {
     pub search: String,
     /// More than one computer and no scope: rows name their computer.
     pub show_computer: bool,
-    /// Every family in scope, before search and filter.
-    pub total: u32,
     /// Status lights may spin: the window is active and motion isn't reduced.
     pub animate_lights: bool,
 }
@@ -185,7 +183,6 @@ pub fn model(s: &State, animate_lights: bool) -> InboxModel {
         filter: s.inbox_filter.into(),
         search: s.search.text.clone(),
         show_computer: s.prefs.scope.is_none() && s.hosts.len() > 1,
-        total: s.work_families().len() as u32,
         animate_lights,
     }
 }

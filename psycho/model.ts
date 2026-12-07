@@ -241,10 +241,6 @@ sections: Array<WorkSection>, filter: WorkFilter, search: string,
  */
 showComputer: boolean, 
 /**
- * Every family in scope, before search and filter.
- */
-total: number, 
-/**
  * Status lights may spin: the window is active and motion isn't reduced.
  */
 animateLights: boolean, };
