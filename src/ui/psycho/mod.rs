@@ -22,6 +22,8 @@ compile_error!(
      Discobox Dev app with --features dev-app"
 );
 
+pub mod boxes;
+pub mod connections;
 pub mod inspector;
 mod model;
 pub mod usage;
@@ -45,7 +47,7 @@ const EMBEDDED: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/psycho_sou
 
 /// The views `psycho/init.tsx` exports, each `name(view, model)`. Pinned on every VM start, so
 /// a hot reload that drops one shows an error in its place instead of a stale view.
-const VIEWS: [&str; 2] = ["inspector", "usageShelf"];
+const VIEWS: [&str; 3] = ["inspector", "usageShelf", "boxList"];
 
 /// The running script and what it asked for.
 pub struct PsychoUi {
@@ -136,6 +138,12 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::PortMenu { .. }
         | Action::CopyAddress { .. } => inspector::apply(s, action, tx),
         Action::ToggleUsage {} | Action::UsageDetails {} => usage::apply(s, action),
+        Action::SelectBox { .. }
+        | Action::ConfirmBox { .. }
+        | Action::ToggleGroup { .. }
+        | Action::SetFilter { .. }
+        | Action::ClearFilters {} => boxes::apply(s, action, tx),
+        Action::SetScope { .. } => connections::apply(s, action),
     }
 }
 
@@ -305,6 +313,69 @@ fn options(actions: Rc<RefCell<Vec<Action>>>, views: Rc<RefCell<[Option<JsFn>; V
             .props(|name| matches!(name, "name" | "options" | "selected" | "grow" | "onPick")),
         )
         .node(
+            // A box's status light (`widgets::status_light`): `light` is a `Light`, `working`
+            // adds the spinning arc, which turns only while `animate` is set.
+            HostNode::new("statusLight", |args| {
+                use crate::model::{Indicator, IndicatorState};
+                let state = match args.string("light").unwrap_or("off") {
+                    "on" => IndicatorState::On,
+                    "off" => IndicatorState::Off,
+                    "attention" => IndicatorState::Attention,
+                    "error" => IndicatorState::Error,
+                    "unavailable" => IndicatorState::Unavailable,
+                    other => return Err(format!("no light {other:?}")),
+                };
+                let indicator = Indicator { state, is_working: args.flag("working") };
+                Ok(super::widgets::status_light(indicator, args.flag("animate"), &Palette::new(args.dark())))
+            })
+            .props(|name| matches!(name, "light" | "working" | "animate")),
+        )
+        .node(
+            // Accessibility `@rune/ui` can't express yet, set on the one child: the `option`
+            // role, `checked`, and `expanded` (docs/RUNE-REQUESTS.md).
+            HostNode::new("semantics", |args| {
+                let child = args.children.pop().filter(|_| args.children.is_empty());
+                let mut el = child.ok_or("semantics wraps exactly one child")?;
+                if let Some(role) = args.string("role") {
+                    el = el.role(match role {
+                        "option" => "option",
+                        "treeitem" => "treeitem",
+                        other => return Err(format!("semantics has no role {other:?}")),
+                    });
+                }
+                if args.get("checked").is_some() {
+                    el = el.checked(args.flag("checked"));
+                }
+                if args.get("expanded").is_some() {
+                    el = el.expanded(args.flag("expanded"));
+                }
+                Ok(el)
+            })
+            .props(|name| matches!(name, "role" | "checked" | "expanded")),
+        )
+        .node(
+            // A secondary press (right click) on the one child opens a Rust menu: `menu="box"`
+            // with `host` and `box` is the box menu (`actions::menu`). `@rune/ui` has no
+            // `onSecondaryPress` yet, and popups stay in Rust.
+            HostNode::new("contextMenu", |args| {
+                let child = args.children.pop().filter(|_| args.children.is_empty());
+                let el = child.ok_or("contextMenu wraps exactly one child")?;
+                match args.string("menu") {
+                    Some("box") => {
+                        let host = args.string("host").ok_or("a box menu needs host")?;
+                        let id = args.string("box").ok_or("a box menu needs box")?;
+                        let target = crate::app::BoxRef::new(host, id);
+                        Ok(el.on_secondary_press(move |s: &mut State, press, tx: &mut Tx| {
+                            s.context_click_box_row(target.clone());
+                            super::actions::menu(s, &target, press, tx);
+                        }))
+                    }
+                    other => Err(format!("no menu {other:?}")),
+                }
+            })
+            .props(|name| matches!(name, "menu" | "host" | "box")),
+        )
+        .node(
             // The usage shelf's resize handle: a drag, which stays in Rust.
             HostNode::new("usageResize", |args| Ok(super::usage::resize_handle(&Palette::new(args.dark()))))
                 .props(|_| false),
@@ -366,6 +437,8 @@ fn color(p: &Palette, name: &str) -> Option<Color> {
         "success" => p.success,
         "warning" => p.warning,
         "danger" => p.danger,
+        "activity-attention" => p.activity_attention,
+        "activity-failure" => p.activity_failure,
         _ => return None,
     })
 }
@@ -394,6 +467,13 @@ fn icon(name: &str) -> Option<&'static Icon> {
         "chevron-down" => &icons::CHEVRON_DOWN,
         "chevron-right" => &icons::CHEVRON_RIGHT,
         "alert" => &icons::ALERT,
+        "terminal" => &icons::TERMINAL,
+        "tag" => &icons::TAG,
+        "circle" => &icons::CIRCLE,
+        "folder" => &icons::FOLDER,
+        "repair" => &icons::REPAIR,
+        "repair-filled" => &icons::REPAIR_FILLED,
+        "upgrade" => &icons::UPGRADE,
         _ => return None,
     })
 }

@@ -26,7 +26,9 @@ Rust model types (src/ui/psycho/<view>.rs)
   `PsychoUi::render(name, &model, palette)` draws one, memoized on the model's hash, the script
   version and the appearance.
 - **Host nodes** are Rust widgets that scripts place as JSX tags: `icon`, `spinner`,
-  `wrapAnywhere`, `segmented` and `usageResize` today. `segmented` is the Rust radio group
+  `wrapAnywhere`, `segmented`, `usageResize`, `statusLight`, `semantics` and `contextMenu` today.
+  `semantics` sets what `@rune/ui` can't on its one child (the `option` role, `checked`,
+  `expanded`), and `contextMenu` opens a Rust menu (the box menu) on a right click. `segmented` is the Rust radio group
   (`widgets::segmented_with`), because `@rune/ui` has no `radiogroup` role or `checked` prop.
   The terminal, file tables, editors and text input, drag and drop, popups
   and key routing stay in Rust. A scripted view that needs one of them gets it as a host node.
@@ -131,6 +133,53 @@ CI installs lavapipe with `.github/scripts/install-mesa.sh` from a package cache
 Mesa version, retrying a stalled mirror with backoff.
 Without one the tests fail unless `RUNE_ALLOW_NO_GPU=1` is set (the Windows runner does that).
 
+## Area models and actions (design)
+
+Per-view models made every UI change a Rust change too: a view that wanted one more field, or
+one more button, needed a new model field or `Action`. From here on the boundary is cut by
+**area**, not by view, and each area sends everything a UI could reasonably show and accepts
+everything the app can do there. A view picks what it uses, so most UI changes are TSX only.
+
+**Areas.** One Rust module per area in `src/ui/psycho/` (`boxes.rs`, `connections.rs`, …), each with a
+model type and its actions:
+
+| Area | Model (what any view may show) | Actions (what any view may ask) |
+| --- | --- | --- |
+| `boxes` | Every visible box: key, title, description, lifecycle and its title, indicator (state, working, attention), repository, branch, harness, tags, parent and depth, computer, pending action, error, maintenance flags, which actions are available; the sidebar's rows (sections, groups, boxes) after search, filter, grouping and scope; selection; counts; the inbox's families by work state; search text and filters | select (with modifiers), open the box menu (the Rust popup), box action by id (`start`, `stop`, …), toggle a group or an inbox section, set filter, grouping, scope, tag filters, select all |
+| `services` | The selected box's services, forwards (port, protocol, address, desktop, can open), declared but missing ports, finding and read errors, desktop opening | refresh, reconnect, open desktop, open port, port menu, copy address (today's inspector actions) |
+| `approvals` | Pending approvals with their box, kind, summary and age; per-box counts | open the approvals sheet, open one approval (approving and denying stay in the Rust sheet for now) |
+| `usage` | Computers with readings, windows, ages, delays (today's shelf model) | toggle, open details |
+| `connections` | Computers: name, connection state and its colour role, error, hint, scope, whether boxes are loaded | connect, retry, disconnect, scope to one computer or all, open the computer menu |
+| `settings` | The Settings window's pages and values (it has its own state, `settings::Settings`) | set a preference by key, with a typed value checked against the catalog |
+
+**Rules.**
+
+- **Rust formats what needs the clock or the data's rules**: ages ("5 d ago"), counts, sizes,
+  lifecycle titles, error text. Raw values come along (timestamps, numbers, enums) so a script
+  can show them differently without a Rust change. Static UI copy lives in TSX.
+- **Keys are stable ids**, `{ host, box }` for a box. Every action names its target by key, and
+  `apply` looks it up again and checks it the same way the Rust UI did (`can_box_action`,
+  `is_demo`, …). A key that no longer resolves is ignored.
+- **Nothing irreversible runs straight from a script.** Purge and archive go through the
+  existing Rust confirmation sheet (`box_action` already routes purge there); renames, text
+  input and menus are Rust host nodes or popups. Approving and denying stay in Rust until the
+  approvals sheet moves.
+- **Each slot gets the areas it lists.** Rust renders a view with a small struct of the areas
+  it may use (the sidebar: `boxes`, `connections`, `usage`). Adding an area to a slot is a
+  one-line Rust change; anything inside an area is free. Area models are built once per state
+  revision and shared by every slot that frame, so a broad model costs one build, and each
+  view still rebuilds only when its areas' hashes change.
+- **Actions stay one flat `Action` enum**, grouped by area in `model.rs`, with
+  `deny_unknown_fields`, so `model.ts` stays one union and tsc catches a misspelt request.
+- **Tests per area**: each action's refusals (a key that doesn't resolve, an unavailable box
+  action, the demo), and `scene_*` tests per view.
+
+**Order.** One PR for the `boxes` and `connections` areas with the sidebar rows on them (a
+`virtualList`), then the inbox rows and the workspace header on the same areas, then
+`services` and `usage` folded into the area layout (the inspector and shelf keep working
+throughout), then `settings` with its pages, then the New box sheet (its text inputs as host
+nodes). Task rail cards wait for the task pane work (#64, `feat/task-pane-tabs`) to land.
+
 ## Porting a view
 
 1. Add the model types and a `model(s, …)` builder in `src/ui/psycho/<view>.rs`, deriving
@@ -157,9 +206,10 @@ Order from the spike report: read-mostly views first.
 | --- | --- | --- |
 | Inspector (Services, Box, Tags) | `psycho/inspector/` | ✅ Scripted. Moved at pixel and accessibility parity in 14 scenes; the Rust view is removed, and `scene_inspector_*` plus behaviour tests cover it. |
 | Usage shelf | `psycho/usage/` | ✅ Scripted. Moved at pixel and accessibility parity in 7 scenes; the Rust shelf is removed. The resize handle stays a Rust host node (`usageResize`), and the Details sheet stays Rust. |
+| Sidebar box list (`virtualList`) | `psycho/boxes/list.tsx` | ✅ Scripted on the `boxes` and `connections` areas. Moved at pixel and accessibility parity in 15 scenes (groupings, collapsed group, multiple selection, pending, empty, filtered, archived, loading, light); the Rust list is removed. Then switched to `virtualList`. |
 | Task rail cards | — | ⬜ |
 | Settings pages | — | ⬜ |
-| Sidebar rows (`virtualList`) | — | ⬜ |
+| Inbox rows, workspace header | — | ⬜ Next, on the same areas |
 
 ## Rune gaps we work around
 

@@ -297,6 +297,9 @@ fn rune_types_match_the_engine() {
         ("WrapAnywhereProps", "wrapAnywhere"),
         ("SegmentedProps", "segmented"),
         ("UsageResizeProps", "usageResize"),
+        ("StatusLightProps", "statusLight"),
+        ("SemanticsProps", "semantics"),
+        ("ContextMenuProps", "contextMenu"),
     ] {
         // Each declared prop renders without an unknown-prop error (strict in debug builds) ...
         let props: Vec<_> = declared(interface).into_iter().filter(|p| p != "key").collect();
@@ -309,12 +312,18 @@ fn rune_types_match_the_engine() {
             "selected" => "0",
             "grow" => "1",
             "onPick" => "() => {}",
+            "light" => "\"on\"",
+            "role" => "\"option\"",
+            "menu" => "\"box\"",
+            "host" | "box" => "\"demo\"",
             _ => "true",
         };
         let attrs: String = props.iter().map(|p| format!(" {p}={{{}}}", sample(p))).collect();
         let child = if node == "icon" {
             "x"
-        } else if node == "spinner" {
+        } else if node == "semantics" || node == "contextMenu" {
+            "<box />"
+        } else if node == "spinner" || node == "statusLight" {
             ""
         } else {
             "words"
@@ -550,4 +559,155 @@ fn a_dev_build_says_when_the_scripts_model_differs() {
     assert!(notice.starts_with("This build doesn’t match your scripts: psycho/model.ts is "), "{notice}");
     assert!(notice.matches(|c: char| c.is_ascii_hexdigit()).count() >= 16, "{notice}");
     assert!(model_mismatch(built, None).is_some(), "a folder without model.ts is reported");
+}
+
+// The box list (`psycho/boxes/list.tsx`).
+
+fn boxes_mode(box_id: &str) -> State {
+    let mut s = demo(box_id, "services");
+    s.sidebar_mode = crate::app::SidebarMode::Boxes;
+    s
+}
+
+fn press(rt: &mut Runtime<State>, key: &str) {
+    rt.frame(rt.state.now + 0.01);
+    let Some((x, y)) = rt.find(key) else { panic!("no {key}: {:?}", rt.state.psycho.script.error()) };
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(rt.state.now + 0.02);
+}
+
+fn runtime(s: State) -> Runtime<State> {
+    let mut rt = Runtime::new(s, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    rt
+}
+
+#[test]
+fn scene_box_list() {
+    let a11y = scene(boxes_mode("demo-ui"));
+    says(&a11y, &["Native macOS workspace, Running", "Review API pagination, Stopped"]);
+    says(&a11y, &["cloudnautique/discobox-ui, 1 boxes", "Investigate integration tests, Needs attention"]);
+    let mut s = boxes_mode("demo-ui");
+    s.pending_actions.push((BoxRef::new("demo", "demo-api"), "start".into()));
+    let pending = boxes::model(&s).rows.into_iter().find_map(|r| match r {
+        boxes::BoxRow::Box { item, .. } if item.key.id == "demo-api" => item.pending,
+        _ => None,
+    });
+    assert_eq!(pending.as_deref(), Some("start"));
+    scene(s);
+    let mut s = boxes_mode("demo-ui");
+    s.hosts[0].loaded = false;
+    says(&scene(s), &["Loading boxes…"]);
+}
+
+#[test]
+fn scene_box_list_groupings() {
+    for g in [crate::prefs::Grouping::None, crate::prefs::Grouping::Harness, crate::prefs::Grouping::State] {
+        let mut s = boxes_mode("demo-ui");
+        s.prefs.box_grouping = g;
+        says(&scene(s), &["Native macOS workspace, Running"]);
+    }
+}
+
+#[test]
+fn an_empty_box_list_offers_to_clear_filters() {
+    // With nothing selected: a selected box stays listed as the current box.
+    let mut s = boxes_mode("demo-ui");
+    s.selected = None;
+    s.search.text = "zzzz-no-such-box".into();
+    let a11y = scene(s);
+    says(&a11y, &["No matching boxes"]);
+    never_says(&a11y, &["Clear filters"]);
+    let mut s = boxes_mode("demo-ui");
+    s.selected = None;
+    s.search.text = "zzzz-no-such-box".into();
+    s.filter = crate::app::ActivityFilter::Running;
+    s.tag_filters.push("team".into());
+    let mut rt = runtime(s);
+    press(&mut rt, "clear-filters");
+    assert_eq!(rt.state.filter, crate::app::ActivityFilter::All);
+    assert!(rt.state.tag_filters.is_empty());
+}
+
+#[test]
+fn box_rows_select_extend_and_toggle() {
+    let mut rt = runtime(boxes_mode("demo-ui"));
+    press(&mut rt, "box-demo-demo-api");
+    assert_eq!(rt.state.selected, Some(BoxRef::new("demo", "demo-api")));
+    let mut s = boxes_mode("demo-ui");
+    apply(
+        &mut s,
+        json_action(r#"{"type":"selectBox","key":{"host":"demo","box":"demo-api"},"shift":false,"add":true}"#),
+        None,
+    );
+    assert_eq!(s.box_selection.len(), 2, "add keeps the previous box: {:?}", s.box_selection);
+    // A key that doesn't resolve changes nothing.
+    apply(
+        &mut s,
+        json_action(r#"{"type":"selectBox","key":{"host":"demo","box":"gone"},"shift":false,"add":false}"#),
+        None,
+    );
+    assert_eq!(s.selected, Some(BoxRef::new("demo", "demo-api")));
+}
+
+#[test]
+fn group_headers_collapse() {
+    let mut rt = runtime(boxes_mode("demo-ui"));
+    press(&mut rt, "group-cloudnautique/discobox-ui");
+    rt.frame(1.0);
+    assert!(rt.find("box-demo-demo-ui").is_none(), "the group's box is hidden");
+    press(&mut rt, "group-cloudnautique/discobox-ui");
+    rt.frame(2.0);
+    assert!(rt.find("box-demo-demo-ui").is_some());
+}
+
+#[test]
+fn a_box_action_from_a_script_only_opens_its_confirmation() {
+    let mut s = boxes_mode("demo-ui");
+    apply(
+        &mut s,
+        json_action(r#"{"type":"confirmBox","key":{"host":"demo","box":"demo-api"},"action":"start"}"#),
+        None,
+    );
+    let sheet = s.action_sheet.as_ref().expect("the confirmation sheet");
+    assert_eq!(sheet.targets.len(), 1);
+    assert!(sheet.started.is_none() && s.pending_actions.is_empty(), "nothing runs until confirmed");
+    // Unavailable actions, unknown ids and missing boxes are refused.
+    for bad in [
+        r#"{"type":"confirmBox","key":{"host":"demo","box":"demo-ui"},"action":"start"}"#,
+        r#"{"type":"confirmBox","key":{"host":"demo","box":"demo-api"},"action":"explode"}"#,
+        r#"{"type":"confirmBox","key":{"host":"nope","box":"demo-api"},"action":"start"}"#,
+    ] {
+        let mut s = boxes_mode("demo-ui");
+        apply(&mut s, json_action(bad), None);
+        assert!(s.action_sheet.is_none(), "{bad} opened a sheet");
+    }
+}
+
+#[test]
+fn a_right_click_on_a_box_row_opens_the_box_menu() {
+    let mut rt = runtime(boxes_mode("demo-ui"));
+    rt.frame(0.01);
+    let (x, y) = rt.find("box-demo-demo-api").expect("row");
+    rt.secondary_down(x, y);
+    rt.secondary_up(x, y);
+    rt.frame(0.02);
+    let menu = rt.popup_menu().expect("the box menu");
+    assert!(menu.find("copy-id").is_some());
+}
+
+#[test]
+fn set_scope_needs_a_known_computer() {
+    let mut s = boxes_mode("demo-ui");
+    apply(&mut s, json_action(r#"{"type":"setScope","computer":"nope"}"#), None);
+    assert_eq!(s.prefs.scope, None);
+    apply(&mut s, json_action(r#"{"type":"setScope","computer":"demo"}"#), None);
+    assert_eq!(s.prefs.scope.as_deref(), Some("demo"));
+    apply(&mut s, json_action(r#"{"type":"setScope"}"#), None);
+    assert_eq!(s.prefs.scope, None);
+}
+
+fn json_action(text: &str) -> Action {
+    Action::decode(&json(text)).unwrap()
 }

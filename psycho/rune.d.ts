@@ -13,6 +13,7 @@ declare module "@rune/ui" {
   export type Color =
     | "accent" | "canvas" | "chrome" | "sidebar" | "surface" | "border" | "selection" | "hover"
     | "text" | "text-secondary" | "text-tertiary" | "success" | "warning" | "danger"
+    | "activity-attention" | "activity-failure"
     | { readonly __runeHex: true };
   export type Size = number | "full" | `${number}%`;
   export type Role =
@@ -58,6 +59,17 @@ declare module "@rune/ui" {
     textAlign?: "start" | "center" | "end";
   }
 
+  /** `ui.virtualList`: lays out only the rows in view (`El::virtual_rows`), measuring each. */
+  export interface VirtualListProps extends Props {
+    count: number;
+    estimatedRowHeight: number;
+    /** Rows are rebuilt when this changes. */
+    version?: number | string;
+    renderRow: (index: number) => Node;
+    rowKey?: (index: number) => string;
+    rowVersions?: number[];
+  }
+
   export function row(props?: Props | null, children?: Child[]): Node;
   export function col(props?: Props | null, children?: Child[]): Node;
   export function box(props?: Props | null, children?: Child[]): Node;
@@ -68,7 +80,8 @@ declare module "@rune/ui" {
   // This app's host nodes (src/ui/psycho/mod.rs, `options`).
 
   /** Icon names the `icon` host node knows (src/ui/psycho/mod.rs, `icon`). */
-  export type IconName = "x" | "copy" | "refresh" | "monitor" | "network" | "globe" | "chevron-down" | "chevron-right" | "alert";
+  export type IconName = "x" | "copy" | "refresh" | "monitor" | "network" | "globe" | "chevron-down" | "chevron-right" | "alert"
+    | "terminal" | "tag" | "circle" | "folder" | "repair" | "repair-filled" | "upgrade";
   /** The app's text styles (`theme::font`) the `wrapAnywhere` host node takes. */
   export type FontName = "caption" | "callout" | "callout-medium" | "body" | "headline";
 
@@ -76,6 +89,25 @@ declare module "@rune/ui" {
   export interface SpinnerProps { key?: string; size?: number }
   export interface WrapAnywhereProps { key?: string; font?: FontName; color?: Color; selectable?: boolean }
   export interface UsageResizeProps { key?: string }
+  export interface StatusLightProps {
+    key?: string;
+    light: import("./model").Light;
+    working?: boolean;
+    /** Turn the working arc; off when the window is inactive or motion is reduced. */
+    animate?: boolean;
+  }
+  export interface SemanticsProps {
+    key?: string;
+    role?: "option" | "treeitem";
+    checked?: boolean;
+    expanded?: boolean;
+  }
+  export interface ContextMenuProps {
+    key?: string;
+    menu: "box";
+    host: string;
+    box: string;
+  }
   export interface SegmentedProps {
     key?: string;
     /** The bar's key; segment `i` is keyed `<name>-<i>`. */
@@ -97,6 +129,7 @@ declare namespace JSX {
     col: import("@rune/ui").Props & { children?: Children };
     box: import("@rune/ui").Props & { children?: Children };
     spacer: import("@rune/ui").Props;
+    virtualList: import("@rune/ui").VirtualListProps;
     text: import("@rune/ui").TextProps & { children?: string | number | (string | number)[] };
     // Host nodes.
     icon: import("@rune/ui").IconProps & { children: import("@rune/ui").IconName };
@@ -107,6 +140,12 @@ declare namespace JSX {
     usageResize: import("@rune/ui").UsageResizeProps;
     /** One choice of a few, as a radio group (`widgets::segmented`). */
     segmented: import("@rune/ui").SegmentedProps;
+    /** A box's status light (`widgets::status_light`). */
+    statusLight: import("@rune/ui").StatusLightProps;
+    /** Sets the `option` role, `checked` or `expanded` on its one child. */
+    semantics: import("@rune/ui").SemanticsProps & { children: import("@rune/ui").Node };
+    /** Opens a Rust menu (the box menu) on a secondary press of its one child. */
+    contextMenu: import("@rune/ui").ContextMenuProps & { children: import("@rune/ui").Node };
   }
   interface IntrinsicAttributes { key?: string }
 }

@@ -2,12 +2,11 @@
 //! grouped, filtered and searchable (UX-SPEC §2.1–2.2).
 
 use super::icons;
-use super::widgets::{icon_button, segmented, status_light};
-use crate::app::{ActivityFilter, BoxRef, Connection, Host, InboxFilter, SidebarMode, SidebarRow, State};
-use crate::model::{IndicatorState, Sandbox};
+use super::widgets::{icon_button, segmented};
+use crate::app::{ActivityFilter, BoxRef, Connection, Host, InboxFilter, SidebarMode, State};
 use crate::prefs::Grouping;
 use crate::theme::{Palette, font};
-use rune::{Color, Cursor, El, PopupItem, PopupMenu, ScrollSpec, Tx, col, el, icon, row, text, text_input};
+use rune::{Color, Cursor, El, PopupItem, PopupMenu, Tx, col, el, icon, row, text, text_input};
 
 pub fn sidebar(s: &State, animate_lights: bool, p: &Palette) -> El {
     let modes = [(SidebarMode::Inbox, "Work inbox"), (SidebarMode::Boxes, "Boxes")];
@@ -44,8 +43,10 @@ pub fn sidebar(s: &State, animate_lights: bool, p: &Palette) -> El {
                         &s.prefs.collapsed_computer_repository_groups,
                     ),
                     (&s.selected, &s.box_selection, &s.pending_actions, animate_lights, p.dark),
+                    // A hot-reloaded script shows without anything else changing.
+                    s.psycho.version(),
                 ),
-                || list(s, animate_lights, p),
+                || box_list(s, animate_lights, p),
             ))
             .child(super::actions::bulk_bar(s, p)),
     }
@@ -354,44 +355,14 @@ fn computer_menu(s: &State, id: &str, at: impl Into<rune::PopupAnchor>, tx: &mut
     });
 }
 
-fn list(s: &State, animate_lights: bool, p: &Palette) -> El {
-    let rows = s.sidebar_rows();
-    let mut list = col().key("box-list").w_full().px(7.0).pb(8.0).gap(1.0).role("list").label("Boxes");
-    if !s.loaded() {
-        let message = s
-            .scoped_hosts()
-            .find_map(|h| h.connection.error().map(str::to_string))
-            .unwrap_or_else(|| "Loading boxes…".into());
-        list = list.child(empty_state(&message, p));
-    } else if rows.is_empty() {
-        let mut empty = empty_state("No matching boxes", p);
-        if s.filter != ActivityFilter::All || !s.tag_filters.is_empty() {
-            empty = empty.child(super::widgets::button("clear-filters", "Clear filters", false, p).on_press(
-                |s: &mut State| {
-                    s.filter = ActivityFilter::All;
-                    s.tag_filters.clear();
-                },
-            ));
-        }
-        if s.prefs.scope.is_some() && s.hosts.len() > 1 {
-            empty = empty.child(
-                super::widgets::button("show-all", "Show all computers", false, p)
-                    .on_press(|s: &mut State| s.set_scope(None)),
-            );
-        }
-        list = list.child(empty);
-    }
-    let show_computer = s.prefs.scope.is_none() && s.hosts.len() > 1;
-    for r in rows {
-        list = list.child(match r {
-            SidebarRow::Section(title) => {
-                text(title).font(font::CAPTION_SEMIBOLD).color(p.text_tertiary).px(4.0).pt(8.0).pb(3.0)
-            }
-            SidebarRow::Group { name, kind, count, collapsed } => group_header(name, kind, count, collapsed, p),
-            SidebarRow::Box { host, b, depth, .. } => box_row(s, host, b, depth, show_computer, animate_lights, p),
-        });
-    }
-    col().w_full().grow(1.0).min_h(0.0).child(list.scroll(ScrollSpec::default()).grow(1.0).min_h(0.0))
+/// The box list, drawn by `psycho/boxes/list.tsx`.
+fn box_list(s: &State, animate_lights: bool, p: &Palette) -> El {
+    let model = super::psycho::boxes::BoxListModel {
+        boxes: super::psycho::boxes::model(s),
+        connections: super::psycho::connections::model(s),
+        animate_lights,
+    };
+    s.psycho.render("boxList", &model, p)
 }
 
 pub(super) fn empty_state(message: &str, p: &Palette) -> El {
@@ -401,121 +372,6 @@ pub(super) fn empty_state(message: &str, p: &Palette) -> El {
         .gap(8.0)
         .center()
         .child(text(message.to_string()).font(font::CALLOUT).color(p.text_secondary).max_lines(4))
-}
-
-fn group_header(name: String, kind: Grouping, count: usize, collapsed: bool, p: &Palette) -> El {
-    let toggle = name.clone();
-    let glyph = match kind {
-        Grouping::Harness => &icons::TERMINAL,
-        Grouping::Tag => &icons::TAG,
-        Grouping::State => &icons::CIRCLE,
-        _ => &icons::FOLDER,
-    };
-    // "owner / repo", the repository in bold.
-    let label = match (kind, name.rsplit_once('/')) {
-        (Grouping::Repository, Some((owner, repo))) => row()
-            .gap(0.0)
-            .grow(1.0)
-            .min_w(0.0)
-            .child(text(format!("{owner} / ")).font(font::CAPTION).color(p.text_secondary).truncate())
-            .child(text(repo.to_string()).font(font::CAPTION_SEMIBOLD).color(p.text_secondary).truncate()),
-        _ => row()
-            .grow(1.0)
-            .min_w(0.0)
-            .child(text(name.clone()).font(font::CAPTION_SEMIBOLD).color(p.text_secondary).truncate()),
-    };
-    row()
-        .key(format!("group-{name}"))
-        .w_full()
-        .pt(10.0)
-        .pb(5.0)
-        .px(4.0)
-        .gap(6.0)
-        .center_y()
-        .cursor(Cursor::Pointer)
-        .role("button")
-        .label(format!("{name}, {count} boxes"))
-        .expanded(!collapsed)
-        .on_press(move |s: &mut State| s.toggle_group(&toggle))
-        .child(icon(if collapsed { &icons::CHEVRON_RIGHT } else { &icons::CHEVRON_DOWN }, 10.0).color(p.text_tertiary))
-        .child(icon(glyph, 12.0).color(p.text_secondary))
-        .child(label)
-        .child(text(count.to_string()).font(font::CAPTION2).color(p.text_tertiary))
-}
-
-fn box_row(
-    s: &State,
-    h: &Host,
-    b: &Sandbox,
-    depth: usize,
-    show_computer: bool,
-    animate_lights: bool,
-    p: &Palette,
-) -> El {
-    let target = BoxRef::new(&h.id, &b.id);
-    let selected = s.selected.as_ref() == Some(&target) || s.box_selection.contains(&target);
-    let indicator = s.box_indicator(h, b);
-    let mut detail = Vec::new();
-    if s.is_pending(&target) {
-        detail.push("Working…".to_string());
-    } else if let Some(err) = b.runtime.error_message.as_deref().filter(|e| !e.is_empty()) {
-        detail.push(err.to_string());
-    } else {
-        detail.push(b.lifecycle().title().to_string());
-        if let Some(branch) = b.branch() {
-            detail.push(branch);
-        }
-    }
-    if show_computer {
-        detail.push(h.name.clone());
-    }
-    let detail_color = if indicator.state == IndicatorState::Error { p.activity_failure } else { p.text_secondary };
-    let (pick, menu_target) = (target.clone(), target.clone());
-    // Last-known boxes of a computer that can't be reached are dimmed.
-    let dim = !h.connection.is_connected();
-    row()
-        .key(format!("box-{}-{}", h.id, b.id))
-        .w_full()
-        .pl(4.0 + depth.min(5) as f32 * 12.0)
-        .pr(6.0)
-        .py(5.0)
-        .gap(3.0)
-        .radius(6.0)
-        .opacity(if dim { 0.6 } else { 1.0 })
-        .fill(if selected { p.selection } else { Color::TRANSPARENT })
-        .hover_fill(if selected { p.selection } else { p.hover })
-        .cursor(Cursor::Pointer)
-        .role("option")
-        .checked(selected)
-        .label(format!("{}, {}", b.title(), b.lifecycle().title()))
-        .on_press_tx(move |s: &mut State, tx: &mut Tx| s.click_box_row(pick.clone(), tx.mods()))
-        .on_secondary_press(move |s: &mut State, press, tx: &mut Tx| {
-            s.context_click_box_row(menu_target.clone());
-            box_menu(s, &menu_target, press, tx);
-        })
-        .child(status_light(indicator, animate_lights, p))
-        .child(
-            col()
-                .grow(1.0)
-                .min_w(0.0)
-                .gap(2.0)
-                .child(
-                    row()
-                        .w_full()
-                        .gap(7.0)
-                        .center_y()
-                        .child(
-                            text(b.title().to_string())
-                                .font(font::CALLOUT_MEDIUM)
-                                .color(p.text)
-                                .max_lines(2)
-                                .grow(1.0)
-                                .min_w(0.0),
-                        )
-                        .children(super::maintenance::indicators(b, p)),
-                )
-                .child(text(detail.join(" · ")).font(font::CAPTION).color(detail_color).truncate()),
-        )
 }
 
 /// The box's context menu, native on every platform.

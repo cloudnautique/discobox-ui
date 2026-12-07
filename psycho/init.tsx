@@ -3,3 +3,4 @@
 // (re)starts. Models are generated from Rust into ./model.ts.
 export { inspector } from "./inspector/view";
 export { usageShelf } from "./usage/shelf";
+export { boxList } from "./boxes/list";
