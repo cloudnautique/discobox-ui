@@ -825,7 +825,6 @@ mod settings_window {
     use super::super::settings::{self as area, Pref, Theme};
     use super::*;
     use crate::settings::{Settings, Tab};
-    use crate::ui::parity;
 
     const SIZE: (u32, u32) = (640, 680);
 
@@ -864,71 +863,6 @@ mod settings_window {
         rt.pointer_down(x, y);
         rt.pointer_up(x, y);
         rt.frame(0.5);
-    }
-
-    #[track_caller]
-    fn parity_of(name: &str, w: impl Fn() -> Settings) {
-        let Some(gpu) = parity::gpu() else { return };
-        for dark in [true, false] {
-            let view = crate::ui::settings::view;
-            let rust = parity::with_rust_views(|| parity::render_view(&gpu, w(), view, SIZE, dark));
-            let script = parity::render_view(&gpu, w(), view, SIZE, dark);
-            parity::assert_same(&format!("{name}-{}", if dark { "dark" } else { "light" }), &rust, &script);
-        }
-    }
-
-    #[test]
-    fn parity_settings_appearance() {
-        parity_of("settings-appearance", || window(Tab::Appearance));
-        parity_of("settings-appearance-hidden-rail", || {
-            let mut w = window(Tab::Appearance);
-            w.prefs.app_appearance = crate::theme::Appearance::Dark;
-            w.prefs.inspector_compact_rail = false;
-            w.prefs.confirm_shell_close = !w.prefs.confirm_shell_close;
-            w
-        });
-    }
-
-    #[test]
-    fn parity_settings_notifications() {
-        parity_of("settings-notifications", || window(Tab::Notifications));
-        parity_of("settings-notifications-sent", || {
-            let mut w = window(Tab::Notifications);
-            w.notification_test = Some(Ok(()));
-            w.prefs.approval_notifications_enabled = !w.prefs.approval_notifications_enabled;
-            w
-        });
-        parity_of("settings-notifications-failed", || {
-            let mut w = window(Tab::Notifications);
-            w.notification_test = Some(Err("Notifications are off for Discobox in System Settings.".into()));
-            w
-        });
-        parity_of("settings-notifications-testing", || {
-            let mut w = window(Tab::Notifications);
-            w.testing_notifications = true;
-            w
-        });
-    }
-
-    #[test]
-    fn parity_settings_diagnostics() {
-        parity_of("settings-diagnostics", || window(Tab::Diagnostics));
-        parity_of("settings-diagnostics-paused", || {
-            let mut w = window(Tab::Diagnostics);
-            w.prefs.discobox_refresh_policy.manual = true;
-            w.prefs.disable_terminal_recovery = true;
-            w.prefs.disable_automatic_guest_reads = true;
-            w.launch_guest_reads_disabled = true;
-            w.launch_recovery_disabled = true;
-            w.legacy_identity_used = true;
-            w
-        });
-        parity_of("settings-diagnostics-details", || {
-            let mut w = window(Tab::Diagnostics);
-            w.prefs.discobox_refresh_policy.pause_usage = true;
-            w.launch_guest_reads_disabled = true;
-            w
-        });
     }
 
     #[test]

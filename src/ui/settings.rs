@@ -1,10 +1,10 @@
 //! The Settings window's view (UX-SPEC §1.1, §2.17, §3.4, §4), with discobox-ui's copy.
 
 use super::icons;
-use super::widgets::{button, field, hairline_h, menu_button, segmented, sheet, switch};
+use super::widgets::{button, field, hairline_h, menu_button, sheet, switch};
 use crate::prefs::Prefs;
 use crate::settings::{Editor, Kind, RowStatus, Settings, Tab, enrollment_command};
-use crate::theme::{Appearance, Palette, font};
+use crate::theme::{Palette, font};
 use rune::{Cursor, Cx, El, PopupItem, PopupMenu, ScrollSpec, Tx, col, edit_access, el, icon, row, text};
 
 mod catalog;
@@ -45,14 +45,6 @@ pub fn view(w: &Settings, cx: &mut Cx<Settings>) -> El {
 
 /// Appearance, Notifications and Diagnostics, drawn by `psycho/settings/pages.tsx`.
 fn scripted_page(w: &Settings, p: &Palette) -> El {
-    #[cfg(test)]
-    if super::parity::rust_oracle() {
-        return match w.tab {
-            Tab::Appearance => form(appearance(w, p)),
-            Tab::Notifications => form(notifications(w, p)),
-            _ => form(diagnostics(w, p)),
-        };
-    }
     match super::psycho::settings::model(w) {
         // The script mounts under its own key, so the form keeps its name here.
         Some(model) => w.psycho.render_in::<Settings, _>("settingsPage", &model, p).key("settings-form"),
@@ -185,219 +177,6 @@ fn link_button(key: &str, title: &str, p: &Palette) -> El {
         .focusable(true)
         .role("button")
         .label(title.to_string())
-}
-
-// ---- Appearance -----------------------------------------------------------------------------
-
-fn appearance(w: &Settings, p: &Palette) -> Vec<El> {
-    let options: Vec<(Appearance, &str)> = Appearance::ALL.iter().map(|a| (*a, a.title())).collect();
-    let theme = segmented("appearance-theme", &options, w.prefs.app_appearance, p, |w: &mut Settings, a| {
-        w.patch(move |prefs| prefs.app_appearance = a)
-    })
-    .w(220.0);
-    let follows = if MAC {
-        "System follows your Mac’s appearance. Applies to app windows and dialogs; terminal palettes stay independent."
-    } else {
-        "System follows your computer’s appearance. Applies to app windows and dialogs; terminal palettes stay independent."
-    };
-    let rail = w.prefs.inspector_compact_rail;
-    let rail_menu = menu_button("inspector-collapsed", if rail { "Show compact rail" } else { "Hide completely" }, p)
-        .on_press_tx(move |_: &mut Settings, tx: &mut Tx| {
-            let menu = PopupMenu::new()
-                .item(PopupItem::new("rail", "Show compact rail").checked(rail))
-                .item(PopupItem::new("hidden", "Hide completely").checked(!rail));
-            tx.popup_menu(menu, "inspector-collapsed", |w: &mut Settings, picked, _| {
-                if let Some(id) = picked {
-                    let on = id == "rail";
-                    w.patch(move |prefs| prefs.inspector_compact_rail = on);
-                }
-            });
-        });
-    vec![
-        section(Some("Appearance"), vec![line("Theme", theme, Some(follows), p)], p),
-        section(
-            Some("Terminals"),
-            vec![line(
-                "Confirm before closing a shell",
-                pref_switch("confirm-shell-close", w.prefs.confirm_shell_close, true, p, |prefs, v| {
-                    prefs.confirm_shell_close = v
-                }),
-                Some(
-                    "Closing a shell ends its running process. Additional agent terminals always require confirmation.",
-                ),
-                p,
-            )],
-            p,
-        ),
-        section(
-            Some("Inspector"),
-            vec![line(
-                "When inspector is collapsed",
-                rail_menu,
-                Some(
-                    "The compact rail keeps the selected box’s services one click away. Change Toggle Inspector in Keybindings to customize its shortcut.",
-                ),
-                p,
-            )],
-            p,
-        ),
-    ]
-}
-
-// ---- Notifications --------------------------------------------------------------------------
-
-fn notifications(w: &Settings, p: &Palette) -> Vec<El> {
-    let test = match &w.notification_test {
-        Some(Ok(())) => Some("Test notification sent.".to_string()),
-        Some(Err(error)) => Some(format!("Couldn’t send the test notification: {error}")),
-        None => None,
-    };
-    vec![
-        section(
-            Some("Approvals"),
-            vec![line(
-                "Approval notifications",
-                pref_switch("approval-notifications", w.prefs.approval_notifications_enabled, true, p, |prefs, v| {
-                    prefs.approval_notifications_enabled = v
-                }),
-                Some("Get alerts from all connected computers."),
-                p,
-            )],
-            p,
-        ),
-        section(
-            Some("Boxes"),
-            vec![line(
-                "Boxes that need you",
-                pref_switch(
-                    "box-attention-notifications",
-                    w.prefs.box_attention_notifications_enabled,
-                    true,
-                    p,
-                    |prefs, v| prefs.box_attention_notifications_enabled = v,
-                ),
-                None,
-                p,
-            )],
-            p,
-        ),
-        section(
-            None,
-            vec![line(
-                "System notifications",
-                button("test-notification", "Test Notification", false, p)
-                    .disabled(w.testing_notifications)
-                    .on_press(Settings::test_notification),
-                test.as_deref(),
-                p,
-            )],
-            p,
-        ),
-    ]
-}
-
-// ---- Diagnostics ----------------------------------------------------------------------------
-
-fn diagnostics(w: &Settings, p: &Palette) -> Vec<El> {
-    let policy = w.prefs.discobox_refresh_policy;
-    let paused = policy.manual || w.launch_guest_reads_disabled;
-    let primary = crate::keys::display(crate::keys::REFRESH_SHORTCUT);
-    let manual_note = format!(
-        "Manual mode pauses scheduled reads, including approval checks. Box events continue to arrive. Use {primary} to refresh the workspace and open the approval inbox to check requests."
-    );
-    let mut recovery = vec![line(
-        "Pause automatic terminal reconnect after relaunch",
-        pref_switch("pause-recovery", w.prefs.disable_terminal_recovery, true, p, |prefs, v| {
-            prefs.disable_terminal_recovery = v
-        }),
-        Some(if w.launch_recovery_disabled {
-            "Automatic terminal reconnect is paused for this launch."
-        } else {
-            "Automatic terminal reconnect is enabled for this launch."
-        }),
-        p,
-    )];
-    if w.launch_guest_reads_disabled {
-        recovery.push(note(
-            "The launch override pauses guest detail reads, usage collection and terminal recovery until relaunch.",
-            p,
-        ));
-        if w.prefs.disable_automatic_guest_reads {
-            recovery.push(
-                col().px(12.0).py(9.0).child(
-                    button("clear-launch-override", "Clear launch override for next launch", false, p)
-                        .on_press(|w: &mut Settings| w.patch(|prefs| prefs.disable_automatic_guest_reads = false)),
-                ),
-            );
-        }
-    }
-    let mut reads = w
-        .hosts
-        .iter()
-        .map(|host| {
-            let count = host.reads;
-            line(
-                &host.name,
-                text(format!(
-                    "{} in flight · {} finished · {} cancelled",
-                    count.in_flight, count.finished, count.cancelled
-                ))
-                .font(font::CAPTION)
-                .color(p.text_secondary),
-                None,
-                p,
-            )
-        })
-        .collect::<Vec<_>>();
-    reads.push(note(
-        "Counts cover this app’s scheduled read helpers. Explicit actions and live streams have separate lifetimes.",
-        p,
-    ));
-    let mut sections = vec![
-        section(
-            Some("Automatic refresh"),
-            vec![
-                line(
-                    "Manual refresh for polled data",
-                    pref_switch("manual-refresh", policy.manual, true, p, |prefs, v| {
-                        prefs.discobox_refresh_policy.manual = v
-                    }),
-                    Some(&manual_note),
-                    p,
-                ),
-                line(
-                    "Pause terminal and service inventory reads",
-                    pref_switch("pause-details", paused || policy.pause_details, !paused, p, |prefs, v| {
-                        prefs.discobox_refresh_policy.pause_details = v
-                    }),
-                    None,
-                    p,
-                ),
-                line(
-                    "Pause harness usage reads",
-                    pref_switch("pause-usage", paused || policy.pause_usage, !paused, p, |prefs, v| {
-                        prefs.discobox_refresh_policy.pause_usage = v
-                    }),
-                    None,
-                    p,
-                ),
-            ],
-            p,
-        ),
-        section(Some("Terminal recovery"), recovery, p),
-        section(Some("Scheduled companion reads this session"), reads, p),
-    ];
-    if w.legacy_identity_used {
-        sections.push(section(
-            Some("Iroh identity"),
-            vec![note("This session used the existing CLI identity because the OS secure store was unavailable.", p)],
-            p,
-        ));
-    }
-    sections.push(row().child(
-        button("restore-refresh", "Restore normal refresh", false, p).on_press(Settings::restore_normal_refresh),
-    ));
-    sections
 }
 
 // ---- Keybindings ----------------------------------------------------------------------------
