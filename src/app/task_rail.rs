@@ -102,8 +102,7 @@ pub struct Pane {
     generation: u64,
     ticket: u64,
     changes_exec: Option<String>,
-    running: bool,
-    pub(super) attach: bool,
+    pub(super) running: bool,
 }
 
 #[derive(Default)]
@@ -267,7 +266,6 @@ impl State {
             ticket: 0,
             changes_exec: None,
             running: false,
-            attach: false,
         })
     }
 
@@ -288,12 +286,8 @@ impl State {
         }
     }
 
-    pub(super) fn allow_started_task_terminal(&mut self, target: &BoxRef) {
-        if let Surface::Task(pane) = &mut self.task_rail.surface
-            && &pane.target == target
-        {
-            pane.attach = true;
-        }
+    fn task_runtime_ready(&self, target: &BoxRef) -> bool {
+        self.find_box(target).is_some_and(|b| b.has_running_runtime()) && !self.is_pending(target)
     }
 
     pub fn read_task_pane(&mut self) {
@@ -301,9 +295,10 @@ impl State {
         let Some(h) = self.host(&pane.target.host) else { return };
         let Some(project) = h.project_id.clone() else { return };
         let connected = h.connection.is_connected() && h.generation == pane.generation;
-        let sandbox = h.find(&pane.target.id);
-        let running = sandbox.is_some_and(|b| b.has_running_runtime());
-        let live = pane.attach && self.live_terminals && h.client.terminal_transport().is_some();
+        let running = self.task_runtime_ready(&pane.target);
+        let live = running
+            && pane.tab == Tab::Terminal
+            && (h.is_demo() || self.live_terminals && h.client.terminal_transport().is_some());
         let target = pane.target.clone();
         let (client, tab, generation, path, changes_exec) =
             (h.client.clone(), pane.tab, h.generation, pane.path.text.trim().to_string(), pane.changes_exec.clone());
@@ -343,7 +338,7 @@ impl State {
                         .filter(|e| e.tty && e.id != "primary")
                         .min_by_key(|e| (!e.is_harness(), !e.primary))
                         .ok_or_else(|| ClientError::new("No agent terminal is available for this task."))?;
-                    let screen = (!(running && live && exec.is_running())).then(|| screen(exec.id.clone()));
+                    let screen = (!(live && exec.is_harness() && exec.is_running())).then(|| screen(exec.id.clone()));
                     Ok((Data::Terminal { exec: Box::new(exec), screen }, None))
                 }),
                 Tab::Files => {
@@ -426,11 +421,7 @@ impl State {
                 self.task_rail.surface = Surface::Tasks;
                 return true;
             }
-            let running = self.find_box(&pane.target).is_some_and(|b| b.has_running_runtime());
-            if running != pane.running {
-                if !running {
-                    self.task_rail.surface.pane_mut().unwrap().attach = false;
-                }
+            if self.task_runtime_ready(&pane.target) != pane.running {
                 self.read_task_pane();
                 return true;
             }

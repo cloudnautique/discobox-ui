@@ -88,7 +88,8 @@ pub fn view(terminal: &Terminal, slot: Slot, p: &Palette) -> El {
             if s.new_box.is_some() {
                 return false;
             }
-            if crate::route_app_key(s, ev, tx) {
+            // In the task pane, keys the terminal can handle take precedence over app shortcuts.
+            if slot == Slot::Workspace && crate::route_app_key(s, ev, tx) {
                 return true;
             }
             let Some(term) = s.terminal_mut_in(slot) else { return false };
@@ -110,7 +111,7 @@ pub fn view(terminal: &Terminal, slot: Slot, p: &Palette) -> El {
                         }
                     });
                 }
-                None => return term.key(ev),
+                None => return term.key(ev) || slot == Slot::Task && crate::route_app_key(s, ev, tx),
             }
             true
         });

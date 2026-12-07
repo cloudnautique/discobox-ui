@@ -2,6 +2,7 @@
 
 use super::icons;
 use super::widgets::{button, field, hairline_v, icon_button, segmented, spinner, status_light};
+use crate::app::actions::Action;
 use crate::app::task_rail::{Data, Pane, Surface, Tab};
 use crate::app::terminal::Slot;
 use crate::app::{BoxRef, State};
@@ -180,6 +181,12 @@ fn task_pane(s: &State, pane: &Pane, p: &Palette) -> El {
                 .on_press(move |s: &mut State| s.open_box_approvals(target.host.clone(), target.id.clone())),
         )
     });
+    let start = s.find_box(&pane.target).filter(|b| Action::Start.available(b)).map(|_| {
+        let target = pane.target.clone();
+        button("start-task", "Start Box", false, p)
+            .disabled(!s.can_box_action(&target, Action::Start))
+            .on_press(move |s: &mut State| s.box_action(&target, "start", None))
+    });
     let header = col()
         .w_full()
         .px(10.0)
@@ -191,6 +198,7 @@ fn task_pane(s: &State, pane: &Pane, p: &Palette) -> El {
                 .center_y()
                 .child(button("task-back", "Tasks", false, p).on_press(|s: &mut State| s.close_task_pane()))
                 .child(title(&s.box_title(&pane.target), p).min_w(0.0).grow(1.0))
+                .children(start)
                 .child(
                     icon_button("reload-task", &icons::REFRESH, "Reload task", p)
                         .on_press(|s: &mut State| s.read_task_pane()),

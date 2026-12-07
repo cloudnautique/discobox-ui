@@ -219,8 +219,8 @@ Source references use these repository roots.
 | --- | --- |
 | Sandbox inventory or metadata, including reported ports | Server-side reads used for selection and running-state checks. |
 | Exec list and terminal metadata | Read terminal IDs and status, including saved records for stopped boxes. |
-| Terminal `/screen` | Shows the last recorded output without starting or keeping the box awake. Use it for restored selections, task previews and stopped boxes. |
-| Terminal `/attach` | Can start a stopped box and counts as activity. The desktop requires a direct selection of a running box or a successful explicit Start. Every dial checks the box and exec first. |
+| Terminal `/screen` | Shows the last recorded output without starting or keeping the box awake. Use it for restored selections, stopped boxes and terminals that are no longer running. |
+| Terminal `/attach` | Can start a stopped box and counts as activity. Selecting a running box or opening a running task attaches to its concrete running terminal. Stopped boxes require an explicit Start. Every dial checks the box and exec first. |
 | Creating or starting an exec, including a shell | An agent action. New Shell requires a running box and checks the box before creating the exec. |
 | Service list | The server can answer from inventory without starting the box. The desktop shows Start guidance for services and ports on a stopped box. |
 | Agent file reads and TCP/UDP port tunnels | File list, stat, and content can start a stopped box. Opening a tunnel can also start it. The desktop checks that the box is running before these requests. |
