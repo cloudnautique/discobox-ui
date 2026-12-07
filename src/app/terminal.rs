@@ -56,13 +56,15 @@ impl State {
             Slot::Task => {
                 let Surface::Task(pane) = &self.task_rail.surface else { return None };
                 if !self.task_rail_visible()
-                    || !pane.attach
                     || pane.tab != Tab::Terminal
                     || Some(&pane.target) == self.selected.as_ref()
                 {
                     return None;
                 }
                 let Data::Terminal { exec, .. } = pane.content.as_ref()?.as_ref().ok()? else { return None };
+                if !exec.is_harness() {
+                    return None;
+                }
                 (&pane.target, exec.as_ref())
             }
         };
@@ -118,7 +120,12 @@ impl State {
                     .as_ref()
                     .filter(|d| d.target == pane.scope.target && d.loaded)
                     .is_some_and(|d| !d.execs.iter().any(|e| e.id == pane.scope.exec && e.is_running()));
-                if pane.live.is_some() && !ended {
+                // Task sessions keep workers awake only while their terminal is open.
+                // A direct move into the workspace can reuse the same session.
+                let moved_to_workspace = slot == Slot::Task
+                    && (self.terminal_scope().as_ref() == Some(&pane.scope)
+                        || self.pending_terminal_target(Slot::Workspace) == Some(&pane.scope.target));
+                if pane.live.is_some() && !ended && (slot == Slot::Workspace || moved_to_workspace) {
                     pane.set_visible(false);
                     self.terminal_cache.push(pane);
                 }
@@ -174,7 +181,8 @@ impl State {
             Slot::Task => match &self.task_rail.surface {
                 Surface::Task(pane)
                     if self.task_rail_visible()
-                        && pane.attach
+                        && pane.running
+                        && Some(&pane.target) != self.selected.as_ref()
                         && pane.tab == Tab::Terminal
                         && pane.content.is_none() =>
                 {

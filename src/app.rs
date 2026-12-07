@@ -1346,11 +1346,8 @@ impl State {
                     return;
                 }
                 self.pending_actions.retain(|(b, a)| !(b == &target && a == &action));
-                if result.is_ok() && action == "start" {
-                    if self.selected.as_ref() == Some(&target) {
-                        self.live_selection = Some(target.clone());
-                    }
-                    self.allow_started_task_terminal(&target);
+                if result.is_ok() && action == "start" && self.selected.as_ref() == Some(&target) {
+                    self.live_selection = Some(target.clone());
                 }
                 if let Some(sheet) = sheet {
                     if result.is_ok() && action == "purge" {
@@ -2829,12 +2826,9 @@ mod tests {
         for _ in 0..4 {
             s.tick(0.1);
         }
-        s.open_task(child.clone());
+        s.pick_task_tab(Tab::Terminal);
         s.tick(0.2);
-        assert!(matches!(
-            &s.task_rail.surface.pane().unwrap().content,
-            Some(Ok(Data::Terminal { screen: Some(Ok(screen)), .. })) if !screen.exited
-        ));
+        assert!(s.terminal_in(terminal::Slot::Task).is_some());
         assert!(s.terminal().is_some());
         assert_eq!(s.selected.as_ref(), Some(&lead));
         s.pick_task_tab(Tab::Files);
@@ -3624,7 +3618,8 @@ mod tests {
     }
 
     #[test]
-    fn opening_a_running_task_and_restoring_lead_focus_keeps_both_previews_passive() {
+    fn opening_a_running_task_attaches_its_concrete_agent_without_attaching_the_lead() {
+        use crate::client::attach::Status;
         use task_rail::Data;
         use terminal::Slot;
 
@@ -3635,25 +3630,141 @@ mod tests {
         settle_terminal(&mut s);
         s.receive_box_link("discobox:///demo-ui");
         settle_terminal(&mut s);
+        s.pending_actions.push((child.clone(), "rename".into()));
         s.open_task(child.clone());
         settle_terminal(&mut s);
-
-        assert_eq!(s.selected.as_ref(), Some(&lead));
-        assert!(s.terminal_in(Slot::Workspace).is_none());
         assert!(s.terminal_in(Slot::Task).is_none());
         assert!(matches!(
             &s.task_rail.surface.pane().unwrap().content,
             Some(Ok(Data::Terminal { screen: Some(Ok(_)), .. }))
         ));
 
+        s.pending_actions.clear();
+        settle_terminal(&mut s);
+
+        assert_eq!(s.selected.as_ref(), Some(&lead));
+        assert!(s.terminal_in(Slot::Workspace).is_none());
+        assert_eq!(s.terminal_status(Slot::Task), Some(&Status::Connecting));
+        assert!(matches!(
+            &s.task_rail.surface.pane().unwrap().content,
+            Some(Ok(Data::Terminal { exec, screen: None })) if exec.id == "agent-1"
+        ));
+
         s.close_task_pane();
         s.take_agent_focus();
         settle_terminal(&mut s);
         assert!(s.terminal_in(Slot::Workspace).is_none());
+        assert!(s.task_terminal.is_none());
+        assert!(s.terminal_cache.is_empty());
+    }
 
-        s.select(child);
+    #[test]
+    fn opening_a_stopped_task_shows_a_saved_screen_and_waits_for_start() {
+        use crate::client::attach::Status;
+        use rune::{Env, Runtime};
+        use task_rail::Data;
+        use terminal::Slot;
+
+        let (mut s, client) = live_terminal_fixture_with_prefs(Prefs::default());
+        let child = r("demo-api");
+        s.receive_box_link("discobox:///demo-ui");
         settle_terminal(&mut s);
-        assert!(s.terminal_in(Slot::Workspace).is_some());
+        s.open_task(child.clone());
+        settle_terminal(&mut s);
+        assert!(matches!(
+            &s.task_rail.surface.pane().unwrap().content,
+            Some(Ok(Data::Terminal { screen: Some(Ok(screen)), .. })) if screen.exited
+        ));
+        assert!(s.terminal_in(Slot::Task).is_none());
+        assert_eq!(client.attach_attempts(), 0);
+        assert_eq!(client.operations(&child.id), [Operation::Execs, Operation::Screen]);
+        assert!(!s.find_box(&child).unwrap().has_running_runtime());
+
+        let mut rt = Runtime::new(s, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
+        rt.frame(1.0);
+        let (x, y) = rt.find("start-task").unwrap();
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        rt.frame(1.0);
+        settle_terminal(&mut rt.state);
+        assert!(client.operations(&child.id).contains(&Operation::BoxAction));
+        assert_eq!(rt.state.terminal_status(Slot::Task), Some(&Status::Connecting));
+    }
+
+    #[test]
+    fn clicking_the_task_terminal_routes_typing_and_terminal_keys_to_the_worker() {
+        use crate::client::attach::Input;
+        use crate::terminal::{Size, Terminal};
+        use rune::{Env, Key, KeyEvent, Mods, Runtime};
+        use terminal::Slot;
+
+        let mut s = live_terminal_fixture();
+        let child = r("demo-api");
+        s.box_action(&child, "start", None);
+        settle_terminal(&mut s);
+        s.open_lead(r("demo-ui"));
+        settle_terminal(&mut s);
+        s.open_task(child);
+        settle_terminal(&mut s);
+        let (input, mut worker_input) = Input::channel_for_test();
+        let task = s.terminal_mut_in(Slot::Task).unwrap();
+        *task = Terminal::live(Size::DEFAULT, Some(input));
+        task.set_writable(true);
+        // F1 is also an app shortcut. The focused worker should receive its VT sequence.
+        s.shortcuts.0.insert(crate::keys::AppAction::Help, "f1".into());
+
+        let mut rt = Runtime::new(s, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
+        rt.on_key = Some(crate::on_key);
+        rt.frame(1.0);
+        let (x, y) = rt.find("task-terminal-vt").unwrap();
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        for (key, expected) in [
+            (Key::Text("hello worker".into()), &b"hello worker"[..]),
+            (Key::Enter, &b"\r"[..]),
+            (Key::Function(1), &b"\x1bOP"[..]),
+        ] {
+            rt.key(KeyEvent { key, mods: Mods::default() });
+            rt.frame(1.0);
+            assert_eq!(worker_input.try_recv().unwrap().as_ref(), expected);
+        }
+        assert!(!rt.state.commands_open);
+        assert_eq!(rt.state.selected.as_ref(), Some(&r("demo-ui")));
+    }
+
+    #[test]
+    fn switching_tasks_detaches_the_old_worker_and_hands_off_to_the_workspace() {
+        use crate::client::attach::{Event, Status};
+        use terminal::Slot;
+
+        let mut s = live_terminal_fixture();
+        let lead = r("demo-ui");
+        let child = r("demo-api");
+        let other = r("another-worker");
+        s.box_action(&child, "start", None);
+        settle_terminal(&mut s);
+        let mut second_worker = s.find_box(&child).unwrap().clone();
+        second_worker.id = other.id.clone();
+        s.edit_host_inventory(&child.host).unwrap().boxes.push(second_worker);
+        s.open_lead(lead);
+        settle_terminal(&mut s);
+        s.open_task(child.clone());
+        settle_terminal(&mut s);
+        let first_scope = s.terminal_scope_in(Slot::Task).unwrap();
+
+        s.open_task(other.clone());
+        assert!(s.terminal_mut_in(Slot::Task).is_none());
+        settle_terminal(&mut s);
+        assert!(s.terminal_cache.is_empty());
+        let other_scope = s.terminal_scope_in(Slot::Task).unwrap();
+        assert!(first_scope != other_scope);
+        s.apply(Msg::Terminal { scope: other_scope.clone(), event: Event::Status(Status::Connected) }, 1.0);
+
+        s.select(other);
+        settle_terminal(&mut s);
+        assert!(s.task_terminal.is_none());
+        assert!(s.terminal_scope().as_ref() == Some(&other_scope));
+        assert_eq!(s.terminal_status(Slot::Workspace), Some(&Status::Connected));
     }
 
     #[test]
