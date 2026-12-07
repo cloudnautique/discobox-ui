@@ -819,3 +819,185 @@ fn start_box_needs_the_selected_box() {
         "the stopped bar starts the box"
     );
 }
+
+// The Settings window's scripted pages (`settings.rs`, `psycho/settings/pages.tsx`).
+mod settings_window {
+    use super::super::settings::{self as area, Pref, Theme};
+    use super::*;
+    use crate::settings::{Settings, Tab};
+    use crate::ui::parity;
+
+    const SIZE: (u32, u32) = (640, 680);
+
+    /// What the main window's demo sends Settings: the demo computer and a disconnected Lab.
+    fn window(tab: Tab) -> Settings {
+        let mut s = State::new(vec![crate::hosts::demo()], Prefs::default());
+        s.jobs.set_inline(true);
+        s.connect_all();
+        for _ in 0..4 {
+            s.tick(0.0);
+        }
+        let mut w = Settings::new(Prefs::default());
+        w.load(s.settings_snapshot());
+        w.hosts[0].reads = crate::read_counts::ReadCounts { in_flight: 1, finished: 12, cancelled: 2 };
+        w.legacy_identity_used = false;
+        w.tab = tab;
+        w
+    }
+
+    fn runtime(w: Settings, dark: bool) -> Runtime<Settings> {
+        let mut rt = Runtime::new(w, crate::ui::settings::view, (SIZE.0 as f32, SIZE.1 as f32), Env::new(dark, 1.0));
+        rt.frame(0.0);
+        rt.frame(0.25);
+        if let Some(error) = rt.state.psycho.script().error() {
+            panic!("script error: {error}");
+        }
+        rt
+    }
+
+    fn scene(w: Settings) -> String {
+        runtime(w, true).a11y_json()
+    }
+
+    fn press(rt: &mut Runtime<Settings>, key: &str) {
+        let Some((x, y)) = rt.find(key) else { panic!("no {key} in {}", rt.a11y_json()) };
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        rt.frame(0.5);
+    }
+
+    #[track_caller]
+    fn parity_of(name: &str, w: impl Fn() -> Settings) {
+        let Some(gpu) = parity::gpu() else { return };
+        for dark in [true, false] {
+            let view = crate::ui::settings::view;
+            let rust = parity::with_rust_views(|| parity::render_view(&gpu, w(), view, SIZE, dark));
+            let script = parity::render_view(&gpu, w(), view, SIZE, dark);
+            parity::assert_same(&format!("{name}-{}", if dark { "dark" } else { "light" }), &rust, &script);
+        }
+    }
+
+    #[test]
+    fn parity_settings_appearance() {
+        parity_of("settings-appearance", || window(Tab::Appearance));
+        parity_of("settings-appearance-hidden-rail", || {
+            let mut w = window(Tab::Appearance);
+            w.prefs.app_appearance = crate::theme::Appearance::Dark;
+            w.prefs.inspector_compact_rail = false;
+            w.prefs.confirm_shell_close = !w.prefs.confirm_shell_close;
+            w
+        });
+    }
+
+    #[test]
+    fn parity_settings_notifications() {
+        parity_of("settings-notifications", || window(Tab::Notifications));
+        parity_of("settings-notifications-sent", || {
+            let mut w = window(Tab::Notifications);
+            w.notification_test = Some(Ok(()));
+            w.prefs.approval_notifications_enabled = !w.prefs.approval_notifications_enabled;
+            w
+        });
+        parity_of("settings-notifications-failed", || {
+            let mut w = window(Tab::Notifications);
+            w.notification_test = Some(Err("Notifications are off for Discobox in System Settings.".into()));
+            w
+        });
+        parity_of("settings-notifications-testing", || {
+            let mut w = window(Tab::Notifications);
+            w.testing_notifications = true;
+            w
+        });
+    }
+
+    #[test]
+    fn parity_settings_diagnostics() {
+        parity_of("settings-diagnostics", || window(Tab::Diagnostics));
+        parity_of("settings-diagnostics-paused", || {
+            let mut w = window(Tab::Diagnostics);
+            w.prefs.discobox_refresh_policy.manual = true;
+            w.prefs.disable_terminal_recovery = true;
+            w.prefs.disable_automatic_guest_reads = true;
+            w.launch_guest_reads_disabled = true;
+            w.launch_recovery_disabled = true;
+            w.legacy_identity_used = true;
+            w
+        });
+        parity_of("settings-diagnostics-details", || {
+            let mut w = window(Tab::Diagnostics);
+            w.prefs.discobox_refresh_policy.pause_usage = true;
+            w.launch_guest_reads_disabled = true;
+            w
+        });
+    }
+
+    #[test]
+    fn settings_apply_rechecks_what_the_page_disables() {
+        let mut w = window(Tab::Diagnostics);
+        area::apply(&mut w, Action::SetPref { pref: Pref::ConfirmShellClose, on: false }, None);
+        assert!(!w.prefs.confirm_shell_close);
+        area::apply(&mut w, Action::SetTheme { theme: Theme::Light }, None);
+        assert_eq!(w.prefs.app_appearance, crate::theme::Appearance::Light);
+        // Manual refresh fixes the finer pauses on.
+        area::apply(&mut w, Action::SetPref { pref: Pref::ManualRefresh, on: true }, None);
+        area::apply(&mut w, Action::SetPref { pref: Pref::PauseUsage, on: true }, None);
+        assert!(!w.prefs.discobox_refresh_policy.pause_usage, "a disabled switch changed");
+        area::apply(&mut w, Action::SetPref { pref: Pref::ManualRefresh, on: false }, None);
+        area::apply(&mut w, Action::SetPref { pref: Pref::PauseUsage, on: true }, None);
+        assert!(w.prefs.discobox_refresh_policy.pause_usage);
+        // The launch override is only ever cleared, and only while this launch has it.
+        area::apply(&mut w, Action::SetPref { pref: Pref::GuestReadsOverride, on: true }, None);
+        assert!(!w.prefs.disable_automatic_guest_reads);
+        w.prefs.disable_automatic_guest_reads = true;
+        area::apply(&mut w, Action::SetPref { pref: Pref::GuestReadsOverride, on: false }, None);
+        assert!(w.prefs.disable_automatic_guest_reads, "cleared without a launch override");
+        w.launch_guest_reads_disabled = true;
+        area::apply(&mut w, Action::SetPref { pref: Pref::GuestReadsOverride, on: false }, None);
+        assert!(!w.prefs.disable_automatic_guest_reads);
+        // Actions for the main window do nothing here.
+        area::apply(&mut w, Action::ToggleUsage {}, None);
+        assert!(area::model(&w).is_some());
+        w.tab = Tab::Keybindings;
+        assert!(area::model(&w).is_none(), "a Rust tab has no scripted model");
+    }
+
+    #[test]
+    fn settings_switches_and_buttons_act_through_the_script() {
+        let mut rt = runtime(window(Tab::Appearance), true);
+        let before = rt.state.prefs.confirm_shell_close;
+        press(&mut rt, "confirm-shell-close");
+        assert_eq!(rt.state.prefs.confirm_shell_close, !before);
+        press(&mut rt, "appearance-theme-2");
+        assert_eq!(rt.state.prefs.app_appearance, crate::theme::Appearance::Dark);
+
+        let mut w = window(Tab::Diagnostics);
+        w.prefs.discobox_refresh_policy.manual = true;
+        w.prefs.disable_terminal_recovery = true;
+        let mut rt = runtime(w, true);
+        press(&mut rt, "pause-details");
+        assert!(!rt.state.prefs.discobox_refresh_policy.pause_details, "a disabled switch pressed");
+        press(&mut rt, "restore-refresh");
+        let p = &rt.state.prefs;
+        assert!(!p.discobox_refresh_policy.manual && !p.disable_terminal_recovery);
+    }
+
+    #[test]
+    fn scene_settings_pages() {
+        let a11y = scene(window(Tab::Appearance));
+        says(&a11y, &["Theme", "Confirm before closing a shell", "Show compact rail", "confirm-shell-close"]);
+        let mut w = window(Tab::Notifications);
+        w.notification_test = Some(Err("blocked".into()));
+        says(
+            &scene(w),
+            &["Approval notifications", "Test Notification", "Couldn’t send the test notification: blocked"],
+        );
+        let a11y = scene(window(Tab::Diagnostics));
+        says(&a11y, &["Demo computer", "1 in flight · 12 finished · 2 cancelled", "Restore normal refresh"]);
+        never_says(&a11y, &["Clear launch override for next launch", "Iroh identity"]);
+        let mut w = window(Tab::Diagnostics);
+        w.launch_guest_reads_disabled = true;
+        w.prefs.disable_automatic_guest_reads = true;
+        w.legacy_identity_used = true;
+        says(&scene(w), &["Clear launch override for next launch", "Iroh identity"]);
+    }
+}

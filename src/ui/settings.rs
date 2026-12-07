@@ -16,10 +16,8 @@ const MAC: bool = cfg!(target_os = "macos");
 pub fn view(w: &Settings, cx: &mut Cx<Settings>) -> El {
     let p = Palette::new(w.prefs.app_appearance.is_dark(cx.system_dark()));
     let body = match w.tab {
-        Tab::Appearance => form(appearance(w, &p)),
-        Tab::Notifications => form(notifications(w, &p)),
+        Tab::Appearance | Tab::Notifications | Tab::Diagnostics => scripted_page(w, &p),
         Tab::Connections => connections(w, &p),
-        Tab::Diagnostics => form(diagnostics(w, &p)),
         Tab::Keybindings => keybindings(w, &p),
         Tab::Harnesses | Tab::Credentials => form(catalog::view(w, &p)),
     };
@@ -43,6 +41,23 @@ pub fn view(w: &Settings, cx: &mut Cx<Settings>) -> El {
         root = root.child(credentials::modal(editor, &p));
     }
     super::widgets::with_popup(root, &w.popup, p.dark, |w: &mut Settings| &mut w.popup)
+}
+
+/// Appearance, Notifications and Diagnostics, drawn by `psycho/settings/pages.tsx`.
+fn scripted_page(w: &Settings, p: &Palette) -> El {
+    #[cfg(test)]
+    if super::parity::rust_oracle() {
+        return match w.tab {
+            Tab::Appearance => form(appearance(w, p)),
+            Tab::Notifications => form(notifications(w, p)),
+            _ => form(diagnostics(w, p)),
+        };
+    }
+    match super::psycho::settings::model(w) {
+        // The script mounts under its own key, so the form keeps its name here.
+        Some(model) => w.psycho.render_in::<Settings, _>("settingsPage", &model, p).key("settings-form"),
+        None => el(),
+    }
 }
 
 // ---- building blocks ------------------------------------------------------------------------

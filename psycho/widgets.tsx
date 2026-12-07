@@ -8,6 +8,7 @@ export const MONO_CAPTION: TextProps = { size: 10.5, mono: true, color: "text" }
 export const CALLOUT: TextProps = { size: 12, color: "text" };
 export const CALLOUT_SECONDARY: TextProps = { size: 12, color: "text-secondary" };
 export const CALLOUT_MEDIUM: TextProps = { size: 12, weight: "medium", color: "text" };
+export const CALLOUT_SEMIBOLD: TextProps = { size: 12, weight: "semibold", color: "text" };
 export const HEADLINE: TextProps = { size: 13, weight: "semibold", color: "text" };
 
 type Press = () => void;

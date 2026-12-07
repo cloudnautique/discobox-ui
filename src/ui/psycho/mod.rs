@@ -26,6 +26,7 @@ pub mod boxes;
 pub mod connections;
 pub mod inspector;
 mod model;
+pub mod settings;
 pub mod usage;
 pub mod work;
 pub mod workspace;
@@ -49,8 +50,8 @@ const EMBEDDED: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/psycho_sou
 
 /// The views `psycho/init.tsx` exports, each `name(view, model)`. Pinned on every VM start, so
 /// a hot reload that drops one shows an error in its place instead of a stale view.
-const VIEWS: [&str; 7] =
-    ["inspector", "usageShelf", "boxList", "taskServices", "inbox", "workspaceHeader", "stoppedBar"];
+const VIEWS: [&str; 8] =
+    ["inspector", "usageShelf", "boxList", "taskServices", "inbox", "workspaceHeader", "stoppedBar", "settingsPage"];
 
 /// The running script and what it asked for.
 pub struct PsychoUi {
@@ -63,9 +64,18 @@ impl PsychoUi {
     /// Starts the scripts: from `psycho/` with hot reload under `psycho-dev`, otherwise from the
     /// copy built into the binary.
     pub fn start() -> PsychoUi {
+        PsychoUi::start_as("ui")
+    }
+
+    /// The Settings window's own copy of the scripts, so its views run against `Settings`.
+    pub fn start_settings() -> PsychoUi {
+        PsychoUi::start_as("settings")
+    }
+
+    fn start_as(name: &str) -> PsychoUi {
         let actions: Rc<RefCell<Vec<Action>>> = Rc::default();
         let views: Rc<RefCell<[Option<JsFn>; VIEWS.len()]>> = Rc::default();
-        let script = Script::with_options("ui", sources(), options(actions.clone(), views.clone()));
+        let script = Script::with_options(name, sources(), options(actions.clone(), views.clone()));
         #[cfg(feature = "psycho-dev")]
         if let Some(dir) = dev::dir()
             && let Err(e) = script.watch(&dir)
@@ -88,6 +98,11 @@ impl PsychoUi {
     /// Renders the exported view `name` with `model`, rebuilt only when the model, the script
     /// or the appearance changed. The model becomes a JS value only on a miss.
     pub fn render<M: Serialize + Hash>(&self, name: &'static str, model: &M, p: &Palette) -> El {
+        self.render_in::<State, M>(name, model, p)
+    }
+
+    /// [`render`](Self::render) in a window whose state is `S`: the Settings window's views.
+    pub fn render_in<S: 'static, M: Serialize + Hash>(&self, name: &'static str, model: &M, p: &Palette) -> El {
         let index = VIEWS.iter().position(|v| *v == name).expect("a view listed in VIEWS");
         let Some(f) = self.views.borrow()[index].clone() else {
             let why = self.script.error().map_or_else(|| format!("psycho/init.tsx exports no {name}"), |e| e.message);
@@ -99,7 +114,7 @@ impl PsychoUi {
         };
         let mut hasher = std::hash::DefaultHasher::new();
         model.hash(&mut hasher);
-        let el = self.script.render_fn_with::<State>(name, hasher.finish(), p.dark, &f, |ctx| {
+        let el = self.script.render_fn_with::<S>(name, hasher.finish(), p.dark, &f, |ctx| {
             let json = serde_json::to_value(model).unwrap_or_default();
             vec![Data::from_json(&json).to_val(ctx)]
         });
@@ -119,6 +134,17 @@ impl PsychoUi {
         let acted = !pending.is_empty();
         for action in pending {
             apply(s, action, Some(tx));
+        }
+        ran || acted
+    }
+
+    /// [`poll`](Self::poll) for the Settings window.
+    pub fn poll_settings(w: &mut crate::settings::Settings, now: f64, tx: &mut Tx) -> bool {
+        let ran = w.psycho.script.poll(now, tx);
+        let pending: Vec<Action> = w.psycho.actions.borrow_mut().drain(..).collect();
+        let acted = !pending.is_empty();
+        for action in pending {
+            settings::apply(w, action, Some(tx));
         }
         ran || acted
     }
@@ -162,6 +188,12 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::EditorMenu {}
         | Action::ToolsMenu {}
         | Action::BoxMenu { .. } => workspace::apply(s, action, tx),
+        // The Settings window's (`settings::apply`).
+        Action::SetTheme { .. }
+        | Action::SetPref { .. }
+        | Action::TestNotification {}
+        | Action::RestoreNormalRefresh {}
+        | Action::CompactRailMenu {} => {}
     }
 }
 
@@ -323,12 +355,29 @@ fn options(actions: Rc<RefCell<Vec<Action>>>, views: Rc<RefCell<[Option<JsFn>; V
                 let bar = super::widgets::segmented_with(&name, &titles, selected, &p, |seg, i| {
                     args.on_press_with(seg, "onPick", vec![("index", Data::Integer(i as i64))])
                 });
-                Ok(match args.number("grow") {
+                let bar = match args.number("grow") {
                     Some(grow) => bar.grow(grow as f32),
+                    None => bar,
+                };
+                Ok(match args.number("w") {
+                    Some(w) => bar.w(w as f32),
                     None => bar,
                 })
             })
-            .props(|name| matches!(name, "name" | "options" | "selected" | "grow" | "onPick")),
+            .props(|name| matches!(name, "name" | "options" | "selected" | "grow" | "w" | "onPick")),
+        )
+        .node(
+            // An on/off switch (`widgets::switch`), so its `switch` role and `checked` state are
+            // the Rust control's. `onToggle` runs on a press while `enabled`.
+            HostNode::new("switch", |args| {
+                let name = args.string("name").ok_or("switch needs a name")?.to_owned();
+                let label = args.string("label").ok_or("switch needs a label")?.to_owned();
+                let enabled = args.get("enabled").is_none() || args.flag("enabled");
+                let el =
+                    super::widgets::switch(&name, args.flag("on"), enabled, &Palette::new(args.dark())).label(label);
+                Ok(if enabled { args.on_press_with(el, "onToggle", Vec::new()) } else { el.disabled(true) })
+            })
+            .props(|name| matches!(name, "name" | "on" | "enabled" | "label" | "onToggle")),
         )
         .node(
             // A box's status light (`widgets::status_light`): `light` is a `Light`, `working`
@@ -438,10 +487,15 @@ fn options(actions: Rc<RefCell<Vec<Action>>>, views: Rc<RefCell<[Option<JsFn>; V
         })
         .around(move |s, mut tx, run| {
             run(tx.as_deref_mut());
-            let Some(s) = s.downcast_mut::<State>() else { return };
             let pending: Vec<Action> = actions.borrow_mut().drain(..).collect();
-            for action in pending {
-                apply(s, action, tx.as_deref_mut());
+            if let Some(s) = s.downcast_mut::<State>() {
+                for action in pending {
+                    apply(s, action, tx.as_deref_mut());
+                }
+            } else if let Some(w) = s.downcast_mut::<crate::settings::Settings>() {
+                for action in pending {
+                    settings::apply(w, action, tx.as_deref_mut());
+                }
             }
         })
         .on_log(|level, line| {

@@ -60,6 +60,8 @@ declare module "@rune/ui" {
 
   export interface TextProps extends Props {
     size?: number; weight?: Weight; color?: Color; mono?: boolean; tabular?: boolean;
+    /** Break onto as many lines as the width needs (`El::wrap`). */
+    wrap?: boolean;
     noWrap?: boolean; truncate?: boolean; maxLines?: number; selectable?: boolean;
     textAlign?: "start" | "center" | "end";
   }
@@ -122,7 +124,19 @@ declare module "@rune/ui" {
     /** The chosen option's index, or -1 for none. */
     selected: number;
     grow?: number;
+    /** A fixed width for the whole bar. */
+    w?: number;
     onPick: (event: { index: number }) => void;
+  }
+  export interface SwitchProps {
+    key?: string;
+    /** The switch's key. */
+    name: string;
+    on: boolean;
+    /** Dimmed and not pressable when false. */
+    enabled?: boolean;
+    label: string;
+    onToggle: () => void;
   }
 }
 
@@ -146,6 +160,8 @@ declare namespace JSX {
     usageResize: import("@rune/ui").UsageResizeProps;
     /** One choice of a few, as a radio group (`widgets::segmented`). */
     segmented: import("@rune/ui").SegmentedProps;
+    /** An on/off switch (`widgets::switch`). */
+    switch: import("@rune/ui").SwitchProps;
     /** A box's status light (`widgets::status_light`). */
     statusLight: import("@rune/ui").StatusLightProps;
     /** Sets the `option` role, `checked` or `expanded` on its one child. */

@@ -8,6 +8,7 @@
 
 use super::boxes::{BoxKey, Filter};
 use super::inspector::Section;
+use super::settings::{Pref, Theme};
 use super::work::{Work, WorkFilter};
 use serde::{Deserialize, Serialize};
 
@@ -108,6 +109,18 @@ pub enum Action {
         #[cfg_attr(test, ts(optional))]
         computer: Option<String>,
     },
+    // Settings (`settings.rs`), in the Settings window.
+    SetTheme {
+        theme: Theme,
+    },
+    SetPref {
+        pref: Pref,
+        on: bool,
+    },
+    TestNotification {},
+    RestoreNormalRefresh {},
+    /// Opens the "When inspector is collapsed" menu.
+    CompactRailMenu {},
 }
 
 impl Action {

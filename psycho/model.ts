@@ -8,7 +8,7 @@
  * A script's `disabled` is presentation, not permission: each view's `apply` checks again what
  * the Rust view would have disabled.
  */
-export type Action = { "type": "setSection", section: Section, } | { "type": "closeInspector", } | { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, } | { "type": "taskServices", pane: string, action: Action, } | { "type": "toggleUsage", } | { "type": "usageDetails", } | { "type": "selectBox", key: BoxKey, shift: boolean, add: boolean, } | { "type": "confirmBox", key: BoxKey, action: string, } | { "type": "toggleGroup", name: string, } | { "type": "setFilter", filter: Filter, } | { "type": "clearFilters", } | { "type": "openLead", key: BoxKey, } | { "type": "toggleInboxSection", state: Work, } | { "type": "setInboxFilter", filter: WorkFilter, } | { "type": "startBox", key: BoxKey, } | { "type": "toggleFiles", } | { "type": "openDesktopWindow", } | { "type": "openEditor", editor: string, } | { "type": "editorMenu", } | { "type": "toolsMenu", } | { "type": "boxMenu", key: BoxKey, } | { "type": "setScope", computer?: string, };
+export type Action = { "type": "setSection", section: Section, } | { "type": "closeInspector", } | { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, } | { "type": "taskServices", pane: string, action: Action, } | { "type": "toggleUsage", } | { "type": "usageDetails", } | { "type": "selectBox", key: BoxKey, shift: boolean, add: boolean, } | { "type": "confirmBox", key: BoxKey, action: string, } | { "type": "toggleGroup", name: string, } | { "type": "setFilter", filter: Filter, } | { "type": "clearFilters", } | { "type": "openLead", key: BoxKey, } | { "type": "toggleInboxSection", state: Work, } | { "type": "setInboxFilter", filter: WorkFilter, } | { "type": "startBox", key: BoxKey, } | { "type": "toggleFiles", } | { "type": "openDesktopWindow", } | { "type": "openEditor", editor: string, } | { "type": "editorMenu", } | { "type": "toolsMenu", } | { "type": "boxMenu", key: BoxKey, } | { "type": "setScope", computer?: string, } | { "type": "setTheme", theme: Theme, } | { "type": "setPref", pref: Pref, on: boolean, } | { "type": "testNotification", } | { "type": "restoreNormalRefresh", } | { "type": "compactRailMenu", };
 
 /**
  * Everything about one box a view may show.
@@ -172,6 +172,11 @@ export type HarnessReading = { name: string,
  */
 age: string, bars: Array<QuotaBar>, };
 
+/**
+ * One computer's scheduled read helpers this session.
+ */
+export type HostReads = { name: string, inFlight: number, finished: number, cancelled: number, };
+
 export type InboxModel = { loaded: boolean, 
 /**
  * Sections with at least one lead, in order. A collapsed one still lists its leads.
@@ -244,6 +249,11 @@ proto: string,
 address: string, name?: string, desktop: boolean, };
 
 /**
+ * A switch on these pages, by what it sets.
+ */
+export type Pref = "confirmShellClose" | "compactRail" | "approvalNotifications" | "boxAttentionNotifications" | "manualRefresh" | "pauseDetails" | "pauseUsage" | "pauseRecovery" | "guestReadsOverride";
+
+/**
  * The header's primary button: Start, Stop or Restore.
  */
 export type Primary = { 
@@ -308,6 +318,45 @@ live: boolean, reading: boolean, finding: boolean,
  */
 canOpen: boolean, desktopOpening: boolean, errors: Array<string>, desktop: Array<Port>, rows: Array<ServiceRow>, other: Array<Port>, empty: boolean, savedPorts: Array<number>, };
 
+export type SettingsModel = { page: SettingsPage, 
+/**
+ * Copy says "your Mac" there and "your computer" elsewhere.
+ */
+mac: boolean, theme: Theme, confirmShellClose: boolean, compactRail: boolean, approvalNotifications: boolean, boxAttentionNotifications: boolean, 
+/**
+ * A test notification is on its way.
+ */
+testingNotification: boolean, 
+/**
+ * The last test notification arrived.
+ */
+notificationSent: boolean, 
+/**
+ * Why the last test notification didn't.
+ */
+notificationError?: string, manualRefresh: boolean, pauseDetails: boolean, pauseUsage: boolean, pauseRecovery: boolean, 
+/**
+ * The setting the app launched with: recovery off, and guest reads off (the override).
+ */
+launchRecoveryDisabled: boolean, launchGuestReadsDisabled: boolean, 
+/**
+ * The override is still saved for the next launch.
+ */
+guestReadsOverride: boolean, 
+/**
+ * The refresh shortcut as this platform writes it (`⌘R`, `Ctrl+Shift+R`).
+ */
+refreshShortcut: string, reads: Array<HostReads>, 
+/**
+ * This session fell back to the CLI's identity.
+ */
+legacyIdentityUsed: boolean, };
+
+/**
+ * The page the script draws; the other tabs are still Rust.
+ */
+export type SettingsPage = "appearance" | "notifications" | "diagnostics";
+
 /**
  * `StoppedBoxBar` (§1.3), when the box isn't running.
  */
@@ -328,6 +377,11 @@ canStart: boolean, };
 export type Tag = { key: string, value: string, };
 
 export type TaskServicesModel = { pane: string, services: ServicesModel, };
+
+/**
+ * `appAppearance`.
+ */
+export type Theme = "system" | "light" | "dark";
 
 export type UsageShelfModel = { expanded: boolean, 
 /**
