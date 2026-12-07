@@ -1,12 +1,11 @@
 //! The Settings window's view (UX-SPEC §1.1, §2.17, §3.4, §4), with discobox-ui's copy.
 
-use super::widgets::{button, field, menu_button, sheet, switch};
+use super::widgets::{button, field, sheet, switch};
 use crate::prefs::Prefs;
 use crate::settings::{Editor, Kind, Settings, Tab};
 use crate::theme::{Palette, font};
 use rune::{Cursor, Cx, El, PopupItem, PopupMenu, ScrollSpec, Tx, col, edit_access, el, row, text};
 
-mod catalog;
 mod credentials;
 pub mod harness;
 
@@ -46,10 +45,6 @@ fn scripted_tabs(w: &Settings, p: &Palette) -> El {
 
 /// Appearance, Notifications and Diagnostics, drawn by `psycho/settings/pages.tsx`.
 fn scripted_page(w: &Settings, p: &Palette) -> El {
-    #[cfg(test)]
-    if super::parity::rust_oracle() && matches!(w.tab, Tab::Harnesses | Tab::Credentials) {
-        return form(catalog::view(w, p));
-    }
     let Some(model) = super::psycho::settings::model(w) else { return el() };
     let page = super::psycho::with_slots(fields(w, p), || w.psycho.render_in::<Settings, _>("settingsPage", &model, p));
     // The script mounts under its own key, so the form keeps its name here.

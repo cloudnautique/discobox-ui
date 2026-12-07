@@ -916,18 +916,6 @@ mod settings_window {
         assert!(w.editor.is_some());
     }
 
-    #[track_caller]
-    fn parity_of(name: &str, w: impl Fn() -> Settings) {
-        use crate::ui::parity;
-        let Some(gpu) = parity::gpu() else { return };
-        for dark in [true, false] {
-            let view = crate::ui::settings::view;
-            let rust = parity::with_rust_views(|| parity::render_view(&gpu, w(), view, SIZE, dark));
-            let script = parity::render_view(&gpu, w(), view, SIZE, dark);
-            parity::assert_same(&format!("{name}-{}", if dark { "dark" } else { "light" }), &rust, &script);
-        }
-    }
-
     /// The `--snap` catalog scenes: the demo's catalog read inline.
     fn catalog_window(tab: Tab) -> Settings {
         let mut w = two_computers();
@@ -938,25 +926,22 @@ mod settings_window {
     }
 
     #[test]
-    fn parity_settings_catalog() {
-        parity_of("settings-harnesses", || catalog_window(Tab::Harnesses));
-        parity_of("settings-credentials", || catalog_window(Tab::Credentials));
-        parity_of("settings-credentials-busy", || {
-            let mut w = catalog_window(Tab::Credentials);
-            w.catalog.busy = true;
-            w.catalog.error = Some("Couldn’t read credentials: timed out.".into());
-            w
-        });
-        parity_of("settings-credentials-nomatch", || {
-            let mut w = catalog_window(Tab::Credentials);
-            w.catalog.search = rune::TextEdit::new("zzzz");
-            w
-        });
-        parity_of("settings-harnesses-offline", || {
-            let mut w = catalog_window(Tab::Harnesses);
-            w.catalog_host = Some("lab".into());
-            w
-        });
+    fn scene_catalog_pages() {
+        says(
+            &scene(catalog_window(Tab::Harnesses)),
+            &["Demo computer", "Shared logins, settings and launch defaults", "Manage…"],
+        );
+        let a11y = scene(catalog_window(Tab::Credentials));
+        says(
+            &a11y,
+            &["Stored credentials on the selected computer.", "Search credentials", "Rotate token…", "Delete…"],
+        );
+        let mut w = catalog_window(Tab::Credentials);
+        w.catalog.search = rune::TextEdit::new("zzzz");
+        says(&scene(w), &["No matching credentials"]);
+        let mut w = catalog_window(Tab::Harnesses);
+        w.catalog_host = Some("lab".into());
+        says(&scene(w), &["Connect to Discobox", "Choose a server in Connection settings."]);
     }
 
     #[test]
