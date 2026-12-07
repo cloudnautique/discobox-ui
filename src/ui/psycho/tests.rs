@@ -711,3 +711,56 @@ fn set_scope_needs_a_known_computer() {
 fn json_action(text: &str) -> Action {
     Action::decode(&json(text)).unwrap()
 }
+
+// Pixel parity for the work inbox's move to TSX (`ui::parity`), deleted with the Rust view.
+
+fn assert_parity(name: &str, make: impl Fn() -> State) {
+    let Some(gpu) = crate::ui::parity::gpu() else { return };
+    let dark = make().prefs.app_appearance.is_dark(true);
+    let render = |s| crate::ui::parity::render(&gpu, s, crate::ui::parity::SIZE, dark);
+    let rust = crate::ui::parity::with_rust_views(|| render(make()));
+    crate::ui::parity::assert_same(name, &rust, &render(make()));
+}
+
+#[test]
+fn parity_inbox() {
+    assert_parity("inbox", || demo("demo-ui", "services"));
+    assert_parity("inbox-light", || {
+        let mut s = demo("demo-ui", "services");
+        s.prefs.app_appearance = crate::theme::Appearance::Light;
+        s
+    });
+    assert_parity("inbox-nothing-selected", || {
+        let mut s = demo("demo-ui", "services");
+        s.selected = None;
+        s
+    });
+}
+
+#[test]
+fn parity_inbox_states() {
+    for state in crate::work::WorkState::ALL {
+        assert_parity(&format!("inbox-collapsed-{state:?}"), || {
+            let mut s = demo("demo-ui", "services");
+            s.toggle_inbox_section(state);
+            s
+        });
+    }
+    for filter in crate::app::InboxFilter::ALL {
+        assert_parity(&format!("inbox-filter-{filter:?}"), || {
+            let mut s = demo("demo-ui", "services");
+            s.inbox_filter = filter;
+            s
+        });
+    }
+    assert_parity("inbox-no-match", || {
+        let mut s = demo("demo-ui", "services");
+        s.search.text = "zzzz-no-such-work".into();
+        s
+    });
+    assert_parity("inbox-loading", || {
+        let mut s = demo("demo-ui", "services");
+        s.hosts[0].loaded = false;
+        s
+    });
+}

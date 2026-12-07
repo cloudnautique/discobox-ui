@@ -8,6 +8,7 @@
 
 use super::boxes::{BoxKey, Filter};
 use super::inspector::Section;
+use super::work::{Work, WorkFilter};
 use serde::{Deserialize, Serialize};
 
 /// Everything a script may ask the app to do: `dispatch({ type: "…", … })`. Anything that doesn't
@@ -69,6 +70,17 @@ pub enum Action {
         filter: Filter,
     },
     ClearFilters {},
+    // The work inbox (`work.rs`, part of boxes).
+    /// Opens a lead's work: selects it and shows its task pane.
+    OpenLead {
+        key: BoxKey,
+    },
+    ToggleInboxSection {
+        state: Work,
+    },
+    SetInboxFilter {
+        filter: WorkFilter,
+    },
     // Connections (`connections.rs`).
     /// Scopes the sidebar to one computer by id, or to all with none.
     SetScope {

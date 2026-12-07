@@ -22,9 +22,21 @@ pub fn list(s: &State, animate_lights: bool, p: &Palette) -> El {
             &s.selected,
             animate_lights,
             p.dark,
+            // A hot-reloaded script shows without anything else changing.
+            s.psycho.version(),
         ),
-        || rows(s, animate_lights, p),
+        || scripted(s, animate_lights, p),
     )
+}
+
+/// The inbox rows, drawn by `psycho/boxes/inbox.tsx`. In parity tests the Rust view it replaces
+/// draws instead.
+fn scripted(s: &State, animate_lights: bool, p: &Palette) -> El {
+    #[cfg(test)]
+    if super::parity::rust_oracle() {
+        return rows(s, animate_lights, p);
+    }
+    s.psycho.render("inbox", &super::psycho::work::model(s, animate_lights), p)
 }
 
 fn rows(s: &State, animate_lights: bool, p: &Palette) -> El {

@@ -8,7 +8,7 @@
  * A script's `disabled` is presentation, not permission: each view's `apply` checks again what
  * the Rust view would have disabled.
  */
-export type Action = { "type": "setSection", section: Section, } | { "type": "closeInspector", } | { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, } | { "type": "taskServices", pane: string, action: Action, } | { "type": "toggleUsage", } | { "type": "usageDetails", } | { "type": "selectBox", key: BoxKey, shift: boolean, add: boolean, } | { "type": "confirmBox", key: BoxKey, action: string, } | { "type": "toggleGroup", name: string, } | { "type": "setFilter", filter: Filter, } | { "type": "clearFilters", } | { "type": "setScope", computer?: string, };
+export type Action = { "type": "setSection", section: Section, } | { "type": "closeInspector", } | { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, } | { "type": "taskServices", pane: string, action: Action, } | { "type": "toggleUsage", } | { "type": "usageDetails", } | { "type": "selectBox", key: BoxKey, shift: boolean, add: boolean, } | { "type": "confirmBox", key: BoxKey, action: string, } | { "type": "toggleGroup", name: string, } | { "type": "setFilter", filter: Filter, } | { "type": "clearFilters", } | { "type": "openLead", key: BoxKey, } | { "type": "toggleInboxSection", state: Work, } | { "type": "setInboxFilter", filter: WorkFilter, } | { "type": "setScope", computer?: string, };
 
 /**
  * Everything about one box a view may show.
@@ -157,7 +157,58 @@ export type HarnessReading = { name: string,
  */
 age: string, bars: Array<QuotaBar>, };
 
+export type InboxModel = { loaded: boolean, 
+/**
+ * Sections with at least one lead, in order. A collapsed one still lists its leads.
+ */
+sections: Array<WorkSection>, filter: WorkFilter, search: string, 
+/**
+ * More than one computer and no scope: rows name their computer.
+ */
+showComputer: boolean, 
+/**
+ * Every family in scope, before search and filter.
+ */
+total: number, 
+/**
+ * Status lights may spin: the window is active and motion isn't reduced.
+ */
+animateLights: boolean, };
+
 export type InspectorModel = { section: Section, facts: Array<Fact>, description?: string, tags: Array<Tag>, services: ServicesModel, };
+
+/**
+ * A lead box and its family's state.
+ */
+export type Lead = { key: BoxKey, title: string, 
+/**
+ * The status of the box that put the family in its section (`work::status_label`).
+ */
+status: string, 
+/**
+ * That box's title when it isn't the lead.
+ */
+source?: string, 
+/**
+ * The lead's computer.
+ */
+computer: string, 
+/**
+ * The repository (or `repo` tag), then the branch.
+ */
+place: Array<string>, 
+/**
+ * The status box's latest activity message.
+ */
+activity?: string, light: Light, working: boolean, reachable: boolean, 
+/**
+ * The selected box is in this family.
+ */
+selected: boolean, 
+/**
+ * Boxes other than the lead.
+ */
+tasks: number, };
 
 /**
  * The status light's colour (`widgets::status_light`).
@@ -250,3 +301,19 @@ reading: boolean,
  * The cards' maximum height before they scroll (`harnessUsageShelfHeight`, 120 to 320).
  */
 maxHeight: number, cards: Array<ComputerCard>, };
+
+/**
+ * `WorkState`: the inbox's sections, in order.
+ */
+export type Work = "needsYou" | "transitioning" | "working" | "ready" | "running" | "stopped" | "unknown";
+
+/**
+ * `InboxFilter`.
+ */
+export type WorkFilter = "all" | "needsYou" | "working" | "running" | "stopped";
+
+export type WorkSection = { state: Work, 
+/**
+ * `Needs you`, `Working`, …
+ */
+title: string, collapsed: boolean, leads: Array<Lead>, };
