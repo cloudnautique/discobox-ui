@@ -14,12 +14,7 @@ const MAC: bool = cfg!(target_os = "macos");
 
 pub fn view(w: &Settings, cx: &mut Cx<Settings>) -> El {
     let p = Palette::new(w.prefs.app_appearance.is_dark(cx.system_dark()));
-    let body = match w.tab {
-        Tab::Appearance | Tab::Notifications | Tab::Diagnostics | Tab::Keybindings | Tab::Connections => {
-            scripted_page(w, &p)
-        }
-        Tab::Harnesses | Tab::Credentials => form(catalog::view(w, &p)),
-    };
+    let body = scripted_page(w, &p);
     let mut root = col()
         .key("settings")
         .w_full()
@@ -51,6 +46,10 @@ fn scripted_tabs(w: &Settings, p: &Palette) -> El {
 
 /// Appearance, Notifications and Diagnostics, drawn by `psycho/settings/pages.tsx`.
 fn scripted_page(w: &Settings, p: &Palette) -> El {
+    #[cfg(test)]
+    if super::parity::rust_oracle() && matches!(w.tab, Tab::Harnesses | Tab::Credentials) {
+        return form(catalog::view(w, p));
+    }
     let Some(model) = super::psycho::settings::model(w) else { return el() };
     let page = super::psycho::with_slots(fields(w, p), || w.psycho.render_in::<Settings, _>("settingsPage", &model, p));
     // The script mounts under its own key, so the form keeps its name here.
@@ -62,6 +61,12 @@ fn scripted_page(w: &Settings, p: &Palette) -> El {
 
 /// The text fields the scripted page places by name (`slot`), bound to the window's drafts.
 fn fields(w: &Settings, p: &Palette) -> Vec<(String, El)> {
+    if w.tab == Tab::Credentials && w.catalog_project().is_some() {
+        let search = field("credential-search", &w.catalog.search, "Search credentials", false, p)
+            .w_full()
+            .on_edit(edit_access(|w: &mut Settings| &mut w.catalog.search));
+        return vec![("credential-search".into(), search)];
+    }
     if w.tab == Tab::Connections {
         let name = field("computer-name", &w.computer_name, w.system_computer_name, false, p)
             .grow(1.0)

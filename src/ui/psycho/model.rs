@@ -130,6 +130,21 @@ pub enum Action {
         computer: Option<String>,
     },
     // Settings (`settings.rs`), in the Settings window.
+    // Harnesses and Credentials.
+    CatalogComputerMenu {},
+    MakeDefaultHarness {
+        id: String,
+    },
+    /// Opens the harness window for a harness on the selected computer.
+    ManageHarness {
+        id: String,
+    },
+    /// Opens the credential sheet in a mode; nothing is deleted or rotated until it's confirmed.
+    OpenCredential {
+        id: String,
+        mode: super::settings::CredentialMode,
+    },
+    RefreshCatalog {},
     // The connection editor sheet.
     KindMenu {},
     ToggleEnrollment {},

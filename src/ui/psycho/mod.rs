@@ -220,6 +220,11 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::BoxMenu { .. } => workspace::apply(s, action, tx),
         // The Settings window's (`settings::apply`).
         Action::SetSettingsTab { .. }
+        | Action::CatalogComputerMenu {}
+        | Action::MakeDefaultHarness { .. }
+        | Action::ManageHarness { .. }
+        | Action::OpenCredential { .. }
+        | Action::RefreshCatalog {}
         | Action::KindMenu {}
         | Action::ToggleEnrollment {}
         | Action::ToggleAdvanced {}

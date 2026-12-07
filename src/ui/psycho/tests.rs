@@ -916,6 +916,76 @@ mod settings_window {
         assert!(w.editor.is_some());
     }
 
+    #[track_caller]
+    fn parity_of(name: &str, w: impl Fn() -> Settings) {
+        use crate::ui::parity;
+        let Some(gpu) = parity::gpu() else { return };
+        for dark in [true, false] {
+            let view = crate::ui::settings::view;
+            let rust = parity::with_rust_views(|| parity::render_view(&gpu, w(), view, SIZE, dark));
+            let script = parity::render_view(&gpu, w(), view, SIZE, dark);
+            parity::assert_same(&format!("{name}-{}", if dark { "dark" } else { "light" }), &rust, &script);
+        }
+    }
+
+    /// The `--snap` catalog scenes: the demo's catalog read inline.
+    fn catalog_window(tab: Tab) -> Settings {
+        let mut w = two_computers();
+        w.jobs.set_inline(true);
+        w.set_tab(tab);
+        w.tick();
+        w
+    }
+
+    #[test]
+    fn parity_settings_catalog() {
+        parity_of("settings-harnesses", || catalog_window(Tab::Harnesses));
+        parity_of("settings-credentials", || catalog_window(Tab::Credentials));
+        parity_of("settings-credentials-busy", || {
+            let mut w = catalog_window(Tab::Credentials);
+            w.catalog.busy = true;
+            w.catalog.error = Some("Couldn’t read credentials: timed out.".into());
+            w
+        });
+        parity_of("settings-credentials-nomatch", || {
+            let mut w = catalog_window(Tab::Credentials);
+            w.catalog.search = rune::TextEdit::new("zzzz");
+            w
+        });
+        parity_of("settings-harnesses-offline", || {
+            let mut w = catalog_window(Tab::Harnesses);
+            w.catalog_host = Some("lab".into());
+            w
+        });
+    }
+
+    #[test]
+    fn catalog_buttons_open_sheets_and_refuse_when_busy() {
+        use super::super::settings::CredentialMode;
+        let mut rt = runtime(catalog_window(Tab::Credentials), true);
+        press(&mut rt, "Details…");
+        let e = rt.state.credentials.editor.as_ref().expect("the credential sheet");
+        assert!(e.mode == crate::credentials::Mode::Details);
+
+        let mut w = catalog_window(Tab::Credentials);
+        let id = area::model(&w).and_then(|m| m.catalog).unwrap().credentials[0].id.clone();
+        area::apply(&mut w, Action::OpenCredential { id: "nowhere".into(), mode: CredentialMode::Delete }, None);
+        assert!(w.credentials.editor.is_none(), "opened an unknown credential");
+        w.catalog.busy = true;
+        area::apply(&mut w, Action::OpenCredential { id: id.clone(), mode: CredentialMode::Delete }, None);
+        assert!(w.credentials.editor.is_none(), "opened while busy");
+        w.catalog.busy = false;
+        area::apply(&mut w, Action::OpenCredential { id, mode: CredentialMode::Delete }, None);
+        assert!(w.credentials.editor.as_ref().is_some_and(|e| e.mode == crate::credentials::Mode::Delete));
+
+        let mut w = catalog_window(Tab::Harnesses);
+        let page = area::model(&w).and_then(|m| m.catalog).unwrap();
+        assert!(page.harnesses.iter().filter(|h| h.is_default).count() <= 1);
+        w.catalog.busy = true;
+        area::apply(&mut w, Action::RefreshCatalog {}, None);
+        assert!(w.catalog.busy && w.catalog.error.is_none());
+    }
+
     const PEER: &str = "d1-abcdefg-hijkmnp-qrstvwx-yz01234-56789ab-cdefghj-kmnpqrs-tvwxyz0";
 
     #[test]
@@ -1038,8 +1108,10 @@ mod settings_window {
         // Actions for the main window do nothing here.
         area::apply(&mut w, Action::ToggleUsage {}, None);
         assert!(area::model(&w).is_some());
-        w.tab = Tab::Harnesses;
-        assert!(area::model(&w).is_none(), "a Rust tab has no scripted model");
+        for tab in Tab::ALL {
+            w.tab = tab;
+            assert!(area::model(&w).is_some(), "{tab:?} has no scripted model");
+        }
     }
 
     #[test]

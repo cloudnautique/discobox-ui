@@ -6,6 +6,7 @@ import type { Child } from "@rune/ui";
 import type { SettingsModel, Theme } from "../model";
 import { Button, CAPTION, MenuButton } from "../widgets";
 import { Form, Line, Note, Section, Switch } from "./form";
+import { catalog } from "./catalog";
 import { connections } from "./connections";
 import { keybindings } from "./keybindings";
 
@@ -119,7 +120,7 @@ function diagnostics(m: SettingsModel): Child[] {
   return sections;
 }
 
-const PAGES = { appearance, notifications, diagnostics };
+const PAGES = { appearance, notifications, diagnostics, harnesses: catalog, credentials: catalog };
 
 export function settingsPage(_view: unknown, m: SettingsModel) {
   if (m.page === "keybindings") {

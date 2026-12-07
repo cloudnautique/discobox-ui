@@ -22,6 +22,8 @@ pub enum SettingsPage {
     Diagnostics,
     Keybindings,
     Connections,
+    Harnesses,
+    Credentials,
 }
 
 impl SettingsPage {
@@ -32,7 +34,8 @@ impl SettingsPage {
             Tab::Diagnostics => Some(SettingsPage::Diagnostics),
             Tab::Keybindings => Some(SettingsPage::Keybindings),
             Tab::Connections => Some(SettingsPage::Connections),
-            _ => None,
+            Tab::Harnesses => Some(SettingsPage::Harnesses),
+            Tab::Credentials => Some(SettingsPage::Credentials),
         }
     }
 }
@@ -233,10 +236,72 @@ pub struct SettingsModel {
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub connections: Option<ConnectionsPage>,
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub catalog: Option<CatalogPage>,
     /// What the page's text fields show (text, caret, focus), so typing renders again.
     #[cfg_attr(test, ts(skip))]
     #[serde(skip)]
     pub fields: u64,
+}
+
+/// A harness on the Harnesses page.
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogHarness {
+    pub id: String,
+    pub name: String,
+    /// `Configured`, `Needs setup`, …
+    pub status: String,
+    pub is_default: bool,
+    /// Not known to need setup, so it may become the default.
+    pub can_default: bool,
+}
+
+/// A stored credential on the Credentials page.
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogCredential {
+    pub id: String,
+    pub name: String,
+    /// Its kind and host, `token · api.example.com`.
+    pub detail: String,
+    /// A token, so Rotate token… applies.
+    pub rotatable: bool,
+}
+
+/// Settings ▸ Harnesses and Credentials: the selected computer's catalog. The credential
+/// search field is the slot `credential-search`.
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogPage {
+    /// The computer the catalog is from, or `Computer` when none is picked.
+    pub computer: String,
+    /// The computer has a project, so there is a catalog to show.
+    pub connected: bool,
+    pub busy: bool,
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub harnesses: Vec<CatalogHarness>,
+    pub credentials: Vec<CatalogCredential>,
+    /// `No stored credentials`, `No matching credentials` or `Loading…` in place of rows.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub empty: Option<String>,
+}
+
+/// What a credential's button opens.
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub enum CredentialMode {
+    Rotate,
+    Details,
+    Delete,
 }
 
 /// One tab in the window's toolbar.
@@ -371,6 +436,7 @@ pub fn model(w: &Settings) -> Option<SettingsModel> {
         legacy_identity_used: w.legacy_identity_used,
         keybindings: (page == SettingsPage::Keybindings).then(|| keybindings(w)),
         connections: (page == SettingsPage::Connections).then(|| connections(w)),
+        catalog: matches!(page, SettingsPage::Harnesses | SettingsPage::Credentials).then(|| catalog(w)),
         fields: fields_hash(w, page),
     })
 }
@@ -440,6 +506,58 @@ fn connections(w: &Settings) -> ConnectionsPage {
     }
 }
 
+fn catalog(w: &Settings) -> CatalogPage {
+    use crate::settings_catalog::Catalog;
+    let busy = w.catalog.busy;
+    let (mut harnesses, mut credentials, mut empty) = (Vec::new(), Vec::new(), None);
+    match &w.catalog.data {
+        Catalog::Harnesses { rows, default } => {
+            harnesses = rows
+                .iter()
+                .map(|h| CatalogHarness {
+                    id: h.id.clone(),
+                    name: h.name.clone(),
+                    status: h.status().to_owned(),
+                    is_default: default.as_deref() == Some(h.id.as_str()),
+                    can_default: h.configured != Some(false),
+                })
+                .collect();
+        }
+        Catalog::Credentials(rows) => {
+            let matches = w.catalog.matches(rows);
+            if matches.is_empty() {
+                empty =
+                    Some(if rows.is_empty() { "No stored credentials" } else { "No matching credentials" }.to_owned());
+            }
+            credentials = matches
+                .into_iter()
+                .map(|c| CatalogCredential {
+                    id: c.id.clone(),
+                    name: c.name.clone(),
+                    detail: [&c.kind, &c.host]
+                        .into_iter()
+                        .filter(|v| !v.is_empty())
+                        .map(String::as_str)
+                        .collect::<Vec<_>>()
+                        .join(" · "),
+                    rotatable: c.kind == "token",
+                })
+                .collect();
+        }
+        Catalog::Empty if busy => empty = Some("Loading…".to_owned()),
+        Catalog::Empty => {}
+    }
+    CatalogPage {
+        computer: w.catalog_row().map_or_else(|| "Computer".to_owned(), |row| row.name.clone()),
+        connected: w.catalog_project().is_some(),
+        busy,
+        error: w.catalog.error.clone(),
+        harnesses,
+        credentials,
+        empty,
+    }
+}
+
 fn fields_hash(w: &Settings, page: SettingsPage) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut h = std::hash::DefaultHasher::new();
@@ -447,6 +565,10 @@ fn fields_hash(w: &Settings, page: SettingsPage) -> u64 {
         for edit in w.shortcut_drafts.iter().map(|(_, e)| e).chain(w.command_drafts.iter().map(|(_, e)| e)) {
             (&edit.text, edit.anchor, edit.focus, edit.focused).hash(&mut h);
         }
+    }
+    if page == SettingsPage::Credentials {
+        let edit = &w.catalog.search;
+        (&edit.text, edit.anchor, edit.focus, edit.focused).hash(&mut h);
     }
     if page == SettingsPage::Connections {
         let edit = &w.computer_name;
@@ -500,6 +622,45 @@ pub fn apply(w: &mut Settings, action: Action, tx: Option<&mut Tx>) {
                 w.disconnect(&id);
             }
         }
+        Action::CatalogComputerMenu {} => {
+            if let Some(tx) = tx {
+                catalog_computer_menu(w, tx);
+            }
+        }
+        // `make_default_harness` refuses a harness that is already the default, unknown, or
+        // needs setup, and the request waits while the catalog is busy.
+        Action::MakeDefaultHarness { id } if !w.catalog.busy => w.make_default_harness(id),
+        Action::ManageHarness { id } => {
+            let name = match &w.catalog.data {
+                crate::settings_catalog::Catalog::Harnesses { rows, .. } => {
+                    rows.iter().find(|h| h.id == id).map(|h| h.name.clone())
+                }
+                _ => None,
+            };
+            if let Some(name) = name {
+                w.manage_catalog_harness(id, name);
+            }
+        }
+        // Opens the credential sheet; deleting and rotating are confirmed there.
+        Action::OpenCredential { id, mode } if !w.catalog.busy => {
+            let found = match &w.catalog.data {
+                crate::settings_catalog::Catalog::Credentials(rows) => {
+                    rows.iter().find(|c| c.id == id).map(|c| (c.name.clone(), c.kind == "token"))
+                }
+                _ => None,
+            };
+            if let Some((name, token)) = found
+                && (mode != CredentialMode::Rotate || token)
+            {
+                let mode = match mode {
+                    CredentialMode::Rotate => crate::credentials::Mode::Rotate,
+                    CredentialMode::Details => crate::credentials::Mode::Details,
+                    CredentialMode::Delete => crate::credentials::Mode::Delete,
+                };
+                w.open_credential(id, name, mode);
+            }
+        }
+        Action::RefreshCatalog {} if !w.catalog.busy => w.refresh_catalog(),
         Action::KindMenu {} => {
             if let (Some(e), Some(tx)) = (&w.editor, tx) {
                 kind_menu(e.kind, tx);
@@ -573,6 +734,22 @@ fn compact_rail_menu(rail: bool, tx: &mut Tx) {
         if let Some(id) = picked {
             let on = id == "rail";
             w.patch(move |prefs| prefs.inspector_compact_rail = on);
+        }
+    });
+}
+
+/// The computer whose catalog Harnesses and Credentials show.
+fn catalog_computer_menu(w: &Settings, tx: &mut Tx) {
+    let mut menu = PopupMenu::new();
+    for host in &w.hosts {
+        menu = menu.item(
+            PopupItem::new(host.id.clone(), host.name.clone()).checked(w.catalog_host.as_ref() == Some(&host.id)),
+        );
+    }
+    tx.popup_menu(menu, "catalog-computer", |w: &mut Settings, picked, _| {
+        if let Some(id) = picked {
+            w.catalog_host = Some(id.to_string());
+            w.sync_catalog();
         }
     });
 }
