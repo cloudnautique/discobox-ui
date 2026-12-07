@@ -6,3 +6,4 @@ export { taskServices } from "./inspector/services";
 export { usageShelf } from "./usage/shelf";
 export { boxList } from "./boxes/list";
 export { inbox } from "./boxes/inbox";
+export { stoppedBar, workspaceHeader } from "./workspace/header";

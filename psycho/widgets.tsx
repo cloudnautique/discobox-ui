@@ -22,23 +22,43 @@ export function IconButton(p: { key: string; glyph: IconName; help: string; onPr
   );
 }
 
-/** `button` (not prominent): a bordered push button. */
-export function Button(p: { key: string; title: string; onPress: Press; disabled?: boolean }) {
+type ButtonProps = {
+  key: string;
+  title: string;
+  onPress: Press;
+  disabled?: boolean;
+  /** Filled with the accent colour, without a border. */
+  prominent?: boolean;
+  help?: string;
+  opacity?: number;
+};
+
+/** `button`: a bordered push button, or a filled one when prominent. */
+export function Button(p: ButtonProps) {
+  const extra = { ...(p.help !== undefined && { help: p.help }), ...(p.opacity !== undefined && { opacity: p.opacity }) };
+  if (p.prominent === true) {
+    return (
+      <row key={p.key} h={24} px={10} align="center" radius={6} fill="accent" hover="accent-hover" cursor="pointer"
+        focusable role="button" label={p.title} disabled={p.disabled === true} onPress={p.onPress} {...extra}>
+        <text {...CALLOUT_MEDIUM} color="on-accent" noWrap>{p.title}</text>
+      </row>
+    );
+  }
   return (
     <row key={p.key} h={24} px={10} align="center" radius={6} fill="surface" border="border" borderWidth={1}
       hover="hover" cursor="pointer" focusable role="button" label={p.title} disabled={p.disabled === true}
-      onPress={p.onPress}>
+      onPress={p.onPress} {...extra}>
       <text {...CALLOUT_MEDIUM} noWrap>{p.title}</text>
     </row>
   );
 }
 
 /** `menu_button`: a button with a chevron that opens a menu. */
-export function MenuButton(p: { key: string; title: string; onPress: Press; disabled?: boolean }) {
+export function MenuButton(p: { key: string; title: string; onPress: Press; disabled?: boolean; opacity?: number }) {
   return (
     <row key={p.key} h={24} pl={9} pr={6} gap={6} align="center" radius={6} fill="surface" border="border"
       borderWidth={1} hover="hover" cursor="pointer" focusable role="button" label={p.title}
-      disabled={p.disabled === true} onPress={p.onPress}>
+      disabled={p.disabled === true} onPress={p.onPress} {...(p.opacity !== undefined && { opacity: p.opacity })}>
       <text {...CALLOUT} noWrap>{p.title}</text>
       <icon size={11} color="text-secondary">{"chevron-down" as const}</icon>
     </row>

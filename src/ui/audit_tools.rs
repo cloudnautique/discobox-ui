@@ -12,16 +12,18 @@ use std::borrow::Cow;
 use std::rc::Rc;
 
 pub fn menu(p: &Palette) -> El {
-    icon_button("workspace-tools-menu", &icons::LAYERS, "Workspace tools", p).on_press_tx(
-        |_: &mut State, tx: &mut Tx| {
-            let menu = PopupMenu::new().item(PopupItem::new("audit", "Audit")).item(PopupItem::new("tools", "Tools"));
-            tx.popup_menu(menu, "workspace-tools-menu", |s: &mut State, picked, tx| match picked {
-                Some("audit") => open_audit(s, tx),
-                Some("tools") => s.open_tools(),
-                _ => {}
-            });
-        },
-    )
+    icon_button("workspace-tools-menu", &icons::LAYERS, "Workspace tools", p)
+        .on_press_tx(|_: &mut State, tx: &mut Tx| tools_menu(tx))
+}
+
+/// The workspace tools menu: Audit and Tools.
+pub fn tools_menu(tx: &mut Tx) {
+    let menu = PopupMenu::new().item(PopupItem::new("audit", "Audit")).item(PopupItem::new("tools", "Tools"));
+    tx.popup_menu(menu, "workspace-tools-menu", |s: &mut State, picked, tx| match picked {
+        Some("audit") => open_audit(s, tx),
+        Some("tools") => s.open_tools(),
+        _ => {}
+    });
 }
 
 pub fn open_audit(s: &mut State, tx: &mut Tx) {

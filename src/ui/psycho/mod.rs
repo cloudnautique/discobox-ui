@@ -28,6 +28,7 @@ pub mod inspector;
 mod model;
 pub mod usage;
 pub mod work;
+pub mod workspace;
 
 pub use model::Action;
 
@@ -48,7 +49,8 @@ const EMBEDDED: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/psycho_sou
 
 /// The views `psycho/init.tsx` exports, each `name(view, model)`. Pinned on every VM start, so
 /// a hot reload that drops one shows an error in its place instead of a stale view.
-const VIEWS: [&str; 5] = ["inspector", "usageShelf", "boxList", "taskServices", "inbox"];
+const VIEWS: [&str; 7] =
+    ["inspector", "usageShelf", "boxList", "taskServices", "inbox", "workspaceHeader", "stoppedBar"];
 
 /// The running script and what it asked for.
 pub struct PsychoUi {
@@ -153,6 +155,13 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         Action::OpenLead { .. } | Action::ToggleInboxSection { .. } | Action::SetInboxFilter { .. } => {
             work::apply(s, action)
         }
+        Action::StartBox { .. }
+        | Action::ToggleFiles {}
+        | Action::OpenDesktopWindow {}
+        | Action::OpenEditor { .. }
+        | Action::EditorMenu {}
+        | Action::ToolsMenu {}
+        | Action::BoxMenu { .. } => workspace::apply(s, action, tx),
     }
 }
 
@@ -461,6 +470,15 @@ fn color(p: &Palette, name: &str) -> Option<Color> {
         "danger" => p.danger,
         "activity-attention" => p.activity_attention,
         "activity-failure" => p.activity_failure,
+        // A prominent button's fill on hover, and its title.
+        "accent-hover" => p.accent.alpha(0.88),
+        "on-accent" => {
+            if p.dark {
+                p.canvas
+            } else {
+                Color::WHITE
+            }
+        }
         _ => return None,
     })
 }
@@ -497,6 +515,10 @@ fn icon(name: &str) -> Option<&'static Icon> {
         "repair-filled" => &icons::REPAIR_FILLED,
         "upgrade" => &icons::UPGRADE,
         "branch" => &icons::BRANCH,
+        "ellipsis" => &icons::ELLIPSIS,
+        "layers" => &icons::LAYERS,
+        "pause-circle" => &icons::PAUSE_CIRCLE,
+        "play" => &icons::PLAY,
         _ => return None,
     })
 }

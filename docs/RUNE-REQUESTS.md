@@ -55,3 +55,6 @@ PsychoScript spike report (§8) and are still open at Rune `e644685`.
    the app through feature unification.
 8. **`menuTrigger` should be opt-in per platform, or documented as press-on-down.** The Rust
    `menu_button` opens on release, so the scripts don't use `menuTrigger`.
+9. **Per-side borders (`El::border_sides`).** The header and stopped bar draw only a bottom
+   border; a script pins a 1 pt box to the bottom edge instead (`BottomBorder` in
+   `psycho/workspace/header.tsx`).

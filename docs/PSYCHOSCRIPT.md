@@ -207,10 +207,11 @@ Order from the spike report: read-mostly views first.
 | Inspector (Services, Box, Tags) | `psycho/inspector/` | ✅ Scripted. Moved at pixel and accessibility parity in 14 scenes; the Rust view is removed, and `scene_inspector_*` plus behaviour tests cover it. |
 | Usage shelf | `psycho/usage/` | ✅ Scripted. Moved at pixel and accessibility parity in 7 scenes; the Rust shelf is removed. The resize handle stays a Rust host node (`usageResize`), and the Details sheet stays Rust. |
 | Sidebar box list (`virtualList`) | `psycho/boxes/list.tsx` | ✅ Scripted on the `boxes` and `connections` areas. Moved at pixel and accessibility parity in 15 scenes (groupings, collapsed group, multiple selection, pending, empty, filtered, archived, loading, light); the Rust list is removed. Then switched to `virtualList`. |
-| Task rail cards | — | ⬜ |
-| Settings pages | — | ⬜ |
+| Workspace header and stopped bar | `psycho/workspace/header.tsx` | ✅ Scripted on the `boxes` area plus the workspace's state. Moved at pixel and accessibility parity in 13 scenes (running, stopped, failed, Files, desktop opening, pending, starting, preparing, editors, light); the Rust views are removed. Menus stay Rust popups (`editorMenu`, `toolsMenu`, `boxMenu`). |
 | Work inbox rows (`virtualList`) | `psycho/boxes/inbox.tsx` | ✅ Scripted on the `boxes` area's inbox model (`work.rs`). Moved at pixel and accessibility parity in 17 scenes; the Rust rows are removed. |
-| Workspace header | — | ⬜ Next, on the same areas |
+| Settings pages | — | ⬜ |
+| New box sheet | — | ⬜ |
+| Task rail cards | — | ⬜ After the task pane work (`feat/task-pane-tabs`) |
 
 ## Rune gaps we work around
 
