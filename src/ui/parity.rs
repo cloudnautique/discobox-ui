@@ -1,4 +1,6 @@
-//! Pixel parity between a Rust view and its PsychoScript port.
+//! Pixel parity between a Rust view and its PsychoScript port. It gates only the PR that moves a
+//! view: that PR deletes the Rust view and its `parity_*` tests once they pass, so between ports
+//! nothing calls [`with_rust_views`].
 //!
 //! [`render`] draws the whole window for a `State` into an offscreen target on a headless GPU,
 //! the way the app's window would, and returns the RGBA bytes. A parity test renders the same

@@ -106,8 +106,8 @@ Your scripts may then use fields this build doesn't send. Build Discobox Dev for
 `Action`s Rust accepts. New data, a new action or a new host node is a Rust change: someone with
 the toolchain makes it, regenerates `model.ts` with `cargo test`, and then a new Discobox Dev
 build has it. Push a branch with your TSX changes and CI runs the Rust side (parity, bindings,
-build). While a view still has its Rust parity oracle, a visual change fails `parity_*` until
-the Rust view matches. Removing the oracles is planned.
+build). Once a view is in TSX its Rust version is gone, so a visual change needs no Rust change;
+the `scene_*` tests check what the view says and offers, not how it looks.
 
 **Trust.** Discobox Dev runs whatever scripts are in the folder you point it at. A script can
 only ask for the allowlisted `Action`s, which Rust checks again, but treat it as a developer tool
@@ -121,11 +121,12 @@ and don't hand it to users.
 | Scripts type-check against it | `npx -p typescript@5.9.3 tsc -p psycho` (CI `scripts` job) |
 | `psycho/rune.d.ts` (hand-written) matches the engine | `rune_types_match_the_engine`: every declared prop is one rune-psychoscript reads, and host nodes accept exactly their declared props |
 | Unknown props fail | strict props in debug and CI builds |
-| Parity with the Rust view | `parity_*` tests: the whole window rendered offscreen twice (Rust view, then script) on a headless GPU must match byte for byte, and so must the accessibility trees (`a11y_json`: roles, labels, keys, states, actions, rects), except each node's internal path (`A11Y_IGNORED` in `src/ui/parity.rs`). On failure, `target/snapshots/parity/<scene>-{rust,script,diff}.png` or `<scene>-{rust,script}.a11y.json` |
+| What a scripted view says and offers | `scene_*` tests in `src/ui/psycho/tests.rs`: the window's accessibility tree for each state (no GPU), plus behaviour tests that press its controls |
+| Parity with the Rust view, in the PR that moves a view | `parity_*` tests: the whole window rendered offscreen twice (Rust view, then script) on a headless GPU must match byte for byte, and so must the accessibility trees (`a11y_json`: roles, labels, keys, states, actions, rects), except each node's internal path (`A11Y_IGNORED` in `src/ui/parity.rs`). On failure, `target/snapshots/parity/<scene>-{rust,script,diff}.png` or `<scene>-{rust,script}.a11y.json` |
 | The embedded copy is the tree | `embedded_scripts_are_the_tree` |
 | No reloader in the app | CI `build` (Linux, every PR) and `package` (release binaries) grep the binary for the reloader; `lint` also runs clippy with `--features dev-app` |
 
-Parity needs a GPU adapter: lavapipe on Linux CI (`mesa-vulkan-drivers`), Metal on macOS.
+Parity tests live only in the PR that moves a view. They need a GPU adapter: lavapipe on Linux CI (`mesa-vulkan-drivers`), Metal on macOS.
 CI installs lavapipe with `.github/scripts/install-mesa.sh` from a package cache keyed by the
 Mesa version, retrying a stalled mirror with backoff.
 Without one the tests fail unless `RUNE_ALLOW_NO_GPU=1` is set (the Windows runner does that).
@@ -138,13 +139,15 @@ Without one the tests fail unless `RUNE_ALLOW_NO_GPU=1` is set (the Windows runn
    re-checks them.
 2. Write `psycho/<view>/view.tsx`, export it from `psycho/init.tsx` and add it to `VIEWS`. Keep
    UI copy verbatim from the Rust view.
-3. Route the call site through `s.psycho.render(…)`. Keep the Rust view behind
-   `#[cfg(test)]` as the parity oracle, drawn when `ui::parity::rust_oracle()` is set.
+3. Route the call site through `s.psycho.render(…)`, with the Rust view drawn instead while
+   `ui::parity::rust_oracle()` is set (tests only).
 4. Add `parity_<view>_*` tests for each state the view has (light and dark, empty, error,
    busy) and make them pass. Add `--snap` scenes for the states that lack one.
-5. Run `cargo test` (regenerates `model.ts`), then `tsc -p psycho`. Commit `model.ts`.
-6. After the port is on main with parity green, a follow-up removes the Rust view and its
-   parity tests.
+5. In the same PR, once parity is green: delete the Rust view, the oracle branch and the
+   `parity_*` tests, and keep `scene_*` tests (names and roles per state) and behaviour tests
+   that press the view's controls. Pixel parity gates only the move; afterwards the script is
+   free to change how the view looks.
+6. Run `cargo test` (regenerates `model.ts`), then `tsc -p psycho`. Commit `model.ts`.
 
 ## Status
 
@@ -152,8 +155,8 @@ Order from the spike report: read-mostly views first.
 
 | View | Script | Status |
 | --- | --- | --- |
-| Inspector (Services, Box, Tags) | `psycho/inspector/` | 🟡 Scripted, at pixel and accessibility parity in 14 scenes (light and dark; Services read, finding with errors, Open enabled, desktop opening, no ports, empty, a service problem; Box and Tags for running, stopped and failed boxes). The Rust view remains as the test oracle; removing it is next. |
-| Usage shelf | `psycho/usage/` | 🟡 Scripted, at pixel and accessibility parity in 7 scenes. The resize handle stays a Rust host node (`usageResize`), and the Details sheet stays Rust. The Rust shelf remains as the test oracle. |
+| Inspector (Services, Box, Tags) | `psycho/inspector/` | ✅ Scripted. Moved at pixel and accessibility parity in 14 scenes; the Rust view is removed, and `scene_inspector_*` plus behaviour tests cover it. |
+| Usage shelf | `psycho/usage/` | ✅ Scripted. Moved at pixel and accessibility parity in 7 scenes; the Rust shelf is removed. The resize handle stays a Rust host node (`usageResize`), and the Details sheet stays Rust. |
 | Task rail cards | — | ⬜ |
 | Settings pages | — | ⬜ |
 | Sidebar rows (`virtualList`) | — | ⬜ |

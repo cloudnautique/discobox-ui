@@ -18,9 +18,10 @@ one awake.
 - State and logic live in `src/app.rs`, and views in `src/ui/` stay pure.
   - Views are moving to TSX in `psycho/` ([how](docs/PSYCHOSCRIPT.md)). A scripted view gets a
     typed model from `src/ui/psycho/<view>.rs` and asks for changes only through `Action`.
-    Port read-mostly views one at a time, at pixel parity (`parity_*` tests) before the Rust
-    view is removed. Terminal, file tables, editors and text input, drag and drop, popups and
-    key routing stay in Rust, as host nodes when a script needs them.
+    Port views one PR at a time: pixel parity (`parity_*` tests) gates the move, and the same
+    PR deletes the Rust view, keeping accessibility (`scene_*`) and behaviour tests. Terminal,
+    file tables, editors and text input, drag and drop, popups and key routing stay in Rust,
+    as host nodes when a script needs them.
   - Unit-test new behaviour in `app.rs`, with a demo `State` and inline jobs (see its tests).
   - Add a `--snap` scene in `src/main.rs` for each new screen and inspect the PNG under `target/snapshots/`.
 - Talk to the server only from worker threads, through `Jobs`. Results come back
