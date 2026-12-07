@@ -1,11 +1,10 @@
 //! The Settings window's view (UX-SPEC §1.1, §2.17, §3.4, §4), with discobox-ui's copy.
 
-use super::icons;
 use super::widgets::{button, field, menu_button, sheet, switch};
 use crate::prefs::Prefs;
 use crate::settings::{Editor, Kind, Settings, Tab};
 use crate::theme::{Palette, font};
-use rune::{Cursor, Cx, El, PopupItem, PopupMenu, ScrollSpec, Tx, col, edit_access, el, icon, row, text};
+use rune::{Cursor, Cx, El, PopupItem, PopupMenu, ScrollSpec, Tx, col, edit_access, el, row, text};
 
 mod catalog;
 mod credentials;
@@ -204,10 +203,6 @@ pub(crate) fn row_menu(w: &Settings, id: &str, at: impl Into<rune::PopupAnchor>,
 }
 
 fn editor(w: &Settings, e: &Editor, p: &Palette) -> El {
-    #[cfg(test)]
-    if super::parity::rust_oracle() {
-        return rust_editor(w, e, p);
-    }
     let body = super::psycho::with_slots(editor_fields(e, p), || {
         w.psycho.render_in::<Settings, _>("settingsSheet", &super::psycho::settings::editor_sheet(e), p)
     });
@@ -264,211 +259,6 @@ fn editor_footer(e: &Editor, p: &Palette) -> El {
             Settings::test,
         ))
         .child(action("connection-save", "Save", true, ready, p, Settings::save_editor).default_button())
-}
-
-#[cfg(test)]
-fn rust_editor(w: &Settings, e: &Editor, p: &Palette) -> El {
-    let title = if e.original.is_none() { "Add connection" } else { "Edit connection" };
-    let header = row()
-        .w_full()
-        .px(20.0)
-        .pt(18.0)
-        .pb(10.0)
-        .gap(8.0)
-        .center_y()
-        .child(icon(&icons::NETWORK, 16.0).color(p.accent))
-        .child(text(title).font(font::HEADLINE).color(p.text));
-
-    let kind = e.kind;
-    let kind_menu =
-        menu_button("connection-kind", kind.title(), p).on_press_tx(move |_: &mut Settings, tx: &mut Tx| {
-            let mut menu = PopupMenu::new();
-            for k in Kind::ALL {
-                menu = menu.item(PopupItem::new(k.title(), k.title()).checked(k == kind));
-            }
-            tx.popup_menu(menu, "connection-kind", |w: &mut Settings, picked, _| {
-                if let (Some(e), Some(t)) = (w.editor.as_mut(), picked) {
-                    e.kind = Kind::ALL.into_iter().find(|k| k.title() == t).unwrap_or(Kind::Remote);
-                }
-            });
-        });
-
-    let address_label = if kind == Kind::Socket { "Socket address" } else { "Server address" };
-    let address = rune::text_input(&e.address, font::MONO)
-        .key("connection-address")
-        .placeholder(kind.placeholder(), p.text_tertiary)
-        .caret(p.accent, p.accent.alpha(0.3))
-        .w_full()
-        .h(64.0)
-        .padding(7.0)
-        .radius(6.0)
-        .fill(p.canvas)
-        .border(1.0, if e.address.focused { p.accent } else { p.border })
-        .label(address_label)
-        .on_edit(|w: &mut Settings| &mut w.editor.as_mut().expect("editor open").address);
-
-    let mut rows = vec![
-        line(
-            "Name",
-            field("connection-name", &e.name, "Studio", false, p)
-                .w(260.0)
-                .autofocus()
-                .on_edit(|w: &mut Settings| &mut w.editor.as_mut().expect("editor open").name),
-            None,
-            p,
-        ),
-        line("Connect to", kind_menu, None, p),
-        col().px(12.0).py(9.0).gap(6.0).child(body_text(address_label, p)).child(address),
-    ];
-
-    if kind == Kind::Remote {
-        rows.push(note("Paste the Discobox address shared by the other computer.", p));
-        rows.push(disclosure("enrollment", "Authorize this computer", e.enrollment, p, |w| {
-            if let Some(e) = &mut w.editor {
-                e.enrollment = !e.enrollment;
-            }
-        }));
-        if e.enrollment {
-            let mut auth = col().px(24.0).pb(10.0).gap(8.0).child(caption_text(
-                "On the remote computer, enroll this app’s peer ID with Discobox. It uses the OS secure store and can import an existing CLI identity.",
-                p,
-            ));
-            if e.loading_identity {
-                auth = auth.child(caption_text("Loading identity…", p));
-            }
-            match &e.peer_id {
-                None => {
-                    auth = auth.child(row().child(action(
-                        "show-peer-id",
-                        "Show My Peer ID",
-                        false,
-                        !e.loading_identity,
-                        p,
-                        Settings::load_identity,
-                    )))
-                }
-                Some(peer) => {
-                    let (copy_peer, copy_cmd) =
-                        (peer.clone(), crate::settings::enrollment_command(peer, &w.resolved_name()));
-                    auth =
-                        auth.child(text(peer.clone()).font(font::MONO_CAPTION).color(p.text).selectable(true)).child(
-                            row()
-                                .gap(8.0)
-                                .child(
-                                    button("copy-peer-id", "Copy Peer ID", false, p)
-                                        .on_press_tx(move |_: &mut Settings, tx: &mut Tx| tx.copy(copy_peer.clone())),
-                                )
-                                .child(
-                                    button("copy-enrollment", "Copy Enrollment Command", false, p)
-                                        .on_press_tx(move |_: &mut Settings, tx: &mut Tx| tx.copy(copy_cmd.clone())),
-                                ),
-                        );
-                }
-            }
-            rows.push(auth);
-        }
-    }
-    rows.push(disclosure("advanced", "Advanced", e.advanced, p, |w| {
-        if let Some(e) = &mut w.editor {
-            e.advanced = !e.advanced;
-        }
-    }));
-    if e.advanced {
-        let mut adv = col().px(24.0).pb(10.0).gap(8.0);
-        if kind == Kind::Remote {
-            let direct = e.direct_only;
-            let toggle = switch("direct-only", direct, true, p).label("Direct connections only").on_press(
-                move |w: &mut Settings| {
-                    if let Some(e) = &mut w.editor {
-                        e.direct_only = !direct;
-                    }
-                },
-            );
-            adv = adv
-                .child(row().w_full().center_y().child(body_text("Direct connections only", p).grow(1.0)).child(toggle))
-                .child(caption_text("Requires an ?addr=IP:port hint. Relays and discovery are disabled.", p));
-            let relays = field("relay-urls", &e.relays, "Optional, comma-separated", false, p)
-                .grow(1.0)
-                .on_edit(|w: &mut Settings| &mut w.editor.as_mut().expect("editor open").relays);
-            adv = adv.child(
-                row()
-                    .w_full()
-                    .gap(10.0)
-                    .center_y()
-                    .opacity(if direct { 0.45 } else { 1.0 })
-                    .child(body_text("HTTPS relay URLs", p))
-                    .child(if direct { relays.disabled(true) } else { relays }),
-            );
-        }
-        adv = adv.child(caption_text("Testing checks access without switching your active workspace.", p));
-        if kind == Kind::Socket {
-            adv = adv.child(caption_text("Use unix:// for the default server on this computer.", p));
-        }
-        rows.push(adv);
-    }
-
-    let mut content = col().w_full().px(20.0).gap(12.0).child(section(None, rows, p));
-    if let Some(name) = &e.tested {
-        content = content.child(
-            row()
-                .gap(6.0)
-                .center_y()
-                .child(icon(&icons::CHECK_CIRCLE, 14.0).color(p.success))
-                .child(text(format!("Connection to {name} verified")).font(font::CALLOUT).color(p.success)),
-        );
-    }
-    if let Some(err) = &e.error {
-        content =
-            content.child(text(err.clone()).font(font::CALLOUT).color(p.warning).selectable(true).wrap().w_full());
-    }
-    content = content.child(caption_text("Save now and finish setup later. Testing is optional.", p));
-
-    let ready = !e.fields_empty();
-    let mut footer = row()
-        .w_full()
-        .px(20.0)
-        .py(14.0)
-        .gap(8.0)
-        .center_y()
-        .child(button("connection-cancel", "Cancel", false, p).on_press(|w: &mut Settings| w.editor = None))
-        .child(el().grow(1.0));
-    if e.testing() {
-        footer = footer.child(text("Testing…").font(font::CAPTION).color(p.text_secondary));
-    }
-    footer = footer
-        .child(action(
-            "connection-test",
-            "Test Connection",
-            false,
-            ready && !e.testing() && !e.loading_identity,
-            p,
-            Settings::test,
-        ))
-        .child(action("connection-save", "Save", true, ready, p, Settings::save_editor).default_button());
-
-    col()
-        .w_full()
-        .child(header)
-        .child(el().w_full().max_h(520.0).scroll(ScrollSpec::default()).child(content))
-        .child(footer)
-}
-
-fn disclosure(key: &str, title: &str, open: bool, p: &Palette, toggle: fn(&mut Settings)) -> El {
-    row()
-        .key(key)
-        .w_full()
-        .px(12.0)
-        .py(9.0)
-        .gap(6.0)
-        .center_y()
-        .cursor(Cursor::Pointer)
-        .role("button")
-        .expanded(open)
-        .focusable(true)
-        .label(title.to_string())
-        .on_press(toggle)
-        .child(icon(if open { &icons::CHEVRON_DOWN } else { &icons::CHEVRON_RIGHT }, 12.0).color(p.text_secondary))
-        .child(body_text(title, p))
 }
 
 fn remove_dialog(w: &Settings, i: usize, p: &Palette) -> El {
