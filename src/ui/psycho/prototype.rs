@@ -5,8 +5,8 @@
 //! in Rust: `protoField` host nodes bound to the prototype's `TextEdit`s, and `widgets::sheet`.
 
 use crate::app::prototype::{
-    AGENT_APPROVE, ASK_FACTORY, ASK_JOB, ASK_REPO, Access, Activity, CONFIRM_BOX, Field, Grant, Job, Need, Op,
-    Prototype, Purpose, Requester, STEP_SECONDS, Screen, Sheet, Source, TaskState, factory_private,
+    Access, Activity, Beat, Field, Grant, Job, Need, Op, Phase, Prototype, Purpose, Requester, STEP_SECONDS, Screen,
+    Sheet, Source, TaskState, Topic, factory_private,
 };
 use crate::app::{BoxRef, State};
 use crate::theme::Palette;
@@ -291,43 +291,26 @@ pub struct HarnessModel {
     pub started: bool,
 }
 
-/// What the onboarding agent waits on the user for.
-#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
-#[serde(rename_all = "camelCase")]
-pub enum AgentAsk {
-    Factory,
-    Repo,
-    Job,
-    /// To confirm the manager box it proposed.
-    Confirm,
-    /// To answer the access it asked for.
-    Approve,
-}
-
 /// Onboarding with the agent: its conversation so far, and what it has set up.
 #[derive(Clone, Debug, Hash, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct AgentModel {
     pub agent: u8,
-    /// Lines of the conversation shown (`agentLines` in copy.ts).
-    pub said: u8,
+    /// What has been said, oldest first (`beatLines` in copy.ts).
+    pub said: Vec<Beat>,
+    pub phase: Phase,
+    /// It is still thinking: more is coming before it listens.
+    pub working: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
-    pub asking: Option<AgentAsk>,
-    /// The answers, by index into the choices it offered.
+    pub repo: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
-    pub factory: Option<u8>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub repo: Option<u8>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub job: Option<u8>,
+    pub topic: Option<Topic>,
     /// The manager's name, from the repository.
     pub name: String,
+    pub read: Need,
     pub boxes: Need,
     pub github: Need,
     /// The manager it started, by index into `managers`.
@@ -343,7 +326,7 @@ fn age(now: f64, at: f64) -> u32 {
 
 fn fields_rev(p: &Prototype) -> String {
     let mut h = std::hash::DefaultHasher::new();
-    for e in [&p.repo, &p.name, &p.token, &p.factory] {
+    for e in [&p.repo, &p.name, &p.token, &p.factory, &p.chat] {
         (e.text.len(), e.anchor, e.focus, e.focused).hash(&mut h);
         e.text.hash(&mut h);
     }
@@ -489,28 +472,19 @@ pub fn model(s: &State, p: &Prototype) -> PrototypeModel {
             ready: h.ready(now),
             started: p.agent.is_some(),
         }),
-        agent: p.agent.as_ref().map(|a| {
-            let pending = p.approvals.iter().any(|r| r.requester == Requester::Agent);
-            AgentModel {
-                agent: a.agent,
-                said: a.said as u8,
-                asking: match a.said {
-                    ASK_FACTORY => Some(AgentAsk::Factory),
-                    ASK_REPO => Some(AgentAsk::Repo),
-                    ASK_JOB => Some(AgentAsk::Job),
-                    CONFIRM_BOX => Some(AgentAsk::Confirm),
-                    AGENT_APPROVE if pending => Some(AgentAsk::Approve),
-                    _ => None,
-                },
-                factory: a.factory,
-                repo: a.repo,
-                job: a.job,
-                name: a.name(),
-                boxes: a.boxes,
-                github: a.github,
-                manager: a.manager.map(|m| m as u32),
-                terminal: a.terminal,
-            }
+        agent: p.agent.as_ref().map(|a| AgentModel {
+            agent: a.agent,
+            said: a.said.clone(),
+            phase: a.phase,
+            working: a.working(),
+            repo: a.repo.clone(),
+            topic: a.topic,
+            name: a.name(),
+            read: a.read,
+            boxes: a.boxes,
+            github: a.github,
+            manager: a.manager.map(|m| m as u32),
+            terminal: a.terminal,
         }),
         fields: fields_rev(p),
     }
@@ -547,7 +521,7 @@ fn open_box(s: &State) -> Option<OpenBoxModel> {
 
 thread_local! {
     /// The prototype's text fields as the current frame shows them, for the `protoField` host node.
-    static FIELDS: RefCell<[TextEdit; 4]> = RefCell::new(Default::default());
+    static FIELDS: RefCell<[TextEdit; 5]> = RefCell::new(Default::default());
 }
 
 /// The sidebar's width (`Sidebar` in psycho/prototype/shell.tsx, plus its hairline).
@@ -560,7 +534,9 @@ pub const SIDEBAR_WIDTH: f32 = 233.0;
 pub fn view(s: &State, p: &Prototype, live: Option<El>) -> El {
     // The prototype is light only for now (docs/design/onboarding/README.md).
     let palette = &Palette::new(false);
-    FIELDS.with(|f| *f.borrow_mut() = [p.repo.clone(), p.name.clone(), p.token.clone(), p.factory.clone()]);
+    FIELDS.with(|f| {
+        *f.borrow_mut() = [p.repo.clone(), p.name.clone(), p.token.clone(), p.factory.clone(), p.chat.clone()]
+    });
     let m = model(s, p);
     let page = s.psycho.render("prototype", &m, palette);
     let page = match live {
@@ -594,16 +570,22 @@ pub fn field_node(field: &str, placeholder: &str, mono: bool, _app: &Palette) ->
         "name" => Field::Name,
         "token" => Field::Token,
         "factory" => Field::Factory,
+        "chat" => Field::Chat,
         other => return Err(format!("no prototype field {other:?}")),
     };
     let edit = FIELDS.with(|f| f.borrow()[which as usize].clone());
     let key = format!("proto-field-{field}");
-    Ok(super::super::widgets::field(&key, &edit, placeholder, mono, palette)
+    let field = super::super::widgets::field(&key, &edit, placeholder, mono, palette)
         .color(palette.text)
         .fill(hex_white())
         .w_full()
         .py(8.0)
-        .on_edit(move |s: &mut State| s.prototype.get_or_insert_with(Default::default).field(which)))
+        .on_edit(move |s: &mut State| s.prototype.get_or_insert_with(Default::default).field(which));
+    // Return sends a chat message.
+    Ok(match which {
+        Field::Chat => field.on_submit(|s: &mut State, _| apply(s, Op::AgentSend {})),
+        _ => field,
+    })
 }
 
 /// Runs a request from the script.

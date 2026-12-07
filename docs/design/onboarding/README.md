@@ -24,10 +24,12 @@ without having to understand the proxy first.
 flowchart LR
   A[Connect a computer] --> B{Any manager?}
   B -- no --> HA[20 Harness:<br/>agent, sign-in, check]
-  HA -- Start onboarding --> AG[22 The agent asks:<br/>factory, repo, job]
-  AG --> AB[23 Confirm the manager box]
-  AB --> AA[24 Approve its access<br/>in cards it raises]
-  AA --> AD[26 Manager started] --> J
+  HA -- Start onboarding --> AG[22 What should we start with?<br/>you type a repo]
+  AG --> AR[23 Approve read access]
+  AR --> RP[24 Its report:<br/>issues, PRs, CI]
+  RP -- you say what to do --> DG[25 It digs in, proposes a manager]
+  DG --> AA[26 Approve the manager's access]
+  AA --> AD[27 Manager started] --> J
   HA -- Set up with forms instead --> C[14 First run:<br/>choose a path]
   B -- yes --> K[11 Task view]
   C -- Start from a factory --> D[15 Factory]
@@ -69,12 +71,12 @@ flowchart LR
    reach you there, as a banner on the manager, as a "Needs you" row in the sidebar, and as a
    task card in the rail.
 6. **Onboarding with the agent.** The agent from (1) runs in a box of its own and talks to you
-   in a chat pane (or its terminal). It explains factories and asks which one, asks the
-   factory's questions, proposes the manager box and waits for you to confirm it, explains each
-   credential as it asks for it, then starts the manager and its first assessment. It calls the
-   app's actions as tools. What you must decide shows as a card it raises: the box to confirm,
-   and each access request, with Approve, Deny and Details… (the full approval sheet). It can
-   ask for access but never grant it.
+   in a chat (or its terminal). It opens with a question, "What repository or project should we
+   start with?", and you answer in your own words. It asks to read that repository, reads it,
+   and reports: open issues, pull requests, CI and its reruns. Then it asks what you'd like to
+   do, digs into it, and offers a manager to keep at it. What you must decide is a card it
+   raises: read access, the manager to set up, and the manager's access, each with Approve,
+   Deny and Details… (the full approval sheet). It can ask for access but never grant it.
 
 What's left to build to make this real is in [TODO.md](TODO.md).
 
@@ -86,7 +88,7 @@ Forms are only the fallback ("Set up with forms instead", screens 14 to 17) and 
 step: the cards the agent raises. This replaces "Set it up with Claude" over MCP (the old screens
 18 and 19): the agent runs inside Discobox, so there is nothing to connect from outside.
 
-Screens 20 to 26 are `--snap` scenes of the working prototype (table under
+Screens 20 to 28 are `--snap` scenes of the working prototype (table under
 [Working prototype](#working-prototype)).
 
 ### 20 · Harness: choose the agent
@@ -110,49 +112,59 @@ Step 1 of 2, full window with no sidebar. Three parts, each ticked when done:
 A key is saved as an ordinary credential (`Anthropic API key`, routed to `api.anthropic.com/**`
 only) and shows on the Credentials page. The box gets a stand-in, never the key.
 
-### 22 · The agent asks
+### 22 · "What should we start with?"
 
 ![The agent asks](22-agent-asks.png)
 
-Step 2 of 2. The conversation on the left, **Set up so far** on the right: the agent, factory,
-its questions, manager box, GitHub, Discobox API, first assessment. The agent introduces itself
-and what it will do, says it can't grant anything, lists factories with a tool call, explains
-what a factory is, and asks. What it waits for is pinned under the conversation: here, the
-factories as choices. Then the factory's questions, the repository and the job, the same way.
+Step 2 of 2 is a chat. The agent opens by asking what repository or project to start with. You
+type the answer (owner/repo, a GitHub URL, or a short name it has seen), or pick a suggestion
+above the field. It has no GitHub access yet, and doesn't ask for any until it needs it. "So
+far" on the right tracks: repository, read access, report, what to work on, manager, its access.
 
-### 23 · Confirm the manager box
+### 23 · It asks to read the repository
 
-![Confirm the box](23-agent-box.png)
+![Read access](23-agent-read.png)
 
-Before it creates anything the agent explains the manager box (its own box, cloned from the
-factory, outliving the conversation, with workers under it) and raises a card with the name,
-computer, source, repository and first job. *Create box*, or *Change it in the form*.
+It looks the repository up, says it's private, and asks for **read-only** access, explaining what
+that covers and that it never sees the token. The request is a card in the chat (and in Needs
+you and the Inbox), asked by the `onboarding` box. Deny it and it works from public data only.
 
-### 24 · Approve its access
+### 24 · Its report, and "what would you like to do?"
 
-![Approve its access](24-agent-approve.png)
+![Report](24-agent-report.png)
 
-It explains each credential, then asks for it: GitHub (push and review on the repo, a stand-in
-token, shared with workers), then the Discobox API (its own worker boxes; workers start with
-none and ask). Each request is a card with the access, its route, the credential and lifetime,
-and Approve, Deny or Details…, which opens the approval sheet (12) to change lifetime or
-sharing. The requests are ordinary approvals: they are also in the sidebar's Needs you and the
-Inbox. Denying GitHub still starts the manager, which then skips pull requests and issues.
+It reads issues, pull requests and CI runs (each a tool call), then reports: open issues and how
+many are stale or unlabelled, open pull requests and how many wait on review, and CI on main,
+with reruns, the flaky test behind them and the slowest job. It points at what stands out and
+asks what you'd like to do. Type anything; the suggestions are CI, issues and pull requests.
 
-### 25 · The same, as its terminal
+### 25 · It digs in, and proposes a manager
 
-![Terminal](25-agent-terminal.png)
+![Dig in](25-agent-dig.png)
 
-Chat and Terminal show the same session. The terminal is the agent's own TUI, tool calls
-included. The cards stay pinned under it.
+It digs into what you asked about and says what it found (here, the flaky test behind four of
+nine reruns). Then it offers to keep at it: a manager in a box of its own, with a standing job
+from what you asked for. The card shows the name, computer, repository, standing job and source:
+*Set it up*, or *Change it in the form*.
 
-### 26 · Done
+### 26 · The manager's access
 
-![Done](26-agent-done.png)
+![Access](26-agent-access.png)
 
-The agent starts the manager and its first assessment. The manager is in the sidebar,
-*Open web-manager* goes to its page, and its activity says which agent set it up. The
-conversation stays open for more.
+Only now does it ask for write access: GitHub push and review for the manager (shared with its
+workers) and the Discobox API for its worker boxes, each explained and each a card. The
+conversation folds what came before so the latest exchange is in view; the Terminal tab (27)
+shows all of it.
+
+### 27 · The same, as its terminal, and done
+
+![Terminal](27-agent-terminal.png)
+
+![Done](28-agent-done.png)
+
+Chat and Terminal show the same session; cards waiting on you are pinned under the terminal.
+Once both are answered it starts the manager, which appears in the sidebar with its first job
+running; *Open web-manager* goes to its page. The chat keeps listening.
 
 ## Revised: start from a factory, or with Claude
 
@@ -206,7 +218,7 @@ Review & start then lists the factory, the repo it works on, jobs, agent, Discob
 GitHub. Starting creates the box from the factory repo; its terminal shows it cloning the
 factory, reading `FACTORY.md`, cloning the repo and starting the assessment.
 
-### 18, 19 · Set it up with Claude (superseded by 20 to 26)
+### 18, 19 · Set it up with Claude (superseded by 20 to 28)
 
 These showed Claude connected from outside over a Discobox MCP server, with the conversation in
 Claude and approvals in Discobox. The agent now runs inside Discobox and drives onboarding
@@ -428,7 +440,7 @@ The copy above rests on this model. It is drawn from the client code (`src/appro
 8. **Navigation.** Should Home, Managers, Inbox, Boxes and Credentials replace the current
    sidebar header and filters, or sit above them? This touches every screen, so it should be
    settled before porting.
-9. **Agent path.** Resolved: it is the main path (20 to 26), and the forms are the fallback.
+9. **Agent path.** Resolved: it is the main path (20 to 28), and the forms are the fallback.
    How the onboarding agent gets its prompt and tools, and what it may do without asking, is in
    [TODO.md](TODO.md).
 10. **Name.** Do we say "manager" everywhere, including where the API and today's UI say "Manager
@@ -544,7 +556,7 @@ which starts on sample data and reloads the TSX from a folder.
 | `psycho/prototype/copy.ts` | The words: option lists, the assessment's script, and how ages, expiries and access are said. |
 | `psycho/prototype/*.tsx` | Every screen, in PsychoScript. Changes go through `dispatch({ type: "proto", op })`. |
 | `psycho/prototype/harness.tsx` | Step 1, the harness: agent, sign-in or API key, and the check, played on the prototype's clock. |
-| `psycho/prototype/agent.tsx` | Step 2, onboarding with the agent: the conversation as chat or terminal, the cards it raises, and what's set up so far. The conversation is `agentLines` in copy.ts, played on the prototype's clock; its requests are real prototype approvals. |
+| `psycho/prototype/agent.tsx` | Step 2, onboarding with the agent: the chat (or terminal) with a text field, the report, the cards it raises, and what's set up so far. What was said is data (`Beat` in prototype.rs, which also reads what you type with simple rules); its words are `beatLines` in copy.ts. Its requests are real prototype approvals. |
 
 Text inputs and the modal overlay stay in Rust, as CLAUDE.md asks.
 
@@ -572,13 +584,13 @@ on every screen; choosing a box with the chooser (⌘K, Ctrl+Shift+K elsewhere) 
 "Classic view" remains a full-window escape hatch. `--snap` scenes `proto-*` in `src/main.rs`
 cover each screen.
 
-Screens 20 to 26 above are these scenes, copied from `target/snapshots/` (PNGs are not
+Screens 20 to 28 above are these scenes, copied from `target/snapshots/` (PNGs are not
 committed):
 
 ```sh
 for s in first-run:20-harness harness-key:21-harness-key agent-asks:22-agent-asks \
-         agent-box:23-agent-box agent-approve:24-agent-approve \
-         agent-terminal:25-agent-terminal agent-done:26-agent-done; do
+         agent-read:23-agent-read agent-report:24-agent-report agent-dig:25-agent-dig \
+         agent-access:26-agent-access agent-terminal:27-agent-terminal agent-done:28-agent-done; do
   RUNE_SYSTEM_FONTS=off ./target/debug/discobox --demo --snap docs/design/onboarding/${s#*:}.png \
     --scene proto-${s%%:*} --settle
 done

@@ -25,7 +25,7 @@ function ownerName(m: PrototypeModel, a: ApprovalModel): string {
 }
 
 function ownerRepo(m: PrototypeModel, a: ApprovalModel): string {
-  return a.manager === undefined ? AGENT_REPOS[m.agent?.repo ?? 0] ?? "" : ownerOf(m, a)?.repo ?? "acme/terraform-provider-acme";
+  return a.manager === undefined ? m.agent?.repo ?? AGENT_REPOS[0] ?? "" : ownerOf(m, a)?.repo ?? "acme/terraform-provider-acme";
 }
 
 // ── Credentials page ────────────────────────────────────────────────────────────────────────

@@ -45,6 +45,8 @@ pub enum Field {
     Name,
     Token,
     Factory,
+    /// What the user types to the onboarding agent.
+    Chat,
 }
 
 /// What the prototype's script may ask for, inside `Action::Proto`.
@@ -150,11 +152,13 @@ pub enum Op {
     CheckHarness {},
     /// Starts onboarding with the checked agent.
     StartAgent {},
-    /// Answers what the agent asked, by index into the choices it offered.
+    /// Sends what is typed in the chat field to the agent.
+    AgentSend {},
+    /// Sends one of the suggestions the agent offered, by index (`agentChoices` in copy.ts).
     AgentReply {
         index: u8,
     },
-    /// Confirms the manager box the agent proposed.
+    /// Confirms the manager the agent proposed.
     AgentConfirm {},
     /// Answers one of the agent's access requests from the card in its conversation.
     AgentAnswer {
@@ -437,6 +441,7 @@ pub struct Prototype {
     /// A box opened before the demo computer had made it: it opens once made.
     pub awaiting: Option<Owner>,
     pub factory: TextEdit,
+    pub chat: TextEdit,
     /// The agent that runs onboarding, once picked.
     pub harness: Option<Harness>,
     /// Onboarding with that agent, once started.
@@ -480,18 +485,22 @@ impl Harness {
     }
 }
 
-/// Where onboarding with the agent stands. Its lines are the script's (`agentLines` in copy.ts);
-/// this holds how many show, what was answered, and what they wait on.
+/// Where onboarding with the agent stands. The conversation is data: what was said, as [`Beat`]s
+/// the script puts into words (`beatLines` in copy.ts). The agent's beats are queued and appear one
+/// at a time on the prototype's clock, as if it were thinking and calling tools.
 pub struct AgentSetup {
     pub agent: u8,
-    /// Lines of the conversation shown so far.
-    pub said: usize,
-    /// When the last one appeared.
-    pub at: f64,
-    /// The answers, by index into `AGENT_FACTORIES`, `AGENT_REPOS` and `JOBS`.
-    pub factory: Option<u8>,
-    pub repo: Option<u8>,
-    pub job: Option<u8>,
+    pub phase: Phase,
+    /// What has been said.
+    pub said: Vec<Beat>,
+    /// What the agent will say next, when, and what it does as it says it.
+    pub queue: Vec<(f64, Beat, Effect)>,
+    /// The repository it works on, once named.
+    pub repo: Option<String>,
+    /// What the user asked it to dig into.
+    pub topic: Option<Topic>,
+    /// Its own read access to the repository, for the onboarding box.
+    pub read: Need,
     pub boxes: Need,
     pub github: Need,
     pub grant: Option<Grant>,
@@ -501,46 +510,206 @@ pub struct AgentSetup {
     pub terminal: bool,
 }
 
-/// What the agent offers: factories (`FACTORIES` in copy.ts) and repositories.
-pub const AGENT_FACTORIES: [&str; 2] = [DEMO_FACTORY, "acme/factory"];
+/// What the onboarding conversation is waiting for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub enum Phase {
+    /// Which repository or project to start with.
+    Repo,
+    /// Read access to it.
+    Read,
+    /// What to do, after the report.
+    Goal,
+    /// To set up the manager it proposed.
+    Confirm,
+    /// The manager's access.
+    Access,
+    /// Nothing: the manager runs.
+    Running,
+}
+
+/// What the user can ask the agent to dig into after its report.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub enum Topic {
+    Ci,
+    Issues,
+    Pulls,
+}
+
+impl Topic {
+    pub const ALL: [Topic; 3] = [Topic::Ci, Topic::Issues, Topic::Pulls];
+
+    /// What a typed goal is about, by its words.
+    pub fn from_text(text: &str) -> Option<Topic> {
+        let lower = text.to_lowercase();
+        let words: Vec<&str> = lower.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+        let any = |stems: &[&str]| words.iter().any(|w| stems.iter().any(|s| w.starts_with(s)));
+        if any(&["ci", "flak", "rerun", "action", "build", "test", "pipeline", "workflow"]) {
+            Some(Topic::Ci)
+        } else if any(&["pr", "prs", "pull", "review", "merge"]) {
+            Some(Topic::Pulls)
+        } else if any(&["issue", "triage", "bug", "backlog", "label"]) {
+            Some(Topic::Issues)
+        } else {
+            None
+        }
+    }
+
+    /// The standing job a manager for it runs (`JOBS` in copy.ts).
+    fn job(self) -> u8 {
+        match self {
+            Topic::Issues => 0,
+            Topic::Pulls => 1,
+            Topic::Ci => 2,
+        }
+    }
+}
+
+/// One thing said in the onboarding conversation. The words are the script's.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Beat {
+    /// It introduces itself and asks what to start with.
+    Hello,
+    /// The user said this.
+    You {
+        text: String,
+    },
+    /// It couldn't tell which repository that is.
+    NotRepo,
+    /// It looked the repository up.
+    Lookup {
+        repo: String,
+    },
+    /// It explains why it needs to read the repository, and asks.
+    AskRead {
+        repo: String,
+    },
+    /// It read the repository's issues (0), pull requests (1) or CI runs (2).
+    Read {
+        repo: String,
+        what: u8,
+        limited: bool,
+    },
+    /// Its report on the repository.
+    Report {
+        repo: String,
+        limited: bool,
+    },
+    /// It asks what to do.
+    AskGoal,
+    /// It couldn't tell what that asks for.
+    NotGoal,
+    /// It digs into the topic, and what it found.
+    Dig {
+        repo: String,
+        topic: Topic,
+    },
+    Finding {
+        repo: String,
+        topic: Topic,
+        limited: bool,
+    },
+    /// It proposes a manager to keep at it.
+    Propose {
+        name: String,
+        topic: Topic,
+    },
+    /// It created the manager's box.
+    Created {
+        name: String,
+    },
+    /// It explains the manager's access, and asks.
+    AskAccess {
+        name: String,
+        repo: String,
+    },
+    /// It started the manager.
+    Started {
+        name: String,
+    },
+    /// It says what happens now.
+    Wrap {
+        name: String,
+        topic: Topic,
+    },
+    /// It answers something typed after onboarding is done.
+    Later,
+}
+
+/// What the agent does as one of its beats appears.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Effect {
+    None,
+    /// Asks for read access to the repository, for the onboarding box.
+    AskRead,
+    /// Asks for the manager's access: GitHub, then the Discobox API.
+    AskAccess,
+    /// Starts the manager.
+    Start,
+}
+
+/// Repositories the demo computer has seen, offered as suggestions.
 pub const AGENT_REPOS: [&str; 3] = ["acme/web", "acme/terraform-provider-acme", "acme/docs"];
 /// The demo factory: public, so it clones without a credential. A placeholder name.
 pub const DEMO_FACTORY: &str = "discobox-ai/factory-demo";
-/// How many lines the conversation has, and where it waits: for an answer once `ASK_*` lines
-/// show, for the box to be confirmed once `CONFIRM_BOX` do, and for the access it asked for
-/// once `AGENT_APPROVE` do. It asks for GitHub once `ASK_GITHUB` lines show and for the
-/// Discobox API once `AGENT_APPROVE` do, and starts the manager once `AGENT_START` do.
-pub const AGENT_LINES: usize = 19;
-pub const ASK_FACTORY: usize = 3;
-pub const ASK_REPO: usize = 6;
-pub const ASK_JOB: usize = 8;
-pub const CONFIRM_BOX: usize = 10;
-pub const ASK_GITHUB: usize = 14;
-pub const AGENT_APPROVE: usize = 16;
-pub const AGENT_START: usize = 18;
-/// Seconds between lines of the conversation.
-pub const AGENT_SECONDS: f64 = 1.2;
+/// Seconds between the agent's beats.
+pub const AGENT_SECONDS: f64 = 1.1;
+/// The onboarding box's name, as its requests name it.
+pub const ONBOARDING_BOX: &str = "onboarding";
 
 impl AgentSetup {
-    pub fn repo(&self) -> &'static str {
-        AGENT_REPOS[self.repo.unwrap_or(0) as usize]
+    fn new(agent: u8, now: f64) -> Self {
+        let mut a = AgentSetup {
+            agent,
+            phase: Phase::Repo,
+            said: Vec::new(),
+            queue: Vec::new(),
+            repo: None,
+            topic: None,
+            read: Need::Missing,
+            boxes: Need::Missing,
+            github: Need::Missing,
+            grant: None,
+            manager: None,
+            terminal: false,
+        };
+        a.say(now, [(Beat::Hello, Effect::None)]);
+        a
     }
 
-    pub fn factory(&self) -> &'static str {
-        AGENT_FACTORIES[self.factory.unwrap_or(0) as usize]
+    /// Queues what the agent says next, one beat every `AGENT_SECONDS` after what it's saying now.
+    fn say(&mut self, now: f64, beats: impl IntoIterator<Item = (Beat, Effect)>) {
+        let mut at = self.queue.last().map_or(now, |(t, ..)| t.max(now));
+        for (beat, effect) in beats {
+            at += AGENT_SECONDS;
+            self.queue.push((at, beat, effect));
+        }
+    }
+
+    pub fn repo(&self) -> &str {
+        self.repo.as_deref().unwrap_or(AGENT_REPOS[0])
     }
 
     pub fn name(&self) -> String {
         default_name(Some(self.repo()))
     }
 
-    /// What it waits on the user for, if anything, given whether its requests are answered.
-    pub fn waiting(&self, answered: bool) -> bool {
-        match self.said {
-            ASK_FACTORY | ASK_REPO | ASK_JOB | CONFIRM_BOX => true,
-            AGENT_APPROVE => !answered,
-            n => n >= AGENT_LINES,
-        }
+    /// It is still thinking: something is queued.
+    pub fn working(&self) -> bool {
+        !self.queue.is_empty()
+    }
+
+    /// The repository a typed answer names: `owner/repo`, a URL, or a suggestion's short name.
+    fn named_repo(text: &str) -> Option<String> {
+        repo_slug(text).or_else(|| {
+            let t = text.trim().to_lowercase();
+            AGENT_REPOS.iter().find(|r| r.rsplit('/').next() == Some(t.as_str())).map(|r| r.to_string())
+        })
     }
 }
 
@@ -618,6 +787,7 @@ impl Default for Prototype {
             discard: Vec::new(),
             awaiting: None,
             factory: TextEdit::default(),
+            chat: TextEdit::default(),
             harness: Some(Harness::default()),
             agent: None,
         }
@@ -654,6 +824,7 @@ impl Prototype {
             Field::Name => &mut self.name,
             Field::Token => &mut self.token,
             Field::Factory => &mut self.factory,
+            Field::Chat => &mut self.chat,
         }
     }
 
@@ -1150,44 +1321,52 @@ impl Prototype {
                     return false;
                 }
                 if self.agent.is_none() {
-                    self.agent = Some(AgentSetup {
-                        agent: h.agent,
-                        said: 1,
-                        at: now,
-                        factory: None,
-                        repo: None,
-                        job: None,
-                        boxes: Need::Missing,
-                        github: Need::Missing,
-                        grant: None,
-                        manager: None,
-                        terminal: false,
-                    });
+                    self.agent = Some(AgentSetup::new(h.agent, now));
                 }
                 self.screen = Screen::Agent;
             }
-            Op::AgentReply { index } => {
-                let Some(a) = &mut self.agent else { return false };
-                let (slot, count) = match a.said {
-                    ASK_FACTORY => (&mut a.factory, AGENT_FACTORIES.len()),
-                    ASK_REPO => (&mut a.repo, AGENT_REPOS.len()),
-                    ASK_JOB => (&mut a.job, JOB_COUNT as usize - 1),
-                    _ => return false,
-                };
-                if index as usize >= count {
+            Op::AgentSend {} => {
+                let text = self.chat.text.trim().to_string();
+                if text.is_empty() || !self.agent_hears(&text, now) {
                     return false;
                 }
-                *slot = Some(index);
-                a.said += 1;
-                a.at = now;
+                self.chat = TextEdit::default();
+            }
+            Op::AgentReply { index } => {
+                let Some(a) = &self.agent else { return false };
+                let text = match a.phase {
+                    Phase::Repo => AGENT_REPOS.get(index as usize).map(|r| r.to_string()),
+                    Phase::Goal => Topic::ALL.get(index as usize).map(|t| format!("{t:?}")),
+                    _ => None,
+                };
+                let Some(text) = text else { return false };
+                let text = match a.phase {
+                    Phase::Goal => match Topic::ALL[index as usize] {
+                        Topic::Ci => "Dig into the CI reruns".to_string(),
+                        Topic::Issues => "Help me get on top of the issues".to_string(),
+                        Topic::Pulls => "Get the stale pull requests moving".to_string(),
+                    },
+                    _ => text,
+                };
+                if !self.agent_hears(&text, now) {
+                    return false;
+                }
             }
             Op::AgentConfirm {} => {
                 let Some(a) = &mut self.agent else { return false };
-                if a.said != CONFIRM_BOX {
+                if a.phase != Phase::Confirm || a.working() {
                     return false;
                 }
-                a.said += 1;
-                a.at = now;
+                let (name, repo) = (a.name(), a.repo().to_string());
+                a.said.push(Beat::You { text: format!("Yes, set up {name}") });
+                a.phase = Phase::Access;
+                a.say(
+                    now,
+                    [
+                        (Beat::Created { name: name.clone() }, Effect::None),
+                        (Beat::AskAccess { name, repo }, Effect::AskAccess),
+                    ],
+                );
             }
             Op::AgentAnswer { id, approve } => {
                 if self.approvals.iter().all(|a| a.id != id || a.requester != Requester::Agent) {
@@ -1293,12 +1472,35 @@ impl Prototype {
             Requester::Agent => {
                 let Some(c) = &mut self.agent else { return };
                 let need = if approve { Need::Ready } else { Need::Later };
-                if a.access == Access::ManageBoxes {
-                    c.boxes = need;
-                } else {
-                    c.github = need;
-                    c.grant =
-                        approve.then_some(Grant { credential: a.credential, duration: a.duration, share: a.share });
+                match a.access {
+                    Access::ReadRepo => {
+                        c.read = need;
+                        let (repo, limited) = (c.repo().to_string(), !approve);
+                        c.phase = Phase::Goal;
+                        let mut beats: Vec<_> = (0..3)
+                            .map(|what| (Beat::Read { repo: repo.clone(), what, limited }, Effect::None))
+                            .collect();
+                        beats.push((Beat::Report { repo, limited }, Effect::None));
+                        beats.push((Beat::AskGoal, Effect::None));
+                        c.say(now, beats);
+                    }
+                    Access::ManageBoxes => c.boxes = need,
+                    _ => {
+                        c.github = need;
+                        c.grant =
+                            approve.then_some(Grant { credential: a.credential, duration: a.duration, share: a.share });
+                    }
+                }
+                if c.phase == Phase::Access && c.boxes != Need::Missing && c.github != Need::Missing {
+                    let (name, topic) = (c.name(), c.topic.unwrap_or(Topic::Ci));
+                    c.phase = Phase::Running;
+                    c.say(
+                        now,
+                        [
+                            (Beat::Started { name: name.clone() }, Effect::Start),
+                            (Beat::Wrap { name, topic }, Effect::None),
+                        ],
+                    );
                 }
                 return;
             }
@@ -1355,7 +1557,7 @@ impl Prototype {
 
     /// When the prototype next needs a frame.
     pub fn next_wake(&self) -> Option<f64> {
-        let agent = self.agent.as_ref().filter(|a| !a.waiting(self.agent_answered())).map(|a| a.at + AGENT_SECONDS);
+        let agent = self.agent.as_ref().and_then(|a| a.queue.first()).map(|(at, ..)| *at);
         let check = self
             .harness
             .as_ref()
@@ -1364,71 +1566,120 @@ impl Prototype {
         self.managers.iter().filter_map(|m| self.wake_for(m)).chain(agent).chain(check).reduce(f64::min)
     }
 
-    /// None of the agent's requests waits for an answer.
-    fn agent_answered(&self) -> bool {
-        !self.approvals.iter().any(|a| a.requester == Requester::Agent)
+    /// The agent hears what the user said, and answers according to where the conversation is.
+    /// False when it isn't listening: while it's still talking, or waiting on a card.
+    fn agent_hears(&mut self, text: &str, now: f64) -> bool {
+        let Some(a) = &mut self.agent else { return false };
+        if a.working() || matches!(a.phase, Phase::Read | Phase::Confirm | Phase::Access) {
+            return false;
+        }
+        a.said.push(Beat::You { text: text.to_string() });
+        match a.phase {
+            Phase::Repo => match AgentSetup::named_repo(text) {
+                Some(repo) => {
+                    a.repo = Some(repo.clone());
+                    a.phase = Phase::Read;
+                    a.say(
+                        now,
+                        [
+                            (Beat::Lookup { repo: repo.clone() }, Effect::None),
+                            (Beat::AskRead { repo }, Effect::AskRead),
+                        ],
+                    );
+                }
+                None => a.say(now, [(Beat::NotRepo, Effect::None)]),
+            },
+            Phase::Goal => match Topic::from_text(text) {
+                Some(topic) => {
+                    let (repo, limited, name) = (a.repo().to_string(), a.read != Need::Ready, a.name());
+                    a.topic = Some(topic);
+                    a.phase = Phase::Confirm;
+                    a.say(
+                        now,
+                        [
+                            (Beat::Dig { repo: repo.clone(), topic }, Effect::None),
+                            (Beat::Finding { repo, topic, limited }, Effect::None),
+                            (Beat::Propose { name, topic }, Effect::None),
+                        ],
+                    );
+                }
+                None => a.say(now, [(Beat::NotGoal, Effect::None)]),
+            },
+            _ => a.say(now, [(Beat::Later, Effect::None)]),
+        }
+        true
     }
 
-    /// Plays the agent's conversation: one line every `AGENT_SECONDS` while it isn't waiting on
-    /// the user, its requests and the start as their lines appear.
+    /// Plays the agent's queued beats as their time comes, and does what each does.
     fn tick_agent(&mut self, now: f64) -> bool {
         let mut changed = false;
         loop {
-            let answered = self.agent_answered();
             let Some(a) = &mut self.agent else { return changed };
-            if a.waiting(answered) || now < a.at + AGENT_SECONDS {
+            if a.queue.first().is_none_or(|(at, ..)| *at > now) {
                 return changed;
             }
-            a.said += 1;
-            a.at += AGENT_SECONDS;
+            let (at, beat, effect) = a.queue.remove(0);
+            a.said.push(beat);
             changed = true;
-            let (said, at, name, repo, factory) = (a.said, a.at, a.name(), a.repo(), a.factory());
-            if said == ASK_GITHUB {
-                let clone = if factory_private(factory) { format!(", and clone {factory}") } else { String::new() };
-                self.approvals.push(Approval {
-                    id: "agent-github".into(),
+            let (name, repo, topic) = (a.name(), a.repo().to_string(), a.topic.unwrap_or(Topic::Ci));
+            match effect {
+                Effect::None => {}
+                Effect::AskRead => self.approvals.push(Approval {
+                    id: "agent-read".into(),
                     requester: Requester::Agent,
-                    box_name: name.clone(),
-                    reason: format!("Push branches, open pull requests and review them on {repo}{clone}."),
-                    access: Access::PushReview,
+                    box_name: ONBOARDING_BOX.into(),
+                    reason: format!("Read {repo}'s code, issues, pull requests and CI runs, to report on it."),
+                    access: Access::ReadRepo,
                     credential: PERSONAL.into(),
                     asked_at: at,
                     duration: 1,
-                    share: true,
-                    delegated: false,
-                });
-            }
-            if said == AGENT_APPROVE {
-                self.approvals.push(Approval {
-                    id: "agent-boxes".into(),
-                    requester: Requester::Agent,
-                    box_name: name.clone(),
-                    reason: "Create, start and stop the worker boxes it runs jobs in.".into(),
-                    access: Access::ManageBoxes,
-                    credential: "Discobox API".into(),
-                    asked_at: at,
-                    duration: 3,
                     share: false,
                     delegated: false,
-                });
-            }
-            if said == AGENT_START {
-                let a = self.agent.as_ref().unwrap();
-                let plan = Plan {
-                    name,
-                    factory: Some(factory.into()),
-                    repo: Some(repo.into()),
-                    job: a.job.unwrap_or(0),
-                    schedule: 0,
-                    github: a.grant.clone(),
-                    boxes: a.boxes == Need::Ready,
-                    by_agent: Some(a.agent),
-                };
-                let screen = self.screen;
-                let index = self.start_manager(plan, at);
-                // The conversation stays up; the manager shows in the sidebar.
-                self.screen = screen;
-                self.agent.as_mut().unwrap().manager = Some(index);
+                }),
+                Effect::AskAccess => {
+                    self.approvals.push(Approval {
+                        id: "agent-github".into(),
+                        requester: Requester::Agent,
+                        box_name: name.clone(),
+                        reason: format!("Push branches, open pull requests and review them on {repo}."),
+                        access: Access::PushReview,
+                        credential: PERSONAL.into(),
+                        asked_at: at,
+                        duration: 1,
+                        share: true,
+                        delegated: false,
+                    });
+                    self.approvals.push(Approval {
+                        id: "agent-boxes".into(),
+                        requester: Requester::Agent,
+                        box_name: name,
+                        reason: "Create, start and stop the worker boxes it runs jobs in.".into(),
+                        access: Access::ManageBoxes,
+                        credential: "Discobox API".into(),
+                        asked_at: at,
+                        duration: 3,
+                        share: false,
+                        delegated: false,
+                    });
+                }
+                Effect::Start => {
+                    let a = self.agent.as_ref().unwrap();
+                    let plan = Plan {
+                        name,
+                        factory: Some(DEMO_FACTORY.into()),
+                        repo: Some(repo),
+                        job: topic.job(),
+                        schedule: 0,
+                        github: a.grant.clone(),
+                        boxes: a.boxes == Need::Ready,
+                        by_agent: Some(a.agent),
+                    };
+                    let screen = self.screen;
+                    let index = self.start_manager(plan, at);
+                    // The conversation stays up; the manager shows in the sidebar.
+                    self.screen = screen;
+                    self.agent.as_mut().unwrap().manager = Some(index);
+                }
             }
         }
     }
@@ -1847,41 +2098,85 @@ mod tests {
         assert!(!p.apply(Op::PickAgent { index: 0 }, p.now), "the agent is fixed once onboarding starts");
     }
 
-    #[test]
-    fn the_agent_onboards_and_the_app_approves_its_access() {
-        let mut p = Prototype::default();
-        run(&mut p, [Op::SignIn {}, Op::CheckHarness {}]);
+    /// Signed in, checked and onboarding.
+    fn onboarding(p: &mut Prototype) {
+        run(p, [Op::SignIn {}, Op::CheckHarness {}]);
         p.tick(10.0);
-        run(&mut p, [Op::StartAgent {}]);
-        let said = |p: &Prototype| p.agent.as_ref().unwrap().said;
+        run(p, [Op::StartAgent {}]);
+    }
+
+    fn say(p: &mut Prototype, text: &str) -> bool {
+        p.chat = TextEdit::new(text);
+        p.apply(Op::AgentSend {}, p.now)
+    }
+
+    fn last(p: &Prototype) -> Beat {
+        p.agent.as_ref().unwrap().said.last().cloned().unwrap()
+    }
+
+    #[test]
+    fn the_agent_asks_what_to_start_with_and_reads_it_once_allowed() {
+        let mut p = Prototype::default();
+        onboarding(&mut p);
+        assert!(!say(&mut p, "acme/web"), "not while it's still talking");
+        p.tick(20.0);
+        assert_eq!(last(&p), Beat::Hello, "it opens by asking");
+        assert!(say(&mut p, "the thing I work on"));
         p.tick(30.0);
-        assert_eq!(said(&p), ASK_FACTORY, "it waits for the factory");
-        assert!(!p.apply(Op::AgentConfirm {}, 30.0), "nothing to confirm yet");
-        run(&mut p, [Op::AgentReply { index: 0 }]);
+        assert_eq!(last(&p), Beat::NotRepo, "it asks again");
+        assert!(say(&mut p, "web"), "a short name it has seen works");
+        assert!(p.chat.text.is_empty(), "sending clears the field");
+        p.tick(40.0);
+        assert_eq!(last(&p), Beat::AskRead { repo: "acme/web".into() });
+        let read = p.approvals.iter().find(|a| a.id == "agent-read").expect("it asks to read");
+        assert_eq!((read.access, read.box_name.as_str()), (Access::ReadRepo, ONBOARDING_BOX));
+        assert!(!say(&mut p, "go on"), "it waits for the card");
+        run(&mut p, [Op::AgentAnswer { id: "agent-read".into(), approve: true }]);
         p.tick(60.0);
-        assert_eq!(said(&p), ASK_REPO);
-        run(&mut p, [Op::AgentReply { index: 0 }]);
-        p.tick(90.0);
-        assert_eq!(said(&p), ASK_JOB);
-        run(&mut p, [Op::AgentReply { index: 1 }]);
-        p.tick(120.0);
-        assert_eq!(said(&p), CONFIRM_BOX, "it asks before it makes the box");
+        let a = p.agent.as_ref().unwrap();
+        assert!(a.said.contains(&Beat::Report { repo: "acme/web".into(), limited: false }));
+        assert_eq!((last(&p), a.phase), (Beat::AskGoal, Phase::Goal));
+    }
+
+    #[test]
+    fn what_you_ask_for_becomes_a_manager_once_you_confirm_and_approve() {
+        let mut p = Prototype::default();
+        onboarding(&mut p);
+        p.tick(20.0);
+        assert!(say(&mut p, "https://github.com/acme/web"));
+        p.tick(30.0);
+        run(&mut p, [Op::AgentAnswer { id: "agent-read".into(), approve: false }]);
+        p.tick(50.0);
+        assert!(p.agent.as_ref().unwrap().said.contains(&Beat::Report { repo: "acme/web".into(), limited: true }));
+        assert!(say(&mut p, "make me a sandwich"));
+        p.tick(55.0);
+        assert_eq!(last(&p), Beat::NotGoal);
+        assert!(say(&mut p, "why do we keep rerunning CI?"));
+        p.tick(70.0);
+        assert_eq!(last(&p), Beat::Propose { name: "web-manager".into(), topic: Topic::Ci });
+        assert!(p.managers.is_empty(), "nothing is made before you confirm");
         run(&mut p, [Op::AgentConfirm {}]);
-        p.tick(150.0);
-        assert_eq!(said(&p), AGENT_APPROVE, "it waits for the approvals");
+        p.tick(80.0);
         assert_eq!(p.approvals.iter().map(|a| a.access).collect::<Vec<_>>(), [Access::PushReview, Access::ManageBoxes]);
-        assert!(p.managers.is_empty(), "nothing starts before you answer");
         run(&mut p, [Op::AgentAnswer { id: "agent-github".into(), approve: true }]);
         run(&mut p, [Op::Review { id: "agent-boxes".into() }, Op::Approve {}]);
-        p.tick(180.0);
+        p.tick(90.0);
         let a = p.agent.as_ref().unwrap();
-        assert_eq!((a.said, a.manager), (AGENT_LINES, Some(0)));
+        assert_eq!((a.phase, a.manager), (Phase::Running, Some(0)));
         let m = &p.managers[0];
-        assert_eq!((m.name.as_str(), m.factory.as_deref(), m.boxes), ("web-manager", Some(DEMO_FACTORY), true));
-        assert_eq!(m.jobs, [Job::Picked { job: 1, schedule: 0 }]);
-        assert!(m.github.as_ref().is_some_and(|g| g.share), "GitHub is shared with its workers");
-        assert!(m.assessment.is_some() || m.report.is_some(), "its first assessment runs");
-        assert!(m.activity.iter().any(|(_, a)| *a == Activity::ByAgent { agent: 0 }), "it says who set it up");
+        assert_eq!((m.name.as_str(), m.repo.as_deref(), m.boxes), ("web-manager", Some("acme/web"), true));
+        assert_eq!(m.jobs, [Job::Picked { job: 2, schedule: 0 }], "the job is what you asked about");
+        assert!(m.github.as_ref().is_some_and(|g| g.share));
+        assert!(m.activity.iter().any(|(_, a)| *a == Activity::ByAgent { agent: 0 }));
         assert_eq!(p.screen, Screen::Agent, "the conversation stays up");
+        assert!(say(&mut p, "thanks"), "it still listens");
+    }
+
+    #[test]
+    fn goals_are_read_from_what_you_type() {
+        assert_eq!(Topic::from_text("CI keeps flaking"), Some(Topic::Ci));
+        assert_eq!(Topic::from_text("review the PRs"), Some(Topic::Pulls));
+        assert_eq!(Topic::from_text("triage our bugs"), Some(Topic::Issues));
+        assert_eq!(Topic::from_text("decide something specific"), None, "not \"ci\" inside a word");
     }
 }

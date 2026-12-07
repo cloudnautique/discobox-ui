@@ -405,21 +405,37 @@ fn proto_clock(s: &mut State, at: f64) {
     s.now = at;
 }
 
-/// Onboarding with the agent, signed in and checked: each answer given once the conversation
-/// waits for it, and the clock run on to `at`.
-fn proto_agent(s: &mut State, ops: &[app::prototype::Op], at: f64) {
+/// What the user does in an onboarding scene: types to the agent, approves one of its requests,
+/// or anything else.
+enum Say {
+    Text(&'static str),
+    Approve(&'static str),
+    Do(app::prototype::Op),
+}
+
+/// Onboarding with the agent, signed in and checked: each step taken once the agent has finished
+/// talking, and the clock run on until it has again.
+fn proto_agent(s: &mut State, steps: &[Say]) {
     use app::prototype::Op;
     proto_scene(s, &[Op::SignIn {}, Op::CheckHarness {}], false, 0.0);
     let p = s.prototype.as_mut().unwrap();
     p.tick(5.0);
     p.apply(Op::StartAgent {}, 5.0);
     let mut t = 5.0;
-    for op in ops {
+    for step in steps {
         t += 30.0;
         p.tick(t);
-        p.apply(op.clone(), t);
+        let op = match step {
+            Say::Text(text) => {
+                p.chat = rune::TextEdit::new(*text);
+                Op::AgentSend {}
+            }
+            Say::Approve(id) => Op::AgentAnswer { id: (*id).into(), approve: true },
+            Say::Do(op) => op.clone(),
+        };
+        p.apply(op, t);
     }
-    proto_clock(s, at.max(t + 30.0));
+    proto_clock(s, t + 30.0);
 }
 
 fn proto_scene(s: &mut State, ops: &[app::prototype::Op], repo: bool, at: f64) {
@@ -859,54 +875,56 @@ fn main() {
                     p.token = rune::TextEdit::new("sk-demo-key-123").secure();
                 }
             }),
-            ("proto-agent-asks", |s| proto_agent(s, &[], 20.0)),
-            ("proto-agent-box", |s| {
-                use app::prototype::Op;
+            ("proto-agent-asks", |s| proto_agent(s, &[])),
+            ("proto-agent-read", |s| proto_agent(s, &[Say::Text("acme/web")])),
+            ("proto-agent-report", |s| proto_agent(s, &[Say::Text("acme/web"), Say::Approve("agent-read")])),
+            ("proto-agent-dig", |s| {
                 proto_agent(
                     s,
-                    &[Op::AgentReply { index: 0 }, Op::AgentReply { index: 0 }, Op::AgentReply { index: 0 }],
-                    80.0,
+                    &[Say::Text("acme/web"), Say::Approve("agent-read"), Say::Text("Why do we keep rerunning CI?")],
                 )
-            }),
-            ("proto-agent-approve", |s| {
-                use app::prototype::Op;
-                let ops = [
-                    Op::AgentReply { index: 0 },
-                    Op::AgentReply { index: 0 },
-                    Op::AgentReply { index: 0 },
-                    Op::AgentConfirm {},
-                ];
-                proto_agent(s, &ops, 120.0)
             }),
             ("proto-agent-terminal", |s| {
                 use app::prototype::Op;
-                let ops = [
-                    Op::AgentReply { index: 0 },
-                    Op::AgentReply { index: 0 },
-                    Op::AgentReply { index: 0 },
-                    Op::AgentConfirm {},
-                    Op::AgentPane { terminal: true },
-                ];
-                proto_agent(s, &ops, 120.0)
+                proto_agent(
+                    s,
+                    &[
+                        Say::Text("acme/web"),
+                        Say::Approve("agent-read"),
+                        Say::Text("Why do we keep rerunning CI?"),
+                        Say::Do(Op::AgentPane { terminal: true }),
+                    ],
+                )
+            }),
+            ("proto-agent-access", |s| {
+                use app::prototype::Op;
+                proto_agent(
+                    s,
+                    &[
+                        Say::Text("acme/web"),
+                        Say::Approve("agent-read"),
+                        Say::Text("Why do we keep rerunning CI?"),
+                        Say::Do(Op::AgentConfirm {}),
+                    ],
+                )
             }),
             ("proto-agent-done", |s| {
                 use app::prototype::Op;
-                let ops = [
-                    Op::AgentReply { index: 0 },
-                    Op::AgentReply { index: 0 },
-                    Op::AgentReply { index: 0 },
-                    Op::AgentConfirm {},
-                ];
-                proto_agent(s, &ops, 120.0);
+                proto_agent(
+                    s,
+                    &[
+                        Say::Text("acme/web"),
+                        Say::Approve("agent-read"),
+                        Say::Text("Why do we keep rerunning CI?"),
+                        Say::Do(Op::AgentConfirm {}),
+                        Say::Approve("agent-github"),
+                        Say::Approve("agent-boxes"),
+                    ],
+                );
                 let t = s.now;
-                let p = s.prototype.as_mut().unwrap();
-                for id in ["agent-github", "agent-boxes"] {
-                    p.apply(Op::AgentAnswer { id: id.into(), approve: true }, t);
-                }
-                proto_clock(s, t + 6.0);
                 s.jobs.set_inline(true);
                 for _ in 0..4 {
-                    s.tick(t + 6.0);
+                    s.tick(t);
                 }
                 s.jobs.set_inline(false);
             }),

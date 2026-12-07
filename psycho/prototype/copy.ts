@@ -1,7 +1,7 @@
 // The prototype's words: option lists, the assessment's script, and how ages, expiries and
 // access are said. The model (src/ui/psycho/prototype.rs) carries indices, ids and ages in
 // seconds; everything a person reads is built here or in the views.
-import type { Access, ApprovalModel, BoxItem, ConnectionsModel, Job, ManagerModel, TaskModel } from "../model";
+import type { Access, ApprovalModel, Beat, BoxItem, ConnectionsModel, Job, ManagerModel, TaskModel, Topic } from "../model";
 
 /** Grant lifetimes, as `DURATION_HOURS` in src/app/prototype.rs. */
 export const DURATIONS = ["1 hour", "8 hours", "24 hours", "30 days"];
@@ -54,56 +54,108 @@ export function checks(agent: number, computer: string): [string, string][] {
   ];
 }
 
-/** What the agent offers, as `AGENT_FACTORIES` and `AGENT_REPOS` in prototype.rs. */
-export const AGENT_FACTORIES = ["discobox-ai/factory-demo", "acme/factory"];
+/** Repositories the demo computer has seen, offered as suggestions (`AGENT_REPOS` in prototype.rs). */
 export const AGENT_REPOS = ["acme/web", "acme/terraform-provider-acme", "acme/docs"];
 
-/** A line of the onboarding conversation. A `card` line is one the agent raises in Discobox
- * for the user to act on: the manager box to confirm, or an access request to answer. */
+/** What the agent can dig into after its report, in `Topic::ALL` order: the suggestion, and what
+ * it digs with. */
+export const TOPICS: { topic: Topic; ask: string; tool: string; dig: string }[] = [
+  { topic: "ci", ask: "Dig into the CI reruns", tool: "github · actions runs --failed", dig: "38 runs on main · 9 reruns · logs of 4 failures" },
+  { topic: "issues", ask: "Help me get on top of the issues", tool: "github · issues --no-label", dig: "63 open · 21 untouched for 30 days · 12 unlabelled" },
+  { topic: "pulls", ask: "Get the stale pull requests moving", tool: "github · pulls --review-requested", dig: "14 open · 5 waiting on review for 7+ days" },
+];
+
+/** The report's numbers for the demo repository. */
+export const REPORT = {
+  issues: { open: 63, stale: 21, unlabelled: 12, newThisWeek: 7 },
+  pulls: { open: 14, waiting: 5, oldest: "19 days", drafts: 3 },
+  ci: { runs: 38, green: "84%", reruns: 9, flaky: "api › pagination › next page token", flakyFails: 4, slowest: "e2e (macOS)", slowestTime: "18 min" },
+};
+
+/** A line of the onboarding conversation. `card` lines are what the agent raises in Discobox
+ * for the user to act on; `report` is its report on the repository. */
 export type ChatLine =
   | { who: "you" | "agent"; text: string }
   | { who: "tool"; tool: string; text: string }
-  | { who: "card"; card: "box" | "github" | "boxes"; text: string };
+  | { who: "card"; card: "read" | "github" | "boxes" | "box"; text: string }
+  | { who: "report"; repo: string; limited: boolean };
 
-/** The onboarding conversation, line by line (`AGENT_LINES` in prototype.rs, which says where it
- * waits). The tools are the app's actions as the onboarding agent would call them; see
- * docs/design/onboarding/TODO.md. */
-export function agentLines(m: { agent: number; factory?: number; repo?: number; job?: number; name: string; boxes: string; github: string }, computer: string): ChatLine[] {
-  const agent = agentName(m.agent);
-  const factory = AGENT_FACTORIES[m.factory ?? 0] ?? "";
-  const repo = AGENT_REPOS[m.repo ?? 0] ?? "";
-  const job = JOBS[m.job ?? 0]?.[0] ?? "";
-  const priv = factory.startsWith("acme/");
-  const answer = (n: string) => n === "ready" ? "approved" : n === "later" ? "denied" : "waiting for you";
-  return [
-    { who: "agent", text: `Hi. I’m ${agent}, running in a box on ${computer}. I’ll set up your first manager with you: a factory, a box for it to live in, the access it needs, and a first look at one of your repositories. I’ll explain each thing before I ask, and I can’t grant anything myself. You approve access in Discobox.` },
-    { who: "tool", tool: "discobox · list_factories", text: `${AGENT_FACTORIES.length} factories · ${AGENT_FACTORIES.join(", ")}` },
-    { who: "agent", text: "A factory is a repository of instructions for managers: what to ask you, how to look at a repo, which jobs it can run. The demo factory works on one repository and assesses it first. Which should I use?" },
-    { who: "you", text: factory },
-    { who: "tool", tool: "discobox · read_factory", text: `${factory} · FACTORY.md asks for a repository and a first job` },
-    { who: "agent", text: "It needs two answers. First, which repository should the manager look after?" },
-    { who: "you", text: repo },
-    { who: "agent", text: `And once it has assessed ${repo}, what should it keep doing?` },
-    { who: "you", text: job },
-    { who: "agent", text: `The manager lives in a box of its own on ${computer}, called ${m.name}. It clones ${factory} there and keeps running after this conversation ends. Each job it runs gets a worker box under it. Shall I create it?` },
-    { who: "you", text: `Create ${m.name}` },
-    { who: "tool", tool: "discobox · create_box", text: `${m.name} · from ${factory} · cloning` },
-    { who: "agent", text: `Now access. First GitHub, so ${m.name} can read ${repo}, push branches and open and review pull requests${priv ? `, and clone ${factory}, which is private` : ""}. The box never sees your token. It gets a stand-in that only works on those routes, for as long as you say, and its workers can borrow it.` },
-    { who: "card", card: "github", text: `GitHub · push and review on ${repo} · ${answer(m.github)}` },
-    { who: "agent", text: "Second, the Discobox API, so it can create, start and stop its own worker boxes. Workers start with no credentials and ask for what they need, the same way I just did." },
-    { who: "card", card: "boxes", text: `Discobox API · its own worker boxes · ${answer(m.boxes)}` },
-    { who: "agent", text: m.github === "later" ? `Noted. Without GitHub it can still read the code, but it skips pull requests and issues. Starting ${m.name} and its first assessment of ${repo}.` : `Thanks. Starting ${m.name} and its first assessment of ${repo}: it reads the code, CI, open issues and pull requests, and writes a report with jobs it suggests.` },
-    { who: "tool", tool: "discobox · start_manager", text: `${m.name} · running · assessing ${repo}` },
-    { who: "agent", text: `${m.name} is running. The assessment takes a few minutes and its report shows on ${m.name}’s page. I’m still here if you want to change anything, add a credential or set up another manager.` },
-  ];
+const READS: [string, string][] = [
+  ["github · issues --state open", `${REPORT.issues.open} open · ${REPORT.issues.unlabelled} unlabelled`],
+  ["github · pulls --state open", `${REPORT.pulls.open} open · ${REPORT.pulls.drafts} drafts`],
+  ["github · actions runs --branch main", `${REPORT.ci.runs} runs in 14 days · ${REPORT.ci.reruns} reruns`],
+];
+
+/** The words for what was said (`Beat` in prototype.rs). The tools are the app's actions and
+ * GitHub's, as the onboarding agent would call them (docs/design/onboarding/TODO.md). */
+export function beatLines(b: Beat, agent: string, computer: string): ChatLine[] {
+  switch (b.kind) {
+    case "hello": return [{ who: "agent", text: `Hi, I’m ${agent}, running in a box on ${computer}. I’ll get you set up by looking at real work with you. What repository or project should we start with? A GitHub URL or owner/repo is fine.` }];
+    case "you": return [{ who: "you", text: b.text }];
+    case "notRepo": return [{ who: "agent", text: "I couldn’t tell which repository that is. Give me owner/repo or its GitHub URL, or pick one this computer has seen." }];
+    case "lookup": return [{ who: "tool", tool: "github · repos get", text: `${b.repo} · private · default branch main` }];
+    case "askRead": return [
+      { who: "agent", text: `${b.repo} is private, so I need read access before I can look. I’m asking for read-only: code, issues, pull requests and CI runs, nothing I can change. You approve it in Discobox; I never see your token, only a stand-in that works on ${b.repo}. Deny it and I’ll work from what’s public.` },
+      { who: "card", card: "read", text: `Read ${b.repo}` },
+    ];
+    case "read": {
+      const [tool, text] = READS[b.what] ?? ["", ""];
+      return [{ who: "tool", tool, text: b.limited ? "public data only" : text }];
+    }
+    case "report": return [{ who: "report", repo: b.repo, limited: b.limited }];
+    case "askGoal": return [{ who: "agent", text: `The thing that stands out is CI: ${REPORT.ci.reruns} reruns on main in two weeks, and ${REPORT.ci.flakyFails} of them are the same test. What would you like to do? I can dig into that, get on top of the issues, or move the stale pull requests. Or tell me what slows you down.` }];
+    case "notGoal": return [{ who: "agent", text: "I’m not sure where to start with that. In this demo I can dig into CI, the issues, or the pull requests. Which is closest?" }];
+    case "dig": {
+      const t = TOPICS.find((x) => x.topic === b.topic) ?? TOPICS[0]!;
+      return [{ who: "tool", tool: t.tool, text: t.dig }];
+    }
+    case "finding": return [{ who: "agent", text: finding(b.topic, b.limited) }];
+    case "propose": return [
+      { who: "agent", text: `I can keep at this for you. I’d set up a manager, ${b.name}: a box of its own on ${computer} that keeps running after we’re done. ${standing(b.topic)} Each fix runs in a worker box under it, and it asks you before anything risky. Shall I set it up?` },
+      { who: "card", card: "box", text: b.name },
+    ];
+    case "created": return [{ who: "tool", tool: "discobox · create_box", text: `${b.name} · from discobox-ai/factory-demo · cloning` }];
+    case "askAccess": return [
+      { who: "agent", text: `It needs two things I can’t grant. GitHub, to push branches and open and review pull requests on ${b.repo}; its workers borrow the same stand-in. And the Discobox API, to start and stop its own worker boxes; they begin with no credentials and ask, like I did.` },
+      { who: "card", card: "github", text: `GitHub · push and review on ${b.repo}` },
+      { who: "card", card: "boxes", text: "Discobox API · its own worker boxes" },
+    ];
+    case "started": return [{ who: "tool", tool: "discobox · start_manager", text: `${b.name} · running` }];
+    case "wrap": return [{ who: "agent", text: `${b.name} is running. ${wrap(b.topic)} Its page shows what it’s doing, and anything that needs you lands in your Inbox. I’m still here if you want to look at something else.` }];
+    case "later": return [{ who: "agent", text: "Noted. In the real app I’d pick that up from here; this demo’s conversation ends at the manager." }];
+  }
 }
 
-/** The choices the agent offers while it waits on the user. */
-export function agentChoices(asking: string): [string, string][] {
-  switch (asking) {
-    case "factory": return FACTORIES.map(([repo, what]) => [repo, what]);
-    case "repo": return AGENT_REPOS.map((r, i) => [r, i === 0 ? "Recently pushed" : "Seen on this computer"]);
-    case "job": return JOBS.slice(0, 3).map(([title, what]) => [title, what]);
+function finding(topic: Topic, limited: boolean): string {
+  const caveat = limited ? " (From public data only, so I couldn’t read the private logs.)" : "";
+  switch (topic) {
+    case "ci": return `Four of the nine reruns are “${REPORT.ci.flaky}”: it times out waiting on a fixture when the macOS runner is slow, then passes on retry. The other five are network blips in dependency install. The flaky test costs about ${REPORT.ci.slowestTime} each time, since it sits in ${REPORT.ci.slowest}.${caveat}`;
+    case "issues": return `${REPORT.issues.stale} issues haven’t been touched in 30 days, and ${REPORT.issues.unlabelled} have no label, so nobody owns them. About a third look like duplicates of three bugs.${caveat}`;
+    case "pulls": return `${REPORT.pulls.waiting} pull requests are waiting on review for over a week; the oldest is ${REPORT.pulls.oldest}. Two are blocked on the same flaky CI job.${caveat}`;
+  }
+}
+
+function standing(topic: Topic): string {
+  switch (topic) {
+    case "ci": return "It would open a PR that fixes the flaky test, then watch CI on main and chase each new failure.";
+    case "issues": return "It would label and triage new issues every morning, and propose closing duplicates for you to approve.";
+    case "pulls": return "It would nudge reviewers on PRs waiting more than a few days, and rebase its own branches.";
+  }
+}
+
+function wrap(topic: Topic): string {
+  switch (topic) {
+    case "ci": return "Its first job is the flaky pagination test; expect a pull request shortly.";
+    case "issues": return "It starts with the unlabelled issues.";
+    case "pulls": return "It starts with the five waiting on review.";
+  }
+}
+
+/** The suggestions offered while the agent listens. */
+export function agentChoices(phase: string): string[] {
+  switch (phase) {
+    case "repo": return AGENT_REPOS;
+    case "goal": return TOPICS.map((t) => t.ask);
     default: return [];
   }
 }

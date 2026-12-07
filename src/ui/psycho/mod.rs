@@ -28,8 +28,8 @@ pub mod connections;
 pub mod inspector;
 mod model;
 pub mod pool;
-pub mod settings;
 pub mod prototype;
+pub mod settings;
 pub mod usage;
 pub mod work;
 pub mod workspace;
@@ -53,7 +53,23 @@ const EMBEDDED: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/psycho_sou
 
 /// The views `psycho/init.tsx` exports, each `name(view, model)`. Pinned on every VM start, so
 /// a hot reload that drops one shows an error in its place instead of a stale view.
-const VIEWS: [&str; 15] = ["inspector", "usageShelf", "boxList", "taskServices", "inbox", "workspaceHeader", "stoppedBar", "settingsPage", "commands", "poolResources", "settingsTabs", "settingsSheet", "prototype", "prototypeSheet", "prototypeNav"];
+const VIEWS: [&str; 15] = [
+    "inspector",
+    "usageShelf",
+    "boxList",
+    "taskServices",
+    "inbox",
+    "workspaceHeader",
+    "stoppedBar",
+    "settingsPage",
+    "commands",
+    "poolResources",
+    "settingsTabs",
+    "settingsSheet",
+    "prototype",
+    "prototypeSheet",
+    "prototypeNav",
+];
 
 /// The running script and what it asked for.
 pub struct PsychoUi {

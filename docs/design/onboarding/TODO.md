@@ -86,7 +86,9 @@ These make "Start from a factory" work against a real computer.
 ## P0: onboarding driven by an agent
 
 Onboarding starts by setting up a harness (screens 20 and 21), and from then on the agent drives
-it in a chat or terminal pane (22 to 26). This replaces "Set it up with Claude" over MCP: the
+it in a chat or terminal pane (22 to 28). It starts from the user's own work: it asks what
+repository to start with, asks to read it, reports on it, asks what to do, and only then offers a
+manager and asks for write access. This replaces "Set it up with Claude" over MCP: the
 agent runs inside Discobox, in an onboarding box, and calls Discobox's actions as tools. It still
 needs the tools listed in (19), served to the agent instead of to an outside Claude.
 
@@ -105,18 +107,26 @@ needs the tools listed in (19), served to the agent instead of to an outside Cla
     counts against the user's box quota.
 18. **[app][factory] The onboarding prompt.** What the agent is told, versioned with the app and
     written into the onboarding box as the instructions file each agent reads on start
-    (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`), plus a first message to begin. It says: the goal
-    (a running manager with its first assessment); the order (factory, its questions, the box,
-    access, start); explain each thing before asking; ask choices through `ask_user` so the app
-    can show them; never ask for a secret in chat (secrets only go in through Discobox); and
-    stop and say so when a tool is refused. A factory may add its own onboarding notes, read
+    (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`), plus a first message to begin. It says: open by
+    asking which repository or project to start with; ask for read-only access before reading
+    and explain it; report on issues, pull requests and CI, lead with what stands out, and ask
+    what the user wants; dig into that before proposing anything; propose a manager only to keep
+    at what the user asked for, and ask for write access only then; explain each thing before
+    asking; offer suggestions through `ask_user` so the app can show them, but accept free text;
+    never ask for a secret in chat (secrets only go in through Discobox); and stop and say so
+    when a tool is refused. A factory may add its own onboarding notes, read
     with `read_factory`, but cannot override these rules.
 19. **[server] The agent's tools.** A Discobox MCP server inside the onboarding box (all three
     agents speak MCP), with a token for this onboarding only. As the prototype's conversation
     calls them:
     - `list_factories`, `read_factory(repo)`: suggested and recent factories; a factory's
       questions, jobs and access needs (server route from 3).
-    - `list_repos`: repositories this computer has seen, for the repository question.
+    - `list_repos`, `resolve_repo(text)`: repositories this computer has seen, and turning what
+      the user typed into one.
+    - GitHub reads (issues, pull requests, Actions runs and logs) through the read-only grant the
+      user approved, for the report and for digging in. The report's shape (counts, stale and
+      unlabelled, reruns, flaky tests, slowest job) should be a tool too, `report(repo)`, so
+      every agent produces the same card.
     - `ask_user(question, choices)`: shows choices in the app. The answer comes back as the
       user's message.
     - `create_box(name, factory, repo, job)`: proposes the manager box. Returns a pending card;
@@ -128,7 +138,9 @@ needs the tools listed in (19), served to the agent instead of to an outside Cla
       once its access is answered; the first report, to summarise.
 20. **[server] What it may do without asking.** Enforced by the token, not only the prompt:
     - **Without asking:** read factories, repositories this computer knows, its own setup's
-      status and reports; ask questions; file access requests.
+      status and reports; ask questions; file access requests. Reading a private repository
+      needs the read grant the user approved, which is read-only and held by the onboarding
+      box.
     - **Only after a card the user confirms:** create a box, start a manager. The tool returns a
       pending action and the app's confirm runs it, so a prompt injected through a factory or a
       repo can't skip the confirmation.

@@ -119,7 +119,7 @@ declare module "@rune/ui" {
     box?: string;
     computer?: string;
   }
-  export interface ProtoFieldProps { key?: string; field: "repo" | "name" | "token" | "factory"; placeholder: string; mono?: boolean }
+  export interface ProtoFieldProps { key?: string; field: "repo" | "name" | "token" | "factory" | "chat"; placeholder: string; mono?: boolean }
   export interface SegmentedProps {
     key?: string;
     /** The bar's key; segment `i` is keyed `<name>-<i>`. */
