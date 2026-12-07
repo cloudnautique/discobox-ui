@@ -212,7 +212,13 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::CompactRailMenu {}
         | Action::SaveKeybindings {}
         | Action::RestoreKeybindings {}
-        | Action::LeaderMenu {} => {}
+        | Action::LeaderMenu {}
+        | Action::SelectConnection { .. }
+        | Action::AddConnection {}
+        | Action::EditConnection {}
+        | Action::RemoveConnection {}
+        | Action::ConnectComputer { .. }
+        | Action::DisconnectComputer { .. } => {}
     }
 }
 
@@ -481,10 +487,18 @@ fn options(actions: Rc<RefCell<Vec<Action>>>, views: Rc<RefCell<[Option<JsFn>; V
                             super::actions::menu(s, &target, press, tx);
                         }))
                     }
+                    // Settings ▸ Connections: a computer's menu, by id.
+                    Some("connection") => {
+                        let id = args.string("computer").ok_or("a connection menu needs computer")?.to_owned();
+                        Ok(el.on_secondary_press(move |w: &mut crate::settings::Settings, press, tx: &mut Tx| {
+                            w.selected = Some(id.clone());
+                            super::settings::row_menu(w, &id, press, tx);
+                        }))
+                    }
                     other => Err(format!("no menu {other:?}")),
                 }
             })
-            .props(|name| matches!(name, "menu" | "host" | "box")),
+            .props(|name| matches!(name, "menu" | "host" | "box" | "computer")),
         )
         .node(
             // The usage shelf's resize handle: a drag, which stays in Rust.
@@ -604,6 +618,7 @@ fn icon(name: &str) -> Option<&'static Icon> {
         "layers" => &icons::LAYERS,
         "pause-circle" => &icons::PAUSE_CIRCLE,
         "play" => &icons::PLAY,
+        "plus" => &icons::PLUS,
         _ => return None,
     })
 }

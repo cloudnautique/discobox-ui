@@ -8,7 +8,7 @@
  * A script's `disabled` is presentation, not permission: each view's `apply` checks again what
  * the Rust view would have disabled.
  */
-export type Action = { "type": "setSection", section: Section, } | { "type": "closeInspector", } | { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, } | { "type": "taskServices", pane: string, action: Action, } | { "type": "toggleUsage", } | { "type": "usageDetails", } | { "type": "selectBox", key: BoxKey, shift: boolean, add: boolean, } | { "type": "confirmBox", key: BoxKey, action: string, } | { "type": "toggleGroup", name: string, } | { "type": "setFilter", filter: Filter, } | { "type": "clearFilters", } | { "type": "openLead", key: BoxKey, } | { "type": "toggleInboxSection", state: Work, } | { "type": "setInboxFilter", filter: WorkFilter, } | { "type": "startBox", key: BoxKey, } | { "type": "toggleFiles", } | { "type": "openDesktopWindow", } | { "type": "openEditor", editor: string, } | { "type": "editorMenu", } | { "type": "toolsMenu", } | { "type": "boxMenu", key: BoxKey, } | { "type": "setScope", computer?: string, } | { "type": "setTheme", theme: Theme, } | { "type": "setPref", pref: Pref, on: boolean, } | { "type": "testNotification", } | { "type": "restoreNormalRefresh", } | { "type": "compactRailMenu", } | { "type": "saveKeybindings", } | { "type": "restoreKeybindings", } | { "type": "leaderMenu", };
+export type Action = { "type": "setSection", section: Section, } | { "type": "closeInspector", } | { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, } | { "type": "taskServices", pane: string, action: Action, } | { "type": "toggleUsage", } | { "type": "usageDetails", } | { "type": "selectBox", key: BoxKey, shift: boolean, add: boolean, } | { "type": "confirmBox", key: BoxKey, action: string, } | { "type": "toggleGroup", name: string, } | { "type": "setFilter", filter: Filter, } | { "type": "clearFilters", } | { "type": "openLead", key: BoxKey, } | { "type": "toggleInboxSection", state: Work, } | { "type": "setInboxFilter", filter: WorkFilter, } | { "type": "startBox", key: BoxKey, } | { "type": "toggleFiles", } | { "type": "openDesktopWindow", } | { "type": "openEditor", editor: string, } | { "type": "editorMenu", } | { "type": "toolsMenu", } | { "type": "boxMenu", key: BoxKey, } | { "type": "setScope", computer?: string, } | { "type": "setTheme", theme: Theme, } | { "type": "setPref", pref: Pref, on: boolean, } | { "type": "testNotification", } | { "type": "restoreNormalRefresh", } | { "type": "compactRailMenu", } | { "type": "saveKeybindings", } | { "type": "restoreKeybindings", } | { "type": "leaderMenu", } | { "type": "selectConnection", id: string, } | { "type": "addConnection", } | { "type": "editConnection", } | { "type": "removeConnection", } | { "type": "connectComputer", id: string, } | { "type": "disconnectComputer", id: string, };
 
 /**
  * A binding's row on the Keybindings page. Its field is the slot `shortcut-<id>` or
@@ -139,6 +139,21 @@ delayed?: string, readings: Array<HarnessReading>,
 empty?: string, };
 
 /**
+ * The primary button for the selected computer: Show Boxes, Connect or Retry now.
+ */
+export type ConnectButton = { title: string, enabled: boolean, };
+
+export type ConnectionRow = { id: string, 
+/**
+ * With "(This computer)" for the local one.
+ */
+name: string, local: boolean, subtitle: string, 
+/**
+ * `Connected`, `Connecting…`, `Needs authorization`, `Saved`.
+ */
+status: string, tone: RowTone, selected: boolean, };
+
+/**
  * A connection's state (`Connection`), without its data.
  */
 export type ConnectionState = "connecting" | "connected" | "recovering" | "needsAction" | "disconnected";
@@ -152,6 +167,19 @@ scope?: string,
  * The first connection error among the computers in scope.
  */
 scopeError?: string, };
+
+/**
+ * Settings ▸ Connections. The computer name field is the slot `computer-name`.
+ */
+export type ConnectionsPage = { rows: Array<ConnectionRow>, 
+/**
+ * The selected computer is a saved connection, so Edit… and Remove… apply.
+ */
+editable: boolean, 
+/**
+ * Something Disconnect can stop.
+ */
+live: boolean, connect?: ConnectButton, error?: string, };
 
 export type EditorChoice = { id: string, name: string, };
 
@@ -316,6 +344,11 @@ warning: boolean, };
  */
 export type Repair = { needed: boolean, tooltip: string, };
 
+/**
+ * A computer's state in the Connections list, which picks its badge colour.
+ */
+export type RowTone = "connected" | "busy" | "issue" | "saved";
+
 export type Section = "services" | "box" | "tags";
 
 export type ServiceRow = { id: string, name: string, status: string, description?: string, 
@@ -378,12 +411,12 @@ refreshShortcut: string, reads: Array<HostReads>,
 /**
  * This session fell back to the CLI's identity.
  */
-legacyIdentityUsed: boolean, keybindings?: KeybindingsModel, };
+legacyIdentityUsed: boolean, keybindings?: KeybindingsModel, connections?: ConnectionsPage, };
 
 /**
  * The page the script draws; the other tabs are still Rust.
  */
-export type SettingsPage = "appearance" | "notifications" | "diagnostics" | "keybindings";
+export type SettingsPage = "appearance" | "notifications" | "diagnostics" | "keybindings" | "connections";
 
 /**
  * `StoppedBoxBar` (§1.3), when the box isn't running.

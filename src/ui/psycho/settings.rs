@@ -21,6 +21,7 @@ pub enum SettingsPage {
     Notifications,
     Diagnostics,
     Keybindings,
+    Connections,
 }
 
 impl SettingsPage {
@@ -30,6 +31,7 @@ impl SettingsPage {
             Tab::Notifications => Some(SettingsPage::Notifications),
             Tab::Diagnostics => Some(SettingsPage::Diagnostics),
             Tab::Keybindings => Some(SettingsPage::Keybindings),
+            Tab::Connections => Some(SettingsPage::Connections),
             _ => None,
         }
     }
@@ -135,6 +137,59 @@ pub struct KeybindingsModel {
     pub can_save: bool,
 }
 
+/// A computer's state in the Connections list, which picks its badge colour.
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub enum RowTone {
+    Connected,
+    Busy,
+    Issue,
+    Saved,
+}
+
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct ConnectionRow {
+    pub id: String,
+    /// With "(This computer)" for the local one.
+    pub name: String,
+    pub local: bool,
+    pub subtitle: String,
+    /// `Connected`, `Connecting…`, `Needs authorization`, `Saved`.
+    pub status: String,
+    pub tone: RowTone,
+    pub selected: bool,
+}
+
+/// The primary button for the selected computer: Show Boxes, Connect or Retry now.
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct ConnectButton {
+    pub title: String,
+    pub enabled: bool,
+}
+
+/// Settings ▸ Connections. The computer name field is the slot `computer-name`.
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct ConnectionsPage {
+    pub rows: Vec<ConnectionRow>,
+    /// The selected computer is a saved connection, so Edit… and Remove… apply.
+    pub editable: bool,
+    /// Something Disconnect can stop.
+    pub live: bool,
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub connect: Option<ConnectButton>,
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
 #[derive(Clone, Debug, Hash, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
 #[serde(rename_all = "camelCase")]
@@ -175,6 +230,9 @@ pub struct SettingsModel {
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub keybindings: Option<KeybindingsModel>,
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub connections: Option<ConnectionsPage>,
     /// What the page's text fields show (text, caret, focus), so typing renders again.
     #[cfg_attr(test, ts(skip))]
     #[serde(skip)]
@@ -218,6 +276,7 @@ pub fn model(w: &Settings) -> Option<SettingsModel> {
             .collect(),
         legacy_identity_used: w.legacy_identity_used,
         keybindings: (page == SettingsPage::Keybindings).then(|| keybindings(w)),
+        connections: (page == SettingsPage::Connections).then(|| connections(w)),
         fields: fields_hash(w, page),
     })
 }
@@ -251,6 +310,42 @@ fn keybindings(w: &Settings) -> KeybindingsModel {
     }
 }
 
+fn connections(w: &Settings) -> ConnectionsPage {
+    use crate::settings::RowStatus;
+    let rows = w
+        .hosts
+        .iter()
+        .map(|h| {
+            let (status, tone) = match h.status {
+                RowStatus::Connected => ("Connected", RowTone::Connected),
+                RowStatus::Busy(t) => (t, RowTone::Busy),
+                RowStatus::Issue => ("Needs authorization", RowTone::Issue),
+                RowStatus::Saved => ("Saved", RowTone::Saved),
+            };
+            ConnectionRow {
+                id: h.id.clone(),
+                name: if h.local { format!("{} (This computer)", h.name) } else { h.name.clone() },
+                local: h.local,
+                subtitle: h.subtitle().to_owned(),
+                status: status.to_owned(),
+                tone,
+                selected: w.selected.as_deref() == Some(h.id.as_str()),
+            }
+        })
+        .collect();
+    let selected = w.selected_row();
+    ConnectionsPage {
+        rows,
+        editable: selected.is_some_and(|h| h.saved.is_some()),
+        live: selected.is_some_and(|h| h.live),
+        connect: selected.map(|h| {
+            let (action, enabled) = h.connection_action();
+            ConnectButton { title: action.title().to_owned(), enabled }
+        }),
+        error: selected.and_then(|h| h.error.clone()),
+    }
+}
+
 fn fields_hash(w: &Settings, page: SettingsPage) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut h = std::hash::DefaultHasher::new();
@@ -258,6 +353,10 @@ fn fields_hash(w: &Settings, page: SettingsPage) -> u64 {
         for edit in w.shortcut_drafts.iter().map(|(_, e)| e).chain(w.command_drafts.iter().map(|(_, e)| e)) {
             (&edit.text, edit.anchor, edit.focus, edit.focused).hash(&mut h);
         }
+    }
+    if page == SettingsPage::Connections {
+        let edit = &w.computer_name;
+        (&edit.text, edit.anchor, edit.focus, edit.focused).hash(&mut h);
     }
     h.finish()
 }
@@ -282,6 +381,30 @@ pub fn apply(w: &mut Settings, action: Action, tx: Option<&mut Tx>) {
         // `save_keybindings` refuses drafts that are invalid or unchanged.
         Action::SaveKeybindings {} => w.save_keybindings(),
         Action::RestoreKeybindings {} => w.restore_default_keybindings(),
+        Action::SelectConnection { id } if w.hosts.iter().any(|h| h.id == id) => w.selected = Some(id),
+        Action::AddConnection {} => w.edit(None),
+        Action::EditConnection {} => {
+            if let Some(i) = w.selected_row().and_then(|h| h.saved) {
+                w.edit(Some(i));
+            }
+        }
+        // Opens the "Remove saved computer?" confirmation; nothing is removed until it's confirmed.
+        Action::RemoveConnection {} => {
+            if let Some(i) = w.selected_row().and_then(|h| h.saved) {
+                w.removing = Some(i);
+            }
+        }
+        Action::ConnectComputer { id } => {
+            let action = w.hosts.iter().find(|h| h.id == id).map(|h| h.connection_action());
+            if let Some((action, true)) = action {
+                w.connect(&id, action);
+            }
+        }
+        Action::DisconnectComputer { id } => {
+            if w.hosts.iter().any(|h| h.id == id && h.live) {
+                w.disconnect(&id);
+            }
+        }
         Action::LeaderMenu {} => {
             if let Some(tx) = tx {
                 leader_menu(w.leader, tx);

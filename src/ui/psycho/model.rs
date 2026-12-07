@@ -125,6 +125,22 @@ pub enum Action {
     RestoreKeybindings {},
     /// Opens the leader key menu.
     LeaderMenu {},
+    /// Selects a computer in Settings ▸ Connections, by id.
+    SelectConnection {
+        id: String,
+    },
+    AddConnection {},
+    /// Opens the editor for the selected saved connection.
+    EditConnection {},
+    /// Asks to remove the selected saved connection (the Rust confirmation).
+    RemoveConnection {},
+    /// Show Boxes, Connect or Retry now, whichever the computer offers.
+    ConnectComputer {
+        id: String,
+    },
+    DisconnectComputer {
+        id: String,
+    },
 }
 
 impl Action {

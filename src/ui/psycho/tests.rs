@@ -865,6 +865,88 @@ mod settings_window {
         rt.frame(0.5);
     }
 
+    /// The demo and a saved, disconnected Lab (the `--snap` connections scene).
+    fn two_computers() -> Settings {
+        use crate::app::Host;
+        let mut s = State::new(vec![crate::hosts::demo()], Prefs::default());
+        let client = std::sync::Arc::new(crate::client::DemoClient::new(false));
+        s.hosts.push(Host::new("lab", "Lab", "discobox://d1-lab", false, client));
+        s.prefs.saved_connections = vec![crate::prefs::ConnectionProfile {
+            name: "Lab".into(),
+            endpoint: "discobox://d1-lab".into(),
+            ..Default::default()
+        }];
+        s.jobs.set_inline(true);
+        s.connect_all();
+        s.disconnect("lab");
+        for _ in 0..4 {
+            s.tick(0.0);
+        }
+        let mut w = Settings::new(s.prefs.clone());
+        w.load(s.settings_snapshot());
+        w.tab = Tab::Connections;
+        w
+    }
+
+    #[track_caller]
+    fn parity_of(name: &str, w: impl Fn() -> Settings) {
+        use crate::ui::parity;
+        let Some(gpu) = parity::gpu() else { return };
+        for dark in [true, false] {
+            let view = crate::ui::settings::view;
+            let rust = parity::with_rust_views(|| parity::render_view(&gpu, w(), view, SIZE, dark));
+            let script = parity::render_view(&gpu, w(), view, SIZE, dark);
+            parity::assert_same(&format!("{name}-{}", if dark { "dark" } else { "light" }), &rust, &script);
+        }
+    }
+
+    #[test]
+    fn parity_settings_connections() {
+        parity_of("settings-connections", two_computers);
+        parity_of("settings-connections-saved", || {
+            let mut w = two_computers();
+            w.selected = Some("lab".into());
+            if let Some(h) = w.hosts.iter_mut().find(|h| h.id == "lab") {
+                h.error = Some("The computer at discobox://d1-lab didn’t answer.".into());
+            }
+            w
+        });
+        parity_of("settings-connections-named", || {
+            let mut w = two_computers();
+            w.computer_name = rune::TextEdit::new("Studio");
+            w.selected = None;
+            w
+        });
+    }
+
+    #[test]
+    fn connections_select_and_refuse_what_the_page_disables() {
+        let mut rt = runtime(two_computers(), true);
+        press(&mut rt, "connection-1");
+        assert_eq!(rt.state.selected.as_deref(), Some("lab"));
+        let page = area::model(&rt.state).and_then(|m| m.connections).unwrap();
+        assert!(page.rows[1].selected && !page.rows[0].selected);
+        // A secondary press selects the row and opens its Rust menu.
+        let Some((x, y)) = rt.find("connection-0") else { panic!("no connection-0") };
+        rt.secondary_down(x, y);
+        rt.secondary_up(x, y);
+        rt.frame(1.0);
+        assert_eq!(rt.state.selected.as_deref(), Some("demo"));
+
+        let mut w = two_computers();
+        area::apply(&mut w, Action::SelectConnection { id: "nowhere".into() }, None);
+        assert_ne!(w.selected.as_deref(), Some("nowhere"), "selected an unknown computer");
+        w.selected = Some("lab".into());
+        let saved = w.selected_row().and_then(|h| h.saved);
+        area::apply(&mut w, Action::RemoveConnection {}, None);
+        assert_eq!(w.removing, saved, "Remove… opens the confirmation only for a saved computer");
+        area::apply(&mut w, Action::EditConnection {}, None);
+        assert_eq!(w.editor.is_some(), saved.is_some());
+        w.editor = None;
+        area::apply(&mut w, Action::AddConnection {}, None);
+        assert!(w.editor.is_some());
+    }
+
     #[test]
     fn typing_in_a_keybinding_field_edits_its_draft_and_shows() {
         let mut w = window(Tab::Keybindings);
@@ -928,7 +1010,7 @@ mod settings_window {
         // Actions for the main window do nothing here.
         area::apply(&mut w, Action::ToggleUsage {}, None);
         assert!(area::model(&w).is_some());
-        w.tab = Tab::Connections;
+        w.tab = Tab::Harnesses;
         assert!(area::model(&w).is_none(), "a Rust tab has no scripted model");
     }
 

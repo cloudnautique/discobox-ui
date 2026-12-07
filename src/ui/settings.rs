@@ -16,8 +16,9 @@ const MAC: bool = cfg!(target_os = "macos");
 pub fn view(w: &Settings, cx: &mut Cx<Settings>) -> El {
     let p = Palette::new(w.prefs.app_appearance.is_dark(cx.system_dark()));
     let body = match w.tab {
-        Tab::Appearance | Tab::Notifications | Tab::Diagnostics | Tab::Keybindings => scripted_page(w, &p),
-        Tab::Connections => connections(w, &p),
+        Tab::Appearance | Tab::Notifications | Tab::Diagnostics | Tab::Keybindings | Tab::Connections => {
+            scripted_page(w, &p)
+        }
         Tab::Harnesses | Tab::Credentials => form(catalog::view(w, &p)),
     };
     let mut root = col()
@@ -44,14 +45,27 @@ pub fn view(w: &Settings, cx: &mut Cx<Settings>) -> El {
 
 /// Appearance, Notifications and Diagnostics, drawn by `psycho/settings/pages.tsx`.
 fn scripted_page(w: &Settings, p: &Palette) -> El {
+    #[cfg(test)]
+    if super::parity::rust_oracle() && w.tab == Tab::Connections {
+        return connections(w, p);
+    }
     let Some(model) = super::psycho::settings::model(w) else { return el() };
     let page = super::psycho::with_slots(fields(w, p), || w.psycho.render_in::<Settings, _>("settingsPage", &model, p));
     // The script mounts under its own key, so the form keeps its name here.
-    if w.tab == Tab::Keybindings { page } else { page.key("settings-form") }
+    match w.tab {
+        Tab::Keybindings | Tab::Connections => page,
+        _ => page.key("settings-form"),
+    }
 }
 
 /// The text fields the scripted page places by name (`slot`), bound to the window's drafts.
 fn fields(w: &Settings, p: &Palette) -> Vec<(String, El)> {
+    if w.tab == Tab::Connections {
+        let name = field("computer-name", &w.computer_name, w.system_computer_name, false, p)
+            .grow(1.0)
+            .on_edit(|w: &mut Settings| &mut w.computer_name);
+        return vec![("computer-name".into(), name)];
+    }
     if w.tab != Tab::Keybindings {
         return Vec::new();
     }
@@ -354,7 +368,7 @@ fn connections(w: &Settings, p: &Palette) -> El {
     ))
 }
 
-fn row_menu(w: &Settings, id: &str, at: impl Into<rune::PopupAnchor>, tx: &mut Tx) {
+pub(crate) fn row_menu(w: &Settings, id: &str, at: impl Into<rune::PopupAnchor>, tx: &mut Tx) {
     let Some(h) = w.hosts.iter().find(|h| h.id == id) else { return };
     let (action, enabled) = h.connection_action();
     let mut menu = PopupMenu::new().item(PopupItem::new("connect", action.title()).enabled(enabled));
