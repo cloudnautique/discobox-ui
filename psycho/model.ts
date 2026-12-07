@@ -8,7 +8,7 @@
  * A script's `disabled` is presentation, not permission: each view's `apply` checks again what
  * the Rust view would have disabled.
  */
-export type Action = { "type": "setSection", section: Section, } | { "type": "closeInspector", } | { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, } | { "type": "taskServices", pane: string, action: Action, } | { "type": "toggleUsage", } | { "type": "usageDetails", } | { "type": "selectBox", key: BoxKey, shift: boolean, add: boolean, } | { "type": "confirmBox", key: BoxKey, action: string, } | { "type": "toggleGroup", name: string, } | { "type": "setFilter", filter: Filter, } | { "type": "clearFilters", } | { "type": "openLead", key: BoxKey, } | { "type": "toggleInboxSection", state: Work, } | { "type": "setInboxFilter", filter: WorkFilter, } | { "type": "startBox", key: BoxKey, } | { "type": "toggleFiles", } | { "type": "openDesktopWindow", } | { "type": "openEditor", editor: string, } | { "type": "editorMenu", } | { "type": "toolsMenu", } | { "type": "boxMenu", key: BoxKey, } | { "type": "closePool", } | { "type": "refreshPool", } | { "type": "poolMenu", } | { "type": "poolSortMenu", } | { "type": "poolNetwork", } | { "type": "togglePoolBox", id: string, } | { "type": "reviewPoolStop", } | { "type": "reviewPoolClear", } | { "type": "commitPool", } | { "type": "setScope", computer?: string, } | { "type": "catalogComputerMenu", } | { "type": "makeDefaultHarness", id: string, } | { "type": "manageHarness", id: string, } | { "type": "openCredential", id: string, mode: CredentialMode, } | { "type": "refreshCatalog", } | { "type": "kindMenu", } | { "type": "toggleEnrollment", } | { "type": "toggleAdvanced", } | { "type": "setDirectOnly", on: boolean, } | { "type": "showPeerId", } | { "type": "copyPeerId", } | { "type": "copyEnrollment", } | { "type": "editCredentialRoutes", } | { "type": "toggleCredentialExpiry", } | { "type": "setSettingsTab", tab: SettingsTab, } | { "type": "setTheme", theme: Theme, } | { "type": "setPref", pref: Pref, on: boolean, } | { "type": "testNotification", } | { "type": "restoreNormalRefresh", } | { "type": "compactRailMenu", } | { "type": "saveKeybindings", } | { "type": "restoreKeybindings", } | { "type": "leaderMenu", } | { "type": "selectConnection", id: string, } | { "type": "addConnection", } | { "type": "editConnection", } | { "type": "removeConnection", } | { "type": "connectComputer", id: string, } | { "type": "disconnectComputer", id: string, } | { "type": "runCommand", command: Command, };
+export type Action = { "type": "setSection", section: Section, } | { "type": "closeInspector", } | { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, } | { "type": "taskServices", pane: string, action: Action, } | { "type": "toggleUsage", } | { "type": "usageDetails", } | { "type": "selectBox", key: BoxKey, shift: boolean, add: boolean, } | { "type": "confirmBox", key: BoxKey, action: string, } | { "type": "toggleGroup", name: string, } | { "type": "setFilter", filter: Filter, } | { "type": "clearFilters", } | { "type": "openLead", key: BoxKey, } | { "type": "toggleInboxSection", state: Work, } | { "type": "setInboxFilter", filter: WorkFilter, } | { "type": "startBox", key: BoxKey, } | { "type": "toggleFiles", } | { "type": "openDesktopWindow", } | { "type": "openEditor", editor: string, } | { "type": "editorMenu", } | { "type": "toolsMenu", } | { "type": "boxMenu", key: BoxKey, } | { "type": "closePool", } | { "type": "refreshPool", } | { "type": "poolMenu", } | { "type": "poolSortMenu", } | { "type": "poolNetwork", } | { "type": "togglePoolBox", id: string, } | { "type": "reviewPoolStop", } | { "type": "reviewPoolClear", } | { "type": "commitPool", } | { "type": "setScope", computer?: string, } | { "type": "catalogComputerMenu", } | { "type": "makeDefaultHarness", id: string, } | { "type": "manageHarness", id: string, } | { "type": "openCredential", id: string, mode: CredentialMode, } | { "type": "refreshCatalog", } | { "type": "kindMenu", } | { "type": "toggleEnrollment", } | { "type": "toggleAdvanced", } | { "type": "setDirectOnly", on: boolean, } | { "type": "showPeerId", } | { "type": "copyPeerId", } | { "type": "copyEnrollment", } | { "type": "editCredentialRoutes", } | { "type": "toggleCredentialExpiry", } | { "type": "toggleHarnessSection", key: string, } | { "type": "toggleHarnessManagerDefault", } | { "type": "makeHarnessDefault", } | { "type": "harnessSourceMenu", } | { "type": "openHarnessSource", } | { "type": "reviewHarness", } | { "type": "newBoxForHarness", } | { "type": "toggleHarnessReviewed", } | { "type": "setSettingsTab", tab: SettingsTab, } | { "type": "setTheme", theme: Theme, } | { "type": "setPref", pref: Pref, on: boolean, } | { "type": "testNotification", } | { "type": "restoreNormalRefresh", } | { "type": "compactRailMenu", } | { "type": "saveKeybindings", } | { "type": "restoreKeybindings", } | { "type": "leaderMenu", } | { "type": "selectConnection", id: string, } | { "type": "addConnection", } | { "type": "editConnection", } | { "type": "removeConnection", } | { "type": "connectComputer", id: string, } | { "type": "disconnectComputer", id: string, } | { "type": "runCommand", command: Command, };
 
 /**
  * A binding's row on the Keybindings page. Its field is the slot `shortcut-<id>` or
@@ -201,6 +201,11 @@ delayed?: string, readings: Array<HarnessReading>,
 empty?: string, };
 
 /**
+ * One file of the configuration; its content only while it's expanded.
+ */
+export type ConfigFile = { key: string, path?: string, content?: string, };
+
+/**
  * The primary button for the selected computer: Show Boxes, Connect or Retry now.
  */
 export type ConnectButton = { title: string, enabled: boolean, };
@@ -286,6 +291,18 @@ expires: boolean, };
  */
 export type CredentialStep = "details" | "editRoutes" | "reviewLimits" | "rotate" | "rotated" | "delete";
 
+/**
+ * How a file is delivered, shown when it changed or the file is new.
+ */
+export type Delivery = { createOnly: boolean, previous?: boolean, };
+
+/**
+ * An expanded file's comparison: changed lines, or both versions whole when it's too large.
+ */
+export type Diff = { "diff": "lines", lines: Array<DiffLine>, } | { "diff": "whole", before: string, after: string, };
+
+export type DiffLine = { change: LineChange, text: string, };
+
 export type EditorChoice = { id: string, name: string, };
 
 export type EditorModel = { 
@@ -317,6 +334,17 @@ looking: boolean, enabled: boolean, };
 
 export type Fact = { label: string, value: string, };
 
+export type FileChange = { key: string, path?: string, flag: FileFlag, shadowed: boolean, delivery?: Delivery, expanded: boolean, diff?: Diff, };
+
+export type FileFlag = "removed" | "restoresBaseline" | "added" | "modified";
+
+export type FileGroup = { group: FileGroupKind, files: Array<ConfigFile>, };
+
+/**
+ * Saved files, personal overrides or bundle defaults.
+ */
+export type FileGroupKind = "configuredFiles" | "fileOverrides" | "files";
+
 /**
  * `ActivityFilter`.
  */
@@ -327,11 +355,64 @@ export type Filter = "all" | "running" | "needsAttention" | "archived";
  */
 export type GroupKind = "repository" | "parent" | "harness" | "state" | "tag" | "none";
 
+/**
+ * The harness's saved state, once its details have arrived.
+ */
+export type HarnessDetails = { logins: Array<SavedLogin>, notice?: string, groups: Array<FileGroup>, bundle?: string, extends?: string, image?: string, 
+/**
+ * New boxes get Discobox API access by default (this app's preference).
+ */
+managerDefault: boolean, 
+/**
+ * Make Default shows, and whether it's pressable.
+ */
+showMakeDefault: boolean, makeDefaultEnabled: boolean, };
+
+export type HarnessModel = { page: HarnessPage, name: string, computer: string, project: string, 
+/**
+ * The chosen source box's name.
+ */
+source?: string, 
+/**
+ * Busy, or the computer reconnected: nothing in the body is pressable.
+ */
+blocked: boolean, busy: boolean, 
+/**
+ * The computer disconnected or reconnected since the window opened.
+ */
+stale: boolean, error?: string, 
+/**
+ * A harness on an older server, which can't save from a box.
+ */
+legacy: boolean, receipt?: Receipt, details?: HarnessDetails, 
+/**
+ * Running boxes to save from.
+ */
+hasSources: boolean, 
+/**
+ * The demo can create a box to sign in.
+ */
+demo: boolean, review?: HarnessReview, };
+
+/**
+ * Which body the window shows.
+ */
+export type HarnessPage = "overview" | "review" | "discard";
+
 export type HarnessReading = { name: string, 
 /**
  * `Last reading 2 d ago`.
  */
 age: string, bars: Array<QuotaBar>, };
+
+/**
+ * The changes a box reported.
+ */
+export type HarnessReview = { 
+/**
+ * The server's state for them (`pending`, `saved-handoff-pending`, `unsupported`, …).
+ */
+state?: string, canSave: boolean, canDiscard: boolean, logins: Array<LoginChange>, files: Array<FileChange>, diagnostics: Array<string>, reviewed: boolean, };
 
 /**
  * One computer's scheduled read helpers this session.
@@ -410,6 +491,30 @@ export type LeaderCommand = { command: Command, title: string, keys: string, };
  * The status light's colour (`widgets::status_light`).
  */
 export type Light = "on" | "off" | "attention" | "error" | "unavailable";
+
+export type LineChange = "same" | "removed" | "added";
+
+/**
+ * A login a save would share.
+ */
+export type LoginChange = { 
+/**
+ * The account or variable; none shows "Shared login".
+ */
+account?: string, provider?: string, 
+/**
+ * Its type; `oauth` shows as "Refreshable OAuth".
+ */
+kind?: string, envName?: string, expiresAt?: string, 
+/**
+ * The shared logins it replaces.
+ */
+replaces: Array<string>, };
+
+/**
+ * A saved login's kind, which picks its status and description.
+ */
+export type LoginKind = "refreshableOauth" | "oauth" | "credential";
 
 export type PoolBox = { id: string, title: string, 
 /**
@@ -566,6 +671,11 @@ percent: string,
 warning: boolean, };
 
 /**
+ * What the last save or discard came back as.
+ */
+export type Receipt = "saved" | "discarded" | "savedHandoffPending" | "savedHandoffSuperseded" | "unknown";
+
+/**
  * A repair badge: needed (filled, red) or in progress, with its tooltip.
  */
 export type Repair = { needed: boolean, tooltip: string, };
@@ -574,6 +684,16 @@ export type Repair = { needed: boolean, tooltip: string, };
  * A computer's state in the Connections list, which picks its badge colour.
  */
 export type RowTone = "connected" | "busy" | "issue" | "saved";
+
+export type SavedLogin = { 
+/**
+ * Its disclosure's key, `binding-<id>`.
+ */
+key: string, 
+/**
+ * The secret's name or id; none shows "Saved credential".
+ */
+name?: string, kind: LoginKind, envVar: string, expiresAt?: string, expanded: boolean, };
 
 export type Section = "services" | "box" | "tags";
 

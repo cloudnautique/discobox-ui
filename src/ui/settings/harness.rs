@@ -97,6 +97,7 @@ fn content(w: &Settings, p: &Palette, height: f32) -> El {
     } else if !w.harness_current() {
         body = body.child(note("This computer disconnected or reconnected. Reopen harness management to continue.", p));
     }
+    let body = if rust_oracle() { body } else { scripted(w, p) };
     let subtitle = if m.preview.is_some() {
         format!("Save changes from “{}”", source_name(m))
     } else {
@@ -110,6 +111,22 @@ fn content(w: &Settings, p: &Palette, height: f32) -> El {
         footer,
         p,
     )
+}
+
+#[cfg(test)]
+fn rust_oracle() -> bool {
+    crate::ui::parity::rust_oracle()
+}
+
+#[cfg(not(test))]
+fn rust_oracle() -> bool {
+    false
+}
+
+/// The body, drawn by `psycho/settings/harness.tsx`.
+fn scripted(w: &Settings, p: &Palette) -> El {
+    let Some(model) = crate::ui::psycho::harness::model(w) else { return el() };
+    w.psycho.render_in::<Settings, _>("harnessBody", &model, p)
 }
 
 fn source_name(m: &Manager) -> &str {
