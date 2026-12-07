@@ -8,7 +8,7 @@
  * A script's `disabled` is presentation, not permission: each view's `apply` checks again what
  * the Rust view would have disabled.
  */
-export type Action = { "type": "setSection", section: Section, } | { "type": "closeInspector", } | { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, } | { "type": "taskServices", pane: string, action: Action, } | { "type": "toggleUsage", } | { "type": "usageDetails", } | { "type": "selectBox", key: BoxKey, shift: boolean, add: boolean, } | { "type": "confirmBox", key: BoxKey, action: string, } | { "type": "toggleGroup", name: string, } | { "type": "setFilter", filter: Filter, } | { "type": "clearFilters", } | { "type": "openLead", key: BoxKey, } | { "type": "toggleInboxSection", state: Work, } | { "type": "setInboxFilter", filter: WorkFilter, } | { "type": "startBox", key: BoxKey, } | { "type": "toggleFiles", } | { "type": "openDesktopWindow", } | { "type": "openEditor", editor: string, } | { "type": "editorMenu", } | { "type": "toolsMenu", } | { "type": "boxMenu", key: BoxKey, } | { "type": "setScope", computer?: string, } | { "type": "setTheme", theme: Theme, } | { "type": "setPref", pref: Pref, on: boolean, } | { "type": "testNotification", } | { "type": "restoreNormalRefresh", } | { "type": "compactRailMenu", } | { "type": "saveKeybindings", } | { "type": "restoreKeybindings", } | { "type": "leaderMenu", } | { "type": "selectConnection", id: string, } | { "type": "addConnection", } | { "type": "editConnection", } | { "type": "removeConnection", } | { "type": "connectComputer", id: string, } | { "type": "disconnectComputer", id: string, } | { "type": "runCommand", command: Command, };
+export type Action = { "type": "setSection", section: Section, } | { "type": "closeInspector", } | { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, } | { "type": "taskServices", pane: string, action: Action, } | { "type": "toggleUsage", } | { "type": "usageDetails", } | { "type": "selectBox", key: BoxKey, shift: boolean, add: boolean, } | { "type": "confirmBox", key: BoxKey, action: string, } | { "type": "toggleGroup", name: string, } | { "type": "setFilter", filter: Filter, } | { "type": "clearFilters", } | { "type": "openLead", key: BoxKey, } | { "type": "toggleInboxSection", state: Work, } | { "type": "setInboxFilter", filter: WorkFilter, } | { "type": "startBox", key: BoxKey, } | { "type": "toggleFiles", } | { "type": "openDesktopWindow", } | { "type": "openEditor", editor: string, } | { "type": "editorMenu", } | { "type": "toolsMenu", } | { "type": "boxMenu", key: BoxKey, } | { "type": "closePool", } | { "type": "refreshPool", } | { "type": "poolMenu", } | { "type": "poolSortMenu", } | { "type": "poolNetwork", } | { "type": "togglePoolBox", id: string, } | { "type": "reviewPoolStop", } | { "type": "reviewPoolClear", } | { "type": "commitPool", } | { "type": "setScope", computer?: string, } | { "type": "setTheme", theme: Theme, } | { "type": "setPref", pref: Pref, on: boolean, } | { "type": "testNotification", } | { "type": "restoreNormalRefresh", } | { "type": "compactRailMenu", } | { "type": "saveKeybindings", } | { "type": "restoreKeybindings", } | { "type": "leaderMenu", } | { "type": "selectConnection", id: string, } | { "type": "addConnection", } | { "type": "editConnection", } | { "type": "removeConnection", } | { "type": "connectComputer", id: string, } | { "type": "disconnectComputer", id: string, } | { "type": "runCommand", command: Command, };
 
 /**
  * A binding's row on the Keybindings page. Its field is the slot `shortcut-<id>` or
@@ -303,6 +303,112 @@ export type LeaderCommand = { command: Command, title: string, keys: string, };
  * The status light's colour (`widgets::status_light`).
  */
 export type Light = "on" | "off" | "attention" | "error" | "unavailable";
+
+export type PoolBox = { id: string, title: string, 
+/**
+ * The lead's title, for a child box.
+ */
+lead?: string, 
+/**
+ * Only running boxes can be selected and stopped.
+ */
+running: boolean, selected: boolean, 
+/**
+ * `1.20 cores`, `—` when unreported, `Idle` when the box isn't running.
+ */
+cpu: string, memory: string, disk: string, details?: PoolBoxDetails, };
+
+/**
+ * What a selected box shows under its row.
+ */
+export type PoolBoxDetails = { 
+/**
+ * `2 minutes`, when the report says when it was measured.
+ */
+age?: string, sources: string, data: string, resident: string, processes: Array<PoolProcess>, };
+
+export type PoolConfirmModel = { 
+/**
+ * Clear Caches (which stops every running box), or Stop Selected.
+ */
+clear: boolean, 
+/**
+ * The titles of the boxes that will stop.
+ */
+boxes: Array<string>, };
+
+export type PoolHealth = "unknown" | "healthy" | "stale" | "warning" | "blocked";
+
+export type PoolModel = { id: string, label: string, platform?: string, health: PoolHealth, 
+/**
+ * The health messages, joined.
+ */
+healthMessage: string, 
+/**
+ * `—` when unreported.
+ */
+cpu: string, cpuCapacity: string, memory: string, memoryCapacity: string, diskFree: string, diskCapacity: string, storage?: PoolStorage, 
+/**
+ * Every non-archived box on the pool, stopped ones included, in the chosen sort.
+ */
+boxes: Array<PoolBox>, 
+/**
+ * Boxes with no reported pool, when the project has several pools.
+ */
+unplaced: number, 
+/**
+ * A running box is selected.
+ */
+canStop: boolean, };
+
+export type PoolProcess = { name: string, 
+/**
+ * `0.40 cores`.
+ */
+cpu: string, 
+/**
+ * `512.0 MiB`.
+ */
+memory: string, };
+
+export type PoolSheetModel = { 
+/**
+ * The computer's name.
+ */
+computer: string, 
+/**
+ * A read or change is running.
+ */
+busy: boolean, 
+/**
+ * The computer is still the connection the sheet opened on.
+ */
+current: boolean, 
+/**
+ * Stop and Clear Caches are offered only in the demo.
+ */
+demo: boolean, error?: string, notice?: string, 
+/**
+ * `Disk`, `CPU` or `Memory`.
+ */
+sort: string, 
+/**
+ * The chosen pool, once reports are read.
+ */
+pool?: PoolModel, 
+/**
+ * A Stop or Clear Caches confirmation in place of the resources.
+ */
+confirm?: PoolConfirmModel, };
+
+/**
+ * The pool's storage walk, when it reported one.
+ */
+export type PoolStorage = { data: string, cache: string, build: string, 
+/**
+ * `3 minutes`.
+ */
+age?: string, };
 
 /**
  * One forwarded port.

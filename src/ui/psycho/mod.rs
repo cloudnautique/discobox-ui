@@ -27,6 +27,7 @@ pub mod commands;
 pub mod connections;
 pub mod inspector;
 mod model;
+pub mod pool;
 pub mod settings;
 pub mod usage;
 pub mod work;
@@ -51,7 +52,7 @@ const EMBEDDED: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/psycho_sou
 
 /// The views `psycho/init.tsx` exports, each `name(view, model)`. Pinned on every VM start, so
 /// a hot reload that drops one shows an error in its place instead of a stale view.
-const VIEWS: [&str; 9] = [
+const VIEWS: [&str; 10] = [
     "inspector",
     "usageShelf",
     "boxList",
@@ -61,6 +62,7 @@ const VIEWS: [&str; 9] = [
     "stoppedBar",
     "settingsPage",
     "commands",
+    "poolResources",
 ];
 
 /// The running script and what it asked for.
@@ -230,6 +232,15 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::ConnectComputer { .. }
         | Action::DisconnectComputer { .. } => {}
         Action::RunCommand { .. } => commands::apply(s, action, tx),
+        Action::ClosePool {}
+        | Action::RefreshPool {}
+        | Action::PoolMenu {}
+        | Action::PoolSortMenu {}
+        | Action::PoolNetwork {}
+        | Action::TogglePoolBox { .. }
+        | Action::ReviewPoolStop {}
+        | Action::ReviewPoolClear {}
+        | Action::CommitPool {} => pool::apply(s, action, tx),
     }
 }
 

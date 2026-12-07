@@ -9,3 +9,4 @@ export { inbox } from "./boxes/inbox";
 export { stoppedBar, workspaceHeader } from "./workspace/header";
 export { settingsPage } from "./settings/pages";
 export { commands } from "./commands/sheet";
+export { poolResources } from "./pool/sheet";

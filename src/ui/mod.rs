@@ -14,6 +14,8 @@ mod maintenance;
 pub mod new_box;
 #[cfg(test)]
 pub(crate) mod parity;
+mod pool_network;
+#[cfg(test)]
 mod pool_resources;
 pub(crate) mod psycho;
 mod services;
@@ -106,10 +108,21 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if s.usage.show_details {
         root = root.child(usage::details(s, &p));
     }
-    if s.pool_resources.is_some() {
-        root = root.child(pool_resources::view(s, &p));
+    if let Some(r) = &s.pool_resources {
+        root = root.child(if r.network.is_some() { pool_network::view(s, &p) } else { pool_sheet(s, &p) });
     }
     widgets::with_popup(root, &s.popup, p.dark, |s: &mut State| &mut s.popup)
+}
+
+/// The Pool resources sheet: Rust's modal sheet around `psycho/pool/sheet.tsx`. In parity tests
+/// the Rust view it replaced draws instead.
+fn pool_sheet(s: &State, p: &Palette) -> El {
+    #[cfg(test)]
+    if parity::rust_oracle() {
+        return pool_resources::view(s, p);
+    }
+    let content = s.psycho.render("poolResources", &psycho::pool::model(s), p);
+    widgets::sheet("pool-resources", 760.0, content, p, State::close_pool_resources)
 }
 
 /// "Computer › Box", or just the computer.
