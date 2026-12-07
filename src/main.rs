@@ -881,13 +881,31 @@ fn main() {
                 }
                 s.open_task(child);
                 s.pick_task_tab(app::task_rail::Tab::Files);
-                s.tick(1.0);
+                for _ in 0..4 {
+                    s.tick(1.0);
+                }
                 s.jobs.set_inline(false);
             }),
             ("task-services", |s| {
                 task_scene(s);
+                let child = app::BoxRef::new("demo", "demo-api");
+                s.box_action(&child, "start", None);
+                for _ in 0..4 {
+                    s.tick(1.0);
+                }
+                s.open_task(child);
+                s.pick_task_tab(app::task_rail::Tab::Services);
+                for _ in 0..4 {
+                    s.tick(1.0);
+                }
+                s.jobs.set_inline(false);
+            }),
+            ("task-network", |s| {
+                task_scene(s);
                 s.toggle_task_services();
-                s.tick(0.0);
+                for _ in 0..4 {
+                    s.tick(0.0);
+                }
                 s.jobs.set_inline(false);
             }),
             ("task-changes", |s| {
@@ -899,7 +917,9 @@ fn main() {
                 }
                 s.open_task(child);
                 s.pick_task_tab(app::task_rail::Tab::Changes);
-                s.tick(1.0);
+                for _ in 0..4 {
+                    s.tick(1.0);
+                }
                 s.jobs.set_inline(false);
             }),
             ("editor-ssh", |s| {

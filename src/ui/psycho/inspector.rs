@@ -8,8 +8,9 @@
 use super::Action;
 use crate::app::{Host, State};
 use crate::model::Sandbox;
-use crate::services::Forward;
-use rune::Tx;
+use crate::services::{Forward, ReportedPort, Slot};
+use crate::theme::Palette;
+use rune::{El, Tx};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -113,6 +114,26 @@ pub struct ServicesModel {
     pub rows: Vec<ServiceRow>,
     pub other: Vec<Port>,
     pub empty: bool,
+    pub saved_ports: Vec<u16>,
+}
+
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+pub struct TaskServicesModel {
+    pane: String,
+    services: ServicesModel,
+}
+
+pub(crate) fn task_services(s: &State, p: &Palette) -> El {
+    let slot = s.task_service_slot();
+    let Some((pane, h, b)) = s.task_services_key().and_then(|pane| {
+        let target = s.service_target(slot)?;
+        let h = s.host(&target.host)?;
+        Some((pane, h, h.find(&target.id)?))
+    }) else {
+        return rune::el();
+    };
+    s.psycho.render("taskServices", &TaskServicesModel { pane, services: services(s, h, b, slot, true) }, p)
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
@@ -145,7 +166,7 @@ pub fn model(s: &State, h: &Host, b: &Sandbox) -> InspectorModel {
         facts,
         description: b.description().map(str::to_owned),
         tags,
-        services: services(s, h, b),
+        services: services(s, h, b, Slot::Workspace, false),
     }
 }
 
@@ -161,8 +182,11 @@ fn port(f: &Forward) -> Port {
     }
 }
 
-fn services(s: &State, h: &Host, b: &Sandbox) -> ServicesModel {
-    let session = &s.services;
+fn services(s: &State, h: &Host, b: &Sandbox, slot: Slot, embedded: bool) -> ServicesModel {
+    let session = s.services_in(slot);
+    let target = crate::app::BoxRef::new(&h.id, &b.id);
+    let current = s.service_is_current(slot, &target);
+    let running = b.has_running_runtime();
     let has_desktop = session.ports().any(|f| f.report.is_desktop());
     let in_service = |f: &Forward| session.rows.iter().any(|r| Some(r.id.as_str()) == f.report.service_id.as_deref());
     let rows = session
@@ -188,9 +212,9 @@ fn services(s: &State, h: &Host, b: &Sandbox) -> ServicesModel {
         })
         .collect();
     ServicesModel {
-        running: b.has_running_runtime(),
-        current: session.is_for(&h.id, &b.id),
-        live: b.has_running_runtime() && h.connection.is_connected(),
+        running,
+        current,
+        live: running && h.connection.is_connected() && !s.is_pending(&target),
         reading: session.reading,
         finding: session.finding,
         can_open: !s.is_demo() && session.is_available(),
@@ -200,6 +224,14 @@ fn services(s: &State, h: &Host, b: &Sandbox) -> ServicesModel {
         rows,
         other: session.ports().filter(|f| !f.report.is_desktop() && !in_service(f)).map(port).collect(),
         empty: session.rows.is_empty() && session.ports().next().is_none() && !session.finding && !session.reading,
+        saved_ports: if embedded && !running {
+            let mut ports: Vec<_> = ReportedPort::from_box(b).into_iter().map(|port| port.port).collect();
+            ports.sort_unstable();
+            ports.dedup();
+            ports
+        } else {
+            Vec::new()
+        },
     }
 }
 
@@ -207,67 +239,57 @@ fn services(s: &State, h: &Host, b: &Sandbox) -> ServicesModel {
 /// have disabled. `tx` is `None` only when an action arrives outside a UI transaction (a script
 /// task); actions that need one (open, menu, copy) are then dropped.
 pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
-    let live =
-        |s: &State| s.selected_box().is_some_and(|(h, b)| b.has_running_runtime() && h.connection.is_connected());
-    fn forward(s: &State, key: (u16, bool)) -> Option<&Forward> {
-        s.services.ports().find(|f| f.report.key() == key)
-    }
-    let address = |s: &State, key| forward(s, key).map(Forward::address);
     match action {
         Action::SetSection { section } => s.set_inspector_section(section.pref()),
         Action::CloseInspector {} => s.toggle_inspector(),
-        Action::RefreshServices {} => {
-            let reading = s.selected_box().is_some_and(|(h, b)| s.services.is_for(&h.id, &b.id) && s.services.reading);
-            if live(s) && !reading {
-                s.refresh_services();
-            }
+        action => apply_services(s, Slot::Workspace, action, tx),
+    }
+}
+
+pub(super) fn apply_services(s: &mut State, slot: Slot, action: Action, tx: Option<&mut Tx>) {
+    let Some(target) = s.service_target(slot).cloned() else { return };
+    let live = s
+        .host(&target.host)
+        .is_some_and(|h| h.connection.is_connected() && h.find(&target.id).is_some_and(Sandbox::has_running_runtime))
+        && !s.is_pending(&target);
+    if !live {
+        return;
+    }
+    let session = s.services_in(slot);
+    let current = s.service_is_current(slot, &target);
+    let can_open = current && !s.is_demo() && session.is_available();
+    let forward = |key| current.then(|| session.ports().find(|f| f.report.key() == key)).flatten();
+    match action {
+        Action::RefreshServices {} if !(current && session.reading) => s.refresh_services_in(slot),
+        Action::ReconnectPorts {} if !(current && session.finding) => {
+            s.desktops.close(&target);
+            s.reconnect_ports_in(slot);
         }
-        Action::ReconnectPorts {} => {
-            if !live(s) || s.services.finding {
-                return;
-            }
-            if let Some(target) = s.selected.clone() {
-                s.desktops.close(&target);
-            }
-            s.reconnect_ports();
+        Action::OpenDesktop {}
+            if current && !s.desktops.is_opening() && session.ports().any(|f| f.report.is_desktop()) =>
+        {
+            s.open_desktop_in(slot, target);
         }
-        Action::OpenDesktop {} => {
-            // Only a box that reports a desktop has the button.
-            if !s.desktops.is_opening() && s.services.ports().any(|f| f.report.is_desktop()) {
-                s.open_desktop();
-            }
-        }
-        Action::OpenPort { port, udp } => {
-            // The scheme comes from the forward, never from the script: only an HTTP or HTTPS
-            // port that isn't the desktop has an Open button.
-            let scheme = forward(s, (port, udp))
+        Action::OpenPort { port, udp } if can_open => {
+            let scheme = forward((port, udp))
                 .filter(|f| !f.report.is_desktop())
                 .map(|f| f.report.protocol())
                 .filter(|proto| matches!(*proto, "http" | "https"));
-            if let (Some(tx), Some(scheme)) = (tx, scheme)
-                && !s.is_demo()
-                && s.services.is_available()
-            {
-                s.open_service_port((port, udp), scheme, tx);
+            if let (Some(tx), Some(scheme)) = (tx, scheme) {
+                s.open_service_port_in(slot, &target, (port, udp), scheme, tx);
             }
         }
-        Action::PortMenu { port, udp } => {
-            // Only a plain TCP port has the menu.
-            let tcp = forward(s, (port, udp)).is_some_and(|f| f.report.protocol() == "tcp");
-            if let (Some(tx), Some(address), true) = (tx, address(s, (port, udp)), tcp)
-                && !s.is_demo()
-                && s.services.is_available()
-            {
+        Action::PortMenu { port, udp } if can_open => {
+            if let (Some(tx), Some(forward)) = (tx, forward((port, udp)).filter(|f| f.report.protocol() == "tcp")) {
                 let at = tx.press_point().map_or((0.0, 0.0), |p| (p.x, p.y));
-                crate::ui::services::port_menu(s, (port, udp), address, at, tx);
+                crate::ui::services::port_menu_in(s, slot, (port, udp), forward.address(), at, tx);
             }
         }
         Action::CopyAddress { port, udp } => {
-            if let (Some(tx), Some(address)) = (tx, address(s, (port, udp))) {
-                tx.copy(address);
+            if let (Some(tx), Some(forward)) = (tx, forward((port, udp))) {
+                tx.copy(forward.address());
             }
         }
-        // Other views' actions; `psycho::apply` never routes them here.
         _ => {}
     }
 }

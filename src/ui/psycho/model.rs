@@ -41,6 +41,10 @@ pub enum Action {
         port: u16,
         udp: bool,
     },
+    TaskServices {
+        pane: String,
+        action: Box<Action>,
+    },
     // The usage shelf (`usage.rs`).
     ToggleUsage {},
     UsageDetails {},

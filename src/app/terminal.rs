@@ -1,4 +1,4 @@
-use super::task_rail::{Data, Surface, Tab};
+use super::task_rail::{Surface, Tab};
 use super::{BoxRef, Host, Presence, State};
 use crate::client::SharedClient;
 use crate::client::attach::{Event, Session, Status, Target};
@@ -61,7 +61,7 @@ impl State {
                 {
                     return None;
                 }
-                let Data::Terminal { exec, .. } = pane.content.as_ref()?.as_ref().ok()? else { return None };
+                let exec = &pane.terminal.as_ref()?.as_ref().ok()?.exec;
                 if !exec.is_harness() {
                     return None;
                 }
@@ -184,7 +184,7 @@ impl State {
                         && pane.running
                         && Some(&pane.target) != self.selected.as_ref()
                         && pane.tab == Tab::Terminal
-                        && pane.content.is_none() =>
+                        && pane.terminal.is_none() =>
                 {
                     Some(&pane.target)
                 }

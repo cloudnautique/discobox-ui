@@ -1,5 +1,6 @@
 use super::Viewer;
 use crate::app::{BoxRef, State};
+use crate::services::Slot;
 use std::collections::HashMap;
 
 #[derive(Default)]
@@ -9,6 +10,7 @@ pub struct Desktops {
 }
 
 struct Opening {
+    slot: Slot,
     target: BoxRef,
     generation: u64,
     deadline: f64,
@@ -27,7 +29,7 @@ impl Desktops {
     /// Tests: a desktop opening for `target`, without starting a viewer.
     #[cfg(test)]
     pub(crate) fn start_opening_for_test(&mut self, target: BoxRef) {
-        self.waiting = Some(Opening { target, generation: 0, deadline: f64::INFINITY });
+        self.waiting = Some(Opening { slot: Slot::Workspace, target, generation: 0, deadline: f64::INFINITY });
     }
 
     pub fn next_wake(&self, now: f64) -> Option<f64> {
@@ -49,9 +51,17 @@ impl Desktops {
 
 impl State {
     pub fn open_desktop(&mut self) {
-        let Some((host, b)) = self.selected_box() else { return };
-        let target = BoxRef::new(&host.id, &b.id);
-        if !b.is_running() || !host.connection.is_connected() || self.is_pending(&target) {
+        if let Some(target) = self.selected.clone() {
+            self.open_desktop_in(Slot::Workspace, target);
+        }
+    }
+
+    pub fn open_desktop_in(&mut self, slot: Slot, target: BoxRef) {
+        let Some(host) = self.host(&target.host) else { return };
+        if !host.find(&target.id).is_some_and(crate::model::Sandbox::has_running_runtime)
+            || !host.connection.is_connected()
+            || self.is_pending(&target)
+        {
             return;
         }
         let generation = host.generation;
@@ -61,7 +71,7 @@ impl State {
         {
             return;
         }
-        self.desktops.waiting = Some(Opening { target, generation, deadline: self.now + 10.0 });
+        self.desktops.waiting = Some(Opening { slot, target, generation, deadline: self.now + 10.0 });
         self.tick_desktop(self.now);
     }
 
@@ -73,7 +83,7 @@ impl State {
             let running = hosts.iter().find(|h| h.id == target.host).is_some_and(|host| {
                 host.generation == window.generation
                     && host.connection.is_connected()
-                    && host.find(&target.id).is_some_and(|b| b.is_running())
+                    && host.find(&target.id).is_some_and(crate::model::Sandbox::has_running_runtime)
             }) && !pending.iter().any(|(box_ref, _)| box_ref == target);
             if !running {
                 changed = true;
@@ -94,25 +104,31 @@ impl State {
         }
 
         let Some(opening) = &self.desktops.waiting else { return changed };
-        let Some((host, b)) = self.selected_box().filter(|(host, b)| {
-            host.id == opening.target.host
-                && b.id == opening.target.id
-                && b.is_running()
-                && host.generation == opening.generation
-                && host.connection.is_connected()
-                && !self.is_pending(&opening.target)
-        }) else {
+        let Some((host, b)) = self
+            .service_target(opening.slot)
+            .filter(|target| *target == &opening.target)
+            .and_then(|target| {
+                let host = self.host(&target.host)?;
+                Some((host, host.find(&target.id)?))
+            })
+            .filter(|(host, b)| {
+                b.has_running_runtime()
+                    && host.generation == opening.generation
+                    && host.connection.is_connected()
+                    && !self.is_pending(&opening.target)
+            })
+        else {
             self.desktops.waiting = None;
             return true;
         };
         let demo = host.is_demo();
         let title = format!("{} › {}", host.name, b.title());
-        let forward = self
-            .services
+        let services = self.services_in(opening.slot);
+        let forward = services
             .is_for(&host.id, &b.id)
-            .then(|| self.services.ports().find(|f| f.report.is_desktop() && f.report.protocol() == "http"))
+            .then(|| services.ports().find(|f| f.report.is_desktop() && f.report.protocol() == "http"))
             .flatten();
-        if demo || (forward.is_some() && self.services.is_available()) {
+        if demo || (forward.is_some() && services.is_available()) {
             let port = forward.map(|f| f.local).filter(|_| !demo);
             let opening = self.desktops.waiting.take().unwrap();
             match Viewer::open(&title, port) {
@@ -123,8 +139,8 @@ impl State {
             }
             return true;
         }
-        if now >= opening.deadline || (self.services.is_for(&host.id, &b.id) && !self.services.finding) {
-            let message = self.services.error().map(str::to_string).unwrap_or_else(|| {
+        if now >= opening.deadline || (services.is_for(&host.id, &b.id) && !services.finding) {
+            let message = services.error().map(str::to_string).unwrap_or_else(|| {
                 "No Desktop service is available for this box. Open Services to check its available ports.".into()
             });
             self.desktops.waiting = None;

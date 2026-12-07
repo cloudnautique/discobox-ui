@@ -51,9 +51,10 @@ sidebar and carries over detail from the Boxes view.
   - "Tasks · N" with Issue #/PR # links (open in the browser) per work item;
   - child task cards (title, `job` tag · status, activity message);
   - a Services toggle.
-  - Opening a task shows a task pane with Terminal / Files / Changes /
-    Services. Changes opens an `ai.discobox.diff` session, so it's demo-only
-    until attach is safe.
+  - Opening a task shows Terminal, Files, Changes and Services. Files uses the
+    box browser, Changes uses the `ai.discobox.diff` preview, and Services uses
+    the inspector's service and port controls. Stopped tasks offer Start Box
+    and show saved output or reported service data when available.
   - The rail stacks under the terminal when the window is narrow, and hides
     in focus mode, when the agent is maximized, or when the inspector is
     open.

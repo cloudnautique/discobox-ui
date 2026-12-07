@@ -47,7 +47,7 @@ const EMBEDDED: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/psycho_sou
 
 /// The views `psycho/init.tsx` exports, each `name(view, model)`. Pinned on every VM start, so
 /// a hot reload that drops one shows an error in its place instead of a stale view.
-const VIEWS: [&str; 3] = ["inspector", "usageShelf", "boxList"];
+const VIEWS: [&str; 4] = ["inspector", "usageShelf", "boxList", "taskServices"];
 
 /// The running script and what it asked for.
 pub struct PsychoUi {
@@ -137,6 +137,11 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::OpenPort { .. }
         | Action::PortMenu { .. }
         | Action::CopyAddress { .. } => inspector::apply(s, action, tx),
+        Action::TaskServices { pane, action } => {
+            if s.task_services_key().as_deref() == Some(pane.as_str()) {
+                inspector::apply_services(s, s.task_service_slot(), *action, tx);
+            }
+        }
         Action::ToggleUsage {} | Action::UsageDetails {} => usage::apply(s, action),
         Action::SelectBox { .. }
         | Action::ConfirmBox { .. }

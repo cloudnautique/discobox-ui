@@ -196,6 +196,56 @@ pub struct Session {
     next: f64,
 }
 
+impl Session {
+    pub(super) fn new(box_: BoxRef, generation: u64, presentation: u64, exec: Exec, now: f64) -> Self {
+        Self {
+            scope: Scope { box_, generation, presentation },
+            exec,
+            screen: None,
+            error: None,
+            loading: false,
+            next: now,
+        }
+    }
+
+    pub(super) fn request_screen(&mut self, project: String) -> Option<Request> {
+        if self.loading {
+            return None;
+        }
+        self.loading = true;
+        Some(Request::new(Operation::Screen).project(project).sandbox(&self.scope.box_.id).exec(&self.exec.id))
+    }
+
+    pub(super) fn apply_screen(&mut self, result: Result<Screen>, now: f64) {
+        self.loading = false;
+        self.next = now + FOLLOW;
+        match result {
+            Ok(screen) => {
+                self.screen = Some(screen);
+                self.error = None;
+            }
+            Err(e) => self.error = Some(e.message),
+        }
+    }
+
+    pub(super) fn screen_wake(&self) -> Option<f64> {
+        (!self.loading && self.screen.as_ref().is_none_or(|screen| !screen.exited && screen.observed_at.is_none()))
+            .then_some(self.next)
+    }
+}
+
+pub(super) fn open_session(client: &SharedClient, req: &Request) -> Result<Box<Exec>> {
+    let exec: Exec = client.perform(req).and_then(|body| decode(req.operation, &body))?;
+    if exec.id.is_empty() || exec.id == "primary" || !exec.tty || exec.primary {
+        return Err(ClientError::new("The server returned an invalid terminal."));
+    }
+    Ok(Box::new(exec))
+}
+
+pub(super) fn session_screen(client: &SharedClient, request: &Request) -> Result<Screen> {
+    client.perform(request).and_then(|body| decode(Operation::Screen, &body))
+}
+
 #[derive(Default)]
 pub struct WorkspaceExtras {
     pub audit: Option<Box<Audit>>,
@@ -398,21 +448,18 @@ impl State {
         tools.busy = true;
         tools.error = None;
         self.jobs.spawn(move || {
-            let result = client.perform(&req).and_then(|body| decode(req.operation, &body)).map(Box::new);
+            let result = open_session(&client, &req);
             Msg::Extra(Update::Session(scope, result))
         });
     }
 
     pub fn read_session_screen(&mut self) {
-        let Some(session) = self.extras.session.as_ref().filter(|s| !s.loading) else { return };
+        let Some(session) = self.extras.session.as_ref() else { return };
         let scope = session.scope.clone();
         let Some((client, project)) = self.extras_client(&scope) else { return };
-        let req = Request::new(Operation::Screen).project(project).sandbox(&scope.box_.id).exec(&session.exec.id);
-        self.extras.session.as_mut().unwrap().loading = true;
-        self.jobs.spawn(move || {
-            let result = client.perform(&req).and_then(|body| decode(Operation::Screen, &body));
-            Msg::Extra(Update::SessionScreen(scope, result))
-        });
+        if let Some(req) = self.extras.session.as_mut().unwrap().request_screen(project) {
+            self.jobs.spawn(move || Msg::Extra(Update::SessionScreen(scope, session_screen(&client, &req))));
+        }
     }
 
     pub(super) fn apply_extras(&mut self, update: Update) {
@@ -475,34 +522,19 @@ impl State {
                 let Some(tools) = self.extras.tools.as_mut().filter(|t| t.scope == scope) else { return };
                 tools.busy = false;
                 match result {
-                    Ok(exec) if !exec.id.is_empty() && exec.id != "primary" && exec.tty && !exec.primary => {
+                    Ok(exec) => {
                         self.extras.tools = None;
                         self.extras.audit = None;
-                        self.extras.session = Some(Session {
-                            scope,
-                            exec: *exec,
-                            screen: None,
-                            error: None,
-                            loading: false,
-                            next: self.now,
-                        });
+                        self.extras.session =
+                            Some(Session::new(scope.box_, scope.generation, scope.presentation, *exec, self.now));
                         self.read_session_screen();
                     }
-                    Ok(_) => tools.error = Some("The server returned an invalid terminal.".into()),
                     Err(e) => tools.error = Some(e.message),
                 }
             }
             Update::SessionScreen(scope, result) => {
                 let Some(session) = self.extras.session.as_mut().filter(|s| s.scope == scope) else { return };
-                session.loading = false;
-                session.next = self.now + FOLLOW;
-                match result {
-                    Ok(screen) => {
-                        session.screen = Some(screen);
-                        session.error = None;
-                    }
-                    Err(e) => session.error = Some(e.message),
-                }
+                session.apply_screen(result, self.now);
             }
             Update::Export(..) => unreachable!(),
         }
@@ -544,11 +576,7 @@ impl State {
             }
         }
         if self.details_interval(true).is_some()
-            && self
-                .extras
-                .session
-                .as_ref()
-                .is_some_and(|s| !s.loading && s.next <= self.now && s.screen.as_ref().is_none_or(|sc| !sc.exited))
+            && self.extras.session.as_ref().and_then(Session::screen_wake).is_some_and(|at| at <= self.now)
         {
             self.read_session_screen();
         }
@@ -571,11 +599,9 @@ impl State {
             }
         }
         if self.details_interval(true).is_some()
-            && let Some(s) = &self.extras.session
-            && !s.loading
-            && s.screen.as_ref().is_none_or(|sc| !sc.exited)
+            && let Some(at) = self.extras.session.as_ref().and_then(Session::screen_wake)
         {
-            next = next.min(s.next);
+            next = next.min(at);
         }
         next.is_finite().then_some(next)
     }

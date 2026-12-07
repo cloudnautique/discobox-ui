@@ -33,7 +33,7 @@ pub fn companion(s: &State, agent: El, p: &Palette) -> El {
     let view = if let Some(audit) = &s.extras.audit {
         audit_pane(audit, p)
     } else if let Some(session) = &s.extras.session {
-        session_pane(session, p)
+        session_pane(session, false, p)
     } else {
         return agent;
     };
@@ -282,7 +282,7 @@ fn export(s: &mut State, tx: &mut Tx, part: Part) {
     );
 }
 
-fn session_pane(session: &Session, p: &Palette) -> El {
+pub(super) fn session_pane(session: &Session, embedded: bool, p: &Palette) -> El {
     let title = if session.exec.is_harness() { "Additional session".into() } else { session.exec.title() };
     let body = if let Some(screen) = &session.screen {
         let mut lines = screen.scrollback.clone();
@@ -293,8 +293,27 @@ fn session_pane(session: &Session, p: &Palette) -> El {
     } else {
         text("Loading the terminal…").font(font::MONO).color(p.terminal_fg)
     };
+    let label =
+        if embedded && session.screen.as_ref().is_some_and(|screen| screen.exited || screen.observed_at.is_some()) {
+            "Saved terminal state · Read only"
+        } else {
+            "Preview · read-only"
+        };
+    let controls = (!embedded).then(|| {
+        row()
+            .gap(8.0)
+            .center_y()
+            .child(
+                icon_button("refresh-workspace-session", &icons::REFRESH, "Reload this terminal", p)
+                    .on_press(|s: &mut State| s.read_session_screen()),
+            )
+            .child(
+                icon_button("close-workspace-session", &icons::X, "Hide session", p)
+                    .on_press(|s: &mut State| s.extras.session = None),
+            )
+    });
     col()
-        .key("workspace-session")
+        .key(if embedded { "task-changes-session" } else { "workspace-session" })
         .w_full()
         .h_full()
         .min_h(0.0)
@@ -308,15 +327,8 @@ fn session_pane(session: &Session, p: &Palette) -> El {
                 .py(6.0)
                 .child(heading(&title, p))
                 .child(el().grow(1.0))
-                .child(caption("Preview · read-only", p))
-                .child(
-                    icon_button("refresh-workspace-session", &icons::REFRESH, "Reload this terminal", p)
-                        .on_press(|s: &mut State| s.read_session_screen()),
-                )
-                .child(
-                    icon_button("close-workspace-session", &icons::X, "Hide session", p)
-                        .on_press(|s: &mut State| s.extras.session = None),
-                ),
+                .child(caption(label, p))
+                .children(controls),
         )
         .child(
             el().w_full()
