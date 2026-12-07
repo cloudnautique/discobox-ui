@@ -537,6 +537,12 @@ legacyIdentityUsed: boolean, keybindings?: KeybindingsModel, connections?: Conne
  */
 export type SettingsPage = "appearance" | "notifications" | "diagnostics" | "keybindings" | "connections";
 
+/**
+ * A sheet over the Settings window, drawn by `psycho/settings/sheets.tsx`. Its frame and its
+ * default button stay Rust.
+ */
+export type SettingsSheet = { "sheet": "remove", name: string, };
+
 export type SettingsTab = "appearance" | "notifications" | "connections" | "diagnostics" | "keybindings" | "harnesses" | "credentials";
 
 export type SettingsTabsModel = { tabs: Array<TabItem>, };

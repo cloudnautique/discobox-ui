@@ -265,6 +265,21 @@ pub fn tabs_model(w: &Settings) -> SettingsTabsModel {
     }
 }
 
+/// A sheet over the Settings window, drawn by `psycho/settings/sheets.tsx`. Its frame and its
+/// default button stay Rust.
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(tag = "sheet", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum SettingsSheet {
+    /// "Remove saved computer?", for the saved connection named `name`.
+    Remove { name: String },
+}
+
+/// "Remove saved computer?" for the saved connection at `index`.
+pub fn remove_sheet(w: &Settings, index: usize) -> SettingsSheet {
+    SettingsSheet::Remove { name: w.prefs.saved_connections.get(index).map(|c| c.name.clone()).unwrap_or_default() }
+}
+
 /// The model for the page `tab` shows, or none for a tab that is still Rust.
 pub fn model(w: &Settings) -> Option<SettingsModel> {
     let page = SettingsPage::of(w.tab)?;
