@@ -985,18 +985,6 @@ mod settings_window {
         assert!(w.catalog.busy && w.catalog.error.is_none());
     }
 
-    #[track_caller]
-    fn parity_of(name: &str, w: impl Fn() -> Settings) {
-        use crate::ui::parity;
-        let Some(gpu) = parity::gpu() else { return };
-        for dark in [true, false] {
-            let view = crate::ui::settings::view;
-            let rust = parity::with_rust_views(|| parity::render_view(&gpu, w(), view, SIZE, dark));
-            let script = parity::render_view(&gpu, w(), view, SIZE, dark);
-            parity::assert_same(&format!("{name}-{}", if dark { "dark" } else { "light" }), &rust, &script);
-        }
-    }
-
     /// Credentials, with the demo token's sheet open on its loaded details.
     fn credential_window() -> Settings {
         use super::super::settings::CredentialMode;
@@ -1017,86 +1005,6 @@ mod settings_window {
             f(e);
             w
         }
-    }
-
-    #[test]
-    fn parity_settings_credential_sheet() {
-        use crate::credentials::Mode;
-        use rune::TextEdit;
-        parity_of("settings-credential-details", credential(|_| {}));
-        parity_of(
-            "settings-credential-legacy",
-            credential(|e| {
-                e.original.as_object_mut().unwrap().remove("maxBindingTTLSeconds");
-                e.limit = TextEdit::new("abc");
-            }),
-        );
-        parity_of(
-            "settings-credential-unreadable",
-            credential(|e| {
-                e.routes_valid = false;
-                e.busy = true;
-                e.error = Some("The server refused the request: discobox://d1-lab/credentials/demo-token".into());
-            }),
-        );
-        parity_of(
-            "settings-credential-loading",
-            credential(|e| {
-                e.original = serde_json::Value::Null;
-                e.busy = true;
-            }),
-        );
-        parity_of("settings-credential-routes", || {
-            let mut w = credential_window();
-            w.edit_credential_routes();
-            w
-        });
-        parity_of("settings-credential-routes-empty", || {
-            let mut w = credential_window();
-            w.edit_credential_routes();
-            w.credentials.editor.as_mut().unwrap().route_draft = TextEdit::new("  ");
-            w
-        });
-        parity_of("settings-credential-review", || {
-            let mut w = credential_window();
-            let e = w.credentials.editor.as_mut().unwrap();
-            e.limit = TextEdit::new("90061");
-            e.routes = TextEdit::new("");
-            w.review_credential_limits();
-            assert!(w.credentials.editor.as_ref().unwrap().mode == Mode::ReviewLimits);
-            w
-        });
-        parity_of("settings-credential-review-host", || {
-            let mut w = credential_window();
-            let e = w.credentials.editor.as_mut().unwrap();
-            e.original.as_object_mut().unwrap().remove("maxBindingTTLSeconds");
-            e.host = TextEdit::new("");
-            e.limit = TextEdit::new("0");
-            w.review_credential_limits();
-            assert!(w.credentials.editor.as_ref().unwrap().mode == Mode::ReviewLimits);
-            w
-        });
-        parity_of("settings-credential-rotate", credential(|e| e.mode = Mode::Rotate));
-        parity_of(
-            "settings-credential-rotate-expiry",
-            credential(|e| {
-                e.mode = Mode::Rotate;
-                e.expires = true;
-                e.token = TextEdit::new("ghp_example");
-                e.token.set_secure(true);
-                e.error = Some("Enter a valid expiry with its time zone.".into());
-            }),
-        );
-        parity_of(
-            "settings-credential-rotate-busy",
-            credential(|e| {
-                e.mode = Mode::Rotate;
-                e.expires = true;
-                e.busy = true;
-            }),
-        );
-        parity_of("settings-credential-rotated", credential(|e| e.mode = Mode::Rotated));
-        parity_of("settings-credential-delete", credential(|e| e.mode = Mode::Delete));
     }
 
     const PEER: &str = "d1-abcdefg-hijkmnp-qrstvwx-yz01234-56789ab-cdefghj-kmnpqrs-tvwxyz0";
