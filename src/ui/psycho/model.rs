@@ -155,6 +155,9 @@ pub enum Action {
     ShowPeerId {},
     CopyPeerId {},
     CopyEnrollment {},
+    // The credential sheet.
+    EditCredentialRoutes {},
+    ToggleCredentialExpiry {},
     SetSettingsTab {
         tab: crate::settings::Tab,
     },

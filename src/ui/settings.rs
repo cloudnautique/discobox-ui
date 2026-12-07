@@ -31,7 +31,7 @@ pub fn view(w: &Settings, cx: &mut Cx<Settings>) -> El {
     }
 
     if let Some(editor) = &w.credentials.editor {
-        root = root.child(credentials::modal(editor, &p));
+        root = root.child(credentials::modal(w, editor, &p));
     }
     super::widgets::with_popup(root, &w.popup, p.dark, |w: &mut Settings| &mut w.popup)
 }

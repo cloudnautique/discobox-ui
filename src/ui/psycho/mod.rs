@@ -232,6 +232,8 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::ShowPeerId {}
         | Action::CopyPeerId {}
         | Action::CopyEnrollment {}
+        | Action::EditCredentialRoutes {}
+        | Action::ToggleCredentialExpiry {}
         | Action::SetTheme { .. }
         | Action::SetPref { .. }
         | Action::TestNotification {}
@@ -430,16 +432,26 @@ fn options(actions: Rc<RefCell<Vec<Action>>>, views: Rc<RefCell<[Option<JsFn>; V
         )
         .node(
             // An on/off switch (`widgets::switch`), so its `switch` role and `checked` state are
-            // the Rust control's. `onToggle` runs on a press while `enabled`.
+            // the Rust control's. `onToggle` runs on a press while `enabled`. Without `onToggle`
+            // it is only drawn, for a row that presses on its behalf (with `focusable={false}`).
             HostNode::new("switch", |args| {
                 let name = args.string("name").ok_or("switch needs a name")?.to_owned();
                 let label = args.string("label").ok_or("switch needs a label")?.to_owned();
                 let enabled = args.get("enabled").is_none() || args.flag("enabled");
-                let el =
+                let mut el =
                     super::widgets::switch(&name, args.flag("on"), enabled, &Palette::new(args.dark())).label(label);
-                Ok(if enabled { args.on_press_with(el, "onToggle", Vec::new()) } else { el.disabled(true) })
+                if args.get("focusable").is_some() {
+                    el = el.focusable(args.flag("focusable"));
+                }
+                Ok(if args.get("onToggle").is_none() {
+                    el
+                } else if enabled {
+                    args.on_press_with(el, "onToggle", Vec::new())
+                } else {
+                    el.disabled(true)
+                })
             })
-            .props(|name| matches!(name, "name" | "on" | "enabled" | "label" | "onToggle")),
+            .props(|name| matches!(name, "name" | "on" | "enabled" | "label" | "focusable" | "onToggle")),
         )
         .node(
             // An element Rust built for this render (`with_slots`), by `name`.
@@ -627,6 +639,7 @@ fn text_style(name: &str) -> Option<TextStyle> {
         "callout-medium" => font::CALLOUT_MEDIUM,
         "body" => font::BODY,
         "headline" => font::HEADLINE,
+        "mono-caption" => font::MONO_CAPTION,
         _ => return None,
     })
 }
