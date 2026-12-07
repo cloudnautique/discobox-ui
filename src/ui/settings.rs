@@ -16,9 +16,8 @@ const MAC: bool = cfg!(target_os = "macos");
 pub fn view(w: &Settings, cx: &mut Cx<Settings>) -> El {
     let p = Palette::new(w.prefs.app_appearance.is_dark(cx.system_dark()));
     let body = match w.tab {
-        Tab::Appearance | Tab::Notifications | Tab::Diagnostics => scripted_page(w, &p),
+        Tab::Appearance | Tab::Notifications | Tab::Diagnostics | Tab::Keybindings => scripted_page(w, &p),
         Tab::Connections => connections(w, &p),
-        Tab::Keybindings => keybindings(w, &p),
         Tab::Harnesses | Tab::Credentials => form(catalog::view(w, &p)),
     };
     let mut root = col()
@@ -45,11 +44,37 @@ pub fn view(w: &Settings, cx: &mut Cx<Settings>) -> El {
 
 /// Appearance, Notifications and Diagnostics, drawn by `psycho/settings/pages.tsx`.
 fn scripted_page(w: &Settings, p: &Palette) -> El {
-    match super::psycho::settings::model(w) {
-        // The script mounts under its own key, so the form keeps its name here.
-        Some(model) => w.psycho.render_in::<Settings, _>("settingsPage", &model, p).key("settings-form"),
-        None => el(),
+    #[cfg(test)]
+    if super::parity::rust_oracle() && w.tab == Tab::Keybindings {
+        return keybindings(w, p);
     }
+    let Some(model) = super::psycho::settings::model(w) else { return el() };
+    let page = super::psycho::with_slots(fields(w, p), || w.psycho.render_in::<Settings, _>("settingsPage", &model, p));
+    // The script mounts under its own key, so the form keeps its name here.
+    if w.tab == Tab::Keybindings { page } else { page.key("settings-form") }
+}
+
+/// The text fields the scripted page places by name (`slot`), bound to the window's drafts.
+fn fields(w: &Settings, p: &Palette) -> Vec<(String, El)> {
+    if w.tab != Tab::Keybindings {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for (i, (a, edit)) in w.shortcut_drafts.iter().enumerate() {
+        let key = format!("shortcut-{}", a.id());
+        let f = field(&key, edit, "Shortcut", false, p)
+            .w(180.0)
+            .on_edit(edit_access(move |w: &mut Settings| &mut w.shortcut_drafts[i].1));
+        out.push((key, f));
+    }
+    for (i, (_, edit)) in w.command_drafts.iter().enumerate() {
+        let key = format!("command-{i}");
+        let f = field(&key, edit, "Keys", true, p)
+            .w(150.0)
+            .on_edit(edit_access(move |w: &mut Settings| &mut w.command_drafts[i].1));
+        out.push((key, f));
+    }
+    out
 }
 
 // ---- building blocks ------------------------------------------------------------------------

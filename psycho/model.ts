@@ -8,7 +8,21 @@
  * A script's `disabled` is presentation, not permission: each view's `apply` checks again what
  * the Rust view would have disabled.
  */
-export type Action = { "type": "setSection", section: Section, } | { "type": "closeInspector", } | { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, } | { "type": "taskServices", pane: string, action: Action, } | { "type": "toggleUsage", } | { "type": "usageDetails", } | { "type": "selectBox", key: BoxKey, shift: boolean, add: boolean, } | { "type": "confirmBox", key: BoxKey, action: string, } | { "type": "toggleGroup", name: string, } | { "type": "setFilter", filter: Filter, } | { "type": "clearFilters", } | { "type": "openLead", key: BoxKey, } | { "type": "toggleInboxSection", state: Work, } | { "type": "setInboxFilter", filter: WorkFilter, } | { "type": "startBox", key: BoxKey, } | { "type": "toggleFiles", } | { "type": "openDesktopWindow", } | { "type": "openEditor", editor: string, } | { "type": "editorMenu", } | { "type": "toolsMenu", } | { "type": "boxMenu", key: BoxKey, } | { "type": "setScope", computer?: string, } | { "type": "setTheme", theme: Theme, } | { "type": "setPref", pref: Pref, on: boolean, } | { "type": "testNotification", } | { "type": "restoreNormalRefresh", } | { "type": "compactRailMenu", };
+export type Action = { "type": "setSection", section: Section, } | { "type": "closeInspector", } | { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, } | { "type": "taskServices", pane: string, action: Action, } | { "type": "toggleUsage", } | { "type": "usageDetails", } | { "type": "selectBox", key: BoxKey, shift: boolean, add: boolean, } | { "type": "confirmBox", key: BoxKey, action: string, } | { "type": "toggleGroup", name: string, } | { "type": "setFilter", filter: Filter, } | { "type": "clearFilters", } | { "type": "openLead", key: BoxKey, } | { "type": "toggleInboxSection", state: Work, } | { "type": "setInboxFilter", filter: WorkFilter, } | { "type": "startBox", key: BoxKey, } | { "type": "toggleFiles", } | { "type": "openDesktopWindow", } | { "type": "openEditor", editor: string, } | { "type": "editorMenu", } | { "type": "toolsMenu", } | { "type": "boxMenu", key: BoxKey, } | { "type": "setScope", computer?: string, } | { "type": "setTheme", theme: Theme, } | { "type": "setPref", pref: Pref, on: boolean, } | { "type": "testNotification", } | { "type": "restoreNormalRefresh", } | { "type": "compactRailMenu", } | { "type": "saveKeybindings", } | { "type": "restoreKeybindings", } | { "type": "leaderMenu", };
+
+/**
+ * A binding's row on the Keybindings page. Its field is the slot `shortcut-<id>` or
+ * `command-<index>`.
+ */
+export type Binding = { 
+/**
+ * `newBox`, for an app shortcut.
+ */
+id: string, title: string, 
+/**
+ * Why the draft isn't valid.
+ */
+error?: string, };
 
 /**
  * Everything about one box a view may show.
@@ -197,6 +211,20 @@ animateLights: boolean, };
 
 export type InspectorModel = { section: Section, facts: Array<Fact>, description?: string, tags: Array<Tag>, services: ServicesModel, };
 
+export type KeybindingsModel = { shortcuts: Array<Binding>, commands: Array<Binding>, 
+/**
+ * The leader key, lower case (`a` for Control–A).
+ */
+leader: string, 
+/**
+ * The drafts' first problem, as a whole.
+ */
+shortcutsError?: string, bindingsError?: string, 
+/**
+ * The drafts are valid and differ from what is saved.
+ */
+canSave: boolean, };
+
 /**
  * A lead box and its family's state.
  */
@@ -350,12 +378,12 @@ refreshShortcut: string, reads: Array<HostReads>,
 /**
  * This session fell back to the CLI's identity.
  */
-legacyIdentityUsed: boolean, };
+legacyIdentityUsed: boolean, keybindings?: KeybindingsModel, };
 
 /**
  * The page the script draws; the other tabs are still Rust.
  */
-export type SettingsPage = "appearance" | "notifications" | "diagnostics";
+export type SettingsPage = "appearance" | "notifications" | "diagnostics" | "keybindings";
 
 /**
  * `StoppedBoxBar` (§1.3), when the box isn't running.

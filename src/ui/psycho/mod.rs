@@ -155,6 +155,22 @@ impl PsychoUi {
     }
 }
 
+thread_local! {
+    /// Elements Rust built for the render in progress, by name (`with_slots`).
+    static SLOTS: RefCell<Vec<(String, El)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Runs `f` (a render) with `slots` available to the script's `slot` host node: elements that
+/// need the window's state to build, such as a text field bound to a `TextEdit`, which a host
+/// node can't reach (docs/RUNE-REQUESTS.md). The model must hash whatever the slots show, so
+/// the script renders again when it changes.
+pub fn with_slots<R>(slots: Vec<(String, El)>, f: impl FnOnce() -> R) -> R {
+    SLOTS.with(|cell| *cell.borrow_mut() = slots);
+    let r = f();
+    SLOTS.with(|cell| cell.borrow_mut().clear());
+    r
+}
+
 /// Runs one action from a script against `State`.
 pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
     match action {
@@ -193,7 +209,10 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::SetPref { .. }
         | Action::TestNotification {}
         | Action::RestoreNormalRefresh {}
-        | Action::CompactRailMenu {} => {}
+        | Action::CompactRailMenu {}
+        | Action::SaveKeybindings {}
+        | Action::RestoreKeybindings {}
+        | Action::LeaderMenu {} => {}
     }
 }
 
@@ -378,6 +397,18 @@ fn options(actions: Rc<RefCell<Vec<Action>>>, views: Rc<RefCell<[Option<JsFn>; V
                 Ok(if enabled { args.on_press_with(el, "onToggle", Vec::new()) } else { el.disabled(true) })
             })
             .props(|name| matches!(name, "name" | "on" | "enabled" | "label" | "onToggle")),
+        )
+        .node(
+            // An element Rust built for this render (`with_slots`), by `name`.
+            HostNode::new("slot", |args| {
+                let name = args.string("name").ok_or("slot needs a name")?;
+                SLOTS.with(|cell| {
+                    let mut slots = cell.borrow_mut();
+                    let at = slots.iter().position(|(n, _)| n == name).ok_or_else(|| format!("no slot {name:?}"))?;
+                    Ok(slots.swap_remove(at).1)
+                })
+            })
+            .props(|name| name == "name"),
         )
         .node(
             // A box's status light (`widgets::status_light`): `light` is a `Light`, `working`

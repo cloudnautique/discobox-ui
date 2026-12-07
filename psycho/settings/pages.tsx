@@ -3,65 +3,13 @@
 // re-checks and saves; copy is verbatim from discobox-ui (UX-SPEC §4).
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
-import type { Pref, SettingsModel, Theme } from "../model";
-import { Button, CALLOUT_SEMIBOLD, CAPTION, MenuButton } from "../widgets";
+import type { SettingsModel, Theme } from "../model";
+import { Button, CAPTION, MenuButton } from "../widgets";
+import { Form, Line, Note, Section, Switch } from "./form";
+import { keybindings } from "./keybindings";
 
 const THEMES: Theme[] = ["system", "light", "dark"];
 const THEME_TITLES = ["System", "Light", "Dark"];
-
-/** A titled card of rows, as `.formStyle(.grouped)` draws a Section. */
-function Section(p: { title?: string; rows: Child[] }) {
-  const card: Child[] = [];
-  p.rows.forEach((r, i) => {
-    if (i > 0) {
-      card.push(
-        <row w="full" pl={12}>
-          <box grow={1} h={1} fill="border" />
-        </row>,
-      );
-    }
-    card.push(r);
-  });
-  return (
-    <col w="full" gap={6}>
-      {p.title !== undefined && <text {...CALLOUT_SEMIBOLD} color="text-secondary" pl={4}>{p.title}</text>}
-      <col w="full" radius={8} fill="canvas" border="border" borderWidth={1}>{card}</col>
-    </col>
-  );
-}
-
-function Caption({ text }: { text: string }) {
-  return <text {...CAPTION} wrap w="full">{text}</text>;
-}
-
-/** One labelled row: the label on the left, its control on the right, a caption beneath. */
-function Line(p: { label: string; control: Child; caption?: string }) {
-  return (
-    <col px={12} py={9} gap={4}>
-      <row w="full" gap={12} align="center">
-        <text size={13} color="text" noWrap grow={1}>{p.label}</text>
-        {p.control}
-      </row>
-      {p.caption !== undefined && <Caption text={p.caption} />}
-    </col>
-  );
-}
-
-/** A row that is only words. */
-function Note({ text }: { text: string }) {
-  return (
-    <col px={12} py={9}>
-      <Caption text={text} />
-    </col>
-  );
-}
-
-function Switch(p: { name: string; pref: Pref; on: boolean; enabled?: boolean }) {
-  return (
-    <switch name={p.name} label={p.name} on={p.on} enabled={p.enabled ?? true}
-      onToggle={() => dispatch({ type: "setPref", pref: p.pref, on: !p.on })} />
-  );
-}
 
 function appearance(m: SettingsModel): Child[] {
   const computer = m.mac ? "your Mac’s" : "your computer’s";
@@ -172,11 +120,9 @@ function diagnostics(m: SettingsModel): Child[] {
 
 const PAGES = { appearance, notifications, diagnostics };
 
-/** A grouped form: sections on the surface, scrolling as one. */
 export function settingsPage(_view: unknown, m: SettingsModel) {
-  return (
-    <box w="full" grow={1} minH={0} scrollY>
-      <col w="full" px={24} py={20} gap={18}>{PAGES[m.page](m)}</col>
-    </box>
-  );
+  if (m.page === "keybindings") {
+    return keybindings(m);
+  }
+  return <Form>{PAGES[m.page](m)}</Form>;
 }

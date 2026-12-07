@@ -865,6 +865,72 @@ mod settings_window {
         rt.frame(0.5);
     }
 
+    #[track_caller]
+    fn parity_of(name: &str, w: impl Fn() -> Settings) {
+        use crate::ui::parity;
+        let Some(gpu) = parity::gpu() else { return };
+        for dark in [true, false] {
+            let view = crate::ui::settings::view;
+            let rust = parity::with_rust_views(|| parity::render_view(&gpu, w(), view, SIZE, dark));
+            let script = parity::render_view(&gpu, w(), view, SIZE, dark);
+            parity::assert_same(&format!("{name}-{}", if dark { "dark" } else { "light" }), &rust, &script);
+        }
+    }
+
+    #[test]
+    fn parity_settings_keybindings() {
+        parity_of("settings-keybindings", || window(Tab::Keybindings));
+        parity_of("settings-keybindings-errors", || {
+            let mut w = window(Tab::Keybindings);
+            w.shortcut_drafts[0].1 = rune::TextEdit::new("shift+q");
+            w.command_drafts[1].1 = rune::TextEdit::new("o");
+            w
+        });
+        parity_of("settings-keybindings-changed", || {
+            let mut w = window(Tab::Keybindings);
+            w.shortcut_drafts[2].1 = rune::TextEdit::new("mod+shift+y");
+            w.leader = 'b';
+            w
+        });
+    }
+
+    #[test]
+    fn typing_in_a_keybinding_field_edits_its_draft_and_shows() {
+        let mut w = window(Tab::Keybindings);
+        let id = w.shortcut_drafts[0].0.id();
+        w.shortcut_drafts[0].1 = rune::TextEdit::new("");
+        let mut rt = runtime(w, true);
+        press(&mut rt, &format!("shortcut-{id}"));
+        rt.paste("mod+shift+y");
+        rt.frame(1.0);
+        assert_eq!(rt.state.shortcut_drafts[0].1.text, "mod+shift+y");
+        // The script drew again with the new text: the slot isn't stale. (A focused field is
+        // left out of the accessibility tree, so look once focus moves on.)
+        rt.pointer_down(8.0, 300.0);
+        rt.pointer_up(8.0, 300.0);
+        rt.frame(1.5);
+        says(&rt.a11y_json(), &["\"v\":\"mod+shift+y\""]);
+        let k = area::model(&rt.state).and_then(|m| m.keybindings).unwrap();
+        assert_eq!(k.can_save, rt.state.keybindings_valid() && rt.state.keybindings_changed());
+    }
+
+    #[test]
+    fn keybindings_save_only_valid_changed_drafts() {
+        let mut w = window(Tab::Keybindings);
+        let saved = w.prefs.app_shortcuts.clone();
+        area::apply(&mut w, Action::SaveKeybindings {}, None);
+        assert_eq!(w.prefs.app_shortcuts, saved, "saved unchanged drafts");
+        w.shortcut_drafts[0].1 = rune::TextEdit::new("shift+q");
+        assert!(!w.keybindings_valid());
+        area::apply(&mut w, Action::SaveKeybindings {}, None);
+        assert_eq!(w.prefs.app_shortcuts, saved, "saved invalid drafts");
+        let k = area::model(&w).and_then(|m| m.keybindings).unwrap();
+        assert!(!k.can_save && k.shortcuts[0].error.is_some());
+        area::apply(&mut w, Action::RestoreKeybindings {}, None);
+        assert!(w.keybindings_valid());
+        assert_eq!(w.shortcut_drafts[0].1.text, w.shortcut_drafts[0].0.default_chord());
+    }
+
     #[test]
     fn settings_apply_rechecks_what_the_page_disables() {
         let mut w = window(Tab::Diagnostics);
@@ -891,7 +957,7 @@ mod settings_window {
         // Actions for the main window do nothing here.
         area::apply(&mut w, Action::ToggleUsage {}, None);
         assert!(area::model(&w).is_some());
-        w.tab = Tab::Keybindings;
+        w.tab = Tab::Connections;
         assert!(area::model(&w).is_none(), "a Rust tab has no scripted model");
     }
 

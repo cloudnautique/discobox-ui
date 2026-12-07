@@ -58,3 +58,8 @@ PsychoScript spike report (§8) and are still open at Rune `e644685`.
 9. **Per-side borders (`El::border_sides`).** The header and stopped bar draw only a bottom
    border; a script pins a 1 pt box to the bottom edge instead (`BottomBorder` in
    `psycho/workspace/header.tsx`).
+9. **Host nodes that can read the window's state, or text inputs in `@rune/ui`.** A text field
+   needs the live `TextEdit` to draw, and a host node is built from props alone. Settings
+   builds its fields in Rust and hands them over for one render (`psycho::with_slots`, the
+   `slot` node), hashing each field's text, caret and focus into the model so the memo misses
+   on a keystroke. An IME composition isn't in that hash.

@@ -121,6 +121,10 @@ pub enum Action {
     RestoreNormalRefresh {},
     /// Opens the "When inspector is collapsed" menu.
     CompactRailMenu {},
+    SaveKeybindings {},
+    RestoreKeybindings {},
+    /// Opens the leader key menu.
+    LeaderMenu {},
 }
 
 impl Action {

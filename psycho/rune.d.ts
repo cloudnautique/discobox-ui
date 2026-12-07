@@ -128,6 +128,11 @@ declare module "@rune/ui" {
     w?: number;
     onPick: (event: { index: number }) => void;
   }
+  export interface SlotProps {
+    key?: string;
+    /** The element's name, as Rust passed it for this render. */
+    name: string;
+  }
   export interface SwitchProps {
     key?: string;
     /** The switch's key. */
@@ -162,6 +167,8 @@ declare namespace JSX {
     segmented: import("@rune/ui").SegmentedProps;
     /** An on/off switch (`widgets::switch`). */
     switch: import("@rune/ui").SwitchProps;
+    /** An element Rust built for this render, such as a text field bound to the window's state. */
+    slot: import("@rune/ui").SlotProps;
     /** A box's status light (`widgets::status_light`). */
     statusLight: import("@rune/ui").StatusLightProps;
     /** Sets the `option` role, `checked` or `expanded` on its one child. */

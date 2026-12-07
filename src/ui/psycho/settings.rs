@@ -20,6 +20,7 @@ pub enum SettingsPage {
     Appearance,
     Notifications,
     Diagnostics,
+    Keybindings,
 }
 
 impl SettingsPage {
@@ -28,6 +29,7 @@ impl SettingsPage {
             Tab::Appearance => Some(SettingsPage::Appearance),
             Tab::Notifications => Some(SettingsPage::Notifications),
             Tab::Diagnostics => Some(SettingsPage::Diagnostics),
+            Tab::Keybindings => Some(SettingsPage::Keybindings),
             _ => None,
         }
     }
@@ -99,6 +101,40 @@ pub struct HostReads {
     pub cancelled: u32,
 }
 
+/// A binding's row on the Keybindings page. Its field is the slot `shortcut-<id>` or
+/// `command-<index>`.
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct Binding {
+    /// `newBox`, for an app shortcut.
+    pub id: String,
+    pub title: String,
+    /// Why the draft isn't valid.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct KeybindingsModel {
+    pub shortcuts: Vec<Binding>,
+    pub commands: Vec<Binding>,
+    /// The leader key, lower case (`a` for Control–A).
+    pub leader: String,
+    /// The drafts' first problem, as a whole.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shortcuts_error: Option<String>,
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bindings_error: Option<String>,
+    /// The drafts are valid and differ from what is saved.
+    pub can_save: bool,
+}
+
 #[derive(Clone, Debug, Hash, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
 #[serde(rename_all = "camelCase")]
@@ -136,6 +172,13 @@ pub struct SettingsModel {
     pub reads: Vec<HostReads>,
     /// This session fell back to the CLI's identity.
     pub legacy_identity_used: bool,
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub keybindings: Option<KeybindingsModel>,
+    /// What the page's text fields show (text, caret, focus), so typing renders again.
+    #[cfg_attr(test, ts(skip))]
+    #[serde(skip)]
+    pub fields: u64,
 }
 
 /// The model for the page `tab` shows, or none for a tab that is still Rust.
@@ -174,7 +217,49 @@ pub fn model(w: &Settings) -> Option<SettingsModel> {
             })
             .collect(),
         legacy_identity_used: w.legacy_identity_used,
+        keybindings: (page == SettingsPage::Keybindings).then(|| keybindings(w)),
+        fields: fields_hash(w, page),
     })
+}
+
+fn keybindings(w: &Settings) -> KeybindingsModel {
+    let shortcut_errors = w.shortcut_errors();
+    let command_errors = w.command_errors();
+    KeybindingsModel {
+        shortcuts: w
+            .shortcut_drafts
+            .iter()
+            .map(|(a, _)| Binding {
+                id: a.id().to_owned(),
+                title: a.title().to_owned(),
+                error: shortcut_errors.get(a).cloned(),
+            })
+            .collect(),
+        commands: w
+            .command_drafts
+            .iter()
+            .map(|(c, _)| Binding {
+                id: String::new(),
+                title: c.title().to_owned(),
+                error: command_errors.get(c).cloned(),
+            })
+            .collect(),
+        leader: w.leader.to_string(),
+        shortcuts_error: w.draft_shortcuts().validate().err(),
+        bindings_error: w.draft_bindings().validate().err(),
+        can_save: w.keybindings_valid() && w.keybindings_changed(),
+    }
+}
+
+fn fields_hash(w: &Settings, page: SettingsPage) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::hash::DefaultHasher::new();
+    if page == SettingsPage::Keybindings {
+        for edit in w.shortcut_drafts.iter().map(|(_, e)| e).chain(w.command_drafts.iter().map(|(_, e)| e)) {
+            (&edit.text, edit.anchor, edit.focus, edit.focused).hash(&mut h);
+        }
+    }
+    h.finish()
 }
 
 /// Scheduled reads are paused outright, so the two finer pauses are fixed on.
@@ -192,6 +277,14 @@ pub fn apply(w: &mut Settings, action: Action, tx: Option<&mut Tx>) {
         Action::CompactRailMenu {} => {
             if let Some(tx) = tx {
                 compact_rail_menu(w.prefs.inspector_compact_rail, tx);
+            }
+        }
+        // `save_keybindings` refuses drafts that are invalid or unchanged.
+        Action::SaveKeybindings {} => w.save_keybindings(),
+        Action::RestoreKeybindings {} => w.restore_default_keybindings(),
+        Action::LeaderMenu {} => {
+            if let Some(tx) = tx {
+                leader_menu(w.leader, tx);
             }
         }
         _ => {}
@@ -225,6 +318,20 @@ fn compact_rail_menu(rail: bool, tx: &mut Tx) {
         if let Some(id) = picked {
             let on = id == "rail";
             w.patch(move |prefs| prefs.inspector_compact_rail = on);
+        }
+    });
+}
+
+/// "Start a command with": the leader, Control–A to Control–Z.
+fn leader_menu(leader: char, tx: &mut Tx) {
+    let mut menu = PopupMenu::new();
+    for c in 'a'..='z' {
+        menu = menu
+            .item(PopupItem::new(c.to_string(), format!("Control–{}", c.to_ascii_uppercase())).checked(c == leader));
+    }
+    tx.popup_menu(menu, "leader", |w: &mut Settings, picked, _| {
+        if let Some(c) = picked.and_then(|s| s.chars().next()) {
+            w.leader = c;
         }
     });
 }
