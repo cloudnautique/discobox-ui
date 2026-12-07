@@ -50,6 +50,18 @@ class MatrixTests(unittest.TestCase):
         self.assertEqual(self.pr_targets(), [LINUX, WINDOWS])
         self.assertEqual(test_targets("push", "refs/heads/main", self.base, "HEAD"), ALL_TARGETS)
 
+    def test_stacked_prs_diff_against_their_own_base(self):
+        # A PR based on another PR's branch: macOS code in the lower PR doesn't pull macOS into
+        # the upper one, whose merge commit's first parent is the lower branch.
+        self.write("src/lower.rs", '#[cfg(target_os = "macos")]\nfn native() {}')
+        self.commit("lower")
+        git("switch", "-qc", "upper")
+        self.write("src/upper.rs", "const UPPER: bool = true;")
+        self.commit("upper")
+        git("switch", "-q", "topic")
+        git("merge", "--no-ff", "-qm", "PR merge", "upper")
+        self.assertEqual(test_targets("pull_request", "refs/pull/2/merge", "", "HEAD"), [LINUX, WINDOWS])
+
     def test_removing_macos_code_still_runs_macos(self):
         Path("src/native.rs").unlink()
         self.assertEqual(self.pr_targets(), ALL_TARGETS)
