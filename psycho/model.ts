@@ -8,7 +8,7 @@
  * A script's `disabled` is presentation, not permission: each view's `apply` checks again what
  * the Rust view would have disabled.
  */
-export type Action = { "type": "setSection", section: Section, } | { "type": "closeInspector", } | { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, } | { "type": "taskServices", pane: string, action: Action, } | { "type": "toggleUsage", } | { "type": "usageDetails", } | { "type": "selectBox", key: BoxKey, shift: boolean, add: boolean, } | { "type": "confirmBox", key: BoxKey, action: string, } | { "type": "toggleGroup", name: string, } | { "type": "setFilter", filter: Filter, } | { "type": "clearFilters", } | { "type": "openLead", key: BoxKey, } | { "type": "toggleInboxSection", state: Work, } | { "type": "setInboxFilter", filter: WorkFilter, } | { "type": "setScope", computer?: string, };
+export type Action = { "type": "setSection", section: Section, } | { "type": "closeInspector", } | { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, } | { "type": "taskServices", pane: string, action: Action, } | { "type": "toggleUsage", } | { "type": "usageDetails", } | { "type": "selectBox", key: BoxKey, shift: boolean, add: boolean, } | { "type": "confirmBox", key: BoxKey, action: string, } | { "type": "toggleGroup", name: string, } | { "type": "setFilter", filter: Filter, } | { "type": "clearFilters", } | { "type": "openLead", key: BoxKey, } | { "type": "toggleInboxSection", state: Work, } | { "type": "setInboxFilter", filter: WorkFilter, } | { "type": "startBox", key: BoxKey, } | { "type": "toggleFiles", } | { "type": "openDesktopWindow", } | { "type": "openEditor", editor: string, } | { "type": "editorMenu", } | { "type": "toolsMenu", } | { "type": "boxMenu", key: BoxKey, } | { "type": "setScope", computer?: string, };
 
 /**
  * Everything about one box a view may show.
@@ -139,6 +139,21 @@ scope?: string,
  */
 scopeError?: string, };
 
+export type EditorChoice = { id: string, name: string, };
+
+/**
+ * The editor picker.
+ */
+export type EditorPicker = { 
+/**
+ * The last editor used, or the only one installed.
+ */
+preferred?: EditorChoice, 
+/**
+ * Still discovering installed editors.
+ */
+looking: boolean, enabled: boolean, };
+
 export type Fact = { label: string, value: string, };
 
 /**
@@ -229,6 +244,15 @@ proto: string,
 address: string, name?: string, desktop: boolean, };
 
 /**
+ * The header's primary button: Start, Stop or Restore.
+ */
+export type Primary = { 
+/**
+ * `start`, `stop` or `unarchive`.
+ */
+id: string, title: string, enabled: boolean, };
+
+/**
  * One quota window's bar.
  */
 export type QuotaBar = { 
@@ -284,6 +308,23 @@ live: boolean, reading: boolean, finding: boolean,
  */
 canOpen: boolean, desktopOpening: boolean, errors: Array<string>, desktop: Array<Port>, rows: Array<ServiceRow>, other: Array<Port>, empty: boolean, savedPorts: Array<number>, };
 
+/**
+ * `StoppedBoxBar` (§1.3), when the box isn't running.
+ */
+export type Stopped = { 
+/**
+ * Starting, or a start is in flight.
+ */
+starting: boolean, 
+/**
+ * What preparing the box reports while it starts.
+ */
+preparation?: string, archived: boolean, 
+/**
+ * Start applies to this box.
+ */
+canStart: boolean, };
+
 export type Tag = { key: string, value: string, };
 
 export type TaskServicesModel = { pane: string, services: ServicesModel, };
@@ -317,3 +358,17 @@ export type WorkSection = { state: Work,
  * `Needs you`, `Working`, …
  */
 title: string, collapsed: boolean, leads: Array<Lead>, };
+
+export type WorkspaceHeaderModel = { box: BoxItem, 
+/**
+ * The Files pane is showing instead of the terminal.
+ */
+filesVisible: boolean, desktopOpening: boolean, 
+/**
+ * The desktop can open: running, reachable, nothing pending.
+ */
+desktopEnabled: boolean, primary?: Primary, editor: EditorPicker, stopped?: Stopped, 
+/**
+ * Status lights may spin: the window is active and motion isn't reduced.
+ */
+animateLights: boolean, };

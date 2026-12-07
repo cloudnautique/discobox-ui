@@ -81,6 +81,27 @@ pub enum Action {
     SetInboxFilter {
         filter: WorkFilter,
     },
+    // The workspace header (`workspace.rs`).
+    /// Starts the selected box, as the header's Start button and the stopped bar do.
+    StartBox {
+        key: BoxKey,
+    },
+    /// Shows the Files pane, or the terminal again.
+    ToggleFiles {},
+    /// Opens the selected box's desktop in its own window.
+    OpenDesktopWindow {},
+    /// Opens (or starts and opens) the selected box in an editor by id (`vscode`, `zed`, …).
+    OpenEditor {
+        editor: String,
+    },
+    /// The editor picker's menu (Rust popup).
+    EditorMenu {},
+    /// The workspace tools menu: Audit and Tools (Rust popup).
+    ToolsMenu {},
+    /// The box menu, anchored at the header's `box-more` button (Rust popup).
+    BoxMenu {
+        key: BoxKey,
+    },
     // Connections (`connections.rs`).
     /// Scopes the sidebar to one computer by id, or to all with none.
     SetScope {

@@ -765,3 +765,63 @@ fn a_lead_row_opens_its_work_and_its_menu() {
     apply(&mut s, json_action(r#"{"type":"openLead","key":{"host":"demo","box":"gone"}}"#), None);
     assert_eq!(s.selected, Some(BoxRef::new("demo", "demo-ui")));
 }
+
+// Pixel parity for the workspace header's move to TSX (`ui::parity`), deleted with the Rust view.
+
+fn assert_parity(name: &str, make: impl Fn() -> State) {
+    let Some(gpu) = crate::ui::parity::gpu() else { return };
+    let dark = make().prefs.app_appearance.is_dark(true);
+    let render = |s| crate::ui::parity::render(&gpu, s, crate::ui::parity::SIZE, dark);
+    let rust = crate::ui::parity::with_rust_views(|| render(make()));
+    crate::ui::parity::assert_same(name, &rust, &render(make()));
+}
+
+#[test]
+fn parity_workspace_header() {
+    for id in ["demo-ui", "demo-api", "demo-tests"] {
+        assert_parity(&format!("header-{id}"), || demo(id, "services"));
+    }
+    assert_parity("header-light", || {
+        let mut s = demo("demo-api", "services");
+        s.prefs.app_appearance = crate::theme::Appearance::Light;
+        s
+    });
+}
+
+#[test]
+fn parity_workspace_header_states() {
+    assert_parity("header-files", || {
+        let mut s = demo("demo-ui", "services");
+        s.files.visible = true;
+        s
+    });
+    assert_parity("header-desktop-opening", || {
+        let mut s = demo("demo-ui", "services");
+        s.desktops.start_opening_for_test(BoxRef::new("demo", "demo-ui"));
+        s
+    });
+    assert_parity("header-pending-stop", || {
+        let mut s = demo("demo-ui", "services");
+        s.pending_actions.push((BoxRef::new("demo", "demo-ui"), "stop".into()));
+        s
+    });
+    assert_parity("header-starting", || {
+        let mut s = demo("demo-api", "services");
+        s.pending_actions.push((BoxRef::new("demo", "demo-api"), "start".into()));
+        s
+    });
+    assert_parity("header-preparing", || {
+        let mut s = demo("demo-api", "services");
+        s.pending_actions.push((BoxRef::new("demo", "demo-api"), "start".into()));
+        s.hosts[0].boxes.iter_mut().find(|b| b.id == "demo-api").unwrap().preparation_status =
+            Some("Cloning cloudnautique/discobox-ui…".into());
+        s
+    });
+    for (name, editors) in [("one", 1), ("two", 2)] {
+        assert_parity(&format!("header-editors-{name}"), || {
+            let mut s = demo("demo-ui", "services");
+            s.editor.installed = crate::editor::Editor::ALL[..editors].to_vec();
+            s
+        });
+    }
+}

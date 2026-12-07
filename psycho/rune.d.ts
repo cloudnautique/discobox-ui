@@ -13,7 +13,7 @@ declare module "@rune/ui" {
   export type Color =
     | "accent" | "canvas" | "chrome" | "sidebar" | "surface" | "border" | "selection" | "hover"
     | "text" | "text-secondary" | "text-tertiary" | "success" | "warning" | "danger"
-    | "activity-attention" | "activity-failure"
+    | "activity-attention" | "activity-failure" | "accent-hover" | "on-accent"
     | { readonly __runeHex: true };
   export type Size = number | "full" | `${number}%`;
   export type Role =
@@ -21,6 +21,9 @@ declare module "@rune/ui" {
     | "tablist" | "list" | "listitem" | "heading" | "img" | "status" | "timer" | "alert" | "slider"
     | "spinbutton" | "textbox" | "progressbar" | "dialog" | "combobox" | "tooltip";
   export type Weight = "regular" | "medium" | "semibold" | "bold" | number;
+
+  /** Distances from the parent's edges for `pin`; leave out an edge to let size decide. */
+  export type Pin = { left?: number; top?: number; right?: number; bottom?: number };
 
   export interface UiEvent {
     kind: string;
@@ -43,6 +46,8 @@ declare module "@rune/ui" {
     fill?: Color; hover?: Color; press?: Color;
     border?: Color; borderWidth?: number; radius?: number;
     clip?: boolean;
+    /** Positions the node against its parent's edges, out of the layout flow. */
+    pin?: Pin;
     scrollY?: boolean; scrollX?: boolean;
     opacity?: number;
     shadow?: string;
@@ -81,7 +86,8 @@ declare module "@rune/ui" {
 
   /** Icon names the `icon` host node knows (src/ui/psycho/mod.rs, `icon`). */
   export type IconName = "x" | "copy" | "refresh" | "monitor" | "network" | "globe" | "chevron-down" | "chevron-right" | "alert"
-    | "terminal" | "tag" | "circle" | "folder" | "repair" | "repair-filled" | "upgrade" | "branch";
+    | "terminal" | "tag" | "circle" | "folder" | "repair" | "repair-filled" | "upgrade" | "branch"
+    | "ellipsis" | "layers" | "pause-circle" | "play";
   /** The app's text styles (`theme::font`) the `wrapAnywhere` host node takes. */
   export type FontName = "caption" | "callout" | "callout-medium" | "body" | "headline";
 

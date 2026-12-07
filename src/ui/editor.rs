@@ -32,37 +32,40 @@ pub fn picker(s: &State, p: &Palette) -> El {
         );
     }
     picker.child(
-        menu_button("editor-picker", title, p).disabled(!enabled).opacity(if enabled { 1.0 } else { 0.5 }).on_press_tx(
-            |s: &mut State, tx: &mut Tx| {
-                let mut menu = PopupMenu::new();
-                let running = s.selected_box().is_some_and(|(_, b)| b.is_running());
-                let looking = s.editor.looking_for_editors();
-                let editors = if looking { &Editor::ALL[..] } else { s.editor.installed.as_slice() };
-                for editor in editors {
-                    let title =
-                        if running { editor.name().into() } else { format!("Start & Open in {}…", editor.name()) };
-                    menu = menu.item(PopupItem::new(editor.id(), title));
-                }
-                if editors.is_empty() {
-                    menu = menu.item(PopupItem::new("no-editors", "No supported editor found").enabled(false));
-                }
-                let locate = Editor::ALL.into_iter().fold(PopupMenu::new(), |menu, editor| {
-                    menu.item(PopupItem::new(format!("locate-{}", editor.id()), editor.name()))
-                });
-                menu = menu.separator().submenu("Locate Editor…", locate);
-                tx.popup_menu(menu, "editor-picker", |s: &mut State, picked, tx| {
-                    let Some(id) = picked else { return };
-                    if let Some(editor) = Editor::ALL.into_iter().find(|e| e.id() == id) {
-                        choose_editor(s, tx, editor);
-                    } else if let Some(editor) =
-                        id.strip_prefix("locate-").and_then(|id| Editor::ALL.into_iter().find(|e| e.id() == id))
-                    {
-                        locate_editor(tx, editor);
-                    }
-                });
-            },
-        ),
+        menu_button("editor-picker", title, p)
+            .disabled(!enabled)
+            .opacity(if enabled { 1.0 } else { 0.5 })
+            .on_press_tx(|s: &mut State, tx: &mut Tx| editor_menu(s, tx)),
     )
+}
+
+/// The editor picker's menu: open or start-and-open in each editor, and locate one.
+pub fn editor_menu(s: &mut State, tx: &mut Tx) {
+    let mut menu = PopupMenu::new();
+    let running = s.selected_box().is_some_and(|(_, b)| b.is_running());
+    let looking = s.editor.looking_for_editors();
+    let editors = if looking { &Editor::ALL[..] } else { s.editor.installed.as_slice() };
+    for editor in editors {
+        let title = if running { editor.name().into() } else { format!("Start & Open in {}…", editor.name()) };
+        menu = menu.item(PopupItem::new(editor.id(), title));
+    }
+    if editors.is_empty() {
+        menu = menu.item(PopupItem::new("no-editors", "No supported editor found").enabled(false));
+    }
+    let locate = Editor::ALL.into_iter().fold(PopupMenu::new(), |menu, editor| {
+        menu.item(PopupItem::new(format!("locate-{}", editor.id()), editor.name()))
+    });
+    menu = menu.separator().submenu("Locate Editor…", locate);
+    tx.popup_menu(menu, "editor-picker", |s: &mut State, picked, tx| {
+        let Some(id) = picked else { return };
+        if let Some(editor) = Editor::ALL.into_iter().find(|e| e.id() == id) {
+            choose_editor(s, tx, editor);
+        } else if let Some(editor) =
+            id.strip_prefix("locate-").and_then(|id| Editor::ALL.into_iter().find(|e| e.id() == id))
+        {
+            locate_editor(tx, editor);
+        }
+    });
 }
 
 fn locate_editor(tx: &mut Tx, editor: Editor) {
@@ -85,7 +88,7 @@ fn locate_editor(tx: &mut Tx, editor: Editor) {
     );
 }
 
-fn choose_editor(s: &mut State, tx: &mut Tx, editor: Editor) {
+pub fn choose_editor(s: &mut State, tx: &mut Tx, editor: Editor) {
     s.begin_editor(editor);
     if s.editor.intent.as_ref().is_some_and(|i| matches!(i.stage, Stage::Locate)) {
         locate_cli(tx);

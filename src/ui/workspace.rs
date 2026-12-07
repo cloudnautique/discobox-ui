@@ -75,8 +75,10 @@ pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El
             ),
             animate_lights,
             p.dark,
+            // A hot-reloaded script shows without anything else changing.
+            s.psycho.version(),
         ),
-        || header(s, h, b, animate_lights, p),
+        || scripted_header(s, h, b, animate_lights, p),
     );
     col()
         .key("workspace")
@@ -86,8 +88,31 @@ pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El
         .fill(p.canvas)
         .child(header)
         .child(notice(s, p))
-        .child(stopped_bar(s, h, b, p))
+        .child(scripted_stopped_bar(s, h, b, animate_lights, p))
         .child(body)
+}
+
+/// The header, drawn by `psycho/workspace/header.tsx`. In parity tests the Rust view it replaces
+/// draws instead.
+fn scripted_header(s: &State, h: &Host, b: &Sandbox, animate_lights: bool, p: &Palette) -> El {
+    #[cfg(test)]
+    if super::parity::rust_oracle() {
+        return header(s, h, b, animate_lights, p);
+    }
+    s.psycho.render("workspaceHeader", &super::psycho::workspace::model(s, h, b, animate_lights), p)
+}
+
+/// The stopped bar, drawn by `psycho/workspace/header.tsx`. In parity tests the Rust view it
+/// replaces draws instead.
+fn scripted_stopped_bar(s: &State, h: &Host, b: &Sandbox, animate_lights: bool, p: &Palette) -> El {
+    #[cfg(test)]
+    if super::parity::rust_oracle() {
+        return stopped_bar(s, h, b, p);
+    }
+    if b.has_running_runtime() {
+        return el();
+    }
+    s.psycho.render("stoppedBar", &super::psycho::workspace::model(s, h, b, animate_lights), p)
 }
 
 /// The inspector, drawn by `psycho/inspector/view.tsx`.
