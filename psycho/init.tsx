@@ -10,3 +10,4 @@ export { stoppedBar, workspaceHeader } from "./workspace/header";
 export { settingsPage } from "./settings/pages";
 export { commands } from "./commands/sheet";
 export { poolResources } from "./pool/sheet";
+export { settingsTabs } from "./settings/tabs";

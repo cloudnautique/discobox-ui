@@ -8,7 +8,7 @@
  * A script's `disabled` is presentation, not permission: each view's `apply` checks again what
  * the Rust view would have disabled.
  */
-export type Action = { "type": "setSection", section: Section, } | { "type": "closeInspector", } | { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, } | { "type": "taskServices", pane: string, action: Action, } | { "type": "toggleUsage", } | { "type": "usageDetails", } | { "type": "selectBox", key: BoxKey, shift: boolean, add: boolean, } | { "type": "confirmBox", key: BoxKey, action: string, } | { "type": "toggleGroup", name: string, } | { "type": "setFilter", filter: Filter, } | { "type": "clearFilters", } | { "type": "openLead", key: BoxKey, } | { "type": "toggleInboxSection", state: Work, } | { "type": "setInboxFilter", filter: WorkFilter, } | { "type": "startBox", key: BoxKey, } | { "type": "toggleFiles", } | { "type": "openDesktopWindow", } | { "type": "openEditor", editor: string, } | { "type": "editorMenu", } | { "type": "toolsMenu", } | { "type": "boxMenu", key: BoxKey, } | { "type": "closePool", } | { "type": "refreshPool", } | { "type": "poolMenu", } | { "type": "poolSortMenu", } | { "type": "poolNetwork", } | { "type": "togglePoolBox", id: string, } | { "type": "reviewPoolStop", } | { "type": "reviewPoolClear", } | { "type": "commitPool", } | { "type": "setScope", computer?: string, } | { "type": "setTheme", theme: Theme, } | { "type": "setPref", pref: Pref, on: boolean, } | { "type": "testNotification", } | { "type": "restoreNormalRefresh", } | { "type": "compactRailMenu", } | { "type": "saveKeybindings", } | { "type": "restoreKeybindings", } | { "type": "leaderMenu", } | { "type": "selectConnection", id: string, } | { "type": "addConnection", } | { "type": "editConnection", } | { "type": "removeConnection", } | { "type": "connectComputer", id: string, } | { "type": "disconnectComputer", id: string, } | { "type": "runCommand", command: Command, };
+export type Action = { "type": "setSection", section: Section, } | { "type": "closeInspector", } | { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, } | { "type": "taskServices", pane: string, action: Action, } | { "type": "toggleUsage", } | { "type": "usageDetails", } | { "type": "selectBox", key: BoxKey, shift: boolean, add: boolean, } | { "type": "confirmBox", key: BoxKey, action: string, } | { "type": "toggleGroup", name: string, } | { "type": "setFilter", filter: Filter, } | { "type": "clearFilters", } | { "type": "openLead", key: BoxKey, } | { "type": "toggleInboxSection", state: Work, } | { "type": "setInboxFilter", filter: WorkFilter, } | { "type": "startBox", key: BoxKey, } | { "type": "toggleFiles", } | { "type": "openDesktopWindow", } | { "type": "openEditor", editor: string, } | { "type": "editorMenu", } | { "type": "toolsMenu", } | { "type": "boxMenu", key: BoxKey, } | { "type": "closePool", } | { "type": "refreshPool", } | { "type": "poolMenu", } | { "type": "poolSortMenu", } | { "type": "poolNetwork", } | { "type": "togglePoolBox", id: string, } | { "type": "reviewPoolStop", } | { "type": "reviewPoolClear", } | { "type": "commitPool", } | { "type": "setScope", computer?: string, } | { "type": "setSettingsTab", tab: SettingsTab, } | { "type": "setTheme", theme: Theme, } | { "type": "setPref", pref: Pref, on: boolean, } | { "type": "testNotification", } | { "type": "restoreNormalRefresh", } | { "type": "compactRailMenu", } | { "type": "saveKeybindings", } | { "type": "restoreKeybindings", } | { "type": "leaderMenu", } | { "type": "selectConnection", id: string, } | { "type": "addConnection", } | { "type": "editConnection", } | { "type": "removeConnection", } | { "type": "connectComputer", id: string, } | { "type": "disconnectComputer", id: string, } | { "type": "runCommand", command: Command, };
 
 /**
  * A binding's row on the Keybindings page. Its field is the slot `shortcut-<id>` or
@@ -537,6 +537,10 @@ legacyIdentityUsed: boolean, keybindings?: KeybindingsModel, connections?: Conne
  */
 export type SettingsPage = "appearance" | "notifications" | "diagnostics" | "keybindings" | "connections";
 
+export type SettingsTab = "appearance" | "notifications" | "connections" | "diagnostics" | "keybindings" | "harnesses" | "credentials";
+
+export type SettingsTabsModel = { tabs: Array<TabItem>, };
+
 /**
  * A shortcut pressed directly.
  */
@@ -562,6 +566,11 @@ preparation?: string, archived: boolean,
  * Start applies to this box.
  */
 canStart: boolean, };
+
+/**
+ * One tab in the window's toolbar.
+ */
+export type TabItem = { tab: SettingsTab, title: string, selected: boolean, };
 
 export type Tag = { key: string, value: string, };
 

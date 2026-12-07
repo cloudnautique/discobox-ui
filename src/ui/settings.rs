@@ -26,7 +26,7 @@ pub fn view(w: &Settings, cx: &mut Cx<Settings>) -> El {
         .w_full()
         .h_full()
         .fill(p.surface)
-        .child(tabs(w, &p))
+        .child(scripted_tabs(w, &p))
         .child(col().key("settings-body").grow(1.0).min_h(0.0).w_full().child(body));
     if let Some(e) = &w.editor {
         root = root.child(sheet("connection-editor", 480.0, editor(w, e, &p), &p, |w: &mut Settings| w.editor = None));
@@ -41,6 +41,17 @@ pub fn view(w: &Settings, cx: &mut Cx<Settings>) -> El {
         root = root.child(credentials::modal(editor, &p));
     }
     super::widgets::with_popup(root, &w.popup, p.dark, |w: &mut Settings| &mut w.popup)
+}
+
+/// The toolbar of tabs, drawn by `psycho/settings/tabs.tsx`. The script mounts under its own
+/// key, so the bar keeps its name here, and the window drag is Rust's.
+fn scripted_tabs(w: &Settings, p: &Palette) -> El {
+    #[cfg(test)]
+    if super::parity::rust_oracle() {
+        return tabs(w, p);
+    }
+    let model = super::psycho::settings::tabs_model(w);
+    w.psycho.render_in::<Settings, _>("settingsTabs", &model, p).key("settings-tabs").window_drag()
 }
 
 /// Appearance, Notifications and Diagnostics, drawn by `psycho/settings/pages.tsx`.

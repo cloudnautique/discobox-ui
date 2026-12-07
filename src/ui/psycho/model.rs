@@ -130,6 +130,9 @@ pub enum Action {
         computer: Option<String>,
     },
     // Settings (`settings.rs`), in the Settings window.
+    SetSettingsTab {
+        tab: crate::settings::Tab,
+    },
     SetTheme {
         theme: Theme,
     },

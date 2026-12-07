@@ -239,6 +239,32 @@ pub struct SettingsModel {
     pub fields: u64,
 }
 
+/// One tab in the window's toolbar.
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct TabItem {
+    pub tab: Tab,
+    pub title: String,
+    pub selected: bool,
+}
+
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct SettingsTabsModel {
+    pub tabs: Vec<TabItem>,
+}
+
+pub fn tabs_model(w: &Settings) -> SettingsTabsModel {
+    SettingsTabsModel {
+        tabs: Tab::ALL
+            .into_iter()
+            .map(|tab| TabItem { tab, title: tab.title().to_owned(), selected: w.tab == tab })
+            .collect(),
+    }
+}
+
 /// The model for the page `tab` shows, or none for a tab that is still Rust.
 pub fn model(w: &Settings) -> Option<SettingsModel> {
     let page = SettingsPage::of(w.tab)?;
@@ -369,6 +395,7 @@ fn reads_paused(w: &Settings) -> bool {
 /// Runs a `settings` action in the Settings window.
 pub fn apply(w: &mut Settings, action: Action, tx: Option<&mut Tx>) {
     match action {
+        Action::SetSettingsTab { tab } => w.set_tab(tab),
         Action::SetTheme { theme } => w.patch(move |p| p.app_appearance = theme.into()),
         Action::SetPref { pref, on } => set(w, pref, on),
         Action::TestNotification {} => w.test_notification(),

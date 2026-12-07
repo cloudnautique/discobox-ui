@@ -916,6 +916,35 @@ mod settings_window {
         assert!(w.editor.is_some());
     }
 
+    #[track_caller]
+    fn parity_of(name: &str, w: impl Fn() -> Settings) {
+        use crate::ui::parity;
+        let Some(gpu) = parity::gpu() else { return };
+        for dark in [true, false] {
+            let view = crate::ui::settings::view;
+            let rust = parity::with_rust_views(|| parity::render_view(&gpu, w(), view, SIZE, dark));
+            let script = parity::render_view(&gpu, w(), view, SIZE, dark);
+            parity::assert_same(&format!("{name}-{}", if dark { "dark" } else { "light" }), &rust, &script);
+        }
+    }
+
+    #[test]
+    fn parity_settings_tabs() {
+        parity_of("settings-tabs-appearance", || window(Tab::Appearance));
+        parity_of("settings-tabs-connections", two_computers);
+        parity_of("settings-tabs-credentials", || window(Tab::Credentials));
+    }
+
+    #[test]
+    fn a_tab_press_switches_the_page() {
+        let mut rt = runtime(window(Tab::Appearance), true);
+        press(&mut rt, "tab-diagnostics");
+        assert_eq!(rt.state.tab, Tab::Diagnostics);
+        says(&rt.a11y_json(), &["Automatic refresh"]);
+        let tabs = area::tabs_model(&rt.state).tabs;
+        assert_eq!(tabs.iter().filter(|t| t.selected).count(), 1);
+    }
+
     #[test]
     fn typing_in_a_keybinding_field_edits_its_draft_and_shows() {
         let mut w = window(Tab::Keybindings);
