@@ -1,10 +1,9 @@
 //! Independent task reads and the lead's focus and maximization state.
 
+use super::audit_tools::{Session, open_session, session_screen};
 use super::{BoxRef, Msg, SidebarMode, State};
 use crate::client::{ClientError, Operation, Request, Result, decode};
 use crate::model::{Exec, ExecList, Screen};
-use rune::TextEdit;
-use serde::Deserialize;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tab {
@@ -18,90 +17,32 @@ pub enum Tab {
 impl Tab {
     pub const ALL: [(Tab, &'static str); 4] =
         [(Tab::Terminal, "Terminal"), (Tab::Files, "Files"), (Tab::Changes, "Changes"), (Tab::Services, "Services")];
-
-    pub fn unavailable(self) -> &'static str {
-        match self {
-            Self::Terminal => "Task terminal unavailable",
-            Self::Files => "Files unavailable",
-            Self::Changes => "Changes unavailable",
-            Self::Services => "Services unavailable",
-        }
-    }
-
-    pub fn start_required(self) -> &'static str {
-        match self {
-            Self::Terminal => "This box is stopped. Start this box to open its terminal.",
-            Self::Files => "Start this box to open its files.",
-            Self::Changes => "Start this box to open its changes.",
-            Self::Services => "Start this box to open its services and ports.",
-        }
-    }
-
-    pub fn loading(self) -> &'static str {
-        match self {
-            Self::Terminal => "Loading task…",
-            Self::Files => "Loading files…",
-            Self::Changes => "Opening changes…",
-            Self::Services => "Loading services…",
-        }
-    }
 }
 
-#[derive(Default, Deserialize)]
-#[serde(default)]
-pub struct Services {
-    pub services: Vec<Service>,
+pub struct TerminalPreview {
+    pub exec: Box<Exec>,
+    pub screen: Option<Result<Screen>>,
 }
 
-#[derive(Default, Deserialize)]
-#[serde(default)]
-pub struct Service {
-    pub id: String,
-    pub name: String,
-    pub description: Option<String>,
-    pub status: String,
-    pub ports: Option<Vec<u16>>,
-    pub problem: Option<String>,
-    pub error: Option<String>,
-}
-
-#[derive(Default, Deserialize)]
-#[serde(default)]
-pub struct Directory {
-    pub path: String,
-    pub entries: Vec<Entry>,
-}
-
-#[derive(Default, Deserialize)]
-#[serde(default)]
-pub struct Entry {
-    pub name: String,
-    pub path: String,
-    #[serde(rename = "type")]
-    pub kind: String,
-}
-
-impl Entry {
-    pub fn directory(&self) -> bool {
-        self.kind == "directory" || self.kind == "dir"
-    }
-}
-
-pub enum Data {
-    Terminal { exec: Box<Exec>, screen: Option<Result<Screen>> },
-    Changes(Screen),
-    Files(Directory),
-    Services(Services),
+#[derive(Default)]
+pub enum Changes {
+    #[default]
+    Empty,
+    Loading,
+    NoSaved,
+    Session(Box<Session>),
+    Error(ClientError),
 }
 
 pub struct Pane {
     pub target: BoxRef,
     pub tab: Tab,
-    pub path: Box<TextEdit>,
-    pub content: Option<Result<Data>>,
+    pub terminal: Option<Result<TerminalPreview>>,
     generation: u64,
+    presentation: u64,
     ticket: u64,
-    changes_exec: Option<String>,
+    changes_ticket: u64,
+    pub changes: Changes,
     pub(super) running: bool,
 }
 
@@ -147,7 +88,13 @@ pub struct Update {
     target: BoxRef,
     generation: u64,
     ticket: u64,
-    content: Result<(Data, Option<String>)>,
+    content: PaneUpdate,
+}
+
+enum PaneUpdate {
+    Terminal(Result<TerminalPreview>),
+    Changes(Result<Option<Box<Exec>>>),
+    ChangesScreen(Result<Screen>),
 }
 
 impl State {
@@ -255,16 +202,18 @@ impl State {
         self.read_task_pane();
     }
 
-    fn task_pane(&self, target: BoxRef, tab: Tab) -> Option<Pane> {
+    fn task_pane(&mut self, target: BoxRef, tab: Tab) -> Option<Pane> {
         let generation = self.host(&target.host)?.generation;
+        self.task_rail.next_ticket += 1;
         Some(Pane {
             target,
             tab,
-            path: Box::new(TextEdit::new("")),
-            content: None,
+            terminal: None,
             generation,
+            presentation: self.task_rail.next_ticket,
             ticket: 0,
-            changes_exec: None,
+            changes_ticket: 0,
+            changes: Changes::Empty,
             running: false,
         })
     }
@@ -277,13 +226,37 @@ impl State {
         }
     }
 
-    pub fn task_directory(&mut self, path: &str) {
-        if let Surface::Task(pane) = &mut self.task_rail.surface
-            && pane.tab == Tab::Files
-        {
-            *pane.path = TextEdit::new(path);
-            self.read_task_pane();
+    pub(crate) fn active_task(&self) -> Option<&Pane> {
+        let Surface::Task(pane) = &self.task_rail.surface else { return None };
+        (self.task_rail_visible()
+            && !self.files.visible
+            && self.selected.as_ref() != Some(&pane.target)
+            && self.host(&pane.target.host).is_some_and(|h| h.generation == pane.generation)
+            && self.selected_family().is_some_and(|f| f.contains(&pane.target.host, &pane.target.id)))
+        .then_some(pane)
+    }
+
+    pub(crate) fn task_target(&self, tab: Tab) -> Option<&BoxRef> {
+        self.active_task().filter(|pane| pane.tab == tab).map(|pane| &pane.target)
+    }
+
+    pub(crate) fn network_pane_visible(&self) -> bool {
+        self.task_rail_visible()
+            && !self.files.visible
+            && matches!(&self.task_rail.surface, Surface::Network(pane) if Some(&pane.target) == self.selected.as_ref())
+    }
+
+    pub(crate) fn task_service_slot(&self) -> crate::services::Slot {
+        if matches!(self.task_rail.surface, Surface::Network(_)) {
+            crate::services::Slot::Workspace
+        } else {
+            crate::services::Slot::Task
         }
+    }
+
+    pub(crate) fn task_services_key(&self) -> Option<String> {
+        (self.network_pane_visible() || self.task_target(Tab::Services).is_some())
+            .then(|| self.task_rail.surface.pane().unwrap().presentation.to_string())
     }
 
     fn task_runtime_ready(&self, target: &BoxRef) -> bool {
@@ -292,113 +265,170 @@ impl State {
 
     pub fn read_task_pane(&mut self) {
         let Some(pane) = self.task_rail.surface.pane() else { return };
-        let Some(h) = self.host(&pane.target.host) else { return };
-        let Some(project) = h.project_id.clone() else { return };
-        let connected = h.connection.is_connected() && h.generation == pane.generation;
-        let running = self.task_runtime_ready(&pane.target);
-        let live = running
-            && pane.tab == Tab::Terminal
-            && (h.is_demo() || self.live_terminals && h.client.terminal_transport().is_some());
         let target = pane.target.clone();
-        let (client, tab, generation, path, changes_exec) =
-            (h.client.clone(), pane.tab, h.generation, pane.path.text.trim().to_string(), pane.changes_exec.clone());
-        let error = if !connected {
-            Some("The task’s computer disconnected.")
-        } else if !running && tab != Tab::Terminal {
-            Some(tab.start_required())
-        } else if tab == Tab::Changes && !client.is_demo() {
-            Some("Changes is available in Demo.")
-        } else {
-            None
-        };
+        let running = self.task_runtime_ready(&target);
+        let became_running = running && !pane.running;
+        let tab = pane.tab;
+        let pane = self.task_rail.surface.pane_mut().unwrap();
+        pane.running = running;
+        if became_running {
+            pane.changes = Changes::Empty;
+            pane.changes_ticket = 0;
+        }
+        match tab {
+            Tab::Files => {
+                if !self.sync_files() && self.task_target(Tab::Files).is_some() {
+                    self.load_files(self.files.directory.clone());
+                }
+                return;
+            }
+            Tab::Services => {
+                self.refresh_services_in(self.task_service_slot());
+                return;
+            }
+            Tab::Changes => {
+                self.read_task_changes();
+                return;
+            }
+            Tab::Terminal => {}
+        }
+        let Some(h) = self.host(&target.host) else { return };
+        let Some(project) = h.project_id.clone() else { return };
+        let generation = h.generation;
+        let connected = h.connection.is_connected() && self.task_rail.surface.pane().unwrap().generation == generation;
+        let live = running && (h.is_demo() || self.live_terminals && h.client.terminal_transport().is_some());
+        let client = h.client.clone();
         self.task_rail.next_ticket += 1;
         let ticket = self.task_rail.next_ticket;
         let pane = self.task_rail.surface.pane_mut().unwrap();
         pane.ticket = ticket;
-        pane.running = running;
-        pane.content = error.map(|error| Err(ClientError::new(error)));
-        if pane.content.is_some() {
+        pane.terminal = None;
+        if !connected {
+            pane.terminal = Some(Err(ClientError::new("The task’s computer disconnected.")));
             return;
         }
         self.jobs.spawn(move || {
             let request = |op| Request::new(op).project(&project).sandbox(&target.id);
-            let execs = || {
-                client.perform(&request(Operation::Execs)).and_then(|body| decode::<ExecList>(Operation::Execs, &body))
-            };
-            let screen = |id| {
-                client
-                    .perform(&request(Operation::Screen).exec(id))
-                    .and_then(|body| decode::<Screen>(Operation::Screen, &body))
-            };
-            let content = match tab {
-                Tab::Terminal => execs().and_then(|list| {
+            let result = client
+                .perform(&request(Operation::Execs))
+                .and_then(|body| decode::<ExecList>(Operation::Execs, &body))
+                .and_then(|list| {
                     let exec = list
                         .execs
                         .into_iter()
                         .filter(|e| e.tty && e.id != "primary")
                         .min_by_key(|e| (!e.is_harness(), !e.primary))
                         .ok_or_else(|| ClientError::new("No agent terminal is available for this task."))?;
-                    let screen = (!(live && exec.is_harness() && exec.is_running())).then(|| screen(exec.id.clone()));
-                    Ok((Data::Terminal { exec: Box::new(exec), screen }, None))
-                }),
-                Tab::Files => {
-                    let mut req = request(Operation::Files);
-                    req.remote_path = Some(if path.is_empty() {
-                        execs()
-                            .ok()
-                            .and_then(|list| list.execs.into_iter().find(|e| e.primary).and_then(|e| e.workdir))
-                            .filter(|dir| !dir.is_empty())
-                            .unwrap_or_else(|| "/workspace".into())
-                    } else {
-                        path
-                    });
-                    client
-                        .perform(&req)
-                        .and_then(|body| decode(Operation::Files, &body))
-                        .map(|dir| (Data::Files(dir), None))
-                }
-                Tab::Services => client
-                    .perform(&request(Operation::Services))
-                    .and_then(|body| decode(Operation::Services, &body))
-                    .map(|services| (Data::Services(services), None)),
-                Tab::Changes => {
-                    let exec = changes_exec.map_or_else(
-                        || {
-                            if !client.is_demo() {
-                                return Err(ClientError::new("Changes is available in Demo."));
-                            }
-                            client
-                                .perform(&request(Operation::OpenTool).named("ai.discobox.diff"))
-                                .and_then(|body| decode::<Exec>(Operation::OpenTool, &body))
-                                .map(|exec| exec.id)
-                        },
-                        Ok,
-                    );
-                    exec.and_then(|id| screen(id.clone()).map(|screen| (Data::Changes(screen), Some(id))))
-                }
-            };
-            Msg::Task(Box::new(Update { target, generation, ticket, content }))
+                    let screen = (!(live && exec.is_harness() && exec.is_running()))
+                        .then(|| session_screen(&client, &request(Operation::Screen).exec(&exec.id)));
+                    Ok(TerminalPreview { exec: Box::new(exec), screen })
+                });
+            Msg::Task(Box::new(Update { target, generation, ticket, content: PaneUpdate::Terminal(result) }))
         });
     }
 
-    pub(super) fn apply_task_rail(&mut self, update: Update) {
-        if self.host(&update.target.host).is_none_or(|h| h.generation != update.generation) {
+    fn read_task_changes(&mut self) {
+        let Some(target) = self.task_target(Tab::Changes).cloned() else { return };
+        let Some(host) = self.host(&target.host).filter(|h| h.connection.is_connected()) else { return };
+        let Some(project) = host.project_id.clone() else { return };
+        let (client, generation) = (host.client.clone(), host.generation);
+        let pane = self.task_rail.surface.pane_mut().unwrap();
+        if let Changes::Session(session) = &mut pane.changes {
+            if let Some(req) = session.request_screen(project) {
+                let ticket = pane.changes_ticket;
+                self.jobs.spawn(move || {
+                    Msg::Task(Box::new(Update {
+                        target,
+                        generation,
+                        ticket,
+                        content: PaneUpdate::ChangesScreen(session_screen(&client, &req)),
+                    }))
+                });
+            }
             return;
         }
-        let Some(pane) =
-            self.task_rail.surface.pane_mut().filter(|p| p.ticket == update.ticket && p.target == update.target)
-        else {
+        if matches!(pane.changes, Changes::Loading) {
             return;
-        };
-        pane.content = Some(update.content.map(|(data, diff)| {
-            if let Data::Files(dir) = &data {
-                *pane.path = TextEdit::new(&dir.path);
+        }
+        pane.changes = Changes::Loading;
+        self.task_rail.next_ticket += 1;
+        let ticket = self.task_rail.next_ticket;
+        pane.changes_ticket = ticket;
+        let running = pane.running;
+        self.jobs.spawn(move || {
+            let request = |op| Request::new(op).project(&project).sandbox(&target.id);
+            let result = if running {
+                open_session(&client, &request(Operation::OpenTool).named("ai.discobox.diff")).map(Some)
+            } else {
+                client
+                    .perform(&request(Operation::Execs))
+                    .and_then(|body| decode::<ExecList>(Operation::Execs, &body))
+                    .map(|list| {
+                        list.execs
+                            .into_iter()
+                            .rev()
+                            .find(|exec| {
+                                !exec.id.is_empty()
+                                    && exec.id != "primary"
+                                    && exec.tty
+                                    && !exec.primary
+                                    && exec.metadata.get("tool").is_some_and(|tool| tool == "ai.discobox.diff")
+                                    && exec.metadata.get("review").is_none_or(|review| review != "true")
+                            })
+                            .map(Box::new)
+                    })
+            };
+            Msg::Task(Box::new(Update { target, generation, ticket, content: PaneUpdate::Changes(result) }))
+        });
+    }
+
+    pub(super) fn task_changes_wake(&self) -> Option<f64> {
+        self.task_target(Tab::Changes)?;
+        self.details_interval(true)?;
+        let pane = self.task_rail.surface.pane()?;
+        match &pane.changes {
+            Changes::Session(session) if pane.running || session.screen.is_none() && session.error.is_none() => {
+                session.screen_wake()
             }
-            if diff.is_some() {
-                pane.changes_exec = diff;
+            _ => None,
+        }
+    }
+
+    pub(super) fn tick_task_changes(&mut self) {
+        if self.task_changes_wake().is_some_and(|at| at <= self.now)
+            || self.active_task().is_some_and(|pane| pane.tab == Tab::Changes && matches!(pane.changes, Changes::Empty))
+        {
+            self.read_task_changes();
+        }
+    }
+
+    pub(super) fn apply_task_rail(&mut self, update: Update) {
+        let Update { target, generation, ticket, content } = update;
+        if self.host(&target.host).is_none_or(|h| h.generation != generation) {
+            return;
+        }
+        let Some(pane) = self.task_rail.surface.pane_mut().filter(|p| p.target == target) else { return };
+        match content {
+            PaneUpdate::Terminal(result) if pane.ticket == ticket => pane.terminal = Some(result),
+            PaneUpdate::Changes(result) if pane.changes_ticket == ticket => {
+                pane.changes = match result {
+                    Ok(Some(exec)) => {
+                        Changes::Session(Box::new(Session::new(target, generation, ticket, *exec, self.now)))
+                    }
+                    Ok(None) => Changes::NoSaved,
+                    Err(e) => Changes::Error(e),
+                };
+                if matches!(pane.changes, Changes::Session(_)) {
+                    self.read_task_changes();
+                }
             }
-            data
-        }));
+            PaneUpdate::ChangesScreen(result) if pane.changes_ticket == ticket => {
+                if let Changes::Session(session) = &mut pane.changes {
+                    session.apply_screen(result, self.now);
+                }
+            }
+            _ => {}
+        }
     }
 
     pub(super) fn reconcile_task_rail(&mut self) -> bool {

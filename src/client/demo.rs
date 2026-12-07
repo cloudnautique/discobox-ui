@@ -24,7 +24,6 @@ struct Inner {
     closed_shells: HashSet<(String, String)>,
     shells: HashMap<String, Vec<String>>,
     shell_counter: u64,
-    task_changes: HashSet<String>,
     workspace_sessions: HashMap<(String, String), Value>,
     session_counter: u64,
     new_boxes: Vec<Value>,
@@ -219,29 +218,42 @@ impl Client for DemoClient {
                         .filter(|id| !inner.closed_shells.contains(&(sandbox.clone(), (*id).to_string())))
                         .map(|id| demo_shell(id, status, workdir)),
                 );
+                rows.extend(inner.workspace_sessions.iter().filter_map(|((box_id, _), exec)| {
+                    if box_id != &sandbox {
+                        return None;
+                    }
+                    let mut exec = exec.clone();
+                    exec["status"] = json!(status);
+                    Some(exec)
+                }));
                 ok(json!({ "execs": rows }))
             }
             Operation::Services => ok(json!({"services":[
                 {"id":"web","name":"Development server","description":"Vite preview","status":"running","ports":[5173]},
                 {"id":"api","name":"API","description":"Local application API","status":"running","ports":[8080]}]})),
             Operation::Screen => {
-                if request.exec_id.as_deref() == Some("demo-task-diff") {
-                    if !inner.task_changes.contains(&sandbox) {
-                        return Err(ClientError::new("The Changes session is unavailable."));
-                    }
-                    return ok(json!({"rows":24,"cols":80,"lines":[
-                        "Changes", "", "diff --git a/README.md b/README.md", "+ Verify API pagination."
-                    ],"scrollback":[]}));
-                }
                 if let Some(session) =
                     request.exec_id.as_ref().and_then(|id| inner.workspace_sessions.get(&(sandbox.clone(), id.clone())))
                 {
                     let lines = if session["metadata"]["tool"] == "ai.discobox.diff" {
-                        vec!["Changes", "", "diff --git a/README.md b/README.md", "+ Add a demo workspace preview."]
+                        vec![
+                            "Changes",
+                            "",
+                            "diff --git a/README.md b/README.md",
+                            if sandbox == "demo-api" {
+                                "+ Verify API pagination."
+                            } else {
+                                "+ Add a demo workspace preview."
+                            },
+                        ]
                     } else {
                         vec!["Additional session", "", "Ready for your next message."]
                     };
-                    return ok(json!({"rows":24,"cols":100,"lines":lines,"scrollback":[]}));
+                    let stopped = inner
+                        .overrides
+                        .get(&sandbox)
+                        .map_or(sandbox == "demo-api", |b| b["runtime"]["runtimeState"] != "running");
+                    return ok(json!({"rows":24,"cols":100,"lines":lines,"scrollback":[],"exited":stopped}));
                 }
                 let shell = request.exec_id.as_deref().is_some_and(|e| e.starts_with("shell-"));
                 let created = inner.new_boxes.iter().find(|b| b["id"] == sandbox);
@@ -554,19 +566,6 @@ impl Client for DemoClient {
             ]})),
             Operation::Upload | Operation::Download => {
                 Err(ClientError::new("File transfer is unavailable in the offline demo."))
-            }
-            Operation::OpenTool
-                if request.name.as_deref() == Some("ai.discobox.diff")
-                    && request.action.as_deref() != Some("review") =>
-            {
-                let running = Self::all_boxes(&inner)
-                    .iter()
-                    .any(|b| b["id"] == sandbox && b["runtime"]["runtimeState"] == "running");
-                if !running {
-                    return Err(ClientError::new("Start this box to see its changes."));
-                }
-                inner.task_changes.insert(sandbox);
-                ok(json!({"id":"demo-task-diff","status":"running","tty":true,"metadata":{"tool":"ai.discobox.diff"}}))
             }
             Operation::OpenTool | Operation::NewAgent => {
                 let running = Self::all_boxes(&inner)

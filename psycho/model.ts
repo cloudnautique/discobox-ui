@@ -8,7 +8,7 @@
  * A script's `disabled` is presentation, not permission: each view's `apply` checks again what
  * the Rust view would have disabled.
  */
-export type Action = { "type": "setSection", section: Section, } | { "type": "closeInspector", } | { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, } | { "type": "toggleUsage", } | { "type": "usageDetails", } | { "type": "selectBox", key: BoxKey, shift: boolean, add: boolean, } | { "type": "confirmBox", key: BoxKey, action: string, } | { "type": "toggleGroup", name: string, } | { "type": "setFilter", filter: Filter, } | { "type": "clearFilters", } | { "type": "setScope", computer?: string, };
+export type Action = { "type": "setSection", section: Section, } | { "type": "closeInspector", } | { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, } | { "type": "taskServices", pane: string, action: Action, } | { "type": "toggleUsage", } | { "type": "usageDetails", } | { "type": "selectBox", key: BoxKey, shift: boolean, add: boolean, } | { "type": "confirmBox", key: BoxKey, action: string, } | { "type": "toggleGroup", name: string, } | { "type": "setFilter", filter: Filter, } | { "type": "clearFilters", } | { "type": "setScope", computer?: string, };
 
 /**
  * Everything about one box a view may show.
@@ -231,9 +231,11 @@ live: boolean, reading: boolean, finding: boolean,
 /**
  * Ports can be opened (not the demo, and the session's forwards are up).
  */
-canOpen: boolean, desktopOpening: boolean, errors: Array<string>, desktop: Array<Port>, rows: Array<ServiceRow>, other: Array<Port>, empty: boolean, };
+canOpen: boolean, desktopOpening: boolean, errors: Array<string>, desktop: Array<Port>, rows: Array<ServiceRow>, other: Array<Port>, empty: boolean, savedPorts: Array<number>, };
 
 export type Tag = { key: string, value: string, };
+
+export type TaskServicesModel = { pane: string, services: ServicesModel, };
 
 export type UsageShelfModel = { expanded: boolean, 
 /**

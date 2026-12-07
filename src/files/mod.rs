@@ -7,9 +7,10 @@ mod transfer;
 pub use drag::Status as DragStatus;
 
 use crate::app::{BoxRef, Msg, State};
-use crate::client::Result;
 use crate::client::files::{Entry, Listing, Progress};
+use crate::client::{Operation, Request, Result, decode};
 use crate::jobs::Task;
+use crate::model::{Exec, ExecList};
 use crate::net::transport::runtime;
 use rune::{TextEdit, Tx};
 use std::collections::BTreeSet;
@@ -70,6 +71,7 @@ pub struct Browser {
     pub progress: u64,
     pub drag: drag::DragCache,
     pub preview: Option<preview::Preview>,
+    saved_task: Option<(BoxRef, u64)>,
     preview_ticket: u64,
     task: Option<Task>,
     sequence: u64,
@@ -90,12 +92,17 @@ impl Browser {
         self.can_navigate() && self.loaded && !self.loading
     }
 
+    pub fn is_saved(&self) -> bool {
+        self.saved_task.is_some()
+    }
+
     pub fn selected_entries(&self) -> Vec<Entry> {
         self.entries.iter().filter(|e| self.selected.contains(&e.path)).cloned().collect()
     }
 }
 
 pub enum FilesUpdate {
+    Source(String),
     Listed(Result<Listing>),
     Previewed { ticket: u64, result: Box<Result<preview::Loaded>> },
     Preflight(Result<Conflict>),
@@ -107,13 +114,18 @@ pub enum FilesUpdate {
 
 impl State {
     fn files_target(&self) -> Option<(BoxRef, u64)> {
-        let (host, b) = self.selected_box()?;
-        let target = BoxRef::new(&host.id, &b.id);
+        let target = if self.files.visible {
+            self.selected.as_ref()?
+        } else {
+            self.task_target(crate::app::task_rail::Tab::Files)?
+        };
+        let host = self.host(&target.host)?;
+        let b = host.find(&target.id)?;
         (host.connection.is_connected()
             && host.project_id.is_some()
             && b.has_running_runtime()
-            && !self.is_pending(&target))
-        .then_some((target, host.generation))
+            && !self.is_pending(target))
+        .then(|| (target.clone(), host.generation))
     }
 
     pub fn toggle_files(&mut self) {
@@ -122,45 +134,76 @@ impl State {
     }
 
     pub fn sync_files(&mut self) -> bool {
-        let current = self.files.visible.then(|| self.files_target()).flatten();
+        let current = self.files_target();
         let bound = self.files.identity.as_ref().map(|i| (&i.target, i.generation));
-        let changed = current.as_ref().map(|(target, generation)| (target, *generation)) != bound;
+        let saved = self.task_target(crate::app::task_rail::Tab::Files).and_then(|target| {
+            let generation = self.host(&target.host)?.generation;
+            (current.is_none() && self.files.loaded && bound == Some((target, generation)))
+                .then(|| (target.clone(), generation))
+        });
+        let saved_left = self.files.saved_task.as_ref().is_some_and(|(target, generation)| {
+            self.task_target(crate::app::task_rail::Tab::Files) != Some(target)
+                || self.host(&target.host).is_none_or(|host| host.generation != *generation)
+        });
+        let changed = current.as_ref().map(|(target, generation)| (target, *generation)) != bound || saved_left;
         if changed {
             let mut drag = std::mem::take(&mut self.files.drag);
             drag.clear();
             let counter = self.files.counter.wrapping_add(1);
             let identity = current.map(|(target, generation)| Identity { target, generation, session: counter });
+            let (directory, entries) = if saved.is_some() {
+                (std::mem::take(&mut self.files.directory), std::mem::take(&mut self.files.entries))
+            } else {
+                (String::new(), Vec::new())
+            };
             self.files = Browser {
                 visible: self.files.visible,
                 loading: identity.is_some(),
                 identity,
+                path: TextEdit::new(&directory),
+                directory,
+                entries,
+                loaded: saved.is_some(),
+                saved_task: saved,
                 counter,
                 drag,
                 ..Browser::default()
             };
+            if !self.files.visible
+                && let Some(identity) = self.files.identity.clone()
+                && let Some(host) = self.host(&identity.target.host)
+            {
+                let client = host.client.clone();
+                let request = Request::new(Operation::Execs)
+                    .project(host.project_id.clone().unwrap())
+                    .sandbox(&identity.target.id);
+                let sequence = self.files.sequence;
+                self.jobs.spawn(move || {
+                    let list = client.perform(&request).and_then(|body| decode::<ExecList>(Operation::Execs, &body));
+                    let source = source_directory(list.as_ref().map_or(&[][..], |list| list.execs.as_slice()));
+                    Msg::Files { identity, sequence, update: FilesUpdate::Source(source) }
+                });
+            }
         }
 
         // Bind immediately to invalidate old replies, then wait for this box's exec result.
-        if self.files.source.is_empty()
+        if self.files.visible
+            && self.files.source.is_empty()
             && let Some(identity) = &self.files.identity
             && let Some(details) = self.details.as_ref().filter(|d| {
                 d.target == identity.target && d.generation == identity.generation && (d.loaded || d.error.is_some())
             })
         {
-            let source = details
-                .execs
-                .iter()
-                .filter(|exec| exec.primary)
-                .filter_map(|exec| exec.workdir.as_ref())
-                .find(|path| path.starts_with('/'))
-                .cloned()
-                .unwrap_or_else(|| "/workspace".into());
-            self.files.source.clone_from(&source);
-            self.files.directory.clone_from(&source);
-            self.load_files(source);
+            self.open_file_source(source_directory(&details.execs));
             return true;
         }
         changed
+    }
+
+    fn open_file_source(&mut self, source: String) {
+        self.files.source.clone_from(&source);
+        self.files.directory.clone_from(&source);
+        self.load_files(source);
     }
 
     fn files_access(&self, identity: &Identity, progress: Progress) -> Option<Access> {
@@ -206,6 +249,7 @@ impl State {
             return;
         }
         match update {
+            FilesUpdate::Source(source) => self.open_file_source(source),
             FilesUpdate::Previewed { ticket, result } => self.apply_file_preview(ticket, *result),
             FilesUpdate::Listed(result) => {
                 self.files.loading = false;
@@ -415,4 +459,14 @@ impl State {
             );
         }
     }
+}
+
+fn source_directory(execs: &[Exec]) -> String {
+    execs
+        .iter()
+        .filter(|exec| exec.primary)
+        .filter_map(|exec| exec.workdir.as_ref())
+        .find(|path| path.starts_with('/'))
+        .cloned()
+        .unwrap_or_else(|| "/workspace".into())
 }

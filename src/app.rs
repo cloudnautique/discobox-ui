@@ -340,7 +340,7 @@ pub enum Msg {
     Task(Box<task_rail::Update>),
     Editor(Box<editor::Update>),
     Extra(audit_tools::Update),
-    Services { epoch: u64, update: crate::services::Update },
+    Services { slot: crate::services::Slot, epoch: u64, update: crate::services::Update },
     Approvals { host: String, generation: u64, update: crate::approvals::Update },
     Files { identity: crate::files::Identity, sequence: u64, update: crate::files::FilesUpdate },
     Usage(crate::usage::Reply),
@@ -420,6 +420,7 @@ pub struct State {
     pub editor: editor::EditorState,
     pub extras: audit_tools::WorkspaceExtras,
     pub services: crate::services::Session,
+    pub task_services: crate::services::Session,
     pub shell_dialog: Option<shells::ShellDialog>,
     shell_layouts: std::collections::HashMap<BoxRef, shells::ShellLayout>,
     shell_operations: std::collections::HashMap<BoxRef, u64>,
@@ -498,6 +499,7 @@ impl State {
             live_terminals: false,
             previous_terminal_open: None,
             services: crate::services::Session::default(),
+            task_services: crate::services::Session::default(),
             shell_dialog: None,
             shell_layouts: Default::default(),
             shell_operations: Default::default(),
@@ -1080,6 +1082,7 @@ impl State {
         changed |= self.tick_details(now, true);
         changed |= self.tick_box_link();
         changed |= self.tick_extras();
+        self.tick_task_changes();
         changed |= self.tick_approvals(now);
         changed |= self.tick_usage(now, false);
         changed |= self.sync_terminal();
@@ -1118,7 +1121,8 @@ impl State {
         }
         at.extend(self.save_at);
         at.extend(self.terminal_next_wake());
-        at.extend(self.services.next_wake(self.ports_wake(), self.services_visible()));
+        at.extend(self.services_wake());
+        at.extend(self.task_changes_wake());
         at.extend(self.approvals_wake());
         at.extend(self.report_wake());
         at.extend(self.usage_wake());
@@ -1146,7 +1150,7 @@ impl State {
 
     pub fn apply(&mut self, msg: Msg, now: f64) -> bool {
         match msg {
-            Msg::Services { epoch, update } => self.apply_services(epoch, update, now),
+            Msg::Services { slot, epoch, update } => self.apply_services(slot, epoch, update, now),
             Msg::Terminal { scope, event } => self.apply_terminal(&scope, event),
             Msg::Approvals { host, generation, update } => self.apply_approvals(host, generation, update, now),
             Msg::Editor(update) => match *update {
@@ -2807,59 +2811,171 @@ mod tests {
     }
 
     #[test]
-    fn task_tabs_use_the_child_and_leave_the_lead_selected() {
-        use task_rail::{Data, Surface, Tab};
+    fn task_files_open_preview_and_stage_worker_files() {
+        use rune::{Env, Key, KeyEvent, Mods, Runtime};
+        use task_rail::Tab;
+
         let mut s = demo();
         let lead = r("demo-ui");
         let child = r("demo-api");
         s.open_lead(lead.clone());
         s.open_task(child.clone());
-        s.tick(0.0);
-        let pane = s.task_rail.surface.pane().unwrap();
-        assert_eq!(pane.target, child);
-        assert!(matches!(&pane.content, Some(Ok(Data::Terminal { screen: Some(Ok(screen)), .. })) if screen.exited));
-        s.pick_task_tab(Tab::Changes);
-        assert!(matches!(&s.task_rail.surface.pane().unwrap().content, Some(Err(_))));
-        assert!(s.pending_actions.is_empty());
+        s.pick_task_tab(Tab::Files);
+        settle_terminal(&mut s);
+        assert!(!s.find_box(&child).unwrap().has_running_runtime());
+        assert!(s.files.identity.is_none());
 
         s.box_action(&child, "start", None);
-        for _ in 0..4 {
-            s.tick(0.1);
-        }
-        s.pick_task_tab(Tab::Terminal);
-        s.tick(0.2);
-        assert!(s.terminal_in(terminal::Slot::Task).is_some());
+        settle_terminal(&mut s);
+        assert_eq!(s.files.directory, "/workspace/pagination");
         assert!(s.terminal().is_some());
-        assert_eq!(s.selected.as_ref(), Some(&lead));
-        s.pick_task_tab(Tab::Files);
         assert!(s.terminal_in(terminal::Slot::Task).is_none());
-        s.tick(0.2);
-        assert!(
-            matches!(&s.task_rail.surface.pane().unwrap().content, Some(Ok(Data::Files(dir))) if dir.path == "/workspace/pagination")
-        );
-        s.task_directory("/workspace/pagination/src");
-        s.tick(0.3);
-        assert!(
-            matches!(&s.task_rail.surface.pane().unwrap().content, Some(Ok(Data::Files(dir))) if dir.entries[0].name == "lib.rs")
-        );
-        s.pick_task_tab(Tab::Services);
-        s.tick(0.4);
-        assert!(
-            matches!(&s.task_rail.surface.pane().unwrap().content, Some(Ok(Data::Services(list))) if list.services.len() == 2)
-        );
-        s.pick_task_tab(Tab::Changes);
-        s.tick(0.5);
-        assert!(
-            matches!(&s.task_rail.surface.pane().unwrap().content, Some(Ok(Data::Changes(screen))) if screen.lines[0] == "Changes")
-        );
 
-        s.close_task_pane();
-        s.toggle_task_services();
-        s.tick(0.6);
-        assert!(matches!(&s.task_rail.surface, Surface::Network(pane) if pane.target == lead));
-        assert_eq!(s.selected.as_ref(), Some(&lead));
+        let mut rt = Runtime::new(s, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
+        rt.on_key = Some(crate::on_key);
+        rt.frame(1.0);
+        let (x, y) = rt.find("file-/workspace/pagination/src").unwrap();
+        rt.pointer_move(x, y);
+        for _ in 0..2 {
+            rt.pointer_down(x, y);
+            rt.pointer_up(x, y);
+        }
+        rt.frame(1.1);
+        settle_terminal(&mut rt.state);
+        assert_eq!(rt.state.files.directory, "/workspace/pagination/src");
+        rt.invalidate();
+        rt.frame(1.2);
+        let path = "/workspace/pagination/src/main.rs";
+        let (x, y) = rt.find(&format!("file-{path}")).unwrap();
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        rt.frame(1.21);
+        rt.key(KeyEvent { key: Key::Text(" ".into()), mods: Mods::default() });
+        rt.frame(1.22);
+        settle_terminal(&mut rt.state);
+        assert!(rt.state.files.preview.as_ref().unwrap().document().is_some());
+        rt.state.close_file_preview();
+
+        rt.state.hover_file_drag(path, true, 1.3);
+        let due = rt.state.file_drag_wake().unwrap();
+        rt.state.tick(due);
+        rt.state.tick(due);
+        let staged = rt.state.file_drag_item(path).unwrap();
+        assert!(std::fs::read_to_string(&staged.paths()[0]).unwrap().contains("Hello from a box"));
+        rt.state.box_action(&r("demo-api"), "stop", None);
+        settle_terminal(&mut rt.state);
+        assert_eq!(rt.state.files.directory, "/workspace/pagination/src");
+        assert_eq!(rt.state.files.entries[0].path, path);
+        assert!(rt.state.files.is_saved());
+        assert!(!rt.state.files.can_transfer());
+        rt.state.close_task_pane();
+        settle_terminal(&mut rt.state);
+        assert!(rt.state.files.identity.is_none());
+        assert!(rt.state.files.entries.is_empty());
+        assert_eq!(rt.state.selected.as_ref(), Some(&lead));
     }
 
+    #[test]
+    fn task_changes_uses_the_box_diff_and_reads_saved_output_after_stop() {
+        use rune::{Env, Runtime};
+        use task_rail::{Changes, Tab};
+
+        // The fixture uses the same server-shaped client path without opening a connection.
+        let (mut s, client) = live_terminal_fixture_with_prefs(Prefs::default());
+        let lead = r("demo-ui");
+        let child = r("demo-api");
+        s.open_lead(lead.clone());
+        s.open_task(child.clone());
+        s.pick_task_tab(Tab::Changes);
+        settle_terminal(&mut s);
+        assert!(!client.operations(&child.id).contains(&Operation::OpenTool));
+
+        s.box_action(&child, "start", None);
+        settle_terminal(&mut s);
+        let changes = |s: &State| match &s.task_rail.surface.pane().unwrap().changes {
+            Changes::Session(session) => session.screen.clone().unwrap(),
+            _ => panic!("expected a diff session"),
+        };
+        assert!(changes(&s).lines.iter().any(|line| line == "+ Verify API pagination."));
+        assert!(s.extras.session.is_none());
+        assert_eq!(s.selected.as_ref(), Some(&lead));
+
+        let mut rt = Runtime::new(s, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
+        rt.frame(1.0);
+        assert!(rt.find("task-changes-session").is_some());
+        rt.state.box_action(&child, "stop", None);
+        settle_terminal(&mut rt.state);
+        rt.state.close_task_pane();
+        rt.state.open_task(child.clone());
+        rt.state.pick_task_tab(Tab::Changes);
+        settle_terminal(&mut rt.state);
+        assert!(changes(&rt.state).exited);
+        assert_eq!(client.operations(&child.id).iter().filter(|op| **op == Operation::OpenTool).count(), 1);
+        rt.frame(1.1);
+        assert!(rt.find("start-task").is_some());
+        assert!(rt.find("task-changes-session").is_some());
+    }
+
+    #[test]
+    fn task_services_opens_and_copies_the_workers_ports() {
+        use crate::services::Slot;
+        use rune::{Env, Runtime};
+        use task_rail::Tab;
+
+        let (mut s, client) = live_terminal_fixture_with_prefs(Prefs::default());
+        let lead = r("demo-ui");
+        let child = r("demo-api");
+        s.open_lead(lead.clone());
+        s.open_task(child.clone());
+        s.pick_task_tab(Tab::Services);
+        settle_terminal(&mut s);
+        assert!(!client.operations(&child.id).iter().any(|op| matches!(op, Operation::Sandbox | Operation::Services)));
+        assert!(s.services_in(Slot::Task).ports().next().is_none());
+
+        s.box_action(&child, "start", None);
+        settle_terminal(&mut s);
+        let task_services = s.services_in(Slot::Task);
+        assert!(task_services.is_for(&child.host, &child.id));
+        assert_eq!(task_services.rows.len(), 2);
+        let task_http = task_services.ports().find(|f| f.report.port == 5173).unwrap().address();
+        let task_tcp = task_services.ports().find(|f| f.report.port == 5432).unwrap();
+        let task_address = task_tcp.address();
+        let task_https = task_tcp.url("https").unwrap();
+        assert!(s.services.is_for(&lead.host, &lead.id));
+        assert_ne!(task_http, s.services.ports().find(|f| f.report.port == 5173).unwrap().address());
+
+        let mut rt = Runtime::new(s, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
+        let clipboard = rune::clipboard::memory();
+        rt.use_clipboard(&clipboard);
+        rt.frame(1.0);
+        let click = |rt: &mut Runtime<State>, key, at| {
+            let (x, y) = rt.find(key).unwrap();
+            rt.pointer_down(x, y);
+            rt.pointer_up(x, y);
+            rt.frame(at);
+        };
+        click(&mut rt, "port-5173-false/open", 1.01);
+        assert_eq!(rt.take_url_requests(), [task_http]);
+        click(&mut rt, "port-5432-false/open", 1.02);
+        assert!(rt.popup_menu().unwrap().find("copy").is_some());
+        rt.resolve_popup(Some("https")).unwrap();
+        rt.frame(1.03);
+        assert_eq!(rt.take_url_requests(), [task_https]);
+        click(&mut rt, "port-5432-false/open", 1.04);
+        rt.resolve_popup(Some("copy")).unwrap();
+        rt.frame(1.05);
+        assert_eq!(clipboard.content().unwrap().text(), task_address);
+        assert_eq!(rt.state.selected.as_ref(), Some(&lead));
+
+        rt.state.box_action(&child, "stop", None);
+        settle_terminal(&mut rt.state);
+        assert_eq!(rt.state.services_in(Slot::Task).rows.len(), 2);
+        assert!(rt.state.services_in(Slot::Task).ports().next().is_none());
+        assert!(!rt.state.find_box(&child).unwrap().has_running_runtime());
+        rt.invalidate();
+        rt.frame(1.1);
+        assert!(rt.find("start-task").is_some());
+    }
     #[test]
     fn local_box_link_uses_the_current_computer_and_does_not_start_a_stopped_box() {
         let mut s = demo();
@@ -3561,7 +3677,7 @@ mod tests {
         settle_terminal(&mut s);
         s.toggle_shells();
         s.new_shell(false);
-        s.refresh_services();
+        s.refresh_services_in(crate::services::Slot::Workspace);
         settle_terminal(&mut s);
 
         assert!(s.terminal.is_none());
@@ -3620,7 +3736,7 @@ mod tests {
     #[test]
     fn opening_a_running_task_attaches_its_concrete_agent_without_attaching_the_lead() {
         use crate::client::attach::Status;
-        use task_rail::Data;
+        use task_rail::TerminalPreview;
         use terminal::Slot;
 
         let mut s = live_terminal_fixture();
@@ -3635,8 +3751,8 @@ mod tests {
         settle_terminal(&mut s);
         assert!(s.terminal_in(Slot::Task).is_none());
         assert!(matches!(
-            &s.task_rail.surface.pane().unwrap().content,
-            Some(Ok(Data::Terminal { screen: Some(Ok(_)), .. }))
+            &s.task_rail.surface.pane().unwrap().terminal,
+            Some(Ok(TerminalPreview { screen: Some(Ok(_)), .. }))
         ));
 
         s.pending_actions.clear();
@@ -3646,8 +3762,8 @@ mod tests {
         assert!(s.terminal_in(Slot::Workspace).is_none());
         assert_eq!(s.terminal_status(Slot::Task), Some(&Status::Connecting));
         assert!(matches!(
-            &s.task_rail.surface.pane().unwrap().content,
-            Some(Ok(Data::Terminal { exec, screen: None })) if exec.id == "agent-1"
+            &s.task_rail.surface.pane().unwrap().terminal,
+            Some(Ok(TerminalPreview { exec, screen: None })) if exec.id == "agent-1"
         ));
 
         s.close_task_pane();
@@ -3662,7 +3778,7 @@ mod tests {
     fn opening_a_stopped_task_shows_a_saved_screen_and_waits_for_start() {
         use crate::client::attach::Status;
         use rune::{Env, Runtime};
-        use task_rail::Data;
+        use task_rail::TerminalPreview;
         use terminal::Slot;
 
         let (mut s, client) = live_terminal_fixture_with_prefs(Prefs::default());
@@ -3672,8 +3788,8 @@ mod tests {
         s.open_task(child.clone());
         settle_terminal(&mut s);
         assert!(matches!(
-            &s.task_rail.surface.pane().unwrap().content,
-            Some(Ok(Data::Terminal { screen: Some(Ok(screen)), .. })) if screen.exited
+            &s.task_rail.surface.pane().unwrap().terminal,
+            Some(Ok(TerminalPreview { screen: Some(Ok(screen)), .. })) if screen.exited
         ));
         assert!(s.terminal_in(Slot::Task).is_none());
         assert_eq!(client.attach_attempts(), 0);

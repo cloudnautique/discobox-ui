@@ -2,7 +2,7 @@
 
 use super::{ApiClient, Call, DEFAULT_DEADLINE, get, get_with_legacy, valid_id};
 use crate::client::{ClientError, Operation, Request, Result, decode};
-use crate::model::{Exec, ExecList, Sandbox};
+use crate::model::{Exec, ExecList};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -281,11 +281,9 @@ impl ApiClient {
     }
 
     pub(super) fn open_workspace_session(&self, request: &Request) -> Result<Vec<u8>> {
-        let (_, base, sandbox) = resource_paths(request)?;
-        let b: Sandbox = decode(Operation::Sandboxes, &self.call(get(base.clone()))?)?;
-        if b.id != sandbox || !b.is_running() {
-            return Err(ClientError::new("Start this box to open a session."));
-        }
+        let (_, base, _) = resource_paths(request)?;
+        let start_required = "Start this box to open a session.";
+        self.read_running_box(&base, request, start_required)?;
         let mut payload = json!({"tty":true,"cols":100,"rows":30,"env":{"TERM":"xterm-256color"}});
         if request.operation == Operation::OpenTool {
             let tool_id = valid_id(request.name.as_deref(), "tool")?;
@@ -338,6 +336,7 @@ impl ApiClient {
                 env.insert(key, value);
             }
             for file in &tool.files {
+                self.read_running_box(&base, request, start_required)?;
                 self.prepare_tool_file(&base, file)?;
             }
             payload["command"] = json!(command);
@@ -347,6 +346,7 @@ impl ApiClient {
                 payload["metadata"]["review"] = json!("true");
             }
         }
+        self.read_running_box(&base, request, start_required)?;
         let created = self.call(agent(&base, "/execs?wait=ready", "POST", Some(encode(&payload)))).map_err(|e| {
             ClientError::new(format!("Session creation may have succeeded. Refresh before retrying: {e}"))
         })?;
@@ -358,6 +358,7 @@ impl ApiClient {
         let route = format!("/execs/{id}");
         let accepted =
             |e: ClientError| ClientError::new(format!("Session {id} was created. Refresh before retrying: {e}"));
+        self.read_running_box(&base, request, start_required).map_err(accepted)?;
         self.call(agent(&base, &format!("{route}/start"), "POST", None)).map_err(accepted)?;
         let body = self.call(agent(&base, &route, "GET", None)).map_err(accepted)?;
         let data: Value = decode(request.operation, &body)?;
