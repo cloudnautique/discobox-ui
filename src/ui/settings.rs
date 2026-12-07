@@ -44,10 +44,6 @@ pub fn view(w: &Settings, cx: &mut Cx<Settings>) -> El {
 
 /// Appearance, Notifications and Diagnostics, drawn by `psycho/settings/pages.tsx`.
 fn scripted_page(w: &Settings, p: &Palette) -> El {
-    #[cfg(test)]
-    if super::parity::rust_oracle() && w.tab == Tab::Keybindings {
-        return keybindings(w, p);
-    }
     let Some(model) = super::psycho::settings::model(w) else { return el() };
     let page = super::psycho::with_slots(fields(w, p), || w.psycho.render_in::<Settings, _>("settingsPage", &model, p));
     // The script mounts under its own key, so the form keeps its name here.
@@ -202,125 +198,6 @@ fn link_button(key: &str, title: &str, p: &Palette) -> El {
         .focusable(true)
         .role("button")
         .label(title.to_string())
-}
-
-// ---- Keybindings ----------------------------------------------------------------------------
-
-fn keybindings(w: &Settings, p: &Palette) -> El {
-    let shortcut_errors = w.shortcut_errors();
-    let command_errors = w.command_errors();
-    let mut shortcuts = Vec::new();
-    for (i, (a, edit)) in w.shortcut_drafts.iter().enumerate() {
-        shortcuts.push(binding_line(
-            a.title(),
-            field(&format!("shortcut-{}", a.id()), edit, "Shortcut", false, p)
-                .w(180.0)
-                .on_edit(edit_access(move |w: &mut Settings| &mut w.shortcut_drafts[i].1)),
-            shortcut_errors.get(a).map(String::as_str),
-            p,
-        ));
-    }
-    let modifiers = if MAC { "cmd, shift, option, ctrl" } else { "ctrl, shift, alt" };
-    let example = if MAC { "cmd+n or cmd+shift+[" } else { "mod+shift+n or mod+tab" };
-    shortcuts.push(note(
-        &format!(
-            "Use {example}. Modifiers: {modifiers}. Leave blank to disable. These shortcuts also work in search fields."
-        ),
-        p,
-    ));
-
-    let leader = w.leader;
-    let leader_menu = menu_button("leader", &format!("Control–{}", leader.to_ascii_uppercase()), p).on_press_tx(
-        move |_: &mut Settings, tx: &mut Tx| {
-            let mut menu = PopupMenu::new();
-            for c in 'a'..='z' {
-                menu = menu.item(
-                    PopupItem::new(c.to_string(), format!("Control–{}", c.to_ascii_uppercase())).checked(c == leader),
-                );
-            }
-            tx.popup_menu(menu, "leader", |w: &mut Settings, picked, _| {
-                if let Some(c) = picked.and_then(|s| s.chars().next()) {
-                    w.leader = c;
-                }
-            });
-        },
-    );
-
-    let mut commands = Vec::new();
-    for (i, (c, edit)) in w.command_drafts.iter().enumerate() {
-        commands.push(binding_line(
-            c.title(),
-            field(&format!("command-{i}"), edit, "Keys", true, p)
-                .w(150.0)
-                .on_edit(edit_access(move |w: &mut Settings| &mut w.command_drafts[i].1)),
-            command_errors.get(c).map(String::as_str),
-            p,
-        ));
-    }
-    commands.push(note(
-        "Case matters: A means Shift-A. Separate successive keys with spaces (S 0), alternatives with commas (h, left). Leave blank to unbind. Digits 1–9 select terminal tabs.",
-        p,
-    ));
-
-    let sections = vec![
-        section(Some("App Shortcuts · No Leader Required"), shortcuts, p),
-        section(
-            Some("Leader"),
-            vec![line(
-                "Start a command with",
-                leader_menu,
-                Some(
-                    "Press the leader, then a command. Press it twice to send it literally to the terminal. Escape cancels; an unfinished sequence expires after 3 seconds.",
-                ),
-                p,
-            )],
-            p,
-        ),
-        section(Some("Commands"), commands, p),
-        section(
-            None,
-            vec![note(
-                "Use Open tools for box tools, advanced review, and additional agent sessions. Use the box’s action menu for start, stop, archive, repair, and upgrade. Command keys are handled by this app and are not forwarded to the remote shell.",
-                p,
-            )],
-            p,
-        ),
-    ];
-
-    let mut footer =
-        col().w_full().px(20.0).py(14.0).gap(8.0).fill(p.chrome).border_sides([1.0, 0.0, 0.0, 0.0], p.border);
-    if let Err(e) = w.draft_shortcuts().validate() {
-        footer = footer.child(text(e).font(font::CAPTION).color(p.danger));
-    }
-    if let Err(e) = w.draft_bindings().validate() {
-        footer = footer.child(text(e).font(font::CAPTION).color(p.danger));
-    }
-    let can_save = w.keybindings_valid() && w.keybindings_changed();
-    footer = footer.child(
-        row()
-            .w_full()
-            .center_y()
-            .child(
-                button("restore-keybindings", "Restore Defaults", false, p)
-                    .on_press(Settings::restore_default_keybindings),
-            )
-            .child(el().grow(1.0))
-            .child(action("save-keybindings", "Save Keybindings", true, can_save, p, Settings::save_keybindings)),
-    );
-    col().w_full().h_full().child(form(sections)).child(footer)
-}
-
-/// A binding row: its title, the field, and the field's error beneath when it has one.
-fn binding_line(title: &str, control: El, error: Option<&str>, p: &Palette) -> El {
-    let mut c = col()
-        .px(12.0)
-        .py(7.0)
-        .gap(3.0)
-        .child(row().w_full().gap(12.0).center_y().child(body_text(title, p).grow(1.0)).child(control));
-    if let Some(e) = error {
-        c = c.child(text(e.to_string()).font(font::CAPTION).color(p.danger).wrap().w_full());
-    }
-    c
 }
 
 // ---- Connections ----------------------------------------------------------------------------

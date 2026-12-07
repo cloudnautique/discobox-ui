@@ -865,35 +865,6 @@ mod settings_window {
         rt.frame(0.5);
     }
 
-    #[track_caller]
-    fn parity_of(name: &str, w: impl Fn() -> Settings) {
-        use crate::ui::parity;
-        let Some(gpu) = parity::gpu() else { return };
-        for dark in [true, false] {
-            let view = crate::ui::settings::view;
-            let rust = parity::with_rust_views(|| parity::render_view(&gpu, w(), view, SIZE, dark));
-            let script = parity::render_view(&gpu, w(), view, SIZE, dark);
-            parity::assert_same(&format!("{name}-{}", if dark { "dark" } else { "light" }), &rust, &script);
-        }
-    }
-
-    #[test]
-    fn parity_settings_keybindings() {
-        parity_of("settings-keybindings", || window(Tab::Keybindings));
-        parity_of("settings-keybindings-errors", || {
-            let mut w = window(Tab::Keybindings);
-            w.shortcut_drafts[0].1 = rune::TextEdit::new("shift+q");
-            w.command_drafts[1].1 = rune::TextEdit::new("o");
-            w
-        });
-        parity_of("settings-keybindings-changed", || {
-            let mut w = window(Tab::Keybindings);
-            w.shortcut_drafts[2].1 = rune::TextEdit::new("mod+shift+y");
-            w.leader = 'b';
-            w
-        });
-    }
-
     #[test]
     fn typing_in_a_keybinding_field_edits_its_draft_and_shows() {
         let mut w = window(Tab::Keybindings);
@@ -999,5 +970,8 @@ mod settings_window {
         w.prefs.disable_automatic_guest_reads = true;
         w.legacy_identity_used = true;
         says(&scene(w), &["Clear launch override for next launch", "Iroh identity"]);
+        let a11y = scene(window(Tab::Keybindings));
+        says(&a11y, &["App Shortcuts · No Leader Required", "Start a command with", "Control–A", "Save Keybindings"]);
+        says(&a11y, &["\"o\":\"textbox\"", "Restore Defaults"]);
     }
 }
