@@ -1029,3 +1029,35 @@ mod settings_window {
         says(&a11y, &["Add Connection", "This computer’s name", "Show Boxes returns to the main window"]);
     }
 }
+
+// The Commands sheet (`commands.rs`, `psycho/commands/sheet.tsx`).
+mod commands_sheet {
+    use super::*;
+    use crate::keys::{AppAction, Command};
+    use crate::ui::parity;
+
+    fn open() -> State {
+        let mut s = demo("demo-ui", "services");
+        s.commands_open = true;
+        s
+    }
+
+    #[test]
+    fn parity_commands_sheet() {
+        let Some(gpu) = parity::gpu() else { return };
+        let rebound = || {
+            let mut s = open();
+            s.shortcuts.0.insert(AppAction::ALL[0], String::new());
+            s.bindings.bindings.insert(Command::NewShell, "s".into());
+            s
+        };
+        type Scene = (&'static str, fn() -> State, bool);
+        let scenes: [Scene; 3] =
+            [("commands-dark", open, true), ("commands-light", open, false), ("commands-rebound", rebound, true)];
+        for (name, state, dark) in scenes {
+            let rust = parity::with_rust_views(|| parity::render(&gpu, state(), parity::SIZE, dark));
+            let script = parity::render(&gpu, state(), parity::SIZE, dark);
+            parity::assert_same(name, &rust, &script);
+        }
+    }
+}

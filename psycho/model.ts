@@ -8,7 +8,7 @@
  * A script's `disabled` is presentation, not permission: each view's `apply` checks again what
  * the Rust view would have disabled.
  */
-export type Action = { "type": "setSection", section: Section, } | { "type": "closeInspector", } | { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, } | { "type": "taskServices", pane: string, action: Action, } | { "type": "toggleUsage", } | { "type": "usageDetails", } | { "type": "selectBox", key: BoxKey, shift: boolean, add: boolean, } | { "type": "confirmBox", key: BoxKey, action: string, } | { "type": "toggleGroup", name: string, } | { "type": "setFilter", filter: Filter, } | { "type": "clearFilters", } | { "type": "openLead", key: BoxKey, } | { "type": "toggleInboxSection", state: Work, } | { "type": "setInboxFilter", filter: WorkFilter, } | { "type": "startBox", key: BoxKey, } | { "type": "toggleFiles", } | { "type": "openDesktopWindow", } | { "type": "openEditor", editor: string, } | { "type": "editorMenu", } | { "type": "toolsMenu", } | { "type": "boxMenu", key: BoxKey, } | { "type": "setScope", computer?: string, } | { "type": "setTheme", theme: Theme, } | { "type": "setPref", pref: Pref, on: boolean, } | { "type": "testNotification", } | { "type": "restoreNormalRefresh", } | { "type": "compactRailMenu", } | { "type": "saveKeybindings", } | { "type": "restoreKeybindings", } | { "type": "leaderMenu", } | { "type": "selectConnection", id: string, } | { "type": "addConnection", } | { "type": "editConnection", } | { "type": "removeConnection", } | { "type": "connectComputer", id: string, } | { "type": "disconnectComputer", id: string, };
+export type Action = { "type": "setSection", section: Section, } | { "type": "closeInspector", } | { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, } | { "type": "taskServices", pane: string, action: Action, } | { "type": "toggleUsage", } | { "type": "usageDetails", } | { "type": "selectBox", key: BoxKey, shift: boolean, add: boolean, } | { "type": "confirmBox", key: BoxKey, action: string, } | { "type": "toggleGroup", name: string, } | { "type": "setFilter", filter: Filter, } | { "type": "clearFilters", } | { "type": "openLead", key: BoxKey, } | { "type": "toggleInboxSection", state: Work, } | { "type": "setInboxFilter", filter: WorkFilter, } | { "type": "startBox", key: BoxKey, } | { "type": "toggleFiles", } | { "type": "openDesktopWindow", } | { "type": "openEditor", editor: string, } | { "type": "editorMenu", } | { "type": "toolsMenu", } | { "type": "boxMenu", key: BoxKey, } | { "type": "setScope", computer?: string, } | { "type": "setTheme", theme: Theme, } | { "type": "setPref", pref: Pref, on: boolean, } | { "type": "testNotification", } | { "type": "restoreNormalRefresh", } | { "type": "compactRailMenu", } | { "type": "saveKeybindings", } | { "type": "restoreKeybindings", } | { "type": "leaderMenu", } | { "type": "selectConnection", id: string, } | { "type": "addConnection", } | { "type": "editConnection", } | { "type": "removeConnection", } | { "type": "connectComputer", id: string, } | { "type": "disconnectComputer", id: string, } | { "type": "runCommand", command: Command, };
 
 /**
  * A binding's row on the Keybindings page. Its field is the slot `shortcut-<id>` or
@@ -113,6 +113,18 @@ total: number, running: number, attention: number,
  * Boxes in the multiple selection.
  */
 selection: number, };
+
+export type Command = "tools" | "changes" | "files" | "approvals" | "audit" | "agent" | "previousTerminal" | "nextTerminal" | "newShell" | "services" | "boxChooser" | "previousBox" | "nextBox" | "focus" | "refresh" | "help" | "disconnect";
+
+export type CommandsModel = { 
+/**
+ * The first heading says "macOS shortcuts" there.
+ */
+mac: boolean, shortcuts: Array<Shortcut>, 
+/**
+ * The leader chord, as this platform writes it.
+ */
+leader: string, commands: Array<LeaderCommand>, };
 
 export type Computer = { id: string, name: string, address: string, local: boolean, demo: boolean, state: ConnectionState, 
 /**
@@ -287,6 +299,11 @@ selected: boolean,
 tasks: number, };
 
 /**
+ * A command run after the leader.
+ */
+export type LeaderCommand = { command: Command, title: string, keys: string, };
+
+/**
  * The status light's colour (`widgets::status_light`).
  */
 export type Light = "on" | "off" | "attention" | "error" | "unavailable";
@@ -417,6 +434,15 @@ legacyIdentityUsed: boolean, keybindings?: KeybindingsModel, connections?: Conne
  * The page the script draws; the other tabs are still Rust.
  */
 export type SettingsPage = "appearance" | "notifications" | "diagnostics" | "keybindings" | "connections";
+
+/**
+ * A shortcut pressed directly.
+ */
+export type Shortcut = { title: string, 
+/**
+ * As this platform writes it (`⌘N`, `Ctrl+Shift+N`), or `—` when unbound.
+ */
+keys: string, };
 
 /**
  * `StoppedBoxBar` (§1.3), when the box isn't running.

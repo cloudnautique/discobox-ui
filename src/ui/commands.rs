@@ -1,14 +1,33 @@
 //! The Commands sheet (UX-SPEC §3.4): every shortcut, and the leader commands, which run when
 //! clicked.
 
-use super::icons;
 use super::widgets::{button, sheet};
 use crate::app::State;
-use crate::keys::{AppAction, Command, display};
-use crate::theme::{Palette, font};
-use rune::{Cursor, El, ScrollSpec, Tx, col, el, icon, row, text};
+use crate::theme::Palette;
+use rune::{El, col, el, row};
+#[cfg(test)]
+use {
+    super::icons,
+    crate::keys::{AppAction, Command, display},
+    crate::theme::font,
+    rune::{Cursor, ScrollSpec, Tx, icon, text},
+};
 
 pub fn commands(s: &State, p: &Palette) -> El {
+    #[cfg(test)]
+    if super::parity::rust_oracle() {
+        return rust_commands(s, p);
+    }
+    let footer = row().w_full().px(20.0).py(14.0).child(el().grow(1.0)).child(
+        button("commands-done", "Done", true, p).default_button().on_press(|s: &mut State| s.commands_open = false),
+    );
+    let content =
+        col().w_full().child(s.psycho.render("commands", &super::psycho::commands::model(s), p)).child(footer);
+    sheet("commands", 560.0, content, p, |s: &mut State| s.commands_open = false)
+}
+
+#[cfg(test)]
+fn rust_commands(s: &State, p: &Palette) -> El {
     let header = row()
         .w_full()
         .px(20.0)
