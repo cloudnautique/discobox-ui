@@ -712,55 +712,56 @@ fn json_action(text: &str) -> Action {
     Action::decode(&json(text)).unwrap()
 }
 
-// Pixel parity for the work inbox's move to TSX (`ui::parity`), deleted with the Rust view.
+// The work inbox (`psycho/boxes/inbox.tsx`).
 
-fn assert_parity(name: &str, make: impl Fn() -> State) {
-    let Some(gpu) = crate::ui::parity::gpu() else { return };
-    let dark = make().prefs.app_appearance.is_dark(true);
-    let render = |s| crate::ui::parity::render(&gpu, s, crate::ui::parity::SIZE, dark);
-    let rust = crate::ui::parity::with_rust_views(|| render(make()));
-    crate::ui::parity::assert_same(name, &rust, &render(make()));
+#[test]
+fn scene_inbox() {
+    let a11y = scene(demo("demo-ui", "services"));
+    says(&a11y, &["Needs you, 2", "Investigate integration tests, Failed", "Native macOS workspace, Needs approval"]);
+    assert_eq!(
+        work::model(&demo("demo-ui", "services"), false).sections[0].leads.iter().map(|l| l.tasks).sum::<u32>(),
+        1
+    );
+    let mut s = demo("demo-ui", "services");
+    s.hosts[0].loaded = false;
+    says(&scene(s), &["Loading work…"]);
+    let mut s = demo("demo-ui", "services");
+    s.search.text = "zzzz-no-such-work".into();
+    let a11y = scene(s);
+    says(&a11y, &["No matching work"]);
+    never_says(&a11y, &["Show all work"]);
 }
 
 #[test]
-fn parity_inbox() {
-    assert_parity("inbox", || demo("demo-ui", "services"));
-    assert_parity("inbox-light", || {
-        let mut s = demo("demo-ui", "services");
-        s.prefs.app_appearance = crate::theme::Appearance::Light;
-        s
-    });
-    assert_parity("inbox-nothing-selected", || {
-        let mut s = demo("demo-ui", "services");
-        s.selected = None;
-        s
-    });
+fn inbox_sections_collapse_and_filters_clear() {
+    let mut rt = runtime(demo("demo-ui", "services"));
+    press(&mut rt, "work-section-needsYou");
+    assert!(rt.state.inbox_collapsed.contains(&crate::work::WorkState::NeedsYou));
+    rt.frame(1.0);
+    assert!(rt.find("lead-demo-demo-ui").is_none(), "a collapsed section hides its leads");
+    let mut s = demo("demo-ui", "services");
+    s.inbox_filter = crate::app::InboxFilter::Stopped;
+    let mut rt = runtime(s);
+    press(&mut rt, "clear-inbox-filter");
+    assert_eq!(rt.state.inbox_filter, crate::app::InboxFilter::All);
 }
 
 #[test]
-fn parity_inbox_states() {
-    for state in crate::work::WorkState::ALL {
-        assert_parity(&format!("inbox-collapsed-{state:?}"), || {
-            let mut s = demo("demo-ui", "services");
-            s.toggle_inbox_section(state);
-            s
-        });
-    }
-    for filter in crate::app::InboxFilter::ALL {
-        assert_parity(&format!("inbox-filter-{filter:?}"), || {
-            let mut s = demo("demo-ui", "services");
-            s.inbox_filter = filter;
-            s
-        });
-    }
-    assert_parity("inbox-no-match", || {
-        let mut s = demo("demo-ui", "services");
-        s.search.text = "zzzz-no-such-work".into();
-        s
-    });
-    assert_parity("inbox-loading", || {
-        let mut s = demo("demo-ui", "services");
-        s.hosts[0].loaded = false;
-        s
-    });
+fn a_lead_row_opens_its_work_and_its_menu() {
+    let mut s = demo("demo-ui", "services");
+    s.selected = None;
+    let mut rt = runtime(s);
+    press(&mut rt, "lead-demo-demo-tests");
+    assert_eq!(rt.state.selected, Some(BoxRef::new("demo", "demo-tests")));
+    rt.frame(1.0);
+    let (x, y) = rt.find("lead-demo-demo-ui").expect("row");
+    rt.secondary_down(x, y);
+    rt.secondary_up(x, y);
+    rt.frame(1.1);
+    assert!(rt.popup_menu().expect("the box menu").find("copy-id").is_some());
+    assert_eq!(rt.state.selected, Some(BoxRef::new("demo", "demo-ui")), "the right click previews the box");
+    // A lead that doesn't resolve opens nothing.
+    let mut s = demo("demo-ui", "services");
+    apply(&mut s, json_action(r#"{"type":"openLead","key":{"host":"demo","box":"gone"}}"#), None);
+    assert_eq!(s.selected, Some(BoxRef::new("demo", "demo-ui")));
 }

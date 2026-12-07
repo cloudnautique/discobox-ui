@@ -75,21 +75,39 @@ function Empty({ m }: { m: InboxModel }) {
   );
 }
 
+type Row = { section: WorkSection } | { lead: Lead; needsYou: boolean };
+
+function rows(m: InboxModel): Row[] {
+  const out: Row[] = [];
+  for (const section of m.sections) {
+    out.push({ section });
+    if (!section.collapsed) {
+      for (const lead of section.leads) out.push({ lead, needsYou: section.state === "needsYou" });
+    }
+  }
+  return out;
+}
+
+// The app renders this view only when its model changed, so each render's rows are new.
+let renders = 0;
+
 export function inbox(_view: unknown, m: InboxModel) {
+  const list = rows(m);
+  renders += 1;
+  const render = (row: Row) =>
+    "section" in row ? (
+      <SectionHeader section={row.section} />
+    ) : (
+      <LeadRow lead={row.lead} needsYou={row.needsYou} showComputer={m.showComputer} animate={m.animateLights} />
+    );
+  const key = (row: Row) =>
+    "section" in row ? `work-section-${row.section.state}` : `lead-${row.lead.key.host}-${row.lead.key.box}`;
   return (
     <col w="full" grow={1} minH={0}>
-      <col key="work-list" w="full" px={7} pb={8} gap={1} role="list" label="Work inbox" scrollY grow={1} minH={0}>
-        {(!m.loaded || m.sections.length === 0) && <Empty m={m} />}
-        {m.sections.map((section) => [
-          <SectionHeader section={section} />,
-          section.collapsed
-            ? null
-            : section.leads.map((lead) => (
-                <LeadRow lead={lead} needsYou={section.state === "needsYou"} showComputer={m.showComputer}
-                  animate={m.animateLights} />
-              )),
-        ])}
-      </col>
+      {(!m.loaded || m.sections.length === 0) && <Empty m={m} />}
+      <virtualList key="work-list" px={7} pb={8} gap={1} role="list" label="Work inbox" grow={1} minH={0}
+        count={list.length} estimatedRowHeight={52} version={renders}
+        rowKey={(i) => key(list[i]!)} renderRow={(i) => render(list[i]!)} />
     </col>
   );
 }
