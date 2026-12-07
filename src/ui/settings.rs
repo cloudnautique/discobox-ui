@@ -46,10 +46,6 @@ pub fn view(w: &Settings, cx: &mut Cx<Settings>) -> El {
 /// The toolbar of tabs, drawn by `psycho/settings/tabs.tsx`. The script mounts under its own
 /// key, so the bar keeps its name here, and the window drag is Rust's.
 fn scripted_tabs(w: &Settings, p: &Palette) -> El {
-    #[cfg(test)]
-    if super::parity::rust_oracle() {
-        return tabs(w, p);
-    }
     let model = super::psycho::settings::tabs_model(w);
     w.psycho.render_in::<Settings, _>("settingsTabs", &model, p).key("settings-tabs").window_drag()
 }
@@ -95,54 +91,6 @@ fn fields(w: &Settings, p: &Palette) -> Vec<(String, El)> {
 }
 
 // ---- building blocks ------------------------------------------------------------------------
-
-fn tab_icon(tab: Tab) -> &'static rune::Icon {
-    match tab {
-        Tab::Appearance => &icons::PALETTE,
-        Tab::Notifications => &icons::BELL,
-        Tab::Connections => &icons::NETWORK,
-        Tab::Diagnostics => &icons::ACTIVITY,
-        Tab::Keybindings => &icons::KEYBOARD,
-        Tab::Harnesses => &icons::TERMINAL,
-        Tab::Credentials => &icons::KEY,
-    }
-}
-
-/// The toolbar of tabs, as a macOS Settings window draws its TabView.
-fn tabs(w: &Settings, p: &Palette) -> El {
-    let mut bar = row()
-        .key("settings-tabs")
-        .w_full()
-        .h(58.0)
-        .gap(2.0)
-        .center()
-        .fill(p.chrome)
-        .border_sides([0.0, 0.0, 1.0, 0.0], p.border)
-        .window_drag()
-        .role("tablist");
-    for tab in Tab::ALL {
-        let on = w.tab == tab;
-        let color = if on { p.accent } else { p.text_secondary };
-        let mut t = col()
-            .key(format!("tab-{}", tab.title().to_lowercase()))
-            .w(76.0)
-            .h(48.0)
-            .gap(3.0)
-            .center()
-            .radius(6.0)
-            .cursor(Cursor::Pointer)
-            .role("tab")
-            .checked(on)
-            .focusable(true)
-            .label(tab.title())
-            .on_press(move |w: &mut Settings| w.set_tab(tab))
-            .child(icon(tab_icon(tab), 18.0).color(color))
-            .child(text(tab.title()).font(font::CAPTION).color(if on { p.text } else { p.text_secondary }));
-        t = if on { t.fill(p.hover) } else { t.hover_fill(p.hover) };
-        bar = bar.child(t);
-    }
-    bar
-}
 
 /// A grouped form: sections on the surface, scrolling as one.
 fn form(sections: Vec<El>) -> El {
