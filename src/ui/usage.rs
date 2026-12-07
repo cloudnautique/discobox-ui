@@ -2,64 +2,7 @@ use super::{icons, widgets};
 use crate::app::State;
 use crate::theme::{Palette, font};
 use crate::usage::{Computer, Window, unix_now};
-#[cfg(test)]
-use rune::icon;
 use rune::{El, Phase, ScrollSpec, col, el, row, text};
-
-/// The Rust shelf, kept as the parity oracle for `psycho/usage/shelf.tsx` (`ui::parity`).
-#[cfg(test)]
-pub fn shelf(s: &State, p: &Palette) -> El {
-    let expanded = s.prefs.harness_usage_expanded;
-    let count = s.hosts.iter().filter(|h| h.connection.is_connected()).count();
-    let heading = row()
-        .key("toggle-harness-usage")
-        .grow(1.0)
-        .min_w(0.0)
-        .gap(6.0)
-        .center_y()
-        .focusable(true)
-        .role("button")
-        .label("Harness usage")
-        .on_press(State::toggle_usage)
-        .child(icon(if expanded { &icons::CHEVRON_DOWN } else { &icons::CHEVRON_RIGHT }, 10.0).color(p.text_secondary))
-        .child(text("Harness usage").font(font::CAPTION_SEMIBOLD).color(p.text).truncate())
-        .child(
-            text(if count == 1 { "1 computer".into() } else { format!("{count} computers") })
-                .font(font::CAPTION)
-                .color(p.text_secondary)
-                .truncate(),
-        );
-    let mut header = row().h(34.0).px(10.0).gap(5.0).center_y().child(heading);
-    if expanded && s.usage.computers.values().any(|c| c.reading) {
-        header = header.child(widgets::spinner(12.0, p));
-    }
-    header = header.child(widgets::button("usage-details", "Details…", false, p).on_press(|s: &mut State| {
-        s.usage.show_details = true;
-        if s.usage.computers.is_empty() {
-            s.refresh_usage();
-        }
-    }));
-    let mut result = col().key("harness-usage").w_full().child(widgets::hairline_h(p));
-    if expanded {
-        result = result.child(resize_handle(p));
-    }
-    result = result.child(header);
-    if expanded {
-        let mut cards = col().gap(6.0).px(10.0).pb(8.0);
-        if s.usage.computers.is_empty() {
-            cards = cards.child(
-                text("Connect a computer to see harness usage.").font(font::CAPTION).color(p.text_secondary).wrap(),
-            );
-        }
-        for computer in s.usage.computers.values() {
-            cards = cards.child(computer_card(computer, false, p));
-        }
-        result = result.child(
-            cards.max_h(s.prefs.harness_usage_shelf_height.clamp(120.0, 320.0) as f32).scroll(ScrollSpec::default()),
-        );
-    }
-    result
-}
 
 /// The drag handle above the expanded shelf that sets `harnessUsageShelfHeight` (120 to 320).
 /// The scripted shelf places it as the `usageResize` host node: drags stay in Rust.

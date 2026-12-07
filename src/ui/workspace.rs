@@ -90,13 +90,8 @@ pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El
         .child(body)
 }
 
-/// The inspector, drawn by `psycho/inspector/view.tsx`. In parity tests the Rust view it
-/// replaced draws instead, to compare the two pixel for pixel.
+/// The inspector, drawn by `psycho/inspector/view.tsx`.
 fn inspector(s: &State, h: &Host, b: &Sandbox, p: &Palette) -> El {
-    #[cfg(test)]
-    if super::parity::rust_oracle() {
-        return super::services::inspector(s, h, b, box_facts(b, p), p);
-    }
     s.psycho.render("inspector", &super::psycho::inspector::model(s, h, b), p)
 }
 
@@ -296,30 +291,6 @@ pub(crate) fn box_fact_list(b: &Sandbox) -> Vec<(&'static str, String)> {
         facts.push(("Parent", parent.clone()));
     }
     facts
-}
-
-/// The Rust Box section, kept as the parity oracle for `psycho/inspector` (`ui::parity`).
-#[cfg(test)]
-pub(super) fn box_facts(b: &Sandbox, p: &Palette) -> El {
-    let mut list = col().gap(10.0);
-    for (label, value) in box_fact_list(b) {
-        list = list.child(
-            col()
-                .gap(2.0)
-                .child(text(label).font(font::CAPTION).color(p.text_tertiary))
-                .child(text(value).font(font::CALLOUT).color(p.text).max_lines(2)),
-        );
-    }
-    let mut body = col()
-        .key("inspector-body")
-        .w_full()
-        .padding(14.0)
-        .gap(14.0)
-        .child(text("Details").font(font::HEADLINE).color(p.text));
-    if let Some(d) = b.description() {
-        body = body.child(text(d.to_string()).font(font::CALLOUT).color(p.text_secondary));
-    }
-    body.child(list)
 }
 
 pub(super) fn terminal_text(content: String, p: &Palette) -> El {

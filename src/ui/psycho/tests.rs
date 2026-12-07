@@ -2,7 +2,6 @@ use super::inspector::{self, Section};
 use super::*;
 use crate::app::BoxRef;
 use crate::prefs::Prefs;
-use crate::ui::parity;
 use rune::{Env, Runtime};
 
 /// The demo with `box_id` selected, the inspector open on `section`, and services read.
@@ -334,158 +333,120 @@ fn rune_types_match_the_engine() {
     }
 }
 
-// Pixel parity with the Rust inspector this replaced (`ui::parity`). Each scene renders the
-// whole window twice, with the Rust view and with the script, and the frames must match exactly.
+// Scenes: the window's accessibility tree for a state, as names and roles, with no GPU. The
+// pixel parity these scenes gated (`ui::parity`) passed before the Rust views were removed; what
+// stays checked is what the views say and offer, so a restyle needs no test change.
 
-fn assert_parity(name: &str, make: impl Fn() -> State) {
-    let Some(gpu) = parity::gpu() else { return };
-    let dark = make().prefs.app_appearance.is_dark(true);
-    let rust = parity::with_rust_views(|| parity::render(&gpu, make(), parity::SIZE, dark));
-    let script = parity::render(&gpu, make(), parity::SIZE, dark);
-    parity::assert_same(name, &rust, &script);
+/// Draws `s` and returns the whole window's accessibility tree, failing on a script error.
+fn scene(s: State) -> String {
+    let mut rt = Runtime::new(s, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    rt.frame(0.25);
+    if let Some(error) = rt.state.psycho.script.error() {
+        panic!("script error: {error}");
+    }
+    rt.a11y_json()
+}
+
+#[track_caller]
+fn says(a11y: &str, wanted: &[&str]) {
+    for w in wanted {
+        assert!(a11y.contains(w), "{w:?} missing from {a11y}");
+    }
+}
+
+#[track_caller]
+fn never_says(a11y: &str, unwanted: &[&str]) {
+    for w in unwanted {
+        assert!(!a11y.contains(w), "{w:?} shouldn’t show in {a11y}");
+    }
 }
 
 #[test]
-fn parity_inspector_services() {
-    assert_parity("inspector-services", || demo("demo-ui", "services"));
+fn scene_inspector_sections() {
+    says(&scene(demo("demo-ui", "services")), &["Services", "Box 5173", "Close inspector"]);
+    says(&scene(demo("demo-ui", "box")), &["Details"]);
+    says(&scene(demo("demo-ui", "tags")), &["Tags"]);
 }
 
 #[test]
-fn parity_inspector_services_light() {
-    assert_parity("inspector-services-light", || {
-        let mut s = demo("demo-ui", "services");
-        s.prefs.app_appearance = crate::theme::Appearance::Light;
-        s
-    });
+fn scene_inspector_stopped_and_failed_boxes() {
+    says(&scene(demo("demo-api", "services")), &["Services"]);
+    says(&scene(demo("demo-api", "box")), &["Details"]);
+    says(&scene(demo("demo-tests", "box")), &["Details"]);
 }
 
 #[test]
-fn parity_inspector_box() {
-    assert_parity("inspector-box", || demo("demo-ui", "box"));
+fn scene_inspector_finding_with_errors() {
+    let mut s = demo("demo-ui", "services");
+    s.services.finding = true;
+    s.services.read_error = Some("Couldn’t read services: unix:///run/discobox/agent-socket-0123 refused".into());
+    says(&scene(s), &["Couldn’t read services: unix:///run/discobox/agent-socket-0123 refused"]);
 }
 
 #[test]
-fn parity_inspector_tags() {
-    assert_parity("inspector-tags", || demo("demo-ui", "tags"));
+fn scene_inspector_open_buttons() {
+    let demo_a11y = scene(demo("demo-ui", "services"));
+    let lab_a11y = scene(lab("demo-ui", "services"));
+    says(&lab_a11y, &["Box 5173"]);
+    assert_ne!(demo_a11y, lab_a11y, "Open is enabled only outside the demo");
 }
 
 #[test]
-fn parity_inspector_stopped_box() {
-    assert_parity("inspector-stopped", || demo("demo-api", "services"));
-    assert_parity("inspector-stopped-box", || demo("demo-api", "box"));
+fn scene_inspector_desktop_opening() {
+    let mut s = demo("demo-ui", "services");
+    s.desktops.start_opening_for_test(BoxRef::new("demo", "demo-ui"));
+    assert_ne!(scene(s), scene(demo("demo-ui", "services")), "opening shows progress");
 }
 
 #[test]
-fn parity_inspector_failed_box() {
-    assert_parity("inspector-failed-box", || demo("demo-tests", "box"));
-    assert_parity("inspector-failed-tags", || demo("demo-tests", "tags"));
+fn scene_inspector_without_ports_or_services() {
+    let mut s = demo("demo-ui", "services");
+    s.services.clear_ports_for_test();
+    let a11y = scene(s);
+    says(&a11y, &["not forwarded"]);
+    never_says(&a11y, &["Box 5173"]);
+    let mut s = demo("demo-ui", "services");
+    s.services.clear_ports_for_test();
+    s.services.rows.clear();
+    never_says(&scene(s), &["not forwarded", "Box 5173"]);
 }
 
 #[test]
-fn parity_inspector_finding_with_errors() {
-    assert_parity("inspector-finding", || {
-        let mut s = demo("demo-ui", "services");
-        s.services.finding = true;
-        s.services.read_error = Some(
-            "Couldn’t read services: unix:///run/discobox/agent-socket-0123456789abcdef0123456789abcdef refused".into(),
-        );
-        s
-    });
+fn scene_inspector_service_problem() {
+    let mut s = demo("demo-ui", "services");
+    let row = s.services.rows.first_mut().expect("the demo box has services");
+    row.problem = Some("The development server exited with status 1 after 3 restarts.".into());
+    says(&scene(s), &["The development server exited with status 1 after 3 restarts."]);
 }
 
 #[test]
-fn parity_inspector_can_open() {
-    assert_parity("inspector-can-open", || lab("demo-ui", "services"));
+fn scene_usage_shelf() {
+    let expanded = scene(demo("demo-ui", "services"));
+    let mut s = demo("demo-ui", "services");
+    s.prefs.harness_usage_expanded = false;
+    let collapsed = scene(s);
+    says(&expanded, &["Harness usage"]);
+    says(&collapsed, &["Harness usage"]);
+    assert!(expanded.len() > collapsed.len(), "collapsing hides the readings");
 }
 
 #[test]
-fn parity_inspector_desktop_opening() {
-    assert_parity("inspector-desktop-opening", || {
-        let mut s = demo("demo-ui", "services");
-        s.desktops.start_opening_for_test(BoxRef::new("demo", "demo-ui"));
-        s
-    });
-}
-
-#[test]
-fn parity_inspector_no_ports() {
-    // Services that declare ports the box doesn't report ("missing"), then nothing at all.
-    assert_parity("inspector-no-ports", || {
-        let mut s = demo("demo-ui", "services");
-        s.services.clear_ports_for_test();
-        s
-    });
-    assert_parity("inspector-empty", || {
-        let mut s = demo("demo-ui", "services");
-        s.services.clear_ports_for_test();
-        s.services.rows.clear();
-        s
-    });
-}
-
-#[test]
-fn parity_inspector_service_problem() {
-    assert_parity("inspector-service-problem", || {
-        let mut s = demo("demo-ui", "services");
-        let row = s.services.rows.first_mut().expect("the demo box has services");
-        row.problem = Some("The development server exited with status 1 after 3 restarts.".into());
-        s
-    });
-}
-
-// The usage shelf at the foot of the sidebar.
-
-#[test]
-fn parity_usage_shelf() {
-    assert_parity("usage-expanded", || demo("demo-ui", "services"));
-    assert_parity("usage-expanded-light", || {
-        let mut s = demo("demo-ui", "services");
-        s.prefs.app_appearance = crate::theme::Appearance::Light;
-        s
-    });
-    assert_parity("usage-collapsed", || {
-        let mut s = demo("demo-ui", "services");
-        s.prefs.harness_usage_expanded = false;
-        s
-    });
-}
-
-#[test]
-fn parity_usage_shelf_states() {
-    assert_parity("usage-delayed-warning-reading", || {
-        let mut s = demo("demo-ui", "services");
-        s.prefs.harness_usage_shelf_height = 140.0;
-        for computer in s.usage.computers.values_mut() {
-            computer.reading = true;
-            computer.error = Some("The usage records couldn’t be read.".into());
-            for reading in computer.snapshot.readings.values_mut() {
-                for window in &mut reading.windows {
-                    window.used = 95.4;
-                }
-            }
-        }
-        s
-    });
-    assert_parity("usage-no-readings", || {
-        let mut s = demo("demo-ui", "services");
-        for computer in s.usage.computers.values_mut() {
-            computer.snapshot.readings.clear();
-        }
-        s
-    });
-    assert_parity("usage-loading", || {
-        let mut s = demo("demo-ui", "services");
-        for computer in s.usage.computers.values_mut() {
-            computer.snapshot.readings.clear();
-            computer.reading = true;
-        }
-        s
-    });
-    assert_parity("usage-no-computers", || {
-        let mut s = demo("demo-ui", "services");
-        s.usage.computers.clear();
-        s
-    });
+fn scene_usage_shelf_states() {
+    let mut s = demo("demo-ui", "services");
+    for computer in s.usage.computers.values_mut() {
+        computer.reading = true;
+        computer.error = Some("The usage records couldn’t be read.".into());
+    }
+    says(&scene(s), &["Refresh delayed"]);
+    let mut s = demo("demo-ui", "services");
+    for computer in s.usage.computers.values_mut() {
+        computer.snapshot.readings.clear();
+    }
+    scene(s);
+    let mut s = demo("demo-ui", "services");
+    s.usage.computers.clear();
+    scene(s);
 }
 
 #[test]
