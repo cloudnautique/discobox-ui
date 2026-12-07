@@ -1,0 +1,88 @@
+name: Discobox UI Next
+
+# Discobox UI Next for macOS (arm64): the onboarding prototype as an app of its own, beside
+# Discobox rather than in place of it (src/brand.rs). Same build as Discobox Dev, with
+# `--features next-app`: its own name, bundle id and config folder, no discobox:// links, sample
+# data unless started with --live, and TSX reloaded from --psycho-dir.
+# docs/design/onboarding/NEXT.md says how to run it and iterate on the TSX.
+#
+# It never runs on pushes to branches or on pull requests: start it from the Actions tab (Run
+# workflow, with a branch, tag or commit), or push a next-v* tag.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit to build
+        required: true
+        default: feat/discobox-ui-next
+  push:
+    tags: ['next-v*']
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.run_id }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+  # Optimised (opt-level 3) without LTO, which would double the build for no benefit here.
+  CARGO_PROFILE_RELEASE_LTO: 'off'
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    # A cold-cache optimised build takes about 25 minutes on the hosted arm64 runners.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.ref }}
+          fetch-depth: 0
+      - name: Describe the build
+        id: meta
+        run: |
+          sha=$(git rev-parse --short=7 HEAD)
+          model=$(shasum -a 256 psycho/model.ts | cut -c1-8)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Building Discobox UI Next from $sha (psycho/model.ts $model)" >> "$GITHUB_STEP_SUMMARY"
+      - run: rustc --version
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: discobox-next-macos-arm64
+      - run: cargo build --locked --release --features next-app
+      - name: Check this is the Next build, with the reloader
+        run: |
+          grep -aq DISCOBOX_PSYCHO_DIR target/release/discobox
+          grep -aq ai.discobox.Rune.next target/release/discobox
+          grep -aq discobox-ui-next target/release/discobox
+      - name: Bundle Discobox UI Next.app
+        id: bundle
+        env:
+          DISCOBOX_APP_NAME: Discobox UI Next
+          DISCOBOX_BUNDLE_ID: ai.discobox.Rune.next
+          DISCOBOX_APP_VERSION: next-${{ steps.meta.outputs.sha }}
+          DISCOBOX_NO_URL_SCHEMES: '1'
+        run: |
+          package="discobox-ui-next-macos-arm64-${{ steps.meta.outputs.sha }}"
+          mkdir -p "dist/$package"
+          bash packaging/bundle-macos.sh target/release/discobox "dist/$package/Discobox UI Next.app"
+          # Make sure the bundle can't claim discobox:// links from the real app.
+          if plutil -extract CFBundleURLTypes raw "dist/$package/Discobox UI Next.app/Contents/Info.plist" >/dev/null 2>&1; then
+            echo "::error::the bundle still declares URL schemes"; exit 1
+          fi
+          # No Developer ID or notarization credentials are configured: sign ad hoc, which Apple
+          # silicon requires to launch at all. packaging/next-README.txt says how to open it.
+          codesign --force --deep --sign - "dist/$package/Discobox UI Next.app"
+          codesign --verify --deep --strict "dist/$package/Discobox UI Next.app"
+          cp packaging/next-README.txt "dist/$package/README.txt"
+          cp assets/fonts/OFL.txt "dist/$package/"
+          (cd dist && ditto -c -k --keepParent "$package" "$package.zip")
+          echo "path=dist/$package.zip" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          path: ${{ steps.bundle.outputs.path }}
+          archive: false
+          retention-days: 30
+          if-no-files-found: error

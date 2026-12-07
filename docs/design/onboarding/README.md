@@ -464,7 +464,9 @@ follow `docs/PSYCHOSCRIPT.md` → Porting a view.
 ## Working prototype
 
 `discobox --demo` opens on a working version of this design (`--classic` for the old layout).
-Everything is fake and in-process; nothing reaches a server.
+Everything is fake and in-process; nothing reaches a server. To try it on a Mac next to
+Discobox, build **Discobox UI Next** ([NEXT.md](NEXT.md)): the same prototype as its own app,
+which starts on sample data and reloads the TSX from a folder.
 
 | Where | What |
 | --- | --- |

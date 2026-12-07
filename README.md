@@ -74,6 +74,8 @@ activity to stderr.
 - [SwiftUI behavior reference](docs/UX-SPEC.md)
 - [Server wire protocols](docs/WIRE.md)
 - [Development guidance](CLAUDE.md)
+- [Onboarding design](docs/design/onboarding/README.md), and [Discobox UI Next](docs/design/onboarding/NEXT.md):
+  that prototype as a separate macOS app, on sample data
 
 App state lives in `src/app.rs` and `src/app/`. Views live in `src/ui/`.
 The API and demo clients live in `src/client/`, with transports and identity
