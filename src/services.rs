@@ -332,6 +332,13 @@ impl State {
         }
     }
 
+    /// Reads the listing again and forgets its last answer until then, so the desktop's key (made
+    /// at every boot) is this boot's.
+    pub(crate) fn relist_services_in(&mut self, slot: Slot) {
+        self.services_in_mut(slot).listed = false;
+        self.refresh_services_in(slot);
+    }
+
     pub fn open_services(&mut self) {
         self.prefs.inspector_open = true;
         self.set_inspector_section("services");
@@ -418,6 +425,7 @@ impl State {
                 .as_ref()
                 .zip(identity.as_ref())
                 .is_some_and(|(old, new)| old.target == new.target && old.generation == new.generation);
+            let same_life = old_identity.as_ref().zip(identity.as_ref()).is_some_and(|(old, new)| old.live == new.live);
             if let Some(old) = old_identity.filter(still_running)
                 && !session.bindings.forwards.is_empty()
             {
@@ -426,7 +434,9 @@ impl State {
             let carried = slot == Slot::Task && same_box;
             let rows = if carried { std::mem::take(&mut session.rows) } else { Vec::new() };
             *session = Session {
-                listed: carried && session.listed,
+                // The rows stay on screen across a restart, but a listing from before it is not
+                // this boot's: its desktop key is gone.
+                listed: carried && session.listed && same_life,
                 next_services: identity.as_ref().filter(|i| i.live).map(|_| now),
                 revision: session.revision.wrapping_add(1),
                 epoch: session.epoch.wrapping_add(1),

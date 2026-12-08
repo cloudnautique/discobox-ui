@@ -83,9 +83,8 @@ impl State {
             return;
         }
         self.desktops.waiting = Some(Opening { slot, target, generation, deadline: self.now + 10.0 });
-        if self.services_in(slot).desktop_access().is_none() {
-            self.refresh_services_in(slot);
-        }
+        // Always a fresh listing: a key is made at every boot, and one listed earlier may be stale.
+        self.relist_services_in(slot);
         self.tick_desktop(self.now);
     }
 
@@ -260,5 +259,86 @@ mod tests {
         assert!(!s.desktops.is_opening());
         assert!(s.desktops.launched(&target).is_none(), "opened a desktop without its key");
         assert_eq!(s.notice, Some(("services unavailable".into(), true)));
+    }
+
+    /// A fixture server that makes a new desktop key at every start, like a box does at boot,
+    /// and whose services listing can stop answering.
+    struct Rebooting {
+        demo: DemoClient,
+        boots: std::sync::atomic::AtomicUsize,
+        listing: std::sync::atomic::AtomicBool,
+    }
+
+    impl Client for Rebooting {
+        fn perform(&self, request: &Request) -> Result<Vec<u8>> {
+            use std::sync::atomic::Ordering::Relaxed;
+            if request.operation == Operation::BoxAction && request.action.as_deref() == Some("start") {
+                self.boots.fetch_add(1, Relaxed);
+            }
+            if request.operation == Operation::Services {
+                if !self.listing.load(Relaxed) {
+                    return Err(ClientError::new("services unavailable"));
+                }
+                let key = format!("boot-{}", self.boots.load(Relaxed));
+                return Ok(serde_json::to_vec(&serde_json::json!({"services": [
+                    {"id": "ai.discobox.desktop", "name": "Desktop", "status": "stopped", "accessToken": key},
+                ]}))
+                .unwrap());
+            }
+            self.demo.perform(request)
+        }
+    }
+
+    /// A worker's desktop opened from its task pane after the worker restarts never uses the
+    /// previous boot's key, even though the pane keeps showing the services it last listed.
+    #[test]
+    fn a_restarted_task_never_opens_with_the_previous_boots_key() {
+        use crate::app::task_rail::Tab;
+        use crate::services::Slot;
+        use std::sync::atomic::Ordering::Relaxed;
+
+        let client = Arc::new(Rebooting {
+            demo: DemoClient::new(false),
+            boots: Default::default(),
+            listing: std::sync::atomic::AtomicBool::new(true),
+        });
+        let host = crate::app::Host::new("local", "Fixture", "fixture", true, client.clone());
+        let mut s = State::new(vec![host], Default::default());
+        s.jobs.set_inline(true);
+        s.connect_all();
+        let settle = |s: &mut State, at: f64| {
+            for _ in 0..4 {
+                s.tick(at);
+            }
+        };
+        settle(&mut s, 1.0);
+        let (lead, child) = (BoxRef::new("local", "demo-ui"), BoxRef::new("local", "demo-api"));
+        s.open_lead(lead);
+        s.open_task(child.clone());
+        s.pick_task_tab(Tab::Services);
+        s.box_action(&child, "start", None);
+        settle(&mut s, 1.0);
+        s.open_desktop_in(Slot::Task, child.clone());
+        settle(&mut s, 1.0);
+        assert_eq!(s.desktops.launched(&child).and_then(|l| l.token.as_deref()), Some("boot-1"));
+        s.desktops.close(&child);
+
+        s.box_action(&child, "stop", None);
+        settle(&mut s, 2.0);
+        // The box comes back with a new key, and this time the listing doesn't answer.
+        client.listing.store(false, Relaxed);
+        s.box_action(&child, "start", None);
+        settle(&mut s, 3.0);
+        assert!(s.find_box(&child).unwrap().has_running_runtime());
+        s.open_desktop_in(Slot::Task, child.clone());
+        settle(&mut s, 3.0);
+        assert!(s.desktops.launched(&child).is_none(), "opened with the previous boot's key");
+
+        // A fresh listing opens it with this boot's key.
+        s.tick(14.0);
+        client.listing.store(true, Relaxed);
+        s.open_desktop_in(Slot::Task, child.clone());
+        settle(&mut s, 14.0);
+        assert_eq!(s.desktops.launched(&child).and_then(|l| l.token.as_deref()), Some("boot-2"));
     }
 }
