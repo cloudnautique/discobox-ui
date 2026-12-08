@@ -2983,6 +2983,61 @@ mod tests {
         assert!(rt.find("start-task").is_some());
     }
     #[test]
+    fn task_services_say_finding_ports_until_the_workers_services_arrive() {
+        use crate::services::Slot;
+        use rune::{Env, Runtime};
+        use task_rail::Tab;
+
+        let (mut s, _client) = live_terminal_fixture_with_prefs(Prefs::default());
+        let child = r("demo-api");
+        s.open_lead(r("demo-ui"));
+        s.box_action(&child, "start", None);
+        settle_terminal(&mut s);
+        s.open_task(child.clone());
+        s.pick_task_tab(Tab::Services);
+        settle_terminal(&mut s);
+        // Reopen the worker's pane with the services read still in flight. Its forwards come
+        // back at once; its services take a round trip.
+        s.close_task_pane();
+        s.tick(2.0);
+        s.open_task(child.clone());
+        s.pick_task_tab(Tab::Services);
+        s.jobs.set_inline(false);
+        s.tick(3.0);
+        assert!(s.services_in(Slot::Task).reading);
+        assert!(s.services_in(Slot::Task).ports().next().is_some());
+
+        let mut rt = Runtime::new(s, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
+        rt.frame(3.0);
+        let tree = rt.a11y_json();
+        assert!(tree.contains("Finding ports…"), "no loading state while the services read is in flight");
+        assert!(!tree.contains("Other ports"), "ports listed before their services arrived");
+        assert!(rt.find("reconnect-ports").is_none());
+
+        rt.state.jobs.set_inline(true);
+        settle_terminal(&mut rt.state);
+        rt.invalidate();
+        rt.frame(4.0);
+        let tree = rt.a11y_json();
+        assert!(!tree.contains("Finding ports…"));
+        assert!(tree.contains("Development server"));
+        assert!(rt.find("port-5173-false/open").is_some());
+
+        // Opening the desktop relists the services for a fresh key. The rows on screen stay up
+        // while that read is in flight.
+        rt.state.jobs.set_inline(false);
+        rt.state.open_desktop_in(Slot::Task, child.clone());
+        rt.state.tick(5.0);
+        assert!(rt.state.services_in(Slot::Task).reading);
+        assert!(rt.state.services_in(Slot::Task).desktop_access().is_none(), "the relist forgot the old key");
+        rt.invalidate();
+        rt.frame(5.0);
+        let tree = rt.a11y_json();
+        assert!(!tree.contains("Finding ports…"), "a relist flashed the loading state");
+        assert!(rt.find("port-5173-false/open").is_some());
+    }
+
+    #[test]
     fn local_box_link_uses_the_current_computer_and_does_not_start_a_stopped_box() {
         let mut s = demo();
         s.select(r("demo-ui"));

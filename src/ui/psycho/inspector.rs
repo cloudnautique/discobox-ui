@@ -106,6 +106,9 @@ pub struct ServicesModel {
     pub live: bool,
     pub reading: bool,
     pub finding: bool,
+    /// Live, but its first services answer hasn't arrived: show "Finding ports…" rather than
+    /// ports that regroup under their services a moment later.
+    pub loading: bool,
     /// Ports can be opened (not the demo, and the session's forwards are up).
     pub can_open: bool,
     pub desktop_opening: bool,
@@ -211,10 +214,12 @@ fn services(s: &State, h: &Host, b: &Sandbox, slot: Slot, embedded: bool) -> Ser
             }
         })
         .collect();
+    let live = running && h.connection.is_connected() && !s.is_pending(&target);
     ServicesModel {
         running,
         current,
-        live: running && h.connection.is_connected() && !s.is_pending(&target),
+        live,
+        loading: live && (!current || session.awaiting_services()),
         reading: session.reading,
         finding: session.finding,
         can_open: !s.is_demo() && session.is_available(),

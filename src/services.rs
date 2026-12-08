@@ -235,6 +235,12 @@ impl Session {
         self.forward_error.as_deref().or(self.dial_error.as_deref())
     }
 
+    /// Nothing to show yet: the listing hasn't answered, it failed with nothing to say, and there
+    /// are no last-known rows. A relist (`relist_services_in`) keeps its rows on screen.
+    pub fn awaiting_services(&self) -> bool {
+        !self.listed && self.rows.is_empty() && self.read_error.is_none()
+    }
+
     pub fn is_available(&self) -> bool {
         self.bindings.available.load(Ordering::Relaxed)
     }

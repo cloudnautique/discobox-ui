@@ -16,6 +16,15 @@ function Heading(p: { title: string; glyph: "monitor" | "network" }) {
   );
 }
 
+function Finding() {
+  return (
+    <row gap={8} align="center">
+      <spinner size={14} />
+      <text {...CALLOUT_SECONDARY}>Finding ports…</text>
+    </row>
+  );
+}
+
 function PortRow({ m, port, showName, send }: { m: ServicesModel; port: Port; showName: boolean; send: (action: Action) => void }) {
   const target = { port: port.port, udp: port.udp };
   let open: Child = null;
@@ -77,19 +86,14 @@ export function Services({ m, send = dispatch, embedded = false }: { m: Services
       </col>
     );
   }
-  if (!m.current) {
-    return <col w="full" gap={14} pad={14}>{header}</col>;
+  if (!m.current || m.loading) {
+    return <col w="full" gap={14} pad={14}>{header}{m.loading && <Finding />}</col>;
   }
   return (
     <col w="full" gap={14} pad={14}>
       {header}
       {m.errors.map((message) => <wrapAnywhere font="callout" color="text-secondary" selectable>{message}</wrapAnywhere>)}
-      {m.finding && (
-        <row gap={8} align="center">
-          <spinner size={14} />
-          <text {...CALLOUT_SECONDARY}>Finding ports…</text>
-        </row>
-      )}
+      {m.finding && <Finding />}
       {m.desktop.length > 0 && [
         <Heading title="Desktop" glyph="monitor" />,
         m.desktop.map((port) => <PortRow m={m} send={send} port={port} showName={false} />),
