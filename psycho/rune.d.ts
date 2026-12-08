@@ -36,7 +36,9 @@ declare module "@rune/ui" {
   export interface Props {
     key?: string;
     w?: Size; h?: Size; minW?: number; minH?: number; maxW?: number; maxH?: number;
-    grow?: number; shrink?: number;
+    grow?: number;
+    /** Whether the box may shrink below its content; the engine reads a boolean. */
+    shrink?: boolean;
     pad?: number; px?: number; py?: number; pt?: number; pr?: number; pb?: number; pl?: number;
     /** Left margin. */
     ml?: number;

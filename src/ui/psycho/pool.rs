@@ -113,6 +113,14 @@ pub struct PoolModel {
     pub unplaced: usize,
     /// A running box is selected.
     pub can_stop: bool,
+    /// The list scrolls on its own when it is this tall: exactly its first `rows_fit` rows, so
+    /// the note that says how many show is true. Absent when every row fits, or when the window
+    /// has no room for two rows and the whole sheet scrolls instead.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub list_max: Option<u32>,
+    /// How many rows are in view without scrolling.
+    pub rows_fit: usize,
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
@@ -153,12 +161,86 @@ pub struct PoolSheetModel {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub confirm: Option<PoolConfirmModel>,
+    /// The tallest the scrolling body may be, from the window's height.
+    pub body_max: u32,
 }
 
-pub fn model(s: &State) -> PoolSheetModel {
+/// A box row: padding and one line of text.
+const ROW_HEIGHT: u32 = 35;
+/// The space between rows, and between a row's lines.
+const ROW_GAP: u32 = 6;
+/// A line of caption text, rounded up.
+const NOTE_LINE: u32 = 14;
+/// What the sheet's body holds around the list when only the controls, a one-line health
+/// message, the metric cards, the cache note, the heading and the column titles are shown.
+const BASE_CHROME: u32 = 240;
+/// The window's height the sheet leaves free: its margin, title bar and footer.
+const SHEET_CHROME: u32 = 240;
+
+/// The tallest the sheet's body may be in a window `height` tall.
+fn body_max(height: f32) -> u32 {
+    (height as u32).saturating_sub(SHEET_CHROME).clamp(340, 720)
+}
+
+/// Lines `text` takes wrapped at about `per_line` characters.
+fn lines(text: &str, per_line: usize) -> u32 {
+    text.chars().count().div_ceil(per_line).max(1) as u32
+}
+
+/// A row's height: its line and, selected, what is shown under it.
+fn row_height(b: &PoolBox) -> u32 {
+    let below = b.details.as_ref().map_or(0, |d| u32::from(d.age.is_some()) + 1 + d.processes.len() as u32);
+    ROW_HEIGHT + below * (ROW_GAP + NOTE_LINE)
+}
+
+/// What the sheet shows in its body besides the list, from what the model will draw.
+fn chrome(pool: &PoolModel, s: &PoolSheetModel) -> u32 {
+    let section = 11;
+    let mut chrome = BASE_CHROME + (lines(&pool.health_message, 100) - 1) * NOTE_LINE;
+    if let Some(storage) = &pool.storage {
+        chrome += NOTE_LINE + section + if storage.age.is_some() { NOTE_LINE + section } else { 0 };
+    }
+    if let Some(error) = &s.error {
+        chrome += lines(error, 90) * 17 + 8;
+    }
+    if let Some(notice) = &s.notice {
+        chrome += lines(notice, 100) * NOTE_LINE + 8;
+    }
+    // Below the list: the note about it, the unplaced boxes, the demo's buttons, a reconnect note.
+    chrome += NOTE_LINE + section;
+    if pool.unplaced > 0 {
+        chrome += NOTE_LINE + section;
+    }
+    if s.demo {
+        chrome += 24 + section;
+    }
+    if !s.current && s.error.is_none() {
+        chrome += NOTE_LINE + section;
+    }
+    // Slack for what the estimate can't see, such as a wrapped title.
+    chrome + 8
+}
+
+/// Sizes the box list to the room the body has: the most rows that fit, and their exact height.
+fn fit_list(pool: &mut PoolModel, s: &PoolSheetModel, body: u32) {
+    let room = body.saturating_sub(chrome(pool, s));
+    let (mut used, mut fit) = (0, 0);
+    for b in &pool.boxes {
+        let height = row_height(b);
+        let next = used + height + if fit > 0 { ROW_GAP } else { 0 };
+        if next > room {
+            break;
+        }
+        (used, fit) = (next, fit + 1);
+    }
+    pool.rows_fit = fit;
+    pool.list_max = (fit >= 2 && fit < pool.boxes.len()).then_some(used);
+}
+
+pub fn model(s: &State, window_height: f32) -> PoolSheetModel {
     let r = s.pool_resources.as_ref().expect("the pool sheet is open");
     let boxes = s.resource_boxes();
-    let pool = r.snapshot.pools.iter().find(|pool| Some(&pool.id) == r.pool.as_ref()).map(|pool| {
+    let mut pool = r.snapshot.pools.iter().find(|pool| Some(&pool.id) == r.pool.as_ref()).map(|pool| {
         let (health, messages) =
             pool.health(resources::epoch(), r.error.is_some(), r.invalidated.get(&pool.id).copied());
         let walk = &pool.resources["storage"]["walk"];
@@ -189,6 +271,8 @@ pub fn model(s: &State) -> PoolSheetModel {
             boxes: boxes.iter().map(|b| row(b, r.lead_title(b), r.selected.contains(&b.id))).collect(),
             unplaced: s.unplaced_resource_boxes(),
             can_stop: boxes.iter().any(|b| b.is_running() && r.selected.contains(&b.id)),
+            list_max: None,
+            rows_fit: 0,
         }
     });
     let confirm = r.confirm.as_ref().map(|confirm| {
@@ -201,7 +285,7 @@ pub fn model(s: &State) -> PoolSheetModel {
             boxes: boxes.iter().filter(|b| ids.contains(&b.id)).map(|b| b.title().to_owned()).collect(),
         }
     });
-    PoolSheetModel {
+    let mut sheet = PoolSheetModel {
         computer: r.name.clone(),
         busy: r.busy,
         current: s.pool_resources_current(),
@@ -209,9 +293,15 @@ pub fn model(s: &State) -> PoolSheetModel {
         error: r.error.clone(),
         notice: r.notice.clone(),
         sort: r.sort.name().to_owned(),
-        pool,
+        pool: None,
         confirm,
+        body_max: body_max(window_height),
+    };
+    if let Some(pool) = &mut pool {
+        fit_list(pool, &sheet, sheet.body_max);
     }
+    sheet.pool = pool;
+    sheet
 }
 
 fn row(b: &Sandbox, lead: Option<&str>, selected: bool) -> PoolBox {
