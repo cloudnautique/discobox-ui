@@ -104,6 +104,25 @@ pub enum Action {
     BoxMenu {
         key: BoxKey,
     },
+    // The Pool resources sheet (`pool.rs`).
+    ClosePool {},
+    RefreshPool {},
+    /// Opens the Rust menu of the computer's pools.
+    PoolMenu {},
+    /// Opens the Rust menu of sort orders.
+    PoolSortMenu {},
+    /// Reads the pool's network settings and shows the Network & Trust page.
+    PoolNetwork {},
+    /// Selects or deselects a running box by id.
+    TogglePoolBox {
+        id: String,
+    },
+    /// Opens the Stop confirmation for the selected running boxes (demo only).
+    ReviewPoolStop {},
+    /// Opens the Clear Caches confirmation (demo only).
+    ReviewPoolClear {},
+    /// Runs the confirmation that is showing.
+    CommitPool {},
     // Connections (`connections.rs`).
     /// Scopes the sidebar to one computer by id, or to all with none.
     SetScope {

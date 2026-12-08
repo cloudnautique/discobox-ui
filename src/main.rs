@@ -379,9 +379,14 @@ fn credential_scene(w: &mut settings::Settings, mode: credentials::Mode, edit_ro
 
 /// Headless scenes run against the demo with jobs inline, so a snapshot shows data.
 fn pool_scene(s: &mut State, network: bool, clear: bool) {
+    pool_scene_with(s, network, clear, !network && !clear);
+}
+
+/// The Pool resources sheet; `start` wakes the stopped demo box first.
+fn pool_scene_with(s: &mut State, network: bool, clear: bool, start: bool) {
     demo_scene(s);
     s.jobs.set_inline(true);
-    if !network && !clear {
+    if start {
         s.box_action(&app::BoxRef::new("demo", "demo-api"), "start", None);
         s.tick(0.0);
         s.notice = None;
@@ -986,6 +991,7 @@ fn main() {
                 s.request_shell_rename("shell-2");
             }),
             ("pool-resources", |s| pool_scene(s, false, false)),
+            ("pool-resources-stopped", |s| pool_scene_with(s, false, false, false)),
             ("pool-network", |s| pool_scene(s, true, false)),
             ("pool-clear", |s| pool_scene(s, false, true)),
             ("stopped", |s| {

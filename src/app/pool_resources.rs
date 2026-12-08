@@ -128,11 +128,18 @@ impl State {
         self.pool_resources.as_ref().is_some_and(|r| self.pool_client(&r.target).is_some())
     }
 
+    /// Every non-archived box on the chosen pool, stopped ones included: they still hold disk.
+    ///
+    /// The flat project listing supplies placement and readings. Boxes the event inventory knows
+    /// but that listing left out are added from the inventory, so a box never drops off because
+    /// one read missed it. A box with no reported pool belongs to the project's only pool; with
+    /// several pools it can't be placed, and [`State::unplaced_resource_boxes`] counts it.
     pub fn resource_boxes(&self) -> Vec<&Sandbox> {
         let Some(r) = &self.pool_resources else { return Vec::new() };
         let Some(pool) = &r.pool else { return Vec::new() };
+        let only_pool = r.snapshot.pools.len() == 1;
         let mut boxes: Vec<_> =
-            r.boxes.iter().filter(|b| b.pool_id.as_ref() == Some(pool) && !b.is_archived()).collect();
+            self.resource_candidates().filter(|b| b.reported_pool().map_or(only_pool, |id| id == pool)).collect();
         boxes.sort_by(|a, b| {
             r.sort
                 .reading(b)
@@ -144,6 +151,23 @@ impl State {
         boxes
     }
 
+    /// Non-archived boxes with no reported pool, when the project has several pools.
+    pub fn unplaced_resource_boxes(&self) -> usize {
+        let Some(r) = &self.pool_resources else { return 0 };
+        if r.snapshot.pools.len() <= 1 {
+            return 0;
+        }
+        self.resource_candidates().filter(|b| b.reported_pool().is_none()).count()
+    }
+
+    fn resource_candidates(&self) -> impl Iterator<Item = &Sandbox> {
+        let r = self.pool_resources.as_ref();
+        let listed: &[Sandbox] = r.map_or(&[], |r| &r.boxes);
+        let inventory: &[Sandbox] = r.and_then(|r| self.host(&r.target.host)).map_or(&[], |h| &h.boxes);
+        let ids: HashSet<&str> = listed.iter().map(|b| b.id.as_str()).collect();
+        listed.iter().chain(inventory.iter().filter(move |b| !ids.contains(b.id.as_str()))).filter(|b| !b.is_archived())
+    }
+
     pub fn choose_resource_pool(&mut self, id: String) {
         if let Some(r) = self.pool_resources.as_mut().filter(|r| !r.busy && r.network.is_none()) {
             r.pool = Some(id);
@@ -152,9 +176,13 @@ impl State {
         }
     }
 
+    /// Selects or deselects a running box. Only running boxes can be stopped, so stopped ones
+    /// aren't selectable.
     pub fn toggle_resource_box(&mut self, id: String) {
+        let running = self.resource_boxes().iter().any(|b| b.id == id && b.is_running());
         if let Some(r) = &mut self.pool_resources
             && !r.selected.remove(&id)
+            && running
         {
             r.selected.insert(id);
         }
@@ -317,7 +345,7 @@ impl State {
                     draft.catalog.default_pool_id = snapshot.default_pool_id.clone();
                     draft.catalog.pool_error = None;
                 }
-                r.selected.retain(|id| boxes.iter().any(|b| &b.id == id && !b.is_archived()));
+                r.selected.retain(|id| boxes.iter().any(|b| &b.id == id && b.is_running()));
                 r.boxes = boxes;
                 r.snapshot = snapshot;
             }
@@ -356,5 +384,119 @@ impl State {
                 r.error = Some(e.message);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::prefs::Prefs;
+    use crate::resources::GIB;
+
+    fn sheet() -> State {
+        let mut s = State::new(vec![crate::hosts::demo()], Prefs::default());
+        s.jobs.set_inline(true);
+        s.connect_all();
+        for _ in 0..4 {
+            s.tick(0.0);
+        }
+        s.open_pool_resources("demo");
+        s.tick(0.0);
+        s
+    }
+
+    fn ids(s: &State) -> Vec<&str> {
+        s.resource_boxes().into_iter().map(|b| b.id.as_str()).collect()
+    }
+
+    /// Answers the open sheet's inventory read with `pools` and the flat listing `boxes`.
+    fn read(s: &mut State, pools: Value, boxes: Value) {
+        let target = s.pool_resources.as_ref().unwrap().target.clone();
+        let snapshot = serde_json::from_value(json!({ "pools": pools, "defaultPoolId": "local" })).unwrap();
+        let boxes = serde_json::from_value(boxes).unwrap();
+        s.apply_pool_reply(target, Reply::Inventory(Ok((snapshot, boxes))));
+    }
+
+    fn stopped(id: &str, pool: Value, disk: f64) -> Value {
+        json!({
+            "id": id, "displayName": id, "poolId": pool,
+            "runtime": {"state": "ready", "runtimeState": "stopped",
+                "resources": {"cpu": {"vcpus": 0.4}, "memory": {"currentBytes": GIB}, "storage": {"totalBytes": disk}}},
+        })
+    }
+
+    #[test]
+    fn a_stopped_box_with_disk_usage_is_listed_with_idle_cpu_and_memory() {
+        let s = sheet();
+        let boxes = s.resource_boxes();
+        let b = boxes.iter().find(|b| b.id == "demo-api").expect("the stopped box is listed");
+        assert!(!b.is_running());
+        assert_eq!(Sort::Disk.shown(b), "5.0 GiB");
+        assert_eq!(Sort::Cpu.shown(b), "Idle");
+        assert_eq!(Sort::Memory.shown(b), "Idle");
+        // Sorting by disk ranks it by its disk like any running box.
+        assert_eq!(ids(&s), ["demo-api", "demo-ui"]);
+    }
+
+    #[test]
+    fn every_stopped_box_on_the_pool_is_listed() {
+        let mut s = sheet();
+        let local = json!([{"id": "local", "name": "Development"}]);
+        let running = json!({"id": "run", "displayName": "run", "poolId": "local",
+            "runtime": {"state": "ready", "runtimeState": "running"}});
+        let archived = json!({"id": "gone", "poolId": "local", "runtime": {"state": "archived"}});
+        read(
+            &mut s,
+            local,
+            json!([
+                running,
+                stopped("a", json!("local"), 3.0 * GIB),
+                stopped("b", json!(""), 2.0 * GIB),
+                stopped("c", Value::Null, GIB),
+                archived
+            ]),
+        );
+        // One pool: a box whose listing row carries no pool can only be on it. The demo's
+        // inventory rows, which this listing left out, are listed as well.
+        let mut listed = ids(&s);
+        listed.sort_unstable();
+        assert_eq!(listed, ["a", "b", "c", "demo-api", "demo-ui", "run"]);
+        assert_eq!(s.unplaced_resource_boxes(), 0);
+    }
+
+    #[test]
+    fn with_several_pools_an_unplaced_box_is_counted_not_guessed() {
+        let mut s = sheet();
+        let pools = json!([{"id": "local", "name": "Development"}, {"id": "remote", "name": "Experiments"}]);
+        read(
+            &mut s,
+            pools,
+            json!([
+                stopped("a", json!("local"), GIB),
+                stopped("b", json!("remote"), GIB),
+                stopped("c", json!(""), GIB)
+            ]),
+        );
+        let local = ids(&s);
+        assert!(local.contains(&"a") && local.contains(&"demo-api") && !local.contains(&"b") && !local.contains(&"c"));
+        assert_eq!(s.unplaced_resource_boxes(), 1);
+    }
+
+    #[test]
+    fn only_running_boxes_can_be_selected_and_stopped() {
+        let mut s = sheet();
+        s.toggle_resource_box("demo-api".into());
+        assert!(s.pool_resources.as_ref().unwrap().selected.is_empty());
+        s.review_pool_action(false);
+        assert!(s.pool_resources.as_ref().unwrap().confirm.is_none());
+        s.toggle_resource_box("demo-ui".into());
+        s.review_pool_action(false);
+        assert!(matches!(&s.pool_resources.as_ref().unwrap().confirm, Some(Confirm::Stop(ids)) if ids == &["demo-ui"]));
+        s.pool_resources.as_mut().unwrap().confirm = None;
+        // Clearing caches stops only the running boxes.
+        s.review_pool_action(true);
+        assert!(
+            matches!(&s.pool_resources.as_ref().unwrap().confirm, Some(Confirm::Clear(ids)) if ids == &["demo-ui"])
+        );
     }
 }
