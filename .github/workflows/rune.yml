@@ -5,8 +5,9 @@ on:
   push:
     branches: [main]
     tags: ['rune-v*']
+  # Every PR, including one based on another PR's branch: the matrix diffs against the PR's own
+  # base (rune_matrix.py), and caches are only saved from main.
   pull_request:
-    branches: [main]
   workflow_dispatch:
 
 # Group runs per PR. Every other run gets its own group because GitHub can
