@@ -92,7 +92,7 @@ declare module "@rune/ui" {
     | "ellipsis" | "layers" | "pause-circle" | "play" | "plus" | "palette" | "bell" | "activity"
     | "keyboard" | "key" | "check-circle";
   /** The app's text styles (`theme::font`) the `wrapAnywhere` host node takes. */
-  export type FontName = "caption" | "callout" | "callout-medium" | "body" | "headline";
+  export type FontName = "caption" | "callout" | "callout-medium" | "body" | "headline" | "mono-caption";
 
   export interface IconProps { key?: string; size?: number; color?: Color }
   export interface SpinnerProps { key?: string; size?: number }
@@ -144,7 +144,10 @@ declare module "@rune/ui" {
     /** Dimmed and not pressable when false. */
     enabled?: boolean;
     label: string;
-    onToggle: () => void;
+    /** Out of the focus order, for a row that presses on the switch's behalf. */
+    focusable?: boolean;
+    /** Left out, the switch is only drawn. */
+    onToggle?: () => void;
   }
 }
 

@@ -985,6 +985,28 @@ mod settings_window {
         assert!(w.catalog.busy && w.catalog.error.is_none());
     }
 
+    /// Credentials, with the demo token's sheet open on its loaded details.
+    fn credential_window() -> Settings {
+        use super::super::settings::CredentialMode;
+        let mut w = catalog_window(Tab::Credentials);
+        let id = area::model(&w).and_then(|m| m.catalog).unwrap().credentials[0].id.clone();
+        area::apply(&mut w, Action::OpenCredential { id, mode: CredentialMode::Details }, None);
+        w.tick();
+        assert!(w.credentials.editor.as_ref().is_some_and(|e| !e.original.is_null()), "the details loaded");
+        w
+    }
+
+    fn credential(f: impl Fn(&mut crate::credentials::Editor)) -> impl Fn() -> Settings {
+        move || {
+            let mut w = credential_window();
+            let e = w.credentials.editor.as_mut().unwrap();
+            // The default expiry is a day from now; pin it so both renders agree.
+            e.expiry = rune::TextEdit::new("2030-01-01T00:00:00Z");
+            f(e);
+            w
+        }
+    }
+
     const PEER: &str = "d1-abcdefg-hijkmnp-qrstvwx-yz01234-56789ab-cdefghj-kmnpqrs-tvwxyz0";
 
     #[test]
@@ -1025,6 +1047,63 @@ mod settings_window {
         w.editor.as_mut().unwrap().loading_identity = true;
         area::apply(&mut w, Action::ShowPeerId {}, None);
         assert!(w.editor.as_ref().unwrap().peer_id.is_none());
+    }
+
+    #[test]
+    fn scene_credential_sheet() {
+        says(
+            &scene(credential_window()),
+            &["Credential details", "GitHub token", "Shared project credential · token", "Edit routes…"],
+        );
+        says(&scene(credential_window()), &["GET api.github.com/repos/example/project/**", "credential-save"]);
+        let w = credential(|e| e.mode = crate::credentials::Mode::Delete)();
+        says(&scene(w), &["Delete credential?", "Delete GitHub token from this server?", "credential-delete"]);
+    }
+
+    #[test]
+    fn the_credential_sheet_presses_and_types_through_the_script() {
+        use crate::credentials::Mode;
+        let mut rt = runtime(credential_window(), true);
+        press(&mut rt, "credential-limit");
+        rt.paste("1");
+        rt.frame(1.0);
+        assert_eq!(rt.state.credentials.editor.as_ref().unwrap().limit.text, "288001");
+        press(&mut rt, "credential-edit-routes");
+        assert!(rt.state.credentials.editor.as_ref().unwrap().mode == Mode::EditRoutes);
+        says(&rt.a11y_json(), &["Edit routes", "Enter one Discobox route per line.", "Use these routes"]);
+
+        let mut rt = runtime(credential(|e| e.mode = Mode::Rotate)(), true);
+        press(&mut rt, "credential-expiry-toggle");
+        assert!(rt.state.credentials.editor.as_ref().unwrap().expires);
+        says(&rt.a11y_json(), &["Expires", "credential-expiry"]);
+
+        // Refusals: routes on another step, routes it can't edit, and the expiry while busy.
+        let mut w = credential(|e| e.mode = Mode::Rotate)();
+        area::apply(&mut w, Action::EditCredentialRoutes {}, None);
+        assert!(w.credentials.editor.as_ref().unwrap().mode == Mode::Rotate);
+        let mut w = credential(|e| e.routes_valid = false)();
+        area::apply(&mut w, Action::EditCredentialRoutes {}, None);
+        assert!(w.credentials.editor.as_ref().unwrap().mode == Mode::Details);
+        let mut w = credential(|e| {
+            e.mode = Mode::Rotate;
+            e.busy = true;
+        })();
+        area::apply(&mut w, Action::ToggleCredentialExpiry {}, None);
+        assert!(!w.credentials.editor.as_ref().unwrap().expires);
+        let mut w = credential_window();
+        area::apply(&mut w, Action::ToggleCredentialExpiry {}, None);
+        assert!(!w.credentials.editor.as_ref().unwrap().expires, "toggled the expiry outside Rotate");
+    }
+
+    #[test]
+    fn the_credential_model_never_carries_the_token() {
+        let w = credential(|e| {
+            e.mode = crate::credentials::Mode::Rotate;
+            e.token = rune::TextEdit::new("ghp_secret_value");
+        })();
+        let model = area::credential_sheet(w.credentials.editor.as_ref().unwrap());
+        let json = serde_json::to_string(&model).unwrap();
+        assert!(!json.contains("ghp_secret_value"), "{json}");
     }
 
     #[test]

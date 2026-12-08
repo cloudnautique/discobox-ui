@@ -8,7 +8,7 @@
  * A script's `disabled` is presentation, not permission: each view's `apply` checks again what
  * the Rust view would have disabled.
  */
-export type Action = { "type": "setSection", section: Section, } | { "type": "closeInspector", } | { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, } | { "type": "taskServices", pane: string, action: Action, } | { "type": "toggleUsage", } | { "type": "usageDetails", } | { "type": "selectBox", key: BoxKey, shift: boolean, add: boolean, } | { "type": "confirmBox", key: BoxKey, action: string, } | { "type": "toggleGroup", name: string, } | { "type": "setFilter", filter: Filter, } | { "type": "clearFilters", } | { "type": "openLead", key: BoxKey, } | { "type": "toggleInboxSection", state: Work, } | { "type": "setInboxFilter", filter: WorkFilter, } | { "type": "startBox", key: BoxKey, } | { "type": "toggleFiles", } | { "type": "openDesktopWindow", } | { "type": "openEditor", editor: string, } | { "type": "editorMenu", } | { "type": "toolsMenu", } | { "type": "boxMenu", key: BoxKey, } | { "type": "closePool", } | { "type": "refreshPool", } | { "type": "poolMenu", } | { "type": "poolSortMenu", } | { "type": "poolNetwork", } | { "type": "togglePoolBox", id: string, } | { "type": "reviewPoolStop", } | { "type": "reviewPoolClear", } | { "type": "commitPool", } | { "type": "setScope", computer?: string, } | { "type": "catalogComputerMenu", } | { "type": "makeDefaultHarness", id: string, } | { "type": "manageHarness", id: string, } | { "type": "openCredential", id: string, mode: CredentialMode, } | { "type": "refreshCatalog", } | { "type": "kindMenu", } | { "type": "toggleEnrollment", } | { "type": "toggleAdvanced", } | { "type": "setDirectOnly", on: boolean, } | { "type": "showPeerId", } | { "type": "copyPeerId", } | { "type": "copyEnrollment", } | { "type": "setSettingsTab", tab: SettingsTab, } | { "type": "setTheme", theme: Theme, } | { "type": "setPref", pref: Pref, on: boolean, } | { "type": "testNotification", } | { "type": "restoreNormalRefresh", } | { "type": "compactRailMenu", } | { "type": "saveKeybindings", } | { "type": "restoreKeybindings", } | { "type": "leaderMenu", } | { "type": "selectConnection", id: string, } | { "type": "addConnection", } | { "type": "editConnection", } | { "type": "removeConnection", } | { "type": "connectComputer", id: string, } | { "type": "disconnectComputer", id: string, } | { "type": "runCommand", command: Command, };
+export type Action = { "type": "setSection", section: Section, } | { "type": "closeInspector", } | { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, } | { "type": "taskServices", pane: string, action: Action, } | { "type": "toggleUsage", } | { "type": "usageDetails", } | { "type": "selectBox", key: BoxKey, shift: boolean, add: boolean, } | { "type": "confirmBox", key: BoxKey, action: string, } | { "type": "toggleGroup", name: string, } | { "type": "setFilter", filter: Filter, } | { "type": "clearFilters", } | { "type": "openLead", key: BoxKey, } | { "type": "toggleInboxSection", state: Work, } | { "type": "setInboxFilter", filter: WorkFilter, } | { "type": "startBox", key: BoxKey, } | { "type": "toggleFiles", } | { "type": "openDesktopWindow", } | { "type": "openEditor", editor: string, } | { "type": "editorMenu", } | { "type": "toolsMenu", } | { "type": "boxMenu", key: BoxKey, } | { "type": "closePool", } | { "type": "refreshPool", } | { "type": "poolMenu", } | { "type": "poolSortMenu", } | { "type": "poolNetwork", } | { "type": "togglePoolBox", id: string, } | { "type": "reviewPoolStop", } | { "type": "reviewPoolClear", } | { "type": "commitPool", } | { "type": "setScope", computer?: string, } | { "type": "catalogComputerMenu", } | { "type": "makeDefaultHarness", id: string, } | { "type": "manageHarness", id: string, } | { "type": "openCredential", id: string, mode: CredentialMode, } | { "type": "refreshCatalog", } | { "type": "kindMenu", } | { "type": "toggleEnrollment", } | { "type": "toggleAdvanced", } | { "type": "setDirectOnly", on: boolean, } | { "type": "showPeerId", } | { "type": "copyPeerId", } | { "type": "copyEnrollment", } | { "type": "editCredentialRoutes", } | { "type": "toggleCredentialExpiry", } | { "type": "setSettingsTab", tab: SettingsTab, } | { "type": "setTheme", theme: Theme, } | { "type": "setPref", pref: Pref, on: boolean, } | { "type": "testNotification", } | { "type": "restoreNormalRefresh", } | { "type": "compactRailMenu", } | { "type": "saveKeybindings", } | { "type": "restoreKeybindings", } | { "type": "leaderMenu", } | { "type": "selectConnection", id: string, } | { "type": "addConnection", } | { "type": "editConnection", } | { "type": "removeConnection", } | { "type": "connectComputer", id: string, } | { "type": "disconnectComputer", id: string, } | { "type": "runCommand", command: Command, };
 
 /**
  * A binding's row on the Keybindings page. Its field is the slot `shortcut-<id>` or
@@ -158,6 +158,12 @@ connected: boolean, busy: boolean, error?: string, harnesses: Array<CatalogHarne
  */
 empty?: string, };
 
+/**
+ * A value a save would change, before and after. An empty host or route list is shown as
+ * "Any host" or "No allowed destinations".
+ */
+export type Change = { from: string, to: string, };
+
 export type Command = "tools" | "changes" | "files" | "approvals" | "audit" | "agent" | "previousTerminal" | "nextTerminal" | "newShell" | "services" | "boxChooser" | "previousBox" | "nextBox" | "focus" | "refresh" | "help" | "disconnect";
 
 export type CommandsModel = { 
@@ -243,6 +249,42 @@ live: boolean, connect?: ConnectButton, error?: string, };
  * What a credential's button opens.
  */
 export type CredentialMode = "rotate" | "details" | "delete";
+
+/**
+ * The credential sheet's body. Its fields are the slots `credential-host`, `credential-limit`,
+ * `credential-route-draft`, `credential-token` (secure) and `credential-expiry`; the title and
+ * every footer button (Save, Confirm save, Rotate token, Delete, …) stay Rust.
+ */
+export type CredentialModel = { step: CredentialStep, name: string, busy: boolean, error?: string, 
+/**
+ * Details: the server's metadata has arrived; its `type`; a legacy single-host credential.
+ */
+loaded: boolean, kind: string, legacy: boolean, 
+/**
+ * Details: the routes, when this client can edit them.
+ */
+routes?: string, 
+/**
+ * Details: the server reports an editable lifetime limit, and why the draft can't be saved.
+ */
+hasLimit: boolean, limitError?: string, 
+/**
+ * Edit routes: the draft is blank.
+ */
+draftEmpty: boolean, 
+/**
+ * Review: what the save changes.
+ */
+lifetime?: Change, host?: Change, sharedRoutes?: Change, 
+/**
+ * Rotate: record the new token's expiry.
+ */
+expires: boolean, };
+
+/**
+ * The step a credential sheet is on (`credentials::Mode`).
+ */
+export type CredentialStep = "details" | "editRoutes" | "reviewLimits" | "rotate" | "rotated" | "delete";
 
 export type EditorChoice = { id: string, name: string, };
 
@@ -606,7 +648,7 @@ export type SettingsPage = "appearance" | "notifications" | "diagnostics" | "key
  * A sheet over the Settings window, drawn by `psycho/settings/sheets.tsx`. Its frame and its
  * default button stay Rust.
  */
-export type SettingsSheet = { "sheet": "remove", name: string, } | { "sheet": "editor" } & EditorModel;
+export type SettingsSheet = { "sheet": "remove", name: string, } | { "sheet": "editor" } & EditorModel | { "sheet": "credential" } & CredentialModel;
 
 export type SettingsTab = "appearance" | "notifications" | "connections" | "diagnostics" | "keybindings" | "harnesses" | "credentials";
 

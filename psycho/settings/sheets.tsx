@@ -5,6 +5,7 @@ import type { Child, IconName } from "@rune/ui";
 import type { EditorModel, SettingsSheet } from "../model";
 import { Button, HEADLINE, MenuButton, MONO_CAPTION } from "../widgets";
 import { Caption, Line, Note, Section } from "./form";
+import { credential } from "./credential";
 
 const PLACEHOLDER_LABEL = { remote: "Server address", http: "Server address", socket: "Socket address" };
 
@@ -121,5 +122,7 @@ export function settingsSheet(_view: unknown, m: SettingsSheet) {
       );
     case "editor":
       return editor(m);
+    case "credential":
+      return credential(m);
   }
 }
