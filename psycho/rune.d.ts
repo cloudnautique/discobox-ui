@@ -102,7 +102,7 @@ declare module "@rune/ui" {
     key?: string;
     light: import("./model").Light;
     working?: boolean;
-    /** Turn the working arc; off when the window is inactive or motion is reduced. */
+    /** Turn the working arc; off when the window is hidden or motion is reduced. */
     animate?: boolean;
   }
   export interface SemanticsProps {

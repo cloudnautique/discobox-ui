@@ -732,7 +732,7 @@ Light geometry and states:
   - unavailable: a hollow ring;
   - attention: `activityAttention`;
   - error: `activityFailure`.
-- Working adds a 14 px arc (trim 0–0.64, line 1.25) rotating once per 1.35 s. It is static under reduce-motion or when the app is inactive.
+- Working adds a 14 px arc (trim 0–0.64, line 1.25) rotating once per 1.35 s. It is static under reduce-motion or while the window is minimised or hidden. (The SwiftUI app also stops it when the app is inactive; the desktop app keeps it turning in an unfocused window that is still on screen.)
 
 Activity states:
 
@@ -1460,7 +1460,7 @@ Files: `D/DiscoboxApp.swift`, `D/GhosttyTerminal.swift`, `D/ConnectionSettings.s
 | Swipe actions on rows | Hover-revealed buttons and the context menu | Same |
 | HSplitView with persisted fractions | Splitter widget, same persistence keys | Same |
 | SF Symbols | Lucide icon set (§6.5) | Lucide |
-| reduceMotion / app inactive | `SPI_GETCLIENTAREAANIMATION` / window activation | `gtk-enable-animations` / focus |
+| reduceMotion / window hidden | `SPI_GETCLIENTAREAANIMATION` / minimised or occluded | `gtk-enable-animations` / minimised or occluded |
 | Log path `~/Library/Logs/Discobox/…` | `%LOCALAPPDATA%\Discobox\Logs\…` | `$XDG_STATE_HOME/discobox/logs/…` |
 | `unix://` local socket | Named pipe or AF_UNIX (Win10+), as the server supports | AF_UNIX |
 | Hide / Hide Others / Show All | Omit | Omit |

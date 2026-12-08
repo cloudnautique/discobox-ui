@@ -1010,6 +1010,12 @@ impl State {
         })
     }
 
+    /// Working lights turn whenever the window is on screen, focused or not, and stop while it
+    /// is minimised or hidden, or when the system asks for reduced motion.
+    pub fn animates_lights(&self, reduced_motion: bool) -> bool {
+        self.presence != Presence::Hidden && !reduced_motion
+    }
+
     pub fn set_window_focus(&mut self, focused: bool) {
         self.window_focused = focused;
         self.set_window_visible(self.presence != Presence::Hidden);
