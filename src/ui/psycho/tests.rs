@@ -2315,7 +2315,11 @@ fn scene_new_box() {
     );
     says(&a11y, &["Demo computer", "Development", "Demo agent · Default", "Recent repositories", "Starting prompt"]);
     says(&a11y, &["MANAGER ACCESS", "Discobox API access", "Harness default · Off", "Box secrets", "Optional"]);
-    says(&a11y, &["55.0 GiB data disk available", "Details", "Cancel", "Create Box", "Ctrl+Shift+N"]);
+    says(&a11y, &["55.0 GiB data disk available", "Details", "Cancel", "Create Box"]);
+    // The keycap shows the New Box shortcut as this platform writes it.
+    let s = new_box();
+    let shortcut = super::new_box::model(&s, s.new_box.as_ref().unwrap(), 850.0).shortcut.expect("a shortcut");
+    says(&a11y, &[&shortcut]);
     never_says(&a11y, &["Hide Details", "Remove secret", "Creating your box…", "Credential 1"]);
     assert!(item(&a11y, "Create Box")["dis"].is_null());
     for key in ["new-box-computer", "new-box-pool", "new-box-harness", "new-box-manager", "new-box-repositories"] {
