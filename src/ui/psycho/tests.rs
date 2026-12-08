@@ -821,6 +821,20 @@ fn start_box_needs_the_selected_box() {
 }
 
 // The Settings window's scripted pages (`settings.rs`, `psycho/settings/pages.tsx`).
+/// Typed text has ink in the light theme: a text input that sets no color draws Rune's default,
+/// white, which a light canvas hides.
+#[test]
+fn typed_text_shows_in_the_light_theme() {
+    use crate::ui::parity;
+    let Some(gpu) = parity::gpu() else { return };
+    let mut s = demo("demo-ui", "services");
+    s.search = rune::TextEdit::new("demo");
+    let frame = parity::render(&gpu, s, parity::SIZE, false);
+    parity::keep("light-typed-search", &frame);
+    let darkest = parity::darkest_in(&frame, "Find a box").expect("the sidebar search");
+    assert!(darkest < 128, "the sidebar search's typed text is invisible in light (darkest {darkest})");
+}
+
 mod settings_window {
     use super::super::settings::{self as area, Pref, Theme};
     use super::*;
@@ -1143,6 +1157,41 @@ mod settings_window {
         let a11y = scene(two_computers());
         says(&a11y, &["Demo computer (This computer)", "\"t\":\"Lab\""]);
         says(&a11y, &["Add Connection", "This computer’s name", "Show Boxes returns to the main window"]);
+    }
+
+    /// Typed text has ink in the light theme in Connections and its editor.
+    #[test]
+    fn typed_text_shows_in_light_connections() {
+        use crate::ui::parity;
+        let Some(gpu) = parity::gpu() else { return };
+        let mut w = two_computers();
+        w.computer_name = rune::TextEdit::new("Studio Mac");
+        let system_name = w.system_computer_name;
+        let frame = parity::render_view(&gpu, w, crate::ui::settings::view, SIZE, false);
+        parity::keep("light-typed-connections", &frame);
+        let mut seen = vec![("computer-name", parity::darkest_in(&frame, system_name))];
+
+        let mut w = two_computers();
+        w.edit(None);
+        let e = w.editor.as_mut().unwrap();
+        e.name = rune::TextEdit::new("Studio");
+        e.address = rune::TextEdit::new("discobox://d1-lab");
+        e.relays = rune::TextEdit::new("https://relay.example.test");
+        e.advanced = true;
+        let frame = parity::render_view(&gpu, w, crate::ui::settings::view, SIZE, false);
+        parity::keep("light-typed-editor", &frame);
+        // The name field is focused, which leaves it out of the tree; the relays field is the same
+        // `field`.
+        for key in ["Server address", "Optional, comma-separated"] {
+            seen.push((key, parity::darkest_in(&frame, key)));
+        }
+        let invisible: Vec<String> = seen
+            .into_iter()
+            .map(|(key, darkest)| (key, darkest.unwrap_or_else(|| panic!("no text box {key}"))))
+            .filter(|(_, darkest)| *darkest >= 128)
+            .map(|(key, darkest)| format!("{key} (darkest {darkest})"))
+            .collect();
+        assert!(invisible.is_empty(), "typed text is invisible in light: {}", invisible.join(", "));
     }
 }
 

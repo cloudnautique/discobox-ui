@@ -171,9 +171,11 @@ pub fn switch(key: &str, on: bool, enabled: bool, p: &Palette) -> El {
 /// A single-line text field with a rounded border.
 pub fn field(key: &str, edit: &rune::TextEdit, placeholder: &str, mono: bool, p: &Palette) -> El {
     let style = if mono { font::MONO } else { font::BODY };
+    // Rune draws text white unless told otherwise, which a light canvas hides.
     rune::text_input(edit, style)
         .key(key)
         .single_line()
+        .color(p.text)
         .placeholder(placeholder.to_string(), p.text_tertiary)
         .caret(p.accent, p.accent.alpha(0.3))
         .py(4.0)
