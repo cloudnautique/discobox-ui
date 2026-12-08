@@ -79,10 +79,6 @@ fn slots(model: &NewBoxModel, d: &NewBox, p: &Palette) -> Vec<(String, El)> {
 
 /// The sheet: the script's body in Rust's modal frame.
 pub fn view(s: &State, d: &NewBox, height: f32, p: &Palette) -> El {
-    #[cfg(test)]
-    if super::parity::rust_oracle() {
-        return super::new_box_oracle::view(s, d, height, p);
-    }
     let model = psycho::new_box::model(s, d, height);
     let body = psycho::with_slots(slots(&model, d, p), || s.psycho.render("newBox", &model, p));
     sheet("new-box", 560.0, body, p, |s: &mut State| s.close_new_box())
