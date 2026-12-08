@@ -30,6 +30,7 @@ pub mod inspector;
 mod model;
 pub mod pool;
 pub mod settings;
+pub mod tasks;
 pub mod usage;
 pub mod work;
 pub mod workspace;
@@ -53,7 +54,7 @@ const EMBEDDED: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/psycho_sou
 
 /// The views `psycho/init.tsx` exports, each `name(view, model)`. Pinned on every VM start, so
 /// a hot reload that drops one shows an error in its place instead of a stale view.
-const VIEWS: [&str; 13] = [
+const VIEWS: [&str; 14] = [
     "inspector",
     "usageShelf",
     "boxList",
@@ -67,6 +68,7 @@ const VIEWS: [&str; 13] = [
     "settingsTabs",
     "settingsSheet",
     "harnessBody",
+    "taskList",
 ];
 
 /// The running script and what it asked for.
@@ -212,6 +214,9 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         Action::SetScope { .. } => connections::apply(s, action),
         Action::OpenLead { .. } | Action::ToggleInboxSection { .. } | Action::SetInboxFilter { .. } => {
             work::apply(s, action)
+        }
+        Action::OpenTask { .. } | Action::ToggleTaskServices {} | Action::OpenTaskLink { .. } => {
+            tasks::apply(s, action, tx)
         }
         Action::StartBox { .. }
         | Action::ToggleFiles {}
@@ -685,6 +690,7 @@ fn icon(name: &str) -> Option<&'static Icon> {
         "keyboard" => &icons::KEYBOARD,
         "key" => &icons::KEY,
         "check-circle" => &icons::CHECK_CIRCLE,
+        "check" => &icons::CHECK,
         _ => return None,
     })
 }

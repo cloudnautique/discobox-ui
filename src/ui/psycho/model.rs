@@ -104,6 +104,17 @@ pub enum Action {
     BoxMenu {
         key: BoxKey,
     },
+    // The task rail's task list (`tasks.rs`).
+    /// Opens a task box's pane in the rail.
+    OpenTask {
+        key: BoxKey,
+    },
+    /// Shows the lead's network services in the rail, or the task list again.
+    ToggleTaskServices {},
+    /// Opens one of the work's issue or pull request pages in the browser.
+    OpenTaskLink {
+        url: String,
+    },
     // The Pool resources sheet (`pool.rs`).
     ClosePool {},
     RefreshPool {},

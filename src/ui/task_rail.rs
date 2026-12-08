@@ -1,14 +1,14 @@
 //! The work inbox's task cards and task workspace.
 
 use super::icons;
-use super::widgets::{button, hairline_v, icon_button, segmented, spinner, status_light};
+use super::widgets::{button, hairline_v, icon_button, segmented, spinner};
+use crate::app::State;
 use crate::app::actions::Action;
 use crate::app::task_rail::{Changes, Pane, Surface, Tab, TerminalPreview};
 use crate::app::terminal::Slot;
-use crate::app::{BoxRef, State};
 use crate::theme::{Palette, font};
-use crate::work::{self, Family};
-use rune::{El, ScrollSpec, Tx, col, el, icon, row, text};
+use crate::work::Family;
+use rune::{El, ScrollSpec, col, el, icon, row, text};
 
 pub fn attach(s: &State, agent: El, width: f32, animate_lights: bool, p: &Palette) -> El {
     if !s.task_rail_visible() {
@@ -19,7 +19,7 @@ pub fn attach(s: &State, agent: El, width: f32, animate_lights: bool, p: &Palett
         return agent;
     }
     let rail = match &s.task_rail.surface {
-        Surface::Tasks => task_list(s, &family, animate_lights, p),
+        Surface::Tasks => scripted_list(s, &family, animate_lights, p),
         Surface::Task(pane) => task_pane(s, pane, p),
         Surface::Network(pane) => network_pane(s, pane, p),
     };
@@ -65,110 +65,9 @@ fn line(p: &Palette) -> El {
     el().h(1.0).w_full().fill(p.border)
 }
 
-fn link(label: String, url: String, p: &Palette) -> El {
-    text(label.clone())
-        .font(font::CAPTION_SEMIBOLD)
-        .color(p.accent)
-        .role("link")
-        .label(label)
-        .cursor(rune::Cursor::Pointer)
-        .focusable(true)
-        .on_press_tx(move |s: &mut State, tx: &mut Tx| {
-            if let Err(e) = tx.open_url(&url) {
-                s.notice = Some((e.to_string(), true));
-            }
-        })
-}
-
-fn task_list(s: &State, family: &Family, animate_lights: bool, p: &Palette) -> El {
-    let header = row()
-        .w_full()
-        .padding(12.0)
-        .gap(8.0)
-        .center_y()
-        .child(
-            col()
-                .gap(4.0)
-                .min_w(0.0)
-                .grow(1.0)
-                .child(title(&format!("Tasks · {}", family.task_count()), p))
-                .child(caption(family.lead.title(), p)),
-        )
-        .child(button("task-services", "Services", false, p).on_press(|s: &mut State| s.toggle_task_services()));
-    let mut list = col().w_full().padding(12.0).gap(10.0);
-    for work in &family.work {
-        if work.id.issue.is_some() || !work.pull_requests.is_empty() {
-            let mut refs = row().gap(10.0).w_full().center_y();
-            if let Some(issue) = work.id.issue
-                && let Some(url) = work.github_url(issue, false)
-            {
-                refs = refs.child(link(format!("Issue #{issue}"), url, p));
-            }
-            for pr in &work.pull_requests {
-                if let Some(url) = work.github_url(*pr, true) {
-                    refs = refs.child(link(format!("PR #{pr}"), url, p));
-                }
-            }
-            list = list.child(col().gap(4.0).child(caption(&work.title(), p)).child(refs));
-        }
-        for item in work.boxes.iter().filter(|item| item.key() != family.lead.key()) {
-            let id = BoxRef::new(&item.host, &item.b.id);
-            let current = s.selected.as_ref() == Some(&id);
-            let state = work::status_label(item);
-            let note =
-                item.b.tag("job").filter(|job| !job.is_empty()).map_or(state.clone(), |job| format!("{job} · {state}"));
-            let mut card = col()
-                .key(format!("work.task.{}", item.b.id))
-                .w_full()
-                .padding(10.0)
-                .gap(4.0)
-                .radius(6.0)
-                .fill(p.chrome)
-                .hover_fill(p.hover)
-                .label(item.title().to_string())
-                .role("button")
-                .focusable(!current)
-                .disabled(current)
-                .on_press(move |s: &mut State| s.open_task(id.clone()))
-                .child(
-                    row()
-                        .w_full()
-                        .gap(6.0)
-                        .center_y()
-                        .child(status_light(item.indicator(), animate_lights, p))
-                        .child(
-                            text(item.title().to_string())
-                                .font(font::CALLOUT_SEMIBOLD)
-                                .color(p.text)
-                                .max_lines(2)
-                                .grow(1.0),
-                        )
-                        .child(
-                            icon(if current { &icons::CHECK } else { &icons::CHEVRON_RIGHT }, 12.0)
-                                .color(p.text_secondary),
-                        ),
-                )
-                .child(caption(&note, p));
-            if let Some(activity) = &item.activity
-                && !activity.message.is_empty()
-            {
-                card = card.child(text(activity.message.clone()).font(font::CAPTION).color(p.text).max_lines(3));
-            }
-            list = list.child(card);
-        }
-    }
-    if family.task_count() == 0 {
-        list = list.child(caption("No child boxes reported.", p));
-    }
-    card_body(
-        col()
-            .h_full()
-            .min_h(0.0)
-            .child(header)
-            .child(line(p))
-            .child(el().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(list)),
-        p,
-    )
+/// The task cards, drawn by `psycho/tasks/list.tsx`.
+fn scripted_list(s: &State, family: &Family, animate_lights: bool, p: &Palette) -> El {
+    s.psycho.render("taskList", &super::psycho::tasks::model(s, family, animate_lights), p)
 }
 
 fn task_pane(s: &State, pane: &Pane, p: &Palette) -> El {
