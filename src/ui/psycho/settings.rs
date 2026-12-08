@@ -842,6 +842,14 @@ pub fn apply(w: &mut Settings, action: Action, tx: Option<&mut Tx>) {
                 w.edit_credential_routes();
             }
         }
+        Action::ToggleHarnessSection { .. }
+        | Action::ToggleHarnessManagerDefault {}
+        | Action::MakeHarnessDefault {}
+        | Action::HarnessSourceMenu {}
+        | Action::OpenHarnessSource {}
+        | Action::ReviewHarness {}
+        | Action::NewBoxForHarness {}
+        | Action::ToggleHarnessReviewed {} => super::harness::apply(w, action, tx),
         Action::ToggleCredentialExpiry {} => {
             if let Some(e) =
                 w.credentials.editor.as_mut().filter(|e| e.mode == crate::credentials::Mode::Rotate && !e.busy)

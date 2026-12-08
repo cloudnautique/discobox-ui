@@ -1238,6 +1238,134 @@ mod settings_window {
         says(&a11y, &["Add Connection", "This computer’s name", "Show Boxes returns to the main window"]);
     }
 
+    // ---- The harness window (`harness.rs`, `psycho/settings/harness.tsx`) ----------------------
+
+    const HARNESS_SIZE: (u32, u32) = (760, 700);
+
+    /// The demo agent's window, saving from the running demo-ui box.
+    fn harness() -> Settings {
+        let mut w = catalog_window(Tab::Harnesses);
+        w.open_harness("demo-harness".into(), "Demo agent".into(), Some("demo-ui".into()));
+        w.tick();
+        assert!(w.harness_manager.current.as_ref().is_some_and(|m| !m.details.is_null()), "the details loaded");
+        w
+    }
+
+    /// The same, reviewing the box's changes.
+    fn harness_review() -> Settings {
+        let mut w = harness();
+        w.review_harness();
+        w.tick();
+        assert!(w.harness_manager.current.as_ref().is_some_and(|m| m.preview.is_some()), "the changes loaded");
+        w
+    }
+
+    fn manager(w: &mut Settings) -> &mut crate::harness_management::Manager {
+        w.harness_manager.current.as_mut().unwrap()
+    }
+
+    fn with(w: impl Fn() -> Settings, f: impl Fn(&mut Settings)) -> impl Fn() -> Settings {
+        move || {
+            let mut w = w();
+            f(&mut w);
+            w
+        }
+    }
+
+    fn harness_runtime(w: Settings) -> Runtime<Settings> {
+        let size = (HARNESS_SIZE.0 as f32, HARNESS_SIZE.1 as f32);
+        let mut rt = Runtime::new(w, crate::ui::settings::harness::window, size, Env::new(true, 1.0));
+        rt.frame(0.0);
+        rt.frame(0.25);
+        if let Some(error) = rt.state.psycho.script().error() {
+            panic!("script error: {error}");
+        }
+        rt
+    }
+
+    #[test]
+    fn scene_harness_window() {
+        let a11y = harness_runtime(harness()).a11y_json();
+        says(
+            &a11y,
+            &["Demo agent", "Saved login", "Agent subscription", "Enable Discobox API access", "harness-review"],
+        );
+        let a11y = harness_runtime(harness_review()).a11y_json();
+        says(
+            &a11y,
+            &[
+                "1 credential update · 1 file change",
+                "Demo subscription",
+                "Share these login and configuration changes",
+            ],
+        );
+        let a11y = harness_runtime(with(harness_review, |w| manager(w).confirm_discard = true)()).a11y_json();
+        says(&a11y, &["Discard unsaved changes?", "confirm-harness-discard"]);
+    }
+
+    #[test]
+    fn the_harness_window_presses_through_the_script() {
+        let mut rt = harness_runtime(harness());
+        press(&mut rt, "binding-login");
+        assert_eq!(manager(&mut rt.state).expanded.as_deref(), Some("binding-login"));
+        says(&rt.a11y_json(), &["Login saved · Renewal not confirmed", "Environment variable · AGENT_TOKEN"]);
+        press(&mut rt, "binding-login");
+        assert_eq!(manager(&mut rt.state).expanded, None);
+        let before = rt.state.harness_default_enabled();
+        press(&mut rt, "manager-default");
+        assert_ne!(rt.state.harness_default_enabled(), before, "the switch's row toggles the default");
+        rt.state.tick();
+        rt.frame(2.0);
+        press(&mut rt, "harness-review");
+        rt.state.tick();
+        assert!(manager(&mut rt.state).preview.is_some(), "Review changes loads the box's changes");
+
+        let mut rt = harness_runtime(harness_review());
+        press(&mut rt, "change-0");
+        assert_eq!(manager(&mut rt.state).expanded.as_deref(), Some("change-0"));
+        press(&mut rt, "reviewed-harness");
+        assert!(manager(&mut rt.state).reviewed);
+    }
+
+    #[test]
+    fn the_harness_window_refuses_what_its_body_disables() {
+        use super::super::harness;
+        // A section the body doesn't show, and the review's toggle on the overview.
+        let mut w = harness();
+        harness::apply(&mut w, Action::ToggleHarnessSection { key: "change-9".into() }, None);
+        assert_eq!(manager(&mut w).expanded, None);
+        harness::apply(&mut w, Action::ToggleHarnessReviewed {}, None);
+        assert!(!manager(&mut w).reviewed);
+        // Busy: nothing toggles, loads or opens.
+        let mut w = harness();
+        manager(&mut w).busy = true;
+        let before = w.harness_default_enabled();
+        harness::apply(&mut w, Action::ToggleHarnessManagerDefault {}, None);
+        harness::apply(&mut w, Action::ReviewHarness {}, None);
+        assert_eq!(w.harness_default_enabled(), before);
+        assert!(manager(&mut w).preview.is_none());
+        // A legacy harness can't review from a box.
+        let mut w = harness();
+        manager(&mut w).details["harness"]["configured"] = serde_json::json!(true);
+        harness::apply(&mut w, Action::ReviewHarness {}, None);
+        w.tick();
+        assert!(manager(&mut w).preview.is_none());
+        // While reviewing, the overview's actions don't apply; the toggle does once saveable.
+        let mut w = harness_review();
+        let before = w.harness_default_enabled();
+        harness::apply(&mut w, Action::ToggleHarnessManagerDefault {}, None);
+        assert_eq!(w.harness_default_enabled(), before);
+        harness::apply(&mut w, Action::ToggleHarnessReviewed {}, None);
+        assert!(manager(&mut w).reviewed);
+        manager(&mut w).preview.as_mut().unwrap()["changes"] = serde_json::json!({"state": "idle"});
+        harness::apply(&mut w, Action::ToggleHarnessReviewed {}, None);
+        assert!(manager(&mut w).reviewed, "toggled with nothing to save");
+        // With no harness open, nothing runs.
+        let mut w = catalog_window(Tab::Harnesses);
+        harness::apply(&mut w, Action::ToggleHarnessManagerDefault {}, None);
+        assert!(w.harness_manager.current.is_none());
+    }
+
     /// Typed text has ink in the light theme in Connections and its editor.
     #[test]
     fn typed_text_shows_in_light_connections() {
