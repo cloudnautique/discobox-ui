@@ -850,6 +850,47 @@ fn main() {
                 task_scene(s);
                 s.jobs.set_inline(false);
             }),
+            ("task-rail-links", |s| {
+                // Issue and pull request links, an idle and a working task, and a failed one.
+                demo_scene(s);
+                s.jobs.set_inline(true);
+                let running = |program: serde_json::Value| {
+                    serde_json::json!({"state": "ready", "runtimeState": "running", "agentStatus": {"sessions":
+                        [{"primary": true, "execStatus": "running", "programStatus": program}]}})
+                };
+                let tasks = [
+                    (
+                        "task-working",
+                        "Implement pagination",
+                        serde_json::json!({"repo": "cloudnautique/discobox", "issue": "12", "pr": "18", "job": "implement"}),
+                        running(serde_json::json!({"state": "working", "msg": "Writing the cursor tests"})),
+                    ),
+                    (
+                        "task-idle",
+                        "Update the docs",
+                        serde_json::json!({"repo": "cloudnautique/discobox", "pr": "21"}),
+                        running(serde_json::json!({"state": "idle"})),
+                    ),
+                    (
+                        "task-failed",
+                        "Bump the toolchain",
+                        serde_json::json!({"repo": "cloudnautique/discobox", "pr": "22"}),
+                        serde_json::json!({"state": "failed", "errorMessage": "Source delivery needs attention."}),
+                    ),
+                ];
+                if let Some(host) = s.edit_host_inventory("demo") {
+                    for (id, name, tags, runtime) in tasks {
+                        let task = serde_json::json!({"id": id, "projectId": "demo", "parentSandboxId": "demo-ui", "displayName": name,
+                            "runtime": runtime, "meta": {"tags": tags}, "poolId": "local"});
+                        host.boxes.push(serde_json::from_value(task).expect("a demo task"));
+                    }
+                }
+                s.open_lead(app::BoxRef::new("demo", "demo-ui"));
+                for _ in 0..4 {
+                    s.tick(0.0);
+                }
+                s.jobs.set_inline(false);
+            }),
             ("task-approval", |s| {
                 task_scene(s);
                 let client = client::DemoClient::new(false);
