@@ -68,6 +68,10 @@ pub struct Repair {
 pub struct BoxItem {
     pub key: BoxKey,
     pub title: String,
+    /// The box that started it (`parentSandboxId`), on the same computer.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
@@ -239,6 +243,7 @@ pub fn item(s: &State, h: &Host, b: &Sandbox) -> BoxItem {
     BoxItem {
         key: BoxKey::of(h, b),
         title: b.title().to_owned(),
+        parent: b.parent_sandbox_id.clone().filter(|p| !p.is_empty()),
         description: b.description().map(str::to_owned),
         lifecycle: format!("{:?}", b.lifecycle()).to_lowercase(),
         lifecycle_title: b.lifecycle().title().to_owned(),

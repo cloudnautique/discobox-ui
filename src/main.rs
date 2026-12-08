@@ -8,6 +8,7 @@ mod activity;
 mod app;
 mod app_icon;
 mod approvals;
+mod brand;
 mod client;
 mod credentials;
 mod desktop;
@@ -43,7 +44,7 @@ use rune::{App, AppSpec, KeyEvent, MenuItem, PowerEvent, Tx, Waker};
 use std::sync::Arc;
 
 fn demo_requested() -> bool {
-    std::env::args().any(|a| a == "--demo") || std::env::var_os("DISCOBOX_DEMO").is_some()
+    brand::demo(&std::env::args().collect::<Vec<_>>(), std::env::var_os("DISCOBOX_DEMO").is_some())
 }
 
 /// `--name value` or `--name=value`.
@@ -58,6 +59,10 @@ fn flag(name: &str) -> Option<String> {
 fn init() -> State {
     if demo_requested() {
         let mut s = State::new(vec![hosts::demo()], Prefs::load());
+        // The onboarding prototype opens in demo mode; `--classic` keeps today's window.
+        if !std::env::args().any(|a| a == "--classic") && flag("snap").is_none() && flag("scene").is_none() {
+            s.prototype = Some(app::prototype::Prototype::default());
+        }
         s.connect_all();
         return s;
     }
@@ -70,11 +75,21 @@ fn init() -> State {
     if let Some(error) = settings_problem {
         problems.insert(0, error);
     }
+    let hosts_empty = hosts.is_empty();
     let mut s = if hosts.is_empty() { State::new(vec![hosts::demo()], prefs) } else { State::new(hosts, prefs) };
     s.prefs_path = prefs_path;
     s.live_terminals = !std::env::args().any(|arg| arg == "--snap" || arg.starts_with("--snap="));
     if !problems.is_empty() {
         s.notice = Some((problems.join(" · "), true));
+    } else if brand::NEXT {
+        // `--live`: the classic window on the user's own computers. The onboarding prototype
+        // only ever runs on sample data.
+        let text = if hosts_empty {
+            format!("{} found no server, so this is sample data.", brand::NAME)
+        } else {
+            "Live: these are your real computers. Onboarding is off here; it runs on sample data without --live.".into()
+        };
+        s.notice = Some((text, false));
     }
     s.connect_all();
     s
@@ -250,6 +265,10 @@ fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if tx.text_focused() {
         return false;
     }
+    // The new shell's own pages don't show the box list, so the arrows leave it alone there.
+    if s.prototype.as_ref().is_some_and(|p| !p.classic && p.screen != app::prototype::Screen::Boxes) {
+        return false;
+    }
     match ev.key {
         rune::Key::Delete if s.chooser.is_none() && !s.commands_open => ui::actions::open_purge_for_selection(s),
         rune::Key::Up => {
@@ -375,6 +394,93 @@ fn credential_scene(w: &mut settings::Settings, mode: credentials::Mode, edit_ro
         w.edit_credential_routes();
     }
     w.jobs.set_inline(false);
+}
+
+/// The onboarding prototype after `ops`, with its clock run to `at` seconds.
+/// Runs the prototype's clock, and the app's, to `at`.
+fn proto_clock(s: &mut State, at: f64) {
+    if let Some(p) = &mut s.prototype {
+        p.tick(at);
+    }
+    s.now = at;
+}
+
+/// What the user does in an onboarding scene: types to the agent, approves one of its requests,
+/// or anything else.
+enum Say {
+    Text(&'static str),
+    Approve(&'static str),
+    Do(app::prototype::Op),
+}
+
+/// Onboarding with the agent, signed in and checked: each step taken once the agent has finished
+/// talking, and the clock run on until it has again.
+fn proto_agent(s: &mut State, steps: &[Say]) {
+    use app::prototype::Op;
+    proto_scene(s, &[Op::SignIn {}, Op::CheckHarness {}], false, 0.0);
+    let p = s.prototype.as_mut().unwrap();
+    p.tick(5.0);
+    p.apply(Op::StartAgent {}, 5.0);
+    let mut t = 5.0;
+    for step in steps {
+        t += 30.0;
+        p.tick(t);
+        let op = match step {
+            Say::Text(text) => {
+                p.chat = rune::TextEdit::new(*text);
+                Op::AgentSend {}
+            }
+            Say::Approve(id) => Op::AgentAnswer { id: (*id).into(), approve: true },
+            Say::Do(op) => op.clone(),
+        };
+        p.apply(op, t);
+    }
+    proto_clock(s, t + 30.0);
+}
+
+fn proto_scene(s: &mut State, ops: &[app::prototype::Op], repo: bool, at: f64) {
+    use app::prototype::{Op, Prototype};
+    demo_scene(s);
+    let mut p = Prototype::default();
+    let mut t = 0.0;
+    for op in ops {
+        // Fill in what each step needs before going past it: the demo factory, the repo it works
+        // on, and the Discobox API.
+        if let Some(setup) = &p.setup {
+            let next = matches!(op, Op::Next {});
+            match setup.step {
+                0 if next && setup.from_factory && p.factory.text.is_empty() => {
+                    p.factory = rune::TextEdit::new(app::prototype::DEMO_FACTORY)
+                }
+                1 if next && repo && p.repo.text.is_empty() => {
+                    p.repo = rune::TextEdit::new("acme/terraform-provider-acme")
+                }
+                2 if !setup.boxes && !matches!(op, Op::AllowBoxes {}) => {
+                    p.apply(Op::AllowBoxes {}, t);
+                }
+                _ => {}
+            }
+        }
+        if matches!(op, Op::SaveCredential {}) {
+            p.token = rune::TextEdit::new("github_pat_demo_token");
+        }
+        p.apply(op.clone(), t);
+        if matches!(op, Op::StartManager {}) {
+            while t < at {
+                t += 0.5;
+                p.tick(t);
+            }
+        }
+    }
+    s.now = t;
+    s.prototype = Some(p);
+    // The demo computer makes the prototype's boxes, and the one it opens is selected.
+    s.jobs.set_inline(true);
+    s.prototype_focus();
+    for _ in 0..6 {
+        s.tick(t);
+    }
+    s.jobs.set_inline(false);
 }
 
 /// Headless scenes run against the demo with jobs inline, so a snapshot shows data.
@@ -577,13 +683,18 @@ fn menu_bar(mut app: App<State>) -> App<State> {
     let keys = |action: AppAction| shortcuts.spec(action);
     app = app.menu_item(item("Settings…", Some("mod+,"), |s, _| settings::open(s, None)).id("settings"));
     let new_box = keys(AppAction::NewBox);
-    for it in [
+    let mut file = vec![
         item("New Box", Some(new_box), |s, tx| run_action(s, AppAction::NewBox, tx)).id("new-box"),
         item("Open Box Link…", None, |s, _| ui::editor::open_link_entry(s)).id("open-box-link"),
-        item("Register Box Links", None, |s, _| s.register_box_links()).id("register-box-links"),
+    ];
+    if brand::BOX_LINKS {
+        file.push(item("Register Box Links", None, |s, _| s.register_box_links()).id("register-box-links"));
+    }
+    file.extend([
         item("Refresh Workspace", Some(keys::REFRESH_SHORTCUT), |s, _| s.refresh()).id("refresh"),
         item("Disconnect Selected Computer", None, |s, tx| run_command(s, Command::Disconnect, tx)).id("disconnect"),
-    ] {
+    ]);
+    for it in file {
         app = app.menu_item(it.menu("File"));
     }
     for a in AppAction::ALL.into_iter().filter(|a| *a != AppAction::Help && *a != AppAction::NewBox) {
@@ -667,7 +778,7 @@ pub fn app_menu(s: &State, tx: &mut Tx) {
 fn main() {
     let mut args = std::env::args().skip(1);
     if args.next().as_deref() == Some("--desktop-window") {
-        let title = args.next().unwrap_or_else(|| "Discobox".into());
+        let title = args.next().unwrap_or_else(|| brand::NAME.into());
         let port = match args.next().as_deref() {
             Some("demo") => None,
             Some(port) => match port.parse::<u16>() {
@@ -686,7 +797,9 @@ fn main() {
     if std::env::args().any(|a| a == "--probe") {
         std::process::exit(probe());
     }
-    rune::url_schemes(editor::SCHEMES);
+    if brand::BOX_LINKS {
+        rune::url_schemes(editor::SCHEMES);
+    }
     if !demo_requested() && flag("snap").is_none() && flag("scene").is_none() && !rune::single_instance(editor::APP_ID)
     {
         return;
@@ -700,6 +813,257 @@ fn main() {
         on_key: Some(on_key),
         scenes: &[
             ("demo", |s| demo_scene(s)),
+            ("proto-first-run", |s| proto_scene(s, &[], false, 0.0)),
+            ("proto-setup-factory", |s| {
+                use app::prototype::{DEMO_FACTORY, Op};
+                proto_scene(
+                    s,
+                    &[Op::Begin { from_factory: true }, Op::PickFactory { repo: DEMO_FACTORY.into() }],
+                    true,
+                    0.0,
+                )
+            }),
+            ("proto-setup-private-factory", |s| {
+                use app::prototype::Op;
+                proto_scene(
+                    s,
+                    &[Op::Begin { from_factory: true }, Op::PickFactory { repo: "acme/factory".into() }],
+                    true,
+                    0.0,
+                )
+            }),
+            ("proto-clone-credential", |s| {
+                use app::prototype::Op;
+                let ops = [
+                    Op::Begin { from_factory: true },
+                    Op::PickFactory { repo: "acme/factory".into() },
+                    Op::AddCloneCredential {},
+                ];
+                proto_scene(s, &ops, true, 0.0)
+            }),
+            ("proto-setup-questions", |s| {
+                use app::prototype::Op;
+                let ops = [
+                    Op::Begin { from_factory: true },
+                    Op::Next {},
+                    Op::PickRecent { repo: "acme/terraform-provider-acme".into() },
+                ];
+                proto_scene(s, &ops, true, 0.0)
+            }),
+            ("proto-setup-review", |s| {
+                use app::prototype::Op;
+                let ops = [
+                    Op::Begin { from_factory: true },
+                    Op::Next {},
+                    Op::Next {},
+                    Op::AddCredential {},
+                    Op::SetSource { index: 1 },
+                    Op::SaveCredential {},
+                    Op::Next {},
+                ];
+                proto_scene(s, &ops, true, 0.0)
+            }),
+            ("proto-harness-check", |s| {
+                use app::prototype::Op;
+                proto_scene(s, &[Op::SignIn {}, Op::CheckHarness {}], false, 0.0);
+                proto_clock(s, 1.5);
+            }),
+            ("proto-harness-key", |s| {
+                use app::prototype::Op;
+                proto_scene(s, &[Op::PickAgent { index: 1 }, Op::PickAuth { index: 1 }], false, 0.0);
+                if let Some(p) = &mut s.prototype {
+                    p.token = rune::TextEdit::new("sk-demo-key-123").secure();
+                }
+            }),
+            ("proto-agent-asks", |s| proto_agent(s, &[])),
+            ("proto-agent-read", |s| proto_agent(s, &[Say::Text("acme/web")])),
+            ("proto-agent-report", |s| proto_agent(s, &[Say::Text("acme/web"), Say::Approve("agent-read")])),
+            ("proto-agent-dig", |s| {
+                proto_agent(
+                    s,
+                    &[Say::Text("acme/web"), Say::Approve("agent-read"), Say::Text("Why do we keep rerunning CI?")],
+                )
+            }),
+            ("proto-agent-terminal", |s| {
+                use app::prototype::Op;
+                proto_agent(
+                    s,
+                    &[
+                        Say::Text("acme/web"),
+                        Say::Approve("agent-read"),
+                        Say::Text("Why do we keep rerunning CI?"),
+                        Say::Do(Op::AgentPane { terminal: true }),
+                    ],
+                )
+            }),
+            ("proto-agent-access", |s| {
+                use app::prototype::Op;
+                proto_agent(
+                    s,
+                    &[
+                        Say::Text("acme/web"),
+                        Say::Approve("agent-read"),
+                        Say::Text("Why do we keep rerunning CI?"),
+                        Say::Do(Op::AgentConfirm {}),
+                    ],
+                )
+            }),
+            ("proto-agent-done", |s| {
+                use app::prototype::Op;
+                proto_agent(
+                    s,
+                    &[
+                        Say::Text("acme/web"),
+                        Say::Approve("agent-read"),
+                        Say::Text("Why do we keep rerunning CI?"),
+                        Say::Do(Op::AgentConfirm {}),
+                        Say::Approve("agent-github"),
+                        Say::Approve("agent-boxes"),
+                    ],
+                );
+                let t = s.now;
+                s.jobs.set_inline(true);
+                for _ in 0..4 {
+                    s.tick(t);
+                }
+                s.jobs.set_inline(false);
+            }),
+            ("proto-setup-credentials", |s| {
+                use app::prototype::Op;
+                proto_scene(s, &[Op::Begin { from_factory: true }, Op::Next {}, Op::Next {}], true, 0.0)
+            }),
+            ("proto-add-credential", |s| {
+                use app::prototype::Op;
+                proto_scene(
+                    s,
+                    &[Op::Begin { from_factory: true }, Op::Next {}, Op::Next {}, Op::AddCredential {}],
+                    true,
+                    0.0,
+                )
+            }),
+            ("proto-assessment", |s| {
+                use app::prototype::Op;
+                let ops = [
+                    Op::Begin { from_factory: true },
+                    Op::Next {},
+                    Op::Next {},
+                    Op::DecideLater {},
+                    Op::StartManager {},
+                ];
+                proto_scene(s, &ops, true, 3.0)
+            }),
+            ("proto-approval", |s| {
+                use app::prototype::Op;
+                let ops = [
+                    Op::Begin { from_factory: true },
+                    Op::Next {},
+                    Op::Next {},
+                    Op::DecideLater {},
+                    Op::StartManager {},
+                    Op::Review { id: "assess-0".into() },
+                ];
+                proto_scene(s, &ops, true, 3.0)
+            }),
+            ("proto-report", |s| {
+                use app::prototype::Op;
+                let ops = [
+                    Op::Begin { from_factory: true },
+                    Op::Next {},
+                    Op::Next {},
+                    Op::AddCredential {},
+                    Op::SaveCredential {},
+                    Op::Next {},
+                    Op::StartManager {},
+                ];
+                proto_scene(s, &ops, true, 12.0)
+            }),
+            ("proto-task-view", |s| {
+                use app::prototype::Op;
+                let ops = [
+                    Op::Begin { from_factory: true },
+                    Op::Next {},
+                    Op::Next {},
+                    Op::AddCredential {},
+                    Op::SaveCredential {},
+                    Op::Next {},
+                    Op::StartManager {},
+                    Op::SetTab { tab: 0 },
+                ];
+                proto_scene(s, &ops, true, 25.0)
+            }),
+            ("proto-credentials", |s| {
+                use app::prototype::{Op, Screen};
+                let ops = [
+                    Op::Begin { from_factory: true },
+                    Op::Next {},
+                    Op::Next {},
+                    Op::AddCredential {},
+                    Op::SaveCredential {},
+                    Op::Next {},
+                    Op::StartManager {},
+                    Op::Nav { screen: Screen::Credentials },
+                ];
+                proto_scene(s, &ops, true, 25.0)
+            }),
+            ("proto-boxes", |s| {
+                use app::prototype::Op;
+                let ops = [
+                    Op::Begin { from_factory: true },
+                    Op::Next {},
+                    Op::Next {},
+                    Op::AddCredential {},
+                    Op::SaveCredential {},
+                    Op::Next {},
+                    Op::StartManager {},
+                    Op::OpenTask { manager: 0, index: 0 },
+                ];
+                proto_scene(s, &ops, true, 25.0)
+            }),
+            ("proto-two-managers", |s| {
+                use app::prototype::Op;
+                let ops = [
+                    Op::Begin { from_factory: true },
+                    Op::Next {},
+                    Op::Next {},
+                    Op::AddCredential {},
+                    Op::SaveCredential {},
+                    Op::Next {},
+                    Op::StartManager {},
+                    Op::Begin { from_factory: true },
+                    Op::PickRecent { repo: "acme/docs".into() },
+                    Op::Next {},
+                    Op::Next {},
+                    Op::DecideLater {},
+                    Op::StartManager {},
+                    Op::OpenTask { manager: 0, index: 0 },
+                ];
+                proto_scene(s, &ops, true, 25.0)
+            }),
+            ("proto-manager-terminal", |s| {
+                use app::prototype::Op;
+                let ops = [
+                    Op::Begin { from_factory: true },
+                    Op::Next {},
+                    Op::Next {},
+                    Op::DecideLater {},
+                    Op::StartManager {},
+                    Op::SetTab { tab: 3 },
+                ];
+                proto_scene(s, &ops, true, 0.0)
+            }),
+            ("proto-no-repo", |s| {
+                use app::prototype::Op;
+                proto_scene(
+                    s,
+                    &[Op::Begin { from_factory: false }, Op::Next {}, Op::Next {}, Op::StartManager {}],
+                    false,
+                    0.0,
+                )
+            }),
+            ("proto-explainer", |s| {
+                use app::prototype::Op;
+                proto_scene(s, &[Op::Begin { from_factory: true }, Op::Explain {}], true, 0.0)
+            }),
             ("terminal", |s| {
                 demo_box_scene(s, "demo-ui");
                 if let Some(term) = s.terminal_mut() {
@@ -1043,7 +1407,7 @@ fn main() {
                 s.jobs.set_inline(false);
             }),
         ],
-        ..AppSpec::new("Discobox", (1320.0, 850.0), init, ui::view)
+        ..AppSpec::new(brand::NAME, (1320.0, 850.0), init, ui::view)
     };
     rune::text::add_font(theme::JETBRAINS_MONO);
     let mut app = menu_bar(
@@ -1051,7 +1415,12 @@ fn main() {
             .app_id(editor::APP_ID)
             // Keep Linux trackpad scrolling 1:1, as before Rune added synthetic momentum.
             .trackpad_momentum(false)
-            .on_open_url(|s, raw, _| s.receive_box_link(raw))
+            .on_open_url(|s, raw, _| {
+                // Next leaves discobox:// links to Discobox.
+                if brand::BOX_LINKS {
+                    s.receive_box_link(raw)
+                }
+            })
             .on_focus(on_focus)
             .on_visibility(on_visibility)
             .on_power(on_power)

@@ -1,0 +1,5 @@
+{
+  "//": "Type-checks the wireframes: npx -p typescript@5.9.3 tsc -p design/onboarding. Uses the app's @rune/ui declarations.",
+  "extends": "../../psycho/tsconfig.json",
+  "include": ["*.tsx", "../../psycho/rune.d.ts"]
+}

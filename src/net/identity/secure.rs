@@ -7,7 +7,7 @@ use std::path::Path;
 use std::sync::atomic::Ordering;
 use zeroize::Zeroizing;
 
-const SERVICE: &str = "ai.discobox.desktop.iroh";
+const SERVICE: &str = crate::brand::IDENTITY_SERVICE;
 const ACCOUNT: &str = "client-identity-v1";
 
 pub fn load() -> Result<SigningKey, String> {

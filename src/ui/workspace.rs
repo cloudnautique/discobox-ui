@@ -8,6 +8,15 @@ use crate::theme::{Palette, font};
 use rune::{El, col, el, icon, row, text};
 
 pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El {
+    workspace_with(s, width, animate_lights, p, true)
+}
+
+/// The workspace without its header, for the new shell, whose scripted header replaces it.
+pub fn body(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El {
+    workspace_with(s, width, animate_lights, p, false)
+}
+
+fn workspace_with(s: &State, width: f32, animate_lights: bool, p: &Palette, with_header: bool) -> El {
     let Some((h, b)) = s.selected_box() else {
         return col().key("workspace").grow(1.0).h_full().min_w(0.0).fill(p.canvas).child(notice(s, p)).child(
             col()
@@ -59,29 +68,33 @@ pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El
         )
     };
     let body = row().grow(1.0).min_h(0.0).w_full().child(super::audit_tools::companion(s, panes, p)).child(inspector);
-    let header = rune::memo(
-        "workspace-header",
-        (
-            revision,
-            &s.selected,
-            &s.pending_actions,
-            s.files.visible,
-            desktop_opening,
-            s.editor.revision,
-            &s.prefs.last_box_editor,
+    let header = if !with_header {
+        el()
+    } else {
+        rune::memo(
+            "workspace-header",
             (
-                s.can_open_editor(),
-                s.selected
-                    .as_ref()
-                    .is_some_and(|target| s.can_box_action(target, super::psycho::workspace::primary_action(b))),
+                revision,
+                &s.selected,
+                &s.pending_actions,
+                s.files.visible,
+                desktop_opening,
+                s.editor.revision,
+                &s.prefs.last_box_editor,
+                (
+                    s.can_open_editor(),
+                    s.selected
+                        .as_ref()
+                        .is_some_and(|target| s.can_box_action(target, super::psycho::workspace::primary_action(b))),
+                ),
+                animate_lights,
+                p.dark,
+                // A hot-reloaded script shows without anything else changing.
+                s.psycho.version(),
             ),
-            animate_lights,
-            p.dark,
-            // A hot-reloaded script shows without anything else changing.
-            s.psycho.version(),
-        ),
-        || scripted_header(s, h, b, animate_lights, p),
-    );
+            || scripted_header(s, h, b, animate_lights, p),
+        )
+    };
     col()
         .key("workspace")
         .grow(1.0)

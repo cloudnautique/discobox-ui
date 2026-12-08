@@ -119,6 +119,7 @@ declare module "@rune/ui" {
     box?: string;
     computer?: string;
   }
+  export interface ProtoFieldProps { key?: string; field: "repo" | "name" | "token" | "factory" | "chat"; placeholder: string; mono?: boolean }
   export interface SegmentedProps {
     key?: string;
     /** The bar's key; segment `i` is keyed `<name>-<i>`. */
@@ -178,6 +179,8 @@ declare namespace JSX {
     semantics: import("@rune/ui").SemanticsProps & { children: import("@rune/ui").Node };
     /** Opens a Rust menu (the box menu) on a secondary press of its one child. */
     contextMenu: import("@rune/ui").ContextMenuProps & { children: import("@rune/ui").Node };
+    /** A text field of the onboarding prototype, bound to its `TextEdit` in Rust. */
+    protoField: import("@rune/ui").ProtoFieldProps;
   }
   interface IntrinsicAttributes { key?: string }
 }

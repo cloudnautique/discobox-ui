@@ -28,6 +28,7 @@ pub mod connections;
 pub mod inspector;
 mod model;
 pub mod pool;
+pub mod prototype;
 pub mod settings;
 pub mod usage;
 pub mod work;
@@ -52,7 +53,7 @@ const EMBEDDED: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/psycho_sou
 
 /// The views `psycho/init.tsx` exports, each `name(view, model)`. Pinned on every VM start, so
 /// a hot reload that drops one shows an error in its place instead of a stale view.
-const VIEWS: [&str; 12] = [
+const VIEWS: [&str; 15] = [
     "inspector",
     "usageShelf",
     "boxList",
@@ -65,6 +66,9 @@ const VIEWS: [&str; 12] = [
     "poolResources",
     "settingsTabs",
     "settingsSheet",
+    "prototype",
+    "prototypeSheet",
+    "prototypeNav",
 ];
 
 /// The running script and what it asked for.
@@ -256,6 +260,7 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::ReviewPoolStop {}
         | Action::ReviewPoolClear {}
         | Action::CommitPool {} => pool::apply(s, action, tx),
+        Action::Proto { op } => prototype::apply(s, op),
     }
 }
 
@@ -275,6 +280,12 @@ fn sources() -> Sources {
     embedded()
 }
 
+/// The reloading build's name: Discobox Dev, or Discobox UI Next.
+#[cfg(any(test, feature = "psycho-dev"))]
+fn dev_name() -> &'static str {
+    if crate::brand::NEXT { crate::brand::NAME } else { "Discobox Dev" }
+}
+
 /// What a Discobox Dev build says when the scripts folder's `model.ts` (written by `cargo test`
 /// from the Rust types) isn't the one built in: the scripts may use fields this build doesn't
 /// send, or miss ones it does.
@@ -286,9 +297,10 @@ pub(crate) fn model_mismatch(built: &str, disk: Option<&str>) -> Option<String> 
         Some(disk) if disk == built => None,
         Some(disk) => Some(format!(
             "This build doesn’t match your scripts: psycho/model.ts is {} in your folder and {} in the build. \
-             Get the Discobox Dev build for your commit.",
+             Get the {} build for your commit.",
             short(disk),
-            short(built)
+            short(built),
+            dev_name()
         )),
         None => Some("Your scripts folder has no model.ts, so this build can’t check that it matches.".into()),
     }
@@ -336,8 +348,11 @@ mod dev {
         }
         let Some(dir) = requested() else {
             return cfg!(feature = "dev-app").then(|| {
-                let text = "Discobox Dev is running its built-in scripts. Start it with --psycho-dir path/to/psycho to edit them.";
-                (text.to_owned(), false)
+                let text = format!(
+                    "{} is running its built-in scripts. Start it with --psycho-dir path/to/psycho to edit them.",
+                    super::dev_name()
+                );
+                (text, false)
             });
         };
         if !dir.join("init.tsx").is_file() {
@@ -538,6 +553,16 @@ fn options(actions: Rc<RefCell<Vec<Action>>>, views: Rc<RefCell<[Option<JsFn>; V
             .props(|name| matches!(name, "menu" | "host" | "box" | "computer")),
         )
         .node(
+            // A text field of the onboarding prototype: the app's own field, bound to the
+            // prototype's `TextEdit` (text input stays in Rust).
+            HostNode::new("protoField", |args| {
+                let field = args.string("field").ok_or("protoField needs a field")?.to_owned();
+                let placeholder = args.string("placeholder").unwrap_or_default().to_owned();
+                prototype::field_node(&field, &placeholder, args.flag("mono"), &Palette::new(args.dark()))
+            })
+            .props(|name| matches!(name, "field" | "placeholder" | "mono")),
+        )
+        .node(
             // The usage shelf's resize handle: a drag, which stays in Rust.
             HostNode::new("usageResize", |args| Ok(super::usage::resize_handle(&Palette::new(args.dark()))))
                 .props(|_| false),
@@ -666,5 +691,7 @@ fn icon(name: &str) -> Option<&'static Icon> {
     })
 }
 
+#[cfg(test)]
+mod design;
 #[cfg(test)]
 mod tests;

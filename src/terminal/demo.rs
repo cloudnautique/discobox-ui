@@ -11,6 +11,9 @@ pub const AGENT: &str = concat!(
     "\x1b[38;5;183m❯\x1b[m ",
 );
 
+/// The agent's prompt, after a scripted intro.
+pub const PROMPT: &str = "\x1b[?2004h\r\n\r\n\x1b[38;5;183m❯\x1b[m ";
+
 pub const SHELL: &str = "\x1b[?2004h\x1b[32m/workspace/discobox\x1b[m\r\n\x1b[38;5;183m❯\x1b[m ";
 
 #[derive(Default)]

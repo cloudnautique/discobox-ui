@@ -37,8 +37,9 @@ pub fn config_home() -> PathBuf {
 }
 
 /// `<config home>/discobox`: `client.yaml`, `servers.json`, and this app's `desktop.json`.
+/// Discobox UI Next uses `<config home>/discobox-ui-next` instead (`brand::CONFIG_DIR`).
 pub fn config_dir() -> PathBuf {
-    config_home().join("discobox")
+    config_home().join(crate::brand::CONFIG_DIR)
 }
 
 /// The CLI's state directory: `$XDG_STATE_HOME/discobox/cli`, else `~/.local/state/discobox/cli`

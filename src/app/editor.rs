@@ -497,6 +497,10 @@ impl State {
     }
 
     pub fn register_box_links(&mut self) {
+        if !crate::brand::BOX_LINKS {
+            self.notice = Some((format!("{} leaves box links to Discobox.", crate::brand::NAME), false));
+            return;
+        }
         if self.is_demo() {
             self.notice = Some(("Box link registration is available outside Demo.".into(), false));
             return;
