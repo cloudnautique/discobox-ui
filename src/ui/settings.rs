@@ -1,13 +1,11 @@
 //! The Settings window's view (UX-SPEC §1.1, §2.17, §3.4, §4), with discobox-ui's copy.
 
-use super::icons;
-use super::widgets::{button, field, menu_button, sheet, switch};
+use super::widgets::{button, field, sheet, switch};
 use crate::prefs::Prefs;
-use crate::settings::{Editor, Kind, Settings, Tab, enrollment_command};
+use crate::settings::{Editor, Kind, Settings, Tab};
 use crate::theme::{Palette, font};
-use rune::{Cursor, Cx, El, PopupItem, PopupMenu, ScrollSpec, Tx, col, edit_access, el, icon, row, text};
+use rune::{Cursor, Cx, El, PopupItem, PopupMenu, ScrollSpec, Tx, col, edit_access, el, row, text};
 
-mod catalog;
 mod credentials;
 pub mod harness;
 
@@ -15,18 +13,13 @@ const MAC: bool = cfg!(target_os = "macos");
 
 pub fn view(w: &Settings, cx: &mut Cx<Settings>) -> El {
     let p = Palette::new(w.prefs.app_appearance.is_dark(cx.system_dark()));
-    let body = match w.tab {
-        Tab::Appearance | Tab::Notifications | Tab::Diagnostics | Tab::Keybindings | Tab::Connections => {
-            scripted_page(w, &p)
-        }
-        Tab::Harnesses | Tab::Credentials => form(catalog::view(w, &p)),
-    };
+    let body = scripted_page(w, &p);
     let mut root = col()
         .key("settings")
         .w_full()
         .h_full()
         .fill(p.surface)
-        .child(tabs(w, &p))
+        .child(scripted_tabs(w, &p))
         .child(col().key("settings-body").grow(1.0).min_h(0.0).w_full().child(body));
     if let Some(e) = &w.editor {
         root = root.child(sheet("connection-editor", 480.0, editor(w, e, &p), &p, |w: &mut Settings| w.editor = None));
@@ -43,6 +36,13 @@ pub fn view(w: &Settings, cx: &mut Cx<Settings>) -> El {
     super::widgets::with_popup(root, &w.popup, p.dark, |w: &mut Settings| &mut w.popup)
 }
 
+/// The toolbar of tabs, drawn by `psycho/settings/tabs.tsx`. The script mounts under its own
+/// key, so the bar keeps its name here, and the window drag is Rust's.
+fn scripted_tabs(w: &Settings, p: &Palette) -> El {
+    let model = super::psycho::settings::tabs_model(w);
+    w.psycho.render_in::<Settings, _>("settingsTabs", &model, p).key("settings-tabs").window_drag()
+}
+
 /// Appearance, Notifications and Diagnostics, drawn by `psycho/settings/pages.tsx`.
 fn scripted_page(w: &Settings, p: &Palette) -> El {
     let Some(model) = super::psycho::settings::model(w) else { return el() };
@@ -56,6 +56,12 @@ fn scripted_page(w: &Settings, p: &Palette) -> El {
 
 /// The text fields the scripted page places by name (`slot`), bound to the window's drafts.
 fn fields(w: &Settings, p: &Palette) -> Vec<(String, El)> {
+    if w.tab == Tab::Credentials && w.catalog_project().is_some() {
+        let search = field("credential-search", &w.catalog.search, "Search credentials", false, p)
+            .w_full()
+            .on_edit(edit_access(|w: &mut Settings| &mut w.catalog.search));
+        return vec![("credential-search".into(), search)];
+    }
     if w.tab == Tab::Connections {
         let name = field("computer-name", &w.computer_name, w.system_computer_name, false, p)
             .grow(1.0)
@@ -84,54 +90,6 @@ fn fields(w: &Settings, p: &Palette) -> Vec<(String, El)> {
 }
 
 // ---- building blocks ------------------------------------------------------------------------
-
-fn tab_icon(tab: Tab) -> &'static rune::Icon {
-    match tab {
-        Tab::Appearance => &icons::PALETTE,
-        Tab::Notifications => &icons::BELL,
-        Tab::Connections => &icons::NETWORK,
-        Tab::Diagnostics => &icons::ACTIVITY,
-        Tab::Keybindings => &icons::KEYBOARD,
-        Tab::Harnesses => &icons::TERMINAL,
-        Tab::Credentials => &icons::KEY,
-    }
-}
-
-/// The toolbar of tabs, as a macOS Settings window draws its TabView.
-fn tabs(w: &Settings, p: &Palette) -> El {
-    let mut bar = row()
-        .key("settings-tabs")
-        .w_full()
-        .h(58.0)
-        .gap(2.0)
-        .center()
-        .fill(p.chrome)
-        .border_sides([0.0, 0.0, 1.0, 0.0], p.border)
-        .window_drag()
-        .role("tablist");
-    for tab in Tab::ALL {
-        let on = w.tab == tab;
-        let color = if on { p.accent } else { p.text_secondary };
-        let mut t = col()
-            .key(format!("tab-{}", tab.title().to_lowercase()))
-            .w(76.0)
-            .h(48.0)
-            .gap(3.0)
-            .center()
-            .radius(6.0)
-            .cursor(Cursor::Pointer)
-            .role("tab")
-            .checked(on)
-            .focusable(true)
-            .label(tab.title())
-            .on_press(move |w: &mut Settings| w.set_tab(tab))
-            .child(icon(tab_icon(tab), 18.0).color(color))
-            .child(text(tab.title()).font(font::CAPTION).color(if on { p.text } else { p.text_secondary }));
-        t = if on { t.fill(p.hover) } else { t.hover_fill(p.hover) };
-        bar = bar.child(t);
-    }
-    bar
-}
 
 /// A grouped form: sections on the surface, scrolling as one.
 fn form(sections: Vec<El>) -> El {
@@ -245,35 +203,18 @@ pub(crate) fn row_menu(w: &Settings, id: &str, at: impl Into<rune::PopupAnchor>,
 }
 
 fn editor(w: &Settings, e: &Editor, p: &Palette) -> El {
-    let title = if e.original.is_none() { "Add connection" } else { "Edit connection" };
-    let header = row()
-        .w_full()
-        .px(20.0)
-        .pt(18.0)
-        .pb(10.0)
-        .gap(8.0)
-        .center_y()
-        .child(icon(&icons::NETWORK, 16.0).color(p.accent))
-        .child(text(title).font(font::HEADLINE).color(p.text));
+    let body = super::psycho::with_slots(editor_fields(e, p), || {
+        w.psycho.render_in::<Settings, _>("settingsSheet", &super::psycho::settings::editor_sheet(e), p)
+    });
+    col().w_full().child(body).child(editor_footer(e, p))
+}
 
-    let kind = e.kind;
-    let kind_menu =
-        menu_button("connection-kind", kind.title(), p).on_press_tx(move |_: &mut Settings, tx: &mut Tx| {
-            let mut menu = PopupMenu::new();
-            for k in Kind::ALL {
-                menu = menu.item(PopupItem::new(k.title(), k.title()).checked(k == kind));
-            }
-            tx.popup_menu(menu, "connection-kind", |w: &mut Settings, picked, _| {
-                if let (Some(e), Some(t)) = (w.editor.as_mut(), picked) {
-                    e.kind = Kind::ALL.into_iter().find(|k| k.title() == t).unwrap_or(Kind::Remote);
-                }
-            });
-        });
-
-    let address_label = if kind == Kind::Socket { "Socket address" } else { "Server address" };
+/// The editor's text fields, which the script places by name (`slot`).
+fn editor_fields(e: &Editor, p: &Palette) -> Vec<(String, El)> {
+    let address_label = if e.kind == Kind::Socket { "Socket address" } else { "Server address" };
     let address = rune::text_input(&e.address, font::MONO)
         .key("connection-address")
-        .placeholder(kind.placeholder(), p.text_tertiary)
+        .placeholder(e.kind.placeholder(), p.text_tertiary)
         .caret(p.accent, p.accent.alpha(0.3))
         .w_full()
         .h(64.0)
@@ -283,122 +224,19 @@ fn editor(w: &Settings, e: &Editor, p: &Palette) -> El {
         .border(1.0, if e.address.focused { p.accent } else { p.border })
         .label(address_label)
         .on_edit(|w: &mut Settings| &mut w.editor.as_mut().expect("editor open").address);
+    let name = field("connection-name", &e.name, "Studio", false, p)
+        .w(260.0)
+        .autofocus()
+        .on_edit(|w: &mut Settings| &mut w.editor.as_mut().expect("editor open").name);
+    let relays = field("relay-urls", &e.relays, "Optional, comma-separated", false, p)
+        .grow(1.0)
+        .on_edit(|w: &mut Settings| &mut w.editor.as_mut().expect("editor open").relays);
+    let relays = if e.direct_only { relays.disabled(true) } else { relays };
+    vec![("connection-name".into(), name), ("connection-address".into(), address), ("relay-urls".into(), relays)]
+}
 
-    let mut rows = vec![
-        line(
-            "Name",
-            field("connection-name", &e.name, "Studio", false, p)
-                .w(260.0)
-                .autofocus()
-                .on_edit(|w: &mut Settings| &mut w.editor.as_mut().expect("editor open").name),
-            None,
-            p,
-        ),
-        line("Connect to", kind_menu, None, p),
-        col().px(12.0).py(9.0).gap(6.0).child(body_text(address_label, p)).child(address),
-    ];
-
-    if kind == Kind::Remote {
-        rows.push(note("Paste the Discobox address shared by the other computer.", p));
-        rows.push(disclosure("enrollment", "Authorize this computer", e.enrollment, p, |w| {
-            if let Some(e) = &mut w.editor {
-                e.enrollment = !e.enrollment;
-            }
-        }));
-        if e.enrollment {
-            let mut auth = col().px(24.0).pb(10.0).gap(8.0).child(caption_text(
-                "On the remote computer, enroll this app’s peer ID with Discobox. It uses the OS secure store and can import an existing CLI identity.",
-                p,
-            ));
-            if e.loading_identity {
-                auth = auth.child(caption_text("Loading identity…", p));
-            }
-            match &e.peer_id {
-                None => {
-                    auth = auth.child(row().child(action(
-                        "show-peer-id",
-                        "Show My Peer ID",
-                        false,
-                        !e.loading_identity,
-                        p,
-                        Settings::load_identity,
-                    )))
-                }
-                Some(peer) => {
-                    let (copy_peer, copy_cmd) = (peer.clone(), enrollment_command(peer, &w.resolved_name()));
-                    auth =
-                        auth.child(text(peer.clone()).font(font::MONO_CAPTION).color(p.text).selectable(true)).child(
-                            row()
-                                .gap(8.0)
-                                .child(
-                                    button("copy-peer-id", "Copy Peer ID", false, p)
-                                        .on_press_tx(move |_: &mut Settings, tx: &mut Tx| tx.copy(copy_peer.clone())),
-                                )
-                                .child(
-                                    button("copy-enrollment", "Copy Enrollment Command", false, p)
-                                        .on_press_tx(move |_: &mut Settings, tx: &mut Tx| tx.copy(copy_cmd.clone())),
-                                ),
-                        );
-                }
-            }
-            rows.push(auth);
-        }
-    }
-    rows.push(disclosure("advanced", "Advanced", e.advanced, p, |w| {
-        if let Some(e) = &mut w.editor {
-            e.advanced = !e.advanced;
-        }
-    }));
-    if e.advanced {
-        let mut adv = col().px(24.0).pb(10.0).gap(8.0);
-        if kind == Kind::Remote {
-            let direct = e.direct_only;
-            let toggle = switch("direct-only", direct, true, p).label("Direct connections only").on_press(
-                move |w: &mut Settings| {
-                    if let Some(e) = &mut w.editor {
-                        e.direct_only = !direct;
-                    }
-                },
-            );
-            adv = adv
-                .child(row().w_full().center_y().child(body_text("Direct connections only", p).grow(1.0)).child(toggle))
-                .child(caption_text("Requires an ?addr=IP:port hint. Relays and discovery are disabled.", p));
-            let relays = field("relay-urls", &e.relays, "Optional, comma-separated", false, p)
-                .grow(1.0)
-                .on_edit(|w: &mut Settings| &mut w.editor.as_mut().expect("editor open").relays);
-            adv = adv.child(
-                row()
-                    .w_full()
-                    .gap(10.0)
-                    .center_y()
-                    .opacity(if direct { 0.45 } else { 1.0 })
-                    .child(body_text("HTTPS relay URLs", p))
-                    .child(if direct { relays.disabled(true) } else { relays }),
-            );
-        }
-        adv = adv.child(caption_text("Testing checks access without switching your active workspace.", p));
-        if kind == Kind::Socket {
-            adv = adv.child(caption_text("Use unix:// for the default server on this computer.", p));
-        }
-        rows.push(adv);
-    }
-
-    let mut content = col().w_full().px(20.0).gap(12.0).child(section(None, rows, p));
-    if let Some(name) = &e.tested {
-        content = content.child(
-            row()
-                .gap(6.0)
-                .center_y()
-                .child(icon(&icons::CHECK_CIRCLE, 14.0).color(p.success))
-                .child(text(format!("Connection to {name} verified")).font(font::CALLOUT).color(p.success)),
-        );
-    }
-    if let Some(err) = &e.error {
-        content =
-            content.child(text(err.clone()).font(font::CALLOUT).color(p.warning).selectable(true).wrap().w_full());
-    }
-    content = content.child(caption_text("Save now and finish setup later. Testing is optional.", p));
-
+/// Cancel, Test Connection and Save, the default button.
+fn editor_footer(e: &Editor, p: &Palette) -> El {
     let ready = !e.fields_empty();
     let mut footer = row()
         .w_full()
@@ -411,7 +249,7 @@ fn editor(w: &Settings, e: &Editor, p: &Palette) -> El {
     if e.testing() {
         footer = footer.child(text("Testing…").font(font::CAPTION).color(p.text_secondary));
     }
-    footer = footer
+    footer
         .child(action(
             "connection-test",
             "Test Connection",
@@ -420,68 +258,36 @@ fn editor(w: &Settings, e: &Editor, p: &Palette) -> El {
             p,
             Settings::test,
         ))
-        .child(action("connection-save", "Save", true, ready, p, Settings::save_editor).default_button());
-
-    col()
-        .w_full()
-        .child(header)
-        .child(el().w_full().max_h(520.0).scroll(ScrollSpec::default()).child(content))
-        .child(footer)
-}
-
-fn disclosure(key: &str, title: &str, open: bool, p: &Palette, toggle: fn(&mut Settings)) -> El {
-    row()
-        .key(key)
-        .w_full()
-        .px(12.0)
-        .py(9.0)
-        .gap(6.0)
-        .center_y()
-        .cursor(Cursor::Pointer)
-        .role("button")
-        .expanded(open)
-        .focusable(true)
-        .label(title.to_string())
-        .on_press(toggle)
-        .child(icon(if open { &icons::CHEVRON_DOWN } else { &icons::CHEVRON_RIGHT }, 12.0).color(p.text_secondary))
-        .child(body_text(title, p))
+        .child(action("connection-save", "Save", true, ready, p, Settings::save_editor).default_button())
 }
 
 fn remove_dialog(w: &Settings, i: usize, p: &Palette) -> El {
-    let name = w.prefs.saved_connections.get(i).map(|c| c.name.clone()).unwrap_or_default();
-    col()
+    let words = w.psycho.render_in::<Settings, _>("settingsSheet", &super::psycho::settings::remove_sheet(w, i), p);
+    col().w_full().padding(20.0).gap(10.0).child(words).child(remove_buttons(p))
+}
+
+/// Cancel, and Remove: the default button, which removes the saved address.
+fn remove_buttons(p: &Palette) -> El {
+    row()
         .w_full()
-        .padding(20.0)
-        .gap(10.0)
-        .child(text("Remove saved computer?").font(font::HEADLINE).color(p.text))
-        .child(caption_text(
-            &format!(
-                "Remove {name}? This removes the saved address. Access and any active connection remain available."
-            ),
-            p,
-        ))
+        .pt(8.0)
+        .gap(8.0)
+        .child(el().grow(1.0))
+        .child(button("remove-cancel", "Cancel", false, p).on_press(|w: &mut Settings| w.removing = None))
         .child(
             row()
-                .w_full()
-                .pt(8.0)
-                .gap(8.0)
-                .child(el().grow(1.0))
-                .child(button("remove-cancel", "Cancel", false, p).on_press(|w: &mut Settings| w.removing = None))
-                .child(
-                    row()
-                        .key("remove-confirm")
-                        .h(24.0)
-                        .px(10.0)
-                        .center_y()
-                        .radius(6.0)
-                        .fill(p.danger)
-                        .cursor(Cursor::Pointer)
-                        .focusable(true)
-                        .role("button")
-                        .label("Remove")
-                        .default_button()
-                        .on_press(Settings::confirm_remove)
-                        .child(text("Remove").font(font::CALLOUT_MEDIUM).color(rune::Color::WHITE)),
-                ),
+                .key("remove-confirm")
+                .h(24.0)
+                .px(10.0)
+                .center_y()
+                .radius(6.0)
+                .fill(p.danger)
+                .cursor(Cursor::Pointer)
+                .focusable(true)
+                .role("button")
+                .label("Remove")
+                .default_button()
+                .on_press(Settings::confirm_remove)
+                .child(text("Remove").font(font::CALLOUT_MEDIUM).color(rune::Color::WHITE)),
         )
 }

@@ -52,7 +52,7 @@ const EMBEDDED: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/psycho_sou
 
 /// The views `psycho/init.tsx` exports, each `name(view, model)`. Pinned on every VM start, so
 /// a hot reload that drops one shows an error in its place instead of a stale view.
-const VIEWS: [&str; 10] = [
+const VIEWS: [&str; 12] = [
     "inspector",
     "usageShelf",
     "boxList",
@@ -63,6 +63,8 @@ const VIEWS: [&str; 10] = [
     "settingsPage",
     "commands",
     "poolResources",
+    "settingsTabs",
+    "settingsSheet",
 ];
 
 /// The running script and what it asked for.
@@ -217,7 +219,20 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::ToolsMenu {}
         | Action::BoxMenu { .. } => workspace::apply(s, action, tx),
         // The Settings window's (`settings::apply`).
-        Action::SetTheme { .. }
+        Action::SetSettingsTab { .. }
+        | Action::CatalogComputerMenu {}
+        | Action::MakeDefaultHarness { .. }
+        | Action::ManageHarness { .. }
+        | Action::OpenCredential { .. }
+        | Action::RefreshCatalog {}
+        | Action::KindMenu {}
+        | Action::ToggleEnrollment {}
+        | Action::ToggleAdvanced {}
+        | Action::SetDirectOnly { .. }
+        | Action::ShowPeerId {}
+        | Action::CopyPeerId {}
+        | Action::CopyEnrollment {}
+        | Action::SetTheme { .. }
         | Action::SetPref { .. }
         | Action::TestNotification {}
         | Action::RestoreNormalRefresh {}
@@ -641,7 +656,12 @@ fn icon(name: &str) -> Option<&'static Icon> {
         "pause-circle" => &icons::PAUSE_CIRCLE,
         "play" => &icons::PLAY,
         "plus" => &icons::PLUS,
+        "palette" => &icons::PALETTE,
+        "bell" => &icons::BELL,
+        "activity" => &icons::ACTIVITY,
         "keyboard" => &icons::KEYBOARD,
+        "key" => &icons::KEY,
+        "check-circle" => &icons::CHECK_CIRCLE,
         _ => return None,
     })
 }

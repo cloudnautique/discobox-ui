@@ -8,7 +8,7 @@
  * A script's `disabled` is presentation, not permission: each view's `apply` checks again what
  * the Rust view would have disabled.
  */
-export type Action = { "type": "setSection", section: Section, } | { "type": "closeInspector", } | { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, } | { "type": "taskServices", pane: string, action: Action, } | { "type": "toggleUsage", } | { "type": "usageDetails", } | { "type": "selectBox", key: BoxKey, shift: boolean, add: boolean, } | { "type": "confirmBox", key: BoxKey, action: string, } | { "type": "toggleGroup", name: string, } | { "type": "setFilter", filter: Filter, } | { "type": "clearFilters", } | { "type": "openLead", key: BoxKey, } | { "type": "toggleInboxSection", state: Work, } | { "type": "setInboxFilter", filter: WorkFilter, } | { "type": "startBox", key: BoxKey, } | { "type": "toggleFiles", } | { "type": "openDesktopWindow", } | { "type": "openEditor", editor: string, } | { "type": "editorMenu", } | { "type": "toolsMenu", } | { "type": "boxMenu", key: BoxKey, } | { "type": "closePool", } | { "type": "refreshPool", } | { "type": "poolMenu", } | { "type": "poolSortMenu", } | { "type": "poolNetwork", } | { "type": "togglePoolBox", id: string, } | { "type": "reviewPoolStop", } | { "type": "reviewPoolClear", } | { "type": "commitPool", } | { "type": "setScope", computer?: string, } | { "type": "setTheme", theme: Theme, } | { "type": "setPref", pref: Pref, on: boolean, } | { "type": "testNotification", } | { "type": "restoreNormalRefresh", } | { "type": "compactRailMenu", } | { "type": "saveKeybindings", } | { "type": "restoreKeybindings", } | { "type": "leaderMenu", } | { "type": "selectConnection", id: string, } | { "type": "addConnection", } | { "type": "editConnection", } | { "type": "removeConnection", } | { "type": "connectComputer", id: string, } | { "type": "disconnectComputer", id: string, } | { "type": "runCommand", command: Command, };
+export type Action = { "type": "setSection", section: Section, } | { "type": "closeInspector", } | { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, } | { "type": "taskServices", pane: string, action: Action, } | { "type": "toggleUsage", } | { "type": "usageDetails", } | { "type": "selectBox", key: BoxKey, shift: boolean, add: boolean, } | { "type": "confirmBox", key: BoxKey, action: string, } | { "type": "toggleGroup", name: string, } | { "type": "setFilter", filter: Filter, } | { "type": "clearFilters", } | { "type": "openLead", key: BoxKey, } | { "type": "toggleInboxSection", state: Work, } | { "type": "setInboxFilter", filter: WorkFilter, } | { "type": "startBox", key: BoxKey, } | { "type": "toggleFiles", } | { "type": "openDesktopWindow", } | { "type": "openEditor", editor: string, } | { "type": "editorMenu", } | { "type": "toolsMenu", } | { "type": "boxMenu", key: BoxKey, } | { "type": "closePool", } | { "type": "refreshPool", } | { "type": "poolMenu", } | { "type": "poolSortMenu", } | { "type": "poolNetwork", } | { "type": "togglePoolBox", id: string, } | { "type": "reviewPoolStop", } | { "type": "reviewPoolClear", } | { "type": "commitPool", } | { "type": "setScope", computer?: string, } | { "type": "catalogComputerMenu", } | { "type": "makeDefaultHarness", id: string, } | { "type": "manageHarness", id: string, } | { "type": "openCredential", id: string, mode: CredentialMode, } | { "type": "refreshCatalog", } | { "type": "kindMenu", } | { "type": "toggleEnrollment", } | { "type": "toggleAdvanced", } | { "type": "setDirectOnly", on: boolean, } | { "type": "showPeerId", } | { "type": "copyPeerId", } | { "type": "copyEnrollment", } | { "type": "setSettingsTab", tab: SettingsTab, } | { "type": "setTheme", theme: Theme, } | { "type": "setPref", pref: Pref, on: boolean, } | { "type": "testNotification", } | { "type": "restoreNormalRefresh", } | { "type": "compactRailMenu", } | { "type": "saveKeybindings", } | { "type": "restoreKeybindings", } | { "type": "leaderMenu", } | { "type": "selectConnection", id: string, } | { "type": "addConnection", } | { "type": "editConnection", } | { "type": "removeConnection", } | { "type": "connectComputer", id: string, } | { "type": "disconnectComputer", id: string, } | { "type": "runCommand", command: Command, };
 
 /**
  * A binding's row on the Keybindings page. Its field is the slot `shortcut-<id>` or
@@ -114,6 +114,50 @@ total: number, running: number, attention: number,
  */
 selection: number, };
 
+/**
+ * A stored credential on the Credentials page.
+ */
+export type CatalogCredential = { id: string, name: string, 
+/**
+ * Its kind and host, `token · api.example.com`.
+ */
+detail: string, 
+/**
+ * A token, so Rotate token… applies.
+ */
+rotatable: boolean, };
+
+/**
+ * A harness on the Harnesses page.
+ */
+export type CatalogHarness = { id: string, name: string, 
+/**
+ * `Configured`, `Needs setup`, …
+ */
+status: string, isDefault: boolean, 
+/**
+ * Not known to need setup, so it may become the default.
+ */
+canDefault: boolean, };
+
+/**
+ * Settings ▸ Harnesses and Credentials: the selected computer's catalog. The credential
+ * search field is the slot `credential-search`.
+ */
+export type CatalogPage = { 
+/**
+ * The computer the catalog is from, or `Computer` when none is picked.
+ */
+computer: string, 
+/**
+ * The computer has a project, so there is a catalog to show.
+ */
+connected: boolean, busy: boolean, error?: string, harnesses: Array<CatalogHarness>, credentials: Array<CatalogCredential>, 
+/**
+ * `No stored credentials`, `No matching credentials` or `Loading…` in place of rows.
+ */
+empty?: string, };
+
 export type Command = "tools" | "changes" | "files" | "approvals" | "audit" | "agent" | "previousTerminal" | "nextTerminal" | "newShell" | "services" | "boxChooser" | "previousBox" | "nextBox" | "focus" | "refresh" | "help" | "disconnect";
 
 export type CommandsModel = { 
@@ -155,6 +199,8 @@ empty?: string, };
  */
 export type ConnectButton = { title: string, enabled: boolean, };
 
+export type ConnectionKind = "remote" | "socket" | "http";
+
 export type ConnectionRow = { id: string, 
 /**
  * With "(This computer)" for the local one.
@@ -193,7 +239,26 @@ editable: boolean,
  */
 live: boolean, connect?: ConnectButton, error?: string, };
 
+/**
+ * What a credential's button opens.
+ */
+export type CredentialMode = "rotate" | "details" | "delete";
+
 export type EditorChoice = { id: string, name: string, };
+
+export type EditorModel = { 
+/**
+ * Editing a saved connection rather than adding one.
+ */
+editing: boolean, kind: ConnectionKind, 
+/**
+ * The kind's title, for the "Connect to" menu button.
+ */
+kindTitle: string, enrollment: boolean, loadingIdentity: boolean, peerId?: string, advanced: boolean, directOnly: boolean, 
+/**
+ * The name a test verified.
+ */
+tested?: string, error?: string, };
 
 /**
  * The editor picker.
@@ -530,12 +595,22 @@ refreshShortcut: string, reads: Array<HostReads>,
 /**
  * This session fell back to the CLI's identity.
  */
-legacyIdentityUsed: boolean, keybindings?: KeybindingsModel, connections?: ConnectionsPage, };
+legacyIdentityUsed: boolean, keybindings?: KeybindingsModel, connections?: ConnectionsPage, catalog?: CatalogPage, };
 
 /**
  * The page the script draws; the other tabs are still Rust.
  */
-export type SettingsPage = "appearance" | "notifications" | "diagnostics" | "keybindings" | "connections";
+export type SettingsPage = "appearance" | "notifications" | "diagnostics" | "keybindings" | "connections" | "harnesses" | "credentials";
+
+/**
+ * A sheet over the Settings window, drawn by `psycho/settings/sheets.tsx`. Its frame and its
+ * default button stay Rust.
+ */
+export type SettingsSheet = { "sheet": "remove", name: string, } | { "sheet": "editor" } & EditorModel;
+
+export type SettingsTab = "appearance" | "notifications" | "connections" | "diagnostics" | "keybindings" | "harnesses" | "credentials";
+
+export type SettingsTabsModel = { tabs: Array<TabItem>, };
 
 /**
  * A shortcut pressed directly.
@@ -562,6 +637,11 @@ preparation?: string, archived: boolean,
  * Start applies to this box.
  */
 canStart: boolean, };
+
+/**
+ * One tab in the window's toolbar.
+ */
+export type TabItem = { tab: SettingsTab, title: string, selected: boolean, };
 
 export type Tag = { key: string, value: string, };
 

@@ -916,6 +916,120 @@ mod settings_window {
         assert!(w.editor.is_some());
     }
 
+    /// The `--snap` catalog scenes: the demo's catalog read inline.
+    fn catalog_window(tab: Tab) -> Settings {
+        let mut w = two_computers();
+        w.jobs.set_inline(true);
+        w.set_tab(tab);
+        w.tick();
+        w
+    }
+
+    #[test]
+    fn scene_catalog_pages() {
+        says(
+            &scene(catalog_window(Tab::Harnesses)),
+            &["Demo computer", "Shared logins, settings and launch defaults", "Manage…"],
+        );
+        let a11y = scene(catalog_window(Tab::Credentials));
+        says(
+            &a11y,
+            &["Stored credentials on the selected computer.", "Search credentials", "Rotate token…", "Delete…"],
+        );
+        let mut w = catalog_window(Tab::Credentials);
+        w.catalog.search = rune::TextEdit::new("zzzz");
+        says(&scene(w), &["No matching credentials"]);
+        let mut w = catalog_window(Tab::Harnesses);
+        w.catalog_host = Some("lab".into());
+        says(&scene(w), &["Connect to Discobox", "Choose a server in Connection settings."]);
+    }
+
+    #[test]
+    fn catalog_buttons_open_sheets_and_refuse_when_busy() {
+        use super::super::settings::CredentialMode;
+        let mut rt = runtime(catalog_window(Tab::Credentials), true);
+        press(&mut rt, "Details…");
+        let e = rt.state.credentials.editor.as_ref().expect("the credential sheet");
+        assert!(e.mode == crate::credentials::Mode::Details);
+
+        let mut w = catalog_window(Tab::Credentials);
+        let id = area::model(&w).and_then(|m| m.catalog).unwrap().credentials[0].id.clone();
+        area::apply(&mut w, Action::OpenCredential { id: "nowhere".into(), mode: CredentialMode::Delete }, None);
+        assert!(w.credentials.editor.is_none(), "opened an unknown credential");
+        w.catalog.busy = true;
+        area::apply(&mut w, Action::OpenCredential { id: id.clone(), mode: CredentialMode::Delete }, None);
+        assert!(w.credentials.editor.is_none(), "opened while busy");
+        w.catalog.busy = false;
+        area::apply(&mut w, Action::OpenCredential { id, mode: CredentialMode::Delete }, None);
+        assert!(w.credentials.editor.as_ref().is_some_and(|e| e.mode == crate::credentials::Mode::Delete));
+
+        let mut w = catalog_window(Tab::Harnesses);
+        let page = area::model(&w).and_then(|m| m.catalog).unwrap();
+        assert!(page.harnesses.iter().filter(|h| h.is_default).count() <= 1);
+        w.catalog.busy = true;
+        area::apply(&mut w, Action::RefreshCatalog {}, None);
+        assert!(w.catalog.busy && w.catalog.error.is_none());
+    }
+
+    const PEER: &str = "d1-abcdefg-hijkmnp-qrstvwx-yz01234-56789ab-cdefghj-kmnpqrs-tvwxyz0";
+
+    #[test]
+    fn scene_connection_editor() {
+        let mut w = two_computers();
+        w.edit(None);
+        let e = w.editor.as_mut().unwrap();
+        e.enrollment = true;
+        e.peer_id = Some(PEER.into());
+        e.tested = Some("Lab".into());
+        let a11y = scene(w);
+        says(&a11y, &["Add connection", "Remote computer", "Authorize this computer", PEER, "Copy Enrollment Command"]);
+        says(&a11y, &["Connection to Lab verified", "Save now and finish setup later.", "connection-save"]);
+    }
+
+    #[test]
+    fn the_editor_toggles_and_types_through_the_script() {
+        let mut w = two_computers();
+        w.edit(None);
+        let mut rt = runtime(w, true);
+        press(&mut rt, "enrollment");
+        assert!(rt.state.editor.as_ref().unwrap().enrollment);
+        press(&mut rt, "advanced");
+        assert!(rt.state.editor.as_ref().unwrap().advanced);
+        press(&mut rt, "direct-only");
+        assert!(rt.state.editor.as_ref().unwrap().direct_only);
+        press(&mut rt, "connection-name");
+        rt.paste("Studio");
+        rt.frame(1.0);
+        assert_eq!(rt.state.editor.as_ref().unwrap().name.text, "Studio");
+        says(&rt.a11y_json(), &["Show My Peer ID"]);
+
+        // Refusals: no editor, or an identity already loading.
+        let mut w = two_computers();
+        area::apply(&mut w, Action::ToggleAdvanced {}, None);
+        assert!(w.editor.is_none());
+        w.edit(None);
+        w.editor.as_mut().unwrap().loading_identity = true;
+        area::apply(&mut w, Action::ShowPeerId {}, None);
+        assert!(w.editor.as_ref().unwrap().peer_id.is_none());
+    }
+
+    #[test]
+    fn scene_remove_dialog() {
+        let mut w = two_computers();
+        w.removing = Some(0);
+        says(&scene(w), &["Remove saved computer?", "Remove Lab? This removes the saved address.", "remove-confirm"]);
+    }
+
+    #[test]
+    fn a_tab_press_switches_the_page() {
+        let mut rt = runtime(window(Tab::Appearance), true);
+        press(&mut rt, "tab-diagnostics");
+        assert_eq!(rt.state.tab, Tab::Diagnostics);
+        says(&rt.a11y_json(), &["Automatic refresh"]);
+        let tabs = area::tabs_model(&rt.state).tabs;
+        assert_eq!(tabs.iter().filter(|t| t.selected).count(), 1);
+    }
+
     #[test]
     fn typing_in_a_keybinding_field_edits_its_draft_and_shows() {
         let mut w = window(Tab::Keybindings);
@@ -979,8 +1093,10 @@ mod settings_window {
         // Actions for the main window do nothing here.
         area::apply(&mut w, Action::ToggleUsage {}, None);
         assert!(area::model(&w).is_some());
-        w.tab = Tab::Harnesses;
-        assert!(area::model(&w).is_none(), "a Rust tab has no scripted model");
+        for tab in Tab::ALL {
+            w.tab = tab;
+            assert!(area::model(&w).is_some(), "{tab:?} has no scripted model");
+        }
     }
 
     #[test]
