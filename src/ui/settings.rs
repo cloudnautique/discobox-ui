@@ -214,6 +214,7 @@ fn editor_fields(e: &Editor, p: &Palette) -> Vec<(String, El)> {
     let address_label = if e.kind == Kind::Socket { "Socket address" } else { "Server address" };
     let address = rune::text_input(&e.address, font::MONO)
         .key("connection-address")
+        .color(p.text)
         .placeholder(e.kind.placeholder(), p.text_tertiary)
         .caret(p.accent, p.accent.alpha(0.3))
         .w_full()

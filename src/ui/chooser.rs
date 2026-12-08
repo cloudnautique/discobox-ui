@@ -39,6 +39,7 @@ pub fn chooser(s: &State, animate_lights: bool, p: &Palette) -> El {
             text_input(&c.query, font::BODY)
                 .single_line()
                 .key("chooser-search")
+                .color(p.text)
                 .placeholder("Find a box, harness, or repository", p.text_tertiary)
                 .caret(p.accent, p.accent.alpha(0.3))
                 .grow(1.0)

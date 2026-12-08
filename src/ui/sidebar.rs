@@ -167,6 +167,7 @@ fn search(s: &State, p: &Palette) -> El {
     let field = text_input(&s.search, font::CALLOUT)
         .single_line()
         .key("search")
+        .color(p.text)
         .placeholder("Find a box", p.text_tertiary)
         .caret(p.accent, p.accent.alpha(0.3))
         .grow(1.0)

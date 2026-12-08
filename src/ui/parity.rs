@@ -72,6 +72,33 @@ pub fn render_view<S: 'static>(gpu: &Gpu, s: S, view: fn(&S, &mut Cx<S>) -> El, 
     Frame { width: size.0, height: size.1, rgba: target.read(&gpu.device), a11y: rt.a11y_json() }
 }
 
+/// Writes `frame` to `target/snapshots/parity/<name>-frame.png`, for a reviewer to look at.
+pub fn keep(name: &str, frame: &Frame) {
+    let _ = write_png(&snapshot_path(name, "frame"), frame.width, frame.height, &frame.rgba);
+}
+
+/// The darkest pixel's luminance (0–255) inside the text box labelled `name`, by its
+/// accessibility rect: whether its text has ink on a light background. Only text boxes match, so
+/// a visible label with the same words (a scripted sheet draws one) can't stand in for the field.
+/// `None` when no text box has that label.
+pub fn darkest_in(frame: &Frame, name: &str) -> Option<u8> {
+    let items: Vec<serde_json::Value> = serde_json::from_str(&frame.a11y).ok()?;
+    let rect = items.iter().find(|item| item["o"] == "textbox" && item["t"] == name)?["r"].as_array()?.clone();
+    let [x, y, w, h] = [0, 1, 2, 3].map(|i| rect[i].as_f64().unwrap_or_default());
+    // Inside the border and the corner radius, where only the fill and the text are.
+    let (x0, y0) = ((x + 3.0).max(0.0) as u32, (y + 3.0).max(0.0) as u32);
+    let (x1, y1) = (((x + w - 3.0) as u32).min(frame.width), ((y + h - 3.0) as u32).min(frame.height));
+    let mut darkest = 255u8;
+    for py in y0..y1 {
+        for px in x0..x1 {
+            let [r, g, b, _] = pixels(&frame.rgba)[(py * frame.width + px) as usize];
+            let luminance = (0.299 * f64::from(r) + 0.587 * f64::from(g) + 0.114 * f64::from(b)) as u8;
+            darkest = darkest.min(luminance);
+        }
+    }
+    Some(darkest)
+}
+
 /// The smallest rectangle `(x0, y0, x1, y1)` (exclusive end) holding every differing pixel, and
 /// how many differ; `None` when the frames are identical.
 pub fn difference(a: &Frame, b: &Frame) -> Option<((u32, u32, u32, u32), usize)> {
