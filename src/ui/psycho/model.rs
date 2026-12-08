@@ -134,6 +134,20 @@ pub enum Action {
     ReviewPoolClear {},
     /// Runs the confirmation that is showing.
     CommitPool {},
+    // The New box sheet (`new_box.rs`).
+    CloseNewBox {},
+    /// Opens one of the sheet's Rust menus (computer, pool, harness, recent repositories,
+    /// manager access).
+    NewBoxMenu {
+        picker: super::new_box::NewBoxPicker,
+    },
+    ToggleNewBoxSecrets {},
+    AddNewBoxSecret {},
+    RemoveNewBoxSecret {
+        id: u32,
+    },
+    ToggleNewBoxResources {},
+    ManageNewBoxResources {},
     // Connections (`connections.rs`).
     /// Scopes the sidebar to one computer by id, or to all with none.
     SetScope {

@@ -8,7 +8,7 @@
  * A script's `disabled` is presentation, not permission: each view's `apply` checks again what
  * the Rust view would have disabled.
  */
-export type Action = { "type": "setSection", section: Section, } | { "type": "closeInspector", } | { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, } | { "type": "taskServices", pane: string, action: Action, } | { "type": "toggleUsage", } | { "type": "usageDetails", } | { "type": "selectBox", key: BoxKey, shift: boolean, add: boolean, } | { "type": "confirmBox", key: BoxKey, action: string, } | { "type": "toggleGroup", name: string, } | { "type": "setFilter", filter: Filter, } | { "type": "clearFilters", } | { "type": "openLead", key: BoxKey, } | { "type": "toggleInboxSection", state: Work, } | { "type": "setInboxFilter", filter: WorkFilter, } | { "type": "startBox", key: BoxKey, } | { "type": "toggleFiles", } | { "type": "openDesktopWindow", } | { "type": "openEditor", editor: string, } | { "type": "editorMenu", } | { "type": "toolsMenu", } | { "type": "boxMenu", key: BoxKey, } | { "type": "openTask", key: BoxKey, } | { "type": "toggleTaskServices", } | { "type": "openTaskLink", url: string, } | { "type": "closePool", } | { "type": "refreshPool", } | { "type": "poolMenu", } | { "type": "poolSortMenu", } | { "type": "poolNetwork", } | { "type": "togglePoolBox", id: string, } | { "type": "reviewPoolStop", } | { "type": "reviewPoolClear", } | { "type": "commitPool", } | { "type": "setScope", computer?: string, } | { "type": "catalogComputerMenu", } | { "type": "makeDefaultHarness", id: string, } | { "type": "manageHarness", id: string, } | { "type": "openCredential", id: string, mode: CredentialMode, } | { "type": "refreshCatalog", } | { "type": "kindMenu", } | { "type": "toggleEnrollment", } | { "type": "toggleAdvanced", } | { "type": "setDirectOnly", on: boolean, } | { "type": "showPeerId", } | { "type": "copyPeerId", } | { "type": "copyEnrollment", } | { "type": "editCredentialRoutes", } | { "type": "toggleCredentialExpiry", } | { "type": "toggleHarnessSection", key: string, } | { "type": "toggleHarnessManagerDefault", } | { "type": "makeHarnessDefault", } | { "type": "harnessSourceMenu", } | { "type": "openHarnessSource", } | { "type": "reviewHarness", } | { "type": "newBoxForHarness", } | { "type": "toggleHarnessReviewed", } | { "type": "setSettingsTab", tab: SettingsTab, } | { "type": "setTheme", theme: Theme, } | { "type": "setPref", pref: Pref, on: boolean, } | { "type": "testNotification", } | { "type": "restoreNormalRefresh", } | { "type": "compactRailMenu", } | { "type": "saveKeybindings", } | { "type": "restoreKeybindings", } | { "type": "leaderMenu", } | { "type": "selectConnection", id: string, } | { "type": "addConnection", } | { "type": "editConnection", } | { "type": "removeConnection", } | { "type": "connectComputer", id: string, } | { "type": "disconnectComputer", id: string, } | { "type": "runCommand", command: Command, };
+export type Action = { "type": "setSection", section: Section, } | { "type": "closeInspector", } | { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, } | { "type": "taskServices", pane: string, action: Action, } | { "type": "toggleUsage", } | { "type": "usageDetails", } | { "type": "selectBox", key: BoxKey, shift: boolean, add: boolean, } | { "type": "confirmBox", key: BoxKey, action: string, } | { "type": "toggleGroup", name: string, } | { "type": "setFilter", filter: Filter, } | { "type": "clearFilters", } | { "type": "openLead", key: BoxKey, } | { "type": "toggleInboxSection", state: Work, } | { "type": "setInboxFilter", filter: WorkFilter, } | { "type": "startBox", key: BoxKey, } | { "type": "toggleFiles", } | { "type": "openDesktopWindow", } | { "type": "openEditor", editor: string, } | { "type": "editorMenu", } | { "type": "toolsMenu", } | { "type": "boxMenu", key: BoxKey, } | { "type": "openTask", key: BoxKey, } | { "type": "toggleTaskServices", } | { "type": "openTaskLink", url: string, } | { "type": "closePool", } | { "type": "refreshPool", } | { "type": "poolMenu", } | { "type": "poolSortMenu", } | { "type": "poolNetwork", } | { "type": "togglePoolBox", id: string, } | { "type": "reviewPoolStop", } | { "type": "reviewPoolClear", } | { "type": "commitPool", } | { "type": "closeNewBox", } | { "type": "newBoxMenu", picker: NewBoxPicker, } | { "type": "toggleNewBoxSecrets", } | { "type": "addNewBoxSecret", } | { "type": "removeNewBoxSecret", id: number, } | { "type": "toggleNewBoxResources", } | { "type": "manageNewBoxResources", } | { "type": "setScope", computer?: string, } | { "type": "catalogComputerMenu", } | { "type": "makeDefaultHarness", id: string, } | { "type": "manageHarness", id: string, } | { "type": "openCredential", id: string, mode: CredentialMode, } | { "type": "refreshCatalog", } | { "type": "kindMenu", } | { "type": "toggleEnrollment", } | { "type": "toggleAdvanced", } | { "type": "setDirectOnly", on: boolean, } | { "type": "showPeerId", } | { "type": "copyPeerId", } | { "type": "copyEnrollment", } | { "type": "editCredentialRoutes", } | { "type": "toggleCredentialExpiry", } | { "type": "toggleHarnessSection", key: string, } | { "type": "toggleHarnessManagerDefault", } | { "type": "makeHarnessDefault", } | { "type": "harnessSourceMenu", } | { "type": "openHarnessSource", } | { "type": "reviewHarness", } | { "type": "newBoxForHarness", } | { "type": "toggleHarnessReviewed", } | { "type": "setSettingsTab", tab: SettingsTab, } | { "type": "setTheme", theme: Theme, } | { "type": "setPref", pref: Pref, on: boolean, } | { "type": "testNotification", } | { "type": "restoreNormalRefresh", } | { "type": "compactRailMenu", } | { "type": "saveKeybindings", } | { "type": "restoreKeybindings", } | { "type": "leaderMenu", } | { "type": "selectConnection", id: string, } | { "type": "addConnection", } | { "type": "editConnection", } | { "type": "removeConnection", } | { "type": "connectComputer", id: string, } | { "type": "disconnectComputer", id: string, } | { "type": "runCommand", command: Command, };
 
 /**
  * A binding's row on the Keybindings page. Its field is the slot `shortcut-<id>` or
@@ -515,6 +515,99 @@ replaces: Array<string>, };
  * A saved login's kind, which picks its status and description.
  */
 export type LoginKind = "refreshableOauth" | "oauth" | "credential";
+
+export type NewBoxManager = { menu: NewBoxMenuButton, 
+/**
+ * The harness uses the legacy API, which can't grant API access at launch.
+ */
+legacy: boolean, 
+/**
+ * Creating the box also enables its Discobox API access.
+ */
+enabled: boolean, };
+
+/**
+ * A menu button: what it shows and whether it can be pressed.
+ */
+export type NewBoxMenuButton = { title: string, disabled: boolean, };
+
+export type NewBoxModel = { 
+/**
+ * The window's height, which the form's height follows.
+ */
+windowHeight: number, 
+/**
+ * The New Box shortcut, as the keycap shows it.
+ */
+shortcut?: string, computer: NewBoxMenuButton, pool: NewBoxMenuButton, harness: NewBoxMenuButton, 
+/**
+ * Recent repositories: its title is fixed, so only whether it can be pressed.
+ */
+repositoriesDisabled: boolean, 
+/**
+ * The prompt's field has focus, which the box around it shows.
+ */
+promptFocused: boolean, manager: NewBoxManager, secrets: NewBoxSecrets, 
+/**
+ * A box is being created: nothing on the form can change.
+ */
+creating: boolean, resources: NewBoxResources, error?: string, status?: NewBoxStatus, 
+/**
+ * The Create button's title (Rust draws it: it is the sheet's default button).
+ */
+createTitle: string, 
+/**
+ * Nothing blocks creating the box.
+ */
+canCreate: boolean, };
+
+/**
+ * A menu button on the sheet. Each opens a Rust popup.
+ */
+export type NewBoxPicker = "computer" | "pool" | "harness" | "repositories" | "manager";
+
+/**
+ * The pool's readings under Details.
+ */
+export type NewBoxReadings = { memory: string, cpu: string, cpuCapacity: string, };
+
+export type NewBoxResources = { 
+/**
+ * The one-line health: `12.0 GiB data disk available`, `Pool cannot accept a new box`, …
+ */
+title: string, 
+/**
+ * The health title is a warning, and each message follows it.
+ */
+messages: Array<string>, 
+/**
+ * Why the pool's reports couldn't be read.
+ */
+poolError?: string, open: boolean, readings?: NewBoxReadings, 
+/**
+ * Manage Resources… can't open while the sheet loads or creates.
+ */
+manageDisabled: boolean, };
+
+export type NewBoxSecrets = { 
+/**
+ * The card is open.
+ */
+open: boolean, 
+/**
+ * The ids of the secret drafts, in order. Their fields are slots (`environment-<id>`,
+ * `host-<id>`, `token-<id>`).
+ */
+ids: Array<number>, canAdd: boolean, };
+
+/**
+ * Why Create is unavailable, when the health line doesn't already say so.
+ */
+export type NewBoxStatus = { reason: string, 
+/**
+ * Loading or creating: shown with a spinner.
+ */
+busy: boolean, };
 
 export type PoolBox = { id: string, title: string, 
 /**

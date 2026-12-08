@@ -38,6 +38,8 @@ declare module "@rune/ui" {
     w?: Size; h?: Size; minW?: number; minH?: number; maxW?: number; maxH?: number;
     grow?: number; shrink?: number;
     pad?: number; px?: number; py?: number; pt?: number; pr?: number; pb?: number; pl?: number;
+    /** Left margin. */
+    ml?: number;
     gap?: number;
     align?: "start" | "center" | "end" | "stretch";
     justify?: "start" | "center" | "end" | "between";
@@ -90,7 +92,7 @@ declare module "@rune/ui" {
   export type IconName = "x" | "copy" | "refresh" | "monitor" | "network" | "globe" | "chevron-down" | "chevron-right" | "alert"
     | "terminal" | "tag" | "circle" | "folder" | "repair" | "repair-filled" | "upgrade" | "branch"
     | "ellipsis" | "layers" | "pause-circle" | "play" | "plus" | "palette" | "bell" | "activity"
-    | "keyboard" | "key" | "check-circle" | "check";
+    | "keyboard" | "key" | "check-circle" | "check" | "package";
   /** The app's text styles (`theme::font`) the `wrapAnywhere` host node takes. */
   export type FontName = "caption" | "callout" | "callout-medium" | "body" | "headline" | "mono-caption";
 

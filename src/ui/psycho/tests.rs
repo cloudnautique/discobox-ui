@@ -1938,3 +1938,794 @@ fn task_links_open_only_the_works_own_pages() {
         vec![pr.to_owned()]
     );
 }
+
+// The New box sheet (`psycho/newbox/view.tsx`).
+
+/// The demo with the New box sheet open and its catalog loaded.
+fn new_box() -> State {
+    let mut s = demo("demo-ui", "services");
+    s.open_new_box();
+    s.tick(0.0);
+    s
+}
+
+fn draft(s: &mut State) -> &mut crate::app::new_box::NewBox {
+    s.new_box.as_mut().unwrap()
+}
+
+/// The demo's pool, with `resources` as the pool reported them.
+fn with_pool(resources: serde_json::Value) -> impl Fn() -> State {
+    move || {
+        let mut s = new_box();
+        draft(&mut s).catalog.pools[0].resources = resources.clone();
+        s
+    }
+}
+
+fn reported(disk_free_gib: f64, memory_free_gib: f64, cpu: f64, age_seconds: f64) -> serde_json::Value {
+    let gib = crate::resources::GIB;
+    let at = chrono::DateTime::<chrono::Utc>::from(
+        std::time::SystemTime::now() - std::time::Duration::from_secs_f64(age_seconds),
+    );
+    serde_json::json!({"reportedAt": at.to_rfc3339(),
+        "memory": {"availableBytes": memory_free_gib * gib, "capacityBytes": 16.0 * gib},
+        "total": {"cpuVcpus": cpu, "capacityVcpus": 8},
+        "storage": {"filesystem": {"totalBytes": 100.0 * gib, "freeBytes": disk_free_gib * gib}}})
+}
+
+fn secret(s: &mut State, environment: &str, host: &str, token: &str) {
+    let d = draft(s);
+    d.show_secrets = true;
+    d.add_secret();
+    let item = d.secrets.last_mut().unwrap();
+    item.environment = rune::TextEdit::new(environment);
+    item.host = rune::TextEdit::new(host);
+    item.token = rune::TextEdit::new(token);
+}
+
+type NewBoxScene = (&'static str, Box<dyn Fn() -> State>);
+
+fn new_box_scenes() -> Vec<NewBoxScene> {
+    let light = |mut s: State| {
+        s.prefs.app_appearance = crate::theme::Appearance::Light;
+        s
+    };
+    let long = "Review the workspace setup and trace how the application loads its settings. Update the setup guide with the steps a new contributor needs to run the demo locally. ".repeat(8);
+    vec![
+        ("new-box", Box::new(new_box)),
+        ("new-box-light", Box::new(move || light(new_box()))),
+        (
+            "new-box-loading",
+            Box::new(|| {
+                let mut s = new_box();
+                draft(&mut s).loading = true;
+                s
+            }),
+        ),
+        (
+            "new-box-catalog-not-loaded",
+            Box::new(|| {
+                let mut s = demo("demo-ui", "services");
+                s.jobs.set_inline(false);
+                s.open_new_box();
+                s
+            }),
+        ),
+        (
+            "new-box-creating",
+            Box::new(|| {
+                let mut s = new_box();
+                draft(&mut s).creating = true;
+                s
+            }),
+        ),
+        (
+            "new-box-creating-light",
+            Box::new(move || {
+                let mut s = new_box();
+                draft(&mut s).creating = true;
+                light(s)
+            }),
+        ),
+        (
+            "new-box-error",
+            Box::new(|| {
+                let mut s = new_box();
+                draft(&mut s).error = Some("The selected pool is no longer accepting boxes.".into());
+                s
+            }),
+        ),
+        ("new-box-pool-unknown", Box::new(with_pool(serde_json::Value::Null))),
+        ("new-box-pool-stale", Box::new(with_pool(reported(55.0, 10.0, 1.0, 600.0)))),
+        ("new-box-pool-warning", Box::new(with_pool(reported(1.0, 0.1, 7.5, 1.0)))),
+        ("new-box-pool-warning-light", Box::new(move || light(with_pool(reported(1.0, 0.1, 7.5, 1.0))()))),
+        ("new-box-pool-blocked-disk", Box::new(with_pool(reported(0.0, 10.0, 1.0, 1.0)))),
+        (
+            "new-box-pool-blocked",
+            Box::new(|| {
+                let mut s = new_box();
+                draft(&mut s).pool = "remote".into();
+                s
+            }),
+        ),
+        (
+            "new-box-pool-error",
+            Box::new(|| {
+                let mut s = new_box();
+                draft(&mut s).catalog.pool_error = Some("The server answered 500 for pool resources.".into());
+                s
+            }),
+        ),
+        (
+            "new-box-details",
+            Box::new(|| {
+                let mut s = new_box();
+                draft(&mut s).show_resources = true;
+                s
+            }),
+        ),
+        (
+            "new-box-details-light",
+            Box::new(move || {
+                let mut s = new_box();
+                draft(&mut s).show_resources = true;
+                light(s)
+            }),
+        ),
+        (
+            "new-box-details-warning",
+            Box::new(|| {
+                let mut s = with_pool(reported(1.0, 0.1, 7.5, 1.0))();
+                draft(&mut s).show_resources = true;
+                s
+            }),
+        ),
+        (
+            "new-box-details-no-pool",
+            Box::new(|| {
+                let mut s = new_box();
+                let d = draft(&mut s);
+                d.show_resources = true;
+                d.catalog.pools.clear();
+                s
+            }),
+        ),
+        (
+            "new-box-harness-review",
+            Box::new(|| {
+                let mut s = new_box();
+                draft(&mut s).harness = "demo-review".into();
+                s
+            }),
+        ),
+        (
+            "new-box-harness-legacy",
+            Box::new(|| {
+                let mut s = new_box();
+                draft(&mut s).harness = "demo-legacy".into();
+                s
+            }),
+        ),
+        (
+            "new-box-harness-unconfigured",
+            Box::new(|| {
+                let mut s = new_box();
+                draft(&mut s).harness = "demo-unconfigured".into();
+                s
+            }),
+        ),
+        (
+            "new-box-harness-none",
+            Box::new(|| {
+                let mut s = new_box();
+                draft(&mut s).harness = String::new();
+                s
+            }),
+        ),
+        (
+            "new-box-pool-chosen",
+            Box::new(|| {
+                let mut s = new_box();
+                draft(&mut s).pool = "local".into();
+                s
+            }),
+        ),
+        (
+            "new-box-repository",
+            Box::new(|| {
+                let mut s = new_box();
+                draft(&mut s).repository = rune::TextEdit::new("cloudnautique/discobox-ui");
+                s
+            }),
+        ),
+        (
+            "new-box-repository-not-demo",
+            Box::new(|| {
+                let mut s = lab("demo-ui", "services");
+                s.open_new_box();
+                s.tick(0.0);
+                draft(&mut s).repository = rune::TextEdit::new("cloudnautique/discobox-ui");
+                s
+            }),
+        ),
+        (
+            "new-box-prompt",
+            Box::new(|| {
+                let mut s = new_box();
+                draft(&mut s).prompt = rune::TextEdit::new("Review the new layout.");
+                s
+            }),
+        ),
+        (
+            "new-box-prompt-focused",
+            Box::new(|| {
+                let mut s = new_box();
+                let d = draft(&mut s);
+                d.prompt = rune::TextEdit::new("Review the new layout.");
+                d.prompt.focused = true;
+                s
+            }),
+        ),
+        (
+            "new-box-long-prompt",
+            Box::new(move || {
+                let mut s = new_box();
+                draft(&mut s).prompt.replace_text(long.clone());
+                s
+            }),
+        ),
+        (
+            "new-box-long-prompt-light",
+            Box::new(move || {
+                let mut s = new_box();
+                draft(&mut s).prompt.replace_text("Trace how the application loads its settings. ".repeat(40));
+                light(s)
+            }),
+        ),
+        (
+            "new-box-manager-on",
+            Box::new(|| {
+                let mut s = new_box();
+                draft(&mut s).manager = crate::app::new_box::ManagerAccess::On;
+                s
+            }),
+        ),
+        (
+            "new-box-manager-on-light",
+            Box::new(move || {
+                let mut s = new_box();
+                draft(&mut s).manager = crate::app::new_box::ManagerAccess::On;
+                light(s)
+            }),
+        ),
+        (
+            "new-box-manager-off",
+            Box::new(|| {
+                let mut s = new_box();
+                draft(&mut s).manager = crate::app::new_box::ManagerAccess::Off;
+                s
+            }),
+        ),
+        (
+            "new-box-manager-default-on",
+            Box::new(|| {
+                let mut s = new_box();
+                let host = s.host("demo").unwrap();
+                let key = crate::prefs::HarnessLaunchDefaults::key(
+                    &host.address,
+                    host.project_id.as_deref().unwrap(),
+                    "demo-harness",
+                );
+                s.prefs.harness_launch_defaults.set(key, true);
+                s
+            }),
+        ),
+        (
+            "new-box-secrets-open",
+            Box::new(|| {
+                let mut s = new_box();
+                draft(&mut s).show_secrets = true;
+                s
+            }),
+        ),
+        (
+            "new-box-secret",
+            Box::new(|| {
+                let mut s = new_box();
+                secret(&mut s, "OBOT_MCP_TOKEN", "mcp.example.com", "fixture-token");
+                s
+            }),
+        ),
+        (
+            "new-box-secret-light",
+            Box::new(move || {
+                let mut s = new_box();
+                secret(&mut s, "OBOT_MCP_TOKEN", "mcp.example.com", "fixture-token");
+                light(s)
+            }),
+        ),
+        (
+            "new-box-secret-invalid",
+            Box::new(|| {
+                let mut s = new_box();
+                secret(&mut s, "1BAD", "https://mcp.example.com", "");
+                s
+            }),
+        ),
+        (
+            "new-box-secrets-two",
+            Box::new(|| {
+                let mut s = new_box();
+                secret(&mut s, "OBOT_MCP_TOKEN", "mcp.example.com", "fixture-token");
+                secret(&mut s, "OTHER_TOKEN", "api.example.com", "another-token");
+                s
+            }),
+        ),
+        (
+            "new-box-secrets-closed",
+            Box::new(|| {
+                let mut s = new_box();
+                secret(&mut s, "OBOT_MCP_TOKEN", "mcp.example.com", "fixture-token");
+                draft(&mut s).show_secrets = false;
+                s
+            }),
+        ),
+        (
+            "new-box-secrets-creating",
+            Box::new(|| {
+                let mut s = new_box();
+                secret(&mut s, "OBOT_MCP_TOKEN", "mcp.example.com", "fixture-token");
+                draft(&mut s).creating = true;
+                s
+            }),
+        ),
+        (
+            "new-box-secrets-full",
+            Box::new(|| {
+                let mut s = new_box();
+                for i in 0..16 {
+                    secret(&mut s, &format!("TOKEN_{i}"), "mcp.example.com", "t");
+                }
+                s
+            }),
+        ),
+        (
+            "new-box-everything",
+            Box::new(|| {
+                let mut s = with_pool(reported(1.0, 0.1, 7.5, 1.0))();
+                let d = draft(&mut s);
+                d.show_resources = true;
+                d.manager = crate::app::new_box::ManagerAccess::On;
+                d.repository = rune::TextEdit::new("cloudnautique/discobox-ui");
+                d.prompt = rune::TextEdit::new("Review the new layout.\nThen the next one.");
+                d.error = Some("The selected pool is no longer accepting boxes.".into());
+                secret(&mut s, "OBOT_MCP_TOKEN", "mcp.example.com", "");
+                s
+            }),
+        ),
+    ]
+}
+
+/// A parity assertion for the New box sheet scenes, in a window of `size`.
+use crate::ui::parity;
+
+fn assert_new_box_parity(name: &str, size: (u32, u32), make: impl Fn() -> State) {
+    let Some(gpu) = parity::gpu() else { return };
+    let dark = make().prefs.app_appearance.is_dark(true);
+    let rust = parity::with_rust_views(|| parity::render(&gpu, make(), size, dark));
+    let script = parity::render(&gpu, make(), size, dark);
+    parity::assert_same(name, &rust, &script);
+}
+
+#[test]
+fn parity_new_box_scenes() {
+    for (name, make) in new_box_scenes() {
+        assert_new_box_parity(name, parity::SIZE, make);
+    }
+}
+
+#[test]
+fn parity_new_box_window_sizes() {
+    // A short window shrinks the form, and a tall one stops at its largest height.
+    for (name, size) in [("short", (1000, 560)), ("tall", (1320, 1400)), ("narrow", (600, 850))] {
+        assert_new_box_parity(&format!("new-box-{name}"), size, new_box);
+        assert_new_box_parity(&format!("new-box-details-{name}"), size, || {
+            let mut s = new_box();
+            draft(&mut s).show_resources = true;
+            draft(&mut s).error = Some("The selected pool is no longer accepting boxes.".into());
+            s
+        });
+    }
+}
+
+/// `Runtime::accessibility_json` (the accesskit tree, with descriptions) for a scene.
+fn full_tree(make: &dyn Fn() -> State, rust: bool) -> serde_json::Value {
+    let draw = || {
+        let mut rt = Runtime::new(make(), crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
+        for i in 0..6 {
+            rt.frame(f64::from(i) * 0.25);
+        }
+        rt.accessibility_json()
+    };
+    if rust { parity::with_rust_views(draw) } else { draw() }
+}
+
+/// Drops what legitimately differs (node ids and paths) so two trees compare by content.
+fn strip(v: &mut serde_json::Value) {
+    match v {
+        serde_json::Value::Object(map) => {
+            for k in ["id", "path", "p"] {
+                map.remove(k);
+            }
+            map.values_mut().for_each(strip);
+        }
+        serde_json::Value::Array(items) => items.iter_mut().for_each(strip),
+        _ => {}
+    }
+    // A script's root group has no counterpart in the Rust tree: its children take its place.
+    if let Some(children) = v.get_mut("children").and_then(|c| c.as_array_mut()) {
+        let spliced: Vec<_> = children
+            .drain(..)
+            .flat_map(|child| match child["key"].as_str() {
+                Some(key) if key.starts_with("js:") => child["children"].as_array().cloned().unwrap_or_default(),
+                _ => vec![child],
+            })
+            .collect();
+        *children = spliced;
+    }
+}
+
+#[test]
+fn parity_new_box_descriptions() {
+    let mut described = 0;
+    for (name, make) in new_box_scenes() {
+        let (mut a, mut b) = (full_tree(&make, true), full_tree(&make, false));
+        let text = a.to_string();
+        described += text.matches("\"description\"").count() + text.matches("\"tooltip\"").count();
+        strip(&mut a);
+        strip(&mut b);
+        assert!(a == b, "{name}: the full accessibility trees differ");
+    }
+    eprintln!("descriptions and tooltips in the Rust sheet's trees: {described}");
+}
+
+#[test]
+fn scene_new_box() {
+    let a11y = scene(new_box());
+    says(
+        &a11y,
+        &["New box", "Create a workspace for your agent.", "DESTINATION & AGENT", "Computer", "Pool", "Harness"],
+    );
+    says(&a11y, &["Demo computer", "Development", "Demo agent · Default", "Recent repositories", "Starting prompt"]);
+    says(&a11y, &["MANAGER ACCESS", "Discobox API access", "Harness default · Off", "Box secrets", "Optional"]);
+    says(&a11y, &["55.0 GiB data disk available", "Details", "Cancel", "Create Box", "Ctrl+Shift+N"]);
+    never_says(&a11y, &["Hide Details", "Remove secret", "Creating your box…", "Credential 1"]);
+    assert!(item(&a11y, "Create Box")["dis"].is_null());
+    for key in ["new-box-computer", "new-box-pool", "new-box-harness", "new-box-manager", "new-box-repositories"] {
+        assert!(a11y.contains(key), "{key} missing");
+    }
+}
+
+#[test]
+fn scene_new_box_states() {
+    for (name, make) in new_box_scenes() {
+        let a11y = scene(make());
+        match name {
+            "new-box-loading" => {
+                says(&a11y, &["Loading harnesses…"]);
+                assert_eq!(item(&a11y, "Create Box")["dis"], true);
+            }
+            "new-box-creating" => {
+                says(&a11y, &["Creating your box…"]);
+                for label in ["Cancel", "Create Box", "Details", "Box secrets"] {
+                    assert_eq!(item(&a11y, label)["dis"], true, "{label} while creating");
+                }
+            }
+            "new-box-error" => says(&a11y, &["The selected pool is no longer accepting boxes."]),
+            "new-box-pool-unknown" => says(&a11y, &["Resource availability is unverified"]),
+            "new-box-pool-stale" => says(&a11y, &["Resource measurements are out of date"]),
+            "new-box-pool-warning" => says(
+                &a11y,
+                &[
+                    "Pool resources need attention",
+                    "Data disk space is low.",
+                    "Available memory is low.",
+                    "CPU usage is high.",
+                ],
+            ),
+            "new-box-pool-blocked" | "new-box-pool-blocked-disk" => {
+                says(&a11y, &["Pool cannot accept a new box"]);
+                assert_eq!(item(&a11y, "Create Box")["dis"], true);
+            }
+            "new-box-pool-error" => says(&a11y, &["The server answered 500 for pool resources."]),
+            "new-box-details" => says(
+                &a11y,
+                &[
+                    "Hide Details",
+                    "Memory available 10.0 GiB · CPU",
+                    "Cache free space is unavailable.",
+                    "Manage Resources…",
+                ],
+            ),
+            "new-box-details-no-pool" => {
+                says(&a11y, &["Cache free space is unavailable."]);
+                never_says(&a11y, &["Memory available"]);
+            }
+            "new-box-harness-legacy" => {
+                says(&a11y, &["Legacy agent", "This host uses the legacy harness API."]);
+                assert_eq!(item(&a11y, "Harness default · Off")["dis"], true);
+            }
+            "new-box-harness-unconfigured" => says(&a11y, &["Choose a configured harness.", "Unavailable agent"]),
+            "new-box-harness-none" => says(&a11y, &["Choose a harness"]),
+            "new-box-repository-not-demo" => says(&a11y, &[crate::client::REPOSITORY_CREATE_UNAVAILABLE]),
+            "new-box-manager-on" => says(
+                &a11y,
+                &[
+                    "Enable for this box",
+                    "Create Manager Box",
+                    "Creating this box also enables its Discobox API access",
+                ],
+            ),
+            "new-box-manager-off" => says(&a11y, &["Off for this box", "Create Box"]),
+            "new-box-manager-default-on" => says(&a11y, &["Harness default · Enabled", "Create Manager Box"]),
+            "new-box-secrets-open" => says(
+                &a11y,
+                &["API keys and MCP tokens used by this box.", "Add secret", "Use ${VARIABLE} in your MCP headers."],
+            ),
+            "new-box-secret" => {
+                says(&a11y, &["Box secret", "Remove secret", "Environment variable", "Allowed host", "Secret value"]);
+                says(&a11y, &["Add another secret", "Token drafts are cleared when you change computers"]);
+                says(&a11y, &["OBOT_MCP_TOKEN", "mcp.example.com"]);
+                // The token's field is secure: its text isn't in the tree.
+                never_says(&a11y, &["fixture-token"]);
+            }
+            "new-box-secret-invalid" => {
+                says(&a11y, &["Credential 1: enter an environment variable such as OBOT_MCP_TOKEN."])
+            }
+            "new-box-secrets-closed" => {
+                says(&a11y, &["Box secrets", "1"]);
+                never_says(&a11y, &["Remove secret", "Add another secret"]);
+            }
+            "new-box-secrets-full" => never_says(&a11y, &["Add another secret", "Add secret"]),
+            _ => {}
+        }
+    }
+}
+
+fn new_box_runtime(s: State) -> Runtime<State> {
+    runtime(s)
+}
+
+/// Scrolls the sheet's form by `dy` points, from the repository field's row.
+fn scroll_new_box(rt: &mut Runtime<State>, dy: f32) {
+    let (x, y) = rt.find("new-box-repository").unwrap();
+    rt.wheel(x, y, -dy);
+    for _ in 0..30 {
+        rt.frame(rt.state.now + 0.02);
+    }
+}
+
+#[test]
+fn the_scripted_new_box_sheet_toggles_and_edits_its_drafts() {
+    let mut rt = new_box_runtime(new_box());
+    press(&mut rt, "new-box-resources");
+    assert!(rt.state.new_box.as_ref().unwrap().show_resources);
+    says(&rt.a11y_json(), &["Hide Details", "Manage Resources…"]);
+    press(&mut rt, "new-box-resources");
+    assert!(!rt.state.new_box.as_ref().unwrap().show_resources);
+
+    press(&mut rt, "new-box-secrets");
+    assert!(rt.state.new_box.as_ref().unwrap().show_secrets);
+    // The form scrolls: the buttons below the fold are reached by scrolling to them.
+    scroll_new_box(&mut rt, 400.0);
+    press(&mut rt, "new-box-add-secret");
+    press(&mut rt, "new-box-add-secret");
+    let ids: Vec<_> = rt.state.new_box.as_ref().unwrap().secrets.iter().map(|secret| secret.id).collect();
+    assert_eq!(ids.len(), 2);
+    // Each draft's fields are Rust text fields, found by their keys.
+    for id in &ids {
+        for key in ["new-box-environment-", "new-box-allowed-host-", "new-box-secret-value-"] {
+            assert!(rt.find(&format!("{key}{id}")).is_some(), "{key}{id}");
+        }
+    }
+    press(&mut rt, &format!("new-box-remove-secret-{}", ids[0]));
+    let left: Vec<_> = rt.state.new_box.as_ref().unwrap().secrets.iter().map(|secret| secret.id).collect();
+    assert_eq!(left, [ids[1]]);
+    press(&mut rt, "new-box-secrets");
+    assert!(!rt.state.new_box.as_ref().unwrap().show_secrets);
+    assert_eq!(rt.state.new_box.as_ref().unwrap().secrets.len(), 1, "closing keeps the drafts");
+
+    press(&mut rt, "new-box-cancel");
+    assert!(rt.state.new_box.is_none());
+}
+
+#[test]
+fn typing_in_a_new_box_field_draws_the_sheet_again() {
+    use rune::{Ime, Key, KeyEvent, Mods};
+    let mut rt = new_box_runtime(new_box());
+    let (x, y) = rt.find("new-box-repository").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.ime(Ime::Commit("owner/repo".into()));
+    rt.frame(1.0);
+    assert_eq!(rt.state.new_box.as_ref().unwrap().repository.text, "owner/repo");
+    assert!(rt.accessibility_json().to_string().contains("owner/repo"), "the field shows what was typed");
+    // The footer follows the draft: outside the demo a repository blocks Create, and clearing it
+    // frees Create again.
+    rt.key(KeyEvent { key: Key::Backspace, mods: Mods::default() });
+    rt.frame(1.1);
+    assert_eq!(rt.state.new_box.as_ref().unwrap().repository.text, "owner/rep");
+}
+
+#[test]
+fn a_secret_token_stays_out_of_the_model_and_its_hash() {
+    use std::hash::{Hash, Hasher};
+    let hash = |token: &str| {
+        let mut s = new_box();
+        secret(&mut s, "OBOT_MCP_TOKEN", "mcp.example.com", token);
+        let d = s.new_box.as_ref().unwrap();
+        let model = super::new_box::model(&s, d, 850.0);
+        let json = serde_json::to_string(&model).unwrap();
+        assert!(!json.contains(token), "the token is in the model: {json}");
+        let mut h = std::hash::DefaultHasher::new();
+        model.hash(&mut h);
+        h.finish()
+    };
+    // Same length, different text: the sheet needn't draw again, and the token isn't hashed.
+    assert_eq!(hash("secret-token-aaaa"), hash("secret-token-bbbb"));
+    assert_ne!(hash("secret-token-aaaa"), hash("secret-token"));
+}
+
+#[test]
+fn the_new_box_menus_are_rust_popups() {
+    let mut rt = new_box_runtime(new_box());
+    let items = |rt: &Runtime<State>, ids: &[&str]| {
+        let menu = rt.popup_menu().expect("a menu opened");
+        for id in ids {
+            assert!(menu.find(id).is_some(), "{id} missing");
+        }
+    };
+    // Pool: Automatic placement and each pool; picking one chooses it.
+    press(&mut rt, "new-box-pool");
+    items(&rt, &["", "local", "remote"]);
+    rt.resolve_popup(Some("remote")).unwrap();
+    rt.frame(rt.state.now + 0.03);
+    assert_eq!(rt.state.new_box.as_ref().unwrap().pool, "remote");
+    says(&rt.a11y_json(), &["Experiments", "Pool cannot accept a new box"]);
+    // Harness: a harness that isn't configured is listed, but can't be chosen. Choosing one
+    // resets the manager access.
+    rt.state.new_box.as_mut().unwrap().manager = crate::app::new_box::ManagerAccess::On;
+    press(&mut rt, "new-box-harness");
+    let menu = rt.popup_menu().unwrap();
+    assert!(menu.find("demo-unconfigured").is_some_and(|item| !item.is_enabled()));
+    assert!(menu.find("demo-review").is_some_and(|item| item.is_enabled()));
+    rt.resolve_popup(Some("demo-review")).unwrap();
+    rt.frame(rt.state.now + 0.03);
+    let d = rt.state.new_box.as_ref().unwrap();
+    assert!(d.harness == "demo-review" && d.manager == crate::app::new_box::ManagerAccess::Default);
+    // Manager access.
+    press(&mut rt, "new-box-manager");
+    items(&rt, &["default", "off", "on"]);
+    rt.resolve_popup(Some("on")).unwrap();
+    rt.frame(rt.state.now + 0.03);
+    assert!(rt.state.new_box.as_ref().unwrap().manager == crate::app::new_box::ManagerAccess::On);
+    says(&rt.a11y_json(), &["Create Manager Box", "Enable for this box"]);
+    // Recent repositories: the selected box's repository, then the field has it.
+    press(&mut rt, "new-box-repositories");
+    items(&rt, &["current-heading", "https://github.com/cloudnautique/discobox-ui.git", ""]);
+    rt.resolve_popup(Some("https://github.com/cloudnautique/discobox-ui.git")).unwrap();
+    rt.frame(rt.state.now + 0.03);
+    assert_eq!(rt.state.new_box.as_ref().unwrap().repository.text, "https://github.com/cloudnautique/discobox-ui.git");
+    // Dismissing a menu changes nothing.
+    press(&mut rt, "new-box-pool");
+    rt.resolve_popup(None).unwrap();
+    assert_eq!(rt.state.new_box.as_ref().unwrap().pool, "remote");
+    // Computer: the one connected computer, already chosen.
+    press(&mut rt, "new-box-computer");
+    items(&rt, &["demo"]);
+}
+
+#[test]
+fn the_scripted_new_box_sheet_manages_resources_and_creates_in_the_demo() {
+    let mut rt = new_box_runtime(new_box());
+    press(&mut rt, "new-box-resources");
+    press(&mut rt, "new-box-manage-resources");
+    assert!(rt.state.pool_resources.is_some(), "Manage Resources… opens the pool sheet");
+    rt.state.close_pool_resources();
+
+    let mut rt = new_box_runtime(new_box());
+    rt.state.new_box.as_mut().unwrap().prompt = rune::TextEdit::new("Set up a workspace.");
+    rt.invalidate();
+    press(&mut rt, "new-box-create");
+    assert!(rt.state.new_box.as_ref().unwrap().creating, "the Create slot starts the demo box");
+    says(&rt.a11y_json(), &["Creating your box…"]);
+    for _ in 0..4 {
+        rt.state.tick(1.0);
+    }
+    assert!(rt.state.new_box.is_none());
+    assert_eq!(rt.state.selected_box().unwrap().1.id, "demo-new-1");
+}
+
+#[test]
+fn new_box_actions_are_checked_again() {
+    for refused in [
+        r#"{"type":"newBoxMenu"}"#,
+        r#"{"type":"newBoxMenu","picker":"project"}"#,
+        r#"{"type":"newBoxMenu","picker":"pool","id":"remote"}"#,
+        r#"{"type":"removeNewBoxSecret"}"#,
+        r#"{"type":"removeNewBoxSecret","id":-1}"#,
+        r#"{"type":"removeNewBoxSecret","id":"1"}"#,
+        r#"{"type":"closeNewBox","force":true}"#,
+        r#"{"type":"addNewBoxSecret","token":"x"}"#,
+    ] {
+        assert!(Action::decode(&json(refused)).is_err(), "{refused} decoded");
+    }
+    // Nothing runs without an open sheet.
+    let mut s = demo("demo-ui", "services");
+    for action in [Action::CloseNewBox {}, Action::ToggleNewBoxSecrets {}, Action::AddNewBoxSecret {}] {
+        apply(&mut s, action, None);
+    }
+    assert!(s.new_box.is_none());
+
+    // While the box is created, nothing on the form changes and the sheet can't close.
+    let mut s = new_box();
+    secret(&mut s, "A", "a.example.com", "t");
+    let id = draft(&mut s).secrets[0].id as u32;
+    draft(&mut s).creating = true;
+    for action in [
+        Action::CloseNewBox {},
+        Action::ToggleNewBoxSecrets {},
+        Action::AddNewBoxSecret {},
+        Action::RemoveNewBoxSecret { id },
+        Action::ToggleNewBoxResources {},
+        Action::ManageNewBoxResources {},
+    ] {
+        apply(&mut s, action, None);
+    }
+    let d = s.new_box.as_ref().unwrap();
+    assert!(d.show_secrets && d.secrets.len() == 1 && !d.show_resources, "the drafts are unchanged");
+    assert!(s.pool_resources.is_none());
+
+    // A secret that isn't there is ignored, and the 16th draft is the last.
+    let mut s = new_box();
+    secret(&mut s, "A", "a.example.com", "t");
+    apply(&mut s, Action::RemoveNewBoxSecret { id: 99 }, None);
+    assert_eq!(draft(&mut s).secrets.len(), 1);
+    for _ in 0..20 {
+        apply(&mut s, Action::AddNewBoxSecret {}, None);
+    }
+    assert_eq!(draft(&mut s).secrets.len(), 16);
+    // Add secret is only on the open card.
+    let mut s = new_box();
+    apply(&mut s, Action::AddNewBoxSecret {}, None);
+    assert!(draft(&mut s).secrets.is_empty());
+
+    // Menus that the button disables don't open: loading, creating, a legacy harness, no catalog.
+    let opened = |s: State, picker: &str| {
+        let mut rt = new_box_runtime(s);
+        let action = Action::decode(&json(&format!(r#"{{"type":"newBoxMenu","picker":"{picker}"}}"#))).unwrap();
+        rt.update(|s, tx| apply(s, action, Some(tx)));
+        rt.frame(rt.state.now + 0.03);
+        rt.popup_menu().is_some()
+    };
+    assert!(opened(new_box(), "pool"));
+    for picker in ["pool", "harness", "manager", "computer", "repositories"] {
+        let mut s = new_box();
+        draft(&mut s).creating = true;
+        assert!(!opened(s, picker), "{picker} opened while creating");
+    }
+    for picker in ["pool", "harness"] {
+        let mut s = new_box();
+        draft(&mut s).loading = true;
+        assert!(!opened(s, picker), "{picker} opened while loading");
+    }
+    let mut s = new_box();
+    draft(&mut s).harness = "demo-legacy".into();
+    assert!(!opened(s, "manager"), "a legacy harness can't grant API access");
+    let mut s = new_box();
+    draft(&mut s).harness = String::new();
+    assert!(!opened(s, "manager"), "no harness, no manager access");
+    let mut s = new_box();
+    draft(&mut s).catalog.pools.clear();
+    assert!(!opened(s, "pool"));
+}

@@ -13,6 +13,8 @@ mod inbox;
 mod maintenance;
 pub mod new_box;
 #[cfg(test)]
+mod new_box_oracle;
+#[cfg(test)]
 pub(crate) mod parity;
 mod pool_network;
 pub(crate) mod psycho;
