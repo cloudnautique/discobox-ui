@@ -10,6 +10,7 @@ use super::boxes::{BoxKey, Filter};
 use super::inspector::Section;
 use super::settings::{Pref, Theme};
 use super::work::{Work, WorkFilter};
+use crate::keys::Command;
 use serde::{Deserialize, Serialize};
 
 /// Everything a script may ask the app to do: `dispatch({ type: "…", … })`. Anything that doesn't
@@ -140,6 +141,11 @@ pub enum Action {
     },
     DisconnectComputer {
         id: String,
+    },
+    // The Commands sheet (`commands.rs`).
+    /// Closes the sheet and runs a leader command.
+    RunCommand {
+        command: Command,
     },
 }
 

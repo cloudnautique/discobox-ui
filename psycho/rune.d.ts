@@ -89,7 +89,7 @@ declare module "@rune/ui" {
   /** Icon names the `icon` host node knows (src/ui/psycho/mod.rs, `icon`). */
   export type IconName = "x" | "copy" | "refresh" | "monitor" | "network" | "globe" | "chevron-down" | "chevron-right" | "alert"
     | "terminal" | "tag" | "circle" | "folder" | "repair" | "repair-filled" | "upgrade" | "branch"
-    | "ellipsis" | "layers" | "pause-circle" | "play" | "plus";
+    | "ellipsis" | "layers" | "pause-circle" | "play" | "plus" | "keyboard";
   /** The app's text styles (`theme::font`) the `wrapAnywhere` host node takes. */
   export type FontName = "caption" | "callout" | "callout-medium" | "body" | "headline";
 

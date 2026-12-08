@@ -23,6 +23,7 @@ compile_error!(
 );
 
 pub mod boxes;
+pub mod commands;
 pub mod connections;
 pub mod inspector;
 mod model;
@@ -50,8 +51,17 @@ const EMBEDDED: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/psycho_sou
 
 /// The views `psycho/init.tsx` exports, each `name(view, model)`. Pinned on every VM start, so
 /// a hot reload that drops one shows an error in its place instead of a stale view.
-const VIEWS: [&str; 8] =
-    ["inspector", "usageShelf", "boxList", "taskServices", "inbox", "workspaceHeader", "stoppedBar", "settingsPage"];
+const VIEWS: [&str; 9] = [
+    "inspector",
+    "usageShelf",
+    "boxList",
+    "taskServices",
+    "inbox",
+    "workspaceHeader",
+    "stoppedBar",
+    "settingsPage",
+    "commands",
+];
 
 /// The running script and what it asked for.
 pub struct PsychoUi {
@@ -219,6 +229,7 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::RemoveConnection {}
         | Action::ConnectComputer { .. }
         | Action::DisconnectComputer { .. } => {}
+        Action::RunCommand { .. } => commands::apply(s, action, tx),
     }
 }
 
@@ -619,6 +630,7 @@ fn icon(name: &str) -> Option<&'static Icon> {
         "pause-circle" => &icons::PAUSE_CIRCLE,
         "play" => &icons::PLAY,
         "plus" => &icons::PLUS,
+        "keyboard" => &icons::KEYBOARD,
         _ => return None,
     })
 }

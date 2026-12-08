@@ -200,6 +200,7 @@ pub fn validate_shortcut(spec: &str) -> Result<Chord, String> {
 // ---- leader commands -----------------------------------------------------------------------
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
 #[serde(rename_all = "camelCase")]
 pub enum Command {
     Tools,
