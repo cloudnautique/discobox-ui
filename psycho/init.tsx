@@ -14,3 +14,4 @@ export { poolResources } from "./pool/sheet";
 export { settingsTabs } from "./settings/tabs";
 export { settingsSheet } from "./settings/sheets";
 export { harnessBody } from "./settings/harness";
+export { newBox } from "./newbox/view";

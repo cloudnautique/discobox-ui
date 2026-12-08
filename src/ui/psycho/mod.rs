@@ -28,6 +28,7 @@ pub mod connections;
 pub mod harness;
 pub mod inspector;
 mod model;
+pub mod new_box;
 pub mod pool;
 pub mod settings;
 pub mod tasks;
@@ -54,7 +55,7 @@ const EMBEDDED: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/psycho_sou
 
 /// The views `psycho/init.tsx` exports, each `name(view, model)`. Pinned on every VM start, so
 /// a hot reload that drops one shows an error in its place instead of a stale view.
-const VIEWS: [&str; 14] = [
+const VIEWS: [&str; 15] = [
     "inspector",
     "usageShelf",
     "boxList",
@@ -69,6 +70,7 @@ const VIEWS: [&str; 14] = [
     "settingsSheet",
     "harnessBody",
     "taskList",
+    "newBox",
 ];
 
 /// The running script and what it asked for.
@@ -273,6 +275,13 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::ReviewPoolStop {}
         | Action::ReviewPoolClear {}
         | Action::CommitPool {} => pool::apply(s, action, tx),
+        Action::CloseNewBox {}
+        | Action::NewBoxMenu { .. }
+        | Action::ToggleNewBoxSecrets {}
+        | Action::AddNewBoxSecret {}
+        | Action::RemoveNewBoxSecret { .. }
+        | Action::ToggleNewBoxResources {}
+        | Action::ManageNewBoxResources {} => new_box::apply(s, action, tx),
     }
 }
 
@@ -691,6 +700,7 @@ fn icon(name: &str) -> Option<&'static Icon> {
         "key" => &icons::KEY,
         "check-circle" => &icons::CHECK_CIRCLE,
         "check" => &icons::CHECK,
+        "package" => &icons::PACKAGE,
         _ => return None,
     })
 }

@@ -817,6 +817,31 @@ fn main() {
                 new_box_scene(s);
                 s.new_box.as_mut().unwrap().pool = "remote".into();
             }),
+            ("new-box-secrets", |s| {
+                new_box_scene(s);
+                let d = s.new_box.as_mut().unwrap();
+                d.show_secrets = true;
+                for (name, host) in [("OBOT_MCP_TOKEN", "mcp.example.com"), ("", "")] {
+                    d.add_secret();
+                    let item = d.secrets.last_mut().unwrap();
+                    item.environment = rune::TextEdit::new(name);
+                    item.host = rune::TextEdit::new(host);
+                }
+                d.secrets[0].token = rune::TextEdit::new("fixture-token");
+            }),
+            ("new-box-details", |s| {
+                new_box_scene(s);
+                let d = s.new_box.as_mut().unwrap();
+                d.show_resources = true;
+                d.manager = app::new_box::ManagerAccess::On;
+                d.error = Some("The selected pool is no longer accepting boxes.".into());
+            }),
+            ("new-box-creating", |s| {
+                new_box_scene(s);
+                let d = s.new_box.as_mut().unwrap();
+                d.prompt = rune::TextEdit::new("Review the new layout.");
+                d.creating = true;
+            }),
             ("box-rename", |s| {
                 demo_scene(s);
                 let target = app::BoxRef::new("demo", "demo-ui");
