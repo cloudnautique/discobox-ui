@@ -1,4 +1,4 @@
-use super::Viewer;
+use super::{Launch, Viewer};
 use crate::app::{BoxRef, State};
 use crate::services::Slot;
 use std::collections::HashMap;
@@ -24,6 +24,17 @@ struct Window {
 impl Desktops {
     pub fn is_opening(&self) -> bool {
         self.waiting.is_some()
+    }
+
+    /// A desktop opening in `slot` needs that slot's services listing, which carries its key.
+    pub fn wants_listing(&self, slot: Slot) -> bool {
+        self.waiting.as_ref().is_some_and(|opening| opening.slot == slot)
+    }
+
+    /// Tests: what the viewer for `target` was launched with.
+    #[cfg(test)]
+    pub(crate) fn launched(&self, target: &BoxRef) -> Option<&Launch> {
+        self.windows.get(target).map(|window| &window.viewer.launch)
     }
 
     /// Tests: a desktop opening for `target`, without starting a viewer.
@@ -72,6 +83,9 @@ impl State {
             return;
         }
         self.desktops.waiting = Some(Opening { slot, target, generation, deadline: self.now + 10.0 });
+        if self.services_in(slot).desktop_access().is_none() {
+            self.refresh_services_in(slot);
+        }
         self.tick_desktop(self.now);
     }
 
@@ -128,10 +142,17 @@ impl State {
             .is_for(&host.id, &b.id)
             .then(|| services.ports().find(|f| f.report.is_desktop() && f.report.protocol() == "http"))
             .flatten();
-        if demo || (forward.is_some() && services.is_available()) {
-            let port = forward.map(|f| f.local).filter(|_| !demo);
+        // No link without the key: wait for the listing, which reports it (or reports none, from an
+        // agent that predates it).
+        let access = services.desktop_access();
+        if demo || (forward.is_some() && services.is_available() && access.is_some()) {
+            let launch = Launch {
+                title,
+                port: forward.map(|f| f.local).filter(|_| !demo),
+                token: access.flatten().filter(|_| !demo).map(str::to_string),
+            };
             let opening = self.desktops.waiting.take().unwrap();
-            match Viewer::open(&title, port) {
+            match Viewer::open(launch) {
                 Ok(viewer) => {
                     self.desktops.windows.insert(opening.target, Window { viewer, generation: opening.generation });
                 }
@@ -139,14 +160,105 @@ impl State {
             }
             return true;
         }
-        if now >= opening.deadline || (services.is_for(&host.id, &b.id) && !services.finding) {
-            let message = services.error().map(str::to_string).unwrap_or_else(|| {
-                "No Desktop service is available for this box. Open Services to check its available ports.".into()
-            });
+        let no_forward = forward.is_none() && services.is_for(&host.id, &b.id) && !services.finding;
+        if now >= opening.deadline || no_forward {
+            let message =
+                services.error().or(services.read_error.as_deref()).map(str::to_string).unwrap_or_else(|| {
+                    "No Desktop service is available for this box. Open Services to check its available ports.".into()
+                });
             self.desktops.waiting = None;
             self.notice = Some((message, true));
             return true;
         }
         changed
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::app::{BoxRef, State};
+    use crate::client::{Client, ClientError, DemoClient, Operation, Request, Result};
+    use std::sync::Arc;
+
+    const KEY: &str = "k3y/with+symbols&=";
+
+    /// The demo fixture as a live server whose services listing reports the desktop's key, or
+    /// fails when `listing` is false.
+    struct KeyedDesktop {
+        demo: DemoClient,
+        listing: bool,
+    }
+
+    impl Client for KeyedDesktop {
+        fn perform(&self, request: &Request) -> Result<Vec<u8>> {
+            if request.operation == Operation::Services {
+                if !self.listing {
+                    return Err(ClientError::new("services unavailable"));
+                }
+                return Ok(serde_json::to_vec(&serde_json::json!({"services": [
+                    {"id": "web", "name": "Development server", "status": "running", "ports": [5173]},
+                    {"id": "ai.discobox.desktop", "name": "Desktop", "status": "stopped", "accessToken": KEY},
+                ]}))
+                .unwrap());
+            }
+            self.demo.perform(request)
+        }
+    }
+
+    /// A running box with its desktop forward bound (the demo binds no listeners), served by a
+    /// non-demo client, with the Services inspector closed so nothing has read the listing yet.
+    fn keyed(listing: bool) -> (State, BoxRef) {
+        let mut s = State::new(vec![crate::hosts::demo()], Default::default());
+        s.prefs.inspector_open = false;
+        s.jobs.set_inline(true);
+        s.connect_all();
+        for _ in 0..4 {
+            s.tick(0.0);
+        }
+        let target = BoxRef::new("demo", "demo-ui");
+        s.select(target.clone());
+        for _ in 0..4 {
+            s.tick(0.0);
+        }
+        s.hosts[0].client = Arc::new(KeyedDesktop { demo: DemoClient::new(true), listing });
+        assert!(!s.is_demo() && s.services.is_available());
+        assert!(s.services.ports().any(|f| f.report.is_desktop()));
+        assert_eq!(s.services.desktop_access(), None, "the listing was read before the desktop asked for it");
+        (s, target)
+    }
+
+    #[test]
+    fn the_desktop_waits_for_the_listing_and_opens_with_its_key() {
+        let (mut s, target) = keyed(true);
+        s.open_desktop();
+        assert!(s.desktops.is_opening());
+        assert!(s.desktops.launched(&target).is_none(), "opened before the listing reported the key");
+
+        // The listing is read for the desktop even though Services isn't on screen.
+        for _ in 0..4 {
+            s.tick(0.1);
+        }
+        assert!(!s.desktops.is_opening());
+        assert_eq!(s.notice, None);
+        let launch = s.desktops.launched(&target).expect("the desktop opened");
+        let local = s.services.ports().find(|f| f.report.is_desktop()).unwrap().local;
+        assert_eq!(launch.port, Some(local));
+        assert_eq!(launch.token.as_deref(), Some(KEY));
+        let url = super::super::viewer_url(&format!("http://127.0.0.1:{local}"), launch.token.as_deref()).unwrap();
+        assert_eq!(url.as_str(), format!("http://127.0.0.1:{local}/?token=k3y%2Fwith%2Bsymbols%26%3D"));
+    }
+
+    #[test]
+    fn the_desktop_never_opens_without_a_listing() {
+        let (mut s, target) = keyed(false);
+        s.open_desktop();
+        for _ in 0..4 {
+            s.tick(0.1);
+        }
+        assert!(s.desktops.is_opening(), "gave up before the deadline");
+        s.tick(10.5);
+        assert!(!s.desktops.is_opening());
+        assert!(s.desktops.launched(&target).is_none(), "opened a desktop without its key");
+        assert_eq!(s.notice, Some(("services unavailable".into(), true)));
     }
 }
