@@ -1,10 +1,10 @@
 //! The Settings window's view (UX-SPEC §1.1, §2.17, §3.4, §4), with discobox-ui's copy.
 
 use super::icons;
-use super::widgets::{button, field, hairline_h, menu_button, segmented, sheet, switch};
+use super::widgets::{button, field, menu_button, sheet, switch};
 use crate::prefs::Prefs;
-use crate::settings::{Editor, Kind, RowStatus, Settings, Tab, enrollment_command};
-use crate::theme::{Appearance, Palette, font};
+use crate::settings::{Editor, Kind, Settings, Tab, enrollment_command};
+use crate::theme::{Palette, font};
 use rune::{Cursor, Cx, El, PopupItem, PopupMenu, ScrollSpec, Tx, col, edit_access, el, icon, row, text};
 
 mod catalog;
@@ -16,11 +16,9 @@ const MAC: bool = cfg!(target_os = "macos");
 pub fn view(w: &Settings, cx: &mut Cx<Settings>) -> El {
     let p = Palette::new(w.prefs.app_appearance.is_dark(cx.system_dark()));
     let body = match w.tab {
-        Tab::Appearance => form(appearance(w, &p)),
-        Tab::Notifications => form(notifications(w, &p)),
-        Tab::Connections => connections(w, &p),
-        Tab::Diagnostics => form(diagnostics(w, &p)),
-        Tab::Keybindings => keybindings(w, &p),
+        Tab::Appearance | Tab::Notifications | Tab::Diagnostics | Tab::Keybindings | Tab::Connections => {
+            scripted_page(w, &p)
+        }
         Tab::Harnesses | Tab::Credentials => form(catalog::view(w, &p)),
     };
     let mut root = col()
@@ -43,6 +41,46 @@ pub fn view(w: &Settings, cx: &mut Cx<Settings>) -> El {
         root = root.child(credentials::modal(editor, &p));
     }
     super::widgets::with_popup(root, &w.popup, p.dark, |w: &mut Settings| &mut w.popup)
+}
+
+/// Appearance, Notifications and Diagnostics, drawn by `psycho/settings/pages.tsx`.
+fn scripted_page(w: &Settings, p: &Palette) -> El {
+    let Some(model) = super::psycho::settings::model(w) else { return el() };
+    let page = super::psycho::with_slots(fields(w, p), || w.psycho.render_in::<Settings, _>("settingsPage", &model, p));
+    // The script mounts under its own key, so the form keeps its name here.
+    match w.tab {
+        Tab::Keybindings | Tab::Connections => page,
+        _ => page.key("settings-form"),
+    }
+}
+
+/// The text fields the scripted page places by name (`slot`), bound to the window's drafts.
+fn fields(w: &Settings, p: &Palette) -> Vec<(String, El)> {
+    if w.tab == Tab::Connections {
+        let name = field("computer-name", &w.computer_name, w.system_computer_name, false, p)
+            .grow(1.0)
+            .on_edit(|w: &mut Settings| &mut w.computer_name);
+        return vec![("computer-name".into(), name)];
+    }
+    if w.tab != Tab::Keybindings {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for (i, (a, edit)) in w.shortcut_drafts.iter().enumerate() {
+        let key = format!("shortcut-{}", a.id());
+        let f = field(&key, edit, "Shortcut", false, p)
+            .w(180.0)
+            .on_edit(edit_access(move |w: &mut Settings| &mut w.shortcut_drafts[i].1));
+        out.push((key, f));
+    }
+    for (i, (_, edit)) in w.command_drafts.iter().enumerate() {
+        let key = format!("command-{i}");
+        let f = field(&key, edit, "Keys", true, p)
+            .w(150.0)
+            .on_edit(edit_access(move |w: &mut Settings| &mut w.command_drafts[i].1));
+        out.push((key, f));
+    }
+    out
 }
 
 // ---- building blocks ------------------------------------------------------------------------
@@ -172,493 +210,9 @@ fn link_button(key: &str, title: &str, p: &Palette) -> El {
         .label(title.to_string())
 }
 
-// ---- Appearance -----------------------------------------------------------------------------
-
-fn appearance(w: &Settings, p: &Palette) -> Vec<El> {
-    let options: Vec<(Appearance, &str)> = Appearance::ALL.iter().map(|a| (*a, a.title())).collect();
-    let theme = segmented("appearance-theme", &options, w.prefs.app_appearance, p, |w: &mut Settings, a| {
-        w.patch(move |prefs| prefs.app_appearance = a)
-    })
-    .w(220.0);
-    let follows = if MAC {
-        "System follows your Mac’s appearance. Applies to app windows and dialogs; terminal palettes stay independent."
-    } else {
-        "System follows your computer’s appearance. Applies to app windows and dialogs; terminal palettes stay independent."
-    };
-    let rail = w.prefs.inspector_compact_rail;
-    let rail_menu = menu_button("inspector-collapsed", if rail { "Show compact rail" } else { "Hide completely" }, p)
-        .on_press_tx(move |_: &mut Settings, tx: &mut Tx| {
-            let menu = PopupMenu::new()
-                .item(PopupItem::new("rail", "Show compact rail").checked(rail))
-                .item(PopupItem::new("hidden", "Hide completely").checked(!rail));
-            tx.popup_menu(menu, "inspector-collapsed", |w: &mut Settings, picked, _| {
-                if let Some(id) = picked {
-                    let on = id == "rail";
-                    w.patch(move |prefs| prefs.inspector_compact_rail = on);
-                }
-            });
-        });
-    vec![
-        section(Some("Appearance"), vec![line("Theme", theme, Some(follows), p)], p),
-        section(
-            Some("Terminals"),
-            vec![line(
-                "Confirm before closing a shell",
-                pref_switch("confirm-shell-close", w.prefs.confirm_shell_close, true, p, |prefs, v| {
-                    prefs.confirm_shell_close = v
-                }),
-                Some(
-                    "Closing a shell ends its running process. Additional agent terminals always require confirmation.",
-                ),
-                p,
-            )],
-            p,
-        ),
-        section(
-            Some("Inspector"),
-            vec![line(
-                "When inspector is collapsed",
-                rail_menu,
-                Some(
-                    "The compact rail keeps the selected box’s services one click away. Change Toggle Inspector in Keybindings to customize its shortcut.",
-                ),
-                p,
-            )],
-            p,
-        ),
-    ]
-}
-
-// ---- Notifications --------------------------------------------------------------------------
-
-fn notifications(w: &Settings, p: &Palette) -> Vec<El> {
-    let test = match &w.notification_test {
-        Some(Ok(())) => Some("Test notification sent.".to_string()),
-        Some(Err(error)) => Some(format!("Couldn’t send the test notification: {error}")),
-        None => None,
-    };
-    vec![
-        section(
-            Some("Approvals"),
-            vec![line(
-                "Approval notifications",
-                pref_switch("approval-notifications", w.prefs.approval_notifications_enabled, true, p, |prefs, v| {
-                    prefs.approval_notifications_enabled = v
-                }),
-                Some("Get alerts from all connected computers."),
-                p,
-            )],
-            p,
-        ),
-        section(
-            Some("Boxes"),
-            vec![line(
-                "Boxes that need you",
-                pref_switch(
-                    "box-attention-notifications",
-                    w.prefs.box_attention_notifications_enabled,
-                    true,
-                    p,
-                    |prefs, v| prefs.box_attention_notifications_enabled = v,
-                ),
-                None,
-                p,
-            )],
-            p,
-        ),
-        section(
-            None,
-            vec![line(
-                "System notifications",
-                button("test-notification", "Test Notification", false, p)
-                    .disabled(w.testing_notifications)
-                    .on_press(Settings::test_notification),
-                test.as_deref(),
-                p,
-            )],
-            p,
-        ),
-    ]
-}
-
-// ---- Diagnostics ----------------------------------------------------------------------------
-
-fn diagnostics(w: &Settings, p: &Palette) -> Vec<El> {
-    let policy = w.prefs.discobox_refresh_policy;
-    let paused = policy.manual || w.launch_guest_reads_disabled;
-    let primary = crate::keys::display(crate::keys::REFRESH_SHORTCUT);
-    let manual_note = format!(
-        "Manual mode pauses scheduled reads, including approval checks. Box events continue to arrive. Use {primary} to refresh the workspace and open the approval inbox to check requests."
-    );
-    let mut recovery = vec![line(
-        "Pause automatic terminal reconnect after relaunch",
-        pref_switch("pause-recovery", w.prefs.disable_terminal_recovery, true, p, |prefs, v| {
-            prefs.disable_terminal_recovery = v
-        }),
-        Some(if w.launch_recovery_disabled {
-            "Automatic terminal reconnect is paused for this launch."
-        } else {
-            "Automatic terminal reconnect is enabled for this launch."
-        }),
-        p,
-    )];
-    if w.launch_guest_reads_disabled {
-        recovery.push(note(
-            "The launch override pauses guest detail reads, usage collection and terminal recovery until relaunch.",
-            p,
-        ));
-        if w.prefs.disable_automatic_guest_reads {
-            recovery.push(
-                col().px(12.0).py(9.0).child(
-                    button("clear-launch-override", "Clear launch override for next launch", false, p)
-                        .on_press(|w: &mut Settings| w.patch(|prefs| prefs.disable_automatic_guest_reads = false)),
-                ),
-            );
-        }
-    }
-    let mut reads = w
-        .hosts
-        .iter()
-        .map(|host| {
-            let count = host.reads;
-            line(
-                &host.name,
-                text(format!(
-                    "{} in flight · {} finished · {} cancelled",
-                    count.in_flight, count.finished, count.cancelled
-                ))
-                .font(font::CAPTION)
-                .color(p.text_secondary),
-                None,
-                p,
-            )
-        })
-        .collect::<Vec<_>>();
-    reads.push(note(
-        "Counts cover this app’s scheduled read helpers. Explicit actions and live streams have separate lifetimes.",
-        p,
-    ));
-    let mut sections = vec![
-        section(
-            Some("Automatic refresh"),
-            vec![
-                line(
-                    "Manual refresh for polled data",
-                    pref_switch("manual-refresh", policy.manual, true, p, |prefs, v| {
-                        prefs.discobox_refresh_policy.manual = v
-                    }),
-                    Some(&manual_note),
-                    p,
-                ),
-                line(
-                    "Pause terminal and service inventory reads",
-                    pref_switch("pause-details", paused || policy.pause_details, !paused, p, |prefs, v| {
-                        prefs.discobox_refresh_policy.pause_details = v
-                    }),
-                    None,
-                    p,
-                ),
-                line(
-                    "Pause harness usage reads",
-                    pref_switch("pause-usage", paused || policy.pause_usage, !paused, p, |prefs, v| {
-                        prefs.discobox_refresh_policy.pause_usage = v
-                    }),
-                    None,
-                    p,
-                ),
-            ],
-            p,
-        ),
-        section(Some("Terminal recovery"), recovery, p),
-        section(Some("Scheduled companion reads this session"), reads, p),
-    ];
-    if w.legacy_identity_used {
-        sections.push(section(
-            Some("Iroh identity"),
-            vec![note("This session used the existing CLI identity because the OS secure store was unavailable.", p)],
-            p,
-        ));
-    }
-    sections.push(row().child(
-        button("restore-refresh", "Restore normal refresh", false, p).on_press(Settings::restore_normal_refresh),
-    ));
-    sections
-}
-
-// ---- Keybindings ----------------------------------------------------------------------------
-
-fn keybindings(w: &Settings, p: &Palette) -> El {
-    let shortcut_errors = w.shortcut_errors();
-    let command_errors = w.command_errors();
-    let mut shortcuts = Vec::new();
-    for (i, (a, edit)) in w.shortcut_drafts.iter().enumerate() {
-        shortcuts.push(binding_line(
-            a.title(),
-            field(&format!("shortcut-{}", a.id()), edit, "Shortcut", false, p)
-                .w(180.0)
-                .on_edit(edit_access(move |w: &mut Settings| &mut w.shortcut_drafts[i].1)),
-            shortcut_errors.get(a).map(String::as_str),
-            p,
-        ));
-    }
-    let modifiers = if MAC { "cmd, shift, option, ctrl" } else { "ctrl, shift, alt" };
-    let example = if MAC { "cmd+n or cmd+shift+[" } else { "mod+shift+n or mod+tab" };
-    shortcuts.push(note(
-        &format!(
-            "Use {example}. Modifiers: {modifiers}. Leave blank to disable. These shortcuts also work in search fields."
-        ),
-        p,
-    ));
-
-    let leader = w.leader;
-    let leader_menu = menu_button("leader", &format!("Control–{}", leader.to_ascii_uppercase()), p).on_press_tx(
-        move |_: &mut Settings, tx: &mut Tx| {
-            let mut menu = PopupMenu::new();
-            for c in 'a'..='z' {
-                menu = menu.item(
-                    PopupItem::new(c.to_string(), format!("Control–{}", c.to_ascii_uppercase())).checked(c == leader),
-                );
-            }
-            tx.popup_menu(menu, "leader", |w: &mut Settings, picked, _| {
-                if let Some(c) = picked.and_then(|s| s.chars().next()) {
-                    w.leader = c;
-                }
-            });
-        },
-    );
-
-    let mut commands = Vec::new();
-    for (i, (c, edit)) in w.command_drafts.iter().enumerate() {
-        commands.push(binding_line(
-            c.title(),
-            field(&format!("command-{i}"), edit, "Keys", true, p)
-                .w(150.0)
-                .on_edit(edit_access(move |w: &mut Settings| &mut w.command_drafts[i].1)),
-            command_errors.get(c).map(String::as_str),
-            p,
-        ));
-    }
-    commands.push(note(
-        "Case matters: A means Shift-A. Separate successive keys with spaces (S 0), alternatives with commas (h, left). Leave blank to unbind. Digits 1–9 select terminal tabs.",
-        p,
-    ));
-
-    let sections = vec![
-        section(Some("App Shortcuts · No Leader Required"), shortcuts, p),
-        section(
-            Some("Leader"),
-            vec![line(
-                "Start a command with",
-                leader_menu,
-                Some(
-                    "Press the leader, then a command. Press it twice to send it literally to the terminal. Escape cancels; an unfinished sequence expires after 3 seconds.",
-                ),
-                p,
-            )],
-            p,
-        ),
-        section(Some("Commands"), commands, p),
-        section(
-            None,
-            vec![note(
-                "Use Open tools for box tools, advanced review, and additional agent sessions. Use the box’s action menu for start, stop, archive, repair, and upgrade. Command keys are handled by this app and are not forwarded to the remote shell.",
-                p,
-            )],
-            p,
-        ),
-    ];
-
-    let mut footer =
-        col().w_full().px(20.0).py(14.0).gap(8.0).fill(p.chrome).border_sides([1.0, 0.0, 0.0, 0.0], p.border);
-    if let Err(e) = w.draft_shortcuts().validate() {
-        footer = footer.child(text(e).font(font::CAPTION).color(p.danger));
-    }
-    if let Err(e) = w.draft_bindings().validate() {
-        footer = footer.child(text(e).font(font::CAPTION).color(p.danger));
-    }
-    let can_save = w.keybindings_valid() && w.keybindings_changed();
-    footer = footer.child(
-        row()
-            .w_full()
-            .center_y()
-            .child(
-                button("restore-keybindings", "Restore Defaults", false, p)
-                    .on_press(Settings::restore_default_keybindings),
-            )
-            .child(el().grow(1.0))
-            .child(action("save-keybindings", "Save Keybindings", true, can_save, p, Settings::save_keybindings)),
-    );
-    col().w_full().h_full().child(form(sections)).child(footer)
-}
-
-/// A binding row: its title, the field, and the field's error beneath when it has one.
-fn binding_line(title: &str, control: El, error: Option<&str>, p: &Palette) -> El {
-    let mut c = col()
-        .px(12.0)
-        .py(7.0)
-        .gap(3.0)
-        .child(row().w_full().gap(12.0).center_y().child(body_text(title, p).grow(1.0)).child(control));
-    if let Some(e) = error {
-        c = c.child(text(e.to_string()).font(font::CAPTION).color(p.danger).wrap().w_full());
-    }
-    c
-}
-
 // ---- Connections ----------------------------------------------------------------------------
 
-fn status_badge(status: RowStatus, p: &Palette) -> El {
-    let (label, color) = match status {
-        RowStatus::Connected => ("Connected", p.success),
-        RowStatus::Busy(t) => (t, p.warning),
-        RowStatus::Issue => ("Needs authorization", p.warning),
-        RowStatus::Saved => ("Saved", p.text_tertiary),
-    };
-    let mut r = row().gap(5.0).center_y().label(label);
-    if status != RowStatus::Saved {
-        r = r.child(el().size(7.0, 7.0).radius(3.5).fill(color));
-    }
-    r.child(text(label).font(font::CAPTION).color(if status == RowStatus::Saved { p.text_tertiary } else { color }))
-}
-
-fn connections(w: &Settings, p: &Palette) -> El {
-    let header = row()
-        .w_full()
-        .center_y()
-        .child(
-            row()
-                .gap(8.0)
-                .center_y()
-                .child(icon(&icons::NETWORK, 18.0).color(p.accent))
-                .child(text("Connections").font(font::TITLE2).color(p.text)),
-        )
-        .child(el().grow(1.0))
-        .child(
-            row()
-                .key("connections-add")
-                .h(24.0)
-                .px(9.0)
-                .gap(5.0)
-                .center_y()
-                .radius(6.0)
-                .fill(p.surface)
-                .border(1.0, p.border)
-                .hover_fill(p.hover)
-                .cursor(Cursor::Pointer)
-                .focusable(true)
-                .role("button")
-                .label("Add Connection")
-                .on_press(|w: &mut Settings| w.edit(None))
-                .child(icon(&icons::PLUS, 12.0).color(p.text))
-                .child(text("Add Connection").font(font::CALLOUT_MEDIUM).color(p.text)),
-        );
-
-    let name_row = col()
-        .w_full()
-        .gap(6.0)
-        .child(
-            row().w_full().gap(10.0).center_y().child(body_text("This computer’s name", p)).child(
-                field("computer-name", &w.computer_name, w.system_computer_name, false, p)
-                    .grow(1.0)
-                    .on_edit(|w: &mut Settings| &mut w.computer_name),
-            ),
-        )
-        .child(caption_text(
-            "Used in the sidebar and remote peer registration commands. Leave blank to use the system computer name.",
-            p,
-        ));
-
-    let mut list = col().w_full();
-    for (i, h) in w.hosts.iter().enumerate() {
-        if i > 0 {
-            list = list.child(hairline_h(p));
-        }
-        let on = w.selected.as_deref() == Some(h.id.as_str());
-        let name = if h.local { format!("{} (This computer)", h.name) } else { h.name.clone() };
-        let (select_id, menu_id) = (h.id.clone(), h.id.clone());
-        let mut r = row()
-            .key(format!("connection-{i}"))
-            .w_full()
-            .px(12.0)
-            .py(9.0)
-            .gap(12.0)
-            .center_y()
-            .cursor(Cursor::Pointer)
-            .role("option")
-            .checked(on)
-            .label(name.clone())
-            .on_press(move |w: &mut Settings| w.selected = Some(select_id.clone()))
-            .on_secondary_press(move |w: &mut Settings, press, tx: &mut Tx| {
-                w.selected = Some(menu_id.clone());
-                row_menu(w, &menu_id, press, tx);
-            })
-            .child(
-                el().w(26.0)
-                    .center()
-                    .child(icon(if h.local { &icons::MONITOR } else { &icons::NETWORK }, 18.0).color(p.text_secondary)),
-            )
-            .child(
-                col()
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .gap(3.0)
-                    .child(text(name).font(font::BODY_MEDIUM).color(p.text).truncate())
-                    .child(text(h.subtitle()).font(font::CAPTION).color(p.text_secondary).truncate()),
-            )
-            .child(status_badge(h.status, p));
-        r = if on { r.fill(p.selection) } else { r.hover_fill(p.hover) };
-        list = list.child(r);
-    }
-    let list = el()
-        .w_full()
-        .grow(1.0)
-        .min_h(160.0)
-        .radius(8.0)
-        .fill(p.canvas)
-        .border(1.0, p.border)
-        .scroll(ScrollSpec::default())
-        .child(list);
-
-    let selected = w.selected_row();
-    let editable = selected.is_some_and(|h| h.saved.is_some());
-    let mut buttons = row().w_full().gap(8.0).center_y();
-    buttons = buttons
-        .child(action("connection-edit", "Edit…", false, editable, p, |w| {
-            let i = w.selected_row().and_then(|h| h.saved);
-            w.edit(i);
-        }))
-        .child(action("connection-remove", "Remove…", false, editable, p, |w| {
-            w.removing = w.selected_row().and_then(|h| h.saved);
-        }))
-        .child(el().grow(1.0));
-    if let Some(h) = selected {
-        if h.live {
-            let id = h.id.clone();
-            buttons = buttons.child(
-                button("connection-disconnect", "Disconnect", false, p)
-                    .on_press(move |w: &mut Settings| w.disconnect(&id)),
-            );
-        }
-        let (action, enabled) = h.connection_action();
-        let id = h.id.clone();
-        let b = button("connection-connect", action.title(), true, p);
-        buttons = buttons.child(if enabled {
-            b.on_press(move |w: &mut Settings| w.connect(&id, action))
-        } else {
-            b.disabled(true).opacity(0.45)
-        });
-    }
-
-    let mut c = col().w_full().h_full().padding(24.0).gap(16.0).child(header).child(name_row).child(list);
-    if let Some(e) = selected.and_then(|h| h.error.clone()) {
-        c = c.child(text(e).font(font::CALLOUT).color(p.warning).selectable(true).wrap().w_full());
-    }
-    c.child(buttons).child(caption_text(
-        "Show Boxes returns to the main window and shows boxes on this computer. Other computers stay connected.",
-        p,
-    ))
-}
-
-fn row_menu(w: &Settings, id: &str, at: impl Into<rune::PopupAnchor>, tx: &mut Tx) {
+pub(crate) fn row_menu(w: &Settings, id: &str, at: impl Into<rune::PopupAnchor>, tx: &mut Tx) {
     let Some(h) = w.hosts.iter().find(|h| h.id == id) else { return };
     let (action, enabled) = h.connection_action();
     let mut menu = PopupMenu::new().item(PopupItem::new("connect", action.title()).enabled(enabled));

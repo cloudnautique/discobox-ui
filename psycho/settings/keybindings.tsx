@@ -1,0 +1,70 @@
+// Settings ▸ Keybindings: app shortcuts, the leader and leader commands. The fields are Rust
+// text inputs (`slot`), bound to the window's drafts; saving and restoring go through Rust.
+import { dispatch } from "@app";
+import type { Child } from "@rune/ui";
+import type { SettingsModel } from "../model";
+import { Button, CAPTION, MenuButton } from "../widgets";
+import { Form, Line, Note, Section } from "./form";
+
+/** A binding row: its title, the field, and the field's error beneath when it has one. */
+function Binding(p: { title: string; field: string; error?: string }) {
+  return (
+    <col px={12} py={7} gap={3}>
+      <row w="full" gap={12} align="center">
+        <text size={13} color="text" noWrap grow={1}>{p.title}</text>
+        <slot name={p.field} />
+      </row>
+      {p.error !== undefined && <text {...CAPTION} color="danger" wrap w="full">{p.error}</text>}
+    </col>
+  );
+}
+
+function errorProp(error: string | undefined) {
+  return error !== undefined ? { error } : {};
+}
+
+export function keybindings(m: SettingsModel) {
+  const k = m.keybindings!;
+  const modifiers = m.mac ? "cmd, shift, option, ctrl" : "ctrl, shift, alt";
+  const example = m.mac ? "cmd+n or cmd+shift+[" : "mod+shift+n or mod+tab";
+  const shortcuts: Child[] = k.shortcuts.map((s) => (
+    <Binding title={s.title} field={`shortcut-${s.id}`} {...errorProp(s.error)} />
+  ));
+  shortcuts.push(
+    <Note text={`Use ${example}. Modifiers: ${modifiers}. Leave blank to disable. These shortcuts also work in search fields.`} />,
+  );
+  const commands: Child[] = k.commands.map((c, i) => (
+    <Binding title={c.title} field={`command-${i}`} {...errorProp(c.error)} />
+  ));
+  commands.push(
+    <Note text="Case matters: A means Shift-A. Separate successive keys with spaces (S 0), alternatives with commas (h, left). Leave blank to unbind. Digits 1–9 select terminal tabs." />,
+  );
+  const leader = `Control–${k.leader.toUpperCase()}`;
+  return (
+    <col w="full" h="full">
+      <Form named>{[
+        <Section title="App Shortcuts · No Leader Required" rows={shortcuts} />,
+        <Section title="Leader" rows={[
+          <Line label="Start a command with"
+            control={<MenuButton key="leader" title={leader} onPress={() => dispatch({ type: "leaderMenu" })} />}
+            caption="Press the leader, then a command. Press it twice to send it literally to the terminal. Escape cancels; an unfinished sequence expires after 3 seconds." />,
+        ]} />,
+        <Section title="Commands" rows={commands} />,
+        <Section rows={[
+          <Note text="Use Open tools for box tools, advanced review, and additional agent sessions. Use the box’s action menu for start, stop, archive, repair, and upgrade. Command keys are handled by this app and are not forwarded to the remote shell." />,
+        ]} />,
+      ]}</Form>
+      <col w="full" px={20} py={14} gap={8} fill="chrome">
+        <box pin={{ left: 0, top: 0, right: 0 }} h={1} fill="border" />
+        {k.shortcutsError !== undefined && <text {...CAPTION} color="danger">{k.shortcutsError}</text>}
+        {k.bindingsError !== undefined && <text {...CAPTION} color="danger">{k.bindingsError}</text>}
+        <row w="full" align="center">
+          <Button key="restore-keybindings" title="Restore Defaults" onPress={() => dispatch({ type: "restoreKeybindings" })} />
+          <box grow={1} />
+          <Button key="save-keybindings" title="Save Keybindings" prominent disabled={!k.canSave}
+            {...(k.canSave ? {} : { opacity: 0.45 })} onPress={() => dispatch({ type: "saveKeybindings" })} />
+        </row>
+      </col>
+    </col>
+  );
+}

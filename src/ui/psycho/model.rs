@@ -8,6 +8,7 @@
 
 use super::boxes::{BoxKey, Filter};
 use super::inspector::Section;
+use super::settings::{Pref, Theme};
 use super::work::{Work, WorkFilter};
 use serde::{Deserialize, Serialize};
 
@@ -107,6 +108,38 @@ pub enum Action {
     SetScope {
         #[cfg_attr(test, ts(optional))]
         computer: Option<String>,
+    },
+    // Settings (`settings.rs`), in the Settings window.
+    SetTheme {
+        theme: Theme,
+    },
+    SetPref {
+        pref: Pref,
+        on: bool,
+    },
+    TestNotification {},
+    RestoreNormalRefresh {},
+    /// Opens the "When inspector is collapsed" menu.
+    CompactRailMenu {},
+    SaveKeybindings {},
+    RestoreKeybindings {},
+    /// Opens the leader key menu.
+    LeaderMenu {},
+    /// Selects a computer in Settings ▸ Connections, by id.
+    SelectConnection {
+        id: String,
+    },
+    AddConnection {},
+    /// Opens the editor for the selected saved connection.
+    EditConnection {},
+    /// Asks to remove the selected saved connection (the Rust confirmation).
+    RemoveConnection {},
+    /// Show Boxes, Connect or Retry now, whichever the computer offers.
+    ConnectComputer {
+        id: String,
+    },
+    DisconnectComputer {
+        id: String,
     },
 }
 

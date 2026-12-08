@@ -819,3 +819,213 @@ fn start_box_needs_the_selected_box() {
         "the stopped bar starts the box"
     );
 }
+
+// The Settings window's scripted pages (`settings.rs`, `psycho/settings/pages.tsx`).
+mod settings_window {
+    use super::super::settings::{self as area, Pref, Theme};
+    use super::*;
+    use crate::settings::{Settings, Tab};
+
+    const SIZE: (u32, u32) = (640, 680);
+
+    /// What the main window's demo sends Settings: the demo computer and a disconnected Lab.
+    fn window(tab: Tab) -> Settings {
+        let mut s = State::new(vec![crate::hosts::demo()], Prefs::default());
+        s.jobs.set_inline(true);
+        s.connect_all();
+        for _ in 0..4 {
+            s.tick(0.0);
+        }
+        let mut w = Settings::new(Prefs::default());
+        w.load(s.settings_snapshot());
+        w.hosts[0].reads = crate::read_counts::ReadCounts { in_flight: 1, finished: 12, cancelled: 2 };
+        w.legacy_identity_used = false;
+        w.tab = tab;
+        w
+    }
+
+    fn runtime(w: Settings, dark: bool) -> Runtime<Settings> {
+        let mut rt = Runtime::new(w, crate::ui::settings::view, (SIZE.0 as f32, SIZE.1 as f32), Env::new(dark, 1.0));
+        rt.frame(0.0);
+        rt.frame(0.25);
+        if let Some(error) = rt.state.psycho.script().error() {
+            panic!("script error: {error}");
+        }
+        rt
+    }
+
+    fn scene(w: Settings) -> String {
+        runtime(w, true).a11y_json()
+    }
+
+    fn press(rt: &mut Runtime<Settings>, key: &str) {
+        let Some((x, y)) = rt.find(key) else { panic!("no {key} in {}", rt.a11y_json()) };
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        rt.frame(0.5);
+    }
+
+    /// The demo and a saved, disconnected Lab (the `--snap` connections scene).
+    fn two_computers() -> Settings {
+        use crate::app::Host;
+        let mut s = State::new(vec![crate::hosts::demo()], Prefs::default());
+        let client = std::sync::Arc::new(crate::client::DemoClient::new(false));
+        s.hosts.push(Host::new("lab", "Lab", "discobox://d1-lab", false, client));
+        s.prefs.saved_connections = vec![crate::prefs::ConnectionProfile {
+            name: "Lab".into(),
+            endpoint: "discobox://d1-lab".into(),
+            ..Default::default()
+        }];
+        s.jobs.set_inline(true);
+        s.connect_all();
+        s.disconnect("lab");
+        for _ in 0..4 {
+            s.tick(0.0);
+        }
+        let mut w = Settings::new(s.prefs.clone());
+        w.load(s.settings_snapshot());
+        w.tab = Tab::Connections;
+        w
+    }
+
+    #[test]
+    fn connections_select_and_refuse_what_the_page_disables() {
+        let mut rt = runtime(two_computers(), true);
+        press(&mut rt, "connection-1");
+        assert_eq!(rt.state.selected.as_deref(), Some("lab"));
+        let page = area::model(&rt.state).and_then(|m| m.connections).unwrap();
+        assert!(page.rows[1].selected && !page.rows[0].selected);
+        // A secondary press selects the row and opens its Rust menu.
+        let Some((x, y)) = rt.find("connection-0") else { panic!("no connection-0") };
+        rt.secondary_down(x, y);
+        rt.secondary_up(x, y);
+        rt.frame(1.0);
+        assert_eq!(rt.state.selected.as_deref(), Some("demo"));
+
+        let mut w = two_computers();
+        area::apply(&mut w, Action::SelectConnection { id: "nowhere".into() }, None);
+        assert_ne!(w.selected.as_deref(), Some("nowhere"), "selected an unknown computer");
+        w.selected = Some("lab".into());
+        let saved = w.selected_row().and_then(|h| h.saved);
+        area::apply(&mut w, Action::RemoveConnection {}, None);
+        assert_eq!(w.removing, saved, "Remove… opens the confirmation only for a saved computer");
+        area::apply(&mut w, Action::EditConnection {}, None);
+        assert_eq!(w.editor.is_some(), saved.is_some());
+        w.editor = None;
+        area::apply(&mut w, Action::AddConnection {}, None);
+        assert!(w.editor.is_some());
+    }
+
+    #[test]
+    fn typing_in_a_keybinding_field_edits_its_draft_and_shows() {
+        let mut w = window(Tab::Keybindings);
+        let id = w.shortcut_drafts[0].0.id();
+        w.shortcut_drafts[0].1 = rune::TextEdit::new("");
+        let mut rt = runtime(w, true);
+        press(&mut rt, &format!("shortcut-{id}"));
+        rt.paste("mod+shift+y");
+        rt.frame(1.0);
+        assert_eq!(rt.state.shortcut_drafts[0].1.text, "mod+shift+y");
+        // The script drew again with the new text: the slot isn't stale. (A focused field is
+        // left out of the accessibility tree, so look once focus moves on.)
+        rt.pointer_down(8.0, 300.0);
+        rt.pointer_up(8.0, 300.0);
+        rt.frame(1.5);
+        says(&rt.a11y_json(), &["\"v\":\"mod+shift+y\""]);
+        let k = area::model(&rt.state).and_then(|m| m.keybindings).unwrap();
+        assert_eq!(k.can_save, rt.state.keybindings_valid() && rt.state.keybindings_changed());
+    }
+
+    #[test]
+    fn keybindings_save_only_valid_changed_drafts() {
+        let mut w = window(Tab::Keybindings);
+        let saved = w.prefs.app_shortcuts.clone();
+        area::apply(&mut w, Action::SaveKeybindings {}, None);
+        assert_eq!(w.prefs.app_shortcuts, saved, "saved unchanged drafts");
+        w.shortcut_drafts[0].1 = rune::TextEdit::new("shift+q");
+        assert!(!w.keybindings_valid());
+        area::apply(&mut w, Action::SaveKeybindings {}, None);
+        assert_eq!(w.prefs.app_shortcuts, saved, "saved invalid drafts");
+        let k = area::model(&w).and_then(|m| m.keybindings).unwrap();
+        assert!(!k.can_save && k.shortcuts[0].error.is_some());
+        area::apply(&mut w, Action::RestoreKeybindings {}, None);
+        assert!(w.keybindings_valid());
+        assert_eq!(w.shortcut_drafts[0].1.text, w.shortcut_drafts[0].0.default_chord());
+    }
+
+    #[test]
+    fn settings_apply_rechecks_what_the_page_disables() {
+        let mut w = window(Tab::Diagnostics);
+        area::apply(&mut w, Action::SetPref { pref: Pref::ConfirmShellClose, on: false }, None);
+        assert!(!w.prefs.confirm_shell_close);
+        area::apply(&mut w, Action::SetTheme { theme: Theme::Light }, None);
+        assert_eq!(w.prefs.app_appearance, crate::theme::Appearance::Light);
+        // Manual refresh fixes the finer pauses on.
+        area::apply(&mut w, Action::SetPref { pref: Pref::ManualRefresh, on: true }, None);
+        area::apply(&mut w, Action::SetPref { pref: Pref::PauseUsage, on: true }, None);
+        assert!(!w.prefs.discobox_refresh_policy.pause_usage, "a disabled switch changed");
+        area::apply(&mut w, Action::SetPref { pref: Pref::ManualRefresh, on: false }, None);
+        area::apply(&mut w, Action::SetPref { pref: Pref::PauseUsage, on: true }, None);
+        assert!(w.prefs.discobox_refresh_policy.pause_usage);
+        // The launch override is only ever cleared, and only while this launch has it.
+        area::apply(&mut w, Action::SetPref { pref: Pref::GuestReadsOverride, on: true }, None);
+        assert!(!w.prefs.disable_automatic_guest_reads);
+        w.prefs.disable_automatic_guest_reads = true;
+        area::apply(&mut w, Action::SetPref { pref: Pref::GuestReadsOverride, on: false }, None);
+        assert!(w.prefs.disable_automatic_guest_reads, "cleared without a launch override");
+        w.launch_guest_reads_disabled = true;
+        area::apply(&mut w, Action::SetPref { pref: Pref::GuestReadsOverride, on: false }, None);
+        assert!(!w.prefs.disable_automatic_guest_reads);
+        // Actions for the main window do nothing here.
+        area::apply(&mut w, Action::ToggleUsage {}, None);
+        assert!(area::model(&w).is_some());
+        w.tab = Tab::Harnesses;
+        assert!(area::model(&w).is_none(), "a Rust tab has no scripted model");
+    }
+
+    #[test]
+    fn settings_switches_and_buttons_act_through_the_script() {
+        let mut rt = runtime(window(Tab::Appearance), true);
+        let before = rt.state.prefs.confirm_shell_close;
+        press(&mut rt, "confirm-shell-close");
+        assert_eq!(rt.state.prefs.confirm_shell_close, !before);
+        press(&mut rt, "appearance-theme-2");
+        assert_eq!(rt.state.prefs.app_appearance, crate::theme::Appearance::Dark);
+
+        let mut w = window(Tab::Diagnostics);
+        w.prefs.discobox_refresh_policy.manual = true;
+        w.prefs.disable_terminal_recovery = true;
+        let mut rt = runtime(w, true);
+        press(&mut rt, "pause-details");
+        assert!(!rt.state.prefs.discobox_refresh_policy.pause_details, "a disabled switch pressed");
+        press(&mut rt, "restore-refresh");
+        let p = &rt.state.prefs;
+        assert!(!p.discobox_refresh_policy.manual && !p.disable_terminal_recovery);
+    }
+
+    #[test]
+    fn scene_settings_pages() {
+        let a11y = scene(window(Tab::Appearance));
+        says(&a11y, &["Theme", "Confirm before closing a shell", "Show compact rail", "confirm-shell-close"]);
+        let mut w = window(Tab::Notifications);
+        w.notification_test = Some(Err("blocked".into()));
+        says(
+            &scene(w),
+            &["Approval notifications", "Test Notification", "Couldn’t send the test notification: blocked"],
+        );
+        let a11y = scene(window(Tab::Diagnostics));
+        says(&a11y, &["Demo computer", "1 in flight · 12 finished · 2 cancelled", "Restore normal refresh"]);
+        never_says(&a11y, &["Clear launch override for next launch", "Iroh identity"]);
+        let mut w = window(Tab::Diagnostics);
+        w.launch_guest_reads_disabled = true;
+        w.prefs.disable_automatic_guest_reads = true;
+        w.legacy_identity_used = true;
+        says(&scene(w), &["Clear launch override for next launch", "Iroh identity"]);
+        let a11y = scene(window(Tab::Keybindings));
+        says(&a11y, &["App Shortcuts · No Leader Required", "Start a command with", "Control–A", "Save Keybindings"]);
+        says(&a11y, &["\"o\":\"textbox\"", "Restore Defaults"]);
+        let a11y = scene(two_computers());
+        says(&a11y, &["Demo computer (This computer)", "\"t\":\"Lab\""]);
+        says(&a11y, &["Add Connection", "This computer’s name", "Show Boxes returns to the main window"]);
+    }
+}

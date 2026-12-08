@@ -60,6 +60,8 @@ declare module "@rune/ui" {
 
   export interface TextProps extends Props {
     size?: number; weight?: Weight; color?: Color; mono?: boolean; tabular?: boolean;
+    /** Break onto as many lines as the width needs (`El::wrap`). */
+    wrap?: boolean;
     noWrap?: boolean; truncate?: boolean; maxLines?: number; selectable?: boolean;
     textAlign?: "start" | "center" | "end";
   }
@@ -87,7 +89,7 @@ declare module "@rune/ui" {
   /** Icon names the `icon` host node knows (src/ui/psycho/mod.rs, `icon`). */
   export type IconName = "x" | "copy" | "refresh" | "monitor" | "network" | "globe" | "chevron-down" | "chevron-right" | "alert"
     | "terminal" | "tag" | "circle" | "folder" | "repair" | "repair-filled" | "upgrade" | "branch"
-    | "ellipsis" | "layers" | "pause-circle" | "play";
+    | "ellipsis" | "layers" | "pause-circle" | "play" | "plus";
   /** The app's text styles (`theme::font`) the `wrapAnywhere` host node takes. */
   export type FontName = "caption" | "callout" | "callout-medium" | "body" | "headline";
 
@@ -110,9 +112,11 @@ declare module "@rune/ui" {
   }
   export interface ContextMenuProps {
     key?: string;
-    menu: "box" | "lead";
-    host: string;
-    box: string;
+    /** `box` and `lead` need `host` and `box`; `connection` (Settings ▸ Connections) needs `computer`. */
+    menu: "box" | "lead" | "connection";
+    host?: string;
+    box?: string;
+    computer?: string;
   }
   export interface SegmentedProps {
     key?: string;
@@ -122,7 +126,24 @@ declare module "@rune/ui" {
     /** The chosen option's index, or -1 for none. */
     selected: number;
     grow?: number;
+    /** A fixed width for the whole bar. */
+    w?: number;
     onPick: (event: { index: number }) => void;
+  }
+  export interface SlotProps {
+    key?: string;
+    /** The element's name, as Rust passed it for this render. */
+    name: string;
+  }
+  export interface SwitchProps {
+    key?: string;
+    /** The switch's key. */
+    name: string;
+    on: boolean;
+    /** Dimmed and not pressable when false. */
+    enabled?: boolean;
+    label: string;
+    onToggle: () => void;
   }
 }
 
@@ -146,6 +167,10 @@ declare namespace JSX {
     usageResize: import("@rune/ui").UsageResizeProps;
     /** One choice of a few, as a radio group (`widgets::segmented`). */
     segmented: import("@rune/ui").SegmentedProps;
+    /** An on/off switch (`widgets::switch`). */
+    switch: import("@rune/ui").SwitchProps;
+    /** An element Rust built for this render, such as a text field bound to the window's state. */
+    slot: import("@rune/ui").SlotProps;
     /** A box's status light (`widgets::status_light`). */
     statusLight: import("@rune/ui").StatusLightProps;
     /** Sets the `option` role, `checked` or `expanded` on its one child. */

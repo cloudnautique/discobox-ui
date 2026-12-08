@@ -26,6 +26,7 @@ pub mod boxes;
 pub mod connections;
 pub mod inspector;
 mod model;
+pub mod settings;
 pub mod usage;
 pub mod work;
 pub mod workspace;
@@ -49,8 +50,8 @@ const EMBEDDED: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/psycho_sou
 
 /// The views `psycho/init.tsx` exports, each `name(view, model)`. Pinned on every VM start, so
 /// a hot reload that drops one shows an error in its place instead of a stale view.
-const VIEWS: [&str; 7] =
-    ["inspector", "usageShelf", "boxList", "taskServices", "inbox", "workspaceHeader", "stoppedBar"];
+const VIEWS: [&str; 8] =
+    ["inspector", "usageShelf", "boxList", "taskServices", "inbox", "workspaceHeader", "stoppedBar", "settingsPage"];
 
 /// The running script and what it asked for.
 pub struct PsychoUi {
@@ -63,9 +64,18 @@ impl PsychoUi {
     /// Starts the scripts: from `psycho/` with hot reload under `psycho-dev`, otherwise from the
     /// copy built into the binary.
     pub fn start() -> PsychoUi {
+        PsychoUi::start_as("ui")
+    }
+
+    /// The Settings window's own copy of the scripts, so its views run against `Settings`.
+    pub fn start_settings() -> PsychoUi {
+        PsychoUi::start_as("settings")
+    }
+
+    fn start_as(name: &str) -> PsychoUi {
         let actions: Rc<RefCell<Vec<Action>>> = Rc::default();
         let views: Rc<RefCell<[Option<JsFn>; VIEWS.len()]>> = Rc::default();
-        let script = Script::with_options("ui", sources(), options(actions.clone(), views.clone()));
+        let script = Script::with_options(name, sources(), options(actions.clone(), views.clone()));
         #[cfg(feature = "psycho-dev")]
         if let Some(dir) = dev::dir()
             && let Err(e) = script.watch(&dir)
@@ -88,6 +98,11 @@ impl PsychoUi {
     /// Renders the exported view `name` with `model`, rebuilt only when the model, the script
     /// or the appearance changed. The model becomes a JS value only on a miss.
     pub fn render<M: Serialize + Hash>(&self, name: &'static str, model: &M, p: &Palette) -> El {
+        self.render_in::<State, M>(name, model, p)
+    }
+
+    /// [`render`](Self::render) in a window whose state is `S`: the Settings window's views.
+    pub fn render_in<S: 'static, M: Serialize + Hash>(&self, name: &'static str, model: &M, p: &Palette) -> El {
         let index = VIEWS.iter().position(|v| *v == name).expect("a view listed in VIEWS");
         let Some(f) = self.views.borrow()[index].clone() else {
             let why = self.script.error().map_or_else(|| format!("psycho/init.tsx exports no {name}"), |e| e.message);
@@ -99,7 +114,7 @@ impl PsychoUi {
         };
         let mut hasher = std::hash::DefaultHasher::new();
         model.hash(&mut hasher);
-        let el = self.script.render_fn_with::<State>(name, hasher.finish(), p.dark, &f, |ctx| {
+        let el = self.script.render_fn_with::<S>(name, hasher.finish(), p.dark, &f, |ctx| {
             let json = serde_json::to_value(model).unwrap_or_default();
             vec![Data::from_json(&json).to_val(ctx)]
         });
@@ -123,10 +138,37 @@ impl PsychoUi {
         ran || acted
     }
 
+    /// [`poll`](Self::poll) for the Settings window.
+    pub fn poll_settings(w: &mut crate::settings::Settings, now: f64, tx: &mut Tx) -> bool {
+        let ran = w.psycho.script.poll(now, tx);
+        let pending: Vec<Action> = w.psycho.actions.borrow_mut().drain(..).collect();
+        let acted = !pending.is_empty();
+        for action in pending {
+            settings::apply(w, action, Some(tx));
+        }
+        ran || acted
+    }
+
     #[cfg(test)]
     pub(crate) fn script(&self) -> &Script {
         &self.script
     }
+}
+
+thread_local! {
+    /// Elements Rust built for the render in progress, by name (`with_slots`).
+    static SLOTS: RefCell<Vec<(String, El)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Runs `f` (a render) with `slots` available to the script's `slot` host node: elements that
+/// need the window's state to build, such as a text field bound to a `TextEdit`, which a host
+/// node can't reach (docs/RUNE-REQUESTS.md). The model must hash whatever the slots show, so
+/// the script renders again when it changes.
+pub fn with_slots<R>(slots: Vec<(String, El)>, f: impl FnOnce() -> R) -> R {
+    SLOTS.with(|cell| *cell.borrow_mut() = slots);
+    let r = f();
+    SLOTS.with(|cell| cell.borrow_mut().clear());
+    r
 }
 
 /// Runs one action from a script against `State`.
@@ -162,6 +204,21 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::EditorMenu {}
         | Action::ToolsMenu {}
         | Action::BoxMenu { .. } => workspace::apply(s, action, tx),
+        // The Settings window's (`settings::apply`).
+        Action::SetTheme { .. }
+        | Action::SetPref { .. }
+        | Action::TestNotification {}
+        | Action::RestoreNormalRefresh {}
+        | Action::CompactRailMenu {}
+        | Action::SaveKeybindings {}
+        | Action::RestoreKeybindings {}
+        | Action::LeaderMenu {}
+        | Action::SelectConnection { .. }
+        | Action::AddConnection {}
+        | Action::EditConnection {}
+        | Action::RemoveConnection {}
+        | Action::ConnectComputer { .. }
+        | Action::DisconnectComputer { .. } => {}
     }
 }
 
@@ -323,12 +380,41 @@ fn options(actions: Rc<RefCell<Vec<Action>>>, views: Rc<RefCell<[Option<JsFn>; V
                 let bar = super::widgets::segmented_with(&name, &titles, selected, &p, |seg, i| {
                     args.on_press_with(seg, "onPick", vec![("index", Data::Integer(i as i64))])
                 });
-                Ok(match args.number("grow") {
+                let bar = match args.number("grow") {
                     Some(grow) => bar.grow(grow as f32),
+                    None => bar,
+                };
+                Ok(match args.number("w") {
+                    Some(w) => bar.w(w as f32),
                     None => bar,
                 })
             })
-            .props(|name| matches!(name, "name" | "options" | "selected" | "grow" | "onPick")),
+            .props(|name| matches!(name, "name" | "options" | "selected" | "grow" | "w" | "onPick")),
+        )
+        .node(
+            // An on/off switch (`widgets::switch`), so its `switch` role and `checked` state are
+            // the Rust control's. `onToggle` runs on a press while `enabled`.
+            HostNode::new("switch", |args| {
+                let name = args.string("name").ok_or("switch needs a name")?.to_owned();
+                let label = args.string("label").ok_or("switch needs a label")?.to_owned();
+                let enabled = args.get("enabled").is_none() || args.flag("enabled");
+                let el =
+                    super::widgets::switch(&name, args.flag("on"), enabled, &Palette::new(args.dark())).label(label);
+                Ok(if enabled { args.on_press_with(el, "onToggle", Vec::new()) } else { el.disabled(true) })
+            })
+            .props(|name| matches!(name, "name" | "on" | "enabled" | "label" | "onToggle")),
+        )
+        .node(
+            // An element Rust built for this render (`with_slots`), by `name`.
+            HostNode::new("slot", |args| {
+                let name = args.string("name").ok_or("slot needs a name")?;
+                SLOTS.with(|cell| {
+                    let mut slots = cell.borrow_mut();
+                    let at = slots.iter().position(|(n, _)| n == name).ok_or_else(|| format!("no slot {name:?}"))?;
+                    Ok(slots.swap_remove(at).1)
+                })
+            })
+            .props(|name| name == "name"),
         )
         .node(
             // A box's status light (`widgets::status_light`): `light` is a `Light`, `working`
@@ -401,10 +487,18 @@ fn options(actions: Rc<RefCell<Vec<Action>>>, views: Rc<RefCell<[Option<JsFn>; V
                             super::actions::menu(s, &target, press, tx);
                         }))
                     }
+                    // Settings ▸ Connections: a computer's menu, by id.
+                    Some("connection") => {
+                        let id = args.string("computer").ok_or("a connection menu needs computer")?.to_owned();
+                        Ok(el.on_secondary_press(move |w: &mut crate::settings::Settings, press, tx: &mut Tx| {
+                            w.selected = Some(id.clone());
+                            super::settings::row_menu(w, &id, press, tx);
+                        }))
+                    }
                     other => Err(format!("no menu {other:?}")),
                 }
             })
-            .props(|name| matches!(name, "menu" | "host" | "box")),
+            .props(|name| matches!(name, "menu" | "host" | "box" | "computer")),
         )
         .node(
             // The usage shelf's resize handle: a drag, which stays in Rust.
@@ -438,10 +532,15 @@ fn options(actions: Rc<RefCell<Vec<Action>>>, views: Rc<RefCell<[Option<JsFn>; V
         })
         .around(move |s, mut tx, run| {
             run(tx.as_deref_mut());
-            let Some(s) = s.downcast_mut::<State>() else { return };
             let pending: Vec<Action> = actions.borrow_mut().drain(..).collect();
-            for action in pending {
-                apply(s, action, tx.as_deref_mut());
+            if let Some(s) = s.downcast_mut::<State>() {
+                for action in pending {
+                    apply(s, action, tx.as_deref_mut());
+                }
+            } else if let Some(w) = s.downcast_mut::<crate::settings::Settings>() {
+                for action in pending {
+                    settings::apply(w, action, tx.as_deref_mut());
+                }
             }
         })
         .on_log(|level, line| {
@@ -519,6 +618,7 @@ fn icon(name: &str) -> Option<&'static Icon> {
         "layers" => &icons::LAYERS,
         "pause-circle" => &icons::PAUSE_CIRCLE,
         "play" => &icons::PLAY,
+        "plus" => &icons::PLUS,
         _ => return None,
     })
 }

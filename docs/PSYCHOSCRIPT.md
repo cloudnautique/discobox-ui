@@ -150,7 +150,7 @@ model type and its actions:
 | `approvals` | Pending approvals with their box, kind, summary and age; per-box counts | open the approvals sheet, open one approval (approving and denying stay in the Rust sheet for now) |
 | `usage` | Computers with readings, windows, ages, delays (today's shelf model) | toggle, open details |
 | `connections` | Computers: name, connection state and its colour role, error, hint, scope, whether boxes are loaded | connect, retry, disconnect, scope to one computer or all, open the computer menu |
-| `settings` | The Settings window's pages and values (it has its own state, `settings::Settings`) | set a preference by key, with a typed value checked against the catalog |
+| `settings` | The Settings window's pages and values (it has its own state, `settings::Settings`, and its own copy of the scripts) | set a preference (`SetPref` with a typed `Pref`, `SetTheme`), re-checked against what the page disables; test notification, restore normal refresh, open a page's Rust menu |
 
 **Rules.**
 
@@ -209,7 +209,7 @@ Order from the spike report: read-mostly views first.
 | Sidebar box list (`virtualList`) | `psycho/boxes/list.tsx` | ✅ Scripted on the `boxes` and `connections` areas. Moved at pixel and accessibility parity in 15 scenes (groupings, collapsed group, multiple selection, pending, empty, filtered, archived, loading, light); the Rust list is removed. Then switched to `virtualList`. |
 | Workspace header and stopped bar | `psycho/workspace/header.tsx` | ✅ Scripted on the `boxes` area plus the workspace's state. Moved at pixel and accessibility parity in 13 scenes (running, stopped, failed, Files, desktop opening, pending, starting, preparing, editors, light); the Rust views are removed. Menus stay Rust popups (`editorMenu`, `toolsMenu`, `boxMenu`). |
 | Work inbox rows (`virtualList`) | `psycho/boxes/inbox.tsx` | ✅ Scripted on the `boxes` area's inbox model (`work.rs`). Moved at pixel and accessibility parity in 17 scenes; the Rust rows are removed. |
-| Settings pages | — | ⬜ |
+| Settings pages (Appearance, Notifications, Diagnostics, Keybindings, Connections) | `psycho/settings/` | ✅ Scripted on the `settings` area, in the Settings window's own script (`PsychoUi::start_settings`, `render_in::<Settings>`). Moved at pixel and accessibility parity in 15 scenes, dark and light; the Rust pages are removed. Switches are a Rust host node (`switch`). Text fields (Keybindings, the computer name) are Rust elements handed to the script for each render (`slot`, `psycho::with_slots`), with their text, caret and focus in the model hash. A connection's menu is a Rust popup (`contextMenu menu="connection"`). Still Rust: the tab bar, the connection editor and remove sheets, Harnesses and Credentials. |
 | New box sheet | — | ⬜ |
 | Task rail cards | — | ⬜ After the task pane work (`feat/task-pane-tabs`) |
 

@@ -13,7 +13,7 @@
 
 use crate::app::State;
 use rune::render::{Gpu, OFFSCREEN_FORMAT, Offscreen, Renderer, write_png};
-use rune::{Env, Runtime};
+use rune::{Cx, El, Env, Runtime};
 use std::path::PathBuf;
 
 thread_local! {
@@ -56,7 +56,12 @@ pub fn gpu() -> Option<Gpu> {
 /// Renders `s` in a `size` window in dark or light mode. Frames advance a fixed clock, so
 /// spinners and fades land on the same phase in every render.
 pub fn render(gpu: &Gpu, s: State, size: (u32, u32), dark: bool) -> Frame {
-    let mut rt = Runtime::new(s, crate::ui::view, (size.0 as f32, size.1 as f32), Env::new(dark, 1.0));
+    render_view(gpu, s, crate::ui::view, size, dark)
+}
+
+/// [`render`] for any window: its state and its view (the Settings window's).
+pub fn render_view<S: 'static>(gpu: &Gpu, s: S, view: fn(&S, &mut Cx<S>) -> El, size: (u32, u32), dark: bool) -> Frame {
+    let mut rt = Runtime::new(s, view, (size.0 as f32, size.1 as f32), Env::new(dark, 1.0));
     // Enough frames for layout, image decode and the script's first build to settle.
     for i in 0..6 {
         rt.frame(i as f64 * 0.25);

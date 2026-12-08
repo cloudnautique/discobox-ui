@@ -420,6 +420,8 @@ pub struct Settings {
     pub title: String,
     /// An open in-window pop-up menu (Linux).
     pub popup: Option<rune::PopupMenuRequest>,
+    /// The pages written in TSX (`psycho/settings/`) and the script that draws them.
+    pub psycho: crate::ui::psycho::PsychoUi,
 }
 
 thread_local! {
@@ -594,6 +596,7 @@ impl Settings {
             jobs: Jobs::new(),
             title: String::new(),
             popup: None,
+            psycho: crate::ui::psycho::PsychoUi::start_settings(),
         };
         s.computer_name = TextEdit::new(s.prefs.computer_name.clone().unwrap_or_default());
         s.reset_keybinding_drafts();
@@ -918,11 +921,12 @@ pub fn init() -> Settings {
 }
 
 pub fn setup(w: &mut Settings, waker: Waker) {
+    w.psycho.set_waker(waker.clone());
     w.jobs.set_waker(waker);
 }
 
-pub fn poll(w: &mut Settings, _now: f64, tx: &mut Tx) -> bool {
-    let changed = w.tick();
+pub fn poll(w: &mut Settings, now: f64, tx: &mut Tx) -> bool {
+    let changed = w.tick() | crate::ui::psycho::PsychoUi::poll_settings(w, now, tx);
     let title = if w.is_harness_window {
         w.harness_manager.current.as_ref().map_or_else(|| "Harness".into(), |m| m.name.clone())
     } else {
