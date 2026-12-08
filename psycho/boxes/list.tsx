@@ -55,20 +55,26 @@ function Badges({ item }: { item: BoxItem }) {
   return (
     <row gap={7} align="center">
       {item.warning !== undefined && (
-        <box role="img" label="Running with a warning" help={`Running with a warning: ${item.warning}`}>
-          <icon size={13} color="warning">{"alert" as const}</icon>
-        </box>
+        <semantics description={item.warning}>
+          <box role="img" label="Running with a warning" help={`Running with a warning: ${item.warning}`}>
+            <icon size={13} color="warning">{"alert" as const}</icon>
+          </box>
+        </semantics>
       )}
       {item.repair !== undefined && (
-        <box key="box.maintenance.repair" role="img" label={item.repair.needed ? "Needs repair" : "Repair in progress"}
-          help={item.repair.tooltip}>
-          <icon size={13} color={item.repair.needed ? "danger" : "warning"}>{repairIcon}</icon>
-        </box>
+        <semantics description={item.repair.tooltip}>
+          <box key="box.maintenance.repair" role="img" label={item.repair.needed ? "Needs repair" : "Repair in progress"}
+            help={item.repair.tooltip}>
+            <icon size={13} color={item.repair.needed ? "danger" : "warning"}>{repairIcon}</icon>
+          </box>
+        </semantics>
       )}
       {item.upgrade !== undefined && (
-        <box key="box.maintenance.upgrade" role="img" label="Upgrade available" help={item.upgrade}>
-          <icon size={13} color="accent">{"upgrade" as const}</icon>
-        </box>
+        <semantics description={item.upgrade}>
+          <box key="box.maintenance.upgrade" role="img" label="Upgrade available" help={item.upgrade}>
+            <icon size={13} color="accent">{"upgrade" as const}</icon>
+          </box>
+        </semantics>
       )}
     </row>
   );

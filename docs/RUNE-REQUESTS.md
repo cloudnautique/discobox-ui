@@ -47,7 +47,8 @@ PsychoScript spike report (§8) and are still open at Rune `e644685`.
 6. **A11y: a `radiogroup` role and a `checked` prop.** Without them a script can't draw the
    segmented control as the radio group it is, so it is a Rust host node (`segmented`) that
    calls `widgets::segmented_with`. The box list needs the `option` role, `checked` and
-   `expanded` as well, which the `semantics` host node sets on its child.
+   `expanded` as well, which the `semantics` host node sets on its child, and badges need an
+   accessibility `description`, which it also sets.
 7. **Looser dependency pins.** `oxc_allocator` requires `allocator-api2 = "=0.2.21"` and
    psychoscript requires `idna_adapter <1.2`. Both hold back crates the app already used at
    newer versions (`idna_adapter` 1.2 switches `url` to the ICU4X backend). psychoscript also

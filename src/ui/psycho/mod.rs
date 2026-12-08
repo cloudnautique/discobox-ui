@@ -495,7 +495,7 @@ fn options(actions: Rc<RefCell<Vec<Action>>>, views: Rc<RefCell<[Option<JsFn>; V
         )
         .node(
             // Accessibility `@rune/ui` can't express yet, set on the one child: the `option`
-            // role, `checked`, and `expanded` (docs/RUNE-REQUESTS.md).
+            // role, `checked`, `expanded`, and a `description` (docs/RUNE-REQUESTS.md).
             HostNode::new("semantics", |args| {
                 let child = args.children.pop().filter(|_| args.children.is_empty());
                 let mut el = child.ok_or("semantics wraps exactly one child")?;
@@ -512,9 +512,12 @@ fn options(actions: Rc<RefCell<Vec<Action>>>, views: Rc<RefCell<[Option<JsFn>; V
                 if args.get("expanded").is_some() {
                     el = el.expanded(args.flag("expanded"));
                 }
+                if let Some(description) = args.string("description") {
+                    el = el.description(description);
+                }
                 Ok(el)
             })
-            .props(|name| matches!(name, "role" | "checked" | "expanded")),
+            .props(|name| matches!(name, "role" | "checked" | "expanded" | "description")),
         )
         .node(
             // A secondary press (right click) on the one child opens a Rust menu: `menu="box"`

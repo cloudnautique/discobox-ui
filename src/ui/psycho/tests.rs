@@ -314,6 +314,7 @@ fn rune_types_match_the_engine() {
             "onPick" => "() => {}",
             "light" => "\"on\"",
             "role" => "\"option\"",
+            "description" => "\"words\"",
             "menu" => "\"box\"",
             "host" | "box" => "\"demo\"",
             _ => "true",
@@ -599,6 +600,30 @@ fn scene_box_list() {
     let mut s = boxes_mode("demo-ui");
     s.hosts[0].loaded = false;
     says(&scene(s), &["Loading boxes…"]);
+}
+
+#[test]
+fn scene_box_list_badges_explain_themselves() {
+    // A screen reader reads a maintenance badge's explanation after its label, as it did when the
+    // box list was a Rust view.
+    fn described(node: &serde_json::Value, name: &str, out: &mut Vec<String>) {
+        if node["name"] == name {
+            out.push(node["description"].as_str().unwrap_or_default().to_owned());
+        }
+        for child in node["children"].as_array().into_iter().flatten() {
+            described(child, name, out);
+        }
+    }
+    let mut s = State::new(Vec::new(), crate::prefs::Prefs::default());
+    crate::indicators_scene(&mut s);
+    let mut rt = Runtime::new(s, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    rt.frame(0.25);
+    let tree = rt.accessibility_json();
+    let mut found = Vec::new();
+    described(&tree, "Upgrade available", &mut found);
+    let help = "Upgrade available. Right-click this box and choose Upgrade… to update its harness and runtime.";
+    assert!(!found.is_empty() && found.iter().all(|d| d == help), "upgrade badges: {found:?}");
 }
 
 #[test]

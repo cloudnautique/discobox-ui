@@ -110,6 +110,8 @@ declare module "@rune/ui" {
     role?: "option" | "treeitem";
     checked?: boolean;
     expanded?: boolean;
+    /** What assistive tech reads after the label, such as a badge's explanation. */
+    description?: string;
   }
   export interface ContextMenuProps {
     key?: string;
