@@ -721,6 +721,11 @@ current: boolean,
  */
 live: boolean, reading: boolean, finding: boolean, 
 /**
+ * Live, but its first services answer hasn't arrived: show "Finding ports…" rather than
+ * ports that regroup under their services a moment later.
+ */
+loading: boolean, 
+/**
  * Ports can be opened (not the demo, and the session's forwards are up).
  */
 canOpen: boolean, desktopOpening: boolean, errors: Array<string>, desktop: Array<Port>, rows: Array<ServiceRow>, other: Array<Port>, empty: boolean, savedPorts: Array<number>, };
