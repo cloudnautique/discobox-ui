@@ -459,4 +459,63 @@ mod tests {
             upstream.abort();
         });
     }
+
+    /// What the viewer opens reaches the desktop with its key, which the desktop trades for a
+    /// cookie (as discobox's `requireToken` does), and the cookie then opens the page.
+    #[test]
+    fn the_viewers_keyed_link_opens_the_desktop_through_the_proxy() {
+        const KEY: &str = "k3y/with+symbols&=";
+        crate::net::transport::runtime().block_on(async {
+            tokio::time::timeout(Duration::from_secs(5), async {
+                let service = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+                let port = service.local_addr().unwrap().port();
+                let upstream = tokio::spawn(async move {
+                    loop {
+                        let (socket, _) = service.accept().await.unwrap();
+                        let serve = service_fn(|req: Request<Incoming>| async move {
+                            let keyed = url::form_urlencoded::parse(req.uri().query().unwrap_or("").as_bytes())
+                                .any(|(name, value)| name == "token" && value == KEY);
+                            let cookie = req.headers().get(header::COOKIE).is_some_and(|c| c == "discobox-desktop-1=d");
+                            let reply = Response::builder();
+                            let reply = if keyed {
+                                reply
+                                    .status(StatusCode::SEE_OTHER)
+                                    .header(header::LOCATION, "/")
+                                    .header(header::SET_COOKIE, "discobox-desktop-1=d; Path=/; HttpOnly; SameSite=Lax")
+                            } else if cookie {
+                                reply.status(StatusCode::OK)
+                            } else {
+                                reply.status(StatusCode::UNAUTHORIZED)
+                            };
+                            Ok::<_, std::convert::Infallible>(reply.body(Full::new(Bytes::new())).unwrap())
+                        });
+                        tokio::spawn(
+                            hyper::server::conn::http1::Builder::new().serve_connection(TokioIo::new(socket), serve),
+                        );
+                    }
+                });
+
+                let origin = listen(Upstream::Fixture(port)).await.unwrap();
+                let http = reqwest::ClientBuilder::new()
+                    .no_proxy()
+                    .redirect(reqwest::redirect::Policy::none())
+                    .build()
+                    .unwrap();
+                let bare = http.get(&origin).send().await.unwrap();
+                assert_eq!(bare.status(), StatusCode::UNAUTHORIZED);
+
+                let page = super::super::viewer_url(&origin, Some(KEY)).unwrap();
+                let keyed = http.get(page.as_str()).send().await.unwrap();
+                assert_eq!(keyed.status(), StatusCode::SEE_OTHER);
+                assert_eq!(keyed.headers()[header::LOCATION], "/");
+                let cookie =
+                    keyed.headers()[header::SET_COOKIE].to_str().unwrap().split(';').next().unwrap().to_string();
+                let page = http.get(format!("{origin}/")).header(header::COOKIE, cookie).send().await.unwrap();
+                assert_eq!(page.status(), StatusCode::OK);
+                upstream.abort();
+            })
+            .await
+            .unwrap();
+        });
+    }
 }

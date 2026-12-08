@@ -99,6 +99,10 @@ pub struct Service {
     ports: Option<Vec<u16>>,
     #[serde(default)]
     declared_ports: Option<Vec<DeclaredPort>>,
+    /// The key the box's desktop page asks for, reported on its own declaration only. A client
+    /// puts it in the link as `?token=`; it is never shown or logged.
+    #[serde(default)]
+    access_token: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -179,6 +183,8 @@ pub struct Session {
     dial_error: Option<String>,
     pub finding: bool,
     pub reading: bool,
+    /// The services listing has answered for this identity.
+    listed: bool,
     ports_read_at: Option<f64>,
     ports_reading: bool,
     ports_requested: bool,
@@ -233,6 +239,19 @@ impl Session {
         self.bindings.available.load(Ordering::Relaxed)
     }
 
+    /// The desktop's access key, once the services listing has answered: `Some(None)` is a box
+    /// whose agent reports none (it predates the key), and `None` means the listing hasn't answered,
+    /// so no desktop link can be built yet.
+    pub fn desktop_access(&self) -> Option<Option<&str>> {
+        self.listed.then(|| {
+            self.rows
+                .iter()
+                .find(|row| row.is_desktop())
+                .and_then(|row| row.access_token.as_deref())
+                .filter(|token| !token.is_empty())
+        })
+    }
+
     /// Tests: forget every forward, as if the box reported no ports.
     #[cfg(test)]
     pub(crate) fn clear_ports_for_test(&mut self) {
@@ -284,11 +303,16 @@ impl State {
         }
     }
 
+    /// The listing is read while it's on screen, and while a desktop waits for its access key.
+    fn services_wanted_in(&self, slot: Slot) -> bool {
+        self.services_visible_in(slot) || self.desktops.wants_listing(slot)
+    }
+
     pub fn services_wake(&self) -> Option<f64> {
         Slot::ALL
             .into_iter()
             .filter_map(|slot| {
-                self.services_in(slot).next_wake(self.ports_wake_in(slot), self.services_visible_in(slot))
+                self.services_in(slot).next_wake(self.ports_wake_in(slot), self.services_wanted_in(slot))
             })
             .reduce(f64::min)
     }
@@ -306,6 +330,13 @@ impl State {
         if !session.reading && live {
             session.next_services = Some(now);
         }
+    }
+
+    /// Reads the listing again and forgets its last answer until then, so the desktop's key (made
+    /// at every boot) is this boot's.
+    pub(crate) fn relist_services_in(&mut self, slot: Slot) {
+        self.services_in_mut(slot).listed = false;
+        self.refresh_services_in(slot);
     }
 
     pub fn open_services(&mut self) {
@@ -394,13 +425,18 @@ impl State {
                 .as_ref()
                 .zip(identity.as_ref())
                 .is_some_and(|(old, new)| old.target == new.target && old.generation == new.generation);
+            let same_life = old_identity.as_ref().zip(identity.as_ref()).is_some_and(|(old, new)| old.live == new.live);
             if let Some(old) = old_identity.filter(still_running)
                 && !session.bindings.forwards.is_empty()
             {
                 retained.insert(old, std::mem::take(&mut session.bindings));
             }
-            let rows = if slot == Slot::Task && same_box { std::mem::take(&mut session.rows) } else { Vec::new() };
+            let carried = slot == Slot::Task && same_box;
+            let rows = if carried { std::mem::take(&mut session.rows) } else { Vec::new() };
             *session = Session {
+                // The rows stay on screen across a restart, but a listing from before it is not
+                // this boot's: its desktop key is gone.
+                listed: carried && session.listed && same_life,
                 next_services: identity.as_ref().filter(|i| i.live).map(|_| now),
                 revision: session.revision.wrapping_add(1),
                 epoch: session.epoch.wrapping_add(1),
@@ -425,7 +461,7 @@ impl State {
         let Some(identity) = identity else { return false };
         let read_ports = self.ports_wake_in(slot).is_some_and(|at| at <= now);
         let read_services = identity.live
-            && self.services_visible_in(slot)
+            && self.services_wanted_in(slot)
             && self.services_in(slot).next_services.is_some_and(|at| at <= now);
         if !read_ports && !read_services {
             return changed;
@@ -513,6 +549,7 @@ impl State {
                 match result {
                     Ok(list) => {
                         session.rows = list.services;
+                        session.listed = true;
                         session.read_error = None;
                     }
                     Err(e) => session.read_error = Some(e.message),
@@ -870,6 +907,26 @@ mod tests {
         assert!(state.finish_terminal_link(10.0));
         assert!(state.services.link_missing.is_some());
         assert!(state.services.take_open_link().is_none());
+    }
+
+    #[test]
+    fn the_listing_reports_the_desktops_access_key() {
+        let decode = |json| serde_json::from_value::<ServiceList>(json).unwrap().services;
+        let mut session = Session {
+            rows: decode(serde_json::json!({"services": [
+                {"id": "web", "name": "Web", "status": "running", "accessToken": "not-the-desktop"},
+                {"id": "ai.discobox.desktop", "name": "Desktop", "status": "stopped", "accessToken": "k3y"},
+            ]})),
+            ..Session::default()
+        };
+        assert_eq!(session.desktop_access(), None, "a listing that hasn't answered has no key yet");
+        session.listed = true;
+        assert_eq!(session.desktop_access(), Some(Some("k3y")));
+        // An agent from before the key reports none: the desktop opens without one.
+        session.rows = decode(serde_json::json!({"services": [
+            {"id": "ai.discobox.desktop", "name": "Desktop", "status": "stopped"},
+        ]}));
+        assert_eq!(session.desktop_access(), Some(None));
     }
 
     #[test]
