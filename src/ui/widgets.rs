@@ -349,14 +349,14 @@ mod status_light_tests {
     }
 
     #[test]
-    fn working_arcs_keep_turning_across_rebuilds_after_the_key_window_is_uncovered() {
+    fn working_arcs_keep_turning_while_the_window_is_on_screen_focused_or_not() {
         const STEP: f64 = 1.0 / 60.0;
         let mut rt = Runtime::new(
             State::new(Vec::new(), Prefs::default()),
             |s: &State, cx: &mut Cx<State>| {
                 let ink = Palette::new(true);
                 let indicator = Indicator { state: IndicatorState::On, is_working: true };
-                let animate = s.presence == Presence::Focused && !cx.is_reduced_motion();
+                let animate = s.animates_lights(cx.is_reduced_motion());
                 row()
                     .child(el().key("box-row-a").child(status_light(indicator, animate, &ink).mark(1)))
                     .child(el().key("box-row-b").child(status_light(indicator, animate, &ink).mark(2)))
@@ -411,6 +411,13 @@ mod status_light_tests {
         rt.update(|s, tx| crate::on_visibility(s, true, tx));
         rt.frame(STEP);
         assert_eq!(rt.state.presence, Presence::Visible);
+        check_rebuilds(&mut rt, "on screen but not the key window");
+
+        // Minimised or hidden, the arcs stop.
+        rt.set_live_visible(false);
+        rt.update(|s, tx| crate::on_visibility(s, false, tx));
+        rt.frame(STEP);
+        assert_eq!(rt.state.presence, Presence::Hidden);
         assert_eq!([angle(&rt, 1), angle(&rt, 2)], [0.0, 0.0]);
     }
 }
