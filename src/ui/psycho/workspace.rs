@@ -120,7 +120,7 @@ pub fn model(s: &State, h: &Host, b: &Sandbox, animate_lights: bool) -> Workspac
         stopped: (!b.has_running_runtime()).then(|| Stopped {
             starting: life == Lifecycle::Starting
                 || s.pending_actions.iter().any(|(t, a)| *t == target && a == "start"),
-            preparation: b.preparation_status.clone().filter(|p| !p.is_empty()),
+            preparation: s.preparation_status(&target, b),
             archived: b.is_archived(),
             can_start: BoxAction::Start.available(b),
         }),

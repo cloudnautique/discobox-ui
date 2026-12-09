@@ -100,7 +100,7 @@ pub(crate) fn state_for(b: &Sandbox, activity: Option<&Activity>, power: &Power)
     {
         return WorkState::NeedsYou;
     }
-    if b.is_transitioning() {
+    if b.is_transitioning() || b.is_awaiting_source() {
         return WorkState::Transitioning;
     }
     if has_tag(b, "ready") {

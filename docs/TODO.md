@@ -127,8 +127,15 @@ each other.
 ## 4. Box lifecycle and workspace
 
 - [x] **New box** (`PARITY` 10). Covers `NewBoxSheet`: pool health,
-      harness, repository, prompt, manager access and secrets. It's
-      demo-only.
+      harness, repository, prompt, manager access and secrets. Empty boxes
+      and public repositories (`OWNER/REPO`, a URL, `@REF`, `//PATH`) work
+      on connected servers, and the box says while it waits for its source.
+- [ ] **New box: private repositories** (`PARITY` 10). The pool pulls a
+      public repository itself. One that needs credentials stops with a
+      message naming it. Still to do, as the CLI does: lend Git credentials
+      after the person agrees (`sources/{slug}/pull`), and fetch on this
+      computer then push through the server's `git-origins/` route, which
+      needs a loopback bridge over iroh.
 - [x] **Shells and splits** (`PARITY` 8): new, close and rename shell,
       splits, side by side, saved screens, and pane fractions
       (`D/SplitPersistence.swift`).
