@@ -168,6 +168,15 @@ impl State {
         listed.iter().chain(inventory.iter().filter(move |b| !ids.contains(b.id.as_str()))).filter(|b| !b.is_archived())
     }
 
+    /// Feeds the open sheet a stored inventory and project listing, as the worker's read would.
+    /// Scenes and tests use it to put a crowded pool on screen without a server.
+    pub fn answer_pool_read(&mut self, pools: Value, boxes: Value) {
+        let Some(target) = self.pool_resources.as_ref().map(|r| r.target.clone()) else { return };
+        let snapshot = serde_json::from_value(json!({ "pools": pools, "defaultPoolId": "local" })).unwrap();
+        let boxes = serde_json::from_value(boxes).unwrap();
+        self.apply_pool_reply(target, Reply::Inventory(Ok((snapshot, boxes))));
+    }
+
     pub fn choose_resource_pool(&mut self, id: String) {
         if let Some(r) = self.pool_resources.as_mut().filter(|r| !r.busy && r.network.is_none()) {
             r.pool = Some(id);
@@ -387,6 +396,54 @@ impl State {
     }
 }
 
+/// A busy pool for scenes and tests: the pool and ten non-archived boxes on it, in the shape of
+/// a real project. Running and stopped boxes, leads and children, three harness families, and
+/// boxes whose resources were never reported.
+pub fn crowded_pool() -> (Value, Value) {
+    let gib = crate::resources::GIB;
+    let usage = |disk: f64| json!({"cpu": {"vcpus": 0.4}, "memory": {"currentBytes": gib}, "storage": {"totalBytes": disk * gib}});
+    let boxed = |id: &str, name: &str, family: &str, parent: Option<&str>, state: &str, disk: Option<f64>| {
+        let mut runtime = json!({"state": "ready", "runtimeState": state});
+        if let Some(disk) = disk {
+            runtime["resources"] = usage(disk);
+        }
+        json!({"id": id, "displayName": name, "poolId": "pool_bzrtb3x2b6f5fz10", "platform": "linux/arm64",
+            "parentSandboxId": parent, "config": {"name": family}, "runtime": runtime})
+    };
+    let pools = json!([{"id": "pool_bzrtb3x2b6f5fz10", "name": "Default", "platform": "linux/arm64"}]);
+    let boxes = json!([
+        boxed("onboarding", "Discobox onboarding wireframes", "claude", Some("lead"), "running", Some(11.9)),
+        boxed("foundation", "PsychoScript UI foundation", "codex", Some("lead"), "stopped", Some(10.6)),
+        boxed("lead", "Discobox-ui Rune framework migration", "claude", None, "running", Some(10.4)),
+        boxed("new-box", "TSX port: New box sheet", "claude", Some("lead"), "running", Some(6.2)),
+        boxed("manager", "obot-platform manager", "discobox", None, "running", Some(4.1)),
+        boxed("keycloak", "Set up Obot with Keycloak", "codex", None, "stopped", Some(3.3)),
+        boxed("mcp", "Check optional component MCP servers", "discobox", None, "stopped", Some(2.0)),
+        boxed("roadmap", "Obot roadmap ideas", "codex", None, "stopped", None),
+        boxed("llms", "Obot llms.txt draft", "discobox", Some("discoverability"), "stopped", None),
+        boxed("discoverability", "Improve obot.ai AI discoverability", "claude", None, "stopped", Some(0.5)),
+    ]);
+    (pools, boxes)
+}
+
+/// [`crowded_pool`] on a pool that reports three warnings and a storage walk, in a project with
+/// a second pool and one box that reported no pool: the tallest the sheet's header gets short of
+/// an error.
+pub fn crowded_pool_with_warnings() -> (Value, Value) {
+    let gib = crate::resources::GIB;
+    let reported = chrono::DateTime::<chrono::Utc>::from(std::time::SystemTime::now()).to_rfc3339();
+    let (mut pools, mut boxes) = crowded_pool();
+    pools[0]["resources"] = json!({"reportedAt": reported,
+        "total": {"cpuVcpus": 8, "capacityVcpus": 8, "memoryBytes": 15.0 * gib, "capacityBytes": 16.0 * gib},
+        "memory": {"availableBytes": 0.1 * gib, "capacityBytes": 16.0 * gib},
+        "storage": {"filesystem": {"totalBytes": 100.0 * gib, "freeBytes": gib},
+            "walk": {"cacheBytes": 9.0 * gib, "dataBytes": 57.4 * gib, "buildBytes": 3.0 * gib, "observedAt": reported}}});
+    pools.as_array_mut().unwrap().push(json!({"id": "other", "name": "Experiments"}));
+    boxes.as_array_mut().unwrap().push(json!({"id": "stray", "displayName": "No pool reported",
+        "runtime": {"state": "ready", "runtimeState": "stopped"}}));
+    (pools, boxes)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -411,10 +468,7 @@ mod tests {
 
     /// Answers the open sheet's inventory read with `pools` and the flat listing `boxes`.
     fn read(s: &mut State, pools: Value, boxes: Value) {
-        let target = s.pool_resources.as_ref().unwrap().target.clone();
-        let snapshot = serde_json::from_value(json!({ "pools": pools, "defaultPoolId": "local" })).unwrap();
-        let boxes = serde_json::from_value(boxes).unwrap();
-        s.apply_pool_reply(target, Reply::Inventory(Ok((snapshot, boxes))));
+        s.answer_pool_read(pools, boxes);
     }
 
     fn stopped(id: &str, pool: Value, disk: f64) -> Value {
@@ -498,5 +552,21 @@ mod tests {
         assert!(
             matches!(&s.pool_resources.as_ref().unwrap().confirm, Some(Confirm::Clear(ids)) if ids == &["demo-ui"])
         );
+    }
+
+    #[test]
+    fn every_box_of_a_crowded_pool_is_listed_with_its_lead() {
+        let mut s = sheet();
+        let (pools, boxes) = crowded_pool();
+        read(&mut s, pools, boxes);
+        let mut listed = ids(&s);
+        // The demo's own inventory rows are on another pool; only the ten are listed.
+        listed.retain(|id| !id.starts_with("demo"));
+        assert_eq!(listed.len(), 10, "{listed:?}");
+        // Sorted by disk: the unreported boxes come last, by title.
+        assert_eq!(&listed[..3], ["onboarding", "foundation", "lead"]);
+        let r = s.pool_resources.as_ref().unwrap();
+        let child = s.resource_boxes().into_iter().find(|b| b.id == "llms").unwrap();
+        assert_eq!(r.lead_title(child), Some("Improve obot.ai AI discoverability"));
     }
 }

@@ -616,6 +616,13 @@ Resources sheet:
   has but the listing omits are added from it. A box with no reported pool is on
   the project's only pool; with several pools it is counted in "N boxes have no
   reported pool." Resource sorting applies across all rows.
+- Rune's addition (not in the SwiftUI app): the heading counts the rows ("Boxes in this
+  pool · 10"). The rows scroll in their own region, sized to the window, while the
+  controls above and Close and Refresh below stay in view. When more rows exist than fit,
+  a note under the list says "Showing N of M boxes. Scroll the list to see the rest."
+  N is exact: the list is sized to a whole number of rows from what the sheet shows
+  around it. When the window has no room for two rows, the whole sheet scrolls and the
+  note says "M boxes in this pool. Scroll this window to see them all."
 - A stopped row shows its disk, reads "Idle" for CPU and memory, and can't be
   selected: only running boxes can be stopped.
 - A "Details" disclosure.

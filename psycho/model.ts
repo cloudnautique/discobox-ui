@@ -664,7 +664,17 @@ unplaced: number,
 /**
  * A running box is selected.
  */
-canStop: boolean, };
+canStop: boolean, 
+/**
+ * The list scrolls on its own when it is this tall: exactly its first `rows_fit` rows, so
+ * the note that says how many show is true. Absent when every row fits, or when the window
+ * has no room for two rows and the whole sheet scrolls instead.
+ */
+listMax?: number, 
+/**
+ * How many rows are in view without scrolling.
+ */
+rowsFit: number, };
 
 export type PoolProcess = { name: string, 
 /**
@@ -704,7 +714,11 @@ pool?: PoolModel,
 /**
  * A Stop or Clear Caches confirmation in place of the resources.
  */
-confirm?: PoolConfirmModel, };
+confirm?: PoolConfirmModel, 
+/**
+ * The tallest the scrolling body may be, from the window's height.
+ */
+bodyMax: number, };
 
 /**
  * The pool's storage walk, when it reported one.

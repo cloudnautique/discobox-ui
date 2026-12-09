@@ -98,7 +98,7 @@ function Inventory({ m, pool, tail }: { m: PoolSheetModel; pool: PoolModel; tail
       {pool.storage?.age !== undefined &&
         <Note>{`Storage breakdown measured ${pool.storage.age} ago; updates less often than CPU and memory.`}</Note>}
       <Note>{CACHE_NOTE}</Note>
-      <Label>Boxes in this pool</Label>
+      <Label>{pool.boxes.length === 0 ? "Boxes in this pool" : `Boxes in this pool · ${pool.boxes.length}`}</Label>
       {pool.boxes.length === 0 ? <Note>No boxes in this pool.</Note> : [
         <row gap={8} px={10}>
           <text {...CALLOUT_SEMIBOLD} grow={1}>Box</text>
@@ -107,7 +107,15 @@ function Inventory({ m, pool, tail }: { m: PoolSheetModel; pool: PoolModel; tail
           <text {...NOTE} w={85}>Memory</text>
           <text {...NOTE} w={85}>Disk</text>
         </row>,
-        pool.boxes.map((b) => <BoxRow b={b} />),
+        // The list scrolls on its own, so the controls above and the buttons below stay in view.
+        <col key="pool-box-list" w="full" gap={6}
+          {...(pool.listMax !== undefined ? { maxH: pool.listMax, scrollY: true } : {})}>
+          {pool.boxes.map((b) => <BoxRow b={b} />)}
+        </col>,
+        pool.listMax !== undefined
+          ? <Note>{`Showing ${pool.rowsFit} of ${pool.boxes.length} boxes. Scroll the list to see the rest.`}</Note>
+          : pool.rowsFit < pool.boxes.length &&
+            <Note>{`${pool.boxes.length} boxes in this pool. Scroll this window to see them all.`}</Note>,
       ]}
       {pool.unplaced > 0 && <Note>{`${pool.unplaced} boxes have no reported pool.`}</Note>}
       {m.demo && (
@@ -174,7 +182,11 @@ export function poolResources(_view: unknown, m: PoolSheetModel) {
       </row>
       <Hairline />
       <col pad={24} gap={12}>
-        <box w="full" maxH={c !== undefined ? 260 : 410} scrollY>{content}</box>
+        {/* A column, with content that doesn't shrink to it: a box around a shrunk child has nothing
+            to scroll, which hid every row past the third. */}
+        <col key="pool-body" w="full" maxH={c !== undefined ? 260 : m.bodyMax} scrollY>
+          <col w="full" shrink={false}>{content}</col>
+        </col>
       </col>
       <Hairline />
       <row px={24} py={16} gap={12} align="center" fill="chrome">

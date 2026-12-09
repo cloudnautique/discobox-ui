@@ -1058,6 +1058,16 @@ fn main() {
             }),
             ("pool-resources", |s| pool_scene(s, false, false)),
             ("pool-resources-stopped", |s| pool_scene_with(s, false, false, false)),
+            ("pool-resources-crowded", |s| {
+                pool_scene_with(s, false, false, false);
+                let (pools, boxes) = app::pool_resources::crowded_pool();
+                s.answer_pool_read(pools, boxes);
+            }),
+            ("pool-resources-crowded-warnings", |s| {
+                pool_scene_with(s, false, false, false);
+                let (pools, boxes) = app::pool_resources::crowded_pool_with_warnings();
+                s.answer_pool_read(pools, boxes);
+            }),
             ("pool-network", |s| pool_scene(s, true, false)),
             ("pool-clear", |s| pool_scene(s, false, true)),
             ("stopped", |s| {

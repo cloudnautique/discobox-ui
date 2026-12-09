@@ -107,14 +107,18 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         root = root.child(usage::details(s, &p));
     }
     if let Some(r) = &s.pool_resources {
-        root = root.child(if r.network.is_some() { pool_network::view(s, &p) } else { pool_sheet(s, &p) });
+        root = root.child(if r.network.is_some() {
+            pool_network::view(s, &p)
+        } else {
+            pool_sheet(s, cx.window_size().1, &p)
+        });
     }
     widgets::with_popup(root, &s.popup, p.dark, |s: &mut State| &mut s.popup)
 }
 
 /// The Pool resources sheet: Rust's modal sheet around `psycho/pool/sheet.tsx`.
-fn pool_sheet(s: &State, p: &Palette) -> El {
-    let content = s.psycho.render("poolResources", &psycho::pool::model(s), p);
+fn pool_sheet(s: &State, window_height: f32, p: &Palette) -> El {
+    let content = s.psycho.render("poolResources", &psycho::pool::model(s, window_height), p);
     widgets::sheet("pool-resources", 760.0, content, p, State::close_pool_resources)
 }
 
