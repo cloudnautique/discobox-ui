@@ -5,6 +5,7 @@
 mod approval_api;
 #[path = "credential_api.rs"]
 mod credential_api;
+mod delivery;
 mod harness;
 #[path = "usage_api.rs"]
 mod usage_api;
@@ -78,15 +79,20 @@ fn box_path(req: &Request) -> Result<String> {
     Ok(format!("/projects/{project}/sandboxes/{sandbox}"))
 }
 
-fn create_box_call(req: &Request, project: &str) -> Result<Call> {
+/// The create request. A repository is named by `source` (`config.source`), which the caller pins
+/// first because that needs the network; `route` alone only builds an empty box.
+fn create_box_call(req: &Request, project: &str, source: Option<serde_json::Value>) -> Result<Call> {
     use serde_json::json;
 
-    if req.repository.as_deref().is_some_and(|repo| !repo.trim().is_empty()) {
-        return Err(ClientError::new(super::REPOSITORY_CREATE_UNAVAILABLE));
+    if source.is_none() && req.repository.as_deref().is_some_and(|repo| !repo.trim().is_empty()) {
+        return Err(ClientError::new("The repository must be read before the box is created."));
     }
     let harness = valid_id(req.harness_id.as_deref(), "harness")?;
     let name = format!("box-{:016x}", rand::random::<u64>());
     let mut body = json!({ "config": { "name": name, "harnessConfigId": harness } });
+    if let Some(source) = source {
+        body["config"]["source"] = source;
+    }
     if let Some(prompt) = req.prompt.as_deref().filter(|prompt| !prompt.trim().is_empty()) {
         body["config"]["prompt"] = json!([prompt]);
     }
@@ -125,7 +131,7 @@ fn route(req: &Request) -> Result<Call> {
         }
         Harnesses => return Ok(get(format!("{project}/harness-configs"))),
         Sandboxes => return Ok(get(format!("{project}/sandboxes"))),
-        CreateBox => return create_box_call(req, &project),
+        CreateBox => return create_box_call(req, &project, None),
         Approvals => return Ok(get(format!("{project}/approval-requests?status=pending"))),
         PoolConfiguration => {
             let pool = valid_id(req.pool_id.as_deref(), "pool")?;
@@ -406,6 +412,7 @@ impl Client for ApiClient {
             Operation::CloseShell => self.close_shell(request),
             Operation::PoolResources => self.pool_inventory(request),
             Operation::CreateBox => self.create_box(request),
+            Operation::DeliverSource => self.deliver_source(request),
             Operation::Audit => self.audit(request),
             Operation::AuditBody | Operation::SaveAuditBody => self.audit_body(request).map(|response| response.body),
             Operation::Tools => self.tools(request),
@@ -434,7 +441,16 @@ impl Client for ApiClient {
 
 impl ApiClient {
     fn create_box(&self, request: &Request) -> Result<Vec<u8>> {
-        let call = route(request)?;
+        let project = format!("/projects/{}", valid_id(request.project_id.as_deref(), "project")?);
+        let source = match request.repository.as_deref().map(str::trim).filter(|repo| !repo.is_empty()) {
+            Some(repository) => {
+                let repository = super::source::parse(repository).map_err(ClientError::new)?;
+                let pinned = super::source::resolve(&repository).map_err(ClientError::new)?;
+                Some(super::source::source_json(&repository, &pinned))
+            }
+            None => None,
+        };
+        let call = create_box_call(request, &project, source)?;
         let uncertain =
             || ClientError::new("The server may have created the box. Refresh the box list before retrying.");
         let body = self.call(call).map_err(|mut error| {
@@ -457,6 +473,38 @@ impl ApiClient {
             return Err(uncertain());
         }
         Ok(body)
+    }
+
+    /// Wait for the server to take a new box's repository, then report it delivered. It blocks until
+    /// then, so it runs on its own worker, after the box exists.
+    fn deliver_source(&self, request: &Request) -> Result<Vec<u8>> {
+        struct Box<'a> {
+            client: &'a ApiClient,
+            base: String,
+        }
+        impl delivery::Server for Box<'_> {
+            fn sandbox(&mut self) -> Result<serde_json::Value> {
+                decode(Operation::Sandbox, &self.client.call(get(self.base.clone()))?)
+            }
+
+            fn complete(&mut self, sources: serde_json::Value) -> Result<()> {
+                self.client
+                    .call(Call {
+                        method: "POST",
+                        path: format!("{}/complete-source-push", self.base),
+                        body: Some(serde_json::to_vec(&sources).expect("JSON")),
+                        deadline: DEFAULT_DEADLINE,
+                        legacy: None,
+                    })
+                    .map(drop)
+            }
+
+            fn wait(&mut self, pause: Duration) {
+                std::thread::sleep(pause);
+            }
+        }
+        delivery::deliver(&mut Box { client: self, base: box_path(request)? })?;
+        Ok(b"{}".to_vec())
     }
 
     fn read_running_box(&self, base: &str, request: &Request, message: &str) -> Result<()> {
@@ -711,8 +759,31 @@ mod tests {
                 }
             })
         );
+        // A repository is pinned first (`create_box`), so `route` alone refuses to guess it.
         request.repository = Some("example/project".into());
-        assert_eq!(route(&request).err().unwrap().message, super::super::REPOSITORY_CREATE_UNAVAILABLE);
+        assert!(route(&request).is_err());
+    }
+
+    #[test]
+    fn create_box_with_a_repository_files_the_source_the_cli_files() {
+        let mut request = Request::new(Operation::CreateBox).project("p");
+        request.harness_id = Some("h".into());
+        request.repository = Some("example/project@main".into());
+        let repository = super::super::source::parse("example/project@main").unwrap();
+        let pinned = super::super::source::Pinned {
+            commit: "a".repeat(40),
+            name: Some("main".into()),
+            kind: "branch",
+            default_branch: Some("main".into()),
+        };
+        let source = super::super::source::source_json(&repository, &pinned);
+        let call = create_box_call(&request, "/projects/p", Some(source.clone())).unwrap();
+        assert_eq!((call.method, call.path.as_str()), ("POST", "/projects/p/sandboxes"));
+        let body: Value = serde_json::from_slice(&call.body.unwrap()).unwrap();
+        let name = body["config"]["name"].clone();
+        assert_eq!(body, json!({"config": {"name": name, "harnessConfigId": "h", "source": source}}));
+        assert_eq!(body["config"]["source"]["url"], "https://github.com/example/project.git");
+        assert_eq!(body["config"]["source"]["checkout"]["commit"], "a".repeat(40));
     }
 
     #[test]

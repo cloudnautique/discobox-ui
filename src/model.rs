@@ -167,6 +167,11 @@ impl Sandbox {
         self.lifecycle() == Lifecycle::Failed || self.runtime.error_message.as_deref().is_some_and(|m| !m.is_empty())
     }
 
+    /// Created with a repository and not started: the pool is still taking its source.
+    pub fn is_awaiting_source(&self) -> bool {
+        self.runtime.state == "awaiting_source"
+    }
+
     pub fn is_running(&self) -> bool {
         self.lifecycle() == Lifecycle::Running
     }

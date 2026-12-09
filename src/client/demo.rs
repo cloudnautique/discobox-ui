@@ -186,6 +186,8 @@ impl Client for DemoClient {
                 inner.overrides.insert(sandbox, b);
                 ok(json!({}))
             }
+            // The demo's boxes have their source from the start.
+            Operation::DeliverSource => ok(json!({})),
             Operation::CreateBox => {
                 inner.created += 1;
                 let mut b: Value = serde_json::from_str::<Value>(BOXES).expect("fixture")["sandboxes"][0].clone();

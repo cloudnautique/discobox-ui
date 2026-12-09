@@ -334,6 +334,7 @@ struct Project {
 
 pub enum Msg {
     NewBox(new_box::Update),
+    SourceDelivered { target: BoxRef, generation: u64, result: Result<(), ClientError> },
     Notifications(Box<crate::notifications::Reply>),
     Shell(shells::Update),
     ReadFinished { host: String, generation: u64, scheduled: bool, message: Box<Msg> },
@@ -441,6 +442,8 @@ pub struct State {
     /// A one-line notice under the toolbar: what the last command did or why it failed.
     pub notice: Option<(String, bool)>,
     pub pending_actions: Vec<(BoxRef, String)>,
+    /// Boxes created with a repository, while the server takes their source, and why one failed.
+    pub source_deliveries: std::collections::HashMap<BoxRef, new_box::SourceDelivery>,
     pub box_selection: Vec<BoxRef>,
     box_selection_anchor: Option<BoxRef>,
     pub action_sheet: Option<actions::ActionSheet>,
@@ -515,6 +518,7 @@ impl State {
             sidebar_width: 282.0,
             notice: None,
             pending_actions: Vec::new(),
+            source_deliveries: std::collections::HashMap::new(),
             box_selection: Vec::new(),
             box_selection_anchor: None,
             action_sheet: None,
@@ -1188,6 +1192,9 @@ impl State {
             | Msg::Editor(_)
             | Msg::Terminal { .. } => unreachable!(),
             Msg::NewBox(update) => self.apply_new_box(update),
+            Msg::SourceDelivered { target, generation, result } => {
+                self.apply_source_delivery(target, generation, result)
+            }
             Msg::Notifications(reply) => self.apply_notification(*reply, now),
             Msg::Task(update) => self.apply_task_rail(*update),
 
@@ -2584,8 +2591,8 @@ mod tests {
     }
 
     #[test]
-    fn new_box_on_iroh_explains_repository_restriction_and_dispatches_empty_box() {
-        use crate::client::{Client, REPOSITORY_CREATE_UNAVAILABLE};
+    fn new_box_on_iroh_dispatches_an_empty_box() {
+        use crate::client::Client;
         use std::sync::atomic::{AtomicBool, Ordering};
 
         struct RemoteFixture {
@@ -2620,7 +2627,7 @@ mod tests {
         s.tick(0.0);
 
         let d = s.new_box.as_mut().unwrap();
-        d.repository = TextEdit::new("example/project");
+        d.repository = TextEdit::new("  ");
         d.prompt = TextEdit::new("Set up a workspace.");
         let mut runtime = rune::Runtime::new(s, crate::ui::view, (1350.0, 900.0), rune::Env::new(true, 1.0));
         let click_create = |runtime: &mut rune::Runtime<State>| {
@@ -2630,12 +2637,6 @@ mod tests {
             runtime.frame(0.01);
         };
         runtime.frame(0.0);
-        assert!(runtime.accessibility_json().to_string().contains(REPOSITORY_CREATE_UNAVAILABLE));
-        click_create(&mut runtime);
-        assert!(!runtime.state.new_box.as_ref().unwrap().creating);
-
-        runtime.update(|s, _| s.new_box.as_mut().unwrap().repository = TextEdit::new("  "));
-        runtime.frame(0.01);
         click_create(&mut runtime);
         assert!(runtime.state.new_box.as_ref().unwrap().creating);
         runtime.update(|s, _| {
@@ -2655,6 +2656,104 @@ mod tests {
         assert_eq!(host.id, "lab");
         assert_eq!(box_.id, "demo-new-1");
         assert_eq!(host.boxes.len(), 4);
+    }
+
+    /// A box created with a repository sits in `awaiting_source` while the server takes it. The
+    /// fixture answers like a server: the create names the source, and delivery is a request of
+    /// its own whose failure the box then says.
+    #[test]
+    fn new_box_with_a_repository_delivers_its_source_and_says_why_it_could_not() {
+        use crate::client::Client;
+        use serde_json::json;
+        use std::sync::Mutex;
+
+        type Seen = (Operation, Option<String>, Option<String>);
+
+        struct Server {
+            demo: DemoClient,
+            seen: Mutex<Vec<Seen>>,
+            delivery: Mutex<std::collections::VecDeque<crate::client::Result<()>>>,
+        }
+
+        impl Client for Server {
+            fn perform(&self, request: &Request) -> crate::client::Result<Vec<u8>> {
+                self.seen.lock().unwrap().push((
+                    request.operation,
+                    request.repository.clone(),
+                    request.sandbox_id.clone(),
+                ));
+                match request.operation {
+                    Operation::CreateBox => {
+                        let mut b: serde_json::Value =
+                            serde_json::from_slice(&self.demo.perform(request)?).expect("box");
+                        b["config"]["source"] = json!({"kind": "git", "slug": "project", "delivery": "cache", "url": "https://example.test/o/project.git"});
+                        b["runtime"] = json!({"state": "awaiting_source"});
+                        Ok(serde_json::to_vec(&b).unwrap())
+                    }
+                    Operation::DeliverSource => {
+                        self.delivery.lock().unwrap().pop_front().expect("one delivery").map(|()| b"{}".to_vec())
+                    }
+                    // The inventory a refresh reads still has the box waiting for its source.
+                    Operation::Sandboxes => {
+                        let mut list: serde_json::Value =
+                            serde_json::from_slice(&self.demo.perform(request)?).expect("list");
+                        for b in list["sandboxes"].as_array_mut().unwrap() {
+                            if b["id"] == "demo-new-1" {
+                                b["runtime"] = json!({"state": "awaiting_source"});
+                            }
+                        }
+                        Ok(serde_json::to_vec(&list).unwrap())
+                    }
+                    _ => self.demo.perform(request),
+                }
+            }
+        }
+
+        for (outcome, failure) in [
+            (Ok(()), None),
+            (
+                Err(ClientError::new("git.example.test/o/project.git needs Git credentials to be read.")),
+                Some(
+                    "box demo-new-1 was created but source delivery failed; do not create again: git.example.test/o/project.git needs Git credentials to be read.",
+                ),
+            ),
+        ] {
+            let server = Arc::new(Server {
+                demo: DemoClient::new(false),
+                seen: Mutex::new(Vec::new()),
+                delivery: Mutex::new([outcome].into()),
+            });
+            let address = "discobox://d1-dtztd73-fe72z95-54a1b3e-nfj0xh3-dw4rebf-6ep2hhn-ebaqm88-eewbp0v";
+            let mut s = connected(vec![Host::new("lab", "Lab", address, false, server.clone())], Prefs::default());
+            s.open_new_box();
+            s.tick(0.0);
+            s.new_box.as_mut().unwrap().repository = TextEdit::new(" example/project@main ");
+            assert_eq!(s.new_box.as_ref().unwrap().create_blocker(&s), None);
+            s.create_new_box();
+            for _ in 0..4 {
+                s.tick(1.0);
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            let target = BoxRef::new("lab", "demo-new-1");
+            let (_, created) = s.selected_box().unwrap();
+            assert!(created.is_awaiting_source());
+            let seen = server.seen.lock().unwrap().clone();
+            let create = seen.iter().find(|(op, ..)| *op == Operation::CreateBox).unwrap();
+            assert_eq!(create.1.as_deref(), Some("example/project@main"));
+            let delivery = seen.iter().find(|(op, ..)| *op == Operation::DeliverSource).unwrap();
+            assert_eq!(delivery.2.as_deref(), Some("demo-new-1"));
+            match failure {
+                None => {
+                    assert!(!s.source_deliveries.contains_key(&target));
+                    let (_, b) = s.selected_box().unwrap();
+                    assert_eq!(s.preparation_status(&target, b).as_deref(), Some("waiting for source delivery"));
+                }
+                Some(message) => {
+                    let (_, b) = s.selected_box().unwrap();
+                    assert_eq!(s.preparation_status(&target, b).as_deref(), Some(message));
+                }
+            }
+        }
     }
 
     #[test]

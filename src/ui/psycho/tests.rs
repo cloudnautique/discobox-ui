@@ -2141,12 +2141,22 @@ fn new_box_scenes() -> Vec<NewBoxScene> {
             }),
         ),
         (
-            "new-box-repository-not-demo",
+            "new-box-repository-remote",
             Box::new(|| {
                 let mut s = lab("demo-ui", "services");
                 s.open_new_box();
                 s.tick(0.0);
-                draft(&mut s).repository = rune::TextEdit::new("cloudnautique/discobox-ui");
+                draft(&mut s).repository = rune::TextEdit::new("cloudnautique/discobox-ui@main");
+                s
+            }),
+        ),
+        (
+            "new-box-repository-folder",
+            Box::new(|| {
+                let mut s = lab("demo-ui", "services");
+                s.open_new_box();
+                s.tick(0.0);
+                draft(&mut s).repository = rune::TextEdit::new("~/src/app");
                 s
             }),
         ),
@@ -2380,7 +2390,13 @@ fn scene_new_box_states() {
             }
             "new-box-harness-unconfigured" => says(&a11y, &["Choose a configured harness.", "Unavailable agent"]),
             "new-box-harness-none" => says(&a11y, &["Choose a harness"]),
-            "new-box-repository-not-demo" => says(&a11y, &[crate::client::REPOSITORY_CREATE_UNAVAILABLE]),
+            "new-box-repository-remote" => {
+                never_says(&a11y, &["Rune can’t"]);
+                assert_ne!(item(&a11y, "Create Box")["dis"], true);
+            }
+            "new-box-repository-folder" => {
+                says(&a11y, &["Enter a Git URL or owner/repo. Rune can’t send a folder from this computer yet."]);
+            }
             "new-box-manager-on" => says(
                 &a11y,
                 &[

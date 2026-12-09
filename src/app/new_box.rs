@@ -205,8 +205,11 @@ impl NewBox {
         if health.blocked {
             return Some(health.title);
         }
-        if !host.is_demo() && !self.repository.text.trim().is_empty() {
-            return Some(crate::client::REPOSITORY_CREATE_UNAVAILABLE.into());
+        let repository = self.repository.text.trim();
+        if !repository.is_empty()
+            && let Err(message) = crate::client::source::parse(repository)
+        {
+            return Some(message);
         }
         self.secret_payload().err().map(|e| e.message)
     }
@@ -264,6 +267,16 @@ pub fn recent_repositories(host: &Host) -> Vec<(&str, String)> {
     let mut seen = HashSet::new();
     boxes.into_iter().filter_map(repository_choice).filter(|(source, _)| seen.insert(*source)).take(12).collect()
 }
+
+/// A new box's repository on its way to the server: `awaiting_source` until the pool has it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SourceDelivery {
+    Delivering,
+    Failed(String),
+}
+
+/// What the workspace says while a box waits for its source (`ProvisionStatus`, awaiting_source).
+pub const WAITING_FOR_SOURCE: &str = "waiting for source delivery";
 
 pub enum Update {
     Catalog { ticket: u64, host: String, generation: u64, result: Result<Catalog> },
@@ -384,6 +397,56 @@ impl State {
         });
     }
 
+    /// A box created with a repository waits in `awaiting_source`; see it through to the server taking it.
+    fn deliver_source(&mut self, target: &BoxRef) {
+        let Some(h) = self.host(&target.host) else { return };
+        let Some(b) = h.boxes.iter().find(|b| b.id == target.id) else { return };
+        let source = b.config.source.as_ref();
+        if source.and_then(|s| s["delivery"].as_str()) != Some("cache") {
+            return;
+        }
+        let (generation, client) = (h.generation, h.client.clone());
+        let request = Request::new(Operation::DeliverSource).project(b.project_id.clone()).sandbox(b.id.clone());
+        self.source_deliveries.insert(target.clone(), SourceDelivery::Delivering);
+        let target = target.clone();
+        self.jobs.spawn(move || {
+            let result = client.perform(&request).map(drop).map_err(|mut e| {
+                e.message = format!(
+                    "box {} was created but source delivery failed; do not create again: {}",
+                    target.id, e.message
+                );
+                e
+            });
+            Msg::SourceDelivered { target, generation, result }
+        });
+    }
+
+    pub(super) fn apply_source_delivery(&mut self, target: BoxRef, generation: u64, result: Result<()>) {
+        if !self.host(&target.host).is_some_and(|h| h.generation == generation && h.connection.is_connected()) {
+            return;
+        }
+        match result {
+            Ok(()) => {
+                self.source_deliveries.remove(&target);
+                self.refresh_host(&target.host);
+            }
+            Err(e) => {
+                self.source_deliveries.insert(target.clone(), SourceDelivery::Failed(e.message));
+            }
+        }
+    }
+
+    /// Why a box that is not running yet is not: delivery trouble first, else what it waits on.
+    pub fn preparation_status(&self, target: &BoxRef, b: &Sandbox) -> Option<String> {
+        if let Some(SourceDelivery::Failed(message)) = self.source_deliveries.get(target) {
+            return Some(message.clone());
+        }
+        b.preparation_status
+            .clone()
+            .filter(|p| !p.is_empty())
+            .or_else(|| b.is_awaiting_source().then(|| WAITING_FOR_SOURCE.to_string()))
+    }
+
     pub(super) fn apply_new_box(&mut self, update: Update) {
         let (ticket, host, generation) = match &update {
             Update::Catalog { ticket, host, generation, .. } | Update::Created { ticket, host, generation, .. } => {
@@ -434,7 +497,8 @@ impl State {
                         if self.prefs.scope.as_ref().is_some_and(|scope| scope != &host) {
                             self.set_scope(Some(host.clone()));
                         }
-                        self.select_preview(target);
+                        self.select_preview(target.clone());
+                        self.deliver_source(&target);
                         self.refresh_host(&host);
                     }
                     Err(e) => d.error = Some(e.message),
