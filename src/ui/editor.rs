@@ -28,14 +28,14 @@ pub fn picker(s: &State, p: &Palette) -> El {
                 .help(format!("{action} {title} in {}", editor.name()))
                 .disabled(!enabled)
                 .opacity(if enabled { 1.0 } else { 0.5 })
-                .on_press_tx(move |s: &mut State, tx: &mut Tx| choose_editor(s, tx, editor)),
+                .on_press(move |s: &mut State, tx: &mut Tx| choose_editor(s, tx, editor)),
         );
     }
     picker.child(
         menu_button("editor-picker", title, p)
             .disabled(!enabled)
             .opacity(if enabled { 1.0 } else { 0.5 })
-            .on_press_tx(|s: &mut State, tx: &mut Tx| editor_menu(s, tx)),
+            .on_press(|s: &mut State, tx: &mut Tx| editor_menu(s, tx)),
     )
 }
 
@@ -125,7 +125,7 @@ pub fn launch_dialog(i: &Intent, p: &Palette) -> El {
             "Locate the installed discobox CLI…".into(),
             copy("Locate the installed discobox CLI that provides the VS Code and Zed tools.", p),
             row().w_full().gap(8.0).child(cancel).child(el().grow(1.0)).child(
-                button("editor-use-cli", "Use CLI", true, p).on_press_tx(|_: &mut State, tx: &mut Tx| locate_cli(tx)),
+                button("editor-use-cli", "Use CLI", true, p).on_press(|_: &mut State, tx: &mut Tx| locate_cli(tx)),
             ),
         ),
         Stage::InvalidCli => (
@@ -148,7 +148,7 @@ pub fn launch_dialog(i: &Intent, p: &Palette) -> El {
                 .child(el().grow(1.0))
                 .child(
                     button("copy-ssh-setup", "Copy Setup Command", false, p)
-                        .on_press_tx(|_: &mut State, tx: &mut Tx| tx.copy("discobox admin ssh-config enable")),
+                        .on_press(|_: &mut State, tx: &mut Tx| tx.copy("discobox admin ssh-config enable")),
                 )
                 .child(
                     button("editor-ssh-ready", "Already Configured", true, p)
@@ -192,7 +192,7 @@ pub fn launch_dialog(i: &Intent, p: &Palette) -> El {
                     ))
                     .child(cli_detail(detail, p)),
                 row().w_full().gap(8.0).child(cancel).child(el().grow(1.0)).child(
-                    button("copy-editor-enrollment", "Copy Enrollment Command", true, p).on_press_tx(
+                    button("copy-editor-enrollment", "Copy Enrollment Command", true, p).on_press(
                         move |s: &mut State, tx: &mut Tx| {
                             tx.copy(command.clone());
                             s.dismiss_editor();

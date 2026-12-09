@@ -4,7 +4,7 @@ use crate::app::State;
 use crate::app::terminal::Slot;
 use crate::client::attach::Status;
 use crate::theme::{Palette, font};
-use rune::{El, ScrollSpec, col, el, icon, row, text};
+use rune::{El, ScrollSpec, Tx, col, el, icon, row, text};
 
 pub fn strip(s: &State, slot: Slot, p: &Palette) -> El {
     let Some(status) = s.terminal_status(slot) else { return el() };
@@ -49,7 +49,7 @@ pub fn strip(s: &State, slot: Slot, p: &Palette) -> El {
     if copy {
         bar = bar.child(
             button(if slot == Slot::Task { "task-terminal-copy" } else { "terminal-copy" }, "Copy Text", false, p)
-                .on_press_tx(move |s: &mut State, tx| {
+                .on_press(move |s: &mut State, tx: &mut Tx| {
                     if let Some(terminal) = s.terminal_in(slot) {
                         tx.copy(terminal.all_text());
                     }
@@ -99,7 +99,7 @@ pub fn previous_output(s: &State, p: &Palette) -> El {
         .w_full()
         .gap(8.0)
         .child(el().grow(1.0))
-        .child(button("terminal-previous-copy", "Copy", false, p).on_press_tx(move |s: &mut State, tx| {
+        .child(button("terminal-previous-copy", "Copy", false, p).on_press(move |s: &mut State, tx: &mut Tx| {
             if let Some(output) = s.previous_terminal(slot) {
                 tx.copy(output);
             }

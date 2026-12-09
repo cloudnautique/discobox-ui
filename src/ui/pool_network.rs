@@ -127,7 +127,7 @@ fn proxy_editor(r: &Resources, p: &Palette) -> El {
     let mode = modes.iter().find(|(v, _)| *v == n.draft.mode).map(|(_, label)| *label).unwrap_or("Choose mode");
     let mut editor =
         col().gap(10.0).padding(12.0).fill(p.chrome).radius(6.0).child(label("Outbound routing", p)).child(
-            button("proxy-mode", &format!("{mode}…"), false, p).disabled(r.busy).on_press_tx(
+            button("proxy-mode", &format!("{mode}…"), false, p).disabled(r.busy).on_press(
                 move |s: &mut State, tx: &mut Tx| {
                     let mut menu = PopupMenu::new();
                     for (key, label) in modes {

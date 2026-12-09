@@ -61,7 +61,7 @@ pub fn panes(s: &State, b: &Sandbox, p: &Palette) -> El {
         )
         .child(
             icon_button("shell-split-menu", &icons::LAYERS, "Split or merge shells", p)
-                .on_press_tx(|s: &mut State, tx: &mut Tx| split_menu(s, tx)),
+                .on_press(|s: &mut State, tx: &mut Tx| split_menu(s, tx)),
         )
         .child(
             icon_button("hide-shells", &icons::CHEVRON_RIGHT, "Hide shells", p)
@@ -180,7 +180,7 @@ fn shell_tab(s: &State, e: &Exec, shown: bool, p: &Palette) -> El {
                 .child(icon(&icons::TERMINAL, 12.0).color(p.text_secondary))
                 .child(text(title).font(font::CALLOUT).color(p.text)),
         )
-        .child(icon_button(&format!("shell-options-{menu_id}"), &icons::ELLIPSIS, "Shell tab actions", p).on_press_tx(
+        .child(icon_button(&format!("shell-options-{menu_id}"), &icons::ELLIPSIS, "Shell tab actions", p).on_press(
             move |s: &mut State, tx: &mut Tx| {
                 let id = menu_id.clone();
                 tx.popup_menu(shell_menu(s, &id), format!("shell-options-{id}"), move |s: &mut State, selected, _| {

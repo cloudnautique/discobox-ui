@@ -134,13 +134,16 @@ impl PsychoUi {
         };
         let mut hasher = std::hash::DefaultHasher::new();
         model.hash(&mut hasher);
-        let el = self.script.render_fn_with::<S>(name, hasher.finish(), p.dark, &f, |ctx| {
+        let result = self.script.render_fn_with::<S>(name, hasher.finish(), p.dark, &f, |ctx| {
             let json = serde_json::to_value(model).unwrap_or_default();
             vec![Data::from_json(&json).to_val(ctx)]
         });
         #[cfg(feature = "psycho-dev")]
         dev::note_reload_rendered(&self.script);
-        el
+        match result {
+            Ok(el) => el.unwrap_or_else(rune::col),
+            Err(err) => self.script.error_card::<S>(&err, p.dark),
+        }
     }
 
     /// Runs due script tasks and the actions they asked for. True when anything ran.

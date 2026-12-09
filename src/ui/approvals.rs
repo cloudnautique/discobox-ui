@@ -452,7 +452,7 @@ fn picker(
     pick: fn(&mut Review, &str),
 ) -> El {
     let anchor = key.to_string();
-    widgets::menu_button(key, label, p).disabled(disabled).on_press_tx(move |_: &mut State, tx: &mut Tx| {
+    widgets::menu_button(key, label, p).disabled(disabled).on_press(move |_: &mut State, tx: &mut Tx| {
         let menu = options.iter().fold(PopupMenu::new(), |m, (id, title)| m.item(PopupItem::new(id, title)));
         tx.popup_menu(menu, &anchor, move |s: &mut State, id, _| {
             if let (Some(r), Some(id)) = (&mut s.approvals.review, id) {

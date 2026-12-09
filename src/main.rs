@@ -593,7 +593,7 @@ fn menu_bar(mut app: App<State>) -> App<State> {
     app = app.menu_item(MenuItem::separator().menu("Workspace"));
     for c in Command::ALL {
         app = app.menu_item(
-            MenuItem::with_action(c.title(), move |s: &mut State, tx| run_command(s, c, tx))
+            MenuItem::with_action(c.title(), move |s: &mut State, tx: &mut Tx| run_command(s, c, tx))
                 .id(format!("leader-{c:?}"))
                 .menu("Workspace"),
         );

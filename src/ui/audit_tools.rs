@@ -13,7 +13,7 @@ use std::rc::Rc;
 
 pub fn menu(p: &Palette) -> El {
     icon_button("workspace-tools-menu", &icons::LAYERS, "Workspace tools", p)
-        .on_press_tx(|_: &mut State, tx: &mut Tx| tools_menu(tx))
+        .on_press(|_: &mut State, tx: &mut Tx| tools_menu(tx))
 }
 
 /// The workspace tools menu: Audit and Tools.
@@ -67,7 +67,7 @@ fn audit_pane(a: &Audit, p: &Palette) -> El {
         .py(6.0)
         .gap(5.0)
         .center_y()
-        .child(menu_button("audit-source", &a.source, p).on_press_tx(|s: &mut State, tx: &mut Tx| {
+        .child(menu_button("audit-source", &a.source, p).on_press(|s: &mut State, tx: &mut Tx| {
             let Some(audit) = &s.extras.audit else { return };
             let menu = std::iter::once("All").chain(AUDIT_SOURCES).fold(PopupMenu::new(), |menu, source| {
                 menu.item(PopupItem::new(source, source).checked(audit.source == source))
@@ -230,7 +230,7 @@ fn detail(a: &Audit, p: &Palette) -> El {
                 button("audit-response-body", "Response body", false, p)
                     .on_press(|s: &mut State| s.read_audit_body(Part::Response)),
             )
-            .child(menu_button("audit-export", "Export", p).on_press_tx(|_: &mut State, tx: &mut Tx| {
+            .child(menu_button("audit-export", "Export", p).on_press(|_: &mut State, tx: &mut Tx| {
                 let menu = [Part::Request, Part::Response, Part::Stream]
                     .into_iter()
                     .fold(PopupMenu::new(), |menu, part| menu.item(PopupItem::new(part.id(), part.export_title())));

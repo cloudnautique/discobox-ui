@@ -22,10 +22,10 @@ dev-app = ["psycho-dev"]
 
 [dependencies]
 # Rune is pre-release: pin a rev of `dev` (never rewritten). Bump every line below together.
-rune = { git = "https://github.com/anomalyco/rune", rev = "40da3c0d2b0d8a1bb8f34e13a39c4f874a0d0767", features = ["native-file-dialog"] }
-rune-kit = { git = "https://github.com/anomalyco/rune", rev = "40da3c0d2b0d8a1bb8f34e13a39c4f874a0d0767", features = ["markdown"] }
+rune = { git = "https://github.com/anomalyco/rune", rev = "94318055d57a8859c40e83a073ca81abc9ab5be5", features = ["native-file-dialog"] }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "94318055d57a8859c40e83a073ca81abc9ab5be5", features = ["markdown"] }
 # Views written in TSX (psycho/), lowered at start-up; `serde` carries the typed models across.
-rune-psychoscript = { git = "https://github.com/anomalyco/rune", rev = "40da3c0d2b0d8a1bb8f34e13a39c4f874a0d0767", features = ["serde"] }
+rune-psychoscript = { git = "https://github.com/anomalyco/rune", rev = "94318055d57a8859c40e83a073ca81abc9ab5be5", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 # Script models keep their key order (Rune no longer turns this on for us).
 serde_json = { version = "1", features = ["preserve_order"] }
@@ -94,15 +94,15 @@ gtk = "0.19"
 
 # Cargo does not inherit Rune's patches; they must sit here at the same rev.
 [patch.crates-io]
-winit = { git = "https://github.com/anomalyco/rune", rev = "40da3c0d2b0d8a1bb8f34e13a39c4f874a0d0767" }
-sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "40da3c0d2b0d8a1bb8f34e13a39c4f874a0d0767" }
-parley_engine = { git = "https://github.com/anomalyco/rune", rev = "40da3c0d2b0d8a1bb8f34e13a39c4f874a0d0767" }
-wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "40da3c0d2b0d8a1bb8f34e13a39c4f874a0d0767" }
-naga = { git = "https://github.com/anomalyco/rune", rev = "40da3c0d2b0d8a1bb8f34e13a39c4f874a0d0767" }
-accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "40da3c0d2b0d8a1bb8f34e13a39c4f874a0d0767" }
-accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "40da3c0d2b0d8a1bb8f34e13a39c4f874a0d0767" }
-accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "40da3c0d2b0d8a1bb8f34e13a39c4f874a0d0767" }
-accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "40da3c0d2b0d8a1bb8f34e13a39c4f874a0d0767" }
+winit = { git = "https://github.com/anomalyco/rune", rev = "94318055d57a8859c40e83a073ca81abc9ab5be5" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "94318055d57a8859c40e83a073ca81abc9ab5be5" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "94318055d57a8859c40e83a073ca81abc9ab5be5" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "94318055d57a8859c40e83a073ca81abc9ab5be5" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "94318055d57a8859c40e83a073ca81abc9ab5be5" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "94318055d57a8859c40e83a073ca81abc9ab5be5" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "94318055d57a8859c40e83a073ca81abc9ab5be5" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "94318055d57a8859c40e83a073ca81abc9ab5be5" }
+accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "94318055d57a8859c40e83a073ca81abc9ab5be5" }
 
 [profile.dev]
 debug = 0

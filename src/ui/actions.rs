@@ -22,7 +22,7 @@ pub fn bulk_bar(s: &State, p: &Palette) -> El {
     let actions = button("bulk-actions", "Actions…", false, p)
         .disabled(ready.is_empty())
         .opacity(if ready.is_empty() { 0.5 } else { 1.0 })
-        .on_press_tx(move |s: &mut State, tx: &mut Tx| {
+        .on_press(move |s: &mut State, tx: &mut Tx| {
             let targets = s.visible_box_selection();
             let menu = ready.iter().fold(PopupMenu::new(), |m, action| {
                 m.item(PopupItem::new(action.id(), format!("{} Selected…", action.title())))
