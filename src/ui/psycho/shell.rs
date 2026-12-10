@@ -181,8 +181,24 @@ pub fn need_of(h: &crate::app::Host, item: &Item) -> Need {
     Need { host, kind, id, short: approval_short(item), box_name }
 }
 
+/// The agent's ready proposal, while its sheet is closed (*Not now*): a request like the rest.
+pub fn proposal_need(s: &State) -> Option<Need> {
+    let (agent, name) = s.proposal_waiting()?;
+    let box_name = s.find_box(&agent).map_or_else(|| "Getting started".to_owned(), |b| b.title().to_owned());
+    Some(Need {
+        host: agent.host,
+        kind: "proposal".into(),
+        id: agent.id,
+        short: format!("Manager proposal ready: {name}"),
+        box_name,
+    })
+}
+
 fn needs(s: &State) -> Vec<Need> {
-    s.scoped_hosts().flat_map(|h| s.approvals.host_items(&h.id).map(move |item| need_of(h, item))).collect()
+    s.scoped_hosts()
+        .flat_map(|h| s.approvals.host_items(&h.id).map(move |item| need_of(h, item)))
+        .chain(proposal_need(s))
+        .collect()
 }
 
 fn tree_box(s: &State, node: &Node) -> TreeBox {

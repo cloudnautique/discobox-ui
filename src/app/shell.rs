@@ -371,6 +371,11 @@ impl State {
 
     /// *Review* on a Needs you row: the approval sheet, on that request.
     pub fn review_approval_row(&mut self, key: ApprovalKey) {
+        // The agent's ready proposal is a *Needs you* item of its own, answered in its sheet.
+        if key.kind == "proposal" {
+            self.review_proposal();
+            return;
+        }
         if self.approvals.rows().any(|row| row.key == key) {
             self.open_approvals();
             self.review_approval(key);

@@ -1,0 +1,127 @@
+//! The confirmation sheet for the manager the Getting started agent proposed. It opens over
+//! whatever page shows the moment the agent marks the proposal ready (or on startup, when it was
+//! marked while the app was closed). *Create it* makes the manager with its bindings, opens it and
+//! winds onboarding down; *Not now* leaves a *Needs you* item that reopens this.
+
+use super::icons;
+use super::widgets::{button, confirmation, field, sheet};
+use crate::app::State;
+use crate::app::github_access::{Choice, Progress, grants};
+use crate::theme::{Palette, font};
+use rune::{El, col, el, row, text};
+
+fn fact(label: &str, value: &str, p: &Palette) -> El {
+    row()
+        .gap(8.0)
+        .child(text(label.to_string()).font(font::CAPTION).color(p.text_secondary).w(96.0))
+        .child(text(value.to_string()).font(font::CALLOUT).color(p.text).wrap_anywhere().grow(1.0).min_w(0.0))
+}
+
+pub fn view(s: &State, p: &Palette) -> El {
+    let o = &s.shell.onboarding;
+    let Some(proposal) = o.proposal.as_ref() else { return el() };
+    let harness = o
+        .agent
+        .as_ref()
+        .and_then(|a| s.host(&a.host).map(|h| (h, a)))
+        .and_then(|(h, a)| h.find(&a.id).map(|b| (h, b)))
+        .and_then(|(h, b)| {
+            b.config
+                .harness_config_id
+                .as_ref()
+                .and_then(|id| {
+                    s.shell.configs(&h.id).and_then(|c| c.configs.as_ref()).and_then(|c| c.iter().find(|c| c.id == *id))
+                })
+                .map(|c| c.name.clone())
+                .or_else(|| b.harness_name())
+        })
+        .unwrap_or_else(|| "its harness".to_owned());
+    let g = &o.github;
+    let mut body = col().gap(10.0).w_full();
+    body = body
+        .child(fact("Name", &proposal.name, p))
+        .child(fact("Works on", &proposal.repo, p))
+        .child(fact("Harness", &harness, p));
+    if !proposal.job.is_empty() {
+        body = body.child(fact("Standing job", &proposal.job, p));
+    }
+    body = body.child(fact("Access", "The Discobox API, on the boxes it leads only.", p));
+    let busy = o.creating;
+    // GitHub: pick a secret the server holds, or paste a token.
+    let mut choices = row().gap(6.0).wrap();
+    let mut add = |id: String, label: String, selected: bool| {
+        choices = std::mem::replace(&mut choices, row()).child(
+            button(&format!("proposal-github-{id}"), &label, selected, p)
+                .on_press(move |s: &mut State| s.choose_github(&id)),
+        );
+    };
+    add("none".into(), "No GitHub access".into(), g.choice == Choice::None);
+    for (id, name) in &g.secrets {
+        add(id.clone(), format!("Use {name}"), g.choice == Choice::Existing(id.clone()));
+    }
+    add("paste".into(), "Paste a token".into(), g.choice == Choice::Paste);
+    body = body.child(text("GitHub access".to_string()).font(font::CAPTION).color(p.text_secondary));
+    if !matches!(g.progress, Progress::Done(_)) && !busy {
+        body = body.child(choices);
+    }
+    if g.choice == Choice::Paste {
+        body = body.child(
+            field("proposal-github-token", &g.token, "GitHub token", true, p)
+                .secure()
+                .on_edit(|s: &mut State| &mut s.shell.onboarding.github.token),
+        );
+    }
+    let named = match &g.choice {
+        Choice::Existing(id) => g.secrets.iter().find(|(s, _)| s == id).map(|(_, n)| n.as_str()),
+        _ => None,
+    };
+    body = body.child(
+        text(grants(&proposal.repo, &g.choice, named)).font(font::CAPTION).color(p.text_secondary).wrap_anywhere(),
+    );
+    if let Some((_, name)) = g.made.as_ref().filter(|_| o.create_error.is_some()) {
+        body = body.child(
+            text(format!("Your token is saved as {name}. Try again uses it."))
+                .font(font::CAPTION)
+                .color(p.text_secondary)
+                .wrap_anywhere(),
+        );
+        body = body.child(
+            button(
+                "proposal-github-discard",
+                if g.discarding { "Deleting…" } else { "Delete the saved secret" },
+                false,
+                p,
+            )
+            .on_press(|s: &mut State| s.discard_github_secret()),
+        );
+    }
+    if let Some(error) = &o.create_error {
+        body = body.child(text(error.clone()).font(font::CALLOUT).color(p.accent).wrap_anywhere());
+    }
+    let label = if busy {
+        "Creating…"
+    } else if o.create_error.is_some() {
+        "Try again"
+    } else {
+        "Create it"
+    };
+    let footer = row()
+        .w_full()
+        .gap(8.0)
+        .child(el().grow(1.0))
+        .child(button("proposal-not-now", "Not now", false, p).on_press(|s: &mut State| s.dismiss_proposal_sheet()))
+        .child(button("proposal-create", label, true, p).default_button().on_press(|s: &mut State| {
+            if !s.shell.onboarding.creating {
+                s.create_proposed_manager();
+            }
+        }));
+    let content = confirmation(
+        &format!("Create {}?", proposal.name),
+        &icons::ALERT,
+        Some("Your Getting started agent proposed this manager. Discobox creates it as you."),
+        body,
+        footer,
+        p,
+    );
+    sheet("proposal-sheet", 520.0, content, p, |s: &mut State| s.dismiss_proposal_sheet())
+}

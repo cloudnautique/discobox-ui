@@ -15,6 +15,7 @@ pub mod new_box;
 #[cfg(test)]
 pub(crate) mod parity;
 mod pool_network;
+mod proposal_sheet;
 pub(crate) mod psycho;
 mod services;
 pub mod settings;
@@ -100,6 +101,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
     if let Some(dialog) = &s.shell_dialog {
         root = root.child(shells::dialog(dialog, &p));
+    }
+    if s.shell.onboarding.sheet && s.managers_shell() {
+        root = root.child(proposal_sheet::view(s, &p));
     }
     if s.approvals.open {
         root = root.child(approvals::sheet(s, &p));

@@ -973,6 +973,12 @@ fn main() {
             ("shell-onboarding-proposal", |s| {
                 proposal_scene(s);
             }),
+            ("shell-proposal-sheet", proposal_scene),
+            ("shell-proposal-needs-you", |s| {
+                proposal_scene(s);
+                s.dismiss_proposal_sheet();
+                s.open_home();
+            }),
             ("shell-onboarding-github", |s| {
                 proposal_scene(s);
                 s.shell.onboarding.github.secrets = vec![("demo-github".into(), "github-acme".into())];

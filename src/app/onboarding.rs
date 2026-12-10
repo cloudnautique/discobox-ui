@@ -130,7 +130,8 @@ and rewrite the whole file each time you learn more, so it always holds everythi
 object and nothing else (no Markdown fence, no comments), with these string fields: \
 {\"name\": \"a short name for the manager\", \"repo\": \"owner/name\", \"job\": \"its standing job in one \
 sentence\", \"factory\": \"owner/name of the factory repository, or an empty string\", \"ready\": false}. \
-Leave out what you don't know yet. When the person has agreed, write the final file with \"ready\": true. \
+Leave out what you don't know yet. When the person has agreed in this chat, write the final file with \"ready\": true \
+and tell them: \"Discobox has opened a confirmation; click Create it there. I'll be wound down afterwards.\" \
 You can't create boxes or grant access: Discobox creates the manager the person confirms, as them.";
 
 /// The two steps.
@@ -170,6 +171,10 @@ pub struct Onboarding {
     reread_next: f64,
     /// Why step 1 is showing instead of step 2.
     pub note: Option<String>,
+    /// The confirmation sheet for a ready proposal is open, over whatever page shows.
+    pub sheet: bool,
+    /// The ready proposal the sheet last opened for, so *Not now* isn't undone by the next read.
+    pub(crate) sheet_seen: Option<String>,
     /// How the manager gets GitHub.
     pub github: super::github_access::GithubAccess,
     /// The manager's box exists and only its name and tags are left (retried by *Try again*).
@@ -274,6 +279,61 @@ impl State {
         }
     }
 
+    /// The proposal the agent marked ready and nobody has created yet, as one string.
+    fn ready_signature(&self) -> Option<String> {
+        let o = &self.shell.onboarding;
+        let p = o.proposal.as_ref().filter(|p| p.can_create())?;
+        (o.created.is_none() && o.agent.is_some())
+            .then(|| format!("{}\u{1}{}\u{1}{}\u{1}{}", p.name, p.repo, p.job, p.factory))
+    }
+
+    /// A ready proposal waiting on the person, with the box it came from: under *Needs you* while
+    /// its sheet is closed.
+    pub fn proposal_waiting(&self) -> Option<(BoxRef, String)> {
+        let o = &self.shell.onboarding;
+        self.ready_signature()?;
+        (!o.sheet && !o.creating).then(|| (o.agent.clone().unwrap(), o.proposal.as_ref().unwrap().name.clone()))
+    }
+
+    /// *Review* on the *Manager proposal ready* item reopens the sheet.
+    pub fn review_proposal(&mut self) {
+        if self.ready_signature().is_some() {
+            self.shell.onboarding.sheet = true;
+        }
+    }
+
+    /// *Not now*: the sheet closes and the proposal waits under *Needs you*.
+    pub fn dismiss_proposal_sheet(&mut self) {
+        if !self.shell.onboarding.creating {
+            self.shell.onboarding.sheet = false;
+        }
+    }
+
+    /// The manager is made: open it, and wind onboarding down by archiving the Getting started box.
+    /// Only here, after the create succeeded; a failure keeps the box.
+    fn wind_down_onboarding(&mut self, manager: &BoxRef) {
+        self.shell.onboarding.sheet = false;
+        let agent = self.shell.onboarding.agent.clone();
+        self.select(manager.clone());
+        self.shell.page = Page::Box;
+        if let Some(agent) = agent.filter(|a| a != manager) {
+            self.box_action(&agent, "archive", None);
+        }
+    }
+
+    /// A new Getting started conversation starts clean.
+    fn reset_conversation(&mut self) {
+        let o = &mut self.shell.onboarding;
+        o.proposal = None;
+        o.created = None;
+        o.creating = false;
+        o.create_error = None;
+        o.manager_meta = None;
+        o.sheet = false;
+        o.sheet_seen = None;
+        o.github = Default::default();
+    }
+
     /// Opening the Getting started box from the sidebar goes to its step, not to the plain box page.
     pub(super) fn onboarding_row_selected(&self) -> Option<BoxRef> {
         let sel = self.selected.clone()?;
@@ -333,6 +393,7 @@ impl State {
                 if !h.boxes.iter().any(|x| x.id == b.id) {
                     h.boxes.push(b);
                 }
+                self.reset_conversation();
                 self.shell.onboarding.agent = Some(target.clone());
                 self.shell.onboarding.seen_request = false;
                 self.shell.onboarding.go_live = true;
@@ -375,6 +436,13 @@ impl State {
         if self.shell.onboarding.proposal.as_ref().is_some_and(Proposal::can_create) {
             self.read_github_secrets();
         }
+        // The agent marked the proposal ready: ask, over whatever page shows (once for each).
+        if let Some(sig) = self.ready_signature()
+            && self.shell.onboarding.sheet_seen.as_ref() != Some(&sig)
+        {
+            self.shell.onboarding.sheet_seen = Some(sig);
+            self.shell.onboarding.sheet = true;
+        }
         // A box made a moment ago is still starting. Once it runs, its terminal goes live with the
         // keyboard in it, so the person can type to the agent.
         if self.shell.onboarding.go_live && self.on_onboarding_agent() {
@@ -393,7 +461,7 @@ impl State {
             }
         }
         let o = &self.shell.onboarding;
-        if !self.on_onboarding_agent() || o.proposal_reading || o.proposal_next > now || o.created.is_some() {
+        if o.proposal_reading || o.proposal_next > now || o.created.is_some() {
             return;
         }
         let Some(h) = self.host(&agent.host) else { return };
@@ -490,6 +558,7 @@ impl State {
                 if named {
                     self.shell.onboarding.created = Some(target.clone());
                     self.github_bound();
+                    self.wind_down_onboarding(&target);
                 } else {
                     // The server made the box; now it is named and tagged `manager`.
                     self.shell.onboarding.creating = true;
@@ -531,6 +600,8 @@ impl State {
                 o.manager_meta = None;
                 o.created = Some(reply.target.clone());
                 self.github_bound();
+                let manager = reply.target.clone();
+                self.wind_down_onboarding(&manager);
             }
             (true, Err(e)) => {
                 o.creating = false;

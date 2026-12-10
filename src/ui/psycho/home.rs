@@ -245,6 +245,15 @@ fn needs(s: &State, state: &str, wall: f64) -> Vec<HomeNeed> {
             go: HomeGo::Nothing {},
         });
     }
+    if let Some(need) = super::shell::proposal_need(s) {
+        out.push(HomeNeed {
+            id: format!("request-{}-{}-{}", need.host, need.kind, need.id),
+            text: need.short,
+            detail: Some(need.box_name),
+            button: Some("Review".into()),
+            go: HomeGo::Request { host: need.host, kind: need.kind, id: need.id },
+        });
+    }
     for h in s.scoped_hosts() {
         for item in s.approvals.host_items(&h.id) {
             let need = super::shell::need_of(h, item);
