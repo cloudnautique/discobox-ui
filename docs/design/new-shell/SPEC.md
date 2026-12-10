@@ -553,6 +553,26 @@ manager (sidebar "+", Home's button, first run's steps) opens this step; it is n
 **Behaviour, data, acceptance**: as §6, on one harness. Reached from first run, the sidebar's
 "+" with no harness ready, and anything else that needs a harness (decision 10).
 
+### Signing a harness in (from the Harnesses card and step 1)
+
+*Sign <Agent> in* (the card's *Sign in*, or *Set up* for one that isn't set up, and step 1's
+button) starts a box of its own on the harness, tagged `signin` and named *Sign in to <Agent>*, and
+opens its terminal live in the app with the keyboard in it: the person runs the harness's own
+login there. The page shows the terminal under a header with *Cancel*, and a status card.
+
+The app reads the box's `harness-config-changes` about every 3 s while it runs. When the server has
+a pending change, the card says *<Agent> is signed in here. Save it, and every box that runs it has
+it.*, lists what it saves (names and kinds, never a value) and offers *Save this sign-in*. Saving
+sends the candidate id and fingerprint that were shown, then removes the box (archive, then purge).
+*Cancel* discards the pending change and removes the box; nothing is saved. Either way the app goes
+back to the page it started from, and the harness reads *Signed in (saved login)*; on step 1 that
+unlocks *Run the check*.
+
+Failures are plain and have *Try again*: *Couldn’t start the sign-in.*, *Couldn’t save the
+sign-in.* (the change stays pending), *The sign-in box couldn’t be removed.* (it says where the box
+is). A computer that can't watch the harness says so after about 10 s and points to Harness
+settings. Only one sign-in runs at a time; pressing the button again returns to it.
+
 ## 11. Onboarding conversation (step 2 of 2)
 
 Prototype: `agent.tsx`. **Needs server work** (DESIGN, assumptions).

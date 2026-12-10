@@ -3435,6 +3435,219 @@ mod new_shell {
         never_says(&a11y, &["Top left", "Typing in the terminal tucks it"]);
     }
 
+    // ---- signing a harness in -------------------------------------------------------------
+
+    const UNSET: (&str, &str) = ("demo", "demo-unconfigured");
+
+    fn signin_phase(s: &State) -> Option<crate::app::signin::Phase> {
+        s.signin().map(|f| f.phase)
+    }
+
+    /// Ticks through `n` poll intervals.
+    fn wait(s: &mut State, from: f64, n: u32) -> f64 {
+        let mut t = from;
+        for _ in 0..n {
+            t += 3.5;
+            s.tick(t);
+        }
+        t
+    }
+
+    fn start_sign_in() -> (State, f64) {
+        let mut s = harnesses_page();
+        apply(&mut s, Action::HarnessSignIn { host: UNSET.0.into(), id: UNSET.1.into() }, None);
+        let t = wait(&mut s, 100.0, 2);
+        (s, t)
+    }
+
+    #[test]
+    fn sign_in_makes_a_box_on_the_harness_and_opens_its_terminal_live() {
+        let (s, _) = start_sign_in();
+        assert_eq!(signin_phase(&s), Some(crate::app::signin::Phase::Signing));
+        let id = s.signin().unwrap().box_id.clone().expect("a box");
+        let b = s.host("demo").unwrap().find(&id).expect("in the inventory");
+        assert_eq!(b.config.harness_config_id.as_deref(), Some("demo-unconfigured"));
+        assert!(b.tag(crate::app::signin::TAG).is_some() && b.title() == "Sign in to Unavailable agent");
+        assert_eq!(s.selected, Some(BoxRef::new("demo", &id)));
+        assert_eq!(s.live_selection, Some(BoxRef::new("demo", &id)), "the terminal is live, not a saved screen");
+        let a11y = scene(s);
+        says(&a11y, &["Sign Unavailable agent in", "Cancel", "Sign Unavailable agent in, in the terminal."]);
+        never_says(&a11y, &["Save this sign-in"]);
+    }
+
+    #[test]
+    fn a_pending_change_offers_save_and_saving_signs_the_harness_in_and_removes_the_box() {
+        let (mut s, mut t) = start_sign_in();
+        t = wait(&mut s, t, 3);
+        assert_eq!(signin_phase(&s), Some(crate::app::signin::Phase::Ready));
+        let id = s.signin().unwrap().box_id.clone().unwrap();
+        let a11y = look(&mut s);
+        says(&a11y, &["Save this sign-in", "THIS SAVES", "Demo subscription sign-in", "Cancel"]);
+        // Nothing has been saved yet.
+        assert!(
+            s.shell
+                .configs("demo")
+                .unwrap()
+                .configs
+                .as_ref()
+                .unwrap()
+                .iter()
+                .any(|c| c.id == "demo-unconfigured" && c.configured == Some(false))
+        );
+        apply(&mut s, Action::SignInSave {}, None);
+        wait(&mut s, t, 4);
+        assert!(s.signin().is_none(), "the flow is over");
+        assert!(s.host("demo").unwrap().find(&id).is_none(), "the sign-in box is removed");
+        assert_eq!(s.shell.page, crate::app::shell::Page::Harnesses(crate::app::shell::HarnessTab::Harnesses));
+        let config = s
+            .shell
+            .configs("demo")
+            .unwrap()
+            .configs
+            .as_ref()
+            .unwrap()
+            .iter()
+            .find(|c| c.id == "demo-unconfigured")
+            .unwrap();
+        assert_ne!(config.configured, Some(false), "it is set up now");
+        let a11y = scene(s);
+        says(&a11y, &["Unavailable agent is signed in."]);
+    }
+
+    /// Onboarding step 1: an unsigned harness has Sign X in, which starts the sign-in; once it is
+    /// saved the harness reads signed in and Run the check unlocks.
+    #[test]
+    fn onboarding_signs_the_harness_in_and_then_unlocks_the_check() {
+        let mut s = harness_step();
+        s.choose_onboarding_harness("demo", "demo-unconfigured");
+        let a11y = look(&mut s);
+        says(&a11y, &["Sign Unavailable agent in", "Run the check"]);
+        let before = crate::ui::psycho::onboarding::harness_step(&s, false);
+        assert!(!before.signed_in, "not signed in yet");
+        apply(&mut s, Action::HarnessSignIn { host: "demo".into(), id: "demo-unconfigured".into() }, None);
+        let t = wait(&mut s, 100.0, 5);
+        apply(&mut s, Action::SignInSave {}, None);
+        wait(&mut s, t, 5);
+        assert!(s.signin().is_none());
+        assert_eq!(
+            s.shell.page,
+            crate::app::shell::Page::Onboarding(crate::app::onboarding::Step::Harness),
+            "back on step 1"
+        );
+        let model = crate::ui::psycho::onboarding::harness_step(&s, false);
+        assert!(model.signed_in, "signed in: {}", model.sign_in);
+        assert_eq!(model.sign_in, "Signed in (saved login)");
+        // The sign-in button is gone and the check is the next thing.
+        says(&look(&mut s), &["Signed in (saved login)", "Run the check"]);
+    }
+
+    #[test]
+    fn the_card_says_sign_in_and_goes_back_to_one_under_way() {
+        let mut s = harnesses_page();
+        let a11y = look(&mut s);
+        // Not set up: its button starts the sign-in.
+        says(&a11y, &["Set up"]);
+        apply(&mut s, Action::HarnessSignIn { host: "demo".into(), id: "demo-unconfigured".into() }, None);
+        wait(&mut s, 100.0, 2);
+        // Another sign-in doesn't start beside it.
+        apply(&mut s, Action::HarnessSignIn { host: "demo".into(), id: "demo-review".into() }, None);
+        assert_eq!(s.signin().unwrap().harness, "demo-unconfigured");
+        apply(&mut s, Action::SignInCancel {}, None);
+        wait(&mut s, 200.0, 4);
+        assert!(s.signin().is_none());
+    }
+
+    /// Draws the state and hands it back, so a flow can go on after looking.
+    fn look(s: &mut State) -> String {
+        let taken = std::mem::replace(s, State::new(Vec::new(), Prefs::default()));
+        let mut rt = Runtime::new(taken, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        rt.frame(0.25);
+        if let Some(error) = rt.state.psycho.script.error() {
+            panic!("script error: {error}");
+        }
+        let a11y = rt.a11y_json();
+        *s = rt.state;
+        a11y
+    }
+
+    #[test]
+    fn cancel_discards_and_removes_the_box_and_saves_nothing() {
+        let (mut s, t) = start_sign_in();
+        let id = s.signin().unwrap().box_id.clone().unwrap();
+        apply(&mut s, Action::SignInCancel {}, None);
+        wait(&mut s, t, 4);
+        assert!(s.signin().is_none());
+        assert!(s.host("demo").unwrap().find(&id).is_none(), "the box is gone");
+        assert!(
+            s.shell
+                .configs("demo")
+                .unwrap()
+                .configs
+                .as_ref()
+                .unwrap()
+                .iter()
+                .any(|c| c.id == "demo-unconfigured" && c.configured == Some(false)),
+            "still not set up"
+        );
+        says(&scene(s), &["Sign-in to Unavailable agent cancelled. Nothing was saved."]);
+    }
+
+    #[test]
+    fn a_failed_start_says_why_and_try_again_makes_the_box() {
+        let mut s = harnesses_page();
+        let server = std::sync::Arc::new(Server {
+            demo: crate::client::DemoClient::new(true),
+            asked: Default::default(),
+            fail_meta: false.into(),
+            demo_ui_is: None,
+            fail_once: std::sync::Mutex::new(vec![crate::client::Operation::CreateBox]),
+        });
+        s.hosts[0].client = server.clone();
+        apply(&mut s, Action::HarnessSignIn { host: UNSET.0.into(), id: UNSET.1.into() }, None);
+        let t = wait(&mut s, 100.0, 2);
+        let a11y = look(&mut s);
+        says(&a11y, &["Couldn’t start the sign-in. HTTP 500: the pool is busy.", "Try again", "Cancel"]);
+        apply(&mut s, Action::SignInRetry {}, None);
+        wait(&mut s, t, 2);
+        assert_eq!(signin_phase(&s), Some(crate::app::signin::Phase::Signing));
+        let creates =
+            server.asked.lock().unwrap().iter().filter(|r| r.operation == crate::client::Operation::CreateBox).count();
+        assert_eq!(creates, 2);
+    }
+
+    #[test]
+    fn a_failed_save_keeps_the_sign_in_and_try_again_saves_it() {
+        let mut s = harnesses_page();
+        let server = std::sync::Arc::new(Server {
+            demo: crate::client::DemoClient::new(true),
+            asked: Default::default(),
+            fail_meta: false.into(),
+            demo_ui_is: None,
+            fail_once: std::sync::Mutex::new(vec![crate::client::Operation::SaveHarnessChanges]),
+        });
+        s.hosts[0].client = server.clone();
+        apply(&mut s, Action::HarnessSignIn { host: UNSET.0.into(), id: UNSET.1.into() }, None);
+        let mut t = wait(&mut s, 100.0, 5);
+        assert_eq!(signin_phase(&s), Some(crate::app::signin::Phase::Ready));
+        apply(&mut s, Action::SignInSave {}, None);
+        t = wait(&mut s, t, 1);
+        assert_eq!(signin_phase(&s), Some(crate::app::signin::Phase::Ready), "still there to save");
+        let a11y = look(&mut s);
+        says(&a11y, &["Couldn’t save the sign-in. HTTP 500: the pool is busy.", "Try again"]);
+        apply(&mut s, Action::SignInRetry {}, None);
+        wait(&mut s, t, 4);
+        assert!(s.signin().is_none(), "saved and removed");
+        let saves = server
+            .asked
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|r| r.operation == crate::client::Operation::SaveHarnessChanges)
+            .count();
+        assert_eq!(saves, 2);
+    }
+
     /// Archive a box the way the sheet does, and let the demo answer.
     fn archive(s: &mut State, ids: &[&str]) {
         for id in ids {
@@ -3745,6 +3958,7 @@ mod new_shell {
                     asked: Default::default(),
                     fail_meta: false.into(),
                     demo_ui_is: Some((state, display)),
+                    fail_once: Default::default(),
                 });
                 s.hosts[0].client = server.clone();
                 for b in &mut s.hosts[0].boxes {
@@ -4248,12 +4462,21 @@ mod new_shell {
         fail_meta: std::sync::atomic::AtomicBool,
         /// The runtime state and display state the inventory reports for `demo-ui`, when set.
         demo_ui_is: Option<(&'static str, &'static str)>,
+        /// Operations that fail once, each with a plain server error.
+        fail_once: std::sync::Mutex<Vec<crate::client::Operation>>,
     }
 
     impl crate::client::Client for Server {
         fn perform(&self, r: &crate::client::Request) -> crate::client::Result<Vec<u8>> {
             use std::sync::atomic::Ordering;
             self.asked.lock().unwrap().push(r.clone());
+            {
+                let mut failing = self.fail_once.lock().unwrap();
+                if let Some(at) = failing.iter().position(|op| *op == r.operation) {
+                    failing.remove(at);
+                    return Err(crate::client::ClientError::new("HTTP 500: the pool is busy."));
+                }
+            }
             if r.action.as_deref() == Some("meta") && self.fail_meta.swap(false, Ordering::Relaxed) {
                 return Err(crate::client::ClientError::new("HTTP 500: the pool is busy."));
             }
@@ -4291,6 +4514,7 @@ mod new_shell {
             asked: Default::default(),
             fail_meta: fail_meta.into(),
             demo_ui_is: None,
+            fail_once: Default::default(),
         });
         s.hosts.iter_mut().find(|h| h.id == host).unwrap().client = server.clone();
         server

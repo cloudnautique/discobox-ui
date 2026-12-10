@@ -8,7 +8,7 @@
  * A script's `disabled` is presentation, not permission: each view's `apply` checks again what
  * the Rust view would have disabled.
  */
-export type Action = { "type": "setSection", section: Section, } | { "type": "closeInspector", } | { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, } | { "type": "taskServices", pane: string, action: Action, } | { "type": "toggleUsage", } | { "type": "usageDetails", } | { "type": "selectBox", key: BoxKey, shift: boolean, add: boolean, } | { "type": "confirmBox", key: BoxKey, action: string, } | { "type": "toggleGroup", name: string, } | { "type": "toggleArchived", } | { "type": "pickArchived", key: BoxKey, } | { "type": "pickAllArchived", } | { "type": "purgePicked", } | { "type": "setFilter", filter: Filter, } | { "type": "clearFilters", } | { "type": "openLead", key: BoxKey, } | { "type": "toggleInboxSection", state: Work, } | { "type": "setInboxFilter", filter: WorkFilter, } | { "type": "startBox", key: BoxKey, } | { "type": "toggleFiles", } | { "type": "toggleDetails", } | { "type": "setManagerTab", tab: ManagerTab, } | { "type": "managerReport", path: string, } | { "type": "managerReportInFiles", } | { "type": "openWorker", key: BoxKey, } | { "type": "reviewWorker", key: BoxKey, } | { "type": "openPanel", tab: PanelTab, } | { "type": "togglePanel", } | { "type": "dockPanel", docked: boolean, } | { "type": "panelCorner", corner: number, } | { "type": "panelLink", } | { "type": "openDesktopWindow", } | { "type": "openEditor", editor: string, } | { "type": "editorMenu", } | { "type": "toolsMenu", } | { "type": "boxMenu", key: BoxKey, } | { "type": "openTask", key: BoxKey, } | { "type": "toggleTaskServices", } | { "type": "openTaskLink", url: string, } | { "type": "closePool", } | { "type": "refreshPool", } | { "type": "poolMenu", } | { "type": "poolSortMenu", } | { "type": "poolNetwork", } | { "type": "togglePoolBox", id: string, } | { "type": "reviewPoolStop", } | { "type": "reviewPoolClear", } | { "type": "commitPool", } | { "type": "closeNewBox", } | { "type": "newBoxMenu", picker: NewBoxPicker, } | { "type": "toggleNewBoxSecrets", } | { "type": "addNewBoxSecret", } | { "type": "removeNewBoxSecret", id: number, } | { "type": "toggleNewBoxResources", } | { "type": "manageNewBoxResources", } | { "type": "setScope", computer?: string, } | { "type": "catalogComputerMenu", } | { "type": "makeDefaultHarness", id: string, } | { "type": "manageHarness", id: string, } | { "type": "openCredential", id: string, mode: CredentialMode, } | { "type": "refreshCatalog", } | { "type": "kindMenu", } | { "type": "toggleEnrollment", } | { "type": "toggleAdvanced", } | { "type": "setDirectOnly", on: boolean, } | { "type": "showPeerId", } | { "type": "copyPeerId", } | { "type": "copyDiagnostics", } | { "type": "copyEnrollment", } | { "type": "editCredentialRoutes", } | { "type": "toggleCredentialExpiry", } | { "type": "toggleHarnessSection", key: string, } | { "type": "toggleHarnessManagerDefault", } | { "type": "makeHarnessDefault", } | { "type": "harnessSourceMenu", } | { "type": "openHarnessSource", } | { "type": "reviewHarness", } | { "type": "newBoxForHarness", } | { "type": "toggleHarnessReviewed", } | { "type": "setSettingsTab", tab: SettingsTab, } | { "type": "setTheme", theme: Theme, } | { "type": "setPref", pref: Pref, on: boolean, } | { "type": "testNotification", } | { "type": "restoreNormalRefresh", } | { "type": "compactRailMenu", } | { "type": "saveKeybindings", } | { "type": "restoreKeybindings", } | { "type": "leaderMenu", } | { "type": "selectConnection", id: string, } | { "type": "addConnection", } | { "type": "editConnection", } | { "type": "removeConnection", } | { "type": "connectComputer", id: string, } | { "type": "disconnectComputer", id: string, } | { "type": "shellHome", } | { "type": "shellNewManager", } | { "type": "shellReview", host: string, kind: string, id: string, } | { "type": "shellInbox", } | { "type": "shellMenu", } | { "type": "shellSetup", target: SetupTarget, } | { "type": "onboardingChoose", host: string, id: string, } | { "type": "onboardingCancel", } | { "type": "onboardingStart", } | { "type": "onboardingCreate", } | { "type": "onboardingOpenManager", } | { "type": "harnessesTab", tab: HarnessTab, } | { "type": "harnessMakeDefault", host: string, id: string, } | { "type": "harnessRunCheck", host: string, id: string, } | { "type": "harnessManage", } | { "type": "runCommand", command: Command, };
+export type Action = { "type": "setSection", section: Section, } | { "type": "closeInspector", } | { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, } | { "type": "taskServices", pane: string, action: Action, } | { "type": "toggleUsage", } | { "type": "usageDetails", } | { "type": "selectBox", key: BoxKey, shift: boolean, add: boolean, } | { "type": "confirmBox", key: BoxKey, action: string, } | { "type": "toggleGroup", name: string, } | { "type": "toggleArchived", } | { "type": "pickArchived", key: BoxKey, } | { "type": "pickAllArchived", } | { "type": "purgePicked", } | { "type": "setFilter", filter: Filter, } | { "type": "clearFilters", } | { "type": "openLead", key: BoxKey, } | { "type": "toggleInboxSection", state: Work, } | { "type": "setInboxFilter", filter: WorkFilter, } | { "type": "startBox", key: BoxKey, } | { "type": "toggleFiles", } | { "type": "toggleDetails", } | { "type": "setManagerTab", tab: ManagerTab, } | { "type": "managerReport", path: string, } | { "type": "managerReportInFiles", } | { "type": "openWorker", key: BoxKey, } | { "type": "reviewWorker", key: BoxKey, } | { "type": "openPanel", tab: PanelTab, } | { "type": "togglePanel", } | { "type": "dockPanel", docked: boolean, } | { "type": "panelCorner", corner: number, } | { "type": "panelLink", } | { "type": "openDesktopWindow", } | { "type": "openEditor", editor: string, } | { "type": "editorMenu", } | { "type": "toolsMenu", } | { "type": "boxMenu", key: BoxKey, } | { "type": "openTask", key: BoxKey, } | { "type": "toggleTaskServices", } | { "type": "openTaskLink", url: string, } | { "type": "closePool", } | { "type": "refreshPool", } | { "type": "poolMenu", } | { "type": "poolSortMenu", } | { "type": "poolNetwork", } | { "type": "togglePoolBox", id: string, } | { "type": "reviewPoolStop", } | { "type": "reviewPoolClear", } | { "type": "commitPool", } | { "type": "closeNewBox", } | { "type": "newBoxMenu", picker: NewBoxPicker, } | { "type": "toggleNewBoxSecrets", } | { "type": "addNewBoxSecret", } | { "type": "removeNewBoxSecret", id: number, } | { "type": "toggleNewBoxResources", } | { "type": "manageNewBoxResources", } | { "type": "setScope", computer?: string, } | { "type": "catalogComputerMenu", } | { "type": "makeDefaultHarness", id: string, } | { "type": "manageHarness", id: string, } | { "type": "openCredential", id: string, mode: CredentialMode, } | { "type": "refreshCatalog", } | { "type": "kindMenu", } | { "type": "toggleEnrollment", } | { "type": "toggleAdvanced", } | { "type": "setDirectOnly", on: boolean, } | { "type": "showPeerId", } | { "type": "copyPeerId", } | { "type": "copyDiagnostics", } | { "type": "copyEnrollment", } | { "type": "editCredentialRoutes", } | { "type": "toggleCredentialExpiry", } | { "type": "toggleHarnessSection", key: string, } | { "type": "toggleHarnessManagerDefault", } | { "type": "makeHarnessDefault", } | { "type": "harnessSourceMenu", } | { "type": "openHarnessSource", } | { "type": "reviewHarness", } | { "type": "newBoxForHarness", } | { "type": "toggleHarnessReviewed", } | { "type": "setSettingsTab", tab: SettingsTab, } | { "type": "setTheme", theme: Theme, } | { "type": "setPref", pref: Pref, on: boolean, } | { "type": "testNotification", } | { "type": "restoreNormalRefresh", } | { "type": "compactRailMenu", } | { "type": "saveKeybindings", } | { "type": "restoreKeybindings", } | { "type": "leaderMenu", } | { "type": "selectConnection", id: string, } | { "type": "addConnection", } | { "type": "editConnection", } | { "type": "removeConnection", } | { "type": "connectComputer", id: string, } | { "type": "disconnectComputer", id: string, } | { "type": "shellHome", } | { "type": "shellNewManager", } | { "type": "shellReview", host: string, kind: string, id: string, } | { "type": "shellInbox", } | { "type": "shellMenu", } | { "type": "shellSetup", target: SetupTarget, } | { "type": "onboardingChoose", host: string, id: string, } | { "type": "onboardingCancel", } | { "type": "onboardingStart", } | { "type": "onboardingCreate", } | { "type": "onboardingOpenManager", } | { "type": "harnessesTab", tab: HarnessTab, } | { "type": "harnessMakeDefault", host: string, id: string, } | { "type": "harnessRunCheck", host: string, id: string, } | { "type": "harnessManage", } | { "type": "harnessSignIn", host: string, id: string, } | { "type": "signInSave", } | { "type": "signInCancel", } | { "type": "signInRetry", } | { "type": "runCommand", command: Command, };
 
 /**
  * One line of the panel's Activity: what the manager wrote, when.
@@ -470,7 +470,15 @@ status: string,
 /**
  * There is a saved login to forget: *Sign out* shows only then.
  */
-canSignOut: boolean, isDefault: boolean, setUp: boolean, 
+canSignOut: boolean, 
+/**
+ * It has no sign-in yet: *Sign in* (*Set up*, for one that isn't set up).
+ */
+canSignIn: boolean, 
+/**
+ * A sign-in for it is under way: the button goes back to it.
+ */
+signingIn: boolean, isDefault: boolean, setUp: boolean, 
 /**
  * The steps, once a check has been run.
  */
@@ -557,6 +565,10 @@ host?: string, id?: string, name: string,
  * The picked harness is signed in.
  */
 signedIn: boolean, 
+/**
+ * A sign-in for it is under way: the button goes back to it.
+ */
+signingIn: boolean, 
 /**
  * How it is signed in, as the server says: *Signed in (saved login)*, *Uses a credential*, *No
  * sign-in needed*, *Not signed in* or *Sign-in unknown*.
@@ -1412,6 +1424,36 @@ export type Shortcut = { title: string,
  * As this platform writes it (`⌘N`, `Ctrl+Shift+N`), or `—` when unbound.
  */
 keys: string, };
+
+export type SignInModel = { 
+/**
+ * The harness: *Claude Code*.
+ */
+harness: string, 
+/**
+ * `starting`, `signing`, `ready`, `saving` or `removing`.
+ */
+phase: string, 
+/**
+ * What it is doing or waiting for, in a line.
+ */
+status: string, 
+/**
+ * What *Save this sign-in* would save: names and kinds, never a value.
+ */
+saves: Array<string>, 
+/**
+ * Plain words for what went wrong.
+ */
+error?: string, 
+/**
+ * *Try again* would do something.
+ */
+canRetry: boolean, canSave: boolean, canCancel: boolean, 
+/**
+ * This computer can't tell when the sign-in is done.
+ */
+cannotWatch: boolean, animate: boolean, };
 
 /**
  * One line of *So far*.

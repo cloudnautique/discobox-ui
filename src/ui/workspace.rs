@@ -144,6 +144,21 @@ fn managers_workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) 
             .child(notice(s, p))
             .child(s.psycho.render("harnessesPage", &super::psycho::harnesses::model(s, tab, animate_lights), p));
     }
+    if super::psycho::signin::shown(s) {
+        let model = super::psycho::signin::model(s, animate_lights);
+        let view = match s.selected_box() {
+            Some((_, b)) if s.on_signin() => {
+                let panes = super::audit_tools::companion(s, super::shells::panes(s, b, p), p);
+                super::psycho::with_slots(vec![("signin-terminal".to_owned(), panes)], || {
+                    s.psycho.render("signIn", &model, p)
+                })
+            }
+            _ => super::psycho::with_slots(vec![("signin-terminal".to_owned(), el())], || {
+                s.psycho.render("signIn", &model, p)
+            }),
+        };
+        return col().key("workspace").grow(1.0).h_full().min_w(0.0).fill(p.canvas).child(notice(s, p)).child(view);
+    }
     if let Some(step) = super::psycho::onboarding::shown(s) {
         let view = match step {
             crate::app::onboarding::Step::Harness => {

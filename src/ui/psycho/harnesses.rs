@@ -39,6 +39,10 @@ pub struct HarnessCard {
     pub status: String,
     /// There is a saved login to forget: *Sign out* shows only then.
     pub can_sign_out: bool,
+    /// It has no sign-in yet: *Sign in* (*Set up*, for one that isn't set up).
+    pub can_sign_in: bool,
+    /// A sign-in for it is under way: the button goes back to it.
+    pub signing_in: bool,
     pub is_default: bool,
     pub set_up: bool,
     /// The steps, once a check has been run.
@@ -253,6 +257,8 @@ pub fn model(s: &State, tab: HarnessTab, animate: bool) -> HarnessesPageModel {
                 computer: many.then(|| h.name.clone()),
                 status,
                 can_sign_out: set_up && login == crate::app::shell::Login::Saved,
+                can_sign_in: !set_up || login == crate::app::shell::Login::NotSignedIn,
+                signing_in: s.signing_in(&h.id, &c.id),
                 is_default: state.default.as_deref() == Some(&c.id),
                 set_up,
                 steps: check.map(steps).unwrap_or_default(),
@@ -283,6 +289,10 @@ pub fn apply(s: &mut State, action: Action) {
         Action::HarnessMakeDefault { host, id } => s.make_default_harness(&host, &id),
         Action::HarnessRunCheck { host, id } => s.run_harness_check(&host, &id),
         // Signing in and out is harness management's: a box of its own, then review and save.
+        Action::HarnessSignIn { host, id } => s.start_sign_in(&host, &id),
+        Action::SignInSave {} => s.save_sign_in(),
+        Action::SignInCancel {} => s.cancel_sign_in(),
+        Action::SignInRetry {} => s.retry_sign_in(),
         Action::HarnessManage {} => crate::settings::open(s, Some(crate::settings::Tab::Harnesses)),
         _ => {}
     }

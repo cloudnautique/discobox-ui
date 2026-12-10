@@ -178,7 +178,7 @@ fn step(client: &SharedClient, project: &str, harness: &str, index: usize, box_i
 }
 
 /// An archived box is the only kind the desktop purges, so the check archives, then purges.
-fn remove(client: &SharedClient, project: &str, box_id: &str) -> Result<()> {
+pub(super) fn remove(client: &SharedClient, project: &str, box_id: &str) -> Result<()> {
     let action =
         |name: &str| client.perform(&Request::new(Operation::BoxAction).project(project).sandbox(box_id).action(name));
     action("archive")?;

@@ -37,6 +37,7 @@ pub mod panel;
 pub mod pool;
 pub mod settings;
 pub mod shell;
+pub mod signin;
 pub mod tasks;
 pub mod usage;
 pub mod work;
@@ -61,7 +62,7 @@ const EMBEDDED: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/psycho_sou
 
 /// The views `psycho/init.tsx` exports, each `name(view, model)`. Pinned on every VM start, so
 /// a hot reload that drops one shows an error in its place instead of a stale view.
-const VIEWS: [&str; 23] = [
+const VIEWS: [&str; 24] = [
     "inspector",
     "usageShelf",
     "boxList",
@@ -85,6 +86,7 @@ const VIEWS: [&str; 23] = [
     "home",
     "onboardingHarness",
     "onboardingAgent",
+    "signIn",
 ];
 
 /// The running script and what it asked for.
@@ -312,7 +314,11 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         Action::HarnessesTab { .. }
         | Action::HarnessMakeDefault { .. }
         | Action::HarnessRunCheck { .. }
-        | Action::HarnessManage {} => harnesses::apply(s, action),
+        | Action::HarnessManage {}
+        | Action::HarnessSignIn { .. }
+        | Action::SignInSave {}
+        | Action::SignInCancel {}
+        | Action::SignInRetry {} => harnesses::apply(s, action),
         Action::RunCommand { .. } => commands::apply(s, action, tx),
         Action::ClosePool {}
         | Action::RefreshPool {}

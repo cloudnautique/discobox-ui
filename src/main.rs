@@ -485,6 +485,21 @@ fn managers_scene(s: &mut State, box_id: Option<&str>) {
     s.jobs.set_inline(false);
 }
 
+/// Signing a harness in, `reads` poll intervals after it started.
+fn signin_scene(s: &mut State, reads: u32) {
+    managers_scene(s, None);
+    s.jobs.set_inline(true);
+    s.open_harnesses(app::shell::HarnessTab::Harnesses);
+    for _ in 0..4 {
+        s.tick(0.0);
+    }
+    s.start_sign_in("demo", "demo-unconfigured");
+    for i in 1..=reads {
+        s.tick(100.0 + 3.5 * f64::from(i));
+    }
+    s.jobs.set_inline(false);
+}
+
 /// The manager's box read once: its reports and wakes.
 fn read_manager_files(s: &mut State) {
     s.jobs.set_inline(true);
@@ -845,6 +860,8 @@ fn main() {
                 s.shell.archived_open = true;
                 s.shell.archive_picks = vec![app::BoxRef::new("demo", "demo-api")];
             }),
+            ("shell-signin-waiting", |s| signin_scene(s, 2)),
+            ("shell-signin-ready", |s| signin_scene(s, 6)),
             ("shell-home", |s| {
                 managers_scene(s, None);
                 s.open_home();

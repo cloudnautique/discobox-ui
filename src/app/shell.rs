@@ -28,6 +28,8 @@ pub enum Page {
     Harnesses(HarnessTab),
     /// Onboarding (§10, §11): the harness step, then the conversation in its box.
     Onboarding(super::onboarding::Step),
+    /// Signing a harness in: the sign-in box's terminal under its header (`signin.rs`).
+    SignIn,
 }
 
 /// The tabs of the Harnesses page.
@@ -231,6 +233,8 @@ pub struct Shell {
     /// Files fills the workspace (*Maximize*) instead of splitting it with the terminal. Reset
     /// whenever Files opens.
     pub files_max: bool,
+    /// Signing a harness in, from a box of its own.
+    pub signin: super::signin::Flow,
     /// The sidebar's Archived section is open.
     pub archived_open: bool,
     /// Archived boxes ticked for Purge.
@@ -515,7 +519,8 @@ impl State {
         }
         // A box opened from anywhere leaves Home.
         self.tick_onboarding(now);
-        if self.selected.is_some() && !self.on_onboarding_agent() {
+        self.tick_signin(now);
+        if self.selected.is_some() && !self.on_onboarding_agent() && !self.on_signin() {
             self.shell.page = Page::Box;
         }
         let manual = self.prefs.discobox_refresh_policy.manual;
@@ -601,6 +606,17 @@ impl State {
         changed
     }
 
+    /// Forgets what was read of a harness, so its configuration and sign-in are read again now.
+    pub(super) fn reread_harness(&mut self, host: &str, harness: &str) {
+        if let Some(state) = self.shell.harnesses.get_mut(host) {
+            state.next = 0.0;
+            if let Some(read) = state.logins.get_mut(harness) {
+                read.next = 0.0;
+                read.login = None;
+            }
+        }
+    }
+
     pub(super) fn apply_harness_login(&mut self, reply: LoginReply, now: f64) {
         let Some(state) = self.shell.harnesses.get_mut(&reply.host).filter(|s| s.generation == reply.generation) else {
             return;
@@ -653,6 +669,7 @@ impl State {
             .filter(|h| !h.reading)
             .map(|h| h.next)
             .chain(self.manager_files_wake())
+            .chain(self.signin_wake())
             .reduce(f64::min)
     }
 

@@ -346,7 +346,7 @@ impl State {
     }
 
     /// Names and tags a box the server made (`PATCH …/meta`). The create request carries neither.
-    fn spawn_meta(&mut self, target: &BoxRef, name: &str, tags: BTreeMap<String, String>, manager: bool) {
+    pub(super) fn spawn_meta(&mut self, target: &BoxRef, name: &str, tags: BTreeMap<String, String>, manager: bool) {
         let Some(h) = self.host(&target.host) else { return };
         let Some(project) = h.project_id.clone() else { return };
         let (client, generation, host) = (h.client.clone(), h.generation, h.id.clone());

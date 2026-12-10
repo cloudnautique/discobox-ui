@@ -22,3 +22,4 @@ export { harnessesPage } from "./harnesses/harnesses";
 export { home } from "./shell/home";
 export { onboardingHarness } from "./onboarding/harness";
 export { onboardingAgent } from "./onboarding/agent";
+export { signIn } from "./signin/view";

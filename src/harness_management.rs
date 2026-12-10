@@ -57,11 +57,11 @@ impl Manager {
     }
 }
 
-fn candidate(preview: &Value) -> Option<&str> {
+pub(crate) fn candidate(preview: &Value) -> Option<&str> {
     preview["candidateId"].as_str().filter(|id| !id.is_empty())
 }
 
-fn saveable(preview: &Value) -> bool {
+pub(crate) fn saveable(preview: &Value) -> bool {
     candidate(preview).is_some()
         && (preview["state"] == "saved-handoff-pending"
             || preview["state"] == "pending"

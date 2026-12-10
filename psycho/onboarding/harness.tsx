@@ -101,7 +101,7 @@ export function onboardingHarness(_view: unknown, m: HarnessStepModel) {
               <text size={13} weight={600} color="text">{m.name !== "" ? `${m.name} signs in the way it always does, in a box of its own.` : "Pick a harness first."}</text>
               {m.signedIn
                 ? <row gap={8} align="center"><Dot color="text" size={6} /><text size={12} color="text">{m.signIn}</text></row>
-                : picked && <row><Btn k="onboarding-sign-in" onPress={() => dispatch({ type: "harnessManage" })}>{`Sign ${m.name} in`}</Btn></row>}
+                : picked && <row><Btn k="onboarding-sign-in" onPress={() => dispatch({ type: "harnessSignIn", host: m.host ?? "", id: m.id ?? "" })}>{m.signingIn ? "Continue signing in" : `Sign ${m.name} in`}</Btn></row>}
             </col>
           </Section>
           <Section n="3" title="Check it runs" done={m.ready}>

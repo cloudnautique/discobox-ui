@@ -1,0 +1,495 @@
+//! Signing a harness in from the app (docs/design/new-shell/RESEARCH-8-10.md, item 8), the way
+//! the CLI does it: a box of its own on the harness, its terminal live in the app so the person
+//! runs the harness's own login there, then the server's *harness config change* is saved so
+//! every box on that harness has the login, and the box is removed.
+//!
+//! Nothing is saved until the person presses *Save this sign-in*, and what is saved is the
+//! candidate the app showed (its id and fingerprint go back with the request). The sign-in box is
+//! removed whether the sign-in was saved or cancelled.
+
+use super::shell::Page;
+use super::{BoxRef, Msg, State};
+use crate::client::{Operation, Request, Result, decode};
+use crate::harness_management::{candidate, saveable};
+use crate::model::Sandbox;
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+
+/// The tag on a sign-in box.
+pub const TAG: &str = "signin";
+
+/// How often the box's pending change is read while the person signs in.
+const POLL_SECONDS: f64 = 3.0;
+/// How long a computer that can't watch a harness is given before the app says so.
+const UNSUPPORTED_SECONDS: f64 = 10.0;
+
+/// Where a sign-in stands.
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
+pub enum Phase {
+    /// Making the box.
+    Starting,
+    /// The terminal is open and the person is signing in; the box's changes are watched.
+    Signing,
+    /// The server has a pending change: *Save this sign-in*.
+    Ready,
+    /// The save is under way.
+    Saving,
+    /// The box is being removed, after a save or a cancel.
+    Removing,
+}
+
+/// What *Try again* does, after a failure.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Retry {
+    Start,
+    Save,
+    Remove,
+}
+
+/// How the sign-in ends once its box is gone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ending {
+    Saved,
+    Cancelled,
+}
+
+pub struct SignIn {
+    pub host: String,
+    /// The harness being signed in.
+    pub harness: String,
+    pub name: String,
+    pub phase: Phase,
+    pub box_id: Option<String>,
+    /// Plain words for what went wrong, with what *Try again* does.
+    pub error: Option<(Retry, String)>,
+    /// The last pending change the server showed: its fingerprint and the change itself.
+    pub preview: Option<(String, Value)>,
+    /// The computer says it can't watch this harness.
+    pub unsupported: bool,
+    /// The terminal goes live, with the keyboard in it, once the box runs.
+    go_live: bool,
+    generation: u64,
+    run: u64,
+    reading: bool,
+    next: f64,
+    started: f64,
+    ending: Option<Ending>,
+    /// The page *Cancel* and a finished sign-in return to.
+    from: Page,
+}
+
+#[derive(Default)]
+pub struct Flow {
+    pub current: Option<SignIn>,
+    runs: u64,
+}
+
+pub enum Update {
+    Created { host: String, generation: u64, run: u64, result: Result<Box<Sandbox>> },
+    Changes { host: String, generation: u64, run: u64, result: Result<(String, Value)> },
+    Saved { host: String, generation: u64, run: u64, result: Result<()> },
+    Removed { host: String, generation: u64, run: u64, result: Result<()> },
+}
+
+impl SignIn {
+    pub fn target(&self) -> Option<BoxRef> {
+        self.box_id.as_ref().map(|id| BoxRef::new(&self.host, id))
+    }
+
+    /// What is about to be saved, as short lines: names and kinds, never a value.
+    pub fn summary(&self) -> Vec<String> {
+        let Some((_, changes)) = &self.preview else { return Vec::new() };
+        let mut lines = Vec::new();
+        for c in changes["credentials"].as_array().into_iter().flatten() {
+            let who = ["account", "provider", "envName"].iter().find_map(|k| c[*k].as_str().filter(|v| !v.is_empty()));
+            let kind = if c["type"] == "oauth" { "sign-in" } else { "credential" };
+            lines.push(format!("{} {kind}", who.unwrap_or("A")));
+        }
+        let files = changes["files"].as_array().map_or(0, Vec::len);
+        if files > 0 {
+            lines.push(format!("{files} settings {}", if files == 1 { "file" } else { "files" }));
+        }
+        lines
+    }
+}
+
+impl State {
+    pub fn signin(&self) -> Option<&SignIn> {
+        self.shell.signin.current.as_ref()
+    }
+
+    /// The sign-in page is showing, on its box.
+    pub fn on_signin(&self) -> bool {
+        self.shell.page == Page::SignIn && self.shell.signin.current.is_some()
+    }
+
+    /// A sign-in for this harness is under way.
+    pub fn signing_in(&self, host: &str, harness: &str) -> bool {
+        self.signin().is_some_and(|s| s.host == host && s.harness == harness)
+    }
+
+    /// *Sign X in*: makes a box on the harness and opens its terminal. Pressed again while one is
+    /// under way, it goes back to that one.
+    pub fn start_sign_in(&mut self, host: &str, harness: &str) {
+        if self.signing_in(host, harness) {
+            self.show_signin();
+            return;
+        }
+        if self.signin().is_some() {
+            return;
+        }
+        let Some(h) = self.host(host).filter(|h| h.connection.is_connected()) else { return };
+        let Some(config) =
+            self.shell.configs(host).and_then(|c| c.configs.as_ref()).and_then(|c| c.iter().find(|c| c.id == harness))
+        else {
+            return;
+        };
+        if h.project_id.is_none() {
+            return;
+        }
+        let (name, generation) = (config.name.clone(), h.generation);
+        let from = self.shell.page;
+        self.shell.signin.runs += 1;
+        let run = self.shell.signin.runs;
+        self.shell.signin.current = Some(SignIn {
+            host: host.to_owned(),
+            harness: harness.to_owned(),
+            name,
+            phase: Phase::Starting,
+            box_id: None,
+            error: None,
+            preview: None,
+            unsupported: false,
+            go_live: true,
+            generation,
+            run,
+            reading: false,
+            next: 0.0,
+            started: self.now,
+            ending: None,
+            from: if from == Page::SignIn { Page::Home } else { from },
+        });
+        self.selected = None;
+        self.live_selection = None;
+        self.shell.page = Page::SignIn;
+        self.spawn_signin_create();
+    }
+
+    fn show_signin(&mut self) {
+        let Some(target) = self.signin().and_then(SignIn::target) else {
+            self.shell.page = Page::SignIn;
+            return;
+        };
+        self.select(target);
+        self.shell.page = Page::SignIn;
+    }
+
+    fn spawn_signin_create(&mut self) {
+        let Some(flow) = self.shell.signin.current.as_mut() else { return };
+        flow.phase = Phase::Starting;
+        flow.error = None;
+        let (host, harness, name, run) = (flow.host.clone(), flow.harness.clone(), flow.name.clone(), flow.run);
+        let Some(h) = self.host(&host) else { return };
+        let Some(project) = h.project_id.clone() else { return };
+        let (client, generation) = (h.client.clone(), h.generation);
+        let mut request = Request::new(Operation::CreateBox).project(project);
+        request.harness_id = Some(harness);
+        request.name = Some(format!("Sign in to {name}"));
+        request.tags = Some(BTreeMap::from([(TAG.to_owned(), String::new())]));
+        self.jobs.spawn(move || {
+            let result =
+                client.perform(&request).and_then(|body| decode::<Sandbox>(Operation::CreateBox, &body).map(Box::new));
+            Msg::SignIn(Box::new(Update::Created { host, generation, run, result }))
+        });
+    }
+
+    pub(super) fn apply_signin(&mut self, update: Update) {
+        let (host, generation, run) = match &update {
+            Update::Created { host, generation, run, .. }
+            | Update::Changes { host, generation, run, .. }
+            | Update::Saved { host, generation, run, .. }
+            | Update::Removed { host, generation, run, .. } => (host.clone(), *generation, *run),
+        };
+        if self.host(&host).is_none_or(|h| h.generation != generation) {
+            // The connection changed: what a box we made is now is unknown. Say so; don't guess.
+            if let Some(flow) = self.shell.signin.current.as_mut().filter(|f| f.run == run) {
+                flow.error = Some((
+                    Retry::Start,
+                    "The connection changed. Check the sign-in box in your boxes, remove it if it's still there, then try again.".into(),
+                ));
+                flow.phase = Phase::Starting;
+                flow.box_id = None;
+            }
+            return;
+        }
+        let Some(flow) = self.shell.signin.current.as_mut().filter(|f| f.run == run) else {
+            // A cancelled or replaced sign-in: a box it made still has to go.
+            if let Update::Created { result: Ok(b), .. } = update {
+                self.remove_orphan(&host, &b.id);
+            }
+            return;
+        };
+        match update {
+            Update::Created { result, .. } => match result {
+                Ok(b) => {
+                    let target = BoxRef::new(&host, &b.id);
+                    let name = format!("Sign in to {}", flow.name);
+                    let tags = BTreeMap::from([(TAG.to_owned(), String::new())]);
+                    let named = b.title() == name && b.tag(TAG).is_some();
+                    flow.box_id = Some(b.id.clone());
+                    flow.phase = Phase::Signing;
+                    flow.started = self.now;
+                    flow.go_live = true;
+                    if let Some(h) = self.hosts.iter_mut().find(|h| h.id == host)
+                        && !h.boxes.iter().any(|x| x.id == b.id)
+                    {
+                        h.boxes.push(*b);
+                    }
+                    if !named {
+                        self.spawn_meta(&target, &name, tags, false);
+                    }
+                    self.refresh_host(&host);
+                    self.show_signin();
+                }
+                Err(e) => {
+                    flow.error = Some((Retry::Start, format!("Couldn’t start the sign-in. {}", e.message)));
+                }
+            },
+            Update::Changes { result, .. } => {
+                flow.reading = false;
+                if flow.phase != Phase::Signing && flow.phase != Phase::Ready {
+                    return;
+                }
+                match result {
+                    Ok((fingerprint, changes)) => {
+                        if matches!(flow.error, Some((Retry::Start, _))) {
+                            flow.error = None;
+                        }
+                        flow.unsupported = changes["state"] == "unsupported" && candidate(&changes).is_none();
+                        if saveable(&changes) {
+                            flow.preview = Some((fingerprint, changes));
+                            flow.phase = Phase::Ready;
+                            flow.error = None;
+                        } else if flow.phase == Phase::Ready {
+                            // What was pending is gone: back to waiting for the sign-in.
+                            flow.preview = None;
+                            flow.phase = Phase::Signing;
+                        }
+                    }
+                    // A read that failed isn't the end of the sign-in: say so and read again.
+                    Err(e) => {
+                        flow.error = Some((Retry::Start, format!("Couldn’t check for the sign-in. {}", e.message)))
+                    }
+                }
+            }
+            Update::Saved { result, .. } => match result {
+                Ok(()) => {
+                    flow.ending = Some(Ending::Saved);
+                    self.spawn_signin_removal();
+                }
+                Err(e) => {
+                    flow.phase = Phase::Ready;
+                    flow.error = Some((Retry::Save, format!("Couldn’t save the sign-in. {}", e.message)));
+                }
+            },
+            Update::Removed { result, .. } => match result {
+                Ok(()) => self.finish_signin(),
+                Err(e) => {
+                    flow.phase = Phase::Removing;
+                    flow.error = Some((
+                        Retry::Remove,
+                        format!(
+                            "The sign-in box couldn’t be removed. {} It’s in your boxes as “Sign in to {}”.",
+                            e.message, flow.name
+                        ),
+                    ));
+                }
+            },
+        }
+    }
+
+    /// *Save this sign-in*: saves the change the person was shown, then removes the box.
+    pub fn save_sign_in(&mut self) {
+        let Some(flow) = self.shell.signin.current.as_mut() else { return };
+        if flow.phase != Phase::Ready && !matches!(flow.error, Some((Retry::Save, _))) {
+            return;
+        }
+        let (Some((fingerprint, changes)), Some(box_id)) = (flow.preview.clone(), flow.box_id.clone()) else { return };
+        let Some(candidate) = candidate(&changes).map(str::to_owned) else { return };
+        flow.phase = Phase::Saving;
+        flow.error = None;
+        let (host, harness, run) = (flow.host.clone(), flow.harness.clone(), flow.run);
+        let Some(h) = self.host(&host) else { return };
+        let Some(project) = h.project_id.clone() else { return };
+        let (client, generation) = (h.client.clone(), h.generation);
+        let mut request = Request::new(Operation::SaveHarnessChanges).project(project).sandbox(&box_id);
+        request.harness_id = Some(harness);
+        request.payload = Some(json!({"candidateId": candidate, "fingerprint": fingerprint}));
+        self.jobs.spawn(move || {
+            let result = client.perform(&request).map(drop);
+            Msg::SignIn(Box::new(Update::Saved { host, generation, run, result }))
+        });
+    }
+
+    /// *Cancel*: discards what was pending and removes the box. Nothing is saved.
+    pub fn cancel_sign_in(&mut self) {
+        let Some(flow) = self.shell.signin.current.as_mut() else { return };
+        if flow.box_id.is_none() {
+            // Nothing made yet, or it failed to start: just leave. A box still being made is
+            // removed when it arrives.
+            self.finish_signin_as(Ending::Cancelled);
+            return;
+        }
+        match flow.phase {
+            Phase::Signing | Phase::Ready => {}
+            // The box couldn't be removed: leave it, as the message said where to find it.
+            Phase::Removing if flow.error.is_some() => {
+                self.finish_signin();
+                return;
+            }
+            _ => return,
+        }
+        flow.ending = Some(Ending::Cancelled);
+        self.spawn_signin_removal();
+    }
+
+    /// *Try again*, after a failure.
+    pub fn retry_sign_in(&mut self) {
+        let Some((retry, _)) = self.shell.signin.current.as_ref().and_then(|f| f.error.clone()) else { return };
+        match retry {
+            Retry::Start => {
+                let Some(flow) = self.shell.signin.current.as_mut() else { return };
+                if flow.box_id.is_some() {
+                    // Only a failed read: the box is there; read again now.
+                    flow.error = None;
+                    flow.next = 0.0;
+                } else {
+                    self.spawn_signin_create();
+                }
+            }
+            Retry::Save => self.save_sign_in(),
+            Retry::Remove => {
+                if let Some(flow) = self.shell.signin.current.as_mut() {
+                    flow.error = None;
+                }
+                self.spawn_signin_removal();
+            }
+        }
+    }
+
+    /// Discards a candidate that is still pending (best effort), then archives and purges the box.
+    fn spawn_signin_removal(&mut self) {
+        let Some(flow) = self.shell.signin.current.as_mut() else { return };
+        let Some(box_id) = flow.box_id.clone() else { return };
+        flow.phase = Phase::Removing;
+        flow.error = None;
+        let discard = (flow.ending == Some(Ending::Cancelled)).then(|| flow.preview.clone()).flatten().and_then(
+            |(fingerprint, changes)| {
+                (changes["state"] == "pending")
+                    .then(|| candidate(&changes).map(|c| json!({"candidateId": c, "fingerprint": fingerprint})))
+                    .flatten()
+            },
+        );
+        let (host, harness, run) = (flow.host.clone(), flow.harness.clone(), flow.run);
+        let Some(h) = self.host(&host) else { return };
+        let Some(project) = h.project_id.clone() else { return };
+        let (client, generation) = (h.client.clone(), h.generation);
+        self.jobs.spawn(move || {
+            if let Some(payload) = discard {
+                let mut request = Request::new(Operation::DiscardHarnessChanges).project(&project).sandbox(&box_id);
+                request.harness_id = Some(harness);
+                request.payload = Some(payload);
+                // The box is going either way; a change that can't be discarded goes with it.
+                let _ = client.perform(&request);
+            }
+            let result = super::harness_check::remove(&client, &project, &box_id);
+            Msg::SignIn(Box::new(Update::Removed { host, generation, run, result }))
+        });
+    }
+
+    /// A box a sign-in made after the person had already left it.
+    fn remove_orphan(&mut self, host: &str, box_id: &str) {
+        let Some(h) = self.host(host) else { return };
+        let Some(project) = h.project_id.clone() else { return };
+        let (client, generation, host, box_id) = (h.client.clone(), h.generation, host.to_owned(), box_id.to_owned());
+        self.jobs.spawn(move || {
+            // Run 0 is no sign-in's: the answer is dropped, and the box is gone either way.
+            let result = super::harness_check::remove(&client, &project, &box_id);
+            Msg::SignIn(Box::new(Update::Removed { host, generation, run: 0, result }))
+        });
+    }
+
+    fn finish_signin(&mut self) {
+        let ending = self.shell.signin.current.as_ref().and_then(|f| f.ending).unwrap_or(Ending::Cancelled);
+        self.finish_signin_as(ending);
+    }
+
+    fn finish_signin_as(&mut self, ending: Ending) {
+        let Some(flow) = self.shell.signin.current.take() else { return };
+        if let Some(h) = self.hosts.iter_mut().find(|h| h.id == flow.host)
+            && let Some(id) = &flow.box_id
+        {
+            h.boxes.retain(|b| &b.id != id);
+        }
+        self.selected = None;
+        self.live_selection = None;
+        self.box_selection.clear();
+        self.shell.page = if matches!(flow.from, Page::Box | Page::SignIn) { Page::Home } else { flow.from };
+        if ending == Ending::Saved {
+            self.harness_signed_in(&flow.host, &flow.harness);
+            self.notice = Some((format!("{} is signed in. Every box that runs it has the sign-in.", flow.name), false));
+        } else {
+            self.notice = Some((format!("Sign-in to {} cancelled. Nothing was saved.", flow.name), false));
+        }
+        self.refresh_host(&flow.host);
+    }
+
+    /// Reads a harness's configs and login again, so it shows *Signed in* without waiting.
+    fn harness_signed_in(&mut self, host: &str, harness: &str) {
+        self.reread_harness(host, harness);
+    }
+
+    /// Watches the sign-in box: its terminal goes live once it runs, and its pending change is
+    /// read while the person signs in.
+    pub(super) fn tick_signin(&mut self, now: f64) {
+        let Some(flow) = self.shell.signin.current.as_ref() else { return };
+        let Some(target) = flow.target() else { return };
+        let running = self.find_box(&target).is_some_and(Sandbox::has_running_runtime);
+        if flow.go_live && running && self.on_signin() {
+            if let Some(flow) = self.shell.signin.current.as_mut() {
+                flow.go_live = false;
+            }
+            self.live_selection = Some(target.clone());
+            self.request_agent_focus();
+        }
+        let Some(flow) = self.shell.signin.current.as_mut() else { return };
+        if !running || flow.reading || flow.next > now || !matches!(flow.phase, Phase::Signing | Phase::Ready) {
+            return;
+        }
+        flow.reading = true;
+        flow.next = now + POLL_SECONDS;
+        let (host, harness, run) = (flow.host.clone(), flow.harness.clone(), flow.run);
+        let Some(h) = self.host(&host) else { return };
+        let Some(project) = h.project_id.clone() else { return };
+        let (client, generation) = (h.client.clone(), h.generation);
+        let mut request = Request::new(Operation::HarnessChanges).project(project).sandbox(&target.id);
+        request.harness_id = Some(harness);
+        self.jobs.spawn(move || {
+            let result = client
+                .perform(&request)
+                .and_then(|body| decode::<Value>(Operation::HarnessChanges, &body))
+                .map(|reply| (reply["fingerprint"].as_str().unwrap_or_default().to_owned(), reply["changes"].clone()));
+            Msg::SignIn(Box::new(Update::Changes { host, generation, run, result }))
+        });
+    }
+
+    pub(super) fn signin_wake(&self) -> Option<f64> {
+        let flow = self.signin()?;
+        matches!(flow.phase, Phase::Signing | Phase::Ready).then_some(flow.next)
+    }
+
+    /// `unsupported` for long enough that the person should be told.
+    pub fn signin_cannot_watch(&self) -> bool {
+        self.signin().is_some_and(|f| f.unsupported && self.now - f.started >= UNSUPPORTED_SECONDS)
+    }
+}

@@ -15,6 +15,7 @@ pub mod new_box;
 pub mod onboarding;
 pub mod shell;
 pub mod shells;
+pub mod signin;
 pub mod task_rail;
 pub(crate) mod terminal;
 
@@ -372,6 +373,7 @@ pub enum Msg {
     Proposal(Box<onboarding::ProposalReply>),
     ManagerCreated(Box<onboarding::CreatedReply>),
     BoxMeta(Box<onboarding::MetaReply>),
+    SignIn(Box<signin::Update>),
     PoolResources(pool_resources::Target, pool_resources::Reply),
     Project { host: String, generation: u64, result: Result<String, ClientError> },
     Boxes { host: String, generation: u64, result: Result<Vec<Sandbox>, ClientError> },
@@ -1267,6 +1269,7 @@ impl State {
             Msg::Proposal(reply) => self.apply_proposal(*reply),
             Msg::ManagerCreated(reply) => self.apply_manager_created(*reply),
             Msg::BoxMeta(reply) => self.apply_box_meta(*reply),
+            Msg::SignIn(update) => self.apply_signin(*update),
             Msg::PoolResources(target, reply) => self.apply_pool_reply(target, reply),
             Msg::Project { host, generation, result } => {
                 let Some(h) = self.edit_host_inventory(&host).filter(|h| h.generation == generation) else { return };

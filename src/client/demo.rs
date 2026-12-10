@@ -18,6 +18,10 @@ struct Inner {
     default_harness: Option<String>,
     harness_candidates: HashMap<String, String>,
     harness_saved: bool,
+    /// Harnesses whose sign-in was saved from a box, so they read as signed in.
+    signed_in: HashSet<String>,
+    /// How many times a new box's pending change was read: its sign-in takes a moment.
+    change_reads: HashMap<String, u32>,
     pool_proxies: HashMap<String, Value>,
     cleared_pools: HashSet<String>,
     purged: HashSet<String>,
@@ -464,12 +468,18 @@ impl Client for DemoClient {
             }
             Operation::CreateSecret => ok(json!({"id":"demo-token"})),
             Operation::ServerPeer => ok(json!({})),
-            Operation::Harnesses => ok(json!({"harnessConfigs":[
-                {"id":"demo-harness","name":"Demo agent"},
-                {"id":"demo-review","name":"Review agent"},
-                {"id":"demo-legacy","name":"Legacy agent","configured":true},
-                {"id":"demo-unconfigured","name":"Unavailable agent","configured":false}
-            ]})),
+            Operation::Harnesses => {
+                let mut unavailable = json!({"id":"demo-unconfigured","name":"Unavailable agent","configured":false});
+                if inner.signed_in.contains("demo-unconfigured") {
+                    unavailable = json!({"id":"demo-unconfigured","name":"Unavailable agent"});
+                }
+                ok(json!({"harnessConfigs":[
+                    {"id":"demo-harness","name":"Demo agent"},
+                    {"id":"demo-review","name":"Review agent"},
+                    {"id":"demo-legacy","name":"Legacy agent","configured":true},
+                    unavailable
+                ]}))
+            }
             Operation::HarnessDetails => {
                 let main = request.harness_id.as_deref() == Some("demo-harness");
                 let saved = main && inner.harness_saved;
@@ -481,7 +491,7 @@ impl Client for DemoClient {
                 };
                 let configured = match request.harness_id.as_deref() {
                     Some("demo-legacy") => Some(true),
-                    Some("demo-unconfigured") => Some(false),
+                    Some("demo-unconfigured") if !inner.signed_in.contains("demo-unconfigured") => Some(false),
                     _ => None,
                 };
                 let name = match request.harness_id.as_deref() {
@@ -492,6 +502,9 @@ impl Client for DemoClient {
                 };
                 let bindings = match request.harness_id.as_deref() {
                     Some("demo-harness" | "demo-review") => {
+                        json!([{"bindingId":"login","secretId":"demo-login","secretName":"Agent subscription","envVar":"AGENT_TOKEN","use":true,"from":"harnessConfig"}])
+                    }
+                    Some(id) if inner.signed_in.contains(id) => {
                         json!([{"bindingId":"login","secretId":"demo-login","secretName":"Agent subscription","envVar":"AGENT_TOKEN","use":true,"from":"harnessConfig"}])
                     }
                     Some("demo-legacy") => {
@@ -513,7 +526,18 @@ impl Client for DemoClient {
                 if !owner {
                     return Err(ClientError::new("Choose a running box using this harness."));
                 }
-                let state = inner.harness_candidates.get(&sandbox).map_or("pending", String::as_str);
+                let mut state = inner.harness_candidates.get(&sandbox).cloned().unwrap_or_else(|| "pending".into());
+                if sandbox.starts_with("demo-new-")
+                    && request.operation == Operation::HarnessChanges
+                    && state == "pending"
+                {
+                    // A box made for a sign-in has nothing to save until the person has signed in.
+                    let reads = inner.change_reads.entry(sandbox.clone()).or_default();
+                    *reads += 1;
+                    if *reads < 3 {
+                        state = "idle".into();
+                    }
+                }
                 let preview = if state == "pending" {
                     json!({"candidateId":"demo-candidate","harnessConfigId":request.harness_id,"state":"pending",
                         "configRevision":if inner.harness_saved { 3 } else { 2 },
@@ -531,6 +555,11 @@ impl Client for DemoClient {
                 let state = if action == "save" { "saved" } else { "discarded" };
                 inner.harness_candidates.insert(sandbox, state.into());
                 inner.harness_saved |= action == "save";
+                if action == "save"
+                    && let Some(id) = request.harness_id.clone()
+                {
+                    inner.signed_in.insert(id);
+                }
                 ok(
                     json!({"candidateId":candidate,"harnessConfigId":request.harness_id,"configRevision":if inner.harness_saved { 3 } else { 2 },"state":state}),
                 )

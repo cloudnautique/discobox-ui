@@ -39,6 +39,8 @@ pub struct HarnessStepModel {
     pub name: String,
     /// The picked harness is signed in.
     pub signed_in: bool,
+    /// A sign-in for it is under way: the button goes back to it.
+    pub signing_in: bool,
     /// How it is signed in, as the server says: *Signed in (saved login)*, *Uses a credential*, *No
     /// sign-in needed*, *Not signed in* or *Sign-in unknown*.
     pub sign_in: String,
@@ -94,8 +96,11 @@ pub fn harness_step(s: &State, animate: bool) -> HarnessStepModel {
         .collect();
     let chosen = offered.iter().find(|o| picked.as_ref().is_some_and(|(h, i)| h == o.host && *i == o.config.id));
     let name = chosen.map_or_else(String::new, |o| o.config.name.clone());
-    let signed_in = chosen.is_some_and(|o| o.config.configured != Some(false));
-    let sign_in = chosen.map_or_else(String::new, |o| s.harness_login(o.host, o.config).title().to_owned());
+    let login = chosen.map(|o| s.harness_login(o.host, o.config));
+    let signed_in = chosen.is_some_and(|o| o.config.configured != Some(false))
+        && login != Some(crate::app::shell::Login::NotSignedIn);
+    let sign_in = login.map_or_else(String::new, |l| l.title().to_owned());
+    let signing_in = picked.as_ref().is_some_and(|(h, i)| s.signing_in(h, i));
     let check = picked.as_ref().and_then(|(h, i)| s.harness_check(h, i));
     let ready = check.is_some_and(|c| c.outcome == Outcome::Passed);
     let (start, start_note) = start_button(s, &name, ready);
@@ -106,6 +111,7 @@ pub fn harness_step(s: &State, animate: bool) -> HarnessStepModel {
         id: picked.as_ref().map(|(_, i)| i.clone()),
         name,
         signed_in,
+        signing_in,
         sign_in,
         steps: check.map(steps).unwrap_or_default(),
         checking: check.is_some_and(|c| c.outcome == Outcome::Running),
