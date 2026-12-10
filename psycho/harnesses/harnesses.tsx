@@ -50,7 +50,7 @@ function Card({ c, animate }: { c: HarnessCard; animate: boolean }) {
   const key = (name: string) => `harness-${name}-${c.host}-${c.id}`;
   const open = c.steps.length > 0;
   return (
-    <col key={`harness-card-${c.host}-${c.id}`} w="full" radius={10} fill="surface" border={c.isDefault ? "accent" : "border"} borderWidth={1}>
+    <col key={`harness-card-${c.host}-${c.id}`} w={560} grow={1} radius={10} fill="surface" border={c.isDefault ? "accent" : "border"} borderWidth={1}>
       <row w="full" px={16} py={14} gap={12} align="center">
         <Tile dark={c.isDefault}>{c.name.slice(0, 1).toUpperCase()}</Tile>
         <col grow={1} minW={0} gap={2}>
@@ -120,8 +120,8 @@ function Tabs({ on }: { on: HarnessTab }) {
 
 function Page(p: { tab: HarnessTab; intro: string; children?: Child }) {
   return (
-    <col key="harnesses-page" w="full" grow={1} minH={0} px={40} py={28} gap={14} scrollY fill="canvas">
-      <col w="full" maxW={p.tab === "usage" ? 1100 : 820} gap={14}>
+    <col key="harnesses-page" w="full" grow={1} minH={0} px={40} py={28} gap={14} scrollY fill="canvas" align="center">
+      <col w="full" maxW={1500} gap={14}>
         <col w="full" gap={6}>
           <text size={22} weight={600} color="text" role="heading" label="Harnesses">Harnesses</text>
           <text size={13} color="text-secondary" wrap>{p.intro}</text>
@@ -158,7 +158,7 @@ function Window({ c, w, i }: { c: LimitCard; w: LimitWindow; i: number }) {
 /** One harness's limits: its windows with their resets, and a verdict. */
 function Limits({ c }: { c: LimitCard }) {
   return (
-    <col key={`usage-limits-${c.name}`} grow={1} w={1} minW={0} pad={16} gap={12} radius={12} fill="surface"
+    <col key={`usage-limits-${c.name}`} grow={1} w={420} pad={16} gap={12} radius={12} fill="surface"
       border={c.close ? "accent" : "border"} borderWidth={1}>
       <row w="full" gap={10} align="center">
         <Tile dark={c.close}>{c.name.slice(0, 1).toUpperCase()}</Tile>
@@ -176,7 +176,7 @@ function Limits({ c }: { c: LimitCard }) {
 /** The harnesses whose usage Discobox can't read. */
 function NoUsageCard({ none }: { none: NoUsage[] }) {
   return (
-    <col key="usage-none" w={250} pad={16} gap={8} radius={12} fill="canvas" border="border" borderWidth={1}>
+    <col key="usage-none" w={260} grow={1} pad={16} gap={8} radius={12} fill="canvas" border="border" borderWidth={1}>
       <text size={13} weight={600} color="text">No usage reported</text>
       {none.map((n, i) => (
         <row key={`usage-none-${i}`} w="full" gap={8} align="center">
@@ -200,7 +200,7 @@ function UsageTab({ u }: { u: UsagePageModel }) {
           <text {...T.caption} wrap>{u.delayed ?? "No harness has reported usage yet."}</text>
         </col>
       )}
-      <row w="full" gap={14}>
+      <row w="full" gap={14} wrap align="start">
         {u.cards.map((c) => <Limits c={c} />)}
         {u.none.length > 0 && <NoUsageCard none={u.none} />}
       </row>
@@ -222,7 +222,7 @@ export function harnessesPage(_view: unknown, m: HarnessesPageModel) {
       {m.error !== undefined && !m.loaded && <text {...T.caption} color="accent" wrap>{m.error}</text>}
       {!m.loaded && m.error === undefined && <text {...T.caption}>Reading harnesses…</text>}
       {m.defaultError !== undefined && <text {...T.caption} color="accent" wrap>{m.defaultError}</text>}
-      {m.cards.map((c) => <Card c={c} animate={m.animate} />)}
+      <row w="full" gap={14} wrap align="start">{m.cards.map((c) => <Card c={c} animate={m.animate} />)}</row>
       <Heading title="ONBOARDING" />
       <Onboarding />
     </Page>

@@ -75,10 +75,9 @@ function HarnessStatus({ harness, unreadable }: { harness: HomeHarness | undefin
   );
 }
 
-function ManagerRow({ g, first }: { g: HomeManager; first: boolean }) {
+function ManagerRow({ g }: { g: HomeManager }) {
   return (
-    <col key={`home-manager-${g.key.host}-${g.key.box}`} w="full">
-      {!first && <Hairline />}
+    <col key={`home-manager-${g.key.host}-${g.key.box}`} w={470} grow={1} radius={12} fill="surface" border="border" borderWidth={1}>
       <row w="full" px={16} py={12} gap={12} align="center">
         <Tile dark size={36}>{g.initials}</Tile>
         <col grow={1} minW={0} gap={2}>
@@ -144,7 +143,7 @@ export function home(_view: unknown, m: HomeModel) {
   const unreadable = m.state === "unreadable";
   return (
     <Body>
-      <col w="full" maxW={640} gap={16}>
+      <col w="full" maxW={1200} gap={16}>
         <HarnessStatus harness={m.harness} unreadable={unreadable} />
         <row gap={12} align="end" w="full" pt={6}>
           <col gap={6} grow={1}>
@@ -152,9 +151,9 @@ export function home(_view: unknown, m: HomeModel) {
           </col>
           {!unreadable && <Btn k="home-new-manager" onPress={newManager}>{ready ? `Ask ${m.harness?.name ?? ""} for a manager` : "Set up a harness first"}</Btn>}
         </row>
-        {m.managers.length > 0 && <col w="full" radius={12} fill="surface" border="border" borderWidth={1}>
-          {m.managers.map((g, i) => <ManagerRow g={g} first={i === 0} />)}
-        </col>}
+        {m.managers.length > 0 && <row w="full" gap={12} wrap align="start">
+          {m.managers.map((g) => <ManagerRow g={g} />)}
+        </row>}
         {m.needs > 0 && (
           <Card accent pad={14} gap={6}>
             <row gap={10} align="center">

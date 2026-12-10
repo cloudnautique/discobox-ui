@@ -3733,6 +3733,31 @@ mod new_shell {
         s
     }
 
+    /// Pages use the width they are given: harness cards and usage cards wrap into as many
+    /// columns as fit, in a centred column of at most 1500, so a wide window isn't one narrow
+    /// column at the left. Positions, not text, so it holds with any font.
+    #[test]
+    fn wide_windows_get_more_columns_on_harnesses_and_usage() {
+        let at = |s: State, width: f32, keys: &[&str]| -> Vec<(f32, f32)> {
+            let mut rt = Runtime::new(s, crate::ui::view, (width, 900.0), Env::new(true, 1.0));
+            rt.frame(0.0);
+            rt.frame(0.25);
+            keys.iter().map(|k| rt.find(k).unwrap_or_else(|| panic!("no {k} at {width}"))).collect()
+        };
+        let cards = ["harness-card-demo-demo-harness", "harness-card-demo-demo-review"];
+        let narrow = at(harnesses_page(), 1100.0, &cards);
+        let wide = at(harnesses_page(), 2800.0, &cards);
+        assert!(narrow[1].1 > narrow[0].1 + 20.0, "one column in a narrow window: {narrow:?}");
+        assert!((wide[1].1 - wide[0].1).abs() < 20.0 && wide[1].0 > wide[0].0 + 200.0, "two columns: {wide:?}");
+        assert!(wide[1].0 < 2800.0 - 100.0, "inside the window");
+        // Usage cards sit side by side once there is room for them.
+        let mut u = shell();
+        u.open_harnesses(crate::app::shell::HarnessTab::Usage);
+        let usage = ["usage-limits-Demo agent", "usage-limits-Review agent"];
+        let wide = at(u, 2000.0, &usage);
+        assert!((wide[1].1 - wide[0].1).abs() < 20.0 && wide[1].0 > wide[0].0 + 200.0, "usage side by side: {wide:?}");
+    }
+
     /// Home with managers and a harness set up.
     fn home_ready() -> State {
         let mut s = shell();
