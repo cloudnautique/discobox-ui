@@ -231,6 +231,10 @@ pub struct Shell {
     /// Files fills the workspace (*Maximize*) instead of splitting it with the terminal. Reset
     /// whenever Files opens.
     pub files_max: bool,
+    /// The sidebar's Archived section is open.
+    pub archived_open: bool,
+    /// Archived boxes ticked for Purge.
+    pub archive_picks: Vec<super::BoxRef>,
     /// `--classic`: the classic window for this run, whatever `shellLayout` says.
     pub forced_classic: bool,
     /// `--new-shell`: the managers shell for this run.

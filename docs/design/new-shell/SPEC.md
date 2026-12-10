@@ -60,6 +60,13 @@ Prototype: `shell.tsx`. Width 232. Replaces the classic sidebar when the new she
      first, then ask it for a manager with +.*
    - **Boxes.** Section title *Boxes · <n>*: every box that isn't a manager or under one, as a
      tree by parent. Empty: *Boxes you start yourself show up here.*
+   - **Archived.** Only when a box is archived: *Archived · <n>*, collapsed by default, last in
+     the list. Open, each row has a tick, the title, *Purged automatically in 5 hr.* (the
+     server keeps an archived box 24 hours, counted from when it was archived; without that
+     time, *Purged automatically 24 hours after it was archived.*), and *Restore* and *Purge*,
+     which open the same confirmation sheets as the box menu. *Select all* and *Purge <n>*
+     (the ticked ones, together) sit in the header. Archiving a box, from the ⋯ menu or the
+     sidebar row's menu, opens the section with that box ticked, so Purge is one press away.
 4. Setup, three icons in a row: *Harnesses* (glyph *Hs*), *Credentials* (*K*), *Settings*
    (*S*). The Harnesses icon carries the harness state: an accent dot and the badge *Set up*,
    *Sign in* or *Finish* (none, refused, pending), or an ink dot when ready (DESIGN, Harness

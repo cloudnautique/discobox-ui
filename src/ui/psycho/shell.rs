@@ -54,6 +54,69 @@ pub enum HarnessState {
     Ready,
 }
 
+/// An archived box in the Archived section.
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct ArchivedRow {
+    pub item: BoxItem,
+    /// *Purged automatically in 5 hr.*
+    pub note: String,
+    /// Ticked for a bulk purge.
+    pub picked: bool,
+    /// Restore is available (the computer is connected and the box can be restored).
+    pub can_restore: bool,
+    pub can_purge: bool,
+}
+
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct ArchivedSection {
+    pub open: bool,
+    pub rows: Vec<ArchivedRow>,
+    pub picked: u32,
+}
+
+/// How long the server keeps an archived box before it purges it.
+const KEPT_SECONDS: i64 = 24 * 3_600;
+
+/// When an archived box will be purged: *Purged automatically in 5 hr.* The server's own
+/// 24 hours, counted from when it was archived; without that time, the rule alone.
+pub fn purge_note(archived_at: Option<i64>, now: i64) -> String {
+    let Some(at) = archived_at else {
+        return "Purged automatically 24 hours after it was archived.".into();
+    };
+    match at + KEPT_SECONDS - now {
+        ..=0 => "Purged automatically soon.".into(),
+        1..=59 => "Purged automatically in under a minute.".into(),
+        left @ 60..=3_599 => format!("Purged automatically in {} min.", left / 60),
+        left => format!("Purged automatically in {} hr.", (left + 1_800) / 3_600),
+    }
+}
+
+fn archived(s: &State) -> ArchivedSection {
+    let now = chrono::Utc::now().timestamp();
+    let mut found: Vec<_> =
+        s.scoped_hosts().flat_map(|h| h.boxes.iter().filter(|b| b.is_archived()).map(move |b| (h, b))).collect();
+    found.sort_by_key(|(_, b)| (b.archived_at().unwrap_or(i64::MAX), b.title().to_owned()));
+    let rows: Vec<ArchivedRow> = found
+        .into_iter()
+        .map(|(h, b)| {
+            let target = crate::app::BoxRef::new(&h.id, &b.id);
+            ArchivedRow {
+                item: boxes::item(s, h, b),
+                note: purge_note(b.archived_at(), now),
+                picked: s.shell.archive_picks.contains(&target),
+                can_restore: s.can_box_action(&target, crate::app::actions::Action::Restore),
+                can_purge: s.can_box_action(&target, crate::app::actions::Action::Purge),
+            }
+        })
+        .collect();
+    let picked = rows.iter().filter(|r| r.picked).count() as u32;
+    ArchivedSection { open: s.shell.archived_open, rows, picked }
+}
+
 #[derive(Clone, Debug, Hash, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
 #[serde(rename_all = "camelCase")]
@@ -73,6 +136,8 @@ pub struct ShellSidebarModel {
     pub needs_unread: bool,
     pub managers: Vec<ManagerRow>,
     pub boxes: Vec<TreeBox>,
+    /// Collapsed at the bottom of the list; closed boxes the server purges after a day.
+    pub archived: ArchivedSection,
     pub harness: HarnessState,
     /// The brand row opens the app menu (View › Classic View, Settings): no menu bar here.
     pub menu: bool,
@@ -144,6 +209,7 @@ pub fn model(s: &State, animate: bool) -> ShellSidebarModel {
         needs_unread: s.approvals.unread(),
         managers,
         boxes: tree.boxes.iter().map(|n| tree_box(s, n)).collect(),
+        archived: archived(s),
         harness: match s.harness_health() {
             Health::Loading | Health::Unreadable => HarnessState::Loading,
             Health::None => HarnessState::None,

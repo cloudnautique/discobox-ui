@@ -88,7 +88,7 @@ pub struct WorkspaceHeaderModel {
 pub struct PillBar {
     /// Pending requests for this box.
     pub needs: u32,
-    /// Forwarded ports, desktop aside.
+    /// Every forwarded port, the desktop included: the same count Services lists.
     pub ports: u32,
     /// Workers under a manager.
     pub workers: u32,
@@ -151,8 +151,7 @@ pub fn header_sub(s: &State, h: &Host, b: &Sandbox) -> String {
 }
 
 pub fn box_header_model(s: &State, h: &Host, b: &Sandbox, animate_lights: bool, width: f32) -> BoxHeaderModel {
-    let ports =
-        if s.services.is_for(&h.id, &b.id) { s.services.ports().filter(|f| !f.report.is_desktop()).count() } else { 0 };
+    let ports = if s.services.is_for(&h.id, &b.id) { s.services.ports().count() } else { 0 };
     let manager = crate::app::managers::is_manager(b).then(|| super::managers::header(s, h, b));
     let mut model = BoxHeaderModel {
         header: model(s, h, b, animate_lights),

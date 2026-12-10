@@ -245,7 +245,10 @@ impl Client for DemoClient {
                         }
                     }
                     Some("rename") => b["displayName"] = json!(request.name.clone().unwrap_or_default()),
-                    Some("archive") => b["runtime"] = json!({"state":"archived","displayState":"archived"}),
+                    Some("archive") => {
+                        b["runtime"] = json!({"state":"archived","displayState":"archived",
+                            "stateChangedAt": chrono::Utc::now().to_rfc3339()})
+                    }
                     Some("stop") | Some("unarchive") => {
                         b["runtime"] = json!({"state":"ready","runtimeState":"stopped"})
                     }

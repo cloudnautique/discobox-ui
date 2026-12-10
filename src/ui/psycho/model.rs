@@ -68,6 +68,16 @@ pub enum Action {
     ToggleGroup {
         name: String,
     },
+    /// Opens or closes the sidebar's Archived section.
+    ToggleArchived {},
+    /// Ticks or unticks an archived box for a bulk purge.
+    PickArchived {
+        key: BoxKey,
+    },
+    /// Ticks every archived box, or unticks them all when they already are.
+    PickAllArchived {},
+    /// Opens the Purge confirmation for the ticked archived boxes.
+    PurgePicked {},
     SetFilter {
         filter: Filter,
     },

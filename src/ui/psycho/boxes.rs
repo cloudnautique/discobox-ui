@@ -320,6 +320,35 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
             }
         }
         Action::ToggleGroup { name } => s.toggle_group(&name),
+        Action::ToggleArchived {} => s.shell.archived_open = !s.shell.archived_open,
+        Action::PickArchived { key } => {
+            let target = key.as_ref();
+            if s.find_box(&target).is_some_and(Sandbox::is_archived) {
+                match s.shell.archive_picks.iter().position(|t| *t == target) {
+                    Some(at) => drop(s.shell.archive_picks.remove(at)),
+                    None => s.shell.archive_picks.push(target),
+                }
+            }
+        }
+        Action::PickAllArchived {} => {
+            let all: Vec<BoxRef> = s
+                .scoped_hosts()
+                .flat_map(|h| h.boxes.iter().filter(|b| b.is_archived()).map(|b| BoxRef::new(&h.id, &b.id)))
+                .collect();
+            // All ticked already: untick them.
+            s.shell.archive_picks =
+                if all.iter().all(|t| s.shell.archive_picks.contains(t)) { Vec::new() } else { all };
+        }
+        Action::PurgePicked {} => {
+            let picks: Vec<BoxRef> = std::mem::take(&mut s.shell.archive_picks)
+                .into_iter()
+                .filter(|t| s.find_box(t).is_some_and(Sandbox::is_archived))
+                .collect();
+            s.shell.archive_picks = picks.clone();
+            if !picks.is_empty() {
+                s.open_box_action(crate::app::actions::Action::Purge, picks);
+            }
+        }
         Action::SetFilter { filter } => s.filter = filter.into(),
         Action::ClearFilters {} => {
             s.filter = ActivityFilter::All;

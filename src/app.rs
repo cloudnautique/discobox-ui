@@ -1440,6 +1440,11 @@ impl State {
                 if result.is_ok() && action == "start" && self.selected.as_ref() == Some(&target) {
                     self.live_selection = Some(target.clone());
                 }
+                if result.is_ok() && action == "archive" && self.managers_shell() {
+                    // Offer the purge right away: the section opens with this box ticked.
+                    self.shell.archived_open = true;
+                    self.shell.archive_picks = vec![target.clone()];
+                }
                 if let Some(sheet) = sheet {
                     if result.is_ok() && action == "purge" {
                         if let Some(h) = self.edit_host_inventory(&target.host) {

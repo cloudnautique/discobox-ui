@@ -834,6 +834,17 @@ fn main() {
                 managers_scene(s, Some("demo-worker-triage"));
                 s.open_panel(app::shell::PanelTab::Overview);
             }),
+            ("shell-archived", |s| {
+                managers_scene(s, Some("demo-ui"));
+                for id in ["demo-api", "demo-tests"] {
+                    s.box_action(&app::BoxRef::new("demo", id), "archive", None);
+                }
+                for _ in 0..4 {
+                    s.tick(1.0);
+                }
+                s.shell.archived_open = true;
+                s.shell.archive_picks = vec![app::BoxRef::new("demo", "demo-api")];
+            }),
             ("shell-home", |s| {
                 managers_scene(s, None);
                 s.open_home();

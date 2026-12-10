@@ -6,7 +6,7 @@
 import { dispatch } from "@app";
 import type { UiEvent } from "@rune/ui";
 import type { Child } from "@rune/ui";
-import type { BoxItem, Need, SetupTarget, ShellSidebarModel, TreeBox } from "../model";
+import type { ArchivedRow, ArchivedSection, BoxItem, Need, SetupTarget, ShellSidebarModel, TreeBox } from "../model";
 import { Dot, Hairline, Label, Light, Link, T, boxAttention, boxRunning } from "./kit";
 
 type LightState = "attention" | "working" | "done" | "idle";
@@ -65,6 +65,62 @@ function Section(p: { title: string; action?: Child; children?: Child }) {
     <col gap={2} w="full">
       <row px={8} pt={10} pb={2} gap={6} align="center"><Label>{p.title}</Label><box grow={1} />{p.action}</row>
       {p.children}
+    </col>
+  );
+}
+
+/** One archived box: when it will be purged, and Restore and Purge for it. */
+function ArchivedBox(p: { r: ArchivedRow }) {
+  const r = p.r;
+  const k = `${r.item.key.host}-${r.item.key.box}`;
+  const pick = () => dispatch({ type: "pickArchived", key: r.item.key });
+  return (
+    <row key={`side-archived-${k}`} w="full" px={8} py={6} gap={8} align="start" radius={7}
+      fill={r.picked ? "surface" : "sidebar"} border={r.picked ? "border" : "sidebar"} borderWidth={1}
+      opacity={r.item.reachable ? 1 : 0.6}>
+      <semantics role="option" checked={r.picked}>
+        <row key={`archived-pick-${k}`} w={16} h={16} center radius={4} fill={r.picked ? "accent" : "surface"}
+        border={r.picked ? "accent" : "border"} borderWidth={1}
+        label={`Select ${r.item.title} for purge`} cursor="pointer" focusable onPress={pick}>
+        {r.picked && <text size={10} weight={700} color="on-accent">✓</text>}
+      </row>
+      </semantics>
+      <col grow={1} minW={0} gap={2}>
+        <text size={12.5} weight={500} color="text" noWrap truncate>{r.item.title}</text>
+        <text {...T.caption} wrap>{r.note}</text>
+        <row gap={12} pt={2}>
+          {r.canRestore && (
+            <Link k={`archived-restore-${k}`} onPress={() => dispatch({ type: "confirmBox", key: r.item.key, action: "unarchive" })}>Restore</Link>
+          )}
+          {r.canPurge && (
+            <Link k={`archived-purge-${k}`} onPress={() => dispatch({ type: "confirmBox", key: r.item.key, action: "purge" })}>Purge</Link>
+          )}
+        </row>
+      </col>
+    </row>
+  );
+}
+
+/** Collapsed by default at the bottom: archived boxes, which the server purges after a day. */
+function Archived(p: { a: ArchivedSection }) {
+  const a = p.a;
+  if (a.rows.length === 0) return <col key="side-archived" />;
+  return (
+    <col key="side-archived" gap={2} w="full">
+      <row px={8} pt={10} pb={2} gap={6} align="center">
+        <row key="archived-toggle" gap={6} align="center" grow={1} role="button"
+          label={`Archived, ${a.rows.length}`} cursor="pointer" focusable onPress={() => dispatch({ type: "toggleArchived" })}>
+          <text size={10} color="text-tertiary">{a.open ? "▾" : "▸"}</text>
+          <Label>{`Archived · ${a.rows.length}`}</Label>
+        </row>
+        {a.open && a.picked > 0 && (
+          <Link k="archived-purge-picked" onPress={() => dispatch({ type: "purgePicked" })}>{`Purge ${a.picked}`}</Link>
+        )}
+        {a.open && a.picked === 0 && a.rows.length > 1 && (
+          <Link k="archived-pick-all" onPress={() => dispatch({ type: "pickAllArchived" })}>Select all</Link>
+        )}
+      </row>
+      {a.open && a.rows.map((r) => <ArchivedBox r={r} />)}
     </col>
   );
 }
@@ -163,6 +219,7 @@ export function shellSidebar(_view: unknown, m: ShellSidebarModel) {
           {m.loaded && m.boxes.length === 0 && <Empty>Boxes you start yourself show up here.</Empty>}
           {m.boxes.map((b: TreeBox) => <Row box={b.item} depth={b.depth} animate={m.animate} />)}
         </Section>
+        <Archived a={m.archived} />
       </col>
       <Hairline />
       <row key="side-setup" w="full" gap={2}>

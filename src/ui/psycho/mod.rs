@@ -228,6 +228,10 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         Action::SelectBox { .. }
         | Action::ConfirmBox { .. }
         | Action::ToggleGroup { .. }
+        | Action::ToggleArchived {}
+        | Action::PickArchived { .. }
+        | Action::PickAllArchived {}
+        | Action::PurgePicked {}
         | Action::SetFilter { .. }
         | Action::ClearFilters {} => boxes::apply(s, action, tx),
         Action::SetScope { .. } => connections::apply(s, action),

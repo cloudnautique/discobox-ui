@@ -63,6 +63,8 @@ pub struct Runtime {
     pub error_reason: Option<String>,
     pub last_active_at: Option<String>,
     pub state_reported_at: Option<String>,
+    /// When the state last changed: for an archived box, when it was archived.
+    pub state_changed_at: Option<String>,
     pub display_state: Option<String>,
     pub agent_status: Option<Value>,
     pub resources: Option<Value>,
@@ -195,6 +197,12 @@ impl Sandbox {
 
     pub fn is_deleted(&self) -> bool {
         self.raw_lifecycle() == "deleted"
+    }
+
+    /// When it was archived (unix seconds), if the server said.
+    pub fn archived_at(&self) -> Option<i64> {
+        let at = self.runtime.state_changed_at.as_deref()?;
+        chrono::DateTime::parse_from_rfc3339(at).ok().map(|t| t.timestamp())
     }
 
     pub fn is_archived(&self) -> bool {

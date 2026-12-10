@@ -3408,7 +3408,7 @@ mod new_shell {
     fn scene_panel() {
         // Tucked: the pill bar says what needs you, its ports and usage, and how to open it.
         let a11y = scene(open_box("demo-ui"));
-        says(&a11y, &["4 needs you", "2 ports", "claude-sonnet 38% \u{b7} 5h / 62% wk", "Open the panel"]);
+        says(&a11y, &["4 needs you", "3 ports", "claude-sonnet 38% \u{b7} 5h / 62% wk", "Open the panel"]);
         says(&scene(open_box("demo-tests")), &["No harness"]);
         never_says(&a11y, &["Tuck the panel", "Nothing needs you."]);
 
@@ -3433,6 +3433,123 @@ mod new_shell {
         let a11y = scene(s);
         says(&a11y, &["Float", "Docked here: the terminal is narrower, and nothing covers it."]);
         never_says(&a11y, &["Top left", "Typing in the terminal tucks it"]);
+    }
+
+    /// Archive a box the way the sheet does, and let the demo answer.
+    fn archive(s: &mut State, ids: &[&str]) {
+        for id in ids {
+            s.box_action(&BoxRef::new("demo", id), "archive", None);
+        }
+        for _ in 0..4 {
+            s.tick(1.0);
+        }
+    }
+
+    fn archived_key(id: &str) -> crate::ui::psycho::boxes::BoxKey {
+        let s = shell();
+        let h = s.host("demo").unwrap();
+        crate::ui::psycho::boxes::BoxKey::of(h, h.find(id).unwrap())
+    }
+
+    /// Archived boxes aren't in the tree; they sit in a collapsed section at the bottom, with
+    /// when the server will purge each.
+    #[test]
+    fn archived_boxes_wait_in_a_collapsed_section_with_restore_and_purge() {
+        let mut s = shell();
+        archive(&mut s, &["demo-api", "demo-tests"]);
+        s.shell.archived_open = false;
+        s.shell.archive_picks.clear();
+        let a11y = scene(s);
+        says(&a11y, &["Archived, 2"]);
+        never_says(&a11y, &["Review API pagination", "Purged automatically", "Restore"]);
+
+        let mut s = shell();
+        archive(&mut s, &["demo-api", "demo-tests"]);
+        s.shell.archive_picks.clear();
+        s.shell.archived_open = false;
+        apply(&mut s, Action::ToggleArchived {}, None);
+        let a11y = scene(s);
+        says(&a11y, &["Review API pagination", "Investigate integration tests", "Restore", "Purge", "Select all"]);
+        says(&a11y, &["Purged automatically in 24 hr."]);
+        never_says(&a11y, &["Purge 1"]);
+    }
+
+    #[test]
+    fn archiving_opens_the_section_with_that_box_ready_to_purge() {
+        let mut s = shell();
+        assert!(!s.shell.archived_open);
+        archive(&mut s, &["demo-api"]);
+        assert!(s.shell.archived_open);
+        assert_eq!(s.shell.archive_picks, vec![BoxRef::new("demo", "demo-api")]);
+        says(&scene(s), &["Purge 1", "Review API pagination"]);
+    }
+
+    #[test]
+    fn restore_and_purge_use_the_confirmation_sheet_and_bulk_purge_takes_the_ticked_boxes() {
+        let mut s = shell();
+        archive(&mut s, &["demo-api", "demo-tests"]);
+        s.shell.archive_picks.clear();
+        // Restore, then Purge for one row.
+        apply(&mut s, Action::ConfirmBox { key: archived_key("demo-api"), action: "unarchive".into() }, None);
+        let sheet = s.action_sheet.take().expect("the Restore sheet");
+        assert!(sheet.action == crate::app::actions::Action::Restore && sheet.targets.len() == 1);
+        apply(&mut s, Action::ConfirmBox { key: archived_key("demo-api"), action: "purge".into() }, None);
+        assert!(s.action_sheet.take().unwrap().action == crate::app::actions::Action::Purge);
+        // Nothing ticked: nothing to purge.
+        apply(&mut s, Action::PurgePicked {}, None);
+        assert!(s.action_sheet.is_none());
+        // Tick both, purge them together; a live box can't be ticked.
+        apply(&mut s, Action::PickArchived { key: archived_key("demo-api") }, None);
+        apply(&mut s, Action::PickArchived { key: archived_key("demo-ui") }, None);
+        assert_eq!(s.shell.archive_picks.len(), 1);
+        apply(&mut s, Action::PickAllArchived {}, None);
+        assert_eq!(s.shell.archive_picks.len(), 2);
+        apply(&mut s, Action::PurgePicked {}, None);
+        let sheet = s.action_sheet.take().expect("the Purge sheet");
+        assert!(sheet.action == crate::app::actions::Action::Purge && sheet.targets.len() == 2);
+        // Select all twice unticks.
+        apply(&mut s, Action::PickAllArchived {}, None);
+        assert!(s.shell.archive_picks.is_empty());
+    }
+
+    #[test]
+    fn the_purge_note_counts_down_the_servers_day() {
+        use crate::ui::psycho::shell::purge_note;
+        assert_eq!(purge_note(None, 0), "Purged automatically 24 hours after it was archived.");
+        assert_eq!(purge_note(Some(0), 3_600), "Purged automatically in 23 hr.");
+        assert_eq!(purge_note(Some(0), 86_400 - 600), "Purged automatically in 10 min.");
+        assert_eq!(purge_note(Some(0), 86_400 - 30), "Purged automatically in under a minute.");
+        assert_eq!(purge_note(Some(0), 90_000), "Purged automatically soon.");
+    }
+
+    /// Archive is in the ⋯ menu and the sidebar's context menu (both are the box menu) for a box
+    /// that isn't archived; an archived one offers Restore and Purge instead.
+    #[test]
+    fn the_box_menu_offers_archive_then_restore_and_purge() {
+        use crate::app::actions::Action as A;
+        let mut s = shell();
+        let live = s.host("demo").unwrap().find("demo-api").unwrap().clone();
+        assert!(A::Archive.available(&live) && !A::Purge.available(&live) && !A::Restore.available(&live));
+        archive(&mut s, &["demo-api"]);
+        let gone = s.host("demo").unwrap().find("demo-api").unwrap().clone();
+        assert!(!A::Archive.available(&gone) && A::Purge.available(&gone) && A::Restore.available(&gone));
+    }
+
+    /// The header's ports pill and the panel's Services count the same forwards, the desktop
+    /// included.
+    #[test]
+    fn the_ports_pill_counts_every_forward_the_services_tab_lists() {
+        let s = open_box("demo-ui");
+        let listed = s.services.ports().count();
+        assert!(listed >= 3, "the demo box forwards the desktop and two more: {listed}");
+        let sel = s.live_selection.clone().expect("a box is open");
+        let h = s.hosts.iter().find(|h| h.id == sel.host).expect("its computer");
+        let b = h.find(&sel.id).expect("the box");
+        let model = crate::ui::psycho::workspace::box_header_model(&s, h, b, false, 1400.0);
+        assert_eq!(model.pills.ports as usize, listed);
+        let desktops = s.services.ports().filter(|f| f.report.is_desktop()).count();
+        assert!(desktops >= 1 && model.pills.ports as usize > listed - desktops, "the desktop is counted");
+        says(&scene(open_box("demo-ui")), &[&format!("{listed} ports")]);
     }
 
     /// One place shows a box's facts: the panel. Its sections are built from the same models the
@@ -3788,7 +3905,7 @@ mod new_shell {
             says(&a11y, &["4 needs you", "Open the panel", "Box actions"]);
             let full = a11y.contains("claude-sonnet 38% \u{b7} 5h / 62% wk");
             let numbers = a11y.contains("38% / 62%") && !a11y.contains("claude-sonnet");
-            let ports = a11y.contains("2 ports");
+            let ports = a11y.contains("3 ports");
             // Never the usage in two forms at once.
             assert!(!(full && numbers), "{width}: both usage forms");
             seen.push((width, full, numbers, ports));
