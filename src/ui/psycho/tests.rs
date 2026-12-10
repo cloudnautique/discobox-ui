@@ -3511,6 +3511,7 @@ mod new_shell {
             .into_iter()
             .chain([("demo-ui", true), ("demo-manager", true)])
         {
+            // The window can't be narrower than its minimum, 1000.
             for width in (1000..=1700).step_by(20) {
                 let mut s = open_box(id);
                 if long {
@@ -3549,25 +3550,45 @@ mod new_shell {
         }
     }
 
+    /// Text measures differently on each platform, so no width is named here: the header is swept
+    /// from wide to narrow and the test asserts the order in which its pieces go.
     #[test]
     fn a_narrow_header_drops_the_pill_bar_a_piece_at_a_time() {
-        let at = |width: f32| {
-            let mut rt = Runtime::new(open_box("demo-ui"), crate::ui::view, (width, 850.0), Env::new(true, 1.0));
+        // (the full usage label, the bare numbers, the ports pill) at each width, widest first.
+        let mut seen: Vec<(i32, bool, bool, bool)> = Vec::new();
+        for width in (800..=1600).rev().step_by(20) {
+            let mut rt = Runtime::new(open_box("demo-ui"), crate::ui::view, (width as f32, 850.0), Env::new(true, 1.0));
             rt.frame(0.0);
             rt.frame(0.1);
-            rt.a11y_json()
-        };
-        let wide = at(1500.0);
-        says(&wide, &["claude-sonnet 38% \u{b7} 5h / 62% wk", "2 ports", "4 needs you"]);
-        let usage_as_numbers = at(1240.0);
-        says(&usage_as_numbers, &["38% / 62%", "2 ports"]);
-        never_says(&usage_as_numbers, &["claude-sonnet"]);
-        let no_usage = at(1140.0);
-        never_says(&no_usage, &["38% / 62%"]);
-        says(&no_usage, &["2 ports", "Open the panel"]);
-        let least = at(1000.0);
-        never_says(&least, &["pill-ports", "pill-usage"]);
-        says(&least, &["4 needs you", "Open the panel", "Box actions"]);
+            let a11y = rt.a11y_json();
+            // Always there, however narrow.
+            says(&a11y, &["4 needs you", "Open the panel", "Box actions"]);
+            let full = a11y.contains("claude-sonnet 38% \u{b7} 5h / 62% wk");
+            let numbers = a11y.contains("38% / 62%") && !a11y.contains("claude-sonnet");
+            let ports = a11y.contains("2 ports");
+            // Never the usage in two forms at once.
+            assert!(!(full && numbers), "{width}: both usage forms");
+            seen.push((width, full, numbers, ports));
+        }
+        let widest = seen[0];
+        assert!(widest.1 && widest.3, "the widest header shows the full label and the ports: {widest:?}");
+        // Where a piece was last shown, as the width falls; None when it never was.
+        let last =
+            |show: fn(&(i32, bool, bool, bool)) -> bool| seen.iter().filter(|row| show(row)).map(|row| row.0).min();
+        let (full, numbers, ports) = (last(|r| r.1), last(|r| r.2), last(|r| r.3));
+        let (full, numbers) = (full.expect("the label showed"), numbers.expect("the numbers showed"));
+        // The full label goes first, then the numbers, then the ports pill.
+        assert!(full > numbers, "the numbers outlast the full label: {full} vs {numbers}");
+        if let Some(ports) = ports {
+            assert!(numbers >= ports, "the ports pill outlasts the numbers: {numbers} vs {ports}");
+        }
+        // Each piece goes once and stays gone: nothing comes back at a narrower width.
+        for (name, show) in
+            [("label", (|r: &(i32, bool, bool, bool)| r.1) as fn(&(i32, bool, bool, bool)) -> bool), ("ports", |r| r.3)]
+        {
+            let first_gone = seen.iter().position(|r| !show(r)).unwrap_or(seen.len());
+            assert!(seen[first_gone..].iter().all(|r| !show(r)), "the {name} came back at a narrower width");
+        }
     }
 
     fn harnesses_page() -> State {
