@@ -2,7 +2,7 @@
 //! which is either [`ApiClient`] (the REST API over a local socket, HTTPS or iroh) or the offline
 //! demo fixtures. Operations keep discobox-ui's companion names so the two stay comparable.
 
-mod api;
+pub(crate) mod api;
 pub use api::{OWN_BOX, server_error_message};
 pub mod attach;
 mod demo;

@@ -539,8 +539,9 @@ impl Client for DemoClient {
             }
             Operation::BindSecret => {
                 let body = request.payload.clone().unwrap_or_else(|| json!({}));
-                let known =
-                    inner.made_secrets.iter().any(|s| s["id"] == body["secretId"]) || body["secretId"] == "demo-github";
+                // `CreateSecretBindingBody` names the secret by `secret`, a name or an ID.
+                let known = inner.made_secrets.iter().any(|s| s["id"] == body["secret"] || s["name"] == body["secret"])
+                    || body["secret"] == "demo-github";
                 if !known {
                     return Err(ClientError::new("No such secret."));
                 }
@@ -598,8 +599,8 @@ impl Client for DemoClient {
                 };
                 ok(
                     json!({"harness":{"id":request.harness_id,"name":name,"configured":configured,"revision":revision,"saveBack":{"version":1},"configuredFiles":configured_files},
-                    "bindings":bindings,"secrets":[{"id":"demo-login","type":"oauth","name":"Agent subscription","oauth":{"accessTokenExpiresAt":chrono::Utc::now().timestamp() + 3600,"refreshable":true}},
-                    {"id":"demo-login-expired","type":"oauth","name":"Old subscription","oauth":{"accessTokenExpiresAt":chrono::Utc::now().timestamp() - 86400,"refreshable":true}},
+                    "bindings":bindings,"secrets":[{"id":"demo-login","type":"oauth","name":"Agent subscription","oauth":{"accessTokenExpiresAt":(chrono::Utc::now().timestamp() + 3600) * 1000,"refreshable":true}},
+                    {"id":"demo-login-expired","type":"oauth","name":"Old subscription","oauth":{"accessTokenExpiresAt":(chrono::Utc::now().timestamp() - 86400) * 1000,"refreshable":false}},
                     {"id":"demo-key","type":"token","name":"API key"}],"rejections":[]}),
                 )
             }

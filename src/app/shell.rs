@@ -171,30 +171,19 @@ pub fn needs_no_sign_in(config: &HarnessConfig) -> bool {
     [config.id.as_str(), config.name.as_str()].iter().any(|v| NONE.contains(&v.trim().to_lowercase().as_str()))
 }
 
-/// When an `oauth` secret's access token runs out, in seconds since the epoch. The server reports
-/// `oauth.accessTokenExpiresAt` as an integer in seconds or milliseconds, or as a time.
+/// When an `oauth` secret's access token goes stale, in seconds since the epoch. The spec's
+/// `Secret.oauth.accessTokenExpiresAt` is an int64 in unix milliseconds, absent when unknown.
 fn token_expiry(secret: &serde_json::Value) -> Option<f64> {
-    let at = &secret["oauth"]["accessTokenExpiresAt"];
-    let seconds = at
-        .as_f64()
-        .map(|n| if n > 1e11 { n / 1000.0 } else { n })
-        .or_else(|| chrono::DateTime::parse_from_rfc3339(at.as_str()?).ok().map(|t| t.timestamp() as f64))?;
-    (seconds > 0.0).then_some(seconds)
-}
-
-/// The causes in `list-secret-rejections` that mean a secret no longer signs anything in: a refresh
-/// that failed, or a request the provider rejected.
-fn is_refusal(cause: &str) -> bool {
-    let cause = cause.to_lowercase();
-    cause.contains("refresh-failed") || cause.contains("refresh_failed") || cause.contains("rejected")
+    let ms = secret["oauth"]["accessTokenExpiresAt"].as_i64().filter(|ms| *ms > 0)?;
+    Some(ms as f64 / 1000.0)
 }
 
 /// Reads what a harness's details say. A saved-login secret existing is not being signed in, so
 /// this looks for evidence, in this order:
 ///
-/// 1. the server's rejection records for the secret (a failed refresh, a rejected request): refused;
+/// 1. the server's rejection records for the secret (`list-secret-rejections`): refused;
 /// 2. the secret's `oauth` metadata: an access token that hasn't expired is a sign-in, one that has
-///    is an expired saved login, and a secret that says nothing is unknown.
+///    is an expired saved login unless it is `refreshable`, and a secret that says nothing is unknown.
 ///
 /// The last check's result is weighed by the caller, who has it.
 pub fn login_of(details: &serde_json::Value, now: f64) -> Login {
@@ -204,14 +193,13 @@ pub fn login_of(details: &serde_json::Value, now: f64) -> Login {
         let id = binding["secretId"].as_str()?;
         secrets.iter().find(|s| s["id"].as_str() == Some(id)).cloned()
     };
+    // `SecretRejection`: live state, "a credential an upstream refused that this control plane
+    // cannot renew", cleared when the credential is replaced or works again. Any record for the
+    // secret (`unrefreshable`, `refresh-failed`, `rejected-after-refresh`) means a person has to
+    // sign in again.
     let rejected = |id: &str| -> bool {
         let records = details["rejections"].as_array().cloned().unwrap_or_default();
-        records.iter().any(|r| {
-            r["secretId"].as_str() == Some(id)
-                && ["cause", "reason", "state", "kind", "outcome"]
-                    .iter()
-                    .any(|k| r[*k].as_str().is_some_and(is_refusal))
-        })
+        records.iter().any(|r| r["secretId"].as_str() == Some(id))
     };
     let used: Vec<_> = bound.iter().filter(|b| b["use"].as_bool() != Some(false)).collect();
     if used.is_empty() {
@@ -226,6 +214,9 @@ pub fn login_of(details: &serde_json::Value, now: f64) -> Login {
     };
     match token_expiry(login) {
         Some(at) if at > now => Login::Saved,
+        // An access token that has gone stale renews itself when the secret is `refreshable`, so the
+        // expiry says nothing against it; nothing says it worked either.
+        Some(_) if login["oauth"]["refreshable"].as_bool() == Some(true) => Login::Unknown,
         Some(_) => Login::Expired,
         None => Login::Unknown,
     }
@@ -928,25 +919,30 @@ mod tests {
     #[test]
     fn a_saved_login_is_signed_in_only_with_evidence() {
         let now = 1_800_000_000.0;
-        let oauth = |expires: serde_json::Value| serde_json::json!({"id":"s","type":"oauth","oauth":{"accessTokenExpiresAt":expires,"refreshable":true}});
+        // `Secret.oauth`: accessTokenExpiresAt is unix milliseconds, refreshable a bool.
+        let oauth = |ms: i64, refreshable: bool| serde_json::json!({"id":"s","type":"oauth","oauth":{"accessTokenExpiresAt":ms,"refreshable":refreshable}});
         let none = serde_json::json!([]);
-        // An access token that hasn't expired, in seconds or in milliseconds.
-        assert_eq!(login_of(&details(oauth(1_800_003_600.into()), none.clone()), now), Login::Saved);
-        assert_eq!(login_of(&details(oauth(1_800_003_600_000_i64.into()), none.clone()), now), Login::Saved);
-        // One that ran out, and nothing says it still works.
-        assert_eq!(login_of(&details(oauth(1_700_000_000.into()), none.clone()), now), Login::Expired);
-        // A secret that says nothing about itself proves nothing.
+        // An access token that hasn't expired.
+        assert_eq!(login_of(&details(oauth(1_800_003_600_000, true), none.clone()), now), Login::Saved);
+        // One that ran out and can't renew itself: expired. One that can renew itself says nothing
+        // against the login, and nothing for it either.
+        assert_eq!(login_of(&details(oauth(1_700_000_000_000, false), none.clone()), now), Login::Expired);
+        assert_eq!(login_of(&details(oauth(1_700_000_000_000, true), none.clone()), now), Login::Unknown);
+        // Seconds are not milliseconds: a seconds value reads as 1970, long expired.
+        assert_eq!(login_of(&details(oauth(1_800_003_600, false), none.clone()), now), Login::Expired);
+        // A secret that says nothing about itself proves nothing; 0 is "unknown" too.
         let bare = serde_json::json!({"id":"s","type":"oauth"});
         assert_eq!(login_of(&details(bare.clone(), none.clone()), now), Login::Unknown);
-        // The server's own record of a failed refresh or a rejected request wins over a token that
-        // still looks valid.
-        for cause in ["refresh-failed", "rejected", "rejected-after-retry", "rejected-after-refresh"] {
-            let rejections = serde_json::json!([{"secretId":"s","cause":cause}]);
-            assert_eq!(login_of(&details(oauth(1_800_003_600.into()), rejections), now), Login::Refused, "{cause}");
+        assert_eq!(login_of(&details(oauth(0, true), none.clone()), now), Login::Unknown);
+        // The server's own record that it refused the secret wins over a token that still looks
+        // valid: any of the schema's three reasons.
+        for reason in ["unrefreshable", "refresh-failed", "rejected-after-refresh"] {
+            let rejections = serde_json::json!([{"secretId":"s","reason":reason,"host":"api.example.com"}]);
+            assert_eq!(login_of(&details(oauth(1_800_003_600_000, true), rejections), now), Login::Refused, "{reason}");
         }
         // A rejection of some other secret doesn't count against this one.
-        let other = serde_json::json!([{"secretId":"elsewhere","cause":"refresh-failed"}]);
-        assert_eq!(login_of(&details(oauth(1_800_003_600.into()), other), now), Login::Saved);
+        let other = serde_json::json!([{"secretId":"elsewhere","reason":"refresh-failed"}]);
+        assert_eq!(login_of(&details(oauth(1_800_003_600_000, true), other), now), Login::Saved);
         // Nothing bound: not signed in. A token that isn't a login is a credential.
         assert_eq!(login_of(&serde_json::json!({"bindings":[],"secrets":[]}), now), Login::NotSignedIn);
         let key = serde_json::json!({"id":"s","type":"token"});

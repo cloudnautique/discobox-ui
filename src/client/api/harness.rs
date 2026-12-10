@@ -27,9 +27,8 @@ impl ApiClient {
             // The server's record of secrets it refused or failed to refresh (`list-secret-rejections`)
             // is evidence a saved login no longer works. A server that doesn't offer it, or a sign-in
             // that can't read it, says nothing either way.
-            let rejections = read(format!("{base}/secret-rejections"))
-                .map(|data| data.get("rejections").cloned().unwrap_or(data))
-                .unwrap_or(Value::Null);
+            let rejections =
+                read(format!("{base}/secret-rejections")).map(|data| rejection_records(&data)).unwrap_or(Value::Null);
             return encode(json!({
                 "harness": config, "bindings":bindings, "secrets":secrets["secrets"], "notice":notice,
                 "rejections": rejections
@@ -71,4 +70,9 @@ impl ApiClient {
 
 fn encode(value: Value) -> Result<Vec<u8>> {
     Ok(serde_json::to_vec(&value).expect("JSON"))
+}
+
+/// `ListSecretRejectionsBody`: `{"secretRejections": [SecretRejection]}`.
+pub(crate) fn rejection_records(body: &Value) -> Value {
+    body["secretRejections"].clone()
 }

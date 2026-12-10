@@ -6,7 +6,7 @@ mod approval_api;
 #[path = "credential_api.rs"]
 mod credential_api;
 mod delivery;
-mod harness;
+pub(crate) mod harness;
 #[path = "usage_api.rs"]
 mod usage_api;
 pub(super) mod workspace;

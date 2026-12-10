@@ -4928,7 +4928,9 @@ mod new_shell {
             (b["target"].as_str(), b["envVar"].as_str(), b["delegate"].as_bool()),
             (Some(manager.as_str()), Some("GH_TOKEN"), Some(true))
         );
-        assert_eq!(b["secretId"], "demo-secret-1");
+        assert_eq!(b["secret"], "demo-secret-1");
+        assert_eq!((b["targetKind"].as_str(), b["use"].as_bool()), (Some("sandbox"), Some(true)));
+        assert!(b.get("ttlSeconds").is_none() && b.get("routes").is_none(), "the secret’s own limits apply");
         assert!(matches!(s.shell.onboarding.github.progress, Progress::Done(_)));
         assert!(s.shell.onboarding.github.token.text.is_empty(), "the field was cleared");
     }
@@ -4969,7 +4971,7 @@ mod new_shell {
         assert!(asked_of(&server, Operation::CreateSecret).is_empty(), "no new secret");
         let bound = asked_of(&server, Operation::BindSecret);
         assert_eq!(bound.len(), 1);
-        assert_eq!(bound[0].payload.as_ref().unwrap()["secretId"], "demo-github");
+        assert_eq!(bound[0].payload.as_ref().unwrap()["secret"], "demo-github");
         assert_eq!(bound[0].payload.as_ref().unwrap()["delegate"], true);
     }
 
@@ -5097,8 +5099,7 @@ mod new_shell {
         use crate::app::shell::{HarnessConfig, Login, login_of, needs_no_sign_in};
         use serde_json::json;
         let now = crate::usage::unix_now() as f64;
-        let secrets =
-            json!([{"id":"o","type":"oauth","oauth":{"accessTokenExpiresAt": now + 3600.0}},{"id":"t","type":"token"}]);
+        let secrets = json!([{"id":"o","type":"oauth","oauth":{"accessTokenExpiresAt": ((now + 3600.0) * 1000.0) as i64}},{"id":"t","type":"token"}]);
         let bound = |ids: &[(&str, bool)]| json!({"secrets": secrets, "bindings": ids.iter().map(|(id, used)| json!({"secretId": id, "use": used})).collect::<Vec<_>>()});
         assert_eq!(login_of(&bound(&[("o", true)]), now), Login::Saved);
         assert_eq!(login_of(&bound(&[("t", true)]), now), Login::Credential);
