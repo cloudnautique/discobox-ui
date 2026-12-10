@@ -5191,6 +5191,24 @@ mod new_shell {
         s
     }
 
+    /// The script draws again only when its model changes, and the terminal slot is Rust's: the
+    /// model has to move with the terminal, or the pane stays on "Loading the terminal…".
+    #[test]
+    fn step_two_draws_again_when_its_terminal_changes() {
+        use std::hash::{Hash, Hasher};
+        let mut s = on_step_two();
+        let hash = |s: &State| {
+            let (h, b) = super::onboarding::agent_box(s).expect("step 2 shows its box");
+            let mut hasher = std::hash::DefaultHasher::new();
+            super::onboarding::agent_step(s, h, b, false).hash(&mut hasher);
+            hasher.finish()
+        };
+        let before = hash(&s);
+        assert!(s.terminal().is_some(), "the demo box has a terminal here");
+        s.terminal_mut().unwrap().output(b"hello from the agent");
+        assert_ne!(before, hash(&s), "new terminal output moves the model");
+    }
+
     fn settle(s: &mut State, from: f64) {
         for t in 0..4 {
             s.tick(from + f64::from(t) * 3.0);

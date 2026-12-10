@@ -41,6 +41,8 @@ const MAX_FAILURES: u32 = 20;
 const STALE_SECONDS: f64 = 5.0;
 /// A read the server refused for this sign-in is asked again after this long.
 const REFUSED_SECONDS: f64 = 300.0;
+/// How long a box's first terminal read may take before the pane says so and offers Retry.
+const EXECS_TIMEOUT: f64 = 20.0;
 /// Preferences are written this long after the last change.
 const SAVE_DELAY: f64 = 0.6;
 
@@ -289,6 +291,8 @@ pub struct Details {
     pub screen_error: Option<String>,
     running: bool,
     loading_execs: bool,
+    /// When the read in flight began.
+    reading_since: f64,
     exec_revision: u64,
     loading_screen: bool,
     next_execs: f64,
@@ -323,6 +327,7 @@ impl Details {
             screen_error: None,
             running,
             loading_execs: false,
+            reading_since: 0.0,
             exec_revision: 0,
             loading_screen: false,
             next_execs: 0.0,
@@ -1381,6 +1386,7 @@ impl State {
                     .as_mut()
                     .filter(|d| d.target == target && d.generation == generation && d.exec_revision == revision)
                 else {
+                    crate::diag::log("details", format!("{} execs result dropped as stale", target.id));
                     return;
                 };
                 d.loading_execs = false;
@@ -1540,10 +1546,42 @@ impl State {
             d.previews.clear();
             changed = true;
         }
+        if let Some(d) = self.details.as_mut()
+            && d.loading_execs
+            && !d.loaded
+            && d.error.is_none()
+            && now - d.reading_since > EXECS_TIMEOUT
+        {
+            // The read is still out. Say so instead of loading forever; the late answer is dropped.
+            crate::diag::log(
+                "details",
+                format!("{} execs read timed out after {EXECS_TIMEOUT} s: showing an error with Retry", d.target.id),
+            );
+            d.loading_execs = false;
+            d.exec_revision += 1;
+            d.error = Some(format!("This box's terminal didn\u{2019}t load within {EXECS_TIMEOUT:.0} seconds."));
+            d.error_refused = false;
+            d.next_execs = f64::INFINITY;
+            changed = true;
+        }
         let Some(d) = &self.details else { return changed };
         let target = d.target.clone();
-        let Some(h) = self.host(&target.host).filter(|h| h.connection.is_connected()) else { return changed };
-        let Some(project) = h.project_id.clone() else { return changed };
+        let Some(h) = self.host(&target.host).filter(|h| h.connection.is_connected()) else {
+            crate::diag::log_changed(
+                &format!("details.skip.{}", target.id),
+                "details",
+                format!("{} not read: host {} is not connected", target.id, target.host),
+            );
+            return changed;
+        };
+        let Some(project) = h.project_id.clone() else {
+            crate::diag::log_changed(
+                &format!("details.skip.{}", target.id),
+                "details",
+                format!("{} not read: host {} has no project id yet", target.id, target.host),
+            );
+            return changed;
+        };
         // A box can't open itself through the server: say so without asking it.
         if self.own_box.as_deref() == Some(target.id.as_str()) {
             let d = self.details.as_mut().unwrap();
@@ -1574,13 +1612,31 @@ impl State {
             let details = self.details.as_mut().unwrap();
             details.loading_execs = true;
             let revision = details.exec_revision;
+            details.reading_since = now;
             if scheduled {
                 self.host_mut(&target.host).unwrap().reads.start();
             }
+            crate::diag::log(
+                "details",
+                format!("{} execs read started (revision {revision}, scheduled {scheduled})", t.id),
+            );
             self.jobs.spawn(move || {
+                let began = std::time::Instant::now();
                 let result = c
                     .perform(&Request::new(Operation::Execs).project(p).sandbox(&t.id))
                     .and_then(|body| decode::<ExecList>(Operation::Execs, &body));
+                crate::diag::log(
+                    "details",
+                    format!(
+                        "{} execs read finished after {} ms: {}",
+                        t.id,
+                        began.elapsed().as_millis(),
+                        match &result {
+                            Ok(list) => format!("ok, {} exec(s)", list.execs.len()),
+                            Err(e) => format!("error: {}", e.message),
+                        }
+                    ),
+                );
                 let host = t.host.clone();
                 let message = Msg::Execs { target: t, generation, revision, result };
                 Msg::ReadFinished { host, generation, scheduled, message: Box::new(message) }
@@ -1602,6 +1658,20 @@ impl State {
             });
         }
         changed
+    }
+
+    /// Read the selected box's terminals again after a failed or timed-out read (the pane's Retry).
+    pub fn retry_details(&mut self) {
+        let now = self.now;
+        if let Some(d) = self.details.as_mut() {
+            d.loading_execs = false;
+            d.exec_revision += 1;
+            d.error = None;
+            d.error_refused = false;
+            d.loaded = false;
+            d.next_execs = now;
+        }
+        self.tick_details(now, false);
     }
 
     /// Show another terminal of the selected box.
@@ -4295,6 +4365,32 @@ mod tests {
         let details = s.details.as_ref().unwrap();
         assert!(Details::is_saved_screen(details.screen.as_ref().unwrap(), details.shown()));
         assert!(details.screen.as_ref().unwrap().lines[0].contains("Claude Code"));
+    }
+
+    #[test]
+    fn a_terminal_list_that_never_arrives_times_out_with_an_error_and_retry() {
+        let mut s = demo();
+        s.select(r("demo-ui"));
+        s.tick_details(0.0, false);
+        let d = s.details.as_mut().unwrap();
+        d.loaded = false;
+        d.error = None;
+        d.loading_execs = true;
+        d.reading_since = 0.0;
+        assert!(!s.tick_details(EXECS_TIMEOUT - 1.0, false) || s.details.as_ref().unwrap().error.is_none());
+        assert!(s.tick_details(EXECS_TIMEOUT + 1.0, false));
+        let d = s.details.as_ref().unwrap();
+        assert!(
+            d.error.as_deref().is_some_and(|e| e.contains("didn\u{2019}t load within 20 seconds")),
+            "{:?}",
+            d.error
+        );
+        assert!(!d.loading_execs);
+        s.now = EXECS_TIMEOUT + 2.0;
+        s.retry_details();
+        let d = s.details.as_ref().unwrap();
+        assert!(d.error.is_none(), "Retry clears the error and reads again");
+        assert!(d.loading_execs || d.loaded);
     }
 
     #[test]

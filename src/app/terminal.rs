@@ -246,12 +246,41 @@ impl State {
 
     fn current_pane(&self, slot: Slot) -> Option<&Pane> {
         let pane = self.pane_slot(slot).as_ref()?;
-        let (host, target, exec) = self.running_terminal(slot)?;
-        (&pane.scope.target == target
+        let Some((host, target, exec)) = self.running_terminal(slot) else {
+            crate::diag::log_changed(
+                "pane.hidden",
+                "attach",
+                format!(
+                    "{}/{} pane exists but is not shown: no running terminal for the slot (selected={} live_selection={} details_shown={:?})",
+                    pane.scope.target.id,
+                    pane.scope.exec,
+                    self.selected.as_ref() == Some(&pane.scope.target),
+                    self.live_selection.as_ref() == Some(&pane.scope.target),
+                    self.details.as_ref().and_then(|d| d.shown()).map(|e| (e.id.clone(), e.tty, e.is_running()))
+                ),
+            );
+            return None;
+        };
+        let matches = &pane.scope.target == target
             && pane.scope.exec == exec.id
             && pane.scope.generation == host.generation
-            && pane.scope.project == host.project_id)
-            .then_some(pane)
+            && pane.scope.project == host.project_id;
+        if !matches {
+            crate::diag::log_changed(
+                "pane.hidden",
+                "attach",
+                format!(
+                    "{}/{} pane exists but is not shown: scope differs (target={} exec={} generation={} project={})",
+                    pane.scope.target.id,
+                    pane.scope.exec,
+                    &pane.scope.target == target,
+                    pane.scope.exec == exec.id,
+                    pane.scope.generation == host.generation,
+                    pane.scope.project == host.project_id
+                ),
+            );
+        }
+        matches.then_some(pane)
     }
 
     pub fn terminal(&self) -> Option<&Terminal> {

@@ -175,6 +175,11 @@ pub struct AgentStepModel {
     /// *Start it* is offered.
     pub can_start: bool,
     pub animate: bool,
+    /// What the terminal slot shows (not sent to the script). The script draws again only when its
+    /// model changes, and the slot is Rust's: without this, the slot stays on "Loading the terminal…".
+    #[serde(skip)]
+    #[cfg_attr(test, ts(skip))]
+    pub terminal: u64,
 }
 
 /// The manager the agent proposed, and where *Create it* stands.
@@ -366,7 +371,27 @@ pub fn agent_step(s: &State, h: &crate::app::Host, b: &crate::model::Sandbox, an
     } else {
         ("stopped", true)
     };
-    AgentStepModel { agent, needs, so_far, proposal, resting: resting.into(), can_start, animate }
+    let terminal = terminal_key(s, &target);
+    AgentStepModel { agent, needs, so_far, proposal, resting: resting.into(), can_start, animate, terminal }
+}
+
+/// A hash of what the terminal slot would show now: the model hashes it, so the slot is drawn
+/// again when the terminal loads, connects, drops or ends.
+fn terminal_key(s: &State, target: &crate::app::BoxRef) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::hash::DefaultHasher::new();
+    let slot = crate::app::terminal::Slot::Workspace;
+    s.terminal().map(|t| (t.revision(), t.size().cols, t.size().rows)).hash(&mut h);
+    format!("{:?}", s.terminal_status(slot)).hash(&mut h);
+    s.previous_terminal(slot).is_some().hash(&mut h);
+    if let Some(d) = s.details.as_ref().filter(|d| &d.target == target) {
+        d.loaded.hash(&mut h);
+        d.error.hash(&mut h);
+        d.shown().map(|e| (&e.id, e.is_running())).hash(&mut h);
+        d.screen.as_ref().map(|x| (&x.lines, &x.scrollback, x.exited)).hash(&mut h);
+        d.screen_error.hash(&mut h);
+    }
+    h.finish()
 }
 
 pub fn apply(s: &mut State, action: Action) {

@@ -69,6 +69,7 @@ pub struct Terminal {
     writable: bool,
     wheel: wheel::Wheel,
     select_title_after_layout: bool,
+    revision: u64,
 }
 
 impl Terminal {
@@ -85,6 +86,7 @@ impl Terminal {
             writable: false,
             wheel: wheel::Wheel::default(),
             select_title_after_layout: false,
+            revision: 0,
         }
     }
 
@@ -109,11 +111,17 @@ impl Terminal {
         }
     }
 
+    /// Changes whenever what the terminal draws can: output, size, selection, scrolling.
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
     pub fn size(&self) -> Size {
         self.size
     }
 
     pub fn resize(&mut self, size: Size) {
+        self.revision = self.revision.wrapping_add(1);
         if self.size != size {
             self.grid.resize(size);
             self.size = size;
@@ -135,6 +143,7 @@ impl Terminal {
     }
 
     pub fn output(&mut self, bytes: &[u8]) {
+        self.revision = self.revision.wrapping_add(1);
         let wheel_modes = TermMode::ALT_SCREEN | TermMode::MOUSE_MODE | TermMode::ALTERNATE_SCROLL;
         let old_wheel_modes = *self.grid.mode() & wheel_modes;
         self.parser.advance(&mut self.grid, bytes);
@@ -250,6 +259,7 @@ impl Terminal {
     }
 
     pub fn select_all(&mut self) {
+        self.revision = self.revision.wrapping_add(1);
         let mut selection =
             Selection::new(SelectionType::Simple, Point::new(self.grid.topmost_line(), Column(0)), Side::Left);
         selection.update(Point::new(self.grid.bottommost_line(), self.grid.last_column()), Side::Right);
@@ -257,6 +267,7 @@ impl Terminal {
     }
 
     pub fn select_at(&mut self, x: f32, y: f32, start: bool, clicks: u32) {
+        self.revision = self.revision.wrapping_add(1);
         let col = ((x / CELL_WIDTH) as usize).min(self.grid.last_column().0);
         let line = ((y / CELL_HEIGHT) as usize).min(self.grid.bottommost_line().0 as usize);
         let point = Point::new(Line(line as i32 - self.grid.grid().display_offset() as i32), Column(col));
@@ -325,6 +336,26 @@ mod tests {
         assert_eq!(term.grid.grid()[Line(0)][Column(0)].c, 'o');
         term.output(b"\x1b[?1049l");
         assert_eq!(term.grid.grid()[Line(0)][Column(0)].c, 'h');
+    }
+
+    #[test]
+    fn the_revision_moves_with_everything_the_terminal_draws() {
+        let mut term = Terminal::new(Size { cols: 10, rows: 2 });
+        let mut last = term.revision();
+        let mut moved = |term: &Terminal| {
+            let now = term.revision();
+            let did = now != last;
+            last = now;
+            did
+        };
+        term.output(b"hi");
+        assert!(moved(&term), "output");
+        term.resize(Size { cols: 12, rows: 3 });
+        assert!(moved(&term), "resize");
+        term.select_at(0.0, 0.0, true, 1);
+        assert!(moved(&term), "selection");
+        term.scroll(rune::WheelEvent::new(0.0, CELL_HEIGHT).precise(true));
+        assert!(moved(&term), "scroll");
     }
 
     #[test]

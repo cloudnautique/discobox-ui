@@ -396,10 +396,28 @@ pub fn terminal(
     } else if let Some(d) = d.filter(|d| d.error_refused && d.error.is_some()) {
         refused_terminal(s, d, p)
     } else if let Some(error) = error.or_else(|| d.and_then(|d| d.error.as_deref())) {
-        message(error)
+        col().gap(8.0).child(message(error)).children(d.map(|_| {
+            button("terminal-retry", "Retry", false, p)
+                .key("terminal-retry")
+                .on_press(|s: &mut State| s.retry_details())
+        }))
     } else if e.is_none() && d.is_some_and(|d| d.loaded) {
         message("This box has no agent terminal yet.")
     } else {
+        crate::diag::log_changed(
+            "terminal.loading",
+            "attach",
+            format!(
+                "showing 'Loading the terminal': pane={} details={} loaded={} error={:?} shown={:?} exec={:?} screen={}",
+                s.terminal().is_some(),
+                d.is_some(),
+                d.is_some_and(|d| d.loaded),
+                d.and_then(|d| d.error.clone()),
+                d.and_then(Details::shown).map(|x| x.id.clone()),
+                e.map(|x| x.id.clone()),
+                screen.is_some()
+            ),
+        );
         message("Loading the terminal…")
     };
     col()

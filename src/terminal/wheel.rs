@@ -12,6 +12,7 @@ pub(super) struct Wheel {
 
 impl Terminal {
     pub fn scroll(&mut self, event: WheelEvent) {
+        self.revision = self.revision.wrapping_add(1);
         let mode = *self.grid.mode();
         let report_mouse = self.writable && mode.intersects(TermMode::MOUSE_MODE);
         let rows = accumulate(&mut self.wheel.y, wheel_cells(event.dy, CELL_HEIGHT, event.precise, event.notch));
