@@ -3573,6 +3573,63 @@ mod new_shell {
         never_says(&a11y, &["Manual refresh", "Approvals (", "approval-inbox"]);
     }
 
+    /// The header's stats pill and the panel's Details read the same listing the same way: CPU,
+    /// memory and disk for a running box, disk alone for a stopped one, and when it was last active.
+    #[test]
+    fn the_stats_pill_and_the_panel_say_the_same_readings() {
+        let mut s = open_box("demo-ui");
+        let sel = s.live_selection.clone().expect("open");
+        let at = (chrono::Utc::now() - chrono::Duration::minutes(5)).to_rfc3339();
+        for b in &mut s.hosts[0].boxes {
+            if b.id == sel.id {
+                b.runtime.last_active_at = Some(at.clone());
+            }
+        }
+        let h = &s.hosts[0];
+        let b = h.find(&sel.id).unwrap();
+        let stats = crate::resources::box_stats(b);
+        let (cpu, memory, disk) =
+            (stats.cpu.clone().expect("cpu"), stats.memory.clone().expect("memory"), stats.disk.clone().expect("disk"));
+        let header = crate::ui::psycho::workspace::box_header_model(&s, h, b, false, 1600.0);
+        assert_eq!(header.pills.stats, format!("{cpu} \u{b7} {memory} \u{b7} {disk} disk"));
+        assert!(header.pills.compact == 0 && header.pills.stats_fit);
+        let panel = crate::ui::psycho::panel::model(&s, h, b, false);
+        let fact = |label: &str| panel.facts.iter().find(|f| f.label == label).map(|f| f.value.clone());
+        assert_eq!((fact("CPU"), fact("Memory"), fact("Disk")), (Some(cpu), Some(memory), Some(disk)));
+        assert_eq!(fact("Last active").as_deref(), Some("5 min ago"));
+        // On screen: the pill in a wide header, the facts under Details.
+        let mut rt = Runtime::new(s, crate::ui::view, (1800.0, 850.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        rt.frame(0.25);
+        says(&rt.a11y_json(), &[&header.pills.stats]);
+        let mut s = open_box("demo-ui");
+        s.open_panel(PanelTab::Details);
+        says(&scene(s), &["CPU", "Memory", "Disk"]);
+        // A stopped box reports disk only; with no report at all there's no pill.
+        let s = open_box("demo-api");
+        let h = &s.hosts[0];
+        let b = h.find("demo-api").unwrap();
+        let stats = crate::resources::box_stats(b);
+        assert!(stats.cpu.is_none() && stats.memory.is_none() && stats.disk.is_some());
+        let mut quiet = b.clone();
+        quiet.runtime.resources = None;
+        assert_eq!(crate::resources::box_stats(&quiet).pill(), "");
+    }
+
+    /// A narrow header drops the stats before anything else, and never forces the rest to shrink.
+    #[test]
+    fn a_narrower_header_drops_the_stats_pill_first() {
+        let s = open_box("demo-ui");
+        let h = &s.hosts[0];
+        let b = h.find("demo-ui").unwrap();
+        let pills = |w: f32| crate::ui::psycho::workspace::box_header_model(&s, h, b, false, w).pills;
+        assert!(pills(2400.0).stats_fit);
+        let first_loss =
+            (800..2400).step_by(10).rev().map(|w| w as f32).find(|w| !pills(*w).stats_fit).expect("it drops");
+        let (kept, lost) = (pills(first_loss + 10.0), pills(first_loss));
+        assert_eq!((kept.compact, lost.compact), (0, 0), "the rest is still in full when the stats go");
+    }
+
     /// Draws the state and hands it back, so a flow can go on after looking.
     fn look(s: &mut State) -> String {
         let taken = std::mem::replace(s, State::new(Vec::new(), Prefs::default()));
@@ -3809,7 +3866,14 @@ mod new_shell {
         let (h, b) = s.selected_box().unwrap();
         let inspector = crate::ui::psycho::inspector::model(&s, h, b);
         let panel = crate::ui::psycho::panel::model(&s, h, b, false);
-        assert_eq!(serde_json::to_string(&panel.facts).unwrap(), serde_json::to_string(&inspector.facts).unwrap());
+        // The panel adds the box's readings after the inspector's facts.
+        let shared = &panel.facts[..inspector.facts.len()];
+        assert_eq!(serde_json::to_string(shared).unwrap(), serde_json::to_string(&inspector.facts).unwrap());
+        assert!(
+            panel.facts[inspector.facts.len()..]
+                .iter()
+                .all(|f| ["CPU", "Memory", "Disk", "Last active"].contains(&f.label.as_str()))
+        );
         assert_eq!(serde_json::to_string(&panel.tags).unwrap(), serde_json::to_string(&inspector.tags).unwrap());
         assert!(!panel.facts.is_empty());
         let labels: Vec<_> = panel.facts.iter().map(|f| f.label.as_str()).collect();

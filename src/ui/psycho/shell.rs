@@ -125,6 +125,14 @@ pub struct ShellSidebarModel {
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub computer: Option<String>,
+    /// More than one computer is known: the brand row opens a switcher (`ComputerMenu`).
+    pub switch: bool,
+    /// What the switcher shows: *All computers*, or the one in scope.
+    pub scope: String,
+    /// Some known computer isn't connected: a warning dot on the switcher.
+    pub troubled: bool,
+    /// Rows name their computer: several are connected and none is picked.
+    pub show_computer: bool,
     /// Some computer in scope has listed its boxes.
     pub loaded: bool,
     /// Home is the open page.
@@ -202,6 +210,15 @@ pub fn model(s: &State, animate: bool) -> ShellSidebarModel {
         .collect();
     ShellSidebarModel {
         computer: computer(s),
+        switch: s.hosts.len() > 1,
+        scope: s
+            .prefs
+            .scope
+            .as_deref()
+            .and_then(|id| s.host(id))
+            .map_or_else(|| "All computers".to_owned(), |h| h.name.clone()),
+        troubled: s.hosts.iter().any(|h| !h.connection.is_connected()),
+        show_computer: s.prefs.scope.is_none() && s.hosts.iter().filter(|h| h.connection.is_connected()).count() > 1,
         loaded: s.loaded(),
         home: super::home::shown(s),
         needs: needs(s),
@@ -226,6 +243,11 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         Action::ShellMenu {} => {
             if let Some(tx) = tx {
                 crate::app_menu(s, tx);
+            }
+        }
+        Action::ComputerMenu {} => {
+            if let Some(tx) = tx {
+                crate::ui::sidebar::computers_menu(s, "side-computer", tx);
             }
         }
         Action::ShellHome {} => s.open_home(),

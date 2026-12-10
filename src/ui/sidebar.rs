@@ -356,6 +356,47 @@ fn computer_menu(s: &State, id: &str, at: impl Into<rune::PopupAnchor>, tx: &mut
     });
 }
 
+/// The new shell's computer switcher (the brand row): All computers, each computer with where its
+/// connection stands, and what can be done about one that isn't connected.
+pub fn computers_menu(s: &State, at: impl Into<rune::PopupAnchor>, tx: &mut Tx) {
+    let mut menu = PopupMenu::new();
+    if s.hosts.len() > 1 {
+        menu = menu.item(PopupItem::new("all", "All computers").checked(s.prefs.scope.is_none()));
+    }
+    for h in &s.hosts {
+        let on = s.prefs.scope.as_deref() == Some(h.id.as_str()) || s.hosts.len() == 1;
+        let badge = h.connection.badge(h.is_demo());
+        menu = menu.item(PopupItem::new(format!("show:{}", h.id), format!("{} \u{2014} {badge}", h.name)).checked(on));
+    }
+    let fixes: Vec<PopupItem> = s
+        .hosts
+        .iter()
+        .filter(|h| !h.connection.is_connected())
+        .map(|h| {
+            if matches!(h.connection, Connection::Disconnected) {
+                PopupItem::new(format!("connect:{}", h.id), format!("Connect {}", h.name))
+            } else {
+                PopupItem::new(format!("retry:{}", h.id), format!("Retry {} now", h.name))
+            }
+        })
+        .collect();
+    if !fixes.is_empty() {
+        menu = menu.separator().items(fixes);
+    }
+    menu = menu.separator().item(PopupItem::new("manage", "Manage Computers\u{2026}"));
+    tx.popup_menu(menu, at, move |s: &mut State, picked, _tx| match picked {
+        Some("all") => s.set_scope(None),
+        Some("manage") => crate::settings::open(s, Some(crate::settings::Tab::Connections)),
+        Some(other) => match other.split_once(':') {
+            Some(("show", id)) => s.set_scope(Some(id.to_owned())),
+            Some(("retry", id)) => s.retry(id),
+            Some(("connect", id)) => s.connect(id),
+            _ => {}
+        },
+        None => {}
+    });
+}
+
 /// The box list, drawn by `psycho/boxes/list.tsx`.
 fn box_list(s: &State, animate_lights: bool, p: &Palette) -> El {
     let model = super::psycho::boxes::BoxListModel {

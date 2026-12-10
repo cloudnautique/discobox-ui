@@ -161,6 +161,8 @@ export function boxHeader(_view: unknown, m: BoxHeaderModel) {
             onPress={() => dispatch({ type: "openPanel", tab: "workers" })} />}
           {pills.compact < 4 && pills.ports > 0 && <Pill k="pill-ports" text={`${pills.ports} ${pills.ports === 1 ? "port" : "ports"}`}
             onPress={() => dispatch({ type: "openPanel", tab: "services" })} />}
+          {pills.statsFit && pills.stats !== "" && <Pill k="pill-stats" text={pills.stats}
+            onPress={() => dispatch({ type: "openPanel", tab: "details" })} />}
           {pills.compact < 3 && <Pill k="pill-usage" text={pills.compact === 0 ? pills.usage.pill : pills.usage.short} hot={pills.usage.hot}
             onPress={() => dispatch({ type: "openPanel", tab: "overview" })} />}
           <row key="pill-toggle" h={24} px={6} center radius={12} role="button" label={pills.open ? "Tuck the panel" : "Open the panel"}

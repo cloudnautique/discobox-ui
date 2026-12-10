@@ -17,11 +17,11 @@ function lightOf(b: BoxItem): LightState {
 }
 
 /** The line under a row's title: what needs doing, else where it is. */
-function sub(b: BoxItem): string {
+function sub(b: BoxItem, computer: boolean): string {
   if (b.pending !== undefined) return "Working on it…";
   const first = b.thisBox ? `This box · ${b.lifecycleTitle}` : b.lifecycleTitle;
-  if (boxAttention(b)) return first;
-  const where = [b.repository, b.branch].filter((x) => x !== undefined).join(" · ");
+  if (boxAttention(b)) return computer ? `${first} · ${b.computer}` : first;
+  const where = [b.repository, b.branch, computer ? b.computer : undefined].filter((x) => x !== undefined).join(" · ");
   return where !== "" ? `${first} · ${where}` : first;
 }
 
@@ -39,7 +39,7 @@ function Home(p: { selected: boolean }) {
 }
 
 /** One row of the trees: a light, a title and a line under it. */
-function Row(p: { box: BoxItem; depth: number; animate: boolean }) {
+function Row(p: { box: BoxItem; depth: number; animate: boolean; computer: boolean }) {
   const b = p.box;
   const select = (e: UiEvent) => dispatch({ type: "selectBox", key: b.key, shift: e.shift === true, add: e.mod === true });
   return (
@@ -52,7 +52,7 @@ function Row(p: { box: BoxItem; depth: number; animate: boolean }) {
           <row w={12} center><Light state={lightOf(b)} animate={p.animate} /></row>
           <col gap={1} grow={1} minW={0}>
             <text size={12.5} weight={b.selected ? 600 : 500} color="text" noWrap truncate>{b.title}</text>
-            <text {...T.caption} noWrap truncate>{sub(b)}</text>
+            <text {...T.caption} noWrap truncate>{sub(b, p.computer)}</text>
           </col>
         </row>
       </semantics>
@@ -190,8 +190,20 @@ export function shellSidebar(_view: unknown, m: ShellSidebarModel) {
         <Dot color="accent" size={7} />
         <text size={12} weight={600} color="text" noWrap minW={58}>Discobox</text>
         <box grow={1} />
-        {m.computer !== undefined && m.computer.length <= 10 && <Label>{m.computer}</Label>}
-        {m.computer !== undefined && m.computer.length > 10 && <text {...T.caption} noWrap truncate minW={0}>{m.computer}</text>}
+        {m.switch
+          ? (
+            <row key="side-computer" h={22} px={6} gap={4} align="center" radius={6} fill="hover" role="button"
+              label={`Computers: ${m.scope}${m.troubled ? ", one isn’t connected" : ""}`} help="Switch computer" cursor="pointer" focusable hover="selection"
+              onPress={() => dispatch({ type: "computerMenu" })}>
+              {m.troubled && <Dot color="accent" size={6} />}
+              <text {...T.caption} color="text-secondary" noWrap truncate maxW={96}>{m.scope}</text>
+              <text size={9} color="text-tertiary">▾</text>
+            </row>
+          )
+          : <>
+            {m.computer !== undefined && m.computer.length <= 10 && <Label>{m.computer}</Label>}
+            {m.computer !== undefined && m.computer.length > 10 && <text {...T.caption} noWrap truncate minW={0}>{m.computer}</text>}
+          </>}
       </row>
       <col gap={2}><Home selected={m.home} /></col>
       <col grow={1} minH={0} gap={4} scrollY>
@@ -210,14 +222,14 @@ export function shellSidebar(_view: unknown, m: ShellSidebarModel) {
           )}
           {m.managers.map((g) => (
             <col key={`side-manager-${g.item.key.host}-${g.item.key.box}`} gap={2} w="full">
-              <Row box={g.item} depth={0} animate={m.animate} />
-              {g.workers.map((w: TreeBox) => <Row box={w.item} depth={Math.max(1, w.depth)} animate={m.animate} />)}
+              <Row box={g.item} depth={0} animate={m.animate} computer={m.showComputer} />
+              {g.workers.map((w: TreeBox) => <Row box={w.item} depth={Math.max(1, w.depth)} animate={m.animate} computer={m.showComputer} />)}
             </col>
           ))}
         </Section>
         <Section title={`Boxes · ${m.boxes.length}`}>
           {m.loaded && m.boxes.length === 0 && <Empty>Boxes you start yourself show up here.</Empty>}
-          {m.boxes.map((b: TreeBox) => <Row box={b.item} depth={b.depth} animate={m.animate} />)}
+          {m.boxes.map((b: TreeBox) => <Row box={b.item} depth={b.depth} animate={m.animate} computer={m.showComputer} />)}
         </Section>
         <Archived a={m.archived} />
       </col>

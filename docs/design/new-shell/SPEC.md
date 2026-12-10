@@ -581,6 +581,19 @@ manager (sidebar "+", Home's button, first run's steps) opens this step; it is n
 **Behaviour, data, acceptance**: as §6, on one harness. Reached from first run, the sidebar's
 "+" with no harness ready, and anything else that needs a harness (decision 10).
 
+### Several computers, and per-box stats
+
+With one computer the brand row names it. With two or more it is a switcher: *<scope> ▾* opens
+*All computers*, each computer with where its connection stands, *Retry <name> now* or *Connect
+<name>* for any that isn't connected, and *Manage Computers…*; a dot on the switcher says one
+isn't connected. While several computers are connected and none is picked, sidebar rows and the box
+header name their computer.
+
+The header's pill bar has one stats pill, *1.20 cores · 2.0 GiB · 3.0 GiB disk*, from the box
+listing the app already polls (CPU and memory only while it runs; disk always; nothing when none is
+reported). It is the first piece to go as the window narrows. The panel's Details lists the same
+readings as CPU, Memory and Disk, and *Last active*.
+
 ### Signing a harness in (from the Harnesses card and step 1)
 
 *Sign <Agent> in* (the card's *Sign in*, or *Set up* for one that isn't set up, and step 1's

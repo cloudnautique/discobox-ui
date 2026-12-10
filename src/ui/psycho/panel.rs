@@ -172,13 +172,31 @@ pub fn model(s: &State, h: &Host, b: &Sandbox, animate: bool) -> PanelModel {
         workers: if manager { managers::worker_rows(s, h, b) } else { Vec::new() },
         jobs: if manager { managers::files_view(s, h, b).jobs } else { Vec::new() },
         activity: if manager { managers::activity(s, h, b) } else { Vec::new() },
-        facts: details.facts,
+        facts: {
+            let mut facts = details.facts;
+            facts.extend(stat_facts(b));
+            facts
+        },
         description: details.description,
         tags: details.tags,
         services: details.services,
         usage: usage(s, h, b),
         animate,
     }
+}
+
+/// The readings the header's stats pill shows, and when the box was last active.
+fn stat_facts(b: &Sandbox) -> Vec<super::inspector::Fact> {
+    let stats = crate::resources::box_stats(b);
+    let fact = |label: &str, value: String| super::inspector::Fact { label: label.into(), value };
+    let mut facts = Vec::new();
+    facts.extend(stats.cpu.map(|v| fact("CPU", v)));
+    facts.extend(stats.memory.map(|v| fact("Memory", v)));
+    facts.extend(stats.disk.map(|v| fact("Disk", v)));
+    if let Some(at) = b.runtime.last_active_at.as_deref().and_then(crate::activity::parse_server_date) {
+        facts.push(fact("Last active", managers::ago((crate::activity::now() - at).max(0.0) as i64)));
+    }
+    facts
 }
 
 /// Runs a panel action: a pill, the toggle, a corner, Dock or Float, or the link.

@@ -295,6 +295,9 @@ pub enum Action {
     },
     /// The brand row, where the window has no toolbar menu of its own (not macOS).
     ShellMenu {},
+    /// The computer switcher on the brand row: All computers, each computer, and what to do about
+    /// one that isn't connected.
+    ComputerMenu {},
     /// One of Setup's icons: Harnesses, Credentials or Settings.
     ShellSetup {
         target: super::shell::SetupTarget,

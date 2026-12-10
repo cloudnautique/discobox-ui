@@ -90,6 +90,11 @@ pub struct PillBar {
     pub needs: u32,
     /// Every forwarded port, the desktop included: the same count Services lists.
     pub ports: u32,
+    /// CPU, memory and disk from the listing, in a line; empty when it reported none. The panel's
+    /// Details lists the same readings.
+    pub stats: String,
+    /// The stats pill has room beside everything else at full size.
+    pub stats_fit: bool,
     /// Workers under a manager.
     pub workers: u32,
     /// The harness's usage, in a line.
@@ -156,11 +161,22 @@ pub fn box_header_model(s: &State, h: &Host, b: &Sandbox, animate_lights: bool, 
     let mut model = BoxHeaderModel {
         header: model(s, h, b, animate_lights),
         initials: initials(b.title()),
-        sub: header_sub(s, h, b),
+        sub: {
+            // With several computers connected and none picked, the header names this box's too.
+            let many = s.prefs.scope.is_none() && s.hosts.iter().filter(|h| h.connection.is_connected()).count() > 1;
+            let sub = header_sub(s, h, b);
+            match (many, sub.is_empty()) {
+                (false, _) => sub,
+                (true, true) => h.name.clone(),
+                (true, false) => format!("{sub} \u{b7} {}", h.name),
+            }
+        },
         details: s.details_showing(),
         pills: PillBar {
             needs: super::managers::needs(s, h, b).len() as u32,
             ports: ports as u32,
+            stats: crate::resources::box_stats(b).pill(),
+            stats_fit: false,
             workers: manager.as_ref().map_or(0, |m| m.workers),
             usage: super::panel::usage(s, h, b),
             open: s.panel_showing(),
@@ -170,6 +186,7 @@ pub fn box_header_model(s: &State, h: &Host, b: &Sandbox, animate_lights: bool, 
         manager,
     };
     model.pills.compact = compact_level(&model, width);
+    model.pills.stats_fit = stats_fit(&model, width);
     model
 }
 
@@ -178,9 +195,20 @@ fn pill_width(text: &str) -> f32 {
     text.chars().count() as f32 * 5.6 + 21.0
 }
 
+/// The stats pill is the first piece to go: it shows only when everything else is in full and it
+/// still fits. The rest of the bar is sized without it, so it never forces them to compact.
+fn stats_fit(m: &BoxHeaderModel, width: f32) -> bool {
+    !m.pills.stats.is_empty() && m.pills.compact == 0 && compact_level_with(m, width, pill_width(&m.pills.stats)) == 0
+}
+
 /// How much of the pill bar fits in `width` beside the rest of header B (§2). The widths are
 /// estimates of the script's layout, kept a little generous so the menu stays in the window.
 fn compact_level(m: &BoxHeaderModel, width: f32) -> u8 {
+    compact_level_with(m, width, 0.0)
+}
+
+/// [`compact_level`] with `extra` more points of pill at full size.
+fn compact_level_with(m: &BoxHeaderModel, width: f32, extra: f32) -> u8 {
     let p = &m.pills;
     let manager = m.manager.is_some();
     let tabs = if manager { 5.0 * 16.0 + 32.0 * 5.8 + 12.0 } else { 2.0 * 16.0 + 13.0 * 5.8 + 8.0 };
@@ -200,7 +228,7 @@ fn compact_level(m: &BoxHeaderModel, width: f32) -> u8 {
         };
         let toggle = if level == 0 || level == 1 { pill_width(&p.shortcut) } else { pill_width("Panel") };
         let counts = if level >= 4 { 0.0 } else { workers + ports };
-        8.0 + needs + counts + usage + toggle
+        8.0 + needs + counts + usage + toggle + if level == 0 { extra } else { 0.0 }
     };
     (0..=4).find(|level| fixed + bar(*level) <= width).unwrap_or(4)
 }
