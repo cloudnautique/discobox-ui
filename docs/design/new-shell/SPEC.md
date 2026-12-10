@@ -377,7 +377,8 @@ what is in flight, top to bottom, in a centred column up to 1500 wide.
   come (*Due <ago> · <title>* when only past ones remain); its newest report's title, its first
   paragraph in quotes, and *Report · <ago>* (*No reports yet*, or *Reading reports…* before the first
   read); and its workers as compact rows: light, name, agent state (*working*, *done*, *idle*,
-  *waiting*, *stopped*, or the box's own state), *ready* when tagged so, and disk. The card opens the
+  *waiting*, *stopped*, or the box's own state), its diff (*ready* when tagged so, else *—*), and
+  disk, each light drawn as the sidebar draws it. The card opens the
   manager and a worker row opens the worker; neither starts or wakes a box.
 - **Since you were here**: what the app saw change between inventory reads: *<box> went to
   <state>* (box or agent state), *<box> created*, *<box> archived*, *<box> deleted*, and *Report:
@@ -412,8 +413,10 @@ again*, *Start with <Agent>* or *Back to <Agent>*.
 `src/ui/psycho/home.rs`, `src/app/home.rs` and `psycho/shell/home.tsx`. The window opens on Home
 (nothing is picked for the person), and Home is also what shows when no box is open. **Refused** is
 not drawn: nothing reads the server's refused listing until slice 11. *Ask <Agent> for a manager*
-and *Start with <Agent>* do what the sidebar's "+" does. The listing carries no git state, so a
-worker's diff (*+N −M*, *dirty*, *clean*) isn't shown and *hold* counts big disk only.
+and *Start with <Agent>* do what the sidebar's "+" does. The listing carries no git state
+(RESEARCH-8-10.md, *Git status and changes*), so a worker's diff column reads *ready* when the box
+is tagged so and *—* otherwise (*+N −M*, *dirty*, *clean* wait for a source), and *hold* counts big
+disk only.
 
 **Data**: `Harnesses` and the last check (harness state), `Sandboxes` (managers, workers, disk and
 the feed), `Approvals` (Needs you), and every running manager's `~/reports` and

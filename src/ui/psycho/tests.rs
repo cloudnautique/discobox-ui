@@ -3679,6 +3679,8 @@ mod new_shell {
         archive(&mut s, &["demo-api", "demo-tests"]);
         s.shell.archived_open = false;
         s.shell.archive_picks.clear();
+        // A box open, so Home's feed (which says what was archived) isn't on screen.
+        s.select(BoxRef::new("demo", "demo-manager"));
         let a11y = scene(s);
         says(&a11y, &["Archived, 2"]);
         never_says(&a11y, &["Review API pagination", "Purged automatically", "Restore"]);

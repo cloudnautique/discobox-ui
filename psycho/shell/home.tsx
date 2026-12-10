@@ -4,8 +4,14 @@
 // prototype's setup.tsx, minus its demo-only "Start over").
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
-import type { HomeComputer, HomeFeedRow, HomeGo, HomeManager, HomeModel, HomeNeed, HomeWorker } from "../model";
-import { Btn, Dot, Hairline, T } from "./kit";
+import type { BoxItem, HomeComputer, HomeFeedRow, HomeGo, HomeManager, HomeModel, HomeNeed, HomeWorker } from "../model";
+import { Btn, Dot, Hairline, Light, T, boxAttention, boxRunning } from "./kit";
+
+/** A box's light, as the sidebar draws it (`lightOf` in sidebar.tsx). */
+function lightOf(b: BoxItem): "attention" | "working" | "done" | "idle" {
+  if (b.working) return "working";
+  return boxAttention(b) ? "attention" : boxRunning(b) ? "done" : "idle";
+}
 
 const FIRST_INTRO = "Every box runs a harness: the coding agent that works in it, Claude Code, Codex, OpenCode or GitHub Copilot. Nothing runs without one, so set it up first. Then it sets up your first manager with you.";
 
@@ -131,14 +137,14 @@ function Needs({ needs }: { needs: HomeNeed[] }) {
 function WorkerLine({ w, last, animate }: { w: HomeWorker; last: boolean; animate: boolean }) {
   const k = `home-worker-${w.key.host}-${w.key.box}`;
   return (
-    <row key={k} w="full" h={26} px={6} gap={8} align="center" radius={6} role="button" label={[w.name, w.state, w.diff, w.disk].filter((x) => x !== undefined).join(", ")} focusable
+    <row key={k} w="full" h={26} px={6} gap={8} align="center" radius={6} role="button" label={[w.name, w.state, w.diff === "—" ? undefined : w.diff, w.disk].filter((x) => x !== undefined).join(", ")} focusable
       cursor="pointer" hover="hover" onPress={() => dispatch({ type: "selectBox", key: w.key, shift: false, add: false })}>
       <col w={1} h={26}><box w={1} h={last ? 13 : 26} fill="border" /></col>
       <box w={8} h={1} fill="border" ml={-8} />
-      <row w={12} center><statusLight light={w.light} working={w.working} animate={animate} /></row>
+      <row w={12} center><Light state={lightOf(w.item)} animate={animate} /></row>
       <text size={12} color="text" grow={1} minW={0} noWrap truncate>{w.name}</text>
       <text {...T.caption} w={64} noWrap>{w.state}</text>
-      <text {...T.caption} w={56} noWrap>{w.diff ?? ""}</text>
+      <text {...T.caption} w={56} noWrap>{w.diff}</text>
       <text {...T.caption} w={72} noWrap>{w.disk ?? ""}</text>
     </row>
   );
@@ -152,7 +158,7 @@ function ManagerCard({ g, animate }: { g: HomeManager; animate: boolean }) {
       role="button" label={g.name} focusable cursor="pointer" hover="hover"
       onPress={() => dispatch({ type: "selectBox", key: g.key, shift: false, add: false })}>
       <row w="full" gap={10} align="center">
-        <row w={12} center><statusLight light={g.light} working={g.working} animate={animate} /></row>
+        <row w={12} center><Light state={lightOf(g.item)} animate={animate} /></row>
         <text size={14} weight={600} color="text" grow={1} minW={0} noWrap truncate>{g.name}</text>
         {g.stopped && <text {...T.caption}>Stopped</text>}
         {g.next !== undefined && <text {...T.caption} noWrap truncate>{g.next}</text>}
