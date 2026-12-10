@@ -69,8 +69,13 @@ function Github({ g, created }: { g: GithubCard; created: boolean }) {
       )}
       {g.paste && <col w="full"><slot name="onboarding-github-token" /></col>}
       <text {...T.caption} wrap>{g.grants}</text>
-      {g.note !== undefined && <text {...T.caption} color={g.state === "failed" ? "accent" : "text-secondary"} wrap>{g.note}</text>}
-      {g.state === "failed" && created && <row><Btn k="onboarding-github-retry" onPress={() => dispatch({ type: "onboardingGithubRetry" })}>Try again</Btn></row>}
+      {g.note !== undefined && <text {...T.caption} color="text-secondary" wrap>{g.note}</text>}
+      {g.kept !== undefined && (
+        <col w="full" gap={6}>
+          <text {...T.caption} wrap>{`Your token is saved as ${g.kept}. Try again uses it; or delete it.`}</text>
+          <row><Btn k="onboarding-github-discard" disabled={g.discarding} onPress={() => dispatch({ type: "onboardingGithubDiscard" })}>{g.discarding ? "Deleting…" : "Delete the saved secret"}</Btn></row>
+        </col>
+      )}
     </col>
   );
 }

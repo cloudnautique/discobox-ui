@@ -8,7 +8,7 @@
 //! The seam for "Sign in with GitHub" (OAuth device flow) is `Choice`: a third variant would make
 //! the secret by the flow instead of by paste, and everything after the secret exists is shared.
 
-use super::{BoxRef, Msg, State};
+use super::{Msg, State};
 use crate::client::{Operation, Request, Result};
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
@@ -34,10 +34,8 @@ pub enum Choice {
 pub enum Progress {
     #[default]
     Idle,
-    Working,
-    /// Given: the secret's name.
+    /// The manager was made with the secret bound: the secret's name.
     Done(String),
-    Failed(String),
 }
 
 #[derive(Default)]
@@ -48,16 +46,22 @@ pub struct GithubAccess {
     pub secrets_read: bool,
     pub token: rune::TextEdit,
     pub progress: Progress,
-    /// The secret was made and only giving it failed: retry binds it, never makes a second.
-    made: Option<(String, String)>,
+    /// The secret made from the pasted token, id and name. It exists before the manager does, so
+    /// when the create fails it is kept for *Try again*, or deleted on request.
+    pub made: Option<(String, String)>,
+    /// Deleting `made` is under way.
+    pub discarding: bool,
+    pub discard_error: Option<String>,
 }
 
-pub struct GithubReply {
-    pub host: String,
-    pub generation: u64,
-    /// The secret, made or not, so a retry doesn't make another.
-    pub made: Option<(String, String)>,
-    pub result: Result<String>,
+/// What *Create it* binds into the manager's create request.
+pub enum Plan {
+    /// No GitHub access.
+    Nothing,
+    /// A secret that exists: by id, and its name.
+    Secret(String, String),
+    /// A token to make into a secret first.
+    Token(Zeroizing<String>),
 }
 
 /// The routes a repository's secret may be sent on, as the server's structured routes.
@@ -76,11 +80,12 @@ pub fn secret_payload(repo: &str, name: &str) -> Value {
     json!({"name": name, "type": "token", "routes": routes(repo), "maxBindingTTLSeconds": NEVER_LAPSES})
 }
 
-/// `CreateSecretBindingBody` for the manager: `secret` is a name or ID, `use` delivers the sentinel in
-/// `envVar`, and `delegate` lets the manager hand it to the boxes it leads. No `routes` (the secret's
-/// own apply) and no `ttlSeconds` (the secret's limit applies).
-pub fn bind_body(secret: &str, manager: &str) -> Value {
-    json!({"secret": secret, "targetKind": "sandbox", "target": manager, "envVar": ENV, "use": true, "delegate": true})
+/// `SandboxBindingInput`, one of `CreateSandboxBody.bindings`: made in the transaction that creates
+/// the box, so a create that can't bind creates nothing. `use` delivers the sentinel in `envVar`;
+/// `delegate` lets the manager hand it to the boxes it leads. No `routes` (the secret's own apply)
+/// and no `ttlSeconds` (the secret's limit applies).
+pub fn binding_input(secret: &str) -> Value {
+    json!({"secret": secret, "envVar": ENV, "use": true, "delegate": true})
 }
 
 /// `github-<owner>-<repo>`, safe as a secret name.
@@ -155,7 +160,7 @@ impl State {
     /// Pick how the manager gets GitHub: `none`, `paste`, or a secret's id.
     pub fn choose_github(&mut self, choice: &str) {
         let g = &mut self.shell.onboarding.github;
-        if matches!(g.progress, Progress::Working | Progress::Done(_)) {
+        if matches!(g.progress, Progress::Done(_)) {
             return;
         }
         g.choice = match choice {
@@ -173,80 +178,111 @@ impl State {
         g.choice == Choice::Paste && g.made.is_none() && g.token.text.trim().is_empty()
     }
 
-    /// The manager exists: give it the GitHub access that was chosen. Also *Try again*.
-    pub fn give_github_access(&mut self, manager: &BoxRef) {
-        let o = &self.shell.onboarding;
-        let Some(repo) = o.proposal.as_ref().map(|p| p.repo.clone()) else { return };
-        let g = &o.github;
-        if g.choice == Choice::None || matches!(g.progress, Progress::Working | Progress::Done(_)) {
-            return;
+    /// What *Create it* will bind, read from the choice. `None`: a token is wanted and not there.
+    pub fn github_plan(&self) -> Option<Plan> {
+        let g = &self.shell.onboarding.github;
+        match &g.choice {
+            Choice::None => Some(Plan::Nothing),
+            Choice::Existing(id) => {
+                g.secrets.iter().find(|(s, _)| s == id).map(|(id, name)| Plan::Secret(id.clone(), name.clone()))
+            }
+            Choice::Paste => match &g.made {
+                Some((id, name)) => Some(Plan::Secret(id.clone(), name.clone())),
+                None => Some(g.token.text.trim().to_owned())
+                    .filter(|t| !t.is_empty())
+                    .map(|t| Plan::Token(Zeroizing::new(t))),
+            },
         }
-        let Some(h) = self.host(&manager.host).filter(|h| h.connection.is_connected()) else { return };
-        let Some(project) = h.project_id.clone() else { return };
-        let (client, host, generation, box_id) = (h.client.clone(), h.id.clone(), h.generation, manager.id.clone());
-        let choice = g.choice.clone();
-        let made = g.made.clone();
-        let existing = match &choice {
-            Choice::Existing(id) => g.secrets.iter().find(|(s, _)| s == id).cloned(),
-            _ => None,
-        };
-        let token = (choice == Choice::Paste && made.is_none())
-            .then(|| Zeroizing::new(g.token.text.trim().to_owned()))
-            .filter(|t| !t.is_empty());
-        if choice == Choice::Paste && made.is_none() && token.is_none() {
-            self.shell.onboarding.github.progress = Progress::Failed("Paste a GitHub token first.".into());
-            return;
-        }
+    }
+
+    /// The manager was made with its GitHub binding: say which secret.
+    pub(super) fn github_bound(&mut self) {
         let g = &mut self.shell.onboarding.github;
-        g.progress = Progress::Working;
-        g.token.replace_text("");
+        let name = match &g.choice {
+            Choice::None => return,
+            Choice::Existing(id) => g.secrets.iter().find(|(s, _)| s == id).map(|(_, n)| n.clone()),
+            Choice::Paste => g.made.as_ref().map(|(_, n)| n.clone()),
+        };
+        g.progress = Progress::Done(name.unwrap_or_default());
+    }
+
+    /// Delete the secret made from the pasted token, after a create that failed. The token is gone
+    /// with it, so *Create it* asks for one again.
+    pub fn discard_github_secret(&mut self) {
+        let g = &self.shell.onboarding.github;
+        let (Some((secret, _)), false) = (g.made.clone(), g.discarding) else { return };
+        let Some(agent) = self.shell.onboarding.agent.clone() else { return };
+        let Some(h) = self.host(&agent.host).filter(|h| h.connection.is_connected()) else { return };
+        let Some(project) = h.project_id.clone() else { return };
+        let (client, host, generation) = (h.client.clone(), h.id.clone(), h.generation);
+        let g = &mut self.shell.onboarding.github;
+        g.discarding = true;
+        g.discard_error = None;
         self.jobs.spawn(move || {
-            let mut made = made;
-            let result = (|| -> Result<String> {
-                let (id, name) = match (existing, made.clone(), token) {
-                    (Some(secret), _, _) | (_, Some(secret), _) => secret,
-                    (None, None, Some(token)) => {
-                        let name = secret_name(&repo);
-                        let mut create = Request::new(Operation::CreateSecret).project(project.clone());
-                        create.payload = Some(secret_payload(&repo, &name));
-                        create.sensitive_value = Some(token);
-                        let created: Value = serde_json::from_slice(&client.perform(&create)?).unwrap_or(Value::Null);
-                        let id = created["id"].as_str().unwrap_or("").to_owned();
-                        made = Some((id.clone(), name.clone()));
-                        (id, name)
-                    }
-                    _ => return Err(crate::client::ClientError::new("Paste a GitHub token first.")),
-                };
-                let mut bind = Request::new(Operation::BindSecret).project(project);
-                bind.payload = Some(bind_body(&id, &box_id));
-                client.perform(&bind)?;
-                Ok(name)
-            })();
-            Msg::GithubAccess(Box::new(GithubReply { host, generation, made, result }))
+            let mut request = Request::new(Operation::DeleteSecret).project(project);
+            request.secret_id = Some(secret);
+            let result = client.perform(&request).map(drop);
+            Msg::GithubDiscarded { host, generation, result }
         });
     }
 
-    pub(super) fn apply_github_access(&mut self, reply: GithubReply) {
-        if self.host(&reply.host).is_none_or(|h| h.generation != reply.generation) {
+    pub(super) fn apply_github_discarded(&mut self, host: &str, generation: u64, result: Result<()>) {
+        if self.host(host).is_none_or(|h| h.generation != generation) {
             return;
         }
         let g = &mut self.shell.onboarding.github;
-        g.made = reply.made.or(g.made.take());
-        g.progress = match reply.result {
-            Ok(name) => Progress::Done(name),
-            Err(e) => Progress::Failed(format!(
-                "The manager is created, but it couldn’t be given GitHub access. {}",
-                e.message
-            )),
-        };
-    }
-
-    /// *Try again* on the access alone: the manager is made and stays.
-    pub fn retry_github_access(&mut self) {
-        if let Some(manager) = self.shell.onboarding.created.clone() {
-            self.give_github_access(&manager);
+        g.discarding = false;
+        match result {
+            Ok(()) => g.made = None,
+            Err(e) => g.discard_error = Some(format!("Couldn’t delete the saved secret. {}", e.message)),
         }
     }
+}
+
+/// Makes the manager's box, with the GitHub secret bound in the same transaction
+/// (`CreateSandboxBody.bindings`), after making the secret from a pasted token. Returns the secret
+/// that was made, so a failed create can keep or delete it, and the create's answer.
+pub fn create_with_access(
+    client: &dyn crate::client::Client,
+    project: &str,
+    repo: &str,
+    mut request: Request,
+    plan: Plan,
+) -> (Option<(String, String)>, Result<Vec<u8>>) {
+    let mut made = None;
+    let secret = match plan {
+        Plan::Nothing => None,
+        Plan::Secret(id, _) => Some(id),
+        Plan::Token(token) => {
+            let name = secret_name(repo);
+            let mut create = Request::new(Operation::CreateSecret).project(project);
+            create.payload = Some(secret_payload(repo, &name));
+            create.sensitive_value = Some(token);
+            let id = match client.perform(&create) {
+                Ok(body) => {
+                    serde_json::from_slice::<Value>(&body).ok().and_then(|v| v["id"].as_str().map(str::to_owned))
+                }
+                Err(e) => {
+                    return (
+                        None,
+                        Err(crate::client::ClientError::new(format!("Couldn’t save the GitHub token. {}", e.message))),
+                    );
+                }
+            };
+            let Some(id) = id.filter(|id| !id.is_empty()) else {
+                return (
+                    None,
+                    Err(crate::client::ClientError::new(
+                        "Couldn’t save the GitHub token. The server did not confirm it.",
+                    )),
+                );
+            };
+            made = Some((id.clone(), name));
+            Some(id)
+        }
+    };
+    request.payload = secret.map(|secret| json!({ "bindings": [binding_input(&secret)] }));
+    (made, client.perform(&request))
 }
 
 /// Pins to the server's OpenAPI (`api/openapi/server.yaml`, copied from main). Each fixture is a
@@ -275,6 +311,10 @@ mod spec_pins {
     const SECRET_ROUTE_INPUT: &[&str] =
         &["blocked", "body", "graphql", "hosts", "mcp", "methods", "paths", "websocket"];
     const SECRET_ROUTE_GRAPHQL: &[&str] = &["fields", "operations"];
+    const SANDBOX_BINDING_INPUT: &[&str] = &["delegate", "envVar", "raw", "routes", "secret", "ttlSeconds", "use"];
+    const CREATE_SANDBOX_BODY: &[&str] =
+        &["$schema", "discoboxApi", "harnessName", "config", "origin", "poolId", "bindings"];
+    #[allow(dead_code)]
     const CREATE_SECRET_BINDING_BODY: &[&str] = &[
         "$schema",
         "delegate",
@@ -327,21 +367,27 @@ mod spec_pins {
         assert_eq!(routes[1]["paths"], json!(["/repos/acme/web/**"]));
     }
 
-    /// CreateSecretBindingBody (required: secret, targetKind; targetKind enum project|harnessConfig|
-    /// sandbox; envVar pattern ^[A-Za-z_][A-Za-z0-9_]*$; `use` delivers the sentinel, `delegate` lets
-    /// it be handed on; omitted ttlSeconds takes the secret's limit).
+    /// CreateSandboxBody.bindings, each a SandboxBindingInput (required: secret; envVar pattern
+    /// ^[A-Za-z_][A-Za-z0-9_]*$ and required with use; `delegate` lets the new discobox hand it on;
+    /// omitted ttlSeconds takes the secret's limit). Made in the transaction that creates the box.
     #[test]
-    fn binding_the_manager_matches_create_secret_binding_body() {
-        let body = bind_body("github-acme-web", "sbx_manager");
-        only(&body, CREATE_SECRET_BINDING_BODY, "CreateSecretBindingBody");
-        assert!(body.get("secret").is_some() && body.get("targetKind").is_some());
-        assert!(["project", "harnessConfig", "sandbox"].contains(&body["targetKind"].as_str().unwrap()));
-        let env = body["envVar"].as_str().unwrap();
+    fn the_manager_create_binds_its_secret_as_a_sandbox_binding_input() {
+        let binding = binding_input("github-acme-web");
+        only(&binding, SANDBOX_BINDING_INPUT, "SandboxBindingInput");
+        assert!(binding.get("secret").is_some());
+        let env = binding["envVar"].as_str().unwrap();
         assert!(env.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_'));
         assert!(env.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
-        assert_eq!((body["use"].as_bool(), body["delegate"].as_bool()), (Some(true), Some(true)));
-        assert_eq!(body["target"], "sbx_manager");
-        assert!(body.get("ttlSeconds").is_none(), "omitted takes the secret's limit, which never lapses");
+        assert_eq!((binding["use"].as_bool(), binding["delegate"].as_bool()), (Some(true), Some(true)));
+        assert!(binding.get("ttlSeconds").is_none() && binding.get("raw").is_none());
+        // On the wire it is `bindings` beside `config`, which is what the request builds.
+        let mut request = Request::new(Operation::CreateBox).project("p");
+        request.harness_id = Some("h".into());
+        request.payload = Some(json!({"bindings": [binding]}));
+        let call = crate::client::api::create_box_body_for_test(&request);
+        only(&call, CREATE_SANDBOX_BODY, "CreateSandboxBody");
+        assert_eq!(call["bindings"][0]["secret"], "github-acme-web");
+        assert!(call["config"].is_object(), "config is required");
     }
 
     /// ListSecretsBody / Secret / SecretOAuth (accessTokenExpiresAt is int64 unix milliseconds),

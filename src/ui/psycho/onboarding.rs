@@ -199,11 +199,17 @@ pub struct GithubCard {
     pub grants: String,
     /// The token field shows (the choice is to paste one).
     pub paste: bool,
-    /// `idle`, `working`, `done` or `failed`.
+    /// `idle` or `done`.
     pub state: String,
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// The secret made from the pasted token, when a create failed after making it: *Try again*
+    /// reuses it, and it can be deleted.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kept: Option<String>,
+    pub discarding: bool,
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
@@ -300,17 +306,18 @@ pub fn agent_step(s: &State, h: &crate::app::Host, b: &crate::model::Sandbox, an
             _ => None,
         };
         let (state, note) = match &g.progress {
-            Progress::Idle => ("idle", None),
-            Progress::Working => ("working", None),
+            Progress::Idle => ("idle", g.discard_error.clone()),
             Progress::Done(name) => ("done", Some(format!("Gave it {name} as {}.", crate::app::github_access::ENV))),
-            Progress::Failed(why) => ("failed", Some(why.clone())),
         };
+        let kept = g.made.as_ref().filter(|_| !created).map(|(_, name)| name.clone());
         GithubCard {
             choices,
             grants: grants(repo, &g.choice, named),
             paste: g.choice == Choice::Paste && !created,
             state: state.into(),
             note,
+            kept,
+            discarding: g.discarding,
         }
     };
     let proposal = p.filter(|p| p.can_create()).map(|p| ProposalCard {
@@ -339,7 +346,7 @@ pub fn apply(s: &mut State, action: Action) {
         Action::OnboardingStart {} => s.start_onboarding(),
         Action::OnboardingCreate {} => s.create_proposed_manager(),
         Action::OnboardingGithub { choice } => s.choose_github(&choice),
-        Action::OnboardingGithubRetry {} => s.retry_github_access(),
+        Action::OnboardingGithubDiscard {} => s.discard_github_secret(),
         Action::OnboardingOpenManager {} => s.open_created_manager(),
         _ => {}
     }
@@ -351,7 +358,6 @@ fn access_line(o: &crate::app::onboarding::Onboarding) -> String {
     match (&o.github.choice, &o.github.progress) {
         (Choice::None, _) => crate::app::onboarding::ACCESS.into(),
         (_, Progress::Done(name)) => format!("Discobox API access, and {name} as GH_TOKEN."),
-        (_, Progress::Failed(_)) => "Discobox API access. GitHub access failed; try again.".into(),
         _ => "Discobox API access, on the boxes it leads only, and GitHub as GH_TOKEN for the repository.".into(),
     }
 }

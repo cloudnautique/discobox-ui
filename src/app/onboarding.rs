@@ -83,6 +83,8 @@ pub struct ProposalReply {
 pub struct CreatedReply {
     host: String,
     generation: u64,
+    /// The GitHub secret made from a pasted token, id and name.
+    made: Option<(String, String)>,
     result: Result<Sandbox>,
 }
 
@@ -382,9 +384,11 @@ impl State {
         let (Some(proposal), Some(agent)) = (o.proposal.clone().filter(Proposal::can_create), o.agent.clone()) else {
             return;
         };
-        if o.creating || o.created.is_some() || self.github_needs_token() {
+        if o.creating || o.created.is_some() {
             return;
         }
+        // A token to paste that isn't there, or a picked secret that has gone, waits.
+        let Some(plan) = self.github_plan() else { return };
         let Some(h) = self.host(&agent.host).filter(|h| h.connection.is_connected()) else { return };
         // The box exists and only its name and tags failed: finish those, don't make a second box.
         if let Some(pending) = self.shell.onboarding.manager_meta.clone() {
@@ -405,14 +409,23 @@ impl State {
         request.tags = Some(manager_tags(&proposal));
         self.shell.onboarding.creating = true;
         self.shell.onboarding.create_error = None;
+        let (repo, project) = (proposal.repo.clone(), request.project_id.clone().unwrap_or_default());
         self.jobs.spawn(move || {
-            let result = client.perform(&request).and_then(|body| decode::<Sandbox>(Operation::CreateBox, &body));
-            Msg::ManagerCreated(Box::new(CreatedReply { host, generation, result }))
+            // The secret (from a pasted token) is made first; the box then carries its binding.
+            let (made, created) = super::github_access::create_with_access(&*client, &project, &repo, request, plan);
+            let result = created.and_then(|body| decode::<Sandbox>(Operation::CreateBox, &body));
+            Msg::ManagerCreated(Box::new(CreatedReply { host, generation, made, result }))
         });
     }
 
     pub(super) fn apply_manager_created(&mut self, reply: CreatedReply) {
         self.shell.onboarding.creating = false;
+        if let Some(made) = reply.made {
+            // The secret exists now: the token has done its work, and a retry reuses the secret.
+            let g = &mut self.shell.onboarding.github;
+            g.made = Some(made);
+            g.token.replace_text("");
+        }
         let Some(h) = self.hosts.iter_mut().find(|h| h.id == reply.host && h.generation == reply.generation) else {
             return;
         };
@@ -427,7 +440,7 @@ impl State {
                 }
                 if named {
                     self.shell.onboarding.created = Some(target.clone());
-                    self.give_github_access(&target);
+                    self.github_bound();
                 } else {
                     // The server made the box; now it is named and tagged `manager`.
                     self.shell.onboarding.creating = true;
@@ -468,7 +481,7 @@ impl State {
                 o.creating = false;
                 o.manager_meta = None;
                 o.created = Some(reply.target.clone());
-                self.give_github_access(&reply.target);
+                self.github_bound();
             }
             (true, Err(e)) => {
                 o.creating = false;

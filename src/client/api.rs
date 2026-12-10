@@ -101,6 +101,10 @@ fn create_box_call(req: &Request, project: &str, source: Option<serde_json::Valu
     if let Some(secrets) = req.payload.as_ref().and_then(|payload| payload.get("secrets")) {
         body["config"]["secrets"] = secrets.clone();
     }
+    // `CreateSandboxBody.bindings`: secrets bound in the transaction that makes the box.
+    if let Some(bindings) = req.payload.as_ref().and_then(|payload| payload.get("bindings")) {
+        body["bindings"] = bindings.clone();
+    }
     if let Some(pool) = req.pool_id.as_deref() {
         body["poolId"] = json!(valid_id(Some(pool), "pool")?);
     }
@@ -116,6 +120,13 @@ fn create_box_call(req: &Request, project: &str, source: Option<serde_json::Valu
     })
 }
 
+/// The create body as it goes on the wire, for the spec pins.
+#[cfg(test)]
+pub(crate) fn create_box_body_for_test(req: &Request) -> serde_json::Value {
+    let call = create_box_call(req, "/projects/p", None).expect("a create");
+    serde_json::from_slice(&call.body.expect("a body")).expect("JSON")
+}
+
 fn route(req: &Request) -> Result<Call> {
     use Operation::*;
     match req.operation {
@@ -127,19 +138,6 @@ fn route(req: &Request) -> Result<Call> {
     match req.operation {
         PoolResources => return Ok(get(format!("{project}/pools"))),
         Secrets => return Ok(get(format!("{project}/secrets"))),
-        // Give a secret to a box: `discobox secret bind SECRET BOX --as VAR [--delegate]`. The body
-        // names the secret, the box and the variable; `delegate` lets the box hand it to the boxes
-        // it leads. No routes are sent, so it goes where the secret's own routes say.
-        BindSecret => {
-            let body = req.payload.as_ref().ok_or_else(|| ClientError::new("Choose a secret to give."))?;
-            return Ok(Call {
-                method: "POST",
-                path: format!("{project}/secret-bindings"),
-                body: Some(serde_json::to_vec(body).expect("JSON")),
-                deadline: DEFAULT_DEADLINE,
-                legacy: None,
-            });
-        }
         SetDefaultHarness => {
             let harness = valid_id(req.harness_id.as_deref(), "harness")?;
             return Ok(Call { method: "PUT", ..get(format!("{project}/harness-configs/{harness}/default")) });

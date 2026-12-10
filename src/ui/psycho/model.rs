@@ -317,8 +317,8 @@ pub enum Action {
     OnboardingGithub {
         choice: String,
     },
-    /// *Try again* on giving GitHub access, once the manager exists.
-    OnboardingGithubRetry {},
+    /// Delete the secret made from the pasted token, after a create that failed.
+    OnboardingGithubDiscard {},
     OnboardingOpenManager {},
     // The new shell's Harnesses page (`harnesses.rs`).
     /// The page's tabs: Harnesses and Usage.

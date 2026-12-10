@@ -24,7 +24,7 @@ struct Inner {
     change_reads: HashMap<String, u32>,
     /// How many times an archiving box was read: the server takes a moment to finish archiving.
     archiving_reads: HashMap<String, u32>,
-    /// Secrets made with CreateSecret, and the bindings given with BindSecret.
+    /// Secrets made with CreateSecret, and the bindings boxes were created with.
     made_secrets: Vec<Value>,
     bindings: Vec<Value>,
     pool_proxies: HashMap<String, Value>,
@@ -306,6 +306,19 @@ impl Client for DemoClient {
             // The demo's boxes have their source from the start.
             Operation::DeliverSource => ok(json!({})),
             Operation::CreateBox => {
+                // `CreateSandboxBody.bindings`: a secret that doesn't exist fails the whole create.
+                let bindings =
+                    request.payload.as_ref().and_then(|p| p["bindings"].as_array()).cloned().unwrap_or_default();
+                for binding in &bindings {
+                    let known = inner
+                        .made_secrets
+                        .iter()
+                        .any(|s| s["id"] == binding["secret"] || s["name"] == binding["secret"])
+                        || binding["secret"] == "demo-github";
+                    if !known {
+                        return Err(ClientError::new("HTTP 404: no such secret."));
+                    }
+                }
                 inner.created += 1;
                 let mut b: Value = serde_json::from_str::<Value>(BOXES).expect("fixture")["sandboxes"][0].clone();
                 b["id"] = json!(format!("demo-new-{}", inner.created));
@@ -320,6 +333,10 @@ impl Client for DemoClient {
                 }
                 b["discoboxApi"] = json!(request.discobox_api.unwrap_or(false));
                 b["poolId"] = json!(request.pool_id.clone().unwrap_or_else(|| "local".into()));
+                for mut binding in bindings {
+                    binding["target"] = b["id"].clone();
+                    inner.bindings.push(binding);
+                }
                 inner.new_boxes.push(b.clone());
                 ok(b)
             }
@@ -521,6 +538,12 @@ impl Client for DemoClient {
                 inner.demo_secret = Some(metadata);
                 ok(json!({}))
             }
+            Operation::DeleteSecret
+                if request.secret_id.as_deref().is_some_and(|id| id.starts_with("demo-secret-")) =>
+            {
+                inner.made_secrets.retain(|s| s["id"] != json!(request.secret_id));
+                ok(json!({}))
+            }
             Operation::DeleteSecret => {
                 inner.deleted_demo_secret = true;
                 inner.demo_secret = None;
@@ -536,17 +559,6 @@ impl Client for DemoClient {
                 secret["id"] = json!(id);
                 inner.made_secrets.push(secret);
                 ok(json!({"id": id}))
-            }
-            Operation::BindSecret => {
-                let body = request.payload.clone().unwrap_or_else(|| json!({}));
-                // `CreateSecretBindingBody` names the secret by `secret`, a name or an ID.
-                let known = inner.made_secrets.iter().any(|s| s["id"] == body["secret"] || s["name"] == body["secret"])
-                    || body["secret"] == "demo-github";
-                if !known {
-                    return Err(ClientError::new("No such secret."));
-                }
-                inner.bindings.push(body);
-                ok(json!({}))
             }
             Operation::ServerPeer => ok(json!({})),
             Operation::Harnesses => {
