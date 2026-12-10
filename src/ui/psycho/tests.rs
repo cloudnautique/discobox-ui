@@ -2847,11 +2847,11 @@ mod new_shell {
             &a11y,
             &[
                 "Discobox",
-                if cfg!(target_os = "macos") { "DEMO" } else { "Discobox Demo" },
+                "Computers: Demo",
                 "Home",
                 "NEEDS YOU · 4",
-                "MANAGERS",
-                "BOXES · 3",
+                "Managers, 1, expanded",
+                "Boxes, 3, expanded",
                 "New manager",
                 "All",
             ],
@@ -3766,6 +3766,76 @@ mod new_shell {
         let s = shell();
         let h = s.host("demo").unwrap();
         crate::ui::psycho::boxes::BoxKey::of(h, h.find(id).unwrap())
+    }
+
+    /// MANAGERS and BOXES collapse from their headers; a collapsed header keeps its count and a dot
+    /// when something in it needs you; each manager's workers collapse too; all of it is remembered.
+    #[test]
+    fn sidebar_sections_collapse_and_are_remembered() {
+        let mut s = shell();
+        let a11y = scene(open_box("demo-ui"));
+        says(&a11y, &["Review API pagination", "Triage 4 new issues"]);
+        apply(&mut s, Action::ToggleSidebar { key: "boxes".into() }, None);
+        assert!(s.prefs.sidebar_collapsed.contains(&"boxes".to_owned()), "kept in prefs");
+        let a11y = scene({
+            let mut s = open_box("demo-ui");
+            apply(&mut s, Action::ToggleSidebar { key: "boxes".into() }, None);
+            s
+        });
+        never_says(&a11y, &["Review API pagination"]);
+        // The header says it is collapsed, keeps the count, and flags a box that needs you.
+        says(&a11y, &["Boxes, 3, collapsed, needs you"]);
+        says(&a11y, &["Triage 4 new issues"]);
+        // Managers collapse on their own, and the workers of one manager apart from the rest.
+        let a11y = scene({
+            let mut s = open_box("demo-ui");
+            apply(&mut s, Action::ToggleSidebar { key: "managers".into() }, None);
+            s
+        });
+        never_says(&a11y, &["terraform-manager", "Triage 4 new issues"]);
+        says(&a11y, &["Managers, 1, collapsed", "Review API pagination"]);
+        let a11y = scene({
+            let mut s = open_box("demo-ui");
+            apply(&mut s, Action::ToggleSidebar { key: "workers:demo/demo-manager".into() }, None);
+            s
+        });
+        says(&a11y, &["terraform-manager", "Review API pagination", "2 workers, collapsed"]);
+        never_says(&a11y, &["Triage 4 new issues"]);
+        // Expanding again forgets it.
+        apply(&mut s, Action::ToggleSidebar { key: "boxes".into() }, None);
+        assert!(s.prefs.sidebar_collapsed.is_empty());
+        // Archived is remembered too.
+        assert!(!s.prefs.shell_archived_open);
+        apply(&mut s, Action::ToggleArchived {}, None);
+        assert!(s.prefs.shell_archived_open);
+    }
+
+    /// The headers are buttons the keyboard reaches (focusable, like the Archived toggle).
+    #[test]
+    fn sidebar_section_headers_are_buttons() {
+        let a11y = scene(shell());
+        for label in ["Boxes, 3, expanded", "Managers, 1, expanded"] {
+            let at = a11y.find(&format!("\"t\":\"{label}\"")).unwrap_or_else(|| panic!("{label} in {a11y}"));
+            assert!(a11y[..at].rsplit("{\"k\":").next().unwrap().starts_with("\"button\""), "{label} is a button");
+        }
+    }
+
+    /// Pool resources is reachable from the new shell: a button on each computer's Home card, the
+    /// brand row's computer menu, and View.
+    #[test]
+    fn pool_resources_has_entry_points_in_the_new_shell() {
+        let mut s = home_ready();
+        let a11y = scene(home_ready());
+        says(&a11y, &["Your computers", "Pool resources"]);
+        // The card's button opens the sheet for that computer.
+        apply(&mut s, Action::OpenPoolResources { host: "demo".into() }, None);
+        assert!(s.pool_resources.is_some(), "the sheet opened");
+        // One computer: the brand row offers it directly; the menu lists it; so does View.
+        let s = shell();
+        assert!(crate::ui::psycho::shell::model(&s, false).pool);
+        let entries = crate::ui::sidebar::pool_entries(&s);
+        assert_eq!(entries, vec![("pool:demo".to_owned(), "Pool resources\u{2026}".to_owned())]);
+        assert_eq!(crate::ui::sidebar::pool_target(&s).as_deref(), Some("demo"));
     }
 
     /// Archived boxes aren't in the tree; they sit in a collapsed section at the bottom, with

@@ -757,11 +757,19 @@ fn menu_bar(mut app: App<State>) -> App<State> {
             item("Classic View", None, |s, _| s.set_shell_layout(prefs::ShellLayout::Classic))
                 .id("classic-view")
                 .menu("View"),
-        );
+        )
+        .menu_item(item("Pool Resources…", None, |s, _| open_pool_resources(s)).id("pool-resources").menu("View"));
     let help = keys(AppAction::Help);
     app.menu_item(
         item("Workspace Help", Some(help), |s, tx| run_action(s, AppAction::Help, tx)).id("help").menu("Help"),
     )
+}
+
+/// View › Pool Resources…: the computer in scope, else the first connected.
+fn open_pool_resources(s: &mut State) {
+    if let Some(host) = ui::sidebar::pool_target(s) {
+        s.open_pool_resources(&host);
+    }
 }
 
 /// The in-window menu for Windows and Linux: the menu bar's menus from one toolbar button.
@@ -791,7 +799,8 @@ pub fn app_menu(s: &State, tx: &mut Tx) {
     }
     let view = PopupMenu::new()
         .item(PopupItem::new("new-shell", "New Shell"))
-        .item(PopupItem::new("classic-view", "Classic View"));
+        .item(PopupItem::new("classic-view", "Classic View"))
+        .item(PopupItem::new("pool-resources", "Pool Resources\u{2026}"));
     let menu = PopupMenu::new()
         .submenu("File", file)
         .submenu("View", view)
@@ -811,6 +820,7 @@ pub fn app_menu(s: &State, tx: &mut Tx) {
             "settings" => settings::open(s, None),
             "new-shell" => s.set_shell_layout(prefs::ShellLayout::Managers),
             "classic-view" => s.set_shell_layout(prefs::ShellLayout::Classic),
+            "pool-resources" => open_pool_resources(s),
             "quit" => {
                 flush_prefs_on_exit(s, tx);
                 tx.quit();
@@ -970,6 +980,22 @@ fn main() {
                     s.tick(60.0 + f64::from(t) * 5.0);
                 }
                 s.jobs.set_inline(false);
+            }),
+            ("shell-pool-resources", |s| {
+                managers_scene(s, None);
+                s.jobs.set_inline(true);
+                s.open_pool_resources("demo");
+                s.tick(0.0);
+                s.jobs.set_inline(false);
+            }),
+            ("shell-sidebar-collapsed", |s| {
+                managers_scene(s, Some("demo-ui"));
+                s.toggle_sidebar_section("boxes");
+                s.toggle_sidebar_section("workers:demo/demo-manager");
+            }),
+            ("shell-sidebar-managers-collapsed", |s| {
+                managers_scene(s, Some("demo-ui"));
+                s.toggle_sidebar_section("managers");
             }),
             ("shell-onboarding-stopped", |s| {
                 managers_scene(s, None);

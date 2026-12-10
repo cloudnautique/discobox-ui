@@ -444,6 +444,21 @@ impl State {
         if refused { Health::Unreadable } else { Health::Loading }
     }
 
+    /// A sidebar section (`managers`, `boxes`) or one manager's workers (`workers:<host>/<box>`) is
+    /// collapsed. Remembered in prefs.
+    pub fn sidebar_collapsed(&self, key: &str) -> bool {
+        self.prefs.sidebar_collapsed.iter().any(|k| k == key)
+    }
+
+    pub fn toggle_sidebar_section(&mut self, key: &str) {
+        let list = &mut self.prefs.sidebar_collapsed;
+        match list.iter().position(|k| k == key) {
+            Some(at) => drop(list.remove(at)),
+            None => list.push(key.to_owned()),
+        }
+        self.prefs_changed();
+    }
+
     /// "+" beside Managers, and Home's buttons for a manager. Never a form (decision 1): the first
     /// step of onboarding is the harness, which is also where a missing one is set up.
     pub fn new_manager(&mut self) {

@@ -216,6 +216,9 @@ function Computers(p: { computers: HomeComputer[]; wide: boolean }) {
               <text {...T.caption} noWrap>{c.counts}</text>
             </row>
             <text {...T.caption}>{c.disk}</text>
+            <row w="full" pt={4}>
+              <Btn k={`home-pool-${c.host}`} onPress={() => dispatch({ type: "openPoolResources", host: c.host })}>Pool resources</Btn>
+            </row>
             {c.held !== undefined && (
               <row w="full" gap={8} align="center" pt={4}>
                 <text size={12} color="text" grow={1} minW={0} wrap>{c.held}</text>

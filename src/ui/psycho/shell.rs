@@ -39,6 +39,10 @@ pub struct TreeBox {
 pub struct ManagerRow {
     pub item: BoxItem,
     pub workers: Vec<TreeBox>,
+    /// The worker list shows (the chevron on the manager's row).
+    pub workers_open: bool,
+    /// Some worker needs you: a request waits on it, or it has a problem.
+    pub workers_needs: bool,
 }
 
 /// Where harnesses stand (DESIGN, "Harness first").
@@ -144,6 +148,14 @@ pub struct ShellSidebarModel {
     pub needs_unread: bool,
     pub managers: Vec<ManagerRow>,
     pub boxes: Vec<TreeBox>,
+    /// MANAGERS and BOXES show their rows. Collapsed, the header keeps its count.
+    pub managers_open: bool,
+    pub boxes_open: bool,
+    /// Something in the section needs you: a dot on its header when it is collapsed.
+    pub managers_needs: bool,
+    pub boxes_needs: bool,
+    /// A computer is connected: the brand row offers Pool resources.
+    pub pool: bool,
     /// Collapsed at the bottom of the list; closed boxes the server purges after a day.
     pub archived: ArchivedSection,
     pub harness: HarnessState,
@@ -201,6 +213,11 @@ fn needs(s: &State) -> Vec<Need> {
         .collect()
 }
 
+/// A request waits on this box, or it has a problem.
+fn needs_you(s: &State, item: &BoxItem) -> bool {
+    item.error.is_some() || s.approvals.host_items(&item.key.host).any(|n| n.sandbox() == item.key.id)
+}
+
 fn tree_box(s: &State, node: &Node) -> TreeBox {
     TreeBox { item: boxes::item(s, node.host, node.b), depth: node.depth }
 }
@@ -219,11 +236,19 @@ pub fn model(s: &State, animate: bool) -> ShellSidebarModel {
     let managers: Vec<ManagerRow> = tree
         .managers
         .iter()
-        .map(|m| ManagerRow {
-            item: boxes::item(s, m.host, m.b),
-            workers: m.workers.iter().map(|n| tree_box(s, n)).collect(),
+        .map(|m| {
+            let workers: Vec<TreeBox> = m.workers.iter().map(|n| tree_box(s, n)).collect();
+            ManagerRow {
+                item: boxes::item(s, m.host, m.b),
+                workers_open: !s.sidebar_collapsed(&format!("workers:{}/{}", m.host.id, m.b.id)),
+                workers_needs: workers.iter().any(|w| needs_you(s, &w.item)),
+                workers,
+            }
         })
         .collect();
+    let box_rows: Vec<TreeBox> = tree.boxes.iter().map(|n| tree_box(s, n)).collect();
+    let managers_needs = managers.iter().any(|m| needs_you(s, &m.item) || m.workers_needs);
+    let boxes_needs = box_rows.iter().any(|b| needs_you(s, &b.item));
     ShellSidebarModel {
         computer: computer(s),
         switch: s.hosts.len() > 1,
@@ -241,7 +266,12 @@ pub fn model(s: &State, animate: bool) -> ShellSidebarModel {
         needs_unreadable: s.approvals.error().is_some(),
         needs_unread: s.approvals.unread(),
         managers,
-        boxes: tree.boxes.iter().map(|n| tree_box(s, n)).collect(),
+        managers_open: !s.sidebar_collapsed("managers"),
+        boxes_open: !s.sidebar_collapsed("boxes"),
+        managers_needs,
+        boxes_needs,
+        pool: s.hosts.iter().any(|h| h.connection.is_connected()),
+        boxes: box_rows,
         archived: archived(s),
         harness: match s.harness_health() {
             Health::Loading | Health::Unreadable => HarnessState::Loading,
@@ -266,6 +296,8 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
                 crate::ui::sidebar::computers_menu(s, "side-computer", tx);
             }
         }
+        Action::ToggleSidebar { key } => s.toggle_sidebar_section(&key),
+        Action::OpenPoolResources { host } => s.open_pool_resources(&host),
         Action::ShellHome {} => s.open_home(),
         Action::ShellNewManager {} => s.new_manager(),
         Action::ShellReview { host, kind, id } => s.review_approval_row(Key { host, kind, id }),

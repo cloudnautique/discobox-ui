@@ -325,6 +325,8 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::ShellReview { .. }
         | Action::ShellInbox {}
         | Action::ShellMenu {}
+        | Action::ToggleSidebar { .. }
+        | Action::OpenPoolResources { .. }
         | Action::ComputerMenu {}
         | Action::ShellSetup { .. } => shell::apply(s, action, tx),
         Action::HomeReview { .. } => home::apply(s, action),

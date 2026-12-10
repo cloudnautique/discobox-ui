@@ -6,7 +6,7 @@
 import { dispatch } from "@app";
 import type { UiEvent } from "@rune/ui";
 import type { Child } from "@rune/ui";
-import type { ArchivedRow, ArchivedSection, BoxItem, Need, SetupTarget, ShellSidebarModel, TreeBox } from "../model";
+import type { ArchivedRow, ArchivedSection, BoxItem, ManagerRow, Need, SetupTarget, ShellSidebarModel, TreeBox } from "../model";
 import { Dot, Hairline, Label, Light, Link, T, boxAttention, boxRunning } from "./kit";
 
 type LightState = "attention" | "working" | "done" | "idle";
@@ -57,6 +57,59 @@ function Row(p: { box: BoxItem; depth: number; animate: boolean; computer: boole
         </row>
       </semantics>
     </contextMenu>
+  );
+}
+
+/** A section whose header collapses it: a chevron, the title, and, collapsed, the count and a dot
+ *  when something inside needs you. The header is a button, so the keyboard reaches it. */
+function Fold(p: { k: string; title: string; count: number; open: boolean; needs: boolean; action?: Child; children?: Child }) {
+  const state = p.open ? "expanded" : "collapsed";
+  const label = `${p.title}, ${p.count}, ${state}${!p.open && p.needs ? ", needs you" : ""}`;
+  return (
+    <col gap={2} w="full">
+      <row px={8} pt={10} pb={2} gap={6} align="center">
+        <row key={`side-section-${p.k}`} gap={6} align="center" grow={1} role="button" label={label}
+          cursor="pointer" focusable onPress={() => dispatch({ type: "toggleSidebar", key: p.k })}>
+          <text size={10} color="text-tertiary">{p.open ? "▾" : "▸"}</text>
+          <Label>{p.open && p.k !== "boxes" ? p.title : `${p.title} · ${p.count}`}</Label>
+          {!p.open && p.needs && <Dot color="accent" size={6} />}
+        </row>
+        {p.action}
+      </row>
+      {p.open && p.children}
+    </col>
+  );
+}
+
+/** A manager and its workers; the chevron on its row folds the workers away. */
+function ManagerGroup(p: { g: ManagerRow; animate: boolean; computer: boolean }) {
+  const g = p.g;
+  const k = `${g.item.key.host}/${g.item.key.box}`;
+  const n = g.workers.length;
+  const words = `${n} ${n === 1 ? "worker" : "workers"}`;
+  const toggle = () => dispatch({ type: "toggleSidebar", key: `workers:${k}` });
+  return (
+    <col key={`side-manager-${g.item.key.host}-${g.item.key.box}`} gap={2} w="full">
+      <row w="full" align="center">
+        {n > 0
+          ? (
+            <row key={`side-workers-${k}`} w={16} h={28} center role="button"
+              label={`${g.item.title}: ${words}, ${g.workersOpen ? "expanded" : "collapsed"}`} cursor="pointer" focusable onPress={toggle}>
+              <text size={10} color="text-tertiary">{g.workersOpen ? "▾" : "▸"}</text>
+            </row>
+          )
+          : <box w={16} />}
+        <col grow={1} minW={0}><Row box={g.item} depth={0} animate={p.animate} computer={p.computer} /></col>
+      </row>
+      {g.workersOpen && g.workers.map((w: TreeBox) => <Row box={w.item} depth={Math.max(1, w.depth)} animate={p.animate} computer={p.computer} />)}
+      {!g.workersOpen && n > 0 && (
+        <row key={`side-workers-folded-${k}`} w="full" pl={40} pr={8} py={2} gap={6} align="center" role="button"
+          label={`${words}, collapsed${g.workersNeeds ? ", needs you" : ""}`} cursor="pointer" focusable onPress={toggle}>
+          <text {...T.caption}>{words}</text>
+          {g.workersNeeds && <Dot color="accent" size={6} />}
+        </row>
+      )}
+    </col>
   );
 }
 
@@ -190,13 +243,13 @@ export function shellSidebar(_view: unknown, m: ShellSidebarModel) {
         <Dot color="accent" size={7} />
         <text size={12} weight={600} color="text" noWrap minW={58}>Discobox</text>
         <box grow={1} />
-        {m.switch
+        {m.switch || m.pool
           ? (
             <row key="side-computer" h={22} px={6} gap={4} align="center" radius={6} fill="hover" role="button"
-              label={`Computers: ${m.scope}${m.troubled ? ", one isn’t connected" : ""}`} help="Switch computer" cursor="pointer" focusable hover="selection"
+              label={`Computers: ${m.switch ? m.scope : (m.computer ?? "Computer")}${m.troubled ? ", one isn’t connected" : ""}`} help="Switch computer" cursor="pointer" focusable hover="selection"
               onPress={() => dispatch({ type: "computerMenu" })}>
               {m.troubled && <Dot color="accent" size={6} />}
-              <text {...T.caption} color="text-secondary" noWrap truncate maxW={96}>{m.scope}</text>
+              <text {...T.caption} color="text-secondary" noWrap truncate maxW={96}>{m.switch ? m.scope : (m.computer ?? "Computer")}</text>
               <text size={9} color="text-tertiary">▾</text>
             </row>
           )
@@ -213,24 +266,19 @@ export function shellSidebar(_view: unknown, m: ShellSidebarModel) {
           {m.needs.length === 0 && m.needsUnreadable && <Empty>Couldn’t read requests.</Empty>}
           {m.needs.map((n) => <NeedRow n={n} />)}
         </Section>
-        <Section title="Managers"
+        <Fold k="managers" title="Managers" count={m.managers.length} open={m.managersOpen} needs={m.managersNeeds}
           action={<Add k="side-manager-add" label="New manager" onPress={() => dispatch({ type: "shellNewManager" })} />}>
           {m.loaded && !anyManager && (
             <Empty>{ready
               ? "A manager follows a factory repo and runs its jobs. Ask your harness for one with +."
               : "A manager runs on a harness. Set one up first, then ask it for a manager with +."}</Empty>
           )}
-          {m.managers.map((g) => (
-            <col key={`side-manager-${g.item.key.host}-${g.item.key.box}`} gap={2} w="full">
-              <Row box={g.item} depth={0} animate={m.animate} computer={m.showComputer} />
-              {g.workers.map((w: TreeBox) => <Row box={w.item} depth={Math.max(1, w.depth)} animate={m.animate} computer={m.showComputer} />)}
-            </col>
-          ))}
-        </Section>
-        <Section title={`Boxes · ${m.boxes.length}`}>
+          {m.managers.map((g) => <ManagerGroup g={g} animate={m.animate} computer={m.showComputer} />)}
+        </Fold>
+        <Fold k="boxes" title="Boxes" count={m.boxes.length} open={m.boxesOpen} needs={m.boxesNeeds}>
           {m.loaded && m.boxes.length === 0 && <Empty>Boxes you start yourself show up here.</Empty>}
           {m.boxes.map((b: TreeBox) => <Row box={b.item} depth={b.depth} animate={m.animate} computer={m.showComputer} />)}
-        </Section>
+        </Fold>
         <Archived a={m.archived} />
       </col>
       <Hairline />

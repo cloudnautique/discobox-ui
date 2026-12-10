@@ -583,6 +583,7 @@ impl State {
         if s.prefs.scope.as_ref().is_some_and(|id| s.host(id).is_none()) {
             s.prefs.scope = None;
         }
+        s.shell.archived_open = s.prefs.shell_archived_open;
         s
     }
 

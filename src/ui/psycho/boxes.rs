@@ -320,7 +320,11 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
             }
         }
         Action::ToggleGroup { name } => s.toggle_group(&name),
-        Action::ToggleArchived {} => s.shell.archived_open = !s.shell.archived_open,
+        Action::ToggleArchived {} => {
+            s.shell.archived_open = !s.shell.archived_open;
+            s.prefs.shell_archived_open = s.shell.archived_open;
+            s.prefs_changed();
+        }
         Action::PickArchived { key } => {
             let target = key.as_ref();
             if s.find_box(&target).is_some_and(Sandbox::is_archived) {

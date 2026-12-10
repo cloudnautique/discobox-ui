@@ -228,6 +228,13 @@ pub struct Prefs {
     /// The Getting started box made on each computer, so a restart finds it by id.
     #[serde(deserialize_with = "lenient")]
     pub onboarding_box: BTreeMap<String, String>,
+    /// Sidebar sections the person collapsed: `managers`, `boxes`, and `workers:<host>/<box>` for
+    /// one manager's worker list.
+    #[serde(deserialize_with = "lenient")]
+    pub sidebar_collapsed: Vec<String>,
+    /// The sidebar's Archived section is open (it starts collapsed).
+    #[serde(deserialize_with = "lenient")]
+    pub shell_archived_open: bool,
     #[serde(rename = "harnessLaunchDefaults.v1", deserialize_with = "lenient")]
     pub harness_launch_defaults: HarnessLaunchDefaults,
     #[serde(deserialize_with = "lenient")]
@@ -297,6 +304,8 @@ impl Default for Prefs {
             scope: None,
             last_box: BTreeMap::new(),
             onboarding_box: BTreeMap::new(),
+            sidebar_collapsed: Vec::new(),
+            shell_archived_open: false,
             harness_launch_defaults: HarnessLaunchDefaults::default(),
             shell_layout: ShellLayout::Classic,
             panel_docked: false,

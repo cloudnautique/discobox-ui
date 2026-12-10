@@ -70,6 +70,15 @@ pub enum Action {
     },
     /// Opens or closes the sidebar's Archived section.
     ToggleArchived {},
+    /// A sidebar section or a manager's workers collapses or expands: `managers`, `boxes` or
+    /// `workers:<host>/<box>`.
+    ToggleSidebar {
+        key: String,
+    },
+    /// *Pool resources* for one computer.
+    OpenPoolResources {
+        host: String,
+    },
     /// Ticks or unticks an archived box for a bulk purge.
     PickArchived {
         key: BoxKey,

@@ -21,7 +21,7 @@ mod services;
 pub mod settings;
 mod shell_sidebar;
 mod shells;
-mod sidebar;
+pub mod sidebar;
 mod task_rail;
 pub(crate) mod terminal;
 mod terminal_status;
