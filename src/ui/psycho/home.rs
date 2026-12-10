@@ -6,7 +6,7 @@
 //! `ShellNewManager`); `HomeReview` is its own.
 
 use super::Action;
-use super::boxes::{self, BoxKey, Light};
+use super::boxes::{self, BoxItem, BoxKey};
 use crate::activity::Activity;
 use crate::app::State;
 use crate::app::harness_check::Outcome;
@@ -63,14 +63,13 @@ pub enum HomeGo {
 pub struct HomeWorker {
     pub key: BoxKey,
     pub name: String,
-    pub light: Light,
-    pub working: bool,
+    /// For its light, drawn as the sidebar draws it.
+    pub item: BoxItem,
     /// *working*, *done*, *idle*, *waiting*, *stopped*, …
     pub state: String,
-    /// *ready* when it says its work is ready; the listing carries no diff.
-    #[cfg_attr(test, ts(optional))]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub diff: Option<String>,
+    /// *ready* when it says its work is ready, else *—*: the listing carries no git state, so
+    /// *+N −M*, *dirty* and *clean* have nothing to come from yet.
+    pub diff: String,
     /// *8.6 GiB*, when the listing reports it.
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -96,8 +95,7 @@ pub struct HomeReport {
 pub struct HomeManager {
     pub key: BoxKey,
     pub name: String,
-    pub light: Light,
-    pub working: bool,
+    pub item: BoxItem,
     /// *Next: today · 16:30 · Triage new issues*, from the soonest wake.
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -293,20 +291,17 @@ fn needs(s: &State, state: &str, wall: f64) -> Vec<HomeNeed> {
 }
 
 fn worker(s: &State, h: &Host, b: &Sandbox, wall: f64) -> HomeWorker {
-    let item = boxes::item(s, h, b);
     HomeWorker {
         key: BoxKey::of(h, b),
         name: b.title().to_owned(),
-        light: item.light,
-        working: item.working,
+        item: boxes::item(s, h, b),
         state: agent_state(b, wall).into(),
-        diff: b.tag("ready").map(|_| "ready".into()),
+        diff: if b.tag("ready").is_some() { "ready".into() } else { "\u{2014}".into() },
         disk: Sort::Disk.reading(b).map(|n| bytes(Some(n))),
     }
 }
 
 fn manager(s: &State, m: &managers::Manager, wall: f64) -> HomeManager {
-    let item = boxes::item(s, m.host, m.b);
     let files = s.manager_files(&BoxRef::new(&m.host.id, &m.b.id));
     let next = files.and_then(|f| {
         let w = f.wakes.iter().find(|w| w.modified.is_some_and(|at| at >= wall)).or_else(|| f.wakes.first())?;
@@ -332,8 +327,7 @@ fn manager(s: &State, m: &managers::Manager, wall: f64) -> HomeManager {
     HomeManager {
         key: BoxKey::of(m.host, m.b),
         name: m.b.title().to_owned(),
-        light: item.light,
-        working: item.working,
+        item: boxes::item(s, m.host, m.b),
         next,
         report,
         files_loaded: files.is_some_and(|f| f.loaded),
