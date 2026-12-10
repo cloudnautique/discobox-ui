@@ -1,0 +1,380 @@
+//! Home's own state (docs/design/new-shell/SPEC.md §5): *Since you were here*, the feed of what
+//! the app saw change between inventory reads, and the totals under *Your computers*.
+//!
+//! Nothing here asks the server anything. The feed starts empty and fills as the app runs: a
+//! computer's first listing is only remembered, and each later listing is compared with the last
+//! one. The time Home was last looked at is kept in `homeLastViewedAt`, so entries newer than it
+//! are marked new on the next visit.
+
+use super::{BoxRef, Host, State};
+use crate::activity::{Activity, ActivityState};
+use crate::model::{Lifecycle, Sandbox};
+use crate::resources::Sort;
+use std::collections::{HashMap, VecDeque};
+
+/// The feed keeps this many entries, newest first.
+pub const FEED_LIMIT: usize = 50;
+/// A stopped box this big holds enough disk to be worth a look.
+pub const BIG_DISK: f64 = 4.0 * 1024.0 * 1024.0 * 1024.0;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct FeedEntry {
+    /// Wall time, in seconds since the epoch.
+    pub at: f64,
+    pub host: String,
+    pub text: String,
+}
+
+/// What a box looked like at the last listing.
+#[derive(Clone, Debug, PartialEq)]
+struct Seen {
+    title: String,
+    state: &'static str,
+    archived: bool,
+}
+
+#[derive(Default)]
+pub struct HomeState {
+    /// Newest first, at most `FEED_LIMIT`.
+    pub feed: VecDeque<FeedEntry>,
+    /// Each computer's boxes at its last listing, by id.
+    seen: HashMap<String, HashMap<String, Seen>>,
+    /// Each manager's newest report, once its folder has been read.
+    reports: HashMap<(String, String), Option<String>>,
+    /// `homeLastViewedAt` as it was when this visit began: newer entries are new.
+    pub since: Option<f64>,
+    /// Home was showing at the last tick.
+    showing: bool,
+}
+
+/// What a box's agent is doing, in a word: *working*, *done*, *idle*, *waiting* or *stopped*, or
+/// the box's own state (*starting*, *failed*, …) when it isn't running.
+pub fn agent_state(b: &Sandbox, wall: f64) -> &'static str {
+    match b.lifecycle() {
+        Lifecycle::Running => {}
+        Lifecycle::Stopped | Lifecycle::Paused => return "stopped",
+        Lifecycle::Starting | Lifecycle::Provisioning => return "starting",
+        Lifecycle::Stopping => return "stopping",
+        Lifecycle::Archived => return "archived",
+        Lifecycle::Failed => return "failed",
+        Lifecycle::Unknown => return "unknown",
+    }
+    if b.tag("ready").is_some() {
+        return "done";
+    }
+    let activity = Activity::of(b, 0, true, wall);
+    match activity.state {
+        ActivityState::Working => "working",
+        ActivityState::Finished => "done",
+        ActivityState::Idle => "idle",
+        _ if activity.needs_you() => "waiting",
+        _ => "running",
+    }
+}
+
+fn seen(b: &Sandbox, wall: f64) -> Seen {
+    Seen { title: b.title().to_owned(), state: agent_state(b, wall), archived: b.is_archived() }
+}
+
+/// What changed between two listings of one computer, as feed lines.
+fn changes(before: &HashMap<String, Seen>, after: &[Sandbox], wall: f64) -> Vec<String> {
+    let mut lines = Vec::new();
+    for b in after {
+        let now = seen(b, wall);
+        match before.get(&b.id) {
+            None if now.archived => {}
+            None => lines.push(format!("{} created", now.title)),
+            Some(was) if now.archived && !was.archived => lines.push(format!("{} archived", now.title)),
+            Some(was) if !now.archived && was.state != now.state => {
+                lines.push(format!("{} went to {}", now.title, now.state))
+            }
+            Some(_) => {}
+        }
+    }
+    let mut gone: Vec<&Seen> =
+        before.iter().filter(|(id, _)| !after.iter().any(|b| b.id == **id)).map(|(_, s)| s).collect();
+    gone.sort_by(|a, b| a.title.cmp(&b.title));
+    lines.extend(gone.into_iter().filter(|s| !s.archived).map(|s| format!("{} deleted", s.title)));
+    lines
+}
+
+/// A computer's boxes, counted for *Your computers*.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Totals {
+    pub running: u32,
+    pub stopped: u32,
+    /// Boxes that aren't archived.
+    pub boxes: u32,
+    /// Disk across those boxes, in bytes.
+    pub disk: f64,
+    /// Stopped boxes holding a lot of disk, biggest first.
+    pub held: Vec<String>,
+    pub held_disk: f64,
+}
+
+pub fn totals(h: &Host) -> Totals {
+    let mut t = Totals::default();
+    let mut held: Vec<(&Sandbox, f64)> = Vec::new();
+    for b in h.boxes.iter().filter(|b| !b.is_archived()) {
+        t.boxes += 1;
+        let disk = Sort::Disk.reading(b).unwrap_or(0.0);
+        t.disk += disk;
+        match b.lifecycle() {
+            Lifecycle::Running => t.running += 1,
+            Lifecycle::Stopped | Lifecycle::Paused => {
+                t.stopped += 1;
+                if disk >= BIG_DISK {
+                    held.push((b, disk));
+                }
+            }
+            _ => {}
+        }
+    }
+    held.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    t.held_disk = held.iter().map(|(_, d)| d).sum();
+    t.held = held.into_iter().map(|(b, _)| b.id.clone()).collect();
+    t
+}
+
+impl HomeState {
+    fn push(&mut self, entry: FeedEntry) {
+        self.feed.push_front(entry);
+        self.feed.truncate(FEED_LIMIT);
+    }
+}
+
+impl State {
+    /// Home is the page showing: chosen from the sidebar, or what is left when no box is open.
+    pub fn home_showing(&self) -> bool {
+        use super::shell::Page;
+        self.managers_shell() && matches!(self.shell.page, Page::Home | Page::Box) && self.selected_box().is_none()
+    }
+
+    /// Compares a computer's new listing with the last one and adds what changed to the feed.
+    /// The first listing is only remembered.
+    pub fn observe_home_boxes(&mut self, host: &str, wall: f64) {
+        let Some(h) = self.hosts.iter().find(|h| h.id == host) else { return };
+        let after: HashMap<String, Seen> = h.boxes.iter().map(|b| (b.id.clone(), seen(b, wall))).collect();
+        let lines = match self.shell.home.seen.get(host) {
+            Some(before) => changes(before, &h.boxes, wall),
+            None => Vec::new(),
+        };
+        self.shell.home.seen.insert(host.to_owned(), after);
+        for text in lines {
+            self.shell.home.push(FeedEntry { at: wall, host: host.to_owned(), text });
+        }
+    }
+
+    /// A manager's folder was read: a newest report it didn't have before goes in the feed.
+    pub fn observe_home_report(&mut self, target: &BoxRef, newest: Option<(&str, &str)>, wall: f64) {
+        let key = (target.host.clone(), target.id.clone());
+        let path = newest.map(|(path, _)| path.to_owned());
+        let known = self.shell.home.reports.insert(key, path.clone());
+        if let (Some(Some(before)), Some((path, title))) = (known.as_ref(), newest)
+            && before != path
+        {
+            let text = format!("Report: {title}");
+            self.shell.home.push(FeedEntry { at: wall, host: target.host.clone(), text });
+        }
+        if let (Some(None), Some((_, title))) = (known, newest) {
+            let text = format!("Report: {title}");
+            self.shell.home.push(FeedEntry { at: wall, host: target.host.clone(), text });
+        }
+    }
+
+    /// Keeps `homeLastViewedAt`: the visit that begins remembers the last one, and leaving Home
+    /// records when it was last seen.
+    pub(super) fn tick_home(&mut self, wall: f64) -> bool {
+        let showing = self.home_showing();
+        if showing == self.shell.home.showing {
+            return false;
+        }
+        self.shell.home.showing = showing;
+        if showing {
+            self.shell.home.since = self.prefs.home_last_viewed_at;
+        }
+        self.prefs.home_last_viewed_at = Some(wall);
+        self.prefs_changed();
+        true
+    }
+
+    /// *Review* under a computer: selects its stopped boxes that hold a lot of disk, the biggest
+    /// open. Selecting a stopped box starts nothing.
+    pub fn review_held_boxes(&mut self, host: &str) {
+        let Some(h) = self.host(host) else { return };
+        let held = totals(h).held;
+        let Some((first, rest)) = held.split_first() else { return };
+        self.box_selection.clear();
+        self.select(BoxRef::new(host, first));
+        for id in rest {
+            self.click_box_row(BoxRef::new(host, id), rune::Mods { cmd: true, ..Default::default() });
+        }
+        // The biggest stays the one open.
+        if !rest.is_empty() {
+            self.select_preview(BoxRef::new(host, first));
+        }
+    }
+
+    /// Adds a feed entry, for tests and snap scenes.
+    pub fn push_home_feed_for_test(&mut self, host: &str, text: &str, at: f64) {
+        self.shell.home.push(FeedEntry { at, host: host.to_owned(), text: text.to_owned() });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn demo_with_inline_jobs() -> State {
+        let mut s = State::new(vec![crate::hosts::demo()], crate::prefs::Prefs::default());
+        s.jobs.set_inline(true);
+        s.connect_all();
+        for _ in 0..4 {
+            s.tick(0.0);
+        }
+        s
+    }
+
+    fn boxes(json: &str) -> Vec<Sandbox> {
+        serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn the_feed_starts_empty_then_says_what_changed_between_listings() {
+        let mut s = demo_with_inline_jobs();
+        s.shell.home = HomeState::default();
+        s.observe_home_boxes("demo", 100.0);
+        assert!(s.shell.home.feed.is_empty(), "a first listing is only remembered");
+        let h = s.edit_host_inventory("demo").unwrap();
+        // One stops, one goes away, one is archived and one is new.
+        let stop = h.boxes.iter().position(|b| b.id == "demo-ui").unwrap();
+        h.boxes[stop].runtime.runtime_state = Some("stopped".into());
+        h.boxes.retain(|b| b.id != "demo-tests");
+        let archive = h.boxes.iter().position(|b| b.id == "demo-worker-reviews").unwrap();
+        h.boxes[archive].runtime.state = "archived".into();
+        h.boxes.extend(boxes(
+            r#"[{"id":"fresh","displayName":"Fresh box","runtime":{"state":"ready","runtimeState":"running"}}]"#,
+        ));
+        s.observe_home_boxes("demo", 200.0);
+        let texts: Vec<&str> = s.shell.home.feed.iter().map(|e| e.text.as_str()).collect();
+        assert!(texts.contains(&"Native macOS workspace went to stopped"), "{texts:?}");
+        assert!(texts.contains(&"Investigate integration tests deleted"), "{texts:?}");
+        assert!(texts.contains(&"Nudge reviews over 7 days archived"), "{texts:?}");
+        assert!(texts.contains(&"Fresh box created"), "{texts:?}");
+        assert!(s.shell.home.feed.iter().all(|e| e.at == 200.0 && e.host == "demo"));
+        // The same listing again adds nothing.
+        let before = s.shell.home.feed.len();
+        s.observe_home_boxes("demo", 300.0);
+        assert_eq!(s.shell.home.feed.len(), before);
+    }
+
+    #[test]
+    fn an_agent_going_to_work_is_in_the_feed() {
+        let mut s = demo_with_inline_jobs();
+        s.shell.home = HomeState::default();
+        s.observe_home_boxes("demo", 100.0);
+        let h = s.edit_host_inventory("demo").unwrap();
+        let i = h.boxes.iter().position(|b| b.id == "demo-manager").unwrap();
+        h.boxes[i].runtime.agent_status = Some(serde_json::json!(
+            {"sessions":[{"primary":true,"execStatus":"running","programStatus":{"state":"working"}}]}
+        ));
+        s.observe_home_boxes("demo", 200.0);
+        assert_eq!(s.shell.home.feed.front().map(|e| e.text.as_str()), Some("terraform-manager went to working"));
+    }
+
+    #[test]
+    fn the_feed_keeps_the_last_fifty_newest_first() {
+        let mut s = demo_with_inline_jobs();
+        for i in 0..60 {
+            s.push_home_feed_for_test("demo", &format!("entry {i}"), f64::from(i));
+        }
+        assert_eq!(s.shell.home.feed.len(), FEED_LIMIT);
+        assert_eq!(s.shell.home.feed.front().unwrap().text, "entry 59");
+        assert_eq!(s.shell.home.feed.back().unwrap().text, "entry 10");
+    }
+
+    #[test]
+    fn a_new_report_is_in_the_feed_once_the_folder_was_read_before() {
+        let mut s = demo_with_inline_jobs();
+        s.shell.home = HomeState::default();
+        let m = BoxRef::new("demo", "demo-manager");
+        s.observe_home_report(&m, Some(("/r/a.md", "Weekly triage")), 10.0);
+        assert!(s.shell.home.feed.is_empty(), "what was there at the first read isn't news");
+        s.observe_home_report(&m, Some(("/r/a.md", "Weekly triage")), 20.0);
+        assert!(s.shell.home.feed.is_empty());
+        s.observe_home_report(&m, Some(("/r/b.md", "Release notes")), 30.0);
+        assert_eq!(s.shell.home.feed.front().map(|e| e.text.as_str()), Some("Report: Release notes"));
+        // A first report in a folder that was empty is news too.
+        let other = BoxRef::new("demo", "other");
+        s.observe_home_report(&other, None, 40.0);
+        s.observe_home_report(&other, Some(("/r/c.md", "First")), 50.0);
+        assert_eq!(s.shell.home.feed.front().map(|e| e.text.as_str()), Some("Report: First"));
+    }
+
+    #[test]
+    fn computers_count_running_stopped_disk_and_the_stopped_boxes_that_hold_it() {
+        let gib = 1024.0 * 1024.0 * 1024.0;
+        let mut s = demo_with_inline_jobs();
+        let h = s.edit_host_inventory("demo").unwrap();
+        h.boxes = boxes(&format!(
+            r#"[
+            {{"id":"a","runtime":{{"state":"ready","runtimeState":"running","resources":{{"storage":{{"totalBytes":{}}}}}}}}},
+            {{"id":"b","runtime":{{"state":"ready","runtimeState":"stopped","resources":{{"storage":{{"totalBytes":{}}}}}}}}},
+            {{"id":"c","runtime":{{"state":"ready","runtimeState":"stopped","resources":{{"storage":{{"totalBytes":{}}}}}}}}},
+            {{"id":"d","runtime":{{"state":"ready","runtimeState":"stopped","resources":{{"storage":{{"totalBytes":{}}}}}}}}},
+            {{"id":"e","runtime":{{"state":"archived","resources":{{"storage":{{"totalBytes":{}}}}}}}}},
+            {{"id":"f","runtime":{{"state":"failed"}}}}
+        ]"#,
+            2.0 * gib,
+            12.0 * gib,
+            1.0 * gib,
+            5.0 * gib,
+            50.0 * gib
+        ));
+        let t = totals(s.host("demo").unwrap());
+        assert_eq!((t.running, t.stopped, t.boxes), (1, 3, 5), "archived boxes aren't counted");
+        assert_eq!(t.disk, 20.0 * gib);
+        assert_eq!(t.held, ["b", "d"], "big stopped boxes, biggest first");
+        assert_eq!(t.held_disk, 17.0 * gib);
+    }
+
+    #[test]
+    fn review_selects_the_held_boxes_and_starts_none_of_them() {
+        let gib = 1024.0 * 1024.0 * 1024.0;
+        let mut s = demo_with_inline_jobs();
+        let h = s.edit_host_inventory("demo").unwrap();
+        for b in h.boxes.iter_mut().filter(|b| matches!(b.id.as_str(), "demo-api" | "demo-worker-reviews")) {
+            b.runtime.resources = Some(serde_json::json!({"storage":{"totalBytes": 9.0 * gib}}));
+        }
+        s.review_held_boxes("demo");
+        let mut picked: Vec<&str> = s.box_selection.iter().map(|b| b.id.as_str()).collect();
+        picked.sort_unstable();
+        assert_eq!(picked, ["demo-api", "demo-worker-reviews"]);
+        assert!(s.selected.as_ref().is_some_and(|b| picked.contains(&b.id.as_str())));
+        for id in picked {
+            let b = s.host("demo").unwrap().find(id).unwrap();
+            assert!(!b.is_running(), "{id} was started");
+        }
+        assert!(s.pending_actions.is_empty(), "nothing was asked of the boxes");
+    }
+
+    #[test]
+    fn home_last_viewed_at_is_kept_when_home_is_left_and_read_when_it_opens() {
+        let mut s = demo_with_inline_jobs();
+        s.prefs.shell_layout = crate::prefs::ShellLayout::Managers;
+        s.prefs.home_last_viewed_at = Some(50.0);
+        s.open_home();
+        assert!(s.tick_home(100.0));
+        assert_eq!(s.shell.home.since, Some(50.0), "this visit marks what came after the last one");
+        assert!(!s.tick_home(150.0), "staying on Home changes nothing");
+        s.select(BoxRef::new("demo", "demo-ui"));
+        s.tick_home(200.0);
+        assert_eq!(s.prefs.home_last_viewed_at, Some(200.0));
+        s.open_home();
+        s.tick_home(300.0);
+        assert_eq!(s.shell.home.since, Some(200.0));
+        // Kept under discobox-ui's name.
+        let saved = serde_json::to_value(&s.prefs).unwrap();
+        assert_eq!(saved["homeLastViewedAt"], 300.0);
+    }
+}
