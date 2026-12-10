@@ -3370,6 +3370,23 @@ mod new_shell {
     }
 
     #[test]
+    fn the_panel_shows_the_desktop_and_forwards_the_inspector_shows() {
+        let mut s = open_box("demo-ui");
+        s.open_panel(PanelTab::Services);
+        let a11y = scene(s);
+        says(&a11y, &["Desktop \u{b7} Box 6900 \u{b7} HTTP", "Open Desktop", "Box 5432 \u{b7} TCP"]);
+        // With no declared service at all, the desktop alone is still something to show.
+        let mut s = open_box("demo-ui");
+        s.services.rows.clear();
+        s.open_panel(PanelTab::Services);
+        let a11y = scene(s);
+        says(&a11y, &["Open Desktop"]);
+        never_says(&a11y, &["No services yet"]);
+        // The inspector's Services section says the same of the same box.
+        says(&scene(demo("demo-ui", "services")), &["Open Desktop", "Box 6900 \u{b7} HTTP"]);
+    }
+
+    #[test]
     fn the_services_tab_says_so_when_there_are_none() {
         let mut s = open_box("demo-api");
         s.open_panel(PanelTab::Services);

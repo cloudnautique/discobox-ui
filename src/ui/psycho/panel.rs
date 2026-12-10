@@ -37,6 +37,21 @@ pub struct PanelPort {
     pub address: Option<String>,
 }
 
+/// A forwarded port that no service declares, or the box's desktop: the same truth the inspector's
+/// Services section shows.
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct PanelForward {
+    /// `Desktop`, or `Box 5432 · TCP`.
+    pub title: String,
+    /// Where it is on this computer.
+    pub address: String,
+    pub desktop: bool,
+    /// Whether the desktop is opening already, so Open Desktop waits.
+    pub opening: bool,
+}
+
 /// One quota window of the harness's usage.
 #[derive(Clone, Debug, Hash, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
@@ -100,6 +115,8 @@ pub struct PanelModel {
     pub jobs: Vec<managers::JobRow>,
     pub activity: Vec<managers::ActivityLine>,
     pub services: Vec<PanelService>,
+    /// The desktop and the other forwarded ports, after the services.
+    pub forwards: Vec<PanelForward>,
     /// Why the box's services couldn't be read: *No services yet* would be a guess.
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -181,6 +198,28 @@ fn services(s: &State, h: &Host, b: &Sandbox) -> Vec<PanelService> {
         .collect()
 }
 
+fn forwards(s: &State, h: &Host, b: &Sandbox) -> Vec<PanelForward> {
+    if !s.services.is_for(&h.id, &b.id) {
+        return Vec::new();
+    }
+    let in_service = |f: &crate::services::Forward| {
+        s.services.rows.iter().any(|r| Some(r.id.as_str()) == f.report.service_id.as_deref())
+    };
+    let desktop = s.services.ports().filter(|f| f.report.is_desktop()).map(|f| PanelForward {
+        title: format!("Desktop · Box {} · {}", f.report.port, f.report.protocol().to_uppercase()),
+        address: f.address(),
+        desktop: true,
+        opening: s.desktops.is_opening(),
+    });
+    let other = s.services.ports().filter(|f| !f.report.is_desktop() && !in_service(f)).map(|f| PanelForward {
+        title: format!("Box {} · {}", f.report.port, f.report.protocol().to_uppercase()),
+        address: f.address(),
+        desktop: false,
+        opening: false,
+    });
+    desktop.chain(other).collect()
+}
+
 /// The panel's tab, kept to the ones this workspace has: Workers and Activity are a manager's.
 pub fn tab(s: &State, manager: bool) -> PanelTab {
     match s.shell.panel.tab {
@@ -215,6 +254,7 @@ pub fn model(s: &State, h: &Host, b: &Sandbox, animate: bool) -> PanelModel {
         jobs: if manager { managers::files_view(s, h, b).jobs } else { Vec::new() },
         activity: if manager { managers::activity(s, h, b) } else { Vec::new() },
         services: services(s, h, b),
+        forwards: forwards(s, h, b),
         services_error: services_error(s, h, b),
         usage: usage(s, h, b),
         animate,

@@ -3,7 +3,7 @@
 // Copy is verbatim from the prototype's panel.tsx.
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
-import type { PanelModel, PanelService, PanelTab, UsageLine, WorkerRow } from "../model";
+import type { PanelForward, PanelModel, PanelService, PanelTab, UsageLine, WorkerRow } from "../model";
 import { Btn, Dot, Hairline, Label, Light, Link, T, boxAttention, boxRunning } from "../shell/kit";
 
 const TABS: [string, PanelTab][] = [["Overview", "overview"], ["Services", "services"], ["Workers", "workers"], ["Activity", "activity"]];
@@ -95,9 +95,9 @@ function Activity({ m }: { m: PanelModel }) {
   );
 }
 
-function Services({ services, error, full }: { services: PanelService[]; error?: string; full?: boolean }) {
-  if (services.length === 0 && error !== undefined) return <Muted>{`Couldn’t read its services. ${error}`}</Muted>;
-  if (services.length === 0) return <Muted>No services yet. Ones its box declares, or that its agent starts, show here with their ports.</Muted>;
+function Services({ services, forwards, error, full }: { services: PanelService[]; forwards: PanelForward[]; error?: string; full?: boolean }) {
+  if (services.length === 0 && forwards.length === 0 && error !== undefined) return <Muted>{`Couldn’t read its services. ${error}`}</Muted>;
+  if (services.length === 0 && forwards.length === 0) return <Muted>No services yet. Ones its box declares, or that its agent starts, show here with their ports.</Muted>;
   return (
     <col w="full" gap={7}>
       {services.map((svc, i) => (
@@ -116,6 +116,16 @@ function Services({ services, error, full }: { services: PanelService[]; error?:
             </row>
           ))}
           {full === true && svc.ports.length > 0 && <text {...T.caption} pl={15}>Forwarded while this window is open.</text>}
+        </col>
+      ))}
+      {forwards.map((f, i) => (
+        <col key={`panel-forward-${i}`} w="full" gap={3}>
+          <row w="full" gap={8} align="center">
+            <Dot color="success" size={7} />
+            <text size={12} weight={600} color="text" grow={1} noWrap truncate>{f.title}</text>
+            {f.desktop && <Btn k="panel-open-desktop" disabled={f.opening} onPress={() => dispatch({ type: "openDesktop" })}>Open Desktop</Btn>}
+          </row>
+          <text {...T.caption} color="text-secondary" pl={15} noWrap truncate>{`→ ${f.address}`}</text>
         </col>
       ))}
     </col>
@@ -138,7 +148,7 @@ function Usage({ u }: { u: UsageLine }) {
 }
 
 function Body({ m }: { m: PanelModel }) {
-  if (m.tab === "services") return <Section t="Services and ports"><Services services={m.services} error={m.servicesError} full /></Section>;
+  if (m.tab === "services") return <Section t="Services and ports"><Services services={m.services} forwards={m.forwards} error={m.servicesError} full /></Section>;
   if (m.manager && m.tab === "workers") {
     return <Section t="Workers" n={String(m.workers.length)}><Workers m={m} all /></Section>;
   }
@@ -147,7 +157,7 @@ function Body({ m }: { m: PanelModel }) {
     <col w="full" gap={13}>
       <Section t="Needs you"><Needs m={m} /></Section>
       {m.manager && <Section t="Workers" n={String(m.workers.length)}><Workers m={m} /></Section>}
-      <Section t="Services and ports"><Services services={m.services} error={m.servicesError} /></Section>
+      <Section t="Services and ports"><Services services={m.services} forwards={m.forwards} error={m.servicesError} /></Section>
       {m.manager && <Section t="Jobs" n={m.jobs.length > 0 ? String(m.jobs.length) : undefined}><Jobs m={m} /></Section>}
       <Section t={m.usage.title} action={<Link k="panel-usage" onPress={() => dispatch({ type: "harnessesTab", tab: "usage" })}>Usage</Link>}>
         <Usage u={m.usage} />

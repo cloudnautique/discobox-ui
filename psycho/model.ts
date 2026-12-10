@@ -951,6 +951,24 @@ busy: boolean, };
  */
 export type NoUsage = { name: string, setUp: boolean, };
 
+/**
+ * A forwarded port that no service declares, or the box's desktop: the same truth the inspector's
+ * Services section shows.
+ */
+export type PanelForward = { 
+/**
+ * `Desktop`, or `Box 5432 · TCP`.
+ */
+title: string, 
+/**
+ * Where it is on this computer.
+ */
+address: string, desktop: boolean, 
+/**
+ * Whether the desktop is opening already, so Open Desktop waits.
+ */
+opening: boolean, };
+
 export type PanelModel = { 
 /**
  * Docked as a column; otherwise floating.
@@ -980,6 +998,10 @@ needsUnread: boolean, workers: Array<WorkerRow>,
  * A manager's wakes, soonest first, and what it wrote lately.
  */
 jobs: Array<JobRow>, activity: Array<ActivityLine>, services: Array<PanelService>, 
+/**
+ * The desktop and the other forwarded ports, after the services.
+ */
+forwards: Array<PanelForward>, 
 /**
  * Why the box's services couldn't be read: *No services yet* would be a guess.
  */
