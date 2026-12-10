@@ -149,7 +149,7 @@ fn toolbar(s: &State, p: &Palette) -> El {
             el()
         } else {
             icon_button("app-menu", &icons::MENU, "Menu", p)
-                .on_press_tx(|s: &mut State, tx: &mut rune::Tx| crate::app_menu(s, tx))
+                .on_press(|s: &mut State, tx: &mut rune::Tx| crate::app_menu(s, tx))
         })
         .child(
             icon_button("toggle-sidebar", &icons::SIDEBAR, "Toggle sidebar", p)
@@ -158,7 +158,7 @@ fn toolbar(s: &State, p: &Palette) -> El {
         .child(text(window_title(s)).font(font::HEADLINE).color(p.text).pl(6.0).truncate())
         .child(el().grow(1.0))
         .child(shells::toolbar(s, p))
-        .child(icon_button("new-box", &icons::PLUS, "New box", p).on_press_tx(new_box::open))
+        .child(icon_button("new-box", &icons::PLUS, "New box", p).on_press(new_box::open))
         .child(icon_button("refresh", &icons::REFRESH, "Refresh workspace", p).on_press(|s: &mut State| s.refresh()))
         .child(
             icon_button("toggle-inspector", &icons::INSPECTOR, "Toggle inspector", p)

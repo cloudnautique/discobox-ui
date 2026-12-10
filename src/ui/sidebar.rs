@@ -97,7 +97,7 @@ fn header(s: &State, p: &Palette) -> El {
         .child(el().grow(1.0))
         .child(
             icon_button("filter-menu", &icons::FILTER, "Filter and group boxes", p)
-                .on_press_tx(|s: &mut State, tx| filter_menu(s, tx)),
+                .on_press(|s: &mut State, tx: &mut Tx| filter_menu(s, tx)),
         )
         .child(icon_button("sidebar-refresh", &icons::REFRESH, "Refresh", p).on_press(|s: &mut State| s.refresh()))
 }

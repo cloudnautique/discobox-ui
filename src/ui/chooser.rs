@@ -66,7 +66,7 @@ pub fn chooser(s: &State, animate_lights: bool, p: &Palette) -> El {
     let connected: Vec<(String, String)> =
         s.hosts.iter().filter(|h| h.connection.is_connected()).map(|h| (h.id.clone(), h.name.clone())).collect();
     let scope_menu =
-        menu_button("chooser-scope", &scope_title, p).w(200.0).on_press_tx(move |_: &mut State, tx: &mut Tx| {
+        menu_button("chooser-scope", &scope_title, p).w(200.0).on_press(move |_: &mut State, tx: &mut Tx| {
             let mut menu = PopupMenu::new().item(PopupItem::new("", "All computers").checked(scope.is_none()));
             for (id, name) in &connected {
                 menu = menu.item(PopupItem::new(id.clone(), name.clone()).checked(scope.as_deref() == Some(id)));

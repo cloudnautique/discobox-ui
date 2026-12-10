@@ -37,16 +37,16 @@ fn browser(s: &State, compact: bool, p: &Palette) -> El {
         ))
         .child(el().grow(1.0))
         .child(
-            widgets::button("files-preview", "Preview", false, p)
-                .disabled(b.preview_selection().is_none())
-                .on_press_tx(|s: &mut State, tx| {
+            widgets::button("files-preview", "Preview", false, p).disabled(b.preview_selection().is_none()).on_press(
+                |s: &mut State, tx: &mut Tx| {
                     if let Some(path) = s.files.preview_selection().map(|entry| entry.path.clone()) {
                         super::file_preview::open(s, &path, tx);
                     }
-                }),
+                },
+            ),
         );
-    let upload = widgets::menu_button("files-upload", "Upload…", p).disabled(!b.can_transfer()).on_press_tx(
-        |s: &mut State, tx| {
+    let upload = widgets::menu_button("files-upload", "Upload…", p).disabled(!b.can_transfer()).on_press(
+        |s: &mut State, tx: &mut Tx| {
             let identity = s.files.identity.clone();
             let menu = PopupMenu::new()
                 .item(PopupItem::new("files", "Choose Files…"))
@@ -66,7 +66,7 @@ fn browser(s: &State, compact: bool, p: &Palette) -> El {
                 || b.selected.is_empty()
                 || b.selected_entries().iter().any(|entry| !entry.transferable()),
         )
-        .on_press_tx(|s: &mut State, tx| s.choose_file_download(s.files.selected_entries(), tx));
+        .on_press(|s: &mut State, tx: &mut Tx| s.choose_file_download(s.files.selected_entries(), tx));
     let refresh = widgets::icon_button("files-refresh", &icons::REFRESH, "Refresh folder", p)
         .disabled(!b.can_navigate())
         .on_press(|s: &mut State| s.load_files(s.files.directory.clone()));
@@ -245,7 +245,7 @@ fn file_row(s: &State, entry: &Entry, p: &Palette) -> El {
         .focusable(!s.files.is_saved())
         .disabled(s.files.is_saved())
         .label(entry.name.clone())
-        .on_press_tx(move |s: &mut State, tx| {
+        .on_press(move |s: &mut State, tx: &mut Tx| {
             let mods = tx.mods();
             s.select_file_row(&click.path, mods.primary() || mods.shift, draggable, tx.clock());
             if let Some(at) = s.file_drag_wake() {
@@ -306,7 +306,8 @@ fn file_row(s: &State, entry: &Entry, p: &Palette) -> El {
                 .on_drop_files(move |s: &mut State, paths, _| s.upload_files(paths.to_vec(), entry.path.clone()));
         }
     } else {
-        element = element.on_double_press_tx(move |s: &mut State, tx| super::file_preview::open(s, &entry.path, tx));
+        element =
+            element.on_double_press(move |s: &mut State, tx: &mut Tx| super::file_preview::open(s, &entry.path, tx));
     }
     element
 }

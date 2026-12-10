@@ -59,7 +59,7 @@ pub fn rail(s: &State, h: &Host, b: &Sandbox, p: &Palette) -> El {
                 format!("Open {name}, local port {}, box port {}", forward.local, report.port)
             })
             .help(tooltip)
-            .on_press_tx(move |s: &mut State, tx| {
+            .on_press(move |s: &mut State, tx: &mut Tx| {
                 if is_desktop {
                     s.open_desktop();
                 } else if key.1 {

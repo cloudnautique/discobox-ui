@@ -97,7 +97,7 @@ pub fn view(s: &State, preview: &Preview, window: (f32, f32), p: &Palette) -> El
         .child(
             button("file-preview-download", "Download", false, p)
                 .disabled(!preview.entry.transferable() || !s.files.can_transfer())
-                .on_press_tx(|s: &mut State, tx| {
+                .on_press(|s: &mut State, tx: &mut Tx| {
                     if let Some(entry) = s.files.preview.as_ref().map(|preview| preview.entry.clone()) {
                         s.close_file_preview();
                         s.choose_file_download(vec![entry], tx);
@@ -185,7 +185,7 @@ fn document(preview: &Preview, doc: &Document, p: &Palette) -> El {
         )
         .child(el().grow(1.0))
         .children((!render && doc.pages.len() > 1).then(|| page_controls(preview, doc.pages.len(), p)))
-        .child(icon_button("file-preview-find", &icons::SEARCH, "Find in file", p).on_press_tx(open_find));
+        .child(icon_button("file-preview-find", &icons::SEARCH, "Find in file", p).on_press(open_find));
     let body = if render {
         let style = MarkdownStyle::neutral(p.dark)
             .text(p.text)
@@ -267,12 +267,15 @@ fn find_bar(preview: &Preview, query: &TextEdit, p: &Palette) -> El {
             field(FIND, query, "Find in file", true, p)
                 .grow(1.0)
                 .on_edit(|s: &mut State| s.files.preview.as_mut().unwrap().find.as_mut().unwrap())
-                .on_submit(|s: &mut State, tx| search(s, 1, tx)),
+                .on_submit(|s: &mut State, tx: &mut Tx| search(s, 1, tx)),
         )
         .child(caption(summary, p))
-        .child(button("file-find-prev", "Previous match", false, p).on_press_tx(|s: &mut State, tx| search(s, -1, tx)))
-        .child(button("file-find-next", "Next match", false, p).on_press_tx(|s: &mut State, tx| search(s, 1, tx)))
-        .child(icon_button("file-find-close", &icons::X, "Close Find", p).on_press_tx(|s: &mut State, tx| {
+        .child(
+            button("file-find-prev", "Previous match", false, p)
+                .on_press(|s: &mut State, tx: &mut Tx| search(s, -1, tx)),
+        )
+        .child(button("file-find-next", "Next match", false, p).on_press(|s: &mut State, tx: &mut Tx| search(s, 1, tx)))
+        .child(icon_button("file-find-close", &icons::X, "Close Find", p).on_press(|s: &mut State, tx: &mut Tx| {
             s.files.preview.as_mut().unwrap().clear_find();
             tx.focus_when_shown(CONTENT, false);
         }))
@@ -290,7 +293,7 @@ fn source(preview: &Preview, doc: &Document, p: &Palette) -> El {
         gutter.push_str(&format!("{line:>5}"));
     }
     let theme = syntax::SyntaxTheme::neutral(p.dark);
-    let spans = theme.spans(&syntax::highlight(doc.language.as_deref(), code), 0);
+    let spans = theme.spans(&syntax::Highlighter::builtin().highlight(doc.language.as_deref(), code), 0);
     let matches =
         preview.matches.iter().enumerate().filter(|(_, (page, _))| *page == preview.page).map(|(index, (_, hit))| {
             let bg = if index == preview.active_match { p.accent.alpha(0.45) } else { p.accent.alpha(0.23) };
