@@ -135,14 +135,9 @@ fn files_in_new_shell(s: &State, b: &Sandbox, width: f32, p: &Palette) -> El {
 /// services rail; the classic inspector shows only under *Details*.
 fn managers_workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El {
     if let Some(tab) = super::psycho::harnesses::shown(s) {
-        return col()
-            .key("workspace")
-            .grow(1.0)
-            .h_full()
-            .min_w(0.0)
-            .fill(p.canvas)
-            .child(notice(s, p))
-            .child(s.psycho.render("harnessesPage", &super::psycho::harnesses::model(s, tab, animate_lights), p));
+        return col().key("workspace").grow(1.0).h_full().min_w(0.0).fill(p.canvas).child(notice(s, p)).child(
+            s.psycho.render("harnessesPage", &super::psycho::harnesses::model(s, tab, animate_lights, width), p),
+        );
     }
     if super::psycho::signin::shown(s) {
         let model = super::psycho::signin::model(s, animate_lights);
@@ -172,7 +167,13 @@ fn managers_workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) 
                         s.psycho.render("onboardingAgent", &model, p)
                     })
                 }
-                None => el(),
+                // The conversation's box isn't there (it was archived or purged, or this computer
+                // isn't connected): say so, with the way out, never a blank page.
+                None => super::psycho::failure(
+                    "onboardingAgent",
+                    "The Getting started box isn’t open. Choose Home in the sidebar, or open Harnesses to resume onboarding.",
+                    p,
+                ),
             },
         };
         return col().key("workspace").grow(1.0).h_full().min_w(0.0).fill(p.canvas).child(notice(s, p)).child(view);

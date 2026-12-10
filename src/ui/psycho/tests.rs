@@ -1326,7 +1326,7 @@ mod settings_window {
         let mut rt = harness_runtime(harness());
         press(&mut rt, "binding-login");
         assert_eq!(manager(&mut rt.state).expanded.as_deref(), Some("binding-login"));
-        says(&rt.a11y_json(), &["Login saved · Renewal not confirmed", "Environment variable · AGENT_TOKEN"]);
+        says(&rt.a11y_json(), &["Login saved · Refreshable OAuth", "Environment variable · AGENT_TOKEN"]);
         press(&mut rt, "binding-login");
         assert_eq!(manager(&mut rt.state).expanded, None);
         let before = rt.state.harness_default_enabled();
@@ -3749,8 +3749,14 @@ mod new_shell {
         for id in ids {
             s.box_action(&BoxRef::new("demo", id), "archive", None);
         }
-        for _ in 0..4 {
+        // The server archives for a moment before a box is archived and can be purged; read the
+        // inventory until it has, as the app does while it polls.
+        for _ in 0..10 {
+            s.refresh_host("demo");
             s.tick(1.0);
+            if ids.iter().all(|id| s.host("demo").unwrap().find(id).is_some_and(crate::model::Sandbox::can_purge)) {
+                break;
+            }
         }
     }
 
@@ -4256,6 +4262,47 @@ mod new_shell {
         s
     }
 
+    /// The grid is even: every card is the same size, in rows of as many as fit, and one harness's
+    /// check results (a full-width row below its row of cards) never stretch or move a card.
+    #[test]
+    fn harness_cards_are_one_size_in_even_rows_and_check_results_sit_below_them() {
+        let cards = [
+            "harness-card-demo-demo-harness",
+            "harness-card-demo-demo-review",
+            "harness-card-demo-demo-legacy",
+            "harness-card-demo-demo-unconfigured",
+        ];
+        let rects = |s: State, width: f32| -> Vec<[f32; 4]> {
+            let mut rt = Runtime::new(s, crate::ui::view, (width, 900.0), Env::new(true, 1.0));
+            rt.frame(0.0);
+            rt.frame(0.25);
+            cards.iter().map(|k| rt.presented(k).unwrap_or_else(|| panic!("no {k} at {width}")).0).collect()
+        };
+        for (width, columns) in [(1100.0, 1), (1400.0, 2), (2000.0, 3)] {
+            assert_eq!(harnesses::columns(width - 232.0), columns, "{width}");
+            let quiet = rects(harnesses_page(), width);
+            let heights: Vec<f32> = quiet.iter().map(|r| r[3]).collect();
+            assert!(heights.windows(2).all(|w| (w[0] - w[1]).abs() < 0.5), "equal heights at {width}: {heights:?}");
+            let widths: Vec<f32> = quiet.iter().map(|r| r[2]).collect();
+            assert!(widths.windows(2).all(|w| (w[0] - w[1]).abs() < 0.5), "equal widths at {width}: {widths:?}");
+            // A row's cards share a top edge.
+            for row in quiet.chunks(columns as usize) {
+                assert!(row.iter().all(|r| (r[1] - row[0][1]).abs() < 0.5), "aligned tops at {width}: {row:?}");
+            }
+            // Opening one harness's check results changes no card's size.
+            let mut s = harnesses_page();
+            s.jobs.set_inline(true);
+            s.run_harness_check("demo", "demo-harness");
+            for t in 0..3 {
+                s.tick(10.0 + f64::from(t));
+            }
+            let open = rects(s, width);
+            let open_heights: Vec<f32> = open.iter().map(|r| r[3]).collect();
+            assert_eq!(heights, open_heights, "a check's results don't stretch the cards at {width}");
+            assert!(open.iter().zip(&quiet).take(columns as usize).all(|(a, b)| (a[1] - b[1]).abs() < 0.5));
+        }
+    }
+
     /// Pages use the width they are given: harness cards and usage cards wrap into as many
     /// columns as fit, in a centred column of at most 1500, so a wide window isn't one narrow
     /// column at the left. Positions, not text, so it holds with any font.
@@ -4308,6 +4355,113 @@ mod new_shell {
             &["Welcome back", "Each manager runs in a box of its own", "Watching", "No harness is ready"],
         );
         never_says(&a11y, &["First, a harness", "Start over", "Nothing needs you."]);
+    }
+
+    /// What a real server lists, as `discobox ls -o json` shows it (names changed): the extra
+    /// objects a box carries (`pool`, `harnessConfig`, `config.prompt` as a list), boxes with no
+    /// resources, no activity and no tags, an event-shaped box with `displayState` and no
+    /// `runtimeState`, an archived box and a box purged mid-archive.
+    fn real_listing() -> Vec<crate::model::Sandbox> {
+        let list = serde_json::json!({"sandboxes": [
+            {"id":"sbx_a","displayName":"Getting started","projectId":"p","poolId":"pool_1","platform":"linux/arm64",
+             "createdAt":"2026-12-10T11:00:47-07:00","createdByUserId":"user_default",
+             "config":{"harnessConfigId":"harness_1","name":"box-1","prompt":["You are helping set up a Discobox manager."],
+               "user":{"gid":1000,"homeDirectory":"/home/discobox","name":"discobox","uid":1000}},
+             "pool":{"cpuVcpus":0,"id":"pool_1","health":"ready","ready":true,"availableCpuVcpus":32},
+             "meta":{"name":"Getting started","tags":{"onboarding":""}},"metaObservedAt":"2026-12-10T18:25:30Z",
+             "runtime":{"state":"ready","runtimeState":"running","displayState":"running","lastActiveAt":"2026-12-10T18:00:48Z",
+               "stateReportedAt":"2026-12-10T18:25:00Z","agentStatus":{"ports":[{"port":6900,"protocol":"http"}]}}},
+            {"id":"sbx_m","displayName":"obot manager","projectId":"p","poolId":"pool_1","discoboxApi":true,
+             "config":{"harnessConfigId":"harness_1","name":"box-2"},
+             "meta":{"name":"obot manager","tags":{"manager":"","repo":"obot-platform/obot"}},
+             "runtime":{"state":"ready","runtimeState":"stopped","displayState":"stopped","lastActiveAt":"2026-12-08T18:03:46Z"}},
+            {"id":"sbx_w","displayName":"Worker","projectId":"p","poolId":"pool_1","parentSandboxId":"sbx_m",
+             "config":{"harnessConfigId":"harness_1"},"meta":{"tags":{"job":"triage"}},
+             "runtime":{"state":"ready","displayState":"running"}},
+            {"id":"sbx_bare","projectId":"p","runtime":{"state":"ready"}},
+            {"id":"sbx_old","displayName":"Old","projectId":"p","runtime":{"state":"archived","displayState":"archived","stateChangedAt":"2026-12-09T00:00:00Z"}},
+            {"id":"sbx_gone","displayName":"Going","projectId":"p","runtime":{"state":"archiving","displayState":"archiving"}}
+        ]});
+        serde_json::from_value::<crate::model::SandboxList>(list).unwrap().sandboxes
+    }
+
+    /// Home on data shaped like a real server's, in each way it can be thin: it always draws, and
+    /// a manager with nothing read says so instead of leaving a gap. (The demo's data is always
+    /// whole, which is how a blank Home on a real server went unseen.)
+    #[test]
+    fn home_draws_on_real_shaped_data_however_thin() {
+        let draw = |mut s: State| {
+            s.edit_host_inventory("demo").unwrap().boxes = real_listing();
+            s.open_home();
+            let a11y = scene(s);
+            says(&a11y, &["Managers", "Since you were here", "Your computers"]);
+            a11y
+        };
+        // A manager with no reports or wakes folder read (stopped, so nothing is read), a worker
+        // with no stats and no activity, a box with no name or tags, archived boxes not counted.
+        let a11y = draw(home_ready());
+        says(&a11y, &["obot manager", "No reports yet", "Worker", "4 boxes"]);
+        never_says(&a11y, &["Old", "Going"]);
+        // A running manager whose folders haven't been read yet says it is reading.
+        let mut s = home_ready();
+        s.edit_host_inventory("demo").unwrap().boxes = real_listing();
+        s.edit_host_inventory("demo").unwrap().boxes[1].runtime.runtime_state = Some("running".into());
+        s.edit_host_inventory("demo").unwrap().boxes[1].runtime.display_state = Some("running".into());
+        s.open_home();
+        says(&scene(s), &["obot manager", "Reading reports…"]);
+        // No harness, no approvals, no computers' stats: still a page.
+        let mut s = home_ready();
+        s.approvals = Default::default();
+        s.set_harness_configs_for_test("demo", Vec::new());
+        s.edit_host_inventory("demo").unwrap().boxes = real_listing();
+        s.open_home();
+        says(&scene(s), &["No harness is ready", "obot manager"]);
+        // Nothing listed at all, and no computer loaded.
+        let mut s = home_ready();
+        s.edit_host_inventory("demo").unwrap().boxes.clear();
+        s.open_home();
+        says(&scene(s), &["First, a harness"]);
+    }
+
+    /// A second computer, one still connecting and one with only archived boxes: Home names each
+    /// and counts only what is on it.
+    #[test]
+    fn home_draws_with_a_second_computer() {
+        let mut s = home_ready();
+        let client = std::sync::Arc::new(crate::client::DemoClient::new(false).without_managers());
+        s.hosts.push(crate::app::Host::new("lab", "Lab", "demo://lab", true, client));
+        s.connect_all();
+        for t in 0..8 {
+            s.tick(f64::from(t));
+        }
+        s.edit_host_inventory("lab").unwrap().boxes = real_listing().into_iter().filter(|b| b.is_archived()).collect();
+        s.open_home();
+        let a11y = scene(s);
+        says(&a11y, &["Demo computer", "Lab", "terraform-manager"]);
+    }
+
+    /// A view that throws, draws nothing, or can't be given its data shows a panel that says which
+    /// view and why, never a blank page.
+    #[test]
+    fn a_view_that_cannot_draw_says_so_instead_of_leaving_a_blank_page() {
+        let mut s = home_ready();
+        s.open_home();
+        let source = "export function home() { throw new Error(\"no reports directory\"); }";
+        s.psycho.script.reload(crate::ui::psycho::embedded().with("init.tsx", source)).unwrap();
+        let mut rt = Runtime::new(s, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        rt.frame(0.25);
+        let a11y = rt.a11y_json();
+        says(&a11y, &["no reports directory"]);
+        // A view that returns nothing is named too.
+        let mut s = home_ready();
+        s.open_home();
+        let source = "export function home() { return null; }";
+        s.psycho.script.reload(crate::ui::psycho::embedded().with("init.tsx", source)).unwrap();
+        let mut rt = Runtime::new(s, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        rt.frame(0.25);
+        says(&rt.a11y_json(), &["The home view couldn’t be drawn", "it drew nothing"]);
     }
 
     #[test]
@@ -4812,14 +4966,16 @@ mod new_shell {
     fn a_harness_is_only_signed_in_when_the_server_says_it_has_a_login() {
         use crate::app::shell::{HarnessConfig, Login, login_of, needs_no_sign_in};
         use serde_json::json;
-        let secrets = json!([{"id":"o","type":"oauth"},{"id":"t","type":"token"}]);
+        let now = crate::usage::unix_now() as f64;
+        let secrets =
+            json!([{"id":"o","type":"oauth","oauth":{"accessTokenExpiresAt": now + 3600.0}},{"id":"t","type":"token"}]);
         let bound = |ids: &[(&str, bool)]| json!({"secrets": secrets, "bindings": ids.iter().map(|(id, used)| json!({"secretId": id, "use": used})).collect::<Vec<_>>()});
-        assert_eq!(login_of(&bound(&[("o", true)])), Login::Saved);
-        assert_eq!(login_of(&bound(&[("t", true)])), Login::Credential);
-        assert_eq!(login_of(&bound(&[("t", true), ("o", true)])), Login::Saved);
-        assert_eq!(login_of(&bound(&[("o", false)])), Login::NotSignedIn, "an unused binding isn’t a sign-in");
-        assert_eq!(login_of(&bound(&[])), Login::NotSignedIn);
-        assert_eq!(login_of(&json!({"bindings": null, "notice": "This server does not report…"})), Login::Unknown);
+        assert_eq!(login_of(&bound(&[("o", true)]), now), Login::Saved);
+        assert_eq!(login_of(&bound(&[("t", true)]), now), Login::Credential);
+        assert_eq!(login_of(&bound(&[("t", true), ("o", true)]), now), Login::Saved);
+        assert_eq!(login_of(&bound(&[("o", false)]), now), Login::NotSignedIn, "an unused binding isn’t a sign-in");
+        assert_eq!(login_of(&bound(&[]), now), Login::NotSignedIn);
+        assert_eq!(login_of(&json!({"bindings": null, "notice": "This server does not report…"}), now), Login::Unknown);
         let config = |id: &str, name: &str| HarnessConfig { id: id.into(), name: name.into(), configured: None };
         for (id, name) in
             [("shell", "Shell"), ("x1", "OpenCode"), ("x2", "GitHub Copilot"), ("omp", "omp"), ("p", "pi")]
@@ -4845,7 +5001,7 @@ mod new_shell {
         for t in 0..4 {
             s.tick(500.0 + f64::from(t) * 70.0);
         }
-        let model = harnesses::model(&s, crate::app::shell::HarnessTab::Harnesses, false);
+        let model = harnesses::model(&s, crate::app::shell::HarnessTab::Harnesses, false, 1400.0);
         let card = |id: &str| model.cards.iter().find(|c| c.id == id).unwrap();
         assert!(card("shell").status.starts_with("No sign-in needed") && !card("shell").can_sign_out);
         assert!(
@@ -4886,7 +5042,7 @@ mod new_shell {
         for t in 0..4 {
             s.tick(500.0 + f64::from(t) * 70.0);
         }
-        let model = harnesses::model(&s, crate::app::shell::HarnessTab::Harnesses, false);
+        let model = harnesses::model(&s, crate::app::shell::HarnessTab::Harnesses, false, 1400.0);
         let card = model.cards.iter().find(|c| c.id == "demo-harness").unwrap();
         assert!(card.status.starts_with("Sign-in unknown"), "{}", card.status);
         assert!(!card.can_sign_out);
@@ -4912,7 +5068,7 @@ mod new_shell {
     fn making_another_harness_the_default_enables_the_old_ones_sign_out() {
         let mut rt = runtime(harnesses_page());
         let card = |s: &State, id: &str| {
-            harnesses::model(s, crate::app::shell::HarnessTab::Harnesses, false)
+            harnesses::model(s, crate::app::shell::HarnessTab::Harnesses, false, 1400.0)
                 .cards
                 .into_iter()
                 .find(|c| c.id == id)
@@ -5022,7 +5178,7 @@ mod new_shell {
     #[test]
     fn a_reading_at_80_percent_is_close_to_its_limit_and_turns_the_pill_accent() {
         let s = usage_page();
-        let page = harnesses::model(&s, crate::app::shell::HarnessTab::Usage, false).usage.unwrap();
+        let page = harnesses::model(&s, crate::app::shell::HarnessTab::Usage, false, 1400.0).usage.unwrap();
         let card = |name: &str| page.cards.iter().find(|c| c.name == name).unwrap();
         assert_eq!(card("Review agent").verdict, "Close to its 5-hour limit");
         assert!(card("Review agent").close && !card("Demo agent").close);

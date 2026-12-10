@@ -992,7 +992,7 @@ impl State {
         }
     }
 
-    fn refresh_host(&mut self, host_id: &str) {
+    pub(crate) fn refresh_host(&mut self, host_id: &str) {
         self.read_inventory(host_id, false);
     }
 
@@ -2903,6 +2903,13 @@ mod tests {
         }
         assert_eq!(s.action_sheet.take().unwrap().summary.unwrap().accepted, 2);
         assert!(targets.iter().all(|t| s.host("local").unwrap().find(&t.id).unwrap().is_archived()));
+        // Archiving takes a moment on a server, and a purge is refused until it is over.
+        s.open_box_action(Action::Purge, targets.clone());
+        assert!(s.action_sheet.is_none(), "not while archiving");
+        for _ in 0..4 {
+            s.refresh_host("local");
+            s.tick(0.25);
+        }
 
         s.open_box_action(Action::Purge, targets.clone());
         s.action_sheet.as_mut().unwrap().input = TextEdit::new("delete");

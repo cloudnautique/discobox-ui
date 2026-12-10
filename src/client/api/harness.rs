@@ -24,9 +24,16 @@ impl ApiClient {
                 Err(e) => return Err(e),
             };
             let secrets = read(format!("{base}/secrets"))?;
-            return encode(
-                json!({"harness": config, "bindings":bindings, "secrets":secrets["secrets"], "notice":notice}),
-            );
+            // The server's record of secrets it refused or failed to refresh (`list-secret-rejections`)
+            // is evidence a saved login no longer works. A server that doesn't offer it, or a sign-in
+            // that can't read it, says nothing either way.
+            let rejections = read(format!("{base}/secret-rejections"))
+                .map(|data| data.get("rejections").cloned().unwrap_or(data))
+                .unwrap_or(Value::Null);
+            return encode(json!({
+                "harness": config, "bindings":bindings, "secrets":secrets["secrets"], "notice":notice,
+                "rejections": rejections
+            }));
         }
 
         let sandbox = valid_id(req.sandbox_id.as_deref(), "box")?;

@@ -89,6 +89,18 @@ const VIEWS: [&str; 24] = [
     "signIn",
 ];
 
+/// What a view that couldn't draw shows in its place: a visible panel naming the view and why, never
+/// a blank page.
+pub fn failure(name: &str, why: &str, p: &Palette) -> El {
+    rune::col()
+        .key(format!("view-failed-{name}"))
+        .w_full()
+        .gap(6.0)
+        .padding(14.0)
+        .child(rune::text(format!("The {name} view couldn’t be drawn")).font(font::HEADLINE).color(p.danger))
+        .child(rune::text(why.to_owned()).wrap().font(font::CALLOUT).color(p.text_secondary).selectable(true))
+}
+
 /// The running script and what it asked for.
 pub struct PsychoUi {
     script: Script,
@@ -148,16 +160,23 @@ impl PsychoUi {
                 .color(p.danger)
                 .padding(14.0);
         };
+        // A model that can't become JSON would reach the script as null and throw there; say so
+        // here, in words, instead of drawing nothing.
+        let json = match serde_json::to_value(model) {
+            Ok(json) => json,
+            Err(e) => return failure(name, &format!("its data can’t be read: {e}"), p),
+        };
         let mut hasher = std::hash::DefaultHasher::new();
         model.hash(&mut hasher);
-        let result = self.script.render_fn_with::<S>(name, hasher.finish(), p.dark, &f, |ctx| {
-            let json = serde_json::to_value(model).unwrap_or_default();
-            vec![Data::from_json(&json).to_val(ctx)]
-        });
+        let result = self
+            .script
+            .render_fn_with::<S>(name, hasher.finish(), p.dark, &f, |ctx| vec![Data::from_json(&json).to_val(ctx)]);
         #[cfg(feature = "psycho-dev")]
         dev::note_reload_rendered(&self.script);
         match result {
-            Ok(el) => el.unwrap_or_else(rune::col),
+            Ok(Some(el)) => el,
+            // A view that returns nothing leaves a blank page, which says nothing. Say so.
+            Ok(None) => failure(name, "it drew nothing", p),
             Err(err) => self.script.error_card::<S>(&err, p.dark),
         }
     }

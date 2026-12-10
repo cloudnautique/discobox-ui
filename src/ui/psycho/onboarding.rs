@@ -83,7 +83,12 @@ pub fn harness_step(s: &State, animate: bool) -> HarnessStepModel {
     let choices: Vec<Choice> = offered
         .iter()
         .map(|o| {
-            let by = if o.config.configured == Some(false) { "Not set up" } else { "Own sign-in" };
+            // The same words as the Harnesses page, from the same read.
+            let by = if o.config.configured == Some(false) {
+                "Not set up"
+            } else {
+                s.harness_login(o.host, o.config).title()
+            };
             let computer = many.then(|| s.host(o.host).map(|h| h.name.clone())).flatten();
             Choice {
                 host: o.host.to_owned(),
@@ -98,7 +103,7 @@ pub fn harness_step(s: &State, animate: bool) -> HarnessStepModel {
     let name = chosen.map_or_else(String::new, |o| o.config.name.clone());
     let login = chosen.map(|o| s.harness_login(o.host, o.config));
     let signed_in = chosen.is_some_and(|o| o.config.configured != Some(false))
-        && login != Some(crate::app::shell::Login::NotSignedIn);
+        && !login.is_some_and(crate::app::shell::Login::needs_sign_in);
     let sign_in = login.map_or_else(String::new, |l| l.title().to_owned());
     let signing_in = picked.as_ref().is_some_and(|(h, i)| s.signing_in(h, i));
     let check = picked.as_ref().and_then(|(h, i)| s.harness_check(h, i));
@@ -225,24 +230,25 @@ pub fn agent_step(s: &State, h: &crate::app::Host, b: &crate::model::Sandbox, an
     let p = o.proposal.as_ref();
     let created = o.created.is_some();
     let so_far = vec![
-        known("Repository", p.map(|p| p.repo.as_str())),
+        known("Repository", p.map(|p| p.repo.as_str()).filter(|r| !r.is_empty())),
         row("Read access", read.0, read.1),
         known("What to work on", p.map(|p| p.job.as_str()).filter(|j| !j.is_empty())),
         match p {
             Some(p) if created => row("Manager", "done", &p.name),
             Some(p) if o.creating => row("Manager", "waiting", &format!("Creating {}", p.name)),
-            Some(p) => row("Manager", "waiting", &format!("{} is ready to create", p.name)),
-            None => row("Manager", "todo", ""),
+            Some(p) if p.can_create() => row("Manager", "waiting", &format!("{} is ready to create", p.name)),
+            Some(p) if !p.name.is_empty() => row("Manager", "waiting", &format!("Planning {}", p.name)),
+            _ => row("Manager", "todo", ""),
         },
         // Exactly what Create it grants: the Discobox API (it acts only on the boxes it leads), and
         // no secrets, because none is delegated unless the person picks it.
         match p {
             Some(_) if created => row("Its access", "done", crate::app::onboarding::ACCESS),
-            Some(_) => row("Its access", "waiting", crate::app::onboarding::ACCESS),
-            None => row("Its access", "todo", ""),
+            Some(p) if p.can_create() => row("Its access", "waiting", crate::app::onboarding::ACCESS),
+            _ => row("Its access", "todo", ""),
         },
     ];
-    let proposal = p.map(|p| ProposalCard {
+    let proposal = p.filter(|p| p.can_create()).map(|p| ProposalCard {
         name: p.name.clone(),
         repo: p.repo.clone(),
         job: p.job.clone(),

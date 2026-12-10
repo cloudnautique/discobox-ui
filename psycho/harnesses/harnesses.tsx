@@ -5,7 +5,7 @@
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
 import type { CheckStep, HarnessCard, HarnessTab, HarnessesPageModel, LimitCard, LimitWindow, NoUsage, UsagePageModel } from "../model";
-import { Btn, Dot, Hairline, Label, Link, T, Tile } from "../shell/kit";
+import { Btn, Dot, Label, Link, T, Tile } from "../shell/kit";
 
 const INTRO = "Every box runs a harness: the coding agent that works in it. Here is each one Discobox has, how it signs in, and which one new managers run. Signing one in sets it up for every box that runs it.";
 const CHECK_HELP = "The check starts a short-lived box on this harness, asks it to say hello, then removes the box. A pass means the harness started, signed in and answered; a failure names the step that failed and why.";
@@ -46,12 +46,13 @@ function Step({ card, step, i, animate }: { card: HarnessCard; step: CheckStep; 
   );
 }
 
-function Card({ c, animate }: { c: HarnessCard; animate: boolean }) {
+/** One harness. Every card is the same size, so a row of them is even whatever each one holds: how it
+ * stands and what it can do. The check's results are below the row, full width, never inside. */
+function Card({ c }: { c: HarnessCard }) {
   const key = (name: string) => `harness-${name}-${c.host}-${c.id}`;
-  const open = c.steps.length > 0;
   return (
-    <col key={`harness-card-${c.host}-${c.id}`} w={560} grow={1} radius={10} fill="surface" border={c.isDefault ? "accent" : "border"} borderWidth={1}>
-      <row w="full" px={16} py={14} gap={12} align="center">
+    <col key={`harness-card-${c.host}-${c.id}`} w={1} grow={1} h={104} px={16} py={14} gap={12} radius={10} fill="surface" border={c.isDefault ? "accent" : "border"} borderWidth={1}>
+      <row w="full" gap={12} align="center">
         <Tile dark={c.isDefault}>{c.name.slice(0, 1).toUpperCase()}</Tile>
         <col grow={1} minW={0} gap={2}>
           <row gap={8} align="center">
@@ -60,44 +61,75 @@ function Card({ c, animate }: { c: HarnessCard; animate: boolean }) {
           </row>
           <text {...T.caption} noWrap truncate>{c.computer !== undefined ? `${c.status} · ${c.computer}` : c.status}</text>
         </col>
+      </row>
+      <row w="full" gap={6} align="center">
         {!c.setUp
           ? <Btn k={key("set-up")} onPress={() => dispatch({ type: "harnessSignIn", host: c.host, id: c.id })}>{c.signingIn ? "Continue signing in" : "Set up"}</Btn>
           : (
             <row gap={6} align="center">
-              {c.canSignIn && <Btn k={key("sign-in")} kind="primary" onPress={() => dispatch({ type: "harnessSignIn", host: c.host, id: c.id })}>{c.signingIn ? "Continue signing in" : "Sign in"}</Btn>}
+              {c.canSignIn && <Btn k={key("sign-in")} kind="primary" onPress={() => dispatch({ type: "harnessSignIn", host: c.host, id: c.id })}>{c.signingIn ? "Continue signing in" : c.signInAgain ? "Sign in again" : "Sign in"}</Btn>}
               {!c.isDefault && <Btn k={key("default")} disabled={c.makingDefault} onPress={() => dispatch({ type: "harnessMakeDefault", host: c.host, id: c.id })}>Make default</Btn>}
               <Btn k={key("check")} kind="ghost" help={CHECK_HELP} disabled={c.checking} onPress={() => dispatch({ type: "harnessRunCheck", host: c.host, id: c.id })}>Run the check</Btn>
               {c.canSignOut && <Btn k={key("sign-out")} kind="ghost" disabled={c.isDefault} {...(c.isDefault ? {} : { onPress: () => dispatch({ type: "harnessManage" }) })}>Sign out</Btn>}
             </row>
           )}
       </row>
-      {c.setUp && c.isDefault && c.canSignOut && !open && (
-        <row w="full" px={16} pb={12} pl={56}><text {...T.caption} color="text-tertiary">{DEFAULT_HELP}</text></row>
-      )}
-      {open && (
-        <col w="full">
-          <Hairline />
-          <col w="full" px={16} py={14} pl={56} gap={10}>
-            <col w="full" gap={2}>{c.steps.map((s, i) => <Step card={c} step={s} i={i} animate={animate} />)}</col>
-            {c.problem !== undefined && <text {...T.caption} color="accent" wrap>{c.problem}</text>}
-            <text {...T.caption} color="text-tertiary" wrap>{CHECK_HELP}</text>
-            {c.setUp && c.isDefault && c.canSignOut && <text {...T.caption} color="text-tertiary" wrap>{DEFAULT_HELP}</text>}
-          </col>
-        </col>
-      )}
     </col>
   );
 }
 
-function Onboarding() {
+/** A check's results for one harness: a full-width row under the row of cards it is in. */
+function CheckResults({ c, animate }: { c: HarnessCard; animate: boolean }) {
+  return (
+    <col key={`harness-results-${c.host}-${c.id}`} w="full" px={16} py={12} gap={8} radius={10} fill="surface" border="border" borderWidth={1}>
+      <text size={12} weight={600} color="text">{`${c.name}: the check`}</text>
+      <col w="full" gap={2}>{c.steps.map((s, i) => <Step card={c} step={s} i={i} animate={animate} />)}</col>
+      {c.problem !== undefined && <text {...T.caption} color="accent" wrap>{c.problem}</text>}
+      <text {...T.caption} color="text-tertiary" wrap>{CHECK_HELP}</text>
+    </col>
+  );
+}
+
+/** Empty cells that keep an unfinished row's cards the width of the others. */
+function pads(r: number, n: number) {
+  const out = [];
+  for (let i = 0; i < n; i++) out.push(<col key={`harness-pad-${r}-${i}`} w={1} grow={1} h={1} px={16} />);
+  return out;
+}
+
+/** The cards in even rows of `columns`; an unfinished last row keeps its columns, so no card is wider
+ * than the others. Results sit under the row of the card they belong to. */
+function Grid({ cards, columns, animate }: { cards: HarnessCard[]; columns: number; animate: boolean }) {
+  const rows: HarnessCard[][] = [];
+  for (let i = 0; i < cards.length; i += columns) rows.push(cards.slice(i, i + columns));
+  return (
+    <col key="harness-grid" w="full" gap={14}>
+      {rows.map((row, r) => (
+        <col key={`harness-row-${r}`} w="full" gap={10}>
+          <row w="full" gap={14} align="stretch">
+            {row.map((c) => <Card c={c} />)}
+            {pads(r, columns - row.length)}
+          </row>
+          {row.filter((c) => c.steps.length > 0).map((c) => <CheckResults c={c} animate={animate} />)}
+        </col>
+      ))}
+    </col>
+  );
+}
+
+function Onboarding({ resume }: { resume?: string }) {
   return (
     <col w="full" pad={16} gap={4} radius={10} fill="surface" border="border" borderWidth={1}>
       <row w="full" gap={12} align="center">
         <col grow={1} minW={0} gap={2}>
-          <text size={13} weight={600} color="text">Not set up with an agent</text>
-          <text {...T.caption} wrap>An agent can walk you through a repository, a manager and its access.</text>
+          <text size={13} weight={600} color="text">{resume !== undefined ? `${resume} is under way` : "Not set up with an agent"}</text>
+          <text {...T.caption} wrap>{resume !== undefined
+            ? "Its conversation with the agent is still there. Resume it, rather than starting another."
+            : "An agent can walk you through a repository, a manager and its access."}</text>
         </col>
-        <Btn k="harnesses-set-up-with-agent" onPress={() => dispatch({ type: "shellNewManager" })}>Set up with an agent</Btn>
+        {resume !== undefined
+          ? <Btn k="harnesses-resume-onboarding" onPress={() => dispatch({ type: "onboardingStart" })}>Resume onboarding</Btn>
+          : <Btn k="harnesses-set-up-with-agent" onPress={() => dispatch({ type: "shellNewManager" })}>Set up with an agent</Btn>}
       </row>
     </col>
   );
@@ -183,7 +215,7 @@ function NoUsageCard({ none }: { none: NoUsage[] }) {
         <row key={`usage-none-${i}`} w="full" gap={8} align="center">
           <Dot ring size={7} />
           <text size={12} color="text" grow={1} minW={0} noWrap truncate>{n.name}</text>
-          {n.setUp ? <text {...T.caption}>signed in</text> : <Link k={`usage-set-up-${i}`} onPress={() => dispatch({ type: "harnessManage" })}>Set up</Link>}
+          {n.setUp ? <text {...T.caption} noWrap>{n.signIn}</text> : <Link k={`usage-set-up-${i}`} onPress={() => dispatch({ type: "harnessManage" })}>Set up</Link>}
         </row>
       ))}
       <text {...T.caption} wrap w="full">Discobox only sees usage a provider reports in its answers: Claude and ChatGPT sign-ins today.</text>
@@ -223,10 +255,11 @@ export function harnessesPage(_view: unknown, m: HarnessesPageModel) {
       {m.error !== undefined && !m.loaded && <text {...T.caption} color="accent" wrap>{m.error}</text>}
       {!m.loaded && m.error === undefined && <text {...T.caption}>Reading harnesses…</text>}
       {m.defaultError !== undefined && <text {...T.caption} color="accent" wrap>{m.defaultError}</text>}
-      <row w="full" gap={14} wrap align="start">{m.cards.map((c) => <Card c={c} animate={m.animate} />)}</row>
+      <Grid cards={m.cards} columns={m.columns} animate={m.animate} />
+      {m.cards.some((c) => c.isDefault && c.setUp && c.canSignOut) && <text {...T.caption} color="text-tertiary" wrap>{DEFAULT_HELP}</text>}
       {m.cards.some((c) => c.setUp) && <text {...T.caption} color="text-tertiary" wrap>{`Run the check: ${CHECK_HELP}`}</text>}
       <Heading title="ONBOARDING" />
-      <Onboarding />
+      <Onboarding resume={m.resume} />
     </Page>
   );
 }

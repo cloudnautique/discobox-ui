@@ -476,6 +476,10 @@ canSignOut: boolean,
  */
 canSignIn: boolean, 
 /**
+ * Its saved login is expired or was refused: the button says *Sign in again*.
+ */
+signInAgain: boolean, 
+/**
  * A sign-in for it is under way: the button goes back to it.
  */
 signingIn: boolean, isDefault: boolean, setUp: boolean, 
@@ -620,7 +624,16 @@ loaded: boolean, error?: string,
 /**
  * *Make default* didn't take.
  */
-defaultError?: string, cards: Array<HarnessCard>, animate: boolean, };
+defaultError?: string, cards: Array<HarnessCard>, 
+/**
+ * Cards across: as many as fit at the window's width, so each row is even.
+ */
+columns: number, 
+/**
+ * A *Getting started* box is already there (tag `onboarding`): its name, to resume it instead
+ * of starting another.
+ */
+resume?: string, animate: boolean, };
 
 /**
  * One computer under *Your computers*.
@@ -1090,7 +1103,13 @@ busy: boolean, };
 /**
  * A harness with nothing to show, and whether it still needs setting up.
  */
-export type NoUsage = { name: string, setUp: boolean, };
+export type NoUsage = { name: string, setUp: boolean, 
+/**
+ * How it is signed in, in the Harnesses page's words (*Signed in (saved login)*, *Uses a
+ * credential*, *No sign-in needed*, *Not signed in*, *Sign-in unknown*): a harness is never
+ * called signed in because it has a config.
+ */
+signIn: string, };
 
 export type PanelModel = { 
 /**

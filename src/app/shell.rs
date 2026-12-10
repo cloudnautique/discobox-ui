@@ -115,8 +115,15 @@ struct HarnessList {
 /// bound secret, and a harness with no sign-in of its own says so.
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
 pub enum Login {
-    /// A login saved from a box's sign-in (an `oauth` secret bound to the harness).
+    /// A login saved from a box's sign-in (an `oauth` secret bound to the harness) that there is
+    /// evidence for: its access token hasn't expired, or the last check ran on it. A saved secret
+    /// alone is not a sign-in.
     Saved,
+    /// A saved login whose access token has expired, with nothing to say it still works.
+    Expired,
+    /// A saved login the server's own records say it was refused with (a refresh that failed, a
+    /// request it rejected).
+    Refused,
     /// Bound to a secret that isn't a login: an API key or token.
     Credential,
     /// A harness that has no sign-in (a shell, or one that needs no account).
@@ -128,10 +135,27 @@ pub enum Login {
 }
 
 impl Login {
+    /// Signing in (again) is what this harness needs.
+    pub fn needs_sign_in(self) -> bool {
+        matches!(self, Login::NotSignedIn | Login::Expired | Login::Refused)
+    }
+
+    /// A saved login is there to sign out of, whether or not it still works.
+    pub fn has_saved_login(self) -> bool {
+        matches!(self, Login::Saved | Login::Expired | Login::Refused)
+    }
+
+    /// The button's words: a first sign-in, or one again.
+    pub fn again(self) -> bool {
+        matches!(self, Login::Expired | Login::Refused)
+    }
+
     /// The words on a harness card.
     pub fn title(self) -> &'static str {
         match self {
             Login::Saved => "Signed in (saved login)",
+            Login::Expired => "Saved login \u{b7} expired",
+            Login::Refused => "Sign-in refused",
             Login::Credential => "Uses a credential",
             Login::NotNeeded => "No sign-in needed",
             Login::NotSignedIn => "Not signed in",
@@ -147,21 +171,63 @@ pub fn needs_no_sign_in(config: &HarnessConfig) -> bool {
     [config.id.as_str(), config.name.as_str()].iter().any(|v| NONE.contains(&v.trim().to_lowercase().as_str()))
 }
 
-/// Reads what a harness's details say: its bound secrets and their types.
-pub fn login_of(details: &serde_json::Value) -> Login {
+/// When an `oauth` secret's access token runs out, in seconds since the epoch. The server reports
+/// `oauth.accessTokenExpiresAt` as an integer in seconds or milliseconds, or as a time.
+fn token_expiry(secret: &serde_json::Value) -> Option<f64> {
+    let at = &secret["oauth"]["accessTokenExpiresAt"];
+    let seconds = at
+        .as_f64()
+        .map(|n| if n > 1e11 { n / 1000.0 } else { n })
+        .or_else(|| chrono::DateTime::parse_from_rfc3339(at.as_str()?).ok().map(|t| t.timestamp() as f64))?;
+    (seconds > 0.0).then_some(seconds)
+}
+
+/// The causes in `list-secret-rejections` that mean a secret no longer signs anything in: a refresh
+/// that failed, or a request the provider rejected.
+fn is_refusal(cause: &str) -> bool {
+    let cause = cause.to_lowercase();
+    cause.contains("refresh-failed") || cause.contains("refresh_failed") || cause.contains("rejected")
+}
+
+/// Reads what a harness's details say. A saved-login secret existing is not being signed in, so
+/// this looks for evidence, in this order:
+///
+/// 1. the server's rejection records for the secret (a failed refresh, a rejected request): refused;
+/// 2. the secret's `oauth` metadata: an access token that hasn't expired is a sign-in, one that has
+///    is an expired saved login, and a secret that says nothing is unknown.
+///
+/// The last check's result is weighed by the caller, who has it.
+pub fn login_of(details: &serde_json::Value, now: f64) -> Login {
     let Some(bound) = details["bindings"].as_array() else { return Login::Unknown };
     let secrets = details["secrets"].as_array().cloned().unwrap_or_default();
-    let kind = |binding: &serde_json::Value| -> Option<String> {
+    let secret = |binding: &serde_json::Value| -> Option<serde_json::Value> {
         let id = binding["secretId"].as_str()?;
-        secrets.iter().find(|s| s["id"].as_str() == Some(id))?["type"].as_str().map(str::to_owned)
+        secrets.iter().find(|s| s["id"].as_str() == Some(id)).cloned()
+    };
+    let rejected = |id: &str| -> bool {
+        let records = details["rejections"].as_array().cloned().unwrap_or_default();
+        records.iter().any(|r| {
+            r["secretId"].as_str() == Some(id)
+                && ["cause", "reason", "state", "kind", "outcome"]
+                    .iter()
+                    .any(|k| r[*k].as_str().is_some_and(is_refusal))
+        })
     };
     let used: Vec<_> = bound.iter().filter(|b| b["use"].as_bool() != Some(false)).collect();
-    if used.iter().any(|b| kind(b).as_deref() == Some("oauth")) {
-        Login::Saved
-    } else if used.is_empty() {
-        Login::NotSignedIn
-    } else {
-        Login::Credential
+    if used.is_empty() {
+        return Login::NotSignedIn;
+    }
+    let found: Vec<serde_json::Value> = used.iter().filter_map(|b| secret(b)).collect();
+    if found.iter().any(|s| s["id"].as_str().is_some_and(rejected)) {
+        return Login::Refused;
+    }
+    let Some(login) = found.iter().find(|s| s["type"].as_str() == Some("oauth")) else {
+        return if found.is_empty() { Login::Unknown } else { Login::Credential };
+    };
+    match token_expiry(login) {
+        Some(at) if at > now => Login::Saved,
+        Some(_) => Login::Expired,
+        None => Login::Unknown,
     }
 }
 
@@ -255,6 +321,8 @@ pub struct Shell {
     pub home: super::home::HomeState,
     /// The box each running check made, until it is removed.
     pub(super) check_boxes: BTreeMap<(String, String), String>,
+    /// The connections whose leftover check boxes were already cleared.
+    pub(super) check_swept: std::collections::HashSet<(String, u64)>,
 }
 
 impl Shell {
@@ -522,6 +590,7 @@ impl State {
         // A box opened from anywhere leaves Home.
         self.tick_onboarding(now);
         self.tick_signin(now);
+        self.sweep_check_boxes();
         if self.selected.is_some() && !self.on_onboarding_agent() && !self.on_signin() {
             self.shell.page = Page::Box;
         }
@@ -602,7 +671,7 @@ impl State {
                 let result = client
                     .perform(&request)
                     .and_then(|body| decode::<serde_json::Value>(Operation::HarnessDetails, &body))
-                    .map(|details| login_of(&details));
+                    .map(|details| login_of(&details, crate::usage::unix_now() as f64));
                 Msg::HarnessLogin(Box::new(LoginReply { host, generation, id, result }))
             });
         }
@@ -646,12 +715,18 @@ impl State {
         if needs_no_sign_in(config) {
             return Login::NotNeeded;
         }
-        self.shell
+        let read = self
+            .shell
             .harnesses
             .get(host)
             .and_then(|h| h.logins.get(&config.id))
             .and_then(|r| r.login)
-            .unwrap_or(Login::Unknown)
+            .unwrap_or(Login::Unknown);
+        // A check that started the harness and got its answer is evidence it is signed in, for a
+        // saved login that is expired or says nothing. A refusal the server recorded stands.
+        let checked =
+            self.harness_check(host, &config.id).is_some_and(|c| c.outcome == super::harness_check::Outcome::Passed);
+        if checked && matches!(read, Login::Expired | Login::Unknown) { Login::Saved } else { read }
     }
 
     /// Sets what a computer's harnesses read as, for tests and snap scenes.
@@ -839,5 +914,46 @@ mod tests {
         s.review_approval_row(key.clone());
         assert!(s.approvals.open);
         assert_eq!(s.approvals.review.as_ref().map(|r| r.item.key.clone()), Some(key));
+    }
+
+    fn details(secret: serde_json::Value, rejections: serde_json::Value) -> serde_json::Value {
+        serde_json::json!({
+            "bindings": [{"bindingId":"b","secretId":"s","use":true}],
+            "secrets": [secret],
+            "rejections": rejections,
+        })
+    }
+
+    /// A saved-login secret existing is not being signed in: the evidence decides.
+    #[test]
+    fn a_saved_login_is_signed_in_only_with_evidence() {
+        let now = 1_800_000_000.0;
+        let oauth = |expires: serde_json::Value| serde_json::json!({"id":"s","type":"oauth","oauth":{"accessTokenExpiresAt":expires,"refreshable":true}});
+        let none = serde_json::json!([]);
+        // An access token that hasn't expired, in seconds or in milliseconds.
+        assert_eq!(login_of(&details(oauth(1_800_003_600.into()), none.clone()), now), Login::Saved);
+        assert_eq!(login_of(&details(oauth(1_800_003_600_000_i64.into()), none.clone()), now), Login::Saved);
+        // One that ran out, and nothing says it still works.
+        assert_eq!(login_of(&details(oauth(1_700_000_000.into()), none.clone()), now), Login::Expired);
+        // A secret that says nothing about itself proves nothing.
+        let bare = serde_json::json!({"id":"s","type":"oauth"});
+        assert_eq!(login_of(&details(bare.clone(), none.clone()), now), Login::Unknown);
+        // The server's own record of a failed refresh or a rejected request wins over a token that
+        // still looks valid.
+        for cause in ["refresh-failed", "rejected", "rejected-after-retry", "rejected-after-refresh"] {
+            let rejections = serde_json::json!([{"secretId":"s","cause":cause}]);
+            assert_eq!(login_of(&details(oauth(1_800_003_600.into()), rejections), now), Login::Refused, "{cause}");
+        }
+        // A rejection of some other secret doesn't count against this one.
+        let other = serde_json::json!([{"secretId":"elsewhere","cause":"refresh-failed"}]);
+        assert_eq!(login_of(&details(oauth(1_800_003_600.into()), other), now), Login::Saved);
+        // Nothing bound: not signed in. A token that isn't a login is a credential.
+        assert_eq!(login_of(&serde_json::json!({"bindings":[],"secrets":[]}), now), Login::NotSignedIn);
+        let key = serde_json::json!({"id":"s","type":"token"});
+        assert_eq!(login_of(&details(key, none), now), Login::Credential);
+        // The words.
+        assert_eq!(Login::Expired.title(), "Saved login \u{b7} expired");
+        assert_eq!(Login::Refused.title(), "Sign-in refused");
+        assert!(Login::Expired.needs_sign_in() && Login::Refused.needs_sign_in() && !Login::Saved.needs_sign_in());
     }
 }

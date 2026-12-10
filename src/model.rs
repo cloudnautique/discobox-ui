@@ -179,8 +179,13 @@ impl Sandbox {
     }
 
     /// Gate operations that can wake the agent on both lifecycle and runtime state.
+    ///
+    /// The server's project events carry `displayState` always and `runtimeState` only
+    /// sometimes, so a box that is running by its `displayState` may have no `runtimeState` at
+    /// all. Absent says nothing against it; only a `runtimeState` that is something other than
+    /// running does (a box the sidebar calls Running but whose terminal said *stopped*).
     pub fn has_running_runtime(&self) -> bool {
-        self.is_running() && self.runtime.runtime_state.as_deref() == Some("running")
+        self.is_running() && self.runtime.runtime_state.as_deref().is_none_or(|state| state == "running")
     }
 
     /// The power state as the server words it (`Models.swift` status).
@@ -193,6 +198,12 @@ impl Sandbox {
             return capitalized(&r.state.replace('_', " "));
         }
         r.runtime_state.as_deref().map(capitalized).unwrap_or_else(|| "Power unknown".to_string())
+    }
+
+    /// Archived for good: not still archiving, which `is_archived` also says. The server refuses to
+    /// purge a box until it is.
+    pub fn can_purge(&self) -> bool {
+        self.is_archived() && !self.is_transitioning() && !self.is_deleted()
     }
 
     pub fn is_deleted(&self) -> bool {
@@ -432,6 +443,20 @@ mod tests {
         let b = decode(r#"{"id":"x","runtime":{"state":"ready","runtimeState":"running","future":1},"later":true}"#);
         assert_eq!(b.lifecycle(), Lifecycle::Running);
         assert_eq!(b.title(), "x");
+    }
+
+    /// The server's project events always carry `displayState` and only sometimes `runtimeState`;
+    /// the demo's listing always carries both, so it never showed a box the sidebar calls Running
+    /// whose terminal said it was stopped.
+    #[test]
+    fn a_box_running_by_its_display_state_alone_has_a_running_runtime() {
+        let event = decode(r#"{"id":"x","runtime":{"state":"ready","displayState":"running"}}"#);
+        assert!(event.is_running() && event.has_running_runtime());
+        let held =
+            decode(r#"{"id":"x","runtime":{"state":"ready","displayState":"running","runtimeState":"stopped"}}"#);
+        assert!(held.is_running() && !held.has_running_runtime(), "a runtime that says otherwise still counts");
+        let stopped = decode(r#"{"id":"x","runtime":{"state":"ready","displayState":"stopped"}}"#);
+        assert!(!stopped.has_running_runtime());
     }
 
     fn indicator_for(b: &Sandbox, approvals: usize, reachable: bool, now: f64) -> Indicator {

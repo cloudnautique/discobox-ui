@@ -3,7 +3,7 @@
 //! is a form: the harness is the first thing, and everything after it is the agent's.
 
 use super::shell::{HarnessConfig, Page};
-use super::{BoxRef, Msg, State};
+use super::{BoxRef, Host, Msg, State};
 use crate::client::{Operation, Request, Result, decode};
 use crate::files::transfer::Access;
 use crate::model::Sandbox;
@@ -13,16 +13,65 @@ use std::sync::Arc;
 /// Where the agent writes what it proposes, in its box.
 pub const PROPOSALS: &str = "~/.discobox/proposals";
 const PROPOSAL_EVERY: f64 = 5.0;
+/// How often step 2 reads the box's state again while it waits for the box to run.
+const REREAD_EVERY: f64 = 3.0;
 
-/// A manager the agent proposes: the file `~/.discobox/proposals/<name>.json`.
-#[derive(Clone, Debug, PartialEq, serde::Deserialize)]
+/// A manager the agent proposes: the file `~/.discobox/proposals/<name>.json`. The agent writes it
+/// as soon as it knows anything and keeps it up to date, so what is known so far shows in *So
+/// far* before it is final.
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Proposal {
     pub name: String,
     pub repo: String,
-    #[serde(default)]
     pub job: String,
-    #[serde(default)]
     pub factory: String,
+    /// The agent says this is its final proposal (`"ready": true`), or it names the manager, the
+    /// repository and the job, which is all *Create it* needs.
+    pub ready: bool,
+}
+
+impl Proposal {
+    /// Reads what a real agent wrote. Agents wrap JSON in a Markdown fence, say `repository` for
+    /// `repo` or `task` for `job`, write numbers and nulls where strings were asked for, and nest
+    /// the proposal under a key, so none of that makes the file unreadable. Nothing known yet is
+    /// `None`; a half-written file is `None` too, and the last good reading stays on screen.
+    pub fn parse(text: &str) -> Option<Self> {
+        let text = text.trim_start_matches('\u{feff}');
+        let (start, end) = (text.find('{')?, text.rfind('}')?);
+        let mut value: serde_json::Value = serde_json::from_str(text.get(start..=end)?).ok()?;
+        // `{"proposal": {...}}` or `{"manager": {...}}`.
+        for wrapper in ["proposal", "manager"] {
+            if let Some(inner) = value.get(wrapper).filter(|v| v.is_object()).cloned() {
+                value = inner;
+            }
+        }
+        let object = value.as_object()?;
+        let text_of = |keys: &[&str]| -> String {
+            keys.iter()
+                .find_map(|k| match object.get(*k)? {
+                    serde_json::Value::String(s) if !s.trim().is_empty() => Some(s.trim().to_owned()),
+                    serde_json::Value::Number(n) => Some(n.to_string()),
+                    _ => None,
+                })
+                .unwrap_or_default()
+        };
+        let mut found = Self {
+            name: text_of(&["name", "manager", "title"]),
+            repo: text_of(&["repo", "repository", "project"]),
+            job: text_of(&["job", "task", "goal", "work", "description"]),
+            factory: text_of(&["factory"]),
+            ready: false,
+        };
+        let said_ready = object.get("ready").or_else(|| object.get("final")).and_then(serde_json::Value::as_bool);
+        found.ready = said_ready.unwrap_or(!found.name.is_empty() && !found.repo.is_empty() && !found.job.is_empty());
+        (!found.name.is_empty() || !found.repo.is_empty() || !found.job.is_empty() || !found.factory.is_empty())
+            .then_some(found)
+    }
+
+    /// *Create it* needs the manager named and the repository it works on.
+    pub fn can_create(&self) -> bool {
+        self.ready && !self.name.is_empty() && !self.repo.is_empty()
+    }
 }
 
 pub struct ProposalReply {
@@ -63,13 +112,24 @@ pub const ACCESS: &str = "Discobox API access, on the boxes it leads only. No se
 /// The tag on the onboarding box.
 pub const TAG: &str = "onboarding";
 
-/// What the onboarding box's agent is first asked (§11). It writes its proposal as a file, since
-/// the app can't read it from the chat (DESIGN, assumptions).
-pub const PROMPT: &str = "You are helping set up a Discobox manager. Ask which repository or project to start with, \
-and ask for read-only access to it (a credential request; only the person can answer it). Report on its issues, \
-pull requests and CI, then ask what they would like to do. When you know, propose a manager: write \
-~/.discobox/proposals/<name>.json with {\"name\", \"repo\", \"job\", \"factory\"}. You can't create boxes or grant \
-access: Discobox creates what the person confirms, as them.";
+/// What the onboarding box's agent is first asked (§11). The app can't read the chat, so the agent
+/// reports by writing a file: what it writes, where, and in what shape is all here, because a real
+/// agent does only what it is told.
+pub const PROMPT: &str = "You are helping the person set up a Discobox manager: a long-lived agent that works on one \
+repository. Have a short conversation, one question at a time.\n\
+1. Ask which repository or project to start with (owner/name).\n\
+2. Ask for read-only access to it by requesting a credential with `discobox-access request`; only the person can \
+answer it. Report on its issues, pull requests and CI.\n\
+3. Ask what standing job they want the manager to do.\n\
+4. Propose a manager.\n\
+Report your progress to Discobox, which cannot read this chat, by writing the file \
+~/.discobox/proposals/proposal.json (create the folder if needed). Write it as soon as you know the repository, \
+and rewrite the whole file each time you learn more, so it always holds everything known so far. It is one JSON \
+object and nothing else (no Markdown fence, no comments), with these string fields: \
+{\"name\": \"a short name for the manager\", \"repo\": \"owner/name\", \"job\": \"its standing job in one \
+sentence\", \"factory\": \"owner/name of the factory repository, or an empty string\", \"ready\": false}. \
+Leave out what you don't know yet. When the person has agreed, write the final file with \"ready\": true. \
+You can't create boxes or grant access: Discobox creates the manager the person confirms, as them.";
 
 /// The two steps.
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
@@ -105,6 +165,7 @@ pub struct Onboarding {
     /// The onboarding box is made and its terminal should go live, with the keyboard in it, as
     /// soon as it runs: the person types to the agent, it isn't a saved screen.
     pub go_live: bool,
+    reread_next: f64,
     /// The manager's box exists and only its name and tags are left (retried by *Try again*).
     pub manager_meta: Option<MetaPending>,
 }
@@ -154,6 +215,22 @@ impl State {
             .map(|o| (o.host.to_owned(), o.config.id.clone()))
     }
 
+    /// The *Getting started* box already made (tag `onboarding`, not archived), and its name: the one
+    /// this session started, else any a computer in scope has, so a restart, or another desktop,
+    /// resumes it instead of starting another.
+    pub fn onboarding_box(&self) -> Option<(BoxRef, String)> {
+        let found = |h: &Host, b: &Sandbox| (BoxRef::new(&h.id, &b.id), b.title().to_owned());
+        if let Some(a) = &self.shell.onboarding.agent
+            && let Some(h) = self.host(&a.host)
+            && let Some(b) = h.find(&a.id).filter(|b| !b.is_archived())
+        {
+            return Some(found(h, b));
+        }
+        self.scoped_hosts()
+            .filter(|h| h.connection.is_connected())
+            .find_map(|h| h.boxes.iter().find(|b| b.tag(TAG).is_some() && !b.is_archived()).map(|b| found(h, b)))
+    }
+
     /// Opens a step of onboarding in place of any box.
     pub fn open_onboarding(&mut self, step: Step) {
         self.shell.page = Page::Onboarding(step);
@@ -166,9 +243,8 @@ impl State {
     /// onboarding prompt, and opens the conversation. The harness must have passed its
     /// check. The box is made on the server, named and tagged, and its terminal goes live once it runs. Pressing it again goes back to the box.
     pub fn start_onboarding(&mut self) {
-        if let Some(agent) =
-            self.shell.onboarding.agent.clone().filter(|a| self.host(&a.host).is_some_and(|h| h.find(&a.id).is_some()))
-        {
+        if let Some((agent, _)) = self.onboarding_box() {
+            self.shell.onboarding.agent = Some(agent.clone());
             self.open_onboarding_agent(&agent);
             return;
         }
@@ -229,6 +305,9 @@ impl State {
 
     /// Step 2: the onboarding box's terminal, under the conversation's header.
     pub fn open_onboarding_agent(&mut self, target: &BoxRef) {
+        // Each time the step opens, its terminal goes live once the box runs, whether the box was
+        // just made, or the app restarted, or the step was left and reopened.
+        self.shell.onboarding.go_live = true;
         self.select(target.clone());
         self.shell.page = Page::Onboarding(Step::Agent);
     }
@@ -248,6 +327,13 @@ impl State {
                 self.shell.onboarding.go_live = false;
                 self.live_selection = Some(agent.clone());
                 self.request_agent_focus();
+            } else if self.find_box(&agent).is_some_and(|b| b.is_running() || b.is_transitioning())
+                && now >= self.shell.onboarding.reread_next
+            {
+                // The listing we hold says this box is on its way up, or running without saying
+                // so: don't trust it, read the box's state again until it is settled.
+                self.shell.onboarding.reread_next = now + REREAD_EVERY;
+                self.refresh_host(&agent.host);
             }
         }
         let o = &self.shell.onboarding;
@@ -288,7 +374,9 @@ impl State {
     /// nothing, and after a failure it only finishes what failed (no second box).
     pub fn create_proposed_manager(&mut self) {
         let o = &self.shell.onboarding;
-        let (Some(proposal), Some(agent)) = (o.proposal.clone(), o.agent.clone()) else { return };
+        let (Some(proposal), Some(agent)) = (o.proposal.clone().filter(Proposal::can_create), o.agent.clone()) else {
+            return;
+        };
         if o.creating || o.created.is_some() {
             return;
         }
@@ -306,7 +394,7 @@ impl State {
         let mut request = Request::new(Operation::CreateBox).project(project);
         request.harness_id = Some(harness);
         request.name = Some(proposal.name.clone());
-        request.repository = Some(proposal.factory.clone());
+        request.repository = Some(proposal.factory.clone()).filter(|f| !f.is_empty());
         request.discobox_api = Some(true);
         request.prompt = Some(manager_prompt(&proposal));
         request.tags = Some(manager_tags(&proposal));
@@ -436,12 +524,19 @@ fn meta_missing(b: &Sandbox, name: &str, tags: &BTreeMap<String, String>) -> boo
     !(has_tags && has_name)
 }
 
-/// The first proposal in the agent's folder, if it has written one that reads.
+/// The newest proposal in the agent's folder that reads. A file that doesn't yet (half written) is
+/// passed over for an older one that does.
 async fn read_proposal(access: Access) -> Result<Option<Proposal>> {
     let mut files = super::manager_files::list(&access, PROPOSALS).await?;
     files.retain(|f| f.name.ends_with(".json"));
-    files.sort_by(|a, b| a.name.cmp(&b.name));
-    let Some(file) = files.first() else { return Ok(None) };
-    let text = super::manager_files::prefix(&access, &file.path, 16_000).await?;
-    Ok(serde_json::from_str::<Proposal>(&text).ok().filter(|p| !p.name.trim().is_empty()))
+    files.sort_by(|a, b| {
+        b.modified.partial_cmp(&a.modified).unwrap_or(std::cmp::Ordering::Equal).then_with(|| b.name.cmp(&a.name))
+    });
+    for file in files.iter().take(5) {
+        let text = super::manager_files::prefix(&access, &file.path, 16_000).await?;
+        if let Some(found) = Proposal::parse(&text) {
+            return Ok(Some(found));
+        }
+    }
+    Ok(None)
 }

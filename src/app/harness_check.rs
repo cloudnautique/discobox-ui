@@ -23,6 +23,9 @@ pub const HELLO: &str = "Say hello in one short sentence.";
 /// The box's name in the inventory while the check runs.
 pub const BOX_NAME: &str = "harness-check";
 
+/// The tag on a check box.
+pub const TAG: &str = "harness-check";
+
 /// How long a step waits for what it needs before it fails.
 const WAIT: Duration = if cfg!(test) { Duration::from_millis(40) } else { Duration::from_secs(90) };
 
@@ -133,14 +136,12 @@ fn step(client: &SharedClient, project: &str, harness: &str, index: usize, box_i
             request.prompt = Some(HELLO.to_owned());
             let body = client.perform(&request)?;
             let created = decode::<Sandbox>(Operation::CreateBox, &body)?;
-            // Named so it can be told apart while it exists; a failed rename changes nothing.
-            let _ = client.perform(
-                &Request::new(Operation::BoxAction)
-                    .project(project)
-                    .sandbox(&created.id)
-                    .action("rename")
-                    .named(BOX_NAME),
-            );
+            // Named and tagged so it can be told apart while it exists, and found and removed if
+            // the app stops before it does; a failed rename changes nothing.
+            let mut meta = Request::new(Operation::BoxAction).project(project).sandbox(&created.id).action("meta");
+            meta.name = Some(BOX_NAME.to_owned());
+            meta.tags = Some(BTreeMap::from([(TAG.to_owned(), String::new())]));
+            let _ = client.perform(&meta);
             Ok(Seen { text: created.id.clone(), box_id: Some(created.id) })
         }
         1 => until("The harness didn't start within 90 seconds.", || {
@@ -164,28 +165,87 @@ fn step(client: &SharedClient, project: &str, harness: &str, index: usize, box_i
             let exec = until("The harness didn't start within 90 seconds.", || primary_exec(client, project, box_id))?;
             until("It didn't answer within 90 seconds.", || {
                 let screen = screen(client, project, box_id, &exec)?;
-                let lines = text(&screen);
-                // What follows the hello, ignoring the harness's own chrome (boxes and rules).
-                let after = lines.iter().position(|l| l.contains(HELLO)).map(|at| &lines[at + 1..]);
-                let answer = after.and_then(|rest| {
-                    rest.iter().rev().find(|l| l.chars().any(char::is_alphanumeric) && !l.contains(HELLO))
-                });
-                Ok(answer.map(|l| clip(l)))
+                Ok(reply(&text(&screen)).map(|l| clip(&l)))
             })
             .map(seen)
         }
     }
 }
 
-/// An archived box is the only kind the desktop purges, so the check archives, then purges.
+/// Words the harness's own chrome is made of: status lines, key hints and spinners. None of them
+/// is an answer, however much they look like text.
+const CHROME: [&str; 22] = [
+    "shift+tab",
+    "esc to interrupt",
+    "esc to cancel",
+    "? for shortcuts",
+    "ctrl+c",
+    "ctrl+t",
+    "ctrl+o",
+    "auto mode",
+    "auto-accept",
+    "accept edits",
+    "plan mode",
+    "bypass permissions",
+    "bypassing permissions",
+    "context left",
+    "auto-compact",
+    "tab to cycle",
+    "press enter",
+    "to interrupt",
+    "tokens",
+    "/help",
+    "(thinking)",
+    "thinking…",
+];
+
+/// What the harness puts before its answer: Claude Code `●`/`⏺`, Codex and OpenCode `•`.
+const ANSWER_MARKS: [char; 6] = ['\u{25cf}', '\u{23fa}', '\u{2022}', '\u{25c6}', '\u{2726}', '\u{25b8}'];
+
+fn is_chrome(line: &str) -> bool {
+    let lower = line.to_lowercase();
+    !line.chars().any(char::is_alphanumeric)
+        || line.starts_with(['\u{2502}', '\u{256d}', '\u{2570}', '\u{2500}', '\u{250c}', '\u{2514}', '\u{23f5}'])
+        || CHROME.iter().any(|c| lower.contains(c))
+}
+
+/// A tool call (`Bash(ls)`), not words.
+fn is_tool_call(line: &str) -> bool {
+    line.split_once('(').is_some_and(|(head, _)| !head.is_empty() && head.chars().all(char::is_alphanumeric))
+}
+
+/// The harness's reply to the hello: the first line after it that is the agent's own words, with
+/// its marker taken off. Nothing but a prompt box and a status line is no reply, so a harness that
+/// started but never answered doesn't pass.
+fn reply(lines: &[String]) -> Option<String> {
+    let at = lines.iter().position(|l| l.contains(HELLO))?;
+    let rest = &lines[at + 1..];
+    let words = |l: &str| l.chars().filter(|c| c.is_alphabetic()).count() >= 2;
+    let marked = rest.iter().find_map(|l| {
+        let body = l.strip_prefix(ANSWER_MARKS)?.trim();
+        (!is_chrome(body) && !is_tool_call(body) && words(body)).then(|| body.to_owned())
+    });
+    marked.or_else(|| {
+        rest.iter()
+            .find(|l| !l.contains(HELLO) && !is_chrome(l) && !l.starts_with(['>', '\u{276f}']) && words(l))
+            .map(|l| l.trim_start_matches(ANSWER_MARKS).trim().to_owned())
+    })
+}
+
+/// An archived box is the only kind the desktop purges, so the check archives, then purges. The
+/// server archives for a moment before the box is archived and refuses a purge in between
+/// (*Only archived boxes can be purged from the desktop*), so the purge waits for that to end.
 pub(super) fn remove(client: &SharedClient, project: &str, box_id: &str) -> Result<()> {
     let action =
         |name: &str| client.perform(&Request::new(Operation::BoxAction).project(project).sandbox(box_id).action(name));
-    action("archive")?;
-    until("The box didn't archive within 90 seconds.", || {
+    let read = || -> Result<Sandbox> {
         let body = client.perform(&Request::new(Operation::Sandbox).project(project).sandbox(box_id))?;
-        Ok(decode::<Sandbox>(Operation::Sandbox, &body)?.is_archived().then_some(()))
-    })?;
+        decode::<Sandbox>(Operation::Sandbox, &body)
+    };
+    if !read()?.is_archived() {
+        action("archive")?;
+    }
+    until("The box didn't finish archiving within 90 seconds.", || Ok(read()?.can_purge().then_some(())))?;
     action("purge").map(drop)
 }
 
@@ -294,6 +354,41 @@ impl State {
         }
     }
 
+    /// Boxes a check made and never removed (the app quit, or a purge failed): the ones tagged
+    /// `harness-check`, and those an earlier build only named so. Each is archived and purged once
+    /// per connection. A box this session's check is using isn't touched.
+    pub(super) fn sweep_check_boxes(&mut self) {
+        let hosts: Vec<(String, u64)> = self
+            .hosts
+            .iter()
+            .filter(|h| h.connection.is_connected() && h.loaded)
+            .map(|h| (h.id.clone(), h.generation))
+            .collect();
+        for (host, generation) in hosts {
+            if !self.shell.check_swept.insert((host.clone(), generation)) {
+                continue;
+            }
+            let Some(h) = self.host(&host) else { continue };
+            let (Some(project), client) = (h.project_id.clone(), h.client.clone()) else { continue };
+            let in_use: Vec<&String> = self.shell.check_boxes.values().collect();
+            let left: Vec<String> = h
+                .boxes
+                .iter()
+                .filter(|b| b.tag(TAG).is_some() || b.meta.as_ref().and_then(|m| m.name.as_deref()) == Some(BOX_NAME))
+                .filter(|b| !in_use.contains(&&b.id) && !b.is_deleted())
+                .map(|b| b.id.clone())
+                .collect();
+            for id in left {
+                let (client, project, host) = (client.clone(), project.clone(), host.clone());
+                self.jobs.spawn(move || {
+                    let result = remove(&client, &project, &id);
+                    // Run 0 belongs to no check: nothing shows it, but the host is read again.
+                    Msg::HarnessCheck(Update::Removed { host, generation, harness: String::new(), run: 0, result })
+                });
+            }
+        }
+    }
+
     /// The box is removed whether the check passed or failed.
     fn finish_check(&mut self, key: &(String, String), run: u64) {
         if let Some(id) = self.shell.check_boxes.remove(key) {
@@ -332,6 +427,18 @@ mod tests {
                 (Operation::Screen, Some("silent")) => {
                     let mut screen: serde_json::Value = serde_json::from_slice(&body).unwrap();
                     screen["lines"] = serde_json::json!([format!("❯ {HELLO}")]);
+                    Ok(serde_json::to_vec(&screen).unwrap())
+                }
+                // The harness shows the prompt and only its own chrome after it.
+                (Operation::Screen, Some("chrome")) => {
+                    let mut screen: serde_json::Value = serde_json::from_slice(&body).unwrap();
+                    screen["lines"] = serde_json::json!([
+                        format!("❯ {HELLO}"),
+                        "╭────────────────╮",
+                        "│ >              │",
+                        "╰────────────────╯",
+                        "  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt"
+                    ]);
                     Ok(serde_json::to_vec(&screen).unwrap())
                 }
                 // The harness never shows it.
@@ -397,7 +504,10 @@ mod tests {
         let check = s.harness_check("demo", "demo-harness").unwrap();
         assert_eq!(check.outcome, Outcome::Passed);
         assert_eq!(check.seen.len(), 4);
-        assert_eq!(check.seen[3], "Ready for your next message.", "the answer is the line after the hello");
+        assert_eq!(
+            check.seen[3], "Hello! Ready for your next message.",
+            "the answer is the agent’s own line, not its status line"
+        );
         assert!(check.cleanup.is_none());
         assert_eq!(leftovers(&s), 0, "the check box is archived and purged");
     }
@@ -471,5 +581,117 @@ mod tests {
         assert!(s.shell.onboarding.agent.is_some(), "the box was made: {:?}", s.shell.onboarding.error);
         assert!(s.shell.onboarding.error.is_none());
         assert_eq!(creates(&client), before + 1, "one box was asked for");
+    }
+
+    fn lines(screen: &[&str]) -> Vec<String> {
+        screen.iter().map(|l| (*l).to_owned()).collect()
+    }
+
+    /// The failure the desktop showed: the harness's status line was read as its answer.
+    #[test]
+    fn a_status_line_and_an_empty_prompt_box_are_no_answer() {
+        let waiting = lines(&[
+            "❯ Say hello in one short sentence.",
+            "",
+            "✻ Pondering… (3s · esc to interrupt)",
+            "╭──────────────────────────────╮",
+            "│ >                            │",
+            "╰──────────────────────────────╯",
+            "  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt",
+        ]);
+        assert_eq!(reply(&waiting), None, "a harness that started but hasn't answered is no pass");
+        let answered = lines(&[
+            "> Say hello in one short sentence.",
+            "",
+            "● Hello! Good to meet you.",
+            "",
+            "╭──────────────────────────────╮",
+            "│ >                            │",
+            "╰──────────────────────────────╯",
+            "  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt",
+        ]);
+        assert_eq!(reply(&answered).as_deref(), Some("Hello! Good to meet you."));
+    }
+
+    #[test]
+    fn replies_are_found_in_other_harnesses_and_tool_calls_are_not_replies() {
+        let codex = lines(&[
+            "› Say hello in one short sentence.",
+            "",
+            "• Hello there!",
+            "",
+            "  ? for shortcuts   98% context left",
+        ]);
+        assert_eq!(reply(&codex).as_deref(), Some("Hello there!"));
+        let tools = lines(&["> Say hello in one short sentence.", "● Bash(ls -la)", "● Hello!"]);
+        assert_eq!(reply(&tools).as_deref(), Some("Hello!"));
+        let plain = lines(&["Say hello in one short sentence.", "Hello, nice to meet you."]);
+        assert_eq!(reply(&plain).as_deref(), Some("Hello, nice to meet you."));
+        assert_eq!(reply(&lines(&["Loading…"])), None, "no hello on screen yet");
+    }
+
+    #[test]
+    fn a_check_that_only_shows_chrome_fails_at_its_last_step() {
+        let (mut s, client) = state();
+        *client.quiet.lock().unwrap() = Some("chrome");
+        run(&mut s);
+        let check = s.harness_check("demo", "demo-harness").unwrap();
+        assert_eq!(check.outcome, Outcome::Failed);
+        assert_eq!(check.failure.as_ref().map(|f| f.0), Some(3));
+        assert_eq!(leftovers(&s), 0);
+    }
+
+    /// The server refuses a purge while a box is still archiving; the demo now does too, so the
+    /// check has to wait for archived instead of asking the moment it archived.
+    #[test]
+    fn the_check_box_is_purged_only_after_it_has_finished_archiving() {
+        let (mut s, client) = state();
+        run(&mut s);
+        assert_eq!(s.harness_check("demo", "demo-harness").unwrap().outcome, Outcome::Passed);
+        assert!(
+            s.harness_check("demo", "demo-harness").unwrap().cleanup.is_none(),
+            "{:?}",
+            s.harness_check("demo", "demo-harness")
+        );
+        assert_eq!(leftovers(&s), 0);
+        let asked = client.asked.lock().unwrap();
+        let purge = asked.iter().position(|(_, a)| a.as_deref() == Some("purge")).expect("purged");
+        let archive = asked.iter().position(|(_, a)| a.as_deref() == Some("archive")).expect("archived");
+        assert!(archive < purge);
+    }
+
+    #[test]
+    fn leftover_check_boxes_are_archived_and_purged_when_a_computer_connects() {
+        let (mut s, client) = state();
+        // One a build before tags made (named only), one tagged, and one that is someone's.
+        let make = |name: &str, tags: Option<(&str, &str)>| {
+            let mut create = Request::new(Operation::CreateBox).project("demo");
+            create.harness_id = Some("demo-harness".into());
+            let body = client.perform(&create).unwrap();
+            let id = decode::<Sandbox>(Operation::CreateBox, &body).unwrap().id;
+            let mut meta = Request::new(Operation::BoxAction).project("demo").sandbox(&id).action("meta");
+            meta.name = Some(name.to_owned());
+            meta.tags = Some(tags.map(|(k, v)| BTreeMap::from([(k.to_owned(), v.to_owned())])).unwrap_or_default());
+            client.perform(&meta).unwrap();
+            id
+        };
+        let named = make(BOX_NAME, None);
+        let tagged = make("whatever", Some((TAG, "")));
+        let mine = make("My own box", None);
+        // The next connection of this computer: the sweep runs once per connection.
+        s.refresh_host("demo");
+        s.shell.check_swept.clear();
+        for t in 0..8 {
+            s.tick(100.0 + f64::from(t));
+        }
+        let body = client.perform(&Request::new(Operation::Sandboxes).project("demo")).unwrap();
+        let ids: Vec<String> = decode::<crate::model::SandboxList>(Operation::Sandboxes, &body)
+            .unwrap()
+            .sandboxes
+            .into_iter()
+            .map(|b| b.id)
+            .collect();
+        assert!(!ids.contains(&named) && !ids.contains(&tagged), "both leftovers are gone: {ids:?}");
+        assert!(ids.contains(&mine), "a box that is someone’s is never touched");
     }
 }

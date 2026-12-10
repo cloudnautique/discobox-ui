@@ -478,12 +478,8 @@ impl Client for ApiClient {
                     let base = call.path.strip_suffix("/purge").expect("purge path");
                     let read = runtime().block_on(self.transport.request("GET", base, None, DEFAULT_DEADLINE))?;
                     let archived = read.status == 200
-                        && super::decode::<Sandbox>(Operation::Sandboxes, &read.body).is_ok_and(|b| {
-                            Some(b.id.as_str()) == request.sandbox_id.as_deref()
-                                && b.is_archived()
-                                && !b.is_transitioning()
-                                && !b.is_deleted()
-                        });
+                        && super::decode::<Sandbox>(Operation::Sandboxes, &read.body)
+                            .is_ok_and(|b| Some(b.id.as_str()) == request.sandbox_id.as_deref() && b.can_purge());
                     if !archived {
                         return Err(ClientError::new("Only archived boxes can be purged from the desktop."));
                     }

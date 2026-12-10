@@ -41,6 +41,8 @@ pub struct HarnessCard {
     pub can_sign_out: bool,
     /// It has no sign-in yet: *Sign in* (*Set up*, for one that isn't set up).
     pub can_sign_in: bool,
+    /// Its saved login is expired or was refused: the button says *Sign in again*.
+    pub sign_in_again: bool,
     /// A sign-in for it is under way: the button goes back to it.
     pub signing_in: bool,
     pub is_default: bool,
@@ -74,6 +76,13 @@ pub struct HarnessesPageModel {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default_error: Option<String>,
     pub cards: Vec<HarnessCard>,
+    /// Cards across: as many as fit at the window's width, so each row is even.
+    pub columns: u32,
+    /// A *Getting started* box is already there (tag `onboarding`): its name, to resume it instead
+    /// of starting another.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resume: Option<String>,
     pub animate: bool,
 }
 
@@ -115,6 +124,10 @@ pub struct LimitCard {
 pub struct NoUsage {
     pub name: String,
     pub set_up: bool,
+    /// How it is signed in, in the Harnesses page's words (*Signed in (saved login)*, *Uses a
+    /// credential*, *No sign-in needed*, *Not signed in*, *Sign-in unknown*): a harness is never
+    /// called signed in because it has a config.
+    pub sign_in: String,
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
@@ -171,6 +184,7 @@ fn usage_page(s: &State) -> UsagePageModel {
                 none.push(NoUsage {
                     name: if many { format!("{} · {}", c.name, h.name) } else { c.name.clone() },
                     set_up: c.configured != Some(false),
+                    sign_in: s.harness_login(&h.id, c).title().to_owned(),
                 });
                 continue;
             };
@@ -224,7 +238,19 @@ pub(super) fn steps(check: &crate::app::harness_check::Check) -> Vec<CheckStep> 
         .collect()
 }
 
-pub fn model(s: &State, tab: HarnessTab, animate: bool) -> HarnessesPageModel {
+/// The page's own padding, either side; `width` is the workspace beside the sidebar.
+const PAGE_CHROME: f32 = 80.0;
+/// The narrowest a card is drawn, and the gap between cards.
+const CARD_MIN: f32 = 440.0;
+const CARD_GAP: f32 = 14.0;
+
+/// Cards across at a window width: one in a narrow window, up to three in a wide one.
+pub fn columns(width: f32) -> u32 {
+    let room = (width - PAGE_CHROME).min(1500.0);
+    (((room + CARD_GAP) / (CARD_MIN + CARD_GAP)).floor() as u32).clamp(1, 3)
+}
+
+pub fn model(s: &State, tab: HarnessTab, animate: bool, width: f32) -> HarnessesPageModel {
     let hosts: Vec<_> = s.scoped_hosts().filter(|h| h.connection.is_connected()).collect();
     let many = hosts.len() > 1;
     let mut loaded = false;
@@ -256,8 +282,9 @@ pub fn model(s: &State, tab: HarnessTab, animate: bool) -> HarnessesPageModel {
                 name: c.name.clone(),
                 computer: many.then(|| h.name.clone()),
                 status,
-                can_sign_out: set_up && login == crate::app::shell::Login::Saved,
-                can_sign_in: !set_up || login == crate::app::shell::Login::NotSignedIn,
+                can_sign_out: set_up && login.has_saved_login(),
+                can_sign_in: !set_up || login.needs_sign_in(),
+                sign_in_again: set_up && login.again(),
                 signing_in: s.signing_in(&h.id, &c.id),
                 is_default: state.default.as_deref() == Some(&c.id),
                 set_up,
@@ -275,6 +302,8 @@ pub fn model(s: &State, tab: HarnessTab, animate: bool) -> HarnessesPageModel {
         error,
         default_error,
         cards,
+        columns: columns(width),
+        resume: s.onboarding_box().map(|(_, name)| name),
         animate,
     }
 }

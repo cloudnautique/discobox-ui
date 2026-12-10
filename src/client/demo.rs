@@ -22,6 +22,8 @@ struct Inner {
     signed_in: HashSet<String>,
     /// How many times a new box's pending change was read: its sign-in takes a moment.
     change_reads: HashMap<String, u32>,
+    /// How many times an archiving box was read: the server takes a moment to finish archiving.
+    archiving_reads: HashMap<String, u32>,
     pool_proxies: HashMap<String, Value>,
     cleared_pools: HashSet<String>,
     purged: HashSet<String>,
@@ -86,6 +88,26 @@ impl DemoClient {
 
     pub fn set_worker_approval_pending(&self, pending: bool) {
         self.inner.lock().expect("demo fixture").worker_approval_pending = pending;
+    }
+
+    /// Each read of an archiving box brings it closer to archived: the second one finds it done.
+    fn settle_archiving(inner: &mut Inner) {
+        let archiving: Vec<String> = inner
+            .overrides
+            .iter()
+            .filter(|(_, b)| b["runtime"]["displayState"] == "archiving")
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in archiving {
+            let reads = inner.archiving_reads.entry(id.clone()).or_default();
+            *reads += 1;
+            if *reads >= 2
+                && let Some(b) = inner.overrides.get_mut(&id)
+            {
+                b["runtime"] = json!({"state":"archived","displayState":"archived",
+                    "stateChangedAt": chrono::Utc::now().to_rfc3339()});
+            }
+        }
     }
 
     fn all_boxes(inner: &Inner) -> Vec<Value> {
@@ -208,6 +230,7 @@ impl Client for DemoClient {
                 json!({"id":"demo","name":"Personal workspace","default":true,"defaultPoolId":"local","defaultHarnessConfigId":"demo-harness"}),
             ),
             Operation::Sandboxes => {
+                Self::settle_archiving(&mut inner);
                 let boxes: Vec<Value> = Self::all_boxes(&inner)
                     .into_iter()
                     .map(|mut b| {
@@ -219,6 +242,7 @@ impl Client for DemoClient {
                 ok(json!({ "sandboxes": boxes }))
             }
             Operation::Sandbox => {
+                Self::settle_archiving(&mut inner);
                 let mut b = Self::all_boxes(&inner)
                     .into_iter()
                     .find(|b| b["id"] == sandbox.as_str())
@@ -254,8 +278,11 @@ impl Client for DemoClient {
                         }
                     }
                     Some("rename") => b["displayName"] = json!(request.name.clone().unwrap_or_default()),
+                    // A real server archives for a moment before it is archived, and refuses a
+                    // purge in between; the desktop used to ask in that moment.
                     Some("archive") => {
-                        b["runtime"] = json!({"state":"archived","displayState":"archived",
+                        inner.archiving_reads.remove(&sandbox);
+                        b["runtime"] = json!({"state":"archiving","displayState":"archiving",
                             "stateChangedAt": chrono::Utc::now().to_rfc3339()})
                     }
                     Some("stop") | Some("unarchive") => {
@@ -348,7 +375,18 @@ impl Client for DemoClient {
                     if prompt.trim().is_empty() {
                         vec!["Ready for your next message."]
                     } else {
-                        vec![demo_prompt.as_str(), "", "Ready for your next message."]
+                        // What Claude Code shows after a prompt: the answer, then its input box and
+                        // a status line that is not an answer.
+                        vec![
+                            demo_prompt.as_str(),
+                            "",
+                            "● Hello! Ready for your next message.",
+                            "",
+                            "╭──────────────────────────────────────────╮",
+                            "│ >                                        │",
+                            "╰──────────────────────────────────────────╯",
+                            "  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt",
+                        ]
                     }
                 } else if shell {
                     vec![
@@ -506,8 +544,12 @@ impl Client for DemoClient {
                     _ => "Demo agent",
                 };
                 let bindings = match request.harness_id.as_deref() {
-                    Some("demo-harness" | "demo-review") => {
+                    Some("demo-harness") => {
                         json!([{"bindingId":"login","secretId":"demo-login","secretName":"Agent subscription","envVar":"AGENT_TOKEN","use":true,"from":"harnessConfig"}])
+                    }
+                    // A saved login whose access token ran out: a secret existing isn't a sign-in.
+                    Some("demo-review") => {
+                        json!([{"bindingId":"login","secretId":"demo-login-expired","secretName":"Old subscription","envVar":"AGENT_TOKEN","use":true,"from":"harnessConfig"}])
                     }
                     Some(id) if inner.signed_in.contains(id) => {
                         json!([{"bindingId":"login","secretId":"demo-login","secretName":"Agent subscription","envVar":"AGENT_TOKEN","use":true,"from":"harnessConfig"}])
@@ -519,7 +561,9 @@ impl Client for DemoClient {
                 };
                 ok(
                     json!({"harness":{"id":request.harness_id,"name":name,"configured":configured,"revision":revision,"saveBack":{"version":1},"configuredFiles":configured_files},
-                    "bindings":bindings,"secrets":[{"id":"demo-login","type":"oauth","name":"Agent subscription"},{"id":"demo-key","type":"token","name":"API key"}]}),
+                    "bindings":bindings,"secrets":[{"id":"demo-login","type":"oauth","name":"Agent subscription","oauth":{"accessTokenExpiresAt":chrono::Utc::now().timestamp() + 3600,"refreshable":true}},
+                    {"id":"demo-login-expired","type":"oauth","name":"Old subscription","oauth":{"accessTokenExpiresAt":chrono::Utc::now().timestamp() - 86400,"refreshable":true}},
+                    {"id":"demo-key","type":"token","name":"API key"}],"rejections":[]}),
                 )
             }
             Operation::HarnessChanges | Operation::SaveHarnessChanges | Operation::DiscardHarnessChanges => {
