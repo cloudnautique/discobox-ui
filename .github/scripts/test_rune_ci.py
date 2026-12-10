@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from rune_matrix import ALL_TARGETS, LINUX, WINDOWS, git, should_package, test_targets
+from rune_matrix import ALL_TARGETS, LINUX, MACOS, WINDOWS, git, package_targets, should_package, test_targets
 from rune_snapshots import UNKNOWN_SCENE, capture
 
 
@@ -62,11 +62,21 @@ class MatrixTests(unittest.TestCase):
         self.write("rust-toolchain.toml", '[toolchain]\nchannel = "1.100.1"')
         self.assertEqual(self.pr_targets(), ALL_TARGETS)
 
-    def test_tags_and_dispatch_test_and_package_all_platforms(self):
+    def test_tags_and_dispatch_for_all_platforms_test_and_package_all_platforms(self):
         for event, ref in [("push", "refs/tags/rune-v1"), ("workflow_dispatch", "refs/heads/topic")]:
             with self.subTest(event=event):
-                self.assertEqual(test_targets(event, ref, "", "HEAD"), ALL_TARGETS)
+                self.assertEqual(test_targets(event, ref, "", "HEAD", "all"), ALL_TARGETS)
+                self.assertEqual(package_targets(event, "all"), ALL_TARGETS)
                 self.assertTrue(should_package(event, ref))
+
+    def test_a_manual_run_builds_and_tests_macos_alone_unless_asked_for_all(self):
+        for platforms in ["", "macos"]:
+            with self.subTest(platforms=platforms):
+                self.assertEqual(test_targets("workflow_dispatch", "refs/heads/topic", "", "HEAD", platforms), [MACOS])
+                self.assertEqual(package_targets("workflow_dispatch", platforms), [MACOS])
+        # Other events ignore the input.
+        self.assertEqual(package_targets("push"), ALL_TARGETS)
+        self.assertEqual(test_targets("push", "refs/tags/rune-v1", "", "HEAD", "macos"), ALL_TARGETS)
 
 
 class SnapshotTests(unittest.TestCase):

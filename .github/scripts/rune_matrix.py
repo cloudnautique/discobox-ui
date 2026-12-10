@@ -27,7 +27,18 @@ def should_package(event, ref):
     )
 
 
-def test_targets(event, ref, before, head):
+def macos_only(event, platforms):
+    """A manual run asked for macOS alone (the default): the platform the app is tried on."""
+    return event == "workflow_dispatch" and platforms != "all"
+
+
+def package_targets(event, platforms=""):
+    return [MACOS] if macos_only(event, platforms) else ALL_TARGETS
+
+
+def test_targets(event, ref, before, head, platforms=""):
+    if macos_only(event, platforms):
+        return [MACOS]
     if event == "pull_request":
         # Actions checks out the PR merge commit. Its first parent is the base.
         before = f"{head}^1"
@@ -59,9 +70,10 @@ def test_targets(event, ref, before, head):
 
 
 if __name__ == "__main__":
-    event, ref, before, head = sys.argv[1:]
-    targets = test_targets(event, ref, before, head)
+    event, ref, before, head, *rest = sys.argv[1:]
+    platforms = rest[0] if rest else ""
+    targets = test_targets(event, ref, before, head, platforms)
     print(f"package={json.dumps(should_package(event, ref))}")
     print(f"build={json.dumps(bool(targets))}")
     print(f"test-matrix={json.dumps({'include': targets})}")
-    print(f"package-matrix={json.dumps({'include': ALL_TARGETS})}")
+    print(f"package-matrix={json.dumps({'include': package_targets(event, platforms)})}")

@@ -113,6 +113,12 @@ opt-level = 2
 [profile.release]
 lto = "thin"
 
+# Manual builds of a branch for trying the app: release code, with no LTO so they link in a
+# fraction of the time. Main, tags and PRs build with `release`.
+[profile.proto]
+inherits = "release"
+lto = false
+
 [profile.ci]
 inherits = "dev"
 
