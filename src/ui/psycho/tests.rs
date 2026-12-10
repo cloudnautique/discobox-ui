@@ -3630,6 +3630,25 @@ mod new_shell {
         assert_eq!((kept.compact, lost.compact), (0, 0), "the rest is still in full when the stats go");
     }
 
+    /// Home's harness line says how the harness is signed in as the Harnesses page does
+    /// (`harness_login(..).title()`), not a made-up "Signed in · not checked yet".
+    #[test]
+    fn homes_harness_line_uses_the_same_sign_in_words_as_the_harnesses_page() {
+        let mut s = shell();
+        for t in 0..4 {
+            s.tick(500.0 + f64::from(t) * 70.0);
+        }
+        let config =
+            s.shell.configs("demo").unwrap().configs.as_ref().unwrap().iter().find(|c| c.id == "demo-harness").unwrap();
+        let title = s.harness_login("demo", config).title().to_owned();
+        assert_eq!(title, "Signed in (saved login)");
+        let home = crate::ui::psycho::home::model(&s, 1300.0, false);
+        let note = home.harness.expect("a harness").note;
+        assert_eq!(note, format!("{title} \u{b7} runs new managers"));
+        let a11y = scene(s);
+        never_says(&a11y, &["Signed in \u{b7} not checked yet"]);
+    }
+
     /// Draws the state and hands it back, so a flow can go on after looking.
     fn look(s: &mut State) -> String {
         let taken = std::mem::replace(s, State::new(Vec::new(), Prefs::default()));
