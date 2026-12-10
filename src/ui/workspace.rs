@@ -186,7 +186,7 @@ fn managers_workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) 
             .min_w(0.0)
             .fill(p.canvas)
             .child(notice(s, p))
-            .child(s.psycho.render("home", &super::psycho::home::model(s), p));
+            .child(s.psycho.render("home", &super::psycho::home::model(s, width, animate_lights), p));
     };
     let revision = s.inventory_view_revision();
     let manager_page = s.selected_manager().is_some() && s.manager_tab().is_page();

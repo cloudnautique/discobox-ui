@@ -180,10 +180,32 @@ impl State {
         });
     }
 
-    /// Reads the selected manager's folders while they show, and again every few seconds.
+    /// The managers whose folders are on screen: the selected one's page or panel, and on Home
+    /// every running manager in scope. A stopped manager isn't read.
+    fn manager_files_targets(&self) -> Vec<BoxRef> {
+        let mut out: Vec<BoxRef> = self.selected.clone().filter(|_| self.manager_files_wanted()).into_iter().collect();
+        if self.home_showing() {
+            let tree = super::managers::derive(self.scoped_hosts().filter(|h| h.connection.is_connected()));
+            for m in tree.managers.iter().filter(|m| m.b.has_running_runtime()) {
+                let target = BoxRef::new(&m.host.id, &m.b.id);
+                if !out.contains(&target) {
+                    out.push(target);
+                }
+            }
+        }
+        out
+    }
+
+    /// Reads the managers' folders while they show, and again every few seconds.
     pub(super) fn tick_manager_files(&mut self, now: f64) -> bool {
-        let Some(target) = self.selected.clone().filter(|_| self.manager_files_wanted()) else { return false };
-        let Some(generation) = self.host(&target.host).map(|h| h.generation) else { return false };
+        for target in self.manager_files_targets() {
+            self.tick_manager_files_of(&target, now);
+        }
+        false
+    }
+
+    fn tick_manager_files_of(&mut self, target: &BoxRef, now: f64) {
+        let Some(generation) = self.host(&target.host).map(|h| h.generation) else { return };
         let key = (target.host.clone(), target.id.clone());
         let files =
             self.shell.manager_files.entry(key).or_insert_with(|| ManagerFiles { generation, ..Default::default() });
@@ -191,20 +213,21 @@ impl State {
             *files = ManagerFiles { generation, ..Default::default() };
         }
         if files.reading || files.next > now {
-            return false;
+            return;
         }
-        self.read_manager_files(&target, now);
-        false
+        self.read_manager_files(target, now);
     }
 
-    /// When the shown manager's folders are next due.
+    /// When the shown managers' folders are next due.
     pub fn manager_files_wake(&self) -> Option<f64> {
-        let target = self.selected.as_ref().filter(|_| self.manager_files_wanted())?;
-        match self.manager_files(target) {
-            Some(files) if files.reading => None,
-            Some(files) => Some(files.next),
-            None => Some(0.0),
-        }
+        self.manager_files_targets()
+            .iter()
+            .filter_map(|target| match self.manager_files(target) {
+                Some(files) if files.reading => None,
+                Some(files) => Some(files.next),
+                None => Some(0.0),
+            })
+            .reduce(f64::min)
     }
 
     /// Both folders read as empty, for tests.
@@ -242,6 +265,13 @@ impl State {
         };
         files.reading = false;
         files.revision += 1;
+        let newest = match &reply.result {
+            Ok(read) => Some(read.reports.first().map(|r| {
+                let title = crate::ui::psycho::managers::report_title(read.latest.as_deref().unwrap_or(""), &r.name);
+                (r.path.clone(), title)
+            })),
+            Err(_) => None,
+        };
         match reply.result {
             Ok(read) => {
                 files.loaded = true;
@@ -264,6 +294,10 @@ impl State {
                 }
                 files.error = Some(error.message);
             }
+        }
+        if let Some(newest) = newest {
+            let newest = newest.as_ref().map(|(path, title)| (path.as_str(), title.as_str()));
+            self.observe_home_report(&reply.target, newest, crate::activity::now());
         }
     }
 }

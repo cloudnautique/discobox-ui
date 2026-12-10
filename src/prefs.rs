@@ -234,6 +234,10 @@ pub struct Prefs {
     pub panel_docked: bool,
     #[serde(deserialize_with = "lenient")]
     pub panel_corner: PanelCorner,
+    /// When Home was last looked at, in seconds since the epoch (`homeLastViewedAt`): newer
+    /// entries under *Since you were here* are marked new.
+    #[serde(deserialize_with = "lenient")]
+    pub home_last_viewed_at: Option<f64>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -293,6 +297,7 @@ impl Default for Prefs {
             shell_layout: ShellLayout::Classic,
             panel_docked: false,
             panel_corner: PanelCorner::TopRight,
+            home_last_viewed_at: None,
         }
     }
 }

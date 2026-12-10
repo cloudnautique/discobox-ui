@@ -288,6 +288,11 @@ pub enum Action {
     },
     /// *All* beside Needs you: every pending request.
     ShellInbox {},
+    // Home (`home.rs`).
+    /// *Review* under a computer: selects its stopped boxes that hold a lot of disk.
+    HomeReview {
+        host: String,
+    },
     /// The brand row, where the window has no toolbar menu of its own (not macOS).
     ShellMenu {},
     /// One of Setup's icons: Harnesses, Credentials or Settings.

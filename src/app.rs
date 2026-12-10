@@ -9,6 +9,7 @@ pub mod actions;
 pub mod audit_tools;
 pub mod editor;
 pub mod harness_check;
+pub mod home;
 pub mod manager_files;
 pub mod managers;
 pub mod new_box;
@@ -1325,6 +1326,7 @@ impl State {
                             self.refresh_host(&host);
                         }
                         self.notify_about_boxes(&host, now);
+                        self.observe_home_boxes(&host, crate::activity::now());
                     }
                     Err(e) => self.fail(&host, e, now),
                 }
@@ -1351,6 +1353,7 @@ impl State {
                     }
                     self.reconcile_inventory_selection(&host);
                     self.notify_about_boxes(&host, now);
+                    self.observe_home_boxes(&host, crate::activity::now());
                 }
                 if rows_changed || (!was_current && current) {
                     self.approval_inventory_changed(&host, now);

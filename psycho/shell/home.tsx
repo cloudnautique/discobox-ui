@@ -1,13 +1,12 @@
-// Home of the new shell (docs/design/new-shell/SPEC.md §5), from src/ui/psycho/home.rs: where
-// the harness stands first, since nothing runs without one; then the managers, or, before the
-// first, the way in. Copy is verbatim from the prototype's setup.tsx, minus its demo-only
-// "Start over".
+// Home of the new shell (docs/design/new-shell/SPEC.md §5), from src/ui/psycho/home.rs: what
+// needs you, the managers with their next job, latest report and workers, what changed since you
+// were here, and your computers. Before the first manager, the way in (copy verbatim from the
+// prototype's setup.tsx, minus its demo-only "Start over").
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
-import type { HomeHarness, HomeManager, HomeModel } from "../model";
-import { Btn, Dot, Hairline, Link, T, Tile } from "./kit";
+import type { HomeComputer, HomeFeedRow, HomeGo, HomeManager, HomeModel, HomeNeed, HomeWorker } from "../model";
+import { Btn, Dot, Hairline, T } from "./kit";
 
-const MANAGER_HELP = "Each manager runs in a box of its own, and its workers in boxes it starts.";
 const FIRST_INTRO = "Every box runs a harness: the coding agent that works in it, Claude Code, Codex, OpenCode or GitHub Copilot. Nothing runs without one, so set it up first. Then it sets up your first manager with you.";
 
 const harnesses = () => dispatch({ type: "harnessesTab", tab: "harnesses" });
@@ -29,64 +28,6 @@ function Card(p: { accent?: boolean; pad?: number; gap?: number; children?: Chil
   return (
     <col w="full" pad={p.pad ?? 16} gap={p.gap ?? 8} radius={12} fill="surface" border={p.accent === true ? "accent" : "border"} borderWidth={1}>
       {p.children}
-    </col>
-  );
-}
-
-function Pill(p: { children: string; hot?: boolean }) {
-  const hot = p.hot === true;
-  return (
-    <row h={20} px={8} center radius={10} fill={hot ? "selection" : "canvas"} border={hot ? "accent" : "border"} borderWidth={1}>
-      <text size={11} weight={hot ? 600 : 400} color={hot ? "accent" : "text-secondary"} noWrap>{p.children}</text>
-    </row>
-  );
-}
-
-/** Where the harnesses stand, leading Home. */
-function HarnessStatus({ harness, unreadable }: { harness: HomeHarness | undefined; unreadable: boolean }) {
-  if (unreadable) {
-    return (
-      <row key="home-harness-unreadable" w="full" px={14} py={10} gap={10} align="center" radius={10} fill="surface" border="border" borderWidth={1}>
-        <Dot ring size={7} />
-        <text {...T.caption} grow={1} minW={0} wrap>Harnesses can’t be read with this sign-in, so their state isn’t shown.</text>
-      </row>
-    );
-  }
-  if (harness !== undefined) {
-    return (
-      <row key="home-harness" w="full" px={14} py={10} gap={10} align="center" radius={10} fill="surface" border="border" borderWidth={1}>
-        <Tile size={24}>{harness.name.slice(0, 1).toUpperCase()}</Tile>
-        <text size={13} weight={600} color="text">{harness.name}</text>
-        <Pill>Ready</Pill>
-        <text {...T.caption} grow={1} minW={0} noWrap truncate>{harness.note}</text>
-        <Link k="home-harnesses" onPress={harnesses}>Harnesses</Link>
-      </row>
-    );
-  }
-  return (
-    <Card accent>
-      <row gap={10} align="center">
-        <Dot color="accent" />
-        <text size={13} weight={600} color="text" grow={1}>No harness is ready</text>
-        <Btn k="home-set-up-harness" kind="primary" onPress={harnesses}>Set up a harness</Btn>
-      </row>
-      <Para>Every box runs a harness. Sign one in and run its check before you ask for another manager.</Para>
-    </Card>
-  );
-}
-
-function ManagerRow({ g }: { g: HomeManager }) {
-  return (
-    <col key={`home-manager-${g.key.host}-${g.key.box}`} w={470} grow={1} radius={12} fill="surface" border="border" borderWidth={1}>
-      <row w="full" px={16} py={12} gap={12} align="center">
-        <Tile dark size={36}>{g.initials}</Tile>
-        <col grow={1} minW={0} gap={2}>
-          <text size={13} weight={600} color="text" noWrap truncate>{g.name}</text>
-          <text {...T.caption} noWrap truncate>{g.subtitle}</text>
-        </col>
-        <Pill hot={g.attention}>{g.status}</Pill>
-        <Btn k={`home-open-manager-${g.key.host}-${g.key.box}`} onPress={() => dispatch({ type: "selectBox", key: g.key, shift: false, add: false })}>Open</Btn>
-      </row>
     </col>
   );
 }
@@ -134,36 +75,181 @@ function FirstRun({ m }: { m: HomeModel }) {
   );
 }
 
+function Heading(p: { children: string; right?: Child }) {
+  return (
+    <row w="full" gap={10} align="center">
+      <text size={14} weight={600} color="text" role="heading" label={p.children} grow={1}>{p.children}</text>
+      {p.right}
+    </row>
+  );
+}
+
+function go(g: HomeGo) {
+  switch (g.to) {
+    case "request": return () => dispatch({ type: "shellReview", host: g.host, kind: g.kind, id: g.id });
+    case "box": return () => dispatch({ type: "selectBox", key: g.key, shift: false, add: false });
+    case "harnesses": return harnesses;
+    default: return undefined;
+  }
+}
+
+/** What needs you, each with the button that deals with it; one line when nothing does. */
+function Needs({ needs }: { needs: HomeNeed[] }) {
+  if (needs.length === 0) {
+    return (
+      <row key="home-needs-none" w="full" gap={8} align="center" px={2}>
+        <text size={13} weight={600} color="success">✓</text>
+        <text size={13} color="text-secondary">Nothing needs you.</text>
+      </row>
+    );
+  }
+  return (
+    <col key="home-needs" w="full" gap={8}>
+      <Heading right={<text {...T.caption}>{`${needs.length} waiting`}</text>}>Needs you</Heading>
+      <Card accent pad={0} gap={0}>
+        {needs.map((n, i) => {
+          const onPress = go(n.go);
+          return (
+            <col key={`home-need-${n.id}`} w="full">
+              {i > 0 && <Hairline />}
+              <row w="full" px={14} py={10} gap={10} align="center">
+                <text size={13} color="accent">⚠</text>
+                <col grow={1} minW={0} gap={2}>
+                  <text size={13} weight={500} color="text" noWrap truncate>{n.text}</text>
+                  {n.detail !== undefined && <text {...T.caption} noWrap truncate>{n.detail}</text>}
+                </col>
+                {n.button !== undefined && onPress !== undefined && <Btn k={`home-need-go-${n.id}`} onPress={onPress}>{n.button}</Btn>}
+              </row>
+            </col>
+          );
+        })}
+      </Card>
+    </col>
+  );
+}
+
+function WorkerLine({ w, last, animate }: { w: HomeWorker; last: boolean; animate: boolean }) {
+  const k = `home-worker-${w.key.host}-${w.key.box}`;
+  return (
+    <row key={k} w="full" h={26} px={6} gap={8} align="center" radius={6} role="button" label={[w.name, w.state, w.diff, w.disk].filter((x) => x !== undefined).join(", ")} focusable
+      cursor="pointer" hover="hover" onPress={() => dispatch({ type: "selectBox", key: w.key, shift: false, add: false })}>
+      <col w={1} h={26}><box w={1} h={last ? 13 : 26} fill="border" /></col>
+      <box w={8} h={1} fill="border" ml={-8} />
+      <row w={12} center><statusLight light={w.light} working={w.working} animate={animate} /></row>
+      <text size={12} color="text" grow={1} minW={0} noWrap truncate>{w.name}</text>
+      <text {...T.caption} w={64} noWrap>{w.state}</text>
+      <text {...T.caption} w={56} noWrap>{w.diff ?? ""}</text>
+      <text {...T.caption} w={72} noWrap>{w.disk ?? ""}</text>
+    </row>
+  );
+}
+
+/** A manager: its next job, its latest report and its workers. The card opens it. */
+function ManagerCard({ g, animate }: { g: HomeManager; animate: boolean }) {
+  const k = `home-manager-${g.key.host}-${g.key.box}`;
+  return (
+    <col key={k} w="full" radius={12} fill="surface" border="border" borderWidth={1} pad={14} gap={8}
+      role="button" label={g.name} focusable cursor="pointer" hover="hover"
+      onPress={() => dispatch({ type: "selectBox", key: g.key, shift: false, add: false })}>
+      <row w="full" gap={10} align="center">
+        <row w={12} center><statusLight light={g.light} working={g.working} animate={animate} /></row>
+        <text size={14} weight={600} color="text" grow={1} minW={0} noWrap truncate>{g.name}</text>
+        {g.stopped && <text {...T.caption}>Stopped</text>}
+        {g.next !== undefined && <text {...T.caption} noWrap truncate>{g.next}</text>}
+      </row>
+      {g.report !== undefined ? (
+        <row w="full" gap={12} align="start" pl={22}>
+          <col grow={1} minW={0} gap={3}>
+            <text size={12.5} weight={600} color="text" noWrap truncate>{g.report.title}</text>
+            {g.report.summary !== "" && <text size={12.5} color="text-secondary" wrap>{`“${g.report.summary}”`}</text>}
+          </col>
+          <text {...T.caption} noWrap>{g.report.when}</text>
+        </row>
+      ) : (
+        <row w="full" pl={22}><text {...T.caption}>{g.filesLoaded || g.stopped ? "No reports yet" : "Reading reports…"}</text></row>
+      )}
+      {g.workers.length > 0 && (
+        <col w="full" pl={16} gap={0}>
+          {g.workers.map((w, i) => <WorkerLine w={w} last={i === g.workers.length - 1} animate={animate} />)}
+        </col>
+      )}
+    </col>
+  );
+}
+
+function Feed(p: { feed: HomeFeedRow[]; wide: boolean }) {
+  const feed = p.feed;
+  return (
+    <col key="home-feed" w={p.wide ? 1 : "full"} grow={p.wide ? 3 : 0} minW={0} gap={8}>
+      <Heading>Since you were here</Heading>
+      <Card pad={12} gap={2}>
+        {feed.length === 0 && <text {...T.caption}>Nothing since you were here.</text>}
+        {feed.map((e, i) => (
+          <row key={`home-feed-${i}`} w="full" h={24} gap={8} align="center">
+            {e.new ? <Dot color="accent" size={6} /> : <text {...T.caption} w={6}>·</text>}
+            <text size={12.5} color="text" weight={e.new ? 500 : 400} grow={1} minW={0} noWrap truncate>{e.text}</text>
+            <text {...T.caption} noWrap>{e.when}</text>
+          </row>
+        ))}
+      </Card>
+    </col>
+  );
+}
+
+function Computers(p: { computers: HomeComputer[]; wide: boolean }) {
+  const computers = p.computers;
+  return (
+    <col key="home-computers" w={p.wide ? 1 : "full"} grow={p.wide ? 2 : 0} minW={0} gap={8}>
+      <Heading>Your computers</Heading>
+      {computers.length === 0 && <Card pad={12}><text {...T.caption}>No computer is connected.</text></Card>}
+      {computers.map((c) => (
+        <col key={`home-computer-${c.host}`} w="full">
+          <Card pad={12} gap={4}>
+            <row w="full" gap={8} align="center">
+              <text size={13} weight={600} color="text" grow={1} minW={0} noWrap truncate>{c.name}</text>
+              <text {...T.caption} noWrap>{c.counts}</text>
+            </row>
+            <text {...T.caption}>{c.disk}</text>
+            {c.held !== undefined && (
+              <row w="full" gap={8} align="center" pt={4}>
+                <text size={12} color="text" grow={1} minW={0} wrap>{c.held}</text>
+                <Btn k={`home-review-${c.host}`} onPress={() => dispatch({ type: "homeReview", host: c.host })}>Review</Btn>
+              </row>
+            )}
+          </Card>
+        </col>
+      ))}
+    </col>
+  );
+}
+
 export function home(_view: unknown, m: HomeModel) {
   if (m.state === "loading") {
     return <Body><col w="full" maxW={640} pt={40}><text {...T.caption}>Connecting to Discobox…</text></col></Body>;
   }
   if (m.state === "firstRun") return <FirstRun m={m} />;
-  const ready = m.harness !== undefined;
-  const unreadable = m.state === "unreadable";
+  const ask = m.state === "ready" && m.harness !== undefined
+    ? <Btn k="home-new-manager" onPress={newManager}>{`Ask ${m.harness.name} for a manager`}</Btn>
+    : undefined;
   return (
     <Body>
-      <col w="full" maxW={1200} gap={16}>
-        <HarnessStatus harness={m.harness} unreadable={unreadable} />
-        <row gap={12} align="end" w="full" pt={6}>
-          <col gap={6} grow={1}>
-            <text size={26} weight={600} color="text" role="heading" label="Welcome back">Welcome back</text>
+      <col w="full" maxW={1500} gap={24}>
+        <Needs needs={m.needs} />
+        <col key="home-managers" w="full" gap={8}>
+          <Heading right={ask}>Managers</Heading>
+          {m.managers.map((g) => <ManagerCard g={g} animate={m.animate} />)}
+        </col>
+        {m.wide ? (
+          <row key="home-bottom" w="full" gap={24} align="start">
+            <Feed feed={m.feed} wide />
+            <Computers computers={m.computers} wide />
+          </row>
+        ) : (
+          <col key="home-bottom" w="full" gap={24}>
+            <Feed feed={m.feed} wide={false} />
+            <Computers computers={m.computers} wide={false} />
           </col>
-          {!unreadable && <Btn k="home-new-manager" onPress={newManager}>{ready ? `Ask ${m.harness?.name ?? ""} for a manager` : "Set up a harness first"}</Btn>}
-        </row>
-        {m.managers.length > 0 && <row w="full" gap={12} wrap align="start">
-          {m.managers.map((g) => <ManagerRow g={g} />)}
-        </row>}
-        {m.needs > 0 && (
-          <Card accent pad={14} gap={6}>
-            <row gap={10} align="center">
-              <Dot color="accent" />
-              <text size={13} weight={600} color="text" grow={1}>{`${m.needs} ${m.needs === 1 ? "request needs" : "requests need"} you`}</text>
-              <Btn k="home-inbox" onPress={() => dispatch({ type: "shellInbox" })}>Open inbox</Btn>
-            </row>
-          </Card>
         )}
-        <Para>{MANAGER_HELP}</Para>
       </col>
     </Body>
   );
