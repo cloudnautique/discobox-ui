@@ -13,6 +13,11 @@ use tokio_tungstenite::tungstenite::Message;
 const OUTPUT_CHUNK: usize = 64 << 10;
 const INPUT_CHUNK: usize = 32 << 10;
 const OP_TIMEOUT: Duration = Duration::from_secs(15);
+/// How long the first attach waits for the pane to report its size. A pane that is never laid out
+/// (or laid out before its session existed) would otherwise leave the terminal on "Connecting…"
+/// for good; after this it attaches at 80×24 and takes the real size when it arrives.
+const UNMEASURED_WAIT: Duration = if cfg!(test) { Duration::from_millis(200) } else { Duration::from_secs(3) };
+const DEFAULT_SIZE: (u16, u16) = (80, 24);
 const PING_INTERVAL: Duration = Duration::from_secs(15);
 const PONG_TIMEOUT: Duration = Duration::from_secs(5);
 const OUTPUT_TIMEOUT: Duration = Duration::from_secs(5);
@@ -268,7 +273,7 @@ impl Pipe {
                 deliver_frame(frame, session, delivery).await?;
             }
         }
-        let size = controls.borrow_and_update().size.ok_or(Failure::Closed)?;
+        let size = controls.borrow_and_update().size.unwrap_or(DEFAULT_SIZE);
         self.resize(size).await?;
         self.binary(wire::encode(wire::READY, &[])).await?;
         Ok(size)
@@ -299,7 +304,7 @@ impl Pipe {
                 }
                 changed = controls.changed() => {
                     changed.map_err(|_| Failure::Closed)?;
-                    let current = controls.borrow_and_update().size.ok_or(Failure::Closed)?;
+                    let current = controls.borrow_and_update().size.unwrap_or(DEFAULT_SIZE);
                     if size != current {
                         self.resize(current).await?;
                         size = current;
@@ -363,6 +368,7 @@ async fn run(
                 return;
             }
         }
+        () = sleep(UNMEASURED_WAIT) => {}
     }
     let mut session = Resume::new();
     let mut retry_budget = RetryBudget::default();
@@ -371,7 +377,10 @@ async fn run(
         let revision = controls.borrow().reconnect;
         let mut connected_since = None;
         let failing = async {
-            let mut pipe = Pipe::new(target.connect(transport).await?);
+            let socket = timeout(OP_TIMEOUT, target.connect(transport))
+                .await
+                .map_err(|_| Failure::Retry("The terminal didn’t answer within 15 seconds".into()))??;
+            let mut pipe = Pipe::new(socket);
             let current = timeout(OP_TIMEOUT, pipe.handshake(&mut session, &mut controls, &delivery))
                 .await
                 .map_err(|_| Failure::Retry("The terminal resume handshake timed out".into()))??;

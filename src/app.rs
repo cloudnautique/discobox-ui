@@ -4122,6 +4122,27 @@ mod tests {
         assert_eq!(rt.state.terminal_status(Slot::Task), Some(&Status::Connecting));
     }
 
+    /// Step 2 of onboarding was stuck on "Connecting terminal…": the attach waits for the pane to
+    /// measure itself, so a pane that is never laid out never attaches.
+    #[test]
+    fn the_onboarding_terminal_attaches_like_a_boxs_own() {
+        use crate::client::attach::Status;
+        use rune::{Env, Runtime};
+        use terminal::Slot;
+
+        let (mut s, client) = live_terminal_fixture_with_prefs(Prefs::default());
+        s.open_onboarding_agent(&r("demo-ui"));
+        settle_terminal(&mut s);
+        assert_eq!(s.terminal_status(Slot::Workspace), Some(&Status::Connecting), "the pane exists");
+        let mut rt = Runtime::new(s, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
+        for t in 1..4 {
+            rt.frame(f64::from(t));
+        }
+        settle_terminal(&mut rt.state);
+        assert_eq!(rt.state.shell.page, crate::app::shell::Page::Onboarding(crate::app::onboarding::Step::Agent));
+        assert!(client.attach_attempts() > 0, "the attach never started");
+    }
+
     #[test]
     fn clicking_the_task_terminal_routes_typing_and_terminal_keys_to_the_worker() {
         use crate::client::attach::Input;

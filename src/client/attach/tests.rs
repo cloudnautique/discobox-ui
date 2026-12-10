@@ -110,6 +110,39 @@ async fn will_not_attach_to_a_stopped_box_or_a_stale_exec() {
     assert!(Target::new("project", "..", "exec").is_err());
 }
 
+/// Step 2 of onboarding sat on "Connecting terminal…" for good: the attach waited for a size that
+/// the pane never reported. It waits a moment for one, then attaches at a default size.
+#[tokio::test]
+async fn attaches_at_a_default_size_when_the_pane_never_reports_one() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let (mut session, worker) = Session::with_retry_delay(
+        Arc::new(api(&listener)),
+        Target::new("project", "box", "exec").unwrap(),
+        None,
+        true,
+        || {},
+        |_, _| Duration::ZERO,
+    );
+    let worker = tokio::spawn(worker);
+    let server = async {
+        let mut socket = open(&listener).await;
+        read(&mut socket, wire::SESSION).await;
+        write(&mut socket, session_ok()).await;
+        assert_eq!(read(&mut socket, wire::RESIZE).await, br#"{"cols":80,"rows":24}"#[..]);
+        read(&mut socket, wire::READY).await;
+    };
+    let exercise = async {
+        assert!(matches!(session.events.recv().await, Some(Event::Status(Status::Connected))));
+    };
+    timeout(Duration::from_secs(5), async {
+        tokio::join!(server, exercise);
+    })
+    .await
+    .expect("never attached without a measured size");
+    drop(session);
+    worker.await.unwrap();
+}
+
 #[tokio::test]
 async fn resumes_over_websocket_and_resends_only_unacknowledged_input() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
