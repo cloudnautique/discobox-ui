@@ -69,10 +69,10 @@ class MatrixTests(unittest.TestCase):
                 self.assertEqual(package_targets(event, "all"), ALL_TARGETS)
                 self.assertTrue(should_package(event, ref))
 
-    def test_a_manual_run_builds_and_tests_macos_alone_unless_asked_for_all(self):
+    def test_a_manual_run_tests_on_linux_and_packages_macos_alone_unless_asked_for_all(self):
         for platforms in ["", "macos"]:
             with self.subTest(platforms=platforms):
-                self.assertEqual(test_targets("workflow_dispatch", "refs/heads/topic", "", "HEAD", platforms), [MACOS])
+                self.assertEqual(test_targets("workflow_dispatch", "refs/heads/topic", "", "HEAD", platforms), [LINUX])
                 self.assertEqual(package_targets("workflow_dispatch", platforms), [MACOS])
         # Other events ignore the input.
         self.assertEqual(package_targets("push"), ALL_TARGETS)

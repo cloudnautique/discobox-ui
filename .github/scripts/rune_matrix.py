@@ -38,7 +38,9 @@ def package_targets(event, platforms=""):
 
 def test_targets(event, ref, before, head, platforms=""):
     if macos_only(event, platforms):
-        return [MACOS]
+        # macOS arm64 runners are often not assigned at all, so the one macOS job of a manual
+        # run is the package. The tests run on Linux.
+        return [LINUX]
     if event == "pull_request":
         # Actions checks out the PR merge commit. Its first parent is the base.
         before = f"{head}^1"

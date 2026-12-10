@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       platforms:
-        description: Platforms to test and package. macOS is quick and is what a branch is tried on.
+        description: "Platforms to package. macOS packages alone and the tests run on Linux, since macOS test runners are often never assigned."
         type: choice
         options: [macos, all]
         default: macos
