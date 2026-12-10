@@ -248,6 +248,8 @@ pub struct SettingsModel {
     pub computers: Vec<ComputerDiagnosis>,
     /// This session fell back to the CLI's identity.
     pub legacy_identity_used: bool,
+    /// The identity file this session used because the OS secure store was unavailable, or empty.
+    pub identity_file: String,
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub keybindings: Option<KeybindingsModel>,
@@ -600,6 +602,7 @@ pub fn model(w: &Settings) -> Option<SettingsModel> {
             })
             .collect(),
         legacy_identity_used: w.legacy_identity_used,
+        identity_file: crate::net::identity::file_used().map(|p| p.display().to_string()).unwrap_or_default(),
         keybindings: (page == SettingsPage::Keybindings).then(|| keybindings(w)),
         connections: (page == SettingsPage::Connections).then(|| connections(w)),
         catalog: matches!(page, SettingsPage::Harnesses | SettingsPage::Credentials).then(|| catalog(w)),

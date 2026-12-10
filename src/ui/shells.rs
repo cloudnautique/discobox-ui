@@ -279,6 +279,13 @@ fn agent_pane(s: &State, b: &Sandbox, d: Option<&Details>, p: &Palette) -> El {
         .label("Agent terminal")
         .grow(1.0)
         .min_h(0.0)
+        // The margin around the terminal belongs to the pane: a click there gives the terminal
+        // the keyboard too, rather than parking it on this wrapper where typing goes nowhere.
+        .on_drag(|s: &mut State, drag, tx| {
+            if drag.phase == rune::Phase::Down && s.terminal().is_some() {
+                tx.focus(super::terminal::FOCUS_KEY, false);
+            }
+        })
         .child(terminal(s, b, d, exec, preview, p));
     if s.managers_shell() {
         // Header B's Terminal tab is the agent's terminal: no row of its own above it.

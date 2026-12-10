@@ -34,6 +34,7 @@ mod terminal;
 mod theme;
 mod ui;
 mod usage;
+mod window_fit;
 mod work;
 
 use app::{Host, State};
@@ -165,6 +166,10 @@ fn setup(s: &mut State, waker: Waker) {
 }
 
 fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
+    static FITTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !FITTED.swap(true, std::sync::atomic::Ordering::Relaxed) && flag("snap").is_none() && flag("scene").is_none() {
+        window_fit::apply(tx, (1320.0, 850.0), (1000.0, 650.0));
+    }
     let hinted = s.reachability.as_ref().is_some_and(|monitor| monitor.take_hint());
     if hinted {
         s.connection_hint();

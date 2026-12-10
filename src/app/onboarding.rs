@@ -158,6 +158,11 @@ impl Proposal {
     }
 
     /// What the manager's work does with a fork, in the words both the card and the sheet use.
+    /// It watches something besides the repository it works on (else *Works on* says it all).
+    pub fn watches_more(&self) -> bool {
+        self.watch.iter().any(|w| *w != self.repo)
+    }
+
     pub fn fork_words(&self) -> String {
         if self.fork.is_empty() {
             "None: it works on the repositories directly".to_owned()

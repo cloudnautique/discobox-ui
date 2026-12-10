@@ -88,7 +88,7 @@ function Proposal({ p, agent }: { p: ProposalCard; agent: string }) {
       <Label>New manager</Label>
       <text size={13} weight={600} color="text" wrap>{p.name}</text>
       <Fact k="Works on" v={p.repo} />
-      {p.watch.length > 0 && <Fact k="Watches" v={p.watch.join(", ")} />}
+      {p.watch.some((w) => w !== p.repo) && <Fact k="Watches" v={p.watch.join(", ")} />}
       <Fact k="Fork" v={p.fork} />
       <Fact k="Its own repo" v={p.configRepo !== "" ? p.configRepo : "None yet"} />
       {p.factory !== "" && <Fact k="Source" v={p.factory} />}

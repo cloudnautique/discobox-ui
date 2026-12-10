@@ -309,15 +309,21 @@ pub fn choose_server(flag: Option<&str>) -> Result<ChosenServer, String> {
             name: Some(s.name.clone()),
         })
     };
+    // Deliberate: a box sets $DISCOBOX_SERVER to its own pool, and the CLI and this app agree on
+    // the order. The log says which one was taken, so an unexpected connection can be explained.
     if let Some(v) = flag.map(str::trim).filter(|v| !v.is_empty()) {
+        crate::diag::log("server", "chose the server from --server");
         return named(v);
     }
     if let Some(v) = std::env::var("DISCOBOX_SERVER").ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty()) {
+        crate::diag::log("server", "chose the server from $DISCOBOX_SERVER");
         return named(&v);
     }
     if let Some(p) = servers.primary.as_deref().filter(|p| !p.is_empty()) {
+        crate::diag::log("server", "chose the primary server from servers.json");
         return named(p);
     }
+    crate::diag::log("server", "chose this computer's own server");
     let (endpoint, address) = super::endpoint::default_local()?;
     Ok(ChosenServer { endpoint, address, name: None })
 }

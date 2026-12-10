@@ -93,7 +93,7 @@ function editor(e: EditorModel) {
         <icon size={16} color="accent">{"network" as const}</icon>
         <text {...HEADLINE}>{e.editing ? "Edit connection" : "Add connection"}</text>
       </row>
-      <box w="full" maxH={520} scrollY>
+      <col w="full" maxH={520} scrollY>
         <col w="full" px={20} gap={12}>
           <Section rows={rows} />
           {e.tested !== undefined && (
@@ -105,7 +105,7 @@ function editor(e: EditorModel) {
           {e.error !== undefined && <text size={12} color="warning" selectable wrap w="full">{e.error}</text>}
           <Caption text="Save now and finish setup later. Testing is optional." />
         </col>
-      </box>
+      </col>
     </col>
   );
 }

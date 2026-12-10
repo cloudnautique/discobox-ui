@@ -24,7 +24,7 @@ export function commands(_view: unknown, m: CommandsModel) {
         <icon size={16} color="accent">{"keyboard" as const}</icon>
         <text {...HEADLINE}>Workspace commands</text>
       </row>
-      <box w="full" maxH={560} scrollY>
+      <col w="full" maxH={560} scrollY>
         <col w="full" px={20} pb={16} gap={10}>
           <Heading text={m.mac ? "macOS shortcuts" : "Shortcuts"} />
           <Caption text="Press these shortcuts directly; no leader needed." />
@@ -46,7 +46,7 @@ export function commands(_view: unknown, m: CommandsModel) {
             </row>
           ))}
         </col>
-      </box>
+      </col>
     </col>
   );
 }

@@ -56,7 +56,8 @@ function Step(p: { n: string; title: string; body: string; done?: boolean; on: b
 }
 
 function FirstRun({ m }: { m: HomeModel }) {
-  const ready = m.harness !== undefined;
+  const resume = m.resume;
+  const ready = m.harness !== undefined || resume;
   const name = m.harness?.name ?? "it";
   return (
     <Body>
@@ -66,7 +67,7 @@ function FirstRun({ m }: { m: HomeModel }) {
           <Para>{FIRST_INTRO}</Para>
         </col>
         <Card pad={20} gap={18}>
-          <Step n="1" title={ready ? `${name} is ready` : "Set up a harness"}
+          <Step n="1" title={ready ? (m.harness !== undefined ? `${name} is ready` : "Your harness is set up") : "Set up a harness"}
             body={ready ? "Signed in and checked. Signing in set it up for every box that runs it." : "Pick one, sign it in, and let Discobox check that it runs."}
             done={ready} on={!ready}
             action={ready ? undefined : <row pt={4}><Btn k="begin-agent" kind="primary" onPress={newManager}>Set up a harness</Btn></row>} />
@@ -74,7 +75,7 @@ function FirstRun({ m }: { m: HomeModel }) {
           <Step n="2" title="Set up your first manager with it"
             body="A conversation with the harness, in a box of its own. It looks at a repository with you and proposes a manager; Discobox creates it, as you, when you confirm."
             on={ready}
-            action={ready ? <row pt={4}><Btn k="begin-manager" kind="primary" onPress={newManager}>{`Start with ${name}`}</Btn></row> : undefined} />
+            action={ready ? <row pt={4}><Btn k="begin-manager" kind="primary" onPress={newManager}>{resume ? "Continue in Getting started" : `Start with ${name}`}</Btn></row> : undefined} />
         </Card>
       </col>
     </Body>
@@ -237,9 +238,11 @@ export function home(_view: unknown, m: HomeModel) {
     return <Body><col w="full" maxW={640} pt={40}><text {...T.caption}>Connecting to Discobox…</text></col></Body>;
   }
   if (m.state === "firstRun") return <FirstRun m={m} />;
-  const ask = m.state === "ready" && m.harness !== undefined
-    ? <Btn k="home-new-manager" onPress={newManager}>New manager</Btn>
-    : undefined;
+  const ask = m.resume
+    ? <Btn k="home-continue" kind="primary" onPress={newManager}>Continue in Getting started</Btn>
+    : m.state === "ready" && m.harness !== undefined
+      ? <Btn k="home-new-manager" onPress={newManager}>New manager</Btn>
+      : undefined;
   return (
     <Body>
       <col w="full" maxW={1500} gap={24}>

@@ -877,6 +877,22 @@ mod settings_window {
         runtime(w, true).a11y_json()
     }
 
+    /// The mouse wheel scrolls a settings page that is taller than the window.
+    #[test]
+    fn the_wheel_scrolls_the_diagnostics_page() {
+        let mut rt = runtime(window(Tab::Diagnostics), true);
+        let y_of = |rt: &Runtime<Settings>| {
+            rt.elements().into_iter().find(|e| e.text.as_deref() == Some("Terminal recovery")).expect("a section").rect
+                [1]
+        };
+        let before = y_of(&rt);
+        rt.wheel(320.0, 400.0, -600.0);
+        for i in 0..30 {
+            rt.frame(1.0 + f64::from(i) * 0.02);
+        }
+        assert!(y_of(&rt) < before - 20.0, "the page scrolled: {before} -> {}", y_of(&rt));
+    }
+
     fn press(rt: &mut Runtime<Settings>, key: &str) {
         let Some((x, y)) = rt.find(key) else { panic!("no {key} in {}", rt.a11y_json()) };
         rt.pointer_down(x, y);
@@ -1235,6 +1251,14 @@ mod settings_window {
         w.prefs.disable_automatic_guest_reads = true;
         w.legacy_identity_used = true;
         says(&scene(w), &["Clear launch override for next launch", "Iroh identity"]);
+        // With no secure store, the identity file is named, and where it is.
+        crate::net::identity::TEST_FILE.with(|f| *f.borrow_mut() = Some("/state/discobox/desktop-identity.pem".into()));
+        let a11y = scene(window(Tab::Diagnostics));
+        says(&a11y, &["Iroh identity", "kept in a private file: /state/discobox/desktop-identity.pem"]);
+        assert!(crate::settings::diagnostics_text(&window(Tab::Diagnostics)).contains(
+            "Key: kept in /state/discobox/desktop-identity.pem because the OS secure store was unavailable."
+        ));
+        crate::net::identity::TEST_FILE.with(|f| *f.borrow_mut() = None);
         // A computer that failed to connect says which step, the route tried and the error.
         let mut w = window(Tab::Diagnostics);
         w.hosts[0].status = crate::settings::RowStatus::Issue;
@@ -4091,6 +4115,40 @@ mod new_shell {
         rt
     }
 
+    fn rect_of(rt: &Runtime<State>, key: &str) -> [f32; 4] {
+        rt.elements()
+            .into_iter()
+            .find(|e| e.key.as_deref() == Some(key) && !e.exiting)
+            .unwrap_or_else(|| panic!("no {key}"))
+            .rect
+    }
+
+    /// One click anywhere in the terminal pane, its margin included, gives the terminal the
+    /// keyboard: no second click, whatever had focus before.
+    #[test]
+    fn one_click_in_the_terminal_pane_gives_the_terminal_the_keyboard() {
+        let focused = |rt: &Runtime<State>| rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key);
+        let pane = |rt: &Runtime<State>| rect_of(rt, "pane-agent");
+        let vt = |rt: &Runtime<State>| rect_of(rt, crate::ui::terminal::FOCUS_KEY);
+        let (p, v) = (pane(&typing_runtime("demo-ui")), vt(&typing_runtime("demo-ui")));
+        assert!(p[0] < v[0] && p[1] < v[1], "the pane has a margin around the terminal: {p:?} {v:?}");
+        // The pane's own corner, its left margin, and the terminal's top-left.
+        for (dx, dy) in [(3.0, 3.0), (3.0, v[1] - p[1] + 20.0), (v[0] - p[0] + 3.0, v[1] - p[1] + 3.0)] {
+            let mut rt = typing_runtime("demo-ui");
+            // Something else has the focus first.
+            rt.state.focus_agent_pane();
+            let (x, y) = (p[0] + dx, p[1] + dy);
+            rt.pointer_down(x, y);
+            rt.pointer_up(x, y);
+            rt.frame(rt.state.now + 0.02);
+            assert_eq!(
+                focused(&rt).as_deref(),
+                Some(crate::ui::terminal::FOCUS_KEY),
+                "one click at +({dx}, {dy}) in the pane focuses the terminal"
+            );
+        }
+    }
+
     #[test]
     fn typing_in_the_terminal_tucks_a_floating_panel_but_not_a_docked_one() {
         let mut rt = typing_runtime("demo-ui");
@@ -5433,6 +5491,46 @@ mod new_shell {
         let a11y = scene(s);
         says(&a11y, &["Continue in Getting started"]);
         never_says(&a11y, &["Back to Demo agent", "Start onboarding with"]);
+    }
+
+    /// After a relaunch with a Getting started box still running, Home offers to continue in it,
+    /// and *New manager* goes straight to its conversation instead of through step 1 again.
+    #[test]
+    fn home_continues_in_an_existing_getting_started_box_and_skips_step_one() {
+        let mut s = on_step_two();
+        s.open_home();
+        let model = super::home::model(&s, 1000.0, false);
+        assert!(model.resume, "an existing box is offered");
+        s.new_manager();
+        assert!(s.on_onboarding_agent(), "straight to the conversation");
+        assert!(matches!(s.shell.page, crate::app::shell::Page::Onboarding(crate::app::onboarding::Step::Agent)));
+    }
+
+    #[test]
+    fn scene_home_offers_to_continue_in_getting_started() {
+        let mut s = on_step_two();
+        s.open_home();
+        says(&scene(s), &["Continue in Getting started"]);
+    }
+
+    #[test]
+    fn home_starts_fresh_when_there_is_no_getting_started_box() {
+        let mut s = shell();
+        s.open_home();
+        assert!(!super::home::model(&s, 1000.0, false).resume);
+        s.new_manager();
+        assert!(matches!(s.shell.page, crate::app::shell::Page::Onboarding(crate::app::onboarding::Step::Harness)));
+    }
+
+    /// A manager that watches only the repository it works on doesn't say it twice.
+    #[test]
+    fn the_confirmation_does_not_repeat_works_on_as_watches() {
+        let mut s = proposed_step();
+        let p = s.shell.onboarding.proposal.as_mut().expect("proposed");
+        p.watch = vec![p.repo.clone()];
+        let a11y = scene(s);
+        says(&a11y, &["Works on"]);
+        never_says(&a11y, &["Watches"]);
     }
 
     /// *New manager* (Home, or the sidebar's +) starts from the default harness, whatever was picked

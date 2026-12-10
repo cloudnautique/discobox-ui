@@ -41,7 +41,10 @@ pub fn view(s: &State, p: &Palette) -> El {
     body = body
         .child(fact("Name", &proposal.name, p))
         .child(fact("Works on", &proposal.repo, p))
-        .child(fact("Watches", &proposal.watch.join(", "), p))
+        .children(
+            // Watching only the repository it works on is already said by *Works on*.
+            proposal.watches_more().then(|| fact("Watches", &proposal.watch.join(", "), p)),
+        )
         .child(fact("Fork", &proposal.fork_words(), p))
         .child(fact(
             "Its own repo",

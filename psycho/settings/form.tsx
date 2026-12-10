@@ -63,8 +63,8 @@ export function Switch(p: { name: string; pref: Pref; on: boolean; enabled?: boo
  * for a form below the page's root (the root's key is the app's). */
 export function Form({ children, named }: { children: Child[]; named?: boolean }) {
   return (
-    <box {...(named === true ? { key: "settings-form" } : {})} w="full" grow={1} minH={0} scrollY>
+    <col {...(named === true ? { key: "settings-form" } : {})} w="full" grow={1} minH={0} scrollY>
       <col w="full" px={24} py={20} gap={18}>{children}</col>
-    </box>
+    </col>
   );
 }

@@ -78,6 +78,8 @@ pub fn diagnostics_text(w: &Settings) -> String {
         format!("Discobox {} on {} {}\n", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH);
     if w.legacy_identity_used {
         out.push_str("Key: the CLI key was used because the OS secure store was unavailable.\n");
+    } else if let Some(file) = crate::net::identity::file_used() {
+        out.push_str(&format!("Key: kept in {} because the OS secure store was unavailable.\n", file.display()));
     }
     for h in &w.hosts {
         out.push_str(&format!(
@@ -431,6 +433,8 @@ pub enum Msg {
 
 pub struct Settings {
     pub is_harness_window: bool,
+    /// The window still has to be fitted to the screen it opens on (each time it is opened).
+    pub fit_pending: bool,
     pub harness_manager: crate::harness_management::Panel,
     pub tab: Tab,
     pub testing_notifications: bool,
@@ -558,6 +562,7 @@ pub fn open(s: &State, tab: Option<Tab>) {
     WINDOW.with(|w| {
         let Some(h) = w.borrow().clone() else { return };
         h.update(move |w: &mut Settings, _| {
+            w.fit_pending = true;
             w.load(snapshot);
             w.reset_keybinding_drafts();
             if let Some(tab) = tab {
@@ -624,6 +629,7 @@ impl Settings {
             catalog: Panel::default(),
             harness_manager: Default::default(),
             is_harness_window: false,
+            fit_pending: true,
             credentials: crate::credentials::Panel::default(),
             catalog_host: None,
             editor: None,
@@ -972,6 +978,9 @@ pub fn setup(w: &mut Settings, waker: Waker) {
 }
 
 pub fn poll(w: &mut Settings, now: f64, tx: &mut Tx) -> bool {
+    if std::mem::take(&mut w.fit_pending) {
+        crate::window_fit::apply(tx, if w.is_harness_window { (760.0, 700.0) } else { (640.0, 680.0) }, (560.0, 480.0));
+    }
     let changed = w.tick() | crate::ui::psycho::PsychoUi::poll_settings(w, now, tx);
     let title = if w.is_harness_window {
         w.harness_manager.current.as_ref().map_or_else(|| "Harness".into(), |m| m.name.clone())

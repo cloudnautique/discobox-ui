@@ -87,6 +87,9 @@ impl State {
         if self.pool_resources.as_ref().is_some_and(|r| r.busy) {
             return;
         }
+        // Only a person's choice opens this (a menu item, the sidebar, Home): say which pool, so a
+        // sheet nobody remembers asking for can be traced.
+        crate::diag::log("ui", format!("Pool resources opened for {host} (pool {pool:?})"));
         self.pool_resources = Some(Resources {
             target: Target { host: host.into(), generation: h.generation, project: project.clone() },
             name: h.name.clone(),

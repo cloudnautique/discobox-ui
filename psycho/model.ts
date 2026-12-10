@@ -744,6 +744,11 @@ harness?: HomeHarness, needs: Array<HomeNeed>, managers: Array<HomeManager>,
  */
 feed: Array<HomeFeedRow>, computers: Array<HomeComputer>, 
 /**
+ * A Getting started box already exists (found on the server): *Continue in Getting started*,
+ * not a new run through step 1.
+ */
+resume: boolean, 
+/**
  * The feed and the computers sit side by side.
  */
 wide: boolean, 
@@ -1544,7 +1549,11 @@ refreshShortcut: string, reads: Array<HostReads>, computers: Array<ComputerDiagn
 /**
  * This session fell back to the CLI's identity.
  */
-legacyIdentityUsed: boolean, keybindings?: KeybindingsModel, connections?: ConnectionsPage, catalog?: CatalogPage, };
+legacyIdentityUsed: boolean, 
+/**
+ * The identity file this session used because the OS secure store was unavailable, or empty.
+ */
+identityFile: string, keybindings?: KeybindingsModel, connections?: ConnectionsPage, catalog?: CatalogPage, };
 
 /**
  * The page the script draws; the other tabs are still Rust.

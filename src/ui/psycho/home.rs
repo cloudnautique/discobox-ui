@@ -165,6 +165,9 @@ pub struct HomeModel {
     /// Newest first.
     pub feed: Vec<HomeFeedRow>,
     pub computers: Vec<HomeComputer>,
+    /// A Getting started box already exists (found on the server): *Continue in Getting started*,
+    /// not a new run through step 1.
+    pub resume: bool,
     /// The feed and the computers sit side by side.
     pub wide: bool,
     /// Status lights may spin.
@@ -405,6 +408,7 @@ pub fn model(s: &State, width: f32, animate: bool) -> HomeModel {
         managers,
         feed: feed(s, wall),
         computers: computers(s),
+        resume: s.onboarding_box().is_some(),
         wide: width >= WIDE,
         animate,
     }

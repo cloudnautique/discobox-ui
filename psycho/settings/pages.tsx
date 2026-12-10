@@ -132,6 +132,12 @@ function diagnostics(m: SettingsModel): Child[] {
         <Note text="This session used the existing CLI identity because the OS secure store was unavailable." />,
       ]} />,
     );
+  } else if (m.identityFile !== "") {
+    sections.push(
+      <Section title="Iroh identity" rows={[
+        <Note text={"The OS secure store was unavailable, so this computer's identity is kept in a private file: " + m.identityFile + ". Keep that file: it is what you enrolled."} />,
+      ]} />,
+    );
   }
   sections.push(
     <row>

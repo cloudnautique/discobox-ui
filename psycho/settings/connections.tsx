@@ -75,9 +75,9 @@ export function connections(m: SettingsModel) {
         </row>
         <Caption text="Used in the sidebar and remote peer registration commands. Leave blank to use the system computer name." />
       </col>
-      <box w="full" grow={1} minH={160} radius={8} fill="canvas" border="border" borderWidth={1} scrollY>
+      <col w="full" grow={1} minH={160} radius={8} fill="canvas" border="border" borderWidth={1} scrollY>
         <col w="full">{list}</col>
-      </box>
+      </col>
       {c.error !== undefined && <text size={12} color="warning" selectable wrap w="full">{c.error}</text>}
       <row w="full" gap={8} align="center">
         <Button key="connection-edit" title="Edit…" disabled={!c.editable} {...dim(c.editable)}

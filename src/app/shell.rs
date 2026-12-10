@@ -462,6 +462,11 @@ impl State {
     /// "+" beside Managers, and Home's buttons for a manager. Never a form (decision 1): the first
     /// step of onboarding is the harness, which is also where a missing one is set up.
     pub fn new_manager(&mut self) {
+        // A Getting started box that exists is continued, not started over from step 1.
+        if self.onboarding_box().is_some() {
+            self.start_onboarding();
+            return;
+        }
         // From the default harness, whatever was picked the last time.
         self.shell.onboarding.chosen = None;
         self.shell.onboarding.error = None;

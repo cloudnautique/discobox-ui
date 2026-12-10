@@ -1,6 +1,6 @@
 //! The enrolled desktop identity persists in the OS credential store.
 
-use ed25519_dalek::{SigningKey, pkcs8::DecodePrivateKey};
+use ed25519_dalek::{SigningKey, pkcs8::DecodePrivateKey, pkcs8::EncodePrivateKey};
 use keyring::Entry;
 use std::fs::OpenOptions;
 use std::path::Path;
@@ -14,7 +14,94 @@ pub fn load() -> Result<SigningKey, super::Failure> {
     let legacy = super::super::paths::cli_state_dir().join("iroh").join("id_ed25519");
     let config = super::super::paths::config_dir();
     let result = load_securely(&legacy, &config);
-    with_legacy_fallback(result, &legacy)
+    let file = super::file_path();
+    let key = with_file_fallback(with_legacy_fallback(result, &legacy), &file);
+    match &key {
+        Ok(_) if super::legacy_used() => {
+            crate::diag::log("identity", "using the CLI key: the OS secure store is unavailable")
+        }
+        Ok(_) if super::file_used().is_some() => crate::diag::log(
+            "identity",
+            format!("using the identity file {}: the OS secure store is unavailable", file.display()),
+        ),
+        Ok(_) => crate::diag::log("identity", "using the key in the OS secure store"),
+        Err(failure) => crate::diag::log("identity", format!("no identity: {}", failure.message)),
+    }
+    key
+}
+
+/// With the OS secure store unavailable (no secret service, a locked keychain) and no CLI key to
+/// borrow, keep the identity in a private file in the app's state directory instead of failing.
+/// Only an unavailable store leads here: a store that holds an invalid key still fails, and a file
+/// that isn't a key is never replaced.
+fn with_file_fallback(result: Result<SigningKey, super::Failure>, path: &Path) -> Result<SigningKey, super::Failure> {
+    use super::super::diagnosis::Step;
+    let Err(failure) = result else { return result };
+    if !failure.message.contains("OS secure store") {
+        return Err(failure);
+    }
+    let fail = |step, message: String| super::Failure { step, message };
+    match legacy_key(path) {
+        Ok(Some(key)) => {
+            mark_file(path);
+            return Ok(key);
+        }
+        Ok(None) => {}
+        Err(e) => return Err(fail(Step::KeyRead, format!("{e} It has not been replaced."))),
+    }
+    let key = SigningKey::generate(&mut rand::rngs::OsRng);
+    let pem = key
+        .to_pkcs8_pem(ed25519_dalek::pkcs8::spki::der::pem::LineEnding::LF)
+        .map_err(|e| fail(Step::KeyCreate, format!("Could not encode the Discobox identity: {e}")))?;
+    match create_private(path, pem.as_bytes()) {
+        Ok(()) => {
+            mark_file(path);
+            Ok(key)
+        }
+        // Another launch made one first: use it.
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => match legacy_key(path) {
+            Ok(Some(key)) => {
+                mark_file(path);
+                Ok(key)
+            }
+            _ => Err(failure),
+        },
+        Err(e) => {
+            Err(fail(Step::KeyCreate, format!("{} Saving it in {} failed too: {e}", failure.message, path.display())))
+        }
+    }
+}
+
+fn mark_file(path: &Path) {
+    #[cfg(test)]
+    let _ = path;
+    #[cfg(not(test))]
+    if let Ok(mut used) = super::FILE_USED.lock() {
+        *used = Some(path.to_path_buf());
+    }
+}
+
+/// Create `path` (0600 from the start, in a 0700 directory), failing if it exists.
+fn create_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
+        }
+    }
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(path)?;
+    file.write_all(bytes)?;
+    file.sync_all()
 }
 
 fn load_securely(legacy: &Path, config: &Path) -> Result<SigningKey, Error> {
@@ -181,6 +268,43 @@ mod tests {
         assert_eq!(with_legacy_fallback(unavailable(), &path).unwrap().verifying_key(), key.verifying_key());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), pem.as_str());
         assert!(with_legacy_fallback(Err(Error::Invalid), &path).is_err());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    fn unavailable() -> super::super::Failure {
+        Error::Store(keyring::Error::NoStorageAccess(Box::new(std::io::Error::other("locked")))).failure()
+    }
+
+    #[test]
+    fn an_unavailable_store_keeps_the_identity_in_a_private_file_and_reuses_it() {
+        let dir = std::env::temp_dir().join(format!("rune-identity-file-{}", rand::random::<u64>()));
+        let path = dir.join("state").join("desktop-identity.pem");
+        let first = with_file_fallback(Err(unavailable()), &path).unwrap();
+        assert!(path.exists(), "the key is kept");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+            assert_eq!(std::fs::metadata(path.parent().unwrap()).unwrap().permissions().mode() & 0o777, 0o700);
+        }
+        let again = with_file_fallback(Err(unavailable()), &path).unwrap();
+        assert_eq!(first.verifying_key(), again.verifying_key(), "the same identity on the next launch");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn the_file_fallback_never_replaces_a_broken_file_or_covers_other_failures() {
+        let dir = std::env::temp_dir().join(format!("rune-identity-file-bad-{}", rand::random::<u64>()));
+        let path = dir.join("desktop-identity.pem");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(&path, b"not a key").unwrap();
+        let failure = with_file_fallback(Err(unavailable()), &path).unwrap_err();
+        assert!(failure.message.contains("has not been replaced"), "{}", failure.message);
+        assert_eq!(std::fs::read(&path).unwrap(), b"not a key");
+        // A store that holds an invalid key is not "unavailable": no file is made.
+        let other = dir.join("other.pem");
+        assert!(with_file_fallback(Err(Error::Invalid.failure()), &other).is_err());
+        assert!(!other.exists());
         std::fs::remove_dir_all(dir).unwrap();
     }
 

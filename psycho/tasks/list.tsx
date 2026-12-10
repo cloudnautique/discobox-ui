@@ -62,9 +62,9 @@ export function taskList(_view: unknown, m: TaskListModel) {
           <Button key="task-services" title="Services" onPress={() => dispatch({ type: "toggleTaskServices" })} />
         </row>
         <Hairline />
-        <box w="full" grow={1} minH={0} scrollY>
+        <col w="full" grow={1} minH={0} scrollY>
           <col w="full" pad={12} gap={10}>{items}</col>
-        </box>
+        </col>
       </col>
     </col>
   );

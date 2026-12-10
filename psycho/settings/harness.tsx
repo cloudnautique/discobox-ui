@@ -54,9 +54,9 @@ function Toggle(p: { name: string; title: string; on: boolean; disabled: boolean
 
 function Code({ text }: { text: string }) {
   return (
-    <box w="full" maxH={150} scrollY fill="canvas" radius={5} pad={8}>
+    <col w="full" maxH={150} scrollY fill="canvas" radius={5} pad={8}>
       <text {...MONO_CAPTION} wrap selectable>{text}</text>
-    </box>
+    </col>
   );
 }
 
@@ -251,7 +251,7 @@ function Comparison({ diff }: { diff: Diff }) {
   const PREFIX = { same: "  ", removed: "− ", added: "+ " } as const;
   const INK = { same: "text-secondary", removed: "danger", added: "success" } as const;
   return (
-    <box w="full" maxH={180} scrollY pad={8} radius={5} fill="canvas">
+    <col w="full" maxH={180} scrollY pad={8} radius={5} fill="canvas">
       <col w="full" gap={3}>
         <row gap={12}>
           <text {...CAPTION} color="danger">− Removed</text>
@@ -261,7 +261,7 @@ function Comparison({ diff }: { diff: Diff }) {
           <text {...MONO_CAPTION} color={INK[line.change]} wrap selectable>{`${PREFIX[line.change]}${line.text}`}</text>
         ))}
       </col>
-    </box>
+    </col>
   );
 }
 
