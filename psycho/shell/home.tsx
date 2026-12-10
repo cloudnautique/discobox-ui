@@ -235,7 +235,7 @@ export function home(_view: unknown, m: HomeModel) {
   }
   if (m.state === "firstRun") return <FirstRun m={m} />;
   const ask = m.state === "ready" && m.harness !== undefined
-    ? <Btn k="home-new-manager" onPress={newManager}>{`Ask ${m.harness.name} for a manager`}</Btn>
+    ? <Btn k="home-new-manager" onPress={newManager}>New manager</Btn>
     : undefined;
   return (
     <Body>

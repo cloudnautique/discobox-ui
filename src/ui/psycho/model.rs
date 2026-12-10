@@ -310,8 +310,10 @@ pub enum Action {
     },
     /// *Cancel* on step 1: back to Home.
     OnboardingCancel {},
-    /// *Start onboarding with <Agent>*.
+    /// *Continue with <Agent>*.
     OnboardingStart {},
+    /// *Start it*: the Getting started box has stopped.
+    OnboardingResume {},
     OnboardingCreate {},
     /// How the manager gets GitHub: `none`, `paste`, or a secret's id.
     OnboardingGithub {

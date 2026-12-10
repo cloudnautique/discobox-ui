@@ -64,20 +64,75 @@ pub enum Plan {
     Token(Zeroizing<String>),
 }
 
-/// The routes a repository's secret may be sent on, as the server's structured routes.
-pub fn routes(repo: &str) -> Vec<Value> {
-    let repo = repo.trim().trim_matches('/');
-    vec![
-        json!({"hosts":["github.com"],"paths":[format!("/{repo}.git/**"), format!("/{repo}/**")]}),
-        json!({"hosts":["api.github.com"],"paths":[format!("/repos/{repo}/**")]}),
-        json!({"hosts":["api.github.com"],"paths":["/graphql"],"graphql":{"operations":["query"]}}),
-    ]
+/// What the manager needs of GitHub, by repository: read the upstreams it only watches, push to
+/// the fork and its own configuration repository, and open pull requests upstream.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Reach {
+    /// Read only: git fetch, the pages and the REST API's GETs.
+    pub read: Vec<String>,
+    /// Read and write: git push, and every REST call.
+    pub write: Vec<String>,
+    /// Pull requests (and comments on them) opened here, without any other write.
+    pub pull_requests: Vec<String>,
+}
+
+impl Reach {
+    /// From a proposal. Through a fork the watched repositories are upstreams: read, and a pull
+    /// request opened on them; the fork and the configuration repository are pushed to. With no
+    /// fork the manager works on the watched repositories themselves.
+    pub fn of(p: &super::onboarding::Proposal) -> Self {
+        let mut write: Vec<String> = Vec::new();
+        let mut read: Vec<String> = Vec::new();
+        let mut pull_requests = Vec::new();
+        if p.fork.is_empty() {
+            write.extend(p.watch.iter().cloned());
+        } else {
+            read.extend(p.watch.iter().cloned());
+            pull_requests.extend(p.watch.iter().cloned());
+            write.push(p.fork.clone());
+        }
+        if !p.config_repo.is_empty() {
+            write.push(p.config_repo.clone());
+        }
+        let mut seen = std::collections::HashSet::new();
+        write.retain(|r| seen.insert(r.to_lowercase()));
+        read.retain(|r| !write.iter().any(|w| w.eq_ignore_ascii_case(r)));
+        pull_requests.retain(|r| !write.iter().any(|w| w.eq_ignore_ascii_case(r)));
+        Self { read, write, pull_requests }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.read.is_empty() && self.write.is_empty() && self.pull_requests.is_empty()
+    }
+}
+
+/// The routes a secret may be sent on, as the server's structured routes.
+pub fn routes(reach: &Reach) -> Vec<Value> {
+    let clean = |r: &String| r.trim().trim_matches('/').to_owned();
+    let mut out = Vec::new();
+    for repo in reach.write.iter().map(clean) {
+        out.push(json!({"hosts":["github.com"],"paths":[format!("/{repo}.git/**"), format!("/{repo}/**")]}));
+        out.push(json!({"hosts":["api.github.com"],"paths":[format!("/repos/{repo}/**")]}));
+    }
+    for repo in reach.read.iter().map(clean) {
+        out.push(json!({"hosts":["github.com"],"methods":["GET","HEAD"],"paths":[format!("/{repo}.git/**"), format!("/{repo}/**")]}));
+        // `git fetch` asks with a POST.
+        out.push(json!({"hosts":["github.com"],"methods":["POST"],"paths":[format!("/{repo}.git/git-upload-pack")]}));
+        out.push(json!({"hosts":["api.github.com"],"methods":["GET","HEAD"],"paths":[format!("/repos/{repo}/**")]}));
+    }
+    for repo in reach.pull_requests.iter().map(clean) {
+        out.push(json!({"hosts":["api.github.com"],"methods":["POST"],
+            "paths":[format!("/repos/{repo}/pulls"), format!("/repos/{repo}/issues/*/comments")]}));
+        out.push(json!({"hosts":["api.github.com"],"methods":["PATCH"],"paths":[format!("/repos/{repo}/pulls/*")]}));
+    }
+    out.push(json!({"hosts":["api.github.com"],"paths":["/graphql"],"graphql":{"operations":["query"]}}));
+    out
 }
 
 /// `CreateSecretBody` without its `value` (which travels as the sensitive token): a `token` secret
-/// held to the repository's routes, whose bindings never lapse.
-pub fn secret_payload(repo: &str, name: &str) -> Value {
-    json!({"name": name, "type": "token", "routes": routes(repo), "maxBindingTTLSeconds": NEVER_LAPSES})
+/// held to the reach's routes, whose bindings never lapse.
+pub fn secret_payload(reach: &Reach, name: &str) -> Value {
+    json!({"name": name, "type": "token", "routes": routes(reach), "maxBindingTTLSeconds": NEVER_LAPSES})
 }
 
 /// `SandboxBindingInput`, one of `CreateSandboxBody.bindings`: made in the transaction that creates
@@ -95,8 +150,24 @@ pub fn secret_name(repo: &str) -> String {
     format!("github-{}", tail.trim_matches('-'))
 }
 
+/// What the reach amounts to, in plain words.
+pub fn reach_words(reach: &Reach) -> String {
+    let list = |v: &[String]| v.join(", ");
+    let mut parts = Vec::new();
+    if !reach.write.is_empty() {
+        parts.push(format!("read and push to {}", list(&reach.write)));
+    }
+    if !reach.read.is_empty() {
+        parts.push(format!("read {}", list(&reach.read)));
+    }
+    if !reach.pull_requests.is_empty() {
+        parts.push(format!("open pull requests on {}", list(&reach.pull_requests)));
+    }
+    parts.join("; ")
+}
+
 /// What the choice grants, in plain words.
-pub fn grants(repo: &str, choice: &Choice, name: Option<&str>) -> String {
+pub fn grants(repo: &str, reach: &Reach, choice: &Choice, name: Option<&str>) -> String {
     match choice {
         Choice::None => "No GitHub access. It can use the Discobox API on the boxes it leads, and nothing else.".into(),
         Choice::Existing(_) => format!(
@@ -104,8 +175,9 @@ pub fn grants(repo: &str, choice: &Choice, name: Option<&str>) -> String {
             name.unwrap_or("that secret")
         ),
         Choice::Paste => format!(
-            "Saves your token as {} and gives it {ENV}, to read and write {repo} only: git over HTTPS, the REST API, and GraphQL queries. It can pass it on to the boxes it leads, and keeps it until you remove it. The token never enters the box.",
-            secret_name(repo)
+            "Saves your token as {} and gives it {ENV}, to {}, and GraphQL queries. It can pass it on to the boxes it leads, and keeps it until you remove it. The token never enters the box.",
+            secret_name(repo),
+            if reach.is_empty() { "reach nothing yet".to_owned() } else { reach_words(reach) }
         ),
     }
 }
@@ -246,6 +318,7 @@ pub fn create_with_access(
     client: &dyn crate::client::Client,
     project: &str,
     repo: &str,
+    reach: &Reach,
     mut request: Request,
     plan: Plan,
 ) -> (Option<(String, String)>, Result<Vec<u8>>) {
@@ -256,7 +329,7 @@ pub fn create_with_access(
         Plan::Token(token) => {
             let name = secret_name(repo);
             let mut create = Request::new(Operation::CreateSecret).project(project);
-            create.payload = Some(secret_payload(repo, &name));
+            create.payload = Some(secret_payload(reach, &name));
             create.sensitive_value = Some(token);
             let id = match client.perform(&create) {
                 Ok(body) => {
@@ -340,7 +413,8 @@ mod spec_pins {
     /// `hosts` has minItems 1; maxBindingTTLSeconds 0 "lets bindings never lapse").
     #[test]
     fn create_secret_for_a_token_matches_create_secret_body() {
-        let mut body = secret_payload("acme/web", &secret_name("acme/web"));
+        let reach = Reach { write: vec!["acme/web".into()], ..Reach::default() };
+        let mut body = secret_payload(&reach, &secret_name("acme/web"));
         body["value"] = json!({"token": "x"});
         only(&body, CREATE_SECRET_BODY, "CreateSecretBody");
         for required in ["name", "type", "value"] {
@@ -365,6 +439,62 @@ mod spec_pins {
         // Paths are whole-path patterns, `**` last: the repo's git and web paths, its REST API, GraphQL.
         assert_eq!(routes[0]["paths"], json!(["/acme/web.git/**", "/acme/web/**"]));
         assert_eq!(routes[1]["paths"], json!(["/repos/acme/web/**"]));
+    }
+
+    /// Read on what a manager watches, a push on its fork and its own config repo, a pull request
+    /// opened upstream: no more than the work needs.
+    #[test]
+    fn a_fork_gets_pushes_and_the_upstream_only_reads_and_opens_pull_requests() {
+        let reach = Reach {
+            read: vec!["acme/web".into(), "acme/api".into()],
+            write: vec!["me/web".into(), "me/cfg".into()],
+            pull_requests: vec!["acme/web".into()],
+        };
+        let routes = routes(&reach);
+        let find = |host: &str, path: &str| -> Vec<&Value> {
+            routes
+                .iter()
+                .filter(|r| r["hosts"][0] == host && r["paths"].as_array().is_some_and(|p| p.iter().any(|x| x == path)))
+                .collect()
+        };
+        // Reading the upstream: no method but GET/HEAD on its pages and API, and `git fetch`.
+        let up = find("api.github.com", "/repos/acme/api/**");
+        assert_eq!(up.len(), 1);
+        assert_eq!(up[0]["methods"], json!(["GET", "HEAD"]));
+        assert_eq!(find("github.com", "/acme/api.git/git-upload-pack")[0]["methods"], json!(["POST"]));
+        assert!(find("github.com", "/acme/api.git/git-receive-pack").is_empty(), "no push upstream");
+        // Writing the fork and the config repo: any method.
+        for repo in ["me/web", "me/cfg"] {
+            let w = find("api.github.com", &format!("/repos/{repo}/**"));
+            assert_eq!(w.len(), 1, "{repo}");
+            assert!(w[0].get("methods").is_none(), "{repo} may be written");
+            assert_eq!(find("github.com", &format!("/{repo}.git/**")).len(), 1);
+        }
+        // A pull request is opened upstream, and only that.
+        assert_eq!(find("api.github.com", "/repos/acme/web/pulls")[0]["methods"], json!(["POST"]));
+        assert!(find("api.github.com", "/repos/acme/api/pulls").is_empty());
+        // One GraphQL route, queries only.
+        let graphql: Vec<_> = routes.iter().filter(|r| r.get("graphql").is_some()).collect();
+        assert_eq!(graphql.len(), 1);
+    }
+
+    #[test]
+    fn what_the_proposal_asks_of_github_follows_its_fork() {
+        use crate::app::onboarding::Proposal;
+        let forked = Proposal::parse(
+            r#"{"name":"m","repo":"acme/web","watch":["acme/web","acme/api"],"fork":"me/web","self":"me/cfg"}"#,
+        )
+        .unwrap();
+        let r = Reach::of(&forked);
+        assert_eq!(r.read, ["acme/web", "acme/api"]);
+        assert_eq!(r.write, ["me/web", "me/cfg"]);
+        assert_eq!(r.pull_requests, ["acme/web", "acme/api"]);
+        // No fork: the manager works on the repos themselves.
+        let direct = Proposal::parse(r#"{"name":"m","repo":"acme/web","self":"me/cfg"}"#).unwrap();
+        let r = Reach::of(&direct);
+        assert!(r.read.is_empty(), "{:?}", r.read);
+        assert_eq!(r.write, ["acme/web", "me/cfg"]);
+        assert!(r.pull_requests.is_empty());
     }
 
     /// CreateSandboxBody.bindings, each a SandboxBindingInput (required: secret; envVar pattern

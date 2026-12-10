@@ -372,7 +372,7 @@ what is in flight, top to bottom, in a centred column up to 1500 wide.
   for another manager.*) with *Harnesses*; when harnesses can't be read, *Harnesses can’t be read
   with this sign-in, so their state isn’t shown.*; when requests can't be read, *Couldn’t read
   requests.* With nothing waiting it is one line: ✓ *Nothing needs you.*
-- **Managers**, with *Ask <Agent> for a manager* beside the heading when a harness is ready: a card
+- **Managers**, with *New manager* beside the heading when a harness is ready: a card
   per manager with its light and name; *Next: <wake_when> · <title>* from its soonest wake still to
   come (*Due <ago> · <title>* when only past ones remain); its newest report's title, its first
   paragraph in quotes, and *Report · <ago>* (*No reports yet*, or *Reading reports…* before the first
@@ -412,7 +412,7 @@ again*, *Start with <Agent>* or *Back to <Agent>*.
 **Built so far**: loading, first run and ready (with none ready as a Needs you row), from
 `src/ui/psycho/home.rs`, `src/app/home.rs` and `psycho/shell/home.tsx`. The window opens on Home
 (nothing is picked for the person), and Home is also what shows when no box is open. **Refused** is
-not drawn: nothing reads the server's refused listing until slice 11. *Ask <Agent> for a manager*
+not drawn: nothing reads the server's refused listing until slice 11. *New manager*
 and *Start with <Agent>* do what the sidebar's "+" does. The listing carries no git state
 (RESEARCH-8-10.md, *Git status and changes*), so a worker's diff column reads *ready* when the box
 is tagged so and *—* otherwise (*+N −M*, *dirty*, *clean* wait for a source), and *hold* counts big
@@ -569,7 +569,7 @@ Nothing runs without one, so it comes first. Pick one, sign it in, and check tha
 then sets you up in a conversation…* (verbatim). Then three numbered parts: *Harness* (a choice
 per harness the server offers: name, by-line, *Own sign-in* or its key), *Sign <Agent> in* (the
 harness card's sign-in, §6), and *Check it runs* (*Run the check* and its steps). The buttons:
-*Cancel*, and *Start onboarding with <Agent>* (*Back to <Agent>* when onboarding has started),
+*Cancel*, and *Continue with <Agent>* (*Continue in Getting started* when a Getting started box exists),
 enabled once the check passes.
 
 **Built so far (slice 9)**: `src/app/onboarding.rs`, `src/ui/psycho/onboarding.rs` and
@@ -644,7 +644,7 @@ confirm, as you, and only you turn on Discobox API access.*
 **Terminal**: the onboarding box's terminal (Rust), with the waiting cards pinned under it.
 
 **Built so far (slice 10)**: Terminal only (the tab bar shows just Terminal; Chat is slice 12).
-*Start onboarding with <Agent>* (enabled once the check passed) makes the onboarding box through
+*Continue with <Agent>* (enabled once the check passed) makes the onboarding box through
 `CreateBox` with the name *Getting started*, tag `onboarding` and the onboarding prompt
 (`app::onboarding::PROMPT`, which asks the agent to write `~/.discobox/proposals/<name>.json`),
 then selects it; the box stays in the sidebar and Start reads *Back to <Agent>*. The
@@ -792,7 +792,7 @@ new server work. Every slice adds its row to [PARITY.md](../../PARITY.md).
   `shell-home-none-ready`.
 - **Verify in demo**: with a fresh config the demo opens on Home with managers; removing the
   demo's harness configs (demo data switch) shows first run.
-- **Leaves**: *Ask <Agent> for a manager* goes to onboarding once slice 10 lands; until then it
+- **Leaves**: *New manager* goes to onboarding once slice 10 lands; until then it
   opens harness setup or today's New box sheet with the `manager` tag preset (decide in slice).
 
 ### Slice 8. Reports, Jobs and Activity
@@ -892,3 +892,15 @@ manager's `~/reports` and `~/.discobox/wake` every 15 s while its page or the pa
 running manager's while Home shows. Anything
 the server refuses to this sign-in (403) is asked again after five minutes (two for a manager's
 folders; the longest port backoff for ports), not on those intervals.
+
+
+## Addendum: what a manager watches, its fork and its own repo
+
+The proposal JSON the Getting started agent writes also carries `watch` (every repository it
+watches, `owner/name`), `fork` (the person's fork its work goes through, or empty), `self` (its own
+configuration repository, which it also watches) and `source` (`factory-demo`, or the fork it starts
+from). The agent asks for each in the conversation, one question at a time. The proposal card and the
+confirmation sheet show *Watches*, *Fork*, *Its own repo* and *Source*. A pasted token's routes follow
+them: read on watched upstreams (and `git fetch`), pushes on the fork and the config repo, and pull
+requests opened upstream; with no fork the watched repositories are written directly. Step 2 offers
+*Start it* when the Getting started box has stopped.

@@ -54,7 +54,7 @@ pub struct HarnessStepModel {
     pub ready: bool,
     /// Cancel goes back to Home: there are managers to go back to.
     pub can_cancel: bool,
-    /// *Start onboarding with <Agent>*.
+    /// *Continue with <Agent>*.
     pub start: String,
     /// Why Start is off, when it is.
     #[cfg_attr(test, ts(optional))]
@@ -134,8 +134,9 @@ pub fn harness_step(s: &State, animate: bool) -> HarnessStepModel {
 
 /// The Start button's label, and why it is off.
 fn start_button(s: &State, name: &str, ready: bool) -> (String, Option<String>) {
-    let started = s.shell.onboarding.agent.is_some();
-    let label = if started { format!("Back to {name}") } else { format!("Start onboarding with {name}") };
+    // A Getting started box that exists (found from the server) is continued, not started again.
+    let started = s.onboarding_box().is_some();
+    let label = if started { "Continue in Getting started".to_owned() } else { format!("Continue with {name}") };
     let note = if started || ready {
         None
     } else {
@@ -169,6 +170,10 @@ pub struct AgentStepModel {
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub proposal: Option<ProposalCard>,
+    /// Why the terminal isn't live: the box is `stopped`, `starting` or `failed`. Empty when it runs.
+    pub resting: String,
+    /// *Start it* is offered.
+    pub can_start: bool,
     pub animate: bool,
 }
 
@@ -181,6 +186,12 @@ pub struct ProposalCard {
     pub repo: String,
     pub job: String,
     pub factory: String,
+    /// Every repository it watches.
+    pub watch: Vec<String>,
+    /// What its work does with a fork, in words.
+    pub fork: String,
+    /// Its own configuration repository, or empty.
+    pub config_repo: String,
     /// `ready`, `creating` or `created`.
     pub state: String,
     /// Why it can't be made, when it can't.
@@ -265,7 +276,12 @@ pub fn agent_step(s: &State, h: &crate::app::Host, b: &crate::model::Sandbox, an
     let p = o.proposal.as_ref();
     let created = o.created.is_some();
     let so_far = vec![
-        known("Repository", p.map(|p| p.repo.as_str()).filter(|r| !r.is_empty())),
+        known("Repositories", p.map(|p| p.watch.join(", ")).filter(|r| !r.is_empty()).as_deref()),
+        match p.filter(|p| !p.watch.is_empty()) {
+            Some(p) => row("Fork", "done", &p.fork_words()),
+            None => row("Fork", "todo", ""),
+        },
+        known("Its own repo", p.map(|p| p.config_repo.as_str()).filter(|r| !r.is_empty())),
         row("Read access", read.0, read.1),
         known("What to work on", p.map(|p| p.job.as_str()).filter(|j| !j.is_empty())),
         match p {
@@ -286,7 +302,7 @@ pub fn agent_step(s: &State, h: &crate::app::Host, b: &crate::model::Sandbox, an
     let github = {
         use crate::app::github_access::{Choice, Progress, grants};
         let g = &o.github;
-        let repo = p.map(|p| p.repo.as_str()).unwrap_or("");
+        let reach = p.map(crate::app::github_access::Reach::of).unwrap_or_default();
         let mut choices = vec![GithubChoice {
             id: "none".into(),
             label: "No GitHub access".into(),
@@ -313,7 +329,7 @@ pub fn agent_step(s: &State, h: &crate::app::Host, b: &crate::model::Sandbox, an
         let kept = g.made.as_ref().filter(|_| !created).map(|(_, name)| name.clone());
         GithubCard {
             choices,
-            grants: grants(repo, &g.choice, named),
+            grants: grants(p.map_or("", |p| p.repo.as_str()), &reach, &g.choice, named),
             paste: g.choice == Choice::Paste && !created,
             state: state.into(),
             note,
@@ -327,6 +343,9 @@ pub fn agent_step(s: &State, h: &crate::app::Host, b: &crate::model::Sandbox, an
         repo: p.repo.clone(),
         job: p.job.clone(),
         factory: p.factory.clone(),
+        watch: p.watch.clone(),
+        fork: p.fork_words(),
+        config_repo: p.config_repo.clone(),
         state: if created {
             "created"
         } else if o.creating {
@@ -337,7 +356,17 @@ pub fn agent_step(s: &State, h: &crate::app::Host, b: &crate::model::Sandbox, an
         .into(),
         note: o.create_error.clone(),
     });
-    AgentStepModel { agent, needs, so_far, proposal, animate }
+    let target = crate::app::BoxRef::new(&h.id, &b.id);
+    let (resting, can_start) = if b.has_running_runtime() {
+        ("", false)
+    } else if b.is_transitioning() || s.is_pending(&target) {
+        ("starting", false)
+    } else if b.runtime.state == "failed" {
+        ("failed", false)
+    } else {
+        ("stopped", true)
+    };
+    AgentStepModel { agent, needs, so_far, proposal, resting: resting.into(), can_start, animate }
 }
 
 pub fn apply(s: &mut State, action: Action) {
@@ -345,6 +374,7 @@ pub fn apply(s: &mut State, action: Action) {
         Action::OnboardingChoose { host, id } => s.choose_onboarding_harness(&host, &id),
         Action::OnboardingCancel {} => s.open_home(),
         Action::OnboardingStart {} => s.start_onboarding(),
+        Action::OnboardingResume {} => s.resume_onboarding_box(),
         Action::OnboardingCreate {} => s.create_proposed_manager(),
         Action::OnboardingGithub { choice } => s.choose_github(&choice),
         Action::OnboardingGithubDiscard {} => s.discard_github_secret(),

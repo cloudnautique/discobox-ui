@@ -88,7 +88,7 @@ pub struct Panel {
 }
 
 /// One harness configuration, as `…/harness-configs` lists it.
-#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct HarnessConfig {
     pub id: String,
@@ -96,6 +96,34 @@ pub struct HarnessConfig {
     /// `false`: listed but not set up. Absent: sign-in happens inside a box.
     #[serde(default)]
     pub configured: Option<bool>,
+    /// The environment variables the harness declares it takes (`HarnessConfig.secrets`).
+    #[serde(default)]
+    pub secrets: Option<Vec<DeclaredSecret>>,
+    /// The sign-ins the harness saves back (`HarnessConfig.saveBack.providers`).
+    #[serde(default)]
+    pub save_back: Option<SaveBack>,
+}
+
+/// `HarnessConfigSecret`: a variable the harness expects.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct DeclaredSecret {
+    #[serde(default)]
+    pub name: String,
+}
+
+/// `HarnessConfigSaveBack`, as far as sign-in goes.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct SaveBack {
+    #[serde(default)]
+    pub providers: Option<Vec<serde_json::Value>>,
+}
+
+impl HarnessConfig {
+    /// The harness declares a credential: a secret it expects, or a sign-in it saves back.
+    pub fn declares_credential(&self) -> bool {
+        self.secrets.as_ref().is_some_and(|s| !s.is_empty())
+            || self.save_back.as_ref().and_then(|b| b.providers.as_ref()).is_some_and(|p| !p.is_empty())
+    }
 }
 
 #[derive(Deserialize)]
@@ -164,11 +192,11 @@ impl Login {
     }
 }
 
-/// Harnesses that have no sign-in to show: Shell, and agents that take none here. Matched by id or
-/// name, whole, so `pi` doesn't match `pipeline`.
+/// A harness needs no sign-in only when its config declares no credential at all (no `secrets`, no
+/// `saveBack.providers`): Shell. A name proves nothing: OpenCode, GitHub Copilot, omp and pi all
+/// take a key or a login.
 pub fn needs_no_sign_in(config: &HarnessConfig) -> bool {
-    const NONE: [&str; 7] = ["shell", "opencode", "open code", "github copilot", "copilot", "omp", "pi"];
-    [config.id.as_str(), config.name.as_str()].iter().any(|v| NONE.contains(&v.trim().to_lowercase().as_str()))
+    !config.declares_credential()
 }
 
 /// When an `oauth` secret's access token goes stale, in seconds since the epoch. The spec's
@@ -366,6 +394,10 @@ impl State {
     /// "+" beside Managers, and Home's buttons for a manager. Never a form (decision 1): the first
     /// step of onboarding is the harness, which is also where a missing one is set up.
     pub fn new_manager(&mut self) {
+        // From the default harness, whatever was picked the last time.
+        self.shell.onboarding.chosen = None;
+        self.shell.onboarding.error = None;
+        self.shell.onboarding.note = None;
         self.open_onboarding(super::onboarding::Step::Harness);
     }
 

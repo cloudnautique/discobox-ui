@@ -970,6 +970,28 @@ fn main() {
                 }
                 s.jobs.set_inline(false);
             }),
+            ("shell-onboarding-stopped", |s| {
+                managers_scene(s, None);
+                s.jobs.set_inline(true);
+                s.open_onboarding(app::onboarding::Step::Harness);
+                s.run_harness_check("demo", "demo-harness");
+                for t in 0..30 {
+                    s.tick(10.0 + f64::from(t));
+                }
+                s.start_onboarding();
+                for t in 0..8 {
+                    s.tick(60.0 + f64::from(t) * 5.0);
+                }
+                s.jobs.set_inline(false);
+                if let Some(agent) = s.shell.onboarding.agent.clone() {
+                    for h in s.hosts.iter_mut() {
+                        for b in h.boxes.iter_mut().filter(|b| b.id == agent.id) {
+                            b.runtime.display_state = Some("stopped".into());
+                            b.runtime.runtime_state = Some("stopped".into());
+                        }
+                    }
+                }
+            }),
             ("shell-onboarding-proposal", |s| {
                 proposal_scene(s);
             }),

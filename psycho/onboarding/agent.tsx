@@ -88,8 +88,11 @@ function Proposal({ p, agent }: { p: ProposalCard; agent: string }) {
       <Label>New manager</Label>
       <text size={13} weight={600} color="text" wrap>{p.name}</text>
       <Fact k="Works on" v={p.repo} />
-      {p.job !== "" && <Fact k="Standing job" v={p.job} />}
+      {p.watch.length > 0 && <Fact k="Watches" v={p.watch.join(", ")} />}
+      <Fact k="Fork" v={p.fork} />
+      <Fact k="Its own repo" v={p.configRepo !== "" ? p.configRepo : "None yet"} />
       {p.factory !== "" && <Fact k="Source" v={p.factory} />}
+      {p.job !== "" && <Fact k="Standing job" v={p.job} />}
       <Fact k="Created by" v="You, in a box of its own" />
       <Github g={p.github} created={created} />
       {created ? (
@@ -129,6 +132,16 @@ export function onboardingAgent(_view: unknown, m: AgentStepModel) {
   return (
     <col key="onboarding-agent" w="full" grow={1} minH={0} fill="canvas">
       <Header m={m} />
+      {m.resting !== "" && (
+        <row key="onboarding-resting" w="full" px={18} py={8} gap={10} align="center" fill="surface">
+          <text size={12} color="text" grow={1} minW={0} wrap>
+            {m.resting === "starting" ? "Getting started is starting…"
+              : m.resting === "failed" ? "Getting started failed to start. Use Harness settings, or start it again from the sidebar."
+              : "Getting started is stopped. Start it to carry on the conversation."}
+          </text>
+          {m.canStart && <Btn k="onboarding-resume" kind="primary" onPress={() => dispatch({ type: "onboardingResume" })}>Start it</Btn>}
+        </row>
+      )}
       <row w="full" grow={1} minH={0}>
         <col grow={1} minW={0} h="full">
           <col grow={1} minH={0} w="full"><slot name="onboarding-terminal" /></col>

@@ -225,6 +225,9 @@ pub struct Prefs {
     /// The last box opened on each computer.
     #[serde(deserialize_with = "lenient")]
     pub last_box: BTreeMap<String, String>,
+    /// The Getting started box made on each computer, so a restart finds it by id.
+    #[serde(deserialize_with = "lenient")]
+    pub onboarding_box: BTreeMap<String, String>,
     #[serde(rename = "harnessLaunchDefaults.v1", deserialize_with = "lenient")]
     pub harness_launch_defaults: HarnessLaunchDefaults,
     #[serde(deserialize_with = "lenient")]
@@ -293,6 +296,7 @@ impl Default for Prefs {
             editor_ssh_configured: false,
             scope: None,
             last_box: BTreeMap::new(),
+            onboarding_box: BTreeMap::new(),
             harness_launch_defaults: HarnessLaunchDefaults::default(),
             shell_layout: ShellLayout::Classic,
             panel_docked: false,

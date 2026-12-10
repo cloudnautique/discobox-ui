@@ -330,6 +330,7 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         Action::OnboardingChoose { .. }
         | Action::OnboardingCancel {}
         | Action::OnboardingStart {}
+        | Action::OnboardingResume {}
         | Action::OnboardingCreate {}
         | Action::OnboardingGithub { .. }
         | Action::OnboardingGithubDiscard {}

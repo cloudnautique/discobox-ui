@@ -24,10 +24,39 @@ pub struct Proposal {
     pub name: String,
     pub repo: String,
     pub job: String,
+    /// Where the manager's configuration came from (`source`): the factory repo, or the person's
+    /// fork of it.
     pub factory: String,
+    /// Every repository it watches (the primary one first), as `owner/name`.
+    pub watch: Vec<String>,
+    /// The person's fork it pushes branches to, when its work goes through one: it watches the
+    /// upstream and opens its pull requests there. Empty when it works on the repositories directly.
+    pub fork: String,
+    /// The manager's own configuration repository (`self`), which it also watches.
+    pub config_repo: String,
     /// The agent says this is its final proposal (`"ready": true`), or it names the manager, the
     /// repository and the job, which is all *Create it* needs.
     pub ready: bool,
+}
+
+/// `owner/name` from what a person or agent wrote for a GitHub repository: a link, `git@…`, a
+/// trailing `.git`. Anything that isn't one (`none`, a sentence, a path) is `None`, so it never
+/// reaches a secret's routes.
+pub fn slug(text: &str) -> Option<String> {
+    let t = text.trim().trim_matches(['"', '\'', '`', ',', '.']);
+    let t = t
+        .strip_prefix("https://")
+        .or_else(|| t.strip_prefix("http://"))
+        .unwrap_or(t)
+        .trim_start_matches("www.")
+        .trim_start_matches("github.com/")
+        .trim_start_matches("git@github.com:");
+    let t = t.trim_end_matches('/').trim_end_matches(".git");
+    let (owner, name) = t.split_once('/')?;
+    let part = |p: &str| {
+        !p.is_empty() && !p.starts_with('.') && p.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
+    };
+    (part(owner) && part(name)).then(|| format!("{owner}/{name}"))
 }
 
 impl Proposal {
@@ -55,17 +84,70 @@ impl Proposal {
                 })
                 .unwrap_or_default()
         };
+        let repo = text_of(&["repo", "repository", "project"]);
+        let repo = slug(&repo).unwrap_or(repo);
+        let slug_of = |keys: &[&str]| slug(&text_of(keys)).unwrap_or_default();
+        let mut watch: Vec<String> = Vec::new();
+        for key in ["watch", "watches", "watching", "repos", "repositories"] {
+            let Some(listed) = object.get(key) else { continue };
+            let names: Vec<String> = match listed {
+                serde_json::Value::Array(items) => items
+                    .iter()
+                    .filter_map(|item| match item {
+                        serde_json::Value::String(s) => Some(s.clone()),
+                        // factory-demo's `repos[]` entries are objects.
+                        serde_json::Value::Object(o) => ["repo", "name", "full_name", "url"]
+                            .iter()
+                            .find_map(|k| o.get(*k).and_then(serde_json::Value::as_str))
+                            .map(str::to_owned),
+                        _ => None,
+                    })
+                    .collect(),
+                serde_json::Value::String(list) => {
+                    list.split(|c: char| c == ',' || c == ';' || c.is_whitespace()).map(str::to_owned).collect()
+                }
+                _ => Vec::new(),
+            };
+            watch.extend(names);
+        }
+        let mut watch: Vec<String> = watch.iter().filter_map(|w| slug(w)).collect();
+        if let Some(first) = slug(&repo) {
+            watch.insert(0, first);
+        }
+        let mut seen = std::collections::HashSet::new();
+        watch.retain(|w| seen.insert(w.to_lowercase()));
+        // Only a watched repository is named when the agent gave no primary one.
+        let repo = if repo.is_empty() { watch.first().cloned().unwrap_or_default() } else { repo };
         let mut found = Self {
             name: text_of(&["name", "manager", "title"]),
-            repo: text_of(&["repo", "repository", "project"]),
+            repo,
             job: text_of(&["job", "task", "goal", "work", "description"]),
-            factory: text_of(&["factory"]),
+            factory: {
+                let source = text_of(&["factory", "source", "template"]);
+                slug(&source).unwrap_or(source)
+            },
+            watch,
+            fork: slug_of(&["fork", "fork_repo", "forkRepo"]),
+            config_repo: slug_of(&["self", "config_repo", "configRepo", "config"]),
             ready: false,
         };
         let said_ready = object.get("ready").or_else(|| object.get("final")).and_then(serde_json::Value::as_bool);
         found.ready = said_ready.unwrap_or(!found.name.is_empty() && !found.repo.is_empty() && !found.job.is_empty());
-        (!found.name.is_empty() || !found.repo.is_empty() || !found.job.is_empty() || !found.factory.is_empty())
-            .then_some(found)
+        (!found.name.is_empty()
+            || !found.repo.is_empty()
+            || !found.job.is_empty()
+            || !found.factory.is_empty()
+            || !found.config_repo.is_empty())
+        .then_some(found)
+    }
+
+    /// What the manager's work does with a fork, in the words both the card and the sheet use.
+    pub fn fork_words(&self) -> String {
+        if self.fork.is_empty() {
+            "None: it works on the repositories directly".to_owned()
+        } else {
+            format!("{}: it pushes branches there and opens pull requests upstream", self.fork)
+        }
     }
 
     /// *Create it* needs the manager named and the repository it works on.
@@ -117,19 +199,27 @@ pub const TAG: &str = "onboarding";
 /// What the onboarding box's agent is first asked (§11). The app can't read the chat, so the agent
 /// reports by writing a file: what it writes, where, and in what shape is all here, because a real
 /// agent does only what it is told.
-pub const PROMPT: &str = "You are helping the person set up a Discobox manager: a long-lived agent that works on one \
-repository. Have a short conversation, one question at a time.\n\
-1. Ask which repository or project to start with (owner/name).\n\
-2. Ask for read-only access to it by requesting a credential with `discobox-access request`; only the person can \
-answer it. Report on its issues, pull requests and CI.\n\
-3. Ask what standing job they want the manager to do.\n\
-4. Propose a manager.\n\
+pub const PROMPT: &str = "You are helping the person set up a Discobox manager: a long-lived agent that watches and works on \
+GitHub repositories. Have a short, friendly conversation, one question at a time, and wait for each answer.\n\
+1. Ask which repositories the manager should watch and work on (owner/name; one or several).\n\
+2. Ask whether its work should go through a fork: it would watch the upstream, push its branches to the person's \
+fork, and open pull requests upstream. If yes, ask which fork (owner/name), or offer to make one. If no, it works on \
+the repositories directly.\n\
+3. Ask where the manager keeps its own configuration: a fork of discobox-ai/factory-demo (which has a manager.json \
+with `self`, `upstream` and `repos`), or a new private repository. The manager watches that repository too. Ask for \
+its name (owner/name), and whether it starts from factory-demo or from a fork of it.\n\
+4. Ask for the access this needs by requesting a credential with `discobox-access request`; only the person can \
+answer it. Read on the watched upstreams, push on the fork and the configuration repository.\n\
+5. Ask what standing job they want the manager to do.\n\
+6. Propose a manager.\n\
 Report your progress to Discobox, which cannot read this chat, by writing the file \
-~/.discobox/proposals/proposal.json (create the folder if needed). Write it as soon as you know the repository, \
+~/.discobox/proposals/proposal.json (create the folder if needed). Write it as soon as you know the first repository, \
 and rewrite the whole file each time you learn more, so it always holds everything known so far. It is one JSON \
-object and nothing else (no Markdown fence, no comments), with these string fields: \
-{\"name\": \"a short name for the manager\", \"repo\": \"owner/name\", \"job\": \"its standing job in one \
-sentence\", \"factory\": \"owner/name of the factory repository, or an empty string\", \"ready\": false}. \
+object and nothing else (no Markdown fence, no comments): {\"name\": \"a short name for the manager\", \"repo\": \
+\"owner/name of the main repository\", \"watch\": [\"owner/name\", \"...every repository it watches\"], \"fork\": \
+\"owner/name of the fork its work goes through, or an empty string\", \"self\": \"owner/name of the manager's own \
+configuration repository, or an empty string\", \"source\": \"factory-demo, or the owner/name of the fork it starts \
+from, or an empty string\", \"job\": \"its standing job in one sentence\", \"ready\": false}. \
 Leave out what you don't know yet. When the person has agreed in this chat, write the final file with \"ready\": true \
 and tell them: \"Discobox has opened a confirmation; click Create it there. I'll be wound down afterwards.\" \
 You can't create boxes or grant access: Discobox creates the manager the person confirms, as them.";
@@ -232,17 +322,26 @@ impl State {
     /// refresh or a reconnect all find the same one.
     pub fn onboarding_box(&self) -> Option<(BoxRef, String)> {
         let found = |h: &Host, b: &Sandbox| (BoxRef::new(&h.id, &b.id), b.title().to_owned());
+        // A box this app made is recognised by the id it recorded, by its tag, or by its name: a
+        // past build made it without the tag, and the name is all it kept.
+        let is_one = |h: &Host, b: &Sandbox| {
+            !b.is_archived()
+                && (b.tag(TAG).is_some()
+                    || self.prefs.onboarding_box.get(&h.id) == Some(&b.id)
+                    || b.title() == "Getting started")
+        };
         if let Some(a) = &self.shell.onboarding.agent
             && let Some(h) = self.host(&a.host).filter(|h| h.connection.is_connected())
-            && let Some(b) = h.find(&a.id).filter(|b| b.tag(TAG).is_some() && !b.is_archived())
+            && let Some(b) = h.find(&a.id).filter(|b| is_one(h, b))
         {
             return Some(found(h, b));
         }
         let made = |b: &Sandbox| b.created_at.as_deref().and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok());
         self.scoped_hosts()
             .filter(|h| h.connection.is_connected())
-            .flat_map(|h| h.boxes.iter().filter(|b| b.tag(TAG).is_some() && !b.is_archived()).map(move |b| (h, b)))
-            .max_by_key(|(_, b)| made(b))
+            .flat_map(|h| h.boxes.iter().filter(|b| is_one(h, b)).map(move |b| (h, b)))
+            // The recorded one first, then the newest.
+            .max_by_key(|(h, b)| (self.prefs.onboarding_box.get(&h.id) == Some(&b.id), made(b)))
             .map(|(h, b)| found(h, b))
     }
 
@@ -262,6 +361,7 @@ impl State {
             Some((found, _)) => {
                 if self.shell.onboarding.agent.as_ref() != Some(&found) {
                     self.shell.onboarding.agent = Some(found.clone());
+                    self.remember_onboarding_box(&found);
                 }
                 if self.shell.page == Page::Onboarding(Step::Agent) && self.selected.is_none() {
                     self.shell.onboarding.go_live = true;
@@ -283,8 +383,18 @@ impl State {
     fn ready_signature(&self) -> Option<String> {
         let o = &self.shell.onboarding;
         let p = o.proposal.as_ref().filter(|p| p.can_create())?;
-        (o.created.is_none() && o.agent.is_some())
-            .then(|| format!("{}\u{1}{}\u{1}{}\u{1}{}", p.name, p.repo, p.job, p.factory))
+        (o.created.is_none() && o.agent.is_some()).then(|| {
+            format!(
+                "{}\u{1}{}\u{1}{}\u{1}{}\u{1}{}\u{1}{}\u{1}{}",
+                p.name,
+                p.repo,
+                p.job,
+                p.factory,
+                p.watch.join(","),
+                p.fork,
+                p.config_repo
+            )
+        })
     }
 
     /// A ready proposal waiting on the person, with the box it came from: under *Needs you* while
@@ -318,6 +428,14 @@ impl State {
         self.shell.page = Page::Box;
         if let Some(agent) = agent.filter(|a| a != manager) {
             self.box_action(&agent, "archive", None);
+        }
+    }
+
+    /// Records the Getting started box's id for the computer, so a restart finds it by id.
+    fn remember_onboarding_box(&mut self, target: &BoxRef) {
+        if self.prefs.onboarding_box.get(&target.host) != Some(&target.id) {
+            self.prefs.onboarding_box.insert(target.host.clone(), target.id.clone());
+            self.prefs_changed();
         }
     }
 
@@ -394,6 +512,7 @@ impl State {
                     h.boxes.push(b);
                 }
                 self.reset_conversation();
+                self.remember_onboarding_box(&target);
                 self.shell.onboarding.agent = Some(target.clone());
                 self.shell.onboarding.seen_request = false;
                 self.shell.onboarding.go_live = true;
@@ -424,6 +543,14 @@ impl State {
         self.shell.onboarding.agent = Some(target.clone());
         self.select(target.clone());
         self.shell.page = Page::Onboarding(Step::Agent);
+    }
+
+    /// *Start it* on step 2: the Getting started box stopped (it idles out). Its terminal goes live
+    /// again once it runs.
+    pub fn resume_onboarding_box(&mut self) {
+        let Some(agent) = self.shell.onboarding.agent.clone() else { return };
+        self.shell.onboarding.go_live = true;
+        self.box_action(&agent, "start", None);
     }
 
     /// Notes that a request for the onboarding box has been seen, so *Read access* can settle, and
@@ -520,16 +647,20 @@ impl State {
         let mut request = Request::new(Operation::CreateBox).project(project);
         request.harness_id = Some(harness);
         request.name = Some(proposal.name.clone());
-        request.repository = Some(proposal.factory.clone()).filter(|f| !f.is_empty());
+        // The box starts from its own configuration repository, else the one it was seeded from.
+        request.repository =
+            Some(proposal.config_repo.clone()).filter(|c| !c.is_empty()).or_else(|| slug(&proposal.factory));
         request.discobox_api = Some(true);
         request.prompt = Some(manager_prompt(&proposal));
         request.tags = Some(manager_tags(&proposal));
         self.shell.onboarding.creating = true;
         self.shell.onboarding.create_error = None;
         let (repo, project) = (proposal.repo.clone(), request.project_id.clone().unwrap_or_default());
+        let reach = super::github_access::Reach::of(&proposal);
         self.jobs.spawn(move || {
             // The secret (from a pasted token) is made first; the box then carries its binding.
-            let (made, created) = super::github_access::create_with_access(&*client, &project, &repo, request, plan);
+            let (made, created) =
+                super::github_access::create_with_access(&*client, &project, &repo, &reach, request, plan);
             let result = created.and_then(|body| decode::<Sandbox>(Operation::CreateBox, &body));
             Msg::ManagerCreated(Box::new(CreatedReply { host, generation, made, result }))
         });
@@ -640,16 +771,35 @@ impl State {
 
 /// Tags on a manager: `manager`, and the factory and repository it works on.
 fn manager_tags(p: &Proposal) -> BTreeMap<String, String> {
-    BTreeMap::from([
+    let mut tags = BTreeMap::from([
         (super::managers::MANAGER_TAG.to_owned(), String::new()),
         ("factory".to_owned(), p.factory.clone()),
         ("repo".to_owned(), p.repo.clone()),
-    ])
+    ]);
+    if !p.fork.is_empty() {
+        tags.insert("fork".to_owned(), p.fork.clone());
+    }
+    if !p.config_repo.is_empty() {
+        tags.insert("config".to_owned(), p.config_repo.clone());
+    }
+    tags
 }
 
 /// What a new manager is first told: who it is and its standing job.
 fn manager_prompt(p: &Proposal) -> String {
     let mut text = format!("You are {}, a Discobox manager. You work on {}.", p.name, p.repo);
+    if p.watch.len() > 1 {
+        text.push_str(&format!(" You watch {}.", p.watch.join(", ")));
+    }
+    if !p.fork.is_empty() {
+        text.push_str(&format!(
+            " Your work goes through the fork {}: push branches there and open pull requests upstream.",
+            p.fork
+        ));
+    }
+    if !p.config_repo.is_empty() {
+        text.push_str(&format!(" Your own configuration lives in {}; you watch it too.", p.config_repo));
+    }
     if !p.job.trim().is_empty() {
         text.push_str(&format!(" Your standing job: {}", p.job.trim()));
     }
@@ -723,5 +873,45 @@ mod tests {
         assert!(Proposal::parse("{}").is_none());
         assert!(Proposal::parse(r#"{"name":"m","repo":"#).is_none());
         assert!(Proposal::parse("not json at all").is_none());
+    }
+
+    /// The factory-demo model: a manager watches repos, may work through a fork, and has a
+    /// configuration repo of its own (`self`) seeded from a source.
+    #[test]
+    fn a_proposal_carries_what_it_watches_its_fork_and_its_own_config_repo() {
+        let p = Proposal::parse(
+            r#"{"name":"m","repo":"acme/web","watch":["acme/web","acme/api"],"fork":"me/web",
+                "self":"me/factory-demo","source":"discobox-ai/factory-demo","job":"j","ready":true}"#,
+        )
+        .unwrap();
+        assert_eq!(p.watch, ["acme/web", "acme/api"]);
+        assert_eq!(p.fork, "me/web");
+        assert_eq!(p.config_repo, "me/factory-demo");
+        assert_eq!(p.factory, "discobox-ai/factory-demo", "the source it was seeded from");
+        assert!(p.can_create());
+        // Links, `.git`, a comma list and "none" are read the way a person would mean them; the
+        // primary repository is always watched.
+        let loose = Proposal::parse(
+            r#"{"name":"m","repository":"https://github.com/acme/web.git","watch":"acme/api, acme/docs",
+                "fork":"none","config":"https://github.com/me/cfg"}"#,
+        )
+        .unwrap();
+        assert_eq!(loose.repo, "acme/web");
+        assert_eq!(loose.watch, ["acme/web", "acme/api", "acme/docs"]);
+        assert_eq!(loose.fork, "");
+        assert_eq!(loose.config_repo, "me/cfg");
+        // Something that isn't owner/name never reaches a route.
+        let junk =
+            Proposal::parse(r#"{"name":"m","repo":"a/b","watch":["x y","../etc","c/d"],"fork":"nonsense"}"#).unwrap();
+        assert_eq!(junk.watch, ["a/b", "c/d"]);
+        assert_eq!(junk.fork, "");
+    }
+
+    /// The agent is told to work these out with the person, one question at a time.
+    #[test]
+    fn the_prompt_has_the_agent_work_out_watched_repos_the_fork_and_the_config_repo() {
+        for needle in ["watch", "fork", "\"self\"", "factory-demo", "one question at a time"] {
+            assert!(super::PROMPT.contains(needle), "the prompt never says {needle}");
+        }
     }
 }

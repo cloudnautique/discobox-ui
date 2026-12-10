@@ -562,14 +562,18 @@ impl Client for DemoClient {
             }
             Operation::ServerPeer => ok(json!({})),
             Operation::Harnesses => {
-                let mut unavailable = json!({"id":"demo-unconfigured","name":"Unavailable agent","configured":false});
+                // Each harness declares the variable it takes (`HarnessConfig.secrets`), which is what says it
+                // needs a sign-in.
+                let key = json!([{"name":"AGENT_TOKEN","required":true}]);
+                let mut unavailable =
+                    json!({"id":"demo-unconfigured","name":"Unavailable agent","configured":false,"secrets":key});
                 if inner.signed_in.contains("demo-unconfigured") {
-                    unavailable = json!({"id":"demo-unconfigured","name":"Unavailable agent"});
+                    unavailable = json!({"id":"demo-unconfigured","name":"Unavailable agent","secrets":key});
                 }
                 ok(json!({"harnessConfigs":[
-                    {"id":"demo-harness","name":"Demo agent"},
-                    {"id":"demo-review","name":"Review agent"},
-                    {"id":"demo-legacy","name":"Legacy agent","configured":true},
+                    {"id":"demo-harness","name":"Demo agent","secrets":key},
+                    {"id":"demo-review","name":"Review agent","secrets":key},
+                    {"id":"demo-legacy","name":"Legacy agent","configured":true,"secrets":key},
                     unavailable
                 ]}))
             }

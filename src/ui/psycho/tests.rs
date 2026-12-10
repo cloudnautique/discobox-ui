@@ -4348,7 +4348,8 @@ mod new_shell {
         // The manager's card: its next job, its latest report and its workers.
         says(&a11y, &["Managers", "terraform-manager", "Next: tomorrow \u{b7} 09:00 \u{b7} Triage new issues"]);
         says(&a11y, &["Report \u{b7} 1 hr ago", "Triage 4 new issues, working", "Nudge reviews over 7 days, stopped"]);
-        says(&a11y, &["12.0 GiB", "Ask Demo agent for a manager"]);
+        says(&a11y, &["12.0 GiB", "New manager"]);
+        never_says(&a11y, &["for a manager"]);
         // The feed starts empty; the computer is counted.
         says(&a11y, &["Since you were here", "Nothing since you were here.", "Your computers", "Demo computer"]);
         says(&a11y, &["running \u{b7}", "across 6 boxes", "2 stopped boxes hold 17.0 GiB"]);
@@ -4606,7 +4607,7 @@ mod new_shell {
             &["STEP 1 OF 2", "Set up a harness", "Every box runs a harness: the coding agent that works in it."],
         );
         says(&a11y, &["Harness", "Demo agent", "Review agent", "Sign Demo agent in", "Check it runs"]);
-        says(&a11y, &["Run the check", "Start onboarding with Demo agent", "Cancel", "Signed in"]);
+        says(&a11y, &["Run the check", "Continue with Demo agent", "Cancel", "Signed in"]);
         says(&a11y, &["Run the check first: onboarding starts once the harness has answered."]);
         never_says(&a11y, &["Welcome back"]);
     }
@@ -4698,7 +4699,20 @@ mod new_shell {
         }
         let a11y = scene(s);
         says(&a11y, &["Getting started with Demo agent", "Step 2 of 2 \u{b7} its live session in the onboarding box"]);
-        says(&a11y, &["Terminal", "Harness settings", "SO FAR", "Repository", "Read access", "Manager", "Its access"]);
+        says(
+            &a11y,
+            &[
+                "Terminal",
+                "Harness settings",
+                "SO FAR",
+                "Repositories",
+                "Fork",
+                "Its own repo",
+                "Read access",
+                "Manager",
+                "Its access",
+            ],
+        );
         says(&a11y, &["WHAT IT MAY DO", "Discobox creates what you confirm, as you"]);
         says(
             &a11y,
@@ -4896,7 +4910,10 @@ mod new_shell {
         let asked = server.asked.lock().unwrap().clone();
         let creates: Vec<_> = asked.iter().filter(|r| r.operation == Operation::CreateBox).collect();
         assert_eq!(creates.len(), 1, "pressing it twice made one");
-        assert_eq!(creates[0].repository.as_deref(), Some("discobox-ai/factory-demo"));
+        assert_eq!(creates[0].repository.as_deref(), Some("you/terraform-manager"), "it starts in its own repo");
+        let prompt = creates[0].prompt.as_deref().unwrap();
+        assert!(prompt.contains("acme/terraform-docs"), "what it watches");
+        assert!(prompt.contains("fork you/terraform-provider-acme"), "its fork");
         assert_eq!(creates[0].discobox_api, Some(true));
         assert!(creates[0].prompt.as_deref().unwrap().contains("Triage new issues every morning"), "the standing job");
         let metas: Vec<_> = asked.iter().filter(|r| r.action.as_deref() == Some("meta")).collect();
@@ -4965,10 +4982,17 @@ mod new_shell {
         assert_eq!(payload["maxBindingTTLSeconds"], 0);
         let routes = payload["routes"].as_array().unwrap();
         assert_eq!(routes[0]["hosts"][0], "github.com");
-        assert_eq!(routes[0]["paths"][0], "/acme/terraform-provider-acme.git/**");
-        assert_eq!(routes[0]["paths"][1], "/acme/terraform-provider-acme/**");
-        assert_eq!(routes[1]["paths"][0], "/repos/acme/terraform-provider-acme/**");
-        assert_eq!(routes[2]["graphql"]["operations"][0], "query");
+        // Through the fork: pushes to the fork and its own repo, reads of the upstreams.
+        assert_eq!(routes[0]["paths"][0], "/you/terraform-provider-acme.git/**");
+        assert_eq!(routes[1]["paths"][0], "/repos/you/terraform-provider-acme/**");
+        assert_eq!(routes[2]["paths"][0], "/you/terraform-manager.git/**");
+        let has = |path: &str, methods: serde_json::Value| {
+            routes.iter().any(|r| r["paths"].as_array().unwrap().iter().any(|p| p == path) && r["methods"] == methods)
+        };
+        assert!(has("/repos/acme/terraform-provider-acme/**", serde_json::json!(["GET", "HEAD"])), "upstream is read");
+        assert!(has("/repos/acme/terraform-docs/**", serde_json::json!(["GET", "HEAD"])));
+        assert!(has("/repos/acme/terraform-provider-acme/pulls", serde_json::json!(["POST"])), "PRs go upstream");
+        assert_eq!(routes.last().unwrap()["graphql"]["operations"][0], "query");
         assert!(made[0].sensitive_value.is_some(), "the token travels as the sensitive value");
         assert!(!payload.to_string().contains("ghp_"), "and never in the payload");
         // The secret first, then one create that carries its binding: nothing binds afterwards.
@@ -5201,6 +5225,104 @@ mod new_shell {
         assert!(!s.on_onboarding_agent());
     }
 
+    /// The box a past build made has no `onboarding` tag (its tags never reached the server), only
+    /// the name "Getting started". It is still the onboarding box: step 2 finds it, and it is not
+    /// reported gone while it runs in the sidebar.
+    #[test]
+    fn an_untagged_getting_started_box_is_still_the_onboarding_box() {
+        let mut s = on_step_two();
+        let agent = s.shell.onboarding.agent.clone().unwrap();
+        for b in s.hosts[0].boxes.iter_mut().filter(|b| b.id == agent.id) {
+            b.meta.as_mut().unwrap().tags = None;
+        }
+        // A restart: nothing remembered, step 2 showing.
+        s.shell.onboarding.agent = None;
+        s.prefs.onboarding_box.clear();
+        s.selected = None;
+        settle(&mut s, 200.0);
+        assert_eq!(s.shell.page, crate::app::shell::Page::Onboarding(crate::app::onboarding::Step::Agent));
+        assert!(s.on_onboarding_agent(), "found by its name");
+        let a11y = scene(s);
+        never_says(&a11y, &["is gone"]);
+        // The id recorded when it was made finds it even if it were renamed.
+        let mut s = on_step_two();
+        let agent = s.shell.onboarding.agent.clone().unwrap();
+        assert_eq!(s.prefs.onboarding_box.get(&agent.host), Some(&agent.id), "recorded when it was made");
+        for b in s.hosts[0].boxes.iter_mut().filter(|b| b.id == agent.id) {
+            b.meta = None;
+            b.display_name = "Renamed".into();
+        }
+        s.shell.onboarding.agent = None;
+        assert_eq!(s.onboarding_box().map(|(b, _)| b), Some(agent), "found by the recorded id");
+    }
+
+    /// Opening an untagged Getting started box from the sidebar goes to its step too, not to the
+    /// plain box page.
+    #[test]
+    fn the_sidebar_row_of_an_untagged_getting_started_box_opens_its_step() {
+        let mut s = on_step_two();
+        let agent = s.shell.onboarding.agent.clone().unwrap();
+        for b in s.hosts[0].boxes.iter_mut().filter(|b| b.id == agent.id) {
+            b.meta.as_mut().unwrap().tags = None;
+        }
+        s.open_home();
+        s.shell.onboarding.agent = None;
+        s.prefs.onboarding_box.clear();
+        s.select(agent.clone());
+        settle(&mut s, 300.0);
+        assert_eq!(s.shell.page, crate::app::shell::Page::Onboarding(crate::app::onboarding::Step::Agent));
+    }
+
+    /// A Getting started box that has stopped (it idles out) is no dead end: step 2 says so and
+    /// offers to start it, and the terminal goes live again once it runs.
+    #[test]
+    fn step_two_with_a_stopped_box_says_so_and_offers_to_start_it() {
+        let mut s = on_step_two();
+        let agent = s.shell.onboarding.agent.clone().unwrap();
+        for b in s.hosts[0].boxes.iter_mut().filter(|b| b.id == agent.id) {
+            b.runtime.state = "ready".into();
+            b.runtime.display_state = Some("stopped".into());
+            b.runtime.runtime_state = Some("stopped".into());
+        }
+        let mut rt = rune::Runtime::new(s, crate::ui::view, (1320.0, 850.0), rune::Env::new(true, 1.0));
+        rt.frame(0.0);
+        rt.frame(0.25);
+        let a11y = rt.a11y_json();
+        says(&a11y, &["Getting started is stopped", "Start it"]);
+        let mut s = rt.state;
+        let before = s.pending_actions.len();
+        crate::ui::psycho::onboarding::apply(&mut s, crate::ui::psycho::model::Action::OnboardingResume {});
+        assert!(s.pending_actions.len() > before || s.notice.is_some(), "pressing it asks the box to start");
+        assert!(s.shell.onboarding.go_live, "and the terminal goes live when it runs");
+        let a11y = scene(on_step_two());
+        never_says(&a11y, &["Start it", "is stopped"]);
+    }
+
+    /// Step 1 with a Getting started box already there offers to continue in it, in words that say
+    /// what the button does ("Back to Claude Code" meant nothing to the person pressing it).
+    #[test]
+    fn step_one_with_an_existing_conversation_says_what_its_button_does() {
+        let mut s = on_step_two();
+        s.open_onboarding(crate::app::onboarding::Step::Harness);
+        let a11y = scene(s);
+        says(&a11y, &["Continue in Getting started"]);
+        never_says(&a11y, &["Back to Demo agent", "Start onboarding with"]);
+    }
+
+    /// *New manager* (Home, or the sidebar's +) starts from the default harness, whatever was picked
+    /// the last time.
+    #[test]
+    fn a_new_manager_starts_on_the_default_harness_not_the_last_pick() {
+        let mut s = shell();
+        let (host, default) = s.onboarding_harness().expect("a harness");
+        let other = s.offered_harnesses().iter().find(|o| o.config.id != default).map(|o| o.config.id.clone()).unwrap();
+        s.choose_onboarding_harness(&host, &other);
+        assert_eq!(s.onboarding_harness().unwrap().1, other);
+        s.open_home();
+        s.new_manager();
+        assert_eq!(s.onboarding_harness().unwrap().1, default);
+    }
+
     /// The box was archived (or purged) while step 2 showed: step 1 with a note, not an error.
     #[test]
     fn an_archived_onboarding_box_sends_step_two_back_to_step_one_with_a_note() {
@@ -5382,13 +5504,51 @@ mod new_shell {
             &["Create terraform-manager?", "Works on", "acme/terraform-provider-acme", "Harness", "Demo agent"],
         );
         says(&a11y, &["The Discobox API, on the boxes it leads only."]);
+        // What it watches, whether its work goes through a fork, and its own repo.
+        says(
+            &a11y,
+            &[
+                "Watches",
+                "acme/terraform-provider-acme, acme/terraform-docs",
+                "Fork",
+                "you/terraform-provider-acme: it pushes branches there and opens pull requests upstream",
+                "Its own repo",
+                "you/terraform-manager",
+                "Source",
+                "discobox-ai/factory-demo",
+            ],
+        );
         says(&a11y, &["GitHub access", "No GitHub access", "Use github-acme", "Paste a token", "Create it", "Not now"]);
         says(&a11y, &["No GitHub access. It can use the Discobox API on the boxes it leads, and nothing else."]);
         let mut s = proposed_step();
         s.choose_github("paste");
         let a11y = scene(s);
         says(&a11y, &["GitHub token", "Saves your token as github-acme-terraform-provider-acme"]);
-        says(&a11y, &["only", "GH_TOKEN", "The token never enters the box."]);
+        says(&a11y, &["GH_TOKEN", "The token never enters the box."]);
+        says(
+            &a11y,
+            &[
+                "read and push to you/terraform-provider-acme, you/terraform-manager",
+                "read acme/terraform-provider-acme, acme/terraform-docs",
+                "open pull requests on acme/terraform-provider-acme, acme/terraform-docs",
+            ],
+        );
+    }
+
+    /// The card on step 2 says the same as the sheet.
+    #[test]
+    fn scene_the_proposal_card_shows_what_it_watches_its_fork_and_its_own_repo() {
+        let a11y = scene(proposed_step());
+        says(
+            &a11y,
+            &[
+                "Watches",
+                "Fork",
+                "you/terraform-provider-acme: it pushes branches there and opens pull requests upstream",
+                "Its own repo",
+                "you/terraform-manager",
+            ],
+        );
     }
 
     #[test]
@@ -5470,6 +5630,36 @@ mod new_shell {
         never_says(&a11y, &["Gemini", "Claude Code"]);
     }
 
+    /// Whether a harness needs a sign-in comes from what its config DECLARES (`secrets`,
+    /// `saveBack.providers`), not from its name: OpenCode, GitHub Copilot, omp and pi all take a
+    /// key or a login. Only a harness that declares no credential at all needs none.
+    #[test]
+    fn a_harness_needs_a_sign_in_when_its_config_declares_a_credential() {
+        use crate::app::shell::{HarnessConfig, needs_no_sign_in};
+        let config = |json: serde_json::Value| serde_json::from_value::<HarnessConfig>(json).unwrap();
+        for (id, name, key) in [
+            ("opencode", "OpenCode", "OPENCODE_API_KEY"),
+            ("copilot", "GitHub Copilot", "GH_TOKEN"),
+            ("omp", "omp", "OMP_API_KEY"),
+            ("pi", "pi", "PI_API_KEY"),
+        ] {
+            let c = config(serde_json::json!({"id": id, "name": name, "secrets": [{"name": key, "required": true}]}));
+            assert!(!needs_no_sign_in(&c), "{name} declares {key}");
+        }
+        // A save-back sign-in provider counts too.
+        let c = config(
+            serde_json::json!({"id": "x", "name": "Pi", "saveBack": {"version": 1, "providers": [{"id": "p", "envName": "PI_TOKEN", "types": ["oauth"]}]}}),
+        );
+        assert!(!needs_no_sign_in(&c));
+        // Shell declares nothing: it needs none, by its config and not by its name.
+        assert!(needs_no_sign_in(&config(serde_json::json!({"id": "shell", "name": "Shell", "secrets": []}))));
+        assert!(needs_no_sign_in(&config(serde_json::json!({"id": "shell", "name": "Shell"}))));
+        // A harness NAMED Shell that declares a credential is not exempt.
+        assert!(!needs_no_sign_in(&config(
+            serde_json::json!({"id": "shell", "name": "Shell", "secrets": [{"name": "K"}]})
+        )));
+    }
+
     /// What the card says of a sign-in is what the server's bound secrets say, never "a config
     /// exists": an `oauth` secret is a saved login, any other is a credential, none is not signed
     /// in, a harness with no sign-in says so, and an unread or refused one says it is unknown.
@@ -5486,15 +5676,19 @@ mod new_shell {
         assert_eq!(login_of(&bound(&[("o", false)]), now), Login::NotSignedIn, "an unused binding isn’t a sign-in");
         assert_eq!(login_of(&bound(&[]), now), Login::NotSignedIn);
         assert_eq!(login_of(&json!({"bindings": null, "notice": "This server does not report…"}), now), Login::Unknown);
-        let config = |id: &str, name: &str| HarnessConfig { id: id.into(), name: name.into(), configured: None };
+        // Only Shell declares no credential; every other harness here declares the variable it takes.
+        let config = |id: &str, name: &str| HarnessConfig {
+            id: id.into(),
+            name: name.into(),
+            secrets: (id != "shell").then(|| vec![crate::app::shell::DeclaredSecret { name: "KEY".into() }]),
+            ..Default::default()
+        };
+        assert!(needs_no_sign_in(&config("shell", "Shell")));
         for (id, name) in
-            [("shell", "Shell"), ("x1", "OpenCode"), ("x2", "GitHub Copilot"), ("omp", "omp"), ("p", "pi")]
+            [("x1", "OpenCode"), ("x2", "GitHub Copilot"), ("omp", "omp"), ("p", "pi"), ("claude", "Claude Code")]
         {
-            assert!(needs_no_sign_in(&config(id, name)), "{name}");
+            assert!(!needs_no_sign_in(&config(id, name)), "{name}");
         }
-        assert!(
-            !needs_no_sign_in(&config("claude", "Claude Code")) && !needs_no_sign_in(&config("pipeline", "Pipeline"))
-        );
 
         // On the page: Shell says it needs none and has no Sign out; Claude, read as unknown, says
         // so and has none either; only a saved login offers to be forgotten.

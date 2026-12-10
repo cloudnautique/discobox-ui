@@ -41,7 +41,17 @@ pub fn view(s: &State, p: &Palette) -> El {
     body = body
         .child(fact("Name", &proposal.name, p))
         .child(fact("Works on", &proposal.repo, p))
-        .child(fact("Harness", &harness, p));
+        .child(fact("Watches", &proposal.watch.join(", "), p))
+        .child(fact("Fork", &proposal.fork_words(), p))
+        .child(fact(
+            "Its own repo",
+            if proposal.config_repo.is_empty() { "None yet" } else { &proposal.config_repo },
+            p,
+        ));
+    if !proposal.factory.is_empty() {
+        body = body.child(fact("Source", &proposal.factory, p));
+    }
+    body = body.child(fact("Harness", &harness, p));
     if !proposal.job.is_empty() {
         body = body.child(fact("Standing job", &proposal.job, p));
     }
@@ -76,7 +86,10 @@ pub fn view(s: &State, p: &Palette) -> El {
         _ => None,
     };
     body = body.child(
-        text(grants(&proposal.repo, &g.choice, named)).font(font::CAPTION).color(p.text_secondary).wrap_anywhere(),
+        text(grants(&proposal.repo, &crate::app::github_access::Reach::of(proposal), &g.choice, named))
+            .font(font::CAPTION)
+            .color(p.text_secondary)
+            .wrap_anywhere(),
     );
     if let Some((_, name)) = g.made.as_ref().filter(|_| o.create_error.is_some()) {
         body = body.child(
