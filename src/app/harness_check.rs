@@ -163,7 +163,7 @@ fn step(client: &SharedClient, project: &str, harness: &str, index: usize, box_i
         }
         _ => {
             let exec = until("The harness didn't start within 90 seconds.", || primary_exec(client, project, box_id))?;
-            until("It didn't answer within 90 seconds.", || {
+            until("It never finished answering within 90 seconds.", || {
                 let screen = screen(client, project, box_id, &exec)?;
                 Ok(reply(&text(&screen)).map(|l| clip(&l)))
             })
@@ -214,13 +214,32 @@ fn is_tool_call(line: &str) -> bool {
     line.split_once('(').is_some_and(|(head, _)| !head.is_empty() && head.chars().all(char::is_alphanumeric))
 }
 
-/// The harness's reply to the hello: the first line after it that is the agent's own words, with
-/// its marker taken off. Nothing but a prompt box and a status line is no reply, so a harness that
-/// started but never answered doesn't pass.
+/// A working spinner (`✶ Swirling…`, `✻ Pondering… (3s · esc to interrupt)`): a glyph, then one word
+/// ending in an ellipsis. It means the agent is still busy, and is never words of its own.
+fn is_spinner(line: &str) -> bool {
+    let rest = line.trim_start_matches(|c: char| !c.is_alphanumeric());
+    let first = rest.split_whitespace().next().unwrap_or("");
+    line.len() > rest.len() && (first.ends_with('\u{2026}') || first.ends_with("..."))
+}
+
+/// A sentence: two or more words, or one closed with punctuation (`Hello!`), and not left hanging
+/// on an ellipsis.
+fn is_sentence(line: &str) -> bool {
+    let words = line.split_whitespace().filter(|w| w.chars().any(char::is_alphabetic)).count();
+    (words >= 2 || (words == 1 && line.ends_with(['!', '.', '?']))) && !line.ends_with('\u{2026}')
+}
+
+/// The harness's reply to the hello, once the agent has finished: the first line after it that is
+/// its own words, with its marker taken off. Nothing but a prompt box and a status line is no
+/// reply, a spinner anywhere after the hello means it is still working, and a lone word is no
+/// sentence, so a harness that started but never answered doesn't pass.
 fn reply(lines: &[String]) -> Option<String> {
     let at = lines.iter().position(|l| l.contains(HELLO))?;
     let rest = &lines[at + 1..];
-    let words = |l: &str| l.chars().filter(|c| c.is_alphabetic()).count() >= 2;
+    if rest.iter().any(|l| is_spinner(l)) {
+        return None;
+    }
+    let words = |l: &str| is_sentence(l);
     let marked = rest.iter().find_map(|l| {
         let body = l.strip_prefix(ANSWER_MARKS)?.trim();
         (!is_chrome(body) && !is_tool_call(body) && words(body)).then(|| body.to_owned())
@@ -611,6 +630,39 @@ mod tests {
             "  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt",
         ]);
         assert_eq!(reply(&answered).as_deref(), Some("Hello! Good to meet you."));
+    }
+
+    /// The false pass the desktop showed: Claude Code's working spinner was read as the answer.
+    #[test]
+    fn a_working_spinner_is_no_answer_and_a_pass_waits_for_the_agent_to_finish() {
+        let spinner =
+            lines(&["❯ Say hello in one short sentence.", "", "✶ Swirling…", "", "╭────╮", "│ >  │", "╰────╯"]);
+        assert_eq!(reply(&spinner), None, "a spinner alone");
+        let status = lines(&[
+            "❯ Say hello in one short sentence.",
+            "",
+            "  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt",
+        ]);
+        assert_eq!(reply(&status), None, "a status line alone");
+        // An answer that is still streaming, with the spinner below it, is not finished.
+        let streaming = lines(&["❯ Say hello in one short sentence.", "● Hello! Good", "✽ Cogitating…"]);
+        assert_eq!(reply(&streaming), None, "still working");
+        let one_word = lines(&["❯ Say hello in one short sentence.", "● Hello", "", "╭────╮", "│ >  │", "╰────╯"]);
+        assert_eq!(reply(&one_word), None, "not a sentence");
+        let done = lines(&[
+            "❯ Say hello in one short sentence.",
+            "",
+            "✶ Swirling…",
+            "● Hello! Nice to meet you.",
+            "",
+            "╭────╮",
+            "│ >  │",
+            "╰────╯",
+        ]);
+        assert_eq!(reply(&done), None, "a spinner still on screen means it hasn't finished");
+        let finished =
+            lines(&["❯ Say hello in one short sentence.", "● Hello! Nice to meet you.", "╭────╮", "│ >  │", "╰────╯"]);
+        assert_eq!(reply(&finished).as_deref(), Some("Hello! Nice to meet you."));
     }
 
     #[test]
