@@ -106,9 +106,81 @@ struct HarnessList {
     harness_configs: Option<Vec<HarnessConfig>>,
 }
 
+/// What the server says about how a harness is signed in. Nothing here is guessed from "a config
+/// exists": a login is a saved `oauth` secret bound to the harness, a credential is any other
+/// bound secret, and a harness with no sign-in of its own says so.
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
+pub enum Login {
+    /// A login saved from a box's sign-in (an `oauth` secret bound to the harness).
+    Saved,
+    /// Bound to a secret that isn't a login: an API key or token.
+    Credential,
+    /// A harness that has no sign-in (a shell, or one that needs no account).
+    NotNeeded,
+    /// Read, and nothing is bound.
+    NotSignedIn,
+    /// Not read yet, or the server wouldn't say.
+    Unknown,
+}
+
+impl Login {
+    /// The words on a harness card.
+    pub fn title(self) -> &'static str {
+        match self {
+            Login::Saved => "Signed in (saved login)",
+            Login::Credential => "Uses a credential",
+            Login::NotNeeded => "No sign-in needed",
+            Login::NotSignedIn => "Not signed in",
+            Login::Unknown => "Sign-in unknown",
+        }
+    }
+}
+
+/// Harnesses that have no sign-in to show: Shell, and agents that take none here. Matched by id or
+/// name, whole, so `pi` doesn't match `pipeline`.
+pub fn needs_no_sign_in(config: &HarnessConfig) -> bool {
+    const NONE: [&str; 7] = ["shell", "opencode", "open code", "github copilot", "copilot", "omp", "pi"];
+    [config.id.as_str(), config.name.as_str()].iter().any(|v| NONE.contains(&v.trim().to_lowercase().as_str()))
+}
+
+/// Reads what a harness's details say: its bound secrets and their types.
+pub fn login_of(details: &serde_json::Value) -> Login {
+    let Some(bound) = details["bindings"].as_array() else { return Login::Unknown };
+    let secrets = details["secrets"].as_array().cloned().unwrap_or_default();
+    let kind = |binding: &serde_json::Value| -> Option<String> {
+        let id = binding["secretId"].as_str()?;
+        secrets.iter().find(|s| s["id"].as_str() == Some(id))?["type"].as_str().map(str::to_owned)
+    };
+    let used: Vec<_> = bound.iter().filter(|b| b["use"].as_bool() != Some(false)).collect();
+    if used.iter().any(|b| kind(b).as_deref() == Some("oauth")) {
+        Login::Saved
+    } else if used.is_empty() {
+        Login::NotSignedIn
+    } else {
+        Login::Credential
+    }
+}
+
+/// A harness's sign-in as last read.
+#[derive(Default)]
+pub struct LoginRead {
+    pub login: Option<Login>,
+    reading: bool,
+    next: f64,
+}
+
+pub struct LoginReply {
+    host: String,
+    generation: u64,
+    id: String,
+    result: Result<Login>,
+}
+
 /// One computer's harness configurations, read for the sidebar's Harnesses icon.
 #[derive(Default)]
 pub struct Harnesses {
+    /// Each harness's sign-in, read from its details while a page that shows it is open.
+    pub logins: std::collections::HashMap<String, LoginRead>,
     generation: u64,
     reading: bool,
     next: f64,
@@ -433,7 +505,81 @@ impl State {
                 Msg::ShellHarnesses(Reply { host: id, generation, result })
             });
         }
+        changed |= self.tick_logins(now);
         changed
+    }
+
+    /// Reads each set-up harness's bound secrets (read-only) while a page that shows its sign-in is
+    /// open: Harnesses, Home or onboarding.
+    fn tick_logins(&mut self, now: f64) -> bool {
+        if !matches!(self.shell.page, Page::Harnesses(_) | Page::Home | Page::Onboarding(_)) {
+            return false;
+        }
+        let mut jobs = Vec::new();
+        for h in self.hosts.iter().filter(|h| h.connection.is_connected()) {
+            let (Some(project), Some(state)) = (h.project_id.clone(), self.shell.harnesses.get(&h.id)) else {
+                continue;
+            };
+            for c in state.configs.iter().flatten() {
+                if c.configured == Some(false) || needs_no_sign_in(c) {
+                    continue;
+                }
+                let read = state.logins.get(&c.id);
+                if read.is_some_and(|r| r.reading || r.next > now) {
+                    continue;
+                }
+                jobs.push((h.id.clone(), h.generation, h.client.clone(), project.clone(), c.id.clone()));
+            }
+        }
+        let changed = !jobs.is_empty();
+        for (host, generation, client, project, id) in jobs {
+            let read = self.shell.harnesses.get_mut(&host).unwrap().logins.entry(id.clone()).or_default();
+            read.reading = true;
+            let mut request = Request::new(Operation::HarnessDetails).project(&project);
+            request.harness_id = Some(id.clone());
+            self.jobs.spawn(move || {
+                let result = client
+                    .perform(&request)
+                    .and_then(|body| decode::<serde_json::Value>(Operation::HarnessDetails, &body))
+                    .map(|details| login_of(&details));
+                Msg::HarnessLogin(Box::new(LoginReply { host, generation, id, result }))
+            });
+        }
+        changed
+    }
+
+    pub(super) fn apply_harness_login(&mut self, reply: LoginReply, now: f64) {
+        let Some(state) = self.shell.harnesses.get_mut(&reply.host).filter(|s| s.generation == reply.generation) else {
+            return;
+        };
+        let read = state.logins.entry(reply.id).or_default();
+        read.reading = false;
+        match reply.result {
+            Ok(login) => {
+                read.login = Some(login);
+                read.next = now + 2.0 * HARNESS_SECONDS;
+            }
+            // Refused, or unreadable: say Unknown and don't ask again for a while.
+            Err(e) => {
+                read.login = Some(Login::Unknown);
+                let refused =
+                    e.kind == crate::client::ErrorKind::Unauthorized || matches!(e.http_status, Some(401 | 403));
+                read.next = now + if refused { REFUSED_SECONDS } else { 2.0 * HARNESS_SECONDS };
+            }
+        }
+    }
+
+    /// How a harness is signed in, as the server says (never guessed from "a config exists").
+    pub fn harness_login(&self, host: &str, config: &HarnessConfig) -> Login {
+        if needs_no_sign_in(config) {
+            return Login::NotNeeded;
+        }
+        self.shell
+            .harnesses
+            .get(host)
+            .and_then(|h| h.logins.get(&config.id))
+            .and_then(|r| r.login)
+            .unwrap_or(Login::Unknown)
     }
 
     /// Sets what a computer's harnesses read as, for tests and snap scenes.

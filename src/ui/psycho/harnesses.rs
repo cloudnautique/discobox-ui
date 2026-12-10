@@ -34,8 +34,11 @@ pub struct HarnessCard {
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub computer: Option<String>,
-    /// *Not set up*, *Signed in · not checked yet*, *Running its check…*, *Own sign-in · checked*.
+    /// *Not set up*, or how it is signed in (*Signed in (saved login)*, *Uses a credential*, *No
+    /// sign-in needed*, *Not signed in*, *Sign-in unknown*) and where its check stands.
     pub status: String,
+    /// There is a saved login to forget: *Sign out* shows only then.
+    pub can_sign_out: bool,
     pub is_default: bool,
     pub set_up: bool,
     /// The steps, once a check has been run.
@@ -233,12 +236,13 @@ pub fn model(s: &State, tab: HarnessTab, animate: bool) -> HarnessesPageModel {
         for c in configs {
             let check = s.harness_check(&h.id, &c.id);
             let set_up = c.configured != Some(false);
+            let login = s.harness_login(&h.id, c);
             let status = match (set_up, check.map(|c| c.outcome)) {
-                (false, _) => "Not set up",
-                (true, Some(Outcome::Running)) => "Running its check…",
-                (true, Some(Outcome::Passed)) => "Own sign-in · checked",
-                (true, Some(Outcome::Failed)) => "Signed in · its check failed",
-                (true, None) => "Signed in · not checked yet",
+                (false, _) => "Not set up".to_owned(),
+                (true, Some(Outcome::Running)) => "Running its check…".to_owned(),
+                (true, Some(Outcome::Passed)) => format!("{} \u{b7} checked", login.title()),
+                (true, Some(Outcome::Failed)) => format!("{} \u{b7} its check failed", login.title()),
+                (true, None) => format!("{} \u{b7} not checked yet", login.title()),
             };
             let problem =
                 check.and_then(|c| c.failure.as_ref().map(|(_, why)| why.clone()).or_else(|| c.cleanup.clone()));
@@ -247,7 +251,8 @@ pub fn model(s: &State, tab: HarnessTab, animate: bool) -> HarnessesPageModel {
                 id: c.id.clone(),
                 name: c.name.clone(),
                 computer: many.then(|| h.name.clone()),
-                status: status.into(),
+                status,
+                can_sign_out: set_up && login == crate::app::shell::Login::Saved,
                 is_default: state.default.as_deref() == Some(&c.id),
                 set_up,
                 steps: check.map(steps).unwrap_or_default(),

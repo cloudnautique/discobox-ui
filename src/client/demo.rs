@@ -487,14 +487,18 @@ impl Client for DemoClient {
                     Some("demo-unconfigured") => "Unavailable agent",
                     _ => "Demo agent",
                 };
-                let bindings = if main {
-                    json!([{"bindingId":"login","secretId":"demo-login","secretName":"Agent subscription","envVar":"AGENT_TOKEN","use":true,"from":"harnessConfig"}])
-                } else {
-                    json!([])
+                let bindings = match request.harness_id.as_deref() {
+                    Some("demo-harness" | "demo-review") => {
+                        json!([{"bindingId":"login","secretId":"demo-login","secretName":"Agent subscription","envVar":"AGENT_TOKEN","use":true,"from":"harnessConfig"}])
+                    }
+                    Some("demo-legacy") => {
+                        json!([{"bindingId":"key","secretId":"demo-key","secretName":"API key","envVar":"AGENT_API_KEY","use":true,"from":"harnessConfig"}])
+                    }
+                    _ => json!([]),
                 };
                 ok(
                     json!({"harness":{"id":request.harness_id,"name":name,"configured":configured,"revision":revision,"saveBack":{"version":1},"configuredFiles":configured_files},
-                    "bindings":bindings,"secrets":[{"id":"demo-login","type":"oauth","name":"Agent subscription"}]}),
+                    "bindings":bindings,"secrets":[{"id":"demo-login","type":"oauth","name":"Agent subscription"},{"id":"demo-key","type":"token","name":"API key"}]}),
                 )
             }
             Operation::HarnessChanges | Operation::SaveHarnessChanges | Operation::DiscardHarnessChanges => {

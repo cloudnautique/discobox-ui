@@ -8,7 +8,7 @@ import type { CheckStep, HarnessCard, HarnessTab, HarnessesPageModel, LimitCard,
 import { Btn, Dot, Hairline, Label, Link, T, Tile } from "../shell/kit";
 
 const INTRO = "Every box runs a harness: the coding agent that works in it. Here is each one Discobox has, how it signs in, and which one new managers run. Signing one in sets it up for every box that runs it.";
-const CHECK_HELP = "The check is Discobox starting a short-lived harness-check box on this harness, not a server test. If a step fails, it says which one and why.";
+const CHECK_HELP = "The check starts a short-lived box on this harness, asks it to say hello, then removes the box. A pass means the harness started, signed in and answered; a failure names the step that failed and why.";
 const USAGE_INTRO = "Each harness’s limits and when they reset. Each harness runs on its own plan; Discobox doesn’t bill for it.";
 const WHERE = "Limits and resets: the latest quota reading the proxy recorded, from a Claude or ChatGPT sign-in. Discobox doesn’t keep the history yet, and no harness reports dollars or tokens.";
 const DEFAULT_HELP = "The default can’t be signed out. Make another harness the default first.";
@@ -65,12 +65,12 @@ function Card({ c, animate }: { c: HarnessCard; animate: boolean }) {
           : (
             <row gap={6} align="center">
               {!c.isDefault && <Btn k={key("default")} disabled={c.makingDefault} onPress={() => dispatch({ type: "harnessMakeDefault", host: c.host, id: c.id })}>Make default</Btn>}
-              <Btn k={key("check")} kind="ghost" disabled={c.checking} onPress={() => dispatch({ type: "harnessRunCheck", host: c.host, id: c.id })}>Run the check</Btn>
-              <Btn k={key("sign-out")} kind="ghost" disabled={c.isDefault} {...(c.isDefault ? {} : { onPress: () => dispatch({ type: "harnessManage" }) })}>Sign out</Btn>
+              <Btn k={key("check")} kind="ghost" help={CHECK_HELP} disabled={c.checking} onPress={() => dispatch({ type: "harnessRunCheck", host: c.host, id: c.id })}>Run the check</Btn>
+              {c.canSignOut && <Btn k={key("sign-out")} kind="ghost" disabled={c.isDefault} {...(c.isDefault ? {} : { onPress: () => dispatch({ type: "harnessManage" }) })}>Sign out</Btn>}
             </row>
           )}
       </row>
-      {c.setUp && c.isDefault && !open && (
+      {c.setUp && c.isDefault && c.canSignOut && !open && (
         <row w="full" px={16} pb={12} pl={56}><text {...T.caption} color="text-tertiary">{DEFAULT_HELP}</text></row>
       )}
       {open && (
@@ -80,7 +80,7 @@ function Card({ c, animate }: { c: HarnessCard; animate: boolean }) {
             <col w="full" gap={2}>{c.steps.map((s, i) => <Step card={c} step={s} i={i} animate={animate} />)}</col>
             {c.problem !== undefined && <text {...T.caption} color="accent" wrap>{c.problem}</text>}
             <text {...T.caption} color="text-tertiary" wrap>{CHECK_HELP}</text>
-            {c.setUp && c.isDefault && <text {...T.caption} color="text-tertiary" wrap>{DEFAULT_HELP}</text>}
+            {c.setUp && c.isDefault && c.canSignOut && <text {...T.caption} color="text-tertiary" wrap>{DEFAULT_HELP}</text>}
           </col>
         </col>
       )}
@@ -223,6 +223,7 @@ export function harnessesPage(_view: unknown, m: HarnessesPageModel) {
       {!m.loaded && m.error === undefined && <text {...T.caption}>Reading harnesses…</text>}
       {m.defaultError !== undefined && <text {...T.caption} color="accent" wrap>{m.defaultError}</text>}
       <row w="full" gap={14} wrap align="start">{m.cards.map((c) => <Card c={c} animate={m.animate} />)}</row>
+      {m.cards.some((c) => c.setUp) && <text {...T.caption} color="text-tertiary" wrap>{`Run the check: ${CHECK_HELP}`}</text>}
       <Heading title="ONBOARDING" />
       <Onboarding />
     </Page>

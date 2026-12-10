@@ -8,7 +8,7 @@ import type { CheckStep } from "../model";
 import { Btn, Dot, Hairline, Label, T, Tile } from "../shell/kit";
 
 const INTRO = "Every box runs a harness: the coding agent that works in it. Nothing runs without one, so it comes first. Pick one, sign it in, and check that it runs. It then sets you up in a conversation, running in a box of its own, and your managers run it too.";
-const CHECK_HELP = "The check is Discobox starting a short-lived harness-check box on this harness, not a server test. If a step fails, it says which one and why. Fix it and run the check again, or pick another harness.";
+const CHECK_HELP = "The check starts a short-lived box on this harness, asks it to say hello, then removes the box. A pass means the harness started, signed in and answered; a failure names the step that failed and why. Fix it and run the check again, or pick another harness.";
 
 function Section(p: { n: string; title: string; done: boolean; children?: Child }) {
   return (
@@ -100,7 +100,7 @@ export function onboardingHarness(_view: unknown, m: HarnessStepModel) {
             <col w="full" gap={8}>
               <text size={13} weight={600} color="text">{m.name !== "" ? `${m.name} signs in the way it always does, in a box of its own.` : "Pick a harness first."}</text>
               {m.signedIn
-                ? <row gap={8} align="center"><Dot color="text" size={6} /><text size={12} color="text">Signed in</text></row>
+                ? <row gap={8} align="center"><Dot color="text" size={6} /><text size={12} color="text">{m.signIn}</text></row>
                 : picked && <row><Btn k="onboarding-sign-in" onPress={() => dispatch({ type: "harnessManage" })}>{`Sign ${m.name} in`}</Btn></row>}
             </col>
           </Section>
@@ -109,7 +109,7 @@ export function onboardingHarness(_view: unknown, m: HarnessStepModel) {
               {m.steps.map((s, i) => <Step s={s} i={i} animate={m.animate} />)}
               {m.steps.length === 0 && (
                 <row pt={2}>
-                  <Btn k="onboarding-check" disabled={!m.signedIn || m.checking}
+                  <Btn k="onboarding-check" help={CHECK_HELP} disabled={!m.signedIn || m.checking}
                     onPress={() => dispatch({ type: "harnessRunCheck", host: m.host ?? "", id: m.id ?? "" })}>Run the check</Btn>
                 </row>
               )}

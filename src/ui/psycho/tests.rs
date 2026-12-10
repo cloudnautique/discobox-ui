@@ -4184,11 +4184,106 @@ mod new_shell {
         says(&a11y, &["Demo agent", "Default for new managers", "Review agent", "Legacy agent", "Unavailable agent"]);
         says(
             &a11y,
-            &["Signed in · not checked yet", "Not set up", "Set up", "Make default", "Run the check", "Sign out"],
+            &[
+                "Signed in (saved login) · not checked yet",
+                "Uses a credential · not checked yet",
+                "Not set up",
+                "Set up",
+                "Make default",
+                "Run the check",
+                "Sign out",
+            ],
         );
         says(&a11y, &["ONBOARDING", "Not set up with an agent", "Set up with an agent"]);
         // No harness is a Gemini the server doesn't offer, and no box is open.
         never_says(&a11y, &["Gemini", "Claude Code"]);
+    }
+
+    /// What the card says of a sign-in is what the server's bound secrets say, never "a config
+    /// exists": an `oauth` secret is a saved login, any other is a credential, none is not signed
+    /// in, a harness with no sign-in says so, and an unread or refused one says it is unknown.
+    #[test]
+    fn a_harness_is_only_signed_in_when_the_server_says_it_has_a_login() {
+        use crate::app::shell::{HarnessConfig, Login, login_of, needs_no_sign_in};
+        use serde_json::json;
+        let secrets = json!([{"id":"o","type":"oauth"},{"id":"t","type":"token"}]);
+        let bound = |ids: &[(&str, bool)]| json!({"secrets": secrets, "bindings": ids.iter().map(|(id, used)| json!({"secretId": id, "use": used})).collect::<Vec<_>>()});
+        assert_eq!(login_of(&bound(&[("o", true)])), Login::Saved);
+        assert_eq!(login_of(&bound(&[("t", true)])), Login::Credential);
+        assert_eq!(login_of(&bound(&[("t", true), ("o", true)])), Login::Saved);
+        assert_eq!(login_of(&bound(&[("o", false)])), Login::NotSignedIn, "an unused binding isn’t a sign-in");
+        assert_eq!(login_of(&bound(&[])), Login::NotSignedIn);
+        assert_eq!(login_of(&json!({"bindings": null, "notice": "This server does not report…"})), Login::Unknown);
+        let config = |id: &str, name: &str| HarnessConfig { id: id.into(), name: name.into(), configured: None };
+        for (id, name) in
+            [("shell", "Shell"), ("x1", "OpenCode"), ("x2", "GitHub Copilot"), ("omp", "omp"), ("p", "pi")]
+        {
+            assert!(needs_no_sign_in(&config(id, name)), "{name}");
+        }
+        assert!(
+            !needs_no_sign_in(&config("claude", "Claude Code")) && !needs_no_sign_in(&config("pipeline", "Pipeline"))
+        );
+
+        // On the page: Shell says it needs none and has no Sign out; Claude, read as unknown, says
+        // so and has none either; only a saved login offers to be forgotten.
+        let mut s = harnesses_page();
+        s.set_harness_configs_for_test(
+            "demo",
+            vec![
+                config("shell", "Shell"),
+                config("demo-harness", "Demo agent"),
+                config("demo-unread", "Mystery agent"),
+                config("demo-review", "Review agent"),
+            ],
+        );
+        for t in 0..4 {
+            s.tick(500.0 + f64::from(t) * 70.0);
+        }
+        let model = harnesses::model(&s, crate::app::shell::HarnessTab::Harnesses, false);
+        let card = |id: &str| model.cards.iter().find(|c| c.id == id).unwrap();
+        assert!(card("shell").status.starts_with("No sign-in needed") && !card("shell").can_sign_out);
+        assert!(
+            card("demo-harness").status.starts_with("Signed in (saved login)") && card("demo-harness").can_sign_out
+        );
+        assert!(card("demo-unread").status.starts_with("Not signed in") && !card("demo-unread").can_sign_out);
+        let a11y = scene(s);
+        says(&a11y, &["No sign-in needed", "Signed in (saved login)", "Not signed in"]);
+        never_says(&a11y, &["Signed in · not checked yet"]);
+    }
+
+    #[test]
+    fn the_check_says_what_it_does_and_what_a_pass_means() {
+        let said = scene(harnesses_page());
+        says(
+            &said,
+            &["asks it to say hello, then removes the box", "A pass means the harness started, signed in and answered"],
+        );
+        let said = scene(harness_step());
+        says(&said, &["asks it to say hello, then removes the box"]);
+    }
+
+    #[test]
+    fn a_harness_the_server_wont_describe_is_unknown_not_signed_in() {
+        struct Refuse(crate::client::DemoClient);
+        impl crate::client::Client for Refuse {
+            fn perform(&self, r: &crate::client::Request) -> crate::client::Result<Vec<u8>> {
+                if r.operation == crate::client::Operation::HarnessDetails {
+                    let mut e = crate::client::ClientError::new("This sign-in isn’t allowed to read that here.");
+                    e.http_status = Some(403);
+                    return Err(e);
+                }
+                self.0.perform(r)
+            }
+        }
+        let mut s = harnesses_page();
+        s.hosts[0].client = std::sync::Arc::new(Refuse(crate::client::DemoClient::new(true)));
+        for t in 0..4 {
+            s.tick(500.0 + f64::from(t) * 70.0);
+        }
+        let model = harnesses::model(&s, crate::app::shell::HarnessTab::Harnesses, false);
+        let card = model.cards.iter().find(|c| c.id == "demo-harness").unwrap();
+        assert!(card.status.starts_with("Sign-in unknown"), "{}", card.status);
+        assert!(!card.can_sign_out);
     }
 
     #[test]
@@ -4274,11 +4369,16 @@ mod new_shell {
         let a11y = rt.a11y_json();
         says(
             &a11y,
-            &["Own sign-in · checked", "Ask it to say hello", "Read its answer", "Ready for your next message."],
+            &[
+                "Signed in (saved login) · checked",
+                "Ask it to say hello",
+                "Read its answer",
+                "Ready for your next message.",
+            ],
         );
         says(
             &a11y,
-            &["The check is Discobox starting a short-lived harness-check box on this harness, not a server test."],
+            &["The check starts a short-lived box on this harness, asks it to say hello, then removes the box."],
         );
     }
 

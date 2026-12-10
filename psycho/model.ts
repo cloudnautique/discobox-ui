@@ -444,9 +444,14 @@ export type HarnessCard = { host: string, id: string, name: string,
  */
 computer?: string, 
 /**
- * *Not set up*, *Signed in · not checked yet*, *Running its check…*, *Own sign-in · checked*.
+ * *Not set up*, or how it is signed in (*Signed in (saved login)*, *Uses a credential*, *No
+ * sign-in needed*, *Not signed in*, *Sign-in unknown*) and where its check stands.
  */
-status: string, isDefault: boolean, setUp: boolean, 
+status: string, 
+/**
+ * There is a saved login to forget: *Sign out* shows only then.
+ */
+canSignOut: boolean, isDefault: boolean, setUp: boolean, 
 /**
  * The steps, once a check has been run.
  */
@@ -533,6 +538,11 @@ host?: string, id?: string, name: string,
  * The picked harness is signed in.
  */
 signedIn: boolean, 
+/**
+ * How it is signed in, as the server says: *Signed in (saved login)*, *Uses a credential*, *No
+ * sign-in needed*, *Not signed in* or *Sign-in unknown*.
+ */
+signIn: string, 
 /**
  * The check's steps, once it has been run.
  */
