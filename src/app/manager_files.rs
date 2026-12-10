@@ -1,8 +1,8 @@
 //! What a manager leaves in its own box (docs/design/new-shell/SPEC.md §4): the reports it
 //! writes in `~/reports/` and the wakes it sets in `~/.discobox/wake/`, one file each. Discobox has
 //! no scheduler and no job store, so these are the only source: the app lists both folders with
-//! `Files` while a manager's page or the panel is showing, and reads the newest (or the chosen)
-//! report and each wake's first line.
+//! `Files` while a manager's page or the panel is showing (and every running manager's while Home
+//! is), and reads the newest (or the chosen) report and each wake's first line.
 //!
 //! A wake's time is its file's modification time, and a file in `.done/` (or any dot file) is
 //! not a wake. A stopped manager isn't read, so its pages keep the last read.

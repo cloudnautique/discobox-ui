@@ -361,18 +361,42 @@ tomorrow 09:00 shows as a job *tomorrow · 09:00*.
 
 Prototype: `setup.tsx`.
 
-**With a harness ready and managers**: *Welcome back*; the harness line (light, *<Agent>*,
-*Ready*, *Checked · runs new managers*, and *Harnesses*); a card per manager (tile, name,
-`managerSubtitle`, status pill, *Open*); when requests wait, *<n> request needs you* / *<n>
-requests need you* with *Open inbox*; the action *Ask <Agent> for a manager*; and the help
-*Each manager runs in a box of its own, and its workers in boxes it starts.* (the prototype's
-second sentence about *Start over* is demo-only).
+**Ready** (managers exist; redesigned after slice 7): what happened while you were away and
+what is in flight, top to bottom, in a centred column up to 1500 wide.
+
+- **Needs you**: a row per pending request (`approvalShort`, the box under it, *Review* → the
+  approval sheet on it), per box with a problem (*<box> has a problem*, its error, *Open*), and per
+  agent waiting on input without a request (*<box> is waiting for you*, the activity label,
+  *Open*). With more than one computer, the detail names it. With no harness set up, a compact
+  *No harness is ready* row (*Every box runs a harness. Sign one in and run its check before you ask
+  for another manager.*) with *Harnesses*; when harnesses can't be read, *Harnesses can’t be read
+  with this sign-in, so their state isn’t shown.*; when requests can't be read, *Couldn’t read
+  requests.* With nothing waiting it is one line: ✓ *Nothing needs you.*
+- **Managers**, with *Ask <Agent> for a manager* beside the heading when a harness is ready: a card
+  per manager with its light and name; *Next: <wake_when> · <title>* from its soonest wake still to
+  come (*Due <ago> · <title>* when only past ones remain); its newest report's title, its first
+  paragraph in quotes, and *Report · <ago>* (*No reports yet*, or *Reading reports…* before the first
+  read); and its workers as compact rows: light, name, agent state (*working*, *done*, *idle*,
+  *waiting*, *stopped*, or the box's own state), *ready* when tagged so, and disk. The card opens the
+  manager and a worker row opens the worker; neither starts or wakes a box.
+- **Since you were here**: what the app saw change between inventory reads: *<box> went to
+  <state>* (box or agent state), *<box> created*, *<box> archived*, *<box> deleted*, and *Report:
+  <title>* when a manager's newest report changes. A computer's first listing, and a manager's
+  first read, are only remembered, so the feed starts empty (*Nothing since you were here.*) and
+  fills as the app runs; nothing is asked of the server for it. The last 50 are kept, newest
+  first, with the age (*2 min*). Entries newer than the last visit are marked new: the time Home was
+  last looked at is kept in `homeLastViewedAt`, read when a visit begins and written when it ends.
+- **Your computers**: a block per connected computer in scope: its name, *<n> running · <n>
+  stopped*, *<X> GiB across <n> boxes* (the listing's `runtime.resources.storage.totalBytes`), and
+  *<n> stopped boxes hold <X> GiB* for stopped boxes of 4 GiB or more, with *Review*, which selects
+  them (the biggest open). Nothing destructive is offered here.
+
+The harness bar, *Welcome back* and *Each manager runs in a box of its own…* are gone. The feed and
+the computers sit side by side when Home is at least 860 wide (a 1100 px window with the sidebar)
+and stack below that.
 
 **Refused**: a card *<Agent>’s sign-in was refused*, the boxes that run it (*Boxes that run
 it*), and *Sign in again* → Harnesses.
-
-**None ready, with managers**: *No harness is ready* / *Set up a harness* and *Every box runs a
-harness. Sign one in and run its check before you ask for another manager.*
 
 **First run** (no managers): *First, a harness*, *Every box runs a harness: the coding agent
 that works in it, Claude Code, Codex, OpenCode or GitHub Copilot. Nothing runs without one, so
@@ -384,19 +408,20 @@ at a repository with you and proposes a manager; Discobox creates it, as you, wh
 confirm.*). The button reads *Set up a harness*, *Finish setting up <Agent>*, *Sign <Agent> in
 again*, *Start with <Agent>* or *Back to <Agent>*.
 
-**Built so far (slice 7)**: loading, first run, ready and none ready, from `src/ui/psycho/home.rs`
-and `psycho/shell/home.tsx`. The window opens on Home (nothing is picked for the person), and Home
-is also what shows when no box is open. The harness line names the default harness (else the first
-that is set up); *Checked* means this run's check passed, otherwise *Signed in · not checked yet*,
-since checks aren't kept between runs. **Refused** is not drawn: nothing reads the server's refused
-listing until slice 11. *Ask <Agent> for a manager* and *Start with <Agent>* do what the sidebar's
-"+" does: the New box sheet while onboarding (§11) is missing.
+**Built so far**: loading, first run and ready (with none ready as a Needs you row), from
+`src/ui/psycho/home.rs`, `src/app/home.rs` and `psycho/shell/home.tsx`. The window opens on Home
+(nothing is picked for the person), and Home is also what shows when no box is open. **Refused** is
+not drawn: nothing reads the server's refused listing until slice 11. *Ask <Agent> for a manager*
+and *Start with <Agent>* do what the sidebar's "+" does. The listing carries no git state, so a
+worker's diff (*+N −M*, *dirty*, *clean*) isn't shown and *hold* counts big disk only.
 
-**Data**: `Harnesses` and the last check (harness state), `Sandboxes` (managers),
-`Approvals` (the count).
+**Data**: `Harnesses` and the last check (harness state), `Sandboxes` (managers, workers, disk and
+the feed), `Approvals` (Needs you), and every running manager's `~/reports` and
+`~/.discobox/wake` while Home shows (§4's reads, every 15 s; a stopped manager isn't read).
 
-**Acceptance**: `scene_home` for each of the four states; with no harness configs Home is
-first run and the sidebar badge reads *Set up*.
+**Acceptance**: `scene_home_*` for ready, nothing waiting, the feed, none ready and first run;
+snaps `shell-home`, `shell-home-quiet`, `shell-home-narrow` (render it with `--size 1000x1000`),
+`shell-home-first-run`, `shell-home-none-ready`.
 
 ## 6. Harnesses
 
@@ -847,6 +872,7 @@ a stream picked up again from an accepted cursor is current at once, which it wa
 event stream itself (re-opened about every two minutes by the server); harness configs and the
 default every 30 s; requests every 5 s (2 s on the active computer) and on events; usage every
 20 s; the open box's terminals every 30 s, its services every 30 s and its ports every 2 s; and a
-manager's `~/reports` and `~/.discobox/wake` every 15 s while its page or the panel shows. Anything
+manager's `~/reports` and `~/.discobox/wake` every 15 s while its page or the panel shows, and every
+running manager's while Home shows. Anything
 the server refuses to this sign-in (403) is asked again after five minutes (two for a manager's
 folders; the longest port backoff for ports), not on those intervals.
