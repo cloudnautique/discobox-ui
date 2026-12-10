@@ -121,7 +121,7 @@ first; a spacer; the pill bar (§3). Its subtitle, where shown (Home, Overview),
 and under it the light and *<lifecycle> · <sub>*, where sub is *<box> · <age or state> · a
 worker of <manager>* for a worker, *Manager · <repo>* for a manager's own box, and *<repo> ·
 <branch>* otherwise; *Terminal* and *Files*; a spacer; the pill bar; *Desktop* (*Opening…*
-while it opens; off while stopped or pending); *Details* (the classic inspector, toggled);
+while it opens; off while stopped or pending); *Details* (opens the panel at its Details section, or tucks it);
 and the primary action *Start*, *Stop* or *Restore* (primary style, *Stop* secondary), or
 *Repair* for a failed box, which can't be started. The *Ports* pill is hidden when there are
 none, and the whole pill bar with it when it is empty. While
@@ -143,7 +143,8 @@ terminal.*
 - A manager's Terminal and Files tabs show its box's terminal and files; Overview, Reports and
   Jobs are scripted pages (§4).
 - In the new shell the task rail and services rail are not attached (`workspace::body` with no
-  header); the inspector shows only when *Details* is on, and is closed by default.
+  header). There is no separate Details view or inspector: **the panel is the one place that shows a
+  box's facts** (§3).
 
 - The window has no toolbar and no status bar in the new shell: header B is the only header
   row, the sidebar's brand row opens the app menu where there is no menu bar (Linux, Windows;
@@ -156,7 +157,7 @@ terminal.*
   shows once one is open (the classic new-shell chord opens the first); a shells control in
   header B or the panel is open until the panel's Services tab (slice 4).
 
-**Keys**: ⌘⌥I (Ctrl+Alt+I elsewhere) toggles *Details* (ToggleInspector). The panel's chord
+**Keys**: ⌘⌥I (Ctrl+Alt+I elsewhere) toggles *Details* (ToggleInspector, which in the new shell opens or tucks the panel's Details section). The panel's chord
 (⌘I, Ctrl+Shift+I) is a different key and belongs to the panel's toggle pill (§3). The classic
 workspace's pane and shell chords are unchanged.
 
@@ -174,6 +175,17 @@ workspace model (`src/ui/psycho/workspace.rs`), whose actions already exist (`Bo
 - Switching Terminal → Files → Terminal keeps the terminal's scrollback and focus.
 
 ## 3. The panel
+
+
+**One place for a box's facts (merge of Details).** The panel's sections are Overview, Details,
+Services, and (a manager's) Workers and Activity. *Details* lists the box's facts (box id, status,
+pool, platform, model, harness, and what the server reports of its git, disk, created and source)
+with its description, then its *Tags*. *Services* is the full services-and-ports list (desktop with
+*Open Desktop*, each service with its forwards, other ports, *Reconnect ports*); the Overview shows
+the same model in short, with a link to the section. Each is built from the models the classic
+inspector uses, so the pill bar, the panel and the classic inspector (which stays in the classic
+window) can't disagree. The header's *Details* button opens the panel at Details; a manager's
+panel has the section too.
 
 Prototype: `panel.tsx`; placement in `src/ui/psycho/prototype.rs` (`with_panel`,
 `PANEL_WIDTH`). One panel per window, about the open workspace.

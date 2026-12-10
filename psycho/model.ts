@@ -55,7 +55,7 @@ initials: string,
  */
 sub: string, 
 /**
- * *Details* (the classic inspector) is showing.
+ * *Details* (the panel at its Details section) is showing.
  */
 details: boolean, pills: PillBar, 
 /**
@@ -961,24 +961,6 @@ busy: boolean, };
  */
 export type NoUsage = { name: string, setUp: boolean, };
 
-/**
- * A forwarded port that no service declares, or the box's desktop: the same truth the inspector's
- * Services section shows.
- */
-export type PanelForward = { 
-/**
- * `Desktop`, or `Box 5432 · TCP`.
- */
-title: string, 
-/**
- * Where it is on this computer.
- */
-address: string, desktop: boolean, 
-/**
- * Whether the desktop is opening already, so Open Desktop waits.
- */
-opening: boolean, };
-
 export type PanelModel = { 
 /**
  * Docked as a column; otherwise floating.
@@ -1007,31 +989,20 @@ needsUnread: boolean, workers: Array<WorkerRow>,
 /**
  * A manager's wakes, soonest first, and what it wrote lately.
  */
-jobs: Array<JobRow>, activity: Array<ActivityLine>, services: Array<PanelService>, 
+jobs: Array<JobRow>, activity: Array<ActivityLine>, 
 /**
- * The desktop and the other forwarded ports, after the services.
+ * The box's facts, as the separate Details view listed them.
  */
-forwards: Array<PanelForward>, 
+facts: Array<Fact>, description?: string, tags: Array<Tag>, 
 /**
- * Why the box's services couldn't be read: *No services yet* would be a guess.
+ * Its services, the desktop and every forwarded port: the same model the inspector drew.
  */
-servicesError?: string, usage: UsageLine, animate: boolean, };
-
-export type PanelPort = { port: number, address?: string, };
-
-/**
- * A service and where its ports are forwarded.
- */
-export type PanelService = { name: string, status: string, 
-/**
- * Each port in the box, and the address it is forwarded to on this computer once it is.
- */
-ports: Array<PanelPort>, };
+services: ServicesModel, usage: UsageLine, animate: boolean, };
 
 /**
  * The panel's sections (§3). Workers and Activity are a manager's.
  */
-export type PanelTab = "overview" | "services" | "workers" | "activity";
+export type PanelTab = "overview" | "details" | "services" | "workers" | "activity";
 
 /**
  * The pill bar of header B (§3). Slice 2 has the Needs and Ports pills; the panel's own

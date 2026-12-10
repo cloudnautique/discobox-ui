@@ -479,7 +479,9 @@ impl State {
                             self.set_scope(None);
                         }
                         if self.managers_shell() {
-                            self.shell.details = false;
+                            if self.details_showing() && !self.prefs.panel_docked {
+                                self.shell.panel.open = false;
+                            }
                         } else {
                             self.prefs.inspector_open = false;
                             self.prefs_changed();

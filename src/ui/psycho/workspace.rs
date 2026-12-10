@@ -114,7 +114,7 @@ pub struct BoxHeaderModel {
     pub initials: String,
     /// What follows the lifecycle: `<repo> · <branch>`, `Manager · <repo>`, or the worker's line.
     pub sub: String,
-    /// *Details* (the classic inspector) is showing.
+    /// *Details* (the panel at its Details section) is showing.
     pub details: bool,
     pub pills: PillBar,
     /// A manager's status and tabs, when this box is a manager.
@@ -158,7 +158,7 @@ pub fn box_header_model(s: &State, h: &Host, b: &Sandbox, animate_lights: bool, 
         header: model(s, h, b, animate_lights),
         initials: initials(b.title()),
         sub: header_sub(s, h, b),
-        details: s.shell.details,
+        details: s.details_showing(),
         pills: PillBar {
             needs: super::managers::needs(s, h, b).len() as u32,
             ports: ports as u32,

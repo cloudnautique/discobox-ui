@@ -68,6 +68,8 @@ impl ManagerTab {
 pub enum PanelTab {
     #[default]
     Overview,
+    /// The box's facts and tags (what the separate Details view used to show).
+    Details,
     Services,
     Workers,
     Activity,
@@ -226,8 +228,6 @@ pub enum Health {
 #[derive(Default)]
 pub struct Shell {
     pub page: Page,
-    /// *Details*: the classic inspector beside the workspace. Closed by default (§2).
-    pub details: bool,
     /// `--classic`: the classic window for this run, whatever `shellLayout` says.
     pub forced_classic: bool,
     /// `--new-shell`: the managers shell for this run.
@@ -347,6 +347,27 @@ impl State {
     fn panel_focus_terminal(&mut self) {
         if !self.files.visible && !self.manager_tab().is_page() {
             self.request_agent_focus();
+        }
+    }
+
+    /// The panel is showing its Details section: the header's *Details* button is lit.
+    pub fn details_showing(&self) -> bool {
+        self.panel_showing() && self.shell.panel.tab == PanelTab::Details
+    }
+
+    /// The header's *Details*: the panel at its Details section, or tucked again.
+    pub fn toggle_details(&mut self) {
+        if !self.panel_available() {
+            return;
+        }
+        if self.details_showing() {
+            if self.prefs.panel_docked {
+                self.shell.panel.tab = PanelTab::Overview;
+            } else {
+                self.shell.panel.open = false;
+            }
+        } else {
+            self.open_panel(PanelTab::Details);
         }
     }
 

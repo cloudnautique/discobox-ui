@@ -2977,13 +2977,15 @@ mod new_shell {
     }
 
     #[test]
-    fn details_opens_the_inspector_and_files_switch_the_pane() {
+    fn details_opens_the_panel_at_its_details_section_and_files_switch_the_pane() {
         let mut rt = runtime(open_box("demo-ui"));
         press(&mut rt, "box-details");
-        assert!(rt.state.shell.details);
-        says(&rt.a11y_json(), &["Close inspector"]);
+        assert!(rt.state.details_showing() && rt.state.shell.panel.tab == PanelTab::Details);
+        let a11y = rt.a11y_json();
+        says(&a11y, &["DETAILS", "TAGS", "Tuck the panel"]);
+        never_says(&a11y, &["Close inspector", "workspace-inspector"]);
         press(&mut rt, "box-details");
-        assert!(!rt.state.shell.details);
+        assert!(!rt.state.details_showing());
         assert!(rt.state.terminal_mut().is_some());
         press(&mut rt, "box-tab-Files");
         assert!(rt.state.files.visible);
@@ -3317,10 +3319,11 @@ mod new_shell {
     }
 
     #[test]
-    fn a_manager_has_no_inspector_even_with_details_on() {
+    fn a_manager_has_no_details_button_but_its_panel_has_the_details_section() {
+        never_says(&scene(open_box("demo-manager")), &["box-details"]);
         let mut s = open_box("demo-manager");
-        s.shell.details = true;
-        never_says(&scene(s), &["box-details"]);
+        s.open_panel(PanelTab::Details);
+        says(&scene(s), &["DETAILS", "TAGS"]);
     }
 
     use crate::app::shell::PanelTab;
@@ -3369,31 +3372,52 @@ mod new_shell {
         never_says(&a11y, &["Top left", "Typing in the terminal tucks it"]);
     }
 
+    /// One place shows a box's facts: the panel. Its sections are built from the same models the
+    /// separate Details view used, so the pill, the panel and the classic inspector can't disagree.
     #[test]
-    fn the_panel_shows_the_desktop_and_forwards_the_inspector_shows() {
+    fn the_panel_shows_the_desktop_ports_and_facts_the_details_view_showed() {
         let mut s = open_box("demo-ui");
         s.open_panel(PanelTab::Services);
         let a11y = scene(s);
-        says(&a11y, &["Desktop \u{b7} Box 6900 \u{b7} HTTP", "Open Desktop", "Box 5432 \u{b7} TCP"]);
+        says(&a11y, &["Desktop", "Open Desktop", "Box 6900 \u{b7} HTTP", "Box 5432 \u{b7} TCP"]);
+        // The Overview says the same of the desktop, shortly.
+        let mut s = open_box("demo-ui");
+        s.open_panel(PanelTab::Overview);
+        says(&scene(s), &["Desktop \u{b7} Box 6900 \u{b7} HTTP", "Open Desktop", "All services and ports"]);
         // With no declared service at all, the desktop alone is still something to show.
         let mut s = open_box("demo-ui");
         s.services.rows.clear();
-        s.open_panel(PanelTab::Services);
+        s.open_panel(PanelTab::Overview);
         let a11y = scene(s);
         says(&a11y, &["Open Desktop"]);
         never_says(&a11y, &["No services yet"]);
-        // The inspector's Services section says the same of the same box.
+        // The inspector (classic) says the same of the same box.
         says(&scene(demo("demo-ui", "services")), &["Open Desktop", "Box 6900 \u{b7} HTTP"]);
+        // Details: the facts and tags, identical to the inspector's model.
+        let s = open_box("demo-ui");
+        let (h, b) = s.selected_box().unwrap();
+        let inspector = crate::ui::psycho::inspector::model(&s, h, b);
+        let panel = crate::ui::psycho::panel::model(&s, h, b, false);
+        assert_eq!(serde_json::to_string(&panel.facts).unwrap(), serde_json::to_string(&inspector.facts).unwrap());
+        assert_eq!(serde_json::to_string(&panel.tags).unwrap(), serde_json::to_string(&inspector.tags).unwrap());
+        assert!(!panel.facts.is_empty());
+        let labels: Vec<_> = panel.facts.iter().map(|f| f.label.as_str()).collect();
+        for want in ["Harness", "Status", "Pool"] {
+            assert!(labels.iter().any(|l| l.contains(want)), "{want} in {labels:?}");
+        }
+        let mut s = open_box("demo-ui");
+        s.open_panel(PanelTab::Details);
+        let a11y = scene(s);
+        for fact in &panel.facts {
+            says(&a11y, &[fact.label.as_str()]);
+        }
     }
 
     #[test]
     fn the_services_tab_says_so_when_there_are_none() {
         let mut s = open_box("demo-api");
         s.open_panel(PanelTab::Services);
-        says(
-            &scene(s),
-            &["No services yet. Ones its box declares, or that its agent starts, show here with their ports."],
-        );
+        says(&scene(s), &["Start this box to open its services and ports."]);
     }
 
     #[test]

@@ -802,6 +802,14 @@ fn main() {
                 managers_scene(s, Some("demo-manager"));
                 s.dock_panel(true);
             }),
+            ("shell-panel-details", |s| {
+                managers_scene(s, Some("demo-ui"));
+                s.open_panel(app::shell::PanelTab::Details);
+            }),
+            ("shell-panel-services", |s| {
+                managers_scene(s, Some("demo-ui"));
+                s.open_panel(app::shell::PanelTab::Services);
+            }),
             ("shell-worker-panel", |s| {
                 managers_scene(s, Some("demo-worker-triage"));
                 s.open_panel(app::shell::PanelTab::Overview);

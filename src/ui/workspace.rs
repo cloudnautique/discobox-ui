@@ -195,26 +195,19 @@ fn managers_workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) 
             ));
         }
     }
-    // A manager has no Details: the panel carries its services (§3).
-    let inspector = if s.shell.details && !s.in_focus_mode() && s.selected_manager().is_none() {
-        row().h_full().child(hairline_v(p)).child(inspector(s, h, b, p))
-    } else {
-        el()
-    };
     let mut body = row().key("workspace-body").grow(1.0).min_h(0.0).w_full().child(work);
     if let Some(panel) = docked {
         body = body
             .child(hairline_v(p).key("panel-docked-line"))
             .child(col().key("panel-docked").w(super::psycho::panel::WIDTH).h_full().child(panel));
     }
-    let body = body.child(inspector);
     let header = rune::memo(
         "workspace-header",
         (
             revision,
             &s.selected,
             &s.pending_actions,
-            (s.files.visible, s.desktops.is_opening(), s.shell.details, s.manager_tab(), s.panel_showing()),
+            (s.files.visible, s.desktops.is_opening(), s.details_showing(), s.manager_tab(), s.panel_showing()),
             (
                 super::psycho::panel::usage(s, h, b).pill,
                 s.services.revision,

@@ -3,10 +3,12 @@
 // Copy is verbatim from the prototype's panel.tsx.
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
-import type { PanelForward, PanelModel, PanelService, PanelTab, UsageLine, WorkerRow } from "../model";
+import type { PanelModel, PanelTab, UsageLine, WorkerRow } from "../model";
+import { BoxFacts, Tags } from "../inspector/facts";
+import { Services } from "../inspector/services";
 import { Btn, Dot, Hairline, Label, Light, Link, T, boxAttention, boxRunning } from "../shell/kit";
 
-const TABS: [string, PanelTab][] = [["Overview", "overview"], ["Services", "services"], ["Workers", "workers"], ["Activity", "activity"]];
+const TABS: [string, PanelTab][] = [["Overview", "overview"], ["Details", "details"], ["Services", "services"], ["Workers", "workers"], ["Activity", "activity"]];
 const CORNERS = ["Top left", "Top right", "Bottom left", "Bottom right"];
 
 function Section(p: { t: string; n?: string; action?: Child; children?: Child }) {
@@ -95,39 +97,32 @@ function Activity({ m }: { m: PanelModel }) {
   );
 }
 
-function Services({ services, forwards, error, full }: { services: PanelService[]; forwards: PanelForward[]; error?: string; full?: boolean }) {
-  if (services.length === 0 && forwards.length === 0 && error !== undefined) return <Muted>{`Couldn’t read its services. ${error}`}</Muted>;
-  if (services.length === 0 && forwards.length === 0) return <Muted>No services yet. Ones its box declares, or that its agent starts, show here with their ports.</Muted>;
+/** The Overview's short view of the same ServicesModel the Services section draws in full. */
+function ServicesSummary({ m }: { m: PanelModel }) {
+  const sv = m.services;
+  if (!sv.running) return <Muted>Start this box to open its services and ports.</Muted>;
+  if (!sv.current || sv.loading) return <Muted>Finding ports…</Muted>;
+  const none = sv.desktop.length === 0 && sv.rows.length === 0 && sv.other.length === 0;
   return (
     <col w="full" gap={7}>
-      {services.map((svc, i) => (
-        <col key={`panel-svc-${i}`} w="full" gap={3}>
-          <row w="full" gap={8} align="center">
-            <Dot color={svc.status === "running" ? "success" : "text-tertiary"} ring={svc.status !== "running"} size={7} />
-            <text size={12} weight={600} color="text" grow={1} noWrap truncate>{svc.name}</text>
-            <text {...T.caption}>{svc.status}</text>
-          </row>
-          {svc.ports.map((p) => (
-            <row key={`panel-port-${i}-${p.port}`} w="full" gap={8} pl={15} align="center">
-              <text {...T.caption} color="text-secondary" noWrap>{`:${p.port}`}</text>
-              <text {...T.caption} color={p.address !== undefined ? "accent" : "text-tertiary"} grow={1} noWrap truncate>
-                {p.address !== undefined ? `→ ${p.address}` : "not forwarded yet"}
-              </text>
-            </row>
-          ))}
-          {full === true && svc.ports.length > 0 && <text {...T.caption} pl={15}>Forwarded while this window is open.</text>}
-        </col>
+      {sv.errors.map((e, i) => <Muted key={`panel-svc-error-${i}`}>{e}</Muted>)}
+      {none && sv.errors.length === 0 && <Muted>No services or ports reported.</Muted>}
+      {sv.desktop.map((d) => (
+        <row key={`panel-desktop-${d.port}`} w="full" gap={8} align="center">
+          <Dot color="success" size={7} />
+          <text size={12} weight={600} color="text" grow={1} noWrap truncate>{`Desktop · Box ${d.port} · ${d.proto.toUpperCase()}`}</text>
+          <Btn k="panel-open-desktop" disabled={sv.desktopOpening} onPress={() => dispatch({ type: "openDesktop" })}>Open Desktop</Btn>
+        </row>
       ))}
-      {forwards.map((f, i) => (
-        <col key={`panel-forward-${i}`} w="full" gap={3}>
-          <row w="full" gap={8} align="center">
-            <Dot color="success" size={7} />
-            <text size={12} weight={600} color="text" grow={1} noWrap truncate>{f.title}</text>
-            {f.desktop && <Btn k="panel-open-desktop" disabled={f.opening} onPress={() => dispatch({ type: "openDesktop" })}>Open Desktop</Btn>}
-          </row>
-          <text {...T.caption} color="text-secondary" pl={15} noWrap truncate>{`→ ${f.address}`}</text>
-        </col>
+      {sv.rows.map((r) => (
+        <row key={`panel-svc-${r.id}`} w="full" gap={8} align="center">
+          <Dot color={r.status === "running" ? "success" : "text-tertiary"} ring={r.status !== "running"} size={7} />
+          <text size={12} weight={600} color="text" grow={1} noWrap truncate>{r.name}</text>
+          <text {...T.caption}>{r.status}</text>
+        </row>
       ))}
+      {sv.other.length > 0 && <text {...T.caption}>{`${sv.other.length} other ${sv.other.length === 1 ? "port" : "ports"}`}</text>}
+      <Link k="panel-all-services" onPress={() => dispatch({ type: "openPanel", tab: "services" })}>All services and ports</Link>
     </col>
   );
 }
@@ -148,7 +143,15 @@ function Usage({ u }: { u: UsageLine }) {
 }
 
 function Body({ m }: { m: PanelModel }) {
-  if (m.tab === "services") return <Section t="Services and ports"><Services services={m.services} forwards={m.forwards} error={m.servicesError} full /></Section>;
+  if (m.tab === "details") {
+    return (
+      <col w="full" gap={13}>
+        <Section t="Details"><BoxFacts facts={m.facts} description={m.description} heading={false} /></Section>
+        <Section t="Tags"><Tags tags={m.tags} /></Section>
+      </col>
+    );
+  }
+  if (m.tab === "services") return <Section t="Services and ports"><Services m={m.services} /></Section>;
   if (m.manager && m.tab === "workers") {
     return <Section t="Workers" n={String(m.workers.length)}><Workers m={m} all /></Section>;
   }
@@ -157,7 +160,7 @@ function Body({ m }: { m: PanelModel }) {
     <col w="full" gap={13}>
       <Section t="Needs you"><Needs m={m} /></Section>
       {m.manager && <Section t="Workers" n={String(m.workers.length)}><Workers m={m} /></Section>}
-      <Section t="Services and ports"><Services services={m.services} forwards={m.forwards} error={m.servicesError} /></Section>
+      <Section t="Services and ports"><ServicesSummary m={m} /></Section>
       {m.manager && <Section t="Jobs" n={m.jobs.length > 0 ? String(m.jobs.length) : undefined}><Jobs m={m} /></Section>}
       <Section t={m.usage.title} action={<Link k="panel-usage" onPress={() => dispatch({ type: "harnessesTab", tab: "usage" })}>Usage</Link>}>
         <Usage u={m.usage} />
@@ -177,7 +180,7 @@ function Corners({ m }: { m: PanelModel }) {
 
 export function panel(_view: unknown, m: PanelModel) {
   const docked = m.docked;
-  const tabs = m.manager ? TABS : TABS.slice(0, 2);
+  const tabs = m.manager ? TABS : TABS.slice(0, 3);
   const foot = docked
     ? "Docked here: the terminal is narrower, and nothing covers it. Float puts it back over the terminal."
     : "Typing in the terminal tucks it back into the pill bar. Pick a corner, or Dock it beside the terminal.";
@@ -203,7 +206,7 @@ export function panel(_view: unknown, m: PanelModel) {
         ))}
       </row>
       <Hairline />
-      <Body m={m} />
+      {docked ? <Body m={m} /> : <col w="full" maxH={520} scrollY><Body m={m} /></col>}
       <Hairline />
       <text {...T.caption} color="text-tertiary" wrap w="full">{foot}</text>
     </col>

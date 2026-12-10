@@ -825,12 +825,13 @@ impl State {
     /// The inspector shows: the saved preference in the classic window, and *Details* in the
     /// managers shell, where it starts closed.
     pub fn inspector_shown(&self) -> bool {
-        if self.managers_shell() { self.shell.details } else { self.prefs.inspector_open }
+        // The new shell has no separate Details view: the panel carries those facts.
+        !self.managers_shell() && self.prefs.inspector_open
     }
 
     pub fn show_inspector(&mut self) {
         if self.managers_shell() {
-            self.shell.details = true;
+            self.open_panel(shell::PanelTab::Details);
         } else {
             self.prefs.inspector_open = true;
         }
@@ -838,7 +839,7 @@ impl State {
 
     pub fn toggle_inspector(&mut self) {
         if self.managers_shell() {
-            self.shell.details = !self.shell.details;
+            self.toggle_details();
         } else {
             self.prefs.inspector_open = !self.prefs.inspector_open;
             self.prefs_changed();

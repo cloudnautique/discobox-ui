@@ -16,42 +16,6 @@ use serde::Serialize;
 /// The panel's width, floating or docked.
 pub const WIDTH: f32 = 372.0;
 
-/// A service and where its ports are forwarded.
-#[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
-#[serde(rename_all = "camelCase")]
-pub struct PanelService {
-    pub name: String,
-    pub status: String,
-    /// Each port in the box, and the address it is forwarded to on this computer once it is.
-    pub ports: Vec<PanelPort>,
-}
-
-#[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
-#[serde(rename_all = "camelCase")]
-pub struct PanelPort {
-    pub port: u16,
-    #[cfg_attr(test, ts(optional))]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub address: Option<String>,
-}
-
-/// A forwarded port that no service declares, or the box's desktop: the same truth the inspector's
-/// Services section shows.
-#[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
-#[serde(rename_all = "camelCase")]
-pub struct PanelForward {
-    /// `Desktop`, or `Box 5432 · TCP`.
-    pub title: String,
-    /// Where it is on this computer.
-    pub address: String,
-    pub desktop: bool,
-    /// Whether the desktop is opening already, so Open Desktop waits.
-    pub opening: bool,
-}
-
 /// One quota window of the harness's usage.
 #[derive(Clone, Debug, Hash, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
@@ -114,13 +78,14 @@ pub struct PanelModel {
     /// A manager's wakes, soonest first, and what it wrote lately.
     pub jobs: Vec<managers::JobRow>,
     pub activity: Vec<managers::ActivityLine>,
-    pub services: Vec<PanelService>,
-    /// The desktop and the other forwarded ports, after the services.
-    pub forwards: Vec<PanelForward>,
-    /// Why the box's services couldn't be read: *No services yet* would be a guess.
+    /// The box's facts, as the separate Details view listed them.
+    pub facts: Vec<super::inspector::Fact>,
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub services_error: Option<String>,
+    pub description: Option<String>,
+    pub tags: Vec<super::inspector::Tag>,
+    /// Its services, the desktop and every forwarded port: the same model the inspector drew.
+    pub services: super::inspector::ServicesModel,
     pub usage: UsageLine,
     pub animate: bool,
 }
@@ -173,53 +138,6 @@ pub fn usage(s: &State, h: &Host, b: &Sandbox) -> UsageLine {
     UsageLine { pill, short, hot: session >= 75.0, title: format!("{name} usage"), empty: None, rows }
 }
 
-fn services_error(s: &State, h: &Host, b: &Sandbox) -> Option<String> {
-    (s.services.is_for(&h.id, &b.id) && s.services.rows.is_empty()).then(|| s.services.read_error.clone()).flatten()
-}
-
-fn services(s: &State, h: &Host, b: &Sandbox) -> Vec<PanelService> {
-    if !s.services.is_for(&h.id, &b.id) {
-        return Vec::new();
-    }
-    s.services
-        .rows
-        .iter()
-        .filter(|r| !r.is_desktop())
-        .map(|r| {
-            let mut ports: Vec<PanelPort> = s
-                .services
-                .ports()
-                .filter(|f| f.report.service_id.as_deref() == Some(r.id.as_str()))
-                .map(|f| PanelPort { port: f.report.port, address: Some(f.address()) })
-                .collect();
-            ports.extend(r.missing_ports(&s.services).into_iter().map(|port| PanelPort { port, address: None }));
-            PanelService { name: r.name.clone(), status: r.status.clone(), ports }
-        })
-        .collect()
-}
-
-fn forwards(s: &State, h: &Host, b: &Sandbox) -> Vec<PanelForward> {
-    if !s.services.is_for(&h.id, &b.id) {
-        return Vec::new();
-    }
-    let in_service = |f: &crate::services::Forward| {
-        s.services.rows.iter().any(|r| Some(r.id.as_str()) == f.report.service_id.as_deref())
-    };
-    let desktop = s.services.ports().filter(|f| f.report.is_desktop()).map(|f| PanelForward {
-        title: format!("Desktop · Box {} · {}", f.report.port, f.report.protocol().to_uppercase()),
-        address: f.address(),
-        desktop: true,
-        opening: s.desktops.is_opening(),
-    });
-    let other = s.services.ports().filter(|f| !f.report.is_desktop() && !in_service(f)).map(|f| PanelForward {
-        title: format!("Box {} · {}", f.report.port, f.report.protocol().to_uppercase()),
-        address: f.address(),
-        desktop: false,
-        opening: false,
-    });
-    desktop.chain(other).collect()
-}
-
 /// The panel's tab, kept to the ones this workspace has: Workers and Activity are a manager's.
 pub fn tab(s: &State, manager: bool) -> PanelTab {
     match s.shell.panel.tab {
@@ -239,6 +157,7 @@ fn link(s: &State, h: &Host, b: &Sandbox) -> Option<String> {
 
 pub fn model(s: &State, h: &Host, b: &Sandbox, animate: bool) -> PanelModel {
     let manager = crate::app::managers::is_manager(b);
+    let details = super::inspector::model(s, h, b);
     PanelModel {
         docked: s.prefs.panel_docked,
         corner: PanelCorner::ALL.iter().position(|c| *c == s.prefs.panel_corner).unwrap_or(1) as u8,
@@ -253,9 +172,10 @@ pub fn model(s: &State, h: &Host, b: &Sandbox, animate: bool) -> PanelModel {
         workers: if manager { managers::worker_rows(s, h, b) } else { Vec::new() },
         jobs: if manager { managers::files_view(s, h, b).jobs } else { Vec::new() },
         activity: if manager { managers::activity(s, h, b) } else { Vec::new() },
-        services: services(s, h, b),
-        forwards: forwards(s, h, b),
-        services_error: services_error(s, h, b),
+        facts: details.facts,
+        description: details.description,
+        tags: details.tags,
+        services: details.services,
         usage: usage(s, h, b),
         animate,
     }
