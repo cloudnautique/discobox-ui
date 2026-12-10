@@ -561,7 +561,7 @@ then selects it; the box stays in the sidebar and Start reads *Back to <Agent>*.
 requests raised for that box pin under its terminal (*Details…* opens the approval sheet; inline
 Approve/Deny isn't drawn). *So far* settles *Read access* only (*Waiting for you*, then *Answered*
 once a request was seen and none waits); the other rows wait for the proposal (slice 11).
-**`CreateBox` with tags is demo-only**: a connected computer refuses it, and the app never asks.
+**Real servers (after slice 11)**: `CreateBox` carries the harness and prompt; the name and the tags go in a follow-up `PATCH …/meta` (box action `meta`), as `discobox rename` and `discobox tag` do. The terminal goes live with the keyboard in it once the box runs.
 
 **Built so far (slice 11)**: the *New manager* card under the terminal once the agent has written
 `~/.discobox/proposals/<name>.json` (`{name, repo, job, factory}`; read every 5 s while the box
@@ -570,7 +570,7 @@ in a box of its own*, and *So far* fills Repository, What to work on and Manager
 makes the manager as you through `CreateBox` (`name`, `repository` = the factory, tags `manager`,
 `factory`, `repo`, no parent, Discobox API on), once: a second press changes nothing. Then the card
 reads *Created*, *You created <manager> from <factory>. It’s a box of its own, not part of this one.*
-and *Open <manager>*. **Demo-only**: on a connected computer the button is off and the card says so.
+and *Open <manager>*. On a connected computer the box is made, then named and tagged `manager` by `PATCH …/meta`; if that step fails the card says why and *Try again* finishes it without a second box. The manager's create body has `discoboxApi: true`, its source and its standing job as the prompt, and *Its access* says exactly that and that no secret is shared.
 **Refused sign-ins are not shown**: the app can't reach the server's refused listing, so Home's card,
 the sidebar's *Sign in* and the chat banner wait for it. *Its access* stays open (manager Access isn't
 built).

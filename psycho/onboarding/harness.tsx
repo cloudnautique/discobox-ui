@@ -129,7 +129,7 @@ export function onboardingHarness(_view: unknown, m: HarnessStepModel) {
           : m.startNote !== undefined ? <text {...T.caption} grow={1} minW={0} wrap>{m.startNote}</text>
           : <box grow={1} />}
         {m.canCancel && <Btn k="onboarding-cancel" kind="ghost" onPress={() => dispatch({ type: "onboardingCancel" })}>Cancel</Btn>}
-        <Btn k="onboarding-start" kind="primary" disabled={m.startNote !== undefined || m.starting} onPress={() => dispatch({ type: "onboardingStart" })}>{m.start}</Btn>
+        <Btn k="onboarding-start" kind="primary" disabled={m.startNote !== undefined || m.starting} onPress={() => dispatch({ type: "onboardingStart" })}>{m.error !== undefined ? "Try again" : m.start}</Btn>
       </row>
     </col>
   );

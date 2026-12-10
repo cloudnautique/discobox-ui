@@ -77,7 +77,7 @@ function Proposal({ p, agent }: { p: ProposalCard; agent: string }) {
       ) : (
         <col w="full" gap={8}>
           <row gap={8}>
-            <Btn k="onboarding-create" kind="primary" disabled={p.state === "creating" || p.note !== undefined} onPress={() => dispatch({ type: "onboardingCreate" })}>{p.state === "creating" ? "Creating…" : "Create it"}</Btn>
+            <Btn k="onboarding-create" kind="primary" disabled={p.state === "creating"} onPress={() => dispatch({ type: "onboardingCreate" })}>{p.state === "creating" ? "Creating…" : p.note !== undefined ? "Try again" : "Create it"}</Btn>
           </row>
           {p.note !== undefined && <text {...T.caption} color="accent" wrap>{p.note}</text>}
           <text {...T.caption} wrap>{`Proposed by ${agent}. Discobox creates it as you; the agent can’t create boxes.`}</text>

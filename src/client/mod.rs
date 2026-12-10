@@ -153,8 +153,8 @@ pub struct Request {
     pub sensitive_value: Option<zeroize::Zeroizing<String>>,
     #[serde(rename = "discoboxAPI", skip_serializing_if = "Option::is_none")]
     pub discobox_api: Option<bool>,
-    /// Tags for a created box. The server's create takes none from the app yet, so only the demo
-    /// honours them and a real connection refuses the request.
+    /// Tags for a box. The create body carries none: a connected computer's box is made first and
+    /// tagged by the `meta` box action; the demo honours them on create.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tags: Option<std::collections::BTreeMap<String, String>>,
 }

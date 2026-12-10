@@ -223,7 +223,13 @@ pub fn agent_step(s: &State, h: &crate::app::Host, b: &crate::model::Sandbox, an
             Some(p) => row("Manager", "waiting", &format!("{} is ready to create", p.name)),
             None => row("Manager", "todo", ""),
         },
-        row("Its access", "todo", ""),
+        // Exactly what Create it grants: the Discobox API (it acts only on the boxes it leads), and
+        // no secrets, because none is delegated unless the person picks it.
+        match p {
+            Some(_) if created => row("Its access", "done", crate::app::onboarding::ACCESS),
+            Some(_) => row("Its access", "waiting", crate::app::onboarding::ACCESS),
+            None => row("Its access", "todo", ""),
+        },
     ];
     let proposal = p.map(|p| ProposalCard {
         name: p.name.clone(),
@@ -238,10 +244,7 @@ pub fn agent_step(s: &State, h: &crate::app::Host, b: &crate::model::Sandbox, an
             "ready"
         }
         .into(),
-        note: o
-            .create_error
-            .clone()
-            .or_else(|| (!h.is_demo()).then(|| "Creating a manager only runs in the demo for now.".to_owned())),
+        note: o.create_error.clone(),
     });
     AgentStepModel { agent, needs, so_far, proposal, animate }
 }

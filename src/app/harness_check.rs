@@ -456,7 +456,7 @@ mod tests {
     }
 
     #[test]
-    fn onboarding_never_creates_a_box_on_a_computer_that_is_not_the_demo() {
+    fn onboarding_makes_its_box_on_a_connected_computer_once_the_check_passed() {
         let (mut s, client) = state();
         run(&mut s);
         assert_eq!(s.harness_check("demo", "demo-harness").unwrap().outcome, Outcome::Passed);
@@ -468,9 +468,8 @@ mod tests {
         for t in 0..4 {
             s.tick(50.0 + f64::from(t));
         }
-        assert!(s.shell.onboarding.agent.is_none());
-        assert!(s.shell.onboarding.error.as_deref().is_some_and(|e| e.contains("only runs in the demo")));
-        assert_eq!(creates(&client), before, "no box was asked for");
-        assert_eq!(leftovers(&s), 0);
+        assert!(s.shell.onboarding.agent.is_some(), "the box was made: {:?}", s.shell.onboarding.error);
+        assert!(s.shell.onboarding.error.is_none());
+        assert_eq!(creates(&client), before + 1, "one box was asked for");
     }
 }

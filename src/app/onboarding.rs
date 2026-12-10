@@ -37,6 +37,29 @@ pub struct CreatedReply {
     result: Result<Sandbox>,
 }
 
+/// Naming and tagging a box after the server made it, and whose it is.
+pub struct MetaReply {
+    host: String,
+    generation: u64,
+    target: BoxRef,
+    manager: bool,
+    result: Result<()>,
+}
+
+/// A box the server made that still needs its name and tags.
+#[derive(Clone)]
+pub struct MetaPending {
+    target: BoxRef,
+    name: String,
+    tags: BTreeMap<String, String>,
+}
+
+/// What *Create it* grants the manager, in the words the card shows: it is the `discoboxApi` flag
+/// on the create request, which lets the box call the Discobox API on the boxes it leads and no
+/// others. The request names no secrets to delegate, so it gets none; a secret is shared only when
+/// the person picks it.
+pub const ACCESS: &str = "Discobox API access, on the boxes it leads only. No secrets are shared unless you pick them.";
+
 /// The tag on the onboarding box.
 pub const TAG: &str = "onboarding";
 
@@ -79,6 +102,11 @@ pub struct Onboarding {
     pub created: Option<BoxRef>,
     /// Why it couldn't be created.
     pub create_error: Option<String>,
+    /// The onboarding box is made and its terminal should go live, with the keyboard in it, as
+    /// soon as it runs: the person types to the agent, it isn't a saved screen.
+    pub go_live: bool,
+    /// The manager's box exists and only its name and tags are left (retried by *Try again*).
+    pub manager_meta: Option<MetaPending>,
 }
 
 pub struct Reply {
@@ -135,8 +163,8 @@ impl State {
     }
 
     /// *Start onboarding with <Agent>*: creates the onboarding box on the harness, with the
-    /// onboarding prompt, and opens the conversation. Creating a box is demo-only here, and the
-    /// harness must have passed its check. Pressing it again goes back to the box.
+    /// onboarding prompt, and opens the conversation. The harness must have passed its
+    /// check. The box is made on the server, named and tagged, and its terminal goes live once it runs. Pressing it again goes back to the box.
     pub fn start_onboarding(&mut self) {
         if let Some(agent) =
             self.shell.onboarding.agent.clone().filter(|a| self.host(&a.host).is_some_and(|h| h.find(&a.id).is_some()))
@@ -151,11 +179,6 @@ impl State {
             return;
         }
         let Some(h) = self.host(&host).filter(|h| h.connection.is_connected()) else { return };
-        if !h.is_demo() {
-            self.shell.onboarding.error =
-                Some("Starting onboarding creates a box, which only runs in the demo for now.".into());
-            return;
-        }
         let Some(project) = h.project_id.clone() else { return };
         let (client, generation) = (h.client.clone(), h.generation);
         let mut request = Request::new(Operation::CreateBox).project(project);
@@ -179,15 +202,21 @@ impl State {
         match reply.result {
             Ok(b) => {
                 let target = BoxRef::new(&h.id, &b.id);
+                let wanted = BTreeMap::from([(TAG.to_owned(), String::new())]);
+                let named = !meta_missing(&b, "Getting started", &wanted);
                 if !h.boxes.iter().any(|x| x.id == b.id) {
                     h.boxes.push(b);
                 }
                 self.shell.onboarding.agent = Some(target.clone());
                 self.shell.onboarding.seen_request = false;
+                self.shell.onboarding.go_live = true;
+                if !named {
+                    self.spawn_meta(&target, "Getting started", wanted, false);
+                }
                 self.refresh_host(&reply.host);
                 self.open_onboarding_agent(&target);
             }
-            Err(e) => self.shell.onboarding.error = Some(e.message),
+            Err(e) => self.shell.onboarding.error = Some(format!("Couldn’t start onboarding. {}", e.message)),
         }
     }
 
@@ -210,6 +239,16 @@ impl State {
         let Some(agent) = self.shell.onboarding.agent.clone() else { return };
         if self.approvals.count_for_box(&agent.host, &agent.id) > 0 {
             self.shell.onboarding.seen_request = true;
+        }
+        // A box made a moment ago is still starting. Once it runs, its terminal goes live with the
+        // keyboard in it, so the person can type to the agent.
+        if self.shell.onboarding.go_live && self.on_onboarding_agent() {
+            let running = self.find_box(&agent).is_some_and(Sandbox::has_running_runtime);
+            if running {
+                self.shell.onboarding.go_live = false;
+                self.live_selection = Some(agent.clone());
+                self.request_agent_focus();
+            }
         }
         let o = &self.shell.onboarding;
         if !self.on_onboarding_agent() || o.proposal_reading || o.proposal_next > now || o.created.is_some() {
@@ -245,8 +284,8 @@ impl State {
     }
 
     /// *Create it*: the manager, as you, a box of its own (not a child of the onboarding box),
-    /// tagged `manager`, `factory` and `repo`. Demo-only, and once: pressing it again changes
-    /// nothing.
+    /// tagged `manager`, `factory` and `repo`, with the Discobox API on. Once: pressing it again changes
+    /// nothing, and after a failure it only finishes what failed (no second box).
     pub fn create_proposed_manager(&mut self) {
         let o = &self.shell.onboarding;
         let (Some(proposal), Some(agent)) = (o.proposal.clone(), o.agent.clone()) else { return };
@@ -254,8 +293,11 @@ impl State {
             return;
         }
         let Some(h) = self.host(&agent.host).filter(|h| h.connection.is_connected()) else { return };
-        if !h.is_demo() {
-            self.shell.onboarding.create_error = Some("Creating a manager only runs in the demo for now.".into());
+        // The box exists and only its name and tags failed: finish those, don't make a second box.
+        if let Some(pending) = self.shell.onboarding.manager_meta.clone() {
+            self.shell.onboarding.creating = true;
+            self.shell.onboarding.create_error = None;
+            self.spawn_meta(&pending.target, &pending.name, pending.tags, true);
             return;
         }
         let Some(harness) = h.find(&agent.id).and_then(|b| b.config.harness_config_id.clone()) else { return };
@@ -266,11 +308,8 @@ impl State {
         request.name = Some(proposal.name.clone());
         request.repository = Some(proposal.factory.clone());
         request.discobox_api = Some(true);
-        request.tags = Some(BTreeMap::from([
-            (super::managers::MANAGER_TAG.to_owned(), String::new()),
-            ("factory".to_owned(), proposal.factory),
-            ("repo".to_owned(), proposal.repo),
-        ]));
+        request.prompt = Some(manager_prompt(&proposal));
+        request.tags = Some(manager_tags(&proposal));
         self.shell.onboarding.creating = true;
         self.shell.onboarding.create_error = None;
         self.jobs.spawn(move || {
@@ -287,14 +326,68 @@ impl State {
         match reply.result {
             Ok(b) => {
                 let target = BoxRef::new(&h.id, &b.id);
+                let name = self.shell.onboarding.proposal.as_ref().map(|p| p.name.clone()).unwrap_or_default();
+                let tags = self.shell.onboarding.proposal.as_ref().map(manager_tags).unwrap_or_default();
+                let named = !meta_missing(&b, &name, &tags);
                 if !h.boxes.iter().any(|x| x.id == b.id) {
                     h.boxes.push(b);
                 }
-                self.shell.onboarding.created = Some(target);
+                if named {
+                    self.shell.onboarding.created = Some(target);
+                } else {
+                    // The server made the box; now it is named and tagged `manager`.
+                    self.shell.onboarding.creating = true;
+                    self.spawn_meta(&target, &name, tags, true);
+                }
                 self.refresh_host(&reply.host);
             }
-            Err(e) => self.shell.onboarding.create_error = Some(e.message),
+            Err(e) => self.shell.onboarding.create_error = Some(format!("Couldn’t create the manager. {}", e.message)),
         }
+    }
+
+    /// Names and tags a box the server made (`PATCH …/meta`). The create request carries neither.
+    fn spawn_meta(&mut self, target: &BoxRef, name: &str, tags: BTreeMap<String, String>, manager: bool) {
+        let Some(h) = self.host(&target.host) else { return };
+        let Some(project) = h.project_id.clone() else { return };
+        let (client, generation, host) = (h.client.clone(), h.generation, h.id.clone());
+        let mut request = Request::new(Operation::BoxAction).project(project).sandbox(&target.id).action("meta");
+        request.name = Some(name.to_owned());
+        request.tags = Some(tags.clone());
+        if manager {
+            self.shell.onboarding.manager_meta =
+                Some(MetaPending { target: target.clone(), name: name.to_owned(), tags });
+        }
+        let target = target.clone();
+        self.jobs.spawn(move || {
+            let result = client.perform(&request).map(drop);
+            Msg::BoxMeta(Box::new(MetaReply { host, generation, target, manager, result }))
+        });
+    }
+
+    pub(super) fn apply_box_meta(&mut self, reply: MetaReply) {
+        if self.host(&reply.host).is_none_or(|h| h.generation != reply.generation) {
+            return;
+        }
+        let o = &mut self.shell.onboarding;
+        match (reply.manager, reply.result) {
+            (true, Ok(())) => {
+                o.creating = false;
+                o.manager_meta = None;
+                o.created = Some(reply.target);
+            }
+            (true, Err(e)) => {
+                o.creating = false;
+                o.create_error = Some(format!(
+                    "The manager’s box was made, but naming and tagging it failed. {} Try again finishes that; it won’t make a second box.",
+                    e.message
+                ));
+            }
+            (false, Err(e)) => {
+                o.error = Some(format!("The onboarding box was made, but naming it failed. {}", e.message))
+            }
+            (false, Ok(())) => {}
+        }
+        self.refresh_host(&reply.host);
     }
 
     /// *Open <manager>* on the card.
@@ -315,6 +408,32 @@ impl State {
             self.shell.onboarding.chosen = Some((host.to_owned(), id.to_owned()));
         }
     }
+}
+
+/// Tags on a manager: `manager`, and the factory and repository it works on.
+fn manager_tags(p: &Proposal) -> BTreeMap<String, String> {
+    BTreeMap::from([
+        (super::managers::MANAGER_TAG.to_owned(), String::new()),
+        ("factory".to_owned(), p.factory.clone()),
+        ("repo".to_owned(), p.repo.clone()),
+    ])
+}
+
+/// What a new manager is first told: who it is and its standing job.
+fn manager_prompt(p: &Proposal) -> String {
+    let mut text = format!("You are {}, a Discobox manager. You work on {}.", p.name, p.repo);
+    if !p.job.trim().is_empty() {
+        text.push_str(&format!(" Your standing job: {}", p.job.trim()));
+    }
+    text
+}
+
+/// True when the box the server returned lacks the name or one of the tags we meant it to have.
+fn meta_missing(b: &Sandbox, name: &str, tags: &BTreeMap<String, String>) -> bool {
+    let has_tags =
+        tags.iter().all(|(k, v)| b.meta.as_ref().and_then(|m| m.tags.as_ref()).and_then(|t| t.get(k)) == Some(v));
+    let has_name = name.is_empty() || b.meta.as_ref().and_then(|m| m.name.as_deref()) == Some(name);
+    !(has_tags && has_name)
 }
 
 /// The first proposal in the agent's folder, if it has written one that reads.

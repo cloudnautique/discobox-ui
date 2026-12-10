@@ -3875,26 +3875,124 @@ mod new_shell {
         never_says(&a11y, &["Create it"]);
     }
 
-    #[test]
-    fn a_computer_that_is_not_the_demo_refuses_to_create_the_manager() {
-        let mut s = proposed_step();
-        let host = s.shell.onboarding.agent.clone().unwrap().host;
-        struct NotDemo(crate::client::DemoClient);
-        impl crate::client::Client for NotDemo {
-            fn perform(&self, r: &crate::client::Request) -> crate::client::Result<Vec<u8>> {
-                self.0.perform(r)
+    /// A connected computer's server, as recorded: it answers a create with the box and no `meta`
+    /// (the body carries none), and the app then names and tags it with the `meta` box action.
+    struct Server {
+        demo: crate::client::DemoClient,
+        asked: std::sync::Mutex<Vec<crate::client::Request>>,
+        fail_meta: std::sync::atomic::AtomicBool,
+    }
+
+    impl crate::client::Client for Server {
+        fn perform(&self, r: &crate::client::Request) -> crate::client::Result<Vec<u8>> {
+            use std::sync::atomic::Ordering;
+            self.asked.lock().unwrap().push(r.clone());
+            if r.action.as_deref() == Some("meta") && self.fail_meta.swap(false, Ordering::Relaxed) {
+                return Err(crate::client::ClientError::new("HTTP 500: the pool is busy."));
             }
+            let body = self.demo.perform(r)?;
+            if r.operation == crate::client::Operation::CreateBox {
+                let mut b: serde_json::Value = serde_json::from_slice(&body).unwrap();
+                b.as_object_mut().unwrap().remove("meta");
+                return Ok(serde_json::to_vec(&b).unwrap());
+            }
+            Ok(body)
         }
-        let inner = crate::client::DemoClient::new(true);
-        s.hosts.iter_mut().find(|h| h.id == host).unwrap().client = std::sync::Arc::new(NotDemo(inner));
+    }
+
+    fn on_a_connected_computer(s: &mut State, fail_meta: bool) -> std::sync::Arc<Server> {
+        let host = s.shell.onboarding.agent.clone().unwrap().host;
+        let server = std::sync::Arc::new(Server {
+            demo: crate::client::DemoClient::new(true),
+            asked: Default::default(),
+            fail_meta: fail_meta.into(),
+        });
+        s.hosts.iter_mut().find(|h| h.id == host).unwrap().client = server.clone();
+        server
+    }
+
+    #[test]
+    fn a_connected_computer_makes_the_manager_then_names_and_tags_it() {
+        use crate::client::Operation;
+        let mut s = proposed_step();
+        let server = on_a_connected_computer(&mut s, false);
         let before = manager_count(&s);
         s.create_proposed_manager();
-        for t in 0..3 {
+        s.create_proposed_manager();
+        for t in 0..6 {
             s.tick(300.0 + f64::from(t) * 6.0);
         }
-        assert_eq!(manager_count(&s), before);
+        let asked = server.asked.lock().unwrap().clone();
+        let creates: Vec<_> = asked.iter().filter(|r| r.operation == Operation::CreateBox).collect();
+        assert_eq!(creates.len(), 1, "pressing it twice made one");
+        assert_eq!(creates[0].repository.as_deref(), Some("discobox-ai/factory-demo"));
+        assert_eq!(creates[0].discobox_api, Some(true));
+        assert!(creates[0].prompt.as_deref().unwrap().contains("Triage new issues every morning"), "the standing job");
+        let metas: Vec<_> = asked.iter().filter(|r| r.action.as_deref() == Some("meta")).collect();
+        assert_eq!(metas.len(), 1, "named and tagged once");
+        assert_eq!(metas[0].name.as_deref(), Some("terraform-manager"));
+        let tags = metas[0].tags.as_ref().unwrap();
+        assert_eq!(tags.get("manager").map(String::as_str), Some(""));
+        assert_eq!(tags.get("factory").map(String::as_str), Some("discobox-ai/factory-demo"));
+        assert_eq!(tags.get("repo").map(String::as_str), Some("acme/terraform-provider-acme"));
+        assert_eq!(manager_count(&s), before + 1);
+        assert!(s.shell.onboarding.created.is_some(), "Created once it is tagged");
+    }
+
+    #[test]
+    fn when_tagging_the_manager_fails_try_again_finishes_it_without_a_second_box() {
+        use crate::client::Operation;
+        let mut s = proposed_step();
+        let server = on_a_connected_computer(&mut s, true);
+        s.create_proposed_manager();
+        for t in 0..6 {
+            s.tick(300.0 + f64::from(t) * 6.0);
+        }
         assert!(s.shell.onboarding.created.is_none());
-        assert!(s.shell.onboarding.create_error.is_some());
+        let said = s.shell.onboarding.create_error.clone().expect("the card says why");
+        assert!(said.contains("the pool is busy") && said.contains("won’t make a second box"), "{said}");
+        s.create_proposed_manager();
+        for t in 0..6 {
+            s.tick(400.0 + f64::from(t) * 6.0);
+        }
+        assert!(s.shell.onboarding.created.is_some(), "the retry finished it");
+        let asked = server.asked.lock().unwrap().clone();
+        assert_eq!(asked.iter().filter(|r| r.operation == Operation::CreateBox).count(), 1);
+    }
+
+    #[test]
+    fn a_failed_create_says_why_in_plain_words_and_can_be_tried_again() {
+        let mut s = checked_step();
+        struct Refuse;
+        impl crate::client::Client for Refuse {
+            fn perform(&self, _: &crate::client::Request) -> crate::client::Result<Vec<u8>> {
+                Err(crate::client::ClientError::new("HTTP 503: no pool is accepting boxes."))
+            }
+        }
+        s.hosts[0].client = std::sync::Arc::new(Refuse);
+        s.start_onboarding();
+        for t in 0..4 {
+            s.tick(60.0 + f64::from(t));
+        }
+        let said = s.shell.onboarding.error.clone().expect("the card says why");
+        assert!(
+            said.starts_with("Couldn’t start onboarding.") && said.contains("no pool is accepting boxes"),
+            "{said}"
+        );
+        assert!(!s.shell.onboarding.starting, "and it can be pressed again");
+    }
+
+    #[test]
+    fn onboarding_goes_live_with_the_keyboard_once_the_box_runs() {
+        let mut s = checked_step();
+        s.start_onboarding();
+        for t in 0..8 {
+            s.tick(60.0 + f64::from(t) * 5.0);
+        }
+        let agent = s.shell.onboarding.agent.clone().unwrap();
+        assert!(s.find_box(&agent).unwrap().has_running_runtime());
+        assert!(!s.shell.onboarding.go_live, "it went live");
+        assert_eq!(s.live_selection.as_ref(), Some(&agent), "not a saved screen");
     }
 
     #[test]

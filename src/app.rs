@@ -370,6 +370,7 @@ pub enum Msg {
     Onboarding(Box<onboarding::Reply>),
     Proposal(Box<onboarding::ProposalReply>),
     ManagerCreated(Box<onboarding::CreatedReply>),
+    BoxMeta(Box<onboarding::MetaReply>),
     PoolResources(pool_resources::Target, pool_resources::Reply),
     Project { host: String, generation: u64, result: Result<String, ClientError> },
     Boxes { host: String, generation: u64, result: Result<Vec<Sandbox>, ClientError> },
@@ -437,7 +438,7 @@ pub struct State {
     window_focused: bool,
     pub selected: Option<BoxRef>,
     /// The selection allowed to attach after a direct pick or a successful Start.
-    live_selection: Option<BoxRef>,
+    pub(crate) live_selection: Option<BoxRef>,
     pub details: Option<Details>,
     pub task_rail: task_rail::TaskRail,
     terminal: Option<terminal::Pane>,
@@ -1262,6 +1263,7 @@ impl State {
             Msg::Onboarding(reply) => self.apply_onboarding(*reply),
             Msg::Proposal(reply) => self.apply_proposal(*reply),
             Msg::ManagerCreated(reply) => self.apply_manager_created(*reply),
+            Msg::BoxMeta(reply) => self.apply_box_meta(*reply),
             Msg::PoolResources(target, reply) => self.apply_pool_reply(target, reply),
             Msg::Project { host, generation, result } => {
                 let Some(h) = self.edit_host_inventory(&host).filter(|h| h.generation == generation) else { return };

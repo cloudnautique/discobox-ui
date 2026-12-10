@@ -87,9 +87,8 @@ fn create_box_call(req: &Request, project: &str, source: Option<serde_json::Valu
     if source.is_none() && req.repository.as_deref().is_some_and(|repo| !repo.trim().is_empty()) {
         return Err(ClientError::new("The repository must be read before the box is created."));
     }
-    if req.tags.is_some() {
-        return Err(ClientError::new("Creating a box with tags isn\u{2019}t available on a connected computer yet."));
-    }
+    // `name` and `tags` aren't in the create body: the box is made under a handle, then named and
+    // tagged with `PATCH …/meta` (the box action `meta`), as `discobox rename` and `discobox tag` do.
     let harness = valid_id(req.harness_id.as_deref(), "harness")?;
     let name = format!("box-{:016x}", rand::random::<u64>());
     let mut body = json!({ "config": { "name": name, "harnessConfigId": harness } });
@@ -192,6 +191,28 @@ fn route(req: &Request) -> Result<Call> {
                 "restart" | "repair" | "unarchive" | "purge" => Ok(lifecycle(format!("{base}/{action}"), None)),
                 "archive" => {
                     Ok(Call { method: "DELETE", path: base, body: None, deadline: ARCHIVE_DEADLINE, legacy: None })
+                }
+                "meta" => {
+                    let mut body = serde_json::Map::new();
+                    if let Some(name) = req.name.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
+                        if name.len() > 128 || name.chars().any(char::is_control) {
+                            return Err(ClientError::new("name must be one printable line of 1–128 bytes"));
+                        }
+                        body.insert("name".into(), serde_json::json!(name));
+                    }
+                    if let Some(tags) = &req.tags {
+                        body.insert("tags".into(), serde_json::json!(tags));
+                    }
+                    if body.is_empty() {
+                        return Err(ClientError::new("There is nothing to name or tag."));
+                    }
+                    Ok(Call {
+                        method: "PATCH",
+                        path: format!("{base}/meta"),
+                        body: Some(serde_json::to_vec(&body).unwrap()),
+                        deadline: DEFAULT_DEADLINE,
+                        legacy: None,
+                    })
                 }
                 "rename" => {
                     let name = req.name.as_deref().unwrap_or("").trim();

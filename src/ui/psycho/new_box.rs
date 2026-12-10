@@ -4,7 +4,7 @@
 //! Rust keeps the draft and decides what is enabled and what blocks Create (`NewBox`); the script
 //! lays it out. The modal sheet, the text fields (they edit text) and the Create button (the
 //! sheet's default button) stay Rust and are placed by name (`slot`), and the five menus are Rust
-//! popups that a press opens through `Action::NewBoxMenu`. Creating a box is demo-only.
+//! popups that a press opens through `Action::NewBoxMenu`. Creating a box goes through `CreateBox`.
 
 use super::Action;
 use crate::app::State;

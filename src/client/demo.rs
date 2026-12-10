@@ -235,6 +235,15 @@ impl Client for DemoClient {
                         }
                         inner.purged.insert(sandbox.clone());
                     }
+                    Some("meta") => {
+                        if let Some(name) = &request.name {
+                            b["displayName"] = json!(name);
+                            b["meta"]["name"] = json!(name);
+                        }
+                        if let Some(tags) = &request.tags {
+                            b["meta"]["tags"] = json!(tags);
+                        }
+                    }
                     Some("rename") => b["displayName"] = json!(request.name.clone().unwrap_or_default()),
                     Some("archive") => b["runtime"] = json!({"state":"archived","displayState":"archived"}),
                     Some("stop") | Some("unarchive") => {
