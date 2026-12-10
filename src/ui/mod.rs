@@ -18,6 +18,7 @@ mod pool_network;
 pub(crate) mod psycho;
 mod services;
 pub mod settings;
+mod shell_sidebar;
 mod shells;
 mod sidebar;
 mod task_rail;
@@ -37,19 +38,25 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let animate_lights = s.animates_lights(cx.is_reduced_motion());
     let mut body = row().grow(1.0).min_h(0.0).w_full();
     let sidebar = s.prefs.sidebar_visible && !s.in_focus_mode();
-    let width = cx.window_size().0 - if sidebar { s.sidebar_width } else { 0.0 };
+    let sidebar_width = if s.managers_shell() { shell_sidebar::WIDTH } else { s.sidebar_width };
+    let width = cx.window_size().0 - if sidebar { sidebar_width } else { 0.0 };
     if sidebar {
-        body = body.child(sidebar::sidebar(s, animate_lights, &p)).child(hairline_v(&p));
+        let bar = if s.managers_shell() {
+            shell_sidebar::sidebar(s, animate_lights, &p)
+        } else {
+            sidebar::sidebar(s, animate_lights, &p)
+        };
+        body = body.child(bar).child(hairline_v(&p));
     }
-    let mut root = col()
-        .key("root")
-        .w_full()
-        .h_full()
-        .fill(p.canvas)
-        .child(toolbar(s, &p))
-        .child(recovery_banners(s, &p))
-        .child(body.child(workspace::workspace(s, width, animate_lights, &p)))
-        .child(status_bar(s, &p));
+    // The new shell has one header row, header B, and no status bar: its toolbar's jobs moved
+    // (the menu to the brand row, refresh and the sidebar to chords) and approvals are Needs you.
+    let new_shell = s.managers_shell();
+    let mut root = col().key("root").w_full().h_full().fill(p.canvas);
+    root = if new_shell { root.child(titlebar_inset(&p)) } else { root.child(toolbar(s, &p)) };
+    root = root.child(recovery_banners(s, &p)).child(body.child(workspace::workspace(s, width, animate_lights, &p)));
+    if !new_shell || status_bar_has_news(s) {
+        root = root.child(status_bar(s, &p));
+    }
     if s.chooser.is_some() {
         root = root.child(chooser::chooser(s, animate_lights, &p));
     }
@@ -166,6 +173,18 @@ fn toolbar(s: &State, p: &Palette) -> El {
         )
 }
 
+/// On macOS the transparent titlebar still holds the traffic lights, so the new shell keeps a
+/// strip there that drags the window. Elsewhere the window manager draws the titlebar.
+fn titlebar_inset(p: &Palette) -> El {
+    if cfg!(target_os = "macos") { row().key("titlebar").w_full().h(28.0).fill(p.canvas).window_drag() } else { el() }
+}
+
+/// The new shell's window has no status bar unless something needs saying: a chord waiting for
+/// its second key, or reads that are paused or manual.
+fn status_bar_has_news(s: &State) -> bool {
+    s.leader.hint(&s.bindings).is_some() || !s.prefs.discobox_refresh_policy.is_normal()
+}
+
 /// One banner per computer in scope that is reconnecting or needs attention (§2.17).
 fn recovery_banners(s: &State, p: &Palette) -> El {
     let troubled = s.troubled_hosts();
@@ -185,6 +204,9 @@ fn recovery_banners(s: &State, p: &Palette) -> El {
                 "Trying again in {n} second{}. Your last-known boxes stay visible.",
                 if n == 1 { "" } else { "s" }
             ),
+            None if needs_action && h.failure.is_some() => {
+                "Settings › Diagnostics has these details to copy and send back.".to_owned()
+            }
             None if needs_action => h.connection.error().unwrap_or_default().to_string(),
             None => "Trying again now. Your last-known boxes stay visible.".into(),
         };
@@ -196,7 +218,11 @@ fn recovery_banners(s: &State, p: &Palette) -> El {
             .gap(2.0)
             .child(text(title).font(font::CALLOUT_SEMIBOLD).color(p.text))
             .child(text(body).font(font::CAPTION).color(p.text_secondary).max_lines(3));
-        if !needs_action && let Some(e) = h.connection.error() {
+        // Which step failed, the route tried and the error: what to read, and to send back.
+        if let Some(report) = h.diagnosis() {
+            detail =
+                detail.child(text(report).font(font::CAPTION).color(p.text_tertiary).max_lines(5).selectable(true));
+        } else if !needs_action && let Some(e) = h.connection.error() {
             detail = detail.child(text(e.to_string()).font(font::CAPTION).color(p.text_tertiary).truncate());
         }
         out = out.child(

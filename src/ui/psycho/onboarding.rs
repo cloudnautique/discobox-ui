@@ -1,0 +1,258 @@
+//! Onboarding of the new shell (docs/design/new-shell/SPEC.md §10 and §11), drawn by
+//! `psycho/onboarding/`. Step 1, the harness: pick one, sign it in, check that it runs.
+
+use super::Action;
+use super::harnesses::{CheckStep, steps};
+use crate::app::State;
+use crate::app::harness_check::Outcome;
+use crate::app::onboarding::Step;
+use crate::app::shell::Page;
+use serde::Serialize;
+
+/// A harness to pick on step 1.
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct Choice {
+    pub host: String,
+    pub id: String,
+    pub name: String,
+    /// *Own sign-in*, or *Not set up*; with the computer's name when there are several.
+    pub by: String,
+    pub selected: bool,
+}
+
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct HarnessStepModel {
+    /// The harnesses are read.
+    pub loaded: bool,
+    pub choices: Vec<Choice>,
+    /// The picked harness: its computer, id and name.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    pub name: String,
+    /// The picked harness is signed in.
+    pub signed_in: bool,
+    /// The check's steps, once it has been run.
+    pub steps: Vec<CheckStep>,
+    pub checking: bool,
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub problem: Option<String>,
+    /// The check passed: onboarding can start.
+    pub ready: bool,
+    /// Cancel goes back to Home: there are managers to go back to.
+    pub can_cancel: bool,
+    /// *Start onboarding with <Agent>*.
+    pub start: String,
+    /// Why Start is off, when it is.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub start_note: Option<String>,
+    /// Starting is under way.
+    pub starting: bool,
+    /// Why it couldn't start.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub animate: bool,
+}
+
+pub fn shown(s: &State) -> Option<Step> {
+    match s.shell.page {
+        Page::Onboarding(step) if s.managers_shell() => Some(step),
+        _ => None,
+    }
+}
+
+pub fn harness_step(s: &State, animate: bool) -> HarnessStepModel {
+    let offered = s.offered_harnesses();
+    let many = s.scoped_hosts().filter(|h| h.connection.is_connected()).count() > 1;
+    let picked = s.onboarding_harness();
+    let choices: Vec<Choice> = offered
+        .iter()
+        .map(|o| {
+            let by = if o.config.configured == Some(false) { "Not set up" } else { "Own sign-in" };
+            let computer = many.then(|| s.host(o.host).map(|h| h.name.clone())).flatten();
+            Choice {
+                host: o.host.to_owned(),
+                id: o.config.id.clone(),
+                name: o.config.name.clone(),
+                by: computer.map_or_else(|| by.to_owned(), |c| format!("{by} \u{b7} {c}")),
+                selected: picked.as_ref().is_some_and(|(h, i)| h == o.host && *i == o.config.id),
+            }
+        })
+        .collect();
+    let chosen = offered.iter().find(|o| picked.as_ref().is_some_and(|(h, i)| h == o.host && *i == o.config.id));
+    let name = chosen.map_or_else(String::new, |o| o.config.name.clone());
+    let signed_in = chosen.is_some_and(|o| o.config.configured != Some(false));
+    let check = picked.as_ref().and_then(|(h, i)| s.harness_check(h, i));
+    let ready = check.is_some_and(|c| c.outcome == Outcome::Passed);
+    let (start, start_note) = start_button(s, &name, ready);
+    HarnessStepModel {
+        loaded: s.harness_health() != crate::app::shell::Health::Loading,
+        choices,
+        host: picked.as_ref().map(|(h, _)| h.clone()),
+        id: picked.as_ref().map(|(_, i)| i.clone()),
+        name,
+        signed_in,
+        steps: check.map(steps).unwrap_or_default(),
+        checking: check.is_some_and(|c| c.outcome == Outcome::Running),
+        problem: check.and_then(|c| c.failure.as_ref().map(|(_, why)| why.clone()).or_else(|| c.cleanup.clone())),
+        ready,
+        can_cancel: !crate::app::managers::derive(s.scoped_hosts()).managers.is_empty(),
+        start,
+        start_note,
+        starting: s.shell.onboarding.starting,
+        error: s.shell.onboarding.error.clone(),
+        animate,
+    }
+}
+
+/// The Start button's label, and why it is off.
+fn start_button(s: &State, name: &str, ready: bool) -> (String, Option<String>) {
+    let started = s.shell.onboarding.agent.is_some();
+    let label = if started { format!("Back to {name}") } else { format!("Start onboarding with {name}") };
+    let note = if started || ready {
+        None
+    } else {
+        Some("Run the check first: onboarding starts once the harness has answered.".to_owned())
+    };
+    (label, note)
+}
+
+/// One line of *So far*.
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct SoFar {
+    pub label: String,
+    /// `done`, `waiting` or `todo`.
+    pub state: String,
+    /// What was settled, when it is.
+    pub value: String,
+}
+
+/// Step 2 of 2: what surrounds the onboarding box's terminal. The terminal is Rust's.
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct AgentStepModel {
+    /// The harness: *Getting started with <Agent>*.
+    pub agent: String,
+    /// Requests the agent raised that wait on you, as cards under the terminal.
+    pub needs: Vec<super::shell::Need>,
+    pub so_far: Vec<SoFar>,
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub proposal: Option<ProposalCard>,
+    pub animate: bool,
+}
+
+/// The manager the agent proposed, and where *Create it* stands.
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct ProposalCard {
+    pub name: String,
+    pub repo: String,
+    pub job: String,
+    pub factory: String,
+    /// `ready`, `creating` or `created`.
+    pub state: String,
+    /// Why it can't be made, when it can't.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+/// The onboarding box, when step 2 is showing.
+pub fn agent_box(s: &State) -> Option<(&crate::app::Host, &crate::model::Sandbox)> {
+    if !s.on_onboarding_agent() {
+        return None;
+    }
+    s.selected_box()
+}
+
+pub fn agent_step(s: &State, h: &crate::app::Host, b: &crate::model::Sandbox, animate: bool) -> AgentStepModel {
+    let agent = b
+        .config
+        .harness_config_id
+        .as_ref()
+        .and_then(|id| {
+            s.shell.configs(&h.id).and_then(|c| c.configs.as_ref()).and_then(|c| c.iter().find(|c| c.id == *id))
+        })
+        .map(|c| c.name.clone())
+        .or_else(|| b.harness_name())
+        .unwrap_or_else(|| "its harness".to_owned());
+    let needs: Vec<super::shell::Need> = s
+        .approvals
+        .host_items(&h.id)
+        .filter(|item| item.sandbox() == b.id)
+        .map(|item| super::shell::need_of(h, item))
+        .collect();
+    let read = if !needs.is_empty() {
+        ("waiting", "Waiting for you")
+    } else if s.shell.onboarding.seen_request {
+        ("done", "Answered")
+    } else {
+        ("todo", "")
+    };
+    let o = &s.shell.onboarding;
+    let row =
+        |label: &str, state: &str, value: &str| SoFar { label: label.into(), state: state.into(), value: value.into() };
+    let known = |label: &str, value: Option<&str>| match value {
+        Some(v) => row(label, "done", v),
+        None => row(label, "todo", ""),
+    };
+    let p = o.proposal.as_ref();
+    let created = o.created.is_some();
+    let so_far = vec![
+        known("Repository", p.map(|p| p.repo.as_str())),
+        row("Read access", read.0, read.1),
+        known("What to work on", p.map(|p| p.job.as_str()).filter(|j| !j.is_empty())),
+        match p {
+            Some(p) if created => row("Manager", "done", &p.name),
+            Some(p) if o.creating => row("Manager", "waiting", &format!("Creating {}", p.name)),
+            Some(p) => row("Manager", "waiting", &format!("{} is ready to create", p.name)),
+            None => row("Manager", "todo", ""),
+        },
+        row("Its access", "todo", ""),
+    ];
+    let proposal = p.map(|p| ProposalCard {
+        name: p.name.clone(),
+        repo: p.repo.clone(),
+        job: p.job.clone(),
+        factory: p.factory.clone(),
+        state: if created {
+            "created"
+        } else if o.creating {
+            "creating"
+        } else {
+            "ready"
+        }
+        .into(),
+        note: o
+            .create_error
+            .clone()
+            .or_else(|| (!h.is_demo()).then(|| "Creating a manager only runs in the demo for now.".to_owned())),
+    });
+    AgentStepModel { agent, needs, so_far, proposal, animate }
+}
+
+pub fn apply(s: &mut State, action: Action) {
+    match action {
+        Action::OnboardingChoose { host, id } => s.choose_onboarding_harness(&host, &id),
+        Action::OnboardingCancel {} => s.open_home(),
+        Action::OnboardingStart {} => s.start_onboarding(),
+        Action::OnboardingCreate {} => s.create_proposed_manager(),
+        Action::OnboardingOpenManager {} => s.open_created_manager(),
+        _ => {}
+    }
+}

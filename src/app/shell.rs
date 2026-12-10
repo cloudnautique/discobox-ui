@@ -1,0 +1,620 @@
+//! The new shell (docs/design/new-shell): which window the app shows, what its sidebar needs
+//! that the inventory doesn't hold (where harnesses stand), and where "+" and Review lead.
+//!
+//! Everything here is behind `shellLayout`: with the classic layout nothing in this module reads
+//! the server or changes what the window shows.
+
+use super::{Msg, State};
+use crate::approvals::Key as ApprovalKey;
+use crate::client::{Operation, Request, Result, decode};
+use crate::prefs::ShellLayout;
+use serde::Deserialize;
+use std::collections::BTreeMap;
+
+/// How often a computer's harness configurations are read again.
+const HARNESS_SECONDS: f64 = 30.0;
+/// A sign-in that may not list harnesses isn't let in a few seconds later.
+const REFUSED_SECONDS: f64 = 300.0;
+
+/// What the sidebar's workspace area shows when no box is open.
+#[derive(Clone, Copy, Debug, Default, Hash, PartialEq, Eq)]
+pub enum Page {
+    /// The selected box's workspace.
+    Box,
+    /// Home (§5): shown instead of any box until a box is opened, and what the window opens on.
+    #[default]
+    Home,
+    /// Harnesses (§6) and its Usage tab (§7), from the sidebar's Setup.
+    Harnesses(HarnessTab),
+    /// Onboarding (§10, §11): the harness step, then the conversation in its box.
+    Onboarding(super::onboarding::Step),
+}
+
+/// The tabs of the Harnesses page.
+#[derive(Clone, Copy, Debug, Default, Hash, PartialEq, Eq, serde::Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub enum HarnessTab {
+    #[default]
+    Harnesses,
+    Usage,
+}
+
+/// A manager's tabs (§2), in the header's order. Terminal and Files are its box's panes; the rest
+/// are pages.
+#[derive(Clone, Copy, Debug, Default, Hash, PartialEq, Eq, serde::Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub enum ManagerTab {
+    #[default]
+    Terminal,
+    Files,
+    Overview,
+    Reports,
+    Jobs,
+}
+
+impl ManagerTab {
+    /// A page the app draws, rather than one of the box's own panes.
+    pub fn is_page(self) -> bool {
+        matches!(self, Self::Overview | Self::Reports | Self::Jobs)
+    }
+}
+
+/// The panel's sections (§3). Workers and Activity are a manager's.
+#[derive(Clone, Copy, Debug, Default, Hash, PartialEq, Eq, serde::Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub enum PanelTab {
+    #[default]
+    Overview,
+    Services,
+    Workers,
+    Activity,
+}
+
+/// The panel's session state: tucked by default and not persisted. Docked and its corner are
+/// preferences (`panelDocked`, `panelCorner`).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Panel {
+    /// Floating and open over the terminal. A docked panel always shows.
+    pub open: bool,
+    /// The section it last opened at.
+    pub tab: PanelTab,
+}
+
+/// One harness configuration, as `…/harness-configs` lists it.
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct HarnessConfig {
+    pub id: String,
+    pub name: String,
+    /// `false`: listed but not set up. Absent: sign-in happens inside a box.
+    #[serde(default)]
+    pub configured: Option<bool>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DefaultProject {
+    default_harness_config_id: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct HarnessList {
+    harness_configs: Option<Vec<HarnessConfig>>,
+}
+
+/// One computer's harness configurations, read for the sidebar's Harnesses icon.
+#[derive(Default)]
+pub struct Harnesses {
+    generation: u64,
+    reading: bool,
+    next: f64,
+    /// None until the first read lands.
+    pub configs: Option<Vec<HarnessConfig>>,
+    /// The project's default harness, as the server last said.
+    pub default: Option<String>,
+    pub error: Option<String>,
+    /// A *Make default* in flight, for this harness.
+    pub making_default: Option<String>,
+    /// The last *Make default* failure.
+    pub default_error: Option<String>,
+}
+
+pub struct Reply {
+    host: String,
+    generation: u64,
+    result: Result<(Vec<HarnessConfig>, Option<String>)>,
+}
+
+/// *Make default*'s answer.
+pub struct DefaultReply {
+    host: String,
+    generation: u64,
+    harness: String,
+    result: Result<Option<String>>,
+}
+
+/// Where harnesses stand (DESIGN, "Harness first"). Slice 1 knows the first two; `pending` and
+/// `refused` come with the harness check (slice 5) and the server's refused listing (slice 11).
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
+pub enum Health {
+    /// The first read hasn't landed.
+    Loading,
+    /// No harness is set up.
+    None,
+    /// Some harness is set up.
+    Ready,
+    /// The computer refused the read (this sign-in may not list harnesses): neither set up nor not.
+    Unreadable,
+}
+
+#[derive(Default)]
+pub struct Shell {
+    pub page: Page,
+    /// *Details*: the classic inspector beside the workspace. Closed by default (§2).
+    pub details: bool,
+    /// `--classic`: the classic window for this run, whatever `shellLayout` says.
+    pub forced_classic: bool,
+    /// `--new-shell`: the managers shell for this run.
+    pub forced_new: bool,
+    /// The page a manager is on, for the manager it names; a manager opens on Terminal.
+    pub manager_tab: Option<(super::BoxRef, ManagerTab)>,
+    pub panel: Panel,
+    harnesses: BTreeMap<String, Harnesses>,
+    pub checks: super::harness_check::Checks,
+    pub onboarding: super::onboarding::Onboarding,
+    /// A manager's reports and wakes, by computer and box.
+    pub manager_files: BTreeMap<(String, String), super::manager_files::ManagerFiles>,
+    /// The box each running check made, until it is removed.
+    pub(super) check_boxes: BTreeMap<(String, String), String>,
+}
+
+impl Shell {
+    pub fn configs(&self, host: &str) -> Option<&Harnesses> {
+        self.harnesses.get(host)
+    }
+
+    fn harnesses_mut(&mut self, host: &str) -> Option<&mut Harnesses> {
+        self.harnesses.get_mut(host)
+    }
+}
+
+impl State {
+    /// The managers shell is showing.
+    pub fn managers_shell(&self) -> bool {
+        !self.shell.forced_classic && (self.shell.forced_new || self.prefs.shell_layout == ShellLayout::Managers)
+    }
+
+    /// View › New shell and Classic view.
+    pub fn set_shell_layout(&mut self, layout: ShellLayout) {
+        self.shell.forced_classic = false;
+        self.shell.forced_new = false;
+        if self.prefs.shell_layout != layout {
+            self.prefs.shell_layout = layout;
+            self.prefs_changed();
+        }
+    }
+
+    /// Where harnesses stand across the computers in scope that have listed their boxes.
+    pub fn harness_health(&self) -> Health {
+        let mut seen = false;
+        for h in self.scoped_hosts().filter(|h| h.connection.is_connected()) {
+            if let Some(configs) = self.shell.configs(&h.id).and_then(|c| c.configs.as_ref()) {
+                seen = true;
+                if configs.iter().any(|c| c.configured != Some(false)) {
+                    return Health::Ready;
+                }
+            }
+        }
+        if seen {
+            return Health::None;
+        }
+        let refused = self
+            .scoped_hosts()
+            .filter(|h| h.connection.is_connected())
+            .any(|h| self.shell.configs(&h.id).is_some_and(|c| c.configs.is_none() && c.error.is_some()));
+        if refused { Health::Unreadable } else { Health::Loading }
+    }
+
+    /// "+" beside Managers, and Home's buttons for a manager. Never a form (decision 1): the first
+    /// step of onboarding is the harness, which is also where a missing one is set up.
+    pub fn new_manager(&mut self) {
+        self.open_onboarding(super::onboarding::Step::Harness);
+    }
+
+    /// *Review* on a Needs you row: the approval sheet, on that request.
+    pub fn review_approval_row(&mut self, key: ApprovalKey) {
+        if self.approvals.rows().any(|row| row.key == key) {
+            self.open_approvals();
+            self.review_approval(key);
+        }
+    }
+
+    /// The selected box, when it is a manager.
+    pub fn selected_manager(&self) -> Option<(&super::Host, &crate::model::Sandbox)> {
+        self.selected_box().filter(|(_, b)| super::managers::is_manager(b))
+    }
+
+    /// The tab the selected manager shows. Files is the box's own Files pane.
+    pub fn manager_tab(&self) -> ManagerTab {
+        match &self.shell.manager_tab {
+            Some((target, tab)) if self.selected.as_ref() == Some(target) => *tab,
+            _ if self.files.visible => ManagerTab::Files,
+            _ => ManagerTab::Terminal,
+        }
+    }
+
+    /// Shows one of the selected manager's tabs.
+    pub fn set_manager_tab(&mut self, tab: ManagerTab) {
+        let Some(target) = self.selected.clone().filter(|_| self.selected_manager().is_some()) else { return };
+        if tab.is_page() {
+            self.shell.manager_tab = Some((target, tab));
+            return;
+        }
+        self.shell.manager_tab = None;
+        if (tab == ManagerTab::Files) != self.files.visible {
+            self.toggle_files();
+        }
+    }
+
+    /// A workspace the panel can sit on: any open box in the new shell.
+    pub fn panel_available(&self) -> bool {
+        self.managers_shell() && self.selected_box().is_some()
+    }
+
+    /// The panel is on screen, floating over the terminal or docked beside it.
+    pub fn panel_showing(&self) -> bool {
+        self.panel_available() && (self.shell.panel.open || self.prefs.panel_docked)
+    }
+
+    /// Where a pill, the chord or a panel control leaves the keyboard: with the agent, when the
+    /// workspace is on its terminal, so typing goes there (and tucks a floating panel).
+    fn panel_focus_terminal(&mut self) {
+        if !self.files.visible && !self.manager_tab().is_page() {
+            self.request_agent_focus();
+        }
+    }
+
+    /// Opens the panel at a section, from a pill. Docked, it stays docked and switches section.
+    pub fn open_panel(&mut self, tab: PanelTab) {
+        if !self.panel_available() {
+            return;
+        }
+        self.shell.panel = Panel { open: true, tab };
+        self.panel_focus_terminal();
+    }
+
+    /// The toggle pill and the chord: opens the panel at its last section, or tucks it. Docked,
+    /// it tucks and floats again.
+    pub fn toggle_panel(&mut self) {
+        if !self.panel_available() {
+            return;
+        }
+        if self.prefs.panel_docked {
+            self.prefs.panel_docked = false;
+            self.shell.panel.open = false;
+            self.prefs_changed();
+        } else {
+            self.shell.panel.open = !self.shell.panel.open;
+        }
+        self.panel_focus_terminal();
+    }
+
+    /// A key typed in the terminal: a floating panel tucks back into the pill bar. A docked one
+    /// stays.
+    pub fn tuck_panel(&mut self) -> bool {
+        let open = self.managers_shell() && self.shell.panel.open;
+        self.shell.panel.open = false;
+        open
+    }
+
+    /// Docks the panel beside the terminal, or floats it over it again (§3).
+    pub fn dock_panel(&mut self, docked: bool) {
+        if !self.panel_available() || self.prefs.panel_docked == docked {
+            return;
+        }
+        self.prefs.panel_docked = docked;
+        self.shell.panel.open = !docked;
+        self.prefs_changed();
+        self.panel_focus_terminal();
+    }
+
+    pub fn set_panel_corner(&mut self, corner: crate::prefs::PanelCorner) {
+        if self.prefs.panel_corner != corner {
+            self.prefs.panel_corner = corner;
+            self.prefs_changed();
+        }
+        self.panel_focus_terminal();
+    }
+
+    /// Home, shown instead of a box's workspace.
+    /// Setup's Harnesses icon, and the panel's Usage link: the page in place of any box.
+    pub fn open_harnesses(&mut self, tab: HarnessTab) {
+        self.shell.page = Page::Harnesses(tab);
+        self.selected = None;
+        self.live_selection = None;
+        self.box_selection.clear();
+    }
+
+    /// *Make default*: the server's `SetDefaultHarness`, confirmed by its answer.
+    pub fn make_default_harness(&mut self, host: &str, harness: &str) {
+        let Some(h) = self.host(host).filter(|h| h.connection.is_connected()) else { return };
+        let Some(project) = h.project_id.clone() else { return };
+        let (client, generation) = (h.client.clone(), h.generation);
+        let Some(state) = self.shell.harnesses_mut(host) else { return };
+        let offered =
+            state.configs.as_ref().is_some_and(|c| c.iter().any(|c| c.id == harness && c.configured != Some(false)));
+        if !offered || state.making_default.is_some() || state.default.as_deref() == Some(harness) {
+            return;
+        }
+        state.making_default = Some(harness.to_owned());
+        state.default_error = None;
+        let (host, harness) = (host.to_owned(), harness.to_owned());
+        self.jobs.spawn(move || {
+            let mut request = Request::new(Operation::SetDefaultHarness).project(&project);
+            request.harness_id = Some(harness.clone());
+            let result = client
+                .perform(&request)
+                .and_then(|body| decode::<DefaultProject>(Operation::SetDefaultHarness, &body))
+                .map(|p| p.default_harness_config_id);
+            Msg::HarnessDefault(DefaultReply { host, generation, harness, result })
+        });
+    }
+
+    pub(super) fn apply_harness_default(&mut self, reply: DefaultReply) {
+        let Some(state) = self.shell.harnesses.get_mut(&reply.host).filter(|s| s.generation == reply.generation) else {
+            return;
+        };
+        state.making_default = None;
+        match reply.result {
+            Ok(default) if default.as_deref() == Some(&reply.harness) => state.default = default,
+            Ok(_) => state.default_error = Some("The server did not confirm the default harness. Try again.".into()),
+            Err(error) => state.default_error = Some(error.message),
+        }
+    }
+
+    pub fn open_home(&mut self) {
+        self.shell.page = Page::Home;
+        self.selected = None;
+        self.live_selection = None;
+        self.box_selection.clear();
+    }
+
+    /// Reads each computer's harness configurations while the new shell shows.
+    pub(super) fn tick_shell(&mut self, now: f64) -> bool {
+        if !self.managers_shell() {
+            return false;
+        }
+        // A box opened from anywhere leaves Home.
+        self.tick_onboarding(now);
+        if self.selected.is_some() && !self.on_onboarding_agent() {
+            self.shell.page = Page::Box;
+        }
+        let manual = self.prefs.discobox_refresh_policy.manual;
+        let mut changed = false;
+        let live: Vec<String> =
+            self.hosts.iter().filter(|h| h.connection.is_connected()).map(|h| h.id.clone()).collect();
+        let before = self.shell.harnesses.len();
+        self.shell.harnesses.retain(|id, state| {
+            self.hosts.iter().any(|h| h.id == *id && h.connection.is_connected() && h.generation == state.generation)
+        });
+        changed |= before != self.shell.harnesses.len();
+        changed |= self.tick_manager_files(now);
+        for id in live {
+            let Some(host) = self.hosts.iter().find(|h| h.id == id) else { continue };
+            let Some(project) = host.project_id.clone() else { continue };
+            let state = self.shell.harnesses.entry(id.clone()).or_insert_with(|| Harnesses {
+                generation: host.generation,
+                next: now,
+                ..Default::default()
+            });
+            if state.reading || state.next > now || (manual && state.configs.is_some()) {
+                continue;
+            }
+            state.reading = true;
+            let (client, generation) = (host.client.clone(), host.generation);
+            self.jobs.spawn(move || {
+                let result = client
+                    .perform(&Request::new(Operation::Harnesses).project(&project))
+                    .and_then(|body| decode::<HarnessList>(Operation::Harnesses, &body))
+                    .map(|list| list.harness_configs.unwrap_or_default())
+                    .map(|configs| {
+                        // The default is a second read; without it the page just names none.
+                        let default = client
+                            .perform(&Request::new(Operation::DefaultProject))
+                            .and_then(|body| decode::<DefaultProject>(Operation::DefaultProject, &body))
+                            .ok()
+                            .and_then(|p| p.default_harness_config_id);
+                        (configs, default)
+                    });
+                Msg::ShellHarnesses(Reply { host: id, generation, result })
+            });
+        }
+        changed
+    }
+
+    /// Sets what a computer's harnesses read as, for tests and snap scenes.
+    pub fn set_harness_configs_for_test(&mut self, host: &str, configs: Vec<HarnessConfig>) {
+        if let Some(h) = self.shell.harnesses.get_mut(host) {
+            h.configs = Some(configs);
+            h.next = f64::INFINITY;
+        }
+    }
+
+    pub(super) fn shell_wake(&self) -> Option<f64> {
+        if !self.managers_shell() || self.prefs.discobox_refresh_policy.manual {
+            return None;
+        }
+        self.shell
+            .harnesses
+            .values()
+            .filter(|h| !h.reading)
+            .map(|h| h.next)
+            .chain(self.manager_files_wake())
+            .reduce(f64::min)
+    }
+
+    pub(super) fn apply_shell_harnesses(&mut self, reply: Reply, now: f64) {
+        let Some(state) = self.shell.harnesses.get_mut(&reply.host).filter(|s| s.generation == reply.generation) else {
+            return;
+        };
+        state.reading = false;
+        state.next = now + HARNESS_SECONDS;
+        match reply.result {
+            Ok((configs, default)) => {
+                state.configs = Some(configs);
+                // A *Make default* in flight owns the answer until it lands.
+                if state.making_default.is_none() {
+                    state.default = default;
+                }
+                state.error = None;
+            }
+            Err(error) => {
+                if error.kind == crate::client::ErrorKind::Unauthorized || matches!(error.http_status, Some(401 | 403))
+                {
+                    state.next = now + REFUSED_SECONDS;
+                }
+                state.error = Some(error.message);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::hosts;
+    use crate::prefs::Prefs;
+
+    fn shell_state() -> State {
+        let mut s = State::new(vec![hosts::demo()], Prefs::default());
+        s.prefs.shell_layout = ShellLayout::Managers;
+        s.jobs.set_inline(true);
+        s.connect_all();
+        for t in 0..4 {
+            s.tick(f64::from(t));
+        }
+        s
+    }
+
+    #[test]
+    fn the_shell_switch_follows_the_pref_and_the_run_flags() {
+        let mut s = State::new(vec![hosts::demo()], Prefs::default());
+        assert!(!s.managers_shell(), "classic until told otherwise");
+        s.set_shell_layout(ShellLayout::Managers);
+        assert!(s.managers_shell());
+        s.shell.forced_classic = true;
+        assert!(!s.managers_shell(), "--classic wins for the run");
+        s.set_shell_layout(ShellLayout::Classic);
+        assert!(!s.managers_shell() && !s.shell.forced_classic);
+        s.shell.forced_new = true;
+        assert!(s.managers_shell(), "--new-shell shows it for the run");
+    }
+
+    #[test]
+    fn harnesses_are_read_only_while_the_new_shell_shows() {
+        let mut s = State::new(vec![hosts::demo()], Prefs::default());
+        s.jobs.set_inline(true);
+        s.connect_all();
+        for t in 0..4 {
+            s.tick(f64::from(t));
+        }
+        assert_eq!(s.harness_health(), Health::Loading, "classic never reads them");
+        s.set_shell_layout(ShellLayout::Managers);
+        for t in 4..8 {
+            s.tick(f64::from(t));
+        }
+        assert_eq!(s.harness_health(), Health::Ready, "the demo has configured harnesses");
+    }
+
+    #[test]
+    fn a_refused_sign_in_asks_for_harnesses_and_requests_every_five_minutes_not_every_few_seconds() {
+        let mut s = State::new(vec![hosts::demo_refused()], Prefs::default());
+        s.set_shell_layout(ShellLayout::Managers);
+        s.jobs.set_inline(true);
+        s.connect_all();
+        for t in 0..8 {
+            s.tick(f64::from(t));
+        }
+        assert_eq!(s.harness_health(), Health::Unreadable);
+        let harnesses = s.shell_wake().expect("it asks again, eventually");
+        assert!(harnesses >= 300.0, "harness configs wait minutes after a refusal: {harnesses}");
+        let requests = s.approvals_wake().expect("so do requests");
+        assert!(requests >= 300.0, "requests wait minutes after a refusal: {requests}");
+    }
+
+    #[test]
+    fn a_refused_box_details_read_is_not_repeated_every_thirty_seconds() {
+        let mut s = State::new(vec![hosts::demo_refused()], Prefs::default());
+        s.set_shell_layout(ShellLayout::Managers);
+        s.jobs.set_inline(true);
+        s.connect_all();
+        for t in 0..8 {
+            s.tick(f64::from(t));
+        }
+        s.select(crate::app::BoxRef::new("demo", "demo-ui"));
+        for t in 8..16 {
+            s.tick(f64::from(t));
+        }
+        let d = s.details.as_ref().expect("details of the open box");
+        assert!(d.error.is_some(), "the refusal is shown");
+        assert!(d.next_execs >= 300.0, "its terminals are asked again in minutes: {}", d.next_execs);
+    }
+
+    #[test]
+    fn plus_opens_the_harness_step_of_onboarding_whether_or_not_one_is_ready() {
+        let mut s = shell_state();
+        s.new_manager();
+        assert_eq!(s.shell.page, Page::Onboarding(super::super::onboarding::Step::Harness));
+        assert!(s.new_box.is_none(), "never a form");
+        assert!(s.selected.is_none(), "the step replaces the box");
+        s.open_home();
+        s.shell.harnesses.get_mut("demo").unwrap().configs = Some(Vec::new());
+        s.new_manager();
+        assert_eq!(s.shell.page, Page::Onboarding(super::super::onboarding::Step::Harness));
+    }
+
+    #[test]
+    fn a_stale_harness_read_is_dropped() {
+        let mut s = shell_state();
+        let generation = s.host("demo").unwrap().generation;
+        s.apply_shell_harnesses(
+            Reply { host: "demo".into(), generation: generation + 1, result: Ok((Vec::new(), None)) },
+            9.0,
+        );
+        assert_eq!(s.harness_health(), Health::Ready, "an answer for an old connection changes nothing");
+    }
+
+    #[test]
+    fn home_clears_the_selection_and_opening_a_box_leaves_it() {
+        let mut s = shell_state();
+        assert_eq!(s.shell.page, Page::Home, "the window opens on Home");
+        assert!(s.selected.is_none(), "and a refresh doesn't pick a box for it");
+        s.select(crate::app::BoxRef::new("demo", "demo-ui"));
+        s.tick(5.0);
+        assert_eq!(s.shell.page, Page::Box);
+        s.open_home();
+        assert!(s.selected.is_none());
+        assert_eq!(s.shell.page, Page::Home);
+        let (rows, generation) = (s.hosts[0].boxes.clone(), s.hosts[0].generation);
+        s.apply(Msg::Boxes { host: "demo".into(), generation, result: Ok(rows) }, 50.0);
+        assert!(s.selected.is_none(), "a refresh doesn't undo Home");
+        s.select(crate::app::BoxRef::new("demo", "demo-ui"));
+        s.tick(10.0);
+        assert_eq!(s.shell.page, Page::Box);
+    }
+
+    #[test]
+    fn review_opens_the_approval_sheet_on_that_request_and_ignores_an_unknown_one() {
+        let mut s = shell_state();
+        let key = s.approvals.rows().next().expect("the demo has requests").key.clone();
+        s.review_approval_row(ApprovalKey { host: "demo".into(), kind: "credential".into(), id: "nope".into() });
+        assert!(!s.approvals.open, "a request that is gone opens nothing");
+        s.review_approval_row(key.clone());
+        assert!(s.approvals.open);
+        assert_eq!(s.approvals.review.as_ref().map(|r| r.item.key.clone()), Some(key));
+    }
+}

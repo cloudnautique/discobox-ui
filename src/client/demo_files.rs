@@ -3,14 +3,45 @@ use super::{ClientError, Result};
 use std::collections::BTreeMap;
 use std::io::Read as _;
 
+/// A demo box's home: `~` in a path.
+const HOME: &str = "/home/demo";
+
+/// A demo file's modification time, relative to now.
+#[derive(Clone, Copy)]
+enum Change {
+    /// This many seconds from now (negative: ago).
+    From(i64),
+    /// At this local time, this many days from today: a wake lands on a clean time.
+    At { days: i64, hour: u32, minute: u32 },
+}
+
+impl Change {
+    fn epoch(self) -> i64 {
+        use chrono::{Duration, Local, TimeZone};
+        let now = crate::usage::unix_now();
+        match self {
+            Self::From(seconds) => now + seconds,
+            Self::At { days, hour, minute } => {
+                let day = Local::now().date_naive() + Duration::days(days);
+                day.and_hms_opt(hour, minute, 0)
+                    .and_then(|t| Local.from_local_datetime(&t).earliest())
+                    .map_or(now, |t| t.timestamp())
+            }
+        }
+    }
+}
+
 pub(super) struct DemoFiles {
     data: BTreeMap<String, (Option<Vec<u8>>, u64)>,
     version: u64,
+    /// When a file changed, so a listing is always current.
+    changed: BTreeMap<String, Change>,
 }
 
 impl DemoFiles {
-    pub(super) fn new(workdir: &str) -> Self {
+    pub(super) fn new(workdir: &str, sandbox: &str) -> Self {
         let mut data = BTreeMap::new();
+        let mut changed = BTreeMap::new();
         for path in ["/", "/workspace", workdir] {
             data.insert(path.into(), (None, 1));
         }
@@ -39,7 +70,54 @@ impl DemoFiles {
             format!("{workdir}/large.log"),
             (Some(b"Build output: waiting for the next job.\n".repeat(140_000)), 1),
         );
-        Self { data, version: 1 }
+        if sandbox == "demo-manager" {
+            // What a manager leaves in its box: reports it wrote, and the wakes it set.
+            let home = |path: &str| format!("{HOME}/{path}");
+            for dir in ["", "reports", ".discobox", ".discobox/wake", ".discobox/wake/.done"] {
+                data.insert(home(dir).trim_end_matches('/').to_owned(), (None, 1));
+            }
+            for (path, text, at) in [
+                (
+                    "reports/first-assessment.md",
+                    include_str!("../../assets/demo/manager/first-assessment.md"),
+                    Change::From(-3 * 86_400 - 7_200),
+                ),
+                (
+                    "reports/2026-w50-review-queue.md",
+                    include_str!("../../assets/demo/manager/review-queue.md"),
+                    Change::From(-5_400),
+                ),
+                (
+                    ".discobox/wake/triage-new-issues",
+                    "Triage new issues\nLabel what came in overnight and start a worker for each.\n",
+                    Change::At { days: 1, hour: 9, minute: 0 },
+                ),
+                (
+                    ".discobox/wake/nudge-reviews",
+                    "Nudge reviews that have waited over 7 days\nAsk the author or a maintainer, once.\n",
+                    Change::At { days: 3, hour: 9, minute: 0 },
+                ),
+                (".discobox/wake/.done/triage-last-week", "Triage new issues\n", Change::From(-86_400)),
+            ] {
+                data.insert(home(path), (Some(text.as_bytes().to_vec()), 1));
+                changed.insert(home(path), at);
+            }
+        }
+        Self { data, version: 1, changed }
+    }
+
+    /// The proposal an onboarding agent writes: one manager, for the demo's repository.
+    pub(super) fn ensure_proposal(&mut self) {
+        let dir = format!("{HOME}/.discobox/proposals");
+        if self.data.contains_key(&dir) {
+            return;
+        }
+        for path in [HOME.to_owned(), format!("{HOME}/.discobox"), dir.clone()] {
+            self.data.entry(path).or_insert((None, 1));
+        }
+        let proposal = r#"{"name":"terraform-manager","repo":"acme/terraform-provider-acme","job":"Triage new issues every morning","factory":"discobox-ai/factory-demo"}"#;
+        self.data.insert(format!("{dir}/terraform-manager.json"), (Some(proposal.as_bytes().to_vec()), 1));
+        self.changed.insert(format!("{dir}/terraform-manager.json"), Change::From(-60));
     }
 
     pub(super) fn request(&mut self, path: &str, op: FileOp, progress: Progress) -> Result<FileReply> {
@@ -54,7 +132,11 @@ impl DemoFiles {
                     .data
                     .iter()
                     .filter(|(child, _)| **child != path && parent(child) == path)
-                    .map(|(child, data)| metadata(child, data))
+                    .map(|(child, data)| {
+                        let mut entry = metadata(child, data);
+                        entry.modified = self.changed.get(child).map(|at| at.epoch() as f64);
+                        entry
+                    })
                     .collect();
                 Ok(FileReply::Listing(Listing { path, entries }))
             }
@@ -122,11 +204,20 @@ fn metadata(path: &str, data: &(Option<Vec<u8>>, u64)) -> Entry {
         kind: if data.0.is_some() { "file".into() } else { "directory".into() },
         size: data.0.as_ref().map_or(0, |b| b.len() as u64),
         version: data.1.to_string(),
+        modified: None,
     }
 }
 
 fn canonical(path: &str) -> Result<String> {
     let mut parts = Vec::new();
+    let home;
+    let path = match path.strip_prefix('~') {
+        Some(rest) if rest.is_empty() || rest.starts_with('/') => {
+            home = format!("{HOME}{rest}");
+            home.as_str()
+        }
+        _ => path,
+    };
     if !path.starts_with('/') {
         return Err(ClientError::new("Enter an absolute folder path."));
     }

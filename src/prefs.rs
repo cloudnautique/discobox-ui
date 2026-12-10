@@ -91,6 +91,35 @@ impl Grouping {
     }
 }
 
+/// Which window the app shows (`shellLayout`): today's classic one, or the managers shell
+/// (docs/design/new-shell/SPEC.md §12). discobox-ui has no equivalent key.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ShellLayout {
+    #[default]
+    Classic,
+    Managers,
+}
+
+/// Where the floating panel sits over the terminal (`panelCorner`, SPEC §12).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PanelCorner {
+    TopLeft,
+    #[default]
+    TopRight,
+    BottomLeft,
+    BottomRight,
+}
+
+impl PanelCorner {
+    pub const ALL: [PanelCorner; 4] = [Self::TopLeft, Self::TopRight, Self::BottomLeft, Self::BottomRight];
+
+    pub fn from_index(i: u8) -> Option<Self> {
+        Self::ALL.get(usize::from(i)).copied()
+    }
+}
+
 fn yes() -> bool {
     true
 }
@@ -198,6 +227,13 @@ pub struct Prefs {
     pub last_box: BTreeMap<String, String>,
     #[serde(rename = "harnessLaunchDefaults.v1", deserialize_with = "lenient")]
     pub harness_launch_defaults: HarnessLaunchDefaults,
+    #[serde(deserialize_with = "lenient")]
+    pub shell_layout: ShellLayout,
+    /// The panel is docked beside the terminal, window-wide (`panelDocked`).
+    #[serde(deserialize_with = "lenient")]
+    pub panel_docked: bool,
+    #[serde(deserialize_with = "lenient")]
+    pub panel_corner: PanelCorner,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -254,6 +290,9 @@ impl Default for Prefs {
             scope: None,
             last_box: BTreeMap::new(),
             harness_launch_defaults: HarnessLaunchDefaults::default(),
+            shell_layout: ShellLayout::Classic,
+            panel_docked: false,
+            panel_corner: PanelCorner::TopRight,
         }
     }
 }
@@ -401,6 +440,27 @@ mod tests {
         assert_eq!(p.harness_usage_shelf_height, 150.0);
         assert_eq!(p.computer_name, None);
         assert!(!p.disable_terminal_recovery);
+    }
+
+    #[test]
+    fn the_shell_layout_is_classic_unless_the_file_says_managers() {
+        assert_eq!(Prefs::default().shell_layout, ShellLayout::Classic);
+        assert_eq!(Prefs::parse(br#"{"shellLayout":"managers"}"#).unwrap().shell_layout, ShellLayout::Managers);
+        assert_eq!(Prefs::parse(br#"{"shellLayout":"sideways"}"#).unwrap().shell_layout, ShellLayout::Classic);
+        assert_eq!(Prefs::parse(br#"{"shellLayout":7}"#).unwrap().shell_layout, ShellLayout::Classic);
+    }
+
+    #[test]
+    fn the_panel_is_floating_at_the_top_right_unless_the_file_says_otherwise() {
+        let d = Prefs::default();
+        assert!(!d.panel_docked);
+        assert_eq!(d.panel_corner, PanelCorner::TopRight);
+        let p = Prefs::parse(br#"{"panelDocked":true,"panelCorner":"bottomLeft"}"#).unwrap();
+        assert!(p.panel_docked);
+        assert_eq!(p.panel_corner, PanelCorner::BottomLeft);
+        let p = Prefs::parse(br#"{"panelDocked":"yes","panelCorner":"middle"}"#).unwrap();
+        assert!(!p.panel_docked);
+        assert_eq!(p.panel_corner, PanelCorner::TopRight);
     }
 
     #[test]

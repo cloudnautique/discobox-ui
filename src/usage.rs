@@ -58,6 +58,9 @@ struct Cursor {
     retry_at: f64,
 }
 
+/// How long a refused usage read waits before asking again.
+const REFUSED_SECONDS: f64 = 300.0;
+
 #[derive(Clone, Default)]
 pub struct Snapshot {
     pub readings: BTreeMap<String, Reading>,
@@ -115,7 +118,10 @@ impl State {
 
     fn usage_interval(&self) -> Option<f64> {
         let policy = self.prefs.discobox_refresh_policy;
-        if !self.usage.show_details && (!self.prefs.harness_usage_expanded || !self.prefs.sidebar_visible)
+        // The new shell's pill bar and panel show the reading on every box, so it is read always.
+        if !self.managers_shell()
+            && !self.usage.show_details
+            && (!self.prefs.harness_usage_expanded || !self.prefs.sidebar_visible)
             || policy.manual
             || policy.pause_usage
         {
@@ -188,7 +194,13 @@ impl State {
                 computer.snapshot = snapshot;
                 computer.error = None;
             }
-            Err(error) => computer.error = Some(format!("Usage unavailable: {}", error.message)),
+            Err(error) => {
+                // A sign-in that is refused isn't let in a few seconds later: ask again in five minutes.
+                if matches!(error.http_status, Some(401 | 403)) {
+                    computer.next = now + REFUSED_SECONDS;
+                }
+                computer.error = Some(format!("Usage unavailable: {}", error.message));
+            }
         }
     }
 }

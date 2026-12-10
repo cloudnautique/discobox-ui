@@ -3,7 +3,7 @@
 //! demo fixtures. Operations keep discobox-ui's companion names so the two stay comparable.
 
 mod api;
-pub use api::server_error_message;
+pub use api::{OWN_BOX, server_error_message};
 pub mod attach;
 mod demo;
 mod demo_files;
@@ -153,6 +153,10 @@ pub struct Request {
     pub sensitive_value: Option<zeroize::Zeroizing<String>>,
     #[serde(rename = "discoboxAPI", skip_serializing_if = "Option::is_none")]
     pub discobox_api: Option<bool>,
+    /// Tags for a created box. The server's create takes none from the app yet, so only the demo
+    /// honours them and a real connection refuses the request.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tags: Option<std::collections::BTreeMap<String, String>>,
 }
 
 impl fmt::Debug for Request {
@@ -182,6 +186,7 @@ impl Request {
             payload: None,
             sensitive_value: None,
             discobox_api: None,
+            tags: None,
         }
     }
 
@@ -227,11 +232,24 @@ pub struct ClientError {
     pub message: String,
     pub kind: ErrorKind,
     pub http_status: Option<u16>,
+    /// The step of connecting that failed, when the error knows (the key store, enrollment).
+    pub step: Option<crate::net::diagnosis::Step>,
 }
 
 impl ClientError {
     pub fn new(message: impl Into<String>) -> ClientError {
-        ClientError { message: message.into(), kind: ErrorKind::Other, http_status: None }
+        ClientError { message: message.into(), kind: ErrorKind::Other, http_status: None, step: None }
+    }
+
+    /// The server said this sign-in may not do that: asking again won't change the answer for a
+    /// while, so callers wait minutes, not seconds.
+    pub fn refused(&self) -> bool {
+        self.kind == ErrorKind::Unauthorized || matches!(self.http_status, Some(401 | 403))
+    }
+
+    pub fn step(mut self, step: crate::net::diagnosis::Step) -> ClientError {
+        self.step = Some(step);
+        self
     }
 
     pub fn kind(mut self, kind: ErrorKind) -> ClientError {

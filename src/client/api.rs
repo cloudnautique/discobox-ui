@@ -87,6 +87,9 @@ fn create_box_call(req: &Request, project: &str, source: Option<serde_json::Valu
     if source.is_none() && req.repository.as_deref().is_some_and(|repo| !repo.trim().is_empty()) {
         return Err(ClientError::new("The repository must be read before the box is created."));
     }
+    if req.tags.is_some() {
+        return Err(ClientError::new("Creating a box with tags isn\u{2019}t available on a connected computer yet."));
+    }
     let harness = valid_id(req.harness_id.as_deref(), "harness")?;
     let name = format!("box-{:016x}", rand::random::<u64>());
     let mut body = json!({ "config": { "name": name, "harnessConfigId": harness } });
@@ -217,9 +220,34 @@ pub fn server_error_message(body: &[u8]) -> String {
     struct Wrapped {
         error: String,
     }
-    match serde_json::from_slice::<Wrapped>(body) {
+    let message = match serde_json::from_slice::<Wrapped>(body) {
         Ok(w) if !w.error.trim().is_empty() => w.error.trim().to_string(),
         _ => String::from_utf8_lossy(body).trim().to_string(),
+    };
+    calm_refusal(message)
+}
+
+/// What the server says when the caller's own identity isn't allowed to do something, as a
+/// sentence a person can read. A box (or a manager) that this sign-in doesn't lead answers
+/// `direct parent permission required: … run \`discobox adopt …\``, and a sign-in that lacks a role
+/// answers `sandbox role permission required for GET /projects/…`. Both are about who is asking, so
+/// the page that shows them says so calmly instead of printing a CLI hint nobody here can run.
+fn calm_refusal(message: String) -> String {
+    calm_refusal_in(message, crate::hosts::own_box_id())
+}
+
+/// What a box is told when it asks the server to open itself.
+pub const OWN_BOX: &str = "A box can\u{2019}t open itself through the server.";
+
+fn calm_refusal_in(message: String, own: Option<&str>) -> String {
+    if message.contains("direct parent permission required") && own.is_some_and(|own| message.contains(own)) {
+        OWN_BOX.to_owned()
+    } else if message.contains("direct parent permission required") {
+        "This sign-in doesn\u{2019}t lead this box, so Discobox can\u{2019}t open it from here.".to_owned()
+    } else if message.contains("role permission required") {
+        "This sign-in isn\u{2019}t allowed to read that here.".to_owned()
+    } else {
+        message
     }
 }
 
@@ -280,7 +308,7 @@ impl ApiClient {
             _ => ErrorKind::Other,
         };
         let message = if message.is_empty() { format!("The server answered {}", res.status) } else { message };
-        Err(ClientError { message, kind, http_status: Some(res.status) })
+        Err(ClientError { message, kind, http_status: Some(res.status), step: None })
     }
 }
 impl Client for ApiClient {
@@ -361,7 +389,12 @@ impl Client for ApiClient {
             let base = format!("/projects/{project}/sandboxes/{sandbox}");
             let res = self.transport.request("GET", &base, None, DEFAULT_DEADLINE).await?;
             if res.status != 200 {
-                return Err(ClientError::new(server_error_message(&res.body)));
+                let mut error = ClientError::new(server_error_message(&res.body));
+                error.http_status = Some(res.status);
+                if matches!(res.status, 401 | 403) {
+                    error.kind = ErrorKind::Unauthorized;
+                }
+                return Err(error);
             }
             let b: crate::model::Sandbox = serde_json::from_slice(&res.body).map_err(super::files::file_error)?;
             if !b.has_running_runtime() {
@@ -808,5 +841,21 @@ mod tests {
     fn unwraps_server_errors() {
         assert_eq!(server_error_message(br#"{"error":" box not found "}"#), "box not found");
         assert_eq!(server_error_message(b"plain text\n"), "plain text");
+        // The two refusals a sign-in that doesn't lead a box gets, with their CLI hints.
+        let not_led = br#"{"error":"direct parent permission required: discobox sbx_x is not currently led by the caller, and creating it does not retain authority after release; to lead it, run `discobox adopt sbx_x --reason '<why>'` from the calling discobox and have a person approve the request in the console's inbox"}"#;
+        assert_eq!(
+            server_error_message(not_led),
+            "This sign-in doesn\u{2019}t lead this box, so Discobox can\u{2019}t open it from here."
+        );
+        let role = br#"{"error":"sandbox role permission required for GET /projects/default/harness-configs"}"#;
+        assert_eq!(server_error_message(role), "This sign-in isn\u{2019}t allowed to read that here.");
+    }
+
+    #[test]
+    fn a_box_asking_for_itself_is_told_it_cant_open_itself() {
+        let not_led = "direct parent permission required: discobox sbx_me is not currently led by the caller; run `discobox adopt sbx_me`";
+        assert_eq!(calm_refusal_in(not_led.into(), Some("sbx_me")), OWN_BOX);
+        assert!(calm_refusal_in(not_led.into(), Some("sbx_other")).contains("doesn\u{2019}t lead this box"));
+        assert!(calm_refusal_in(not_led.into(), None).contains("doesn\u{2019}t lead this box"));
     }
 }

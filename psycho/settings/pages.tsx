@@ -105,6 +105,23 @@ function diagnostics(m: SettingsModel): Child[] {
     <Section title="Terminal recovery" rows={recovery} />,
     <Section title="Scheduled companion reads this session" rows={reads} />,
   ];
+  const computers: Child[] = m.computers.map((c) => (
+    <col key={`computer-${c.name}`} px={12} py={9} gap={4}>
+      <row gap={8} align="center">
+        <text size={13} weight={500} color="text" grow={1} noWrap truncate>{c.name}</text>
+        <text {...CAPTION} noWrap>{c.status}</text>
+      </row>
+      <text {...CAPTION} color="text-secondary" wrap selectable>{`Route: ${c.route}`}</text>
+      {c.failure !== undefined && <text {...CAPTION} color="text-secondary" wrap selectable>{c.failure}</text>}
+    </col>
+  ));
+  computers.push(
+    <Note text="If connecting fails, copy these details and send them back. They hold no keys or tokens." />,
+    <col px={12} py={9}>
+      <Button key="copy-diagnostics" title="Copy Diagnostics" onPress={() => dispatch({ type: "copyDiagnostics" })} />
+    </col>,
+  );
+  sections.push(<Section title="Connections" rows={computers} />);
   if (m.legacyIdentityUsed) {
     sections.push(
       <Section title="Iroh identity" rows={[

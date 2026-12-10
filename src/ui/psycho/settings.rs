@@ -106,6 +106,23 @@ pub struct HostReads {
     pub cancelled: u32,
 }
 
+/// One computer's connection on the Diagnostics page: how it is reached and, when it failed, which
+/// step did.
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct ComputerDiagnosis {
+    pub name: String,
+    /// `Connected`, `Connecting…`, `Connection issue`, `Not connected`.
+    pub status: String,
+    /// The route it is reached by: socket, pipe, HTTPS or iroh.
+    pub route: String,
+    /// Which step failed, the route tried and the error, when it did.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub failure: Option<String>,
+}
+
 /// A binding's row on the Keybindings page. Its field is the slot `shortcut-<id>` or
 /// `command-<index>`.
 #[derive(Clone, Debug, Hash, Serialize)]
@@ -228,6 +245,7 @@ pub struct SettingsModel {
     /// The refresh shortcut as this platform writes it (`⌘R`, `Ctrl+Shift+R`).
     pub refresh_shortcut: String,
     pub reads: Vec<HostReads>,
+    pub computers: Vec<ComputerDiagnosis>,
     /// This session fell back to the CLI's identity.
     pub legacy_identity_used: bool,
     #[cfg_attr(test, ts(optional))]
@@ -571,6 +589,16 @@ pub fn model(w: &Settings) -> Option<SettingsModel> {
                 cancelled: count(h.reads.cancelled),
             })
             .collect(),
+        computers: w
+            .hosts
+            .iter()
+            .map(|h| ComputerDiagnosis {
+                name: h.name.clone(),
+                status: crate::settings::status_label(h.status).to_owned(),
+                route: crate::net::diagnosis::route(&h.address),
+                failure: h.diagnosis.clone(),
+            })
+            .collect(),
         legacy_identity_used: w.legacy_identity_used,
         keybindings: (page == SettingsPage::Keybindings).then(|| keybindings(w)),
         connections: (page == SettingsPage::Connections).then(|| connections(w)),
@@ -825,6 +853,11 @@ pub fn apply(w: &mut Settings, action: Action, tx: Option<&mut Tx>) {
             }
         }
         // Copies only what the editor shows: the peer ID once loaded, and its enrollment command.
+        Action::CopyDiagnostics {} => {
+            if let Some(tx) = tx {
+                tx.copy(crate::settings::diagnostics_text(w));
+            }
+        }
         Action::CopyPeerId {} | Action::CopyEnrollment {} => {
             let peer = w.editor.as_ref().and_then(|e| e.peer_id.clone());
             if let (Some(peer), Some(tx)) = (peer, tx) {

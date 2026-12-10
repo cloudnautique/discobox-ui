@@ -4,6 +4,7 @@
 //! windows show the same thing.
 
 use crate::app::{Connection, State};
+use crate::client::ClientError;
 use crate::client::{ApiClient, Client, ErrorKind, Operation, Request};
 use crate::jobs::Jobs;
 use crate::keys::{AppAction, AppShortcuts, Command, CommandBindings};
@@ -62,6 +63,37 @@ pub enum RowStatus {
     Saved,
 }
 
+pub fn status_label(status: RowStatus) -> &'static str {
+    match status {
+        RowStatus::Connected => "Connected",
+        RowStatus::Busy(label) => label,
+        RowStatus::Issue => "Connection issue",
+        RowStatus::Saved => "Not connected",
+    }
+}
+
+/// Everything Diagnostics knows about connecting, as text to send back when something fails.
+pub fn diagnostics_text(w: &Settings) -> String {
+    let mut out =
+        format!("Discobox {} on {} {}\n", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH);
+    if w.legacy_identity_used {
+        out.push_str("Key: the CLI key was used because the OS secure store was unavailable.\n");
+    }
+    for h in &w.hosts {
+        out.push_str(&format!(
+            "\n{} ({})\nRoute: {}\n",
+            h.name,
+            status_label(h.status),
+            crate::net::diagnosis::route(&h.address)
+        ));
+        if let Some(failure) = &h.diagnosis {
+            out.push_str(failure);
+            out.push('\n');
+        }
+    }
+    out
+}
+
 /// One computer in Settings › Connections, as the main window sees it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct HostRow {
@@ -74,6 +106,8 @@ pub struct HostRow {
     pub saved: Option<usize>,
     pub status: RowStatus,
     pub error: Option<String>,
+    /// Which step failed, the route tried and the error.
+    pub diagnosis: Option<String>,
     /// Connected, connecting or recovering: something Disconnect can stop.
     pub live: bool,
     pub project: Option<Project>,
@@ -162,6 +196,7 @@ impl State {
                     saved: saved.iter().position(|k| k.as_deref() == Some(h.id.as_str())),
                     status,
                     error: h.connection.error().map(str::to_string),
+                    diagnosis: h.diagnosis(),
                     live: !matches!(h.connection, Connection::Disconnected),
                     project: h.project_id.as_ref().filter(|_| h.connection.is_connected()).map(|project| Project {
                         scope: Scope { host: h.id.clone(), generation: h.generation, project: project.clone() },
@@ -811,14 +846,17 @@ impl Settings {
         let Some((id, profile)) = self.begin_connection_test() else { return };
         self.jobs.spawn(move || {
             let name = profile.name.clone();
-            let result = Endpoint::parse(&profile.endpoint).map_err(|m| (m, false)).and_then(|endpoint| {
-                let options =
-                    IrohOptions { relays: profile.relays(), direct_only: profile.direct_only, identity: None };
-                ApiClient::new(endpoint, options)
-                    .perform(&Request::new(Operation::DefaultProject))
-                    .map(|_| ())
-                    .map_err(|e| (e.message.clone(), e.kind == ErrorKind::Unauthorized))
-            });
+            let address = profile.endpoint.clone();
+            let failed =
+                move |e: ClientError| (crate::net::diagnosis::report(&address, &e), e.kind == ErrorKind::Unauthorized);
+            let result = Endpoint::parse(&profile.endpoint)
+                .map_err(|m| ClientError::new(m).kind(ErrorKind::Transport))
+                .and_then(|endpoint| {
+                    let options =
+                        IrohOptions { relays: profile.relays(), direct_only: profile.direct_only, identity: None };
+                    ApiClient::new(endpoint, options).perform(&Request::new(Operation::DefaultProject)).map(|_| ())
+                })
+                .map_err(failed);
             Msg::Tested { id, name, result }
         });
     }
@@ -831,7 +869,11 @@ impl Settings {
         }
         e.loading_identity = true;
         self.jobs.spawn(|| {
-            Msg::PeerId(crate::net::identity::load().map(|key| PeerId(key.verifying_key().to_bytes()).display()))
+            Msg::PeerId(
+                crate::net::identity::load()
+                    .map(|key| PeerId(key.verifying_key().to_bytes()).display())
+                    .map_err(|f| format!("{}. {}", f.step.title(), f.message)),
+            )
         });
     }
 

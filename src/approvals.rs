@@ -87,7 +87,12 @@ struct Queue {
     items: Vec<Item>,
     counts: BTreeMap<String, usize>,
     error: Option<String>,
+    /// The server said this sign-in may not list requests: ask again in minutes, not seconds.
+    refused: bool,
 }
+
+/// How long a refused read of the requests waits before asking again.
+const REFUSED_SECONDS: f64 = 300.0;
 
 impl Queue {
     fn wake(&self, now: f64, manual: bool, presence: Presence, active: bool) -> Option<f64> {
@@ -106,7 +111,9 @@ impl Queue {
             (Presence::Hidden, _) => 10.0,
             _ => 5.0,
         };
-        let delay = if self.failures > 0 {
+        let delay = if self.refused {
+            REFUSED_SECONDS
+        } else if self.failures > 0 {
             let backoff = 20.0 * 2_f64.powi(self.failures as i32 - 1);
             if presence == Presence::Focused && active { backoff.min(30.0) } else { backoff }
         } else {
@@ -449,6 +456,11 @@ impl Approvals {
     pub fn error(&self) -> Option<&str> {
         self.queues.values().find_map(|q| q.error.as_deref())
     }
+
+    /// Some computer hasn't answered yet: *Nothing needs you* would be a guess until it does.
+    pub fn unread(&self) -> bool {
+        self.queues.values().any(|q| q.read_at.is_none() && q.error.is_none())
+    }
 }
 
 impl State {
@@ -684,6 +696,7 @@ impl State {
                 let mut review_changed = false;
                 let items_changed = match result {
                     Ok(items) => {
+                        q.refused = false;
                         if let Some(review) = self.approvals.review.as_mut().filter(|r| r.item.key.host == host)
                             && !review.busy
                             && !review.resolved
@@ -700,6 +713,7 @@ impl State {
                         }
                     }
                     Err(error) => {
+                        q.refused = matches!(error.http_status, Some(401 | 403));
                         q.error = Some(error.message);
                         matches!(error.http_status, Some(401 | 403 | 404 | 405))
                             && !std::mem::take(&mut q.items).is_empty()
@@ -788,6 +802,32 @@ impl State {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn requests_are_unread_until_the_computer_answers_either_way() {
+        use crate::app::Host;
+        use crate::client::DemoClient;
+        use std::sync::Arc;
+
+        let host = Host::new("demo", "Demo", "demo://", true, Arc::new(DemoClient::new(false)));
+        let mut state = State::new(vec![host], Default::default());
+        state.jobs.set_inline(true);
+        state.connect_all();
+        for _ in 0..5 {
+            state.tick(0.0);
+        }
+        state.approvals.queues.clear();
+        state.tick_approvals(0.0);
+        assert!(state.approvals.unread(), "asked, not answered: Nothing needs you would be a guess");
+        let generation = state.host("demo").unwrap().generation;
+        state.apply(Msg::Approvals { host: "demo".into(), generation, update: Update::Inbox(Ok(vec![])) }, 1.0);
+        assert!(!state.approvals.unread());
+        state.apply(
+            Msg::Approvals { host: "demo".into(), generation, update: Update::Inbox(Err(ClientError::new("nope"))) },
+            2.0,
+        );
+        assert!(!state.approvals.unread(), "a refusal is an answer: it says it couldn't read");
+    }
+
     #[test]
     fn inbox_poll_debounces_events_backs_off_and_reports_only_changes() {
         use crate::app::Host;

@@ -121,7 +121,7 @@ fn rejected(status: u16, body: &[u8]) -> ClientError {
         500..=599 => ErrorKind::Transport,
         _ => ErrorKind::Other,
     };
-    ClientError { message, kind, http_status: Some(status) }
+    ClientError { message, kind, http_status: Some(status), step: None }
 }
 
 #[cfg(all(test, unix))]

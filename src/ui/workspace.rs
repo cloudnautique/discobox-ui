@@ -8,6 +8,9 @@ use crate::theme::{Palette, font};
 use rune::{El, col, el, icon, row, text};
 
 pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El {
+    if s.managers_shell() {
+        return managers_workspace(s, width, animate_lights, p);
+    }
     let Some((h, b)) = s.selected_box() else {
         return col().key("workspace").grow(1.0).h_full().min_w(0.0).fill(p.canvas).child(notice(s, p)).child(
             col()
@@ -92,6 +95,139 @@ pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El
         .child(notice(s, p))
         .child(scripted_stopped_bar(s, h, b, animate_lights, p))
         .child(body)
+}
+
+/// A box in the managers shell (§2): header B over the terminal or files, with no task or
+/// services rail; the classic inspector shows only under *Details*.
+fn managers_workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El {
+    if let Some(tab) = super::psycho::harnesses::shown(s) {
+        return col()
+            .key("workspace")
+            .grow(1.0)
+            .h_full()
+            .min_w(0.0)
+            .fill(p.canvas)
+            .child(notice(s, p))
+            .child(s.psycho.render("harnessesPage", &super::psycho::harnesses::model(s, tab, animate_lights), p));
+    }
+    if let Some(step) = super::psycho::onboarding::shown(s) {
+        let view = match step {
+            crate::app::onboarding::Step::Harness => {
+                s.psycho.render("onboardingHarness", &super::psycho::onboarding::harness_step(s, animate_lights), p)
+            }
+            crate::app::onboarding::Step::Agent => match super::psycho::onboarding::agent_box(s) {
+                Some((h, b)) => {
+                    let model = super::psycho::onboarding::agent_step(s, h, b, animate_lights);
+                    let panes = super::audit_tools::companion(s, super::shells::panes(s, b, p), p);
+                    super::psycho::with_slots(vec![("onboarding-terminal".to_owned(), panes)], || {
+                        s.psycho.render("onboardingAgent", &model, p)
+                    })
+                }
+                None => el(),
+            },
+        };
+        return col().key("workspace").grow(1.0).h_full().min_w(0.0).fill(p.canvas).child(notice(s, p)).child(view);
+    }
+    let Some((h, b)) = s.selected_box() else {
+        // No box open: Home (§5), whether it was chosen or is what is left.
+        return col()
+            .key("workspace")
+            .grow(1.0)
+            .h_full()
+            .min_w(0.0)
+            .fill(p.canvas)
+            .child(notice(s, p))
+            .child(s.psycho.render("home", &super::psycho::home::model(s), p));
+    };
+    let revision = s.inventory_view_revision();
+    let manager_page = s.selected_manager().is_some() && s.manager_tab().is_page();
+    let content = if manager_page {
+        // Overview, Reports and Jobs replace the box's panes; the terminal remounts on return.
+        rune::memo(
+            "manager-page",
+            (
+                revision,
+                &s.selected,
+                s.manager_tab(),
+                animate_lights,
+                p.dark,
+                s.psycho.version(),
+                s.manager_files(&crate::app::BoxRef::new(&h.id, &b.id)).map(|f| f.revision),
+                // Its times are relative to now: redrawn when a minute passes.
+                crate::usage::unix_now() / 60,
+            ),
+            || {
+                let model = super::psycho::managers::page(s, h, b, animate_lights);
+                // The report's Markdown is Rust's: the script leaves it a slot.
+                let slots = model
+                    .report
+                    .iter()
+                    .filter(|r| r.error.is_none())
+                    .map(|r| ("manager-report".to_owned(), super::file_preview::markdown_body(&r.text, p)))
+                    .collect();
+                super::psycho::with_slots(slots, || s.psycho.render("managerPage", &model, p))
+            },
+        )
+    } else {
+        let panes = if s.files.visible { super::files::pane(s, p) } else { super::shells::panes(s, b, p) };
+        super::audit_tools::companion(s, panes, p)
+    };
+    // One shape whether the panel is tucked, floating or docked, so the terminal keeps its place
+    // in the tree: a different shape would remount it and drop its focus mid-typing (typing tucks
+    // a floating panel). The floating panel is a later sibling of the content; a docked one is a
+    // column beside it.
+    let panel = s.panel_showing().then(|| {
+        let model = super::psycho::panel::model(s, h, b, animate_lights);
+        (model.docked, model.corner, s.psycho.render("panel", &model, p))
+    });
+    let mut work = col().key("panel-work").grow(1.0).min_w(0.0).h_full().child(content);
+    let mut docked = None;
+    if let Some((is_docked, corner, panel)) = panel {
+        if is_docked {
+            docked = Some(panel);
+        } else {
+            let (inset, left, top) = (14.0, corner.is_multiple_of(2), corner < 2);
+            work = work.child(col().key("panel-floating").w(super::psycho::panel::WIDTH).child(panel).pin(
+                left.then_some(inset),
+                top.then_some(10.0),
+                (!left).then_some(inset),
+                (!top).then_some(10.0),
+            ));
+        }
+    }
+    // A manager has no Details: the panel carries its services (§3).
+    let inspector = if s.shell.details && !s.in_focus_mode() && s.selected_manager().is_none() {
+        row().h_full().child(hairline_v(p)).child(inspector(s, h, b, p))
+    } else {
+        el()
+    };
+    let mut body = row().key("workspace-body").grow(1.0).min_h(0.0).w_full().child(work);
+    if let Some(panel) = docked {
+        body = body
+            .child(hairline_v(p).key("panel-docked-line"))
+            .child(col().key("panel-docked").w(super::psycho::panel::WIDTH).h_full().child(panel));
+    }
+    let body = body.child(inspector);
+    let header = rune::memo(
+        "workspace-header",
+        (
+            revision,
+            &s.selected,
+            &s.pending_actions,
+            (s.files.visible, s.desktops.is_opening(), s.shell.details, s.manager_tab(), s.panel_showing()),
+            (
+                super::psycho::panel::usage(s, h, b).pill,
+                s.services.revision,
+                width as u32,
+                s.can_box_action(&crate::app::BoxRef::new(&h.id, &b.id), super::psycho::workspace::primary_action(b)),
+                animate_lights,
+                p.dark,
+                s.psycho.version(),
+            ),
+        ),
+        || s.psycho.render("boxHeader", &super::psycho::workspace::box_header_model(s, h, b, animate_lights, width), p),
+    );
+    col().key("workspace").grow(1.0).h_full().min_w(0.0).fill(p.canvas).child(header).child(notice(s, p)).child(body)
 }
 
 /// The header, drawn by `psycho/workspace/header.tsx`.

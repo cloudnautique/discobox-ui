@@ -8,7 +8,25 @@
  * A script's `disabled` is presentation, not permission: each view's `apply` checks again what
  * the Rust view would have disabled.
  */
-export type Action = { "type": "setSection", section: Section, } | { "type": "closeInspector", } | { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, } | { "type": "taskServices", pane: string, action: Action, } | { "type": "toggleUsage", } | { "type": "usageDetails", } | { "type": "selectBox", key: BoxKey, shift: boolean, add: boolean, } | { "type": "confirmBox", key: BoxKey, action: string, } | { "type": "toggleGroup", name: string, } | { "type": "setFilter", filter: Filter, } | { "type": "clearFilters", } | { "type": "openLead", key: BoxKey, } | { "type": "toggleInboxSection", state: Work, } | { "type": "setInboxFilter", filter: WorkFilter, } | { "type": "startBox", key: BoxKey, } | { "type": "toggleFiles", } | { "type": "openDesktopWindow", } | { "type": "openEditor", editor: string, } | { "type": "editorMenu", } | { "type": "toolsMenu", } | { "type": "boxMenu", key: BoxKey, } | { "type": "openTask", key: BoxKey, } | { "type": "toggleTaskServices", } | { "type": "openTaskLink", url: string, } | { "type": "closePool", } | { "type": "refreshPool", } | { "type": "poolMenu", } | { "type": "poolSortMenu", } | { "type": "poolNetwork", } | { "type": "togglePoolBox", id: string, } | { "type": "reviewPoolStop", } | { "type": "reviewPoolClear", } | { "type": "commitPool", } | { "type": "closeNewBox", } | { "type": "newBoxMenu", picker: NewBoxPicker, } | { "type": "toggleNewBoxSecrets", } | { "type": "addNewBoxSecret", } | { "type": "removeNewBoxSecret", id: number, } | { "type": "toggleNewBoxResources", } | { "type": "manageNewBoxResources", } | { "type": "setScope", computer?: string, } | { "type": "catalogComputerMenu", } | { "type": "makeDefaultHarness", id: string, } | { "type": "manageHarness", id: string, } | { "type": "openCredential", id: string, mode: CredentialMode, } | { "type": "refreshCatalog", } | { "type": "kindMenu", } | { "type": "toggleEnrollment", } | { "type": "toggleAdvanced", } | { "type": "setDirectOnly", on: boolean, } | { "type": "showPeerId", } | { "type": "copyPeerId", } | { "type": "copyEnrollment", } | { "type": "editCredentialRoutes", } | { "type": "toggleCredentialExpiry", } | { "type": "toggleHarnessSection", key: string, } | { "type": "toggleHarnessManagerDefault", } | { "type": "makeHarnessDefault", } | { "type": "harnessSourceMenu", } | { "type": "openHarnessSource", } | { "type": "reviewHarness", } | { "type": "newBoxForHarness", } | { "type": "toggleHarnessReviewed", } | { "type": "setSettingsTab", tab: SettingsTab, } | { "type": "setTheme", theme: Theme, } | { "type": "setPref", pref: Pref, on: boolean, } | { "type": "testNotification", } | { "type": "restoreNormalRefresh", } | { "type": "compactRailMenu", } | { "type": "saveKeybindings", } | { "type": "restoreKeybindings", } | { "type": "leaderMenu", } | { "type": "selectConnection", id: string, } | { "type": "addConnection", } | { "type": "editConnection", } | { "type": "removeConnection", } | { "type": "connectComputer", id: string, } | { "type": "disconnectComputer", id: string, } | { "type": "runCommand", command: Command, };
+export type Action = { "type": "setSection", section: Section, } | { "type": "closeInspector", } | { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, } | { "type": "taskServices", pane: string, action: Action, } | { "type": "toggleUsage", } | { "type": "usageDetails", } | { "type": "selectBox", key: BoxKey, shift: boolean, add: boolean, } | { "type": "confirmBox", key: BoxKey, action: string, } | { "type": "toggleGroup", name: string, } | { "type": "setFilter", filter: Filter, } | { "type": "clearFilters", } | { "type": "openLead", key: BoxKey, } | { "type": "toggleInboxSection", state: Work, } | { "type": "setInboxFilter", filter: WorkFilter, } | { "type": "startBox", key: BoxKey, } | { "type": "toggleFiles", } | { "type": "toggleDetails", } | { "type": "setManagerTab", tab: ManagerTab, } | { "type": "managerReport", path: string, } | { "type": "managerReportInFiles", } | { "type": "openWorker", key: BoxKey, } | { "type": "reviewWorker", key: BoxKey, } | { "type": "openPanel", tab: PanelTab, } | { "type": "togglePanel", } | { "type": "dockPanel", docked: boolean, } | { "type": "panelCorner", corner: number, } | { "type": "panelLink", } | { "type": "openDesktopWindow", } | { "type": "openEditor", editor: string, } | { "type": "editorMenu", } | { "type": "toolsMenu", } | { "type": "boxMenu", key: BoxKey, } | { "type": "openTask", key: BoxKey, } | { "type": "toggleTaskServices", } | { "type": "openTaskLink", url: string, } | { "type": "closePool", } | { "type": "refreshPool", } | { "type": "poolMenu", } | { "type": "poolSortMenu", } | { "type": "poolNetwork", } | { "type": "togglePoolBox", id: string, } | { "type": "reviewPoolStop", } | { "type": "reviewPoolClear", } | { "type": "commitPool", } | { "type": "closeNewBox", } | { "type": "newBoxMenu", picker: NewBoxPicker, } | { "type": "toggleNewBoxSecrets", } | { "type": "addNewBoxSecret", } | { "type": "removeNewBoxSecret", id: number, } | { "type": "toggleNewBoxResources", } | { "type": "manageNewBoxResources", } | { "type": "setScope", computer?: string, } | { "type": "catalogComputerMenu", } | { "type": "makeDefaultHarness", id: string, } | { "type": "manageHarness", id: string, } | { "type": "openCredential", id: string, mode: CredentialMode, } | { "type": "refreshCatalog", } | { "type": "kindMenu", } | { "type": "toggleEnrollment", } | { "type": "toggleAdvanced", } | { "type": "setDirectOnly", on: boolean, } | { "type": "showPeerId", } | { "type": "copyPeerId", } | { "type": "copyDiagnostics", } | { "type": "copyEnrollment", } | { "type": "editCredentialRoutes", } | { "type": "toggleCredentialExpiry", } | { "type": "toggleHarnessSection", key: string, } | { "type": "toggleHarnessManagerDefault", } | { "type": "makeHarnessDefault", } | { "type": "harnessSourceMenu", } | { "type": "openHarnessSource", } | { "type": "reviewHarness", } | { "type": "newBoxForHarness", } | { "type": "toggleHarnessReviewed", } | { "type": "setSettingsTab", tab: SettingsTab, } | { "type": "setTheme", theme: Theme, } | { "type": "setPref", pref: Pref, on: boolean, } | { "type": "testNotification", } | { "type": "restoreNormalRefresh", } | { "type": "compactRailMenu", } | { "type": "saveKeybindings", } | { "type": "restoreKeybindings", } | { "type": "leaderMenu", } | { "type": "selectConnection", id: string, } | { "type": "addConnection", } | { "type": "editConnection", } | { "type": "removeConnection", } | { "type": "connectComputer", id: string, } | { "type": "disconnectComputer", id: string, } | { "type": "shellHome", } | { "type": "shellNewManager", } | { "type": "shellReview", host: string, kind: string, id: string, } | { "type": "shellInbox", } | { "type": "shellMenu", } | { "type": "shellSetup", target: SetupTarget, } | { "type": "onboardingChoose", host: string, id: string, } | { "type": "onboardingCancel", } | { "type": "onboardingStart", } | { "type": "onboardingCreate", } | { "type": "onboardingOpenManager", } | { "type": "harnessesTab", tab: HarnessTab, } | { "type": "harnessMakeDefault", host: string, id: string, } | { "type": "harnessRunCheck", host: string, id: string, } | { "type": "harnessManage", } | { "type": "runCommand", command: Command, };
+
+/**
+ * One line of the panel's Activity: what the manager wrote, when.
+ */
+export type ActivityLine = { when: string, text: string, };
+
+/**
+ * Step 2 of 2: what surrounds the onboarding box's terminal. The terminal is Rust's.
+ */
+export type AgentStepModel = { 
+/**
+ * The harness: *Getting started with <Agent>*.
+ */
+agent: string, 
+/**
+ * Requests the agent raised that wait on you, as cards under the terminal.
+ */
+needs: Array<Need>, soFar: Array<SoFar>, proposal?: ProposalCard, animate: boolean, };
 
 /**
  * A binding's row on the Keybindings page. Its field is the slot `shortcut-<id>` or
@@ -23,6 +41,27 @@ id: string, title: string,
  * Why the draft isn't valid.
  */
 error?: string, };
+
+/**
+ * Header B for a box (§2): one 52-high row. A manager's own header comes with its page.
+ */
+export type BoxHeaderModel = { header: WorkspaceHeaderModel, 
+/**
+ * Two letters for the tile.
+ */
+initials: string, 
+/**
+ * What follows the lifecycle: `<repo> · <branch>`, `Manager · <repo>`, or the worker's line.
+ */
+sub: string, 
+/**
+ * *Details* (the classic inspector) is showing.
+ */
+details: boolean, pills: PillBar, 
+/**
+ * A manager's status and tabs, when this box is a manager.
+ */
+manager?: ManagerHeader, };
 
 /**
  * Everything about one box a view may show.
@@ -40,6 +79,10 @@ lifecycleTitle: string, light: Light,
  * The status light's working arc.
  */
 working: boolean, repository?: string, branch?: string, harness?: string, 
+/**
+ * The box this app runs in.
+ */
+thisBox: boolean, 
 /**
  * The computer's name.
  */
@@ -164,6 +207,28 @@ empty?: string, };
  */
 export type Change = { from: string, to: string, };
 
+/**
+ * One of the check's four steps.
+ */
+export type CheckStep = { title: string, 
+/**
+ * `done`, `now`, `next` or `failed`.
+ */
+state: string, 
+/**
+ * What the step saw, once it has.
+ */
+result?: string, };
+
+/**
+ * A harness to pick on step 1.
+ */
+export type Choice = { host: string, id: string, name: string, 
+/**
+ * *Own sign-in*, or *Not set up*; with the computer's name when there are several.
+ */
+by: string, selected: boolean, };
+
 export type Command = "tools" | "changes" | "files" | "approvals" | "audit" | "agent" | "previousTerminal" | "nextTerminal" | "newShell" | "services" | "boxChooser" | "previousBox" | "nextBox" | "focus" | "refresh" | "help" | "disconnect";
 
 export type CommandsModel = { 
@@ -199,6 +264,24 @@ delayed?: string, readings: Array<HarnessReading>,
  * What to say when there are no readings.
  */
 empty?: string, };
+
+/**
+ * One computer's connection on the Diagnostics page: how it is reached and, when it failed, which
+ * step did.
+ */
+export type ComputerDiagnosis = { name: string, 
+/**
+ * `Connected`, `Connecting…`, `Connection issue`, `Not connected`.
+ */
+status: string, 
+/**
+ * The route it is reached by: socket, pipe, HTTPS or iroh.
+ */
+route: string, 
+/**
+ * Which step failed, the route tried and the error, when it did.
+ */
+failure?: string, };
 
 /**
  * One file of the configuration; its content only while it's expanded.
@@ -355,6 +438,24 @@ export type Filter = "all" | "running" | "needsAttention" | "archived";
  */
 export type GroupKind = "repository" | "parent" | "harness" | "state" | "tag" | "none";
 
+export type HarnessCard = { host: string, id: string, name: string, 
+/**
+ * The computer it is on, when more than one is in scope.
+ */
+computer?: string, 
+/**
+ * *Not set up*, *Signed in · not checked yet*, *Running its check…*, *Own sign-in · checked*.
+ */
+status: string, isDefault: boolean, setUp: boolean, 
+/**
+ * The steps, once a check has been run.
+ */
+steps: Array<CheckStep>, checking: boolean, 
+/**
+ * Why the last check failed, or what went wrong removing its box.
+ */
+problem?: string, makingDefault: boolean, };
+
 /**
  * The harness's saved state, once its details have arrived.
  */
@@ -415,6 +516,109 @@ export type HarnessReview = {
 state?: string, canSave: boolean, canDiscard: boolean, logins: Array<LoginChange>, files: Array<FileChange>, diagnostics: Array<string>, reviewed: boolean, };
 
 /**
+ * Where harnesses stand (DESIGN, "Harness first").
+ */
+export type HarnessState = "loading" | "none" | "ready";
+
+export type HarnessStepModel = { 
+/**
+ * The harnesses are read.
+ */
+loaded: boolean, choices: Array<Choice>, 
+/**
+ * The picked harness: its computer, id and name.
+ */
+host?: string, id?: string, name: string, 
+/**
+ * The picked harness is signed in.
+ */
+signedIn: boolean, 
+/**
+ * The check's steps, once it has been run.
+ */
+steps: Array<CheckStep>, checking: boolean, problem?: string, 
+/**
+ * The check passed: onboarding can start.
+ */
+ready: boolean, 
+/**
+ * Cancel goes back to Home: there are managers to go back to.
+ */
+canCancel: boolean, 
+/**
+ * *Start onboarding with <Agent>*.
+ */
+start: string, 
+/**
+ * Why Start is off, when it is.
+ */
+startNote?: string, 
+/**
+ * Starting is under way.
+ */
+starting: boolean, 
+/**
+ * Why it couldn't start.
+ */
+error?: string, animate: boolean, };
+
+/**
+ * The tabs of the Harnesses page.
+ */
+export type HarnessTab = "harnesses" | "usage";
+
+export type HarnessesPageModel = { tab: HarnessTab, 
+/**
+ * The Usage tab's cards, when it is the open tab.
+ */
+usage?: UsagePageModel, 
+/**
+ * The harnesses are read.
+ */
+loaded: boolean, error?: string, 
+/**
+ * *Make default* didn't take.
+ */
+defaultError?: string, cards: Array<HarnessCard>, animate: boolean, };
+
+/**
+ * The harness new managers run.
+ */
+export type HomeHarness = { name: string, 
+/**
+ * *Checked · runs new managers*, or *Signed in · not checked yet · runs new managers*.
+ */
+note: string, };
+
+/**
+ * A manager's card.
+ */
+export type HomeManager = { key: BoxKey, name: string, initials: string, 
+/**
+ * `managerSubtitle`.
+ */
+subtitle: string, 
+/**
+ * `managerStatus`: *Stopped*, *Waiting for you* or *Watching*.
+ */
+status: string, attention: boolean, };
+
+export type HomeModel = { 
+/**
+ * `loading`, `unreadable` (this sign-in can't list harnesses), `firstRun` (no managers yet),
+ * `ready` or `noHarness` (managers, none set up).
+ */
+state: string, 
+/**
+ * The harness that is set up, when one is.
+ */
+harness?: HomeHarness, managers: Array<HomeManager>, 
+/**
+ * Requests waiting, across the computers in scope.
+ */
+needs: number, };
+
+/**
  * One computer's scheduled read helpers this session.
  */
 export type HostReads = { name: string, inFlight: number, finished: number, cancelled: number, };
@@ -435,6 +639,19 @@ animateLights: boolean, };
 
 export type InspectorModel = { section: Section, facts: Array<Fact>, description?: string, tags: Array<Tag>, services: ServicesModel, };
 
+/**
+ * One wake the manager has set.
+ */
+export type JobRow = { title: string, 
+/**
+ * The wake file, in the manager's box.
+ */
+path: string, 
+/**
+ * *Wakes tomorrow · 09:00*, or *Due 2 hr ago* once it has passed.
+ */
+when: string, due: boolean, };
+
 export type KeybindingsModel = { shortcuts: Array<Binding>, commands: Array<Binding>, 
 /**
  * The leader key, lower case (`a` for Control–A).
@@ -448,6 +665,12 @@ shortcutsError?: string, bindingsError?: string,
  * The drafts are valid and differ from what is saved.
  */
 canSave: boolean, };
+
+export type LatestReport = { title: string, finished: string, 
+/**
+ * Its first paragraph.
+ */
+summary: string, path: string, };
 
 /**
  * A lead box and its family's state.
@@ -492,6 +715,40 @@ export type LeaderCommand = { command: Command, title: string, keys: string, };
  */
 export type Light = "on" | "off" | "attention" | "error" | "unavailable";
 
+/**
+ * One harness that reports usage.
+ */
+export type LimitCard = { name: string, 
+/**
+ * The computer, when more than one is in scope, and how old the reading is.
+ */
+by: string, windows: Array<LimitWindow>, 
+/**
+ * *Close to its 5-hour limit*, *Close to its weekly limit* or *Fine*.
+ */
+verdict: string, close: boolean, };
+
+/**
+ * One quota window of a limit card.
+ */
+export type LimitWindow = { 
+/**
+ * *5-hour window*, *Weekly*, or the window's own title.
+ */
+title: string, 
+/**
+ * Used, from 0 to 1.
+ */
+used: number, 
+/**
+ * `38%`.
+ */
+percent: string, 
+/**
+ * *resets in 3 hr*.
+ */
+reset: string, hot: boolean, };
+
 export type LineChange = "same" | "removed" | "added";
 
 /**
@@ -515,6 +772,86 @@ replaces: Array<string>, };
  * A saved login's kind, which picks its status and description.
  */
 export type LoginKind = "refreshableOauth" | "oauth" | "credential";
+
+/**
+ * What a manager's header adds to header B.
+ */
+export type ManagerHeader = { 
+/**
+ * `managerStatus`, under the name: *Stopped*, *Waiting for you* or *Watching*.
+ */
+status: string, 
+/**
+ * Something waits for you.
+ */
+attention: boolean, tab: ManagerTab, 
+/**
+ * Workers under it, for the pill.
+ */
+workers: number, };
+
+export type ManagerPageModel = { 
+/**
+ * Overview, Reports or Jobs.
+ */
+tab: ManagerTab, name: string, 
+/**
+ * `managerSubtitle`: *Working on <repo> · from <factory>*, or *No repository yet*.
+ */
+subtitle: string, 
+/**
+ * The manager's box isn't running: the pages show what was last read.
+ */
+stopped: boolean, 
+/**
+ * Requests from the manager or its workers.
+ */
+needs: Array<Need>, workers: Array<WorkerRow>, 
+/**
+ * The reports and wakes have been read.
+ */
+filesLoaded: boolean, 
+/**
+ * Why they couldn't be read, when they couldn't.
+ */
+filesError?: string, 
+/**
+ * Newest first.
+ */
+reports: Array<ReportRow>, 
+/**
+ * The report shown on Reports; its text is the `manager-report` slot.
+ */
+report?: ReportView, 
+/**
+ * The newest report, for Overview.
+ */
+latest?: LatestReport, 
+/**
+ * Soonest first.
+ */
+jobs: Array<JobRow>, animate: boolean, };
+
+export type ManagerRow = { item: BoxItem, workers: Array<TreeBox>, };
+
+/**
+ * A manager's tabs (§2), in the header's order. Terminal and Files are its box's panes; the rest
+ * are pages.
+ */
+export type ManagerTab = "terminal" | "files" | "overview" | "reports" | "jobs";
+
+/**
+ * One pending request, as a row under Needs you.
+ */
+export type Need = { host: string, kind: string, id: string, 
+/**
+ * *Approve GitHub access*, *Approve GitHub sharing*, *Turn on Discobox API*.
+ */
+short: string, 
+/**
+ * The box it's for.
+ */
+boxName: string, };
 
 export type NewBoxManager = { menu: NewBoxMenuButton, 
 /**
@@ -608,6 +945,97 @@ export type NewBoxStatus = { reason: string,
  * Loading or creating: shown with a spinner.
  */
 busy: boolean, };
+
+/**
+ * A harness with nothing to show, and whether it still needs setting up.
+ */
+export type NoUsage = { name: string, setUp: boolean, };
+
+export type PanelModel = { 
+/**
+ * Docked as a column; otherwise floating.
+ */
+docked: boolean, 
+/**
+ * 0 top left, 1 top right, 2 bottom left, 3 bottom right.
+ */
+corner: number, tab: PanelTab, 
+/**
+ * The shortcut that opens and tucks it, as this platform writes it.
+ */
+shortcut: string, name: string, 
+/**
+ * *Manager page*, *Its box* or *Its manager*: where the link leads.
+ */
+link?: string, manager: boolean, needs: Array<Need>, 
+/**
+ * Requests couldn't be listed: *Nothing needs you* would be a guess.
+ */
+needsUnreadable: boolean, 
+/**
+ * Not asked yet, or the answer hasn't come.
+ */
+needsUnread: boolean, workers: Array<WorkerRow>, 
+/**
+ * A manager's wakes, soonest first, and what it wrote lately.
+ */
+jobs: Array<JobRow>, activity: Array<ActivityLine>, services: Array<PanelService>, 
+/**
+ * Why the box's services couldn't be read: *No services yet* would be a guess.
+ */
+servicesError?: string, usage: UsageLine, animate: boolean, };
+
+export type PanelPort = { port: number, address?: string, };
+
+/**
+ * A service and where its ports are forwarded.
+ */
+export type PanelService = { name: string, status: string, 
+/**
+ * Each port in the box, and the address it is forwarded to on this computer once it is.
+ */
+ports: Array<PanelPort>, };
+
+/**
+ * The panel's sections (§3). Workers and Activity are a manager's.
+ */
+export type PanelTab = "overview" | "services" | "workers" | "activity";
+
+/**
+ * The pill bar of header B (§3). Slice 2 has the Needs and Ports pills; the panel's own
+ * pills (workers, usage, and the toggle with its chord) come with the panel.
+ */
+export type PillBar = { 
+/**
+ * Pending requests for this box.
+ */
+needs: number, 
+/**
+ * Forwarded ports, desktop aside.
+ */
+ports: number, 
+/**
+ * Workers under a manager.
+ */
+workers: number, 
+/**
+ * The harness's usage, in a line.
+ */
+usage: UsageLine, 
+/**
+ * The panel is open or docked: the bar's outline is accent.
+ */
+open: boolean, 
+/**
+ * The panel's shortcut, as this platform writes it.
+ */
+shortcut: string, 
+/**
+ * How much of the pill bar the header has room for: 0 all of it, 1 the usage as numbers,
+ * 2 and no shortcut hint, 3 and no usage pill, 4 and no ports or workers pills. The menu
+ * never leaves the window.
+ */
+compact: number, };
 
 export type PoolBox = { id: string, title: string, 
 /**
@@ -757,6 +1185,19 @@ export type Primary = {
 id: string, title: string, enabled: boolean, };
 
 /**
+ * The manager the agent proposed, and where *Create it* stands.
+ */
+export type ProposalCard = { name: string, repo: string, job: string, factory: string, 
+/**
+ * `ready`, `creating` or `created`.
+ */
+state: string, 
+/**
+ * Why it can't be made, when it can't.
+ */
+note?: string, };
+
+/**
  * One quota window's bar.
  */
 export type QuotaBar = { 
@@ -786,6 +1227,22 @@ export type Receipt = "saved" | "discarded" | "savedHandoffPending" | "savedHand
  * A repair badge: needed (filled, red) or in progress, with its tooltip.
  */
 export type Repair = { needed: boolean, tooltip: string, };
+
+export type ReportRow = { path: string, name: string, 
+/**
+ * *Finished 2 hr ago*, or empty when the listing has no time.
+ */
+finished: string, selected: boolean, };
+
+export type ReportView = { path: string, name: string, finished: string, 
+/**
+ * The report's text: drawn by Rust as Markdown, and here so the page redraws when it changes.
+ */
+text: string, 
+/**
+ * The read failed.
+ */
+error?: string, };
 
 /**
  * A computer's state in the Connections list, which picks its badge colour.
@@ -865,7 +1322,7 @@ guestReadsOverride: boolean,
 /**
  * The refresh shortcut as this platform writes it (`⌘R`, `Ctrl+Shift+R`).
  */
-refreshShortcut: string, reads: Array<HostReads>, 
+refreshShortcut: string, reads: Array<HostReads>, computers: Array<ComputerDiagnosis>, 
 /**
  * This session fell back to the CLI's identity.
  */
@@ -887,6 +1344,41 @@ export type SettingsTab = "appearance" | "notifications" | "connections" | "diag
 export type SettingsTabsModel = { tabs: Array<TabItem>, };
 
 /**
+ * One of Setup's three icons.
+ */
+export type SetupTarget = "harnesses" | "credentials" | "settings";
+
+export type ShellSidebarModel = { 
+/**
+ * *Demo*, or the one computer in scope.
+ */
+computer?: string, 
+/**
+ * Some computer in scope has listed its boxes.
+ */
+loaded: boolean, 
+/**
+ * Home is the open page.
+ */
+home: boolean, needs: Array<Need>, 
+/**
+ * The computer refused to list requests: *Nothing needs you* would be a guess.
+ */
+needsUnreadable: boolean, 
+/**
+ * Not asked yet, or the answer hasn't come.
+ */
+needsUnread: boolean, managers: Array<ManagerRow>, boxes: Array<TreeBox>, harness: HarnessState, 
+/**
+ * The brand row opens the app menu (View › Classic View, Settings): no menu bar here.
+ */
+menu: boolean, 
+/**
+ * Status lights may spin.
+ */
+animate: boolean, };
+
+/**
  * A shortcut pressed directly.
  */
 export type Shortcut = { title: string, 
@@ -894,6 +1386,19 @@ export type Shortcut = { title: string,
  * As this platform writes it (`⌘N`, `Ctrl+Shift+N`), or `—` when unbound.
  */
 keys: string, };
+
+/**
+ * One line of *So far*.
+ */
+export type SoFar = { label: string, 
+/**
+ * `done`, `waiting` or `todo`.
+ */
+state: string, 
+/**
+ * What was settled, when it is.
+ */
+value: string, };
 
 /**
  * `StoppedBoxBar` (§1.3), when the box isn't running.
@@ -975,6 +1480,60 @@ title?: string, links: Array<TaskLink>, tasks: Array<TaskCard>, };
  */
 export type Theme = "system" | "light" | "dark";
 
+/**
+ * A box in a tree: its depth under the tree's root (0 for a root).
+ */
+export type TreeBox = { item: BoxItem, depth: number, };
+
+/**
+ * What the workspace's harness has used: the pill's line and the panel's section.
+ */
+export type UsageLine = { 
+/**
+ * *Claude 78% · 5h / 64% wk*, *Claude · no usage reported*, or *No harness*.
+ */
+pill: string, 
+/**
+ * The pill when the header is narrow: just the numbers, *78% / 64%*.
+ */
+short: string, 
+/**
+ * The session window is at 75% or more.
+ */
+hot: boolean, 
+/**
+ * The section's title: *<Agent> usage*.
+ */
+title: string, 
+/**
+ * What the section says when it has no rows: *<Agent> reports no usage Discobox can read.*
+ * or *No harness.*
+ */
+empty?: string, rows: Array<UsageRow>, };
+
+export type UsagePageModel = { cards: Array<LimitCard>, none: Array<NoUsage>, 
+/**
+ * A read is backing off: *Refresh delayed*, with its reason.
+ */
+delayed?: string, };
+
+/**
+ * One quota window of the harness's usage.
+ */
+export type UsageRow = { 
+/**
+ * `5h`, `Week`.
+ */
+title: string, 
+/**
+ * Used, from 0 to 1.
+ */
+used: number, 
+/**
+ * `78% · Resets in 3 hr`.
+ */
+text: string, hot: boolean, };
+
 export type UsageShelfModel = { expanded: boolean, 
 /**
  * `1 computer`, `2 computers`.
@@ -1004,6 +1563,19 @@ export type WorkSection = { state: Work,
  * `Needs you`, `Working`, …
  */
 title: string, collapsed: boolean, leads: Array<Lead>, };
+
+/**
+ * A worker on the Overview.
+ */
+export type WorkerRow = { item: BoxItem, 
+/**
+ * Its state and repository.
+ */
+sub: string, 
+/**
+ * Pending requests from it.
+ */
+needs: number, };
 
 export type WorkspaceHeaderModel = { box: BoxItem, 
 /**

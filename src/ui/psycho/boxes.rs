@@ -87,6 +87,8 @@ pub struct BoxItem {
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub harness: Option<String>,
+    /// The box this app runs in.
+    pub this_box: bool,
     /// The computer's name.
     pub computer: String,
     /// The computer is connected; last-known boxes of one that isn't are dimmed.
@@ -247,6 +249,7 @@ pub fn item(s: &State, h: &Host, b: &Sandbox) -> BoxItem {
         repository: b.repository(),
         branch: b.branch(),
         harness: b.harness_name(),
+        this_box: s.own_box.as_deref() == Some(b.id.as_str()),
         computer: h.name.clone(),
         reachable: h.connection.is_connected(),
         pending: s.pending_actions.iter().find(|(r, _)| *r == target).map(|(_, a)| a.clone()),

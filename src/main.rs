@@ -55,9 +55,25 @@ fn flag(name: &str) -> Option<String> {
     })
 }
 
+/// `--classic` shows the classic window for this run, `--new-shell` the managers shell, whatever
+/// `shellLayout` says.
+fn shell_flags(s: &mut State) {
+    let has = |name: &str| std::env::args().any(|a| a == name);
+    s.shell.forced_classic = has("--classic");
+    s.shell.forced_new = has("--new-shell") && !s.shell.forced_classic;
+}
+
 fn init() -> State {
     if demo_requested() {
-        let mut s = State::new(vec![hosts::demo()], Prefs::load());
+        let host = if std::env::args().any(|a| a == "--first-run") {
+            hosts::demo_first_run()
+        } else if std::env::args().any(|a| a == "--refused") {
+            hosts::demo_refused()
+        } else {
+            hosts::demo()
+        };
+        let mut s = State::new(vec![host], Prefs::load());
+        shell_flags(&mut s);
         s.connect_all();
         return s;
     }
@@ -72,6 +88,7 @@ fn init() -> State {
     }
     let mut s = if hosts.is_empty() { State::new(vec![hosts::demo()], prefs) } else { State::new(hosts, prefs) };
     s.prefs_path = prefs_path;
+    shell_flags(&mut s);
     s.live_terminals = !std::env::args().any(|arg| arg == "--snap" || arg.starts_with("--snap="));
     if !problems.is_empty() {
         s.notice = Some((problems.join(" · "), true));
@@ -224,6 +241,10 @@ fn route_app_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
     if keys::fixed_sidebar().matches(ev) {
         s.toggle_sidebar();
+        return true;
+    }
+    if keys::fixed_panel().matches(ev) && s.panel_available() {
+        s.toggle_panel();
         return true;
     }
     false
@@ -417,12 +438,60 @@ fn demo_scene(s: &mut State) {
     s.jobs.set_inline(false);
 }
 
+/// The managers shell over a sign-in that leads nothing, as this box's own identity is on a real
+/// server: harnesses, requests and files are refused.
+fn refused_scene(s: &mut State) {
+    s.hosts = vec![hosts::demo_refused()];
+    s.own_box = None;
+    s.prefs = Prefs::default();
+    s.prefs.shell_layout = prefs::ShellLayout::Managers;
+    s.prefs.inspector_open = false;
+    s.prefs_path = None;
+    s.live_terminals = false;
+    s.selected = None;
+    s.jobs.set_inline(true);
+    s.connect_all();
+    for t in 0..8 {
+        s.tick(f64::from(t));
+    }
+    s.jobs.set_inline(false);
+}
+
 fn new_box_scene(s: &mut State) {
     demo_scene(s);
     s.jobs.set_inline(true);
     s.open_new_box();
     s.tick(0.0);
     s.jobs.set_inline(false);
+}
+
+/// The demo in the managers shell (docs/design/new-shell), with `box_id` open if given.
+fn managers_scene(s: &mut State, box_id: Option<&str>) {
+    demo_scene(s);
+    s.prefs.shell_layout = prefs::ShellLayout::Managers;
+    s.prefs.inspector_open = false;
+    s.jobs.set_inline(true);
+    if let Some(id) = box_id {
+        s.select(app::BoxRef::new("demo", id));
+    }
+    for _ in 0..8 {
+        s.tick(0.0);
+    }
+    s.jobs.set_inline(false);
+}
+
+/// The manager's box read once: its reports and wakes.
+fn read_manager_files(s: &mut State) {
+    s.jobs.set_inline(true);
+    s.tick(1.0);
+    s.tick(1.0);
+    s.jobs.set_inline(false);
+}
+
+fn manager_page_scene(s: &mut State, tab: app::shell::ManagerTab) {
+    managers_scene(s, Some("demo-manager"));
+    s.set_manager_tab(tab);
+    read_manager_files(s);
 }
 
 fn demo_box_scene(s: &mut State, box_id: &str) {
@@ -598,6 +667,17 @@ fn menu_bar(mut app: App<State>) -> App<State> {
                 .menu("Workspace"),
         );
     }
+    app = app
+        .menu_item(
+            item("New Shell", None, |s, _| s.set_shell_layout(prefs::ShellLayout::Managers))
+                .id("new-shell")
+                .menu("View"),
+        )
+        .menu_item(
+            item("Classic View", None, |s, _| s.set_shell_layout(prefs::ShellLayout::Classic))
+                .id("classic-view")
+                .menu("View"),
+        );
     let help = keys(AppAction::Help);
     app.menu_item(
         item("Workspace Help", Some(help), |s, tx| run_action(s, AppAction::Help, tx)).id("help").menu("Help"),
@@ -629,15 +709,19 @@ pub fn app_menu(s: &State, tx: &mut Tx) {
     for c in Command::ALL {
         workspace = workspace.item(PopupItem::new(format!("leader:{c:?}"), c.title()));
     }
+    let view = PopupMenu::new()
+        .item(PopupItem::new("new-shell", "New Shell"))
+        .item(PopupItem::new("classic-view", "Classic View"));
     let menu = PopupMenu::new()
         .submenu("File", file)
+        .submenu("View", view)
         .submenu("Workspace", workspace)
         .separator()
         .item(entry("settings".into(), "Settings…", "mod+,"))
         .item(action(AppAction::Help))
         .separator()
         .item(PopupItem::new("quit", "Quit Discobox"));
-    tx.popup_menu(menu, "app-menu", |s: &mut State, picked, tx| {
+    tx.popup_menu(menu, if s.managers_shell() { "side-brand" } else { "app-menu" }, |s: &mut State, picked, tx| {
         let Some(id) = picked else { return };
         match id {
             "open-box-link" => ui::editor::open_link_entry(s),
@@ -645,6 +729,8 @@ pub fn app_menu(s: &State, tx: &mut Tx) {
             "refresh" => s.refresh(),
             "disconnect" => run_command(s, Command::Disconnect, tx),
             "settings" => settings::open(s, None),
+            "new-shell" => s.set_shell_layout(prefs::ShellLayout::Managers),
+            "classic-view" => s.set_shell_layout(prefs::ShellLayout::Classic),
             "quit" => {
                 flush_prefs_on_exit(s, tx);
                 tx.quit();
@@ -700,6 +786,188 @@ fn main() {
         on_key: Some(on_key),
         scenes: &[
             ("demo", |s| demo_scene(s)),
+            ("shell-sidebar", |s| managers_scene(s, Some("demo-ui"))),
+            ("shell-box", |s| managers_scene(s, Some("demo-ui"))),
+            ("shell-box-stopped", |s| managers_scene(s, Some("demo-worker-reviews"))),
+            ("shell-manager", |s| managers_scene(s, Some("demo-manager"))),
+            ("shell-manager-overview", |s| manager_page_scene(s, app::shell::ManagerTab::Overview)),
+            ("shell-manager-reports", |s| manager_page_scene(s, app::shell::ManagerTab::Reports)),
+            ("shell-manager-jobs", |s| manager_page_scene(s, app::shell::ManagerTab::Jobs)),
+            ("shell-panel", |s| {
+                managers_scene(s, Some("demo-manager"));
+                s.open_panel(app::shell::PanelTab::Overview);
+                read_manager_files(s);
+            }),
+            ("shell-panel-docked", |s| {
+                managers_scene(s, Some("demo-manager"));
+                s.dock_panel(true);
+            }),
+            ("shell-worker-panel", |s| {
+                managers_scene(s, Some("demo-worker-triage"));
+                s.open_panel(app::shell::PanelTab::Overview);
+            }),
+            ("shell-home", |s| {
+                managers_scene(s, None);
+                s.open_home();
+            }),
+            ("shell-home-first-run", |s| {
+                managers_scene(s, None);
+                s.open_home();
+                // No managers yet, and the harness the demo has is set up: step 1 is done.
+                s.hosts[0].boxes.retain(|b| !app::managers::is_manager(b) && b.parent_sandbox_id.is_none());
+            }),
+            ("shell-home-none-ready", |s| {
+                managers_scene(s, None);
+                s.open_home();
+                // Managers, but no harness is set up.
+                s.set_harness_configs_for_test("demo", Vec::new());
+            }),
+            ("shell-harness-step", |s| {
+                managers_scene(s, None);
+                s.open_onboarding(app::onboarding::Step::Harness);
+            }),
+            ("shell-onboarding-terminal", |s| {
+                managers_scene(s, None);
+                s.jobs.set_inline(true);
+                s.open_onboarding(app::onboarding::Step::Harness);
+                s.run_harness_check("demo", "demo-harness");
+                for t in 0..30 {
+                    s.tick(10.0 + f64::from(t));
+                }
+                s.start_onboarding();
+                for t in 0..8 {
+                    s.tick(60.0 + f64::from(t) * 5.0);
+                }
+                s.jobs.set_inline(false);
+            }),
+            ("shell-onboarding-proposal", |s| {
+                managers_scene(s, None);
+                s.jobs.set_inline(true);
+                s.open_onboarding(app::onboarding::Step::Harness);
+                s.run_harness_check("demo", "demo-harness");
+                for t in 0..30 {
+                    s.tick(10.0 + f64::from(t));
+                }
+                s.start_onboarding();
+                for t in 0..8 {
+                    s.tick(60.0 + f64::from(t) * 5.0);
+                }
+                let key = s.approvals.rows().find(|r| r.key.id == "demo-onboarding-read").map(|r| r.key.clone());
+                if let Some(key) = key {
+                    s.review_approval_row(key);
+                    for t in 0..6 {
+                        s.tick(120.0 + f64::from(t) * 5.0);
+                    }
+                    s.answer_approval(false);
+                    s.close_approvals();
+                }
+                for t in 0..12 {
+                    s.tick(160.0 + f64::from(t) * 6.0);
+                }
+                s.jobs.set_inline(false);
+            }),
+            ("shell-onboarding-created", |s| {
+                managers_scene(s, None);
+                s.jobs.set_inline(true);
+                s.open_onboarding(app::onboarding::Step::Harness);
+                s.run_harness_check("demo", "demo-harness");
+                for t in 0..30 {
+                    s.tick(10.0 + f64::from(t));
+                }
+                s.start_onboarding();
+                for t in 0..8 {
+                    s.tick(60.0 + f64::from(t) * 5.0);
+                }
+                let key = s.approvals.rows().find(|r| r.key.id == "demo-onboarding-read").map(|r| r.key.clone());
+                if let Some(key) = key {
+                    s.review_approval_row(key);
+                    for t in 0..6 {
+                        s.tick(120.0 + f64::from(t) * 5.0);
+                    }
+                    s.answer_approval(false);
+                    s.close_approvals();
+                }
+                for t in 0..12 {
+                    s.tick(160.0 + f64::from(t) * 6.0);
+                }
+                s.create_proposed_manager();
+                for t in 0..4 {
+                    s.tick(300.0 + f64::from(t) * 6.0);
+                }
+                s.jobs.set_inline(false);
+            }),
+            ("shell-refused-home", |s| {
+                refused_scene(s);
+                s.open_home();
+            }),
+            ("shell-refused-manager", |s| {
+                refused_scene(s);
+                s.select(app::BoxRef::new("demo", "demo-manager"));
+                s.set_manager_tab(app::shell::ManagerTab::Overview);
+                read_manager_files(s);
+            }),
+            ("shell-refused-files", |s| {
+                refused_scene(s);
+                s.select(app::BoxRef::new("demo", "demo-manager"));
+                s.set_manager_tab(app::shell::ManagerTab::Files);
+                s.jobs.set_inline(true);
+                for t in 0..4 {
+                    s.tick(40.0 + f64::from(t));
+                }
+                s.jobs.set_inline(false);
+            }),
+            ("shell-refused-box", |s| {
+                refused_scene(s);
+                s.select(app::BoxRef::new("demo", "demo-ui"));
+                s.jobs.set_inline(true);
+                for t in 0..4 {
+                    s.tick(40.0 + f64::from(t));
+                }
+                s.jobs.set_inline(false);
+            }),
+            ("shell-own-box", |s| {
+                refused_scene(s);
+                s.own_box = Some("demo-ui".into());
+                s.select(app::BoxRef::new("demo", "demo-ui"));
+                s.jobs.set_inline(true);
+                for t in 0..4 {
+                    s.tick(40.0 + f64::from(t));
+                }
+                s.jobs.set_inline(false);
+            }),
+            ("shell-refused-usage", |s| {
+                refused_scene(s);
+                s.open_harnesses(app::shell::HarnessTab::Usage);
+            }),
+            ("shell-harnesses", |s| {
+                managers_scene(s, None);
+                s.open_harnesses(app::shell::HarnessTab::Harnesses);
+            }),
+            ("shell-usage", |s| {
+                managers_scene(s, None);
+                // Both harnesses' readings, read a few polls apart.
+                s.jobs.set_inline(true);
+                for t in 0..6 {
+                    s.tick(5.0 + f64::from(t) * 25.0);
+                }
+                s.jobs.set_inline(false);
+                s.open_harnesses(app::shell::HarnessTab::Usage);
+            }),
+            ("shell-harness-check", |s| {
+                managers_scene(s, None);
+                s.open_harnesses(app::shell::HarnessTab::Harnesses);
+                // Two steps in, the third running; never reaches the server.
+                s.jobs.set_inline(true);
+                s.run_harness_check("demo", "demo-harness");
+                for t in 0..2 {
+                    s.tick(10.0 + f64::from(t));
+                }
+                s.jobs.set_inline(false);
+            }),
+            ("shell-manager-jobs", |s| {
+                managers_scene(s, Some("demo-manager"));
+                s.set_manager_tab(app::shell::ManagerTab::Jobs);
+            }),
             ("terminal", |s| {
                 demo_box_scene(s, "demo-ui");
                 if let Some(term) = s.terminal_mut() {
@@ -1098,6 +1366,23 @@ fn main() {
                 s.jobs.set_inline(true);
                 s.connect("lab");
                 s.tick(0.0);
+                s.tick(0.0);
+                s.jobs.set_inline(false);
+            }),
+            ("key-store-failed", |s| {
+                demo_scene(s);
+                struct Locked;
+                impl Client for Locked {
+                    fn perform(&self, _: &Request) -> client::Result<Vec<u8>> {
+                        Err(client::ClientError::new(
+                            "Could not access the Discobox identity in the OS secure store: User interaction is not allowed",
+                        )
+                        .step(net::diagnosis::Step::KeyRead))
+                    }
+                }
+                s.hosts.push(Host::new("lab", "Lab", "discobox://d1-dtztd73", false, Arc::new(Locked)));
+                s.jobs.set_inline(true);
+                s.connect("lab");
                 s.tick(0.0);
                 s.jobs.set_inline(false);
             }),

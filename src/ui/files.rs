@@ -105,10 +105,12 @@ fn browser(s: &State, compact: bool, p: &Palette) -> El {
         if b.loading {
             empty = empty.child(widgets::spinner(14.0, p));
         } else if let Some(error) = &b.error {
-            empty = empty.child(text(error.clone()).wrap().font(font::CALLOUT).color(p.text_secondary)).child(
-                widgets::button("files-retry", "Try Again", false, p)
-                    .on_press(|s: &mut State| s.load_files(s.files.directory.clone())),
-            );
+            empty = empty
+                .child(el().max_w(520.0).child(text(error.clone()).wrap().font(font::CALLOUT).color(p.text_secondary)))
+                .child(
+                    widgets::button("files-retry", "Try Again", false, p)
+                        .on_press(|s: &mut State| s.load_files(s.files.directory.clone())),
+                );
         } else if b.identity.is_none() && !b.is_saved() {
             empty = empty.child(text("Start this box to open its files.").font(font::CALLOUT).color(p.text_secondary));
         } else if b.can_transfer() {

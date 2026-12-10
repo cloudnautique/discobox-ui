@@ -2,7 +2,7 @@
 
 mod drag;
 pub mod preview;
-mod transfer;
+pub(crate) mod transfer;
 
 pub use drag::Status as DragStatus;
 

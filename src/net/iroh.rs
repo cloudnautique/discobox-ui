@@ -54,7 +54,7 @@ impl IrohPeer {
         }
         let issuer = match options.identity {
             Some(seed) => ed25519_dalek::SigningKey::from_bytes(&seed),
-            None => super::identity::load().map_err(ClientError::new)?,
+            None => super::identity::load().map_err(|e| ClientError::new(e.message).step(e.step))?,
         };
         Ok(IrohPeer { server, addrs, options, issuer, link: Default::default() })
     }
@@ -180,6 +180,7 @@ impl IrohPeer {
                 ),
                 kind: ErrorKind::Unauthorized,
                 http_status: Some(403),
+                step: Some(super::diagnosis::Step::Enrollment),
             });
         }
         Some(ClientError::new(format!("The server refused this connection: {reason}")).kind(ErrorKind::Transport))

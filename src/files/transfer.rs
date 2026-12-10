@@ -13,7 +13,7 @@ pub struct Access {
 }
 
 impl Access {
-    pub(super) async fn request(&self, path: &str, op: FileOp) -> Result<FileReply> {
+    pub(crate) async fn request(&self, path: &str, op: FileOp) -> Result<FileReply> {
         self.client.files(&self.project, &self.sandbox, path, op, self.progress.clone()).await
     }
 

@@ -1,0 +1,209 @@
+//! Managers and what runs under them, derived from the inventory (docs/design/new-shell/SPEC.md
+//! §1). A manager is a box tagged `manager`; its workers are the boxes under it by
+//! `parentSandboxId`; every other box is the person's own, listed as a tree by parent.
+//!
+//! Nothing here is stored: the sidebar derives it again whenever the inventory changes.
+
+use crate::app::{Host, natural_cmp};
+use crate::model::Sandbox;
+use std::collections::{HashMap, HashSet};
+
+/// The tag that makes a box a manager.
+pub const MANAGER_TAG: &str = "manager";
+
+pub fn is_manager(b: &Sandbox) -> bool {
+    b.tag(MANAGER_TAG).is_some()
+}
+
+/// A box in a tree, with its depth below the tree's root (a manager, or a top-level box).
+pub struct Node<'a> {
+    pub host: &'a Host,
+    pub b: &'a Sandbox,
+    pub depth: u32,
+}
+
+/// A manager and the workers under it, in tree order. A worker's own children are workers too.
+/// A manager under a manager is a manager of its own, with its own workers.
+pub struct Manager<'a> {
+    pub host: &'a Host,
+    pub b: &'a Sandbox,
+    pub workers: Vec<Node<'a>>,
+}
+
+#[derive(Default)]
+pub struct Tree<'a> {
+    pub managers: Vec<Manager<'a>>,
+    /// Every box that is neither a manager nor under one, as a forest by parent.
+    pub boxes: Vec<Node<'a>>,
+}
+
+/// The managers, workers and plain boxes of `hosts`, archived boxes left out. Parents are looked
+/// up within a computer; a box whose parent isn't listed (archived, or never read) is a root.
+pub fn derive<'a>(hosts: impl IntoIterator<Item = &'a Host>) -> Tree<'a> {
+    let mut tree = Tree::default();
+    for host in hosts {
+        let live: Vec<&Sandbox> = host.boxes.iter().filter(|b| !b.is_archived()).collect();
+        let by_id: HashMap<&str, &Sandbox> = live.iter().map(|b| (b.id.as_str(), *b)).collect();
+        let mut children: HashMap<&str, Vec<&Sandbox>> = HashMap::new();
+        let mut roots: Vec<&Sandbox> = Vec::new();
+        for b in &live {
+            match b.parent_sandbox_id.as_deref().filter(|p| *p != b.id && by_id.contains_key(p)) {
+                Some(parent) => children.entry(parent).or_default().push(b),
+                None => roots.push(b),
+            }
+        }
+        let by_title = |a: &&Sandbox, b: &&Sandbox| natural_cmp(a.title(), b.title());
+        roots.sort_by(by_title);
+        children.values_mut().for_each(|c| c.sort_by(by_title));
+
+        // A manager's workers: everything under it, down to (not through) a nested manager.
+        fn walk<'a>(
+            host: &'a Host,
+            id: &str,
+            depth: u32,
+            children: &HashMap<&str, Vec<&'a Sandbox>>,
+            seen: &mut HashSet<String>,
+            out: &mut Vec<Node<'a>>,
+        ) {
+            for b in children.get(id).into_iter().flatten() {
+                if is_manager(b) || !seen.insert(b.id.clone()) {
+                    continue;
+                }
+                out.push(Node { host, b, depth });
+                walk(host, &b.id, depth + 1, children, seen, out);
+            }
+        }
+
+        let mut seen: HashSet<String> = HashSet::new();
+        let mut managers: Vec<&Sandbox> = live.iter().copied().filter(|b| is_manager(b)).collect();
+        managers.sort_by(by_title);
+        for m in managers {
+            let mut workers = Vec::new();
+            walk(host, &m.id, 1, &children, &mut seen, &mut workers);
+            tree.managers.push(Manager { host, b: m, workers });
+        }
+
+        // Plain boxes: the forest of what no manager owns. A plain box can't sit under a manager,
+        // so a root that is a manager's descendant (an orphaned worker) is already taken.
+        fn plain<'a>(
+            host: &'a Host,
+            b: &'a Sandbox,
+            depth: u32,
+            children: &HashMap<&str, Vec<&'a Sandbox>>,
+            seen: &mut HashSet<String>,
+            out: &mut Vec<Node<'a>>,
+        ) {
+            if is_manager(b) || !seen.insert(b.id.clone()) {
+                return;
+            }
+            out.push(Node { host, b, depth });
+            for c in children.get(b.id.as_str()).into_iter().flatten() {
+                plain(host, c, depth + 1, children, seen, out);
+            }
+        }
+        for root in roots {
+            plain(host, root, 0, &children, &mut seen, &mut tree.boxes);
+        }
+        // A parent cycle has no root; list what is left rather than hide it.
+        let mut left: Vec<&Sandbox> =
+            live.iter().copied().filter(|b| !seen.contains(&b.id) && !is_manager(b)).collect();
+        left.sort_by(by_title);
+        for b in left {
+            plain(host, b, 0, &children, &mut seen, &mut tree.boxes);
+        }
+    }
+    tree
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn host(boxes: &[serde_json::Value]) -> Host {
+        let mut h = crate::hosts::demo();
+        h.boxes = boxes
+            .iter()
+            .map(|b| {
+                let mut b = b.clone();
+                b["projectId"] = "p".into();
+                b["runtime"] = serde_json::json!({"state":"ready","runtimeState":"running"});
+                serde_json::from_value(b).unwrap()
+            })
+            .collect();
+        h
+    }
+
+    fn b(id: &str, parent: Option<&str>, manager: bool) -> serde_json::Value {
+        let tags = if manager { serde_json::json!({"manager": ""}) } else { serde_json::json!({}) };
+        serde_json::json!({"id":id,"displayName":id,"parentSandboxId":parent,"meta":{"tags":tags}})
+    }
+
+    fn ids<'a>(nodes: &'a [Node]) -> Vec<(&'a str, u32)> {
+        nodes.iter().map(|n| (n.b.id.as_str(), n.depth)).collect()
+    }
+
+    #[test]
+    fn a_tagged_box_is_a_manager_with_its_children_under_it_and_not_in_boxes() {
+        let h =
+            host(&[b("m", None, true), b("w2", Some("m"), false), b("w1", Some("m"), false), b("own", None, false)]);
+        let t = derive([&h]);
+        assert_eq!(t.managers.len(), 1);
+        assert_eq!(t.managers[0].b.id, "m");
+        assert_eq!(ids(&t.managers[0].workers), [("w1", 1), ("w2", 1)], "workers in name order");
+        assert_eq!(ids(&t.boxes), [("own", 0)], "neither the manager nor its workers are plain boxes");
+    }
+
+    #[test]
+    fn an_untagged_box_with_children_is_a_tree_under_boxes() {
+        let h =
+            host(&[b("a", None, false), b("a1", Some("a"), false), b("a1x", Some("a1"), false), b("z", None, false)]);
+        let t = derive([&h]);
+        assert!(t.managers.is_empty());
+        assert_eq!(ids(&t.boxes), [("a", 0), ("a1", 1), ("a1x", 2), ("z", 0)]);
+    }
+
+    #[test]
+    fn a_workers_children_are_workers_too() {
+        let h = host(&[b("m", None, true), b("w", Some("m"), false), b("sub", Some("w"), false)]);
+        let t = derive([&h]);
+        assert_eq!(ids(&t.managers[0].workers), [("w", 1), ("sub", 2)]);
+        assert!(t.boxes.is_empty());
+    }
+
+    #[test]
+    fn a_manager_under_a_manager_is_a_manager_of_its_own_with_its_own_workers() {
+        let h = host(&[b("outer", None, true), b("inner", Some("outer"), true), b("w", Some("inner"), false)]);
+        let t = derive([&h]);
+        let names: Vec<_> = t.managers.iter().map(|m| m.b.id.as_str()).collect();
+        assert_eq!(names, ["inner", "outer"]);
+        assert!(t.managers.iter().find(|m| m.b.id == "outer").unwrap().workers.is_empty());
+        assert_eq!(ids(&t.managers.iter().find(|m| m.b.id == "inner").unwrap().workers), [("w", 1)]);
+        assert!(t.boxes.is_empty());
+    }
+
+    #[test]
+    fn a_box_whose_parent_is_missing_is_a_root() {
+        let h = host(&[b("orphan", Some("gone"), false), b("lost-worker", Some("gone-too"), false)]);
+        let t = derive([&h]);
+        assert_eq!(ids(&t.boxes), [("lost-worker", 0), ("orphan", 0)]);
+    }
+
+    #[test]
+    fn a_parent_cycle_lists_each_box_once() {
+        let h = host(&[b("a", Some("b"), false), b("b", Some("a"), false), b("self", Some("self"), false)]);
+        let t = derive([&h]);
+        assert_eq!(ids(&t.boxes), [("self", 0), ("a", 0), ("b", 1)], "a cycle is listed, once, from its first name");
+    }
+
+    #[test]
+    fn archived_boxes_are_left_out() {
+        let mut archived = b("old", None, true);
+        archived["runtime"] = serde_json::json!({"state":"archived"});
+        let mut h = host(&[b("m", None, true), b("w", Some("m"), false)]);
+        let mut old: Sandbox = serde_json::from_value(archived).unwrap();
+        old.runtime.state = "archived".into();
+        h.boxes.push(old);
+        let t = derive([&h]);
+        assert_eq!(t.managers.len(), 1);
+    }
+}

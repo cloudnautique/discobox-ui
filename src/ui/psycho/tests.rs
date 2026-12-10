@@ -1235,6 +1235,19 @@ mod settings_window {
         w.prefs.disable_automatic_guest_reads = true;
         w.legacy_identity_used = true;
         says(&scene(w), &["Clear launch override for next launch", "Iroh identity"]);
+        // A computer that failed to connect says which step, the route tried and the error.
+        let mut w = window(Tab::Diagnostics);
+        w.hosts[0].status = crate::settings::RowStatus::Issue;
+        let error = crate::client::ClientError::new("The store is locked").step(crate::net::diagnosis::Step::KeyRead);
+        w.hosts[0].diagnosis = Some(crate::net::diagnosis::report("https://lab.example.com", &error));
+        let a11y = scene(w);
+        says(&a11y, &["Connections", "Connection issue", "Copy Diagnostics", "Route: "]);
+        says(&a11y, &["Step that failed: Key store: reading the key", "Route tried: HTTPS https://lab.example.com"]);
+        says(&a11y, &["Error: The store is locked"]);
+        let mut w = window(Tab::Diagnostics);
+        w.hosts[0].diagnosis = Some("Step that failed: Route: reaching the server".into());
+        let text = crate::settings::diagnostics_text(&w);
+        assert!(text.starts_with("Discobox ") && text.contains("Route: ") && text.contains("Step that failed: Route"));
         let a11y = scene(window(Tab::Keybindings));
         says(&a11y, &["App Shortcuts · No Leader Required", "Start a command with", "Control–A", "Save Keybindings"]);
         says(&a11y, &["\"o\":\"textbox\"", "Restore Defaults"]);
@@ -2771,5 +2784,1262 @@ fn the_pool_list_shows_a_cue_and_reaches_every_box_at_any_window_height() {
             }
             assert_eq!(seen.len(), 10, "{at}: only {seen:?} were reachable");
         }
+    }
+}
+
+/// The managers shell (docs/design/new-shell), behind `shellLayout`.
+mod new_shell {
+    use super::*;
+    use crate::app::shell::ManagerTab;
+    use crate::prefs::ShellLayout;
+
+    /// The demo in the new shell: boxes listed, harnesses and approvals read.
+    pub(super) fn shell() -> State {
+        let mut s = State::new(vec![crate::hosts::demo()], Prefs::default());
+        s.prefs.shell_layout = ShellLayout::Managers;
+        s.prefs.inspector_open = false;
+        s.jobs.set_inline(true);
+        s.connect_all();
+        for _ in 0..8 {
+            s.tick(0.0);
+        }
+        s
+    }
+
+    #[test]
+    fn scene_shell_sidebar() {
+        let a11y = scene(shell());
+        // Sections are headings; Home, Review, All and the setup icons are buttons.
+        says(
+            &a11y,
+            &[
+                "Discobox",
+                if cfg!(target_os = "macos") { "DEMO" } else { "Discobox Demo" },
+                "Home",
+                "NEEDS YOU · 4",
+                "MANAGERS",
+                "BOXES · 3",
+                "New manager",
+                "All",
+            ],
+        );
+        says(&a11y, &["Approve GitHub access", "Approve GitHub sharing", "Turn on Discobox API", "Review"]);
+        says(&a11y, &["terraform-manager", "Triage 4 new issues", "Nudge reviews over 7 days"]);
+        says(&a11y, &["Native macOS workspace", "Review API pagination", "Investigate integration tests"]);
+        // The harness is ready, so the icon carries no badge.
+        says(&a11y, &["Harnesses", "Credentials", "Settings"]);
+        never_says(&a11y, &["Set up", "Nothing needs you.", "A manager follows a factory repo"]);
+    }
+
+    #[test]
+    fn the_sidebar_lists_a_manager_with_its_workers_and_not_under_boxes() {
+        let s = shell();
+        let m = crate::ui::psycho::shell::model(&s, false);
+        let manager = m.managers.iter().find(|g| g.item.key.id == "demo-manager").expect("a manager");
+        let workers: Vec<_> = manager.workers.iter().map(|w| (w.item.key.id.as_str(), w.depth)).collect();
+        assert_eq!(workers, [("demo-worker-reviews", 1), ("demo-worker-triage", 1)]);
+        let boxes: Vec<_> = m.boxes.iter().map(|b| b.item.key.id.as_str()).collect();
+        assert!(!boxes.contains(&"demo-manager") && !boxes.contains(&"demo-worker-triage"));
+        // demo-api is a child of demo-ui: a tree under Boxes.
+        let tree: Vec<_> = m.boxes.iter().map(|b| (b.item.key.id.as_str(), b.depth)).collect();
+        assert!(tree.windows(2).any(|w| w[0] == ("demo-ui", 0) && w[1] == ("demo-api", 1)), "{tree:?}");
+    }
+
+    #[test]
+    fn nothing_needing_you_no_manager_and_no_harness_say_so() {
+        let host = crate::app::Host::new(
+            "demo",
+            "Demo computer",
+            "demo://",
+            true,
+            std::sync::Arc::new(crate::client::DemoClient::new(false)),
+        );
+        let mut s = State::new(vec![host], Prefs::default());
+        s.prefs.shell_layout = ShellLayout::Managers;
+        s.jobs.set_inline(true);
+        s.connect_all();
+        for _ in 0..8 {
+            s.tick(0.0);
+        }
+        s.hosts[0]
+            .boxes
+            .retain(|b| b.id != "demo-manager" && b.id != "demo-worker-triage" && b.id != "demo-worker-reviews");
+        s.set_harness_configs_for_test("demo", Vec::new());
+        s.tick(0.5);
+        let a11y = scene(s);
+        says(
+            &a11y,
+            &["Nothing needs you.", "A manager runs on a harness. Set one up first, then ask it for a manager with +."],
+        );
+        says(&a11y, &["Harnesses: Set up"]);
+        never_says(&a11y, &["NEEDS YOU · "]);
+        // With a harness ready the empty text points at "+".
+        let mut s = shell();
+        s.hosts[0].boxes.retain(|b| !b.id.starts_with("demo-manager") && !b.id.starts_with("demo-worker"));
+        says(&scene(s), &["A manager follows a factory repo and runs its jobs. Ask your harness for one with +."]);
+    }
+
+    #[test]
+    fn pressing_a_row_opens_it_and_review_opens_the_sheet() {
+        let mut rt = runtime(shell());
+        press(&mut rt, "side-box-demo-demo-worker-triage");
+        assert_eq!(rt.state.selected.as_ref().map(|b| b.id.as_str()), Some("demo-worker-triage"));
+        press(&mut rt, "side-box-demo-demo-manager");
+        assert_eq!(rt.state.selected.as_ref().map(|b| b.id.as_str()), Some("demo-manager"), "a manager opens its box");
+        press(&mut rt, "side-needs-demo-credential-demo-request");
+        assert!(rt.state.approvals.open);
+        assert_eq!(rt.state.approvals.review.as_ref().map(|r| r.item.key.id.clone()).as_deref(), Some("demo-request"));
+    }
+
+    #[test]
+    fn home_all_and_plus_do_what_the_sidebar_says() {
+        let mut rt = runtime(shell());
+        press(&mut rt, "side-manager-add");
+        assert!(rt.state.new_box.is_none(), "never a form");
+        assert!(matches!(rt.state.shell.page, crate::app::shell::Page::Onboarding(_)));
+        let mut rt = runtime(shell());
+        press(&mut rt, "nav-home");
+        assert!(rt.state.selected.is_none());
+        assert_eq!(rt.state.shell.page, crate::app::shell::Page::Home);
+        let mut rt = runtime(shell());
+        press(&mut rt, "side-inbox-open");
+        assert!(rt.state.approvals.open && rt.state.approvals.review.is_none(), "All opens the inbox");
+    }
+
+    #[test]
+    fn an_answered_approval_leaves_the_sidebar_without_a_refresh() {
+        use crate::approvals::Update;
+        let mut s = shell();
+        assert_eq!(crate::ui::psycho::shell::model(&s, false).needs.len(), 4);
+        let generation = s.hosts[0].generation;
+        let left: Vec<_> = s.approvals.host_items("demo").filter(|i| i.key.id != "demo-request").cloned().collect();
+        s.apply(crate::app::Msg::Approvals { host: "demo".into(), generation, update: Update::Inbox(Ok(left)) }, 1.0);
+        assert_eq!(crate::ui::psycho::shell::model(&s, false).needs.len(), 3);
+        says(&scene(s), &["NEEDS YOU · 3"]);
+    }
+
+    /// The demo in the new shell with `id` open.
+    fn open_box(id: &str) -> State {
+        let mut s = shell();
+        s.select(BoxRef::new("demo", id));
+        for _ in 0..4 {
+            s.tick(0.0);
+        }
+        s
+    }
+
+    #[test]
+    fn scene_header_b() {
+        let a11y = scene(open_box("demo-ui"));
+        says(&a11y, &["Terminal", "Files", "Desktop", "Details", "Stop", "Native macOS workspace", "4 needs you"]);
+        says(&a11y, &["Running · cloudnautique/discobox-ui · feature/native-workspace"]);
+        never_says(&a11y, &["Close inspector", "Tasks · "]);
+        // A stopped box offers Start; a worker speaks of its manager.
+        let a11y = scene(open_box("demo-api"));
+        says(&a11y, &["Start"]);
+        let a11y = scene(open_box("demo-worker-triage"));
+        says(&a11y, &["Triage 4 new issues", "a worker of terraform-manager"]);
+        let a11y = scene(open_box("demo-manager"));
+        says(&a11y, &["Watching"]);
+        // Nothing open: Home.
+        let mut s = shell();
+        s.open_home();
+        says(&scene(s), &["Welcome back"]);
+    }
+
+    #[test]
+    fn details_opens_the_inspector_and_files_switch_the_pane() {
+        let mut rt = runtime(open_box("demo-ui"));
+        press(&mut rt, "box-details");
+        assert!(rt.state.shell.details);
+        says(&rt.a11y_json(), &["Close inspector"]);
+        press(&mut rt, "box-details");
+        assert!(!rt.state.shell.details);
+        assert!(rt.state.terminal_mut().is_some());
+        press(&mut rt, "box-tab-Files");
+        assert!(rt.state.files.visible);
+        press(&mut rt, "box-tab-Terminal");
+        assert!(!rt.state.files.visible);
+        assert!(rt.state.terminal_mut().is_some(), "the terminal is kept across Files");
+    }
+
+    #[test]
+    fn start_shows_working_on_it_and_then_stop() {
+        let mut rt = runtime(open_box("demo-api"));
+        rt.state.jobs.set_inline(true);
+        press(&mut rt, "box-primary");
+        let a11y = rt.a11y_json();
+        says(&a11y, &["Working on it\u{2026}"]);
+        for t in 1..8 {
+            rt.state.tick(f64::from(t));
+        }
+        rt.invalidate();
+        rt.frame(rt.state.now + 0.3);
+        let a11y = rt.a11y_json();
+        says(&a11y, &["Stop"]);
+        never_says(&a11y, &["Working on it"]);
+    }
+
+    #[test]
+    fn the_new_shell_has_header_b_and_no_classic_chrome() {
+        let a11y = scene(open_box("demo-ui"));
+        // Header B is the only header row: no toolbar, no shell-tab row, no status bar.
+        says(&a11y, &["Terminal", "Files", "Details", "Agent terminal"]);
+        never_says(&a11y, &["Toggle sidebar", "Toggle inspector", "Refresh workspace", "New box"]);
+        never_says(&a11y, &["Shells", "Maximize agent", "Reload terminals", "Approvals (", "Demo computer"]);
+        never_says(&a11y, &["Ctrl+Alt+I", "Toggle details"]);
+        let mut agent = open_box("demo-ui");
+        agent.shell.forced_classic = true;
+        let a11y = scene(agent);
+        says(&a11y, &["Toggle sidebar", "Approvals ("]);
+    }
+
+    #[test]
+    fn a_paused_read_policy_brings_the_status_bar_back_in_the_new_shell() {
+        let mut s = open_box("demo-ui");
+        s.prefs.discobox_refresh_policy.manual = true;
+        says(&scene(s), &["Manual refresh"]);
+    }
+
+    #[test]
+    fn a_failed_box_offers_repair_and_the_ports_pill_hides_when_there_are_none() {
+        let a11y = scene(open_box("demo-tests"));
+        says(&a11y, &["Repair"]);
+        never_says(&a11y, &["0 ports", "ports"]);
+    }
+
+    #[test]
+    fn scene_manager_tabs() {
+        let a11y = scene(open_box("demo-manager"));
+        // A manager opens on Terminal, with its five tabs, its status and its workers counted.
+        says(
+            &a11y,
+            &["Terminal", "Files", "Overview", "Reports", "Jobs", "terraform-manager", "Watching", "2 workers"],
+        );
+        says(&a11y, &["Agent terminal"]);
+        never_says(&a11y, &["box-details", "box-desktop", "box-primary"]);
+        let overview = scene(manager_on(ManagerTab::Overview));
+        says(&overview, &["Working on acme/terraform-provider-acme \u{b7} from discobox-ai/factory-demo"]);
+        says(&overview, &["Workers \u{b7} 2", "Triage 4 new issues", "Nudge reviews over 7 days", "Open box"]);
+        never_says(&overview, &["Agent terminal"]);
+        // Before its box has been read, the pages say so rather than that nothing is there.
+        let mut s = open_box("demo-manager");
+        s.set_manager_tab(ManagerTab::Reports);
+        says(&scene(s), &["Reading its box…"]);
+        let a11y = scene(manager_on(ManagerTab::Jobs));
+        says(&a11y, &["Jobs", "Jobs are the manager\u{2019}s own."]);
+    }
+
+    /// A manager's page with its box read: the demo manager has two reports and two wakes.
+    fn manager_on(tab: ManagerTab) -> State {
+        let mut s = open_box("demo-manager");
+        s.set_manager_tab(tab);
+        // One tick reads its box, the next takes the answer.
+        s.tick(0.0);
+        s.tick(0.0);
+        s
+    }
+
+    /// The shell as this box's own identity sees a real server: it leads no box, so harnesses,
+    /// requests and files are all refused (shapes copied from the real server, ids scrubbed).
+    fn refused() -> State {
+        let mut s = State::new(vec![crate::hosts::demo_refused()], Prefs::default());
+        s.prefs.shell_layout = ShellLayout::Managers;
+        s.prefs.inspector_open = false;
+        s.jobs.set_inline(true);
+        s.connect_all();
+        for t in 0..8 {
+            s.tick(f64::from(t));
+        }
+        s
+    }
+
+    #[test]
+    fn a_box_this_sign_in_does_not_lead_lands_on_a_readable_page() {
+        let mut s = refused();
+        s.own_box = None;
+        s.select(BoxRef::new("demo", "demo-ui"));
+        for t in 0..40 {
+            s.tick(40.0 + f64::from(t));
+        }
+        let a11y = scene(s);
+        says(
+            &a11y,
+            &[
+                "Can\u{2019}t open this terminal",
+                "doesn\u{2019}t lead this box",
+                "discobox adopt <box>",
+                "Terminal",
+                "Files",
+            ],
+        );
+        never_says(&a11y, &["Loading the terminal", "A box can\u{2019}t open itself"]);
+    }
+
+    #[test]
+    fn the_box_the_app_runs_in_is_labelled_and_says_a_box_cant_open_itself() {
+        let mut s = refused();
+        s.own_box = Some("demo-ui".into());
+        s.select(BoxRef::new("demo", "demo-ui"));
+        for t in 0..4 {
+            s.tick(40.0 + f64::from(t));
+        }
+        assert!(s.details.as_ref().is_some_and(|d| d.error_refused && !d.loaded));
+        let a11y = scene(s);
+        says(
+            &a11y,
+            &["This box", "Can\u{2019}t open this terminal", "A box can\u{2019}t open itself through the server."],
+        );
+        never_says(&a11y, &["doesn\u{2019}t lead this box", "discobox adopt <box>"]);
+        let a11y = scene(open_box("demo-ui"));
+        never_says(&a11y, &["This box \u{b7}"]);
+    }
+
+    #[test]
+    fn a_sign_in_that_may_not_read_harnesses_gets_home_and_the_sidebar_that_say_so() {
+        let a11y = scene(refused());
+        says(&a11y, &["Welcome back", "terraform-manager", "Harnesses can\u{2019}t be read with this sign-in"]);
+        says(&a11y, &["Couldn\u{2019}t read requests."]);
+        never_says(&a11y, &["Connecting to Discobox", "Nothing needs you", "No harness is ready", "First, a harness"]);
+        // The sentence the server's two refusals become, not the CLI hint they carry.
+        let mut s = refused();
+        s.open_harnesses(crate::app::shell::HarnessTab::Harnesses);
+        let a11y = scene(s);
+        says(&a11y, &["This sign-in isn\u{2019}t allowed to read that here."]);
+        never_says(&a11y, &["discobox adopt", "sandbox role permission"]);
+    }
+
+    #[test]
+    fn a_manager_this_sign_in_does_not_lead_says_so_instead_of_claiming_it_is_empty() {
+        let mut s = refused();
+        s.select(BoxRef::new("demo", "demo-manager"));
+        s.set_manager_tab(ManagerTab::Overview);
+        s.tick(10.0);
+        s.tick(10.0);
+        let a11y = scene(s);
+        says(
+            &a11y,
+            &[
+                "Can\u{2019}t read its reports and jobs",
+                "This sign-in doesn\u{2019}t lead this box, so Discobox can\u{2019}t open it from here.",
+            ],
+        );
+        never_says(&a11y, &["No reports yet", "No jobs yet", "Latest report", "discobox adopt", "HTTP 403"]);
+        // The Reports and Jobs pages say the same.
+        for tab in [ManagerTab::Reports, ManagerTab::Jobs] {
+            let mut s = refused();
+            s.select(BoxRef::new("demo", "demo-manager"));
+            s.set_manager_tab(tab);
+            s.tick(10.0);
+            s.tick(10.0);
+            let a11y = scene(s);
+            says(&a11y, &["Can\u{2019}t read its reports and jobs"]);
+            never_says(&a11y, &["No reports yet", "No jobs yet"]);
+        }
+    }
+
+    #[test]
+    fn a_refused_read_of_a_managers_box_is_not_repeated_every_fifteen_seconds() {
+        let mut s = refused();
+        s.select(BoxRef::new("demo", "demo-manager"));
+        s.set_manager_tab(ManagerTab::Overview);
+        s.tick(100.0);
+        s.tick(100.0);
+        let next = s.manager_files_wake().expect("it asks again, eventually");
+        assert!(next >= 100.0 + 100.0, "a refusal waits minutes, not seconds: next at {next}");
+    }
+
+    #[test]
+    fn the_panel_of_a_box_whose_requests_cant_be_read_does_not_say_nothing_needs_you() {
+        let mut s = refused();
+        s.select(BoxRef::new("demo", "demo-ui"));
+        s.open_panel(PanelTab::Overview);
+        let a11y = scene(s);
+        says(&a11y, &["NEEDS YOU", "Couldn\u{2019}t read requests."]);
+        never_says(&a11y, &["Nothing needs you."]);
+    }
+
+    #[test]
+    fn scene_manager_reports() {
+        let a11y = scene(manager_on(ManagerTab::Reports));
+        // Newest first, the newest shown and rendered as Markdown, with its path in Files.
+        says(&a11y, &["Reports \u{b7} 2", "2026-w50-review-queue.md", "first-assessment.md", "Finished 1 hr ago"]);
+        says(&a11y, &["Open in Files", "Review queue, week 50", "#1174 is still red"]);
+        never_says(&a11y, &["No reports yet", "Reading its box"]);
+        // Choosing the older one shows it instead.
+        let mut rt = runtime(manager_on(ManagerTab::Reports));
+        press(&mut rt, "report-/home/demo/reports/first-assessment.md");
+        rt.state.tick(40.0);
+        rt.invalidate();
+        rt.frame(0.25);
+        let a11y = rt.a11y_json();
+        says(
+            &a11y,
+            &["acme/terraform-provider-acme, at a glance", "Pull requests waiting on someone", "Finished 3 days ago"],
+        );
+        never_says(&a11y, &["#1174 is still red"]);
+    }
+
+    #[test]
+    fn scene_manager_jobs_and_overview() {
+        let a11y = scene(manager_on(ManagerTab::Jobs));
+        // Soonest first; a wake's title is its note's first line; a file in .done/ is not a wake.
+        says(
+            &a11y,
+            &["Triage new issues", "Wakes tomorrow \u{b7} 09:00", "Nudge reviews that have waited over 7 days"],
+        );
+        // The second is three days out, on a clean time too.
+        assert_eq!(a11y.matches("\u{b7} 09:00").count(), 2, "both wakes at 09:00: {a11y}");
+        says(&a11y, &["/home/demo/.discobox/wake/triage-new-issues"]);
+        never_says(&a11y, &["triage-last-week", "No jobs yet."]);
+        let a11y = scene(manager_on(ManagerTab::Overview));
+        says(&a11y, &["Latest report", "Review queue, week 50", "Finished 1 hr ago", "Open report"]);
+        says(&a11y, &["Two pull requests moved this week, and three are still waiting on a first review."]);
+        says(&a11y, &["/home/demo/reports/2026-w50-review-queue.md", "Triage new issues"]);
+        never_says(&a11y, &["No reports yet"]);
+    }
+
+    #[test]
+    fn a_manager_with_nothing_in_its_folders_says_so_and_a_stopped_one_is_not_read() {
+        let empty = |tab| {
+            let mut s = open_box("demo-manager");
+            s.set_manager_tab(tab);
+            s.set_manager_files_empty_for_test(&BoxRef::new("demo", "demo-manager"));
+            scene(s)
+        };
+        says(&empty(ManagerTab::Reports), &["No reports yet", "The first assessment is still running."]);
+        says(&empty(ManagerTab::Jobs), &["No jobs yet."]);
+        says(&empty(ManagerTab::Overview), &["No reports yet"]);
+        // Stopped: nothing is asked of its box, and the page says it is stopped.
+        let mut s = open_box("demo-manager");
+        for b in &mut s.hosts[0].boxes {
+            if b.id == "demo-manager" {
+                b.runtime.runtime_state = Some("stopped".into());
+            }
+        }
+        s.set_manager_tab(ManagerTab::Reports);
+        s.tick(0.0);
+        let target = BoxRef::new("demo", "demo-manager");
+        assert!(s.manager_files(&target).is_none_or(|f| !f.loaded), "a stopped box isn't read");
+        says(&scene(s), &["terraform-manager is stopped. Start it to wake its jobs."]);
+    }
+
+    #[test]
+    fn the_panel_lists_a_managers_wakes_and_what_it_wrote() {
+        let mut s = manager_on(ManagerTab::Terminal);
+        s.open_panel(crate::app::shell::PanelTab::Overview);
+        s.tick(0.0);
+        s.tick(0.0);
+        let a11y = scene(s);
+        says(&a11y, &["Triage new issues", "Nudge reviews that have waited over 7 days", "Wakes "]);
+        let mut s = manager_on(ManagerTab::Terminal);
+        s.open_panel(crate::app::shell::PanelTab::Activity);
+        s.tick(0.0);
+        s.tick(0.0);
+        says(&scene(s), &["Wrote 2026-w50-review-queue.md", "Wrote first-assessment.md", "1 hr ago"]);
+    }
+
+    #[test]
+    fn open_in_files_leaves_the_files_tab_in_the_reports_folder() {
+        let mut rt = runtime(manager_on(ManagerTab::Reports));
+        press(&mut rt, "report-files");
+        assert_eq!(rt.state.manager_tab(), ManagerTab::Files);
+        rt.state.tick(1.0);
+        assert_eq!(rt.state.files.directory, "/home/demo/reports", "the folder the report is in");
+    }
+
+    #[test]
+    fn the_tabs_switch_pages_and_a_manager_reopens_on_terminal() {
+        let mut rt = runtime(open_box("demo-manager"));
+        press(&mut rt, "box-tab-Overview");
+        assert_eq!(rt.state.manager_tab(), ManagerTab::Overview);
+        press(&mut rt, "box-tab-Files");
+        assert_eq!(rt.state.manager_tab(), ManagerTab::Files);
+        assert!(rt.state.files.visible);
+        press(&mut rt, "box-tab-Jobs");
+        press(&mut rt, "box-tab-Terminal");
+        assert_eq!(rt.state.manager_tab(), ManagerTab::Terminal);
+        assert!(!rt.state.files.visible);
+        press(&mut rt, "box-tab-Reports");
+        rt.state.select(BoxRef::new("demo", "demo-ui"));
+        rt.state.select(BoxRef::new("demo", "demo-manager"));
+        assert_eq!(rt.state.manager_tab(), ManagerTab::Terminal, "leaving a manager forgets its page");
+    }
+
+    #[test]
+    fn open_box_on_a_worker_selects_it() {
+        let mut rt = runtime(open_box("demo-manager"));
+        press(&mut rt, "box-tab-Overview");
+        press(&mut rt, "worker-open-demo-worker-triage");
+        assert_eq!(rt.state.selected, Some(BoxRef::new("demo", "demo-worker-triage")));
+    }
+
+    #[test]
+    fn a_stopped_manager_offers_start_and_says_so_on_its_pages() {
+        let mut s = open_box("demo-manager");
+        for h in s.hosts.iter_mut() {
+            if let Some(b) = h.boxes.iter_mut().find(|b| b.id == "demo-manager") {
+                b.runtime.runtime_state = Some("stopped".into());
+            }
+        }
+        s.set_manager_tab(ManagerTab::Overview);
+        let a11y = scene(s);
+        says(&a11y, &["Start", "Stopped", "terraform-manager is stopped."]);
+    }
+
+    #[test]
+    fn a_manager_has_no_inspector_even_with_details_on() {
+        let mut s = open_box("demo-manager");
+        s.shell.details = true;
+        never_says(&scene(s), &["box-details"]);
+    }
+
+    use crate::app::shell::PanelTab;
+    use crate::prefs::PanelCorner;
+
+    /// The path of the agent terminal's region: the same node means the terminal wasn't remounted.
+    fn terminal_path(a11y: &str) -> String {
+        let nodes: serde_json::Value = serde_json::from_str(a11y).unwrap();
+        nodes
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|n| n["t"] == "Agent terminal")
+            .map(|n| n["p"].as_str().unwrap().to_owned())
+            .expect("an agent terminal")
+    }
+
+    #[test]
+    fn scene_panel() {
+        // Tucked: the pill bar says what needs you, its ports and usage, and how to open it.
+        let a11y = scene(open_box("demo-ui"));
+        says(&a11y, &["4 needs you", "2 ports", "claude-sonnet 38% \u{b7} 5h / 62% wk", "Open the panel"]);
+        says(&scene(open_box("demo-tests")), &["No harness"]);
+        never_says(&a11y, &["Tuck the panel", "Nothing needs you."]);
+
+        // Floating: tabs, sections, corners, Dock and the footer.
+        let mut s = open_box("demo-ui");
+        s.open_panel(PanelTab::Overview);
+        let a11y = scene(s);
+        says(&a11y, &["Overview", "Services", "NEEDS YOU", "SERVICES AND PORTS", "Usage", "Tuck the panel", "Dock"]);
+        says(&a11y, &["Top left", "Top right", "Bottom left", "Bottom right"]);
+        says(&a11y, &["Typing in the terminal tucks it back into the pill bar."]);
+        never_says(&a11y, &["Workers", "Activity", "Jobs"]);
+
+        // A manager's panel adds Workers and Activity, and its Jobs.
+        let mut s = open_box("demo-manager");
+        s.open_panel(PanelTab::Overview);
+        let a11y = scene(s);
+        says(&a11y, &["Workers", "Activity", "WORKERS", "JOBS", "No jobs yet.", "Triage 4 new issues", "Manager page"]);
+
+        // Docked: Float and its own footer.
+        let mut s = open_box("demo-ui");
+        s.dock_panel(true);
+        let a11y = scene(s);
+        says(&a11y, &["Float", "Docked here: the terminal is narrower, and nothing covers it."]);
+        never_says(&a11y, &["Top left", "Typing in the terminal tucks it"]);
+    }
+
+    #[test]
+    fn the_services_tab_says_so_when_there_are_none() {
+        let mut s = open_box("demo-api");
+        s.open_panel(PanelTab::Services);
+        says(
+            &scene(s),
+            &["No services yet. Ones its box declares, or that its agent starts, show here with their ports."],
+        );
+    }
+
+    #[test]
+    fn pills_open_the_panel_at_their_section_and_the_toggle_tucks_it() {
+        let mut rt = runtime(open_box("demo-ui"));
+        press(&mut rt, "pill-ports");
+        assert!(rt.state.shell.panel.open && rt.state.shell.panel.tab == PanelTab::Services);
+        press(&mut rt, "pill-needs");
+        assert!(rt.state.shell.panel.open && rt.state.shell.panel.tab == PanelTab::Overview);
+        press(&mut rt, "pill-toggle");
+        assert!(!rt.state.shell.panel.open, "the toggle tucks it");
+        press(&mut rt, "pill-toggle");
+        assert!(rt.state.shell.panel.open, "and opens it again");
+        press(&mut rt, "panel-tab-services");
+        assert_eq!(rt.state.shell.panel.tab, PanelTab::Services);
+        press(&mut rt, "pill-usage");
+        assert_eq!(rt.state.shell.panel.tab, PanelTab::Overview);
+    }
+
+    #[test]
+    fn a_manager_has_a_workers_pill_that_opens_its_workers() {
+        let mut rt = runtime(open_box("demo-manager"));
+        press(&mut rt, "pill-workers");
+        assert!(rt.state.shell.panel.open && rt.state.shell.panel.tab == PanelTab::Workers);
+        says(&rt.a11y_json(), &["Nudge reviews over 7 days", "Triage 4 new issues", "Open"]);
+        press(&mut rt, "panel-open-demo-worker-triage");
+        assert_eq!(rt.state.selected, Some(BoxRef::new("demo", "demo-worker-triage")));
+        assert_eq!(
+            crate::ui::psycho::panel::tab(&rt.state, false),
+            PanelTab::Overview,
+            "a worker has no Workers section"
+        );
+    }
+
+    #[test]
+    fn dock_float_and_corners_are_kept_in_the_prefs() {
+        let mut rt = runtime(open_box("demo-ui"));
+        press(&mut rt, "pill-toggle");
+        press(&mut rt, "panel-corner-3");
+        assert_eq!(rt.state.prefs.panel_corner, PanelCorner::BottomRight);
+        press(&mut rt, "panel-dock");
+        assert!(rt.state.prefs.panel_docked);
+        press(&mut rt, "panel-dock");
+        assert!(!rt.state.prefs.panel_docked && rt.state.shell.panel.open, "Float puts it back over the terminal");
+        press(&mut rt, "panel-tuck");
+        assert!(!rt.state.shell.panel.open);
+    }
+
+    #[test]
+    fn the_link_goes_to_the_manager_and_between_its_page_and_box() {
+        let mut rt = runtime(open_box("demo-worker-triage"));
+        press(&mut rt, "pill-toggle");
+        says(&rt.a11y_json(), &["Its manager"]);
+        press(&mut rt, "panel-link");
+        assert_eq!(rt.state.selected, Some(BoxRef::new("demo", "demo-manager")));
+        assert!(rt.state.shell.panel.open, "the panel keeps its state across the move");
+        press(&mut rt, "panel-link");
+        assert_eq!(rt.state.manager_tab(), ManagerTab::Overview);
+        says(&rt.a11y_json(), &["Its box"]);
+        press(&mut rt, "panel-link");
+        assert_eq!(rt.state.manager_tab(), ManagerTab::Terminal);
+    }
+
+    #[test]
+    fn the_terminal_is_the_same_node_tucked_floating_and_docked() {
+        let tucked = terminal_path(&scene(open_box("demo-ui")));
+        let mut s = open_box("demo-ui");
+        s.open_panel(PanelTab::Overview);
+        let floating = terminal_path(&scene(s));
+        let mut s = open_box("demo-ui");
+        s.dock_panel(true);
+        let docked = terminal_path(&scene(s));
+        assert_eq!(tucked, floating);
+        assert_eq!(tucked, docked);
+    }
+
+    fn key(rt: &mut Runtime<State>, key: rune::Key, shift_ctrl: bool) {
+        let mut mods = rune::Mods::default();
+        if shift_ctrl {
+            mods.ctrl = true;
+            mods.shift = true;
+        }
+        rt.key(rune::KeyEvent { key, mods });
+        rt.frame(rt.state.now + 0.02);
+    }
+
+    fn typing_runtime(id: &str) -> Runtime<State> {
+        let mut rt = runtime(open_box(id));
+        rt.on_key = Some(crate::on_key);
+        // Clicking the terminal gives it the keyboard.
+        let (x, y) = rt.find(crate::ui::terminal::FOCUS_KEY).expect("a terminal");
+        rt.pointer_down(x + 4.0, y + 4.0);
+        rt.pointer_up(x + 4.0, y + 4.0);
+        rt.frame(rt.state.now + 0.02);
+        rt
+    }
+
+    #[test]
+    fn typing_in_the_terminal_tucks_a_floating_panel_but_not_a_docked_one() {
+        let mut rt = typing_runtime("demo-ui");
+        rt.state.open_panel(PanelTab::Overview);
+        rt.frame(rt.state.now + 0.02);
+        key(&mut rt, rune::Key::Text("a".into()), false);
+        assert!(!rt.state.shell.panel.open, "a typed key tucks the floating panel");
+
+        let mut rt = typing_runtime("demo-ui");
+        rt.state.dock_panel(true);
+        rt.frame(rt.state.now + 0.02);
+        key(&mut rt, rune::Key::Text("a".into()), false);
+        assert!(rt.state.prefs.panel_docked && rt.state.panel_showing(), "typing doesn't tuck a docked panel");
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn the_chord_toggles_the_panel_and_never_reaches_the_terminal() {
+        let mut rt = typing_runtime("demo-ui");
+        key(&mut rt, rune::Key::Text("i".into()), true);
+        assert!(rt.state.shell.panel.open, "Ctrl+Shift+I opens it");
+        key(&mut rt, rune::Key::Text("i".into()), true);
+        assert!(!rt.state.shell.panel.open, "and tucks it");
+    }
+
+    #[test]
+    fn docked_follows_you_to_a_worker_and_back_to_its_managers_terminal() {
+        let mut rt = runtime(open_box("demo-manager"));
+        rt.state.dock_panel(true);
+        rt.state.set_manager_tab(ManagerTab::Overview);
+        rt.state.select(BoxRef::new("demo", "demo-worker-triage"));
+        assert!(rt.state.panel_showing(), "docking is window-wide");
+        rt.state.select(BoxRef::new("demo", "demo-manager"));
+        assert!(rt.state.prefs.panel_docked && rt.state.panel_showing());
+        assert_eq!(rt.state.manager_tab(), ManagerTab::Terminal, "a docked manager opens on its Terminal");
+        assert_eq!(rt.state.task_rail.focus_agent, rt.state.selected, "with the keyboard in the terminal");
+    }
+
+    #[test]
+    fn the_panel_needs_a_box_and_the_new_shell() {
+        let mut s = open_box("demo-ui");
+        s.open_home();
+        s.open_panel(PanelTab::Overview);
+        s.toggle_panel();
+        assert!(!s.panel_showing() && !s.shell.panel.open);
+        let mut classic = open_box("demo-ui");
+        classic.shell.forced_classic = true;
+        classic.open_panel(PanelTab::Overview);
+        assert!(!classic.panel_showing());
+    }
+
+    /// Right edge of a node in the a11y tree, by the tail of its path.
+    fn right_edge(a11y: &str, key: &str) -> Option<f64> {
+        let nodes: serde_json::Value = serde_json::from_str(a11y).unwrap();
+        nodes.as_array().unwrap().iter().find(|n| n["p"].as_str().is_some_and(|p| p.ends_with(key))).map(|n| {
+            let r = n["r"].as_array().unwrap();
+            r[0].as_f64().unwrap() + r[2].as_f64().unwrap()
+        })
+    }
+
+    #[test]
+    fn the_headers_menu_stays_inside_the_window_at_every_width() {
+        for (id, long) in [("demo-ui", false), ("demo-manager", false), ("demo-api", false), ("demo-tests", false)]
+            .into_iter()
+            .chain([("demo-ui", true), ("demo-manager", true)])
+        {
+            for width in (1000..=1700).step_by(20) {
+                let mut s = open_box(id);
+                if long {
+                    // A long harness name makes the widest usage pill.
+                    for h in s.hosts.iter_mut() {
+                        for b in h.boxes.iter_mut() {
+                            b.config.model = Some("Claude Code Enterprise Edition".into());
+                        }
+                    }
+                }
+                let mut rt = Runtime::new(s, crate::ui::view, (width as f32, 850.0), Env::new(true, 1.0));
+                rt.frame(0.0);
+                rt.frame(0.1);
+                let a11y = rt.a11y_json();
+                let edge = right_edge(&a11y, "box-more").unwrap_or_else(|| panic!("no menu at {width} for {id}"));
+                let left = |key: &str| {
+                    let nodes: serde_json::Value = serde_json::from_str(&a11y).unwrap();
+                    nodes
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .find(|n| n["p"].as_str().is_some_and(|p| p.ends_with(key)))
+                        .map(|n| n["r"][0].as_f64().unwrap())
+                };
+                let tabs_right =
+                    right_edge(&a11y, if id == "demo-manager" { "box-tab-Jobs" } else { "box-tab-Files" }).unwrap();
+                let bar_left = left("pill-needs")
+                    .or(left("pill-workers"))
+                    .or(left("pill-ports"))
+                    .or(left("pill-usage"))
+                    .or(left("pill-toggle"))
+                    .unwrap();
+                assert!(bar_left - tabs_right >= 10.0, "{id} at {width}: the pills touch the tabs");
+                assert!(edge <= f64::from(width), "{id} at {width}: the menu ends at {edge}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_narrow_header_drops_the_pill_bar_a_piece_at_a_time() {
+        let at = |width: f32| {
+            let mut rt = Runtime::new(open_box("demo-ui"), crate::ui::view, (width, 850.0), Env::new(true, 1.0));
+            rt.frame(0.0);
+            rt.frame(0.1);
+            rt.a11y_json()
+        };
+        let wide = at(1500.0);
+        says(&wide, &["claude-sonnet 38% \u{b7} 5h / 62% wk", "2 ports", "4 needs you"]);
+        let usage_as_numbers = at(1240.0);
+        says(&usage_as_numbers, &["38% / 62%", "2 ports"]);
+        never_says(&usage_as_numbers, &["claude-sonnet"]);
+        let no_usage = at(1140.0);
+        never_says(&no_usage, &["38% / 62%"]);
+        says(&no_usage, &["2 ports", "Open the panel"]);
+        let least = at(1000.0);
+        never_says(&least, &["pill-ports", "pill-usage"]);
+        says(&least, &["4 needs you", "Open the panel", "Box actions"]);
+    }
+
+    fn harnesses_page() -> State {
+        let mut s = shell();
+        s.open_harnesses(crate::app::shell::HarnessTab::Harnesses);
+        s
+    }
+
+    /// Home with managers and a harness set up.
+    fn home_ready() -> State {
+        let mut s = shell();
+        s.open_home();
+        s
+    }
+
+    #[test]
+    fn scene_home_with_a_harness_and_managers() {
+        let a11y = scene(home_ready());
+        says(&a11y, &["Welcome back", "Demo agent", "Ready", "Signed in · not checked yet · runs new managers"]);
+        says(&a11y, &["Harnesses", "terraform-manager", "Watching", "Open", "Ask Demo agent for a manager"]);
+        says(&a11y, &["Each manager runs in a box of its own, and its workers in boxes it starts."]);
+        never_says(&a11y, &["First, a harness", "No harness is ready", "Start over"]);
+        // Requests waiting show their count and the inbox.
+        let waiting = shell().approvals.rows().count();
+        assert!(waiting > 0, "the demo has requests");
+        says(&a11y, &[&format!("{waiting} requests need you"), "Open inbox"]);
+    }
+
+    #[test]
+    fn scene_home_with_managers_and_no_harness() {
+        let mut s = home_ready();
+        s.set_harness_configs_for_test("demo", Vec::new());
+        let a11y = scene(s);
+        says(&a11y, &["No harness is ready", "Set up a harness", "Set up a harness first", "terraform-manager"]);
+        says(&a11y, &["Every box runs a harness. Sign one in and run its check before you ask for another manager."]);
+        never_says(&a11y, &["Ready", "Ask "]);
+    }
+
+    fn without_managers(mut s: State) -> State {
+        s.hosts[0].boxes.retain(|b| !crate::app::managers::is_manager(b) && b.parent_sandbox_id.is_none());
+        s
+    }
+
+    #[test]
+    fn scene_home_first_run() {
+        // A harness is set up: step 1 is done and step 2 is the way in.
+        let a11y = scene(without_managers(home_ready()));
+        says(&a11y, &["First, a harness", "Every box runs a harness: the coding agent that works in it, Claude Code"]);
+        says(
+            &a11y,
+            &["Demo agent is ready", "Signed in and checked. Signing in set it up for every box that runs it."],
+        );
+        says(&a11y, &["Set up your first manager with it", "Start with Demo agent"]);
+        never_says(&a11y, &["Welcome back", "Set up a harness"]);
+        // No harness at all: the same page, with step 1 to do.
+        let mut s = without_managers(home_ready());
+        s.set_harness_configs_for_test("demo", Vec::new());
+        let a11y = scene(s);
+        says(
+            &a11y,
+            &["First, a harness", "Pick one, sign it in, and let Discobox check that it runs.", "Set up a harness"],
+        );
+        never_says(&a11y, &["Start with", "is ready"]);
+        // With no harness configs read, the sidebar badge says Set up.
+        says(&a11y, &["Set up"]);
+    }
+
+    #[test]
+    fn home_is_what_the_window_opens_on_and_its_buttons_lead_where_the_sidebars_do() {
+        let mut rt = runtime(shell());
+        assert!(rt.state.selected.is_none(), "no box is picked for the person");
+        press(&mut rt, "home-open-manager-demo-demo-manager");
+        assert_eq!(rt.state.selected.as_ref().map(|b| b.id.as_str()), Some("demo-manager"));
+        let mut rt = runtime(shell());
+        press(&mut rt, "home-harnesses");
+        assert_eq!(rt.state.shell.page, crate::app::shell::Page::Harnesses(crate::app::shell::HarnessTab::Harnesses));
+        let mut s = shell();
+        s.set_harness_configs_for_test("demo", Vec::new());
+        let mut rt = runtime(s);
+        press(&mut rt, "home-set-up-harness");
+        assert!(matches!(rt.state.shell.page, crate::app::shell::Page::Harnesses(_)));
+        let mut rt = runtime(shell());
+        press(&mut rt, "home-new-manager");
+        assert_eq!(rt.state.shell.page, crate::app::shell::Page::Onboarding(crate::app::onboarding::Step::Harness));
+        let mut rt = runtime(shell());
+        press(&mut rt, "home-inbox");
+        assert!(rt.state.approvals.open, "Open inbox is the sidebar's All");
+    }
+
+    fn harness_step() -> State {
+        let mut s = shell();
+        s.open_onboarding(crate::app::onboarding::Step::Harness);
+        s
+    }
+
+    #[test]
+    fn scene_harness_step() {
+        let a11y = scene(harness_step());
+        says(
+            &a11y,
+            &["STEP 1 OF 2", "Set up a harness", "Every box runs a harness: the coding agent that works in it."],
+        );
+        says(&a11y, &["Harness", "Demo agent", "Review agent", "Sign Demo agent in", "Check it runs"]);
+        says(&a11y, &["Run the check", "Start onboarding with Demo agent", "Cancel", "Signed in"]);
+        says(&a11y, &["Run the check first: onboarding starts once the harness has answered."]);
+        never_says(&a11y, &["Welcome back"]);
+    }
+
+    #[test]
+    fn the_harness_step_picks_a_harness_runs_its_check_and_cancels_to_home() {
+        let mut rt = runtime(harness_step());
+        // The default is picked; picking another changes what is signed in and checked.
+        press(&mut rt, "onboarding-harness-demo-demo-review");
+        assert_eq!(rt.state.onboarding_harness(), Some(("demo".into(), "demo-review".into())));
+        press(&mut rt, "onboarding-harness-demo-demo-harness");
+        press(&mut rt, "onboarding-check");
+        for t in 1..=40 {
+            rt.state.tick(f64::from(t));
+            std::thread::sleep(std::time::Duration::from_millis(30));
+            if rt
+                .state
+                .harness_check("demo", "demo-harness")
+                .is_some_and(|c| c.outcome != crate::app::harness_check::Outcome::Running)
+            {
+                break;
+            }
+        }
+        rt.invalidate();
+        rt.frame(rt.state.now + 0.03);
+        let a11y = rt.a11y_json();
+        says(&a11y, &["Start a harness-check box", "Read its answer"]);
+        never_says(&a11y, &["Run the check first"]);
+        press(&mut rt, "onboarding-cancel");
+        assert_eq!(rt.state.shell.page, crate::app::shell::Page::Home);
+        // With no manager there is nowhere to cancel to.
+        let mut s = harness_step();
+        s.hosts[0].boxes.retain(|b| !crate::app::managers::is_manager(b) && b.parent_sandbox_id.is_none());
+        never_says(&scene(s), &["Cancel"]);
+    }
+
+    /// The harness step with the demo harness checked, ready to start.
+    fn checked_step() -> State {
+        let mut s = harness_step();
+        s.run_harness_check("demo", "demo-harness");
+        for t in 0..30 {
+            s.tick(10.0 + f64::from(t));
+        }
+        assert_eq!(
+            s.harness_check("demo", "demo-harness").map(|c| c.outcome),
+            Some(crate::app::harness_check::Outcome::Passed)
+        );
+        s
+    }
+
+    fn onboarding_boxes(s: &State) -> Vec<&crate::model::Sandbox> {
+        s.hosts[0].boxes.iter().filter(|b| b.tag(crate::app::onboarding::TAG).is_some()).collect()
+    }
+
+    #[test]
+    fn starting_onboarding_makes_one_tagged_box_with_the_prompt_and_opens_its_terminal() {
+        let mut s = checked_step();
+        s.start_onboarding();
+        for t in 0..6 {
+            s.tick(60.0 + f64::from(t));
+        }
+        let boxes = onboarding_boxes(&s);
+        assert_eq!(boxes.len(), 1, "one onboarding box");
+        assert_eq!(boxes[0].title(), "Getting started");
+        assert_eq!(boxes[0].config.harness_config_id.as_deref(), Some("demo-harness"));
+        assert!(
+            crate::app::onboarding::PROMPT.contains("~/.discobox/proposals/"),
+            "the prompt asks for the proposal file"
+        );
+        assert!(boxes[0].parent_sandbox_id.is_none());
+        assert_eq!(s.shell.page, crate::app::shell::Page::Onboarding(crate::app::onboarding::Step::Agent));
+        assert_eq!(s.selected.as_ref().map(|b| b.id.as_str()), Some(boxes[0].id.as_str()));
+        // Pressing Start again goes back to the box and makes no second one.
+        s.open_home();
+        s.start_onboarding();
+        for t in 0..4 {
+            s.tick(70.0 + f64::from(t));
+        }
+        assert_eq!(onboarding_boxes(&s).len(), 1);
+        assert_eq!(s.shell.page, crate::app::shell::Page::Onboarding(crate::app::onboarding::Step::Agent));
+    }
+
+    #[test]
+    fn scene_onboarding_terminal_with_the_agents_request_pinned_under_it() {
+        let mut s = checked_step();
+        s.start_onboarding();
+        for t in 0..8 {
+            s.tick(60.0 + f64::from(t) * 5.0);
+        }
+        let a11y = scene(s);
+        says(&a11y, &["Getting started with Demo agent", "Step 2 of 2 \u{b7} its live session in the onboarding box"]);
+        says(&a11y, &["Terminal", "Harness settings", "SO FAR", "Repository", "Read access", "Manager", "Its access"]);
+        says(&a11y, &["WHAT IT MAY DO", "Discobox creates what you confirm, as you"]);
+        says(
+            &a11y,
+            &["ACCESS REQUEST \u{b7} GETTING STARTED", "Approve GitHub access", "Details\u{2026}", "Waiting for you"],
+        );
+        never_says(&a11y, &["Chat", "Welcome back"]);
+    }
+
+    #[test]
+    fn answering_the_agents_request_settles_read_access() {
+        let mut s = checked_step();
+        s.start_onboarding();
+        for t in 0..8 {
+            s.tick(60.0 + f64::from(t) * 5.0);
+        }
+        let key = s.approvals.rows().find(|r| r.key.id == "demo-onboarding-read").expect("the agent asked").key.clone();
+        s.review_approval_row(key);
+        for t in 0..6 {
+            s.tick(120.0 + f64::from(t) * 5.0);
+        }
+        s.answer_approval(false);
+        s.close_approvals();
+        for t in 0..8 {
+            s.tick(160.0 + f64::from(t) * 5.0);
+        }
+        let a11y = scene(s);
+        never_says(&a11y, &["Waiting for you"]);
+        says(&a11y, &["Answered"]);
+    }
+
+    /// The onboarding step after the agent's request was answered and it wrote its proposal.
+    fn proposed_step() -> State {
+        let mut s = checked_step();
+        s.start_onboarding();
+        for t in 0..8 {
+            s.tick(60.0 + f64::from(t) * 5.0);
+        }
+        let key = s.approvals.rows().find(|r| r.key.id == "demo-onboarding-read").expect("asked").key.clone();
+        s.review_approval_row(key);
+        for t in 0..6 {
+            s.tick(120.0 + f64::from(t) * 5.0);
+        }
+        s.answer_approval(false);
+        s.close_approvals();
+        for t in 0..12 {
+            s.tick(160.0 + f64::from(t) * 6.0);
+        }
+        s
+    }
+
+    fn manager_count(s: &State) -> usize {
+        s.hosts.iter().flat_map(|h| h.boxes.iter()).filter(|b| b.tag("manager").is_some()).count()
+    }
+
+    #[test]
+    fn scene_the_agents_proposal_shows_a_card_with_create_it() {
+        let s = proposed_step();
+        assert!(s.shell.onboarding.proposal.is_some(), "the proposal was read");
+        let a11y = scene(s);
+        says(&a11y, &["NEW MANAGER", "terraform-manager", "Works on", "acme/terraform-provider-acme"]);
+        says(&a11y, &["Standing job", "Triage new issues every morning", "Source", "discobox-ai/factory-demo"]);
+        says(&a11y, &["Created by", "You, in a box of its own", "Create it"]);
+        says(&a11y, &["Proposed by Demo agent. Discobox creates it as you; the agent can\u{2019}t create boxes."]);
+    }
+
+    #[test]
+    fn create_it_makes_one_manager_box_tagged_and_not_a_child_of_the_onboarding_box() {
+        let mut s = proposed_step();
+        let before = manager_count(&s);
+        s.create_proposed_manager();
+        s.create_proposed_manager();
+        for t in 0..4 {
+            s.tick(300.0 + f64::from(t) * 6.0);
+        }
+        assert_eq!(manager_count(&s), before + 1, "pressing it twice made one");
+        let target = s.shell.onboarding.created.clone().expect("created");
+        let h = s.host(&target.host).unwrap();
+        let b = h.find(&target.id).unwrap();
+        assert_eq!(b.tag("manager"), Some(""));
+        assert_eq!(b.tag("factory"), Some("discobox-ai/factory-demo"));
+        assert_eq!(b.tag("repo"), Some("acme/terraform-provider-acme"));
+        assert!(b.parent_sandbox_id.is_none(), "a box of its own");
+        let a11y = scene(s);
+        says(
+            &a11y,
+            &["Created", "You created terraform-manager from discobox-ai/factory-demo.", "Open terraform-manager"],
+        );
+        never_says(&a11y, &["Create it"]);
+    }
+
+    #[test]
+    fn a_computer_that_is_not_the_demo_refuses_to_create_the_manager() {
+        let mut s = proposed_step();
+        let host = s.shell.onboarding.agent.clone().unwrap().host;
+        struct NotDemo(crate::client::DemoClient);
+        impl crate::client::Client for NotDemo {
+            fn perform(&self, r: &crate::client::Request) -> crate::client::Result<Vec<u8>> {
+                self.0.perform(r)
+            }
+        }
+        let inner = crate::client::DemoClient::new(true);
+        s.hosts.iter_mut().find(|h| h.id == host).unwrap().client = std::sync::Arc::new(NotDemo(inner));
+        let before = manager_count(&s);
+        s.create_proposed_manager();
+        for t in 0..3 {
+            s.tick(300.0 + f64::from(t) * 6.0);
+        }
+        assert_eq!(manager_count(&s), before);
+        assert!(s.shell.onboarding.created.is_none());
+        assert!(s.shell.onboarding.create_error.is_some());
+    }
+
+    #[test]
+    fn scene_harnesses() {
+        let a11y = scene(harnesses_page());
+        says(&a11y, &["Harnesses", "Every box runs a harness: the coding agent that works in it."]);
+        says(&a11y, &["HARNESSES", "New managers run the default. A manager keeps the harness it started with."]);
+        says(&a11y, &["Demo agent", "Default for new managers", "Review agent", "Legacy agent", "Unavailable agent"]);
+        says(
+            &a11y,
+            &["Signed in · not checked yet", "Not set up", "Set up", "Make default", "Run the check", "Sign out"],
+        );
+        says(&a11y, &["ONBOARDING", "Not set up with an agent", "Set up with an agent"]);
+        // No harness is a Gemini the server doesn't offer, and no box is open.
+        never_says(&a11y, &["Gemini", "Claude Code"]);
+    }
+
+    #[test]
+    fn the_sidebars_harnesses_icon_and_plus_without_a_harness_open_the_page() {
+        let mut rt = runtime(shell());
+        press(&mut rt, "nav-harnesses");
+        assert_eq!(rt.state.shell.page, crate::app::shell::Page::Harnesses(crate::app::shell::HarnessTab::Harnesses));
+        assert!(rt.state.selected.is_none(), "the page replaces the box");
+        let mut s = shell();
+        s.set_harness_configs_for_test("demo", Vec::new());
+        let mut rt = runtime(s);
+        press(&mut rt, "side-manager-add");
+        assert!(
+            matches!(rt.state.shell.page, crate::app::shell::Page::Onboarding(_)),
+            "+ with no harness sets one up in onboarding's first step"
+        );
+    }
+
+    #[test]
+    fn making_another_harness_the_default_enables_the_old_ones_sign_out() {
+        let mut rt = runtime(harnesses_page());
+        let card = |s: &State, id: &str| {
+            harnesses::model(s, crate::app::shell::HarnessTab::Harnesses, false)
+                .cards
+                .into_iter()
+                .find(|c| c.id == id)
+                .unwrap()
+        };
+        assert!(card(&rt.state, "demo-harness").is_default && !card(&rt.state, "demo-review").is_default);
+        rt.frame(0.5);
+        let a11y = rt.a11y_json();
+        says(&a11y, &["The default can’t be signed out. Make another harness the default first."]);
+        press(&mut rt, "harness-default-demo-demo-review");
+        for t in 0..4 {
+            rt.state.tick(20.0 + f64::from(t));
+        }
+        assert!(card(&rt.state, "demo-review").is_default, "the server confirmed it");
+        assert!(!card(&rt.state, "demo-harness").is_default);
+        rt.invalidate();
+        rt.frame(rt.state.now + 1.0);
+        let a11y = rt.a11y_json();
+        let sign_out = |id: &str| {
+            let rows = item_rows(&a11y);
+            let row = rows
+                .iter()
+                .find(|r| r["p"].as_str().is_some_and(|p| p.ends_with(&format!("harness-sign-out-demo-{id}"))))
+                .unwrap_or_else(|| panic!("no sign out for {id}"));
+            row["dis"].as_bool() == Some(true)
+        };
+        assert!(sign_out("demo-review"), "the new default can't be signed out");
+        assert!(!sign_out("demo-harness"), "the old one can");
+    }
+
+    fn item_rows(a11y: &str) -> Vec<serde_json::Value> {
+        fn walk(node: &serde_json::Value, out: &mut Vec<serde_json::Value>) {
+            match node {
+                serde_json::Value::Array(items) => items.iter().for_each(|n| walk(n, out)),
+                serde_json::Value::Object(map) => {
+                    out.push(node.clone());
+                    map.values().for_each(|n| walk(n, out));
+                }
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        walk(&serde_json::from_str(a11y).unwrap(), &mut out);
+        out
+    }
+
+    #[test]
+    fn running_the_check_shows_each_step_and_then_a_pass() {
+        let mut rt = runtime(harnesses_page());
+        press(&mut rt, "harness-check-demo-demo-harness");
+        rt.state.tick(30.0);
+        rt.invalidate();
+        rt.frame(rt.state.now + 0.5);
+        says(&rt.a11y_json(), &["Running its check…", "Start a harness-check box", "The harness starts"]);
+        for t in 0..8 {
+            rt.state.tick(31.0 + f64::from(t));
+        }
+        rt.invalidate();
+        rt.frame(rt.state.now + 1.0);
+        let a11y = rt.a11y_json();
+        says(
+            &a11y,
+            &["Own sign-in · checked", "Ask it to say hello", "Read its answer", "Ready for your next message."],
+        );
+        says(
+            &a11y,
+            &["The check is Discobox starting a short-lived harness-check box on this harness, not a server test."],
+        );
+    }
+
+    fn usage_page() -> State {
+        let mut s = shell();
+        for t in 0..6 {
+            s.tick(5.0 + f64::from(t) * 25.0);
+        }
+        s.open_harnesses(crate::app::shell::HarnessTab::Usage);
+        s
+    }
+
+    #[test]
+    fn scene_usage() {
+        let a11y = scene(usage_page());
+        says(
+            &a11y,
+            &["Harnesses", "Usage", "Each harness’s limits and when they reset. Each harness runs on its own plan"],
+        );
+        // Two harnesses report, side by side, each with its windows and when they reset.
+        says(&a11y, &["Demo agent", "Review agent", "5-hour window", "Weekly", "38%", "62%", "82%", "47%"]);
+        says(&a11y, &["resets in 1 hr", "resets in 2 hr", "Last reading 3 min ago", "Last reading 5 min ago"]);
+        // 82% of the 5-hour window is close to its limit; 38% is fine.
+        says(&a11y, &["Close to its 5-hour limit", "Fine"]);
+        // The others say so, and Where this comes from stays.
+        says(&a11y, &["No usage reported", "Legacy agent", "Unavailable agent", "Set up"]);
+        says(
+            &a11y,
+            &["Discobox only sees usage a provider reports in its answers: Claude and ChatGPT sign-ins today."],
+        );
+        says(&a11y, &["Where this comes from"]);
+        never_says(&a11y, &["Weekly window, by day", "BY MANAGER"]);
+    }
+
+    #[test]
+    fn a_reading_at_80_percent_is_close_to_its_limit_and_turns_the_pill_accent() {
+        let s = usage_page();
+        let page = harnesses::model(&s, crate::app::shell::HarnessTab::Usage, false).usage.unwrap();
+        let card = |name: &str| page.cards.iter().find(|c| c.name == name).unwrap();
+        assert_eq!(card("Review agent").verdict, "Close to its 5-hour limit");
+        assert!(card("Review agent").close && !card("Demo agent").close);
+        assert_eq!(card("Demo agent").verdict, "Fine");
+        // The worker on the Review agent has the accent usage pill.
+        let (h, b) = {
+            let h = s.host("demo").unwrap();
+            (h, h.find("demo-worker-reviews").unwrap())
+        };
+        assert!(crate::ui::psycho::panel::usage(&s, h, b).hot);
+    }
+
+    #[test]
+    fn the_panels_usage_link_and_the_tabs_open_the_usage_tab() {
+        let mut rt = runtime(usage_page());
+        press(&mut rt, "harnesses-tab-harnesses");
+        assert_eq!(rt.state.shell.page, crate::app::shell::Page::Harnesses(crate::app::shell::HarnessTab::Harnesses));
+        press(&mut rt, "harnesses-tab-usage");
+        assert_eq!(rt.state.shell.page, crate::app::shell::Page::Harnesses(crate::app::shell::HarnessTab::Usage));
+        let mut s = open_box("demo-ui");
+        s.open_panel(crate::app::shell::PanelTab::Overview);
+        let mut rt = runtime(s);
+        press(&mut rt, "panel-usage");
+        assert_eq!(rt.state.shell.page, crate::app::shell::Page::Harnesses(crate::app::shell::HarnessTab::Usage));
     }
 }

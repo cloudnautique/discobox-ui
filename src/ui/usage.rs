@@ -191,7 +191,7 @@ fn abbreviated(seconds: i64) -> String {
     }
 }
 
-fn reset_labels(at: Option<i64>, now: i64) -> (String, String) {
+pub(crate) fn reset_labels(at: Option<i64>, now: i64) -> (String, String) {
     use chrono::{DateTime, Local};
     let Some(date) = at.and_then(|at| DateTime::from_timestamp(at, 0)).map(|d| d.with_timezone(&Local)) else {
         return ("Reset unknown".into(), "Reset time unavailable".into());

@@ -90,6 +90,42 @@ pub enum Action {
     },
     /// Shows the Files pane, or the terminal again.
     ToggleFiles {},
+    /// *Details*: shows the classic inspector beside the workspace, or hides it (the new shell).
+    ToggleDetails {},
+    /// A manager's tab (§2).
+    SetManagerTab {
+        tab: crate::app::shell::ManagerTab,
+    },
+    /// A report on the Reports page, by its path in the manager's box.
+    ManagerReport {
+        path: String,
+    },
+    /// *Open in Files* on a report: the Files tab, in its folder.
+    ManagerReportInFiles {},
+    /// *Open box →* on a worker.
+    OpenWorker {
+        key: BoxKey,
+    },
+    /// *Review approvals* on a worker: its pending requests.
+    ReviewWorker {
+        key: BoxKey,
+    },
+    /// A pill: opens the panel at a section.
+    OpenPanel {
+        tab: crate::app::shell::PanelTab,
+    },
+    /// The toggle pill, and the tuck button: opens the panel at its last section, or tucks it.
+    TogglePanel {},
+    /// *Dock* and *Float*.
+    DockPanel {
+        docked: bool,
+    },
+    /// A corner button: 0 top left, 1 top right, 2 bottom left, 3 bottom right.
+    PanelCorner {
+        corner: u8,
+    },
+    /// The panel's link: *Manager page*, *Its box* or *Its manager*.
+    PanelLink {},
     /// Opens the selected box's desktop in its own window.
     OpenDesktopWindow {},
     /// Opens (or starts and opens) the selected box in an editor by id (`vscode`, `zed`, …).
@@ -179,6 +215,7 @@ pub enum Action {
     },
     ShowPeerId {},
     CopyPeerId {},
+    CopyDiagnostics {},
     CopyEnrollment {},
     // The credential sheet.
     EditCredentialRoutes {},
@@ -228,6 +265,54 @@ pub enum Action {
     DisconnectComputer {
         id: String,
     },
+    // The new shell's sidebar (`shell.rs`).
+    /// Home, in place of a box's workspace.
+    ShellHome {},
+    /// "+" beside Managers: harness setup when none is ready, else the onboarding conversation.
+    ShellNewManager {},
+    /// *Review* on a Needs you row: the approval sheet on that request.
+    ShellReview {
+        host: String,
+        kind: String,
+        id: String,
+    },
+    /// *All* beside Needs you: every pending request.
+    ShellInbox {},
+    /// The brand row, where the window has no toolbar menu of its own (not macOS).
+    ShellMenu {},
+    /// One of Setup's icons: Harnesses, Credentials or Settings.
+    ShellSetup {
+        target: super::shell::SetupTarget,
+    },
+    // Onboarding (`onboarding.rs`).
+    /// Picks a harness on step 1.
+    OnboardingChoose {
+        host: String,
+        id: String,
+    },
+    /// *Cancel* on step 1: back to Home.
+    OnboardingCancel {},
+    /// *Start onboarding with <Agent>*.
+    OnboardingStart {},
+    OnboardingCreate {},
+    OnboardingOpenManager {},
+    // The new shell's Harnesses page (`harnesses.rs`).
+    /// The page's tabs: Harnesses and Usage.
+    HarnessesTab {
+        tab: crate::app::shell::HarnessTab,
+    },
+    /// *Make default* on a harness card.
+    HarnessMakeDefault {
+        host: String,
+        id: String,
+    },
+    /// *Run the check* on a harness card.
+    HarnessRunCheck {
+        host: String,
+        id: String,
+    },
+    /// *Set up* and *Sign out*: harness management, where a harness signs in and out.
+    HarnessManage {},
     // The Commands sheet (`commands.rs`).
     /// Closes the sheet and runs a leader command.
     RunCommand {

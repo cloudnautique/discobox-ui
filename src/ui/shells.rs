@@ -264,6 +264,18 @@ fn agent_pane(s: &State, b: &Sandbox, d: Option<&Details>, p: &Palette) -> El {
     let exec = d.and_then(|details| details.agent().or_else(|| details.shown()));
     let preview = d.zip(exec).map_or((None, None), |(d, e)| read_preview(d, e));
     let active = d.and_then(Details::shown).is_some_and(Exec::is_harness);
+    let body = col()
+        .key("pane-agent")
+        .focusable(true)
+        .role("region")
+        .label("Agent terminal")
+        .grow(1.0)
+        .min_h(0.0)
+        .child(terminal(s, b, d, exec, preview, p));
+    if s.managers_shell() {
+        // Header B's Terminal tab is the agent's terminal: no row of its own above it.
+        return col().key("agent-pane").grow(1.0).h_full().min_w(0.0).child(body);
+    }
     let bar = row()
         .w_full()
         .px(12.0)
@@ -302,16 +314,7 @@ fn agent_pane(s: &State, b: &Sandbox, d: Option<&Details>, p: &Palette) -> El {
             icon_button("reload-screen", &icons::REFRESH, "Reload terminals", p)
                 .on_press(|s: &mut State| s.reload_screen()),
         );
-    col().key("agent-pane").grow(1.0).h_full().min_w(0.0).child(bar).child(
-        col()
-            .key("pane-agent")
-            .focusable(true)
-            .role("region")
-            .label("Agent terminal")
-            .grow(1.0)
-            .min_h(0.0)
-            .child(terminal(s, b, d, exec, preview, p)),
-    )
+    col().key("agent-pane").grow(1.0).h_full().min_w(0.0).child(bar).child(body)
 }
 
 type ReadPreview<'a> = (Option<&'a Screen>, Option<&'a str>);
@@ -382,6 +385,8 @@ pub fn terminal(
             .gap(8.0)
             .child(message("Shell ended"))
             .child(message("This shell is no longer running. Close its tab or use + to open a new shell."))
+    } else if let Some(d) = d.filter(|d| d.error_refused && d.error.is_some()) {
+        refused_terminal(s, d, p)
     } else if let Some(error) = error.or_else(|| d.and_then(|d| d.error.as_deref())) {
         message(error)
     } else if e.is_none() && d.is_some_and(|d| d.loaded) {
@@ -408,6 +413,23 @@ pub fn terminal(
                 .padding(14.0)
                 .child(body),
         )
+}
+
+/// What the Terminal tab says when the server won't let this sign-in open the box: a sentence, and
+/// what to do about it, not a blank terminal with a line of text in it.
+fn refused_terminal(s: &State, d: &Details, p: &Palette) -> El {
+    let own = s.own_box.as_deref() == Some(d.target.id.as_str());
+    let next = if own {
+        "Open this box from Discobox on your own computer instead."
+    } else {
+        "To work in it from here, have this sign-in adopt it: run discobox adopt <box> from a box that should lead it, then approve the request in the inbox."
+    };
+    col()
+        .key("terminal-refused")
+        .gap(6.0)
+        .child(text("Can\u{2019}t open this terminal").font(font::CALLOUT_MEDIUM).color(p.terminal_fg))
+        .child(text(d.error.clone().unwrap_or_default()).font(font::MONO).color(p.terminal_fg.alpha(0.8)).wrap())
+        .child(text(next).font(font::MONO).color(p.terminal_fg.alpha(0.6)).wrap())
 }
 
 pub fn dialog(dialog: &ShellDialog, p: &Palette) -> El {

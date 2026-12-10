@@ -26,11 +26,17 @@ pub mod boxes;
 pub mod commands;
 pub mod connections;
 pub mod harness;
+pub mod harnesses;
+pub mod home;
 pub mod inspector;
+pub mod managers;
 mod model;
 pub mod new_box;
+pub mod onboarding;
+pub mod panel;
 pub mod pool;
 pub mod settings;
+pub mod shell;
 pub mod tasks;
 pub mod usage;
 pub mod work;
@@ -55,7 +61,7 @@ const EMBEDDED: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/psycho_sou
 
 /// The views `psycho/init.tsx` exports, each `name(view, model)`. Pinned on every VM start, so
 /// a hot reload that drops one shows an error in its place instead of a stale view.
-const VIEWS: [&str; 15] = [
+const VIEWS: [&str; 23] = [
     "inspector",
     "usageShelf",
     "boxList",
@@ -71,6 +77,14 @@ const VIEWS: [&str; 15] = [
     "harnessBody",
     "taskList",
     "newBox",
+    "shellSidebar",
+    "boxHeader",
+    "managerPage",
+    "panel",
+    "harnessesPage",
+    "home",
+    "onboardingHarness",
+    "onboardingAgent",
 ];
 
 /// The running script and what it asked for.
@@ -223,8 +237,19 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         Action::OpenTask { .. } | Action::ToggleTaskServices {} | Action::OpenTaskLink { .. } => {
             tasks::apply(s, action, tx)
         }
+        Action::SetManagerTab { .. }
+        | Action::ManagerReport { .. }
+        | Action::ManagerReportInFiles {}
+        | Action::OpenWorker { .. }
+        | Action::ReviewWorker { .. } => managers::apply(s, action),
+        Action::OpenPanel { .. }
+        | Action::TogglePanel {}
+        | Action::DockPanel { .. }
+        | Action::PanelCorner { .. }
+        | Action::PanelLink {} => panel::apply(s, action),
         Action::StartBox { .. }
         | Action::ToggleFiles {}
+        | Action::ToggleDetails {}
         | Action::OpenDesktopWindow {}
         | Action::OpenEditor { .. }
         | Action::EditorMenu {}
@@ -243,6 +268,7 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::SetDirectOnly { .. }
         | Action::ShowPeerId {}
         | Action::CopyPeerId {}
+        | Action::CopyDiagnostics {}
         | Action::CopyEnrollment {}
         | Action::EditCredentialRoutes {}
         | Action::ToggleCredentialExpiry {}
@@ -268,6 +294,21 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::RemoveConnection {}
         | Action::ConnectComputer { .. }
         | Action::DisconnectComputer { .. } => {}
+        Action::ShellHome {}
+        | Action::ShellNewManager {}
+        | Action::ShellReview { .. }
+        | Action::ShellInbox {}
+        | Action::ShellMenu {}
+        | Action::ShellSetup { .. } => shell::apply(s, action, tx),
+        Action::OnboardingChoose { .. }
+        | Action::OnboardingCancel {}
+        | Action::OnboardingStart {}
+        | Action::OnboardingCreate {}
+        | Action::OnboardingOpenManager {} => onboarding::apply(s, action),
+        Action::HarnessesTab { .. }
+        | Action::HarnessMakeDefault { .. }
+        | Action::HarnessRunCheck { .. }
+        | Action::HarnessManage {} => harnesses::apply(s, action),
         Action::RunCommand { .. } => commands::apply(s, action, tx),
         Action::ClosePool {}
         | Action::RefreshPool {}

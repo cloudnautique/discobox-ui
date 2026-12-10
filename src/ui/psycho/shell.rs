@@ -1,0 +1,189 @@
+//! The new shell's sidebar, nav B (docs/design/new-shell/SPEC.md §1), from the `boxes` and
+//! `approvals` areas plus managers and where harnesses stand. Drawn by `psycho/shell/sidebar.tsx`.
+
+use super::Action;
+use super::boxes::{self, BoxItem};
+use crate::app::State;
+use crate::app::managers::{self, Node};
+use crate::app::shell::{HarnessTab, Health};
+use crate::approvals::{Item, Key};
+use rune::Tx;
+use serde::Serialize;
+
+/// One pending request, as a row under Needs you.
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct Need {
+    pub host: String,
+    pub kind: String,
+    pub id: String,
+    /// *Approve GitHub access*, *Approve GitHub sharing*, *Turn on Discobox API*.
+    pub short: String,
+    /// The box it's for.
+    pub box_name: String,
+}
+
+/// A box in a tree: its depth under the tree's root (0 for a root).
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct TreeBox {
+    pub item: BoxItem,
+    pub depth: u32,
+}
+
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct ManagerRow {
+    pub item: BoxItem,
+    pub workers: Vec<TreeBox>,
+}
+
+/// Where harnesses stand (DESIGN, "Harness first").
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub enum HarnessState {
+    /// Not read yet: no dot, no badge.
+    Loading,
+    /// None set up: accent dot, *Set up*.
+    None,
+    /// Ink dot.
+    Ready,
+}
+
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct ShellSidebarModel {
+    /// *Demo*, or the one computer in scope.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub computer: Option<String>,
+    /// Some computer in scope has listed its boxes.
+    pub loaded: bool,
+    /// Home is the open page.
+    pub home: bool,
+    pub needs: Vec<Need>,
+    /// The computer refused to list requests: *Nothing needs you* would be a guess.
+    pub needs_unreadable: bool,
+    /// Not asked yet, or the answer hasn't come.
+    pub needs_unread: bool,
+    pub managers: Vec<ManagerRow>,
+    pub boxes: Vec<TreeBox>,
+    pub harness: HarnessState,
+    /// The brand row opens the app menu (View › Classic View, Settings): no menu bar here.
+    pub menu: bool,
+    /// Status lights may spin.
+    pub animate: bool,
+}
+
+/// *Approve GitHub access*, *Approve GitHub sharing*, *Turn on Discobox API*: the short form of a
+/// request, for the sidebar and the panel. Other kinds use their own title.
+pub fn approval_short(item: &Item) -> String {
+    match item.kind() {
+        "apiAccess" => "Turn on Discobox API".into(),
+        "credential" if !item.consent() => {
+            let name = crate::approvals::string(
+                &item.data,
+                "name",
+                crate::approvals::string(&item.data, "wellKnownId", "credential"),
+            );
+            if item.data["delegate"].is_null() {
+                format!("Approve {name} access")
+            } else {
+                format!("Approve {name} sharing")
+            }
+        }
+        _ => item.title(),
+    }
+}
+
+/// A pending request as a row: what it asks and which box it's for.
+pub fn need_of(h: &crate::app::Host, item: &Item) -> Need {
+    let box_name = h.find(item.sandbox()).map_or_else(|| item.sandbox().to_owned(), |b| b.title().to_owned());
+    let Key { host, kind, id } = item.key.clone();
+    Need { host, kind, id, short: approval_short(item), box_name }
+}
+
+fn needs(s: &State) -> Vec<Need> {
+    s.scoped_hosts().flat_map(|h| s.approvals.host_items(&h.id).map(move |item| need_of(h, item))).collect()
+}
+
+fn tree_box(s: &State, node: &Node) -> TreeBox {
+    TreeBox { item: boxes::item(s, node.host, node.b), depth: node.depth }
+}
+
+fn computer(s: &State) -> Option<String> {
+    if s.is_demo() {
+        return Some("Demo".into());
+    }
+    let mut scoped = s.scoped_hosts();
+    let only = scoped.next()?;
+    scoped.next().is_none().then(|| only.name.clone())
+}
+
+pub fn model(s: &State, animate: bool) -> ShellSidebarModel {
+    let tree = managers::derive(s.scoped_hosts());
+    let managers: Vec<ManagerRow> = tree
+        .managers
+        .iter()
+        .map(|m| ManagerRow {
+            item: boxes::item(s, m.host, m.b),
+            workers: m.workers.iter().map(|n| tree_box(s, n)).collect(),
+        })
+        .collect();
+    ShellSidebarModel {
+        computer: computer(s),
+        loaded: s.loaded(),
+        home: super::home::shown(s),
+        needs: needs(s),
+        needs_unreadable: s.approvals.error().is_some(),
+        needs_unread: s.approvals.unread(),
+        managers,
+        boxes: tree.boxes.iter().map(|n| tree_box(s, n)).collect(),
+        harness: match s.harness_health() {
+            Health::Loading | Health::Unreadable => HarnessState::Loading,
+            Health::None => HarnessState::None,
+            Health::Ready => HarnessState::Ready,
+        },
+        menu: !cfg!(target_os = "macos"),
+        animate,
+    }
+}
+
+/// Runs a sidebar action. Each names its target, which must still resolve.
+pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
+    match action {
+        Action::ShellMenu {} => {
+            if let Some(tx) = tx {
+                crate::app_menu(s, tx);
+            }
+        }
+        Action::ShellHome {} => s.open_home(),
+        Action::ShellNewManager {} => s.new_manager(),
+        Action::ShellReview { host, kind, id } => s.review_approval_row(Key { host, kind, id }),
+        Action::ShellInbox {} => s.open_approvals(),
+        Action::ShellSetup { target: SetupTarget::Harnesses } => s.open_harnesses(HarnessTab::Harnesses),
+        Action::ShellSetup { target } => crate::settings::open(
+            s,
+            Some(match target {
+                SetupTarget::Credentials => crate::settings::Tab::Credentials,
+                _ => crate::settings::Tab::Connections,
+            }),
+        ),
+        _ => {}
+    }
+}
+
+/// One of Setup's three icons.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub enum SetupTarget {
+    Harnesses,
+    Credentials,
+    Settings,
+}

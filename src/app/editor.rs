@@ -478,8 +478,12 @@ impl State {
                         if self.prefs.scope.as_ref().is_some_and(|s| s != &host) {
                             self.set_scope(None);
                         }
-                        self.prefs.inspector_open = false;
-                        self.prefs_changed();
+                        if self.managers_shell() {
+                            self.shell.details = false;
+                        } else {
+                            self.prefs.inspector_open = false;
+                            self.prefs_changed();
+                        }
                         self.show_lead(target, false);
                         if let Some(handle) = editor::handle() {
                             handle.focus();

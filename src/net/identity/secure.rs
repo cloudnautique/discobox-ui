@@ -10,7 +10,7 @@ use zeroize::Zeroizing;
 const SERVICE: &str = "ai.discobox.desktop.iroh";
 const ACCOUNT: &str = "client-identity-v1";
 
-pub fn load() -> Result<SigningKey, String> {
+pub fn load() -> Result<SigningKey, super::Failure> {
     let legacy = super::super::paths::cli_state_dir().join("iroh").join("id_ed25519");
     let config = super::super::paths::config_dir();
     let result = load_securely(&legacy, &config);
@@ -38,16 +38,18 @@ fn load_securely(legacy: &Path, config: &Path) -> Result<SigningKey, Error> {
     load_or_initialize(&entry, legacy)
 }
 
-fn with_legacy_fallback(result: Result<SigningKey, Error>, legacy: &Path) -> Result<SigningKey, String> {
+fn with_legacy_fallback(result: Result<SigningKey, Error>, legacy: &Path) -> Result<SigningKey, super::Failure> {
     match result {
-        Err(error @ (Error::Store(_) | Error::Lock(_))) => match legacy_key(legacy).map_err(|err| err.to_string())? {
-            Some(key) => {
-                super::LEGACY_USED.store(true, Ordering::Relaxed);
-                Ok(key)
+        Err(error @ (Error::Store(_) | Error::Lock(_) | Error::Write { .. })) => {
+            match legacy_key(legacy).map_err(|err| err.failure())? {
+                Some(key) => {
+                    super::LEGACY_USED.store(true, Ordering::Relaxed);
+                    Ok(key)
+                }
+                None => Err(error.failure()),
             }
-            None => Err(error.to_string()),
-        },
-        other => other.map_err(|error| error.to_string()),
+        }
+        other => other.map_err(|error| error.failure()),
     }
 }
 
@@ -55,12 +57,14 @@ fn load_or_initialize(entry: &Entry, legacy: &Path) -> Result<SigningKey, Error>
     if let Some(key) = read(entry)? {
         return Ok(key);
     }
-    let key = legacy_key(legacy)?.unwrap_or_else(|| SigningKey::generate(&mut rand::rngs::OsRng));
+    let imported = legacy_key(legacy)?;
+    let import = imported.is_some();
+    let key = imported.unwrap_or_else(|| SigningKey::generate(&mut rand::rngs::OsRng));
     let seed = Zeroizing::new(key.to_bytes());
-    entry.set_secret(seed.as_ref()).map_err(Error::Store)?;
+    entry.set_secret(seed.as_ref()).map_err(|error| Error::Write { error, import })?;
     match read(entry)? {
         Some(saved) if saved == key => Ok(saved),
-        _ => Err(Error::Unconfirmed),
+        _ => Err(Error::Unconfirmed { import }),
     }
 }
 
@@ -89,21 +93,52 @@ fn read(entry: &Entry) -> Result<Option<SigningKey>, Error> {
 
 #[derive(Debug)]
 enum Error {
+    /// Reading the store failed.
     Store(keyring::Error),
     Lock(std::io::Error),
+    /// Writing the new key to the store failed; `import` says it was the CLI's key.
+    Write {
+        error: keyring::Error,
+        import: bool,
+    },
     Legacy(String),
     Invalid,
-    Unconfirmed,
+    Unconfirmed {
+        import: bool,
+    },
+}
+
+impl Error {
+    /// The step it failed in, with the message to show.
+    fn failure(&self) -> super::Failure {
+        use super::super::diagnosis::Step;
+        let step = match self {
+            Self::Store(_) | Self::Invalid => Step::KeyRead,
+            Self::Lock(_) => Step::KeyCreate,
+            Self::Write { import, .. } | Self::Unconfirmed { import } => {
+                if *import {
+                    Step::KeyImport
+                } else {
+                    Step::KeyCreate
+                }
+            }
+            Self::Legacy(_) => Step::KeyImport,
+        };
+        super::Failure { step, message: self.to_string() }
+    }
 }
 
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Store(error) => write!(f, "Could not access the Discobox identity in the OS secure store: {error}"),
+            Self::Write { error, .. } => {
+                write!(f, "Could not save the Discobox identity in the OS secure store: {error}")
+            }
             Self::Lock(error) => write!(f, "Could not lock the Discobox identity: {error}"),
             Self::Legacy(error) => f.write_str(error),
             Self::Invalid => f.write_str("The saved Iroh identity is invalid. It has not been replaced."),
-            Self::Unconfirmed => f.write_str("The OS secure store did not confirm the saved Discobox identity."),
+            Self::Unconfirmed { .. } => f.write_str("The OS secure store did not confirm the saved Discobox identity."),
         }
     }
 }
@@ -174,5 +209,65 @@ mod tests {
         let loaded = read(&same_entry).unwrap();
         same_entry.delete_credential().unwrap();
         assert_eq!(loaded.unwrap().verifying_key(), public);
+    }
+
+    /// A store that reads as empty and refuses to be written, or can't even be read.
+    struct Locked {
+        readable: bool,
+    }
+
+    impl keyring::credential::CredentialApi for Locked {
+        fn set_secret(&self, _: &[u8]) -> keyring::Result<()> {
+            Err(keyring::Error::NoStorageAccess(Box::new(std::io::Error::other("locked"))))
+        }
+        fn get_secret(&self) -> keyring::Result<Vec<u8>> {
+            if self.readable {
+                Err(keyring::Error::NoEntry)
+            } else {
+                Err(keyring::Error::NoStorageAccess(Box::new(std::io::Error::other("locked"))))
+            }
+        }
+        fn delete_credential(&self) -> keyring::Result<()> {
+            Ok(())
+        }
+        fn as_any(&self) -> &dyn std::any::Any {
+            self
+        }
+    }
+
+    fn step_of(result: Result<SigningKey, Error>) -> crate::net::diagnosis::Step {
+        result.unwrap_err().failure().step
+    }
+
+    #[test]
+    fn a_failure_names_the_key_store_step_that_failed() {
+        use crate::net::diagnosis::Step;
+        let dir = std::env::temp_dir().join(format!("rune-identity-steps-{}", rand::random::<u64>()));
+        let none = dir.join("absent");
+        let readable = Entry::new_with_credential(Box::new(Locked { readable: true }));
+        let unreadable = Entry::new_with_credential(Box::new(Locked { readable: false }));
+
+        // Reading the store fails.
+        assert_eq!(step_of(load_or_initialize(&unreadable, &none)), Step::KeyRead);
+        // An empty store that won't take a new key: creating.
+        assert_eq!(step_of(load_or_initialize(&readable, &none)), Step::KeyCreate);
+        // An empty store that won't take the CLI's key: importing.
+        let cli = dir.join("id_ed25519");
+        let pem = SigningKey::from_bytes(&[9; 32]).to_pkcs8_pem(LineEnding::LF).unwrap();
+        super::super::super::paths::write_atomic(&cli, pem.as_bytes(), true).unwrap();
+        assert_eq!(step_of(load_or_initialize(&readable, &cli)), Step::KeyImport);
+        // A CLI key that isn't a key: importing, and it isn't replaced.
+        let broken = dir.join("broken");
+        super::super::super::paths::write_atomic(&broken, b"not a key", true).unwrap();
+        assert_eq!(step_of(load_or_initialize(&mock_entry(), &broken)), Step::KeyImport);
+        // A saved key that isn't one: reading.
+        let entry = mock_entry();
+        entry.set_secret(b"invalid").unwrap();
+        assert_eq!(step_of(load_or_initialize(&entry, &none)), Step::KeyRead);
+        // With no CLI key to fall back on, the failure the person sees is the store's.
+        let failure = with_legacy_fallback(Err(Error::Store(keyring::Error::NoEntry)), &none).unwrap_err();
+        assert_eq!(failure.step, Step::KeyRead);
+        assert!(failure.message.contains("OS secure store"));
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

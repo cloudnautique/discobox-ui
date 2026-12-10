@@ -8,7 +8,12 @@
 pub mod actions;
 pub mod audit_tools;
 pub mod editor;
+pub mod harness_check;
+pub mod manager_files;
+pub mod managers;
 pub mod new_box;
+pub mod onboarding;
+pub mod shell;
 pub mod shells;
 pub mod task_rail;
 pub(crate) mod terminal;
@@ -31,6 +36,8 @@ const BACKOFF: [f64; 5] = [2.0, 4.0, 8.0, 16.0, 30.0];
 const MAX_FAILURES: u32 = 20;
 /// A selected scope re-reads an inventory older than this.
 const STALE_SECONDS: f64 = 5.0;
+/// A read the server refused for this sign-in is asked again after this long.
+const REFUSED_SECONDS: f64 = 300.0;
 /// Preferences are written this long after the last change.
 const SAVE_DELAY: f64 = 0.6;
 
@@ -185,6 +192,8 @@ pub struct Host {
     pub local: bool,
     pub client: SharedClient,
     pub connection: Connection,
+    /// The error that put the connection in trouble, for Diagnostics: which step failed.
+    pub failure: Option<ClientError>,
     pub project_id: Option<String>,
     pub boxes: Vec<Sandbox>,
     pub loaded: bool,
@@ -204,6 +213,11 @@ pub struct Host {
 }
 
 impl Host {
+    /// Which step of connecting failed, the route tried and the error, to read or send back.
+    pub fn diagnosis(&self) -> Option<String> {
+        self.failure.as_ref().map(|e| crate::net::diagnosis::report(&self.address, e))
+    }
+
     pub fn new(
         id: impl Into<String>,
         name: impl Into<String>,
@@ -218,6 +232,7 @@ impl Host {
             local,
             client,
             connection: Connection::Connecting,
+            failure: None,
             project_id: None,
             boxes: Vec::new(),
             loaded: false,
@@ -263,6 +278,8 @@ pub struct Details {
     pub execs: Vec<Exec>,
     pub loaded: bool,
     pub error: Option<String>,
+    /// The server refused the read: who is asking isn't allowed, so asking again won't help.
+    pub error_refused: bool,
     /// The terminal shown (a concrete exec id).
     pub exec: Option<String>,
     pub screen: Option<Screen>,
@@ -297,6 +314,7 @@ impl Details {
             execs: Vec::new(),
             loaded: false,
             error: None,
+            error_refused: false,
             exec: None,
             screen: None,
             screen_error: None,
@@ -345,6 +363,13 @@ pub enum Msg {
     Approvals { host: String, generation: u64, update: crate::approvals::Update },
     Files { identity: crate::files::Identity, sequence: u64, update: crate::files::FilesUpdate },
     Usage(crate::usage::Reply),
+    ShellHarnesses(shell::Reply),
+    HarnessDefault(shell::DefaultReply),
+    HarnessCheck(harness_check::Update),
+    ManagerFiles(manager_files::Reply),
+    Onboarding(Box<onboarding::Reply>),
+    Proposal(Box<onboarding::ProposalReply>),
+    ManagerCreated(Box<onboarding::CreatedReply>),
     PoolResources(pool_resources::Target, pool_resources::Reply),
     Project { host: String, generation: u64, result: Result<String, ClientError> },
     Boxes { host: String, generation: u64, result: Result<Vec<Sandbox>, ClientError> },
@@ -393,6 +418,8 @@ struct WorkCache {
 pub struct State {
     /// The views written in TSX (`psycho/`) and the script that draws them.
     pub psycho: crate::ui::psycho::PsychoUi,
+    /// The managers shell (docs/design/new-shell), behind `shellLayout`.
+    pub shell: shell::Shell,
     pub pool_resources: Option<pool_resources::Resources>,
     pub hosts: Vec<Host>,
     inventory_revision: u64,
@@ -417,6 +444,8 @@ pub struct State {
     terminal_cache: Vec<terminal::Pane>,
     task_terminal: Option<terminal::Pane>,
     pub live_terminals: bool,
+    /// The id of the box this app runs in, if it runs in one: the server won't let a box open itself.
+    pub own_box: Option<String>,
     pub previous_terminal_open: Option<terminal::Slot>,
     pub editor: editor::EditorState,
     pub extras: audit_tools::WorkspaceExtras,
@@ -475,6 +504,7 @@ impl State {
         let bindings = prefs.bindings();
         let mut s = State {
             psycho: crate::ui::psycho::PsychoUi::start(),
+            shell: Default::default(),
             hosts,
             inventory_revision: 0,
             activity_revision: 0,
@@ -500,6 +530,7 @@ impl State {
             terminal_cache: Vec::new(),
             task_terminal: None,
             live_terminals: false,
+            own_box: crate::hosts::own_box_id().map(str::to_owned),
             previous_terminal_open: None,
             services: crate::services::Session::default(),
             task_services: crate::services::Session::default(),
@@ -661,7 +692,7 @@ impl State {
 
     fn show_lead(&mut self, target: BoxRef, interactive: bool) {
         self.restore_agent_layout();
-        if self.prefs.inspector_open {
+        if self.inspector_shown() {
             self.toggle_inspector();
         }
         self.task_rail.surface = task_rail::Surface::Tasks;
@@ -789,9 +820,27 @@ impl State {
         }
     }
 
+    /// The inspector shows: the saved preference in the classic window, and *Details* in the
+    /// managers shell, where it starts closed.
+    pub fn inspector_shown(&self) -> bool {
+        if self.managers_shell() { self.shell.details } else { self.prefs.inspector_open }
+    }
+
+    pub fn show_inspector(&mut self) {
+        if self.managers_shell() {
+            self.shell.details = true;
+        } else {
+            self.prefs.inspector_open = true;
+        }
+    }
+
     pub fn toggle_inspector(&mut self) {
-        self.prefs.inspector_open = !self.prefs.inspector_open;
-        self.prefs_changed();
+        if self.managers_shell() {
+            self.shell.details = !self.shell.details;
+        } else {
+            self.prefs.inspector_open = !self.prefs.inspector_open;
+            self.prefs_changed();
+        }
     }
 
     pub fn toggle_sidebar(&mut self) {
@@ -987,7 +1036,9 @@ impl State {
         {
             self.selected = None;
         }
-        if self.selected.is_none() {
+        // Home shows no box: a refresh doesn't pick one for it.
+        let home = self.managers_shell() && self.shell.page != shell::Page::Box;
+        if self.selected.is_none() && !home {
             self.restore_selection(host);
         }
     }
@@ -1095,6 +1146,7 @@ impl State {
         self.tick_task_changes();
         changed |= self.tick_approvals(now);
         changed |= self.tick_usage(now, false);
+        changed |= self.tick_shell(now);
         changed |= self.sync_terminal();
         changed |= self.drain_terminal();
         changed |= self.tick_services(now);
@@ -1136,6 +1188,7 @@ impl State {
         at.extend(self.approvals_wake());
         at.extend(self.report_wake());
         at.extend(self.usage_wake());
+        at.extend(self.shell_wake());
         at.extend(self.desktops.next_wake(self.now));
         at.extend(self.file_drag_wake());
         if let Some(d) = &self.details {
@@ -1202,6 +1255,13 @@ impl State {
             Msg::Shell(update) => self.apply_shell(update, now),
             Msg::Files { identity, sequence, update } => self.apply_files(identity, sequence, update),
             Msg::Usage(reply) => self.apply_usage(reply, now),
+            Msg::ShellHarnesses(reply) => self.apply_shell_harnesses(reply, now),
+            Msg::HarnessDefault(reply) => self.apply_harness_default(reply),
+            Msg::HarnessCheck(update) => self.apply_harness_check(update),
+            Msg::ManagerFiles(reply) => self.apply_manager_files(reply),
+            Msg::Onboarding(reply) => self.apply_onboarding(*reply),
+            Msg::Proposal(reply) => self.apply_proposal(*reply),
+            Msg::ManagerCreated(reply) => self.apply_manager_created(*reply),
             Msg::PoolResources(target, reply) => self.apply_pool_reply(target, reply),
             Msg::Project { host, generation, result } => {
                 let Some(h) = self.edit_host_inventory(&host).filter(|h| h.generation == generation) else { return };
@@ -1209,6 +1269,7 @@ impl State {
                     Ok(id) => {
                         h.project_id = Some(id.clone());
                         h.connection = Connection::Connected;
+                        h.failure = None;
                         self.notification_project(&host, &id);
                         self.refresh_host(&host);
                         self.subscribe_to_project(&host);
@@ -1234,6 +1295,7 @@ impl State {
                         h.boxes = boxes;
                         h.loaded = true;
                         h.connection = Connection::Connected;
+                        h.failure = None;
                         h.failures = 0;
                         h.last_read = now;
                         if inventory_changed {
@@ -1312,6 +1374,7 @@ impl State {
                         d.execs = list.execs;
                         d.loaded = true;
                         d.error = None;
+                        d.error_refused = false;
                         let keep = d.exec.as_ref().is_some_and(|id| d.execs.iter().any(|e| &e.id == id));
                         if !keep {
                             d.exec = d.agent().or_else(|| d.execs.iter().find(|e| e.is_shell())).map(|e| e.id.clone());
@@ -1325,7 +1388,13 @@ impl State {
                             d.next_screen = now;
                         }
                     }
-                    Err(e) => d.error = Some(e.message),
+                    Err(e) => {
+                        d.error_refused = e.refused();
+                        if d.error_refused {
+                            d.next_execs = now + REFUSED_SECONDS;
+                        }
+                        d.error = Some(e.message);
+                    }
                 }
                 self.reconcile_shells();
                 self.tick_details(now, false);
@@ -1393,6 +1462,7 @@ impl State {
         let Some(h) = self.edit_host_inventory(host) else { return };
         h.refreshing = false;
         h.events = Default::default();
+        h.failure = Some(e.clone());
         if e.kind == ErrorKind::Transport {
             let wait = BACKOFF[(h.failures as usize).min(BACKOFF.len() - 1)] * jitter(&h.id, h.failures);
             h.failures = (h.failures + 1).min(MAX_FAILURES);
@@ -1452,6 +1522,17 @@ impl State {
         let target = d.target.clone();
         let Some(h) = self.host(&target.host).filter(|h| h.connection.is_connected()) else { return changed };
         let Some(project) = h.project_id.clone() else { return changed };
+        // A box can't open itself through the server: say so without asking it.
+        if self.own_box.as_deref() == Some(target.id.as_str()) {
+            let d = self.details.as_mut().unwrap();
+            if d.error.is_none() {
+                d.error = Some(crate::client::OWN_BOX.to_owned());
+                d.error_refused = true;
+                d.loaded = false;
+                changed = true;
+            }
+            return changed;
+        }
         let client = h.client.clone();
         let generation = h.generation;
         // First reads and explicit refreshes are requested. Later reads are scheduled by the clock.
@@ -1576,6 +1657,7 @@ impl State {
         }
         if self.selected.as_ref() != Some(&target) {
             self.shell_dialog = None;
+            self.shell.manager_tab = None;
             if !interactive {
                 self.files.visible = false;
             }
@@ -1585,6 +1667,11 @@ impl State {
             self.prefs_changed();
         }
         self.selected = Some(target);
+        // Docked, you work beside a terminal: whatever opens, workers and managers alike, lands
+        // on its terminal with the keyboard there.
+        if interactive && self.managers_shell() && self.prefs.panel_docked {
+            self.request_agent_focus();
+        }
     }
 
     // ---- the box chooser -----------------------------------------------------------------
@@ -2585,7 +2672,7 @@ mod tests {
         assert_eq!(b.id, "demo-new-1");
         assert_eq!(b.discobox_api, Some(true));
         assert_eq!(b.repository().as_deref(), Some("example/project"));
-        assert_eq!(s.hosts[0].boxes.len(), 4);
+        assert_eq!(s.hosts[0].boxes.len(), 7);
         let screen = s.details.as_ref().unwrap().screen.as_ref().unwrap();
         assert!(screen.lines.iter().any(|line| line.contains("Review the new layout.")));
     }
@@ -2655,7 +2742,7 @@ mod tests {
         let (host, box_) = s.selected_box().unwrap();
         assert_eq!(host.id, "lab");
         assert_eq!(box_.id, "demo-new-1");
-        assert_eq!(host.boxes.len(), 4);
+        assert_eq!(host.boxes.len(), 7);
     }
 
     /// A box created with a repository sits in `awaiting_source` while the server takes it. The
@@ -3340,7 +3427,7 @@ mod tests {
     fn connecting_lists_boxes_and_selects_the_first() {
         let s = demo();
         assert!(s.hosts[0].connection.is_connected());
-        assert_eq!(s.hosts[0].boxes.len(), 3);
+        assert_eq!(s.hosts[0].boxes.len(), 6);
         assert!(s.selected.is_some());
     }
 
@@ -3404,7 +3491,7 @@ mod tests {
         assert!(s.find_box(&r("demo-api")).is_none());
 
         s.choose_resource_pool("remote".into());
-        assert_eq!(s.resource_boxes()[0].id, "demo-tests");
+        assert!(s.resource_boxes().iter().any(|b| b.id == "demo-tests"));
         // Archive through the demo client while the event inventory still omits the row.
         let client = &s.host("local").unwrap().client;
         client
@@ -3412,7 +3499,7 @@ mod tests {
             .unwrap();
         s.read_pool_resources();
         s.tick(2.0);
-        assert!(s.resource_boxes().is_empty());
+        assert!(s.resource_boxes().iter().all(|b| b.id != "demo-tests"));
     }
 
     #[test]
@@ -3447,11 +3534,11 @@ mod tests {
         assert_eq!(s.inventory_interval("local"), Some(3.0));
         s.refresh_host("local");
         s.apply(Msg::Boxes { host: "local".into(), generation, result: Ok(rows) }, 4.0);
-        assert_eq!(s.hosts[0].boxes.len(), 3);
+        assert_eq!(s.hosts[0].boxes.len(), 6);
 
         s.disconnect("local");
         send(&mut s, Update::Delete("demo-ui".into()));
-        assert_eq!(s.hosts[0].boxes.len(), 3);
+        assert_eq!(s.hosts[0].boxes.len(), 6);
     }
 
     #[test]
@@ -3521,14 +3608,14 @@ mod tests {
     #[test]
     fn two_hosts_list_together_and_scope_narrows() {
         let mut s = connected(vec![demo_host("a", "Studio"), demo_host("b", "Lab")], Prefs::default());
-        assert_eq!(s.visible_boxes().len(), 6);
+        assert_eq!(s.visible_boxes().len(), 12);
         s.set_scope(Some("b".into()));
         assert!(s.visible_boxes().iter().all(|(h, _)| h.id == "b"));
         assert_eq!(s.selected.as_ref().unwrap().host, "b");
         // The computer's name narrows a search across all computers.
         s.set_scope(None);
         s.search = TextEdit::new("lab");
-        assert_eq!(s.visible_boxes().len(), 3);
+        assert_eq!(s.visible_boxes().len(), 6);
         assert!(s.visible_boxes().iter().all(|(h, _)| h.id == "b"));
         s.search = TextEdit::new("lab pagination");
         assert_eq!(s.visible_boxes().len(), 1);
@@ -3561,7 +3648,7 @@ mod tests {
         }
         let flaky = Arc::new(Flaky(false.into()));
         let mut s = connected(vec![Host::new("l", "L", "x", true, flaky.clone())], Prefs::default());
-        assert_eq!(s.hosts[0].boxes.len(), 3);
+        assert_eq!(s.hosts[0].boxes.len(), 6);
         flaky.0.store(true, Ordering::SeqCst);
         s.tick(10.0);
         s.tick(10.0);
@@ -3569,7 +3656,7 @@ mod tests {
             panic!("{:?}", s.hosts[0].connection)
         };
         assert!((10.0 + 2.0 * 0.85..=10.0 + 2.0 * 1.15).contains(&retry_at));
-        assert_eq!(s.hosts[0].boxes.len(), 3, "last-known boxes stay");
+        assert_eq!(s.hosts[0].boxes.len(), 6, "last-known boxes stay");
         assert_eq!(s.troubled_hosts().len(), 1);
         s.tick(retry_at);
         s.tick(retry_at);
@@ -3637,7 +3724,7 @@ mod tests {
         assert_eq!(interrupted.streams.load(SeqCst), 2);
         assert_eq!(untouched.reads.load(SeqCst), 0);
         s.apply(Msg::Events { host: "sleeping".into(), generation, update: Update::Replace(Default::default()) }, 1.1);
-        assert_eq!(s.host("sleeping").unwrap().boxes.len(), 3);
+        assert_eq!(s.host("sleeping").unwrap().boxes.len(), 6);
         let reads = interrupted.reads.load(SeqCst);
         s.connection_hint();
         s.connection_hint();
@@ -3655,6 +3742,42 @@ mod tests {
         let s = connected(vec![Host::new("l", "L", "x", false, Arc::new(Refused))], Prefs::default());
         assert_eq!(s.hosts[0].connection.badge(false), "Connection issue");
         assert_eq!(s.next_wake(), None);
+    }
+
+    #[test]
+    fn a_failed_connection_says_which_step_failed_the_route_tried_and_the_error() {
+        use crate::net::diagnosis::Step;
+        struct Failing(ClientError);
+        impl crate::client::Client for Failing {
+            fn perform(&self, _: &Request) -> crate::client::Result<Vec<u8>> {
+                Err(self.0.clone())
+            }
+        }
+        let cases = [
+            (ClientError::new("the store is locked").step(Step::KeyRead), "Key store: reading the key"),
+            (ClientError::new("not kept").step(Step::KeyCreate), "Key store: creating the key"),
+            (ClientError::new("bad pem").step(Step::KeyImport), "Key store: importing the CLI key"),
+            (ClientError::new("no route").kind(ErrorKind::Transport), "Route: reaching the server"),
+            (ClientError::new("untrusted").kind(ErrorKind::Certificate), "Route: reaching the server"),
+            (ClientError::new("not enrolled").step(Step::Enrollment), "Enrollment or sign-in"),
+            (
+                ClientError { http_status: Some(403), ..ClientError::new("no").kind(ErrorKind::Unauthorized) },
+                "The server refused the request",
+            ),
+        ];
+        for (error, step) in cases {
+            let message = error.message.clone();
+            let s = connected(
+                vec![Host::new("l", "L", "https://lab.example.com", false, Arc::new(Failing(error)))],
+                Prefs::default(),
+            );
+            let text = s.hosts[0].diagnosis().expect("a failed connection has a diagnosis");
+            assert!(text.contains(&format!("Step that failed: {step}")), "{step}: {text}");
+            assert!(text.contains("Route tried: HTTPS https://lab.example.com"), "{text}");
+            assert!(text.contains(&format!("Error: {message}")), "{text}");
+        }
+        let healthy = demo();
+        assert_eq!(healthy.hosts[0].diagnosis(), None, "a connected computer has nothing to diagnose");
     }
 
     #[test]
@@ -4326,6 +4449,7 @@ mod tests {
                 kind: "file".into(),
                 size: 1,
                 version: String::new(),
+                modified: None,
             })
             .collect();
         let mut rt = Runtime::new(s, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
@@ -4345,7 +4469,7 @@ mod tests {
         let mut s = demo();
         let all = s.inbox_families();
         let leads: Vec<&str> = all.iter().map(|f| f.lead.b.id.as_str()).collect();
-        assert_eq!(leads, ["demo-tests", "demo-ui"], "needs you first, then working");
+        assert_eq!(leads, ["demo-tests", "demo-ui", "demo-manager"], "needs you first, then working");
         let ui = &all[1];
         assert_eq!((ui.state(), ui.task_count()), (WorkState::Working, 1));
         assert_eq!(ui.work.iter().find(|w| w.id.issue == Some(12)).unwrap().title(), "cloudnautique/discobox #12");

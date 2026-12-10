@@ -282,10 +282,12 @@ impl Transport {
         body: Option<Bytes>,
         deadline: Duration,
     ) -> Result<Response, ClientError> {
-        match tokio::time::timeout(deadline, self.request_inner(method, path, body)).await {
+        let result = match tokio::time::timeout(deadline, self.request_inner(method, path, body)).await {
             Ok(r) => r,
             Err(_) => Err(transport_error(format!("The server didn’t answer within {} seconds", deadline.as_secs()))),
-        }
+        };
+        trace(method, path, &result);
+        result
     }
 
     async fn request_inner(&self, method: &str, path: &str, body: Option<Bytes>) -> Result<Response, ClientError> {
@@ -313,6 +315,7 @@ impl Transport {
             tokio::time::timeout(Duration::from_secs(15), self.open("GET", path, None, "text/event-stream", cursor))
                 .await
                 .map_err(|_| transport_error("The server didn’t open the event stream within 15 seconds"))??;
+        trace_outcome("GET", path, || format!("{} (event stream)", response.status()));
         match response.status() {
             404 | 405 => return Ok(None),
             200 => {}
@@ -526,6 +529,24 @@ async fn resolve_name(name: &str, addrs: &[std::net::SocketAddr]) -> Result<Endp
             "addr= is a peer’s sockets, but {record} names no peer, so {name} is an HTTPS server"
         ))),
         None => Ok(Endpoint::Http(format!("https://{name}"))),
+    }
+}
+
+/// `DISCOBOX_UI_TRACE=1` prints one line per request to stderr (when it was made, what, and how it
+/// ended), to see how often the app asks a real server for what.
+fn trace(method: &str, path: &str, result: &Result<Response, ClientError>) {
+    trace_outcome(method, path, || match result {
+        Ok(r) => r.status.to_string(),
+        Err(e) => format!("error: {}", e.message),
+    });
+}
+
+fn trace_outcome(method: &str, path: &str, outcome: impl FnOnce() -> String) {
+    use std::sync::OnceLock;
+    static ON: OnceLock<(bool, std::time::Instant)> = OnceLock::new();
+    let (on, start) = ON.get_or_init(|| (std::env::var_os("DISCOBOX_UI_TRACE").is_some(), std::time::Instant::now()));
+    if *on {
+        eprintln!("[net] {:7.1}s {method} {path} -> {}", start.elapsed().as_secs_f32(), outcome());
     }
 }
 

@@ -299,12 +299,13 @@ impl State {
     }
 
     pub fn services_visible(&self) -> bool {
-        self.prefs.inspector_open && self.prefs.inspector_section == "services"
+        self.inspector_shown() && self.prefs.inspector_section == "services"
     }
 
     fn services_visible_in(&self, slot: Slot) -> bool {
         match slot {
-            Slot::Workspace => self.services_visible() || self.network_pane_visible(),
+            // The new shell's pill bar counts ports even while the panel is tucked.
+            Slot::Workspace => self.services_visible() || self.network_pane_visible() || self.panel_available(),
             Slot::Task => self.task_target(crate::app::task_rail::Tab::Services).is_some(),
         }
     }
@@ -346,7 +347,7 @@ impl State {
     }
 
     pub fn open_services(&mut self) {
-        self.prefs.inspector_open = true;
+        self.show_inspector();
         self.set_inspector_section("services");
     }
 
@@ -558,7 +559,12 @@ impl State {
                         session.listed = true;
                         session.read_error = None;
                     }
-                    Err(e) => session.read_error = Some(e.message),
+                    Err(e) => {
+                        if e.refused() {
+                            session.next_services = interval.map(|_| now + 300.0);
+                        }
+                        session.read_error = Some(e.message);
+                    }
                 }
             }
             Update::Ports(result) => {
@@ -588,7 +594,8 @@ impl State {
                         }
                     }
                     Err(e) => {
-                        session.port_failures = (session.port_failures + 1).min(6);
+                        // A refusal won't lift in seconds: straight to the longest wait.
+                        session.port_failures = if e.refused() { 6 } else { (session.port_failures + 1).min(6) };
                         session.bindings.available.store(false, Ordering::Relaxed);
                         session.forward_error = Some(e.message);
                     }

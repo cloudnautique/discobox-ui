@@ -34,12 +34,17 @@ struct Inner {
     deleted_demo_secret: bool,
     demo_secret: Option<Value>,
     box_files: HashMap<String, super::demo_files::DemoFiles>,
+    /// The shape of a sign-in that leads no box: harnesses, requests and files are refused.
+    refused: bool,
 }
 
 const BOXES: &str = r#"{"sandboxes":[
   {"id":"demo-ui","projectId":"demo","displayName":"Native macOS workspace","config":{"name":"discobox-ui","model":"claude-sonnet","harnessConfigId":"demo-harness","source":{"url":"https://github.com/cloudnautique/discobox-ui.git"}},"runtime":{"state":"ready","runtimeState":"running","agentStatus":{"sessions":[{"primary":true,"execStatus":"running","programStatus":{"state":"working","msg":"Reviewing the pagination change"}}]}},"meta":{"description":"A focused desktop experience for your coding agents.","tags":{"repository":"discobox-ui","branch":"feature/native-workspace"}},"poolId":"local","platform":"linux/arm64"},
   {"id":"demo-api","projectId":"demo","parentSandboxId":"demo-ui","displayName":"Review API pagination","config":{"name":"discobox"},"runtime":{"state":"ready","runtimeState":"stopped"},"meta":{"description":"Inspect the last terminal screen without waking the box.","tags":{"repository":"discobox","repo":"cloudnautique/discobox","issue":"12","job":"review"}},"poolId":"local","platform":"linux/arm64"},
-  {"id":"demo-tests","projectId":"demo","displayName":"Investigate integration tests","config":{"name":"discobox"},"runtime":{"state":"failed","errorMessage":"Source delivery needs attention."},"meta":{"tags":{"repository":"discobox"}},"poolId":"remote"}
+  {"id":"demo-tests","projectId":"demo","displayName":"Investigate integration tests","config":{"name":"discobox"},"runtime":{"state":"failed","errorMessage":"Source delivery needs attention."},"meta":{"tags":{"repository":"discobox"}},"poolId":"remote"},
+  {"id":"demo-manager","projectId":"demo","displayName":"terraform-manager","config":{"name":"terraform-manager","model":"claude-sonnet","harnessConfigId":"demo-harness","source":{"url":"https://github.com/acme/terraform-provider-acme.git"}},"runtime":{"state":"ready","runtimeState":"running"},"meta":{"description":"Follows the factory repo and runs its jobs on acme/terraform-provider-acme.","tags":{"manager":"","factory":"discobox-ai/factory-demo","repo":"acme/terraform-provider-acme"}},"poolId":"remote","platform":"linux/arm64"},
+  {"id":"demo-worker-triage","projectId":"demo","parentSandboxId":"demo-manager","displayName":"Triage 4 new issues","config":{"name":"terraform-provider-acme","model":"claude-sonnet","harnessConfigId":"demo-harness","source":{"url":"https://github.com/acme/terraform-provider-acme.git"}},"runtime":{"state":"ready","runtimeState":"running","agentStatus":{"sessions":[{"primary":true,"execStatus":"running","programStatus":{"state":"working","msg":"Labelling issue #214"}}]}},"meta":{"tags":{"job":"triage"}},"poolId":"remote","platform":"linux/arm64"},
+  {"id":"demo-worker-reviews","projectId":"demo","parentSandboxId":"demo-manager","displayName":"Nudge reviews over 7 days","config":{"name":"terraform-provider-acme","model":"claude-sonnet","harnessConfigId":"demo-review"},"runtime":{"state":"ready","runtimeState":"stopped"},"meta":{"tags":{"job":"reviews"}},"poolId":"remote","platform":"linux/arm64"}
 ]}"#;
 
 fn box_usage(box_: &Value) -> (f64, f64, f64) {
@@ -49,6 +54,25 @@ fn box_usage(box_: &Value) -> (f64, f64, f64) {
 impl DemoClient {
     pub fn new(pending_requests: bool) -> DemoClient {
         DemoClient { inner: Mutex::new(Inner { pending_requests, ..Inner::default() }) }
+    }
+
+    /// The demo as a first run: no manager yet, and none of its workers.
+    pub fn without_managers(self) -> DemoClient {
+        {
+            let mut inner = self.inner.lock().expect("demo fixture");
+            for id in ["demo-manager", "demo-worker-triage", "demo-worker-reviews"] {
+                inner.purged.insert(id.to_owned());
+            }
+        }
+        self
+    }
+
+    /// The demo as seen by a sign-in that leads nothing (a box's own identity, say): the server
+    /// answers 403 to listing harnesses and requests, and to every box's files, with the sentences
+    /// it really uses. Shapes copied from a real server, with the ids scrubbed.
+    pub fn refused(self) -> DemoClient {
+        self.inner.lock().expect("demo fixture").refused = true;
+        self
     }
 
     pub fn set_worker_approval_pending(&self, pending: bool) {
@@ -91,6 +115,15 @@ fn approval_fixtures(inner: &Inner) -> Vec<Value> {
     } else {
         Vec::new()
     };
+    // An onboarding box's agent asks to read the repository it was pointed at, until it is answered.
+    for b in inner.new_boxes.iter().filter(|b| b["meta"]["tags"].get("onboarding").is_some()) {
+        rows.push(json!({"kind":"credential","credential":{
+            "id":"demo-onboarding-read","sandboxId":b["id"],"status":"pending","name":"GitHub","wellKnownId":"github",
+            "hosts":["api.github.com"],"grantTTLSeconds":3600,
+            "justification":"Read the repository’s issues, pull requests and CI runs to report on them.",
+            "policy":{"statements":[{"effect":"allow","actions":["read"],"resource":{"type":"issue"}}],
+                      "resolved":{"primary.repo":"acme/terraform-provider-acme"}}}}));
+    }
     if inner.worker_approval_pending {
         rows.push(json!({"kind":"apiAccess","apiAccess":{
             "id":"demo-worker-consent","requesterSandboxId":"demo-api","sandboxId":"demo-ui","status":"pending",
@@ -99,6 +132,17 @@ fn approval_fixtures(inner: &Inner) -> Vec<Value> {
     }
     rows
 }
+
+/// A 403 as the server words it, through the same reading the real client does.
+fn refusal(body: &str) -> ClientError {
+    let mut error = ClientError::new(super::server_error_message(body.as_bytes()));
+    error.kind = super::ErrorKind::Unauthorized;
+    error.http_status = Some(403);
+    error
+}
+
+const NOT_LED: &str = r#"{"error":"direct parent permission required: discobox sbx_0000000000000000 is not currently led by the caller, and creating it does not retain authority after release; to lead it, run `discobox adopt sbx_0000000000000000 --reason '<why>'` from the calling discobox and have a person approve the request in the console's inbox"}"#;
+const NO_ROLE: &str = r#"{"error":"sandbox role permission required for GET /projects/default/harness-configs"}"#;
 
 fn ok(v: Value) -> Result<Vec<u8>> {
     Ok(serde_json::to_vec(&v).expect("json"))
@@ -115,16 +159,25 @@ impl Client for DemoClient {
     ) -> super::files::FileFuture<'a> {
         Box::pin(async move {
             let mut inner = self.inner.lock().expect("demo lock");
+            if inner.refused {
+                return Err(refusal(NOT_LED));
+            }
             let running =
                 Self::all_boxes(&inner).iter().any(|b| b["id"] == sandbox && b["runtime"]["runtimeState"] == "running");
             if !running {
                 return Err(ClientError::new("Start this box to open its files."));
             }
-            inner
+            // The onboarding agent writes its proposal once the person has let it read the repository.
+            let proposes = inner.answered_requests.contains("demo-onboarding-read")
+                && inner.new_boxes.iter().any(|b| b["id"] == sandbox && b["meta"]["tags"].get("onboarding").is_some());
+            let files = inner
                 .box_files
                 .entry(sandbox.into())
-                .or_insert_with(|| super::demo_files::DemoFiles::new(demo_workdir(sandbox)))
-                .request(path, operation, progress)
+                .or_insert_with(|| super::demo_files::DemoFiles::new(demo_workdir(sandbox), sandbox));
+            if proposes {
+                files.ensure_proposal();
+            }
+            files.request(path, operation, progress)
         })
     }
 
@@ -135,6 +188,12 @@ impl Client for DemoClient {
     fn perform(&self, request: &Request) -> Result<Vec<u8>> {
         let mut inner = self.inner.lock().expect("demo lock");
         let sandbox = request.sandbox_id.clone().unwrap_or_default();
+        if inner.refused && matches!(request.operation, Operation::Harnesses | Operation::Approvals) {
+            return Err(refusal(NO_ROLE));
+        }
+        if inner.refused && matches!(request.operation, Operation::Execs | Operation::Services | Operation::Screen) {
+            return Err(refusal(NOT_LED));
+        }
         match request.operation {
             Operation::DefaultProject => ok(
                 json!({"id":"demo","name":"Personal workspace","default":true,"defaultPoolId":"local","defaultHarnessConfigId":"demo-harness"}),
@@ -192,8 +251,11 @@ impl Client for DemoClient {
                 inner.created += 1;
                 let mut b: Value = serde_json::from_str::<Value>(BOXES).expect("fixture")["sandboxes"][0].clone();
                 b["id"] = json!(format!("demo-new-{}", inner.created));
-                b["displayName"] = json!("New demo box");
+                b["displayName"] = json!(request.name.clone().unwrap_or_else(|| "New demo box".into()));
                 b["meta"] = json!({});
+                if let Some(tags) = &request.tags {
+                    b["meta"]["tags"] = json!(tags);
+                }
                 b["config"] = json!({"harnessConfigId": request.harness_id, "initialPrompt": request.prompt});
                 if let Some(repository) = request.repository.as_deref().filter(|r| !r.is_empty()) {
                     b["config"]["source"] = json!({"url": repository});
@@ -529,23 +591,41 @@ impl Client for DemoClient {
             Operation::UsageHeaders => ok(json!({"headers":{}})),
             Operation::Usage => {
                 let query = request.payload.as_ref().unwrap_or(&Value::Null);
-                let rows = if query["host"] == "chatgpt.com"
-                    && query["after"] == ""
-                    && request.pool_id.as_deref() == Some("local")
-                {
+                let local = query["after"] == "" && request.pool_id.as_deref() == Some("local");
+                // Two harnesses report: a ChatGPT sign-in (Demo agent) and a Claude one (Review
+                // agent, close to its 5-hour limit), a few minutes old.
+                let recent = |minutes: i64| {
+                    (chrono::Utc::now() - chrono::Duration::minutes(minutes))
+                        .to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+                };
+                let rows = if local && query["host"] == "chatgpt.com" {
                     vec![
-                        json!({"id":"http_1","poolId":"local","sandboxId":"demo-ui","createdAt":"2026-12-02T12:30:00Z","provider":"codex"}),
+                        json!({"id":"http_1","poolId":"local","sandboxId":"demo-ui","createdAt":recent(3),"provider":"codex"}),
+                    ]
+                } else if local && query["host"] == "api.anthropic.com" {
+                    vec![
+                        json!({"id":"http_3","poolId":"local","sandboxId":"demo-worker-reviews","createdAt":recent(5),"provider":"claude"}),
                     ]
                 } else {
                     Vec::new()
                 };
-                ok(json!({"records":rows,"through":"http_1","full":false}))
+                ok(json!({"records":rows,"through":"http_3","full":false}))
             }
             Operation::Audit => ok(json!({"records":[
                 {"id":"demo-hook","source":"Hooks","order":1,"time":"2026-10-26T14:00:00Z","summary":"Agent started a task","detail":"{\"event\": \"task.started\"}"},
                 {"id":"demo-http","source":"HTTP","poolId":"local","recordId":"http_2","order":2,"time":"2026-10-26T14:00:01Z","summary":"GET 200 api.example.test","detail":"{\"method\": \"GET\", \"statusCode\": 200}"}],"missing":[],"limited":[],"before":{"HTTP":"2026-10-26T14:00:01Z"},"since":{"HTTP":"2026-10-26T14:00:01Z"},"after":{"local":"http_2"}})),
             Operation::AuditBody if request.kind.as_deref() == Some("quota") => {
-                let quota = json!({"rate_limit":{"primary_window":{"used_percent":38,"limit_window_seconds":18000},"secondary_window":{"used_percent":62,"limit_window_seconds":604800}}});
+                let at = |seconds: i64| chrono::Utc::now().timestamp() + seconds;
+                let quota = if request.name.as_deref() == Some("claude") {
+                    let when = |seconds: i64| {
+                        chrono::DateTime::from_timestamp(at(seconds), 0)
+                            .expect("time")
+                            .to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+                    };
+                    json!({"five_hour":{"utilization":82,"resets_at":when(5400)},"seven_day":{"utilization":47,"resets_at":when(3 * 86400)}})
+                } else {
+                    json!({"rate_limit":{"primary_window":{"used_percent":38,"limit_window_seconds":18000,"reset_at":at(2 * 3600)},"secondary_window":{"used_percent":62,"limit_window_seconds":604800,"reset_at":at(4 * 86400)}}})
+                };
                 ok(json!({"text":quota.to_string(),"truncated":false}))
             }
             Operation::AuditBody | Operation::SaveAuditBody => Ok(br#"{"message":"Offline recording"}"#.to_vec()),
@@ -624,11 +704,11 @@ mod tests {
     use crate::model::SandboxList;
 
     #[test]
-    fn the_fixture_lists_three_boxes_and_archive_changes_one() {
+    fn the_fixture_lists_its_boxes_and_archive_changes_one() {
         let demo = DemoClient::new(false);
         let list: SandboxList =
             serde_json::from_slice(&demo.perform(&Request::new(Operation::Sandboxes)).unwrap()).unwrap();
-        assert_eq!(list.sandboxes.len(), 3);
+        assert_eq!(list.sandboxes.len(), 6, "three boxes, and a manager with two workers");
         demo.perform(&Request::new(Operation::BoxAction).sandbox("demo-ui").action("archive")).unwrap();
         let list: SandboxList =
             serde_json::from_slice(&demo.perform(&Request::new(Operation::Sandboxes)).unwrap()).unwrap();

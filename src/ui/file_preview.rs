@@ -186,33 +186,7 @@ fn document(preview: &Preview, doc: &Document, p: &Palette) -> El {
         .child(el().grow(1.0))
         .children((!render && doc.pages.len() > 1).then(|| page_controls(preview, doc.pages.len(), p)))
         .child(icon_button("file-preview-find", &icons::SEARCH, "Find in file", p).on_press(open_find));
-    let body = if render {
-        let style = MarkdownStyle::neutral(p.dark)
-            .text(p.text)
-            .muted(p.text_secondary)
-            .link(p.accent)
-            .body_font(font::CALLOUT)
-            .code_block_font(font::MONO)
-            .code_block(p.surface, p.border)
-            .prose_width(720.0);
-        col()
-            .w_full()
-            .padding(18.0)
-            .child(
-                Markdown::new(doc.rendered_markdown())
-                    .tasks_read_only()
-                    .selectable(true)
-                    .link_menu(false)
-                    .autolink(false)
-                    .scroll_wide(true)
-                    .render(&style),
-            )
-            .scroll(ScrollSpec::default())
-            .grow(1.0)
-            .min_h(0.0)
-    } else {
-        source(preview, doc, p)
-    };
+    let body = if render { markdown(doc.rendered_markdown(), p) } else { source(preview, doc, p) };
     col()
         .grow(1.0)
         .min_h(0.0)
@@ -222,6 +196,32 @@ fn document(preview: &Preview, doc: &Document, p: &Palette) -> El {
         .child(hairline_h(p))
         .children(preview.find.as_ref().map(|q| find_bar(preview, q, p)))
         .child(body)
+}
+
+/// Markdown as the file preview draws it, in a scrolling column.
+pub fn markdown(text: &str, p: &Palette) -> El {
+    markdown_body(text, p).scroll(ScrollSpec::default()).grow(1.0).min_h(0.0)
+}
+
+/// The same, without its own scroll: for a page that scrolls.
+pub fn markdown_body(text: &str, p: &Palette) -> El {
+    let style = MarkdownStyle::neutral(p.dark)
+        .text(p.text)
+        .muted(p.text_secondary)
+        .link(p.accent)
+        .body_font(font::CALLOUT)
+        .code_block_font(font::MONO)
+        .code_block(p.surface, p.border)
+        .prose_width(720.0);
+    col().w_full().padding(18.0).child(
+        Markdown::new(text)
+            .tasks_read_only()
+            .selectable(true)
+            .link_menu(false)
+            .autolink(false)
+            .scroll_wide(true)
+            .render(&style),
+    )
 }
 
 fn caption(label: String, p: &Palette) -> El {

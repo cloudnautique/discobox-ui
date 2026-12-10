@@ -1,0 +1,132 @@
+// Onboarding, step 2 of 2 (docs/design/new-shell/SPEC.md §11), from src/ui/psycho/onboarding.rs:
+// the onboarding box's own terminal (Rust, in the `onboarding-terminal` slot) with the requests
+// its agent raised pinned under it, and what is settled so far beside it. The Chat tab comes with
+// the hook-event parsing (slice 12), so only Terminal shows. Copy is verbatim from agent.tsx.
+import { dispatch } from "@app";
+import type { AgentStepModel, Need, ProposalCard, SoFar } from "../model";
+import { Btn, Dot, Hairline, Label, T } from "../shell/kit";
+
+const MAY = "Read what you let it read, ask you questions, and propose. It can’t grant access or create boxes: Discobox creates what you confirm, as you, and only you turn on Discobox API access.";
+
+function Header({ m }: { m: AgentStepModel }) {
+  return (
+    <col w="full">
+      <row w="full" h={52} px={18} gap={12} align="center">
+        <col grow={1} minW={0} gap={0}>
+          <text size={13} weight={600} color="text" noWrap truncate>{`Getting started with ${m.agent}`}</text>
+          <text {...T.caption} noWrap truncate>Step 2 of 2 · its live session in the onboarding box</text>
+        </col>
+        <row gap={2} pad={2} radius={8} fill="hover">
+          <row h={26} px={8} center radius={6} fill="surface" border="border" borderWidth={1} role="tab" label="Terminal" selected>
+            <text size={12} weight={600} color="text" noWrap>Terminal</text>
+          </row>
+        </row>
+        <Btn k="onboarding-harness-settings" kind="ghost" onPress={() => dispatch({ type: "harnessManage" })}>Harness settings</Btn>
+      </row>
+      <Hairline />
+    </col>
+  );
+}
+
+/** An access request the agent raised. Answered in the approval sheet, with Details…. */
+function Card({ n }: { n: Need }) {
+  return (
+    <col key={`onboarding-need-${n.id}`} w="full" pad={14} gap={8} radius={10} fill="selection" border="accent" borderWidth={1}>
+      <row gap={8} align="center">
+        <Dot color="accent" size={7} />
+        <Label>{`Access request · ${n.boxName}`}</Label>
+        <box grow={1} />
+        <text {...T.caption} color="text-secondary">{n.kind === "apiAccess" ? "Only you can turn it on" : "Only you can answer"}</text>
+      </row>
+      <text size={13} weight={600} color="text" wrap>{n.short}</text>
+      <row gap={8}>
+        <Btn k={`onboarding-details-${n.id}`} kind="primary" onPress={() => dispatch({ type: "shellReview", host: n.host, kind: n.kind, id: n.id })}>Details…</Btn>
+      </row>
+    </col>
+  );
+}
+
+function Fact({ k, v }: { k: string; v: string }) {
+  return (
+    <row key={`onboarding-fact-${k}`} w="full" gap={8} align="start">
+      <text {...T.caption} color="text-secondary" w={90}>{k}</text>
+      <text size={12} color="text" grow={1} minW={0} wrap>{v}</text>
+    </row>
+  );
+}
+
+/** What the agent proposed. Discobox creates it, as you: the agent can’t create boxes. */
+function Proposal({ p, agent }: { p: ProposalCard; agent: string }) {
+  const created = p.state === "created";
+  return (
+    <col key="onboarding-proposal" w="full" pad={14} gap={8} radius={10} fill="selection" border="border" borderWidth={1}>
+      <Label>New manager</Label>
+      <text size={13} weight={600} color="text" wrap>{p.name}</text>
+      <Fact k="Works on" v={p.repo} />
+      {p.job !== "" && <Fact k="Standing job" v={p.job} />}
+      {p.factory !== "" && <Fact k="Source" v={p.factory} />}
+      <Fact k="Created by" v="You, in a box of its own" />
+      {created ? (
+        <col w="full" gap={8}>
+          <text size={12} weight={600} color="text">Created</text>
+          <text {...T.caption} wrap>{`You created ${p.name} from ${p.factory}. It’s a box of its own, not part of this one.`}</text>
+          <row gap={8}>
+            <Btn k="onboarding-open-manager" kind="primary" onPress={() => dispatch({ type: "onboardingOpenManager" })}>{`Open ${p.name}`}</Btn>
+          </row>
+        </col>
+      ) : (
+        <col w="full" gap={8}>
+          <row gap={8}>
+            <Btn k="onboarding-create" kind="primary" disabled={p.state === "creating" || p.note !== undefined} onPress={() => dispatch({ type: "onboardingCreate" })}>{p.state === "creating" ? "Creating…" : "Create it"}</Btn>
+          </row>
+          {p.note !== undefined && <text {...T.caption} color="accent" wrap>{p.note}</text>}
+          <text {...T.caption} wrap>{`Proposed by ${agent}. Discobox creates it as you; the agent can’t create boxes.`}</text>
+        </col>
+      )}
+    </col>
+  );
+}
+
+function Row({ r }: { r: SoFar }) {
+  return (
+    <row key={`onboarding-sofar-${r.label}`} w="full" gap={8} align="start">
+      <box h={16} center>{r.state === "done" ? <Dot color="text" size={7} /> : r.state === "waiting" ? <Dot color="accent" size={7} /> : <Dot ring size={7} />}</box>
+      <col grow={1} minW={0} gap={1}>
+        <text size={12} color={r.state === "todo" ? "text-tertiary" : "text"} wrap>{r.label}</text>
+        {r.value !== "" && <text {...T.caption} color={r.state === "waiting" ? "accent" : "text-secondary"} wrap>{r.value}</text>}
+      </col>
+    </row>
+  );
+}
+
+export function onboardingAgent(_view: unknown, m: AgentStepModel) {
+  return (
+    <col key="onboarding-agent" w="full" grow={1} minH={0} fill="canvas">
+      <Header m={m} />
+      <row w="full" grow={1} minH={0}>
+        <col grow={1} minW={0} h="full">
+          <col grow={1} minH={0} w="full"><slot name="onboarding-terminal" /></col>
+          {m.proposal !== undefined && (
+            <col w="full" px={14} py={10}><Proposal p={m.proposal} agent={m.agent} /></col>
+          )}
+          {m.needs.length > 0 && (
+            <col w="full" px={14} py={10} gap={8}>
+              {m.needs.map((n) => <Card n={n} />)}
+            </col>
+          )}
+        </col>
+        <box w={1} h="full" fill="border" />
+        <col w={290} h="full" pad={16} gap={14} scrollY>
+          <col w="full" gap={8}>
+            <Label>So far</Label>
+            {m.soFar.map((r) => <Row r={r} />)}
+          </col>
+          <col w="full" gap={6}>
+            <Label>What it may do</Label>
+            <text {...T.caption} wrap>{MAY}</text>
+          </col>
+        </col>
+      </row>
+    </col>
+  );
+}

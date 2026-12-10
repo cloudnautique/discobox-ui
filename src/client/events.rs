@@ -96,6 +96,11 @@ struct Replay {
 }
 
 impl Replay {
+    /// An initial replay was accepted (a checkpoint came), so a new connection can continue from it.
+    fn can_resume(&self) -> bool {
+        self.cursor.is_some()
+    }
+
     fn interrupted(&mut self) {
         if self.cursor.is_none() {
             *self = Self::default();
@@ -234,6 +239,13 @@ impl Subscription<'_> {
     async fn read(&mut self, mut body: EventBody) -> Result<()> {
         let mut parser = Parser::default();
         let mut current = false;
+        // A stream picked up again from an accepted cursor is current at once: the server sends only
+        // what came after it, and no checkpoint until something happens. Waiting for one left the app
+        // polling the whole inventory every few seconds for as long as the boxes were quiet.
+        if self.replay.can_resume() {
+            current = true;
+            (self.publish)(Update::Current);
+        }
         while let Some(chunk) = tokio::time::timeout(IDLE, body.chunk())
             .await
             .map_err(|_| ClientError::new("Project event stream went idle"))??
@@ -297,6 +309,17 @@ mod tests {
         }
         assert_eq!(blocks, vec![(Some(2000), None, false), (None, Some("8".into()), false), (None, None, true)]);
         assert!(parser.feed(&vec![b'a'; MAX_BLOCK + 1], |_| Ok(())).is_err());
+    }
+
+    #[test]
+    fn a_stream_is_current_on_reconnect_only_once_a_replay_was_accepted() {
+        let mut replay = Replay::default();
+        assert!(!replay.can_resume(), "nothing accepted yet: wait for the first checkpoint");
+        accept(&mut replay, "id: 15\n").unwrap();
+        replay.interrupted();
+        assert!(replay.can_resume(), "a checkpoint was accepted: the next connection continues from it");
+        assert!(matches!(accept(&mut replay, "event: reset\ndata: {}\n").unwrap(), Some(Update::Offline)));
+        assert!(!replay.can_resume(), "a reset throws the cursor away");
     }
 
     #[test]

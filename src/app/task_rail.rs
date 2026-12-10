@@ -76,7 +76,7 @@ pub struct TaskRail {
     next_ticket: u64,
     focus_mode: bool,
     maximized: Option<Maximized>,
-    focus_agent: Option<BoxRef>,
+    pub(crate) focus_agent: Option<BoxRef>,
 }
 
 struct Maximized {
@@ -100,7 +100,7 @@ enum PaneUpdate {
 impl State {
     pub fn task_rail_visible(&self) -> bool {
         self.sidebar_mode == SidebarMode::Inbox
-            && !self.prefs.inspector_open
+            && !self.inspector_shown()
             && !self.in_focus_mode()
             && self.task_rail.maximized.is_none()
     }

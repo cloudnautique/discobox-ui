@@ -99,7 +99,7 @@ fn decode<T: serde::de::DeserializeOwned>(response: Response) -> super::Result<T
     };
     let message = server_error_message(&response.body);
     let message = if message.is_empty() { format!("The terminal check answered {}", response.status) } else { message };
-    Err(ClientError { kind, message, http_status: Some(response.status) })
+    Err(ClientError { kind, message, http_status: Some(response.status), step: None })
 }
 
 #[cfg(test)]

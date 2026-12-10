@@ -115,12 +115,20 @@ pub fn fixed_refresh() -> Chord {
 pub fn fixed_sidebar() -> Chord {
     Chord::parse(if cfg!(target_os = "macos") { "ctrl+mod+s" } else { "mod+shift+b" }).unwrap()
 }
+/// Opens and tucks the new shell's panel. Ctrl+I is Tab in a terminal, so off macOS it takes
+/// Shift too (§7).
+pub const PANEL_CHORD: &str = if cfg!(target_os = "macos") { "mod+i" } else { "mod+shift+i" };
+
+pub fn fixed_panel() -> Chord {
+    Chord::parse(PANEL_CHORD).unwrap()
+}
+
 pub fn fixed_settings() -> Chord {
     Chord::parse("mod+,").unwrap()
 }
 
-fn fixed_shortcuts() -> [Chord; 3] {
-    [fixed_refresh(), fixed_sidebar(), fixed_settings()]
+fn fixed_shortcuts() -> [Chord; 4] {
+    [fixed_refresh(), fixed_sidebar(), fixed_settings(), fixed_panel()]
 }
 
 impl AppShortcuts {

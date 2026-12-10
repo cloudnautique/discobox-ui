@@ -1,0 +1,803 @@
+# The new shell: implementation spec
+
+What to build, screen by screen, and the order to build it in. [DESIGN.md](DESIGN.md) says why
+and how it fits the app. The decisions behind it are the onboarding README's
+[Decisions so far](../onboarding/README.md#decisions-so-far) (1 to 20), which this spec does not
+restate. The open server questions are in the onboarding [TODO.md](../onboarding/TODO.md).
+
+**Copy.** Every string below is verbatim from the prototype (`psycho/prototype/*.tsx` and
+`copy.ts`, as of commit 2639dff). Where this spec quotes only some of a screen's copy, the
+prototype file named in its heading holds the rest, and it is the reference: port its copy as
+it is. Placeholders are in angle brackets: `<Agent>` is a harness's name (*Claude Code*),
+`<short>` its short name (*CC*), `<n>` a count. Curly quotes and apostrophes are as written.
+
+**Conventions for every screen**
+
+- *Demo* means `--demo`: the demo computer and its sample boxes, approvals, usage and harness
+  configs. Nothing in this spec runs against a real server while testing (CLAUDE.md).
+- *Loading* is the first fetch of an area for the active computer; later refreshes keep what's
+  shown. *Error* is the area's last fetch failing; the classic window's wording for it
+  (`ui::text::error_line`) is reused, as are its *Refresh delayed* and offline states.
+- Keys are written for macOS. Elsewhere ⌘ is Ctrl, and a chord that would reach a terminal
+  becomes Ctrl+Shift (§7 of the UX spec).
+- Each acceptance check is a test: a behaviour test in `src/app.rs` (or the module), a
+  `scene_*` accessibility test, a `parity_*` pixel test when a Rust view is replaced, or a
+  `--snap` scene to look at.
+
+**Contents**
+
+1. [Sidebar (nav B)](#1-sidebar-nav-b)
+2. [Header B](#2-header-b)
+3. [The panel](#3-the-panel)
+4. [Manager tabs](#4-manager-tabs)
+5. [Home](#5-home)
+6. [Harnesses](#6-harnesses)
+7. [Usage](#7-usage)
+8. [Inbox and the approval sheet](#8-inbox-and-the-approval-sheet)
+9. [Credentials](#9-credentials)
+10. [Harness setup (step 1 of 2)](#10-harness-setup-step-1-of-2)
+11. [Onboarding conversation (step 2 of 2)](#11-onboarding-conversation-step-2-of-2)
+12. [Preferences and switching shells](#12-preferences-and-switching-shells)
+13. [Slices](#13-slices)
+
+## 1. Sidebar (nav B)
+
+Prototype: `shell.tsx`. Width 232. Replaces the classic sidebar when the new shell is on.
+
+**Layout, top to bottom**
+
+1. Brand row: a dot, *Discobox*, and the computer's label (*Demo* in demo).
+2. *Home*, alone.
+3. A scrolling tree:
+   - **Needs you.** Section title *Needs you · <n>* (or *Needs you* at zero), with *All* that
+     opens the Inbox. One row per pending approval: accent bar, `approvalShort` (*Approve GitHub
+     access*, *Approve GitHub sharing*, *Turn on Discobox API*), the box it's for, and *Review*.
+     Empty: *Nothing needs you.*
+   - **Managers.** Section title *Managers* with "+" (accessible label *New manager*). One row
+     per manager with its status light, then its workers indented under it with their own
+     lights. Empty: *A manager follows a factory repo and runs its jobs. Ask your harness for
+     one with +.* when a harness is ready, otherwise *A manager runs on a harness. Set one up
+     first, then ask it for a manager with +.*
+   - **Boxes.** Section title *Boxes · <n>*: every box that isn't a manager or under one, as a
+     tree by parent. Empty: *Boxes you start yourself show up here.*
+4. Setup, three icons in a row: *Harnesses* (glyph *Hs*), *Credentials* (*K*), *Settings*
+   (*S*). The Harnesses icon carries the harness state: an accent dot and the badge *Set up*,
+   *Sign in* or *Finish* (none, refused, pending), or an ink dot when ready (DESIGN, Harness
+   first).
+
+The prototype's footer (*Prototype on sample data…*, *Classic view*, *Start over*, *Simulate a
+refused sign-in*) is not ported; *Classic view* moves to the View menu and the chooser (§12).
+
+**Behaviour**
+
+- Selecting a row opens it: a manager its page (§4), a worker or box its workspace (§2).
+  The selected row is highlighted and is the window's selected box, as in the classic sidebar,
+  so the chooser, ⌘R and the menus act on it.
+- "+" with a harness ready opens the onboarding conversation (§11), and with none opens harness
+  setup (§10). Never a form (decision 1).
+- *Review* opens the approval sheet for that request (§8).
+- `approvalShort` generalises the prototype's GitHub copy to the real request: *Turn on Discobox API*
+  for API access, *Approve <name> sharing* for a credential that delegates, *Approve <name> access*
+  for any other credential (*GitHub* in the prototype), and the request's own title for the rest.
+- Lights: accent when the box needs attention (`boxAttention`: waiting for you, failed),
+  ink when running, a ring when stopped.
+- A box's context menu is the classic one (`contextMenu` host node).
+
+**Keys**: ⌘K (Ctrl+Shift+K elsewhere) opens the chooser, which is the sidebar's search.
+Ctrl+⌘S (Ctrl+Shift+B) hides and shows the sidebar. ⌘R (Ctrl+Shift+R) refreshes.
+
+**Data**
+
+| Element | Source |
+| --- | --- |
+| Needs you rows | `approvals` area ← `Approvals`, `GET /projects/{p}/approval-requests?status=pending` |
+| Managers, workers, Boxes | `boxes` area ← `Sandboxes`, `GET /projects/{p}/sandboxes`, plus the event stream; managers by tag `manager`, workers by `parentSandboxId` (`src/app/managers.rs`) |
+| Harness dot and badge | `Harnesses`, `GET /projects/{p}/harness-configs`, and the last harness check (§6) |
+
+**States**: loading shows the sections with no rows and no empty text; offline shows the
+classic offline line under the brand row; demo shows *Demo*.
+
+**Acceptance**
+
+- `scene_shell_sidebar`: the sections are headings, each row a button with its name; *Review*
+  and *All* are buttons; the Harnesses icon's label includes its badge.
+- A box tagged `manager` lists under Managers with its children under it, and not under Boxes;
+  an untagged box with children lists under Boxes as a tree.
+- With no harness configured, "+" goes to harness setup; with one ready, to onboarding.
+- Answering an approval elsewhere removes its row without a refresh.
+
+## 2. Header B
+
+Prototype: `manager.tsx` (manager header) and `boxes.tsx` (box header). One row, 52 high, then
+a hairline. The terminal (or files) fills the rest, placed by Rust.
+
+**Manager header**: a 28 tile with its initials; a 150-wide column of its name and, under
+it, a light and `managerStatus` (*Idle*, *Waiting for you*, *Running first job*, *Watching*);
+the tabs *Terminal*, *Files*, *Overview*, *Reports*, *Jobs* as a segmented control, Terminal
+first; a spacer; the pill bar (§3). Its subtitle, where shown (Home, Overview), is
+`managerSubtitle`: *Working on <repo> · main · from <factory>*, or *No repository yet*.
+
+**Box header** (a worker or a plain box): the tile; the name (a worker shows its task title),
+and under it the light and *<lifecycle> · <sub>*, where sub is *<box> · <age or state> · a
+worker of <manager>* for a worker, *Manager · <repo>* for a manager's own box, and *<repo> ·
+<branch>* otherwise; *Terminal* and *Files*; a spacer; the pill bar; *Desktop* (*Opening…*
+while it opens; off while stopped or pending); *Details* (the classic inspector, toggled);
+and the primary action *Start*, *Stop* or *Restore* (primary style, *Stop* secondary), or
+*Repair* for a failed box, which can't be started. The *Ports* pill is hidden when there are
+none, and the whole pill bar with it when it is empty. While
+an action runs: a row *Working on it…* under the header.
+
+**Empty** (Boxes with nothing selected): *Boxes* and *Pick a box in the sidebar to open its
+terminal.*
+
+**Behaviour**
+
+- A manager's header has no Desktop or Details (its panel carries services, §3); under its name
+  it shows its light and `managerStatus` (*Stopped*, *Waiting for you*, *Watching* until jobs
+  land), its pill bar adds *<n> workers* (opens the panel's Workers tab),
+  and *Start* (or *Repair*, *Restore*) shows while its box isn't running. Its *Needs* pill counts
+  the manager's box and its workers. A manager opens on Terminal, and leaving it forgets the page.
+- Terminal and Files switch the same box's pane, as the classic workspace's modes do; the
+  terminal is never remounted by the header, the pill bar or the panel (it keeps focus and
+  scrollback).
+- A manager's Terminal and Files tabs show its box's terminal and files; Overview, Reports and
+  Jobs are scripted pages (§4).
+- In the new shell the task rail and services rail are not attached (`workspace::body` with no
+  header); the inspector shows only when *Details* is on, and is closed by default.
+
+- The window has no toolbar and no status bar in the new shell: header B is the only header
+  row, the sidebar's brand row opens the app menu where there is no menu bar (Linux, Windows;
+  View › Classic View lives there), approvals are *Needs you*, and the computer isn't shown
+  (decision 9). The sidebar and refresh keep their chords (§1). The status bar returns only
+  while a chord waits for its second key or reads are paused or manual. On macOS a 28-high
+  strip under the traffic lights drags the window.
+- The agent's terminal has no row of its own (no *Agent* tab, maximize or reload): the
+  *Terminal* tab is the agent's terminal. Extra shells keep the classic shell tab bar, which
+  shows once one is open (the classic new-shell chord opens the first); a shells control in
+  header B or the panel is open until the panel's Services tab (slice 4).
+
+**Keys**: ⌘⌥I (Ctrl+Alt+I elsewhere) toggles *Details* (ToggleInspector). The panel's chord
+(⌘I, Ctrl+Shift+I) is a different key and belongs to the panel's toggle pill (§3). The classic
+workspace's pane and shell chords are unchanged.
+
+**Data**: the box from the `boxes` area; Desktop, primary action and pending state from the
+workspace model (`src/ui/psycho/workspace.rs`), whose actions already exist (`BoxAction`,
+`OpenDesktop`).
+
+**Acceptance**
+
+- `parity_header_b_box` and `parity_header_b_manager` against the prototype's scenes
+  (`proto-box-panel`, `proto-manager-terminal`), within the parity tolerance.
+- `scene_header_b`: the tabs are tabs with one selected; Desktop, Details and the primary action
+  are buttons with their state (disabled when they are).
+- Starting a stopped box from *Start* shows *Working on it…* and then *Stop* (demo).
+- Switching Terminal → Files → Terminal keeps the terminal's scrollback and focus.
+
+## 3. The panel
+
+Prototype: `panel.tsx`; placement in `src/ui/psycho/prototype.rs` (`with_panel`,
+`PANEL_WIDTH`). One panel per window, about the open workspace.
+
+**Pill bar** (tucked, in the header). In order, each a button:
+
+| Pill | Text | Shown | Opens |
+| --- | --- | --- | --- |
+| Needs | *<n> needs you* (accent) | n > 0 | Overview |
+| Workers | *<n> worker* / *<n> workers* | a manager with workers | Workers |
+| Ports | *<n> port* / *<n> ports* | always | Services |
+| Usage | *<short> <s>% · 5h / <w>% wk*, accent at s ≥ 75; *<short> · no usage reported*; *No harness* | always | Overview |
+| Toggle | the shortcut, e.g. *⌘I* or *Ctrl+Shift+I*; label *Open the panel* / *Tuck the panel* | always | toggles |
+
+The bar's outline is accent while the panel is open or docked.
+
+The bar shrinks before the header overflows, so the *⋯* menu never leaves the window: first the
+usage pill shows only its numbers (*38% / 62%*), then the toggle drops its shortcut and reads
+*Panel*, then the usage pill goes, then Workers and Ports. Needs you and the toggle always stay.
+
+**Panel**: the workspace's name with its link (*Its box* on a manager's page, *Its manager*
+on a worker, *Manager page* on a manager's box), the tabs, the section, then the footer.
+
+- Tabs: *Overview*, *Services*, *Workers*, *Activity* for a manager; *Overview* and *Services*
+  for a worker or a box.
+- Overview: *Needs you* (rows with *Review*; empty *Nothing needs you.*), *Workers <n>*
+  (managers; empty *Workers it starts show up here.*; each with *Open*), *Services and ports*,
+  *Jobs* (managers; empty *No jobs yet.*), *<Agent> usage* with the *Usage* link (rows for the
+  5-hour window and *Week* with *resets <when>*; *<Agent> reports no usage Discobox can read.*;
+  *No harness.*), *Activity* (managers).
+- Services: each service with its ports (*not forwarded yet* until forwarded) and *Forwarded
+  while this window is open.* Empty: *No services yet. Ones its box declares, or that its agent
+  starts, show here with their ports.*
+- Footer, floating: four corner buttons (*Top left*, *Top right*, *Bottom left*, *Bottom
+  right*), *Dock*, the tuck button, and *Typing in the terminal tucks it back into the pill bar.
+  Pick a corner, or Dock it beside the terminal.* Docked: *Float* and *Docked here: the terminal
+  is narrower, and nothing covers it. Float puts it back over the terminal.*
+
+Slice 4's choices where this section was silent: the *Ports* pill hides at zero (a pill that says
+*0 ports* is noise), and the pill bar's usage and toggle show always. A manager's *Activity*
+section and tab say *No activity yet.* until slice 8. The *Usage* link opens Settings →
+Harnesses until the Usage tab exists (§7). A manager's *Manager page* / *Its box* link switches
+between its Overview page and its Terminal. The panel sits on any open box's workspace,
+including a manager's pages. Docked and the corner are preferences (§12); open and tab are
+not. The ports are read (the services session) whenever a box is open in the new shell, so the
+pill counts them while the panel is tucked.
+
+**Behaviour**
+
+- Tucked by default. A pill opens it floating at the pill's tab; the toggle or the chord
+  opens it at the last tab, or tucks it.
+- Floating: pinned over the terminal at the chosen corner (default top right), `PANEL_WIDTH`
+  wide. A key typed into the terminal tucks it, and the key still reaches the terminal. Focus
+  stays in (or returns to) the terminal when the panel opens from a pill or the chord.
+- Docked: a column after a hairline beside the terminal, which is resized narrower (the PTY
+  gets the new size). Typing doesn't tuck it. Docking is window-wide: moving between managers,
+  workers and boxes keeps it docked, and a docked manager opens on its Terminal tab, focused.
+  *Float* returns it to floating.
+- The link navigates; the panel keeps its state across the move.
+- *Review* opens the approval sheet (§8); *Open* opens the worker's box; *Usage* opens the
+  Usage tab (§7).
+
+**Keys**: ⌘I on macOS, Ctrl+Shift+I elsewhere (`PANEL_CHORD`), handled in `route_app_key`
+before the terminal sees it.
+
+**Data**
+
+| Section | Source |
+| --- | --- |
+| Needs you | `approvals` area, filtered to the workspace's box (a manager: its box and its workers) |
+| Workers | `managers.rs`: the manager box's children, from `Sandboxes` |
+| Services and ports | `Services` (`…/agent/services`, `/api/` fallback) and the app's forwards |
+| Jobs | `Files` on `~/.discobox/wake/` in the manager's box: a wake's time is the file's modification time, its title the file's first line (§4) |
+| Usage | `usage` area: the reading for the box's computer and harness (`src/usage.rs`) |
+| Activity | `managers.rs`: what the app saw (DESIGN, assumptions) |
+
+**States**: loading sections show nothing until their first read; a box with no harness
+shows *No harness*; a stopped box's services section shows its empty text. Demo: the seeded
+manager's panel with one request, three workers and a port.
+
+**Acceptance**
+
+- `parity_panel_floating`, `parity_panel_docked` against `proto-panel-open`, `proto-panel-docked`,
+  `proto-box-panel` and `proto-worker-panel`.
+- `scene_panel`: pills are buttons with their text; tabs are tabs; corners and Dock/Float are
+  buttons with their labels.
+- Behaviour: a typed key tucks a floating panel and is delivered; while docked, typing doesn't
+  tuck it; dock → open a worker → open its manager keeps it docked, lands on Terminal and the
+  terminal has focus (port the prototype's `any_open_box_gets_the_panel_and_the_dock_follows`).
+- The terminal keeps the same node (not remounted) through tucked → floating → docked.
+- The chord is Ctrl+Shift+I on Linux and Windows and never reaches the PTY.
+
+## 4. Manager tabs
+
+Prototype: `manager.tsx`. Overview, Reports and Jobs are scripted; Terminal and Files are the
+manager box's own panes.
+
+**Overview**
+
+- A banner per pending request for this manager or its workers, with *Review*.
+- *Latest report* with *Open report*: its title, *Finished <ago>*, and its first paragraph.
+  Before one exists: *No reports yet*.
+- Workers: each with its light, title, `taskSub`, *Open box →*, and *Review approvals (1)* when
+  one waits. Empty: *Workers the manager starts show up here.*
+- *Activity*: the manager's activity lines (`activityText`).
+- *Access*: *Discobox API access: on* or *Discobox API access: off. It can’t start workers*;
+  what it holds (*Holds nothing yet*); *Its workers may ask for it. None has yet.* / *Not shared
+  with its workers.*
+
+Slice 3 draws the Overview from the inventory and approvals alone: `managerSubtitle` under
+the title, the banners, the workers (*Open box →*, *Review approvals (n)*) and *Latest report*
+as *No reports yet*. *Activity* and *Access* wait for data the app doesn't read yet (the
+manager's activity lines; its Discobox API access and credentials), so they aren't drawn rather
+than guessed. A stopped manager says *<name> is stopped. Start it to wake its jobs.*
+
+**Reports**: the files in `~/reports/`, newest first, the selected one rendered as Markdown
+with *Open in Files*. Empty: *No reports yet* and *The first assessment is still running.*
+while its first job runs. The prototype's metrics and lists are sample content of a report,
+not UI: the real tab renders the file.
+
+**Jobs**: *Jobs* with the help *Jobs are the manager’s own. It wakes itself in its box, does
+the job, writes a report there, and sets its next wake.* (`JOBS_HELP`). One row per wake file:
+its title (first line of the note, or the file name), when (`jobWhen` style, from the file's
+modification time), and its status. Empty: *No jobs yet.* *Make it a job* (from a report's
+suggestions) asks the manager in its terminal; it's slice 8's stretch, not required.
+
+**Built so far (slice 8)**: `src/app/manager_files.rs` lists `~/reports` and `~/.discobox/wake` with
+`Files` while a running manager's Overview, Reports or Jobs page, or the panel, shows (every 15 s),
+and reads the newest or chosen report and each wake's first lines. Reports: a list, newest first,
+with the chosen one rendered as Markdown (the file preview's renderer) and *Open in Files*. Jobs:
+a row per wake file with its title, path and *Wakes <when>* (or *Due <ago>* once it has passed);
+dot files and `.done/` are not wakes. Overview shows the jobs, and *Latest report* with its title,
+*Finished <ago>* and first paragraph. The panel's Jobs lists the wakes and Activity lists the reports
+the manager wrote: no other activity is readable yet, and *Make it a job*, the manager's Activity
+and Access on Overview aren't drawn.
+
+**Confirmed against the server's OpenAPI** (`api/openapi/sandbox.yaml`, `files/list` →
+`SandboxFileList.entries[]` of `SandboxFileStat`): the `path` parameter is absolute or relative to
+the default user's home, and a leading `~` is that home; an entry's modification time is
+`modifiedAt`, an RFC 3339 date-time with nanosecond precision and an offset. Only `modifiedAt` is
+read; the demo's Files API sends the same field and expands `~` to `/home/demo`. An entry without it
+shows no time: reports then sort by name, and a wake has no *Wakes* label.
+
+**Data**: `Files` (`…/agent/files/list?path=`) for `~/reports/` and `~/.discobox/wake/`, and a
+file read for the selected report (the same read the classic file viewer uses). Polled while
+the tab is visible, at the inventory's cadence.
+
+**States**: stopped manager: *Start* in the header, and the tabs show the last list read (or
+the empty text) with a caption that it's stopped. Error: the file read's error line.
+
+**Acceptance**: `scene_manager_tabs`; a demo manager with `~/reports/first-assessment.md` shows
+it under Reports and as Overview's latest report; a wake file whose modification time is
+tomorrow 09:00 shows as a job *tomorrow · 09:00*.
+
+## 5. Home
+
+Prototype: `setup.tsx`.
+
+**With a harness ready and managers**: *Welcome back*; the harness line (light, *<Agent>*,
+*Ready*, *Checked · runs new managers*, and *Harnesses*); a card per manager (tile, name,
+`managerSubtitle`, status pill, *Open*); when requests wait, *<n> request needs you* / *<n>
+requests need you* with *Open inbox*; the action *Ask <Agent> for a manager*; and the help
+*Each manager runs in a box of its own, and its workers in boxes it starts.* (the prototype's
+second sentence about *Start over* is demo-only).
+
+**Refused**: a card *<Agent>’s sign-in was refused*, the boxes that run it (*Boxes that run
+it*), and *Sign in again* → Harnesses.
+
+**None ready, with managers**: *No harness is ready* / *Set up a harness* and *Every box runs a
+harness. Sign one in and run its check before you ask for another manager.*
+
+**First run** (no managers): *First, a harness*, *Every box runs a harness: the coding agent
+that works in it, Claude Code, Codex, OpenCode or GitHub Copilot. Nothing runs without one, so
+set it up first. Then it sets up your first manager…* (verbatim from `setup.tsx`), and two
+steps: *Set up a harness* (*Pick one, sign it in, and let Discobox check that it runs.*, or
+when done *Signed in and checked. Signing in set it up for every box that runs it.*) and *Set
+up your first manager with it* (*A conversation with the harness, in a box of its own. It looks
+at a repository with you and proposes a manager; Discobox creates it, as you, when you
+confirm.*). The button reads *Set up a harness*, *Finish setting up <Agent>*, *Sign <Agent> in
+again*, *Start with <Agent>* or *Back to <Agent>*.
+
+**Built so far (slice 7)**: loading, first run, ready and none ready, from `src/ui/psycho/home.rs`
+and `psycho/shell/home.tsx`. The window opens on Home (nothing is picked for the person), and Home
+is also what shows when no box is open. The harness line names the default harness (else the first
+that is set up); *Checked* means this run's check passed, otherwise *Signed in · not checked yet*,
+since checks aren't kept between runs. **Refused** is not drawn: nothing reads the server's refused
+listing until slice 11. *Ask <Agent> for a manager* and *Start with <Agent>* do what the sidebar's
+"+" does: the New box sheet while onboarding (§11) is missing.
+
+**Data**: `Harnesses` and the last check (harness state), `Sandboxes` (managers),
+`Approvals` (the count).
+
+**Acceptance**: `scene_home` for each of the four states; with no harness configs Home is
+first run and the sidebar badge reads *Set up*.
+
+## 6. Harnesses
+
+Prototype: `usage.tsx` (`HarnessesPage`) and `harness.tsx` (the shared harness card).
+
+**Page**: title *Harnesses*, tabs *Harnesses* and *Usage*, intro *Every box runs a harness:
+the coding agent that works in it. Here is each one Discobox has, how it signs in, and which one
+new managers run. Signing one in sets it up for every box that runs it…* (verbatim).
+
+**HARNESSES** with *New managers run the default. A manager keeps the harness it started with.*
+A card per harness the server offers:
+
+- Name, by-line, status: *Not set up*, *Not signed in*, *Signed in · not checked yet*,
+  *Running its check…*, *Own sign-in · checked*, *Sign-in refused · sign in again*.
+- Tags *Default for new managers* and *Ran onboarding*; which managers run it.
+- How it signs in: its own account (*Signed in*), or an API key (*Paste your <key>*, then
+  *Saved as “<name>” in Credentials* and *Saved as a credential. Boxes get a stand-in that only
+  works against <api>.*), and `signInReach`: *Signing in sets up <Agent> for every box that runs
+  it: onboarding, your managers and their workers.*
+- The check: its four steps (`checks`), each with its result, and `CHECK_HELP`: *The check is
+  Discobox starting a short-lived harness-check box on this harness, not a server test. If a
+  step fails, it says which one and why.*
+- Actions: *Make default*, *Run the check*, *Sign out*. The default's *Sign out* is off, with
+  *The default can’t be signed out. Make another harness the default first.* While editing:
+  *Done* / *Finish later*.
+
+**ONBOARDING**: *Its conversation stays in the onboarding box. Ask it for another manager, or
+about one you have.* with *Open the conversation*; before onboarding, *Not set up with an
+agent*, *An agent can walk you through a repository, a manager and its access.* and *Set up
+with an agent*.
+
+**Behaviour**
+
+- Sign in uses harness management as today (`src/harness_management.rs`): open a box on the
+  harness, sign in in its terminal, review the candidate changes and save them to the project's
+  harness config. The card is a new face on that flow, not a new flow.
+- An API key is saved with `CreateSecret` (route to the provider's API only) and attached to the
+  harness config.
+- The check: `CreateBox` named `harness-check` on the harness (no source, no prompt), wait for
+  it to run, read its agent's `Screen` for the harness's ready line, send the hello, read the
+  answer, then purge the box. Each step's result shows as it lands; a failure stops at that
+  step with its reason, and the box is purged either way. One check per harness at a time.
+- *Make default* → `SetDefaultHarness`.
+
+**Data**: `Harnesses` (`GET …/harness-configs`), `SetDefaultHarness`, harness management's
+operations, `CreateSecret`, and for the check `CreateBox`, `Screen`, `BoxAction` (purge).
+
+**Built so far (slice 5)**: the card shows the status, *Default for new managers*, *Make default*,
+*Run the check* with its steps (box started, harness started, hello shown, answer read) and
+*Sign out* off for the default. The hello is the check box's first prompt (nothing types into the
+terminal), and the box is archived and then purged, the only way the desktop removes one. *Set up*
+and *Sign out* open harness management; the API-key field comes later.
+
+**States**: loading (cards without status); error (the read's error line); a harness the
+server doesn't offer isn't shown (no Gemini).
+
+**Acceptance**: `scene_harnesses`; making another harness the default enables the old one's
+*Sign out*; in demo, *Run the check* walks the four steps and leaves no `harness-check` box; a
+check whose box fails to start shows step 1 failed and why. The check creates and purges boxes,
+so it is tested only in demo or a headless scene.
+
+## 7. Usage
+
+Prototype: `usage.tsx` (`UsageTab`).
+
+- Intro: *Each harness’s limits and when they reset. Each harness runs on its own plan; Discobox
+  doesn’t bill for it.* The prototype's intro also says *how the week built up, and which managers
+  sent the requests*: that part comes back with the chart and By manager (slice 13), so the copy
+  never promises what isn't on screen.
+- A limit card per harness that reports usage, side by side: *5-hour window* and *Weekly*, each
+  a percentage, a bar and *resets <when>*, and a verdict: *Close to its 5-hour limit*, *Close
+  to its weekly limit* or *Fine*.
+- A *No usage reported* card for the others, with *Discobox only sees usage a provider reports
+  in its answers: Claude and ChatGPT sign-ins today.*
+- The weekly chart, *By day* / *By week*: *Weekly window, by day* (*Share of each harness’s
+  weekly limit used each day · resets <when>*) and *Weekly window, past weeks* (*How much of
+  each harness’s weekly limit each week used*), with the pace line. **Slice 13.**
+- *BY MANAGER · THIS WEEK*, or *No manager runs a harness that reports usage yet.* **Slice 13.**
+- *Where this comes from* (verbatim, edited to match what the build backs at the time).
+
+**Built so far (slice 6)**: limit cards, *No usage reported* and *Where this comes from* (its text
+says the history isn't kept yet); no chart or By manager. The new shell reads usage whenever it shows
+(the pill bar needs it on every box), not only when a usage shelf is open.
+
+**Data**: the `usage` area (`src/usage.rs`): readings per computer × harness, from the pool
+audit (`GET …/audit/http`, the record read for the quota windows). Polled at 20 s while the
+window is focused and 60 s otherwise; a backing-off read shows *Refresh delayed*.
+
+**States**: no harness reports usage: only the *No usage reported* cards; history not yet
+kept: the chart is hidden and *Where this comes from* says why; never sample data outside demo.
+
+**Acceptance**: `scene_usage`; a reading at 80 % of the 5-hour window shows *Close to its
+5-hour limit* and turns the pill bar's usage pill accent; a codex reading and a claude reading
+show two limit cards side by side.
+
+## 8. Inbox and the approval sheet
+
+Prototype: `credentials.tsx` (`InboxPage`, `ApprovalSheet`) and `copy.ts`.
+
+**Inbox**: *What your boxes are waiting on you for.*; a row per request (`approvalTitle`: *<box>
+wants to use GitHub*, *<box> wants GitHub access from <manager>*, *<box> needs Discobox API
+access*) with *Review*. Empty: *Nothing needs you* and *When a box asks for access, the request
+shows up here, in the sidebar, and on its manager’s page.*
+
+**Approval sheet**: the title, *It asked <ago>, <for what>.*, *Waiting for you*, *Its reason*,
+*Credential* (or *Discobox API access · a switch on its box, not a credential*), *Where it
+works*, *For how long* (`DURATIONS`: *1 hour*, *8 hours*, *24 hours*, *30 days*), *Sharing*
+(*Let boxes it starts use this too*), *The box gets*, the means lines, and the buttons *Later*,
+*Deny*, *Approve for <duration>*, or for API access *Leave off* / *Turn on* (`API_ACCESS`: *On
+until you turn it off · only you can turn it on*).
+
+**Behaviour**: answers go through the existing answer flow (`Answer`, with the context
+fingerprint for credentials); the sheet stays the Rust sheet (`src/ui/approvals.rs`) with this
+copy until it's ported on its own.
+
+**Data**: `Approvals`, `Answer` (`POST …/{kind}-requests/{id}/{approve|deny}`).
+
+**Acceptance**: the existing approval tests, plus `scene_inbox`; answering from the sheet
+removes the row from the Inbox, the sidebar and the panel together.
+
+## 9. Credentials
+
+Prototype: `credentials.tsx` (`CredentialsPage`, `Explainer`).
+
+*Credentials*, *Tokens Discobox holds for you, and which boxes may use them. Boxes only ever see
+stand-ins.*, *How credentials work*; the table *CREDENTIAL*, *USED BY · WHERE*, *EXPIRES*; empty
+*Credentials arrive when you approve one: a card the onboarding agent raises, or a box asking.*;
+and the explainer (*Your boxes never hold your real tokens*, the egress diagram, the five
+rules, *Where tokens come from*, *Harness sign-in (Claude Code, Codex) is separate: Setup →
+Harnesses in the sidebar.*).
+
+**Data**: `Secrets` (`GET …/secrets`) and the grants the approvals area knows. This page is
+the existing Settings → Credentials content given a sidebar entry; it ports when the area model
+covers grants.
+
+## 10. Harness setup (step 1 of 2)
+
+Prototype: `harness.tsx` (`HarnessStep`).
+
+*Step 1 of 2*, *Set up a harness*, *Every box runs a harness: the coding agent that works in it.
+Nothing runs without one, so it comes first. Pick one, sign it in, and check that it runs. It
+then sets you up in a conversation…* (verbatim). Then three numbered parts: *Harness* (a choice
+per harness the server offers: name, by-line, *Own sign-in* or its key), *Sign <Agent> in* (the
+harness card's sign-in, §6), and *Check it runs* (*Run the check* and its steps). The buttons:
+*Cancel*, and *Start onboarding with <Agent>* (*Back to <Agent>* when onboarding has started),
+enabled once the check passes.
+
+**Built so far (slice 9)**: `src/app/onboarding.rs`, `src/ui/psycho/onboarding.rs` and
+`psycho/onboarding/harness.tsx`. The picked harness is the one chosen, else the default, else the
+first that is set up. Choosing is locked while its check runs. Sign-in is harness management (the
+key option isn't drawn). *Cancel* shows only when a manager exists. Everything that wanted a
+manager (sidebar "+", Home's button, first run's steps) opens this step; it is never a form.
+
+**Behaviour, data, acceptance**: as §6, on one harness. Reached from first run, the sidebar's
+"+" with no harness ready, and anything else that needs a harness (decision 10).
+
+## 11. Onboarding conversation (step 2 of 2)
+
+Prototype: `agent.tsx`. **Needs server work** (DESIGN, assumptions).
+
+**Header**: *Getting started with <Agent>*, *Step 2 of 2 · chat rebuilt from <Agent>’s hook
+events* (Chat) or *Step 2 of 2 · its live session in the onboarding box* (Terminal), the tabs
+*Chat* and *Terminal*, and *Harness settings*.
+
+**Chat**: what you said, what it said, the tools it called, with the caption *Rebuilt from
+<Agent>’s hook events: what you said, what it said and the tools it called. Terminal is the
+session itself.* Cards in place:
+
+- *Access request · <box>*: what and where, *Only you can answer* (or *Only you can turn it
+  on*), *Approve* / *Deny* (or *Turn on* / *Leave off*), *Details…*; then *Approved* or *Waiting*.
+- *New manager*: *Works on*, *Standing job*, *Created by* *You, in a box of its own*, *Create
+  it*, and *Proposed by <Agent>. Discobox creates it as you; the agent can’t create boxes.*;
+  then *Created* and *Open <manager>*.
+
+The composer's placeholder is *Answer the card above* while a card waits, else *Tell it what
+you’d like to do*. A refused sign-in turns the composer off under a banner with *Sign in
+again*.
+
+**Side column**: *So far*: *Repository*, *Read access*, *What to work on*, *Manager*, *Its
+access*, each marked as it's settled; *What it may do*: *Read what you let it read, ask you
+questions, and propose. It can’t grant access or create boxes: Discobox creates what you
+confirm, as you, and only you turn on Discobox API access.*
+
+**Terminal**: the onboarding box's terminal (Rust), with the waiting cards pinned under it.
+
+**Built so far (slice 10)**: Terminal only (the tab bar shows just Terminal; Chat is slice 12).
+*Start onboarding with <Agent>* (enabled once the check passed) makes the onboarding box through
+`CreateBox` with the name *Getting started*, tag `onboarding` and the onboarding prompt
+(`app::onboarding::PROMPT`, which asks the agent to write `~/.discobox/proposals/<name>.json`),
+then selects it; the box stays in the sidebar and Start reads *Back to <Agent>*. The
+requests raised for that box pin under its terminal (*Details…* opens the approval sheet; inline
+Approve/Deny isn't drawn). *So far* settles *Read access* only (*Waiting for you*, then *Answered*
+once a request was seen and none waits); the other rows wait for the proposal (slice 11).
+**`CreateBox` with tags is demo-only**: a connected computer refuses it, and the app never asks.
+
+**Built so far (slice 11)**: the *New manager* card under the terminal once the agent has written
+`~/.discobox/proposals/<name>.json` (`{name, repo, job, factory}`; read every 5 s while the box
+runs, the first `.json` that parses). It shows Works on, Standing job, Source and *Created by: You,
+in a box of its own*, and *So far* fills Repository, What to work on and Manager from it. *Create it*
+makes the manager as you through `CreateBox` (`name`, `repository` = the factory, tags `manager`,
+`factory`, `repo`, no parent, Discobox API on), once: a second press changes nothing. Then the card
+reads *Created*, *You created <manager> from <factory>. It’s a box of its own, not part of this one.*
+and *Open <manager>*. **Demo-only**: on a connected computer the button is off and the card says so.
+**Refused sign-ins are not shown**: the app can't reach the server's refused listing, so Home's card,
+the sidebar's *Sign in* and the chat banner wait for it. *Its access* stays open (manager Access isn't
+built).
+
+**Behaviour**
+
+- Starting onboarding creates the onboarding box on the chosen harness (`CreateBox`, tagged
+  `onboarding`, with the onboarding prompt), and opens this screen.
+- Cards come from approvals for the onboarding box (`Approvals`), never from parsing the chat.
+- *Create it* creates the manager as you: `CreateBox` with the factory, the target repository,
+  `discoboxApi` as you chose, tags `manager`, `factory=<factory>`, `repo=<repo>`; not a child of
+  the onboarding box. Then *You created <manager> from <factory>. It’s a box of its own, not
+  part of this one.* in the conversation, and the sidebar lists it under Managers.
+
+**Data**: `CreateBox`; `Approvals` / `Answer`; for Chat, the harness's hook events (not yet an
+operation); for the proposal, the proposal file (`Files` on `~/.discobox/proposals/`) until the
+server carries it (DESIGN).
+
+**Acceptance**: in demo, finishing the conversation creates one box tagged `manager` whose
+parent is unset; *Create it* twice creates one box; with hook parsing off, only the Terminal
+tab shows and its cards still answer.
+
+## 12. Preferences and switching shells
+
+| Key | Values | Default | Notes |
+| --- | --- | --- | --- |
+| `shellLayout` | `classic`, `managers` | `classic` until slice 12, then `managers` | New key, set from View › New Shell / Classic View; `--new-shell` shows it for one run; discobox-ui has no equivalent (CLAUDE.md asks for its key names where one exists) |
+| `panelDocked` | bool | false | Window-wide dock (§3) |
+| `panelCorner` | `topLeft`, `topRight`, `bottomLeft`, `bottomRight` | `topRight` | |
+
+The open/tucked state isn't persisted. *Classic view* (View menu and the chooser) and *New
+shell* switch `shellLayout`; `--classic` forces classic for a run. The prototype lives on its own branch, not on this base, so there is no `--prototype` flag to
+move it behind; slice 12 has nothing to delete.
+
+## 13. Slices
+
+Each slice is one commit (or one PR), usable on its own behind `shellLayout = managers`, and
+passes `cargo fmt`, both clippy runs, `cargo test` and `tsc -p psycho`. Slices 1 to 8 need no
+new server work. Every slice adds its row to [PARITY.md](../../PARITY.md).
+
+### Slice 1. The new shell switch and nav B
+
+- **Scope**: `shellLayout` and `--classic`; the prototype moves behind `--prototype`; the
+  sidebar of §1 over the real `boxes` and `approvals` areas, with Managers from the `manager`
+  tag (no manager pages yet: a manager opens its box's workspace). Harness dot from
+  `Harnesses` (ready = a config exists; checks come in slice 5).
+- **Files**: `src/prefs.rs`, `src/main.rs`, `src/app/shell.rs` (new), `src/app/managers.rs`
+  (new), `src/ui/psycho/shell.rs` (new), `psycho/shell/sidebar.tsx` (new), `psycho/init.tsx`,
+  `src/ui/mod.rs`.
+- **Tests**: `scene_shell_sidebar`; behaviour tests for manager derivation (tag, children,
+  orphans, a manager under a manager) and for "+" routing; snap `shell-sidebar`.
+- **Verify in demo**: `discobox --demo`, switch to the new shell; the demo's boxes list under
+  Boxes, a box tagged `manager` lists under Managers with its children; *Review* opens the
+  sheet; Classic view switches back.
+- **Leaves**: header B, the panel, pages. "+" opens today's harness management while §10 is
+  missing.
+
+### Slice 2. Header B for boxes
+
+- **Scope**: §2's box header over the classic workspace, with no rails in the new shell and the
+  inspector behind *Details*. The pill bar shows *needs you*, *ports* and the toggle only (no
+  panel yet: the pills select the classic inspector's sections).
+- **Files**: `psycho/workspace/header.tsx` (new), `src/ui/psycho/workspace.rs`,
+  `src/ui/workspace.rs`, `src/app/shell.rs`.
+- **Tests**: `parity_header_b_box`, `scene_header_b`; snap `shell-box`.
+- **Verify in demo**: open a box; Start/Stop/Desktop/Details work; Terminal/Files switch without
+  losing scrollback.
+- **Leaves**: the manager header, the panel.
+
+### Slice 3. Managers' header and Terminal/Files tabs
+
+- **Scope**: a manager opens on a page with §2's manager header; Terminal and Files are its
+  box's panes; Overview shows workers, access and pending requests from existing data (no
+  reports or jobs yet); `managerStatus` from what the box reports (running, waiting, stopped)
+  until jobs land.
+- **Files**: `psycho/manager/overview.tsx` (new), `src/ui/psycho/managers.rs` (new),
+  `src/app/managers.rs`, `src/app/shell.rs`.
+- **Tests**: `parity_header_b_manager`, `scene_manager_tabs`; snap `shell-manager`.
+- **Verify in demo**: a seeded manager (demo data gains one tagged `manager` with two
+  children) opens on Terminal; its workers are under it in the sidebar and on Overview.
+- **Leaves**: Reports, Jobs, Activity beyond what the app saw.
+
+### Slice 4. The panel
+
+- **Scope**: §3 in full over existing data: approvals, workers, services and ports, usage from
+  the latest reading; tucked, floating, docked, corners, the chord, focus, the window-wide dock.
+  Jobs and Activity sections show their empty text until slice 8.
+- **Files**: `psycho/panel/panel.tsx` (new), `src/ui/psycho/panel.rs` (new), `src/app/shell.rs`,
+  `src/ui/workspace.rs` (placement, from `with_panel`), `src/keys.rs` (`PANEL_CHORD`),
+  `src/prefs.rs` (`panelDocked`, `panelCorner`).
+- **Tests**: `parity_panel_floating`, `parity_panel_docked`, `scene_panel`; the behaviour tests
+  of §3; snaps `shell-panel`, `shell-panel-docked`, `shell-worker-panel`.
+- **Verify in demo**: open the panel from each pill; type into the terminal (it tucks, the keys
+  arrive); dock it, move manager → worker → manager (stays docked, same terminal width, Terminal
+  tab focused).
+- **Leaves**: Jobs, Activity contents.
+
+### Slice 5. Harnesses page with the check
+
+- **Scope**: §6's Harnesses tab: the cards over `Harnesses`, *Make default*, sign-in through
+  harness management, API key through `CreateSecret`, and the check. The harness state of §1 and
+  §5 now includes checks and refused (refused is never set yet; slice 11).
+- **Files**: `psycho/harnesses/harnesses.tsx` (new), `src/ui/psycho/harnesses.rs` (new),
+  `src/app/harness_check.rs` (new), `src/harness_management.rs`, `src/app.rs`.
+- **Tests**: `scene_harnesses`; behaviour tests of the check against inline jobs: each step, a
+  failure at each step, the box purged after success and failure, one check at a time;
+  snaps `shell-harnesses`, `shell-harness-check`.
+- **Verify in demo only** (the check creates and purges a box): run the check on the demo's
+  harness, watch the steps, confirm no `harness-check` box remains.
+- **Leaves**: Usage tab, onboarding card's *Open the conversation*.
+
+### Slice 6. Usage tab: limits and resets
+
+- **Scope**: §7 without the chart and By manager: the limit cards side by side, *No usage
+  reported*, *Where this comes from*; the panel's usage section and pill already read the same
+  reading.
+- **Files**: `psycho/harnesses/usage.tsx` (new), `src/ui/psycho/harnesses.rs`, `src/usage.rs`
+  (expose windows per harness to the model if not already).
+- **Tests**: `scene_usage`; the 80 % verdict; snap `shell-usage`.
+- **Verify in demo**: two harnesses' cards side by side with resets; a harness on an API key
+  shows *No usage reported*.
+- **Leaves**: history chart, By manager (slice 13).
+
+### Slice 7. Home
+
+- **Scope**: §5's four states.
+- **Files**: `psycho/shell/home.tsx` (new), `src/ui/psycho/shell.rs`.
+- **Tests**: `scene_home` per state; snaps `shell-home`, `shell-home-first-run`,
+  `shell-home-none-ready`.
+- **Verify in demo**: with a fresh config the demo opens on Home with managers; removing the
+  demo's harness configs (demo data switch) shows first run.
+- **Leaves**: *Ask <Agent> for a manager* goes to onboarding once slice 10 lands; until then it
+  opens harness setup or today's New box sheet with the `manager` tag preset (decide in slice).
+
+### Slice 8. Reports, Jobs and Activity
+
+- **Scope**: §4's Reports and Jobs from the manager box's files; Overview's latest report;
+  the panel's Jobs and Activity sections.
+- **Files**: `psycho/manager/reports.tsx`, `psycho/manager/jobs.tsx` (new),
+  `src/app/managers.rs` (file reads through `Jobs`), `src/ui/psycho/managers.rs`.
+- **Tests**: behaviour tests for parsing wake files (time from modification time, title from
+  the first line, `.done/` ignored) and report listing; `scene_manager_tabs`; snaps
+  `shell-manager-reports`, `shell-manager-jobs`.
+- **Verify in demo**: the demo manager's box has a report and two wakes; they show on Reports,
+  Jobs, Overview and the panel.
+- **Leaves**: *Make it a job*.
+
+### Slice 9. Harness setup, first run
+
+- **Scope**: §10, reached from first run and "+" with no harness ready; *Start onboarding with
+  <Agent>* is off until slice 10 and says so.
+- **Files**: `psycho/onboarding/harness.tsx` (new), `src/app/onboarding.rs` (new),
+  `src/ui/psycho/onboarding.rs` (new).
+- **Tests**: `scene_harness_step`; snap `shell-harness-step`.
+- **Verify in demo**: from first run, set up the demo harness and pass its check.
+- **Leaves**: step 2.
+
+### Slice 10. Onboarding box, Terminal tab
+
+- **Scope**: §11 without Chat: create the onboarding box with the onboarding prompt, show its
+  terminal with approval cards pinned under it, the *So far* column from approvals answered and
+  boxes created, *Harness settings*. The Harnesses page's *Open the conversation*.
+- **Server**: none new; the prompt is the app's. Decide whether the onboarding box is kept or
+  archived after (DESIGN, risk 5).
+- **Files**: `psycho/onboarding/agent.tsx` (new), `src/app/onboarding.rs`,
+  `src/ui/psycho/onboarding.rs`, `src/ui/workspace.rs` (terminal placement).
+- **Tests**: behaviour tests for starting onboarding (one box, tags, prompt), cards from
+  approvals; snap `shell-onboarding-terminal`.
+- **Verify in demo**: start onboarding; the demo agent's access request shows as a card and
+  answers.
+- **Leaves**: *Create it*, Chat.
+
+### Slice 11. The app creates the manager, and refused sign-ins
+
+- **Scope**: the *New manager* card from the proposal file, *Create it* creating the manager
+  as you (§11), its line in the conversation and *Open <manager>*. Refused sign-in, if the
+  server's refused listing is reachable from the app: Home's card, the sidebar's *Sign in*, the
+  chat banner.
+- **Server**: `CreateBox` accepting a repository from a factory (TODO 6 and 7); the refused
+  listing (TODO). Without them: the card says what it would create and points at the terminal;
+  refused is not shown.
+- **Tests**: *Create it* creates exactly one untagged-parent box tagged `manager`,
+  `factory=…`, `repo=…`; idempotent on double press; snap `shell-onboarding-created`.
+- **Verify in demo**: finish onboarding and land on the new manager.
+
+### Slice 12. Hook-event chat, and retire the prototype
+
+- **Scope**: §11's Chat tab rebuilt from hook events for the harnesses whose hooks are parsed;
+  `shellLayout` defaults to `managers`; `--prototype` and `src/app/prototype*.rs`,
+  `psycho/prototype/` are deleted; decide search, filters and multi-selection (DESIGN, risk 1)
+  before Classic view goes.
+- **Server**: a hook-event read for a box (ADR 0137's payloads), per harness.
+- **Tests**: hook payload parsing per harness from recorded fixtures; snap
+  `shell-onboarding-chat`.
+
+### Slice 13. Usage history and By manager
+
+- **Scope**: keep readings (bounded, per computer and harness, persisted with the app's state),
+  the By day / By week chart with pace, and By manager from per-box request counts in the audit
+  log. Both stay hidden until they have data.
+- **Files**: `src/usage.rs`, `src/client/usage_api.rs`, `psycho/harnesses/usage.tsx`.
+- **Tests**: history retention and bucketing by day and week; share of requests per manager
+  including its workers; snaps `shell-usage-history`.
+- **Verify in demo**: the demo's seeded history renders both charts.
+
+## Real-data notes: a sign-in that leads nothing
+
+Run against a real server with a box's own identity, the app is refused much of what a person's
+own sign-in is allowed: harness configs (`sandbox role permission required for GET
+/projects/default/harness-configs`), pending requests, and the terminal, files and reads of any
+box it does not lead (`direct parent permission required: … run \`discobox adopt …\``). The client
+rewrites those two sentences (`server_error_message`) into *This sign-in doesn’t lead this box, so
+Discobox can’t open it from here.* and *This sign-in isn’t allowed to read that here.* Pages that
+had an empty state say what they couldn’t read instead of claiming nothing is there: Home (*Harnesses
+can’t be read with this sign-in, so their state isn’t shown.*), the sidebar (*Couldn’t read
+requests.*), a manager's Overview, Reports and Jobs (*Can’t read its reports and jobs*), Usage
+(*No usage to show*). A refused read of a manager's folders is retried after two minutes.
+`--demo --refused` reproduces it without a server.
+
+### What the app asks a real server, and how often
+
+`DISCOBOX_UI_TRACE=1` prints one line per request. With the new shell on a real computer, Focused:
+the project's sandbox list every 15 s while the event stream is current (every 3 s when it isn't;
+a stream picked up again from an accepted cursor is current at once, which it wasn't before); the
+event stream itself (re-opened about every two minutes by the server); harness configs and the
+default every 30 s; requests every 5 s (2 s on the active computer) and on events; usage every
+20 s; the open box's terminals every 30 s, its services every 30 s and its ports every 2 s; and a
+manager's `~/reports` and `~/.discobox/wake` every 15 s while its page or the panel shows. Anything
+the server refuses to this sign-in (403) is asked again after five minutes (two for a manager's
+folders; the longest port backoff for ports), not on those intervals.

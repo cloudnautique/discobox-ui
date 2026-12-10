@@ -2,7 +2,8 @@
 // (src/ui/psycho/workspace.rs). Menus are Rust popups; copy is verbatim from the Rust views this
 // replaced.
 import { dispatch } from "@app";
-import type { WorkspaceHeaderModel } from "../model";
+import type { ManagerTab, BoxHeaderModel, WorkspaceHeaderModel } from "../model";
+import { Btn, Dot, Pill, T, Tile, boxAttention, boxRunning } from "../shell/kit";
 import { Button, CALLOUT, CALLOUT_MEDIUM, CAPTION, IconButton, MenuButton } from "../widgets";
 
 /** A 1 pt border along the bottom edge, inside the padding (`border_sides`). */
@@ -49,7 +50,7 @@ export function workspaceHeader(_view: unknown, m: WorkspaceHeaderModel) {
             <text size={15} weight="semibold" color="text" truncate>{item.title}</text>
           </row>
           <row gap={8} align="center" pl={22}>
-            <text {...CALLOUT} color="text-secondary">{item.lifecycleTitle}</text>
+            <text {...CALLOUT} color="text-secondary">{item.thisBox ? `This box · ${item.lifecycleTitle}` : item.lifecycleTitle}</text>
             <row gap={6} align="center">
               {item.repository !== undefined && <Chip label={item.repository} />}
               {item.branch !== undefined && <Chip label={item.branch} />}
@@ -109,5 +110,79 @@ export function stoppedBar(_view: unknown, m: WorkspaceHeaderModel) {
           </row>
         )}
     </row>
+  );
+}
+
+const PRIMARY: Record<string, string> = { start: "Start", stop: "Stop", unarchive: "Restore" };
+
+/** Header B for a box (docs/design/new-shell/SPEC.md §2): the box and its state, Terminal and
+ * Files inline, the pill bar, then Desktop, Details and the primary action. */
+export function boxHeader(_view: unknown, m: BoxHeaderModel) {
+  const h = m.header;
+  const item = h.box;
+  const key = item.key;
+  const attention = boxAttention(item);
+  const running = boxRunning(item);
+  const pending = item.pending !== undefined;
+  const primary = h.primary;
+  const mgr = m.manager;
+  const tab = (t: string, on: boolean, press: () => void) => (
+    <row key={`box-tab-${t}`} h={26} px={8} center radius={6} fill={on ? "surface" : "hover"} border={on ? "border" : "hover"}
+      borderWidth={1} role="tab" label={t} selected={on} cursor="pointer" focusable hover={on ? "surface" : "selection"}
+      {...(on ? {} : { onPress: press })}>
+      <text {...CALLOUT} weight={on ? 600 : 400} color={on ? "text" : "text-secondary"} noWrap>{t}</text>
+    </row>
+  );
+  const MANAGER_TABS: [string, ManagerTab][] = [["Terminal", "terminal"], ["Files", "files"], ["Overview", "overview"], ["Reports", "reports"], ["Jobs", "jobs"]];
+  const tabs = mgr !== undefined
+    ? MANAGER_TABS.map(([t, id]) => tab(t, mgr.tab === id, () => dispatch({ type: "setManagerTab", tab: id })))
+    : [tab("Terminal", !h.filesVisible, () => dispatch({ type: "toggleFiles" })), tab("Files", h.filesVisible, () => dispatch({ type: "toggleFiles" }))];
+  const hot = mgr !== undefined ? mgr.attention : attention;
+  const pills = m.pills;
+  return (
+    <col w="full" fill="chrome">
+      <row w="full" h={52} px={14} gap={10} align="center">
+        <Tile dark size={28}>{m.initials}</Tile>
+        <col w={150} gap={0}>
+          <text size={13} weight={600} color="text" noWrap truncate>{item.title}</text>
+          <row gap={5} align="center">
+            <Dot color={hot ? "accent" : running ? "text" : "text-tertiary"} ring={!hot && !running} size={6} />
+            <text {...T.caption} color={hot ? "accent" : "text-secondary"} noWrap truncate>
+              {mgr !== undefined ? mgr.status : m.sub !== "" ? `${item.thisBox ? "This box · " : ""}${item.lifecycleTitle} · ${m.sub}` : item.thisBox ? `This box · ${item.lifecycleTitle}` : item.lifecycleTitle}
+            </text>
+          </row>
+        </col>
+        <row gap={2} pad={2} radius={8} fill="hover" role="tablist" label="Pane">{tabs}</row>
+        <box grow={1} minW={0} />
+        <row key="pill-bar" gap={5} align="center" pad={3} radius={15} fill={pills.open ? "selection" : "canvas"}
+          border={pills.open ? "accent" : "border"} borderWidth={1}>
+          {pills.needs > 0 && <Pill k="pill-needs" text={`${pills.needs} needs you`} hot onPress={() => dispatch({ type: "openPanel", tab: "overview" })} />}
+          {pills.compact < 4 && pills.workers > 0 && <Pill k="pill-workers" text={`${pills.workers} ${pills.workers === 1 ? "worker" : "workers"}`}
+            onPress={() => dispatch({ type: "openPanel", tab: "workers" })} />}
+          {pills.compact < 4 && pills.ports > 0 && <Pill k="pill-ports" text={`${pills.ports} ${pills.ports === 1 ? "port" : "ports"}`}
+            onPress={() => dispatch({ type: "openPanel", tab: "services" })} />}
+          {pills.compact < 3 && <Pill k="pill-usage" text={pills.compact === 0 ? pills.usage.pill : pills.usage.short} hot={pills.usage.hot}
+            onPress={() => dispatch({ type: "openPanel", tab: "overview" })} />}
+          <row key="pill-toggle" h={24} px={6} center radius={12} role="button" label={pills.open ? "Tuck the panel" : "Open the panel"}
+            cursor="pointer" focusable hover="hover" onPress={() => dispatch({ type: "togglePanel" })}>
+            <text {...T.caption} color="text-tertiary" noWrap>{pills.compact < 2 ? pills.shortcut : "Panel"}</text>
+          </row>
+        </row>
+        {mgr === undefined && <Btn k="box-desktop" kind="ghost" disabled={!h.desktopEnabled} help="Open this box’s desktop in its own window"
+          onPress={() => dispatch({ type: "openDesktopWindow" })}>{h.desktopOpening ? "Opening…" : "Desktop"}</Btn>}
+        {mgr === undefined && <Btn k="box-details" kind={m.details ? "secondary" : "ghost"} onPress={() => dispatch({ type: "toggleDetails" })}>Details</Btn>}
+        {primary !== undefined && (mgr === undefined || primary.id !== "stop") && (
+          <Btn k="box-primary" kind={primary.id === "stop" ? "secondary" : "primary"} disabled={!primary.enabled || pending}
+            onPress={() => dispatch(primary.id === "start" ? { type: "startBox", key } : { type: "confirmBox", key, action: primary.id })}>
+            {PRIMARY[primary.id] ?? primary.title}
+          </Btn>
+        )}
+        <IconButton key="box-more" glyph="ellipsis" help="Box actions" onPress={() => dispatch({ type: "boxMenu", key })} />
+      </row>
+      {pending && (
+        <row w="full" px={20} pb={8} gap={8} align="center"><Dot color="accent" size={6} /><text {...T.caption}>Working on it…</text></row>
+      )}
+      <box w="full" h={1} fill="border" />
+    </col>
   );
 }
