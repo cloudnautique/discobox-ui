@@ -331,6 +331,8 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::OnboardingCancel {}
         | Action::OnboardingStart {}
         | Action::OnboardingCreate {}
+        | Action::OnboardingGithub { .. }
+        | Action::OnboardingGithubRetry {}
         | Action::OnboardingOpenManager {} => onboarding::apply(s, action),
         Action::HarnessesTab { .. }
         | Action::HarnessMakeDefault { .. }

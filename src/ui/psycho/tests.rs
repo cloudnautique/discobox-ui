@@ -4880,6 +4880,136 @@ mod new_shell {
         assert!(s.shell.onboarding.created.is_some(), "Created once it is tagged");
     }
 
+    /// Run *Create it* on a recorded computer and let every job land.
+    fn create_and_settle(s: &mut State) {
+        s.create_proposed_manager();
+        for t in 0..10 {
+            s.tick(300.0 + f64::from(t) * 6.0);
+        }
+    }
+
+    fn asked_of(server: &Server, op: crate::client::Operation) -> Vec<crate::client::Request> {
+        server.asked.lock().unwrap().iter().filter(|r| r.operation == op).cloned().collect()
+    }
+
+    #[test]
+    fn a_pasted_github_token_becomes_a_repo_secret_bound_to_the_manager_as_gh_token_with_delegate() {
+        use crate::app::github_access::{Choice, Progress};
+        use crate::client::Operation;
+        let mut s = proposed_step();
+        let server = on_a_connected_computer(&mut s, false);
+        s.choose_github("paste");
+        assert_eq!(s.shell.onboarding.github.choice, Choice::Paste);
+        // Choosing to paste and pasting nothing doesn't create the manager.
+        s.create_proposed_manager();
+        assert!(!s.shell.onboarding.creating && asked_of(&server, Operation::CreateBox).is_empty());
+        s.shell.onboarding.github.token.replace_text("ghp_not_a_real_token");
+        create_and_settle(&mut s);
+        let made = asked_of(&server, Operation::CreateSecret);
+        assert_eq!(made.len(), 1);
+        let payload = made[0].payload.clone().unwrap();
+        assert_eq!(payload["name"], "github-acme-terraform-provider-acme");
+        assert_eq!(payload["type"], "token");
+        let routes = payload["routes"].as_array().unwrap();
+        assert_eq!(routes[0]["hosts"][0], "github.com");
+        assert_eq!(routes[0]["paths"][0], "/acme/terraform-provider-acme.git/**");
+        assert_eq!(routes[0]["paths"][1], "/acme/terraform-provider-acme/**");
+        assert_eq!(routes[1]["hosts"][0], "api.github.com");
+        assert_eq!(routes[1]["paths"][0], "/repos/acme/terraform-provider-acme/**");
+        assert_eq!(routes[2]["paths"][0], "/graphql");
+        assert_eq!(routes[2]["graphql"]["operations"][0], "query");
+        assert!(made[0].sensitive_value.is_some(), "the token travels as the sensitive value");
+        assert!(!payload.to_string().contains("ghp_"), "and never in the payload");
+        let manager = s.shell.onboarding.created.clone().expect("created").id;
+        let bound = asked_of(&server, Operation::BindSecret);
+        assert_eq!(bound.len(), 1);
+        let b = bound[0].payload.clone().unwrap();
+        assert_eq!(
+            (b["target"].as_str(), b["envVar"].as_str(), b["delegate"].as_bool()),
+            (Some(manager.as_str()), Some("GH_TOKEN"), Some(true))
+        );
+        assert_eq!(b["secretId"], "demo-secret-1");
+        assert!(matches!(s.shell.onboarding.github.progress, Progress::Done(_)));
+        assert!(s.shell.onboarding.github.token.text.is_empty(), "the field was cleared");
+    }
+
+    #[test]
+    fn scene_the_proposal_offers_github_access_and_says_what_each_choice_grants() {
+        let mut s = proposed_step();
+        s.shell.onboarding.github.secrets = vec![("demo-github".into(), "github-acme".into())];
+        let a11y = scene(s);
+        says(&a11y, &["GITHUB ACCESS FOR THE MANAGER", "No GitHub access", "Use github-acme", "Paste a token"]);
+        says(&a11y, &["No GitHub access. It can use the Discobox API on the boxes it leads, and nothing else."]);
+        let mut s = proposed_step();
+        s.choose_github("paste");
+        let a11y = scene(s);
+        says(&a11y, &["GitHub token", "Saves your token as github-acme-terraform-provider-acme"]);
+        says(&a11y, &["only", "GH_TOKEN", "The token never enters the box."]);
+        let mut s = proposed_step();
+        create_and_settle(&mut s);
+        s.shell.onboarding.github.choice = crate::app::github_access::Choice::Paste;
+        s.shell.onboarding.github.progress =
+            crate::app::github_access::Progress::Done("github-acme-terraform-provider-acme".into());
+        let a11y = scene(s);
+        says(&a11y, &["Gave it github-acme-terraform-provider-acme as GH_TOKEN.", "Created"]);
+        never_says(&a11y, &["GitHub token", "Try again"]);
+    }
+
+    #[test]
+    fn an_existing_github_secret_is_picked_and_bound_without_making_another() {
+        use crate::client::Operation;
+        let mut s = proposed_step();
+        let server = on_a_connected_computer(&mut s, false);
+        s.shell.onboarding.github.secrets = vec![("demo-github".into(), "github-acme".into())];
+        s.shell.onboarding.github.secrets_read = true;
+        s.choose_github("not-a-secret");
+        assert_eq!(s.shell.onboarding.github.choice, crate::app::github_access::Choice::None, "only a listed one");
+        s.choose_github("demo-github");
+        create_and_settle(&mut s);
+        assert!(asked_of(&server, Operation::CreateSecret).is_empty(), "no new secret");
+        let bound = asked_of(&server, Operation::BindSecret);
+        assert_eq!(bound.len(), 1);
+        assert_eq!(bound[0].payload.as_ref().unwrap()["secretId"], "demo-github");
+        assert_eq!(bound[0].payload.as_ref().unwrap()["delegate"], true);
+    }
+
+    #[test]
+    fn with_no_github_choice_nothing_is_shared() {
+        use crate::client::Operation;
+        let mut s = proposed_step();
+        let server = on_a_connected_computer(&mut s, false);
+        create_and_settle(&mut s);
+        assert!(s.shell.onboarding.created.is_some());
+        assert!(asked_of(&server, Operation::CreateSecret).is_empty());
+        assert!(asked_of(&server, Operation::BindSecret).is_empty());
+    }
+
+    #[test]
+    fn a_failed_binding_leaves_the_manager_and_try_again_binds_the_same_secret() {
+        use crate::app::github_access::Progress;
+        use crate::client::Operation;
+        let mut s = proposed_step();
+        let server = on_a_connected_computer(&mut s, false);
+        server.fail_once.lock().unwrap().push(Operation::BindSecret);
+        s.choose_github("paste");
+        s.shell.onboarding.github.token.replace_text("ghp_not_a_real_token");
+        create_and_settle(&mut s);
+        assert!(s.shell.onboarding.created.is_some(), "the manager stays");
+        let Progress::Failed(why) = s.shell.onboarding.github.progress.clone() else { panic!("failed") };
+        assert!(why.contains("couldn’t be given GitHub access") && why.contains("the pool is busy"), "{why}");
+        for t in 0..3 {
+            s.tick(500.0 + f64::from(t));
+        }
+        s.retry_github_access();
+        for t in 0..6 {
+            s.tick(600.0 + f64::from(t) * 6.0);
+        }
+        assert!(matches!(s.shell.onboarding.github.progress, Progress::Done(_)), "the retry gave it");
+        assert_eq!(asked_of(&server, Operation::CreateSecret).len(), 1, "the secret was made once");
+        assert_eq!(asked_of(&server, Operation::BindSecret).len(), 2, "bound twice, the first refused");
+        assert_eq!(asked_of(&server, Operation::CreateBox).len(), 1, "one manager");
+    }
+
     #[test]
     fn when_tagging_the_manager_fails_try_again_finishes_it_without_a_second_box() {
         use crate::client::Operation;
@@ -5151,6 +5281,29 @@ mod new_shell {
         }
         s.open_harnesses(crate::app::shell::HarnessTab::Usage);
         s
+    }
+
+    /// Usage's "No usage reported" list uses the Harnesses page's sign-in words, so a harness that
+    /// merely has a saved login, or has none, is never called signed in.
+    #[test]
+    fn usage_without_a_reading_says_how_it_is_signed_in_not_signed_in() {
+        let a11y = scene(usage_page());
+        says(&a11y, &["No usage reported", "Legacy agent"]);
+        never_says(&a11y, &["signed in with"]);
+    }
+
+    /// A Getting started box that exists is offered back, not started again.
+    #[test]
+    fn harnesses_onboarding_offers_to_resume_a_getting_started_box() {
+        let mut s = harnesses_page();
+        s.hosts[0].boxes.push(
+            serde_json::from_value(serde_json::json!({"id":"sbx_ob","displayName":"Getting started","projectId":"p",
+                "meta":{"tags":{"onboarding":""}},"runtime":{"state":"ready","displayState":"stopped"}}))
+            .unwrap(),
+        );
+        let a11y = scene(s);
+        says(&a11y, &["Getting started is under way", "Resume onboarding"]);
+        never_says(&a11y, &["Not set up with an agent"]);
     }
 
     #[test]

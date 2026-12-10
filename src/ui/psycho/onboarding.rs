@@ -186,6 +186,34 @@ pub struct ProposalCard {
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    pub github: GithubCard,
+}
+
+/// How the manager gets GitHub, on the proposal card.
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct GithubCard {
+    pub choices: Vec<GithubChoice>,
+    /// What the picked choice grants, in plain words.
+    pub grants: String,
+    /// The token field shows (the choice is to paste one).
+    pub paste: bool,
+    /// `idle`, `working`, `done` or `failed`.
+    pub state: String,
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct GithubChoice {
+    /// `none`, `paste`, or a secret's id.
+    pub id: String,
+    pub label: String,
+    pub selected: bool,
 }
 
 /// The onboarding box, when step 2 is showing.
@@ -243,12 +271,50 @@ pub fn agent_step(s: &State, h: &crate::app::Host, b: &crate::model::Sandbox, an
         // Exactly what Create it grants: the Discobox API (it acts only on the boxes it leads), and
         // no secrets, because none is delegated unless the person picks it.
         match p {
-            Some(_) if created => row("Its access", "done", crate::app::onboarding::ACCESS),
-            Some(p) if p.can_create() => row("Its access", "waiting", crate::app::onboarding::ACCESS),
+            Some(_) if created => row("Its access", "done", &access_line(o)),
+            Some(p) if p.can_create() => row("Its access", "waiting", &access_line(o)),
             _ => row("Its access", "todo", ""),
         },
     ];
+    let github = {
+        use crate::app::github_access::{Choice, Progress, grants};
+        let g = &o.github;
+        let repo = p.map(|p| p.repo.as_str()).unwrap_or("");
+        let mut choices = vec![GithubChoice {
+            id: "none".into(),
+            label: "No GitHub access".into(),
+            selected: g.choice == Choice::None,
+        }];
+        choices.extend(g.secrets.iter().map(|(id, name)| GithubChoice {
+            id: id.clone(),
+            label: format!("Use {name}"),
+            selected: g.choice == Choice::Existing(id.clone()),
+        }));
+        choices.push(GithubChoice {
+            id: "paste".into(),
+            label: "Paste a token".into(),
+            selected: g.choice == Choice::Paste,
+        });
+        let named = match &g.choice {
+            Choice::Existing(id) => g.secrets.iter().find(|(s, _)| s == id).map(|(_, n)| n.as_str()),
+            _ => None,
+        };
+        let (state, note) = match &g.progress {
+            Progress::Idle => ("idle", None),
+            Progress::Working => ("working", None),
+            Progress::Done(name) => ("done", Some(format!("Gave it {name} as {}.", crate::app::github_access::ENV))),
+            Progress::Failed(why) => ("failed", Some(why.clone())),
+        };
+        GithubCard {
+            choices,
+            grants: grants(repo, &g.choice, named),
+            paste: g.choice == Choice::Paste && !created,
+            state: state.into(),
+            note,
+        }
+    };
     let proposal = p.filter(|p| p.can_create()).map(|p| ProposalCard {
+        github,
         name: p.name.clone(),
         repo: p.repo.clone(),
         job: p.job.clone(),
@@ -272,7 +338,20 @@ pub fn apply(s: &mut State, action: Action) {
         Action::OnboardingCancel {} => s.open_home(),
         Action::OnboardingStart {} => s.start_onboarding(),
         Action::OnboardingCreate {} => s.create_proposed_manager(),
+        Action::OnboardingGithub { choice } => s.choose_github(&choice),
+        Action::OnboardingGithubRetry {} => s.retry_github_access(),
         Action::OnboardingOpenManager {} => s.open_created_manager(),
         _ => {}
+    }
+}
+
+/// What the manager gets, for the "Its access" row: the Discobox API, and GitHub when chosen.
+fn access_line(o: &crate::app::onboarding::Onboarding) -> String {
+    use crate::app::github_access::{Choice, Progress};
+    match (&o.github.choice, &o.github.progress) {
+        (Choice::None, _) => crate::app::onboarding::ACCESS.into(),
+        (_, Progress::Done(name)) => format!("Discobox API access, and {name} as GH_TOKEN."),
+        (_, Progress::Failed(_)) => "Discobox API access. GitHub access failed; try again.".into(),
+        _ => "Discobox API access, on the boxes it leads only, and GitHub as GH_TOKEN for the repository.".into(),
     }
 }

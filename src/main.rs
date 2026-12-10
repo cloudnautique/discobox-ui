@@ -471,6 +471,33 @@ fn new_box_scene(s: &mut State) {
 }
 
 /// The demo in the managers shell (docs/design/new-shell), with `box_id` open if given.
+fn proposal_scene(s: &mut app::State) {
+    managers_scene(s, None);
+    s.jobs.set_inline(true);
+    s.open_onboarding(app::onboarding::Step::Harness);
+    s.run_harness_check("demo", "demo-harness");
+    for t in 0..30 {
+        s.tick(10.0 + f64::from(t));
+    }
+    s.start_onboarding();
+    for t in 0..8 {
+        s.tick(60.0 + f64::from(t) * 5.0);
+    }
+    let key = s.approvals.rows().find(|r| r.key.id == "demo-onboarding-read").map(|r| r.key.clone());
+    if let Some(key) = key {
+        s.review_approval_row(key);
+        for t in 0..6 {
+            s.tick(120.0 + f64::from(t) * 5.0);
+        }
+        s.answer_approval(false);
+        s.close_approvals();
+    }
+    for t in 0..12 {
+        s.tick(160.0 + f64::from(t) * 6.0);
+    }
+    s.jobs.set_inline(false);
+}
+
 fn managers_scene(s: &mut State, box_id: Option<&str>) {
     demo_scene(s);
     s.prefs.shell_layout = prefs::ShellLayout::Managers;
@@ -944,6 +971,31 @@ fn main() {
                 s.jobs.set_inline(false);
             }),
             ("shell-onboarding-proposal", |s| {
+                proposal_scene(s);
+            }),
+            ("shell-onboarding-github", |s| {
+                proposal_scene(s);
+                s.shell.onboarding.github.secrets = vec![("demo-github".into(), "github-acme".into())];
+                s.choose_github("paste");
+                s.shell.onboarding.github.token.replace_text("ghp_demo_token_value");
+            }),
+            ("shell-onboarding-github-existing", |s| {
+                proposal_scene(s);
+                s.shell.onboarding.github.secrets = vec![("demo-github".into(), "github-acme".into())];
+                s.choose_github("demo-github");
+            }),
+            ("shell-onboarding-github-given", |s| {
+                proposal_scene(s);
+                s.jobs.set_inline(true);
+                s.shell.onboarding.github.secrets = vec![("demo-github".into(), "github-acme".into())];
+                s.choose_github("demo-github");
+                s.create_proposed_manager();
+                for t in 0..8 {
+                    s.tick(300.0 + f64::from(t) * 6.0);
+                }
+                s.jobs.set_inline(false);
+            }),
+            ("shell-harnesses-resume", |s| {
                 managers_scene(s, None);
                 s.jobs.set_inline(true);
                 s.open_onboarding(app::onboarding::Step::Harness);
@@ -955,19 +1007,8 @@ fn main() {
                 for t in 0..8 {
                     s.tick(60.0 + f64::from(t) * 5.0);
                 }
-                let key = s.approvals.rows().find(|r| r.key.id == "demo-onboarding-read").map(|r| r.key.clone());
-                if let Some(key) = key {
-                    s.review_approval_row(key);
-                    for t in 0..6 {
-                        s.tick(120.0 + f64::from(t) * 5.0);
-                    }
-                    s.answer_approval(false);
-                    s.close_approvals();
-                }
-                for t in 0..12 {
-                    s.tick(160.0 + f64::from(t) * 6.0);
-                }
                 s.jobs.set_inline(false);
+                s.open_harnesses(app::shell::HarnessTab::Harnesses);
             }),
             ("shell-onboarding-created", |s| {
                 managers_scene(s, None);

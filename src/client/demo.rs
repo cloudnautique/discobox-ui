@@ -24,6 +24,9 @@ struct Inner {
     change_reads: HashMap<String, u32>,
     /// How many times an archiving box was read: the server takes a moment to finish archiving.
     archiving_reads: HashMap<String, u32>,
+    /// Secrets made with CreateSecret, and the bindings given with BindSecret.
+    made_secrets: Vec<Value>,
+    bindings: Vec<Value>,
     pool_proxies: HashMap<String, Value>,
     cleared_pools: HashSet<String>,
     purged: HashSet<String>,
@@ -63,6 +66,13 @@ fn box_usage(box_: &Value) -> (f64, f64, f64) {
 }
 
 impl DemoClient {
+    /// The secrets made and the bindings given so far, for tests.
+    #[cfg(test)]
+    pub fn secrets_and_bindings(&self) -> (Vec<Value>, Vec<Value>) {
+        let inner = self.inner.lock().unwrap();
+        (inner.made_secrets.clone(), inner.bindings.clone())
+    }
+
     pub fn new(pending_requests: bool) -> DemoClient {
         DemoClient { inner: Mutex::new(Inner { pending_requests, ..Inner::default() }) }
     }
@@ -470,8 +480,15 @@ impl Client for DemoClient {
                 };
                 ok(json!({"request":row["credential"],"secrets":secrets,"held":[],"bindings":[],"fingerprint":"demo"}))
             }
-            Operation::Secrets => ok(json!({"secrets": if inner.deleted_demo_secret { Vec::new() }
-                else { vec![inner.demo_secret.clone().unwrap_or_else(demo_secret)] }})),
+            Operation::Secrets => {
+                let mut all = if inner.deleted_demo_secret {
+                    Vec::new()
+                } else {
+                    vec![inner.demo_secret.clone().unwrap_or_else(demo_secret)]
+                };
+                all.extend(inner.made_secrets.iter().cloned());
+                ok(json!({ "secrets": all }))
+            }
             Operation::CredentialDetails => {
                 if inner.deleted_demo_secret {
                     return Err(ClientError::new("Credential not found"));
@@ -509,7 +526,27 @@ impl Client for DemoClient {
                 inner.demo_secret = None;
                 ok(json!({}))
             }
-            Operation::CreateSecret => ok(json!({"id":"demo-token"})),
+            Operation::CreateSecret => {
+                let present = request.sensitive_value.as_ref().is_some_and(|t| !t.is_empty());
+                let mut secret = request.payload.clone().unwrap_or_else(|| json!({}));
+                if !present || secret["name"].as_str().is_none_or(str::is_empty) {
+                    return Err(ClientError::new("Enter a credential name and token."));
+                }
+                let id = format!("demo-secret-{}", inner.made_secrets.len() + 1);
+                secret["id"] = json!(id);
+                inner.made_secrets.push(secret);
+                ok(json!({"id": id}))
+            }
+            Operation::BindSecret => {
+                let body = request.payload.clone().unwrap_or_else(|| json!({}));
+                let known =
+                    inner.made_secrets.iter().any(|s| s["id"] == body["secretId"]) || body["secretId"] == "demo-github";
+                if !known {
+                    return Err(ClientError::new("No such secret."));
+                }
+                inner.bindings.push(body);
+                ok(json!({}))
+            }
             Operation::ServerPeer => ok(json!({})),
             Operation::Harnesses => {
                 let mut unavailable = json!({"id":"demo-unconfigured","name":"Unavailable agent","configured":false});

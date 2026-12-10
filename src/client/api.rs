@@ -127,6 +127,19 @@ fn route(req: &Request) -> Result<Call> {
     match req.operation {
         PoolResources => return Ok(get(format!("{project}/pools"))),
         Secrets => return Ok(get(format!("{project}/secrets"))),
+        // Give a secret to a box: `discobox secret bind SECRET BOX --as VAR [--delegate]`. The body
+        // names the secret, the box and the variable; `delegate` lets the box hand it to the boxes
+        // it leads. No routes are sent, so it goes where the secret's own routes say.
+        BindSecret => {
+            let body = req.payload.as_ref().ok_or_else(|| ClientError::new("Choose a secret to give."))?;
+            return Ok(Call {
+                method: "POST",
+                path: format!("{project}/secret-bindings"),
+                body: Some(serde_json::to_vec(body).expect("JSON")),
+                deadline: DEFAULT_DEADLINE,
+                legacy: None,
+            });
+        }
         SetDefaultHarness => {
             let harness = valid_id(req.harness_id.as_deref(), "harness")?;
             return Ok(Call { method: "PUT", ..get(format!("{project}/harness-configs/{harness}/default")) });

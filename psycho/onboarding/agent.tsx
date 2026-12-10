@@ -3,7 +3,7 @@
 // its agent raised pinned under it, and what is settled so far beside it. The Chat tab comes with
 // the hook-event parsing (slice 12), so only Terminal shows. Copy is verbatim from agent.tsx.
 import { dispatch } from "@app";
-import type { AgentStepModel, Need, ProposalCard, SoFar } from "../model";
+import type { AgentStepModel, GithubCard, Need, ProposalCard, SoFar } from "../model";
 import { Btn, Dot, Hairline, Label, T } from "../shell/kit";
 
 const MAY = "Read what you let it read, ask you questions, and propose. It can’t grant access or create boxes: Discobox creates what you confirm, as you, and only you turn on Discobox API access.";
@@ -55,6 +55,26 @@ function Fact({ k, v }: { k: string; v: string }) {
   );
 }
 
+/** How the manager gets GitHub: an existing secret, or a pasted token. Says plainly what it grants. */
+function Github({ g, created }: { g: GithubCard; created: boolean }) {
+  return (
+    <col key="onboarding-github" w="full" gap={6}>
+      <Label>GitHub access for the manager</Label>
+      {!created && (
+        <row w="full" gap={6} wrap>
+          {g.choices.map((c) => (
+            <Btn k={`onboarding-github-${c.id}`} kind={c.selected ? "primary" : "ghost"} onPress={() => dispatch({ type: "onboardingGithub", choice: c.id })}>{c.label}</Btn>
+          ))}
+        </row>
+      )}
+      {g.paste && <col w="full"><slot name="onboarding-github-token" /></col>}
+      <text {...T.caption} wrap>{g.grants}</text>
+      {g.note !== undefined && <text {...T.caption} color={g.state === "failed" ? "accent" : "text-secondary"} wrap>{g.note}</text>}
+      {g.state === "failed" && created && <row><Btn k="onboarding-github-retry" onPress={() => dispatch({ type: "onboardingGithubRetry" })}>Try again</Btn></row>}
+    </col>
+  );
+}
+
 /** What the agent proposed. Discobox creates it, as you: the agent can’t create boxes. */
 function Proposal({ p, agent }: { p: ProposalCard; agent: string }) {
   const created = p.state === "created";
@@ -66,6 +86,7 @@ function Proposal({ p, agent }: { p: ProposalCard; agent: string }) {
       {p.job !== "" && <Fact k="Standing job" v={p.job} />}
       {p.factory !== "" && <Fact k="Source" v={p.factory} />}
       <Fact k="Created by" v="You, in a box of its own" />
+      <Github g={p.github} created={created} />
       {created ? (
         <col w="full" gap={8}>
           <text size={12} weight={600} color="text">Created</text>

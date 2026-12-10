@@ -166,6 +166,8 @@ pub struct Onboarding {
     /// soon as it runs: the person types to the agent, it isn't a saved screen.
     pub go_live: bool,
     reread_next: f64,
+    /// How the manager gets GitHub.
+    pub github: super::github_access::GithubAccess,
     /// The manager's box exists and only its name and tags are left (retried by *Try again*).
     pub manager_meta: Option<MetaPending>,
 }
@@ -319,6 +321,9 @@ impl State {
         if self.approvals.count_for_box(&agent.host, &agent.id) > 0 {
             self.shell.onboarding.seen_request = true;
         }
+        if self.shell.onboarding.proposal.as_ref().is_some_and(Proposal::can_create) {
+            self.read_github_secrets();
+        }
         // A box made a moment ago is still starting. Once it runs, its terminal goes live with the
         // keyboard in it, so the person can type to the agent.
         if self.shell.onboarding.go_live && self.on_onboarding_agent() {
@@ -377,7 +382,7 @@ impl State {
         let (Some(proposal), Some(agent)) = (o.proposal.clone().filter(Proposal::can_create), o.agent.clone()) else {
             return;
         };
-        if o.creating || o.created.is_some() {
+        if o.creating || o.created.is_some() || self.github_needs_token() {
             return;
         }
         let Some(h) = self.host(&agent.host).filter(|h| h.connection.is_connected()) else { return };
@@ -421,7 +426,8 @@ impl State {
                     h.boxes.push(b);
                 }
                 if named {
-                    self.shell.onboarding.created = Some(target);
+                    self.shell.onboarding.created = Some(target.clone());
+                    self.give_github_access(&target);
                 } else {
                     // The server made the box; now it is named and tagged `manager`.
                     self.shell.onboarding.creating = true;
@@ -461,7 +467,8 @@ impl State {
             (true, Ok(())) => {
                 o.creating = false;
                 o.manager_meta = None;
-                o.created = Some(reply.target);
+                o.created = Some(reply.target.clone());
+                self.give_github_access(&reply.target);
             }
             (true, Err(e)) => {
                 o.creating = false;
@@ -539,4 +546,49 @@ async fn read_proposal(access: Access) -> Result<Option<Proposal>> {
         }
     }
     Ok(None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Proposal;
+
+    #[test]
+    fn a_whole_proposal_is_ready_to_create() {
+        let p = Proposal::parse(r#"{"name":"obot-manager","repo":"obot-platform/obot","job":"Triage issues","factory":"discobox-ai/factory"}"#)
+            .unwrap();
+        assert!(p.can_create());
+        assert_eq!((p.name.as_str(), p.factory.as_str()), ("obot-manager", "discobox-ai/factory"));
+    }
+
+    #[test]
+    fn what_a_real_agent_writes_is_read_leniently() {
+        // Fenced, with a preamble, a BOM, other keys, and the names an agent reaches for.
+        let fenced = "\u{feff}Here is the proposal:\n```json\n{\"manager\":\"m\",\"repository\":\"a/b\",\"task\":\"watch CI\",\"notes\":[1,2]}\n```\n";
+        let p = Proposal::parse(fenced).unwrap();
+        assert_eq!((p.name.as_str(), p.repo.as_str(), p.job.as_str()), ("m", "a/b", "watch CI"));
+        assert!(p.ready, "all three known counts as ready");
+        // Nested under `proposal`.
+        let nested = Proposal::parse(r#"{"proposal":{"name":"m","repo":"a/b","job":"j"}}"#).unwrap();
+        assert_eq!(nested.repo, "a/b");
+        // A number where a string went.
+        assert_eq!(Proposal::parse(r#"{"name":42,"repo":"a/b","job":"j"}"#).unwrap().name, "42");
+    }
+
+    #[test]
+    fn a_draft_is_shown_but_not_creatable_until_it_says_ready() {
+        let draft = Proposal::parse(r#"{"repo":"a/b"}"#).unwrap();
+        assert!(!draft.can_create(), "no name yet");
+        let partly = Proposal::parse(r#"{"name":"m","repo":"a/b","ready":false}"#).unwrap();
+        assert!(!partly.can_create(), "it said it isn't final");
+        let agreed = Proposal::parse(r#"{"name":"m","repo":"a/b","ready":true}"#).unwrap();
+        assert!(agreed.can_create(), "agreed without a job is still creatable");
+    }
+
+    #[test]
+    fn nothing_known_or_half_written_is_no_proposal() {
+        assert!(Proposal::parse("").is_none());
+        assert!(Proposal::parse("{}").is_none());
+        assert!(Proposal::parse(r#"{"name":"m","repo":"#).is_none());
+        assert!(Proposal::parse("not json at all").is_none());
+    }
 }

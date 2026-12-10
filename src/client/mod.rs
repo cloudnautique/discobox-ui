@@ -54,6 +54,7 @@ pub enum Operation {
     Secrets,
     Answer,
     CreateSecret,
+    BindSecret,
     DefaultProject,
     Sandboxes,
     Sandbox,
@@ -99,6 +100,7 @@ impl Operation {
             | NewAgent
             | Answer
             | CreateSecret
+            | BindSecret
             | CloseShell
             | CloseTerminal
             | CreateBox

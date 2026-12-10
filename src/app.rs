@@ -8,6 +8,7 @@
 pub mod actions;
 pub mod audit_tools;
 pub mod editor;
+pub mod github_access;
 pub mod harness_check;
 pub mod home;
 pub mod manager_files;
@@ -373,6 +374,8 @@ pub enum Msg {
     Onboarding(Box<onboarding::Reply>),
     Proposal(Box<onboarding::ProposalReply>),
     ManagerCreated(Box<onboarding::CreatedReply>),
+    GithubSecrets { host: String, generation: u64, secrets: Vec<(String, String)> },
+    GithubAccess(Box<github_access::GithubReply>),
     BoxMeta(Box<onboarding::MetaReply>),
     SignIn(Box<signin::Update>),
     PoolResources(pool_resources::Target, pool_resources::Reply),
@@ -1269,6 +1272,8 @@ impl State {
             Msg::Onboarding(reply) => self.apply_onboarding(*reply),
             Msg::Proposal(reply) => self.apply_proposal(*reply),
             Msg::ManagerCreated(reply) => self.apply_manager_created(*reply),
+            Msg::GithubSecrets { host, generation, secrets } => self.apply_github_secrets(&host, generation, secrets),
+            Msg::GithubAccess(reply) => self.apply_github_access(*reply),
             Msg::BoxMeta(reply) => self.apply_box_meta(*reply),
             Msg::SignIn(update) => self.apply_signin(*update),
             Msg::PoolResources(target, reply) => self.apply_pool_reply(target, reply),

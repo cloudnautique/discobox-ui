@@ -313,6 +313,12 @@ pub enum Action {
     /// *Start onboarding with <Agent>*.
     OnboardingStart {},
     OnboardingCreate {},
+    /// How the manager gets GitHub: `none`, `paste`, or a secret's id.
+    OnboardingGithub {
+        choice: String,
+    },
+    /// *Try again* on giving GitHub access, once the manager exists.
+    OnboardingGithubRetry {},
     OnboardingOpenManager {},
     // The new shell's Harnesses page (`harnesses.rs`).
     /// The page's tabs: Harnesses and Usage.
