@@ -103,7 +103,7 @@ function Services({ services, error, full }: { services: PanelService[]; error?:
       {services.map((svc, i) => (
         <col key={`panel-svc-${i}`} w="full" gap={3}>
           <row w="full" gap={8} align="center">
-            <Dot color={svc.status === "running" ? "text" : "text-tertiary"} ring={svc.status !== "running"} size={7} />
+            <Dot color={svc.status === "running" ? "success" : "text-tertiary"} ring={svc.status !== "running"} size={7} />
             <text size={12} weight={600} color="text" grow={1} noWrap truncate>{svc.name}</text>
             <text {...T.caption}>{svc.status}</text>
           </row>

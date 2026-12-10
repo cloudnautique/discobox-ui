@@ -2792,6 +2792,7 @@ mod new_shell {
     use super::*;
     use crate::app::shell::ManagerTab;
     use crate::prefs::ShellLayout;
+    use crate::ui::parity;
 
     /// The demo in the new shell: boxes listed, harnesses and approvals read.
     pub(super) fn shell() -> State {
@@ -2804,6 +2805,34 @@ mod new_shell {
             s.tick(0.0);
         }
         s
+    }
+
+    /// Running is green in the sidebar, as it is in Classic: not the ink that stopped rows and
+    /// text use. (Pixels: the box list is the only thing in the sidebar column that can be green.)
+    #[test]
+    fn running_boxes_are_green_in_the_sidebar() {
+        let Some(gpu) = parity::gpu() else { return };
+        let green = |s: State| {
+            let f = parity::render(&gpu, s, (1320, 850), true);
+            let mut n = 0;
+            for y in 0..f.height {
+                for x in 0..250 {
+                    let i = ((y * f.width + x) * 4) as usize;
+                    let [r, g, b] = [f.rgba[i] as i32, f.rgba[i + 1] as i32, f.rgba[i + 2] as i32];
+                    if g > r + 30 && g > b + 30 {
+                        n += 1;
+                    }
+                }
+            }
+            n
+        };
+        assert!(green(shell()) > 8, "a running box should draw a green dot");
+        let mut stopped = shell();
+        for b in &mut stopped.hosts[0].boxes {
+            b.runtime.display_state = Some("stopped".into());
+            b.runtime.runtime_state = Some("stopped".into());
+        }
+        assert!(green(stopped) < green(shell()), "stopped boxes draw hollow rings, not green");
     }
 
     #[test]

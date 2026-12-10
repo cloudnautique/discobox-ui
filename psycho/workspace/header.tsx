@@ -146,7 +146,7 @@ export function boxHeader(_view: unknown, m: BoxHeaderModel) {
         <col w={150} gap={0}>
           <text size={13} weight={600} color="text" noWrap truncate>{item.title}</text>
           <row gap={5} align="center">
-            <Dot color={hot ? "accent" : running ? "text" : "text-tertiary"} ring={!hot && !running} size={6} />
+            <Dot color={hot ? "accent" : running ? "success" : "text-tertiary"} ring={!hot && !running} size={6} />
             <text {...T.caption} color={hot ? "accent" : "text-secondary"} noWrap truncate>
               {mgr !== undefined ? mgr.status : m.sub !== "" ? `${item.thisBox ? "This box · " : ""}${item.lifecycleTitle} · ${m.sub}` : item.thisBox ? `This box · ${item.lifecycleTitle}` : item.lifecycleTitle}
             </text>

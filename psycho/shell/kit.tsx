@@ -20,12 +20,12 @@ export function Dot(p: { color?: Color; size?: number; ring?: boolean }) {
     : <box w={s} h={s} radius={s / 2} fill={p.color ?? "text-tertiary"} />;
 }
 
-/** The status light: `attention` is the accent, `done` (running) is ink, `idle` a ring, and
- * `working` the app's working arc. */
+/** The status light: `attention` is the accent, `done` (running) is green, `idle` (stopped) a
+ * hollow ring, and `working` the app's working orbit. */
 export function Light(p: { state: "attention" | "working" | "done" | "idle"; animate?: boolean }) {
   if (p.state === "attention") return <Dot color="accent" />;
   if (p.state === "working") return <statusLight light="on" working animate={p.animate !== false} />;
-  if (p.state === "done") return <Dot color="text" />;
+  if (p.state === "done") return <Dot color="success" />;
   return <Dot ring />;
 }
 
