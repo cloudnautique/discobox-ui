@@ -141,6 +141,22 @@ impl Proposal {
         .then_some(found)
     }
 
+    /// The fields, for the diagnostics log.
+    pub fn describe(&self) -> String {
+        format!(
+            "name={:?} repo={:?} watch={:?} fork={:?} self={:?} source={:?} job_len={} ready={} can_create={}",
+            self.name,
+            self.repo,
+            self.watch,
+            self.fork,
+            self.config_repo,
+            self.factory,
+            self.job.len(),
+            self.ready,
+            self.can_create()
+        )
+    }
+
     /// What the manager's work does with a fork, in the words both the card and the sheet use.
     pub fn fork_words(&self) -> String {
         if self.fork.is_empty() {
@@ -159,7 +175,7 @@ impl Proposal {
 pub struct ProposalReply {
     target: BoxRef,
     generation: u64,
-    result: Result<Option<Proposal>>,
+    result: Result<(Option<Proposal>, String)>,
 }
 
 pub struct CreatedReply {
@@ -345,6 +361,66 @@ impl State {
             .map(|(h, b)| found(h, b))
     }
 
+    /// One line for the diagnostics log: every box that could be the onboarding box, which rule
+    /// matched it (recorded id, tag or name) or why it didn't count, and what was decided.
+    fn onboarding_resolution(&self) -> String {
+        let mut parts = Vec::new();
+        let mut others = 0;
+        let connected: Vec<&Host> = self.scoped_hosts().filter(|h| h.connection.is_connected()).collect();
+        for h in &connected {
+            let recorded = self.prefs.onboarding_box.get(&h.id);
+            for b in &h.boxes {
+                let by_pref = recorded == Some(&b.id);
+                let by_tag = b.tag(TAG).is_some();
+                let by_name = b.title() == "Getting started";
+                if !(by_pref || by_tag || by_name) && !b.title().to_lowercase().contains("getting started") {
+                    others += 1;
+                    continue;
+                }
+                let tags: Vec<String> = b
+                    .meta
+                    .as_ref()
+                    .and_then(|m| m.tags.as_ref())
+                    .map(|t| t.keys().cloned().collect())
+                    .unwrap_or_default();
+                let rules: Vec<&str> = [(by_pref, "pref id"), (by_tag, "tag"), (by_name, "name")]
+                    .into_iter()
+                    .filter_map(|(on, n)| on.then_some(n))
+                    .collect();
+                let verdict = if b.is_archived() {
+                    "not counted: archived".to_owned()
+                } else if rules.is_empty() {
+                    "not counted: no rule matched (name differs, no tag, not the recorded id)".to_owned()
+                } else {
+                    format!("matched by {}", rules.join("+"))
+                };
+                parts.push(format!(
+                    "[{} {} name={:?} tags={:?} state={} display={} archived={}: {verdict}]",
+                    h.id,
+                    b.id,
+                    b.title(),
+                    tags,
+                    b.runtime.state,
+                    b.runtime.display_state.as_deref().unwrap_or("-"),
+                    b.is_archived()
+                ));
+            }
+        }
+        let decision = match self.onboarding_box() {
+            Some((b, name)) => format!("chose {} ({name:?})", b.id),
+            None if connected.is_empty() => "none: no computer is connected".to_owned(),
+            None if !self.inventory_settled() => "none: the inventory isn't read yet".to_owned(),
+            None if parts.is_empty() => "none: no box is named, tagged or recorded as onboarding".to_owned(),
+            None => "none: every candidate was refused (see above)".to_owned(),
+        };
+        let agent = self.shell.onboarding.agent.as_ref().map_or("-", |a| a.id.as_str());
+        format!(
+            "resolve session_agent={agent} recorded={:?} candidates={} others={others} -> {decision}",
+            self.prefs.onboarding_box,
+            if parts.is_empty() { "none".to_owned() } else { parts.join(" ") }
+        )
+    }
+
     /// Every connected computer in scope has been read, so "no onboarding box" is an answer and not
     /// a reconnect in progress.
     fn inventory_settled(&self) -> bool {
@@ -357,6 +433,7 @@ impl State {
     /// refresh dropped the selection, and with no onboarding box left (archived, purged) step 2 goes
     /// back to step 1 with a note, never an error.
     pub(super) fn sync_onboarding(&mut self) {
+        crate::diag::log_changed("onboarding.resolve", "onboarding", self.onboarding_resolution());
         match self.onboarding_box() {
             Some((found, _)) => {
                 if self.shell.onboarding.agent.as_ref() != Some(&found) {
@@ -615,8 +692,16 @@ impl State {
         let o = &mut self.shell.onboarding;
         o.proposal_reading = false;
         // A file that isn't a proposal yet (half written) leaves what was shown.
-        if let Ok(found) = reply.result {
-            o.proposal = found.or(o.proposal.take());
+        match reply.result {
+            Ok((found, trail)) => {
+                crate::diag::log_changed("proposal.read", "proposal", format!("read on {}: {trail}", reply.target.id));
+                o.proposal = found.or(o.proposal.take());
+            }
+            Err(e) => crate::diag::log_changed(
+                "proposal.read",
+                "proposal",
+                format!("read on {} failed: {}", reply.target.id, e.message),
+            ),
         }
     }
 
@@ -816,19 +901,27 @@ fn meta_missing(b: &Sandbox, name: &str, tags: &BTreeMap<String, String>) -> boo
 
 /// The newest proposal in the agent's folder that reads. A file that doesn't yet (half written) is
 /// passed over for an older one that does.
-async fn read_proposal(access: Access) -> Result<Option<Proposal>> {
+async fn read_proposal(access: Access) -> Result<(Option<Proposal>, String)> {
     let mut files = super::manager_files::list(&access, PROPOSALS).await?;
     files.retain(|f| f.name.ends_with(".json"));
     files.sort_by(|a, b| {
         b.modified.partial_cmp(&a.modified).unwrap_or(std::cmp::Ordering::Equal).then_with(|| b.name.cmp(&a.name))
     });
+    let mut trail = format!(
+        "{PROPOSALS}: {} json file(s) [{}]",
+        files.len(),
+        files.iter().map(|f| f.name.as_str()).collect::<Vec<_>>().join(", ")
+    );
     for file in files.iter().take(5) {
         let text = super::manager_files::prefix(&access, &file.path, 16_000).await?;
         if let Some(found) = Proposal::parse(&text) {
-            return Ok(Some(found));
+            trail.push_str(&format!("; {} parsed: {}", file.name, found.describe()));
+            return Ok((Some(found), trail));
         }
+        let head: String = text.chars().take(100).collect();
+        trail.push_str(&format!("; {} did not parse ({} bytes, starts {head:?})", file.name, text.len()));
     }
-    Ok(None)
+    Ok((None, trail))
 }
 
 #[cfg(test)]

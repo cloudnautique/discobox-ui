@@ -1241,7 +1241,7 @@ mod settings_window {
         let error = crate::client::ClientError::new("The store is locked").step(crate::net::diagnosis::Step::KeyRead);
         w.hosts[0].diagnosis = Some(crate::net::diagnosis::report("https://lab.example.com", &error));
         let a11y = scene(w);
-        says(&a11y, &["Connections", "Connection issue", "Copy Diagnostics", "Route: "]);
+        says(&a11y, &["Connections", "Connection issue", "Copy Diagnostics", "Reveal diagnostics log", "Route: "]);
         says(&a11y, &["Step that failed: Key store: reading the key", "Route tried: HTTPS https://lab.example.com"]);
         says(&a11y, &["Error: The store is locked"]);
         let mut w = window(Tab::Diagnostics);
@@ -5296,6 +5296,44 @@ mod new_shell {
         assert!(s.shell.onboarding.go_live, "and the terminal goes live when it runs");
         let a11y = scene(on_step_two());
         never_says(&a11y, &["Start it", "is stopped"]);
+    }
+
+    /// The diagnostics log says which box was taken for Getting started and by which rule, or why
+    /// none was, and never a secret.
+    #[test]
+    fn the_diagnostics_log_explains_each_onboarding_box_decision() {
+        let mut s = on_step_two();
+        let agent = s.shell.onboarding.agent.clone().unwrap();
+        for b in s.hosts[0].boxes.iter_mut().filter(|b| b.id == agent.id) {
+            b.meta.as_mut().unwrap().tags = None;
+        }
+        s.shell.onboarding.agent = None;
+        s.prefs.onboarding_box.clear();
+        settle(&mut s, 400.0);
+        let log = crate::diag::lines().join("\n");
+        assert!(log.contains("onboarding"), "{log}");
+        assert!(log.contains(&agent.id) && log.contains("matched by name"), "{log}");
+        assert!(log.contains("chose"), "{log}");
+        // Archived: it says why it no longer counts.
+        for b in s.hosts[0].boxes.iter_mut().filter(|b| b.id == agent.id) {
+            b.runtime.state = "archived".into();
+            b.runtime.display_state = Some("archived".into());
+        }
+        settle(&mut s, 500.0);
+        let log = crate::diag::lines().join("\n");
+        assert!(log.contains("not counted: archived") && log.contains("-> none"), "{log}");
+    }
+
+    #[test]
+    fn the_diagnostics_log_records_how_a_harness_sign_in_was_derived() {
+        let s = shell();
+        let (host, id) = s.onboarding_harness().unwrap();
+        let config = s.offered_harnesses().iter().find(|o| o.config.id == id).unwrap().config.clone();
+        let login = s.harness_login(&host, &config);
+        let log = crate::diag::lines().join("\n");
+        assert!(log.contains("signin") && log.contains("declared_secrets=[\"AGENT_TOKEN\"]"), "{log}");
+        assert!(log.contains(login.title()), "{log}");
+        assert!(!log.contains("ghp_"));
     }
 
     /// Step 1 with a Getting started box already there offers to continue in it, in words that say

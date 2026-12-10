@@ -250,6 +250,59 @@ pub fn login_of(details: &serde_json::Value, now: f64) -> Login {
     }
 }
 
+/// What a harness's details held, for the diagnostics log: secret names and kinds, whether each
+/// is bound, its expiry, the server's rejection reasons. Never a value.
+fn details_summary(details: &serde_json::Value, now: f64) -> String {
+    let secrets = details["secrets"].as_array().cloned().unwrap_or_default();
+    let name_of = |id: &str| {
+        secrets.iter().find(|s| s["id"].as_str() == Some(id)).and_then(|s| s["name"].as_str()).unwrap_or(id).to_owned()
+    };
+    let bindings: Vec<String> = details["bindings"]
+        .as_array()
+        .map(|b| {
+            b.iter()
+                .map(|b| {
+                    format!(
+                        "{}(use={})",
+                        name_of(b["secretId"].as_str().unwrap_or("?")),
+                        b["use"].as_bool().map_or("-".to_owned(), |u| u.to_string())
+                    )
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let kinds: Vec<String> = secrets
+        .iter()
+        .map(|s| {
+            let expiry = token_expiry(s)
+                .map(|at| format!(" expires_in={}s refreshable={}", at - now, s["oauth"]["refreshable"]))
+                .unwrap_or_default();
+            format!("{}:{}{expiry}", s["name"].as_str().unwrap_or("?"), s["type"].as_str().unwrap_or("?"))
+        })
+        .collect();
+    let rejections: Vec<String> = details["rejections"]
+        .as_array()
+        .map(|r| {
+            r.iter()
+                .map(|r| {
+                    format!(
+                        "{}:{}",
+                        name_of(r["secretId"].as_str().unwrap_or("?")),
+                        r["reason"].as_str().unwrap_or("?")
+                    )
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    format!(
+        "bindings_present={} bindings=[{}] secrets=[{}] rejections=[{}]",
+        details["bindings"].is_array(),
+        bindings.join(", "),
+        kinds.join(", "),
+        rejections.join(", ")
+    )
+}
+
 /// A harness's sign-in as last read.
 #[derive(Default)]
 pub struct LoginRead {
@@ -705,7 +758,18 @@ impl State {
                 let result = client
                     .perform(&request)
                     .and_then(|body| decode::<serde_json::Value>(Operation::HarnessDetails, &body))
-                    .map(|details| login_of(&details, crate::usage::unix_now() as f64));
+                    .map(|details| {
+                        let now = crate::usage::unix_now() as f64;
+                        let login = login_of(&details, now);
+                        crate::diag::log(
+                            "signin",
+                            format!("read {id}: {} -> {}", details_summary(&details, now), login.title()),
+                        );
+                        login
+                    });
+                if let Err(e) = &result {
+                    crate::diag::log("signin", format!("read {id} failed: {}", e.message));
+                }
                 Msg::HarnessLogin(Box::new(LoginReply { host, generation, id, result }))
             });
         }
@@ -746,6 +810,27 @@ impl State {
 
     /// How a harness is signed in, as the server says (never guessed from "a config exists").
     pub fn harness_login(&self, host: &str, config: &HarnessConfig) -> Login {
+        let login = self.harness_login_decided(host, config);
+        let declared: Vec<&str> = config.secrets.iter().flatten().map(|s| s.name.as_str()).collect();
+        let read = self.shell.harnesses.get(host).and_then(|h| h.logins.get(&config.id)).and_then(|r| r.login);
+        let checked = self.harness_check(host, &config.id).map(|c| format!("{:?}", c.outcome));
+        crate::diag::log_changed(
+            &format!("signin.{host}.{}", config.id),
+            "signin",
+            format!(
+                "{} ({}): declared_secrets={declared:?} declares_credential={} read={:?} last_check={:?} -> {}",
+                config.id,
+                config.name,
+                config.declares_credential(),
+                read.map(Login::title),
+                checked,
+                login.title()
+            ),
+        );
+        login
+    }
+
+    fn harness_login_decided(&self, host: &str, config: &HarnessConfig) -> Login {
         if needs_no_sign_in(config) {
             return Login::NotNeeded;
         }

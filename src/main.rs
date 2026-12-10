@@ -11,6 +11,7 @@ mod approvals;
 mod client;
 mod credentials;
 mod desktop;
+mod diag;
 mod editor;
 mod event_inventory;
 mod files;

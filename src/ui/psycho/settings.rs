@@ -858,6 +858,7 @@ pub fn apply(w: &mut Settings, action: Action, tx: Option<&mut Tx>) {
                 tx.copy(crate::settings::diagnostics_text(w));
             }
         }
+        Action::RevealDiagnosticsLog {} => crate::diag::reveal(),
         Action::CopyPeerId {} | Action::CopyEnrollment {} => {
             let peer = w.editor.as_ref().and_then(|e| e.peer_id.clone());
             if let (Some(peer), Some(tx)) = (peer, tx) {

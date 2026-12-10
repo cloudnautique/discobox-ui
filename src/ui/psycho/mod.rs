@@ -294,6 +294,7 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::ShowPeerId {}
         | Action::CopyPeerId {}
         | Action::CopyDiagnostics {}
+        | Action::RevealDiagnosticsLog {}
         | Action::CopyEnrollment {}
         | Action::EditCredentialRoutes {}
         | Action::ToggleCredentialExpiry {}

@@ -361,14 +361,20 @@ async fn run(
     };
     // The first attach can be as fast as the next layout pass on a local socket.
     // Wait until the pane has measured itself so replay arrives at the right size.
+    let label = target.label();
+    crate::diag::log("attach", format!("{label} worker started, waiting up to {UNMEASURED_WAIT:?} for a pane size"));
     tokio::select! {
         _ = delivery.events.closed() => return,
         size = controls.wait_for(|current| current.size.is_some()) => {
-            if size.is_err() {
-                return;
-            }
+            let Ok(size) = size else { return };
+            crate::diag::log("attach", format!("{label} pane reported size {:?}", size.size));
         }
-        () = sleep(UNMEASURED_WAIT) => {}
+        () = sleep(UNMEASURED_WAIT) => {
+            crate::diag::log(
+                "attach",
+                format!("{label} no pane size within {UNMEASURED_WAIT:?}: attaching at {DEFAULT_SIZE:?} (default-size fallback)"),
+            );
+        }
     }
     let mut session = Resume::new();
     let mut retry_budget = RetryBudget::default();
@@ -377,9 +383,12 @@ async fn run(
         let revision = controls.borrow().reconnect;
         let mut connected_since = None;
         let failing = async {
-            let socket = timeout(OP_TIMEOUT, target.connect(transport))
-                .await
-                .map_err(|_| Failure::Retry("The terminal didn’t answer within 15 seconds".into()))??;
+            crate::diag::log("attach", format!("{label} opening the socket"));
+            let socket = timeout(OP_TIMEOUT, target.connect(transport)).await.map_err(|_| {
+                crate::diag::log("attach", format!("{label} connect timed out after {OP_TIMEOUT:?}"));
+                Failure::Retry("The terminal didn’t answer within 15 seconds".into())
+            })??;
+            crate::diag::log("attach", format!("{label} socket open"));
             let mut pipe = Pipe::new(socket);
             let current = timeout(OP_TIMEOUT, pipe.handshake(&mut session, &mut controls, &delivery))
                 .await
@@ -389,6 +398,7 @@ async fn run(
                 delivery.output(Bytes::from_static(b"\x18\x1b[0m")).await?;
             }
             while input.try_recv().is_ok() {}
+            crate::diag::log("attach", format!("{label} connected (resume handshake done at {current:?})"));
             delivery.status(Status::Connected).await?;
             had_stream = true;
             connected_since = Some(Instant::now());
@@ -399,6 +409,20 @@ async fn run(
             failure = failing => match failure { Ok(()) => break, Err(error) => error },
         };
         retry_budget.connection_ended(connected_since.map(|at| at.elapsed()));
+        crate::diag::log(
+            "attach",
+            format!(
+                "{label} ended after {:?}: {}",
+                connected_since.map(|at| at.elapsed()),
+                match &failure {
+                    Failure::Closed => "closed".to_owned(),
+                    Failure::Retry(m) => format!("will retry: {m}"),
+                    Failure::Rejected(m) => format!("rejected: {m}"),
+                    Failure::Ended(m) => format!("ended: {m}"),
+                    Failure::Stalled => "stalled".to_owned(),
+                }
+            ),
+        );
         let (status, retry_after) = match failure {
             Failure::Closed => break,
             Failure::Retry(message) => (
@@ -428,8 +452,11 @@ async fn run(
         };
         tokio::select! {
             _ = delivery.events.closed() => break,
-            _ = retry => {}
+            _ = retry => {
+                crate::diag::log("attach", format!("{label} retrying"));
+            }
             _ = manual => {
+                crate::diag::log("attach", format!("{label} reconnect requested"));
                 let status = if had_stream { Status::Reconnecting(String::new()) } else { Status::Connecting };
                 if delivery.status(status).await.is_err() {
                     break;

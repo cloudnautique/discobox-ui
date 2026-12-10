@@ -226,6 +226,8 @@ pub enum Action {
     ShowPeerId {},
     CopyPeerId {},
     CopyDiagnostics {},
+    /// *Reveal diagnostics log*.
+    RevealDiagnosticsLog {},
     CopyEnrollment {},
     // The credential sheet.
     EditCredentialRoutes {},

@@ -18,6 +18,13 @@ pub struct Target {
     legacy: String,
 }
 
+impl Target {
+    /// `sandbox/agent` for the diagnostics log.
+    pub fn label(&self) -> String {
+        format!("{}/{}", self.sandbox, self.agent)
+    }
+}
+
 pub enum ConnectError {
     Ended(&'static str),
     Failed(ClientError),

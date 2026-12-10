@@ -128,6 +128,15 @@ fn clip(line: &str) -> String {
 
 /// Runs one step. `box_id` is the check box once step 0 made it.
 fn step(client: &SharedClient, project: &str, harness: &str, index: usize, box_id: &str) -> Result<Seen> {
+    let result = run_step(client, project, harness, index, box_id);
+    match &result {
+        Ok(seen) => crate::diag::log("check", format!("{harness} step {index} passed: {:?}", clip(&seen.text))),
+        Err(e) => crate::diag::log("check", format!("{harness} step {index} FAILED: {}", e.message)),
+    }
+    result
+}
+
+fn run_step(client: &SharedClient, project: &str, harness: &str, index: usize, box_id: &str) -> Result<Seen> {
     let seen = |text: String| Seen { text, box_id: None };
     match index {
         0 => {
@@ -157,7 +166,19 @@ fn step(client: &SharedClient, project: &str, harness: &str, index: usize, box_i
             let exec = until("The harness didn't start within 90 seconds.", || primary_exec(client, project, box_id))?;
             until("It never showed the hello within 90 seconds.", || {
                 let screen = screen(client, project, box_id, &exec)?;
-                Ok(text(&screen).into_iter().find(|l| l.contains(HELLO)).map(|l| clip(&l)))
+                let lines = text(&screen);
+                let found = lines.iter().find(|l| l.contains(HELLO)).map(|l| clip(l));
+                crate::diag::log_changed(
+                    &format!("check.hello.{box_id}"),
+                    "check",
+                    format!(
+                        "{harness} step 2 (hello on screen): {} -> {}; screen: {}",
+                        box_id,
+                        if found.is_some() { "pass" } else { "not yet" },
+                        crate::diag::excerpt(&lines, 12, 120)
+                    ),
+                );
+                Ok(found)
             })
             .map(seen)
         }
@@ -165,7 +186,21 @@ fn step(client: &SharedClient, project: &str, harness: &str, index: usize, box_i
             let exec = until("The harness didn't start within 90 seconds.", || primary_exec(client, project, box_id))?;
             until("It never finished answering within 90 seconds.", || {
                 let screen = screen(client, project, box_id, &exec)?;
-                Ok(reply(&text(&screen)).map(|l| clip(&l)))
+                let lines = text(&screen);
+                let answer = reply(&lines).map(|l| clip(&l));
+                crate::diag::log_changed(
+                    &format!("check.answer.{box_id}"),
+                    "check",
+                    format!(
+                        "{harness} step 3 (its answer): {box_id} -> {}; screen: {}",
+                        match &answer {
+                            Some(a) => format!("pass: {a:?}"),
+                            None => format!("not yet: {}", why_no_reply(&lines)),
+                        },
+                        crate::diag::excerpt(&lines, 12, 120)
+                    ),
+                );
+                Ok(answer)
             })
             .map(seen)
         }
@@ -227,6 +262,16 @@ fn is_spinner(line: &str) -> bool {
 fn is_sentence(line: &str) -> bool {
     let words = line.split_whitespace().filter(|w| w.chars().any(char::is_alphabetic)).count();
     (words >= 2 || (words == 1 && line.ends_with(['!', '.', '?']))) && !line.ends_with('\u{2026}')
+}
+
+/// Why [`reply`] found nothing, for the diagnostics log.
+fn why_no_reply(lines: &[String]) -> &'static str {
+    let Some(at) = lines.iter().position(|l| l.contains(HELLO)) else { return "the hello isn't on screen" };
+    if lines[at + 1..].iter().any(|l| is_spinner(l)) {
+        "a working spinner is showing: the agent hasn't finished"
+    } else {
+        "no finished sentence after the hello (only chrome, tool calls or a single word)"
+    }
 }
 
 /// The harness's reply to the hello, once the agent has finished: the first line after it that is
@@ -663,6 +708,15 @@ mod tests {
         let finished =
             lines(&["❯ Say hello in one short sentence.", "● Hello! Nice to meet you.", "╭────╮", "│ >  │", "╰────╯"]);
         assert_eq!(reply(&finished).as_deref(), Some("Hello! Nice to meet you."));
+    }
+
+    #[test]
+    fn the_log_says_why_there_was_no_answer() {
+        assert_eq!(why_no_reply(&lines(&["Loading…"])), "the hello isn't on screen");
+        let spinner = lines(&["> Say hello in one short sentence.", "✶ Swirling…"]);
+        assert!(why_no_reply(&spinner).contains("spinner"));
+        let bare = lines(&["> Say hello in one short sentence.", "╭──╮"]);
+        assert!(why_no_reply(&bare).contains("no finished sentence"));
     }
 
     #[test]

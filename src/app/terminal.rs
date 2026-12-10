@@ -205,8 +205,31 @@ impl State {
             || !host.connection.is_connected()
             || client.terminal_transport().is_none()
         {
+            crate::diag::log_changed(
+                &format!("attach.refused.{}", scope.exec),
+                "attach",
+                format!(
+                    "{}/{} no attach: live_terminals={} hidden={} connected={} transport={}",
+                    scope.target.id,
+                    scope.exec,
+                    self.live_terminals,
+                    self.presence == Presence::Hidden,
+                    host.connection.is_connected(),
+                    client.terminal_transport().is_some()
+                ),
+            );
             return None;
         }
+        crate::diag::log(
+            "attach",
+            format!(
+                "{}/{} attach requested on page {:?}, measured {:?}",
+                scope.target.id,
+                scope.exec,
+                self.shell.page,
+                measured.map(|m| (m.cols, m.rows))
+            ),
+        );
         let target = Target::new(scope.project.as_deref()?, &scope.target.id, &scope.exec);
         let (session, task, status) = match target {
             Ok(target) => {
@@ -369,6 +392,13 @@ impl Pane {
     }
 
     fn resize_session(&mut self, size: Size) {
+        if self.measured != Some(size) {
+            crate::diag::log_changed(
+                &format!("attach.size.{}", self.scope.exec),
+                "attach",
+                format!("{}/{} pane size {}x{}", self.scope.target.id, self.scope.exec, size.cols, size.rows),
+            );
+        }
         self.term.resize(size);
         self.measured = Some(size);
         if let Some(session) = self.session() {

@@ -118,8 +118,12 @@ function diagnostics(m: SettingsModel): Child[] {
   computers.push(
     <Note text="If connecting fails, copy these details and send them back. They hold no keys or tokens." />,
     <col px={12} py={9}>
-      <Button key="copy-diagnostics" title="Copy Diagnostics" onPress={() => dispatch({ type: "copyDiagnostics" })} />
+      <row gap={8}>
+        <Button key="copy-diagnostics" title="Copy Diagnostics" onPress={() => dispatch({ type: "copyDiagnostics" })} />
+        <Button key="reveal-diagnostics-log" title="Reveal diagnostics log" onPress={() => dispatch({ type: "revealDiagnosticsLog" })} />
+      </row>
     </col>,
+    <Note text="The diagnostics log records what the app decided and why: which box it took for Getting started, terminal attaches, sign-in states, harness checks and proposal reads. Names, ids and states only, never a key or token." />,
   );
   sections.push(<Section title="Connections" rows={computers} />);
   if (m.legacyIdentityUsed) {
