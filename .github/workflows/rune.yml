@@ -61,7 +61,7 @@ jobs:
       - run: cargo fmt --check
 
   # Type-check the TSX views against the bindings generated from Rust (psycho/model.ts).
-  # The build job checks that the committed bindings match the Rust types.
+  # The test job checks that the committed bindings match the Rust types.
   scripts:
     needs: changes
     if: needs.changes.outputs.build == 'true'
@@ -128,7 +128,7 @@ jobs:
       # keeps compiling.
       - run: cargo clippy --profile ci --all-targets --features dev-app -- -D warnings
 
-  build:
+  test:
     needs: changes
     if: needs.changes.outputs.build == 'true'
     strategy:
@@ -271,22 +271,25 @@ jobs:
           compression-level: 0
           if-no-files-found: error
 
-  # Main, tags and pull requests: a release build, after the tests pass.
+  # One job for every package, started by `needs: changes` alone. A job cannot have conditional
+  # `needs`, and any `needs: test` would make a manual run wait for the tests before it starts (a
+  # skipped dependency is still waited for). So packaging never waits on the tests; a manual run
+  # packages at once with the `proto` profile (release code, no LTO) while the tests run beside it.
+  # Main and tags build with `release`; main's artifacts are therefore not gated on the tests, and
+  # the tag release below still needs the tests, the checks and the packages to pass.
   package:
-    needs: [changes, build]
-    if: >-
-      ${{ !cancelled() && github.event_name != 'workflow_dispatch' && needs.changes.outputs.package == 'true' &&
-        (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    needs: changes
+    if: ${{ needs.changes.outputs.package == 'true' }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.changes.outputs.package-matrix) }}
     env:
-      PROFILE: release
+      PROFILE: ${{ github.event_name == 'workflow_dispatch' && 'proto' || 'release' }}
       # Reserve thin LTO for release tags and include the setting in the Rust cache key.
       CARGO_PROFILE_RELEASE_LTO: ${{ startsWith(github.ref, 'refs/tags/rune-v') && 'thin' || 'off' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
-    steps: &package-steps
+    steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - run: rustc --version
       - if: runner.os == 'Linux'
@@ -345,23 +348,9 @@ jobs:
           archive: false
           if-no-files-found: error
 
-  # A manual run: the same package, built with the `proto` profile (no LTO) and started at once, in
-  # parallel with the tests, which still run and report.
-  package-dispatch:
-    needs: changes
-    if: ${{ github.event_name == 'workflow_dispatch' && needs.changes.outputs.package == 'true' }}
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.changes.outputs.package-matrix) }}
-    env:
-      PROFILE: proto
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
-    steps: *package-steps
-
   release:
     if: startsWith(github.ref, 'refs/tags/rune-v')
-    needs: [fmt, scripts, lint, build, snap, package]
+    needs: [fmt, scripts, lint, test, snap, package]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
