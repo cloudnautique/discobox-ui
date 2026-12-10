@@ -1043,6 +1043,26 @@ mod settings_window {
         says(&a11y, &["Connection to Lab verified", "Save now and finish setup later.", "connection-save"]);
     }
 
+    /// In a short window the editor's body scrolls with the wheel and the buttons stay put.
+    #[test]
+    fn the_connection_editor_body_scrolls_and_its_buttons_stay_pinned() {
+        let mut w = two_computers();
+        w.edit(None);
+        w.editor.as_mut().unwrap().enrollment = true;
+        let mut rt = Runtime::new(w, crate::ui::settings::view, (640.0, 400.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        rt.frame(0.25);
+        let at = |rt: &Runtime<Settings>, key: &str| rt.find(key).unwrap_or_else(|| panic!("no {key}")).1;
+        let (address, save) = (at(&rt, "connection-address"), at(&rt, "connection-save"));
+        let (x, y) = rt.find("connection-address").unwrap();
+        rt.wheel(x, y, -300.0);
+        for i in 0..30 {
+            rt.frame(1.0 + f64::from(i) * 0.02);
+        }
+        assert!(at(&rt, "connection-address") < address - 20.0, "the body scrolled");
+        assert_eq!(at(&rt, "connection-save"), save, "Save stays where it was");
+    }
+
     #[test]
     fn the_editor_toggles_and_types_through_the_script() {
         let mut w = two_computers();
@@ -4147,6 +4167,19 @@ mod new_shell {
                 "one click at +({dx}, {dy}) in the pane focuses the terminal"
             );
         }
+    }
+
+    /// Losing and regaining the window's focus (Cmd+Tab, a click on another app) leaves the
+    /// terminal as the focused element, so the activating click and the next key reach it.
+    #[test]
+    fn window_activation_leaves_the_terminal_focused() {
+        let mut rt = typing_runtime("demo-ui");
+        for focused in [false, true] {
+            rt.state.set_window_focus(focused);
+            rt.frame(rt.state.now + 0.02);
+        }
+        let key = rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key);
+        assert_eq!(key.as_deref(), Some(crate::ui::terminal::FOCUS_KEY));
     }
 
     #[test]

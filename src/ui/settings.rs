@@ -218,7 +218,8 @@ fn editor(w: &Settings, e: &Editor, window_height: f32, p: &Palette) -> El {
         w.psycho.render_in::<Settings, _>("settingsSheet", &super::psycho::settings::editor_sheet(e), p)
     });
     // The body scrolls when the window is short; Cancel, Test Connection and Save stay in view.
-    let body = el()
+    // A column, not a stack (`el()`): a stack's scroll never moves.
+    let body = col()
         .key("connection-editor-body")
         .w_full()
         .max_h(editor_body_room(window_height))
