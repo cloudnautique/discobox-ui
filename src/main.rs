@@ -485,6 +485,38 @@ fn managers_scene(s: &mut State, box_id: Option<&str>) {
     s.jobs.set_inline(false);
 }
 
+/// Home, ready and full: requests and a box in error, the manager's report, wakes and workers,
+/// what changed while the app ran, and two computers.
+fn home_scene(s: &mut State) {
+    managers_scene(s, None);
+    s.hosts.push(Host::new("lab", "Lab", "discobox://lab", false, Arc::new(DemoClient::new(false))));
+    s.jobs.set_inline(true);
+    s.connect("lab");
+    s.tick(0.0);
+    s.tick(0.0);
+    // The lab runs plain boxes only, so Home has one manager card.
+    if let Some(lab) = s.edit_host_inventory("lab") {
+        lab.boxes.retain(|b| !app::managers::is_manager(b) && b.parent_sandbox_id.is_none());
+    }
+    let now = activity::now();
+    s.prefs.home_last_viewed_at = Some(now - 20.0 * 60.0);
+    s.open_home();
+    s.tick(1.0);
+    s.tick(1.0);
+    // What the app saw change while it ran, oldest first.
+    for (ago, text) in [
+        (55.0, "Fix flaky retry test deleted"),
+        (40.0, "Review API pagination went to stopped"),
+        (30.0, "Nudge reviews over 7 days went to done"),
+        (12.0, "Report: Weekly triage"),
+        (6.0, "Bump provider SDK created"),
+        (2.0, "Triage 4 new issues went to working"),
+    ] {
+        s.push_home_feed_for_test("demo", text, now - ago * 60.0);
+    }
+    s.jobs.set_inline(false);
+}
+
 /// The manager's box read once: its reports and wakes.
 fn read_manager_files(s: &mut State) {
     s.jobs.set_inline(true);
@@ -845,10 +877,25 @@ fn main() {
                 s.shell.archived_open = true;
                 s.shell.archive_picks = vec![app::BoxRef::new("demo", "demo-api")];
             }),
-            ("shell-home", |s| {
+            ("shell-home", home_scene),
+            ("shell-home-quiet", |s| {
+                // Nothing waits: no requests and no box in error, and nothing has changed yet.
                 managers_scene(s, None);
+                s.hosts = vec![Host::new("demo", "Demo computer", "demo://", true, Arc::new(DemoClient::new(false)))];
+                s.prefs.discobox_refresh_policy.manual = true;
+                s.jobs.set_inline(true);
+                s.connect_all();
+                for _ in 0..8 {
+                    s.tick(0.0);
+                }
+                if let Some(h) = s.edit_host_inventory("demo") {
+                    h.boxes.retain(|b| !b.needs_attention());
+                }
                 s.open_home();
+                s.tick(1.0);
+                s.jobs.set_inline(false);
             }),
+            ("shell-home-narrow", home_scene),
             ("shell-home-first-run", |s| {
                 managers_scene(s, None);
                 s.open_home();

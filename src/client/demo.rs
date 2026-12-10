@@ -48,7 +48,12 @@ const BOXES: &str = r#"{"sandboxes":[
 ]}"#;
 
 fn box_usage(box_: &Value) -> (f64, f64, f64) {
-    if box_["id"] == "demo-api" { (0.6, GIB, 4.0 * GIB) } else { (1.2, 2.0 * GIB, 2.0 * GIB) }
+    match box_["id"].as_str() {
+        Some("demo-api") => (0.6, GIB, 4.0 * GIB),
+        // A stopped worker that holds a lot of disk, for Home's *Your computers*.
+        Some("demo-worker-reviews") => (0.6, GIB, 11.0 * GIB),
+        _ => (1.2, 2.0 * GIB, 2.0 * GIB),
+    }
 }
 
 impl DemoClient {

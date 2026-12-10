@@ -167,7 +167,7 @@ pub fn wake_when(at: f64, now: f64) -> String {
 }
 
 /// A report's title: its first heading, else its file name.
-fn report_title(text: &str, name: &str) -> String {
+pub fn report_title(text: &str, name: &str) -> String {
     text.lines()
         .map(str::trim)
         .find(|l| l.starts_with('#'))
@@ -177,7 +177,7 @@ fn report_title(text: &str, name: &str) -> String {
 }
 
 /// A report's first paragraph: the first run of plain lines after the heading.
-fn report_summary(text: &str) -> String {
+pub fn report_summary(text: &str) -> String {
     let mut paragraph: Vec<&str> = Vec::new();
     for line in text.lines().map(str::trim) {
         let plain = !line.is_empty() && !line.starts_with(['#', '|', '-', '*', '>', '`']);

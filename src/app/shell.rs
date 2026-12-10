@@ -247,6 +247,8 @@ pub struct Shell {
     pub onboarding: super::onboarding::Onboarding,
     /// A manager's reports and wakes, by computer and box.
     pub manager_files: BTreeMap<(String, String), super::manager_files::ManagerFiles>,
+    /// Home's feed and when it was last viewed.
+    pub home: super::home::HomeState,
     /// The box each running check made, until it is removed.
     pub(super) check_boxes: BTreeMap<(String, String), String>,
 }
@@ -528,6 +530,7 @@ impl State {
         });
         changed |= before != self.shell.harnesses.len();
         changed |= self.tick_manager_files(now);
+        changed |= self.tick_home(crate::activity::now());
         for id in live {
             let Some(host) = self.hosts.iter().find(|h| h.id == id) else { continue };
             let Some(project) = host.project_id.clone() else { continue };
@@ -739,8 +742,12 @@ mod tests {
             s.tick(f64::from(t));
         }
         assert_eq!(s.harness_health(), Health::Unreadable);
-        let harnesses = s.shell_wake().expect("it asks again, eventually");
+        s.shell_wake().expect("it asks again, eventually");
+        let harnesses = s.shell.harnesses.values().map(|h| h.next).fold(f64::INFINITY, f64::min);
         assert!(harnesses >= 300.0, "harness configs wait minutes after a refusal: {harnesses}");
+        // Home's read of the manager's folders, refused too, waits its own two minutes.
+        let folders = s.manager_files_wake().expect("Home reads the manager");
+        assert!(folders >= 120.0, "a manager's folders wait minutes after a refusal: {folders}");
         let requests = s.approvals_wake().expect("so do requests");
         assert!(requests >= 300.0, "requests wait minutes after a refusal: {requests}");
     }

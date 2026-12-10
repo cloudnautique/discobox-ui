@@ -8,7 +8,7 @@
  * A script's `disabled` is presentation, not permission: each view's `apply` checks again what
  * the Rust view would have disabled.
  */
-export type Action = { "type": "setSection", section: Section, } | { "type": "closeInspector", } | { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, } | { "type": "taskServices", pane: string, action: Action, } | { "type": "toggleUsage", } | { "type": "usageDetails", } | { "type": "selectBox", key: BoxKey, shift: boolean, add: boolean, } | { "type": "confirmBox", key: BoxKey, action: string, } | { "type": "toggleGroup", name: string, } | { "type": "toggleArchived", } | { "type": "pickArchived", key: BoxKey, } | { "type": "pickAllArchived", } | { "type": "purgePicked", } | { "type": "setFilter", filter: Filter, } | { "type": "clearFilters", } | { "type": "openLead", key: BoxKey, } | { "type": "toggleInboxSection", state: Work, } | { "type": "setInboxFilter", filter: WorkFilter, } | { "type": "startBox", key: BoxKey, } | { "type": "toggleFiles", } | { "type": "toggleDetails", } | { "type": "setManagerTab", tab: ManagerTab, } | { "type": "managerReport", path: string, } | { "type": "managerReportInFiles", } | { "type": "openWorker", key: BoxKey, } | { "type": "reviewWorker", key: BoxKey, } | { "type": "openPanel", tab: PanelTab, } | { "type": "togglePanel", } | { "type": "dockPanel", docked: boolean, } | { "type": "panelCorner", corner: number, } | { "type": "panelLink", } | { "type": "openDesktopWindow", } | { "type": "openEditor", editor: string, } | { "type": "editorMenu", } | { "type": "toolsMenu", } | { "type": "boxMenu", key: BoxKey, } | { "type": "openTask", key: BoxKey, } | { "type": "toggleTaskServices", } | { "type": "openTaskLink", url: string, } | { "type": "closePool", } | { "type": "refreshPool", } | { "type": "poolMenu", } | { "type": "poolSortMenu", } | { "type": "poolNetwork", } | { "type": "togglePoolBox", id: string, } | { "type": "reviewPoolStop", } | { "type": "reviewPoolClear", } | { "type": "commitPool", } | { "type": "closeNewBox", } | { "type": "newBoxMenu", picker: NewBoxPicker, } | { "type": "toggleNewBoxSecrets", } | { "type": "addNewBoxSecret", } | { "type": "removeNewBoxSecret", id: number, } | { "type": "toggleNewBoxResources", } | { "type": "manageNewBoxResources", } | { "type": "setScope", computer?: string, } | { "type": "catalogComputerMenu", } | { "type": "makeDefaultHarness", id: string, } | { "type": "manageHarness", id: string, } | { "type": "openCredential", id: string, mode: CredentialMode, } | { "type": "refreshCatalog", } | { "type": "kindMenu", } | { "type": "toggleEnrollment", } | { "type": "toggleAdvanced", } | { "type": "setDirectOnly", on: boolean, } | { "type": "showPeerId", } | { "type": "copyPeerId", } | { "type": "copyDiagnostics", } | { "type": "copyEnrollment", } | { "type": "editCredentialRoutes", } | { "type": "toggleCredentialExpiry", } | { "type": "toggleHarnessSection", key: string, } | { "type": "toggleHarnessManagerDefault", } | { "type": "makeHarnessDefault", } | { "type": "harnessSourceMenu", } | { "type": "openHarnessSource", } | { "type": "reviewHarness", } | { "type": "newBoxForHarness", } | { "type": "toggleHarnessReviewed", } | { "type": "setSettingsTab", tab: SettingsTab, } | { "type": "setTheme", theme: Theme, } | { "type": "setPref", pref: Pref, on: boolean, } | { "type": "testNotification", } | { "type": "restoreNormalRefresh", } | { "type": "compactRailMenu", } | { "type": "saveKeybindings", } | { "type": "restoreKeybindings", } | { "type": "leaderMenu", } | { "type": "selectConnection", id: string, } | { "type": "addConnection", } | { "type": "editConnection", } | { "type": "removeConnection", } | { "type": "connectComputer", id: string, } | { "type": "disconnectComputer", id: string, } | { "type": "shellHome", } | { "type": "shellNewManager", } | { "type": "shellReview", host: string, kind: string, id: string, } | { "type": "shellInbox", } | { "type": "shellMenu", } | { "type": "shellSetup", target: SetupTarget, } | { "type": "onboardingChoose", host: string, id: string, } | { "type": "onboardingCancel", } | { "type": "onboardingStart", } | { "type": "onboardingCreate", } | { "type": "onboardingOpenManager", } | { "type": "harnessesTab", tab: HarnessTab, } | { "type": "harnessMakeDefault", host: string, id: string, } | { "type": "harnessRunCheck", host: string, id: string, } | { "type": "harnessManage", } | { "type": "runCommand", command: Command, };
+export type Action = { "type": "setSection", section: Section, } | { "type": "closeInspector", } | { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, } | { "type": "taskServices", pane: string, action: Action, } | { "type": "toggleUsage", } | { "type": "usageDetails", } | { "type": "selectBox", key: BoxKey, shift: boolean, add: boolean, } | { "type": "confirmBox", key: BoxKey, action: string, } | { "type": "toggleGroup", name: string, } | { "type": "setFilter", filter: Filter, } | { "type": "clearFilters", } | { "type": "openLead", key: BoxKey, } | { "type": "toggleInboxSection", state: Work, } | { "type": "setInboxFilter", filter: WorkFilter, } | { "type": "startBox", key: BoxKey, } | { "type": "toggleFiles", } | { "type": "toggleDetails", } | { "type": "setManagerTab", tab: ManagerTab, } | { "type": "managerReport", path: string, } | { "type": "managerReportInFiles", } | { "type": "openWorker", key: BoxKey, } | { "type": "reviewWorker", key: BoxKey, } | { "type": "openPanel", tab: PanelTab, } | { "type": "togglePanel", } | { "type": "dockPanel", docked: boolean, } | { "type": "panelCorner", corner: number, } | { "type": "panelLink", } | { "type": "openDesktopWindow", } | { "type": "openEditor", editor: string, } | { "type": "editorMenu", } | { "type": "toolsMenu", } | { "type": "boxMenu", key: BoxKey, } | { "type": "openTask", key: BoxKey, } | { "type": "toggleTaskServices", } | { "type": "openTaskLink", url: string, } | { "type": "closePool", } | { "type": "refreshPool", } | { "type": "poolMenu", } | { "type": "poolSortMenu", } | { "type": "poolNetwork", } | { "type": "togglePoolBox", id: string, } | { "type": "reviewPoolStop", } | { "type": "reviewPoolClear", } | { "type": "commitPool", } | { "type": "closeNewBox", } | { "type": "newBoxMenu", picker: NewBoxPicker, } | { "type": "toggleNewBoxSecrets", } | { "type": "addNewBoxSecret", } | { "type": "removeNewBoxSecret", id: number, } | { "type": "toggleNewBoxResources", } | { "type": "manageNewBoxResources", } | { "type": "setScope", computer?: string, } | { "type": "catalogComputerMenu", } | { "type": "makeDefaultHarness", id: string, } | { "type": "manageHarness", id: string, } | { "type": "openCredential", id: string, mode: CredentialMode, } | { "type": "refreshCatalog", } | { "type": "kindMenu", } | { "type": "toggleEnrollment", } | { "type": "toggleAdvanced", } | { "type": "setDirectOnly", on: boolean, } | { "type": "showPeerId", } | { "type": "copyPeerId", } | { "type": "copyDiagnostics", } | { "type": "copyEnrollment", } | { "type": "editCredentialRoutes", } | { "type": "toggleCredentialExpiry", } | { "type": "toggleHarnessSection", key: string, } | { "type": "toggleHarnessManagerDefault", } | { "type": "makeHarnessDefault", } | { "type": "harnessSourceMenu", } | { "type": "openHarnessSource", } | { "type": "reviewHarness", } | { "type": "newBoxForHarness", } | { "type": "toggleHarnessReviewed", } | { "type": "setSettingsTab", tab: SettingsTab, } | { "type": "setTheme", theme: Theme, } | { "type": "setPref", pref: Pref, on: boolean, } | { "type": "testNotification", } | { "type": "restoreNormalRefresh", } | { "type": "compactRailMenu", } | { "type": "saveKeybindings", } | { "type": "restoreKeybindings", } | { "type": "leaderMenu", } | { "type": "selectConnection", id: string, } | { "type": "addConnection", } | { "type": "editConnection", } | { "type": "removeConnection", } | { "type": "connectComputer", id: string, } | { "type": "disconnectComputer", id: string, } | { "type": "shellHome", } | { "type": "shellNewManager", } | { "type": "shellReview", host: string, kind: string, id: string, } | { "type": "shellInbox", } | { "type": "homeReview", host: string, } | { "type": "shellMenu", } | { "type": "shellSetup", target: SetupTarget, } | { "type": "onboardingChoose", host: string, id: string, } | { "type": "onboardingCancel", } | { "type": "onboardingStart", } | { "type": "onboardingCreate", } | { "type": "onboardingOpenManager", } | { "type": "harnessesTab", tab: HarnessTab, } | { "type": "harnessMakeDefault", host: string, id: string, } | { "type": "harnessRunCheck", host: string, id: string, } | { "type": "harnessManage", } | { "type": "runCommand", command: Command, };
 
 /**
  * One line of the panel's Activity: what the manager wrote, when.
@@ -27,25 +27,6 @@ agent: string,
  * Requests the agent raised that wait on you, as cards under the terminal.
  */
 needs: Array<Need>, soFar: Array<SoFar>, proposal?: ProposalCard, animate: boolean, };
-
-/**
- * An archived box in the Archived section.
- */
-export type ArchivedRow = { item: BoxItem, 
-/**
- * *Purged automatically in 5 hr.*
- */
-note: string, 
-/**
- * Ticked for a bulk purge.
- */
-picked: boolean, 
-/**
- * Restore is available (the computer is connected and the box can be restored).
- */
-canRestore: boolean, canPurge: boolean, };
-
-export type ArchivedSection = { open: boolean, rows: Array<ArchivedRow>, picked: number, };
 
 /**
  * A binding's row on the Keybindings page. Its field is the slot `shortcut-<id>` or
@@ -611,26 +592,62 @@ loaded: boolean, error?: string,
 defaultError?: string, cards: Array<HarnessCard>, animate: boolean, };
 
 /**
+ * One computer under *Your computers*.
+ */
+export type HomeComputer = { host: string, name: string, 
+/**
+ * *3 running · 7 stopped*.
+ */
+counts: string, 
+/**
+ * *48.0 GiB across 10 boxes*.
+ */
+disk: string, 
+/**
+ * *3 stopped boxes hold 21.0 GiB*, when some do.
+ */
+held?: string, };
+
+/**
+ * One line of *Since you were here*.
+ */
+export type HomeFeedRow = { text: string, 
+/**
+ * *2 min*, *3 hr*.
+ */
+when: string, 
+/**
+ * Newer than the last time Home was looked at.
+ */
+new: boolean, };
+
+export type HomeGo = { "to": "request", host: string, kind: string, id: string, } | { "to": "box", key: BoxKey, } | { "to": "harnesses", } | { "to": "nothing", };
+
+/**
  * The harness new managers run.
  */
 export type HomeHarness = { name: string, 
 /**
- * *Checked · runs new managers*, or *Signed in · not checked yet · runs new managers*.
+ * *Checked · runs new managers*, or the sign-in's state (`Login::title`) when not checked.
  */
 note: string, };
 
 /**
  * A manager's card.
  */
-export type HomeManager = { key: BoxKey, name: string, initials: string, 
+export type HomeManager = { key: BoxKey, name: string, light: Light, working: boolean, 
 /**
- * `managerSubtitle`.
+ * *Next: today · 16:30 · Triage new issues*, from the soonest wake.
  */
-subtitle: string, 
+next?: string, report?: HomeReport, 
 /**
- * `managerStatus`: *Stopped*, *Waiting for you* or *Watching*.
+ * Its folders have been read, so no report means none was written.
  */
-status: string, attention: boolean, };
+filesLoaded: boolean, 
+/**
+ * Stopped: its folders aren't read, and what was last read shows.
+ */
+stopped: boolean, workers: Array<HomeWorker>, };
 
 export type HomeModel = { 
 /**
@@ -641,11 +658,70 @@ state: string,
 /**
  * The harness that is set up, when one is.
  */
-harness?: HomeHarness, managers: Array<HomeManager>, 
+harness?: HomeHarness, needs: Array<HomeNeed>, managers: Array<HomeManager>, 
 /**
- * Requests waiting, across the computers in scope.
+ * Newest first.
  */
-needs: number, };
+feed: Array<HomeFeedRow>, computers: Array<HomeComputer>, 
+/**
+ * The feed and the computers sit side by side.
+ */
+wide: boolean, 
+/**
+ * Status lights may spin.
+ */
+animate: boolean, };
+
+/**
+ * One row under *Needs you*, with the button that deals with it.
+ */
+export type HomeNeed = { 
+/**
+ * Unique among the rows, for keys.
+ */
+id: string, text: string, 
+/**
+ * The box it's for, or what is wrong.
+ */
+detail?: string, 
+/**
+ * The button: *Review*, *Open*, *Harnesses*; none for a row only to read.
+ */
+button?: string, 
+/**
+ * What the button does.
+ */
+go: HomeGo, };
+
+/**
+ * A manager's newest report.
+ */
+export type HomeReport = { title: string, 
+/**
+ * Its first paragraph.
+ */
+summary: string, 
+/**
+ * *Report · 5 min ago*.
+ */
+when: string, };
+
+/**
+ * A worker under a manager's card.
+ */
+export type HomeWorker = { key: BoxKey, name: string, light: Light, working: boolean, 
+/**
+ * *working*, *done*, *idle*, *waiting*, *stopped*, …
+ */
+state: string, 
+/**
+ * *ready* when it says its work is ready; the listing carries no diff.
+ */
+diff?: string, 
+/**
+ * *8.6 GiB*, when the listing reports it.
+ */
+disk?: string, };
 
 /**
  * One computer's scheduled read helpers this session.
@@ -1033,7 +1109,7 @@ export type PillBar = {
  */
 needs: number, 
 /**
- * Every forwarded port, the desktop included: the same count Services lists.
+ * Forwarded ports, desktop aside.
  */
 ports: number, 
 /**
@@ -1390,11 +1466,7 @@ needsUnreadable: boolean,
 /**
  * Not asked yet, or the answer hasn't come.
  */
-needsUnread: boolean, managers: Array<ManagerRow>, boxes: Array<TreeBox>, 
-/**
- * Collapsed at the bottom of the list; closed boxes the server purges after a day.
- */
-archived: ArchivedSection, harness: HarnessState, 
+needsUnread: boolean, managers: Array<ManagerRow>, boxes: Array<TreeBox>, harness: HarnessState, 
 /**
  * The brand row opens the app menu (View › Classic View, Settings): no menu bar here.
  */

@@ -2973,7 +2973,7 @@ mod new_shell {
         // Nothing open: Home.
         let mut s = shell();
         s.open_home();
-        says(&scene(s), &["Welcome back"]);
+        says(&scene(s), &["Managers", "Since you were here"]);
     }
 
     #[test]
@@ -3055,6 +3055,7 @@ mod new_shell {
         never_says(&overview, &["Agent terminal"]);
         // Before its box has been read, the pages say so rather than that nothing is there.
         let mut s = open_box("demo-manager");
+        s.shell.manager_files.clear();
         s.set_manager_tab(ManagerTab::Reports);
         says(&scene(s), &["Reading its box…"]);
         let a11y = scene(manager_on(ManagerTab::Jobs));
@@ -3129,7 +3130,7 @@ mod new_shell {
     #[test]
     fn a_sign_in_that_may_not_read_harnesses_gets_home_and_the_sidebar_that_say_so() {
         let a11y = scene(refused());
-        says(&a11y, &["Welcome back", "terraform-manager", "Harnesses can\u{2019}t be read with this sign-in"]);
+        says(&a11y, &["Managers", "terraform-manager", "Harnesses can\u{2019}t be read with this sign-in"]);
         says(&a11y, &["Couldn\u{2019}t read requests."]);
         never_says(&a11y, &["Connecting to Discobox", "Nothing needs you", "No harness is ready", "First, a harness"]);
         // The sentence the server's two refusals become, not the CLI hint they carry.
@@ -3172,6 +3173,8 @@ mod new_shell {
     #[test]
     fn a_refused_read_of_a_managers_box_is_not_repeated_every_fifteen_seconds() {
         let mut s = refused();
+        // Home asked first; this pins the manager page's own read.
+        s.shell.manager_files.clear();
         s.select(BoxRef::new("demo", "demo-manager"));
         s.set_manager_tab(ManagerTab::Overview);
         s.tick(100.0);
@@ -3243,6 +3246,8 @@ mod new_shell {
         says(&empty(ManagerTab::Overview), &["No reports yet"]);
         // Stopped: nothing is asked of its box, and the page says it is stopped.
         let mut s = open_box("demo-manager");
+        // What Home read while the manager ran.
+        s.shell.manager_files.clear();
         for b in &mut s.hosts[0].boxes {
             if b.id == "demo-manager" {
                 b.runtime.runtime_state = Some("stopped".into());
@@ -3423,6 +3428,8 @@ mod new_shell {
 
         // A manager's panel adds Workers and Activity, and its Jobs.
         let mut s = open_box("demo-manager");
+        // Before its box is read (Home may have read it already).
+        s.shell.manager_files.clear();
         s.open_panel(PanelTab::Overview);
         let a11y = scene(s);
         says(&a11y, &["Workers", "Activity", "WORKERS", "JOBS", "No jobs yet.", "Triage 4 new issues", "Manager page"]);
@@ -3972,14 +3979,50 @@ mod new_shell {
     #[test]
     fn scene_home_with_a_harness_and_managers() {
         let a11y = scene(home_ready());
-        says(&a11y, &["Welcome back", "Demo agent", "Ready", "Signed in · not checked yet · runs new managers"]);
-        says(&a11y, &["Harnesses", "terraform-manager", "Watching", "Open", "Ask Demo agent for a manager"]);
-        says(&a11y, &["Each manager runs in a box of its own, and its workers in boxes it starts."]);
-        never_says(&a11y, &["First, a harness", "No harness is ready", "Start over"]);
-        // Requests waiting show their count and the inbox.
+        // What needs you: requests with Review, the box in error with Open.
         let waiting = shell().approvals.rows().count();
         assert!(waiting > 0, "the demo has requests");
-        says(&a11y, &[&format!("{waiting} requests need you"), "Open inbox"]);
+        says(&a11y, &["Needs you", "Review", "Investigate integration tests has a problem", "Open"]);
+        // The manager's card: its next job, its latest report and its workers.
+        says(&a11y, &["Managers", "terraform-manager", "Next: tomorrow \u{b7} 09:00 \u{b7} Triage new issues"]);
+        says(&a11y, &["Report \u{b7} 1 hr ago", "Triage 4 new issues, working", "Nudge reviews over 7 days, stopped"]);
+        says(&a11y, &["12.0 GiB", "Ask Demo agent for a manager"]);
+        // The feed starts empty; the computer is counted.
+        says(&a11y, &["Since you were here", "Nothing since you were here.", "Your computers", "Demo computer"]);
+        says(&a11y, &["running \u{b7}", "across 6 boxes", "2 stopped boxes hold 17.0 GiB"]);
+        // The harness bar, the greeting and the help sentence are gone.
+        never_says(
+            &a11y,
+            &["Welcome back", "Each manager runs in a box of its own", "Watching", "No harness is ready"],
+        );
+        never_says(&a11y, &["First, a harness", "Start over", "Nothing needs you."]);
+    }
+
+    #[test]
+    fn scene_home_with_nothing_waiting_says_so_in_one_line() {
+        let mut s = home_ready();
+        s.approvals = Default::default();
+        s.edit_host_inventory("demo").unwrap().boxes.retain(|b| !b.needs_attention());
+        let a11y = scene(s);
+        says(&a11y, &["Nothing needs you.", "Managers", "Since you were here"]);
+        never_says(&a11y, &["home-need-go-request", "has a problem"]);
+    }
+
+    #[test]
+    fn scene_home_feed_marks_what_came_after_the_last_visit() {
+        let mut s = home_ready();
+        let now = crate::activity::now();
+        s.push_home_feed_for_test("demo", "Old box deleted", now - 3_600.0);
+        s.push_home_feed_for_test("demo", "Triage 4 new issues went to working", now - 120.0);
+        s.shell.home.since = Some(now - 600.0);
+        let m = super::home::model(&s, 1000.0, false);
+        let row = |t: &str| m.feed.iter().find(|r| r.text == t).unwrap().clone();
+        assert!(row("Triage 4 new issues went to working").new);
+        assert_eq!(row("Triage 4 new issues went to working").when, "2 min");
+        assert!(!row("Old box deleted").new);
+        let a11y = scene(s);
+        says(&a11y, &["Triage 4 new issues went to working", "2 min", "Old box deleted", "1 hr"]);
+        never_says(&a11y, &["Nothing since you were here."]);
     }
 
     #[test]
@@ -3987,9 +4030,18 @@ mod new_shell {
         let mut s = home_ready();
         s.set_harness_configs_for_test("demo", Vec::new());
         let a11y = scene(s);
-        says(&a11y, &["No harness is ready", "Set up a harness", "Set up a harness first", "terraform-manager"]);
+        says(&a11y, &["No harness is ready", "Harnesses", "terraform-manager"]);
         says(&a11y, &["Every box runs a harness. Sign one in and run its check before you ask for another manager."]);
-        never_says(&a11y, &["Ready", "Ask "]);
+        never_says(&a11y, &["Ask "]);
+        let mut rt = runtime(home_without_harness());
+        press(&mut rt, "home-need-go-harness");
+        assert!(matches!(rt.state.shell.page, crate::app::shell::Page::Harnesses(_)));
+    }
+
+    fn home_without_harness() -> State {
+        let mut s = home_ready();
+        s.set_harness_configs_for_test("demo", Vec::new());
+        s
     }
 
     fn without_managers(mut s: State) -> State {
@@ -4025,22 +4077,50 @@ mod new_shell {
     fn home_is_what_the_window_opens_on_and_its_buttons_lead_where_the_sidebars_do() {
         let mut rt = runtime(shell());
         assert!(rt.state.selected.is_none(), "no box is picked for the person");
-        press(&mut rt, "home-open-manager-demo-demo-manager");
+        press(&mut rt, "home-manager-demo-demo-manager");
         assert_eq!(rt.state.selected.as_ref().map(|b| b.id.as_str()), Some("demo-manager"));
+        // A stopped worker's row opens it and starts nothing.
         let mut rt = runtime(shell());
-        press(&mut rt, "home-harnesses");
-        assert_eq!(rt.state.shell.page, crate::app::shell::Page::Harnesses(crate::app::shell::HarnessTab::Harnesses));
-        let mut s = shell();
-        s.set_harness_configs_for_test("demo", Vec::new());
-        let mut rt = runtime(s);
-        press(&mut rt, "home-set-up-harness");
-        assert!(matches!(rt.state.shell.page, crate::app::shell::Page::Harnesses(_)));
+        press(&mut rt, "home-worker-demo-demo-worker-reviews");
+        assert_eq!(rt.state.selected.as_ref().map(|b| b.id.as_str()), Some("demo-worker-reviews"));
+        assert!(rt.state.pending_actions.is_empty(), "opening a worker starts nothing");
+        let b = rt.state.host("demo").unwrap().find("demo-worker-reviews").unwrap();
+        assert!(!b.is_running());
         let mut rt = runtime(shell());
         press(&mut rt, "home-new-manager");
         assert_eq!(rt.state.shell.page, crate::app::shell::Page::Onboarding(crate::app::onboarding::Step::Harness));
+        // A request's Review opens the approval sheet on it.
         let mut rt = runtime(shell());
-        press(&mut rt, "home-inbox");
-        assert!(rt.state.approvals.open, "Open inbox is the sidebar's All");
+        let first = rt.state.approvals.rows().next().unwrap().key.clone();
+        press(&mut rt, &format!("home-need-go-request-{}-{}-{}", first.host, first.kind, first.id));
+        assert!(rt.state.approvals.open);
+        // The box in error opens.
+        let mut rt = runtime(shell());
+        press(&mut rt, "home-need-go-error-demo-demo-tests");
+        assert_eq!(rt.state.selected.as_ref().map(|b| b.id.as_str()), Some("demo-tests"));
+        // Review under a computer selects the stopped boxes holding disk, and starts none.
+        let mut rt = runtime(shell());
+        press(&mut rt, "home-review-demo");
+        let mut picked: Vec<&str> = rt.state.box_selection.iter().map(|b| b.id.as_str()).collect();
+        picked.sort_unstable();
+        assert_eq!(picked, ["demo-api", "demo-worker-reviews"]);
+        assert!(rt.state.pending_actions.is_empty());
+    }
+
+    /// Home's manager cards fill the column; the feed and the computers sit side by side in a wide
+    /// window and stack in a narrow one.
+    #[test]
+    fn home_puts_the_feed_and_computers_side_by_side_when_wide() {
+        let at = |width: f32| -> ((f32, f32), (f32, f32)) {
+            let mut rt = Runtime::new(home_ready(), crate::ui::view, (width, 900.0), Env::new(true, 1.0));
+            rt.frame(0.0);
+            rt.frame(0.25);
+            (rt.find("home-feed").unwrap(), rt.find("home-computers").unwrap())
+        };
+        let (feed, computers) = at(1100.0);
+        assert!(computers.0 > feed.0 + 300.0, "side by side: {feed:?} {computers:?}");
+        let (feed, computers) = at(1000.0);
+        assert!((computers.0 - feed.0).abs() < 20.0 && computers.1 > feed.1 + 40.0, "stacked: {feed:?} {computers:?}");
     }
 
     fn harness_step() -> State {
