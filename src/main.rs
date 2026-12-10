@@ -964,10 +964,6 @@ fn main() {
                 }
                 s.jobs.set_inline(false);
             }),
-            ("shell-manager-jobs", |s| {
-                managers_scene(s, Some("demo-manager"));
-                s.set_manager_tab(app::shell::ManagerTab::Jobs);
-            }),
             ("terminal", |s| {
                 demo_box_scene(s, "demo-ui");
                 if let Some(term) = s.terminal_mut() {
