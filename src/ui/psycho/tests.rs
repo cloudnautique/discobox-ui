@@ -2781,6 +2781,10 @@ fn the_pool_list_shows_a_cue_and_reaches_every_box_at_any_window_height() {
                     rt.frame(1.0 / 60.0);
                 }
                 seen.extend(pool_rows_in_view(&rt, 0.5));
+                // Every box is reachable: no need to scroll (and draw 60 frames per step) further.
+                if seen.len() == 10 {
+                    break;
+                }
             }
             assert_eq!(seen.len(), 10, "{at}: only {seen:?} were reachable");
         }
