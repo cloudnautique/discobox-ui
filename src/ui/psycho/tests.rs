@@ -3693,6 +3693,7 @@ mod new_shell {
     fn a_failed_start_says_why_and_try_again_makes_the_box() {
         let mut s = harnesses_page();
         let server = std::sync::Arc::new(Server {
+            extra: Vec::new(),
             demo: crate::client::DemoClient::new(true),
             asked: Default::default(),
             fail_meta: false.into(),
@@ -3716,6 +3717,7 @@ mod new_shell {
     fn a_failed_save_keeps_the_sign_in_and_try_again_saves_it() {
         let mut s = harnesses_page();
         let server = std::sync::Arc::new(Server {
+            extra: Vec::new(),
             demo: crate::client::DemoClient::new(true),
             asked: Default::default(),
             fail_meta: false.into(),
@@ -4065,6 +4067,7 @@ mod new_shell {
             ] {
                 let mut s = shell();
                 let server = std::sync::Arc::new(Server {
+                    extra: Vec::new(),
                     demo: crate::client::DemoClient::new(true),
                     asked: Default::default(),
                     fail_meta: false.into(),
@@ -4796,6 +4799,9 @@ mod new_shell {
         demo_ui_is: Option<(&'static str, &'static str)>,
         /// Operations that fail once, each with a plain server error.
         fail_once: std::sync::Mutex<Vec<crate::client::Operation>>,
+        /// Boxes this computer lists besides the demo's (the onboarding box, which a real server
+        /// would still list), as the server's JSON.
+        extra: Vec<serde_json::Value>,
     }
 
     impl crate::client::Client for Server {
@@ -4830,6 +4836,16 @@ mod new_shell {
                 }
                 body = serde_json::to_vec(&v).unwrap();
             }
+            if r.operation == crate::client::Operation::Sandboxes && !self.extra.is_empty() {
+                let mut v: serde_json::Value = serde_json::from_slice(&body).unwrap();
+                let list = v["sandboxes"].as_array_mut().unwrap();
+                for b in &self.extra {
+                    if !list.iter().any(|x| x["id"] == b["id"]) {
+                        list.push(b.clone());
+                    }
+                }
+                body = serde_json::to_vec(&v).unwrap();
+            }
             if r.operation == crate::client::Operation::CreateBox {
                 let mut b: serde_json::Value = serde_json::from_slice(&body).unwrap();
                 b.as_object_mut().unwrap().remove("meta");
@@ -4840,8 +4856,16 @@ mod new_shell {
     }
 
     fn on_a_connected_computer(s: &mut State, fail_meta: bool) -> std::sync::Arc<Server> {
-        let host = s.shell.onboarding.agent.clone().unwrap().host;
+        let agent = s.shell.onboarding.agent.clone().unwrap();
+        let host = agent.host.clone();
+        let project = s.host(&host).unwrap().project_id.clone().unwrap_or_default();
+        let old = s.host(&host).unwrap().client.clone();
+        let mut one =
+            crate::client::Request::new(crate::client::Operation::Sandbox).project(project).sandbox(&agent.id);
+        one.sandbox_id = Some(agent.id.clone());
+        let extra = old.perform(&one).ok().and_then(|b| serde_json::from_slice(&b).ok()).into_iter().collect();
         let server = std::sync::Arc::new(Server {
+            extra,
             demo: crate::client::DemoClient::new(true),
             asked: Default::default(),
             fail_meta: fail_meta.into(),
@@ -5054,6 +5078,143 @@ mod new_shell {
         assert!(ops(&server)[before..].contains(&Operation::CreateSecret), "tried the secret again");
         assert!(s.shell.onboarding.created.is_some());
         assert_eq!(asked_of(&server, Operation::CreateSecret).len(), 2);
+    }
+
+    /// Step 2 as the app left it with a Getting started box, for the restart and navigation tests.
+    fn on_step_two() -> State {
+        let mut s = checked_step();
+        s.start_onboarding();
+        for t in 0..8 {
+            s.tick(60.0 + f64::from(t) * 5.0);
+        }
+        assert!(s.on_onboarding_agent());
+        s
+    }
+
+    fn settle(s: &mut State, from: f64) {
+        for t in 0..4 {
+            s.tick(from + f64::from(t) * 3.0);
+        }
+    }
+
+    fn drew_step_two(s: State) {
+        let a11y = scene(s);
+        says(&a11y, &["Getting started with Demo agent"]);
+        never_says(&a11y, &["couldn’t be drawn"]);
+    }
+
+    /// After an app restart: nothing in memory but the box on the server. *Resume onboarding* (and
+    /// step 2 itself) finds it, selects it and draws it.
+    #[test]
+    fn step_two_after_a_restart_finds_the_box_from_the_server_and_resume_opens_it() {
+        let mut s = on_step_two();
+        let id = s.shell.onboarding.agent.clone().unwrap();
+        // A restart: no agent, no selection, Home.
+        s.shell.onboarding.agent = None;
+        s.open_home();
+        settle(&mut s, 200.0);
+        assert_eq!(s.shell.onboarding.agent, Some(id.clone()), "adopted from the inventory on startup");
+        assert_eq!(s.shell.page, crate::app::shell::Page::Home);
+        // Resume.
+        s.shell.onboarding.agent = None;
+        s.start_onboarding();
+        assert!(s.on_onboarding_agent());
+        assert_eq!(s.selected, Some(id.clone()));
+        settle(&mut s, 260.0);
+        drew_step_two(s);
+        // Landing on step 2 with no agent and no selection (a page restored without them) heals.
+        let mut s = on_step_two();
+        s.shell.onboarding.agent = None;
+        s.selected = None;
+        settle(&mut s, 200.0);
+        assert!(s.on_onboarding_agent(), "adopted and selected on the next tick");
+        drew_step_two(s);
+    }
+
+    /// A refresh that drops the selection, or a generation bump that empties the inventory while the
+    /// computer reconnects, never shows an error: it draws, then comes back to the box.
+    #[test]
+    fn a_dropped_selection_or_a_reconnect_returns_to_the_box_without_an_error() {
+        let mut s = on_step_two();
+        s.selected = None;
+        settle(&mut s, 200.0);
+        assert!(s.on_onboarding_agent(), "re-selected");
+        drew_step_two(s);
+        // The computer reconnects: its inventory is empty and unread for a moment.
+        let mut s = on_step_two();
+        let boxes = std::mem::take(&mut s.hosts[0].boxes);
+        s.hosts[0].loaded = false;
+        s.selected = None;
+        s.tick(300.0);
+        assert_eq!(
+            s.shell.page,
+            crate::app::shell::Page::Onboarding(crate::app::onboarding::Step::Agent),
+            "not bounced"
+        );
+        let a11y = scene(s);
+        never_says(&a11y, &["couldn’t be drawn"]);
+        let mut s = on_step_two();
+        s.hosts[0].boxes.clear();
+        s.hosts[0].loaded = false;
+        s.selected = None;
+        s.tick(300.0);
+        s.hosts[0].boxes = boxes;
+        s.hosts[0].loaded = true;
+        settle(&mut s, 320.0);
+        assert!(s.on_onboarding_agent(), "back on the box once it is listed again");
+        drew_step_two(s);
+    }
+
+    /// Home and any other box leave step 2 cleanly; the Getting started row comes back to it.
+    #[test]
+    fn leaving_step_two_and_coming_back_through_the_sidebar_row() {
+        let mut s = on_step_two();
+        let agent = s.shell.onboarding.agent.clone().unwrap();
+        let other = s.hosts[0]
+            .boxes
+            .iter()
+            .find(|b| b.id != agent.id && b.tag("onboarding").is_none() && !b.is_archived())
+            .map(|b| crate::app::BoxRef::new(&s.hosts[0].id, &b.id))
+            .expect("another box");
+        s.select(other.clone());
+        settle(&mut s, 200.0);
+        assert_eq!(s.shell.page, crate::app::shell::Page::Box, "another box leaves the page");
+        assert_eq!(s.selected, Some(other));
+        assert!(!s.on_onboarding_agent());
+        // The Getting started row returns to step 2.
+        s.select(agent.clone());
+        settle(&mut s, 220.0);
+        assert!(s.on_onboarding_agent());
+        drew_step_two(s);
+        // Home leaves it too, and the agent is remembered.
+        let mut s = on_step_two();
+        s.open_home();
+        settle(&mut s, 200.0);
+        assert_eq!(s.shell.page, crate::app::shell::Page::Home);
+        assert!(s.selected.is_none());
+        assert!(!s.on_onboarding_agent());
+    }
+
+    /// The box was archived (or purged) while step 2 showed: step 1 with a note, not an error.
+    #[test]
+    fn an_archived_onboarding_box_sends_step_two_back_to_step_one_with_a_note() {
+        let mut s = on_step_two();
+        let agent = s.shell.onboarding.agent.clone().unwrap();
+        s.hosts[0].boxes.retain(|b| b.id != agent.id);
+        settle(&mut s, 200.0);
+        assert_eq!(s.shell.page, crate::app::shell::Page::Onboarding(crate::app::onboarding::Step::Harness));
+        let a11y = scene(s);
+        says(&a11y, &["The Getting started box is gone, so onboarding starts again here."]);
+        never_says(&a11y, &["couldn’t be drawn"]);
+        // Archived rather than gone is the same.
+        let mut s = on_step_two();
+        let agent = s.shell.onboarding.agent.clone().unwrap();
+        for b in s.hosts[0].boxes.iter_mut().filter(|b| b.id == agent.id) {
+            b.runtime.state = "archived".into();
+            b.runtime.display_state = Some("archived".into());
+        }
+        settle(&mut s, 200.0);
+        assert_eq!(s.shell.page, crate::app::shell::Page::Onboarding(crate::app::onboarding::Step::Harness));
     }
 
     #[test]

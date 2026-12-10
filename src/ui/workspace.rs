@@ -176,13 +176,11 @@ fn managers_workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) 
                         vec![("onboarding-terminal".to_owned(), panes), ("onboarding-github-token".to_owned(), token)];
                     super::psycho::with_slots(slots, || s.psycho.render("onboardingAgent", &model, p))
                 }
-                // The conversation's box isn't there (it was archived or purged, or this computer
-                // isn't connected): say so, with the way out, never a blank page.
-                None => super::psycho::failure(
-                    "onboardingAgent",
-                    "The Getting started box isn’t open. Choose Home in the sidebar, or open Harnesses to resume onboarding.",
-                    p,
-                ),
+                // The box isn't there yet or any more: the next tick adopts it or goes back to step 1.
+                // Meanwhile show step 1, never an error for a state that mends itself.
+                None => {
+                    s.psycho.render("onboardingHarness", &super::psycho::onboarding::harness_step(s, animate_lights), p)
+                }
             },
         };
         return col().key("workspace").grow(1.0).h_full().min_w(0.0).fill(p.canvas).child(notice(s, p)).child(view);

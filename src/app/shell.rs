@@ -579,6 +579,12 @@ impl State {
             return false;
         }
         // A box opened from anywhere leaves Home.
+        self.sync_onboarding();
+        // The Getting started row opens its step, with the box selected and shown together.
+        if let Some(sel) = self.onboarding_row_selected() {
+            self.shell.onboarding.agent = Some(sel.clone());
+            self.open_onboarding_agent(&sel);
+        }
         self.tick_onboarding(now);
         self.tick_signin(now);
         self.sweep_check_boxes();

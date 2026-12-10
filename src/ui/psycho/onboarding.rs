@@ -109,6 +109,7 @@ pub fn harness_step(s: &State, animate: bool) -> HarnessStepModel {
     let check = picked.as_ref().and_then(|(h, i)| s.harness_check(h, i));
     let ready = check.is_some_and(|c| c.outcome == Outcome::Passed);
     let (start, start_note) = start_button(s, &name, ready);
+    let start_note = start_note.or_else(|| s.shell.onboarding.note.clone());
     HarnessStepModel {
         loaded: s.harness_health() != crate::app::shell::Health::Loading,
         choices,

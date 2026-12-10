@@ -168,6 +168,8 @@ pub struct Onboarding {
     /// soon as it runs: the person types to the agent, it isn't a saved screen.
     pub go_live: bool,
     reread_next: f64,
+    /// Why step 1 is showing instead of step 2.
+    pub note: Option<String>,
     /// How the manager gets GitHub.
     pub github: super::github_access::GithubAccess,
     /// The manager's box exists and only its name and tags are left (retried by *Try again*).
@@ -219,20 +221,64 @@ impl State {
             .map(|o| (o.host.to_owned(), o.config.id.clone()))
     }
 
-    /// The *Getting started* box already made (tag `onboarding`, not archived), and its name: the one
-    /// this session started, else any a computer in scope has, so a restart, or another desktop,
-    /// resumes it instead of starting another.
+    /// The *Getting started* box already made, and its name. The server is the record, not this
+    /// session: the box this session started if it is still there and not archived, else the newest
+    /// box tagged `onboarding` on a connected computer in scope. So a restart, another desktop, a
+    /// refresh or a reconnect all find the same one.
     pub fn onboarding_box(&self) -> Option<(BoxRef, String)> {
         let found = |h: &Host, b: &Sandbox| (BoxRef::new(&h.id, &b.id), b.title().to_owned());
         if let Some(a) = &self.shell.onboarding.agent
-            && let Some(h) = self.host(&a.host)
-            && let Some(b) = h.find(&a.id).filter(|b| !b.is_archived())
+            && let Some(h) = self.host(&a.host).filter(|h| h.connection.is_connected())
+            && let Some(b) = h.find(&a.id).filter(|b| b.tag(TAG).is_some() && !b.is_archived())
         {
             return Some(found(h, b));
         }
+        let made = |b: &Sandbox| b.created_at.as_deref().and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok());
         self.scoped_hosts()
             .filter(|h| h.connection.is_connected())
-            .find_map(|h| h.boxes.iter().find(|b| b.tag(TAG).is_some() && !b.is_archived()).map(|b| found(h, b)))
+            .flat_map(|h| h.boxes.iter().filter(|b| b.tag(TAG).is_some() && !b.is_archived()).map(move |b| (h, b)))
+            .max_by_key(|(_, b)| made(b))
+            .map(|(h, b)| found(h, b))
+    }
+
+    /// Every connected computer in scope has been read, so "no onboarding box" is an answer and not
+    /// a reconnect in progress.
+    fn inventory_settled(&self) -> bool {
+        let mut connected = self.scoped_hosts().filter(|h| h.connection.is_connected()).peekable();
+        connected.peek().is_some() && connected.all(|h| h.loaded)
+    }
+
+    /// Keeps onboarding's box, the selection and the page agreeing, from what the server lists. Runs
+    /// every tick: the box is adopted on startup and after a reconnect, step 2 re-selects it when a
+    /// refresh dropped the selection, and with no onboarding box left (archived, purged) step 2 goes
+    /// back to step 1 with a note, never an error.
+    pub(super) fn sync_onboarding(&mut self) {
+        match self.onboarding_box() {
+            Some((found, _)) => {
+                if self.shell.onboarding.agent.as_ref() != Some(&found) {
+                    self.shell.onboarding.agent = Some(found.clone());
+                }
+                if self.shell.page == Page::Onboarding(Step::Agent) && self.selected.is_none() {
+                    self.shell.onboarding.go_live = true;
+                    self.select(found);
+                }
+            }
+            None => {
+                if self.shell.page == Page::Onboarding(Step::Agent) && self.inventory_settled() {
+                    self.shell.onboarding.agent = None;
+                    self.shell.onboarding.note =
+                        Some("The Getting started box is gone, so onboarding starts again here.".into());
+                    self.open_onboarding(Step::Harness);
+                }
+            }
+        }
+    }
+
+    /// Opening the Getting started box from the sidebar goes to its step, not to the plain box page.
+    pub(super) fn onboarding_row_selected(&self) -> Option<BoxRef> {
+        let sel = self.selected.clone()?;
+        let b = self.find_box(&sel)?;
+        (b.tag(TAG).is_some() && !b.is_archived() && self.shell.page == Page::Box).then_some(sel)
     }
 
     /// Opens a step of onboarding in place of any box.
@@ -312,6 +358,9 @@ impl State {
         // Each time the step opens, its terminal goes live once the box runs, whether the box was
         // just made, or the app restarted, or the step was left and reopened.
         self.shell.onboarding.go_live = true;
+        self.shell.onboarding.note = None;
+        // The box and the selection are set together, so the page can always draw.
+        self.shell.onboarding.agent = Some(target.clone());
         self.select(target.clone());
         self.shell.page = Page::Onboarding(Step::Agent);
     }
