@@ -3500,6 +3500,19 @@ mod new_shell {
     }
 
     #[test]
+    fn clicking_a_running_box_puts_the_keyboard_in_its_terminal_docked_or_not() {
+        let mut s = shell();
+        assert!(!s.prefs.panel_docked);
+        s.select(BoxRef::new("demo", "demo-ui"));
+        assert!(s.find_box(&BoxRef::new("demo", "demo-ui")).unwrap().has_running_runtime());
+        assert_eq!(s.task_rail.focus_agent, s.selected, "a running box takes the keyboard");
+        let mut s = shell();
+        s.select(BoxRef::new("demo", "demo-api"));
+        assert!(!s.find_box(&BoxRef::new("demo", "demo-api")).unwrap().has_running_runtime());
+        assert_eq!(s.task_rail.focus_agent, None, "a stopped box has no terminal to focus");
+    }
+
+    #[test]
     fn docked_follows_you_to_a_worker_and_back_to_its_managers_terminal() {
         let mut rt = runtime(open_box("demo-manager"));
         rt.state.dock_panel(true);

@@ -1669,9 +1669,13 @@ impl State {
             self.prefs_changed();
         }
         self.selected = Some(target);
-        // Docked, you work beside a terminal: whatever opens, workers and managers alike, lands
-        // on its terminal with the keyboard there.
-        if interactive && self.managers_shell() && self.prefs.panel_docked {
+        // Opening a box with a live terminal, workers and managers alike, lands on that terminal
+        // with the keyboard there, ready to type a prompt, docked or not. A box without a live
+        // terminal (stopped, sleeping) is only read; nothing is attached to it.
+        if interactive
+            && self.managers_shell()
+            && self.find_box(&self.selected.clone().unwrap()).is_some_and(Sandbox::has_running_runtime)
+        {
             self.request_agent_focus();
         }
     }
