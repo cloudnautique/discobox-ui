@@ -3318,6 +3318,69 @@ mod new_shell {
         says(&a11y, &["Start", "Stopped", "terraform-manager is stopped."]);
     }
 
+    /// Files splits the workspace: the terminal stays live beside it, with a draggable divider
+    /// whose ratio is remembered. *Maximize* is the old full view; *Close* returns to the terminal.
+    #[test]
+    fn files_split_the_workspace_and_maximize_and_close_go_back() {
+        let mut rt = runtime(open_box("demo-ui"));
+        for t in 0..4 {
+            rt.state.tick(1.0 + f64::from(t));
+        }
+        rt.state.live_selection = rt.state.selected.clone();
+        for t in 0..4 {
+            rt.state.tick(10.0 + f64::from(t));
+        }
+        assert!(rt.state.terminal_mut().is_some(), "the terminal is live before Files opens");
+        press(&mut rt, "box-tab-Files");
+        assert!(rt.state.files.visible && !rt.state.files_cover_terminal(), "a split, not a takeover");
+        assert!(rt.state.terminal_mut().is_some(), "the terminal is still live beside the files");
+        let a11y = rt.a11y_json();
+        says(&a11y, &["Files", "Maximize", "Close", "Agent terminal"]);
+        assert!(rt.find("files-split-v").is_some(), "a divider between them (stacked at 1320 wide)");
+        // The divider's ratio is remembered in the prefs.
+        rt.state.set_pane_fraction("files-split-v", 0.4);
+        assert!((rt.state.prefs.pane_fractions["files-split-v"] - 0.4).abs() < 1e-6);
+        // Maximize covers the terminal; Restore splits again.
+        press(&mut rt, "files-maximize");
+        assert!(rt.state.files_cover_terminal() && rt.state.terminal_mut().is_none());
+        says(&rt.a11y_json(), &["Restore split"]);
+        press(&mut rt, "files-maximize");
+        assert!(!rt.state.files_cover_terminal());
+        // Close (and Esc, which calls it) returns to the terminal alone, with the keyboard there.
+        press(&mut rt, "files-close");
+        assert!(!rt.state.files.visible && !rt.state.shell.files_max);
+        assert_eq!(rt.state.task_rail.focus_agent, rt.state.selected, "the keyboard goes back to the terminal");
+        never_says(&rt.a11y_json(), &["Maximize"]);
+        // Opening again starts as a split, not as the last maximized state.
+        press(&mut rt, "box-tab-Files");
+        press(&mut rt, "files-maximize");
+        press(&mut rt, "files-close");
+        press(&mut rt, "box-tab-Files");
+        assert!(!rt.state.shell.files_max);
+    }
+
+    /// In a narrow window the split stacks (terminal above, files below) rather than squeezing the
+    /// terminal.
+    #[test]
+    fn a_narrow_window_stacks_the_files_split() {
+        let mut s = open_box("demo-ui");
+        s.toggle_files();
+        let find = |width: f32, key: &str| {
+            let mut rt = Runtime::new(s_clone(&s), crate::ui::view, (width, 860.0), Env::new(true, 1.0));
+            rt.frame(0.0);
+            rt.frame(0.25);
+            rt.find(key)
+        };
+        fn s_clone(_s: &State) -> State {
+            let mut s = open_box("demo-ui");
+            s.toggle_files();
+            s
+        }
+        assert!(find(1100.0, "files-split-v").is_some(), "stacked at 1100 wide");
+        assert!(find(1100.0, "files-split-h").is_none());
+        assert!(find(1500.0, "files-split-h").is_some(), "side by side at 1500 wide");
+    }
+
     #[test]
     fn a_manager_has_no_details_button_but_its_panel_has_the_details_section() {
         never_says(&scene(open_box("demo-manager")), &["box-details"]);

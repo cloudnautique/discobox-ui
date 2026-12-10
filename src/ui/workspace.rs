@@ -97,6 +97,40 @@ pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El
         .child(body)
 }
 
+/// Files in the new shell: split beside the terminal (stacked in a narrow window), with a draggable
+/// divider whose ratio is remembered, or maximized over it. Either way a header carries *Maximize*
+/// (or *Restore*) and *Close*, and Esc outside the terminal closes.
+fn files_in_new_shell(s: &State, b: &Sandbox, width: f32, p: &Palette) -> El {
+    let max = s.shell.files_max;
+    let header = row()
+        .key("files-header")
+        .w_full()
+        .gap(8.0)
+        .padding(8.0)
+        .center_y()
+        .fill(p.surface)
+        .child(text("Files").font(font::HEADLINE).color(p.text).role("heading").label("Files"))
+        .child(el().grow(1.0))
+        .child(
+            super::widgets::button("files-maximize", if max { "Restore split" } else { "Maximize" }, false, p)
+                .on_press(|s: &mut State| s.toggle_files_max()),
+        )
+        .child(super::widgets::button("files-close", "Close", false, p).on_press(|s: &mut State| s.close_files()));
+    let files = col().key("files-side").grow(1.0).min_w(0.0).min_h(0.0).child(header).child(super::files::pane(s, p));
+    if max {
+        return files;
+    }
+    let terminal = super::audit_tools::companion(s, super::shells::panes(s, b, p), p);
+    // Side by side while the terminal keeps room for a prompt; stacked in a narrow window.
+    let stacked = width < 1100.0;
+    let (key, axis, minimums) = if stacked {
+        ("files-split-v", rune_kit::SplitAxis::Vertical, [180.0, 180.0])
+    } else {
+        ("files-split-h", rune_kit::SplitAxis::Horizontal, [420.0, 340.0])
+    };
+    super::shells::split(s, key.to_owned(), axis, minimums, terminal, files, p).grow(1.0).min_w(0.0).min_h(0.0)
+}
+
 /// A box in the managers shell (§2): header B over the terminal or files, with no task or
 /// services rail; the classic inspector shows only under *Details*.
 fn managers_workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El {
@@ -169,8 +203,11 @@ fn managers_workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) 
             },
         )
     } else {
-        let panes = if s.files.visible { super::files::pane(s, p) } else { super::shells::panes(s, b, p) };
-        super::audit_tools::companion(s, panes, p)
+        if s.files.visible {
+            files_in_new_shell(s, b, width, p)
+        } else {
+            super::audit_tools::companion(s, super::shells::panes(s, b, p), p)
+        }
     };
     // One shape whether the panel is tucked, floating or docked, so the terminal keeps its place
     // in the tree: a different shape would remount it and drop its focus mid-typing (typing tucks

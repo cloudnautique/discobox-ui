@@ -1200,7 +1200,7 @@ impl State {
             }
             if d.exec.is_some()
                 && !d.loading_screen
-                && !self.files.visible
+                && !self.files_cover_terminal()
                 && !self.has_live_terminal()
                 && self.details_interval(true).is_some()
                 && d.next_screen.is_finite()
@@ -1549,7 +1549,7 @@ impl State {
             !self.has_live_terminal()
                 && !d.loading_screen
                 && (first_screen
-                    || (!self.files.visible && self.details_interval(true).is_some() && now >= d.next_screen))
+                    || (!self.files_cover_terminal() && self.details_interval(true).is_some() && now >= d.next_screen))
         });
         if execs_due {
             let (c, t, p) = (client.clone(), target.clone(), project.clone());

@@ -43,7 +43,7 @@ struct Live {
 
 impl State {
     fn running_terminal(&self, slot: Slot) -> Option<(&Host, &BoxRef, &Exec)> {
-        if self.files.visible {
+        if self.files_cover_terminal() {
             return None;
         }
         let (target, exec) = match slot {
@@ -170,7 +170,7 @@ impl State {
     }
 
     fn pending_terminal_target(&self, slot: Slot) -> Option<&BoxRef> {
-        if self.files.visible {
+        if self.files_cover_terminal() {
             return None;
         }
         match slot {

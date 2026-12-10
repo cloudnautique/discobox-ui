@@ -228,6 +228,9 @@ pub enum Health {
 #[derive(Default)]
 pub struct Shell {
     pub page: Page,
+    /// Files fills the workspace (*Maximize*) instead of splitting it with the terminal. Reset
+    /// whenever Files opens.
+    pub files_max: bool,
     /// `--classic`: the classic window for this run, whatever `shellLayout` says.
     pub forced_classic: bool,
     /// `--new-shell`: the managers shell for this run.
@@ -346,6 +349,31 @@ impl State {
     /// workspace is on its terminal, so typing goes there (and tucks a floating panel).
     fn panel_focus_terminal(&mut self) {
         if !self.files.visible && !self.manager_tab().is_page() {
+            self.request_agent_focus();
+        }
+    }
+
+    /// Files hides the terminal: the classic window's Files pane always does, and the new shell's
+    /// does only when maximized. Otherwise the workspace is split and the terminal stays live.
+    pub fn files_cover_terminal(&self) -> bool {
+        self.files.visible && (!self.managers_shell() || self.shell.files_max)
+    }
+
+    /// *Maximize* / *Restore* on the Files split.
+    pub fn toggle_files_max(&mut self) {
+        if self.files.visible && self.managers_shell() {
+            self.shell.files_max = !self.shell.files_max;
+            if !self.shell.files_max {
+                self.request_agent_focus();
+            }
+        }
+    }
+
+    /// *Close*, or Esc outside the terminal: back to the terminal alone, with the keyboard in it.
+    pub fn close_files(&mut self) {
+        if self.files.visible {
+            self.toggle_files();
+            self.shell.files_max = false;
             self.request_agent_focus();
         }
     }

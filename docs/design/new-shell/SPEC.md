@@ -174,6 +174,16 @@ workspace model (`src/ui/psycho/workspace.rs`), whose actions already exist (`Bo
 - Starting a stopped box from *Start* shows *Working on it…* and then *Stop* (demo).
 - Switching Terminal → Files → Terminal keeps the terminal's scrollback and focus.
 
+**Files as a split, not a takeover (new shell).** *Files* splits the workspace: the terminal on one
+side, the files on the other, with a draggable divider and the terminal still live. The split is
+side by side when the content is at least 1100 wide, and stacked (terminal above, files below) in
+a narrower window, so the terminal never gets squeezed. The divider's ratio is remembered in the
+prefs per orientation (`paneFractions["files-split-h"]` and `["files-split-v"]`, default 0.55 for
+the terminal). The Files header has *Maximize* (the old full view, which hides the terminal; it
+reads *Restore split* while maximized) and *Close*. *Close*, or Esc outside the terminal, returns to
+the terminal alone with the keyboard in it. Opening Files always starts as a split. The classic
+window's Files pane is unchanged (it replaces the terminal).
+
 ## 3. The panel
 
 

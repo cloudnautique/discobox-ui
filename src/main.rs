@@ -272,6 +272,11 @@ fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     }
     match ev.key {
+        // Files beside the terminal: Esc, outside the terminal, goes back to the terminal alone.
+        rune::Key::Escape if s.managers_shell() && s.files.visible && s.chooser.is_none() && !s.commands_open => {
+            s.close_files();
+            true
+        }
         rune::Key::Delete if s.chooser.is_none() && !s.commands_open => ui::actions::open_purge_for_selection(s),
         rune::Key::Up => {
             s.select_relative(-1);
@@ -801,6 +806,21 @@ fn main() {
             ("shell-panel-docked", |s| {
                 managers_scene(s, Some("demo-manager"));
                 s.dock_panel(true);
+            }),
+            ("shell-files-split", |s| {
+                managers_scene(s, Some("demo-ui"));
+                s.jobs.set_inline(true);
+                s.toggle_files();
+                s.tick(0.0);
+                s.jobs.set_inline(false);
+            }),
+            ("shell-files-max", |s| {
+                managers_scene(s, Some("demo-ui"));
+                s.jobs.set_inline(true);
+                s.toggle_files();
+                s.toggle_files_max();
+                s.tick(0.0);
+                s.jobs.set_inline(false);
             }),
             ("shell-panel-details", |s| {
                 managers_scene(s, Some("demo-ui"));

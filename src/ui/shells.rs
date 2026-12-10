@@ -128,7 +128,15 @@ pub fn panes(s: &State, b: &Sandbox, p: &Palette) -> El {
     .min_w(0.0)
 }
 
-fn split(s: &State, key: String, axis: SplitAxis, minimums: [f32; 2], first: El, second: El, p: &Palette) -> El {
+pub(super) fn split(
+    s: &State,
+    key: String,
+    axis: SplitAxis,
+    minimums: [f32; 2],
+    first: El,
+    second: El,
+    p: &Palette,
+) -> El {
     let reset = key.clone();
     let preferred = if key.ends_with(".horizontal") || key.ends_with(".vertical") { 0.5 } else { 0.55 };
     let fraction =
