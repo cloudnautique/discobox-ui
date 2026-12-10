@@ -50,6 +50,14 @@ pub struct HomeState {
 /// What a box's agent is doing, in a word: *working*, *done*, *idle*, *waiting* or *stopped*, or
 /// the box's own state (*starting*, *failed*, …) when it isn't running.
 pub fn agent_state(b: &Sandbox, wall: f64) -> &'static str {
+    match reported_state(b, wall) {
+        "unavailable" => "running",
+        state => state,
+    }
+}
+
+/// [`agent_state`], with `unavailable` for a box whose activity report is stale or lost.
+fn reported_state(b: &Sandbox, wall: f64) -> &'static str {
     match b.lifecycle() {
         Lifecycle::Running => {}
         Lifecycle::Stopped | Lifecycle::Paused => return "stopped",
@@ -64,6 +72,8 @@ pub fn agent_state(b: &Sandbox, wall: f64) -> &'static str {
     }
     let activity = Activity::of(b, 0, true, wall);
     match activity.state {
+        // A stale or interrupted report says nothing about what the box is doing.
+        ActivityState::Unavailable => "unavailable",
         ActivityState::Working => "working",
         ActivityState::Finished => "done",
         ActivityState::Idle => "idle",
@@ -72,8 +82,13 @@ pub fn agent_state(b: &Sandbox, wall: f64) -> &'static str {
     }
 }
 
+/// Moving to or from `unavailable`: the listing lost the box's activity, not the box its work.
+fn flaps(was: &str, now: &str) -> bool {
+    was == "unavailable" || now == "unavailable"
+}
+
 fn seen(b: &Sandbox, wall: f64) -> Seen {
-    Seen { title: b.title().to_owned(), state: agent_state(b, wall), archived: b.is_archived() }
+    Seen { title: b.title().to_owned(), state: reported_state(b, wall), archived: b.is_archived() }
 }
 
 /// What changed between two listings of one computer, as feed lines.
@@ -85,7 +100,8 @@ fn changes(before: &HashMap<String, Seen>, after: &[Sandbox], wall: f64) -> Vec<
             None if now.archived => {}
             None => lines.push(format!("{} created", now.title)),
             Some(was) if now.archived && !was.archived => lines.push(format!("{} archived", now.title)),
-            Some(was) if !now.archived && was.state != now.state => {
+            // A report that goes stale and comes back is not a change in the box.
+            Some(was) if !now.archived && was.state != now.state && !flaps(was.state, now.state) => {
                 lines.push(format!("{} went to {}", now.title, now.state))
             }
             Some(_) => {}
@@ -268,13 +284,44 @@ mod tests {
         assert_eq!(s.shell.home.feed.len(), before);
     }
 
+    /// A box whose activity report goes stale is not a box that changed: the feed doesn't log
+    /// a move to or from `unavailable`, only the real change after it.
+    #[test]
+    fn a_stale_activity_report_does_not_flap_the_feed() {
+        let mut s = demo_with_inline_jobs();
+        s.shell.home = HomeState::default();
+        let h = s.edit_host_inventory("demo").unwrap();
+        h.boxes.retain(|b| b.id == "demo-manager");
+        let reported = 1_767_225_600.0; // 2026-01-01T00:00:00Z
+        h.boxes[0].runtime.state_reported_at = Some("2026-01-01T00:00:00Z".into());
+        h.boxes[0].runtime.agent_status = Some(serde_json::json!(
+            {"sessions":[{"primary":true,"execStatus":"running","programStatus":{"state":"working"}}]}
+        ));
+        assert_eq!(agent_state(&s.host("demo").unwrap().boxes[0], reported), "working");
+        s.observe_home_boxes("demo", reported);
+        // The report goes stale, then comes back.
+        assert_eq!(reported_state(&s.host("demo").unwrap().boxes[0], reported + 3_600.0), "unavailable");
+        s.observe_home_boxes("demo", reported + 3_600.0);
+        s.observe_home_boxes("demo", reported + 1.0);
+        assert!(s.shell.home.feed.is_empty(), "no line for a stale report: {:?}", s.shell.home.feed);
+        // A real change still shows.
+        s.edit_host_inventory("demo").unwrap().boxes[0].runtime.runtime_state = Some("stopped".into());
+        s.observe_home_boxes("demo", reported + 2.0);
+        assert_eq!(s.shell.home.feed.front().map(|e| e.text.as_str()), Some("terraform-manager went to stopped"));
+    }
+
     #[test]
     fn an_agent_going_to_work_is_in_the_feed() {
         let mut s = demo_with_inline_jobs();
         s.shell.home = HomeState::default();
-        s.observe_home_boxes("demo", 100.0);
+        // Idle first: a box with no report yet is `unavailable`, and a move from that isn't news.
         let h = s.edit_host_inventory("demo").unwrap();
         let i = h.boxes.iter().position(|b| b.id == "demo-manager").unwrap();
+        h.boxes[i].runtime.agent_status = Some(serde_json::json!(
+            {"sessions":[{"primary":true,"execStatus":"running","programStatus":{"state":"idle"}}]}
+        ));
+        s.observe_home_boxes("demo", 100.0);
+        let h = s.edit_host_inventory("demo").unwrap();
         h.boxes[i].runtime.agent_status = Some(serde_json::json!(
             {"sessions":[{"primary":true,"execStatus":"running","programStatus":{"state":"working"}}]}
         ));

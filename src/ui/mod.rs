@@ -179,10 +179,11 @@ fn titlebar_inset(p: &Palette) -> El {
     if cfg!(target_os = "macos") { row().key("titlebar").w_full().h(28.0).fill(p.canvas).window_drag() } else { el() }
 }
 
-/// The new shell's window has no status bar unless something needs saying: a chord waiting for
-/// its second key, or reads that are paused or manual.
+/// The new shell's window has no status bar unless a chord is waiting for its second key. The
+/// classic bar's approvals count and refresh-policy badge belong to the classic window: Needs you
+/// and Settings say those in the new shell.
 fn status_bar_has_news(s: &State) -> bool {
-    s.leader.hint(&s.bindings).is_some() || !s.prefs.discobox_refresh_policy.is_normal()
+    s.leader.hint(&s.bindings).is_some()
 }
 
 /// One banner per computer in scope that is reconnecting or needs attention (§2.17).

@@ -3026,10 +3026,10 @@ mod new_shell {
     }
 
     #[test]
-    fn a_paused_read_policy_brings_the_status_bar_back_in_the_new_shell() {
+    fn a_paused_read_policy_does_not_bring_the_classic_status_bar_into_the_new_shell() {
         let mut s = open_box("demo-ui");
         s.prefs.discobox_refresh_policy.manual = true;
-        says(&scene(s), &["Manual refresh"]);
+        never_says(&scene(s), &["Manual refresh", "Approvals ("]);
     }
 
     #[test]
@@ -3562,6 +3562,15 @@ mod new_shell {
         apply(&mut s, Action::SignInCancel {}, None);
         wait(&mut s, 200.0, 4);
         assert!(s.signin().is_none());
+    }
+
+    /// The classic status bar (Approvals (n), Manual refresh) isn't the new shell's.
+    #[test]
+    fn the_new_shell_draws_no_classic_status_bar_for_manual_refresh() {
+        let mut s = shell();
+        s.prefs.discobox_refresh_policy.manual = true;
+        let a11y = scene(s);
+        never_says(&a11y, &["Manual refresh", "Approvals (", "approval-inbox"]);
     }
 
     /// Draws the state and hands it back, so a flow can go on after looking.
