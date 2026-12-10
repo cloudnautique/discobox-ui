@@ -59,6 +59,10 @@ would need enrolling on each server).
 - **A running box:** Terminal opens on a running box. ⚠ Opening a terminal **attaches**, which
   keeps a running box awake and **starts a stopped one**: open only boxes you are happy to wake.
   Prefer **Files** and **Details** for a first look.
+- **A stopped box:** clicking it only reads: its saved screen, read-only, and **Start** is the only
+  thing that starts it. Click one stopped box and watch it for a minute in the sidebar. **If it
+  starts or wakes, tell us which box and what it showed**: that is a bug (the app sends no start or
+  attach on a click, so a read it makes is waking it).
 - **The panel:** the pill bar at the top right of a box (tucked), then click it (or use the shortcut
   printed on it) to float it; **Dock** to dock it; the corner buttons move it. It shows what needs you,
   services and ports, and usage. Its **Usage** link opens Harnesses › Usage.

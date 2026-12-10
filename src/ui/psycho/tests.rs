@@ -3499,6 +3499,83 @@ mod new_shell {
         assert!(!rt.state.shell.panel.open, "and tucks it");
     }
 
+    /// Selecting a box only reads it: no attach, no new terminal, no tool, no box action, and no
+    /// request to a service or file route, whatever tab, panel or dock is showing. The reads the
+    /// app makes of a stopped or sleeping box are its inventory row, its terminals and its saved
+    /// screen (the Classic behaviour: a saved screen is shown read-only, and Start is explicit).
+    #[test]
+    fn selecting_a_stopped_or_sleeping_box_sends_nothing_that_starts_or_attaches() {
+        use crate::app::shell::PanelTab;
+        use crate::client::Operation;
+        for (label, state, display) in
+            [("stopped", "stopped", "stopped"), ("sleeping", "sleeping", "running"), ("idle", "idle", "stopped")]
+        {
+            for (interactive, docked, tab) in [
+                (true, false, None),
+                (false, false, None),
+                (true, true, Some(PanelTab::Overview)),
+                (true, false, Some(PanelTab::Services)),
+                (true, false, Some(PanelTab::Workers)),
+                (true, false, Some(PanelTab::Activity)),
+            ] {
+                let mut s = shell();
+                let server = std::sync::Arc::new(Server {
+                    demo: crate::client::DemoClient::new(true),
+                    asked: Default::default(),
+                    fail_meta: false.into(),
+                    demo_ui_is: Some((state, display)),
+                });
+                s.hosts[0].client = server.clone();
+                for b in &mut s.hosts[0].boxes {
+                    if b.id == "demo-ui" {
+                        b.runtime.runtime_state = Some(state.into());
+                        b.runtime.display_state = Some(display.into());
+                    }
+                }
+                let target = BoxRef::new("demo", "demo-ui");
+                assert!(!s.find_box(&target).unwrap().has_running_runtime(), "{label} isn’t running");
+                s.dock_panel(docked);
+                if interactive {
+                    s.select(target.clone());
+                } else {
+                    s.select_preview(target.clone());
+                }
+                if let Some(tab) = tab {
+                    s.open_panel(tab);
+                }
+                s.set_manager_tab(ManagerTab::Terminal);
+                for t in 0..14 {
+                    s.tick(100.0 + f64::from(t) * 4.0);
+                }
+                let mut rt = runtime(s);
+                rt.frame(1.0);
+                let s = &mut rt.state;
+                assert_eq!(s.live_selection, None, "{label}: no live terminal");
+                assert!(s.terminal().is_none(), "{label}: nothing attached");
+                assert!(s.pending_actions.is_empty(), "{label}: no action pending");
+                for r in server.asked.lock().unwrap().iter().filter(|r| r.sandbox_id.as_deref() == Some("demo-ui")) {
+                    assert!(
+                        !matches!(
+                            r.operation,
+                            Operation::NewShell
+                                | Operation::NewAgent
+                                | Operation::OpenTool
+                                | Operation::BoxAction
+                                | Operation::Services
+                                | Operation::Files
+                                | Operation::CreateBox
+                                | Operation::CloseShell
+                                | Operation::CloseTerminal
+                        ),
+                        "{label} ({interactive}/{docked}/{tab:?}): {:?} was sent on select: {}",
+                        r.operation,
+                        serde_json::to_string(r).unwrap_or_default()
+                    );
+                }
+            }
+        }
+    }
+
     #[test]
     fn clicking_a_running_box_puts_the_keyboard_in_its_terminal_docked_or_not() {
         let mut s = shell();
@@ -3923,6 +4000,8 @@ mod new_shell {
         demo: crate::client::DemoClient,
         asked: std::sync::Mutex<Vec<crate::client::Request>>,
         fail_meta: std::sync::atomic::AtomicBool,
+        /// The runtime state and display state the inventory reports for `demo-ui`, when set.
+        demo_ui_is: Option<(&'static str, &'static str)>,
     }
 
     impl crate::client::Client for Server {
@@ -3932,7 +4011,24 @@ mod new_shell {
             if r.action.as_deref() == Some("meta") && self.fail_meta.swap(false, Ordering::Relaxed) {
                 return Err(crate::client::ClientError::new("HTTP 500: the pool is busy."));
             }
-            let body = self.demo.perform(r)?;
+            let mut body = self.demo.perform(r)?;
+            if let Some((state, display)) = self.demo_ui_is {
+                let mut v: serde_json::Value = serde_json::from_slice(&body).unwrap();
+                let patch = |b: &mut serde_json::Value| {
+                    if b["id"] == "demo-ui" {
+                        b["runtime"]["runtimeState"] = state.into();
+                        b["runtime"]["displayState"] = display.into();
+                    }
+                };
+                match r.operation {
+                    crate::client::Operation::Sandboxes => {
+                        v["sandboxes"].as_array_mut().unwrap().iter_mut().for_each(patch)
+                    }
+                    crate::client::Operation::Sandbox => patch(&mut v),
+                    _ => {}
+                }
+                body = serde_json::to_vec(&v).unwrap();
+            }
             if r.operation == crate::client::Operation::CreateBox {
                 let mut b: serde_json::Value = serde_json::from_slice(&body).unwrap();
                 b.as_object_mut().unwrap().remove("meta");
@@ -3948,6 +4044,7 @@ mod new_shell {
             demo: crate::client::DemoClient::new(true),
             asked: Default::default(),
             fail_meta: fail_meta.into(),
+            demo_ui_is: None,
         });
         s.hosts.iter_mut().find(|h| h.id == host).unwrap().client = server.clone();
         server
