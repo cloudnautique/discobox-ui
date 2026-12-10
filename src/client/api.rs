@@ -201,7 +201,8 @@ fn route(req: &Request) -> Result<Call> {
                         body.insert("name".into(), serde_json::json!(name));
                     }
                     if let Some(tags) = &req.tags {
-                        body.insert("tags".into(), serde_json::json!(tags));
+                        // UpdateSandboxMetaBody: name, description, setTags, removeTags, and nothing else.
+                        body.insert("setTags".into(), serde_json::json!(tags));
                     }
                     if body.is_empty() {
                         return Err(ClientError::new("There is nothing to name or tag."));
@@ -816,6 +817,73 @@ mod tests {
         // A repository is pinned first (`create_box`), so `route` alone refuses to guess it.
         request.repository = Some("example/project".into());
         assert!(route(&request).is_err());
+    }
+
+    /// The onboarding box's create: the harness and the prompt. Its name and tags go with
+    /// `PATCH …/meta`, not in this body.
+    #[test]
+    fn creating_the_onboarding_box_sends_the_harness_and_prompt_and_leaves_name_and_tags_to_meta() {
+        let mut request = Request::new(Operation::CreateBox).project("p");
+        request.harness_id = Some("claude".into());
+        request.prompt = Some("Ask which repository.".into());
+        request.name = Some("Getting started".into());
+        request.tags = Some([("onboarding".to_owned(), String::new())].into());
+        let call = route(&request).expect("tags no longer refuse a create");
+        assert_eq!((call.method, call.path.as_str()), ("POST", "/projects/p/sandboxes"));
+        let body: Value = serde_json::from_slice(&call.body.unwrap()).unwrap();
+        let name = body["config"]["name"].as_str().unwrap().to_owned();
+        assert!(name.starts_with("box-"), "a handle, not the display name");
+        assert_eq!(
+            body,
+            json!({"config": {"name": name, "harnessConfigId": "claude", "prompt": ["Ask which repository."]}})
+        );
+    }
+
+    /// Create it: a manager is a box with the Discobox API, which is what lets it start workers.
+    /// The `manager` tag alone would not.
+    #[test]
+    fn a_managers_create_body_turns_the_discobox_api_on_and_carries_its_source_and_job() {
+        let mut request = Request::new(Operation::CreateBox).project("p");
+        request.harness_id = Some("claude".into());
+        request.prompt = Some("You are m. Your standing job: triage.".into());
+        request.discobox_api = Some(true);
+        request.tags = Some([("manager".to_owned(), String::new())].into());
+        let source = json!({"url": "https://github.com/acme/factory.git"});
+        let call = create_box_call(&request, "/projects/p", Some(source.clone())).unwrap();
+        let body: Value = serde_json::from_slice(&call.body.unwrap()).unwrap();
+        assert_eq!(
+            body,
+            json!({
+                "discoboxApi": true,
+                "config": {
+                    "name": body["config"]["name"],
+                    "harnessConfigId": "claude",
+                    "source": source,
+                    "prompt": ["You are m. Your standing job: triage."]
+                }
+            })
+        );
+        assert!(body.get("delegate").is_none() && body["config"].get("secrets").is_none(), "no secret is shared");
+    }
+
+    /// `PATCH …/meta` takes UpdateSandboxMetaBody: name, description, setTags, removeTags and
+    /// nothing else (`additionalProperties: false`), so a stray key is a refusal.
+    #[test]
+    fn naming_and_tagging_a_box_patches_its_meta_with_the_keys_the_server_accepts() {
+        let mut request = Request::new(Operation::BoxAction).project("p").sandbox("s").action("meta");
+        request.name = Some(" terraform-manager ".into());
+        request.tags = Some([("manager".to_owned(), String::new()), ("repo".to_owned(), "acme/x".to_owned())].into());
+        let call = route(&request).unwrap();
+        assert_eq!((call.method, call.path.as_str()), ("PATCH", "/projects/p/sandboxes/s/meta"));
+        let body: Value = serde_json::from_slice(&call.body.unwrap()).unwrap();
+        assert_eq!(body, json!({"name": "terraform-manager", "setTags": {"manager": "", "repo": "acme/x"}}));
+        let mut keys: Vec<_> = body.as_object().unwrap().keys().cloned().collect();
+        keys.sort();
+        assert_eq!(keys, ["name", "setTags"]);
+        let mut empty = request.clone();
+        empty.name = None;
+        empty.tags = None;
+        assert!(route(&empty).is_err(), "nothing to patch is refused, not sent");
     }
 
     #[test]
