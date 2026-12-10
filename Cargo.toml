@@ -124,3 +124,172 @@ inherits = "dev"
 
 [profile.ci.package."*"]
 opt-level = 0
+
+# Rendering and layout dominate the tests, and at opt-level 0 they take minutes; these match dev.
+[profile.ci.package.rune]
+opt-level = 2
+
+[profile.ci.package.rune-core]
+opt-level = 2
+
+[profile.ci.package.rune-edit]
+opt-level = 2
+
+[profile.ci.package.rune-gpu]
+opt-level = 2
+
+[profile.ci.package.rune-headless]
+opt-level = 2
+
+[profile.ci.package.rune-highlights]
+opt-level = 2
+
+[profile.ci.package.rune-image]
+opt-level = 2
+
+[profile.ci.package.rune-justify]
+opt-level = 2
+
+[profile.ci.package.rune-kit]
+opt-level = 2
+
+[profile.ci.package.rune-media]
+opt-level = 2
+
+[profile.ci.package.rune-motion]
+opt-level = 2
+
+[profile.ci.package.rune-paint]
+opt-level = 2
+
+[profile.ci.package.rune-present]
+opt-level = 2
+
+[profile.ci.package.rune-preview]
+opt-level = 2
+
+[profile.ci.package.rune-psychoscript]
+opt-level = 2
+
+[profile.ci.package.rune-spell]
+opt-level = 2
+
+[profile.ci.package.rune-staging]
+opt-level = 2
+
+[profile.ci.package.rune-taffy]
+opt-level = 2
+
+[profile.ci.package.rune-tiny-skia-path]
+opt-level = 2
+
+[profile.ci.package.rune-transfer]
+opt-level = 2
+
+[profile.ci.package.wgpu]
+opt-level = 2
+
+[profile.ci.package.wgpu-core]
+opt-level = 2
+
+[profile.ci.package.wgpu-hal]
+opt-level = 2
+
+[profile.ci.package.wgpu-naga-bridge]
+opt-level = 2
+
+[profile.ci.package.wgpu-types]
+opt-level = 2
+
+[profile.ci.package.naga]
+opt-level = 2
+
+[profile.ci.package.naga-types]
+opt-level = 2
+
+[profile.ci.package.parley]
+opt-level = 2
+
+[profile.ci.package.parley_data]
+opt-level = 2
+
+[profile.ci.package.parley_emoji]
+opt-level = 2
+
+[profile.ci.package.parley_engine]
+opt-level = 2
+
+[profile.ci.package.fontique]
+opt-level = 2
+
+[profile.ci.package.harfrust]
+opt-level = 2
+
+[profile.ci.package.skrifa]
+opt-level = 2
+
+[profile.ci.package.read-fonts]
+opt-level = 2
+
+[profile.ci.package.ttf-parser]
+opt-level = 2
+
+[profile.ci.package.tiny-skia]
+opt-level = 2
+
+[profile.ci.package.tiny-skia-path]
+opt-level = 2
+
+[profile.ci.package.kurbo]
+opt-level = 2
+
+[profile.ci.package.resvg]
+opt-level = 2
+
+[profile.ci.package.usvg]
+opt-level = 2
+
+[profile.ci.package.image]
+opt-level = 2
+
+[profile.ci.package.png]
+opt-level = 2
+
+[profile.ci.package.fdeflate]
+opt-level = 2
+
+[profile.ci.package.zune-jpeg]
+opt-level = 2
+
+[profile.ci.package.zune-core]
+opt-level = 2
+
+[profile.ci.package.alacritty_terminal]
+opt-level = 2
+
+[profile.ci.package.vte]
+opt-level = 2
+
+[profile.ci.package.regex-automata]
+opt-level = 2
+
+[profile.ci.package.regex-syntax]
+opt-level = 2
+
+[profile.ci.package.hashbrown]
+opt-level = 2
+
+[profile.ci.package.smallvec]
+opt-level = 2
+
+[profile.ci.package.bytemuck]
+opt-level = 2
+
+[profile.ci.package.euclid]
+opt-level = 2
+
+[profile.ci.package.unicode-segmentation]
+opt-level = 2
+
+[profile.ci.package.unicode-bidi]
+opt-level = 2
