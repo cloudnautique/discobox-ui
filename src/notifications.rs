@@ -8,6 +8,8 @@ use crate::work::{self, WorkState};
 use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{Sender, channel};
 
+#[cfg(target_os = "macos")]
+mod macos;
 #[cfg(windows)]
 mod windows;
 
@@ -27,8 +29,22 @@ impl Notice {
         }
     }
 
+    #[cfg(not(target_os = "macos"))]
     pub fn deliver(&self) -> Result<(), String> {
         self.show().map(drop)
+    }
+
+    /// Posts and waits for macOS's answer, which can include the permission prompt.
+    #[cfg(target_os = "macos")]
+    pub fn deliver(&self) -> Result<(), String> {
+        let (sender, receiver) = channel();
+        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |t| t.as_nanos());
+        macos::post(&format!("discobox-test-{nanos}"), &self.title, &self.body, move |result| {
+            let _ = sender.send(result);
+        });
+        receiver
+            .recv_timeout(std::time::Duration::from_secs(120))
+            .unwrap_or_else(|_| Err("macOS didn’t answer. Check System Settings › Notifications › Discobox.".into()))
     }
 
     #[cfg(windows)]
@@ -36,7 +52,7 @@ impl Notice {
         windows::show(self).map_err(|error| error.to_string())
     }
 
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "macos")))]
     fn show(&self) -> Result<Box<dyn FnOnce()>, String> {
         let mut native = notify_rust::Notification::new();
         native.summary(&self.title).appname("Discobox");
@@ -306,10 +322,54 @@ struct Delivery {
     changes: Changes,
 }
 
+#[cfg(target_os = "macos")]
+fn identifier(host: &str, key: &Key) -> String {
+    match key {
+        Key::Approval { kind, id } => format!("discobox:{host}:approval:{kind}:{id}"),
+        Key::Box(id) => format!("discobox:{host}:box:{id}"),
+    }
+}
+
 /// A single worker owns native handles and applies posts and withdrawals in order.
 pub struct NativeWorker(Sender<Delivery>);
 
 impl NativeWorker {
+    #[cfg(target_os = "macos")]
+    fn new(publish: impl Fn(Msg) + Send + 'static) -> Self {
+        let publish = std::sync::Arc::new(std::sync::Mutex::new(publish));
+        let (sender, receiver) = channel::<Delivery>();
+        std::thread::spawn(move || {
+            let mut visible: HashMap<(String, Key), String> = HashMap::new();
+            for Delivery { host, generation, changes } in receiver {
+                for key in changes.withdraw {
+                    if let Some(id) = visible.remove(&(host.clone(), key)) {
+                        macos::withdraw(&id);
+                    }
+                }
+                for (key, notice) in changes.post {
+                    let id = identifier(&host, &key);
+                    visible.insert((host.clone(), key.clone()), id.clone());
+                    let (publish, host, title) = (publish.clone(), host.clone(), notice.title.clone());
+                    // The answer arrives on a system queue; a refusal comes back as a failure to retry.
+                    macos::post(&id, &notice.title, &notice.body, move |result| {
+                        if let Err(error) = result {
+                            eprintln!("Couldn’t deliver a Discobox notification: {error}");
+                            let reply = Reply { host, generation, failures: vec![(key, title)] };
+                            if let Ok(publish) = publish.lock() {
+                                publish(Msg::Notifications(Box::new(reply)));
+                            }
+                        }
+                    });
+                }
+            }
+            for id in visible.into_values() {
+                macos::withdraw(&id);
+            }
+        });
+        Self(sender)
+    }
+
+    #[cfg(not(target_os = "macos"))]
     fn new(publish: impl Fn(Msg) + Send + 'static) -> Self {
         let (sender, receiver) = channel::<Delivery>();
         std::thread::spawn(move || {

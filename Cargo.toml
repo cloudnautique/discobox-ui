@@ -68,9 +68,9 @@ libc = "0.2"
 block2 = "0.6"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSWorkspace", "NSEvent", "NSView", "NSWindow", "block2"] }
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSBundle", "NSString", "NSURL"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSArray", "NSBundle", "NSError", "NSString", "NSURL"] }
+objc2-user-notifications = { version = "0.3.2", default-features = false, features = ["std", "block2", "UNNotificationContent", "UNNotificationRequest", "UNNotificationSettings", "UNNotificationSound", "UNNotificationTrigger", "UNUserNotificationCenter"] }
 keyring = { version = "3.6.3", features = ["apple-native"] }
-notify-rust = { version = "4.19", default-features = false, features = ["preview-macos-un"] }
 
 [dev-dependencies]
 # Writes the script boundary types to psycho/model.ts (`cargo test export_bindings`); tests only.
