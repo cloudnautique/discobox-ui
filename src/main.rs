@@ -992,6 +992,28 @@ fn main() {
                 }
                 s.jobs.set_inline(false);
             }),
+            ("shell-onboarding-handover", |s| {
+                managers_scene(s, None);
+                s.jobs.set_inline(true);
+                s.open_onboarding(app::onboarding::Step::Harness);
+                s.run_harness_check("demo", "demo-harness");
+                for t in 0..30 {
+                    s.tick(10.0 + f64::from(t));
+                }
+                s.start_onboarding();
+                for t in 0..8 {
+                    s.tick(60.0 + f64::from(t) * 5.0);
+                }
+                s.jobs.set_inline(false);
+                // What the agent wrote, as the app reads it (set after the last read).
+                s.shell.onboarding.proposal = app::onboarding::Proposal::parse(
+                    r#"{"name":"triage","repo":"acme/web","watch":["acme/web","acme/api"],"self":"acme/manager-triage","policies":26,"files":["manager.yaml","roles/manager-request.json","roles/github-create-repo.json","roles/github-push.json","README.md",".agents/skills/github/SKILL.md"],"ready":false}"#,
+                );
+                s.shell.onboarding.drafts = app::onboarding::Drafts {
+                    yaml: Some("owner: acme\ncoOwners: []\nrepos:\n  - name: acme/web\n    defaultBranch: main\n  - name: acme/manager-triage\n    defaultBranch: main\n    private: true\ngithub:\n  forkOwner: acme-bot\n".into()),
+                    diff: Some("-owner: ibuildthecloud\n+owner: acme\n-  forkOwner: ibuildthecloud-bot\n+  forkOwner: acme-bot\n".into()),
+                };
+            }),
             ("shell-pool-resources", |s| {
                 managers_scene(s, None);
                 s.jobs.set_inline(true);

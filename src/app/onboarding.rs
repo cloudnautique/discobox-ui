@@ -39,6 +39,8 @@ pub struct Proposal {
     pub ready: bool,
     /// How many policies the agent's `roles/manager-request.json` holds, of at most `POLICY_LIMIT`.
     pub policies: Option<u32>,
+    /// Every file the agent changed in its copy (`files`), so the person sees what it touches.
+    pub files: Vec<String>,
 }
 
 /// The most policies one access request may hold.
@@ -135,6 +137,11 @@ impl Proposal {
             fork: slug_of(&["fork", "fork_repo", "forkRepo"]),
             config_repo: slug_of(&["self", "config_repo", "configRepo", "config"]),
             ready: false,
+            files: object
+                .get("files")
+                .and_then(serde_json::Value::as_array)
+                .map(|a| a.iter().filter_map(|f| f.as_str().map(str::to_owned)).collect())
+                .unwrap_or_default(),
             policies: object.get("policies").and_then(serde_json::Value::as_u64).and_then(|n| u32::try_from(n).ok()),
         };
         let said_ready = object.get("ready").or_else(|| object.get("final")).and_then(serde_json::Value::as_bool);
@@ -292,7 +299,7 @@ and delegate `github-deliver` and the roles the skills name. The file may hold a
 delegate together, plus the create-repository policy below). Count them after every change and tell the person when it gets close; if it would exceed 32, \
 say which repository to drop before you go on. manager.yaml must hold no personal data (no email addresses): a public \
 repository is public.\n\
-A copy breaks these hardcoded references to discobox-ai/manager, so change each to the new repository in your copy: \
+A copy breaks every hardcoded reference to discobox-ai/manager, so REWRITE them in your copy to <owner>/manager-<name> (the repository itself, its https and .git URLs, and the owner and repo arguments of the policies). Find them with `grep -rIl 'discobox-ai/manager' . --exclude-dir=.git --exclude-dir=node_modules`, change each, and run the grep again until only deliberate reads of the upstream remain. The ones I know of: \
 `.agents/skills/github/SKILL.md` (the section 'Pushing to discobox-ai/manager' fetches and pushes to \
 https://github.com/discobox-ai/manager.git), the `start`, `pause`, `stop`, `workers` and `triage-intake` skills (each says \
 'Pushing to discobox-ai/manager'), `roles/manager-request.json` and `roles/github-push.json` (owner discobox-ai, repo \
@@ -303,7 +310,7 @@ Write proposal.json as soon as you know the name and rewrite it whole each time 
 object and nothing else: {\"name\": \"the manager's name\", \"repo\": \"owner/name of the first repository it \
 watches\", \"watch\": [\"owner/name\", \"...every repository it watches\"], \"self\": \"owner/manager-<name>\", \
 \"source\": \"discobox-ai/manager\", \"policies\": <the number of policies in manager-request.json>, \"ready\": false}. \
-Keep the draft as ~/.discobox/proposals/manager.yaml, rewritten whole as it changes. Before you create the manager, write \
+List every file you changed in proposal.json as \"files\": [\"relative/path\", ...], and keep it complete: Discobox shows it, and it is the list you copy into the manager. Keep the draft as ~/.discobox/proposals/manager.yaml, rewritten whole as it changes. Before you create the manager, write \
 ~/.discobox/proposals/manager.diff, the output of `diff -u` of the upstream manager.yaml against yours.\n\
 You have no GitHub access, and need none: clone the public upstream anonymously \
 (`git clone https://github.com/discobox-ai/manager`) into a scratch folder, do the editing there, and never create a \

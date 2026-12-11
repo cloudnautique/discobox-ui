@@ -4942,10 +4942,10 @@ mod new_shell {
         assert!(s.agent_creates());
         let a11y = scene_of(&mut s);
         says(&a11y, &["It can create boxes for you", "Only you can approve access"]);
-        never_says(&a11y, &["Create it"]);
+        never_says(&a11y, &["Create it", "NEW MANAGER"]);
         // The agent drafts: the app shows it, read-only, and the budget as repositories are added.
         s.shell.onboarding.proposal = crate::app::onboarding::Proposal::parse(
-            r#"{"name":"triage","repo":"acme/web","watch":["acme/web","acme/api"],"self":"acme/manager-triage","policies":28,"ready":true}"#,
+            r#"{"name":"triage","repo":"acme/web","watch":["acme/web","acme/api"],"self":"acme/manager-triage","policies":28,"files":["manager.yaml","roles/manager-request.json"],"ready":true}"#,
         );
         s.shell.onboarding.drafts = crate::app::onboarding::Drafts {
             yaml: Some("owner: acme\nrepos:\n  - name: acme/web\n".into()),
@@ -4953,7 +4953,17 @@ mod new_shell {
         };
         assert!(s.proposal_waiting().is_none() && !s.shell.onboarding.sheet, "no confirmation sheet");
         let a11y = scene_of(&mut s);
-        says(&a11y, &["manager.yaml, as drafted", "owner: acme", "What it changes", "acme/manager-triage"]);
+        says(
+            &a11y,
+            &[
+                "manager.yaml, as drafted",
+                "owner: acme",
+                "What it changes",
+                "acme/manager-triage",
+                "Files it changes in its copy (2)",
+                "roles/manager-request.json",
+            ],
+        );
         says(&a11y, &["Claude Code, fixed", "28 of 31 policies: close to the limit", "must hold no personal data"]);
         s.shell.onboarding.proposal.as_mut().unwrap().policies = Some(33);
         says(&scene_of(&mut s), &["33 of 31 policies: over the limit"]);

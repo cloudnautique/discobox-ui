@@ -142,6 +142,12 @@ function HandOverCard({ h }: { h: HandOver }) {
           </col>
         </col>
       )}
+      {h.files.length > 0 && (
+        <col w="full" gap={4}>
+          <text {...T.caption} color="text-secondary">{`Files it changes in its copy (${h.files.length})`}</text>
+          <text size={11} color="text" wrap selectable>{h.files.join("\n")}</text>
+        </col>
+      )}
       <text {...T.caption} wrap>A copy of the manager repository is public if its repository is, so manager.yaml must hold no personal data.</text>
       {h.created ? (
         <row gap={8}>
@@ -183,7 +189,7 @@ export function onboardingAgent(_view: unknown, m: AgentStepModel) {
       <row w="full" grow={1} minH={0}>
         <col grow={1} minW={0} h="full">
           <col grow={1} minH={0} w="full"><slot name="onboarding-terminal" /></col>
-          {m.handOver !== undefined && (
+          {m.handOver !== undefined && (m.handOver.name !== "" || m.handOver.draft !== "" || m.handOver.created) && (
             <col w="full" px={14} py={10}><HandOverCard h={m.handOver} /></col>
           )}
           {m.proposal !== undefined && (

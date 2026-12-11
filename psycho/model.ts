@@ -520,6 +520,10 @@ draft: string,
  */
 diff: string, 
 /**
+ * Every file the agent changed in the manager's copy.
+ */
+files: Array<string>, 
+/**
  * The manager the agent made and released, when it exists.
  */
 created: boolean, };

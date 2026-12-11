@@ -201,6 +201,8 @@ pub struct HandOver {
     pub draft: String,
     /// What the draft changes against the upstream `manager.yaml`, or empty.
     pub diff: String,
+    /// Every file the agent changed in the manager's copy.
+    pub files: Vec<String>,
     /// The manager the agent made and released, when it exists.
     pub created: bool,
 }
@@ -308,6 +310,7 @@ pub fn agent_step(s: &State, h: &crate::app::Host, b: &crate::model::Sandbox, an
         repo: p.map(|p| p.config_repo.clone()).unwrap_or_default(),
         draft: o.drafts.yaml.clone().unwrap_or_default(),
         diff: o.drafts.diff.clone().unwrap_or_default(),
+        files: p.map(|p| p.files.clone()).unwrap_or_default(),
         created,
     });
     let old_so_far = vec![
