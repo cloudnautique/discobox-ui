@@ -77,6 +77,8 @@ pub struct TaskRail {
     focus_mode: bool,
     maximized: Option<Maximized>,
     pub(crate) focus_agent: Option<BoxRef>,
+    /// A click on a pane wants the keyboard once that pane's terminal is the live one.
+    pub(crate) focus_terminal: bool,
 }
 
 struct Maximized {
@@ -148,6 +150,11 @@ impl State {
         {
             self.show_terminal(&id);
         }
+    }
+
+    /// True once, after a pane click: the caller focuses the live terminal when it is shown.
+    pub fn take_terminal_focus(&mut self) -> bool {
+        std::mem::take(&mut self.task_rail.focus_terminal)
     }
 
     pub fn take_agent_focus(&mut self) -> bool {

@@ -124,6 +124,11 @@ impl State {
     /// Make a pane the live terminal: a shell's tab, or the agent. A pane already showing stays.
     pub fn bring_pane_forward(&mut self, exec: &str) {
         let Some(d) = self.details.as_ref() else { return };
+        if !d.execs.iter().any(|e| e.id == exec) {
+            return;
+        }
+        // One click: the pane that was clicked also gets the keyboard once it is live.
+        self.task_rail.focus_terminal = true;
         if d.exec.as_deref() == Some(exec) {
             return;
         }

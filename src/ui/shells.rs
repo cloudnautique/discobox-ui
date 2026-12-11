@@ -82,7 +82,7 @@ pub fn panes(s: &State, b: &Sandbox, p: &Palette) -> El {
                     .px(8.0)
                     .gap(4.0)
                     .center_y()
-                    .on_press(move |s: &mut State| s.open_shell_tab(&id))
+                    .on_press(move |s: &mut State| s.bring_pane_forward(&id))
                     .child(
                         text(title).font(font::CAPTION_SEMIBOLD).truncate().color(if active == Some(e.id.as_str()) {
                             p.accent
@@ -184,7 +184,7 @@ fn shell_tab(s: &State, e: &Exec, shown: bool, p: &Palette) -> El {
                 .role("tab")
                 .checked(shown)
                 .label(title.clone())
-                .on_press(move |s: &mut State| s.open_shell_tab(&id))
+                .on_press(move |s: &mut State| s.bring_pane_forward(&id))
                 .child(icon(&icons::TERMINAL, 12.0).color(p.text_secondary))
                 .child(text(title).font(font::CALLOUT).color(p.text)),
         )

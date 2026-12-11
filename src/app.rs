@@ -3428,8 +3428,13 @@ mod tests {
         let shell = s.details.as_ref().unwrap().execs.iter().find(|e| e.is_shell()).unwrap().id.clone();
         s.bring_pane_forward(&shell);
         assert_eq!(shown(&s), shell, "and a shell's snapshot the same");
+        assert!(s.take_terminal_focus(), "a click asks for the keyboard too, once");
+        assert!(!s.take_terminal_focus());
         s.bring_pane_forward("nope");
         assert_eq!(shown(&s), shell, "an unknown pane changes nothing");
+        assert!(!s.take_terminal_focus(), "and asks for nothing");
+        s.bring_pane_forward(&shell);
+        assert!(s.take_terminal_focus(), "clicking the pane that is already live still gives it the keyboard");
     }
 
     #[test]
