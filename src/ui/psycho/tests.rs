@@ -2968,6 +2968,40 @@ mod new_shell {
         assert_eq!(rt.state.approvals.review.as_ref().map(|r| r.item.key.id.clone()).as_deref(), Some("demo-request"));
     }
 
+    /// The approval sheet names the box the way the sidebar does, not by its id.
+    #[test]
+    fn the_approval_sheet_names_the_box_not_its_id() {
+        let mut rt = runtime(shell());
+        press(&mut rt, "side-needs-demo-credential-demo-request");
+        rt.frame(0.5);
+        let a11y = rt.a11y_json();
+        says(&a11y, &["Native macOS workspace"]);
+        never_says(&a11y, &["demo-ui"]);
+    }
+
+    /// A notice belongs to the page it appeared on.
+    #[test]
+    fn a_notice_goes_when_you_open_another_page_or_box() {
+        let mut s = shell();
+        s.open_home();
+        s.notice = Some(("Sign-in to X cancelled. Nothing was saved.".into(), false));
+        s.tick(1.0);
+        s.tick(2.0);
+        assert!(s.notice.is_some(), "it stays while you stay");
+        s.open_onboarding(crate::app::onboarding::Step::Harness);
+        s.tick(3.0);
+        assert!(s.notice.is_none(), "another page lets it go");
+        // One set while it navigates (the result of an action) is seen on the page it lands on.
+        s.notice = Some(("Archived X.".into(), false));
+        s.open_home();
+        s.tick(4.0);
+        assert!(s.notice.is_some());
+        let first = s.hosts[0].boxes[0].id.clone();
+        s.select(BoxRef::new("demo", &first));
+        s.tick(5.0);
+        assert!(s.notice.is_none(), "another box too");
+    }
+
     #[test]
     fn home_all_and_plus_do_what_the_sidebar_says() {
         let mut rt = runtime(shell());

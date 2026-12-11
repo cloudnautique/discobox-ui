@@ -492,6 +492,8 @@ pub struct State {
     pub sidebar_width: f32,
     /// A one-line notice under the toolbar: what the last command did or why it failed.
     pub notice: Option<(String, bool)>,
+    /// Where the notice was first seen: moving to another page or box lets it go.
+    notice_seen: Option<(String, (crate::app::shell::Page, Option<BoxRef>))>,
     pub pending_actions: Vec<(BoxRef, String)>,
     /// Boxes created with a repository, while the server takes their source, and why one failed.
     pub source_deliveries: std::collections::HashMap<BoxRef, new_box::SourceDelivery>,
@@ -571,6 +573,7 @@ impl State {
             tag_match_all: true,
             sidebar_width: 282.0,
             notice: None,
+            notice_seen: None,
             pending_actions: Vec::new(),
             source_deliveries: std::collections::HashMap::new(),
             box_selection: Vec::new(),
@@ -1131,6 +1134,29 @@ impl State {
     }
 
     /// Land answers and run the clocks. True when anything a view reads changed.
+    /// A notice belongs to the page it appeared on: opening another page or box clears it.
+    fn expire_notice(&mut self) -> bool {
+        let here = (self.shell.page, self.selected.clone());
+        let Some((text, _)) = &self.notice else {
+            self.notice_seen = None;
+            return false;
+        };
+        match &self.notice_seen {
+            Some((seen, at)) if seen == text => {
+                if *at == here {
+                    return false;
+                }
+                self.notice = None;
+                self.notice_seen = None;
+                true
+            }
+            _ => {
+                self.notice_seen = Some((text.clone(), here));
+                false
+            }
+        }
+    }
+
     pub fn tick(&mut self, now: f64) -> bool {
         let mut changed = self.action_sheet_wake().is_some_and(|at| now >= at);
         self.now = now;
@@ -1142,6 +1168,7 @@ impl State {
         for msg in self.jobs.drain() {
             changed |= self.apply(msg, now);
         }
+        changed |= self.expire_notice();
         let manual = self.prefs.discobox_refresh_policy.manual;
         let due: Vec<(String, bool)> = self
             .hosts
