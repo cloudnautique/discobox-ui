@@ -48,12 +48,32 @@ impl Endpoints {
 
 fn client() -> Result<reqwest::Client, String> {
     let _ = rustls::crypto::ring::default_provider().install_default();
-    reqwest::Client::builder()
+    with_proxies(reqwest::Client::builder(), |name| std::env::var(name).ok())
         .timeout(TIMEOUT)
         .redirect(reqwest::redirect::Policy::none())
         .user_agent("discobox-desktop")
         .build()
         .map_err(|e| format!("Couldn’t start a connection to GitHub: {e}"))
+}
+
+/// The proxies from the environment, with loopback never sent through one (a local listener or
+/// fake is unreachable from a proxy) and `NO_PROXY` honoured on top.
+fn with_proxies(builder: reqwest::ClientBuilder, env: impl Fn(&str) -> Option<String>) -> reqwest::ClientBuilder {
+    let get = |name: &str| env(name).or_else(|| env(&name.to_lowercase())).filter(|v| !v.is_empty());
+    let bypass = format!("localhost,127.0.0.1,::1,{}", get("NO_PROXY").unwrap_or_default());
+    let mut builder = builder.no_proxy();
+    type Make = fn(String) -> reqwest::Result<reqwest::Proxy>;
+    let kinds: [(&str, Make); 3] = [
+        ("ALL_PROXY", |u| reqwest::Proxy::all(u)),
+        ("HTTP_PROXY", |u| reqwest::Proxy::http(u)),
+        ("HTTPS_PROXY", |u| reqwest::Proxy::https(u)),
+    ];
+    for (name, make) in kinds {
+        if let Some(proxy) = get(name).and_then(|url| make(url).ok()) {
+            builder = builder.proxy(proxy.no_proxy(reqwest::NoProxy::from_string(&bypass)));
+        }
+    }
+    builder
 }
 
 fn form(pairs: &[(&str, &str)]) -> String {
@@ -390,6 +410,34 @@ pub(crate) mod tests {
             }
         });
         Fake { endpoints: Endpoints { web: base.clone(), api: base }, seen }
+    }
+
+    /// With a proxy configured, loopback is still reached directly, and other hosts go through it
+    /// unless `NO_PROXY` names them.
+    #[tokio::test]
+    async fn loopback_is_never_proxied_and_no_proxy_is_honoured() {
+        let proxy = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let url = format!("http://{}", proxy.local_addr().unwrap());
+        let env = |no_proxy: &'static str| {
+            let url = url.clone();
+            move |name: &str| match name {
+                "HTTP_PROXY" | "HTTPS_PROXY" | "ALL_PROXY" => Some(url.clone()),
+                "NO_PROXY" => Some(no_proxy.to_owned()),
+                _ => None,
+            }
+        };
+        let seen = tokio::spawn(async move { proxy.accept().await.is_ok() });
+        let fake = fake(vec![("/ok", 200, "{}".into())]).await;
+        let direct = with_proxies(reqwest::Client::builder(), env("")).build().unwrap();
+        assert_eq!(direct.get(format!("{}/ok", fake.endpoints.api)).send().await.unwrap().status(), 200);
+        assert!(!seen.is_finished(), "the loopback request went through the proxy");
+        // A named exception is honoured; anything else is sent to the proxy.
+        let skip = with_proxies(reqwest::Client::builder(), env("203.0.113.7")).build().unwrap();
+        let _ = skip.get("http://203.0.113.7:81/").timeout(Duration::from_millis(300)).send().await;
+        assert!(!seen.is_finished(), "NO_PROXY was ignored");
+        let via = with_proxies(reqwest::Client::builder(), env("")).build().unwrap();
+        let _ = via.get("http://203.0.113.8:81/").timeout(Duration::from_millis(300)).send().await;
+        assert!(seen.await.unwrap(), "other hosts should use the proxy");
     }
 
     #[tokio::test]
