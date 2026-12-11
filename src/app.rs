@@ -921,7 +921,7 @@ impl State {
         self.shell_operations.retain(|target, _| target.host != host_id);
         let Some(h) = self.edit_host_inventory(host_id) else { return };
         h.generation += 1;
-        h.events = Default::default();
+        h.events = crate::event_inventory::EventInventory::seeded(h.boxes.clone());
         h.created_during_refresh.clear();
         h.reads.retire();
         // Answers to the old generation are dropped, so nothing is in flight for this one.
@@ -1509,7 +1509,7 @@ impl State {
         self.cancel_settings_connect(host);
         let Some(h) = self.edit_host_inventory(host) else { return };
         h.refreshing = false;
-        h.events = Default::default();
+        h.events = crate::event_inventory::EventInventory::seeded(h.boxes.clone());
         h.failure = Some(e.clone());
         if e.kind == ErrorKind::Transport {
             let wait = BACKOFF[(h.failures as usize).min(BACKOFF.len() - 1)] * jitter(&h.id, h.failures);
