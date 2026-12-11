@@ -35,6 +35,7 @@ pub mod new_box;
 pub mod onboarding;
 pub mod panel;
 pub mod pool;
+pub mod identities;
 pub mod settings;
 pub mod shell;
 pub mod signin;
@@ -62,7 +63,7 @@ const EMBEDDED: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/psycho_sou
 
 /// The views `psycho/init.tsx` exports, each `name(view, model)`. Pinned on every VM start, so
 /// a hot reload that drops one shows an error in its place instead of a stale view.
-const VIEWS: [&str; 24] = [
+const VIEWS: [&str; 25] = [
     "inspector",
     "usageShelf",
     "boxList",
@@ -87,6 +88,7 @@ const VIEWS: [&str; 24] = [
     "onboardingHarness",
     "onboardingAgent",
     "signIn",
+    "identitiesPage",
 ];
 
 /// What a view that couldn't draw shows in its place: a visible panel naming the view and why, never
@@ -330,6 +332,13 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::ComputerMenu {}
         | Action::ShellSetup { .. } => shell::apply(s, action, tx),
         Action::HomeReview { .. } => home::apply(s, action),
+        Action::IdentityConnect { .. }
+        | Action::IdentityOpenDevice {}
+        | Action::IdentityApprove {}
+        | Action::IdentityCancel {}
+        | Action::IdentityAddToken {}
+        | Action::IdentityReconnect { .. }
+        | Action::IdentityRemove { .. } => identities::apply(s, action),
         Action::OnboardingChoose { .. }
         | Action::OnboardingCancel {}
         | Action::OnboardingStart {}

@@ -313,6 +313,20 @@ pub enum Action {
     ShellSetup {
         target: super::shell::SetupTarget,
     },
+    // GitHub accounts (`identities.rs`, a mocked prototype).
+    IdentityConnect {
+        bot: bool,
+    },
+    IdentityOpenDevice {},
+    IdentityApprove {},
+    IdentityCancel {},
+    IdentityAddToken {},
+    IdentityReconnect {
+        id: u32,
+    },
+    IdentityRemove {
+        id: u32,
+    },
     // Onboarding (`onboarding.rs`).
     /// Picks a harness on step 1.
     OnboardingChoose {

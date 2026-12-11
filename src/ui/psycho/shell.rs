@@ -303,6 +303,7 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         Action::ShellReview { host, kind, id } => s.review_approval_row(Key { host, kind, id }),
         Action::ShellInbox {} => s.open_approvals(),
         Action::ShellSetup { target: SetupTarget::Harnesses } => s.open_harnesses(HarnessTab::Harnesses),
+        Action::ShellSetup { target: SetupTarget::Credentials } => s.open_identities(),
         Action::ShellSetup { target } => crate::settings::open(
             s,
             Some(match target {

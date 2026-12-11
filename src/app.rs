@@ -11,6 +11,7 @@ pub mod editor;
 pub mod github_access;
 pub mod harness_check;
 pub mod home;
+pub mod identities;
 pub mod manager_files;
 pub mod managers;
 pub mod new_box;
