@@ -228,14 +228,42 @@ pub fn resolve_url(url: &str, reference: Option<&str>) -> Result<Pinned, String>
         }
     })?;
     if !output.status.success() {
-        let why = String::from_utf8_lossy(&output.stderr);
-        let why = why.lines().map(str::trim).rfind(|l| !l.is_empty()).unwrap_or("it didn’t answer");
-        return Err(format!(
-            "Couldn’t read {url}: {}. If it’s private, Git on this computer must be able to sign in to it.",
-            redact(why)
-        ));
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(describe_failure(url, &stderr));
     }
     parse_ls_remote(&String::from_utf8_lossy(&output.stdout), reference, explicit)
+}
+
+/// What a failed `ls-remote` means for the person: a repository that isn't there, one that needs
+/// a sign-in, or something else. Git says "not found" outright for some hosts; GitHub answers a
+/// missing repository and a private one the same way (a refused sign-in), so for it the message
+/// names both, leading with the one a new repository usually is.
+fn describe_failure(url: &str, stderr: &str) -> String {
+    let lower = stderr.to_lowercase();
+    let github = url.contains("github.com");
+    let name = url
+        .trim_end_matches('/')
+        .trim_end_matches(".git")
+        .rsplit("github.com")
+        .next()
+        .map(|rest| rest.trim_start_matches(['/', ':']))
+        .filter(|rest| github && !rest.is_empty())
+        .unwrap_or(url);
+    if lower.contains("not found") || lower.contains("does not exist") || lower.contains("error: 404") {
+        return format!("{name} doesn’t exist. Create it or drop it from the proposal.");
+    }
+    let needs_sign_in = lower.contains("could not read username")
+        || lower.contains("authentication failed")
+        || lower.contains("terminal prompts disabled");
+    if needs_sign_in && github {
+        return format!(
+            "{name} doesn’t exist on GitHub, or it’s private and Git on this computer can’t sign in to it. \
+             Create it or drop it from the proposal."
+        );
+    }
+    let why = stderr.lines().map(str::trim).rfind(|l| !l.is_empty()).unwrap_or("it didn’t answer");
+    let tail = if needs_sign_in { " Git on this computer must be able to sign in to it." } else { "" };
+    format!("Couldn’t read {url}: {}.{tail}", redact(why))
 }
 
 /// Drop a password or token Git echoed from a URL.
@@ -362,6 +390,23 @@ mod tests {
                 "destination": {"directory": "/workspace/my-repo-x", "workingDirectory": "/workspace/my-repo-x/a/b"},
             })
         );
+    }
+
+    #[test]
+    fn a_missing_repository_is_told_apart_from_a_failed_sign_in() {
+        let gh = "fatal: could not read Username for 'https://github.com': terminal prompts disabled";
+        let url = "https://github.com/discobox-ai/test-manager-config.git";
+        assert_eq!(
+            describe_failure(url, gh),
+            "discobox-ai/test-manager-config doesn’t exist on GitHub, or it’s private and Git on this computer \
+             can’t sign in to it. Create it or drop it from the proposal."
+        );
+        assert_eq!(
+            describe_failure(url, "remote: Repository not found.\nfatal: repository 'x' not found"),
+            "discobox-ai/test-manager-config doesn’t exist. Create it or drop it from the proposal."
+        );
+        let other = describe_failure("https://git.example/x.git", "fatal: unable to access: Could not resolve host");
+        assert!(other.starts_with("Couldn’t read https://git.example/x.git: fatal: unable to access"), "{other}");
     }
 
     #[test]

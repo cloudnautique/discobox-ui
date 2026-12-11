@@ -1459,9 +1459,10 @@ impl State {
                     self.live_selection = Some(target.clone());
                 }
                 if result.is_ok() && action == "archive" && self.managers_shell() {
-                    // Offer the purge right away: the section opens with this box ticked.
+                    // The section opens so the box is easy to find, but nothing in it is ticked: a
+                    // purge is permanent, and only a deliberate tick (or Purge on a row) starts one.
                     self.shell.archived_open = true;
-                    self.shell.archive_picks = vec![target.clone()];
+                    self.shell.archive_picks.clear();
                 }
                 if let Some(sheet) = sheet {
                     if result.is_ok() && action == "purge" {

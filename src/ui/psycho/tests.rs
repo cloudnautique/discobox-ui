@@ -3908,13 +3908,17 @@ mod new_shell {
     }
 
     #[test]
-    fn archiving_opens_the_section_with_that_box_ready_to_purge() {
+    fn archiving_opens_the_section_but_never_ticks_a_box_for_purge() {
         let mut s = shell();
         assert!(!s.shell.archived_open);
+        // An earlier tick doesn't survive an archive either.
+        s.shell.archive_picks = vec![BoxRef::new("demo", "demo-tests")];
         archive(&mut s, &["demo-api"]);
         assert!(s.shell.archived_open);
-        assert_eq!(s.shell.archive_picks, vec![BoxRef::new("demo", "demo-api")]);
-        says(&scene(s), &["Purge 1", "Review API pagination"]);
+        assert!(s.shell.archive_picks.is_empty(), "nothing is ticked for purge");
+        let a11y = scene(s);
+        says(&a11y, &["Review API pagination"]);
+        never_says(&a11y, &["Purge 1"]);
     }
 
     #[test]

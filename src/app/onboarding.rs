@@ -700,7 +700,12 @@ impl State {
         match reply.result {
             Ok((found, trail)) => {
                 crate::diag::log_changed("proposal.read", "proposal", format!("read on {}: {trail}", reply.target.id));
-                o.proposal = found.or(o.proposal.take());
+                let next = found.or_else(|| o.proposal.clone());
+                // A failure belongs to the proposal it was made for: a changed one starts clean.
+                if o.proposal != next {
+                    o.create_error = None;
+                }
+                o.proposal = next;
             }
             Err(e) => crate::diag::log_changed(
                 "proposal.read",
@@ -931,7 +936,30 @@ async fn read_proposal(access: Access) -> Result<(Option<Proposal>, String)> {
 
 #[cfg(test)]
 mod tests {
-    use super::Proposal;
+    use super::{Proposal, ProposalReply};
+    use crate::app::{BoxRef, State};
+    use crate::prefs::Prefs;
+
+    fn reply(s: &State, found: Option<Proposal>) -> ProposalReply {
+        let generation = s.hosts[0].generation;
+        ProposalReply { target: BoxRef::new("demo", "demo-api"), generation, result: Ok((found, String::new())) }
+    }
+
+    #[test]
+    fn a_create_failure_goes_when_the_proposal_changes_and_stays_when_it_does_not() {
+        let mut s = State::new(vec![crate::hosts::demo()], Prefs::default());
+        let a = Proposal::parse(r#"{"name":"m","repo":"a/b","job":"j","ready":true}"#).unwrap();
+        let c = Proposal::parse(r#"{"name":"m","repo":"a/b","job":"other","ready":true}"#).unwrap();
+        s.apply_proposal(reply(&s, Some(a.clone())));
+        s.shell.onboarding.create_error = Some("Couldn’t create the manager.".into());
+        // Read again, nothing new (half written file, or the same proposal): the error stays.
+        s.apply_proposal(reply(&s, None));
+        s.apply_proposal(reply(&s, Some(a.clone())));
+        assert!(s.shell.onboarding.create_error.is_some());
+        // The agent rewrote the proposal: the old failure isn't about this one.
+        s.apply_proposal(reply(&s, Some(c)));
+        assert!(s.shell.onboarding.create_error.is_none());
+    }
 
     #[test]
     fn a_whole_proposal_is_ready_to_create() {

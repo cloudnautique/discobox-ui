@@ -66,7 +66,7 @@ Prototype: `shell.tsx`. Width 232. Replaces the classic sidebar when the new she
      time, *Purged automatically 24 hours after it was archived.*), and *Restore* and *Purge*,
      which open the same confirmation sheets as the box menu. *Select all* and *Purge <n>*
      (the ticked ones, together) sit in the header. Archiving a box, from the ⋯ menu or the
-     sidebar row's menu, opens the section with that box ticked, so Purge is one press away.
+     sidebar row's menu, opens the section, with nothing ticked: a purge is permanent, so it starts only from a deliberate tick or a row's Purge.
 4. Setup, three icons in a row: *Harnesses* (glyph *Hs*), *Credentials* (*K*), *Settings*
    (*S*). The Harnesses icon carries the harness state: an accent dot and the badge *Set up*,
    *Sign in* or *Finish* (none, refused, pending), or an ink dot when ready (DESIGN, Harness
