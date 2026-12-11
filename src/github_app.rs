@@ -101,6 +101,8 @@ pub fn manifest(name: &str, redirect_url: &str) -> Value {
             "contents": "write",
             "pull_requests": "write",
             "issues": "write",
+            "administration": "write",
+            "workflows": "write",
             "metadata": "read",
         },
     })
@@ -404,6 +406,7 @@ pub(crate) mod tests {
         let start = http.get(format!("http://127.0.0.1:{}/start", listener.port)).send().await.unwrap();
         let page = start.text().await.unwrap();
         assert!(page.contains("/settings/apps/new?state="), "{page}");
+        assert!(page.contains("administration") && page.contains("workflows"));
         assert!(page.contains(&format!("127.0.0.1:{}/callback", listener.port)), "{page}");
         assert!(page.contains("pull_requests"));
         // A callback with the wrong state is refused and gives no code.

@@ -15,7 +15,8 @@ in this checklist has been run against real GitHub yet: where a screen differs, 
    you to finish creating the app in your browser…”. Your browser opens a page that says “Opening
    GitHub…” and then GitHub's *Register new GitHub App* page, already filled in: name
    `discobox-<this computer>` (it must be unique on GitHub; change it if it is taken), permissions
-   *Contents*, *Pull requests*, *Issues* = read and write and *Metadata* = read-only, no webhook.
+   *Contents*, *Pull requests*, *Issues*, *Administration* (creates repos) and *Workflows* (pushes
+   to `.github/workflows`) = read and write, and *Metadata* = read-only, no webhook.
    Press **Create GitHub App**. The browser then says “Your GitHub app is created. You can close
    this tab…”. In the app, step 1 ticks and step 2 opens.
 
