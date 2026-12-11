@@ -31,6 +31,8 @@ struct Seen {
     title: String,
     state: &'static str,
     archived: bool,
+    /// A box the app made for a moment (a sign-in or a check): not news.
+    transient: bool,
 }
 
 #[derive(Default)]
@@ -88,7 +90,12 @@ fn flaps(was: &str, now: &str) -> bool {
 }
 
 fn seen(b: &Sandbox, wall: f64) -> Seen {
-    Seen { title: b.title().to_owned(), state: reported_state(b, wall), archived: b.is_archived() }
+    Seen {
+        title: b.title().to_owned(),
+        state: reported_state(b, wall),
+        archived: b.is_archived(),
+        transient: b.tag(super::signin::TAG).is_some() || b.tag(super::harness_check::TAG).is_some(),
+    }
 }
 
 /// What changed between two listings of one computer, as feed lines.
@@ -96,6 +103,9 @@ fn changes(before: &HashMap<String, Seen>, after: &[Sandbox], wall: f64) -> Vec<
     let mut lines = Vec::new();
     for b in after {
         let now = seen(b, wall);
+        if now.transient {
+            continue;
+        }
         match before.get(&b.id) {
             None if now.archived => {}
             None => lines.push(format!("{} created", now.title)),
@@ -110,7 +120,7 @@ fn changes(before: &HashMap<String, Seen>, after: &[Sandbox], wall: f64) -> Vec<
     let mut gone: Vec<&Seen> =
         before.iter().filter(|(id, _)| !after.iter().any(|b| b.id == **id)).map(|(_, s)| s).collect();
     gone.sort_by(|a, b| a.title.cmp(&b.title));
-    lines.extend(gone.into_iter().filter(|s| !s.archived).map(|s| format!("{} deleted", s.title)));
+    lines.extend(gone.into_iter().filter(|s| !s.archived && !s.transient).map(|s| format!("{} deleted", s.title)));
     lines
 }
 
@@ -277,6 +287,17 @@ mod tests {
         assert!(texts.contains(&"Investigate integration tests deleted"), "{texts:?}");
         assert!(texts.contains(&"Nudge reviews over 7 days archived"), "{texts:?}");
         assert!(texts.contains(&"Fresh box created"), "{texts:?}");
+        // The boxes the app makes for a moment, to sign a harness in or check it, are not news.
+        let h = s.edit_host_inventory("demo").unwrap();
+        h.boxes.extend(boxes(
+            r#"[{"id":"si","displayName":"Sign in to X","meta":{"tags":{"signin":""}},"runtime":{"state":"ready","runtimeState":"running"}},
+                {"id":"ck","displayName":"Check X","meta":{"tags":{"harness-check":""}},"runtime":{"state":"ready","runtimeState":"running"}}]"#,
+        ));
+        s.observe_home_boxes("demo", 250.0);
+        let h = s.edit_host_inventory("demo").unwrap();
+        h.boxes.retain(|b| b.id != "si" && b.id != "ck");
+        s.observe_home_boxes("demo", 260.0);
+        assert!(s.shell.home.feed.iter().all(|e| !e.text.contains(" X")), "{:?}", s.shell.home.feed);
         assert!(s.shell.home.feed.iter().all(|e| e.at == 200.0 && e.host == "demo"));
         // The same listing again adds nothing.
         let before = s.shell.home.feed.len();
