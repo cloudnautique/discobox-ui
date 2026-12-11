@@ -347,7 +347,6 @@ pub fn agent_step(s: &State, h: &crate::app::Host, b: &crate::model::Sandbox, an
             known("Repositories", p.map(|p| p.watch.join(", ")).filter(|r| !r.is_empty()).as_deref()),
             known("Its own copy", Some(ho.repo.as_str()).filter(|r| !r.is_empty())),
             budget_row(p.and_then(|p| p.policies)),
-            row("Read access", read.0, read.1),
             match (ho.draft.is_empty(), ho.diff.is_empty()) {
                 (true, _) => row("manager.yaml", "todo", ""),
                 (false, true) => row("manager.yaml", "waiting", "Drafting"),

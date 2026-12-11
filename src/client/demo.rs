@@ -157,7 +157,12 @@ fn approval_fixtures(inner: &Inner) -> Vec<Value> {
         Vec::new()
     };
     // An onboarding box's agent asks to read the repository it was pointed at, until it is answered.
-    for b in inner.new_boxes.iter().filter(|b| b["meta"]["tags"].get("onboarding").is_some()) {
+    // One that may create boxes has no GitHub access at all, so it asks for nothing.
+    for b in inner
+        .new_boxes
+        .iter()
+        .filter(|b| b["meta"]["tags"].get("onboarding").is_some() && b["discoboxApi"] != json!(true))
+    {
         rows.push(json!({"kind":"credential","credential":{
             "id":"demo-onboarding-read","sandboxId":b["id"],"status":"pending","name":"GitHub","wellKnownId":"github",
             "hosts":["api.github.com"],"grantTTLSeconds":3600,
@@ -209,8 +214,11 @@ impl Client for DemoClient {
                 return Err(ClientError::new("Start this box to open its files."));
             }
             // The onboarding agent writes its proposal once the person has let it read the repository.
-            let proposes = inner.answered_requests.contains("demo-onboarding-read")
-                && inner.new_boxes.iter().any(|b| b["id"] == sandbox && b["meta"]["tags"].get("onboarding").is_some());
+            let proposes = inner.new_boxes.iter().any(|b| {
+                b["id"] == sandbox
+                    && b["meta"]["tags"].get("onboarding").is_some()
+                    && (b["discoboxApi"] == json!(true) || inner.answered_requests.contains("demo-onboarding-read"))
+            });
             let files = inner
                 .box_files
                 .entry(sandbox.into())

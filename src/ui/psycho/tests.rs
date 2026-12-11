@@ -4942,7 +4942,9 @@ mod new_shell {
         assert!(s.agent_creates());
         let a11y = scene_of(&mut s);
         says(&a11y, &["It can create boxes for you", "Only you can approve access"]);
-        never_says(&a11y, &["Create it", "NEW MANAGER"]);
+        // It has no GitHub access: nothing asks for it, and the panel has no Read access row.
+        never_says(&a11y, &["Create it", "Read access", "ACCESS REQUEST"]);
+        assert!(s.approvals.rows().all(|r| r.key.id != "demo-onboarding-read"));
         // The agent drafts: the app shows it, read-only, and the budget as repositories are added.
         s.shell.onboarding.proposal = crate::app::onboarding::Proposal::parse(
             r#"{"name":"triage","repo":"acme/web","watch":["acme/web","acme/api"],"self":"acme/manager-triage","policies":28,"files":["manager.yaml","roles/manager-request.json"],"ready":true}"#,
@@ -4979,7 +4981,7 @@ mod new_shell {
         );
         s.tick(210.0);
         assert_eq!(s.shell.onboarding.created, Some(BoxRef::new(&host, "sbx_m")));
-        says(&scene_of(&mut s), &["MANAGER CREATED", "Open triage", "approve it once in Needs you"]);
+        says(&scene_of(&mut s), &["MANAGER CREATED", "Open terraform-manager", "approve it once in Needs you"]);
     }
 
     /// The sheet-made manager gets the agent's edited files once it runs, so both ways end the same.

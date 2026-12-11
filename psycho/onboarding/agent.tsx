@@ -130,7 +130,7 @@ function HandOverCard({ h }: { h: HandOver }) {
       {h.draft !== "" && (
         <col w="full" gap={4}>
           <text {...T.caption} color="text-secondary">manager.yaml, as drafted (read-only; the agent edits it)</text>
-          <col w="full" h={90} pad={8} radius={6} fill="canvas" border="border" borderWidth={1} scrollY>
+          <col w="full" h={80} pad={8} radius={6} fill="canvas" border="border" borderWidth={1} scrollY>
             <text size={11} color="text" wrap selectable>{h.draft}</text>
           </col>
         </col>
@@ -138,7 +138,7 @@ function HandOverCard({ h }: { h: HandOver }) {
       {h.diff !== "" && (
         <col w="full" gap={4}>
           <text {...T.caption} color="text-secondary">What it changes from the upstream manager.yaml</text>
-          <col w="full" h={70} pad={8} radius={6} fill="canvas" border="border" borderWidth={1} scrollY>
+          <col w="full" h={96} pad={8} radius={6} fill="canvas" border="border" borderWidth={1} scrollY>
             <text size={11} color="text" wrap selectable>{h.diff}</text>
           </col>
         </col>

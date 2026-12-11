@@ -70,7 +70,7 @@ function Fold(p: { k: string; title: string; count: number; open: boolean; needs
       <row px={8} pt={10} pb={2} gap={6} align="center">
         <row key={`side-section-${p.k}`} gap={6} align="center" grow={1} role="button" label={label}
           cursor="pointer" focusable onPress={() => dispatch({ type: "toggleSidebar", key: p.k })}>
-          <text size={10} color="text-tertiary">{p.open ? "▾" : "▸"}</text>
+          <icon size={10} color="text-tertiary">{p.open ? ("chevron-down" as const) : ("chevron-right" as const)}</icon>
           <Label>{p.open && p.k !== "boxes" ? p.title : `${p.title} · ${p.count}`}</Label>
           {!p.open && p.needs && <Dot color="accent" size={6} />}
         </row>
@@ -95,7 +95,7 @@ function ManagerGroup(p: { g: ManagerRow; animate: boolean; computer: boolean })
           ? (
             <row key={`side-workers-${k}`} w={16} h={28} center role="button"
               label={`${g.item.title}: ${words}, ${g.workersOpen ? "expanded" : "collapsed"}`} cursor="pointer" focusable onPress={toggle}>
-              <text size={10} color="text-tertiary">{g.workersOpen ? "▾" : "▸"}</text>
+              <icon size={10} color="text-tertiary">{g.workersOpen ? ("chevron-down" as const) : ("chevron-right" as const)}</icon>
             </row>
           )
           : <box w={16} />}
@@ -163,7 +163,7 @@ function Archived(p: { a: ArchivedSection }) {
       <row px={8} pt={10} pb={2} gap={6} align="center">
         <row key="archived-toggle" gap={6} align="center" grow={1} role="button"
           label={`Archived, ${a.rows.length}`} cursor="pointer" focusable onPress={() => dispatch({ type: "toggleArchived" })}>
-          <text size={10} color="text-tertiary">{a.open ? "▾" : "▸"}</text>
+          <icon size={10} color="text-tertiary">{a.open ? ("chevron-down" as const) : ("chevron-right" as const)}</icon>
           <Label>{`Archived · ${a.rows.length}`}</Label>
         </row>
         {a.open && a.picked > 0 && (
@@ -250,7 +250,7 @@ export function shellSidebar(_view: unknown, m: ShellSidebarModel) {
               onPress={() => dispatch({ type: "computerMenu" })}>
               {m.troubled && <Dot color="accent" size={6} />}
               <text {...T.caption} color="text-secondary" noWrap truncate maxW={96}>{m.switch ? m.scope : (m.computer ?? "Computer")}</text>
-              <text size={9} color="text-tertiary">▾</text>
+              <icon size={10} color="text-tertiary">{"chevron-down" as const}</icon>
             </row>
           )
           : <>
