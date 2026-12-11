@@ -3586,6 +3586,22 @@ mod new_shell {
         says(&a11y, &["Unavailable agent is signed in."]);
     }
 
+    /// The demo's Review agent starts with an expired saved login; signing it in again and saving
+    /// must leave its card reading signed in, not the old expiry.
+    #[test]
+    fn signing_an_expired_harness_in_again_refreshes_its_card() {
+        let mut s = harnesses_page();
+        says(&look(&mut s), &["Saved login \u{b7} expired"]);
+        apply(&mut s, Action::HarnessSignIn { host: "demo".into(), id: "demo-review".into() }, None);
+        let t = wait(&mut s, 100.0, 5);
+        apply(&mut s, Action::SignInSave {}, None);
+        wait(&mut s, t, 6);
+        assert!(s.signin().is_none());
+        let a11y = look(&mut s);
+        never_says(&a11y, &["Saved login \u{b7} expired"]);
+        says(&a11y, &["Review agent is signed in."]);
+    }
+
     /// Onboarding step 1: an unsigned harness has Sign X in, which starts the sign-in; once it is
     /// saved the harness reads signed in and Run the check unlocks.
     #[test]

@@ -601,12 +601,12 @@ impl Client for DemoClient {
                     Some("demo-harness") => {
                         json!([{"bindingId":"login","secretId":"demo-login","secretName":"Agent subscription","envVar":"AGENT_TOKEN","use":true,"from":"harnessConfig"}])
                     }
-                    // A saved login whose access token ran out: a secret existing isn't a sign-in.
-                    Some("demo-review") => {
-                        json!([{"bindingId":"login","secretId":"demo-login-expired","secretName":"Old subscription","envVar":"AGENT_TOKEN","use":true,"from":"harnessConfig"}])
-                    }
                     Some(id) if inner.signed_in.contains(id) => {
                         json!([{"bindingId":"login","secretId":"demo-login","secretName":"Agent subscription","envVar":"AGENT_TOKEN","use":true,"from":"harnessConfig"}])
+                    }
+                    // Until it is signed in again, a saved login whose access token ran out: a secret existing isn't a sign-in.
+                    Some("demo-review") => {
+                        json!([{"bindingId":"login","secretId":"demo-login-expired","secretName":"Old subscription","envVar":"AGENT_TOKEN","use":true,"from":"harnessConfig"}])
                     }
                     Some("demo-legacy") => {
                         json!([{"bindingId":"key","secretId":"demo-key","secretName":"API key","envVar":"AGENT_API_KEY","use":true,"from":"harnessConfig"}])
