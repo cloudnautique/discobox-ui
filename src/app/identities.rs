@@ -41,8 +41,22 @@ pub enum Flow {
     Connected { id: u32 },
 }
 
+/// Where the person is in setting up their own GitHub App.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Setup {
+    /// No app yet.
+    #[default]
+    Start,
+    /// Created from the manifest; Device Flow still has to be turned on in its settings.
+    DeviceFlow,
+    /// Device Flow works; the app has to be installed on the orgs it should reach.
+    Install,
+    Ready,
+}
+
 #[derive(Clone, Debug)]
 pub struct Identities {
+    pub setup: Setup,
     pub accounts: Vec<Account>,
     pub flow: Flow,
     next: u32,
@@ -60,6 +74,7 @@ impl Default for Identities {
             status,
         };
         Identities {
+            setup: Setup::Start,
             accounts: vec![
                 a(1, "ibuildthecloud", Kind::User, &["acme", "discobox-ai"], Status::Refreshes),
                 a(2, "acme-bot", Kind::Bot, &["acme"], Status::Refreshes),
@@ -131,6 +146,15 @@ impl Identities {
         if let Some(a) = self.accounts.iter_mut().find(|a| a.kind != Kind::Token && a.status == Status::Refreshes) {
             a.status = Status::Ended;
         }
+    }
+
+    /// The prototype's stand-in for each step of the setup, as the app would see it complete.
+    pub fn advance_setup(&mut self) {
+        self.setup = match self.setup {
+            Setup::Start => Setup::DeviceFlow,
+            Setup::DeviceFlow => Setup::Install,
+            Setup::Install | Setup::Ready => Setup::Ready,
+        };
     }
 
     pub fn remove(&mut self, id: u32) {

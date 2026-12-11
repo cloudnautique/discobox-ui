@@ -74,6 +74,81 @@ function Device({ f, animate }: { f: FlowModel; animate: boolean }) {
   );
 }
 
+const PERMISSIONS: [string, string][] = [
+  ["Contents", "Read and write"],
+  ["Pull requests", "Read and write"],
+  ["Issues", "Read and write"],
+  ["Metadata", "Read-only"],
+];
+
+function StepRow(p: { n: number; at: number; title: string; children?: Child }) {
+  const state = p.n < p.at ? "done" : p.n === p.at ? "now" : "next";
+  return (
+    <row key={`setup-step-${p.n}`} w="full" gap={12} align="start" opacity={state === "next" ? 0.5 : 1}>
+      <row w={22} h={22} radius={11} center fill={state === "done" ? "text" : "canvas"} border={state === "now" ? "accent" : "border"} borderWidth={1}>
+        <text size={11} weight={700} color={state === "done" ? "canvas" : "text"}>{state === "done" ? "✓" : String(p.n)}</text>
+      </row>
+      <col grow={1} minW={0} gap={6}>
+        <text size={13} weight={600} color="text">{p.title}</text>
+        {state === "now" && p.children}
+      </col>
+    </row>
+  );
+}
+
+function AppSetup({ stage }: { stage: string }) {
+  const at = stage === "start" ? 1 : stage === "device" ? 2 : 3;
+  return (
+    <col key="app-setup" w="full" pad={16} gap={14} radius={10} fill="surface" border="accent" borderWidth={1}>
+      <col gap={4}>
+        <text size={15} weight={600} color="text">Set up your GitHub app</text>
+        <text {...T.caption} wrap>
+          Discobox signs in to GitHub through an app that you own, so nothing is shared with anyone else and there is no secret to keep. It takes three steps, once.
+        </text>
+      </col>
+      <StepRow n={1} at={at} title="Create the app on GitHub">
+        <text {...T.caption} wrap>Discobox opens GitHub with everything filled in. You review it and press “Create GitHub app”.</text>
+        <col gap={3} w="full" pad={10} radius={8} fill="canvas" border="border" borderWidth={1}>
+          <text {...T.label}>WHAT IT ASKS FOR</text>
+          {PERMISSIONS.map(([k, v]) => (
+            <row key={`perm-${k}`} w="full" gap={8}><text size={12} color="text" w={120}>{k}</text><text size={12} color="text-secondary">{v}</text></row>
+          ))}
+          <text {...T.caption} wrap>Installable by any account, so your orgs can add it. No webhook. Name: discobox-wmaxwell (you can change it).</text>
+        </col>
+        <row><Btn k="app-create" kind="primary" help="Prototype: stands in for GitHub's create page and its redirect back" onPress={() => dispatch({ type: "identityAppStep" })}>Create on GitHub</Btn></row>
+      </StepRow>
+      <StepRow n={2} at={at} title="Turn on Device Flow">
+        <text {...T.caption} wrap>GitHub can’t switch this on for us. In the app’s settings, tick “Enable Device Flow” and save.</text>
+        <row gap={8}>
+          <Btn k="app-open-settings" kind="primary">Open the app’s settings</Btn>
+          <Btn k="app-check-device" help="Prototype: stands in for Discobox asking GitHub for a code and getting one" onPress={() => dispatch({ type: "identityAppStep" })}>Check it</Btn>
+        </row>
+        <text {...T.caption} color="text-tertiary" wrap>Check it asks GitHub for a sign-in code. If Device Flow is still off, it says so here.</text>
+      </StepRow>
+      <StepRow n={3} at={at} title="Install it where you work">
+        <text {...T.caption} wrap>Install the app on your own account and on each org whose repositories it should reach. An org owner has to approve it.</text>
+        <row gap={8}>
+          <Btn k="app-install" kind="primary">Open the install page</Btn>
+          <Btn k="app-installed" help="Prototype: stands in for Discobox seeing the installations" onPress={() => dispatch({ type: "identityAppStep" })}>I’ve installed it</Btn>
+        </row>
+      </StepRow>
+    </col>
+  );
+}
+
+function AppLine() {
+  return (
+    <row key="app-line" w="full" px={14} h={40} gap={10} align="center" radius={10} fill="surface" border="border" borderWidth={1}>
+      <Dot color="success" size={7} />
+      <text size={12} weight={600} color="text">Your GitHub app</text>
+      <text size={12} color="text-secondary" mono noWrap>discobox-wmaxwell · Iv23liX7…q9</text>
+      <text {...T.caption} noWrap>installed on wmaxwell, acme, discobox-ai</text>
+      <box grow={1} />
+      <Btn k="app-reset" kind="ghost" help="Prototype only: shows the setup again" onPress={() => dispatch({ type: "identityAppReset" })}>Set up again</Btn>
+    </row>
+  );
+}
+
 export function identitiesPage(_view: unknown, m: IdentitiesModel) {
   const rows: Child[] = m.accounts.map((a) => <Account a={a} />);
   return (
@@ -83,12 +158,13 @@ export function identitiesPage(_view: unknown, m: IdentitiesModel) {
           <text size={22} weight={600} color="text" role="heading" label="GitHub accounts">GitHub accounts</text>
           <text size={13} color="text-secondary" wrap>{INTRO}</text>
         </col>
-        <row w="full" gap={8} align="center">
+        {m.app === "ready" ? <AppLine /> : <AppSetup stage={m.app} />}
+        <row w="full" gap={8} align="center" opacity={m.app === "ready" ? 1 : 0.45}>
           <Label>Accounts</Label>
           <box grow={1} />
-          <Btn k="connect-github" kind="primary" onPress={() => dispatch({ type: "identityConnect", bot: false })}>Connect GitHub</Btn>
-          <Btn k="connect-bot" onPress={() => dispatch({ type: "identityConnect", bot: true })}>Connect a bot login</Btn>
-          <Btn k="add-token" kind="ghost" onPress={() => dispatch({ type: "identityAddToken" })}>Add a token</Btn>
+          <Btn k="connect-github" kind="primary" disabled={m.app !== "ready"} onPress={() => dispatch({ type: "identityConnect", bot: false })}>Connect GitHub</Btn>
+          <Btn k="connect-bot" disabled={m.app !== "ready"} onPress={() => dispatch({ type: "identityConnect", bot: true })}>Connect a bot login</Btn>
+          <Btn k="add-token" kind="ghost" disabled={m.app !== "ready"} onPress={() => dispatch({ type: "identityAddToken" })}>Add a token</Btn>
         </row>
         {m.ended !== undefined && (
           <row key="ended-banner" w="full" px={14} py={10} gap={12} align="center" radius={10} fill="surface" border="accent" borderWidth={1}>

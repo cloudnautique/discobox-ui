@@ -2,7 +2,7 @@
 
 use super::Action;
 use crate::app::State;
-use crate::app::identities::{Flow, Kind, Status};
+use crate::app::identities::{Flow, Kind, Setup, Status};
 use crate::app::shell::Page;
 use serde::Serialize;
 
@@ -55,6 +55,8 @@ pub struct EndedBanner {
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct IdentitiesModel {
+    /// `start`, `device`, `install` or `ready`.
+    pub app: String,
     pub accounts: Vec<AccountRow>,
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -124,7 +126,13 @@ pub fn model(s: &State, animate: bool) -> IdentitiesModel {
         bot: a.kind == Kind::Bot,
         count: ended.len() as u32,
     });
-    IdentitiesModel { accounts, ended, flow, animate }
+    let app = match ids.setup {
+        Setup::Start => "start",
+        Setup::DeviceFlow => "device",
+        Setup::Install => "install",
+        Setup::Ready => "ready",
+    };
+    IdentitiesModel { app: app.into(), accounts, ended, flow, animate }
 }
 
 pub fn apply(s: &mut State, action: Action) {
@@ -137,6 +145,8 @@ pub fn apply(s: &mut State, action: Action) {
         Action::IdentityCancel {} => ids.flow = Flow::Idle,
         Action::IdentityAddToken {} => ids.add_token(),
         Action::IdentityBreak {} => ids.break_one(),
+        Action::IdentityAppStep {} => ids.advance_setup(),
+        Action::IdentityAppReset {} => ids.setup = Setup::Start,
         Action::IdentityRemove { id } => ids.remove(id),
         _ => {}
     }

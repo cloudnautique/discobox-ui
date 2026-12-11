@@ -338,6 +338,8 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::IdentityCancel {}
         | Action::IdentityAddToken {}
         | Action::IdentityBreak {}
+        | Action::IdentityAppStep {}
+        | Action::IdentityAppReset {}
         | Action::IdentityReconnect { .. }
         | Action::IdentityRemove { .. } => identities::apply(s, action),
         Action::OnboardingChoose { .. }
