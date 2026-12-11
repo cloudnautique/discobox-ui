@@ -1453,7 +1453,11 @@ state: string,
 /**
  * Why it can't be made, when it can't.
  */
-note?: string, github: GithubCard, };
+note?: string, 
+/**
+ * How copying the agent's edited files into the manager went.
+ */
+filesNote?: string, github: GithubCard, };
 
 /**
  * One quota window's bar.

@@ -4982,6 +4982,31 @@ mod new_shell {
         says(&scene_of(&mut s), &["MANAGER CREATED", "Open triage", "approve it once in Needs you"]);
     }
 
+    /// The sheet-made manager gets the agent's edited files once it runs, so both ways end the same.
+    #[test]
+    fn the_sheet_made_manager_gets_the_agents_edited_files() {
+        let mut s = shell();
+        let dir = std::env::temp_dir().join("discobox-onboarding-test-staged");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("MANAGER-NOTES.md"), "owner: acme\n").unwrap();
+        s.shell.onboarding.agent = Some(BoxRef::new("demo", "demo-api"));
+        s.shell.onboarding.created = Some(BoxRef::new("demo", "demo-manager"));
+        s.shell.onboarding.staged =
+            Some(crate::app::onboarding::Staged { dir: dir.clone(), files: vec!["MANAGER-NOTES.md".into()] });
+        s.jobs.set_inline(true);
+        s.tick(10.0);
+        s.tick(11.0);
+        // The offline demo has no file transfer, so the copy is tried once and the person told;
+        // a real server takes it ("Copied 1 edited file into the manager.").
+        assert!(s.shell.onboarding.staged.is_none(), "tried once, so nothing keeps retrying");
+        let note = s.shell.onboarding.files_note.clone().expect("the person is told");
+        assert!(note.starts_with("Couldn’t copy the edited files into the manager."), "{note}");
+        s.tick(12.0);
+        assert_eq!(s.shell.onboarding.files_note.as_deref(), Some(note.as_str()), "and it is not tried again");
+        assert!(!dir.exists(), "the local copy is removed");
+    }
+
     fn scene_of(s: &mut State) -> String {
         let taken = std::mem::replace(s, State::new(Vec::new(), Prefs::default()));
         let mut rt = Runtime::new(taken, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));

@@ -228,6 +228,10 @@ pub struct ProposalCard {
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// How copying the agent's edited files into the manager went.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub files_note: Option<String>,
     pub github: GithubCard,
 }
 
@@ -421,6 +425,7 @@ pub fn agent_step(s: &State, h: &crate::app::Host, b: &crate::model::Sandbox, an
         }
         .into(),
         note: o.create_error.clone(),
+        files_note: o.files_note.clone(),
     });
     let target = crate::app::BoxRef::new(&h.id, &b.id);
     let (resting, can_start) = if b.has_running_runtime() {

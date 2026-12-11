@@ -207,9 +207,25 @@ pub struct ProposalReply {
     result: Result<(Option<Proposal>, String, Drafts)>,
 }
 
+/// The agent's edited files, read out of the Getting started box before it is archived, waiting
+/// for the manager to run so they can be copied in. Both ways of making a manager end with them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Staged {
+    pub dir: std::path::PathBuf,
+    /// Relative paths, in the layout of the manager's repository.
+    pub files: Vec<String>,
+}
+
+pub struct FilesReply {
+    host: String,
+    generation: u64,
+    result: Result<usize>,
+}
+
 pub struct CreatedReply {
     host: String,
     generation: u64,
+    staged: Option<Staged>,
     /// The GitHub secret made from a pasted token, id and name.
     made: Option<(String, String)>,
     result: Result<Sandbox>,
@@ -267,7 +283,48 @@ configuration repository, or an empty string\", \"source\": \"factory-demo, or t
 from, or an empty string\", \"job\": \"its standing job in one sentence\", \"ready\": false}. \
 Leave out what you don't know yet. When the person has agreed in this chat, write the final file with \"ready\": true \
 and tell them: \"Discobox has opened a confirmation; click Create it there. I'll be wound down afterwards.\" \
+If you changed files in a copy of discobox-ai/manager for the manager, put each under ~/.discobox/proposals/files/ with its path in the repository and list the paths in proposal.json as \"files\": [...]; Discobox copies them into the manager it creates. \
 You can't create boxes or grant access: Discobox creates the manager the person confirms, as them.";
+
+/// A path the agent listed, only when it stays inside the repository.
+fn safe_relative(path: &str) -> Option<&str> {
+    let p = path.trim().trim_start_matches("./");
+    (!p.is_empty() && !p.starts_with('/') && p.split('/').all(|c| !c.is_empty() && c != ".." && c != ".")).then_some(p)
+}
+
+/// Reads the agent's edited files out of its box into a local folder, keeping their layout.
+async fn stage_files(access: Access, files: &[String], id: &str) -> Result<Option<Staged>> {
+    let dir = std::env::temp_dir().join(format!("discobox-onboarding-{id}"));
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut kept = Vec::new();
+    for file in files.iter().filter_map(|f| safe_relative(f)) {
+        let Ok(text) = super::manager_files::prefix(&access, &format!("{FILES_DIR}/{file}"), 256_000).await else {
+            continue;
+        };
+        let local = dir.join(file);
+        if let Some(parent) = local.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| crate::client::ClientError::new(e.to_string()))?;
+        }
+        std::fs::write(&local, text).map_err(|e| crate::client::ClientError::new(e.to_string()))?;
+        kept.push(file.to_owned());
+    }
+    Ok((!kept.is_empty()).then_some(Staged { dir, files: kept }))
+}
+
+/// Puts each staged file at its path in the manager's workspace, replacing what is there.
+async fn upload_staged(access: Access, staged: &Staged, repo: &str) -> Result<usize> {
+    let mut n = 0;
+    for file in &staged.files {
+        let local = staged.dir.join(file);
+        let remote_dir = match file.rsplit_once('/') {
+            Some((dir, _)) => format!("/workspace/{repo}/{dir}"),
+            None => format!("/workspace/{repo}"),
+        };
+        access.upload(vec![local], &remote_dir, true).await?;
+        n += 1;
+    }
+    Ok(n)
+}
 
 /// True when a refusal is about the Discobox API flag.
 fn refuses_api(message: &str) -> bool {
@@ -310,7 +367,7 @@ Write proposal.json as soon as you know the name and rewrite it whole each time 
 object and nothing else: {\"name\": \"the manager's name\", \"repo\": \"owner/name of the first repository it \
 watches\", \"watch\": [\"owner/name\", \"...every repository it watches\"], \"self\": \"owner/manager-<name>\", \
 \"source\": \"discobox-ai/manager\", \"policies\": <the number of policies in manager-request.json>, \"ready\": false}. \
-List every file you changed in proposal.json as \"files\": [\"relative/path\", ...], and keep it complete: Discobox shows it, and it is the list you copy into the manager. Keep the draft as ~/.discobox/proposals/manager.yaml, rewritten whole as it changes. Before you create the manager, write \
+List every file you changed in proposal.json as \"files\": [\"relative/path\", ...], and keep it complete: Discobox shows it, and it is the list you copy into the manager. Also put a copy of each changed file under ~/.discobox/proposals/files/ with the same relative path (so manager.yaml is ~/.discobox/proposals/files/manager.yaml). Keep the draft as ~/.discobox/proposals/manager.yaml, rewritten whole as it changes. Before you create the manager, write \
 ~/.discobox/proposals/manager.diff, the output of `diff -u` of the upstream manager.yaml against yours.\n\
 You have no GitHub access, and need none: clone the public upstream anonymously \
 (`git clone https://github.com/discobox-ai/manager`) into a scratch folder, do the editing there, and never create a \
@@ -335,6 +392,10 @@ to the person and is not led by this box; after that you can no longer read its 
 with `discobox ls -o json` that it still runs with no parent; (f) set \"ready\": true and \"created\": \"<id>\" in \
 proposal.json and tell the person the manager has asked for GitHub access, which they approve once in Needs you; \
 (g) archive yourself: `discobox rm` of the id in /etc/discobox/sandbox.json.";
+
+/// Where the agent leaves the files it changed in its copy of the manager repository, in the
+/// repository's own layout: `~/.discobox/proposals/files/<path>`.
+pub const FILES_DIR: &str = "~/.discobox/proposals/files";
 
 /// The two steps.
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
@@ -363,6 +424,11 @@ pub struct Onboarding {
     pub drafts: Drafts,
     /// The server refused `discoboxApi` for the onboarding box, so the confirmation sheet is the way.
     pub api_unavailable: bool,
+    /// Files to copy into the sheet-made manager once it runs.
+    pub staged: Option<Staged>,
+    copying: bool,
+    /// How the copy went, for the card.
+    pub files_note: Option<String>,
     proposal_reading: bool,
     proposal_next: f64,
     /// *Create it* is under way.
@@ -773,6 +839,7 @@ impl State {
         if self.approvals.count_for_box(&agent.host, &agent.id) > 0 {
             self.shell.onboarding.seen_request = true;
         }
+        self.copy_staged_files();
         if self.shell.onboarding.created.is_none()
             && self.agent_creates()
             && let Some(manager) = self.find_handed_manager()
@@ -837,7 +904,9 @@ impl State {
         // A file that isn't a proposal yet (half written) leaves what was shown.
         match reply.result {
             Ok((found, trail, drafts)) => {
-                o.drafts = drafts;
+                // A read that finds no draft leaves the one on screen, like a half-written proposal.
+                o.drafts =
+                    Drafts { yaml: drafts.yaml.or(o.drafts.yaml.take()), diff: drafts.diff.or(o.drafts.diff.take()) };
                 crate::diag::log_changed("proposal.read", "proposal", format!("read on {}: {trail}", reply.target.id));
                 let next = found.or_else(|| o.proposal.clone());
                 // A failure belongs to the proposal it was made for: a changed one starts clean.
@@ -878,6 +947,16 @@ impl State {
         let Some(harness) = h.find(&agent.id).and_then(|b| b.config.harness_config_id.clone()) else { return };
         let Some(project) = h.project_id.clone() else { return };
         let (host, client, generation) = (h.id.clone(), h.client.clone(), h.generation);
+        // The agent's edited files are read now, while its box still runs: it is archived once the
+        // manager exists.
+        let stage_from = (!proposal.files.is_empty()).then(|| {
+            let project = project.clone();
+            (
+                Access { client: h.client.clone(), project, sandbox: agent.id.clone(), progress: Arc::new(|_| {}) },
+                proposal.files.clone(),
+                agent.id.clone(),
+            )
+        });
         let mut request = Request::new(Operation::CreateBox).project(project);
         request.harness_id = Some(harness);
         request.name = Some(proposal.name.clone());
@@ -892,12 +971,78 @@ impl State {
         let (repo, project) = (proposal.repo.clone(), request.project_id.clone().unwrap_or_default());
         let reach = super::github_access::Reach::of(&proposal);
         self.jobs.spawn(move || {
+            let staged = stage_from.and_then(|(access, files, id)| {
+                crate::net::transport::runtime().block_on(stage_files(access, &files, &id)).ok().flatten()
+            });
             // The secret (from a pasted token) is made first; the box then carries its binding.
             let (made, created) =
                 super::github_access::create_with_access(&*client, &project, &repo, &reach, request, plan);
             let result = created.and_then(|body| decode::<Sandbox>(Operation::CreateBox, &body));
-            Msg::ManagerCreated(Box::new(CreatedReply { host, generation, made, result }))
+            Msg::ManagerCreated(Box::new(CreatedReply { host, generation, staged, made, result }))
         });
+    }
+
+    /// The sheet-made manager runs: the files its agent edited are copied in, as the agent does
+    /// itself when it makes the manager, so both ways end the same.
+    fn copy_staged_files(&mut self) {
+        let o = &self.shell.onboarding;
+        let (Some(staged), Some(manager)) = (o.staged.clone(), o.created.clone()) else { return };
+        if o.copying {
+            return;
+        }
+        let Some(h) = self.host(&manager.host) else { return };
+        let Some(b) = h.find(&manager.id).filter(|b| b.has_running_runtime()) else { return };
+        let Some(project) = h.project_id.clone() else { return };
+        let access =
+            Access { client: h.client.clone(), project, sandbox: manager.id.clone(), progress: Arc::new(|_| {}) };
+        // The workspace is the repository's name: its source's directory.
+        let repo = b
+            .config
+            .source
+            .as_ref()
+            .and_then(|s| s["url"].as_str())
+            .map(str::to_owned)
+            .or_else(|| {
+                o.proposal
+                    .as_ref()
+                    .map(|p| Some(p.config_repo.clone()).filter(|c| !c.is_empty()).unwrap_or_else(|| p.factory.clone()))
+            })
+            .and_then(|u| u.trim_end_matches('/').trim_end_matches(".git").rsplit('/').next().map(str::to_owned))
+            .filter(|r| !r.is_empty())
+            .unwrap_or_else(|| "manager".to_owned());
+        let (host, generation) = (h.id.clone(), h.generation);
+        self.shell.onboarding.copying = true;
+        self.jobs.spawn(move || {
+            let result = crate::net::transport::runtime().block_on(upload_staged(access, &staged, &repo));
+            Msg::OnboardingFiles(Box::new(FilesReply { host, generation, result }))
+        });
+    }
+
+    pub(super) fn apply_onboarding_files(&mut self, reply: FilesReply) {
+        if self.host(&reply.host).map(|h| h.generation) != Some(reply.generation) {
+            return;
+        }
+        let o = &mut self.shell.onboarding;
+        o.copying = false;
+        match reply.result {
+            Ok(n) => {
+                if let Some(staged) = o.staged.take() {
+                    let _ = std::fs::remove_dir_all(&staged.dir);
+                }
+                o.files_note =
+                    Some(format!("Copied {n} edited file{} into the manager.", if n == 1 { "" } else { "s" }));
+            }
+            // One try: the person is told, and the files stay in the Getting started box's folder.
+            Err(e) => {
+                if let Some(staged) = o.staged.take() {
+                    let _ = std::fs::remove_dir_all(&staged.dir);
+                }
+                o.files_note = Some(format!(
+                    "Couldn’t copy the edited files into the manager. {} They are still in {FILES_DIR} of the Getting started box.",
+                    e.message
+                ));
+            }
+        }
     }
 
     pub(super) fn apply_manager_created(&mut self, reply: CreatedReply) {
@@ -911,6 +1056,9 @@ impl State {
         let Some(h) = self.hosts.iter_mut().find(|h| h.id == reply.host && h.generation == reply.generation) else {
             return;
         };
+        if reply.staged.is_some() && reply.result.is_ok() {
+            self.shell.onboarding.staged = reply.staged.clone();
+        }
         match reply.result {
             Ok(b) => {
                 let target = BoxRef::new(&h.id, &b.id);
@@ -1118,6 +1266,15 @@ mod tests {
         }
         assert!(super::AGENT_PROMPT.contains("32 policies"));
         assert!(!super::AGENT_PROMPT.contains("--bind"), "Getting started has no GitHub to hand on");
+    }
+
+    #[test]
+    fn only_paths_inside_the_repository_are_copied() {
+        assert_eq!(super::safe_relative("./roles/x.json"), Some("roles/x.json"));
+        assert_eq!(super::safe_relative("manager.yaml"), Some("manager.yaml"));
+        for bad in ["../x", "/etc/passwd", "a/../b", "", "a//b"] {
+            assert_eq!(super::safe_relative(bad), None, "{bad:?}");
+        }
     }
 
     #[test]

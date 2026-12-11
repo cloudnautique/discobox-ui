@@ -100,6 +100,7 @@ function Proposal({ p, agent }: { p: ProposalCard; agent: string }) {
         <col w="full" gap={8}>
           <text size={12} weight={600} color="text">Created</text>
           <text {...T.caption} wrap>{`You created ${p.name} from ${p.factory}. It’s a box of its own, not part of this one.`}</text>
+          {p.filesNote !== undefined && <text {...T.caption} wrap>{p.filesNote}</text>}
           <row gap={8}>
             <Btn k="onboarding-open-manager" kind="primary" onPress={() => dispatch({ type: "onboardingOpenManager" })}>{`Open ${p.name}`}</Btn>
           </row>
@@ -129,7 +130,7 @@ function HandOverCard({ h }: { h: HandOver }) {
       {h.draft !== "" && (
         <col w="full" gap={4}>
           <text {...T.caption} color="text-secondary">manager.yaml, as drafted (read-only; the agent edits it)</text>
-          <col w="full" h={120} pad={8} radius={6} fill="canvas" border="border" borderWidth={1} scrollY>
+          <col w="full" h={90} pad={8} radius={6} fill="canvas" border="border" borderWidth={1} scrollY>
             <text size={11} color="text" wrap selectable>{h.draft}</text>
           </col>
         </col>
@@ -137,7 +138,7 @@ function HandOverCard({ h }: { h: HandOver }) {
       {h.diff !== "" && (
         <col w="full" gap={4}>
           <text {...T.caption} color="text-secondary">What it changes from the upstream manager.yaml</text>
-          <col w="full" h={120} pad={8} radius={6} fill="canvas" border="border" borderWidth={1} scrollY>
+          <col w="full" h={70} pad={8} radius={6} fill="canvas" border="border" borderWidth={1} scrollY>
             <text size={11} color="text" wrap selectable>{h.diff}</text>
           </col>
         </col>
@@ -190,7 +191,7 @@ export function onboardingAgent(_view: unknown, m: AgentStepModel) {
         <col grow={1} minW={0} h="full">
           <col grow={1} minH={0} w="full"><slot name="onboarding-terminal" /></col>
           {m.handOver !== undefined && (m.handOver.name !== "" || m.handOver.draft !== "" || m.handOver.created) && (
-            <col w="full" px={14} py={10}><HandOverCard h={m.handOver} /></col>
+            <col w="full" px={14} py={10} maxH={300} scrollY><HandOverCard h={m.handOver} /></col>
           )}
           {m.proposal !== undefined && (
             <col w="full" px={14} py={10}><Proposal p={m.proposal} agent={m.agent} /></col>
