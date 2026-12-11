@@ -1007,10 +1007,10 @@ fn main() {
                 s.jobs.set_inline(false);
                 // What the agent wrote, as the app reads it (set after the last read).
                 s.shell.onboarding.proposal = app::onboarding::Proposal::parse(
-                    r#"{"name":"triage","repo":"acme/web","watch":["acme/web","acme/api"],"self":"acme/manager-triage","policies":26,"files":["manager.yaml","roles/manager-request.json","roles/github-create-repo.json","roles/github-push.json","README.md",".agents/skills/github/SKILL.md"],"ready":false}"#,
+                    r#"{"name":"terraform-manager","repo":"acme/terraform-provider-acme","watch":["acme/terraform-provider-acme","acme/terraform-docs"],"self":"you/terraform-manager","policies":26,"files":["manager.yaml","roles/manager-request.json","roles/github-create-repo.json","roles/github-push.json","README.md",".agents/skills/github/SKILL.md"],"ready":false}"#,
                 );
                 s.shell.onboarding.drafts = app::onboarding::Drafts {
-                    yaml: Some("owner: acme\ncoOwners: []\nrepos:\n  - name: acme/web\n    defaultBranch: main\n  - name: acme/manager-triage\n    defaultBranch: main\n    private: true\ngithub:\n  forkOwner: acme-bot\n".into()),
+                    yaml: Some("owner: acme\ncoOwners: []\nrepos:\n  - name: acme/terraform-provider-acme\n    defaultBranch: main\n  - name: acme/terraform-docs\n    defaultBranch: main\n  - name: you/terraform-manager\n    defaultBranch: main\n    private: true\ngithub:\n  forkOwner: acme-bot\n".into()),
                     diff: Some("-owner: ibuildthecloud\n+owner: acme\n-  forkOwner: ibuildthecloud-bot\n+  forkOwner: acme-bot\n".into()),
                 };
             }),

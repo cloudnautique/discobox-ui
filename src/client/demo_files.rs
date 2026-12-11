@@ -115,7 +115,7 @@ impl DemoFiles {
         for path in [HOME.to_owned(), format!("{HOME}/.discobox"), dir.clone()] {
             self.data.entry(path).or_insert((None, 1));
         }
-        let proposal = r#"{"name":"terraform-manager","repo":"acme/terraform-provider-acme","watch":["acme/terraform-provider-acme","acme/terraform-docs"],"fork":"you/terraform-provider-acme","self":"you/terraform-manager","source":"discobox-ai/factory-demo","job":"Triage new issues every morning"}"#;
+        let proposal = r#"{"name":"terraform-manager","repo":"acme/terraform-provider-acme","watch":["acme/terraform-provider-acme","acme/terraform-docs"],"fork":"you/terraform-provider-acme","self":"you/terraform-manager","source":"discobox-ai/factory-demo","job":"Triage new issues every morning","policies":26}"#;
         self.data.insert(format!("{dir}/terraform-manager.json"), (Some(proposal.as_bytes().to_vec()), 1));
         self.changed.insert(format!("{dir}/terraform-manager.json"), Change::From(-60));
     }
