@@ -4922,9 +4922,70 @@ mod new_shell {
         assert_eq!(s.shell.page, crate::app::shell::Page::Onboarding(crate::app::onboarding::Step::Agent));
     }
 
+    fn api_step_two() -> State {
+        let mut s = checked_step();
+        s.start_onboarding();
+        for t in 0..8 {
+            s.tick(60.0 + f64::from(t) * 5.0);
+        }
+        assert!(s.on_onboarding_agent());
+        s
+    }
+
+    /// Getting started has the Discobox API: its agent makes the manager, and the app says so,
+    /// shows the draft read-only and never opens the confirmation sheet.
+    #[test]
+    fn getting_started_can_create_boxes_and_the_agent_makes_the_manager() {
+        let mut s = api_step_two();
+        let agent = s.shell.onboarding.agent.clone().unwrap();
+        assert!(s.find_box(&agent).unwrap().discobox_api == Some(true), "made with the Discobox API");
+        assert!(s.agent_creates());
+        let a11y = scene_of(&mut s);
+        says(&a11y, &["It can create boxes for you", "Only you can approve access"]);
+        never_says(&a11y, &["Create it"]);
+        // The agent drafts: the app shows it, read-only, and the budget as repositories are added.
+        s.shell.onboarding.proposal = crate::app::onboarding::Proposal::parse(
+            r#"{"name":"triage","repo":"acme/web","watch":["acme/web","acme/api"],"self":"acme/manager-triage","policies":28,"ready":true}"#,
+        );
+        s.shell.onboarding.drafts = crate::app::onboarding::Drafts {
+            yaml: Some("owner: acme\nrepos:\n  - name: acme/web\n".into()),
+            diff: Some("-owner: ibuildthecloud\n+owner: acme\n".into()),
+        };
+        assert!(s.proposal_waiting().is_none() && !s.shell.onboarding.sheet, "no confirmation sheet");
+        let a11y = scene_of(&mut s);
+        says(&a11y, &["manager.yaml, as drafted", "owner: acme", "What it changes", "acme/manager-triage"]);
+        says(&a11y, &["Claude Code, fixed", "28 of 31 policies: close to the limit", "must hold no personal data"]);
+        s.shell.onboarding.proposal.as_mut().unwrap().policies = Some(33);
+        says(&scene_of(&mut s), &["33 of 31 policies: over the limit"]);
+        // The agent made the manager and let go of it: the app finds it by who created it.
+        let host = s.hosts[0].id.clone();
+        s.hosts[0].boxes.extend(
+            serde_json::from_value::<Vec<crate::model::Sandbox>>(
+                serde_json::json!([{"id":"sbx_m","displayName":"triage",
+                "createdBySandboxId": agent.id, "discoboxApi": true,
+                "meta":{"tags":{"manager":""}},"runtime":{"state":"ready","displayState":"running"}}]),
+            )
+            .unwrap(),
+        );
+        s.tick(210.0);
+        assert_eq!(s.shell.onboarding.created, Some(BoxRef::new(&host, "sbx_m")));
+        says(&scene_of(&mut s), &["MANAGER CREATED", "Open triage", "approve it once in Needs you"]);
+    }
+
+    fn scene_of(s: &mut State) -> String {
+        let taken = std::mem::replace(s, State::new(Vec::new(), Prefs::default()));
+        let mut rt = Runtime::new(taken, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        rt.frame(0.25);
+        let a11y = rt.a11y_json();
+        *s = std::mem::replace(&mut rt.state, State::new(Vec::new(), Prefs::default()));
+        a11y
+    }
+
     #[test]
     fn scene_onboarding_terminal_with_the_agents_request_pinned_under_it() {
         let mut s = checked_step();
+        s.shell.onboarding.api_unavailable = true; // the confirmation sheet's way
         s.start_onboarding();
         for t in 0..8 {
             s.tick(60.0 + f64::from(t) * 5.0);
@@ -4956,6 +5017,7 @@ mod new_shell {
     #[test]
     fn answering_the_agents_request_settles_read_access() {
         let mut s = checked_step();
+        s.shell.onboarding.api_unavailable = true; // the confirmation sheet's way
         s.start_onboarding();
         for t in 0..8 {
             s.tick(60.0 + f64::from(t) * 5.0);
@@ -4979,6 +5041,7 @@ mod new_shell {
     /// The onboarding step after the agent's request was answered and it wrote its proposal.
     fn proposed_step() -> State {
         let mut s = checked_step();
+        s.shell.onboarding.api_unavailable = true; // the confirmation sheet's way
         s.start_onboarding();
         for t in 0..8 {
             s.tick(60.0 + f64::from(t) * 5.0);
@@ -5345,6 +5408,7 @@ mod new_shell {
     /// Step 2 as the app left it with a Getting started box, for the restart and navigation tests.
     fn on_step_two() -> State {
         let mut s = checked_step();
+        s.shell.onboarding.api_unavailable = true; // the confirmation sheet's way
         s.start_onboarding();
         for t in 0..8 {
             s.tick(60.0 + f64::from(t) * 5.0);
@@ -5925,6 +5989,7 @@ mod new_shell {
     #[test]
     fn onboarding_goes_live_with_the_keyboard_once_the_box_runs() {
         let mut s = checked_step();
+        s.shell.onboarding.api_unavailable = true; // the confirmation sheet's way
         s.start_onboarding();
         for t in 0..8 {
             s.tick(60.0 + f64::from(t) * 5.0);

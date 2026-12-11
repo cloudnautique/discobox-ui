@@ -170,6 +170,11 @@ pub struct AgentStepModel {
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub proposal: Option<ProposalCard>,
+    /// Set when the agent creates the manager itself (the box has the Discobox API): what it
+    /// drafted, and the manager once it is made and let go.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hand_over: Option<HandOver>,
     /// Why the terminal isn't live: the box is `stopped`, `starting` or `failed`. Empty when it runs.
     pub resting: String,
     /// *Start it* is offered.
@@ -180,6 +185,24 @@ pub struct AgentStepModel {
     #[serde(skip)]
     #[cfg_attr(test, ts(skip))]
     pub terminal: u64,
+}
+
+/// The agent makes the manager: its draft configuration (read-only here), the manager's own
+/// repository copy, and the manager once it exists.
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct HandOver {
+    /// The manager's name, once the agent knows it.
+    pub name: String,
+    /// Its own copy of the manager repository (`owner/manager-<name>`), or empty.
+    pub repo: String,
+    /// `manager.yaml` as drafted, or empty.
+    pub draft: String,
+    /// What the draft changes against the upstream `manager.yaml`, or empty.
+    pub diff: String,
+    /// The manager the agent made and released, when it exists.
+    pub created: bool,
 }
 
 /// The manager the agent proposed, and where *Create it* stands.
@@ -280,7 +303,14 @@ pub fn agent_step(s: &State, h: &crate::app::Host, b: &crate::model::Sandbox, an
     };
     let p = o.proposal.as_ref();
     let created = o.created.is_some();
-    let so_far = vec![
+    let hand_over = s.agent_creates().then(|| HandOver {
+        name: p.map(|p| p.name.clone()).unwrap_or_default(),
+        repo: p.map(|p| p.config_repo.clone()).unwrap_or_default(),
+        draft: o.drafts.yaml.clone().unwrap_or_default(),
+        diff: o.drafts.diff.clone().unwrap_or_default(),
+        created,
+    });
+    let old_so_far = vec![
         known("Repositories", p.map(|p| p.watch.join(", ")).filter(|r| !r.is_empty()).as_deref()),
         match p.filter(|p| !p.watch.is_empty()) {
             Some(p) => row("Fork", "done", &p.fork_words()),
@@ -304,6 +334,34 @@ pub fn agent_step(s: &State, h: &crate::app::Host, b: &crate::model::Sandbox, an
             _ => row("Its access", "todo", ""),
         },
     ];
+    let so_far = if let Some(ho) = &hand_over {
+        vec![
+            known("Its name", p.map(|p| p.name.as_str()).filter(|n| !n.is_empty())),
+            known("Repositories", p.map(|p| p.watch.join(", ")).filter(|r| !r.is_empty()).as_deref()),
+            known("Its own copy", Some(ho.repo.as_str()).filter(|r| !r.is_empty())),
+            budget_row(p.and_then(|p| p.policies)),
+            row("Read access", read.0, read.1),
+            match (ho.draft.is_empty(), ho.diff.is_empty()) {
+                (true, _) => row("manager.yaml", "todo", ""),
+                (false, true) => row("manager.yaml", "waiting", "Drafting"),
+                (false, false) => row("manager.yaml", "done", "Ready to review"),
+            },
+            if created {
+                row("Manager", "done", &ho.name)
+            } else if ho.draft.is_empty() {
+                row("Manager", "todo", "")
+            } else {
+                row("Manager", "waiting", "Waiting for you to say yes in the chat")
+            },
+            if created {
+                row("Its access", "waiting", "It asks for GitHub itself: approve it once in Needs you")
+            } else {
+                row("Its access", "todo", "")
+            },
+        ]
+    } else {
+        old_so_far
+    };
     let github = {
         use crate::app::github_access::{Choice, Progress, grants};
         let g = &o.github;
@@ -342,7 +400,7 @@ pub fn agent_step(s: &State, h: &crate::app::Host, b: &crate::model::Sandbox, an
             discarding: g.discarding,
         }
     };
-    let proposal = p.filter(|p| p.can_create()).map(|p| ProposalCard {
+    let proposal = p.filter(|p| p.can_create() && hand_over.is_none()).map(|p| ProposalCard {
         github,
         name: p.name.clone(),
         repo: p.repo.clone(),
@@ -372,7 +430,7 @@ pub fn agent_step(s: &State, h: &crate::app::Host, b: &crate::model::Sandbox, an
         ("stopped", true)
     };
     let terminal = terminal_key(s, &target);
-    AgentStepModel { agent, needs, so_far, proposal, resting: resting.into(), can_start, animate, terminal }
+    AgentStepModel { agent, needs, so_far, proposal, hand_over, resting: resting.into(), can_start, animate, terminal }
 }
 
 /// A hash of what the terminal slot would show now: the model hashes it, so the slot is drawn
@@ -416,4 +474,21 @@ fn access_line(o: &crate::app::onboarding::Onboarding) -> String {
         (_, Progress::Done(name)) => format!("Discobox API access, and {name} as GH_TOKEN."),
         _ => "Discobox API access, on the boxes it leads only, and GitHub as GH_TOKEN for the repository.".into(),
     }
+}
+
+/// The access request's policy budget: one request holds at most 32, and the manager's first
+/// one carries a 32nd policy to create its repository, so the file itself may hold 31. Each
+/// watched repository takes several, so the person hears it before the agent runs out.
+fn budget_row(policies: Option<u32>) -> SoFar {
+    let limit = crate::app::onboarding::POLICY_LIMIT - 1;
+    let (state, value) = match policies {
+        None => ("todo", String::new()),
+        Some(n) if n > limit => (
+            "waiting",
+            format!("{n} of {limit} policies: over the limit. Drop a repository, or it can’t be asked for."),
+        ),
+        Some(n) if n + 4 > limit => ("waiting", format!("{n} of {limit} policies: close to the limit.")),
+        Some(n) => ("done", format!("{n} of {limit} policies")),
+    };
+    SoFar { label: "Access budget".into(), state: state.into(), value }
 }

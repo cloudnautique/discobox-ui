@@ -28,6 +28,11 @@ agent: string,
  */
 needs: Array<Need>, soFar: Array<SoFar>, proposal?: ProposalCard, 
 /**
+ * Set when the agent creates the manager itself (the box has the Discobox API): what it
+ * drafted, and the manager once it is made and let go.
+ */
+handOver?: HandOver, 
+/**
  * Why the terminal isn't live: the box is `stopped`, `starting` or `failed`. Empty when it runs.
  */
 resting: string, 
@@ -492,6 +497,32 @@ id: string, label: string, selected: boolean, };
  * `Grouping`, as the sidebar groups boxes.
  */
 export type GroupKind = "repository" | "parent" | "harness" | "state" | "tag" | "none";
+
+/**
+ * The agent makes the manager: its draft configuration (read-only here), the manager's own
+ * repository copy, and the manager once it exists.
+ */
+export type HandOver = { 
+/**
+ * The manager's name, once the agent knows it.
+ */
+name: string, 
+/**
+ * Its own copy of the manager repository (`owner/manager-<name>`), or empty.
+ */
+repo: string, 
+/**
+ * `manager.yaml` as drafted, or empty.
+ */
+draft: string, 
+/**
+ * What the draft changes against the upstream `manager.yaml`, or empty.
+ */
+diff: string, 
+/**
+ * The manager the agent made and released, when it exists.
+ */
+created: boolean, };
 
 export type HarnessCard = { host: string, id: string, name: string, 
 /**

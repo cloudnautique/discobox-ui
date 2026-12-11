@@ -37,7 +37,12 @@ pub struct Proposal {
     /// The agent says this is its final proposal (`"ready": true`), or it names the manager, the
     /// repository and the job, which is all *Create it* needs.
     pub ready: bool,
+    /// How many policies the agent's `roles/manager-request.json` holds, of at most `POLICY_LIMIT`.
+    pub policies: Option<u32>,
 }
+
+/// The most policies one access request may hold.
+pub const POLICY_LIMIT: u32 = 32;
 
 /// `owner/name` from what a person or agent wrote for a GitHub repository: a link, `git@…`, a
 /// trailing `.git`. Anything that isn't one (`none`, a sentence, a path) is `None`, so it never
@@ -130,6 +135,7 @@ impl Proposal {
             fork: slug_of(&["fork", "fork_repo", "forkRepo"]),
             config_repo: slug_of(&["self", "config_repo", "configRepo", "config"]),
             ready: false,
+            policies: object.get("policies").and_then(serde_json::Value::as_u64).and_then(|n| u32::try_from(n).ok()),
         };
         let said_ready = object.get("ready").or_else(|| object.get("final")).and_then(serde_json::Value::as_bool);
         found.ready = said_ready.unwrap_or(!found.name.is_empty() && !found.repo.is_empty() && !found.job.is_empty());
@@ -177,10 +183,21 @@ impl Proposal {
     }
 }
 
+/// What the agent drafted for the manager's configuration, read-only here: the agent is the only
+/// one that edits `manager.yaml`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Drafts {
+    /// `~/.discobox/proposals/manager.yaml`.
+    pub yaml: Option<String>,
+    /// `~/.discobox/proposals/manager.diff`: the draft against the repository's own `manager.yaml`,
+    /// written when the agent is about to create the manager.
+    pub diff: Option<String>,
+}
+
 pub struct ProposalReply {
     target: BoxRef,
     generation: u64,
-    result: Result<(Option<Proposal>, String)>,
+    result: Result<(Option<Proposal>, String, Drafts)>,
 }
 
 pub struct CreatedReply {
@@ -245,6 +262,73 @@ Leave out what you don't know yet. When the person has agreed in this chat, writ
 and tell them: \"Discobox has opened a confirmation; click Create it there. I'll be wound down afterwards.\" \
 You can't create boxes or grant access: Discobox creates the manager the person confirms, as them.";
 
+/// True when a refusal is about the Discobox API flag.
+fn refuses_api(message: &str) -> bool {
+    let m = message.to_lowercase();
+    m.contains("discoboxapi") || m.contains("discobox api") || m.contains("api access")
+}
+
+/// What the onboarding box's agent is asked when it may create boxes itself (`discoboxApi`): it
+/// sets the manager up and makes it, and Discobox only shows what it drafted. The calls are all
+/// here because a real agent does only what it is told. Upstream is `discobox-ai/manager`.
+pub const AGENT_PROMPT: &str = "You are helping the person set up a Discobox manager. A manager is a long-lived agent \
+that watches GitHub repositories and runs worker boxes. It is a box whose source is its OWN COPY of \
+https://github.com/discobox-ai/manager (read its README.md, manager.yaml, roles/README.md and \
+.agents/skills/start/SKILL.md first), with the person's own manager.yaml. Have a short, friendly conversation, one \
+question at a time, and wait for each answer. Ask, in this order, offering sensible defaults from the upstream \
+manager.yaml:\n\
+1. What to call this manager. Its repository is <owner>/manager-<name> (ask for the GitHub owner; the name is lowercase \
+letters, digits and dashes). It is a copy, not a GitHub fork, because an account holds only one fork of a repository: \
+keep discobox-ai/manager as the `upstream` remote. It is usually PRIVATE. The manager's own repository goes in `repos:` \
+too, because it pushes to itself.\n\
+2. The repositories to watch (one or more): owner/name, defaultBranch, and whether each is private.\n\
+3. The GitHub account the workers push from (github.forkOwner).\n\
+4. The owner and any co-owners (login and numeric id).\n\
+5. The workers: harness, pools and limits. The manager's own harness is fixed to claude-code, because its start skill \
+runs `claude --bg`; say so.\n\
+Edit manager.yaml in your own working copy; you are the only one who edits it. Regenerate roles/manager-request.json for \
+the chosen repositories: use `github-manager` for each watched repository and `github-push` for the manager's own, \
+and delegate `github-deliver` and the roles the skills name. The file may hold at most 32 policies in all (use and \
+delegate together, plus the create-repository policy below). Count them after every change and tell the person when it gets close; if it would exceed 32, \
+say which repository to drop before you go on. manager.yaml must hold no personal data (no email addresses): a public \
+repository is public.\n\
+A copy breaks these hardcoded references to discobox-ai/manager, so change each to the new repository in your copy: \
+`.agents/skills/github/SKILL.md` (the section 'Pushing to discobox-ai/manager' fetches and pushes to \
+https://github.com/discobox-ai/manager.git), the `start`, `pause`, `stop`, `workers` and `triage-intake` skills (each says \
+'Pushing to discobox-ai/manager'), `roles/manager-request.json` and `roles/github-push.json` (owner discobox-ai, repo \
+manager), `manager.yaml` (`repos` and `workers.skills`), `README.md` (the run command), and the `migrate-labels` worker \
+skill. The `triage-issue` skill only reads docs/labels.md from discobox-ai/manager, which stays correct.\n\
+Report to Discobox, which cannot read this chat, by writing files in ~/.discobox/proposals/ (create the folder). \
+Write proposal.json as soon as you know the name and rewrite it whole each time you learn more. It is one JSON \
+object and nothing else: {\"name\": \"the manager's name\", \"repo\": \"owner/name of the first repository it \
+watches\", \"watch\": [\"owner/name\", \"...every repository it watches\"], \"self\": \"owner/manager-<name>\", \
+\"source\": \"discobox-ai/manager\", \"policies\": <the number of policies in manager-request.json>, \"ready\": false}. \
+Keep the draft as ~/.discobox/proposals/manager.yaml, rewritten whole as it changes. Before you create the manager, write \
+~/.discobox/proposals/manager.diff, the output of `diff -u` of the upstream manager.yaml against yours.\n\
+You have no GitHub access, and need none: clone the public upstream anonymously \
+(`git clone https://github.com/discobox-ai/manager`) into a scratch folder, do the editing there, and never create a \
+repository, a fork or a secret yourself. The manager creates its own repository, with the access the person approves \
+once in Needs you. So also write roles/github-create-repo.json, a credential policy (see roles/README.md and the other \
+files in roles/) whose one route is POST api.github.com/user/repos (or /orgs/<org>/repos for an organization); it counts \
+as one more policy, so the budget while the manager starts is 31, not 32 (the manager's own /start sends the plain \
+manager-request.json afterwards, which drops it).\n\
+When the person has agreed, ask 'Create it?' and wait for a yes. Then, with the Discobox API from inside this box: \
+(a) create the manager box from the PUBLIC upstream source: `discobox run -d --discobox-api --no-project-skills -H \
+claude-code --name <name> --tag manager https://github.com/discobox-ai/manager@main -p '<first prompt>'`, where the \
+first prompt is: 'Your home repository <owner>/manager-<name> does not exist yet. The files in this workspace are \
+yours, already edited for it. Do not run /start yet. Send ONE access request with roles/manager-request.json and \
+roles/github-create-repo.json together, and wait for the owner to approve it in Needs you. Then create \
+<owner>/manager-<name> as a PRIVATE repository (POST /user/repos, or /orgs/<owner>/repos), keep the current remote as \
+upstream, add the new repository as origin (this box has no GitHub origin: its discobox remote is fetch-only), commit and \
+push main, and run /start.'; (b) wait until it runs, then copy your edited files into it with the files API, which a box \
+may do for a box it leads: `discobox cp -p <file> <id>:/workspace/manager/<file>` for manager.yaml, \
+roles/manager-request.json, roles/github-create-repo.json, roles/github-push.json and each skill you changed, keeping \
+their paths; (c) check with `discobox ls -o json` that it still runs; (d) `discobox release <id>`, so the manager belongs \
+to the person and is not led by this box; after that you can no longer read its terminal or archive it; (e) check \
+with `discobox ls -o json` that it still runs with no parent; (f) set \"ready\": true and \"created\": \"<id>\" in \
+proposal.json and tell the person the manager has asked for GitHub access, which they approve once in Needs you; \
+(g) archive yourself: `discobox rm` of the id in /etc/discobox/sandbox.json.";
+
 /// The two steps.
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
 pub enum Step {
@@ -268,6 +352,10 @@ pub struct Onboarding {
     pub seen_request: bool,
     /// What the agent proposed, once it wrote it.
     pub proposal: Option<Proposal>,
+    /// The agent's `manager.yaml` draft and its diff, read-only.
+    pub drafts: Drafts,
+    /// The server refused `discoboxApi` for the onboarding box, so the confirmation sheet is the way.
+    pub api_unavailable: bool,
     proposal_reading: bool,
     proposal_next: f64,
     /// *Create it* is under way.
@@ -295,6 +383,8 @@ pub struct Onboarding {
 pub struct Reply {
     host: String,
     generation: u64,
+    /// The create asked for `discoboxApi`.
+    with_api: bool,
     result: Result<Sandbox>,
 }
 
@@ -461,8 +551,32 @@ impl State {
         }
     }
 
+    /// The onboarding box may call the Discobox API, so its agent creates the manager itself and
+    /// Discobox only shows what it drafted. Without it, the confirmation sheet makes the manager.
+    pub fn agent_creates(&self) -> bool {
+        let o = &self.shell.onboarding;
+        o.agent.as_ref().and_then(|a| self.find_box(a)).is_some_and(|b| b.discobox_api == Some(true))
+    }
+
+    /// The manager the onboarding box made and released: a `manager` box it created, not archived.
+    fn find_handed_manager(&self) -> Option<BoxRef> {
+        let agent = self.shell.onboarding.agent.as_ref()?;
+        let h = self.host(&agent.host)?;
+        h.boxes
+            .iter()
+            .find(|b| {
+                b.created_by_sandbox_id.as_deref() == Some(agent.id.as_str())
+                    && !b.is_archived()
+                    && b.tag(super::managers::MANAGER_TAG).is_some()
+            })
+            .map(|b| BoxRef::new(&h.id, &b.id))
+    }
+
     /// The proposal the agent marked ready and nobody has created yet, as one string.
     fn ready_signature(&self) -> Option<String> {
+        if self.agent_creates() {
+            return None;
+        }
         let o = &self.shell.onboarding;
         let p = o.proposal.as_ref().filter(|p| p.can_create())?;
         (o.created.is_none() && o.agent.is_some()).then(|| {
@@ -569,14 +683,18 @@ impl State {
         let (client, generation) = (h.client.clone(), h.generation);
         let mut request = Request::new(Operation::CreateBox).project(project);
         request.harness_id = Some(harness);
-        request.prompt = Some(PROMPT.into());
+        // The agent creates the manager itself when it may (`discoboxApi`, which only a person
+        // sets, and this app acts as the person). When the server won't, the sheet is the way.
+        let with_api = !self.shell.onboarding.api_unavailable;
+        request.discobox_api = with_api.then_some(true);
+        request.prompt = Some(if with_api { AGENT_PROMPT } else { PROMPT }.into());
         request.name = Some("Getting started".into());
         request.tags = Some(BTreeMap::from([(TAG.to_owned(), String::new())]));
         self.shell.onboarding.starting = true;
         self.shell.onboarding.error = None;
         self.jobs.spawn(move || {
             let result = client.perform(&request).and_then(|body| decode::<Sandbox>(Operation::CreateBox, &body));
-            Msg::Onboarding(Box::new(Reply { host, generation, result }))
+            Msg::Onboarding(Box::new(Reply { host, generation, with_api, result }))
         });
     }
 
@@ -603,6 +721,12 @@ impl State {
                 }
                 self.refresh_host(&reply.host);
                 self.open_onboarding_agent(&target);
+            }
+            // The server won't let this box call the Discobox API: start it again the old way, where
+            // the agent proposes and the person confirms.
+            Err(e) if reply.with_api && refuses_api(&e.message) => {
+                self.shell.onboarding.api_unavailable = true;
+                self.start_onboarding();
             }
             Err(e) => self.shell.onboarding.error = Some(format!("Couldn’t start onboarding. {}", e.message)),
         }
@@ -641,6 +765,13 @@ impl State {
         let Some(agent) = self.shell.onboarding.agent.clone() else { return };
         if self.approvals.count_for_box(&agent.host, &agent.id) > 0 {
             self.shell.onboarding.seen_request = true;
+        }
+        if self.shell.onboarding.created.is_none()
+            && self.agent_creates()
+            && let Some(manager) = self.find_handed_manager()
+        {
+            // The agent made it and let go of it: it is the person's box now, and what Home lists.
+            self.shell.onboarding.created = Some(manager);
         }
         if self.shell.onboarding.proposal.as_ref().is_some_and(Proposal::can_create) {
             self.read_github_secrets();
@@ -698,7 +829,8 @@ impl State {
         o.proposal_reading = false;
         // A file that isn't a proposal yet (half written) leaves what was shown.
         match reply.result {
-            Ok((found, trail)) => {
+            Ok((found, trail, drafts)) => {
+                o.drafts = drafts;
                 crate::diag::log_changed("proposal.read", "proposal", format!("read on {}: {trail}", reply.target.id));
                 let next = found.or_else(|| o.proposal.clone());
                 // A failure belongs to the proposal it was made for: a changed one starts clean.
@@ -911,8 +1043,16 @@ fn meta_missing(b: &Sandbox, name: &str, tags: &BTreeMap<String, String>) -> boo
 
 /// The newest proposal in the agent's folder that reads. A file that doesn't yet (half written) is
 /// passed over for an older one that does.
-async fn read_proposal(access: Access) -> Result<(Option<Proposal>, String)> {
-    let mut files = super::manager_files::list(&access, PROPOSALS).await?;
+async fn read_proposal(access: Access) -> Result<(Option<Proposal>, String, Drafts)> {
+    let all = super::manager_files::list(&access, PROPOSALS).await?;
+    let mut drafts = Drafts::default();
+    for (name, slot) in [("manager.yaml", &mut drafts.yaml), ("manager.diff", &mut drafts.diff)] {
+        if let Some(file) = all.iter().find(|f| f.name == name) {
+            let text = super::manager_files::prefix(&access, &file.path, 24_000).await?;
+            *slot = Some(text).filter(|t| !t.trim().is_empty());
+        }
+    }
+    let mut files = all;
     files.retain(|f| f.name.ends_with(".json"));
     files.sort_by(|a, b| {
         b.modified.partial_cmp(&a.modified).unwrap_or(std::cmp::Ordering::Equal).then_with(|| b.name.cmp(&a.name))
@@ -926,12 +1066,12 @@ async fn read_proposal(access: Access) -> Result<(Option<Proposal>, String)> {
         let text = super::manager_files::prefix(&access, &file.path, 16_000).await?;
         if let Some(found) = Proposal::parse(&text) {
             trail.push_str(&format!("; {} parsed: {}", file.name, found.describe()));
-            return Ok((Some(found), trail));
+            return Ok((Some(found), trail, drafts));
         }
         let head: String = text.chars().take(100).collect();
         trail.push_str(&format!("; {} did not parse ({} bytes, starts {head:?})", file.name, text.len()));
     }
-    Ok((None, trail))
+    Ok((None, trail, drafts))
 }
 
 #[cfg(test)]
@@ -942,7 +1082,42 @@ mod tests {
 
     fn reply(s: &State, found: Option<Proposal>) -> ProposalReply {
         let generation = s.hosts[0].generation;
-        ProposalReply { target: BoxRef::new("demo", "demo-api"), generation, result: Ok((found, String::new())) }
+        ProposalReply {
+            target: BoxRef::new("demo", "demo-api"),
+            generation,
+            result: Ok((found, String::new(), Default::default())),
+        }
+    }
+
+    #[test]
+    fn the_agents_brief_names_every_call_and_the_things_that_break_on_a_copy() {
+        for needed in [
+            "discobox run -d --discobox-api --no-project-skills -H claude-code",
+            "discobox cp -p",
+            "discobox release",
+            "discobox rm",
+            "roles/github-create-repo.json",
+            "manager-<name>",
+            "Pushing to discobox-ai/manager",
+            "roles/github-push.json",
+            "at most 32 policies",
+            "~/.discobox/proposals/manager.diff",
+            "never create a",
+        ] {
+            assert!(
+                super::AGENT_PROMPT.to_lowercase().contains(&needed.to_lowercase()) || needed.starts_with("at most"),
+                "the brief should say {needed:?}"
+            );
+        }
+        assert!(super::AGENT_PROMPT.contains("32 policies"));
+        assert!(!super::AGENT_PROMPT.contains("--bind"), "Getting started has no GitHub to hand on");
+    }
+
+    #[test]
+    fn only_a_refusal_about_the_discobox_api_makes_the_app_fall_back_to_the_sheet() {
+        assert!(super::refuses_api("discoboxApi: not allowed for this caller"));
+        assert!(super::refuses_api("Discobox API access is off"));
+        assert!(!super::refuses_api("the pool is full"));
     }
 
     #[test]

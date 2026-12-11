@@ -3,10 +3,11 @@
 // its agent raised pinned under it, and what is settled so far beside it. The Chat tab comes with
 // the hook-event parsing (slice 12), so only Terminal shows. Copy is verbatim from agent.tsx.
 import { dispatch } from "@app";
-import type { AgentStepModel, GithubCard, Need, ProposalCard, SoFar } from "../model";
+import type { AgentStepModel, GithubCard, HandOver, Need, ProposalCard, SoFar } from "../model";
 import { Btn, Dot, Hairline, Label, T } from "../shell/kit";
 
 const MAY = "Read what you let it read, ask you questions, and propose. It can’t grant access or create boxes: Discobox creates what you confirm, as you, and only you turn on Discobox API access.";
+const MAY_CREATE = "Read what you let it read, ask you questions, and draft. It can create boxes for you: the manager, once you say yes in the chat, then hand it over to you. Only you can approve access: that stays with you in Needs you.";
 
 function Header({ m }: { m: AgentStepModel }) {
   return (
@@ -116,6 +117,43 @@ function Proposal({ p, agent }: { p: ProposalCard; agent: string }) {
   );
 }
 
+
+/** The agent makes the manager: its draft configuration, read-only, and what it changes. */
+function HandOverCard({ h }: { h: HandOver }) {
+  return (
+    <col key="onboarding-handover" w="full" pad={14} gap={8} radius={10} fill="selection" border="border" borderWidth={1}>
+      <Label>{h.created ? "Manager created" : "New manager"}</Label>
+      {h.name !== "" && <text size={13} weight={600} color="text" wrap>{h.name}</text>}
+      {h.repo !== "" && <Fact k="Its own copy" v={h.repo} />}
+      <Fact k="Harness" v="Claude Code, fixed: the manager’s start skill runs claude --bg." />
+      {h.draft !== "" && (
+        <col w="full" gap={4}>
+          <text {...T.caption} color="text-secondary">manager.yaml, as drafted (read-only; the agent edits it)</text>
+          <col w="full" h={120} pad={8} radius={6} fill="canvas" border="border" borderWidth={1} scrollY>
+            <text size={11} color="text" wrap selectable>{h.draft}</text>
+          </col>
+        </col>
+      )}
+      {h.diff !== "" && (
+        <col w="full" gap={4}>
+          <text {...T.caption} color="text-secondary">What it changes from the upstream manager.yaml</text>
+          <col w="full" h={120} pad={8} radius={6} fill="canvas" border="border" borderWidth={1} scrollY>
+            <text size={11} color="text" wrap selectable>{h.diff}</text>
+          </col>
+        </col>
+      )}
+      <text {...T.caption} wrap>A copy of the manager repository is public if its repository is, so manager.yaml must hold no personal data.</text>
+      {h.created ? (
+        <row gap={8}>
+          <Btn k="onboarding-open-manager" kind="primary" onPress={() => dispatch({ type: "onboardingOpenManager" })}>{`Open ${h.name}`}</Btn>
+        </row>
+      ) : (
+        <text {...T.caption} wrap>It makes the manager when you say yes in the chat. Nothing is created before that.</text>
+      )}
+    </col>
+  );
+}
+
 function Row({ r }: { r: SoFar }) {
   return (
     <row key={`onboarding-sofar-${r.label}`} w="full" gap={8} align="start">
@@ -145,6 +183,9 @@ export function onboardingAgent(_view: unknown, m: AgentStepModel) {
       <row w="full" grow={1} minH={0}>
         <col grow={1} minW={0} h="full">
           <col grow={1} minH={0} w="full"><slot name="onboarding-terminal" /></col>
+          {m.handOver !== undefined && (
+            <col w="full" px={14} py={10}><HandOverCard h={m.handOver} /></col>
+          )}
           {m.proposal !== undefined && (
             <col w="full" px={14} py={10}><Proposal p={m.proposal} agent={m.agent} /></col>
           )}
@@ -162,7 +203,7 @@ export function onboardingAgent(_view: unknown, m: AgentStepModel) {
           </col>
           <col w="full" gap={6}>
             <Label>What it may do</Label>
-            <text {...T.caption} wrap>{MAY}</text>
+            <text {...T.caption} wrap>{m.handOver !== undefined ? MAY_CREATE : MAY}</text>
           </col>
         </col>
       </row>

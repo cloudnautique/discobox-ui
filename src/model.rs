@@ -29,6 +29,9 @@ pub struct Sandbox {
     pub created_at: Option<String>,
     #[serde(default)]
     pub discobox_api: Option<bool>,
+    /// The box that made this one, when a box did (a person's own client leaves it empty).
+    #[serde(default)]
+    pub created_by_sandbox_id: Option<String>,
     /// The harness configuration the listing embeds, read for its `name`.
     #[serde(default)]
     pub harness_config: Option<Value>,
