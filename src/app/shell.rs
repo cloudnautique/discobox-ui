@@ -30,8 +30,6 @@ pub enum Page {
     Onboarding(super::onboarding::Step),
     /// Signing a harness in: the sign-in box's terminal under its header (`signin.rs`).
     SignIn,
-    /// Credentials, as GitHub accounts (prototype).
-    Identities,
 }
 
 /// The tabs of the Harnesses page.
@@ -375,8 +373,6 @@ pub struct Shell {
     pub files_max: bool,
     /// Signing a harness in, from a box of its own.
     pub signin: super::signin::Flow,
-    /// GitHub accounts (a mocked prototype).
-    pub identities: super::identities::Identities,
     /// The sidebar's Archived section is open.
     pub archived_open: bool,
     /// Archived boxes ticked for Purge.

@@ -1,0 +1,208 @@
+// Settings ▸ Credentials, GitHub section: your GitHub app, the logins Discobox may act as, and
+// pasted tokens. From src/ui/psycho/github.rs. A login is an `oauth` secret the computer keeps
+// signed in, so boxes keep working with this app closed.
+import { dispatch } from "@app";
+import type { Child } from "@rune/ui";
+import type { AccountRow, CatalogPage, FlowModel, GithubModel } from "../model";
+import { Button, CALLOUT_SEMIBOLD, CAPTION, HEADLINE } from "../widgets";
+import { Note, Section } from "./form";
+
+const INTRO =
+  "The GitHub logins Discobox can act as. Connect one by signing in on github.com; the computer keeps it signed in, so boxes keep working with this app closed.";
+const PERMISSIONS = "Contents, pull requests and issues (read and write), metadata (read-only).";
+
+function Dot({ tone }: { tone: string }) {
+  return <box w={7} h={7} radius={4} fill={tone === "ok" ? "success" : "accent"} />;
+}
+
+function StepRow(p: { n: number; at: number; title: string; children?: Child }) {
+  const state = p.n < p.at ? "done" : p.n === p.at ? "now" : "next";
+  return (
+    <row w="full" gap={10} align="start" opacity={state === "next" ? 0.5 : 1}>
+      <row w={20} h={20} radius={10} center fill={state === "done" ? "text" : "canvas"} border={state === "now" ? "accent" : "border"} borderWidth={1}>
+        <text size={10.5} weight={700} color={state === "done" ? "canvas" : "text"}>{state === "done" ? "✓" : String(p.n)}</text>
+      </row>
+      <col grow={1} minW={0} gap={6}>
+        <text {...CALLOUT_SEMIBOLD}>{p.title}</text>
+        {state === "now" && p.children}
+      </col>
+    </row>
+  );
+}
+
+function AppSetup({ m }: { m: GithubModel }) {
+  const at = m.app === "start" ? 1 : m.app === "device" ? 2 : 3;
+  const busy = m.busy !== undefined;
+  return (
+    <col w="full" pad={14} gap={12} radius={8} fill="canvas" border="accent" borderWidth={1}>
+      <col gap={3}>
+        <text {...HEADLINE}>Set up your GitHub app</text>
+        <text {...CAPTION} wrap>Discobox signs in to GitHub through an app that you own, so nothing is shared and there is no secret to keep. Three steps, once.</text>
+      </col>
+      <StepRow n={1} at={at} title="Create the app on GitHub">
+        <text {...CAPTION} wrap>{`Discobox opens GitHub with everything filled in; you press “Create GitHub app”. It asks for: ${PERMISSIONS} Installable by any account, no webhook.`}</text>
+        <row gap={10} align="center">
+          <Button key="app-create" title="Create on GitHub" prominent disabled={busy} onPress={() => dispatch({ type: "identityAppStep" })} />
+          {busy && at === 1 && <text {...CAPTION}>{m.busy}</text>}
+        </row>
+      </StepRow>
+      <StepRow n={2} at={at} title="Turn on Device Flow, and expiring tokens">
+        <text {...CAPTION} wrap>On the app’s settings page on GitHub, tick “Enable Device Flow” and make sure “Expire user authorization tokens” is ticked, then save. GitHub can’t switch these on for us.</text>
+        <row gap={8} align="center">
+          <Button key="app-open-settings" title="Open the app’s settings" prominent onPress={() => dispatch({ type: "identityOpenSettings" })} />
+          <Button key="app-check-device" title="Check it" disabled={busy} onPress={() => dispatch({ type: "identityAppStep" })} />
+          {busy && at === 2 && <text {...CAPTION}>{m.busy}</text>}
+        </row>
+        <text {...CAPTION} color="text-tertiary" wrap>Check it asks GitHub for a sign-in code. If Device Flow is still off, it says so here.</text>
+      </StepRow>
+      <StepRow n={3} at={at} title="Install it where you work">
+        <text {...CAPTION} wrap>Install the app on your own account and on each org whose repositories it should reach. An org owner has to approve it.</text>
+        <row gap={8}>
+          <Button key="app-install" title="Open the install page" prominent onPress={() => dispatch({ type: "identityOpenInstall" })} />
+          <Button key="app-installed" title="I’ve installed it" onPress={() => dispatch({ type: "identityAppStep" })} />
+        </row>
+      </StepRow>
+    </col>
+  );
+}
+
+function Pill({ text, tone }: { text: string; tone?: string }) {
+  return (
+    <row h={18} px={7} gap={5} center radius={9} fill="canvas" border="border" borderWidth={1}>
+      {tone !== undefined && <Dot tone={tone} />}
+      <text size={10.5} color="text-secondary" noWrap>{text}</text>
+    </row>
+  );
+}
+
+function Account({ a }: { a: AccountRow }) {
+  const token = a.kind === "pasted token";
+  return (
+    <col px={12} py={9} gap={6} key={`account-${a.id}`}>
+      <row w="full" gap={10} align="center">
+        <col grow={1} minW={0} gap={1}>
+          <text {...CALLOUT_SEMIBOLD} noWrap truncate>{a.login}</text>
+          <text {...CAPTION} noWrap>{a.kind}</text>
+        </col>
+        <Pill text={a.status} tone={a.tone} />
+        <row gap={6} align="center">
+          {a.reconnect && !token && <Button key={`reconnect-${a.id}`} title="Reconnect" prominent={a.ended} onPress={() => dispatch({ type: "identityReconnect", id: a.id })} />}
+          {token && <Button key={`details-${a.id}`} title="Details…" onPress={() => dispatch({ type: "openCredential", id: a.id, mode: "details" })} />}
+          {token && <Button key={`rotate-${a.id}`} title="Rotate token…" onPress={() => dispatch({ type: "openCredential", id: a.id, mode: "rotate" })} />}
+          <Button key={`remove-${a.id}`} title="Remove" onPress={() => dispatch({ type: "identityRemove", id: a.id })} />
+        </row>
+      </row>
+      {a.orgs.length > 0 && (
+        <row w="full" gap={5} align="center" wrap>
+          {a.orgs.map((o) => <Pill key={`org-${a.id}-${o}`} text={o} />)}
+        </row>
+      )}
+    </col>
+  );
+}
+
+function Device({ f, m }: { f: FlowModel; m: GithubModel }) {
+  if (f.stage === "connected") {
+    return (
+      <col w="full" pad={14} gap={8} radius={8} fill="canvas" border="border" borderWidth={1}>
+        <row gap={8} align="center"><Dot tone="ok" /><text {...HEADLINE}>{`Connected as ${f.login ?? ""}`}</text></row>
+        <text {...CAPTION} wrap>The computer keeps this signed in. Give it to a box or a manager when you approve its access.</text>
+        <row><Button key="flow-done" title="Done" prominent onPress={() => dispatch({ type: "identityCancel" })} /></row>
+      </col>
+    );
+  }
+  const who = f.bot ? "a bot login" : "your login";
+  return (
+    <col w="full" pad={14} gap={9} radius={8} fill="canvas" border="border" borderWidth={1}>
+      <text {...HEADLINE}>{f.reconnecting ? "Reconnect GitHub" : `Connect ${who}`}</text>
+      <text {...CAPTION} wrap>
+        {f.bot ? "Sign in to github.com as the bot, not as you: use a private window, or sign out first. Then enter this code." : "Open GitHub, then enter this code."}
+      </text>
+      <row gap={12} align="center">
+        <row h={38} px={14} center radius={6} fill="surface" border="border" borderWidth={1}>
+          <text size={20} weight={600} mono color="text" selectable>{f.code === "" ? "…" : f.code}</text>
+        </row>
+        <Button key="flow-open" title="Open github.com/login/device" prominent={!f.opened} disabled={f.code === ""} onPress={() => dispatch({ type: "identityOpenDevice" })} />
+      </row>
+      <row gap={8} align="center">
+        <statusLight light="on" working animate={m.animate} />
+        <text {...CAPTION}>{f.code === "" ? "Asking GitHub for a code…" : f.opened ? "Waiting for you to approve on GitHub…" : "The code works for 15 minutes."}</text>
+      </row>
+      <row gap={8} align="center">
+        {m.demo && <Button key="flow-simulate" title="Simulate approve" help="Demo only: stands in for approving on github.com" onPress={() => dispatch({ type: "identityApprove" })} />}
+        <Button key="flow-cancel" title="Cancel" onPress={() => dispatch({ type: "identityCancel" })} />
+      </row>
+    </col>
+  );
+}
+
+function TokenForm() {
+  return (
+    <col w="full" pad={14} gap={9} radius={8} fill="canvas" border="border" borderWidth={1}>
+      <text {...HEADLINE}>Add a token</text>
+      <text {...CAPTION} wrap>A personal access token you made on GitHub. It never refreshes, so replace it before it ends. It goes to the computer, not into a box.</text>
+      <text {...CAPTION}>Token</text>
+      <slot name="github-token" />
+      <text {...CAPTION}>Where it may be used: an owner such as acme, or one repository such as acme/web</text>
+      <slot name="github-scope" />
+      <row gap={8}>
+        <Button key="token-save" title="Save token" prominent onPress={() => dispatch({ type: "identitySaveToken" })} />
+        <Button key="token-cancel" title="Cancel" onPress={() => dispatch({ type: "identityCancel" })} />
+      </row>
+    </col>
+  );
+}
+
+export function github(m: GithubModel, c: CatalogPage): Child[] {
+  const ready = m.app === "ready";
+  const out: Child[] = [
+    <col w="full" gap={4}>
+      <text {...HEADLINE}>GitHub</text>
+      <text {...CAPTION} wrap>{INTRO}</text>
+    </col>,
+  ];
+  if (!ready) out.push(<AppSetup m={m} />);
+  else {
+    out.push(
+      <row w="full" h={32} px={12} gap={8} align="center" radius={8} fill="canvas" border="border" borderWidth={1}>
+        <Dot tone="ok" />
+        <text {...CALLOUT_SEMIBOLD}>Your GitHub app</text>
+        <text {...CAPTION} mono noWrap grow={1}>{m.demo ? "discobox-wmaxwell" : m.appName}</text>
+        <Button key="app-reset" title="Set up again" onPress={() => dispatch({ type: "identityAppReset" })} />
+      </row>,
+    );
+  }
+  if (m.error !== undefined) out.push(<text {...CAPTION} color="accent" wrap>{m.error}</text>);
+  if (m.ended !== undefined) {
+    const e = m.ended;
+    out.push(
+      <row w="full" px={12} py={9} gap={10} align="center" radius={8} fill="canvas" border="accent" borderWidth={1}>
+        <Dot tone="bad" />
+        <col grow={1} minW={0} gap={2}>
+          <text {...CALLOUT_SEMIBOLD} wrap>{e.count > 1 ? `${e.count} GitHub sign-ins have ended` : `${e.login}’s GitHub sign-in has ended`}</text>
+          <text {...CAPTION} wrap>GitHub no longer accepts it: the access token ran out and could not be refreshed. Boxes using it get “401 Unauthorized” until you connect it again.</text>
+        </col>
+        <Button key="banner-reconnect" title={`Reconnect ${e.login}`} prominent onPress={() => dispatch({ type: "identityReconnect", id: e.id })} />
+      </row>,
+    );
+  }
+  const off = !ready || !c.connected;
+  out.push(
+    <row w="full" gap={8} align="center" opacity={off ? 0.5 : 1}>
+      <text {...CALLOUT_SEMIBOLD} grow={1}>Accounts</text>
+      <Button key="connect-github" title="Connect GitHub" prominent disabled={off} onPress={() => dispatch({ type: "identityConnect", bot: false })} />
+      <Button key="connect-bot" title="Connect a bot login" disabled={off} onPress={() => dispatch({ type: "identityConnect", bot: true })} />
+      <Button key="add-token" title="Add a token" disabled={!c.connected} onPress={() => dispatch({ type: "identityAddToken" })} />
+    </row>,
+  );
+  if (m.flow !== undefined) out.push(<Device f={m.flow} m={m} />);
+  if (m.tokenForm) out.push(<TokenForm />);
+  out.push(
+    <Section rows={m.accounts.length > 0 ? m.accounts.map((a) => <Account a={a} />) : [<Note text="No GitHub accounts yet. Connect one to give boxes access as you, or as a bot." />]} />,
+  );
+  if (m.demo) {
+    out.push(<row><Button key="break" title="Simulate a login ending" help="Demo only" onPress={() => dispatch({ type: "identityBreak" })} /></row>);
+  }
+  out.push(<text {...CAPTION} color="text-tertiary" wrap>A login that no box uses for six months signs out. Pasted tokens never refresh: replace them before they end.</text>);
+  return out;
+}

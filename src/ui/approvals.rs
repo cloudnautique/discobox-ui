@@ -264,6 +264,15 @@ fn credential(review: &Review, p: &Palette) -> El {
                 r.secret_id = value.into();
             }
         }));
+    // GitHub logins and tokens are kept in Settings ▸ Credentials; a request for GitHub links there.
+    let github = review.item.data["wellKnownId"] == "github"
+        || review.item.data["name"].as_str().is_some_and(|n| n.to_ascii_lowercase().contains("github"));
+    if github {
+        box_ = box_.child(
+            widgets::button("approval-github-accounts", "GitHub accounts…", false, p)
+                .on_press(|s: &mut State| crate::settings::open(s, Some(crate::settings::Tab::Credentials))),
+        );
+    }
     if !review.item.scoped() && !review.item.data["policy"].is_null() {
         box_ = box_.child(text("Only the requested policy is sent. This answer creates no future auto-approval rule and changes no stored credential limits.")
             .font(font::CAPTION).color(p.text_secondary).wrap());

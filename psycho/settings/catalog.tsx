@@ -6,6 +6,7 @@ import type { Child } from "@rune/ui";
 import type { CatalogPage, CredentialMode, SettingsModel } from "../model";
 import { Button, CAPTION, MenuButton } from "../widgets";
 import { Line, Note, Section } from "./form";
+import { github } from "./github";
 
 const CREDENTIAL_ACTIONS: [CredentialMode, string][] = [
   ["rotate", "Rotate token…"],
@@ -59,6 +60,10 @@ export function catalog(m: SettingsModel): Child[] {
   if (!c.connected) {
     content.push(<Section title="Connect to Discobox" rows={[<Note text="Choose a server in Connection settings." />]} />);
     return content;
+  }
+  if (c.github !== undefined) {
+    content.push(...github(c.github, c));
+    content.push(<text size={13} weight={600} color="text" pt={6}>Other credentials</text>);
   }
   content.push(
     harnesses ? (

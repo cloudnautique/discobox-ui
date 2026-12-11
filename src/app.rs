@@ -11,7 +11,6 @@ pub mod editor;
 pub mod github_access;
 pub mod harness_check;
 pub mod home;
-pub mod identities;
 pub mod manager_files;
 pub mod managers;
 pub mod new_box;
@@ -388,7 +387,6 @@ pub enum Msg {
     Proposal(Box<onboarding::ProposalReply>),
     ManagerCreated(Box<onboarding::CreatedReply>),
     OnboardingFiles(Box<onboarding::FilesReply>),
-    Identity(Box<identities::Update>),
     GithubSecrets { host: String, generation: u64, secrets: Vec<(String, String)> },
     GithubDiscarded { host: String, generation: u64, result: Result<(), ClientError> },
     BoxMeta(Box<onboarding::MetaReply>),
@@ -1324,7 +1322,6 @@ impl State {
             Msg::Proposal(reply) => self.apply_proposal(*reply),
             Msg::ManagerCreated(reply) => self.apply_manager_created(*reply),
             Msg::OnboardingFiles(reply) => self.apply_onboarding_files(*reply),
-            Msg::Identity(update) => self.apply_identity(*update),
             Msg::GithubSecrets { host, generation, secrets } => self.apply_github_secrets(&host, generation, secrets),
             Msg::GithubDiscarded { host, generation, result } => self.apply_github_discarded(&host, generation, result),
             Msg::BoxMeta(reply) => self.apply_box_meta(*reply),

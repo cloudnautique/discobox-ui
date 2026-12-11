@@ -41,6 +41,8 @@ struct Inner {
     answered_requests: HashSet<String>,
     created: u32,
     deleted_demo_secret: bool,
+    /// The fixture secrets (`demo-login-*`, `demo-registry`) the person removed.
+    deleted_fixtures: HashSet<String>,
     demo_secret: Option<Value>,
     box_files: HashMap<String, super::demo_files::DemoFiles>,
     /// The shape of a sign-in that leads no box: harnesses, requests and files are refused.
@@ -143,6 +145,27 @@ fn demo_shell(id: &str, status: &str, workdir: &str) -> Value {
 fn demo_secret() -> Value {
     json!({"id":"demo-token","type":"token","name":"GitHub token","host":"api.github.com","wellKnownId":"github","allowRaw":true,"maxGrantTTLSeconds":28800,"maxBindingTTLSeconds":28800,
         "routes":[{"hosts":["api.github.com"],"methods":["GET"],"paths":["/repos/example/project/**"]}]})
+}
+
+/// Two GitHub sign-ins the server keeps for the demo: a person's and a bot's.
+fn demo_github_logins() -> Vec<Value> {
+    let routes = |owners: &[&str]| -> Vec<Value> {
+        owners
+            .iter()
+            .flat_map(|o| {
+                [
+                    json!({"hosts":["github.com"],"paths":[format!("/{o}/**")]}),
+                    json!({"hosts":["api.github.com"],"paths":[format!("/repos/{o}/**"), format!("/orgs/{o}/**")]}),
+                ]
+            })
+            .collect()
+    };
+    vec![
+        json!({"id":"demo-login-user","type":"oauth","name":"github-ibuildthecloud","routes":routes(&["acme","discobox-ai"]),
+            "oauth":{"refreshable":true,"clientId":"Iv23demo","tokenUrl":"https://github.com/login/oauth/access_token"}}),
+        json!({"id":"demo-login-bot","type":"oauth","name":"github-bot-acme-bot","routes":routes(&["acme"]),
+            "oauth":{"refreshable":true,"clientId":"Iv23demo","tokenUrl":"https://github.com/login/oauth/access_token"}}),
+    ]
 }
 
 fn approval_fixtures(inner: &Inner) -> Vec<Value> {
@@ -511,6 +534,12 @@ impl Client for DemoClient {
                 } else {
                     vec![inner.demo_secret.clone().unwrap_or_else(demo_secret)]
                 };
+                all.extend(demo_github_logins());
+                all.push(
+                    json!({"id":"demo-registry","type":"token","name":"Registry token","host":"registry.example.test",
+                    "routes":[{"hosts":["registry.example.test"]}]}),
+                );
+                all.retain(|s| s["id"].as_str().is_none_or(|id| !inner.deleted_fixtures.contains(id)));
                 all.extend(inner.made_secrets.iter().cloned());
                 ok(json!({ "secrets": all }))
             }
@@ -550,6 +579,15 @@ impl Client for DemoClient {
                 if request.secret_id.as_deref().is_some_and(|id| id.starts_with("demo-secret-")) =>
             {
                 inner.made_secrets.retain(|s| s["id"] != json!(request.secret_id));
+                ok(json!({}))
+            }
+            Operation::DeleteSecret
+                if request
+                    .secret_id
+                    .as_deref()
+                    .is_some_and(|id| id.starts_with("demo-login-") || id == "demo-registry") =>
+            {
+                inner.deleted_fixtures.extend(request.secret_id.clone());
                 ok(json!({}))
             }
             Operation::DeleteSecret => {

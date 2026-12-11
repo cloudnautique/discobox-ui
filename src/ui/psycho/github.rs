@@ -1,9 +1,9 @@
-//! GitHub accounts (a mocked prototype), drawn by `psycho/identities/identities.tsx`.
+//! Settings ▸ Credentials' GitHub section, drawn by `psycho/settings/github.tsx`.
 
 use super::Action;
-use crate::app::State;
-use crate::app::identities::{Flow, Kind, Setup, Status};
-use crate::app::shell::Page;
+use crate::github_accounts::{Flow, Kind, Setup, Status};
+use crate::settings::Settings;
+use crate::settings_github::GithubStep;
 use serde::Serialize;
 
 #[derive(Clone, Debug, Hash, Serialize)]
@@ -54,7 +54,7 @@ pub struct EndedBanner {
 #[derive(Clone, Debug, Hash, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
 #[serde(rename_all = "camelCase")]
-pub struct IdentitiesModel {
+pub struct GithubModel {
     /// `start`, `device`, `install` or `ready`.
     pub app: String,
     pub accounts: Vec<AccountRow>,
@@ -76,14 +76,13 @@ pub struct IdentitiesModel {
     pub error: Option<String>,
     /// The app's name on GitHub, once made.
     pub app_name: String,
+    /// The Add a token form is open (its fields are the slots `github-token` and `github-scope`).
+    pub token_form: bool,
 }
 
-pub fn shown(s: &State) -> bool {
-    s.shell.page == Page::Identities && s.managers_shell()
-}
-
-pub fn model(s: &State, animate: bool) -> IdentitiesModel {
-    let ids = &s.shell.identities;
+pub fn model(w: &Settings, animate: bool) -> GithubModel {
+    let ids = &w.github;
+    let demo = w.catalog_project().is_some_and(|p| p.client.is_demo());
     let accounts = ids
         .accounts
         .iter()
@@ -91,8 +90,6 @@ pub fn model(s: &State, animate: bool) -> IdentitiesModel {
             let (status, tone) = match &a.status {
                 Status::Refreshes => ("Refreshes itself".to_owned(), "ok"),
                 Status::Static => ("Doesn’t refresh".to_owned(), "warn"),
-                Status::ReconnectBy(d) => (format!("Reconnect by {d}"), "warn"),
-                Status::Expired => ("Expired".to_owned(), "bad"),
                 Status::Ended => ("Sign-in ended".to_owned(), "bad"),
             };
             AccountRow {
@@ -107,7 +104,7 @@ pub fn model(s: &State, animate: bool) -> IdentitiesModel {
                 orgs: a.orgs.clone(),
                 status,
                 tone: tone.into(),
-                reconnect: a.kind != Kind::Token || a.status == Status::Expired,
+                reconnect: a.kind != Kind::Token,
                 ended: a.status == Status::Ended,
             }
         })
@@ -144,33 +141,36 @@ pub fn model(s: &State, animate: bool) -> IdentitiesModel {
         Setup::Install => "install",
         Setup::Ready => "ready",
     };
-    IdentitiesModel {
+    GithubModel {
         app: app.into(),
         accounts,
         ended,
         flow,
         animate,
-        demo: s.is_demo(),
+        demo,
         busy: ids.busy.clone(),
+        token_form: ids.token_form,
         error: ids.error.clone(),
         app_name: ids.app_name.clone(),
     }
 }
 
-pub fn apply(s: &mut State, action: Action) {
-    match action {
-        Action::IdentityConnect { bot } => s.identity_connect(bot, None),
-        Action::IdentityReconnect { id } => s.identity_connect(false, Some(id)),
-        Action::IdentityOpenDevice {} => s.identity_open_device(),
-        Action::IdentityApprove {} => s.identity_approve(),
-        Action::IdentityCancel {} => s.identity_cancel(),
-        Action::IdentityAddToken {} => s.identity_add_token(),
-        Action::IdentityBreak {} => s.shell.identities.break_one(),
-        Action::IdentityAppStep {} => s.identity_app_step(),
-        Action::IdentityAppReset {} => s.identity_app_reset(),
-        Action::IdentityOpenSettings {} => s.identity_open_settings(),
-        Action::IdentityOpenInstall {} => s.identity_open_install(),
-        Action::IdentityRemove { id } => s.identity_remove(&id),
-        _ => {}
-    }
+pub fn apply(w: &mut Settings, action: Action) {
+    let step = match action {
+        Action::IdentityConnect { bot } => GithubStep::Connect { bot },
+        Action::IdentityReconnect { id } => GithubStep::Reconnect(id),
+        Action::IdentityOpenDevice {} => GithubStep::OpenDevice,
+        Action::IdentityApprove {} => GithubStep::Approve,
+        Action::IdentityCancel {} => GithubStep::Cancel,
+        Action::IdentityAddToken {} => GithubStep::TokenForm,
+        Action::IdentitySaveToken {} => GithubStep::SaveToken,
+        Action::IdentityBreak {} => GithubStep::Break,
+        Action::IdentityAppStep {} => GithubStep::App,
+        Action::IdentityAppReset {} => GithubStep::Reset,
+        Action::IdentityOpenSettings {} => GithubStep::OpenSettings,
+        Action::IdentityOpenInstall {} => GithubStep::OpenInstall,
+        Action::IdentityRemove { id } => GithubStep::Remove(id),
+        _ => return,
+    };
+    w.github_step(step);
 }

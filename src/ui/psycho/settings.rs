@@ -307,6 +307,9 @@ pub struct CatalogPage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     pub harnesses: Vec<CatalogHarness>,
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub github: Option<super::github::GithubModel>,
     pub credentials: Vec<CatalogCredential>,
     /// `No stored credentials`, `No matching credentials` or `Loading…` in place of rows.
     #[cfg_attr(test, ts(optional))]
@@ -700,6 +703,7 @@ fn catalog(w: &Settings) -> CatalogPage {
             }
             credentials = matches
                 .into_iter()
+                .filter(|c| !crate::github_accounts::is_github_secret(&c.name, &c.host))
                 .map(|c| CatalogCredential {
                     id: c.id.clone(),
                     name: c.name.clone(),
@@ -722,6 +726,7 @@ fn catalog(w: &Settings) -> CatalogPage {
         busy,
         error: w.catalog.error.clone(),
         harnesses,
+        github: (w.tab == Tab::Credentials).then(|| super::github::model(w, true)),
         credentials,
         empty,
     }
@@ -738,6 +743,9 @@ fn fields_hash(w: &Settings, page: SettingsPage) -> u64 {
     if page == SettingsPage::Credentials {
         let edit = &w.catalog.search;
         (&edit.text, edit.anchor, edit.focus, edit.focused).hash(&mut h);
+        for edit in [&w.github_token, &w.github_scope] {
+            (edit.text.len(), edit.anchor, edit.focus, edit.focused).hash(&mut h);
+        }
     }
     if page == SettingsPage::Connections {
         let edit = &w.computer_name;
@@ -755,6 +763,19 @@ fn reads_paused(w: &Settings) -> bool {
 pub fn apply(w: &mut Settings, action: Action, tx: Option<&mut Tx>) {
     match action {
         Action::SetSettingsTab { tab } => w.set_tab(tab),
+        Action::IdentityConnect { .. }
+        | Action::IdentityReconnect { .. }
+        | Action::IdentityOpenDevice {}
+        | Action::IdentityApprove {}
+        | Action::IdentityCancel {}
+        | Action::IdentityAddToken {}
+        | Action::IdentitySaveToken {}
+        | Action::IdentityBreak {}
+        | Action::IdentityAppStep {}
+        | Action::IdentityAppReset {}
+        | Action::IdentityOpenSettings {}
+        | Action::IdentityOpenInstall {}
+        | Action::IdentityRemove { .. } => super::github::apply(w, action),
         Action::SetTheme { theme } => w.patch(move |p| p.app_appearance = theme.into()),
         Action::SetPref { pref, on } => set(w, pref, on),
         Action::TestNotification {} => w.test_notification(),

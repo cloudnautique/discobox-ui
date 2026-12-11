@@ -7,10 +7,11 @@
 //! which refreshes them from then on, with this app closed. In the offline demo every GitHub step
 //! is a stand-in the page can advance.
 
-use super::shell::Page;
-use super::{Msg, State};
 use crate::client::{Operation, Request};
 use crate::github_app::{self as gh, Endpoints, Poll};
+use crate::jobs::Jobs;
+use crate::prefs::GithubApp;
+use crate::settings_catalog::Project;
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -27,9 +28,6 @@ pub enum Status {
     Refreshes,
     /// A pasted token: it never refreshes.
     Static,
-    /// A token with an end date.
-    ReconnectBy(String),
-    Expired,
     /// A login GitHub no longer accepts.
     Ended,
 }
@@ -78,7 +76,7 @@ impl Setup {
 }
 
 #[derive(Default)]
-pub struct Identities {
+pub struct Accounts {
     pub setup: Setup,
     pub accounts: Vec<Account>,
     pub flow: Flow,
@@ -89,9 +87,16 @@ pub struct Identities {
     /// The app's name on GitHub, for the page.
     pub app_name: String,
     /// The accounts have been read from the computer this visit.
-    read: bool,
-    seeded: bool,
+    pub(crate) read: bool,
+    /// Logins the offline demo has "ended" (the server would record a refusal).
+    demo_rejected: Vec<String>,
     next: u32,
+    /// The app as it is saved in preferences; changes are handed back as `changed_app`.
+    pub app: Option<GithubApp>,
+    /// Set when `app` changed and preferences should be written.
+    pub app_changed: bool,
+    /// Add a token: the form is open.
+    pub token_form: bool,
     /// The running browser or sign-in wait; dropping it stops it.
     task: Option<crate::jobs::Task>,
 }
@@ -101,8 +106,8 @@ pub enum Update {
     DeviceChecked(Result<(), String>),
     Code { code: String, uri: String },
     Signed(Result<Box<Signed>, String>),
-    Saved { host: String, generation: u64, login: String, result: Result<(), String> },
-    Read { host: String, generation: u64, secrets: Vec<Value>, rejections: Vec<Value> },
+    Saved { scope: crate::settings_catalog::Scope, login: String, result: Result<(), String> },
+    Read { scope: crate::settings_catalog::Scope, secrets: Vec<Value>, rejections: Vec<Value> },
 }
 
 pub struct Signed {
@@ -116,31 +121,12 @@ pub struct Signed {
 const CODES: [&str; 4] = ["WDJB-MJHT", "K2QF-9PLM", "TR4X-ZZ8B", "H7NC-3VQD"];
 const BROWSER_WAIT: Duration = Duration::from_secs(600);
 
-impl Identities {
-    fn seed_demo(&mut self) {
-        if std::mem::replace(&mut self.seeded, true) {
-            return;
-        }
-        let a = |id: &str, login: &str, kind, orgs: &[&str], status| Account {
-            id: id.into(),
-            login: login.into(),
-            kind,
-            orgs: orgs.iter().map(|o| (*o).into()).collect(),
-            status,
-        };
-        self.accounts = vec![
-            a("1", "ibuildthecloud", Kind::User, &["acme", "discobox-ai"], Status::Refreshes),
-            a("2", "acme-bot", Kind::Bot, &["acme"], Status::Refreshes),
-            a("3", "web-deploy", Kind::Token, &["acme/web"], Status::ReconnectBy("Dec 28".into())),
-            a("4", "old-ci", Kind::Token, &["acme/legacy"], Status::Expired),
-        ];
-        self.next = 5;
-    }
-
-    /// The prototype's stand-in for a login ending: the first one that refreshes itself.
+impl Accounts {
+    /// The offline demo's stand-in for a login ending: the first that refreshes itself.
     pub fn break_one(&mut self) {
         if let Some(a) = self.accounts.iter_mut().find(|a| a.kind != Kind::Token && a.status == Status::Refreshes) {
             a.status = Status::Ended;
+            self.demo_rejected.push(a.id.clone());
         }
     }
 }
@@ -149,9 +135,7 @@ impl Identities {
 /// `github-<login>` (`github-bot-<login>` for a bot); a pasted token is any other secret whose
 /// routes reach github.com.
 fn accounts_of(secrets: &[Value], rejections: &[Value]) -> Vec<Account> {
-    let rejected = |id: &str| {
-        rejections.iter().any(|r| ["secretId", "secretID", "secret"].iter().any(|k| r[*k].as_str() == Some(id)))
-    };
+    let rejected = |id: &str| rejections.iter().any(|r| r["secretId"].as_str() == Some(id));
     let reaches = |s: &Value| {
         s["routes"].as_array().into_iter().flatten().any(|r| {
             r["hosts"].as_array().into_iter().flatten().filter_map(Value::as_str).any(|h| h.ends_with("github.com"))
@@ -213,7 +197,8 @@ fn secret_routes(owners: &[String]) -> Vec<Value> {
 }
 
 fn secret_value(tokens: &gh::Tokens, client_id: &str, endpoints: &Endpoints) -> zeroize::Zeroizing<String> {
-    let expires = tokens.expires_in.map(|s| (chrono::Utc::now() + chrono::Duration::seconds(s as i64)).to_rfc3339());
+    // `accessTokenExpiresAt` is unix milliseconds (SecretValue in the server's API).
+    let expires = tokens.expires_in.map(|s| chrono::Utc::now().timestamp_millis() + (s as i64) * 1000);
     zeroize::Zeroizing::new(
         json!({
             "token": tokens.access.as_str(),
@@ -262,99 +247,136 @@ async fn sign_in(
     Ok(Signed { tokens, login, installs, bot, again })
 }
 
-impl State {
-    pub fn open_identities(&mut self) {
-        self.shell.page = Page::Identities;
-        self.selected = None;
-        self.live_selection = None;
-        self.box_selection.clear();
-        if self.is_demo() {
-            self.shell.identities.seed_demo();
-            return;
-        }
-        let ids = &mut self.shell.identities;
-        if let Some(app) = self.prefs.github_app.as_ref().filter(|a| !a.client_id.is_empty())
-            && ids.task.is_none()
-            && ids.setup == Setup::Start
+/// A secret the GitHub section owns: named `github-…`, or sent to github.com.
+pub fn is_github_secret(name: &str, host: &str) -> bool {
+    name.starts_with("github-") || host.ends_with("github.com")
+}
+
+/// What the accounts need from the window that shows them.
+pub struct Env {
+    /// The computer whose secrets these are (None when none is connected).
+    pub project: Option<Project>,
+    /// The offline demo: every GitHub step is a stand-in.
+    pub demo: bool,
+    pub local_name: String,
+}
+
+impl Env {
+    fn scope(&self) -> Option<&crate::settings_catalog::Scope> {
+        self.project.as_ref().map(|p| &p.scope)
+    }
+}
+
+/// `owner` or `owner/repo`, as a pasted token is held to.
+pub fn valid_scope(scope: &str) -> bool {
+    let ok = |part: &str| !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c));
+    let mut parts = scope.split('/');
+    let (owner, repo, rest) = (parts.next(), parts.next(), parts.next());
+    rest.is_none() && owner.is_some_and(ok) && repo.is_none_or(ok)
+}
+
+fn token_routes(scope: &str) -> Vec<Value> {
+    match scope.split_once('/') {
+        None => secret_routes(&[scope.to_owned()]),
+        Some((owner, repo)) => vec![
+            json!({"hosts":["github.com"],"paths":[format!("/{owner}/{repo}.git/**"), format!("/{owner}/{repo}/**")]}),
+            json!({"hosts":["api.github.com"],"paths":[format!("/repos/{owner}/{repo}/**")]}),
+            json!({"hosts":["api.github.com"],"paths":["/graphql"],"graphql":{"operations":["query"]}}),
+        ],
+    }
+}
+
+/// Reads the computer's secrets and the server's record of ones it refused.
+fn read_job(project: &Project) -> Update {
+    let read = |op| {
+        project
+            .client
+            .perform(&Request::new(op).project(&project.scope.project))
+            .ok()
+            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+    };
+    Update::Read {
+        scope: project.scope.clone(),
+        secrets: read(Operation::Secrets)
+            .map(|v| v["secrets"].as_array().cloned().unwrap_or_default())
+            .unwrap_or_default(),
+        rejections: read(Operation::SecretRejections)
+            .map(|v| v["secretRejections"].as_array().cloned().unwrap_or_default())
+            .unwrap_or_default(),
+    }
+}
+
+impl Accounts {
+    /// Called when the page is shown: takes the saved app, and reads the accounts.
+    pub fn show<M: Send + 'static>(
+        &mut self,
+        env: &Env,
+        saved: Option<&GithubApp>,
+        jobs: &mut Jobs<M>,
+        wrap: fn(Update) -> M,
+    ) {
+        if let Some(app) = saved.filter(|a| !a.client_id.is_empty())
+            && self.task.is_none()
+            && self.setup == Setup::Start
         {
-            ids.setup = match app.stage.as_str() {
+            self.setup = match app.stage.as_str() {
                 "ready" => Setup::Ready,
                 "install" => Setup::Install,
                 _ => Setup::DeviceFlow,
             };
-            ids.app_name = app.name.clone();
+            self.app = Some(app.clone());
+            self.app_name = app.name.clone();
         }
-        self.read_identities();
+        self.read(env, jobs, wrap);
     }
 
-    fn identity_host(&self) -> Option<(String, u64, String, std::sync::Arc<dyn crate::client::Client>)> {
-        self.scoped_hosts()
-            .find(|h| h.connection.is_connected() && h.project_id.is_some())
-            .map(|h| (h.id.clone(), h.generation, h.project_id.clone().unwrap_or_default(), h.client.clone()))
-    }
-
-    /// Reads the computer's GitHub secrets, and the server's record of ones it refused.
-    pub fn read_identities(&mut self) {
-        if self.is_demo() {
-            return;
-        }
-        let Some((host, generation, project, client)) = self.identity_host() else { return };
-        self.jobs.spawn(move || {
-            let read = |op| {
-                client
-                    .perform(&Request::new(op).project(project.clone()))
-                    .ok()
-                    .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
-            };
-            let secrets = read(Operation::Secrets).map(|v| v["secrets"].as_array().cloned().unwrap_or_default());
-            let rejections = read(Operation::SecretRejections)
-                .map(|v| v["secretRejections"].as_array().cloned().unwrap_or_default());
-            Msg::Identity(Box::new(Update::Read {
-                host,
-                generation,
-                secrets: secrets.unwrap_or_default(),
-                rejections: rejections.unwrap_or_default(),
-            }))
-        });
+    pub fn read<M: Send + 'static>(&mut self, env: &Env, jobs: &mut Jobs<M>, wrap: fn(Update) -> M) {
+        let Some(project) = env.project.clone() else { return };
+        jobs.spawn(move || wrap(read_job(&project)));
     }
 
     fn save_app(&mut self, app: Option<&gh::App>, stage: Setup) {
-        let current = self.prefs.github_app.clone().unwrap_or_default();
-        self.prefs.github_app = Some(crate::prefs::GithubApp {
+        let current = self.app.clone().unwrap_or_default();
+        let saved = GithubApp {
             client_id: app.map_or(current.client_id.clone(), |a| a.client_id.clone()),
             slug: app.map_or(current.slug.clone(), |a| a.slug.clone()),
             name: app.map_or(current.name.clone(), |a| if a.name.is_empty() { a.slug.clone() } else { a.name.clone() }),
             stage: stage.stage().into(),
-        });
-        self.shell.identities.app_name = self.prefs.github_app.as_ref().map(|a| a.name.clone()).unwrap_or_default();
-        self.prefs_changed();
+        };
+        self.app_name = saved.name.clone();
+        self.app = Some(saved);
+        self.app_changed = true;
     }
 
     /// The setup card's button: each press does the step it is on.
-    pub fn identity_app_step(&mut self) {
-        let demo = self.is_demo();
-        let ids = &mut self.shell.identities;
-        ids.error = None;
-        if demo {
-            ids.setup = match ids.setup {
+    pub fn app_step<M: Send + 'static>(&mut self, env: &Env, jobs: &mut Jobs<M>, wrap: fn(Update) -> M) {
+        self.error = None;
+        if env.demo {
+            self.app.get_or_insert_with(|| GithubApp {
+                client_id: "Iv23demo".into(),
+                slug: "discobox-demo".into(),
+                name: "discobox-wmaxwell".into(),
+                stage: String::new(),
+            });
+            self.setup = match self.setup {
                 Setup::Start => Setup::DeviceFlow,
                 Setup::DeviceFlow => Setup::Install,
                 Setup::Install | Setup::Ready => Setup::Ready,
             };
             return;
         }
-        if ids.task.is_some() {
+        if self.task.is_some() {
             return;
         }
         let endpoints = Endpoints::from_env();
-        match ids.setup {
+        match self.setup {
             Setup::Start => {
-                ids.busy = Some("Waiting for you to finish creating the app in your browser…".into());
+                self.busy = Some("Waiting for you to finish creating the app in your browser…".into());
                 let name = format!(
                     "discobox-{}",
-                    self.prefs.local_name().to_lowercase().replace(|c: char| !c.is_ascii_alphanumeric(), "-")
+                    env.local_name.to_lowercase().replace(|c: char| !c.is_ascii_alphanumeric(), "-")
                 );
-                self.shell.identities.task = self.jobs.spawn_cancellable(async move {
+                self.task = jobs.spawn_cancellable(async move {
                     let result = async {
                         let listener = gh::listen(endpoints.clone(), name).await?;
                         gh::open_url(&format!("http://127.0.0.1:{}/start", listener.port))?;
@@ -365,260 +387,250 @@ impl State {
                         gh::convert(&endpoints, &code).await
                     }
                     .await;
-                    Msg::Identity(Box::new(Update::AppMade(result)))
+                    wrap(Update::AppMade(result))
                 });
             }
             Setup::DeviceFlow => {
-                let Some(client_id) = self.prefs.github_app.as_ref().map(|a| a.client_id.clone()) else { return };
-                ids.busy = Some("Asking GitHub for a sign-in code…".into());
-                self.shell.identities.task = self.jobs.spawn_cancellable(async move {
+                let Some(client_id) = self.app.as_ref().map(|a| a.client_id.clone()) else { return };
+                self.busy = Some("Asking GitHub for a sign-in code…".into());
+                self.task = jobs.spawn_cancellable(async move {
                     let result = gh::device_code(&endpoints, &client_id).await.map(drop);
-                    Msg::Identity(Box::new(Update::DeviceChecked(result)))
+                    wrap(Update::DeviceChecked(result))
                 });
             }
             Setup::Install => {
                 self.save_app(None, Setup::Ready);
-                self.shell.identities.setup = Setup::Ready;
+                self.setup = Setup::Ready;
             }
             Setup::Ready => {}
         }
     }
 
-    pub fn identity_app_reset(&mut self) {
-        self.shell.identities.setup = Setup::Start;
-        self.shell.identities.error = None;
-        self.shell.identities.task = None;
-        self.shell.identities.busy = None;
-        if !self.is_demo() {
-            self.prefs.github_app = None;
-            self.prefs_changed();
+    pub fn app_reset(&mut self, env: &Env) {
+        self.setup = Setup::Start;
+        self.error = None;
+        self.task = None;
+        self.busy = None;
+        if !env.demo {
+            self.app = None;
+            self.app_changed = true;
         }
     }
 
-    pub fn identity_open_settings(&mut self) {
-        if let Some(app) = self.prefs.github_app.as_ref().filter(|_| !self.is_demo()) {
+    pub fn open_settings(&self, env: &Env) {
+        if let Some(app) = self.app.as_ref().filter(|_| !env.demo) {
             let _ = gh::open_url(&format!("{}/settings/apps/{}", Endpoints::from_env().web, app.slug));
         }
     }
 
-    pub fn identity_open_install(&mut self) {
-        if let Some(app) = self.prefs.github_app.as_ref().filter(|_| !self.is_demo()) {
+    pub fn open_install(&self, env: &Env) {
+        if let Some(app) = self.app.as_ref().filter(|_| !env.demo) {
             let _ = gh::open_url(&format!("{}/apps/{}/installations/new", Endpoints::from_env().web, app.slug));
         }
     }
 
-    pub fn identity_connect(&mut self, bot: bool, again: Option<String>) {
-        let demo = self.is_demo();
-        let ids = &mut self.shell.identities;
-        ids.error = None;
+    pub fn connect<M: Send + 'static>(
+        &mut self,
+        env: &Env,
+        jobs: &mut Jobs<M>,
+        wrap: fn(Update) -> M,
+        bot: bool,
+        again: Option<String>,
+    ) {
+        self.error = None;
         let bot = again
             .as_ref()
-            .and_then(|id| ids.accounts.iter().find(|a| &a.id == id))
+            .and_then(|id| self.accounts.iter().find(|a| &a.id == id))
             .map_or(bot, |a| a.kind == Kind::Bot);
-        if demo {
-            let code = CODES[ids.next as usize % CODES.len()].to_owned();
-            ids.flow = Flow::Code { bot, code, uri: "https://github.com/login/device".into(), opened: false, again };
+        if env.demo {
+            let code = CODES[self.next as usize % CODES.len()].to_owned();
+            self.flow = Flow::Code { bot, code, uri: "https://github.com/login/device".into(), opened: false, again };
             return;
         }
-        let Some(client_id) = self.prefs.github_app.as_ref().map(|a| a.client_id.clone()).filter(|c| !c.is_empty())
-        else {
-            ids.error = Some("Set up your GitHub app first.".into());
+        let Some(client_id) = self.app.as_ref().map(|a| a.client_id.clone()).filter(|c| !c.is_empty()) else {
+            self.error = Some("Set up your GitHub app first.".into());
             return;
         };
-        ids.flow = Flow::Code { bot, code: String::new(), uri: String::new(), opened: false, again: again.clone() };
-        ids.busy = Some("Asking GitHub for a sign-in code…".into());
+        self.flow = Flow::Code { bot, code: String::new(), uri: String::new(), opened: false, again: again.clone() };
+        self.busy = Some("Asking GitHub for a sign-in code…".into());
         let endpoints = Endpoints::from_env();
-        let publish = self.jobs.publisher();
-        self.shell.identities.task = self.jobs.spawn_cancellable(async move {
-            let announce = move |code: String, uri: String| {
-                publish(Msg::Identity(Box::new(Update::Code { code, uri })));
-            };
+        let publish = jobs.publisher();
+        self.task = jobs.spawn_cancellable(async move {
+            let announce = move |code: String, uri: String| publish(wrap(Update::Code { code, uri }));
             let result = sign_in(&endpoints, &client_id, announce, bot, again).await.map(Box::new);
-            Msg::Identity(Box::new(Update::Signed(result)))
+            wrap(Update::Signed(result))
         });
     }
 
-    pub fn identity_open_device(&mut self) {
-        let demo = self.is_demo();
-        let ids = &mut self.shell.identities;
-        if let Flow::Code { opened, uri, .. } = &mut ids.flow {
-            if !demo && !uri.is_empty() {
+    pub fn open_device(&mut self, env: &Env) {
+        if let Flow::Code { opened, uri, .. } = &mut self.flow {
+            if !env.demo && !uri.is_empty() {
                 let _ = gh::open_url(uri);
             }
             *opened = true;
         }
     }
 
-    /// The prototype's stand-in for approving the code on github.com (the offline demo only).
-    pub fn identity_approve(&mut self) {
-        let ids = &mut self.shell.identities;
-        let Flow::Code { bot, again, .. } = ids.flow.clone() else { return };
-        if !self.is_demo() {
+    /// The offline demo's stand-in for approving the code on github.com: the login is made and
+    /// saved on the demo computer the way a real one is.
+    pub fn approve<M: Send + 'static>(&mut self, env: &Env, jobs: &mut Jobs<M>, wrap: fn(Update) -> M) {
+        let Flow::Code { bot, again, .. } = self.flow.clone() else { return };
+        if !env.demo {
             return;
         }
-        let ids = &mut self.shell.identities;
-        if let Some(id) = &again {
-            if let Some(a) = ids.accounts.iter_mut().find(|a| &a.id == id) {
-                a.status = Status::Refreshes;
-                ids.flow = Flow::Connected { login: a.login.clone() };
-            }
+        self.next += 1;
+        let login = gh::Login {
+            login: if bot { format!("acme-bot-{}", self.next) } else { "wmaxwell".into() },
+            kind: "User".into(),
+        };
+        let tokens = gh::Tokens {
+            access: zeroize::Zeroizing::new("ghu_demo".into()),
+            refresh: Some(zeroize::Zeroizing::new("ghr_demo".into())),
+            expires_in: Some(28800),
+            refresh_expires_in: Some(15_897_600),
+        };
+        let installs = if bot { vec!["acme".to_owned()] } else { vec!["acme".to_owned(), "discobox-ai".to_owned()] };
+        self.save_login(env, jobs, wrap, Signed { tokens, login, installs, bot, again });
+    }
+
+    pub fn cancel(&mut self) {
+        self.flow = Flow::Idle;
+        self.task = None;
+        self.busy = None;
+        self.token_form = false;
+    }
+
+    /// Saves a pasted token, held to `owner` or `owner/repo`, as a `token` secret.
+    pub fn add_token<M: Send + 'static>(
+        &mut self,
+        env: &Env,
+        jobs: &mut Jobs<M>,
+        wrap: fn(Update) -> M,
+        token: zeroize::Zeroizing<String>,
+        scope: &str,
+    ) {
+        let scope = scope.trim().trim_matches('/').to_owned();
+        self.error = None;
+        if token.trim().is_empty() {
+            self.error = Some("Paste the token first.".into());
             return;
         }
-        let id = ids.next;
-        ids.next += 1;
-        let (login, orgs): (String, &[&str]) =
-            if bot { (format!("acme-bot-{id}"), &["acme"]) } else { ("wmaxwell".into(), &["acme", "discobox-ai"]) };
-        ids.accounts.push(Account {
-            id: id.to_string(),
-            login: login.clone(),
-            kind: if bot { Kind::Bot } else { Kind::User },
-            orgs: orgs.iter().map(|o| (*o).into()).collect(),
-            status: Status::Refreshes,
+        if !valid_scope(&scope) {
+            self.error =
+                Some("Say where it may be used: an owner such as acme, or one repository such as acme/web.".into());
+            return;
+        }
+        let name = format!("github-{}", scope.replace('/', "-"));
+        let Some(project) = env.project.clone() else {
+            self.error = Some("Connect to a computer first: the token is kept there.".into());
+            return;
+        };
+        self.busy = Some(format!("Saving {name} on this computer…"));
+        let metadata = json!({"name": name, "type": "token", "routes": token_routes(&scope)});
+        jobs.spawn(move || {
+            let mut request = Request::new(Operation::CreateSecret).project(&project.scope.project);
+            request.payload = Some(metadata);
+            request.sensitive_value = Some(zeroize::Zeroizing::new(token.trim().to_owned()));
+            let result = project
+                .client
+                .perform(&request)
+                .map(drop)
+                .map_err(|e| format!("Couldn’t save the token: {}", e.message));
+            wrap(Update::Saved { scope: project.scope.clone(), login: name, result })
         });
-        ids.flow = Flow::Connected { login };
     }
 
-    pub fn identity_cancel(&mut self) {
-        let ids = &mut self.shell.identities;
-        ids.flow = Flow::Idle;
-        ids.task = None;
-        ids.busy = None;
-    }
-
-    pub fn identity_add_token(&mut self) {
-        if !self.is_demo() {
-            self.shell.identities.error = Some(
-                "Pasted tokens are added in Settings ▸ Credentials for now. Connect GitHub keeps itself signed in."
-                    .into(),
-            );
-            return;
-        }
-        let ids = &mut self.shell.identities;
-        let id = ids.next;
-        ids.next += 1;
-        ids.accounts.push(Account {
-            id: id.to_string(),
-            login: format!("pasted-token-{id}"),
-            kind: Kind::Token,
-            orgs: vec!["acme/web".into()],
-            status: Status::ReconnectBy("Mar 3".into()),
-        });
-        ids.flow = Flow::Connected { login: format!("pasted-token-{id}") };
-    }
-
-    pub fn identity_remove(&mut self, id: &str) {
-        if self.is_demo() {
-            self.shell.identities.accounts.retain(|a| a.id != id);
-            return;
-        }
-        let Some((host, generation, project, client)) = self.identity_host() else { return };
+    pub fn remove<M: Send + 'static>(&mut self, env: &Env, jobs: &mut Jobs<M>, wrap: fn(Update) -> M, id: &str) {
+        let Some(project) = env.project.clone() else { return };
         let id = id.to_owned();
-        self.jobs.spawn(move || {
-            let mut request = Request::new(Operation::DeleteSecret).project(project.clone());
+        jobs.spawn(move || {
+            let mut request = Request::new(Operation::DeleteSecret).project(&project.scope.project);
             request.secret_id = Some(id);
-            let result = client.perform(&request).map(drop);
-            let read = |op| {
-                client
-                    .perform(&Request::new(op).project(project.clone()))
-                    .ok()
-                    .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
-            };
-            let _ = result;
-            Msg::Identity(Box::new(Update::Read {
-                host,
-                generation,
-                secrets: read(Operation::Secrets)
-                    .map(|v| v["secrets"].as_array().cloned().unwrap_or_default())
-                    .unwrap_or_default(),
-                rejections: read(Operation::SecretRejections)
-                    .map(|v| v["secretRejections"].as_array().cloned().unwrap_or_default())
-                    .unwrap_or_default(),
-            }))
+            let _ = project.client.perform(&request);
+            wrap(read_job(&project))
         });
     }
 
-    pub(super) fn apply_identity(&mut self, update: Update) {
+    pub fn apply<M: Send + 'static>(&mut self, env: &Env, jobs: &mut Jobs<M>, wrap: fn(Update) -> M, update: Update) {
         match update {
             Update::AppMade(result) => {
-                let ids = &mut self.shell.identities;
-                ids.task = None;
-                ids.busy = None;
+                self.task = None;
+                self.busy = None;
                 match result {
                     Ok(app) => {
                         self.save_app(Some(&app), Setup::DeviceFlow);
-                        self.shell.identities.setup = Setup::DeviceFlow;
+                        self.setup = Setup::DeviceFlow;
                     }
-                    Err(e) => ids.error = Some(e),
+                    Err(e) => self.error = Some(e),
                 }
             }
             Update::DeviceChecked(result) => {
-                let ids = &mut self.shell.identities;
-                ids.task = None;
-                ids.busy = None;
+                self.task = None;
+                self.busy = None;
                 match result {
                     Ok(()) => {
                         self.save_app(None, Setup::Install);
-                        self.shell.identities.setup = Setup::Install;
+                        self.setup = Setup::Install;
                     }
-                    Err(e) => ids.error = Some(e),
+                    Err(e) => self.error = Some(e),
                 }
             }
             Update::Code { code, uri } => {
-                let ids = &mut self.shell.identities;
-                ids.busy = Some("Waiting for you to approve on GitHub…".into());
-                if let Flow::Code { code: c, uri: u, .. } = &mut ids.flow {
+                self.busy = Some("Waiting for you to approve on GitHub…".into());
+                if let Flow::Code { code: c, uri: u, .. } = &mut self.flow {
                     *c = code;
                     *u = uri;
                 }
             }
             Update::Signed(result) => {
-                self.shell.identities.task = None;
-                self.shell.identities.busy = None;
+                self.task = None;
+                self.busy = None;
                 match result {
                     Err(e) => {
-                        self.shell.identities.flow = Flow::Idle;
-                        self.shell.identities.error = Some(e);
+                        self.flow = Flow::Idle;
+                        self.error = Some(e);
                     }
-                    Ok(signed) => self.save_login(*signed),
+                    Ok(signed) => self.save_login(env, jobs, wrap, *signed),
                 }
             }
-            Update::Saved { host, generation, login, result } => {
-                if self.host(&host).is_none_or(|h| h.generation != generation) {
+            Update::Saved { scope, login, result } => {
+                if env.scope() != Some(&scope) {
                     return;
                 }
-                let ids = &mut self.shell.identities;
-                ids.busy = None;
+                self.busy = None;
                 match result {
                     Ok(()) => {
-                        ids.flow = Flow::Connected { login };
-                        self.read_identities();
+                        self.flow = Flow::Connected { login };
+                        self.token_form = false;
+                        self.read(env, jobs, wrap);
                     }
                     Err(e) => {
-                        ids.flow = Flow::Idle;
-                        ids.error = Some(e);
+                        self.flow = Flow::Idle;
+                        self.error = Some(e);
                     }
                 }
             }
-            Update::Read { host, generation, secrets, rejections } => {
-                if self.host(&host).is_none_or(|h| h.generation != generation) {
+            Update::Read { scope, secrets, rejections } => {
+                if env.scope() != Some(&scope) {
                     return;
                 }
-                let ids = &mut self.shell.identities;
-                ids.read = true;
-                ids.accounts = accounts_of(&secrets, &rejections);
+                self.read = true;
+                let mut rejections = rejections;
+                rejections.extend(self.demo_rejected.iter().map(|id| json!({"secretId": id})));
+                self.accounts = accounts_of(&secrets, &rejections);
             }
         }
     }
 
     /// Hands a new login to the computer as an `oauth` secret; a reconnect then removes the one it
     /// replaces. The tokens leave this app here and are not kept.
-    fn save_login(&mut self, signed: Signed) {
-        let Some((host, generation, project, client)) = self.identity_host() else {
-            self.shell.identities.flow = Flow::Idle;
-            self.shell.identities.error = Some("Connect to a computer first: the login is kept there.".into());
+    fn save_login<M: Send + 'static>(&mut self, env: &Env, jobs: &mut Jobs<M>, wrap: fn(Update) -> M, signed: Signed) {
+        let Some(project) = env.project.clone() else {
+            self.flow = Flow::Idle;
+            self.error = Some("Connect to a computer first: the login is kept there.".into());
             return;
         };
-        let Some(client_id) = self.prefs.github_app.as_ref().map(|a| a.client_id.clone()) else { return };
+        let Some(client_id) = self.app.as_ref().map(|a| a.client_id.clone()) else { return };
         let endpoints = Endpoints::from_env();
         let Signed { tokens, login, mut installs, bot, again } = signed;
         if !installs.iter().any(|o| o.eq_ignore_ascii_case(&login.login)) {
@@ -627,24 +639,27 @@ impl State {
         let name = if bot { format!("github-bot-{}", login.login) } else { format!("github-{}", login.login) };
         let metadata = json!({"name": name, "type": "oauth", "routes": secret_routes(&installs)});
         let value = secret_value(&tokens, &client_id, &endpoints);
-        self.shell.identities.busy = Some(format!("Saving {} on this computer…", login.login));
+        self.busy = Some(format!("Saving {} on this computer…", login.login));
         let who = login.login.clone();
-        self.jobs.spawn(move || {
-            let mut request = Request::new(Operation::CreateSecret).project(project.clone());
+        jobs.spawn(move || {
+            let mut request = Request::new(Operation::CreateSecret).project(&project.scope.project);
             request.payload = Some(metadata);
             request.sensitive_value = Some(value);
-            let mut result =
-                client.perform(&request).map(drop).map_err(|e| format!("Couldn’t save the login: {}", e.message));
+            let mut result = project
+                .client
+                .perform(&request)
+                .map(drop)
+                .map_err(|e| format!("Couldn’t save the login: {}", e.message));
             if result.is_ok()
                 && let Some(old) = again
             {
-                let mut request = Request::new(Operation::DeleteSecret).project(project);
+                let mut request = Request::new(Operation::DeleteSecret).project(&project.scope.project);
                 request.secret_id = Some(old);
-                if let Err(e) = client.perform(&request) {
+                if let Err(e) = project.client.perform(&request) {
                     result = Err(format!("The new login is saved, but the old one couldn’t be removed: {}", e.message));
                 }
             }
-            Msg::Identity(Box::new(Update::Saved { host, generation, login: who, result }))
+            wrap(Update::Saved { scope: project.scope.clone(), login: who, result })
         });
     }
 }
@@ -694,7 +709,10 @@ mod tests {
         assert_eq!(value["tokenUrl"], "https://github.com/login/oauth/access_token");
         assert_eq!(value["tokenRequestEncoding"], "form");
         assert!(value.get("clientSecret").is_none(), "no client secret is ever sent");
-        assert!(value["accessTokenExpiresAt"].as_str().is_some_and(|d| d.contains('T')));
+        assert!(
+            value["accessTokenExpiresAt"].as_i64().is_some_and(|ms| ms > 1_700_000_000_000),
+            "unix milliseconds, as the API says"
+        );
         let routes = secret_routes(&["acme".into()]);
         assert!(routes.iter().any(|r| r["hosts"][0] == "github.com" && r["paths"][0] == "/acme/**"));
         assert!(

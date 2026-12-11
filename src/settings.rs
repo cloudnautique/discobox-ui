@@ -429,6 +429,7 @@ pub enum Msg {
     NotificationTest(Result<(), String>),
     Catalog(crate::settings_catalog::Reply),
     Credential(crate::credentials::Reply),
+    Github(Box<crate::github_accounts::Update>),
 }
 
 pub struct Settings {
@@ -448,6 +449,10 @@ pub struct Settings {
     pub system_computer_name: &'static str,
     pub catalog: Panel,
     pub credentials: crate::credentials::Panel,
+    /// Settings ▸ Credentials' GitHub section: the logins and pasted tokens.
+    pub github: crate::github_accounts::Accounts,
+    pub github_token: TextEdit,
+    pub github_scope: TextEdit,
     pub catalog_host: Option<String>,
     pub editor: Option<Editor>,
     next_test_id: u64,
@@ -631,6 +636,9 @@ impl Settings {
             is_harness_window: false,
             fit_pending: true,
             credentials: crate::credentials::Panel::default(),
+            github: Default::default(),
+            github_token: TextEdit::new(""),
+            github_scope: TextEdit::new(""),
             catalog_host: None,
             editor: None,
             next_test_id: 0,
@@ -739,9 +747,17 @@ impl Settings {
             self.apply_credential(reply);
             return;
         }
+        if let Msg::Github(update) = msg {
+            self.apply_github(*update);
+            return;
+        }
         let Some(e) = &mut self.editor else { return };
         match msg {
-            Msg::NotificationTest(_) | Msg::Catalog(_) | Msg::HarnessManagement(_) | Msg::Credential(_) => {
+            Msg::NotificationTest(_)
+            | Msg::Catalog(_)
+            | Msg::HarnessManagement(_)
+            | Msg::Credential(_)
+            | Msg::Github(_) => {
                 unreachable!()
             }
             Msg::Tested { id, name, result } => {

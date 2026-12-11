@@ -149,6 +149,7 @@ impl Settings {
     }
 
     pub fn refresh_catalog(&mut self) {
+        self.show_github();
         self.request_catalog(None);
     }
 

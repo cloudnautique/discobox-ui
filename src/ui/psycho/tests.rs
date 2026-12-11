@@ -979,11 +979,85 @@ mod settings_window {
         says(&scene(w), &["Connect to Discobox", "Choose a server in Connection settings."]);
     }
 
+    /// GitHub logins and pasted tokens live in Settings ▸ Credentials: the list shows them, the
+    /// app is set up in three steps, a login is connected, ends and is reconnected, and a token is
+    /// added, all against the offline demo computer (only its GitHub steps are stand-ins).
+    #[test]
+    fn github_accounts_live_in_settings_credentials() {
+        let mut w = catalog_window(Tab::Credentials);
+        let page = |w: &Settings| area::model(w).and_then(|m| m.catalog).unwrap();
+        let g = page(&w).github.expect("the GitHub section");
+        assert_eq!(g.app, "start");
+        let by =
+            |g: &super::super::github::GithubModel, login: &str| g.accounts.iter().find(|a| a.login == login).cloned();
+        assert_eq!(by(&g, "ibuildthecloud").map(|a| a.kind), Some("user login".into()));
+        assert_eq!(by(&g, "acme-bot").map(|a| a.kind), Some("bot login".into()));
+        assert_eq!(by(&g, "GitHub token").map(|a| a.kind), Some("pasted token".into()));
+        let others: Vec<_> = page(&w).credentials.iter().map(|c| c.name.clone()).collect();
+        assert_eq!(others, ["Registry token"], "GitHub secrets are listed once, in the GitHub section");
+
+        let says_app = |w: &Settings, app: &str| assert_eq!(page(w).github.unwrap().app, app);
+        for stage in ["device", "install", "ready"] {
+            area::apply(&mut w, Action::IdentityAppStep {}, None);
+            says_app(&w, stage);
+        }
+
+        // A bot login: the code, then the approval, then it is kept on the computer.
+        area::apply(&mut w, Action::IdentityConnect { bot: true }, None);
+        let flow = page(&w).github.unwrap().flow.expect("the code");
+        assert_eq!((flow.stage.as_str(), flow.bot, flow.code.is_empty()), ("code", true, false));
+        area::apply(&mut w, Action::IdentityApprove {}, None);
+        w.tick();
+        w.tick(); // the read that follows a save
+        let g = page(&w).github.unwrap();
+        assert_eq!(g.flow.as_ref().map(|f| f.stage.as_str()), Some("connected"), "{:?}", g.error);
+        assert_eq!(g.accounts.iter().filter(|a| a.kind == "bot login").count(), 2, "the new bot login is listed");
+
+        // A login that GitHub no longer accepts says so, and Reconnect replaces it.
+        area::apply(&mut w, Action::IdentityCancel {}, None);
+        area::apply(&mut w, Action::IdentityBreak {}, None);
+        let ended = page(&w).github.unwrap().ended.expect("the banner");
+        assert_eq!(ended.login, "ibuildthecloud");
+        area::apply(&mut w, Action::IdentityReconnect { id: ended.id.clone() }, None);
+        area::apply(&mut w, Action::IdentityApprove {}, None);
+        w.tick();
+        w.tick(); // the read that follows a save
+        let g = page(&w).github.unwrap();
+        assert!(g.ended.is_none(), "reconnected");
+        assert!(g.accounts.iter().all(|a| a.id != ended.id), "the old login is gone");
+
+        // Add a token: it is held to where it may be used, and the pasted text is cleared.
+        area::apply(&mut w, Action::IdentityCancel {}, None);
+        area::apply(&mut w, Action::IdentityAddToken {}, None);
+        assert!(page(&w).github.unwrap().token_form);
+        w.github_token = rune::TextEdit::new("ghp_secret");
+        w.github_scope = rune::TextEdit::new("not a scope!");
+        area::apply(&mut w, Action::IdentitySaveToken {}, None);
+        assert!(w.github.error.as_deref().is_some_and(|e| e.contains("acme/web")), "a scope is needed");
+        assert!(w.github_token.text.is_empty(), "the pasted token is not kept in the field");
+        w.github_token = rune::TextEdit::new("ghp_secret");
+        w.github_scope = rune::TextEdit::new("acme/web");
+        area::apply(&mut w, Action::IdentitySaveToken {}, None);
+        w.tick();
+        w.tick(); // the read that follows a save
+        let g = page(&w).github.unwrap();
+        assert_eq!(
+            by(&g, "github-acme-web").map(|a| (a.kind, a.orgs)),
+            Some(("pasted token".into(), vec!["acme".into()]))
+        );
+        assert!(w.github_token.text.is_empty() && !g.token_form);
+    }
+
     #[test]
     fn catalog_buttons_open_sheets_and_refuse_when_busy() {
         use super::super::settings::CredentialMode;
         let mut rt = runtime(catalog_window(Tab::Credentials), true);
-        press(&mut rt, "Details…");
+        // The GitHub section above the list pushes the first Details… below the window's fold, so
+        // the list's own button is pressed by its key.
+        let list_button = rt.a11y_json().contains("\"Details…\"");
+        assert!(list_button, "the list has a Details… button");
+        let id = area::model(&rt.state).and_then(|m| m.catalog).unwrap().credentials[0].id.clone();
+        area::apply(&mut rt.state, Action::OpenCredential { id, mode: CredentialMode::Details }, None);
         let e = rt.state.credentials.editor.as_ref().expect("the credential sheet");
         assert!(e.mode == crate::credentials::Mode::Details);
 
@@ -2977,6 +3051,9 @@ mod new_shell {
         let a11y = rt.a11y_json();
         says(&a11y, &["Native macOS workspace"]);
         never_says(&a11y, &["demo-ui"]);
+        // A request for GitHub links to where GitHub logins are kept.
+        says(&a11y, &["GitHub accounts…"]);
+        press(&mut rt, "approval-github-accounts"); // opens the Settings window, which a test has none of
     }
 
     /// A notice belongs to the page it appeared on.

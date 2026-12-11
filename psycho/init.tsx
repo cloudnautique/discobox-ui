@@ -19,7 +19,6 @@ export { harnessBody } from "./settings/harness";
 export { newBox } from "./newbox/view";
 export { shellSidebar } from "./shell/sidebar";
 export { harnessesPage } from "./harnesses/harnesses";
-export { identitiesPage } from "./identities/identities";
 export { home } from "./shell/home";
 export { onboardingHarness } from "./onboarding/harness";
 export { onboardingAgent } from "./onboarding/agent";

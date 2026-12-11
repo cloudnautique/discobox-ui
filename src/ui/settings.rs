@@ -62,7 +62,18 @@ fn fields(w: &Settings, p: &Palette) -> Vec<(String, El)> {
         let search = field("credential-search", &w.catalog.search, "Search credentials", false, p)
             .w_full()
             .on_edit(edit_access(|w: &mut Settings| &mut w.catalog.search));
-        return vec![("credential-search".into(), search)];
+        let mut out = vec![("credential-search".into(), search)];
+        if w.github.token_form {
+            let token = field("github-token", &w.github_token, "Paste the token", true, p)
+                .w_full()
+                .on_edit(edit_access(|w: &mut Settings| &mut w.github_token));
+            let scope = field("github-scope", &w.github_scope, "acme or acme/web", false, p)
+                .w_full()
+                .on_edit(edit_access(|w: &mut Settings| &mut w.github_scope));
+            out.push(("github-token".into(), token));
+            out.push(("github-scope".into(), scope));
+        }
+        return out;
     }
     if w.tab == Tab::Connections {
         let name = field("computer-name", &w.computer_name, w.system_computer_name, false, p)

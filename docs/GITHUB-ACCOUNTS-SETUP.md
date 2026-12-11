@@ -1,0 +1,62 @@
+# Setting up GitHub accounts (real app, real GitHub)
+
+Settings ▸ Credentials has a **GitHub** section: your own GitHub App, the logins Discobox may
+act as (a login is an `oauth` secret the computer refreshes by itself), and pasted tokens. Run the
+app **without `--demo`**, against a computer you are happy to add `github-…` secrets to. Nothing
+in this checklist has been run against real GitHub yet: where a screen differs, say so.
+
+1. **Open it.** Sidebar ▸ Credentials (or Settings ▸ Credentials). Pick the computer in the
+   selector at the top. You should see the **GitHub** heading, a boxed **Set up your GitHub app**
+   card with three numbered steps (step 1 open), the buttons *Connect GitHub*, *Connect a bot
+   login* and *Add a token* greyed out, and any GitHub secrets the computer already holds listed
+   under **Accounts**.
+
+2. **Step 1, create the app.** Press **Create on GitHub**. The button text becomes “Waiting for
+   you to finish creating the app in your browser…”. Your browser opens a page that says “Opening
+   GitHub…” and then GitHub's *Register new GitHub App* page, already filled in: name
+   `discobox-<this computer>` (it must be unique on GitHub; change it if it is taken), permissions
+   *Contents*, *Pull requests*, *Issues* = read and write and *Metadata* = read-only, no webhook.
+   Press **Create GitHub App**. The browser then says “Your GitHub app is created. You can close
+   this tab…”. In the app, step 1 ticks and step 2 opens.
+
+3. **Step 2, turn two things on in the GitHub App settings.** Press **Open the app's settings**
+   (github.com/settings/apps/<name>). Under *Identifying and authorizing users*:
+   - tick **Enable Device Flow**;
+   - make sure **Expire user authorization tokens** is ticked (it is GitHub's default; without it
+     GitHub sends no refresh token and Discobox refuses to save the login);
+
+   then **Save changes**. Under *Install App* / *Advanced* the app should be public (“Any
+   account”), so your orgs can install it; the manifest asks for that. Back in the app press
+   **Check it**: it asks GitHub for a sign-in code. Success moves to step 3. If Device Flow is
+   still off you see “Device Flow is off for this app. Tick ‘Enable Device Flow’…” under the card.
+
+4. **Step 3, install it.** Press **Open the install page** and install the app on your own account
+   and on each org whose repositories boxes should reach (an org owner must approve for org
+   installs). Press **I've installed it**. The card collapses to one row, **Your GitHub app**
+   `<name>` with a *Set up again* button, and the three Connect buttons are enabled.
+
+5. **Connect a login.** Press **Connect GitHub**. A box shows a code such as `WDJB-MJHT` and
+   “Asking GitHub for a code…” then “The code works for 15 minutes.” Press **Open
+   github.com/login/device**, type the code, and authorize. The box says “Waiting for you to
+   approve on GitHub…” and then **Connected as `<your login>`**. Under **Accounts** a row appears:
+   your login, *user login*, a chip per account the app is installed on, and the pill **Refreshes
+   itself**. For a bot, press **Connect a bot login** and sign in to github.com *as the bot* (a
+   private window, or sign out first) before approving; its row says *bot login*.
+
+6. **Check it is kept, and use it.**
+   - Close and reopen Settings ▸ Credentials: the rows are still there (they are read from the
+     computer, not remembered by the app). `discobox secret ls` shows `github-<login>` (type
+     `oauth`) and `github-bot-<login>` for a bot.
+   - **Add a token** opens a form: paste a personal access token and say where it may be used
+     (`acme` or `acme/web`). It is saved as `github-acme-web` and listed as *pasted token*, with
+     *Details…* and *Rotate token…*. The pasted text is cleared from the field either way.
+   - **Reconnect** on a row that says **Sign-in ended** (and the banner above the list) runs the
+     same code flow and replaces that login.
+   - Where GitHub access is asked for (a request in Needs you, and the manager's GitHub choice in
+     the confirmation sheet) there is a **GitHub accounts…** link back to this page.
+
+If something goes wrong: “GitHub sent no refresh token…” means *Expire user authorization tokens*
+is off; “Device Flow is off…” means *Enable Device Flow* is off; “Couldn't save the login: … (HTTP
+4xx)” means the computer refused the secret (its message is shown), which is worth a bug report
+with that text. The setup is remembered in preferences as `githubApp` (client ID, slug, name,
+stage); “Set up again” clears it.

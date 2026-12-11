@@ -321,6 +321,7 @@ pub enum Action {
     IdentityApprove {},
     IdentityCancel {},
     IdentityAddToken {},
+    IdentitySaveToken {},
     IdentityBreak {},
     IdentityAppStep {},
     IdentityAppReset {},
