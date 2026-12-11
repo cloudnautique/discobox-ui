@@ -1,4 +1,5 @@
 use super::{icons, widgets};
+use crate::app::BoxRef;
 use crate::app::State;
 use crate::approvals::{Item, Review, string};
 use crate::theme::{Palette, font};
@@ -6,7 +7,7 @@ use rune::{El, PopupItem, PopupMenu, ScrollSpec, Tx, col, el, icon, row, text};
 use serde_json::Value;
 
 pub fn sheet(s: &State, p: &Palette) -> El {
-    let content = if let Some(review) = &s.approvals.review { review_view(review, p) } else { inbox(s, p) };
+    let content = if let Some(review) = &s.approvals.review { review_view(s, review, p) } else { inbox(s, p) };
     widgets::sheet("approvals", 720.0, content, p, State::close_approvals)
 }
 
@@ -80,7 +81,7 @@ fn inbox(s: &State, p: &Palette) -> El {
     widgets::confirmation("Approvals", &icons::ALERT, None, list.max_h(340.0).scroll(ScrollSpec::default()), footer, p)
 }
 
-fn review_view(review: &Review, p: &Palette) -> El {
+fn review_view(s: &State, review: &Review, p: &Palette) -> El {
     let item = &review.item;
     let mut body = col().gap(10.0).w_full();
     let mut footer = row()
@@ -118,7 +119,10 @@ fn review_view(review: &Review, p: &Palette) -> El {
         [("sandboxId", "Box"), ("envName", "Environment variable"), ("host", "Destination"), ("reason", "Reason")]
     {
         if let Some(value) = data[field].as_str().filter(|value| !value.is_empty()) {
-            body = body.child(fact(label, value, p));
+            // A box is named the way the sidebar names it; its id is only the fallback.
+            let shown =
+                if field == "sandboxId" { s.box_title(&BoxRef::new(&item.key.host, value)) } else { value.to_owned() };
+            body = body.child(fact(label, &shown, p));
         }
     }
     if item.consent() {
