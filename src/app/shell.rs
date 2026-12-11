@@ -514,6 +514,15 @@ impl State {
         }
     }
 
+    /// The leader's `f`: the selected box's Files tab, whichever tab it was on.
+    pub fn show_files_tab(&mut self) {
+        if self.selected_manager().is_some() {
+            self.set_manager_tab(ManagerTab::Files);
+        } else if !self.files.visible && self.selected_box().is_some() {
+            self.toggle_files();
+        }
+    }
+
     /// A workspace the panel can sit on: any open box in the new shell.
     pub fn panel_available(&self) -> bool {
         self.managers_shell() && self.selected_box().is_some()

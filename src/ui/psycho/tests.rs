@@ -3110,6 +3110,22 @@ mod new_shell {
         says(&a11y, &["Jobs", "Jobs are the manager\u{2019}s own."]);
     }
 
+    /// The leader's `f` shows the Files tab from a manager's page, and from a plain box's terminal.
+    #[test]
+    fn the_leader_files_key_shows_the_files_tab() {
+        let mut s = manager_on(ManagerTab::Reports);
+        assert_eq!(s.manager_tab(), ManagerTab::Reports);
+        s.show_files_tab();
+        assert_eq!(s.manager_tab(), ManagerTab::Files);
+        assert!(s.files.visible);
+        s.show_files_tab();
+        assert!(s.files.visible, "pressing it again keeps Files showing");
+        let mut plain = open_box("demo-ui");
+        assert!(!plain.files.visible);
+        plain.show_files_tab();
+        assert!(plain.files.visible);
+    }
+
     /// A manager's page with its box read: the demo manager has two reports and two wakes.
     fn manager_on(tab: ManagerTab) -> State {
         let mut s = open_box("demo-manager");

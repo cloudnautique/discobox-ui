@@ -320,6 +320,7 @@ fn run_command(s: &mut State, command: Command, tx: &mut Tx) {
     match command {
         Command::Audit => ui::audit_tools::open_audit(s, tx),
         Command::Tools => s.open_tools(),
+        Command::Files => s.show_files_tab(),
         Command::PreviousBox => s.select_relative(-1),
         Command::NextBox => s.select_relative(1),
         Command::Refresh => s.refresh(),
