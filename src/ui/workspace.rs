@@ -262,7 +262,7 @@ fn managers_workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) 
             .child(col().key("panel-docked").w(super::psycho::panel::WIDTH).h_full().child(panel));
     }
     let header = rune::memo(
-        "workspace-header",
+        "js:ui:boxHeader",
         (
             revision,
             &s.selected,

@@ -10,7 +10,7 @@ pub const WIDTH: f32 = 232.0;
 
 pub fn sidebar(s: &State, animate_lights: bool, p: &Palette) -> El {
     rune::memo(
-        "shell-sidebar",
+        "js:ui:shellSidebar",
         (
             s.inventory_view_revision(),
             &s.prefs.scope,
