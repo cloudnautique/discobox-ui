@@ -3533,7 +3533,7 @@ mod new_shell {
 
     #[test]
     fn sign_in_makes_a_box_on_the_harness_and_opens_its_terminal_live() {
-        let (s, _) = start_sign_in();
+        let (mut s, _) = start_sign_in();
         assert_eq!(signin_phase(&s), Some(crate::app::signin::Phase::Signing));
         let id = s.signin().unwrap().box_id.clone().expect("a box");
         let b = s.host("demo").unwrap().find(&id).expect("in the inventory");
@@ -3541,6 +3541,7 @@ mod new_shell {
         assert!(b.tag(crate::app::signin::TAG).is_some() && b.title() == "Sign in to Unavailable agent");
         assert_eq!(s.selected, Some(BoxRef::new("demo", &id)));
         assert_eq!(s.live_selection, Some(BoxRef::new("demo", &id)), "the terminal is live, not a saved screen");
+        assert!(s.take_terminal_focus(), "and it has the keyboard, with no click");
         let a11y = scene(s);
         says(&a11y, &["Sign Unavailable agent in", "Cancel", "Sign Unavailable agent in, in the terminal."]);
         never_says(&a11y, &["Save this sign-in"]);

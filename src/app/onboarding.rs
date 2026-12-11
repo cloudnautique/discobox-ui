@@ -659,7 +659,7 @@ impl State {
             if running {
                 self.shell.onboarding.go_live = false;
                 self.live_selection = Some(agent.clone());
-                self.request_agent_focus();
+                self.task_rail.focus_terminal = true;
             } else if self.find_box(&agent).is_some_and(|b| b.is_running() || b.is_transitioning())
                 && now >= self.shell.onboarding.reread_next
             {

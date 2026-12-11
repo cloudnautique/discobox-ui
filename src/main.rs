@@ -181,7 +181,8 @@ fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
         changed = true;
     }
     if s.take_terminal_focus() {
-        tx.focus_when_shown(if s.terminal().is_some() { ui::terminal::FOCUS_KEY } else { "pane-agent" }, false);
+        let live = s.terminal().is_some() || s.on_signin() || s.on_onboarding_agent();
+        tx.focus_when_shown(if live { ui::terminal::FOCUS_KEY } else { "pane-agent" }, false);
         changed = true;
     }
     if let Some(url) = s.services.take_open_link() {

@@ -460,7 +460,8 @@ impl State {
                 flow.go_live = false;
             }
             self.live_selection = Some(target.clone());
-            self.request_agent_focus();
+            // The terminal attaches a moment later: ask for the keyboard once it is shown.
+            self.task_rail.focus_terminal = true;
         }
         let Some(flow) = self.shell.signin.current.as_mut() else { return };
         if !running || flow.reading || flow.next > now || !matches!(flow.phase, Phase::Signing | Phase::Ready) {
