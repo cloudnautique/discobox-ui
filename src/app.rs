@@ -42,6 +42,9 @@ const STALE_SECONDS: f64 = 5.0;
 /// A read the server refused for this sign-in is asked again after this long.
 const REFUSED_SECONDS: f64 = 300.0;
 /// How long a box's first terminal read may take before the pane says so and offers Retry.
+/// How long a just-started box is read often for its harness, and how often.
+const BOOT_WINDOW: f64 = 90.0;
+const BOOT_POLL: f64 = 2.0;
 const EXECS_TIMEOUT: f64 = 20.0;
 /// Preferences are written this long after the last change.
 const SAVE_DELAY: f64 = 0.6;
@@ -297,6 +300,9 @@ pub struct Details {
     loading_screen: bool,
     next_execs: f64,
     next_screen: f64,
+    /// A box just started is still booting until then: its terminal list is read again soon,
+    /// not at the idle cadence, until the harness shows as running.
+    booting_until: f64,
 }
 
 impl Details {
@@ -331,6 +337,7 @@ impl Details {
             exec_revision: 0,
             loading_screen: false,
             next_execs: 0.0,
+            booting_until: 0.0,
             next_screen: f64::INFINITY,
         }
     }
@@ -451,6 +458,8 @@ pub struct State {
     pub selected: Option<BoxRef>,
     /// The selection allowed to attach after a direct pick or a successful Start.
     pub(crate) live_selection: Option<BoxRef>,
+    /// The reconnect countdowns last reported as a change, so an unchanged second isn't one.
+    countdown_shown: Vec<(String, u64)>,
     pub details: Option<Details>,
     pub task_rail: task_rail::TaskRail,
     terminal: Option<terminal::Pane>,
@@ -533,6 +542,7 @@ impl State {
             window_focused: true,
             selected: None,
             live_selection: None,
+            countdown_shown: Vec::new(),
             details: None,
             task_rail: Default::default(),
             editor: Default::default(),
@@ -1176,8 +1186,13 @@ impl State {
         if self.save_at.is_some_and(|at| now >= at) {
             changed |= self.flush_prefs();
         }
-        // The recovery banner counts down each second.
-        changed || self.hosts.iter().any(|h| h.retry_in(now).is_some())
+        // The recovery banner counts down each second: a change only when a shown second moves,
+        // or every frame would be redrawn for as long as a computer is reconnecting.
+        let counts: Vec<(String, u64)> =
+            self.hosts.iter().filter_map(|h| Some((h.id.clone(), h.retry_in(now)?))).collect();
+        let moved = counts != self.countdown_shown;
+        self.countdown_shown = counts;
+        changed || moved
     }
 
     /// When the next clock fires, for `wake_at`.
@@ -1396,6 +1411,10 @@ impl State {
                         let was_running = d.shown().is_some_and(Exec::is_running);
                         d.execs = list.execs;
                         d.loaded = true;
+                        // Just started and the harness isn't up yet: ask again soon, not in 30 s.
+                        if d.running && now < d.booting_until && !d.agent().is_some_and(Exec::is_running) {
+                            d.next_execs = now + BOOT_POLL;
+                        }
                         d.error = None;
                         d.error_refused = false;
                         let keep = d.exec.as_ref().is_some_and(|id| d.execs.iter().any(|e| &e.id == id));
@@ -1539,6 +1558,7 @@ impl State {
                 self.live_selection = None;
             }
             d.running = running;
+            d.booting_until = if running { now + BOOT_WINDOW } else { 0.0 };
             d.exec_revision += 1;
             d.loading_execs = false;
             d.loaded = false;
@@ -4366,6 +4386,58 @@ mod tests {
         let details = s.details.as_ref().unwrap();
         assert!(Details::is_saved_screen(details.screen.as_ref().unwrap(), details.shown()));
         assert!(details.screen.as_ref().unwrap().lines[0].contains("Claude Code"));
+    }
+
+    #[test]
+    fn a_reconnecting_computer_redraws_once_a_second_not_every_frame() {
+        let mut s = demo();
+        s.hosts[0].connection = Connection::Recovering { error: String::new(), retry_at: 100.0 };
+        s.tick(90.0);
+        // Same second, nothing else going on: no change to draw.
+        assert!(!s.tick(90.2));
+        assert!(!s.tick(90.9));
+        // The countdown moved on.
+        assert!(s.tick(91.1));
+        assert!(!s.tick(91.5));
+    }
+
+    #[test]
+    fn a_box_that_just_started_is_read_every_few_seconds_until_its_harness_runs() {
+        let mut s = demo();
+        let target = r("demo-ui");
+        s.select(target.clone());
+        for _ in 0..4 {
+            s.tick(1.0);
+        }
+        let mut execs = s.details.as_ref().unwrap().execs.clone();
+        for exec in &mut execs {
+            exec.status = "exited".into();
+        }
+        let answer = |s: &mut State, execs: Vec<Exec>, now: f64| {
+            let d = s.details.as_ref().unwrap();
+            let msg = Msg::Execs {
+                target: r("demo-ui"),
+                generation: d.generation,
+                revision: d.exec_revision,
+                result: Ok(ExecList { execs, observed_at: None }),
+            };
+            s.apply(msg, now);
+        };
+        // Not booting (a box that was already running): the idle cadence applies.
+        answer(&mut s, execs.clone(), 100.0);
+        assert!(s.details.as_ref().unwrap().next_execs > 100.0 + BOOT_POLL + 1.0);
+        // Booting: the harness is still down, so the next read is soon.
+        s.details.as_mut().unwrap().booting_until = 100.0 + BOOT_WINDOW;
+        answer(&mut s, execs, 101.0);
+        assert!(s.details.as_ref().unwrap().next_execs <= 101.0 + BOOT_POLL + 0.01);
+        // Once it runs, back to the idle cadence.
+        let running = s.details.as_ref().unwrap().execs.clone();
+        let mut up = running;
+        for exec in &mut up {
+            exec.status = "running".into();
+        }
+        answer(&mut s, up, 103.0);
+        assert!(s.details.as_ref().unwrap().next_execs > 103.0 + BOOT_POLL + 1.0);
     }
 
     #[test]
