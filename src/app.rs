@@ -3410,6 +3410,29 @@ mod tests {
     }
 
     #[test]
+    fn a_snapshot_pane_becomes_the_live_terminal_when_it_is_clicked() {
+        let mut s = demo();
+        s.select(r("demo-ui"));
+        for _ in 0..3 {
+            s.tick(0.0);
+        }
+        s.toggle_shells();
+        s.new_shell(true);
+        for _ in 0..5 {
+            s.tick(1.0);
+        }
+        let shown = |s: &State| s.details.as_ref().unwrap().exec.clone().unwrap();
+        assert!(shown(&s).starts_with("shell-"), "a shell is live: {}", shown(&s));
+        s.bring_pane_forward("agent-1");
+        assert_eq!(shown(&s), "agent-1", "the agent's snapshot was clicked");
+        let shell = s.details.as_ref().unwrap().execs.iter().find(|e| e.is_shell()).unwrap().id.clone();
+        s.bring_pane_forward(&shell);
+        assert_eq!(shown(&s), shell, "and a shell's snapshot the same");
+        s.bring_pane_forward("nope");
+        assert_eq!(shown(&s), shell, "an unknown pane changes nothing");
+    }
+
+    #[test]
     fn a_stopped_box_can_show_a_saved_shell_without_starting() {
         let mut s = demo();
         s.select(r("demo-api"));

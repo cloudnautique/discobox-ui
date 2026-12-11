@@ -121,6 +121,20 @@ impl State {
         self.show_terminal(exec);
     }
 
+    /// Make a pane the live terminal: a shell's tab, or the agent. A pane already showing stays.
+    pub fn bring_pane_forward(&mut self, exec: &str) {
+        let Some(d) = self.details.as_ref() else { return };
+        if d.exec.as_deref() == Some(exec) {
+            return;
+        }
+        if d.execs.iter().any(|e| e.id == exec && e.is_shell()) {
+            self.open_shell_tab(exec);
+        } else if d.agent().is_some_and(|e| e.id == exec) {
+            // Focus follows once the agent's terminal is live.
+            self.request_agent_focus();
+        }
+    }
+
     pub fn focus_agent_pane(&mut self) {
         let id = self.details.as_ref().and_then(|d| d.agent()).map(|e| e.id.clone());
         if let Some(id) = id {

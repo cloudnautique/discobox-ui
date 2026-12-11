@@ -27,8 +27,30 @@ pub fn edit_key(event: &KeyEvent) -> Option<Edit> {
 
 impl Terminal {
     pub fn key(&mut self, event: &KeyEvent) -> bool {
+        if self.scroll_key(event) {
+            return true;
+        }
         let Some(bytes) = encode_key(event, *self.grid.mode()) else { return false };
         self.send(bytes, true);
+        true
+    }
+
+    /// Shift+PageUp, Shift+PageDown, Shift+Home and Shift+End move through the scrollback, as in
+    /// Alacritty and xterm. On the alternate screen the program owns them, so they pass through.
+    fn scroll_key(&mut self, event: &KeyEvent) -> bool {
+        use alacritty_terminal::grid::Scroll;
+        let m = event.mods;
+        if !m.shift || m.ctrl || m.alt || m.logo || m.cmd || self.grid.mode().contains(TermMode::ALT_SCREEN) {
+            return false;
+        }
+        let scroll = match event.key {
+            Key::PageUp => Scroll::PageUp,
+            Key::PageDown => Scroll::PageDown,
+            Key::Home => Scroll::Top,
+            Key::End => Scroll::Bottom,
+            _ => return false,
+        };
+        self.grid.scroll_display(scroll);
         true
     }
 
@@ -180,5 +202,28 @@ mod tests {
     fn clipboard_paste_cannot_end_the_bracketed_paste_early() {
         assert_eq!(paste_bytes("x\x1b[201~\u{9b}200~界\n", true), "\x1b[200~x界\n\x1b[201~".as_bytes());
         assert_eq!(paste_bytes("x\r\ny\nz", false), b"x\ry\rz");
+    }
+
+    #[test]
+    fn shift_page_keys_scroll_the_history_and_never_reach_the_shell() {
+        use crate::terminal::Size;
+        let shift = Mods { shift: true, ..Mods::default() };
+        let press = |term: &mut Terminal, key, mods| term.key(&KeyEvent { key, mods });
+        let mut term = Terminal::new(Size { cols: 10, rows: 4 });
+        term.output("1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n7\r\n8\r\n9\r\n10\r\n11\r\n12".as_bytes());
+        assert_eq!(term.render().display_offset, 0);
+        assert!(press(&mut term, Key::PageUp, shift), "handled by the terminal itself");
+        assert!(term.render().display_offset > 0);
+        assert!(press(&mut term, Key::Home, shift));
+        let top = term.render().display_offset;
+        assert!(press(&mut term, Key::PageDown, shift));
+        assert!(term.render().display_offset < top);
+        assert!(press(&mut term, Key::End, shift));
+        assert_eq!(term.render().display_offset, 0);
+        // Unmodified, they are the shell's.
+        assert!(encode_key(&KeyEvent { key: Key::PageUp, mods: Mods::default() }, TermMode::empty()).is_some());
+        // On the alternate screen (vim, less) the program gets them.
+        term.output(b"\x1b[?1049h");
+        assert!(!term.scroll_key(&KeyEvent { key: Key::PageUp, mods: shift }));
     }
 }

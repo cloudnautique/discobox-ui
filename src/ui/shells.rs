@@ -384,10 +384,17 @@ pub fn terminal(
         while lines.last().is_some_and(|line| line.trim().is_empty()) {
             lines.pop();
         }
+        let id = e.map(|e| e.id.clone());
         col()
             .w_full()
             .min_h(0.0)
             .grow(1.0)
+            // A snapshot of a pane that is not live: a click makes it the live one.
+            .on_press(move |s: &mut State| {
+                if let Some(id) = &id {
+                    s.bring_pane_forward(id);
+                }
+            })
             .scroll(ScrollSpec::stick_bottom())
             .scroll_xy()
             .child(super::workspace::terminal_text(lines.join("\n"), p))
