@@ -1,0 +1,483 @@
+//! The GitHub side of "GitHub accounts": the person's own GitHub App, and signing in to it.
+//!
+//! Three exchanges, none of which needs a secret in this app:
+//! - the **manifest flow** makes the app: a loopback page posts the manifest to GitHub, GitHub
+//!   redirects back with a one-time code, and that code is exchanged for the app's details. Only
+//!   the client ID is kept; the private key and secrets in the answer are dropped unread.
+//! - the **device flow** signs a login in: a code to type on github.com, then a poll for tokens.
+//! - two reads with the new token, to name the login and list where the app is installed.
+//!
+//! Hosts are `Endpoints` so tests (and a local fake) can stand in for GitHub.
+
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::time::Duration;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
+
+const TIMEOUT: Duration = Duration::from_secs(20);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Endpoints {
+    /// `https://github.com`
+    pub web: String,
+    /// `https://api.github.com`
+    pub api: String,
+}
+
+impl Default for Endpoints {
+    fn default() -> Self {
+        Endpoints { web: "https://github.com".into(), api: "https://api.github.com".into() }
+    }
+}
+
+impl Endpoints {
+    /// `DISCOBOX_GITHUB_WEB` and `DISCOBOX_GITHUB_API` point the flows at another host (a test
+    /// double, or GitHub Enterprise Server), and github.com otherwise.
+    pub fn from_env() -> Self {
+        let mut e = Endpoints::default();
+        if let Ok(v) = std::env::var("DISCOBOX_GITHUB_WEB") {
+            e.web = v.trim_end_matches('/').to_owned();
+        }
+        if let Ok(v) = std::env::var("DISCOBOX_GITHUB_API") {
+            e.api = v.trim_end_matches('/').to_owned();
+        }
+        e
+    }
+}
+
+fn client() -> Result<reqwest::Client, String> {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    reqwest::Client::builder()
+        .timeout(TIMEOUT)
+        .redirect(reqwest::redirect::Policy::none())
+        .user_agent("discobox-desktop")
+        .build()
+        .map_err(|e| format!("Couldn’t start a connection to GitHub: {e}"))
+}
+
+fn form(pairs: &[(&str, &str)]) -> String {
+    url::form_urlencoded::Serializer::new(String::new()).extend_pairs(pairs.iter().copied()).finish()
+}
+
+async fn send(request: reqwest::RequestBuilder) -> Result<(u16, Value), String> {
+    let response = request.send().await.map_err(|e| format!("Couldn’t reach GitHub: {e}"))?;
+    let status = response.status().as_u16();
+    let body = response.bytes().await.map_err(|e| format!("GitHub’s answer was cut off: {e}"))?;
+    let value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    Ok((status, value))
+}
+
+/// Opens a page in the person's browser. Only `http(s)` addresses are opened.
+pub fn open_url(url: &str) -> Result<(), String> {
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return Err("That isn’t a web address.".to_owned());
+    }
+    #[cfg(target_os = "macos")]
+    let mut command = std::process::Command::new("open");
+    #[cfg(target_os = "windows")]
+    let mut command = {
+        let mut command = std::process::Command::new("rundll32.exe");
+        command.arg("url.dll,FileProtocolHandler");
+        command
+    };
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let mut command = std::process::Command::new("xdg-open");
+    command.arg(url).spawn().map(drop).map_err(|e| format!("Couldn’t open your browser: {e}"))
+}
+
+// ---- the manifest flow -------------------------------------------------------------------------
+
+/// What the app asks GitHub for. Device Flow and expiring user tokens are not manifest settings:
+/// the first is turned on by hand afterwards, the second is GitHub's default.
+pub fn manifest(name: &str, redirect_url: &str) -> Value {
+    json!({
+        "name": name,
+        "url": "https://github.com/discobox-ai",
+        "redirect_url": redirect_url,
+        "public": true,
+        "request_oauth_on_install": false,
+        "default_permissions": {
+            "contents": "write",
+            "pull_requests": "write",
+            "issues": "write",
+            "metadata": "read",
+        },
+    })
+}
+
+/// The page the browser opens first: it posts the manifest to GitHub on load.
+pub fn manifest_page(endpoints: &Endpoints, manifest: &Value, state: &str) -> String {
+    let action = format!("{}/settings/apps/new?state={}", endpoints.web, state);
+    let attr = |s: &str| s.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;");
+    format!(
+        "<!doctype html><meta charset=utf-8><title>Discobox</title>\
+         <body style=\"font:15px system-ui;margin:3em\"><p>Opening GitHub…</p>\
+         <form id=f method=post action=\"{}\"><input type=hidden name=manifest value=\"{}\">\
+         <noscript><button>Continue to GitHub</button></noscript></form>\
+         <script>document.getElementById('f').submit()</script>",
+        attr(&action),
+        attr(&manifest.to_string())
+    )
+}
+
+/// A one-shot loopback listener for the manifest flow.
+pub struct Listener {
+    pub port: u16,
+    pub state: String,
+    /// The one-time code GitHub redirected back with.
+    pub code: tokio::sync::oneshot::Receiver<String>,
+}
+
+/// Starts the listener: `/start` posts the manifest, `/callback` receives the code. It serves
+/// until the code arrives or the receiver is dropped.
+pub async fn listen(endpoints: Endpoints, name: String) -> Result<Listener, String> {
+    use rand::RngCore;
+    let socket = TcpListener::bind(("127.0.0.1", 0)).await.map_err(|e| format!("Couldn’t listen for GitHub: {e}"))?;
+    let port = socket.local_addr().map_err(|e| e.to_string())?.port();
+    let mut raw = [0u8; 16];
+    rand::thread_rng().fill_bytes(&mut raw);
+    let state: String = raw.iter().map(|b| format!("{b:02x}")).collect();
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let want = state.clone();
+    let manifest = manifest(&name, &format!("http://127.0.0.1:{port}/callback"));
+    tokio::spawn(async move {
+        let mut tx = Some(tx);
+        loop {
+            let Ok((mut conn, _)) = socket.accept().await else { return };
+            let mut buf = vec![0u8; 4096];
+            let n = tokio::time::timeout(Duration::from_secs(5), conn.read(&mut buf)).await.ok().and_then(Result::ok);
+            let head = String::from_utf8_lossy(&buf[..n.unwrap_or(0)]).into_owned();
+            let target = head.lines().next().and_then(|l| l.split(' ').nth(1)).unwrap_or("/").to_owned();
+            let url = url::Url::parse(&format!("http://127.0.0.1{target}")).ok();
+            let query =
+                |k: &str| url.as_ref().and_then(|u| u.query_pairs().find(|(q, _)| q == k).map(|(_, v)| v.into_owned()));
+            let (status, body) = match url.as_ref().map(|u| u.path()) {
+                Some("/start") => ("200 OK", manifest_page(&endpoints, &manifest, &want)),
+                Some("/callback") if query("state").as_deref() == Some(want.as_str()) => match query("code") {
+                    Some(code) => {
+                        if let Some(tx) = tx.take() {
+                            let _ = tx.send(code);
+                        }
+                        (
+                            "200 OK",
+                            "<!doctype html><meta charset=utf-8><body style=\"font:15px system-ui;margin:3em\">\
+                             <p>Your GitHub app is created. You can close this tab and go back to Discobox.</p>"
+                                .to_owned(),
+                        )
+                    }
+                    None => ("400 Bad Request", "GitHub sent no code.".to_owned()),
+                },
+                Some("/callback") => ("400 Bad Request", "That doesn’t match this sign-in.".to_owned()),
+                _ => ("404 Not Found", "Not found.".to_owned()),
+            };
+            let reply = format!(
+                "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = conn.write_all(reply.as_bytes()).await;
+            let _ = conn.shutdown().await;
+            if tx.is_none() {
+                return;
+            }
+        }
+    });
+    Ok(Listener { port, state, code: rx })
+}
+
+/// The app GitHub made. The answer also carries a private key, a client secret and a webhook
+/// secret; none is deserialised, so none is ever held.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct App {
+    pub client_id: String,
+    pub slug: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub html_url: String,
+}
+
+pub async fn convert(endpoints: &Endpoints, code: &str) -> Result<App, String> {
+    let url = format!("{}/app-manifests/{}/conversions", endpoints.api, code);
+    let request = client()?.post(url).header("Accept", "application/vnd.github+json");
+    let (status, body) = send(request).await?;
+    if !(200..300).contains(&status) {
+        let why = body["message"].as_str().unwrap_or("GitHub refused it");
+        return Err(format!("GitHub wouldn’t finish creating the app (HTTP {status}): {why}."));
+    }
+    serde_json::from_value(body).map_err(|_| "GitHub’s answer didn’t include the app’s client ID.".to_owned())
+}
+
+// ---- the device flow ---------------------------------------------------------------------------
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct DeviceCode {
+    pub device_code: String,
+    pub user_code: String,
+    pub verification_uri: String,
+    pub expires_in: u64,
+    #[serde(default = "five")]
+    pub interval: u64,
+}
+
+fn five() -> u64 {
+    5
+}
+
+pub async fn device_code(endpoints: &Endpoints, client_id: &str) -> Result<DeviceCode, String> {
+    let request = client()?
+        .post(format!("{}/login/device/code", endpoints.web))
+        .header("Accept", "application/json")
+        .header("Content-Type", "application/x-www-form-urlencoded")
+        .body(form(&[("client_id", client_id)]));
+    let (status, body) = send(request).await?;
+    if let Some(error) = body["error"].as_str() {
+        return Err(match error {
+            "device_flow_disabled" => {
+                "Device Flow is off for this app. Tick “Enable Device Flow” in its settings on GitHub.".to_owned()
+            }
+            "incorrect_client_credentials" => "GitHub doesn’t know this client ID.".to_owned(),
+            other => format!("GitHub refused the sign-in: {other}."),
+        });
+    }
+    if !(200..300).contains(&status) {
+        return Err(format!("GitHub refused the sign-in (HTTP {status})."));
+    }
+    serde_json::from_value(body).map_err(|_| "GitHub’s answer had no sign-in code.".to_owned())
+}
+
+/// What the tokens are, as GitHub sent them.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Tokens {
+    pub access: zeroize::Zeroizing<String>,
+    pub refresh: Option<zeroize::Zeroizing<String>>,
+    /// Seconds the access token lasts, from now.
+    pub expires_in: Option<u64>,
+    /// Seconds the refresh token lasts, from now.
+    pub refresh_expires_in: Option<u64>,
+}
+
+impl std::fmt::Debug for Tokens {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Tokens(..)")
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Poll {
+    /// Not approved yet: ask again after `interval`.
+    Pending,
+    /// Ask again after the interval grows by this many seconds.
+    SlowDown(u64),
+    Signed(Tokens),
+    Denied,
+    Expired,
+}
+
+pub async fn poll(endpoints: &Endpoints, client_id: &str, device_code: &str) -> Result<Poll, String> {
+    let request = client()?
+        .post(format!("{}/login/oauth/access_token", endpoints.web))
+        .header("Accept", "application/json")
+        .header("Content-Type", "application/x-www-form-urlencoded")
+        .body(form(&[
+            ("client_id", client_id),
+            ("device_code", device_code),
+            ("grant_type", "urn:ietf:params:oauth:grant-type:device_code"),
+        ]));
+    let (status, body) = send(request).await?;
+    classify_poll(status, &body)
+}
+
+fn classify_poll(status: u16, body: &Value) -> Result<Poll, String> {
+    if let Some(error) = body["error"].as_str() {
+        return match error {
+            "authorization_pending" => Ok(Poll::Pending),
+            "slow_down" => Ok(Poll::SlowDown(body["interval"].as_u64().unwrap_or(5))),
+            "expired_token" => Ok(Poll::Expired),
+            "access_denied" => Ok(Poll::Denied),
+            "device_flow_disabled" => Err("Device Flow is off for this app.".to_owned()),
+            other => Err(format!("GitHub refused the sign-in: {other}.")),
+        };
+    }
+    let Some(access) = body["access_token"].as_str().filter(|t| !t.is_empty()) else {
+        return Err(format!("GitHub’s answer had no token (HTTP {status})."));
+    };
+    let secret = |k: &str| body[k].as_str().filter(|t| !t.is_empty()).map(|t| zeroize::Zeroizing::new(t.to_owned()));
+    Ok(Poll::Signed(Tokens {
+        access: zeroize::Zeroizing::new(access.to_owned()),
+        refresh: secret("refresh_token"),
+        expires_in: body["expires_in"].as_u64(),
+        refresh_expires_in: body["refresh_token_expires_in"].as_u64(),
+    }))
+}
+
+// ---- reading with the new token ---------------------------------------------------------------
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Login {
+    pub login: String,
+    /// `User` or `Bot`, as GitHub types the account.
+    pub kind: String,
+}
+
+pub async fn user(endpoints: &Endpoints, token: &str) -> Result<Login, String> {
+    let request = client()?
+        .get(format!("{}/user", endpoints.api))
+        .header("Accept", "application/vnd.github+json")
+        .header("Authorization", format!("Bearer {token}"));
+    let (status, body) = send(request).await?;
+    match body["login"].as_str() {
+        Some(login) if (200..300).contains(&status) => {
+            Ok(Login { login: login.to_owned(), kind: body["type"].as_str().unwrap_or("User").to_owned() })
+        }
+        _ => Err(format!("GitHub wouldn’t say who this is (HTTP {status}).")),
+    }
+}
+
+/// The accounts the app is installed on that this login can reach.
+pub async fn installations(endpoints: &Endpoints, token: &str) -> Result<Vec<String>, String> {
+    let request = client()?
+        .get(format!("{}/user/installations?per_page=100", endpoints.api))
+        .header("Accept", "application/vnd.github+json")
+        .header("Authorization", format!("Bearer {token}"));
+    let (status, body) = send(request).await?;
+    if !(200..300).contains(&status) {
+        return Err(format!("GitHub wouldn’t list where the app is installed (HTTP {status})."));
+    }
+    Ok(body["installations"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|i| i["account"]["login"].as_str().map(str::to_owned))
+        .collect())
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+
+    /// A stand-in for github.com and api.github.com on one loopback port: it answers by path and
+    /// records what it was sent.
+    pub(crate) struct Fake {
+        pub endpoints: Endpoints,
+        pub seen: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+    }
+
+    pub(crate) async fn fake(routes: Vec<(&'static str, u16, String)>) -> Fake {
+        let socket = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let base = format!("http://{}", socket.local_addr().unwrap());
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let log = seen.clone();
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut conn, _)) = socket.accept().await else { return };
+                let mut buf = vec![0u8; 8192];
+                let n = conn.read(&mut buf).await.unwrap_or(0);
+                let head = String::from_utf8_lossy(&buf[..n]).into_owned();
+                log.lock().unwrap().push(head.clone());
+                let path = head.lines().next().and_then(|l| l.split(' ').nth(1)).unwrap_or("/");
+                let (status, body) = routes
+                    .iter()
+                    .find(|(p, _, _)| path.starts_with(p))
+                    .map_or((404, "{}".to_owned()), |(_, s, b)| (*s, b.clone()));
+                let reply = format!(
+                    "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = conn.write_all(reply.as_bytes()).await;
+            }
+        });
+        Fake { endpoints: Endpoints { web: base.clone(), api: base }, seen }
+    }
+
+    #[tokio::test]
+    async fn the_manifest_flow_ends_with_only_the_client_id() {
+        let fake = fake(vec![(
+            "/app-manifests/abc/conversions",
+            201,
+            r#"{"id":1,"slug":"discobox-me","name":"discobox-me","client_id":"Iv23abc","client_secret":"S","pem":"P","webhook_secret":"W","html_url":"https://github.com/apps/discobox-me"}"#.into(),
+        )])
+        .await;
+        let listener = listen(fake.endpoints.clone(), "discobox-me".into()).await.unwrap();
+        let http = client().unwrap();
+        // The first page posts the manifest, with this app's redirect.
+        let start = http.get(format!("http://127.0.0.1:{}/start", listener.port)).send().await.unwrap();
+        let page = start.text().await.unwrap();
+        assert!(page.contains("/settings/apps/new?state="), "{page}");
+        assert!(page.contains(&format!("127.0.0.1:{}/callback", listener.port)), "{page}");
+        assert!(page.contains("pull_requests"));
+        // A callback with the wrong state is refused and gives no code.
+        let wrong =
+            http.get(format!("http://127.0.0.1:{}/callback?code=bad&state=nope", listener.port)).send().await.unwrap();
+        assert_eq!(wrong.status().as_u16(), 400);
+        let right = http
+            .get(format!("http://127.0.0.1:{}/callback?code=abc&state={}", listener.port, listener.state))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(right.status().as_u16(), 200);
+        let code = listener.code.await.unwrap();
+        assert_eq!(code, "abc");
+        let app = convert(&fake.endpoints, &code).await.unwrap();
+        assert_eq!(
+            app,
+            App {
+                client_id: "Iv23abc".into(),
+                slug: "discobox-me".into(),
+                name: "discobox-me".into(),
+                html_url: "https://github.com/apps/discobox-me".into()
+            }
+        );
+        let rendered = format!("{app:?}");
+        assert!(!rendered.contains('P') || !rendered.contains("pem"), "no key is held");
+    }
+
+    #[tokio::test]
+    async fn the_device_flow_names_a_disabled_app_and_returns_tokens() {
+        let off = fake(vec![("/login/device/code", 200, r#"{"error":"device_flow_disabled"}"#.into())]).await;
+        let e = device_code(&off.endpoints, "Iv23abc").await.unwrap_err();
+        assert!(e.contains("Enable Device Flow"), "{e}");
+
+        let on = fake(vec![
+            ("/login/device/code", 200, r#"{"device_code":"dc","user_code":"WDJB-MJHT","verification_uri":"https://github.com/login/device","expires_in":900,"interval":5}"#.into()),
+            ("/login/oauth/access_token", 200, r#"{"access_token":"ghu_x","expires_in":28800,"refresh_token":"ghr_y","refresh_token_expires_in":15897600,"token_type":"bearer"}"#.into()),
+            ("/user/installations", 200, r#"{"total_count":2,"installations":[{"id":1,"account":{"login":"acme"}},{"id":2,"account":{"login":"wmaxwell"}}]}"#.into()),
+            ("/user", 200, r#"{"login":"wmaxwell","type":"User"}"#.into()),
+        ])
+        .await;
+        let code = device_code(&on.endpoints, "Iv23abc").await.unwrap();
+        assert_eq!((code.user_code.as_str(), code.interval), ("WDJB-MJHT", 5));
+        let Poll::Signed(tokens) = poll(&on.endpoints, "Iv23abc", &code.device_code).await.unwrap() else {
+            panic!("signed");
+        };
+        assert_eq!(tokens.access.as_str(), "ghu_x");
+        assert_eq!(tokens.refresh.as_ref().map(|r| r.as_str()), Some("ghr_y"));
+        assert_eq!((tokens.expires_in, tokens.refresh_expires_in), (Some(28800), Some(15897600)));
+        assert_eq!(
+            user(&on.endpoints, "ghu_x").await.unwrap(),
+            Login { login: "wmaxwell".into(), kind: "User".into() }
+        );
+        assert_eq!(installations(&on.endpoints, "ghu_x").await.unwrap(), vec!["acme", "wmaxwell"]);
+        let sent = on.seen.lock().unwrap().join("\n");
+        assert!(
+            sent.contains("client_id=Iv23abc")
+                && sent.contains("grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code"),
+            "{sent}"
+        );
+        assert!(sent.to_lowercase().contains("authorization: bearer ghu_x"));
+    }
+
+    #[test]
+    fn every_answer_the_poll_can_get_is_told_apart() {
+        let p = |v: Value| classify_poll(200, &v);
+        assert_eq!(p(json!({"error":"authorization_pending"})), Ok(Poll::Pending));
+        assert_eq!(p(json!({"error":"slow_down","interval":10})), Ok(Poll::SlowDown(10)));
+        assert_eq!(p(json!({"error":"expired_token"})), Ok(Poll::Expired));
+        assert_eq!(p(json!({"error":"access_denied"})), Ok(Poll::Denied));
+        assert!(p(json!({"error":"device_flow_disabled"})).is_err());
+        assert!(p(json!({})).is_err());
+        let Ok(Poll::Signed(t)) = p(json!({"access_token":"a"})) else { panic!() };
+        assert!(t.refresh.is_none(), "an app without expiring tokens has no refresh token");
+        assert!(!format!("{t:?}").contains('a') || format!("{t:?}") == "Tokens(..)");
+    }
+}

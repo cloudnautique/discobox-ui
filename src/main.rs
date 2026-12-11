@@ -15,6 +15,7 @@ mod diag;
 mod editor;
 mod event_inventory;
 mod files;
+mod github_app;
 mod harness_diff;
 mod harness_management;
 mod hosts;

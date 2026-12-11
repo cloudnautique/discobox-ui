@@ -10,7 +10,7 @@ use serde::Serialize;
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct AccountRow {
-    pub id: u32,
+    pub id: String,
     pub login: String,
     /// `user login`, `bot login` or `pasted token`.
     pub kind: String,
@@ -45,7 +45,7 @@ pub struct FlowModel {
 #[serde(rename_all = "camelCase")]
 pub struct EndedBanner {
     /// The first login that ended, and how many have.
-    pub id: u32,
+    pub id: String,
     pub login: String,
     pub bot: bool,
     pub count: u32,
@@ -65,6 +65,17 @@ pub struct IdentitiesModel {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub flow: Option<FlowModel>,
     pub animate: bool,
+    /// The offline demo: its GitHub steps are stand-ins.
+    pub demo: bool,
+    /// What the app is waiting on, in words.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub busy: Option<String>,
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// The app's name on GitHub, once made.
+    pub app_name: String,
 }
 
 pub fn shown(s: &State) -> bool {
@@ -79,12 +90,13 @@ pub fn model(s: &State, animate: bool) -> IdentitiesModel {
         .map(|a| {
             let (status, tone) = match &a.status {
                 Status::Refreshes => ("Refreshes itself".to_owned(), "ok"),
+                Status::Static => ("Doesn’t refresh".to_owned(), "warn"),
                 Status::ReconnectBy(d) => (format!("Reconnect by {d}"), "warn"),
                 Status::Expired => ("Expired".to_owned(), "bad"),
                 Status::Ended => ("Sign-in ended".to_owned(), "bad"),
             };
             AccountRow {
-                id: a.id,
+                id: a.id.clone(),
                 login: a.login.clone(),
                 kind: match a.kind {
                     Kind::User => "user login",
@@ -102,7 +114,7 @@ pub fn model(s: &State, animate: bool) -> IdentitiesModel {
         .collect();
     let flow = match &ids.flow {
         Flow::Idle => None,
-        Flow::Code { bot, code, opened, again } => Some(FlowModel {
+        Flow::Code { bot, code, opened, again, .. } => Some(FlowModel {
             stage: "code".into(),
             bot: *bot,
             code: code.clone(),
@@ -110,18 +122,18 @@ pub fn model(s: &State, animate: bool) -> IdentitiesModel {
             reconnecting: again.is_some(),
             login: None,
         }),
-        Flow::Connected { id } => Some(FlowModel {
+        Flow::Connected { login } => Some(FlowModel {
             stage: "connected".into(),
             bot: false,
             code: String::new(),
             opened: true,
             reconnecting: false,
-            login: ids.accounts.iter().find(|a| a.id == *id).map(|a| a.login.clone()),
+            login: Some(login.clone()),
         }),
     };
     let ended = ids.accounts.iter().filter(|a| a.status == Status::Ended).collect::<Vec<_>>();
     let ended = ended.first().map(|a| EndedBanner {
-        id: a.id,
+        id: a.id.clone(),
         login: a.login.clone(),
         bot: a.kind == Kind::Bot,
         count: ended.len() as u32,
@@ -132,22 +144,33 @@ pub fn model(s: &State, animate: bool) -> IdentitiesModel {
         Setup::Install => "install",
         Setup::Ready => "ready",
     };
-    IdentitiesModel { app: app.into(), accounts, ended, flow, animate }
+    IdentitiesModel {
+        app: app.into(),
+        accounts,
+        ended,
+        flow,
+        animate,
+        demo: s.is_demo(),
+        busy: ids.busy.clone(),
+        error: ids.error.clone(),
+        app_name: ids.app_name.clone(),
+    }
 }
 
 pub fn apply(s: &mut State, action: Action) {
-    let ids = &mut s.shell.identities;
     match action {
-        Action::IdentityConnect { bot } => ids.connect(bot, None),
-        Action::IdentityReconnect { id } => ids.connect(false, Some(id)),
-        Action::IdentityOpenDevice {} => ids.open_device(),
-        Action::IdentityApprove {} => ids.approve(),
-        Action::IdentityCancel {} => ids.flow = Flow::Idle,
-        Action::IdentityAddToken {} => ids.add_token(),
-        Action::IdentityBreak {} => ids.break_one(),
-        Action::IdentityAppStep {} => ids.advance_setup(),
-        Action::IdentityAppReset {} => ids.setup = Setup::Start,
-        Action::IdentityRemove { id } => ids.remove(id),
+        Action::IdentityConnect { bot } => s.identity_connect(bot, None),
+        Action::IdentityReconnect { id } => s.identity_connect(false, Some(id)),
+        Action::IdentityOpenDevice {} => s.identity_open_device(),
+        Action::IdentityApprove {} => s.identity_approve(),
+        Action::IdentityCancel {} => s.identity_cancel(),
+        Action::IdentityAddToken {} => s.identity_add_token(),
+        Action::IdentityBreak {} => s.shell.identities.break_one(),
+        Action::IdentityAppStep {} => s.identity_app_step(),
+        Action::IdentityAppReset {} => s.identity_app_reset(),
+        Action::IdentityOpenSettings {} => s.identity_open_settings(),
+        Action::IdentityOpenInstall {} => s.identity_open_install(),
+        Action::IdentityRemove { id } => s.identity_remove(&id),
         _ => {}
     }
 }

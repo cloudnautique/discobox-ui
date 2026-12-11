@@ -325,11 +325,13 @@ pub enum Action {
     IdentityAppStep {},
     IdentityAppReset {},
     IdentityReconnect {
-        id: u32,
+        id: String,
     },
     IdentityRemove {
-        id: u32,
+        id: String,
     },
+    IdentityOpenSettings {},
+    IdentityOpenInstall {},
     // Onboarding (`onboarding.rs`).
     /// Picks a harness on step 1.
     OnboardingChoose {

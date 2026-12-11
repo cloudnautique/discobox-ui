@@ -248,6 +248,20 @@ pub struct Prefs {
     /// entries under *Since you were here* are marked new.
     #[serde(deserialize_with = "lenient")]
     pub home_last_viewed_at: Option<f64>,
+    /// The person's own GitHub App, once it is made (`github_app`): the client ID is public.
+    #[serde(deserialize_with = "lenient")]
+    pub github_app: Option<GithubApp>,
+}
+
+/// The GitHub App that signs logins in. Only the public client ID is kept.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct GithubApp {
+    pub client_id: String,
+    pub slug: String,
+    pub name: String,
+    /// How far setup got: `device` (turn on Device Flow), `install`, then `ready`.
+    pub stage: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -311,6 +325,7 @@ impl Default for Prefs {
             panel_docked: false,
             panel_corner: PanelCorner::TopRight,
             home_last_viewed_at: None,
+            github_app: None,
         }
     }
 }

@@ -28,6 +28,7 @@ pub mod connections;
 pub mod harness;
 pub mod harnesses;
 pub mod home;
+pub mod identities;
 pub mod inspector;
 pub mod managers;
 mod model;
@@ -35,7 +36,6 @@ pub mod new_box;
 pub mod onboarding;
 pub mod panel;
 pub mod pool;
-pub mod identities;
 pub mod settings;
 pub mod shell;
 pub mod signin;
@@ -340,6 +340,8 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::IdentityBreak {}
         | Action::IdentityAppStep {}
         | Action::IdentityAppReset {}
+        | Action::IdentityOpenSettings {}
+        | Action::IdentityOpenInstall {}
         | Action::IdentityReconnect { .. }
         | Action::IdentityRemove { .. } => identities::apply(s, action),
         Action::OnboardingChoose { .. }

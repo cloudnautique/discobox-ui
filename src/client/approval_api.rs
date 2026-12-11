@@ -21,6 +21,9 @@ impl ApiClient {
                 self.approval_call("GET", &format!("{project}/approval-requests?status=pending"), None).await
             }
             Operation::Secrets => self.approval_call("GET", &format!("{project}/secrets"), None).await,
+            Operation::SecretRejections => {
+                self.approval_call("GET", &format!("{project}/secret-rejections"), None).await
+            }
             Operation::CreateSecret => self.create_secret(&project, req).await,
             Operation::ApprovalContext => {
                 let id = valid_id(req.request_id.as_deref(), "request")?;
@@ -58,7 +61,23 @@ impl ApiClient {
             .filter(|text| !text.is_empty() && text.len() <= 65536 && !text.contains('\0'))
             .ok_or_else(|| ClientError::new("Enter a credential token."))?;
         let mut bytes = zeroize::Zeroizing::new(Vec::with_capacity(token.len() * 6 + 2048));
-        serde_json::to_writer(&mut *bytes, &Create { metadata, value: Token { token } }).map_err(decode_error)?;
+        if metadata["type"] == "oauth" {
+            // An `oauth` secret's value is an object (token, refresh token, token URL, client ID…),
+            // carried as the sensitive text, a JSON object.
+            let value: Value = serde_json::from_str(token)
+                .ok()
+                .filter(|v: &Value| v.is_object() && v["token"].is_string() && v["refreshToken"].is_string())
+                .ok_or_else(|| ClientError::new("A GitHub sign-in needs its token and refresh token."))?;
+            #[derive(Serialize)]
+            struct Oauth<'a> {
+                #[serde(flatten)]
+                metadata: &'a Value,
+                value: &'a Value,
+            }
+            serde_json::to_writer(&mut *bytes, &Oauth { metadata, value: &value }).map_err(decode_error)?;
+        } else {
+            serde_json::to_writer(&mut *bytes, &Create { metadata, value: Token { token } }).map_err(decode_error)?;
+        }
         let response = self
             .transport
             .request_bytes("POST", &format!("{project}/secrets"), Some(Bytes::from_owner(bytes)), DEADLINE)

@@ -52,6 +52,7 @@ pub enum Operation {
     NewAgent,
     Approvals,
     Secrets,
+    SecretRejections,
     Answer,
     CreateSecret,
     DefaultProject,
@@ -110,7 +111,7 @@ impl Operation {
     /// Approval reads and writes run against a deadline so a dead computer can't hang a sheet.
     pub fn is_approval(self) -> bool {
         use Operation::*;
-        matches!(self, ApprovalContext | Approvals | Secrets | Answer | CreateSecret)
+        matches!(self, ApprovalContext | Approvals | Secrets | SecretRejections | Answer | CreateSecret)
     }
 }
 

@@ -140,9 +140,14 @@ fn managers_workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) 
         );
     }
     if super::psycho::identities::shown(s) {
-        return col().key("workspace").grow(1.0).h_full().min_w(0.0).fill(p.canvas).child(notice(s, p)).child(
-            s.psycho.render("identitiesPage", &super::psycho::identities::model(s, animate_lights), p),
-        );
+        return col()
+            .key("workspace")
+            .grow(1.0)
+            .h_full()
+            .min_w(0.0)
+            .fill(p.canvas)
+            .child(notice(s, p))
+            .child(s.psycho.render("identitiesPage", &super::psycho::identities::model(s, animate_lights), p));
     }
     if super::psycho::signin::shown(s) {
         let model = super::psycho::signin::model(s, animate_lights);

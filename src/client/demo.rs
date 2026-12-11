@@ -568,6 +568,7 @@ impl Client for DemoClient {
                 inner.made_secrets.push(secret);
                 ok(json!({"id": id}))
             }
+            Operation::SecretRejections => ok(json!({"secretRejections":[]})),
             Operation::ServerPeer => ok(json!({})),
             Operation::Harnesses => {
                 // Each harness declares the variable it takes (`HarnessConfig.secrets`), which is what says it
