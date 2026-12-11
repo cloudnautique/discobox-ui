@@ -20,6 +20,8 @@ pub struct AccountRow {
     pub tone: String,
     /// The login can be connected again.
     pub reconnect: bool,
+    /// GitHub no longer accepts this login.
+    pub ended: bool,
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
@@ -41,8 +43,22 @@ pub struct FlowModel {
 #[derive(Clone, Debug, Hash, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
 #[serde(rename_all = "camelCase")]
+pub struct EndedBanner {
+    /// The first login that ended, and how many have.
+    pub id: u32,
+    pub login: String,
+    pub bot: bool,
+    pub count: u32,
+}
+
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
 pub struct IdentitiesModel {
     pub accounts: Vec<AccountRow>,
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ended: Option<EndedBanner>,
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub flow: Option<FlowModel>,
@@ -63,6 +79,7 @@ pub fn model(s: &State, animate: bool) -> IdentitiesModel {
                 Status::Refreshes => ("Refreshes itself".to_owned(), "ok"),
                 Status::ReconnectBy(d) => (format!("Reconnect by {d}"), "warn"),
                 Status::Expired => ("Expired".to_owned(), "bad"),
+                Status::Ended => ("Sign-in ended".to_owned(), "bad"),
             };
             AccountRow {
                 id: a.id,
@@ -77,6 +94,7 @@ pub fn model(s: &State, animate: bool) -> IdentitiesModel {
                 status,
                 tone: tone.into(),
                 reconnect: a.kind != Kind::Token || a.status == Status::Expired,
+                ended: a.status == Status::Ended,
             }
         })
         .collect();
@@ -99,7 +117,14 @@ pub fn model(s: &State, animate: bool) -> IdentitiesModel {
             login: ids.accounts.iter().find(|a| a.id == *id).map(|a| a.login.clone()),
         }),
     };
-    IdentitiesModel { accounts, flow, animate }
+    let ended = ids.accounts.iter().filter(|a| a.status == Status::Ended).collect::<Vec<_>>();
+    let ended = ended.first().map(|a| EndedBanner {
+        id: a.id,
+        login: a.login.clone(),
+        bot: a.kind == Kind::Bot,
+        count: ended.len() as u32,
+    });
+    IdentitiesModel { accounts, ended, flow, animate }
 }
 
 pub fn apply(s: &mut State, action: Action) {
@@ -111,6 +136,7 @@ pub fn apply(s: &mut State, action: Action) {
         Action::IdentityApprove {} => ids.approve(),
         Action::IdentityCancel {} => ids.flow = Flow::Idle,
         Action::IdentityAddToken {} => ids.add_token(),
+        Action::IdentityBreak {} => ids.break_one(),
         Action::IdentityRemove { id } => ids.remove(id),
         _ => {}
     }

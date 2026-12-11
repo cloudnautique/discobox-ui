@@ -18,6 +18,8 @@ pub enum Status {
     /// A token with an end date, or a refresh token that lapses unless a box uses it.
     ReconnectBy(String),
     Expired,
+    /// A login GitHub no longer accepts: the access token ran out and the refresh failed.
+    Ended,
 }
 
 #[derive(Clone, Debug)]
@@ -122,6 +124,13 @@ impl Identities {
             status: Status::ReconnectBy("Mar 3".into()),
         });
         self.flow = Flow::Connected { id };
+    }
+
+    /// The prototype's stand-in for a login ending: the first one that refreshes itself.
+    pub fn break_one(&mut self) {
+        if let Some(a) = self.accounts.iter_mut().find(|a| a.kind != Kind::Token && a.status == Status::Refreshes) {
+            a.status = Status::Ended;
+        }
     }
 
     pub fn remove(&mut self, id: u32) {

@@ -30,7 +30,7 @@ function Account({ a }: { a: AccountRow }) {
       <Pill tone={a.tone as "ok" | "warn" | "bad"}>{a.status}</Pill>
       <row w={190} gap={8} align="center">
         <box grow={1} />
-        {a.reconnect && <Btn k={`reconnect-${a.id}`} onPress={() => dispatch({ type: "identityReconnect", id: a.id })}>Reconnect</Btn>}
+        {a.reconnect && <Btn k={`reconnect-${a.id}`} kind={a.ended ? "primary" : "secondary"} onPress={() => dispatch({ type: "identityReconnect", id: a.id })}>Reconnect</Btn>}
         <Btn k={`remove-${a.id}`} kind="ghost" onPress={() => dispatch({ type: "identityRemove", id: a.id })}>Remove</Btn>
       </row>
     </row>
@@ -90,8 +90,25 @@ export function identitiesPage(_view: unknown, m: IdentitiesModel) {
           <Btn k="connect-bot" onPress={() => dispatch({ type: "identityConnect", bot: true })}>Connect a bot login</Btn>
           <Btn k="add-token" kind="ghost" onPress={() => dispatch({ type: "identityAddToken" })}>Add a token</Btn>
         </row>
+        {m.ended !== undefined && (
+          <row key="ended-banner" w="full" px={14} py={10} gap={12} align="center" radius={10} fill="surface" border="accent" borderWidth={1}>
+            <Dot color="accent" />
+            <col grow={1} minW={0} gap={2}>
+              <text size={13} weight={600} color="text" wrap>
+                {m.ended.count > 1 ? `${m.ended.count} GitHub sign-ins have ended` : `${m.ended.login}’s GitHub sign-in has ended`}
+              </text>
+              <text {...T.caption} wrap>
+                GitHub no longer accepts it: the access token ran out and it could not be refreshed. Boxes using it get “401 Unauthorized” until you connect it again.
+              </text>
+            </col>
+            <Btn k="banner-reconnect" kind="primary" onPress={() => dispatch({ type: "identityReconnect", id: m.ended!.id })}>{`Reconnect ${m.ended.login}`}</Btn>
+          </row>
+        )}
         {m.flow !== undefined && <Device f={m.flow} animate={m.animate} />}
         <col w="full" radius={10} fill="surface" border="border" borderWidth={1}>{rows}</col>
+        <row w="full" gap={10} align="center">
+          <Btn k="break" kind="ghost" help="Prototype only: ends the first login that refreshes itself" onPress={() => dispatch({ type: "identityBreak" })}>Simulate a login ending</Btn>
+        </row>
         <text {...T.caption} color="text-tertiary" wrap>A login that no box uses for six months signs out. Pasted tokens never refresh: replace them before they end.</text>
       </col>
     </col>

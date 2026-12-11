@@ -321,6 +321,7 @@ pub enum Action {
     IdentityApprove {},
     IdentityCancel {},
     IdentityAddToken {},
+    IdentityBreak {},
     IdentityReconnect {
         id: u32,
     },
