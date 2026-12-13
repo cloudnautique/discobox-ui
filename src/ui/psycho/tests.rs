@@ -4139,8 +4139,36 @@ mod new_shell {
         assert_eq!(sheet.targets.len(), 2);
         assert!(sheet.targets.iter().all(|t| t.id.host == sheet.targets[0].id.host));
         assert_eq!(s.shell.archive_picks.len(), 4, "the other computer's boxes stay ticked");
-        let (text, _) = s.notice.clone().expect("it says why only some are purged now");
-        assert!(text.contains("Lab") || text.contains("Demo computer"), "{text}");
+        let (text, warning) = s.notice.clone().expect("it says why only some are purged now");
+        assert!(text.contains("Lab") && warning, "{text}");
+    }
+
+    /// With two computers shown each archived row names its computer, and the link says what it
+    /// purges next: all of them when they are on one computer, one computer's when they span two.
+    #[test]
+    fn archived_rows_name_their_computer_and_the_link_says_what_it_purges_next() {
+        let mut s = two_computers_with_archived_boxes();
+        apply(&mut s, Action::PickAllArchived {}, None);
+        let a11y = scene(s);
+        says(
+            &a11y,
+            &[
+                "Purge 2 on Demo computer",
+                "Purged automatically in 24 hr. · Lab",
+                "Purged automatically in 24 hr. · Demo computer",
+            ],
+        );
+        never_says(&a11y, &["Purge 4"]);
+        let mut s = two_computers_with_archived_boxes();
+        apply(&mut s, Action::PickAllArchived {}, None);
+        s.shell.archive_picks.retain(|t| t.host == "lab");
+        let a11y = scene(s);
+        says(&a11y, &["Purge 2"]);
+        never_says(&a11y, &["on Lab"]);
+        // One computer in view: no computer in the note.
+        let mut one = shell();
+        archive(&mut one, &["demo-api"]);
+        never_says(&scene(one), &["24 hr. ·"]);
     }
 
     /// The whole round trip: purge one computer's boxes, then the other's. The run isn't cut short

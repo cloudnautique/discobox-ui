@@ -76,7 +76,11 @@ picked: boolean,
  */
 canRestore: boolean, canPurge: boolean, };
 
-export type ArchivedSection = { open: boolean, rows: Array<ArchivedRow>, picked: number, };
+export type ArchivedSection = { open: boolean, rows: Array<ArchivedRow>, picked: number, 
+/**
+ * What the link purges next: *Purge 2*, or *Purge 2 on Lab* when the ticks span computers.
+ */
+purgeLabel: string, };
 
 /**
  * A binding's row on the Keybindings page. Its field is the slot `shortcut-<id>` or

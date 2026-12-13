@@ -166,13 +166,18 @@ function Archived(p: { a: ArchivedSection }) {
           <icon size={10} color="text-tertiary">{a.open ? ("chevron-down" as const) : ("chevron-right" as const)}</icon>
           <Label>{`Archived · ${a.rows.length}`}</Label>
         </row>
-        {a.open && a.picked > 0 && (
-          <Link k="archived-purge-picked" onPress={() => dispatch({ type: "purgePicked" })}>{`Purge ${a.picked}`}</Link>
+        {a.open && a.picked > 0 && a.purgeLabel.length <= 9 && (
+          <Link k="archived-purge-picked" onPress={() => dispatch({ type: "purgePicked" })}>{a.purgeLabel}</Link>
         )}
         {a.open && a.picked === 0 && a.rows.length > 1 && (
           <Link k="archived-pick-all" onPress={() => dispatch({ type: "pickAllArchived" })}>Select all</Link>
         )}
       </row>
+      {a.open && a.picked > 0 && a.purgeLabel.length > 9 && (
+        <row px={8} pb={2}>
+          <Link k="archived-purge-picked" onPress={() => dispatch({ type: "purgePicked" })}>{a.purgeLabel}</Link>
+        </row>
+      )}
       {a.open && a.rows.map((r) => <ArchivedBox r={r} />)}
     </col>
   );

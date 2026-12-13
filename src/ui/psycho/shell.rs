@@ -80,6 +80,8 @@ pub struct ArchivedSection {
     pub open: bool,
     pub rows: Vec<ArchivedRow>,
     pub picked: u32,
+    /// What the link purges next: *Purge 2*, or *Purge 2 on Lab* when the ticks span computers.
+    pub purge_label: String,
 }
 
 /// How long the server keeps an archived box before it purges it.
@@ -104,13 +106,18 @@ fn archived(s: &State) -> ArchivedSection {
     let mut found: Vec<_> =
         s.scoped_hosts().flat_map(|h| h.boxes.iter().filter(|b| b.is_archived()).map(move |b| (h, b))).collect();
     found.sort_by_key(|(_, b)| (b.archived_at().unwrap_or(i64::MAX), b.title().to_owned()));
+    let several = s.scoped_hosts().count() > 1;
     let rows: Vec<ArchivedRow> = found
         .into_iter()
         .map(|(h, b)| {
             let target = crate::app::BoxRef::new(&h.id, &b.id);
             ArchivedRow {
                 item: boxes::item(s, h, b),
-                note: purge_note(b.archived_at(), now),
+                note: if several {
+                    format!("{} · {}", purge_note(b.archived_at(), now), h.name)
+                } else {
+                    purge_note(b.archived_at(), now)
+                },
                 picked: s.shell.archive_picks.contains(&target),
                 can_restore: s.can_box_action(&target, crate::app::actions::Action::Restore),
                 can_purge: s.can_box_action(&target, crate::app::actions::Action::Purge),
@@ -118,7 +125,17 @@ fn archived(s: &State) -> ArchivedSection {
         })
         .collect();
     let picked = rows.iter().filter(|r| r.picked).count() as u32;
-    ArchivedSection { open: s.shell.archived_open, rows, picked }
+    let picks: Vec<_> =
+        s.shell.archive_picks.iter().filter(|t| s.find_box(t).is_some_and(|b| b.is_archived())).cloned().collect();
+    let purge_label = match boxes::next_purge(s, &picks) {
+        Some((host, ready)) if picks.iter().any(|t| t.host != host) => {
+            let name = s.host(&host).map_or(host, |h| h.name.clone());
+            format!("Purge {} on {name}", ready.len())
+        }
+        Some((_, ready)) => format!("Purge {}", ready.len()),
+        None => format!("Purge {picked}"),
+    };
+    ArchivedSection { open: s.shell.archived_open, rows, picked, purge_label }
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
