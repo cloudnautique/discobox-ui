@@ -3,9 +3,9 @@
 // harness.tsx. Signing in is harness management's (Set up); pasting a key isn't drawn yet.
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
-import type { Choice, HarnessStepModel } from "../model";
+import type { Choice, ComputerChoice, Elsewhere, HarnessStepModel } from "../model";
 import type { CheckStep } from "../model";
-import { Btn, Dot, Hairline, Label, T, Tile } from "../shell/kit";
+import { Btn, Dot, Hairline, Label, Link, T, Tile } from "../shell/kit";
 
 const INTRO = "Every box runs a harness: the coding agent that works in it. Nothing runs without one, so it comes first. Pick one, sign it in, and check that it runs. It then sets you up in a conversation, running in a box of its own, and your managers run it too.";
 const CHECK_HELP = "The check starts a short-lived box on this harness, asks it to say hello, then removes the box. A pass means the harness started, signed in and answered; a failure names the step that failed and why. Fix it and run the check again, or pick another harness.";
@@ -50,6 +50,30 @@ function Pick({ c, locked }: { c: Choice; locked: boolean }) {
   );
 }
 
+function Computers({ cs }: { cs: ComputerChoice[] }) {
+  return (
+    <row w="full" gap={8} wrap>
+      {cs.map((c) => (
+        <row key={`onboarding-computer-${c.host}`} h={30} px={12} center radius={15} gap={6}
+          fill={c.selected ? "selection" : "surface"} border={c.selected ? "accent" : "border"} borderWidth={1}
+          role="radio" label={c.name} selected={c.selected} cursor="pointer" focusable hover={c.selected ? "selection" : "hover"}
+          onPress={() => dispatch({ type: "onboardingComputer", host: c.host })}>
+          <text size={12} weight={600} color="text" noWrap>{c.name}</text>
+        </row>
+      ))}
+    </row>
+  );
+}
+
+function Existing({ e }: { e: Elsewhere }) {
+  return (
+    <row key={`onboarding-elsewhere-${e.host}`} w="full" gap={8} align="center" px={12} py={8} radius={8} fill="surface" border="border" borderWidth={1}>
+      <text {...T.caption} grow={1} minW={0} wrap>{`${e.title} is already on ${e.computer}. Continue it there, or start a new one here.`}</text>
+      <Link k={`onboarding-continue-on-${e.host}`} onPress={() => dispatch({ type: "onboardingContinueOn", host: e.host })}>{`Continue on ${e.computer}`}</Link>
+    </row>
+  );
+}
+
 function Rows({ cs, locked }: { cs: Choice[]; locked: boolean }) {
   const rows: Choice[][] = [];
   for (let i = 0; i < cs.length; i += 2) rows.push(cs.slice(i, i + 2));
@@ -91,7 +115,14 @@ export function onboardingHarness(_view: unknown, m: HarnessStepModel) {
           <text size={13} color="text-secondary" wrap>{INTRO}</text>
         </col>
         <col w="full" maxW={680} gap={24}>
-          <Section n="1" title="Harness" done={picked}>
+          {m.computers.length > 0 && (
+            <Section n="•" title="Computer" done={m.computer !== undefined}>
+              <text {...T.caption} wrap>Where the manager runs. Its box, and the managers it makes, live on this computer.</text>
+              <Computers cs={m.computers} />
+            </Section>
+          )}
+          {m.elsewhere.map((e) => <Existing e={e} />)}
+          <Section n="1" title={m.computer !== undefined ? `Harness on ${m.computer}` : "Harness"} done={picked}>
             {!m.loaded && <text {...T.caption}>Reading harnesses…</text>}
             {m.loaded && m.choices.length === 0 && <text {...T.caption} wrap>This computer offers no harnesses yet.</text>}
             <Rows cs={m.choices} locked={m.checking} />

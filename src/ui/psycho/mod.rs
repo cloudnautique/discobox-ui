@@ -345,6 +345,8 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::ShellSetup { .. } => shell::apply(s, action, tx),
         Action::HomeReview { .. } => home::apply(s, action),
         Action::OnboardingChoose { .. }
+        | Action::OnboardingComputer { .. }
+        | Action::OnboardingContinueOn { .. }
         | Action::OnboardingCancel {}
         | Action::OnboardingStart {}
         | Action::OnboardingResume {}

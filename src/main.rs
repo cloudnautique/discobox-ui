@@ -1015,6 +1015,33 @@ fn main() {
                 managers_scene(s, None);
                 s.open_onboarding(app::onboarding::Step::Harness);
             }),
+            ("shell-harness-step-two-computers", |s| {
+                // Two computers, a Getting started box already on Lab: the first step names where
+                // the manager runs, offers the other computer, and says where the old box is.
+                managers_scene(s, None);
+                let client = Arc::new(DemoClient::new(false).without_managers());
+                s.hosts.push(Host::new("lab", "Lab", "demo://lab", true, client));
+                s.jobs.set_inline(true);
+                s.connect_all();
+                for _ in 0..10 {
+                    s.tick(1.0);
+                }
+                let Some(mut old) = s.host("lab").and_then(|h| h.boxes.iter().find(|b| b.meta.is_some()).cloned())
+                else {
+                    return;
+                };
+                old.id = "lab-getting-started".into();
+                old.display_name = "Getting started".into();
+                if let Some(meta) = old.meta.as_mut() {
+                    meta.tags = Some(std::collections::BTreeMap::from([("onboarding".to_owned(), String::new())]));
+                }
+                if let Some(h) = s.edit_host_inventory("lab") {
+                    h.boxes.push(old);
+                }
+                s.choose_onboarding_computer("demo");
+                s.open_onboarding(app::onboarding::Step::Harness);
+                s.jobs.set_inline(false);
+            }),
             ("shell-onboarding-terminal", |s| {
                 managers_scene(s, None);
                 s.jobs.set_inline(true);

@@ -22,10 +22,38 @@ pub struct Choice {
     pub selected: bool,
 }
 
+/// A computer a new manager can run on, on step 1.
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct ComputerChoice {
+    pub host: String,
+    pub name: String,
+    pub selected: bool,
+}
+
+/// A Getting started box on a computer other than the one picked.
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct Elsewhere {
+    pub host: String,
+    pub computer: String,
+    pub title: String,
+}
+
 #[derive(Clone, Debug, Hash, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct HarnessStepModel {
+    /// Several computers are in scope: pick the one the manager runs on.
+    pub computers: Vec<ComputerChoice>,
+    /// The computer a new manager runs on, named whenever more than one computer is known.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub computer: Option<String>,
+    /// Getting started boxes on the other computers: continue one there, or start here.
+    pub elsewhere: Vec<Elsewhere>,
     /// The harnesses are read.
     pub loaded: bool,
     pub choices: Vec<Choice>,
@@ -80,8 +108,26 @@ pub fn harness_step(s: &State, animate: bool) -> HarnessStepModel {
     let offered = s.offered_harnesses();
     let many = s.scoped_hosts().filter(|h| h.connection.is_connected()).count() > 1;
     let picked = s.onboarding_harness();
+    let target = s.onboarding_computer();
+    let computer =
+        (s.hosts.len() > 1).then(|| target.as_deref().and_then(|t| s.host(t)).map(|h| h.name.clone())).flatten();
+    let computers: Vec<ComputerChoice> = if many {
+        s.onboarding_computers()
+            .into_iter()
+            .map(|(host, name)| ComputerChoice { selected: target.as_deref() == Some(&host), host, name })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let elsewhere = s
+        .onboarding_box_elsewhere()
+        .into_iter()
+        .map(|(b, title, computer)| Elsewhere { host: b.host, computer, title })
+        .collect();
     let choices: Vec<Choice> = offered
         .iter()
+        // With several computers, the picker decides where; the harnesses shown are that one's.
+        .filter(|o| !many || target.as_deref() == Some(o.host))
         .map(|o| {
             // The same words as the Harnesses page, from the same read.
             let by = if o.config.configured == Some(false) {
@@ -108,9 +154,12 @@ pub fn harness_step(s: &State, animate: bool) -> HarnessStepModel {
     let signing_in = picked.as_ref().is_some_and(|(h, i)| s.signing_in(h, i));
     let check = picked.as_ref().and_then(|(h, i)| s.harness_check(h, i));
     let ready = check.is_some_and(|c| c.outcome == Outcome::Passed);
-    let (start, start_note) = start_button(s, &name, ready);
+    let (start, start_note) = start_button(s, &name, ready, computer.as_deref());
     let start_note = start_note.or_else(|| s.shell.onboarding.note.clone());
     HarnessStepModel {
+        computers,
+        computer,
+        elsewhere,
         loaded: s.harness_health() != crate::app::shell::Health::Loading,
         choices,
         host: picked.as_ref().map(|(h, _)| h.clone()),
@@ -133,10 +182,11 @@ pub fn harness_step(s: &State, animate: bool) -> HarnessStepModel {
 }
 
 /// The Start button's label, and why it is off.
-fn start_button(s: &State, name: &str, ready: bool) -> (String, Option<String>) {
+fn start_button(s: &State, name: &str, ready: bool, computer: Option<&str>) -> (String, Option<String>) {
     // A Getting started box that exists (found from the server) is continued, not started again.
     let started = s.onboarding_box().is_some();
-    let label = if started { "Continue in Getting started".to_owned() } else { format!("Continue with {name}") };
+    let on = computer.map_or_else(String::new, |c| format!(" on {c}"));
+    let label = if started { format!("Continue in Getting started{on}") } else { format!("Continue with {name}{on}") };
     let note = if started || ready {
         None
     } else {
@@ -164,6 +214,10 @@ pub struct SoFar {
 pub struct AgentStepModel {
     /// The harness: *Getting started with <Agent>*.
     pub agent: String,
+    /// The computer the box and the manager run on, named whenever more than one is known.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub computer: Option<String>,
     /// Requests the agent raised that wait on you, as cards under the terminal.
     pub needs: Vec<super::shell::Need>,
     pub so_far: Vec<SoFar>,
@@ -437,7 +491,19 @@ pub fn agent_step(s: &State, h: &crate::app::Host, b: &crate::model::Sandbox, an
         ("stopped", true)
     };
     let terminal = terminal_key(s, &target);
-    AgentStepModel { agent, needs, so_far, proposal, hand_over, resting: resting.into(), can_start, animate, terminal }
+    let computer = (s.hosts.len() > 1).then(|| h.name.clone());
+    AgentStepModel {
+        agent,
+        computer,
+        needs,
+        so_far,
+        proposal,
+        hand_over,
+        resting: resting.into(),
+        can_start,
+        animate,
+        terminal,
+    }
 }
 
 /// A hash of what the terminal slot would show now: the model hashes it, so the slot is drawn
@@ -462,6 +528,8 @@ fn terminal_key(s: &State, target: &crate::app::BoxRef) -> u64 {
 pub fn apply(s: &mut State, action: Action) {
     match action {
         Action::OnboardingChoose { host, id } => s.choose_onboarding_harness(&host, &id),
+        Action::OnboardingComputer { host } => s.choose_onboarding_computer(&host),
+        Action::OnboardingContinueOn { host } => s.continue_onboarding_on(&host),
         Action::OnboardingCancel {} => s.open_home(),
         Action::OnboardingStart {} => s.start_onboarding(),
         Action::OnboardingResume {} => s.resume_onboarding_box(),

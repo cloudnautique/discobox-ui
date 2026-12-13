@@ -228,6 +228,9 @@ pub struct Prefs {
     /// The Getting started box made on each computer, so a restart finds it by id.
     #[serde(deserialize_with = "lenient")]
     pub onboarding_box: BTreeMap<String, String>,
+    /// The computer the last new manager was set up on, so *New manager* starts there next time.
+    #[serde(deserialize_with = "lenient")]
+    pub shell_onboarding_computer: Option<String>,
     /// Sidebar sections the person collapsed: `managers`, `boxes`, and `workers:<host>/<box>` for
     /// one manager's worker list.
     #[serde(deserialize_with = "lenient")]
@@ -318,6 +321,7 @@ impl Default for Prefs {
             scope: None,
             last_box: BTreeMap::new(),
             onboarding_box: BTreeMap::new(),
+            shell_onboarding_computer: None,
             sidebar_collapsed: Vec::new(),
             shell_archived_open: false,
             harness_launch_defaults: HarnessLaunchDefaults::default(),

@@ -339,6 +339,14 @@ pub enum Action {
         host: String,
         id: String,
     },
+    /// Picks the computer a new manager runs on, on step 1.
+    OnboardingComputer {
+        host: String,
+    },
+    /// Continues the Getting started box that is on another computer.
+    OnboardingContinueOn {
+        host: String,
+    },
     /// *Cancel* on step 1: back to Home.
     OnboardingCancel {},
     /// *Continue with <Agent>*.

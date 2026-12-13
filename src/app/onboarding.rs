@@ -482,8 +482,20 @@ impl State {
         out
     }
 
-    /// The harness step shows this one: the one picked, else the default, else the first that is
-    /// set up, else the first offered.
+    /// The computer a new manager runs on: the one in scope, else the one whose harness is picked
+    /// on step 1 (the last one used, until another is picked), else the first with a harness.
+    pub fn onboarding_computer(&self) -> Option<String> {
+        self.onboarding_harness().map(|(host, _)| host)
+    }
+
+    /// The computers in scope that are connected, in order: what step 1 offers to run a manager on.
+    pub fn onboarding_computers(&self) -> Vec<(String, String)> {
+        self.scoped_hosts().filter(|h| h.connection.is_connected()).map(|h| (h.id.clone(), h.name.clone())).collect()
+    }
+
+    /// The harness step shows this one: the one picked, else the last computer used (its default,
+    /// else its first set-up harness), else the default, else the first that is set up, else the
+    /// first offered.
     pub fn onboarding_harness(&self) -> Option<(String, String)> {
         let offered = self.offered_harnesses();
         let set_up = |o: &&Offered| o.config.configured != Some(false);
@@ -493,18 +505,44 @@ impl State {
             .chosen
             .as_ref()
             .and_then(|(host, id)| offered.iter().find(|o| o.host == host && o.config.id == *id));
+        let remembered = self.prefs.shell_onboarding_computer.as_deref();
+        let there = |o: &&Offered| remembered == Some(o.host);
         picked
+            .or_else(|| offered.iter().find(|o| there(o) && o.is_default && set_up(o)))
+            .or_else(|| offered.iter().find(|o| there(o) && set_up(o)))
+            .or_else(|| offered.iter().find(|o| there(o)))
             .or_else(|| offered.iter().find(|o| o.is_default && set_up(o)))
             .or_else(|| offered.iter().find(set_up))
             .or_else(|| offered.first())
             .map(|o| (o.host.to_owned(), o.config.id.clone()))
     }
 
-    /// The *Getting started* box already made, and its name. The server is the record, not this
-    /// session: the box this session started if it is still there and not archived, else the newest
-    /// box tagged `onboarding` on a connected computer in scope. So a restart, another desktop, a
-    /// refresh or a reconnect all find the same one.
+    /// The *Getting started* box already made on the computer a new manager runs on, and its name.
+    /// The server is the record, not this session: the box this session started if it is still
+    /// there and not archived, else the newest box tagged `onboarding` there. So a restart, another
+    /// desktop, a refresh or a reconnect all find the same one. A box on another computer is not
+    /// this one (`onboarding_box_elsewhere`).
     pub fn onboarding_box(&self) -> Option<(BoxRef, String)> {
+        // Step 2 is on its box's computer, whichever one that is.
+        let computer = match (&self.shell.onboarding.agent, self.shell.page) {
+            (Some(a), Page::Onboarding(Step::Agent)) => Some(a.host.clone()),
+            _ => self.onboarding_computer(),
+        }?;
+        self.onboarding_box_on(&computer)
+    }
+
+    /// The Getting started boxes on computers other than the one a new manager runs on:
+    /// `(box, name, computer)`.
+    pub fn onboarding_box_elsewhere(&self) -> Vec<(BoxRef, String, String)> {
+        let here = self.onboarding_computer();
+        self.onboarding_computers()
+            .into_iter()
+            .filter(|(id, _)| Some(id) != here.as_ref())
+            .filter_map(|(id, name)| self.onboarding_box_on(&id).map(|(b, title)| (b, title, name)))
+            .collect()
+    }
+
+    fn onboarding_box_on(&self, computer: &str) -> Option<(BoxRef, String)> {
         let found = |h: &Host, b: &Sandbox| (BoxRef::new(&h.id, &b.id), b.title().to_owned());
         // A box this app made is recognised by the id it recorded, by its tag, or by its name: a
         // past build made it without the tag, and the name is all it kept.
@@ -515,6 +553,7 @@ impl State {
                     || b.title() == "Getting started")
         };
         if let Some(a) = &self.shell.onboarding.agent
+            && a.host == computer
             && let Some(h) = self.host(&a.host).filter(|h| h.connection.is_connected())
             && let Some(b) = h.find(&a.id).filter(|b| is_one(h, b))
         {
@@ -522,11 +561,36 @@ impl State {
         }
         let made = |b: &Sandbox| b.created_at.as_deref().and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok());
         self.scoped_hosts()
-            .filter(|h| h.connection.is_connected())
+            .filter(|h| h.id == computer && h.connection.is_connected())
             .flat_map(|h| h.boxes.iter().filter(|b| is_one(h, b)).map(move |b| (h, b)))
             // The recorded one first, then the newest.
             .max_by_key(|(h, b)| (self.prefs.onboarding_box.get(&h.id) == Some(&b.id), made(b)))
             .map(|(h, b)| found(h, b))
+    }
+
+    /// Step 1's computer picker: a new manager runs on this one. Its default harness comes with it.
+    pub fn choose_onboarding_computer(&mut self, host: &str) {
+        if !self.onboarding_computers().iter().any(|(id, _)| id == host) {
+            return;
+        }
+        self.remember_onboarding_computer(host);
+        self.shell.onboarding.chosen = None;
+        self.shell.onboarding.note = None;
+    }
+
+    fn remember_onboarding_computer(&mut self, host: &str) {
+        if self.prefs.shell_onboarding_computer.as_deref() != Some(host) {
+            self.prefs.shell_onboarding_computer = Some(host.to_owned());
+            self.prefs_changed();
+        }
+    }
+
+    /// *Continue it on <computer>*: the Getting started box there is the one to go on with.
+    pub fn continue_onboarding_on(&mut self, host: &str) {
+        self.choose_onboarding_computer(host);
+        if self.onboarding_computer().as_deref() == Some(host) && self.onboarding_box().is_some() {
+            self.start_onboarding();
+        }
     }
 
     /// One line for the diagnostics log: every box that could be the onboarding box, which rule
@@ -786,6 +850,7 @@ impl State {
                 }
                 self.reset_conversation();
                 self.remember_onboarding_box(&target);
+                self.remember_onboarding_computer(&target.host);
                 self.shell.onboarding.agent = Some(target.clone());
                 self.shell.onboarding.seen_request = false;
                 self.shell.onboarding.go_live = true;
@@ -1147,6 +1212,7 @@ impl State {
             });
         if known && !running {
             self.shell.onboarding.chosen = Some((host.to_owned(), id.to_owned()));
+            self.remember_onboarding_computer(host);
         }
     }
 }

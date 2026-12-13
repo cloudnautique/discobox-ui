@@ -15,7 +15,7 @@ function Header({ m }: { m: AgentStepModel }) {
       <row w="full" h={52} px={18} gap={12} align="center">
         <col grow={1} minW={0} gap={0}>
           <text size={13} weight={600} color="text" noWrap truncate>{`Getting started with ${m.agent}`}</text>
-          <text {...T.caption} noWrap truncate>Step 2 of 2 · its live session in the onboarding box</text>
+          <text {...T.caption} noWrap truncate>{`Step 2 of 2 · its live session in the onboarding box${m.computer !== undefined ? ` on ${m.computer}` : ""}`}</text>
         </col>
         <row gap={2} pad={2} radius={8} fill="hover">
           <row h={26} px={8} center radius={6} fill="surface" border="border" borderWidth={1} role="tab" label="Terminal" selected>
@@ -83,7 +83,7 @@ function Github({ g, created }: { g: GithubCard; created: boolean }) {
 }
 
 /** What the agent proposed. Discobox creates it, as you: the agent can’t create boxes. */
-function Proposal({ p, agent }: { p: ProposalCard; agent: string }) {
+function Proposal({ p, agent, computer }: { p: ProposalCard; agent: string; computer?: string }) {
   const created = p.state === "created";
   return (
     <col key="onboarding-proposal" w="full" pad={14} gap={8} radius={10} fill="selection" border="border" borderWidth={1}>
@@ -112,7 +112,7 @@ function Proposal({ p, agent }: { p: ProposalCard; agent: string }) {
             <Btn k="onboarding-create" kind="primary" disabled={p.state === "creating"} onPress={() => dispatch({ type: "onboardingCreate" })}>{p.state === "creating" ? "Creating…" : p.note !== undefined ? "Try again" : "Create it"}</Btn>
           </row>
           {p.note !== undefined && <text {...T.caption} color="accent" wrap>{p.note}</text>}
-          <text {...T.caption} wrap>{`Proposed by ${agent}. Discobox creates it as you; the agent can’t create boxes.`}</text>
+          <text {...T.caption} wrap>{`Proposed by ${agent}${computer !== undefined ? ` on ${computer}` : ""}. Discobox creates it as you; the agent can’t create boxes.`}</text>
         </col>
       )}
     </col>
@@ -195,7 +195,7 @@ export function onboardingAgent(_view: unknown, m: AgentStepModel) {
             <col w="full" px={14} py={10} maxH={300} scrollY><HandOverCard h={m.handOver} /></col>
           )}
           {m.proposal !== undefined && (
-            <col w="full" px={14} py={10}><Proposal p={m.proposal} agent={m.agent} /></col>
+            <col w="full" px={14} py={10}><Proposal p={m.proposal} agent={m.agent} computer={m.computer} /></col>
           )}
           {m.needs.length > 0 && (
             <col w="full" px={14} py={10} gap={8}>
