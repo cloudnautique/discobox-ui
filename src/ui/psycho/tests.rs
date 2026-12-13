@@ -4093,6 +4093,129 @@ mod new_shell {
         assert!(s.shell.archive_picks.is_empty());
     }
 
+    /// Two computers, archived boxes on both: the section lists them all.
+    fn two_computers_with_archived_boxes() -> State {
+        let mut s = shell();
+        let client = std::sync::Arc::new(crate::client::DemoClient::new(false).without_managers());
+        s.hosts.push(crate::app::Host::new("lab", "Lab", "demo://lab", true, client));
+        s.connect_all();
+        for t in 0..8 {
+            s.tick(f64::from(t));
+        }
+        let boxes: Vec<_> = ["demo", "lab"]
+            .iter()
+            .flat_map(|h| {
+                s.host(h).unwrap().boxes.iter().take(2).map(move |b| BoxRef::new(h, &b.id)).collect::<Vec<_>>()
+            })
+            .collect();
+        for b in &boxes {
+            s.box_action(b, "archive", None);
+        }
+        for _ in 0..10 {
+            for h in ["demo", "lab"] {
+                s.refresh_host(h);
+            }
+            s.tick(1.0);
+            if boxes.iter().all(|b| s.host(&b.host).unwrap().find(&b.id).is_some_and(crate::model::Sandbox::can_purge))
+            {
+                break;
+            }
+        }
+        s.shell.archive_picks.clear();
+        s.shell.archived_open = true;
+        s
+    }
+
+    /// Select all with archived boxes on two computers used to open nothing: a sheet takes one
+    /// computer's boxes. It purges the first computer's, keeps the other's ticked and says so.
+    #[test]
+    fn purging_picks_across_computers_purges_one_computer_at_a_time_and_says_so() {
+        let mut s = two_computers_with_archived_boxes();
+        apply(&mut s, Action::PickAllArchived {}, None);
+        assert_eq!(s.shell.archive_picks.len(), 4);
+        apply(&mut s, Action::PurgePicked {}, None);
+        let sheet = s.action_sheet.take().expect("a Purge sheet opens, not nothing");
+        assert!(sheet.action == crate::app::actions::Action::Purge);
+        assert_eq!(sheet.targets.len(), 2);
+        assert!(sheet.targets.iter().all(|t| t.id.host == sheet.targets[0].id.host));
+        assert_eq!(s.shell.archive_picks.len(), 4, "the other computer's boxes stay ticked");
+        let (text, _) = s.notice.clone().expect("it says why only some are purged now");
+        assert!(text.contains("Lab") || text.contains("Demo computer"), "{text}");
+    }
+
+    /// The whole round trip: purge one computer's boxes, then the other's. The run isn't cut short
+    /// ("The box or connection changed"), purged boxes leave the ticks and the count, and what is
+    /// left stays ticked for the second round.
+    #[test]
+    fn purging_every_archived_box_takes_two_rounds_and_leaves_nothing_ticked() {
+        let mut s = two_computers_with_archived_boxes();
+        apply(&mut s, Action::PickAllArchived {}, None);
+        for round in 0..2 {
+            apply(&mut s, Action::PurgePicked {}, None);
+            assert!(s.action_sheet.is_some(), "round {round} opens a sheet");
+            s.action_sheet.as_mut().unwrap().input = rune::TextEdit::new("DELETE");
+            s.submit_action_sheet();
+            for _ in 0..20 {
+                s.tick(1.0);
+                if s.action_sheet.is_none() {
+                    break;
+                }
+            }
+            let sheet = s.action_sheet.as_ref();
+            assert!(
+                sheet.is_none(),
+                "round {round}: the sheet closes with nothing failed: {:?}",
+                sheet.and_then(|d| d.summary.as_ref().map(|m| &m.failures))
+            );
+            for h in ["demo", "lab"] {
+                s.refresh_host(h);
+            }
+            s.tick(1.0);
+        }
+        let left = s.scoped_hosts().flat_map(|h| h.boxes.iter()).filter(|b| b.is_archived()).count();
+        assert_eq!(left, 0, "every archived box is purged");
+        assert!(s.shell.archive_picks.is_empty(), "{:?}", s.shell.archive_picks);
+    }
+
+    /// A pick that can't be purged yet doesn't stop the others, and when none can go the sidebar
+    /// says so instead of doing nothing; an open sheet is named too.
+    #[test]
+    fn purge_picked_never_does_nothing_silently() {
+        let mut s = two_computers_with_archived_boxes();
+        apply(&mut s, Action::PickAllArchived {}, None);
+        let demo: Vec<BoxRef> = s.shell.archive_picks.iter().filter(|t| t.host == "demo").cloned().collect();
+        // One of the first computer's boxes is still busy.
+        s.pending_actions.push((demo[0].clone(), "start".into()));
+        apply(&mut s, Action::PurgePicked {}, None);
+        let sheet = s.action_sheet.take().expect("the other box still purges");
+        assert_eq!(sheet.targets.len(), 1);
+        let (text, _) = s.notice.take().expect("and the busy one is explained");
+        assert!(text.contains("can’t be purged yet"), "{text}");
+        // Both of them busy: the next computer goes instead of nothing happening.
+        s.pending_actions.push((demo[1].clone(), "start".into()));
+        apply(&mut s, Action::PurgePicked {}, None);
+        let sheet = s.action_sheet.take().expect("the next computer's boxes purge");
+        assert!(sheet.targets.iter().all(|t| t.id.host == "lab"));
+        // Only busy boxes are ticked: a message, no sheet.
+        s.shell.archive_picks = demo;
+        apply(&mut s, Action::PurgePicked {}, None);
+        assert!(s.action_sheet.is_none());
+        assert!(s.notice.take().is_some_and(|(t, bad)| bad && t.contains("can’t be purged yet")));
+        // Another sheet is open: it is named.
+        s.shell.archive_picks = s
+            .host("lab")
+            .unwrap()
+            .boxes
+            .iter()
+            .filter(|b| b.is_archived())
+            .map(|b| BoxRef::new("lab", &b.id))
+            .collect();
+        apply(&mut s, Action::PurgePicked {}, None);
+        assert!(s.action_sheet.is_some());
+        apply(&mut s, Action::PurgePicked {}, None);
+        assert!(s.notice.take().is_some_and(|(t, _)| t.contains("open first")));
+    }
+
     #[test]
     fn the_purge_note_counts_down_the_servers_day() {
         use crate::ui::psycho::shell::purge_note;

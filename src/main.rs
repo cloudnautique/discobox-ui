@@ -944,6 +944,40 @@ fn main() {
                 s.shell.archived_open = true;
                 s.shell.archive_picks = vec![app::BoxRef::new("demo", "demo-api")];
             }),
+            ("shell-purge-two-computers", |s| {
+                // Archived boxes on two computers, all ticked: one sheet purges one computer's, and
+                // the sidebar says the other's stay ticked.
+                managers_scene(s, Some("demo-ui"));
+                let client = Arc::new(DemoClient::new(false).without_managers());
+                s.hosts.push(Host::new("lab", "Lab", "demo://lab", true, client));
+                s.jobs.set_inline(true);
+                s.connect_all();
+                for _ in 0..8 {
+                    s.tick(1.0);
+                }
+                let boxes: Vec<_> = ["demo", "lab"]
+                    .iter()
+                    .flat_map(|h| {
+                        let ids: Vec<_> = s
+                            .host(h)
+                            .map(|h| h.boxes.iter().take(2).map(|b| b.id.clone()).collect())
+                            .unwrap_or_default();
+                        ids.into_iter().map(move |id| app::BoxRef::new(h, &id))
+                    })
+                    .collect();
+                for b in &boxes {
+                    s.box_action(b, "archive", None);
+                }
+                for _ in 0..10 {
+                    s.refresh_host("demo");
+                    s.refresh_host("lab");
+                    s.tick(1.0);
+                }
+                s.shell.archived_open = true;
+                s.shell.archive_picks = boxes;
+                ui::psycho::boxes::purge_picked(s);
+                s.jobs.set_inline(false);
+            }),
             ("shell-signin-waiting", |s| signin_scene(s, 2)),
             ("shell-signin-ready", |s| signin_scene(s, 6)),
             ("shell-home", home_scene),

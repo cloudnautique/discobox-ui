@@ -343,21 +343,69 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
             s.shell.archive_picks =
                 if all.iter().all(|t| s.shell.archive_picks.contains(t)) { Vec::new() } else { all };
         }
-        Action::PurgePicked {} => {
-            let picks: Vec<BoxRef> = std::mem::take(&mut s.shell.archive_picks)
-                .into_iter()
-                .filter(|t| s.find_box(t).is_some_and(Sandbox::is_archived))
-                .collect();
-            s.shell.archive_picks = picks.clone();
-            if !picks.is_empty() {
-                s.open_box_action(crate::app::actions::Action::Purge, picks);
-            }
-        }
+        Action::PurgePicked {} => purge_picked(s),
         Action::SetFilter { filter } => s.filter = filter.into(),
         Action::ClearFilters {} => {
             s.filter = ActivityFilter::All;
             s.tag_filters.clear();
         }
         _ => {}
+    }
+}
+
+/// Purge what is ticked, a computer at a time (a sheet runs against one): the first computer with
+/// something purgeable. It never does nothing silently: what can't go now, and what waits for the
+/// next round, is said in a notice, and stays ticked.
+pub(crate) fn purge_picked(s: &mut State) {
+    use crate::app::actions::Action as A;
+    let picks: Vec<BoxRef> = std::mem::take(&mut s.shell.archive_picks)
+        .into_iter()
+        .filter(|t| s.find_box(t).is_some_and(Sandbox::is_archived))
+        .collect();
+    s.shell.archive_picks = picks.clone();
+    if picks.is_empty() {
+        return;
+    }
+    if s.action_sheet.is_some() {
+        s.notice = Some(("Finish or close the box action that is open first, then Purge again.".into(), true));
+        return;
+    }
+    let mut hosts: Vec<String> = Vec::new();
+    for t in &picks {
+        if !hosts.contains(&t.host) {
+            hosts.push(t.host.clone());
+        }
+    }
+    let name = |s: &State, host: &str| s.host(host).map_or_else(|| host.to_owned(), |h| h.name.clone());
+    let mut notes = Vec::new();
+    let mut chosen: Option<(String, Vec<BoxRef>)> = None;
+    for host in &hosts {
+        let mine: Vec<&BoxRef> = picks.iter().filter(|t| &t.host == host).collect();
+        let ready: Vec<BoxRef> = mine.iter().filter(|t| s.can_box_action(t, A::Purge)).map(|t| (*t).clone()).collect();
+        let computer = name(s, host);
+        if chosen.is_some() {
+            notes.push(format!("{} on {computer} stay ticked: Purge again for them.", mine.len()));
+            continue;
+        }
+        if mine.len() > ready.len() {
+            notes.push(format!(
+                "{} on {computer} can’t be purged yet: still archiving, busy, or the computer isn’t connected.",
+                mine.len() - ready.len()
+            ));
+        }
+        if !ready.is_empty() {
+            chosen = Some((computer, ready));
+        }
+    }
+    let Some((_, ready)) = chosen else {
+        s.notice = Some((notes.join(" "), true));
+        return;
+    };
+    s.open_box_action(A::Purge, ready);
+    if s.action_sheet.is_none() {
+        notes.push("The purge couldn’t be opened. Try again.".into());
+    }
+    if !notes.is_empty() {
+        s.notice = Some((notes.join(" "), s.action_sheet.is_none()));
     }
 }

@@ -1518,6 +1518,7 @@ impl State {
                             h.boxes.retain(|b| b.id != target.id);
                         }
                         self.reconcile_inventory_selection(&target.host);
+                        self.shell.archive_picks.retain(|t| t != &target);
                     }
                     self.apply_box_action_progress(sheet, &target, result);
                     return;
