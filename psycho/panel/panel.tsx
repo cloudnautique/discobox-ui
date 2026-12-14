@@ -9,7 +9,6 @@ import { Services } from "../inspector/services";
 import { Btn, Dot, Hairline, Label, Light, Link, T, boxAttention, boxRunning } from "../shell/kit";
 
 const TABS: [string, PanelTab][] = [["Overview", "overview"], ["Details", "details"], ["Services", "services"], ["Workers", "workers"], ["Activity", "activity"]];
-const CORNERS = ["Top left", "Top right", "Bottom left", "Bottom right"];
 
 function Section(p: { t: string; n?: string; action?: Child; children?: Child }) {
   return (
@@ -170,33 +169,34 @@ function Body({ m }: { m: PanelModel }) {
   );
 }
 
-function Corners({ m }: { m: PanelModel }) {
-  const cell = (i: number) => (
-    <box key={`panel-corner-${i}`} w={10} h={8} radius={2} fill={i === m.corner ? "accent" : "border"} role="button"
-      label={CORNERS[i]!} cursor="pointer" focusable onPress={() => dispatch({ type: "panelCorner", corner: i })} />
-  );
-  return <col gap={2} pad={3} radius={4} border="border" borderWidth={1}><row gap={2}>{cell(0)}{cell(1)}</row><row gap={2}>{cell(2)}{cell(3)}</row></col>;
-}
-
 export function panel(_view: unknown, m: PanelModel) {
   const docked = m.docked;
   const tabs = m.manager ? TABS : TABS.slice(0, 3);
   const foot = docked
-    ? "Docked here: the terminal is narrower, and nothing covers it. Float puts it back over the terminal."
-    : "Typing in the terminal tucks it back into the pill bar. Pick a corner, or Dock it beside the terminal.";
+    ? "Docked beside the terminal."
+    : "Typing in the terminal tucks it back into the pill bar.";
   return (
     <col key="shell-panel" w="full" {...(docked ? { h: "full" as const, scrollY: true } : { radius: 12, border: "border" as const, borderWidth: 1 })}
       fill="surface" pad={14} gap={12}>
-      <row w="full" gap={8} align="center">
-        <text size={13} weight={600} color="text" grow={1} noWrap truncate>{m.name}</text>
-        {m.link !== undefined && <Link k="panel-link" onPress={() => dispatch({ type: "panelLink" })}>{m.link}</Link>}
-        {!docked && <Corners m={m} />}
-        <Link k="panel-dock" onPress={() => dispatch({ type: "dockPanel", docked: !docked })}>{docked ? "Float" : "Dock"}</Link>
-        <row key="panel-tuck" h={22} px={6} center radius={6} role="button" label="Tuck the panel" cursor="pointer" focusable hover="hover"
-          onPress={() => dispatch({ type: "togglePanel" })}>
+      {!docked && <panelGrip />}
+      <row w="full" gap={8} align="start">
+        <text size={13} weight={600} color="text" grow={1} minW={0} wrap maxLines={2} truncate label={m.name} help={m.name}>{m.name}</text>
+        <row key="panel-tuck" h={22} px={6} center radius={6} role="button" label={`Tuck the panel (${m.shortcut})`} help={`Tuck the panel (${m.shortcut})`}
+          cursor="pointer" focusable hover="hover" onPress={() => dispatch({ type: "togglePanel" })}>
           <text {...T.caption} color="text-tertiary" noWrap>{m.shortcut}</text>
         </row>
       </row>
+      {m.switch !== undefined && (
+        <row w="full" gap={6} align="center">
+          <text {...T.caption} noWrap>Showing</text>
+          <row key="panel-box-menu" h={24} pl={9} pr={6} gap={6} align="center" radius={6} fill="surface" border="border" borderWidth={1}
+            hover="hover" cursor="pointer" focusable role="button" label={`${m.switch}: ${m.name}. Switch the panel to another box`}
+            help={`Switch the panel to this box’s manager or workers · ${m.shortcut} tucks it`} onPress={() => dispatch({ type: "panelBoxMenu" })}>
+            <text {...T.caption} color="text" noWrap>{m.switch}</text>
+            <icon size={11} color="text-secondary">{"chevron-down" as const}</icon>
+          </row>
+        </row>
+      )}
       <row w="full" gap={2} pad={2} radius={8} fill="hover" role="tablist" label="Panel">
         {tabs.map(([t, id]) => (
           <row key={`panel-tab-${id}`} grow={1} h={24} center radius={6} fill={id === m.tab ? "surface" : "hover"} border={id === m.tab ? "border" : "hover"}
@@ -208,7 +208,10 @@ export function panel(_view: unknown, m: PanelModel) {
       <Hairline />
       {docked ? <Body m={m} /> : <col w="full" maxH={520} scrollY><Body m={m} /></col>}
       <Hairline />
-      <text {...T.caption} color="text-tertiary" wrap w="full">{foot}</text>
+      <row w="full" gap={8} align="center">
+        <text {...T.caption} color="text-tertiary" wrap grow={1} minW={0}>{foot}</text>
+        <Link k="panel-dock" onPress={() => dispatch({ type: "dockPanel", docked: !docked })}>{docked ? "Undock" : "Dock"}</Link>
+      </row>
     </col>
   );
 }

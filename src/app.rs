@@ -588,7 +588,7 @@ pub struct State {
     pub popup: Option<rune::PopupMenuRequest>,
     pub new_box: Option<new_box::NewBox>,
     new_box_ticket: u64,
-    save_at: Option<f64>,
+    pub(crate) save_at: Option<f64>,
 }
 
 impl State {

@@ -2,6 +2,7 @@
 
 use super::icons;
 use super::widgets::{hairline_v, icon_button};
+use crate::app::shell::PANEL_MARGIN;
 use crate::app::{Host, State};
 use crate::model::Sandbox;
 use crate::theme::{Palette, font};
@@ -259,21 +260,31 @@ fn managers_workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) 
     // column beside it.
     let panel = s.panel_showing().then(|| {
         let model = super::psycho::panel::model(s, h, b, animate_lights);
-        (model.docked, model.corner, s.psycho.render("panel", &model, p))
+        (model.docked, s.psycho.render("panel", &model, p))
     });
-    let mut work = col().key("panel-work").grow(1.0).min_w(0.0).h_full().child(content);
+    let mut work = col()
+        .key("panel-work")
+        .grow(1.0)
+        .min_w(0.0)
+        .h_full()
+        .on_layout(|s: &mut State, [_, _, w, h]| s.shell.panel.area = [w, h])
+        .child(content);
     let mut docked = None;
-    if let Some((is_docked, corner, panel)) = panel {
+    if let Some((is_docked, panel)) = panel {
         if is_docked {
             docked = Some(panel);
         } else {
-            let (inset, left, top) = (14.0, corner.is_multiple_of(2), corner < 2);
-            work = work.child(col().key("panel-floating").w(super::psycho::panel::WIDTH).child(panel).pin(
-                left.then_some(inset),
-                top.then_some(10.0),
-                (!left).then_some(inset),
-                (!top).then_some(10.0),
-            ));
+            // Where it was dropped; until it has been laid out once, at its corner.
+            let [left, top] = s.panel_offset().unwrap_or([PANEL_MARGIN, PANEL_MARGIN]);
+            let placed = s.panel_offset().is_some();
+            work = work.child(
+                col()
+                    .key("panel-floating")
+                    .w(super::psycho::panel::WIDTH)
+                    .child(panel)
+                    .on_layout(|s: &mut State, [_, _, w, h]| s.shell.panel.size = [w, h])
+                    .pin(placed.then_some(left), Some(top), (!placed).then_some(PANEL_MARGIN), None),
+            );
         }
     }
     let mut body = row().key("workspace-body").grow(1.0).min_h(0.0).w_full().child(work);

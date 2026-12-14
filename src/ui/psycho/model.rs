@@ -141,16 +141,12 @@ pub enum Action {
     },
     /// The toggle pill, and the tuck button: opens the panel at its last section, or tucks it.
     TogglePanel {},
-    /// *Dock* and *Float*.
+    /// *Dock* and *Undock*.
     DockPanel {
         docked: bool,
     },
-    /// A corner button: 0 top left, 1 top right, 2 bottom left, 3 bottom right.
-    PanelCorner {
-        corner: u8,
-    },
-    /// The panel's link: *Manager page*, *Its box* or *Its manager*.
-    PanelLink {},
+    /// Opens the panel's box switcher.
+    PanelBoxMenu {},
     /// Opens the selected box's desktop in its own window.
     OpenDesktopWindow {},
     /// Opens (or starts and opens) the selected box in an editor by id (`vscode`, `zed`, …).

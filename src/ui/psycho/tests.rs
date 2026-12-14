@@ -3713,7 +3713,6 @@ mod new_shell {
     }
 
     use crate::app::shell::PanelTab;
-    use crate::prefs::PanelCorner;
 
     /// The path of the agent terminal's region: the same node means the terminal wasn't remounted.
     fn terminal_path(a11y: &str) -> String {
@@ -3740,7 +3739,7 @@ mod new_shell {
         s.open_panel(PanelTab::Overview);
         let a11y = scene(s);
         says(&a11y, &["Overview", "Services", "Needs you", "Services and ports", "Usage", "Tuck the panel", "Dock"]);
-        says(&a11y, &["Top left", "Top right", "Bottom left", "Bottom right"]);
+        says(&a11y, &["Move the panel"]);
         says(&a11y, &["Typing in the terminal tucks it back into the pill bar."]);
         never_says(&a11y, &["Workers", "Activity", "Jobs"]);
 
@@ -3750,14 +3749,14 @@ mod new_shell {
         s.shell.manager_files.clear();
         s.open_panel(PanelTab::Overview);
         let a11y = scene(s);
-        says(&a11y, &["Workers", "Activity", "Workers", "Jobs", "No jobs yet.", "Triage 4 new issues", "Manager page"]);
+        says(&a11y, &["Workers", "Activity", "Workers", "Jobs", "No jobs yet.", "Triage 4 new issues", "Showing"]);
 
-        // Docked: Float and its own footer.
+        // Docked: Undock and its own footer.
         let mut s = open_box("demo-ui");
         s.dock_panel(true);
         let a11y = scene(s);
-        says(&a11y, &["Float", "Docked here: the terminal is narrower, and nothing covers it."]);
-        never_says(&a11y, &["Top left", "Typing in the terminal tucks it"]);
+        says(&a11y, &["Undock", "Docked beside the terminal."]);
+        never_says(&a11y, &["Move the panel", "Typing in the terminal tucks it"]);
     }
 
     // ---- signing a harness in -------------------------------------------------------------
@@ -4515,32 +4514,115 @@ mod new_shell {
     }
 
     #[test]
-    fn dock_float_and_corners_are_kept_in_the_prefs() {
+    fn dock_and_undock_are_kept_in_the_prefs_and_the_panel_comes_back_where_it_was_dropped() {
         let mut rt = runtime(open_box("demo-ui"));
         press(&mut rt, "pill-toggle");
-        press(&mut rt, "panel-corner-3");
-        assert_eq!(rt.state.prefs.panel_corner, PanelCorner::BottomRight);
+        rt.state.shell.panel.area = [900.0, 700.0];
+        rt.state.shell.panel.size = [372.0, 400.0];
+        rt.state.drag_panel(rune::Phase::Down, 0.0, 0.0, false);
+        rt.state.drag_panel(rune::Phase::Move, -200.0, 100.0, false);
+        rt.state.drag_panel(rune::Phase::Up, -200.0, 100.0, false);
+        let dropped = rt.state.prefs.panel_position;
+        assert!(dropped.is_some());
         press(&mut rt, "panel-dock");
         assert!(rt.state.prefs.panel_docked);
         press(&mut rt, "panel-dock");
-        assert!(!rt.state.prefs.panel_docked && rt.state.shell.panel.open, "Float puts it back over the terminal");
+        assert!(!rt.state.prefs.panel_docked && rt.state.shell.panel.open, "Undock puts it back over the terminal");
+        assert_eq!(rt.state.prefs.panel_position, dropped, "where it was last dropped");
         press(&mut rt, "panel-tuck");
         assert!(!rt.state.shell.panel.open);
     }
 
     #[test]
-    fn the_link_goes_to_the_manager_and_between_its_page_and_box() {
+    fn dragging_the_panel_keeps_it_inside_snaps_to_edges_and_scales_with_the_window() {
+        use crate::app::shell::{PANEL_MARGIN, PANEL_SNAP};
+        let mut s = open_box("demo-ui");
+        s.open_panel(PanelTab::Overview);
+        s.shell.panel.area = [900.0, 700.0];
+        s.shell.panel.size = [372.0, 400.0];
+        // The corner it starts in is the top right.
+        assert_eq!(s.panel_offset(), Some([900.0 - 372.0 - PANEL_MARGIN, PANEL_MARGIN]));
+        // Dragged far past the left and top edges it stops at the margin, and the drop is saved.
+        s.drag_panel(rune::Phase::Down, 0.0, 0.0, false);
+        s.drag_panel(rune::Phase::Move, -2000.0, -2000.0, false);
+        assert_eq!(s.panel_offset(), Some([PANEL_MARGIN, PANEL_MARGIN]));
+        s.drag_panel(rune::Phase::Up, -2000.0, -2000.0, false);
+        assert!(s.save_at.is_some());
+        // Dropped near an edge it snaps; farther away it stays where it is.
+        s.shell.panel.grab = Some([PANEL_MARGIN, PANEL_MARGIN]);
+        s.drag_panel(rune::Phase::Up, PANEL_SNAP - 2.0, 200.0, false);
+        let [x, y] = s.panel_offset().unwrap();
+        assert_eq!(x, PANEL_MARGIN, "within 12 points of the left edge snaps to it");
+        assert_eq!(y, PANEL_MARGIN + 200.0);
+        // A smaller window moves it with the same fractions and keeps it inside.
+        s.shell.panel.area = [600.0, 500.0];
+        let [x, y] = s.panel_offset().unwrap();
+        assert!(x + 372.0 + PANEL_MARGIN <= 600.0 && y + 400.0 + PANEL_MARGIN <= 500.0);
+        // Too small to hold it: it sits at the margin instead of leaving the window's top left.
+        s.shell.panel.area = [300.0, 300.0];
+        assert_eq!(s.panel_offset(), Some([PANEL_MARGIN, PANEL_MARGIN]));
+        // A cancelled drag puts it back.
+        s.shell.panel.area = [900.0, 700.0];
+        let before = s.prefs.panel_position;
+        let [x, y] = s.panel_offset().unwrap();
+        s.drag_panel(rune::Phase::Down, 0.0, 0.0, false);
+        s.drag_panel(rune::Phase::Move, 50.0, 50.0, false);
+        s.drag_panel(rune::Phase::Up, 50.0, 50.0, true);
+        assert_eq!(s.panel_offset(), Some([x, y]));
+        assert_eq!(s.prefs.panel_position, before);
+    }
+
+    #[test]
+    fn a_long_title_wraps_to_two_lines_in_the_panel_and_keeps_its_full_name() {
+        let long = "Triage the four new issues in the terraform provider and label each by area and severity until the queue is empty";
+        let mut s = open_box("demo-worker-triage");
+        for b in &mut s.hosts[0].boxes {
+            if b.id == "demo-worker-triage" {
+                b.display_name = long.into();
+            }
+        }
+        s.open_panel(PanelTab::Overview);
+        let a11y: serde_json::Value = serde_json::from_str(&scene(s)).unwrap();
+        let title = a11y
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|n| n["p"].as_str().is_some_and(|p| p.contains("panel-floating") && p.ends_with("#1/#0")))
+            .expect("the panel's title");
+        let h = title["r"][3].as_f64().unwrap();
+        assert!(h > 20.0 && h < 40.0, "two lines, not one and not three: {h}");
+        assert!(title["r"][2].as_f64().unwrap() > 250.0, "the title has the row, not a sliver");
+        assert_eq!(title["t"].as_str(), Some(long), "the accessible name is the whole title");
+    }
+
+    #[test]
+    fn the_grip_moves_the_panel_with_the_arrow_keys() {
+        let mut rt = runtime(open_box("demo-ui"));
+        press(&mut rt, "pill-toggle");
+        says(&rt.a11y_json(), &["Move the panel"]);
+        rt.state.shell.panel.area = [900.0, 700.0];
+        rt.state.shell.panel.size = [372.0, 400.0];
+        let [x, y] = rt.state.panel_offset().unwrap();
+        rt.state.nudge_panel(-16.0, 16.0);
+        let [nx, ny] = rt.state.panel_offset().unwrap();
+        assert!((nx - (x - 16.0)).abs() < 0.01 && (ny - (y + 16.0)).abs() < 0.01);
+        assert!(rt.state.save_at.is_some(), "a nudge is remembered");
+    }
+
+    #[test]
+    fn the_box_switcher_lists_the_manager_and_its_workers_and_switches_between_them() {
         let mut rt = runtime(open_box("demo-worker-triage"));
         press(&mut rt, "pill-toggle");
-        says(&rt.a11y_json(), &["Its manager"]);
-        press(&mut rt, "panel-link");
+        says(&rt.a11y_json(), &["Worker"]);
+        press(&mut rt, "panel-box-menu");
+        let menu = rt.popup_menu().expect("the box switcher");
+        assert!(menu.find("box:demo-manager").is_some() && menu.find("box:demo-worker-triage").is_some());
+        assert!(menu.find("page").is_none(), "a worker has no manager page");
+        rt.resolve_popup(Some("box:demo-manager")).unwrap();
         assert_eq!(rt.state.selected, Some(BoxRef::new("demo", "demo-manager")));
         assert!(rt.state.shell.panel.open, "the panel keeps its state across the move");
-        press(&mut rt, "panel-link");
-        assert_eq!(rt.state.manager_tab(), ManagerTab::Overview);
-        says(&rt.a11y_json(), &["Its box"]);
-        press(&mut rt, "panel-link");
-        assert_eq!(rt.state.manager_tab(), ManagerTab::Terminal);
+        press(&mut rt, "panel-box-menu");
+        assert!(rt.popup_menu().expect("the manager's switcher").find("page").is_some());
     }
 
     #[test]

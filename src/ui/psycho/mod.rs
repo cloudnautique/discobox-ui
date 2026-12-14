@@ -271,11 +271,12 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::ManagerReportInFiles {}
         | Action::OpenWorker { .. }
         | Action::ReviewWorker { .. } => managers::apply(s, action),
-        Action::OpenPanel { .. }
-        | Action::TogglePanel {}
-        | Action::DockPanel { .. }
-        | Action::PanelCorner { .. }
-        | Action::PanelLink {} => panel::apply(s, action),
+        Action::OpenPanel { .. } | Action::TogglePanel {} | Action::DockPanel { .. } => panel::apply(s, action),
+        Action::PanelBoxMenu {} => {
+            if let Some(tx) = tx {
+                panel::box_menu(s, tx);
+            }
+        }
         Action::StartBox { .. }
         | Action::ToggleFiles {}
         | Action::ToggleDetails {}
@@ -678,6 +679,10 @@ fn options(actions: Rc<RefCell<Vec<Action>>>, views: Rc<RefCell<[Option<JsFn>; V
             // The usage shelf's resize handle: a drag, which stays in Rust.
             HostNode::new("usageResize", |args| Ok(super::usage::resize_handle(&Palette::new(args.dark()))))
                 .props(|_| false),
+        )
+        .node(
+            // The floating panel's grip: a drag, which stays in Rust.
+            HostNode::new("panelGrip", |args| Ok(panel::grip(&Palette::new(args.dark())))).props(|_| false),
         )
         .setup(move |host| {
             let queue = queue.clone();

@@ -97,7 +97,16 @@ pub struct Panel {
     pub open: bool,
     /// The section it last opened at.
     pub tab: PanelTab,
+    /// The room a floating panel has (the terminal's area), and its own size, as last laid out.
+    pub area: [f32; 2],
+    pub size: [f32; 2],
+    /// Where a drag began: the panel's left and top, in points inside the area.
+    pub grab: Option<[f32; 2]>,
 }
+
+/// The gap a floating panel keeps from the window's edges, and how near an edge a drop snaps.
+pub const PANEL_MARGIN: f32 = 8.0;
+pub const PANEL_SNAP: f32 = 12.0;
 
 /// One harness configuration, as `…/harness-configs` lists it.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -650,7 +659,7 @@ impl State {
         if !self.panel_available() {
             return;
         }
-        self.shell.panel = Panel { open: true, tab };
+        self.shell.panel = Panel { open: true, tab, ..self.shell.panel };
         self.panel_focus_terminal();
     }
 
@@ -689,12 +698,75 @@ impl State {
         self.panel_focus_terminal();
     }
 
-    pub fn set_panel_corner(&mut self, corner: crate::prefs::PanelCorner) {
-        if self.prefs.panel_corner != corner {
-            self.prefs.panel_corner = corner;
+    /// What the panel may move across: the area less its own size and a margin on each side.
+    fn panel_room(&self) -> Option<[f32; 2]> {
+        let (a, z) = (self.shell.panel.area, self.shell.panel.size);
+        (a[0] > 0.0 && z[0] > 0.0)
+            .then(|| [(a[0] - z[0] - 2.0 * PANEL_MARGIN).max(0.0), (a[1] - z[1] - 2.0 * PANEL_MARGIN).max(0.0)])
+    }
+
+    /// The floating panel's left and top inside its area: where it was dropped, or its corner.
+    /// None until it and its area have been laid out once.
+    pub fn panel_offset(&self) -> Option<[f32; 2]> {
+        let room = self.panel_room()?;
+        let at = self.prefs.panel_position.unwrap_or_else(|| {
+            let i = crate::prefs::PanelCorner::ALL.iter().position(|c| *c == self.prefs.panel_corner).unwrap_or(1);
+            crate::prefs::PanelPosition { x: if i % 2 == 0 { 0.0 } else { 1.0 }, y: if i < 2 { 0.0 } else { 1.0 } }
+        });
+        Some([
+            PANEL_MARGIN + at.x.clamp(0.0, 1.0) as f32 * room[0],
+            PANEL_MARGIN + at.y.clamp(0.0, 1.0) as f32 * room[1],
+        ])
+    }
+
+    /// Puts the panel's left and top at a point in its area, kept inside it; `snap` pulls it to
+    /// an edge it is within `PANEL_SNAP` of.
+    fn place_panel(&mut self, left: f32, top: f32, snap: bool) {
+        let Some(room) = self.panel_room() else { return };
+        let frac = |v: f32, room: f32| {
+            let v = v - PANEL_MARGIN;
+            if room <= 0.0 || v <= 0.0 || (snap && v < PANEL_SNAP) {
+                0.0
+            } else if v >= room || (snap && room - v < PANEL_SNAP) {
+                1.0
+            } else {
+                f64::from(v / room)
+            }
+        };
+        let at = crate::prefs::PanelPosition { x: frac(left, room[0]), y: frac(top, room[1]) };
+        if self.prefs.panel_position != Some(at) {
+            self.prefs.panel_position = Some(at);
+        }
+    }
+
+    /// A drag of the panel's grip: it follows the pointer, and a drop snaps and is remembered.
+    pub fn drag_panel(&mut self, phase: rune::Phase, dx: f32, dy: f32, cancelled: bool) {
+        match phase {
+            rune::Phase::Down => self.shell.panel.grab = self.panel_offset(),
+            rune::Phase::Move => {
+                if let Some([x, y]) = self.shell.panel.grab {
+                    self.place_panel(x + dx, y + dy, false);
+                }
+            }
+            rune::Phase::Up => {
+                if let Some([x, y]) = self.shell.panel.grab.take() {
+                    if cancelled {
+                        self.place_panel(x, y, false);
+                    } else {
+                        self.place_panel(x + dx, y + dy, true);
+                    }
+                    self.prefs_changed();
+                }
+            }
+        }
+    }
+
+    /// The grip's arrow keys: the panel moves a step and is remembered.
+    pub fn nudge_panel(&mut self, dx: f32, dy: f32) {
+        if let Some([x, y]) = self.panel_offset() {
+            self.place_panel(x + dx, y + dy, false);
             self.prefs_changed();
         }
-        self.panel_focus_terminal();
     }
 
     /// Home, shown instead of a box's workspace.

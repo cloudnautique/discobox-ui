@@ -101,7 +101,15 @@ pub enum ShellLayout {
     Managers,
 }
 
-/// Where the floating panel sits over the terminal (`panelCorner`, SPEC §12).
+/// Where a dropped floating panel sits (`panelPosition`): each axis is a fraction, 0 to 1, of the
+/// room the panel has in the window, so it survives resizes and always stays inside.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PanelPosition {
+    pub x: f64,
+    pub y: f64,
+}
+
+/// Where the floating panel starts, until it is dragged (`panelCorner`, SPEC §12).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum PanelCorner {
@@ -247,6 +255,9 @@ pub struct Prefs {
     pub panel_docked: bool,
     #[serde(deserialize_with = "lenient")]
     pub panel_corner: PanelCorner,
+    /// Where it was last dropped (`panelPosition`); none until it has been dragged.
+    #[serde(deserialize_with = "lenient")]
+    pub panel_position: Option<PanelPosition>,
     /// When Home was last looked at, in seconds since the epoch (`homeLastViewedAt`): newer
     /// entries under *Since you were here* are marked new.
     #[serde(deserialize_with = "lenient")]
@@ -328,6 +339,7 @@ impl Default for Prefs {
             shell_layout: ShellLayout::Classic,
             panel_docked: false,
             panel_corner: PanelCorner::TopRight,
+            panel_position: None,
             home_last_viewed_at: None,
             github_app: None,
         }
@@ -485,6 +497,14 @@ mod tests {
         assert_eq!(Prefs::parse(br#"{"shellLayout":"managers"}"#).unwrap().shell_layout, ShellLayout::Managers);
         assert_eq!(Prefs::parse(br#"{"shellLayout":"sideways"}"#).unwrap().shell_layout, ShellLayout::Classic);
         assert_eq!(Prefs::parse(br#"{"shellLayout":7}"#).unwrap().shell_layout, ShellLayout::Classic);
+    }
+
+    #[test]
+    fn the_panels_dropped_position_is_read_leniently() {
+        assert_eq!(Prefs::default().panel_position, None);
+        let p = Prefs::parse(br#"{"panelPosition":{"x":0.25,"y":1}}"#).unwrap();
+        assert_eq!(p.panel_position, Some(PanelPosition { x: 0.25, y: 1.0 }));
+        assert_eq!(Prefs::parse(br#"{"panelPosition":"left"}"#).unwrap().panel_position, None);
     }
 
     #[test]

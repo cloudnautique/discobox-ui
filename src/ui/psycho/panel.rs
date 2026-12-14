@@ -1,16 +1,15 @@
 //! The panel (docs/design/new-shell/SPEC.md §3): one per window, about the open workspace. Tucked
-//! it is the pill bar in the header; open it floats over the terminal at a corner, or docks as a
+//! it is the pill bar in the header; open it floats over the terminal where it was dropped, or docks as a
 //! column beside it. Drawn by `psycho/panel/panel.tsx`; `src/ui/workspace.rs` places it.
 
 use super::Action;
-use super::boxes::BoxKey;
 use super::managers::{self, WorkerRow};
 use super::shell::Need;
 use super::usage::Number;
+use crate::app::BoxRef;
 use crate::app::shell::PanelTab;
 use crate::app::{Host, State};
 use crate::model::Sandbox;
-use crate::prefs::PanelCorner;
 use serde::Serialize;
 
 /// The panel's width, floating or docked.
@@ -58,16 +57,14 @@ pub struct UsageLine {
 pub struct PanelModel {
     /// Docked as a column; otherwise floating.
     pub docked: bool,
-    /// 0 top left, 1 top right, 2 bottom left, 3 bottom right.
-    pub corner: u8,
     pub tab: PanelTab,
     /// The shortcut that opens and tucks it, as this platform writes it.
     pub shortcut: String,
     pub name: String,
-    /// *Manager page*, *Its box* or *Its manager*: where the link leads.
+    /// *Manager*, *Worker*: the label of the box switcher; none for a box with no manager.
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub link: Option<String>,
+    pub switch: Option<String>,
     pub manager: bool,
     pub needs: Vec<Need>,
     /// Requests couldn't be listed: *Nothing needs you* would be a guess.
@@ -146,13 +143,96 @@ pub fn tab(s: &State, manager: bool) -> PanelTab {
     }
 }
 
-/// The panel's link text for this workspace.
-fn link(s: &State, h: &Host, b: &Sandbox) -> Option<String> {
+/// The box switcher's label: what the panel is about. A plain box has no one to switch to.
+fn switch(h: &Host, b: &Sandbox) -> Option<String> {
     if crate::app::managers::is_manager(b) {
-        Some(if s.manager_tab().is_page() { "Its box" } else { "Manager page" }.into())
+        Some("Manager".into())
     } else {
-        managers::manager_of(h, b).map(|_| "Its manager".into())
+        managers::manager_of(h, b).map(|_| "Worker".into())
     }
+}
+
+/// The grip above the floating panel's header: drag it to move the panel, or focus it and use the
+/// arrow keys (Shift for a bigger step). A drag stays in Rust; the script places it as the
+/// `panelGrip` host node.
+pub fn grip(p: &crate::theme::Palette) -> rune::El {
+    use rune::{Key, el, row};
+    let dot = || el().size(4.0, 4.0).radius(2.0).fill(p.text_tertiary);
+    row()
+        .key("panel-grip")
+        .w_full()
+        .h(14.0)
+        .gap(3.0)
+        .center()
+        .cursor(rune::Cursor::Grab)
+        .role("button")
+        .label("Move the panel")
+        .help("Drag to move the panel. Arrow keys nudge it.")
+        .focusable(true)
+        .on_drag(|s: &mut State, drag, _| s.drag_panel(drag.phase, drag.dx, drag.dy, drag.cancelled()))
+        .on_key(|s: &mut State, ev, _| {
+            let step = if ev.mods.shift { 64.0 } else { 16.0 };
+            let (dx, dy) = match ev.key {
+                Key::Left => (-step, 0.0),
+                Key::Right => (step, 0.0),
+                Key::Up => (0.0, -step),
+                Key::Down => (0.0, step),
+                _ => return false,
+            };
+            s.nudge_panel(dx, dy);
+            true
+        })
+        .child(dot())
+        .child(dot())
+        .child(dot())
+}
+
+/// The switcher's menu: this box, its manager and the manager's workers, and for a manager the
+/// way to its page or back. Choosing a box selects it; the panel stays open.
+pub fn box_menu(s: &State, tx: &mut rune::Tx) {
+    use rune::{PopupItem, PopupMenu};
+    let Some((h, b)) = s.selected_box() else { return };
+    let top = if crate::app::managers::is_manager(b) { Some(b) } else { managers::manager_of(h, b) };
+    let Some(top) = top else { return };
+    let mut menu = PopupMenu::new();
+    let mut ids = vec![top.id.clone()];
+    menu = menu.item(
+        PopupItem::new(format!("box:{}", top.id), format!("Manager \u{2014} {}", top.title())).checked(top.id == b.id),
+    );
+    for w in crate::app::managers::derive([h])
+        .managers
+        .into_iter()
+        .find(|m| m.b.id == top.id)
+        .map(|m| m.workers)
+        .unwrap_or_default()
+    {
+        ids.push(w.b.id.clone());
+        menu = menu.item(
+            PopupItem::new(format!("box:{}", w.b.id), format!("Worker \u{2014} {}", w.b.title()))
+                .checked(w.b.id == b.id),
+        );
+    }
+    if top.id == b.id {
+        let page = s.manager_tab().is_page();
+        menu = menu.separator().item(PopupItem::new("page", if page { "Its box" } else { "Manager page" }));
+    }
+    let host = h.id.clone();
+    tx.popup_menu(menu, "panel-box", move |s: &mut State, picked, _tx| match picked {
+        Some("page") => {
+            let to = if s.manager_tab().is_page() {
+                crate::app::shell::ManagerTab::Terminal
+            } else {
+                crate::app::shell::ManagerTab::Overview
+            };
+            s.set_manager_tab(to);
+        }
+        Some(other) => {
+            if let Some(id) = other.strip_prefix("box:").filter(|id| ids.iter().any(|i| i == id)) {
+                s.select(BoxRef::new(&host, id));
+            }
+        }
+        None => {}
+    });
 }
 
 pub fn model(s: &State, h: &Host, b: &Sandbox, animate: bool) -> PanelModel {
@@ -160,11 +240,10 @@ pub fn model(s: &State, h: &Host, b: &Sandbox, animate: bool) -> PanelModel {
     let details = super::inspector::model(s, h, b);
     PanelModel {
         docked: s.prefs.panel_docked,
-        corner: PanelCorner::ALL.iter().position(|c| *c == s.prefs.panel_corner).unwrap_or(1) as u8,
         tab: tab(s, manager),
         shortcut: crate::keys::display(crate::keys::PANEL_CHORD),
         name: b.title().to_owned(),
-        link: link(s, h, b),
+        switch: switch(h, b),
         manager,
         needs: managers::needs(s, h, b),
         needs_unreadable: s.approvals.error().is_some(),
@@ -199,31 +278,12 @@ fn stat_facts(b: &Sandbox) -> Vec<super::inspector::Fact> {
     facts
 }
 
-/// Runs a panel action: a pill, the toggle, a corner, Dock or Float, or the link.
+/// Runs a panel action: a pill, the toggle, Dock or Undock, or the box switcher (`box_menu`).
 pub fn apply(s: &mut State, action: Action) {
     match action {
         Action::OpenPanel { tab } => s.open_panel(tab),
         Action::TogglePanel {} => s.toggle_panel(),
         Action::DockPanel { docked } => s.dock_panel(docked),
-        Action::PanelCorner { corner } => {
-            if let Some(corner) = PanelCorner::from_index(corner) {
-                s.set_panel_corner(corner);
-            }
-        }
-        Action::PanelLink {} => {
-            let Some((h, b)) = s.selected_box() else { return };
-            if crate::app::managers::is_manager(b) {
-                let to = if s.manager_tab().is_page() {
-                    crate::app::shell::ManagerTab::Terminal
-                } else {
-                    crate::app::shell::ManagerTab::Overview
-                };
-                s.set_manager_tab(to);
-            } else if let Some(m) = managers::manager_of(h, b) {
-                let key = BoxKey::of(h, m);
-                s.select(key.as_ref());
-            }
-        }
         _ => {}
     }
 }
