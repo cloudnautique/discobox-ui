@@ -26,6 +26,39 @@ pub const BOX_NAME: &str = "harness-check";
 /// The tag on a check box.
 pub const TAG: &str = "harness-check";
 
+/// How long after it started a check box may live before another desktop may remove it. A check
+/// takes a few minutes at most (four steps, each waiting up to 90 s).
+pub const EXPIRES_AFTER: i64 = 30 * 60;
+
+/// What the tag records: the Unix time the check started.
+fn tag_value(now: i64) -> String {
+    now.to_string()
+}
+
+/// What to do with a box the sweep found.
+#[derive(Debug, PartialEq, Eq)]
+enum Found {
+    /// This session's own check is using it, or another's may still be running.
+    Leave,
+    /// The tag records a check that started long enough ago to be over.
+    Expired,
+    /// Named or tagged like a check box but nothing records that a check made it.
+    Unproven,
+}
+
+/// Whether a box is a leftover check box. Only a tag whose value is a start time proves it; a
+/// name never does, and a tag with no time (an earlier build's, or anyone's) doesn't either.
+fn classify(tag: Option<&str>, name: Option<&str>, now: i64) -> Option<Found> {
+    match tag {
+        Some(value) => Some(match value.trim().parse::<i64>() {
+            Ok(started) if now - started >= EXPIRES_AFTER => Found::Expired,
+            Ok(_) => Found::Leave,
+            Err(_) => Found::Unproven,
+        }),
+        None => (name == Some(BOX_NAME)).then_some(Found::Unproven),
+    }
+}
+
 /// How long a step waits for what it needs before it fails.
 const WAIT: Duration = if cfg!(test) { Duration::from_millis(40) } else { Duration::from_secs(90) };
 
@@ -149,7 +182,7 @@ fn run_step(client: &SharedClient, project: &str, harness: &str, index: usize, b
             // the app stops before it does; a failed rename changes nothing.
             let mut meta = Request::new(Operation::BoxAction).project(project).sandbox(&created.id).action("meta");
             meta.name = Some(BOX_NAME.to_owned());
-            meta.tags = Some(BTreeMap::from([(TAG.to_owned(), String::new())]));
+            meta.tags = Some(BTreeMap::from([(TAG.to_owned(), tag_value(chrono::Utc::now().timestamp()))]));
             let _ = client.perform(&meta);
             Ok(Seen { text: created.id.clone(), box_id: Some(created.id) })
         }
@@ -418,9 +451,12 @@ impl State {
         }
     }
 
-    /// Boxes a check made and never removed (the app quit, or a purge failed): the ones tagged
-    /// `harness-check`, and those an earlier build only named so. Each is archived and purged once
-    /// per connection. A box this session's check is using isn't touched.
+    /// Boxes a check made and never removed (the app quit, or a purge failed). Each is archived and
+    /// purged once per connection, but only when something records that a check made it and that
+    /// the check is over: the tag's value is a start time at least `EXPIRES_AFTER` ago. A box this
+    /// session's check is using, and a tagged one that may still be running on another desktop, are
+    /// left. A box that is only *named* `harness-check`, or tagged with no time, is never purged:
+    /// it is listed in a notice for the person to deal with.
     pub(super) fn sweep_check_boxes(&mut self) {
         let hosts: Vec<(String, u64)> = self
             .hosts
@@ -428,6 +464,7 @@ impl State {
             .filter(|h| h.connection.is_connected() && h.loaded)
             .map(|h| (h.id.clone(), h.generation))
             .collect();
+        let now = chrono::Utc::now().timestamp();
         for (host, generation) in hosts {
             if !self.shell.check_swept.insert((host.clone(), generation)) {
                 continue;
@@ -435,20 +472,37 @@ impl State {
             let Some(h) = self.host(&host) else { continue };
             let (Some(project), client) = (h.project_id.clone(), h.client.clone()) else { continue };
             let in_use: Vec<&String> = self.shell.check_boxes.values().collect();
-            let left: Vec<String> = h
-                .boxes
-                .iter()
-                .filter(|b| b.tag(TAG).is_some() || b.meta.as_ref().and_then(|m| m.name.as_deref()) == Some(BOX_NAME))
-                .filter(|b| !in_use.contains(&&b.id) && !b.is_deleted())
-                .map(|b| b.id.clone())
-                .collect();
-            for id in left {
+            let mut expired: Vec<String> = Vec::new();
+            let mut unproven: Vec<String> = Vec::new();
+            for b in h.boxes.iter().filter(|b| !in_use.contains(&&b.id) && !b.is_deleted()) {
+                let name = b.meta.as_ref().and_then(|m| m.name.as_deref());
+                match classify(b.tag(TAG), name, now) {
+                    Some(Found::Expired) => expired.push(b.id.clone()),
+                    Some(Found::Unproven) => unproven.push(name.map_or(b.id.clone(), str::to_owned)),
+                    Some(Found::Leave) | None => {}
+                }
+            }
+            for id in expired {
                 let (client, project, host) = (client.clone(), project.clone(), host.clone());
                 self.jobs.spawn(move || {
                     let result = remove(&client, &project, &id);
                     // Run 0 belongs to no check: nothing shows it, but the host is read again.
                     Msg::HarnessCheck(Update::Removed { host, generation, harness: String::new(), run: 0, result })
                 });
+            }
+            if !unproven.is_empty() {
+                let n = unproven.len();
+                self.notice = Some((
+                    format!(
+                        "{n} box{} named or tagged “harness-check” {} left alone: nothing records that Discobox made {}. Archive {} yourself if {} not yours.",
+                        if n == 1 { "" } else { "es" },
+                        if n == 1 { "was" } else { "were" },
+                        if n == 1 { "it" } else { "them" },
+                        if n == 1 { "it" } else { "them" },
+                        if n == 1 { "it is" } else { "they are" },
+                    ),
+                    false,
+                ));
             }
         }
     }
@@ -767,9 +821,8 @@ mod tests {
     }
 
     #[test]
-    fn leftover_check_boxes_are_archived_and_purged_when_a_computer_connects() {
+    fn only_check_boxes_proven_to_be_over_are_purged_when_a_computer_connects() {
         let (mut s, client) = state();
-        // One a build before tags made (named only), one tagged, and one that is someone's.
         let make = |name: &str, tags: Option<(&str, &str)>| {
             let mut create = Request::new(Operation::CreateBox).project("demo");
             create.harness_id = Some("demo-harness".into());
@@ -781,10 +834,14 @@ mod tests {
             client.perform(&meta).unwrap();
             id
         };
+        let now = chrono::Utc::now().timestamp();
+        let long_ago = tag_value(now - EXPIRES_AFTER - 60);
+        let expired = make("whatever", Some((TAG, &long_ago)));
+        let running_elsewhere = make("whatever", Some((TAG, &tag_value(now - 30))));
+        // A name proves nothing (review #1), and neither does a tag with no start time.
         let named = make(BOX_NAME, None);
-        let tagged = make("whatever", Some((TAG, "")));
+        let tag_only = make("someone's", Some((TAG, "")));
         let mine = make("My own box", None);
-        // The next connection of this computer: the sweep runs once per connection.
         s.refresh_host("demo");
         s.shell.check_swept.clear();
         for t in 0..8 {
@@ -797,7 +854,26 @@ mod tests {
             .into_iter()
             .map(|b| b.id)
             .collect();
-        assert!(!ids.contains(&named) && !ids.contains(&tagged), "both leftovers are gone: {ids:?}");
-        assert!(ids.contains(&mine), "a box that is someone’s is never touched");
+        assert!(!ids.contains(&expired), "the one that is over is gone: {ids:?}");
+        for (id, why) in [
+            (&running_elsewhere, "a check another desktop may still be running"),
+            (&named, "a name alone"),
+            (&tag_only, "a tag without a start time"),
+            (&mine, "someone's own box"),
+        ] {
+            assert!(ids.contains(id), "{why} is never purged: {ids:?}");
+        }
+        let notice = s.notice.as_ref().map(|n| n.0.clone()).unwrap_or_default();
+        assert!(notice.contains("2 boxes") && notice.contains("left alone"), "the unproven ones are listed: {notice}");
+    }
+
+    #[test]
+    fn a_check_boxes_tag_says_when_it_started_and_only_an_old_one_is_expired() {
+        let now = 1_000_000;
+        assert_eq!(classify(Some(&tag_value(now - EXPIRES_AFTER)), None, now), Some(Found::Expired));
+        assert_eq!(classify(Some(&tag_value(now - 10)), Some(BOX_NAME), now), Some(Found::Leave));
+        assert_eq!(classify(Some(""), None, now), Some(Found::Unproven));
+        assert_eq!(classify(None, Some(BOX_NAME), now), Some(Found::Unproven));
+        assert_eq!(classify(None, Some("My box"), now), None);
     }
 }

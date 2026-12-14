@@ -1590,3 +1590,7 @@ The strings the Act 4 visual direction (`docs/design/act4/DESIGN.md`) added or c
 ### 9.8 The box header moves the window (macOS)
 
 - On macOS a press on a bare part of a box's header (the title, the space between the tabs and the pills) and a drag moves the window; a double press there does nothing (only the thin strip with the traffic lights zooms). The tabs, pills, Desktop, Details and the primary button keep their presses. Elsewhere the window manager's titlebar does this and the header stays still.
+
+### 9.9 Notices from the review fixes
+
+- A harness check tags its box `harness-check` with the time it started. When a computer connects, only a tagged box that started 30 minutes ago or more is archived and purged. A box that is only *named* `harness-check`, or tagged without a time, is never touched; the notice says *{n} box(es) named or tagged “harness-check” {was/were} left alone: nothing records that Discobox made {it/them}. Archive {it/them} yourself if {it is/they are} not yours.*
