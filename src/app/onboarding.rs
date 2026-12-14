@@ -211,11 +211,30 @@ pub struct ProposalReply {
 
 /// The agent's edited files, read out of the Getting started box before it is archived, waiting
 /// for the manager to run so they can be copied in. Both ways of making a manager end with them.
-#[derive(Clone, Debug, PartialEq)]
+///
+/// The files sit in a private temporary folder that goes away when the last copy of this value is
+/// dropped, whichever way the copy ended (or never started).
+#[derive(Clone, Debug)]
 pub struct Staged {
-    pub dir: std::path::PathBuf,
+    dir: Arc<tempfile::TempDir>,
     /// Relative paths, in the layout of the manager's repository.
     pub files: Vec<String>,
+}
+
+impl Staged {
+    pub fn new(dir: tempfile::TempDir, files: Vec<String>) -> Self {
+        Self { dir: Arc::new(dir), files }
+    }
+
+    pub fn path(&self) -> &std::path::Path {
+        self.dir.path()
+    }
+}
+
+impl PartialEq for Staged {
+    fn eq(&self, other: &Self) -> bool {
+        self.dir.path() == other.dir.path() && self.files == other.files
+    }
 }
 
 pub struct FilesReply {
@@ -304,35 +323,63 @@ If you changed files in a copy of discobox-ai/manager for the manager, put each 
 You can't create boxes or grant access: Discobox creates the manager the person confirms, as them.";
 
 /// A path the agent listed, only when it stays inside the repository.
+///
+/// The agent's box is Linux and its paths use `/`, but they are joined onto a folder on *this*
+/// computer, so anything this platform would read as more than a plain name is refused: a
+/// backslash or a drive (`C:`) on Windows, a NUL or control character anywhere, and any component
+/// that is not an ordinary file name once the platform has parsed the path.
 fn safe_relative(path: &str) -> Option<&str> {
+    use std::path::Component;
     let p = path.trim().trim_start_matches("./");
-    (!p.is_empty() && !p.starts_with('/') && p.split('/').all(|c| !c.is_empty() && c != ".." && c != ".")).then_some(p)
+    let plain = !p.is_empty()
+        && !p.starts_with('/')
+        && !p.chars().any(|c| c.is_control() || c == '\\' || c == ':')
+        && p.split('/').all(|c| !c.is_empty() && c != ".." && c != ".");
+    (plain && std::path::Path::new(p).components().all(|c| matches!(c, Component::Normal(_)))).then_some(p)
 }
 
 /// Reads the agent's edited files out of its box into a local folder, keeping their layout.
-async fn stage_files(access: Access, files: &[String], id: &str) -> Result<Option<Staged>> {
-    let dir = std::env::temp_dir().join(format!("discobox-onboarding-{id}"));
-    let _ = std::fs::remove_dir_all(&dir);
-    let mut kept = Vec::new();
+async fn stage_files(access: Access, files: &[String]) -> Result<Option<Staged>> {
+    let mut read = Vec::new();
     for file in files.iter().filter_map(|f| safe_relative(f)) {
-        let Ok(text) = super::manager_files::prefix(&access, &format!("{FILES_DIR}/{file}"), 256_000).await else {
-            continue;
-        };
-        let local = dir.join(file);
-        if let Some(parent) = local.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| crate::client::ClientError::new(e.to_string()))?;
+        if let Ok(text) = super::manager_files::prefix(&access, &format!("{FILES_DIR}/{file}"), 256_000).await {
+            read.push((file.to_owned(), text));
         }
-        std::fs::write(&local, text).map_err(|e| crate::client::ClientError::new(e.to_string()))?;
+    }
+    write_staged(read)
+}
+
+/// Writes what was read into a fresh folder only this user can open, with a name nobody can
+/// predict, that removes itself if anything fails or the result is dropped. Each path is checked
+/// again here, so no caller can write outside the folder.
+fn write_staged(read: Vec<(String, String)>) -> Result<Option<Staged>> {
+    let io = |e: std::io::Error| crate::client::ClientError::new(e.to_string());
+    let mut builder = tempfile::Builder::new();
+    builder.prefix("discobox-onboarding-");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        builder.permissions(std::fs::Permissions::from_mode(0o700));
+    }
+    let dir = builder.tempdir().map_err(io)?;
+    let mut kept = Vec::new();
+    for (file, text) in read {
+        let Some(file) = safe_relative(&file) else { continue };
+        let local = dir.path().join(file);
+        if let Some(parent) = local.parent() {
+            std::fs::create_dir_all(parent).map_err(io)?;
+        }
+        std::fs::write(&local, text).map_err(io)?;
         kept.push(file.to_owned());
     }
-    Ok((!kept.is_empty()).then_some(Staged { dir, files: kept }))
+    Ok((!kept.is_empty()).then(|| Staged::new(dir, kept)))
 }
 
 /// Puts each staged file at its path in the manager's workspace, replacing what is there.
 async fn upload_staged(access: Access, staged: &Staged, repo: &str) -> Result<usize> {
     let mut n = 0;
     for file in &staged.files {
-        let local = staged.dir.join(file);
+        let local = staged.path().join(file);
         let remote_dir = match file.rsplit_once('/') {
             Some((dir, _)) => format!("/workspace/{repo}/{dir}"),
             None => format!("/workspace/{repo}"),
@@ -869,12 +916,8 @@ impl State {
         o.proposal_next = 0.0;
         o.files_note = None;
         o.seen_request = false;
-        // Files being copied are cleaned up by the copy's reply; anything else is dropped now.
-        if !o.copying
-            && let Some(staged) = o.staged.take()
-        {
-            let _ = std::fs::remove_dir_all(&staged.dir);
-        }
+        // Dropping the files removes their folder, once a copy in flight has finished with it.
+        o.staged = None;
         o.proposal = None;
         o.created = None;
         o.creating = false;
@@ -1128,7 +1171,6 @@ impl State {
             (
                 Access { client: h.client.clone(), project, sandbox: agent.id.clone(), progress: Arc::new(|_| {}) },
                 proposal.files.clone(),
-                agent.id.clone(),
             )
         });
         let mut request = Request::new(Operation::CreateBox).project(project);
@@ -1148,8 +1190,8 @@ impl State {
         let (repo, project) = (proposal.repo.clone(), request.project_id.clone().unwrap_or_default());
         let reach = super::github_access::Reach::of(&proposal);
         self.jobs.spawn(move || {
-            let staged = stage_from.and_then(|(access, files, id)| {
-                crate::net::transport::runtime().block_on(stage_files(access, &files, &id)).ok().flatten()
+            let staged = stage_from.and_then(|(access, files)| {
+                crate::net::transport::runtime().block_on(stage_files(access, &files)).ok().flatten()
             });
             // The secret (from a pasted token) is made first; the box then carries its binding.
             let (made, created) =
@@ -1203,17 +1245,13 @@ impl State {
         o.copying = false;
         match reply.result {
             Ok(n) => {
-                if let Some(staged) = o.staged.take() {
-                    let _ = std::fs::remove_dir_all(&staged.dir);
-                }
+                o.staged = None;
                 o.files_note =
                     Some(format!("Copied {n} edited file{} into the manager.", if n == 1 { "" } else { "s" }));
             }
             // One try: the person is told, and the files stay in the Getting started box's folder.
             Err(e) => {
-                if let Some(staged) = o.staged.take() {
-                    let _ = std::fs::remove_dir_all(&staged.dir);
-                }
+                o.staged = None;
                 o.files_note = Some(format!(
                     "Couldn’t copy the edited files into the manager. {} They are still in {FILES_DIR} of the Getting started box.",
                     e.message
@@ -1239,13 +1277,9 @@ impl State {
         let Some(h) = self.hosts.iter_mut().find(|h| h.id == reply.host && h.generation == reply.generation) else {
             return;
         };
-        if reply.staged.is_some() && reply.result.is_ok() {
-            if current {
-                self.shell.onboarding.staged = reply.staged.clone();
-            } else if let Some(staged) = &reply.staged {
-                // Nobody is waiting to copy these in.
-                let _ = std::fs::remove_dir_all(&staged.dir);
-            }
+        // Staged files nobody is waiting for are removed when the reply is dropped.
+        if current && reply.staged.is_some() && reply.result.is_ok() {
+            self.shell.onboarding.staged = reply.staged.clone();
         }
         match reply.result {
             Ok(b) => {
@@ -1479,9 +1513,52 @@ mod tests {
     fn only_paths_inside_the_repository_are_copied() {
         assert_eq!(super::safe_relative("./roles/x.json"), Some("roles/x.json"));
         assert_eq!(super::safe_relative("manager.yaml"), Some("manager.yaml"));
-        for bad in ["../x", "/etc/passwd", "a/../b", "", "a//b"] {
+        for bad in [
+            "../x",
+            "/etc/passwd",
+            "a/../b",
+            "",
+            "a//b",
+            "..\\x",
+            "a\\b",
+            "C:\\Windows\\x",
+            "C:/x",
+            "c:x",
+            "a/b\0c",
+            "a/\nb",
+            "//server/share/x",
+        ] {
             assert_eq!(super::safe_relative(bad), None, "{bad:?}");
         }
+    }
+
+    #[test]
+    fn staged_files_live_in_a_private_unpredictable_folder_that_goes_with_them() {
+        let read = || vec![("roles/x.json".to_owned(), "{}".to_owned()), ("../escape".to_owned(), "no".to_owned())];
+        let a = super::write_staged(read()).unwrap().unwrap();
+        let b = super::write_staged(read()).unwrap().unwrap();
+        assert_ne!(a.path(), b.path(), "every staging gets its own folder");
+        assert_eq!(a.files, ["roles/x.json"], "a path that leaves the folder is not written");
+        assert_eq!(std::fs::read_to_string(a.path().join("roles/x.json")).unwrap(), "{}");
+        assert!(!a.path().parent().unwrap().join("escape").exists());
+        // Not the name an earlier build used, which another user could have planted a link at.
+        assert!(!a.path().ends_with("discobox-onboarding-demo-api"));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(a.path()).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o700, "only this user can open it");
+        }
+        // The folder goes when the last copy does, with no call to clean it up.
+        let (pa, pb) = (a.path().to_path_buf(), b.path().to_path_buf());
+        let copy = a.clone();
+        drop(a);
+        assert!(pa.exists(), "a copy in use keeps it");
+        drop(copy);
+        assert!(!pa.exists(), "the last drop removes it");
+        drop(b);
+        assert!(!pb.exists());
+        assert!(super::write_staged(vec![("../x".into(), String::new())]).unwrap().is_none());
     }
 
     #[test]

@@ -5692,14 +5692,12 @@ mod new_shell {
     #[test]
     fn the_sheet_made_manager_gets_the_agents_edited_files() {
         let mut s = shell();
-        let dir = std::env::temp_dir().join("discobox-onboarding-test-staged");
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().to_path_buf();
         std::fs::write(dir.join("MANAGER-NOTES.md"), "owner: acme\n").unwrap();
         s.shell.onboarding.agent = Some(BoxRef::new("demo", "demo-api"));
         s.shell.onboarding.created = Some(BoxRef::new("demo", "demo-manager"));
-        s.shell.onboarding.staged =
-            Some(crate::app::onboarding::Staged { dir: dir.clone(), files: vec!["MANAGER-NOTES.md".into()] });
+        s.shell.onboarding.staged = Some(crate::app::onboarding::Staged::new(tmp, vec!["MANAGER-NOTES.md".into()]));
         s.jobs.set_inline(true);
         s.tick(10.0);
         s.tick(11.0);
