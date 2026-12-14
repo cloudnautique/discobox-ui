@@ -56,8 +56,8 @@ pub fn status_light(indicator: Indicator, animate: bool, p: &Palette) -> El {
     let mut dot = el().size(DOT, DOT).radius(DOT / 2.0);
     dot = if ring { dot.border(1.5, color) } else { dot.fill(color) };
     if indicator.state == IndicatorState::Attention {
-        // Still, so it reads as waiting: a glow, no motion.
-        dot = dot.shadow(0.0, 10.0, color.alpha(0.55));
+        // Still, so it reads as waiting: the disco gradient and a glow, no motion.
+        dot = dot.linear_gradient(135.0_f32.to_radians(), Palette::disco_stops()).shadow(0.0, 10.0, color.alpha(0.55));
     }
     let mut light = el().size(18.0, 18.0).min_w(18.0).min_h(18.0).center().a11y_hidden();
     if indicator.is_working {

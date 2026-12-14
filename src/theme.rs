@@ -126,6 +126,15 @@ impl Palette {
         }
     }
 
+    /// The disco gradient (docs/design/act4/DESIGN.md): 135 degrees, magenta to violet to gold,
+    /// the same in both themes. Where a script draws it, evenly spaced; here the violet is at 48%.
+    pub const DISCO: [(f32, &'static str); 3] = [(0.0, "#f45cff"), (0.48, "#a77bff"), (1.0, "#ffc95c")];
+
+    /// [`Palette::DISCO`] as stops for `El::linear_gradient`.
+    pub fn disco_stops() -> Vec<(f32, Color)> {
+        Self::DISCO.iter().map(|(at, c)| (*at, hex(c))).collect()
+    }
+
     /// The names a script gives `shadow`: an elevation, as its layers for this theme.
     pub fn shadow(name: &str, dark: bool) -> Option<Vec<rune::Shadow>> {
         let layer = |y: f32, blur: f32, color: Color| rune::Shadow { y, blur, color, ..rune::Shadow::default() };

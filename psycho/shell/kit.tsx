@@ -38,10 +38,14 @@ export function Avatar(p: { avatar?: AvatarModel; initials?: string; size?: numb
 }
 
 /** The count badge: the disco gradient's solid stand-in with dark digits, a soft glow; hidden at zero. */
+/** The disco gradient (docs/design/act4/DESIGN.md): 135°, magenta, violet, gold. A script's stops are
+ * spaced evenly, so the violet sits at 50% where the doc has 48%. */
+export const DISCO = [hex("#f45cff"), hex("#a77bff"), hex("#ffc95c")];
+
 export function Badge(p: { count: number }) {
   if (p.count <= 0) return <box />;
   return (
-    <row h={18} minW={18} px={6} center radius={9} fill="badge-solid" shadow="badge-glow" role="none">
+    <row h={18} minW={18} px={6} center radius={9} fill="badge-solid" gradient={DISCO} angle={135} shadow="badge-glow" role="none">
       <text size={11} weight={600} color={hex("#1d1424")} tabular noWrap>{String(p.count)}</text>
     </row>
   );
