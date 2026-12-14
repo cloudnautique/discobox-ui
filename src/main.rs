@@ -597,7 +597,31 @@ fn home_scene(s: &mut State) {
         (6.0, "Bump provider SDK created"),
         (2.0, "Triage 4 new issues went to working"),
     ] {
-        s.push_home_feed_for_test("demo", text, now - ago * 60.0);
+        let id = if text.starts_with("Triage") {
+            "demo-worker-triage"
+        } else if text.starts_with("Nudge") {
+            "demo-worker-reviews"
+        } else {
+            ""
+        };
+        if id.is_empty() {
+            s.push_home_feed_for_test("demo", text, now - ago * 60.0);
+        } else {
+            s.push_home_feed_box_for_test("demo", id, text, now - ago * 60.0);
+        }
+    }
+    // Earlier in the day, so the manager's bars have a shape.
+    for (hours, id, text) in [
+        (3.2, "demo-worker-triage", "Triage 4 new issues went to done"),
+        (3.5, "demo-manager", "Report: Review queue"),
+        (5.1, "demo-worker-triage", "Triage 4 new issues went to working"),
+        (5.4, "demo-worker-reviews", "Nudge reviews over 7 days went to working"),
+        (5.8, "demo-worker-reviews", "Nudge reviews over 7 days created"),
+        (9.0, "demo-worker-triage", "Triage 4 new issues created"),
+        (14.0, "demo-manager", "Report: Weekly triage"),
+        (20.5, "demo-worker-reviews", "Nudge reviews over 7 days went to done"),
+    ] {
+        s.push_home_feed_box_for_test("demo", id, text, now - hours * 3_600.0);
     }
     s.jobs.set_inline(false);
 }

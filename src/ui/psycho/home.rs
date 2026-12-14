@@ -149,6 +149,27 @@ pub struct HomeManager {
     /// Stopped: its folders aren't read, and what was last read shows.
     pub stopped: bool,
     pub workers: Vec<HomeWorker>,
+    /// Events per hour over the last 24, oldest first, scaled so the busiest hour is 100. Events are
+    /// the feed's, about this manager or its workers.
+    pub activity: Vec<u8>,
+    /// Their number, for the chart's accessible name.
+    pub activity_events: usize,
+}
+
+/// Hourly event counts over the last 24 hours (oldest first) for a set of boxes, scaled to 0–100,
+/// and how many events there were.
+pub fn activity_bars(feed: &[crate::app::home::FeedEntry], host: &str, boxes: &[&str], wall: f64) -> (Vec<u8>, usize) {
+    let mut counts = [0u32; 24];
+    let mut total = 0;
+    for e in feed.iter().filter(|e| e.host == host && e.box_id.as_deref().is_some_and(|b| boxes.contains(&b))) {
+        let hours = ((wall - e.at).max(0.0) / 3_600.0) as usize;
+        if hours < 24 {
+            counts[23 - hours] += 1;
+            total += 1;
+        }
+    }
+    let busiest = counts.iter().copied().max().unwrap_or(0).max(1);
+    (counts.iter().map(|c| (c * 100 / busiest) as u8).collect(), total)
 }
 
 /// One line of *Since you were here*.
@@ -563,7 +584,12 @@ fn manager(s: &State, m: &managers::Manager, wall: f64) -> HomeManager {
             when,
         })
     });
+    let feed: Vec<_> = s.shell.home.feed.iter().cloned().collect();
+    let ids: Vec<&str> = std::iter::once(m.b.id.as_str()).chain(m.workers.iter().map(|w| w.b.id.as_str())).collect();
+    let (activity, activity_events) = activity_bars(&feed, &m.host.id, &ids, wall);
     HomeManager {
+        activity,
+        activity_events,
         key: BoxKey::of(m.host, m.b),
         name: m.b.title().to_owned(),
         item: boxes::item(s, m.host, m.b),
@@ -721,5 +747,47 @@ mod briefing_tests {
         assert_eq!(text(&briefing("firstRun", "", 0, 0, 0)), "Let\u{2019}s set up your first manager.");
         assert!(text(&briefing("noHarness", "", 0, 0, 1)).starts_with("A harness needs setting up"));
         assert!(briefing("loading", "", 0, 0, 0).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod activity_tests {
+    use super::*;
+    use crate::app::home::FeedEntry;
+
+    fn at(hours_ago: f64, host: &str, box_id: &str) -> FeedEntry {
+        FeedEntry {
+            at: 100_000.0 - hours_ago * 3_600.0,
+            host: host.into(),
+            text: String::new(),
+            box_id: Some(box_id.into()),
+        }
+    }
+
+    #[test]
+    fn the_bars_count_a_managers_own_and_its_workers_events_by_hour() {
+        let feed = vec![
+            at(0.1, "h", "m"),
+            at(0.5, "h", "w"),
+            at(0.9, "h", "w"),
+            at(2.5, "h", "m"),
+            at(23.5, "h", "w"),
+            at(30.0, "h", "w"),
+            at(0.2, "h", "other"),
+            at(0.2, "elsewhere", "m"),
+        ];
+        let (bars, total) = activity_bars(&feed, "h", &["m", "w"], 100_000.0);
+        assert_eq!(bars.len(), 24);
+        assert_eq!(total, 5, "older than a day, another box or another computer don't count");
+        assert_eq!(bars[23], 100, "the busiest hour is the last one");
+        assert_eq!(bars[21], 33);
+        assert_eq!(bars[0], 33);
+        assert_eq!(bars[10], 0);
+    }
+
+    #[test]
+    fn no_events_is_a_flat_chart() {
+        let (bars, total) = activity_bars(&[], "h", &["m"], 0.0);
+        assert!(bars.iter().all(|b| *b == 0) && total == 0);
     }
 }

@@ -1549,3 +1549,9 @@ The strings the Act 4 visual direction (`docs/design/act4/DESIGN.md`) added or c
 - With more than one request, the card is the newest and a link below it says *{N} more need you* and opens the Needs you list.
 - Rows that are not requests (a box with a problem, one waiting for you, no harness) stay as a list under the card, with their own buttons.
 - Accessible names: *Allow once: {card title}*, *Deny: {card title}*; the card is a region labelled by its title.
+
+### 9.3 Home: a manager's activity bars
+
+- At the right of a manager card’s header: 24 hourly bars (140 × 28, `accent`) over the caption *last 24 h*. The bars are the feed’s events about the manager and its workers, one bar per hour, oldest first; the busiest hour is full height and full opacity, a quiet hour a 2 px stub at 35%, in between scaled.
+- Accessible name: *Activity, last 24 hours: {N} events* (*1 event*).
+- The feed starts empty when the app starts and fills as it runs, so the bars fill the same way.

@@ -901,7 +901,16 @@ filesLoaded: boolean,
 /**
  * Stopped: its folders aren't read, and what was last read shows.
  */
-stopped: boolean, workers: Array<HomeWorker>, };
+stopped: boolean, workers: Array<HomeWorker>, 
+/**
+ * Events per hour over the last 24, oldest first, scaled so the busiest hour is 100. Events are
+ * the feed's, about this manager or its workers.
+ */
+activity: Array<number>, 
+/**
+ * Their number, for the chart's accessible name.
+ */
+activityEvents: number, };
 
 export type HomeModel = { 
 /**

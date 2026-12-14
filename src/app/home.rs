@@ -23,6 +23,9 @@ pub struct FeedEntry {
     pub at: f64,
     pub host: String,
     pub text: String,
+    /// The box it is about, when it is about one: a manager's activity counts its own and its
+    /// workers'.
+    pub box_id: Option<String>,
 }
 
 /// What a box looked like at the last listing.
@@ -125,8 +128,8 @@ fn seen(b: &Sandbox, wall: f64) -> Seen {
 }
 
 /// What changed between two listings of one computer, as feed lines.
-fn changes(before: &HashMap<String, Seen>, after: &[Sandbox], wall: f64) -> Vec<String> {
-    let mut lines = Vec::new();
+fn changes(before: &HashMap<String, Seen>, after: &[Sandbox], wall: f64) -> Vec<(Option<String>, String)> {
+    let mut lines: Vec<(Option<String>, String)> = Vec::new();
     for b in after {
         let now = seen(b, wall);
         if now.transient {
@@ -134,19 +137,24 @@ fn changes(before: &HashMap<String, Seen>, after: &[Sandbox], wall: f64) -> Vec<
         }
         match before.get(&b.id) {
             None if now.archived => {}
-            None => lines.push(format!("{} created", now.title)),
-            Some(was) if now.archived && !was.archived => lines.push(format!("{} archived", now.title)),
+            None => lines.push((Some(b.id.clone()), format!("{} created", now.title))),
+            Some(was) if now.archived && !was.archived => {
+                lines.push((Some(b.id.clone()), format!("{} archived", now.title)))
+            }
             // A report that goes stale and comes back is not a change in the box.
             Some(was) if !now.archived && was.state != now.state && !flaps(was.state, now.state) => {
-                lines.push(format!("{} went to {}", now.title, now.state))
+                lines.push((Some(b.id.clone()), format!("{} went to {}", now.title, now.state)))
             }
             Some(_) => {}
         }
     }
-    let mut gone: Vec<&Seen> =
-        before.iter().filter(|(id, _)| !after.iter().any(|b| b.id == **id)).map(|(_, s)| s).collect();
-    gone.sort_by(|a, b| a.title.cmp(&b.title));
-    lines.extend(gone.into_iter().filter(|s| !s.archived && !s.transient).map(|s| format!("{} deleted", s.title)));
+    let mut gone: Vec<(&String, &Seen)> = before.iter().filter(|(id, _)| !after.iter().any(|b| b.id == **id)).collect();
+    gone.sort_by(|a, b| a.1.title.cmp(&b.1.title));
+    lines.extend(
+        gone.into_iter()
+            .filter(|(_, s)| !s.archived && !s.transient)
+            .map(|(id, s)| (Some(id.clone()), format!("{} deleted", s.title))),
+    );
     lines
 }
 
@@ -212,8 +220,8 @@ impl State {
             None => Vec::new(),
         };
         self.shell.home.seen.insert(host.to_owned(), after);
-        for text in lines {
-            self.shell.home.push(FeedEntry { at: wall, host: host.to_owned(), text });
+        for (box_id, text) in lines {
+            self.shell.home.push(FeedEntry { at: wall, host: host.to_owned(), text, box_id });
         }
     }
 
@@ -226,11 +234,21 @@ impl State {
             && before != path
         {
             let text = format!("Report: {title}");
-            self.shell.home.push(FeedEntry { at: wall, host: target.host.clone(), text });
+            self.shell.home.push(FeedEntry {
+                at: wall,
+                host: target.host.clone(),
+                text,
+                box_id: Some(target.id.clone()),
+            });
         }
         if let (Some(None), Some((_, title))) = (known, newest) {
             let text = format!("Report: {title}");
-            self.shell.home.push(FeedEntry { at: wall, host: target.host.clone(), text });
+            self.shell.home.push(FeedEntry {
+                at: wall,
+                host: target.host.clone(),
+                text,
+                box_id: Some(target.id.clone()),
+            });
         }
     }
 
@@ -273,7 +291,17 @@ impl State {
 
     /// Adds a feed entry, for tests and snap scenes.
     pub fn push_home_feed_for_test(&mut self, host: &str, text: &str, at: f64) {
-        self.shell.home.push(FeedEntry { at, host: host.to_owned(), text: text.to_owned() });
+        self.shell.home.push(FeedEntry { at, host: host.to_owned(), text: text.to_owned(), box_id: None });
+    }
+
+    /// Adds a feed entry about one box, for tests and snap scenes.
+    pub fn push_home_feed_box_for_test(&mut self, host: &str, box_id: &str, text: &str, at: f64) {
+        self.shell.home.push(FeedEntry {
+            at,
+            host: host.to_owned(),
+            text: text.to_owned(),
+            box_id: Some(box_id.to_owned()),
+        });
     }
 }
 

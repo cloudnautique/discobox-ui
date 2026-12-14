@@ -194,6 +194,22 @@ function WorkerLine({ w, last, animate }: { w: HomeWorker; last: boolean; animat
   );
 }
 
+/** 24 hourly bars (140×28) of what happened around the manager and its workers, the busiest hour
+ * full height and opacity; an empty hour is a 2 px stub at 35%. */
+function ActivityBars({ g }: { g: HomeManager }) {
+  return (
+    <col key="activity-bars" gap={3} align="end" role="img"
+      label={`Activity, last 24 hours: ${g.activityEvents === 1 ? "1 event" : `${g.activityEvents} events`}`}>
+      <row w={140} h={28} gap={1.8} align="end">
+        {g.activity.map((v) => (
+          <box w={4} h={Math.max(2, Math.round((28 * v) / 100))} radius={1.5} fill="accent" opacity={0.35 + (0.65 * v) / 100} />
+        ))}
+      </row>
+      <text {...T.caption} color="text-tertiary" noWrap>last 24 h</text>
+    </col>
+  );
+}
+
 /** A manager: its status, its latest report and its workers. The card opens it. */
 function ManagerCard({ g, animate }: { g: HomeManager; animate: boolean }) {
   const k = `home-manager-${g.key.host}-${g.key.box}`;
@@ -208,6 +224,7 @@ function ManagerCard({ g, animate }: { g: HomeManager; animate: boolean }) {
           <text size={14.5} weight={600} color="text" noWrap truncate>{g.name}</text>
           <text {...T.caption} noWrap truncate>{status}</text>
         </col>
+        <ActivityBars g={g} />
       </row>
       {g.report !== undefined ? (
         <col w="full" pad={10} px={12} gap={3} radius={10} fill="selection">
