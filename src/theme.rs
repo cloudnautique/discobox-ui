@@ -71,9 +71,14 @@ pub struct Palette {
     pub success: Color,
     pub warning: Color,
     pub danger: Color,
-    /// Quieter sidebar activity signals.
+    /// Quieter sidebar activity signals. `activity_attention` is the solid stand-in for the disco
+    /// gradient (*needs you*): lights and borders.
     pub activity_attention: Color,
+    /// The count badge's solid fill.
+    pub badge_solid: Color,
     pub activity_failure: Color,
+    /// Text on a primary button.
+    pub on_accent: Color,
     /// Terminal panes stay dark in both themes, as the console does.
     pub terminal_bg: Color,
     pub terminal_fg: Color,
@@ -89,30 +94,56 @@ fn hex(s: &str) -> Color {
 }
 
 impl Palette {
+    /// The Act 4 values (`docs/design/act4/tokens.json`), contrast-checked: light and dark are
+    /// designed separately, neither is the other inverted.
     pub fn new(dark: bool) -> Palette {
-        let pick = |l: Color, d: Color| if dark { d } else { l };
-        let accent = pick(rgb(0.50, 0.37, 0.72), rgb(0.74, 0.64, 0.90));
+        let pick = |l: &str, d: &str| hex(if dark { d } else { l });
+        let accent = pick("#7a55b8", "#c9b2f2");
         Palette {
             dark,
             accent,
-            canvas: pick(rgb(0.985, 0.985, 0.993), rgb(0.125, 0.125, 0.14)),
-            chrome: pick(rgb(0.972, 0.972, 0.98), rgb(0.162, 0.16, 0.18)),
-            sidebar: pick(rgb(0.943, 0.939, 0.96), rgb(0.147, 0.145, 0.164)),
-            surface: pick(rgb(0.958, 0.954, 0.973), rgb(0.18, 0.175, 0.20)),
-            border: pick(rgb(0.86, 0.85, 0.89), rgb(0.225, 0.22, 0.25)),
-            selection: accent.alpha(0.14),
-            hover: pick(Color { r: 0.0, g: 0.0, b: 0.0, a: 0.045 }, Color { r: 1.0, g: 1.0, b: 1.0, a: 0.05 }),
-            text: pick(hex("#1d1424"), hex("#f1edf5")),
-            text_secondary: pick(hex("#5e4f6c"), hex("#a79fb2")),
-            text_tertiary: pick(hex("#8a7b98"), hex("#776f84")),
-            success: pick(hex("#28a745"), hex("#32d74b")),
-            warning: pick(hex("#c76a00"), hex("#ff9f0a")),
-            danger: pick(hex("#d70015"), hex("#ff453a")),
-            activity_attention: pick(rgb(0.588, 0.388, 0.078), rgb(0.898, 0.702, 0.427)),
-            activity_failure: pick(rgb(0.729, 0.271, 0.306), rgb(0.925, 0.557, 0.592)),
-            terminal_bg: hex("#0a0410"),
-            terminal_fg: hex("#f4ecf9"),
+            canvas: pick("#fbfaf8", "#1c1b20"),
+            chrome: pick("#fbfaf8", "#1c1b20"),
+            sidebar: pick("#f1edf4", "#1f1d23"),
+            surface: pick("#ffffff", "#25242a"),
+            border: pick("#e8e5ea", "#2c2b30"),
+            selection: if dark { hex("#ffffff").alpha(0.07) } else { hex("#1d1424").alpha(0.06) },
+            hover: if dark { hex("#ffffff").alpha(0.05) } else { hex("#1d1424").alpha(0.04) },
+            text: pick("#1d1424", "#f3eff7"),
+            text_secondary: pick("#5e4f6c", "#b6aec1"),
+            text_tertiary: pick("#6b5c7a", "#9a91a6"),
+            success: pick("#177a45", "#4ade80"),
+            warning: pick("#c76a00", "#ff9f0a"),
+            danger: pick("#b4233a", "#ff8a95"),
+            // The solid stand-in for the disco gradient where one can't be drawn: lights and
+            // borders. The badge's own solid fill is `badge_solid`.
+            activity_attention: pick("#b44fd6", "#e08cff"),
+            badge_solid: pick("#cc6eea", "#e08cff"),
+            activity_failure: pick("#ba454e", "#ec8e97"),
+            on_accent: pick("#fbfaf8", "#1c1b20"),
+            terminal_bg: pick("#140b1c", "#120a18"),
+            terminal_fg: hex("#efe6f6"),
         }
+    }
+
+    /// The names a script gives `shadow`: an elevation, as its layers for this theme.
+    pub fn shadow(name: &str, dark: bool) -> Option<Vec<rune::Shadow>> {
+        let layer = |y: f32, blur: f32, color: Color| rune::Shadow { y, blur, color, ..rune::Shadow::default() };
+        Some(match (name, dark) {
+            ("card", false) => {
+                let ink = hex("#28143c");
+                vec![layer(1.0, 2.0, ink.alpha(0.05)), layer(4.0, 16.0, ink.alpha(0.05))]
+            }
+            ("card", true) => vec![
+                layer(8.0, 24.0, Color { r: 0.0, g: 0.0, b: 0.0, a: 0.28 }),
+                // The 1 px highlight along the top edge.
+                rune::Shadow { y: 1.0, color: hex("#ffffff").alpha(0.04), inset: true, ..rune::Shadow::default() },
+            ],
+            // Under needs-you surfaces only.
+            ("disco-glow", false) => vec![layer(10.0, 36.0, hex("#d65cff").alpha(0.18))],
+            ("disco-glow", true) => vec![layer(10.0, 40.0, hex("#d65cff").alpha(0.22))],
+            _ => return None,
+        })
     }
 }
 

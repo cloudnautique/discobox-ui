@@ -14,6 +14,7 @@ declare module "@rune/ui" {
     | "accent" | "canvas" | "chrome" | "sidebar" | "surface" | "border" | "selection" | "hover"
     | "text" | "text-secondary" | "text-tertiary" | "success" | "warning" | "danger"
     | "activity-attention" | "activity-failure" | "accent-hover" | "on-accent"
+    | "badge-solid" | "terminal-bg" | "terminal-fg"
     | { readonly __runeHex: true };
   export type Size = number | "full" | `${number}%`;
   export type Role =
@@ -54,7 +55,8 @@ declare module "@rune/ui" {
     pin?: Pin;
     scrollY?: boolean; scrollX?: boolean;
     opacity?: number;
-    shadow?: string;
+    /** An elevation name: `card` or `disco-glow` (`Palette::shadow`). */
+    shadow?: "card" | "disco-glow";
     role?: Role; label?: string; help?: string; selected?: boolean; focusable?: boolean; disabled?: boolean;
     cursor?: "default" | "pointer" | "text" | "not-allowed" | "grab";
     menuTrigger?: boolean;

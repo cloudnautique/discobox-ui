@@ -155,7 +155,7 @@ function WorkerLine({ w, last, animate }: { w: HomeWorker; last: boolean; animat
 function ManagerCard({ g, animate }: { g: HomeManager; animate: boolean }) {
   const k = `home-manager-${g.key.host}-${g.key.box}`;
   return (
-    <col key={k} w="full" radius={12} fill="surface" border="border" borderWidth={1} pad={14} gap={8}
+    <col key={k} w="full" radius={12} fill="surface" border="border" borderWidth={1} pad={14} gap={8} shadow="card"
       role="button" label={g.name} focusable cursor="pointer" hover="hover"
       onPress={() => dispatch({ type: "selectBox", key: g.key, shift: false, add: false })}>
       <row w="full" gap={10} align="center">

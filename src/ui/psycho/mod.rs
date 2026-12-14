@@ -490,6 +490,7 @@ fn options(actions: Rc<RefCell<Vec<Action>>>, views: Rc<RefCell<[Option<JsFn>; V
     let queue = actions.clone();
     ScriptOptions::new()
         .palette(Rc::new(move |name, dark| color(&themes[usize::from(dark)], name)))
+        .shadows(Rc::new(Palette::shadow))
         .node(
             HostNode::new("icon", |args| {
                 let name = args.content().ok_or("icon needs an icon name")?;
@@ -739,15 +740,12 @@ fn color(p: &Palette, name: &str) -> Option<Color> {
         "danger" => p.danger,
         "activity-attention" => p.activity_attention,
         "activity-failure" => p.activity_failure,
+        "badge-solid" => p.badge_solid,
+        "terminal-bg" => p.terminal_bg,
+        "terminal-fg" => p.terminal_fg,
         // A prominent button's fill on hover, and its title.
         "accent-hover" => p.accent.alpha(0.88),
-        "on-accent" => {
-            if p.dark {
-                p.canvas
-            } else {
-                Color::WHITE
-            }
-        }
+        "on-accent" => p.on_accent,
         _ => return None,
     })
 }
