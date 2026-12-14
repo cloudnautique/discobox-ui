@@ -136,6 +136,11 @@ pub struct Request {
     pub action: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub repository: Option<String>,
+    /// A public repository to start the box from when `repository` can't be read from here: a
+    /// configuration repository that doesn't exist yet, or a private one this computer's Git has
+    /// no sign-in for. Never sent to the server.
+    #[serde(skip)]
+    pub repository_fallback: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub remote_path: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -178,6 +183,7 @@ impl Request {
             name: None,
             action: None,
             repository: None,
+            repository_fallback: None,
             remote_path: None,
             prompt: None,
             request_id: None,

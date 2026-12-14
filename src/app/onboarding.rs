@@ -1179,6 +1179,9 @@ impl State {
         // The box starts from its own configuration repository, else the one it was seeded from.
         request.repository =
             Some(proposal.config_repo.clone()).filter(|c| !c.is_empty()).or_else(|| slug(&proposal.factory));
+        // A new configuration repository isn't there to read yet, and a private one may not be
+        // readable by this computer's Git: the public seed it was copied from starts the box.
+        request.repository_fallback = slug(&proposal.factory);
         request.discobox_api = Some(true);
         request.prompt = Some(manager_prompt(&proposal));
         // Its hue is the next in order, kept as a server tag so every desktop draws the same one.
@@ -1420,7 +1423,10 @@ fn manager_prompt(p: &Proposal) -> String {
         ));
     }
     if !p.config_repo.is_empty() {
-        text.push_str(&format!(" Your own configuration lives in {}; you watch it too.", p.config_repo));
+        text.push_str(&format!(
+            " Your own configuration lives in {}; you watch it too. If your workspace is the upstream seed instead, that repository is new or private: fetch or push it with your GitHub access.",
+            p.config_repo
+        ));
     }
     if !p.job.trim().is_empty() {
         text.push_str(&format!(" Your standing job: {}", p.job.trim()));

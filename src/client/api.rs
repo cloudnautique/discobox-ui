@@ -16,6 +16,7 @@ use crate::model::{Exec, Sandbox};
 use crate::net::endpoint::Endpoint;
 use crate::net::iroh::IrohOptions;
 use crate::net::transport::{Transport, runtime};
+use serde_json::Value;
 use std::time::Duration;
 
 const DEFAULT_DEADLINE: Duration = Duration::from_secs(15);
@@ -501,17 +502,32 @@ impl Client for ApiClient {
     }
 }
 
+/// The box's source, resolved from this computer's Git. When the named repository can't be read
+/// here and the request offers a public one to start from, that is used instead; the error is the
+/// named repository's own when neither reads.
+fn resolve_source(
+    request: &Request,
+    resolve: &dyn Fn(&str) -> std::result::Result<Value, String>,
+) -> Result<Option<Value>> {
+    let named = |r: &Option<String>| r.as_deref().map(str::trim).filter(|repo| !repo.is_empty()).map(str::to_owned);
+    let Some(repository) = named(&request.repository) else { return Ok(None) };
+    match resolve(&repository) {
+        Ok(source) => Ok(Some(source)),
+        Err(error) => match named(&request.repository_fallback).filter(|f| *f != repository) {
+            Some(fallback) => resolve(&fallback).map(Some).map_err(|_| ClientError::new(error)),
+            None => Err(ClientError::new(error)),
+        },
+    }
+}
+
 impl ApiClient {
     fn create_box(&self, request: &Request) -> Result<Vec<u8>> {
         let project = format!("/projects/{}", valid_id(request.project_id.as_deref(), "project")?);
-        let source = match request.repository.as_deref().map(str::trim).filter(|repo| !repo.is_empty()) {
-            Some(repository) => {
-                let repository = super::source::parse(repository).map_err(ClientError::new)?;
-                let pinned = super::source::resolve(&repository).map_err(ClientError::new)?;
-                Some(super::source::source_json(&repository, &pinned))
-            }
-            None => None,
-        };
+        let source = resolve_source(request, &|repository| {
+            let repository = super::source::parse(repository)?;
+            let pinned = super::source::resolve(&repository)?;
+            Ok(super::source::source_json(&repository, &pinned))
+        })?;
         let call = create_box_call(request, &project, source)?;
         let uncertain =
             || ClientError::new("The server may have created the box. Refresh the box list before retrying.");
@@ -630,9 +646,37 @@ impl ApiClient {
 mod tests {
     use super::*;
 
-    use serde_json::{Value, json};
+    use serde_json::json;
     use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
     use tokio::net::TcpListener;
+
+    fn create_request(repository: &str, fallback: Option<&str>) -> Request {
+        let mut request = Request::new(Operation::CreateBox).project("p");
+        request.repository = Some(repository.into());
+        request.repository_fallback = fallback.map(str::to_owned);
+        request
+    }
+
+    /// A new or private configuration repository can't be read by this computer's Git: the public
+    /// seed starts the box instead of the whole create failing before it is sent.
+    #[test]
+    fn an_unreadable_source_falls_back_to_the_public_seed() {
+        let reads = |r: &str| match r {
+            "acme/seed" => Ok(json!({ "url": "seed" })),
+            other => Err(format!("{other} doesn’t exist")),
+        };
+        let pick = |request: &Request| resolve_source(request, &reads);
+        let got = pick(&create_request("acme/manager-new", Some("acme/seed"))).unwrap();
+        assert_eq!(got, Some(json!({ "url": "seed" })), "the seed starts the box");
+        // Without a seed, or when the seed doesn't read either, the named repository's own error.
+        let e = pick(&create_request("acme/manager-new", None)).unwrap_err();
+        assert_eq!(e.message, "acme/manager-new doesn’t exist");
+        let e = pick(&create_request("acme/manager-new", Some("acme/other"))).unwrap_err();
+        assert_eq!(e.message, "acme/manager-new doesn’t exist");
+        // A source that reads is used as it is, whatever the seed.
+        assert_eq!(pick(&create_request("acme/seed", Some("acme/other"))).unwrap(), Some(json!({ "url": "seed" })));
+        assert_eq!(pick(&Request::new(Operation::CreateBox)).unwrap(), None);
+    }
 
     struct Exchange {
         method: &'static str,
