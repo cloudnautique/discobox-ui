@@ -1,7 +1,8 @@
 //! Settings ▸ Credentials' GitHub section, drawn by `psycho/settings/github.tsx`.
 
 use super::Action;
-use crate::github_accounts::{Flow, Kind, Setup, Status};
+use crate::github_accounts::{Accounts, Flow, Kind, Setup, Status};
+use crate::prefs::GithubApp;
 use crate::settings::Settings;
 use crate::settings_github::GithubStep;
 use serde::Serialize;
@@ -22,6 +23,33 @@ pub struct AccountRow {
     pub reconnect: bool,
     /// GitHub no longer accepts this login.
     pub ended: bool,
+    /// The name of the App this login came through, or empty when that isn't known.
+    pub app: String,
+    /// The App it came through was deleted on GitHub: the login needs a new one.
+    pub needs_app: bool,
+}
+
+/// One of the person's GitHub Apps, as a row.
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct AppRow {
+    pub client_id: String,
+    pub name: String,
+    /// `Your account` or the org's login.
+    pub owner: String,
+    /// `device`, `install` or `ready`.
+    pub stage: String,
+    /// Words for where it is: `Ready`, `Turn on Device Flow`, `Install it`, `Not found on GitHub`.
+    pub status: String,
+    /// `ok`, `warn` or `bad`.
+    pub tone: String,
+    /// GitHub no longer knows it.
+    pub missing: bool,
+    /// Setup is unfinished (and it still exists): it can be continued.
+    pub unfinished: bool,
+    /// How many of the listed logins came through it.
+    pub logins: u32,
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
@@ -34,6 +62,14 @@ pub struct FlowModel {
     pub code: String,
     pub opened: bool,
     pub reconnecting: bool,
+    /// Which App to sign in with (stage `choose`): the ones that can.
+    pub apps: Vec<AppRow>,
+    /// The login being reconnected, kept for the choice.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub again: Option<String>,
+    /// The App the code is for (stage `code`).
+    pub app: String,
     /// The account made or reconnected, once connected.
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -55,8 +91,16 @@ pub struct EndedBanner {
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct GithubModel {
-    /// `start`, `device`, `install` or `ready`.
+    /// The setup card's step: `start`, `device` or `install`; `closed` when the card is shut.
     pub app: String,
+    /// The name of the App in the card, once GitHub has made it.
+    pub card_name: String,
+    /// Closing the card is allowed: other Apps are listed.
+    pub can_close: bool,
+    /// Every App on this desktop.
+    pub apps: Vec<AppRow>,
+    /// At least one App can sign a login in.
+    pub ready: bool,
     pub accounts: Vec<AccountRow>,
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -74,24 +118,53 @@ pub struct GithubModel {
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
-    /// The app's name on GitHub, once made.
-    pub app_name: String,
     /// The Add a token form is open (its fields are the slots `github-token` and `github-scope`).
     pub token_form: bool,
+}
+
+fn app_row(ids: &Accounts, a: &GithubApp) -> AppRow {
+    let (status, tone) = match (a.missing, a.stage.as_str()) {
+        (true, _) => ("Not found on GitHub", "bad"),
+        (false, "ready") => ("Ready", "ok"),
+        (false, "install") => ("Install it to finish", "warn"),
+        _ => ("Turn on Device Flow to finish", "warn"),
+    };
+    AppRow {
+        client_id: a.client_id.clone(),
+        name: a.name.clone(),
+        owner: if a.owner.is_empty() { "Your account".into() } else { a.owner.clone() },
+        stage: if a.stage.is_empty() { "device".into() } else { a.stage.clone() },
+        status: status.into(),
+        tone: tone.into(),
+        missing: a.missing,
+        unfinished: !a.missing && a.stage != "ready",
+        logins: ids
+            .accounts
+            .iter()
+            .filter(|x| x.kind != Kind::Token && ids.app_of(&x.name).is_some_and(|o| o.client_id == a.client_id))
+            .count() as u32,
+    }
 }
 
 pub fn model(w: &Settings, animate: bool) -> GithubModel {
     let ids = &w.github;
     let demo = w.catalog_project().is_some_and(|p| p.client.is_demo());
+    // Rows read from another computer are never shown, so none can be acted on.
+    let here = w.catalog_project().map(|p| &p.scope) == ids.scope.as_ref();
     let accounts = ids
         .accounts
         .iter()
+        .filter(|_| here)
         .map(|a| {
             let (status, tone) = match &a.status {
                 Status::Refreshes => ("Refreshes itself".to_owned(), "ok"),
                 Status::Static => ("Doesn’t refresh".to_owned(), "warn"),
                 Status::Ended => ("Sign-in ended".to_owned(), "bad"),
             };
+            let app = (a.kind != Kind::Token).then(|| ids.app_of(&a.name)).flatten();
+            let needs_app = app.is_some_and(|app| app.missing);
+            let (status, tone) =
+                if needs_app { ("Needs a new app".to_owned(), "bad".to_owned()) } else { (status, tone.to_owned()) };
             AccountRow {
                 id: a.id.clone(),
                 login: a.login.clone(),
@@ -103,20 +176,37 @@ pub fn model(w: &Settings, animate: bool) -> GithubModel {
                 .into(),
                 orgs: a.orgs.clone(),
                 status,
-                tone: tone.into(),
+                tone,
                 reconnect: a.kind != Kind::Token,
                 ended: a.status == Status::Ended,
+                app: app.map(|app| app.name.clone()).unwrap_or_default(),
+                needs_app,
             }
         })
         .collect();
+    let app_row = |a: &GithubApp| app_row(ids, a);
     let flow = match &ids.flow {
         Flow::Idle => None,
-        Flow::Code { bot, code, opened, again, .. } => Some(FlowModel {
+        Flow::Code { bot, client_id, code, opened, again, .. } => Some(FlowModel {
             stage: "code".into(),
             bot: *bot,
             code: code.clone(),
             opened: *opened,
             reconnecting: again.is_some(),
+            apps: Vec::new(),
+            again: None,
+            app: ids.apps.iter().find(|a| &a.client_id == client_id).map(|a| a.name.clone()).unwrap_or_default(),
+            login: None,
+        }),
+        Flow::Choose { bot, again } => Some(FlowModel {
+            stage: "choose".into(),
+            bot: *bot,
+            code: String::new(),
+            opened: false,
+            reconnecting: again.is_some(),
+            apps: ids.usable().into_iter().map(app_row).collect(),
+            again: again.clone(),
+            app: String::new(),
             login: None,
         }),
         Flow::Connected { login } => Some(FlowModel {
@@ -125,6 +215,9 @@ pub fn model(w: &Settings, animate: bool) -> GithubModel {
             code: String::new(),
             opened: true,
             reconnecting: false,
+            apps: Vec::new(),
+            again: None,
+            app: String::new(),
             login: Some(login.clone()),
         }),
     };
@@ -135,14 +228,19 @@ pub fn model(w: &Settings, animate: bool) -> GithubModel {
         bot: a.kind == Kind::Bot,
         count: ended.len() as u32,
     });
-    let app = match ids.setup {
-        Setup::Start => "start",
-        Setup::DeviceFlow => "device",
-        Setup::Install => "install",
-        Setup::Ready => "ready",
+    let app = match (ids.card, ids.setup) {
+        (false, _) => "closed",
+        (_, Setup::Start) => "start",
+        (_, Setup::DeviceFlow) => "device",
+        (_, Setup::Install) => "install",
+        (_, Setup::Ready) => "closed",
     };
     GithubModel {
         app: app.into(),
+        card_name: ids.app.as_ref().map(|a| a.name.clone()).unwrap_or_default(),
+        can_close: !ids.apps.is_empty(),
+        apps: ids.apps.iter().map(app_row).collect(),
+        ready: !ids.usable().is_empty(),
         accounts,
         ended,
         flow,
@@ -151,7 +249,6 @@ pub fn model(w: &Settings, animate: bool) -> GithubModel {
         busy: ids.busy.clone(),
         token_form: ids.token_form,
         error: ids.error.clone(),
-        app_name: ids.app_name.clone(),
     }
 }
 
@@ -166,7 +263,13 @@ pub fn apply(w: &mut Settings, action: Action) {
         Action::IdentitySaveToken {} => GithubStep::SaveToken,
         Action::IdentityBreak {} => GithubStep::Break,
         Action::IdentityAppStep {} => GithubStep::App,
-        Action::IdentityAppReset {} => GithubStep::Reset,
+        Action::IdentityAppReset {} => GithubStep::StartOver,
+        Action::IdentityAddApp {} => GithubStep::AddApp,
+        Action::IdentityCloseCard {} => GithubStep::CloseCard,
+        Action::IdentityContinueApp { client_id } => GithubStep::ContinueApp(client_id),
+        Action::IdentityRemoveApp { client_id } => GithubStep::RemoveApp(client_id),
+        Action::IdentitySetUpAgain { client_id } => GithubStep::SetUpAgain(client_id),
+        Action::IdentityConnectWith { client_id, bot, again } => GithubStep::ConnectWith { client_id, bot, again },
         Action::IdentityOpenSettings {} => GithubStep::OpenSettings,
         Action::IdentityOpenInstall {} => GithubStep::OpenInstall,
         Action::IdentityRemove { id } => GithubStep::Remove(id),

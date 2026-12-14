@@ -3,12 +3,13 @@
 // signed in, so boxes keep working with this app closed.
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
-import type { AccountRow, CatalogPage, FlowModel, GithubModel } from "../model";
+import type { AccountRow, AppRow, CatalogPage, FlowModel, GithubModel } from "../model";
 import { Button, CALLOUT_SEMIBOLD, CAPTION, HEADLINE } from "../widgets";
 import { Note, Section } from "./form";
 
 const INTRO =
   "The GitHub logins Discobox can act as. Connect one by signing in on github.com; the computer keeps it signed in, so boxes keep working with this app closed.";
+const FORGETS = "This forgets the app here. If it still exists on GitHub, delete it there too.";
 const PERMISSIONS = "Contents, pull requests and issues (read and write), metadata (read-only).";
 
 function Dot({ tone }: { tone: string }) {
@@ -36,16 +37,20 @@ function AppSetup({ m }: { m: GithubModel }) {
   return (
     <col w="full" pad={14} gap={12} radius={8} fill="canvas" border="accent" borderWidth={1}>
       <col gap={3}>
-        <text {...HEADLINE}>Set up your GitHub app</text>
-        <text {...CAPTION} wrap>Discobox signs in to GitHub through an app that you own, so nothing is shared and there is no secret to keep. Three steps, once.</text>
+        <text {...HEADLINE}>{m.cardName === "" ? "Set up a GitHub app" : `Set up ${m.cardName}`}</text>
+        <text {...CAPTION} wrap>Discobox signs in to GitHub through an app that you own, so nothing is shared and there is no secret to keep. Three steps, once for each app.</text>
       </col>
       <StepRow n={1} at={at} title="Create the app on GitHub">
         <text {...CAPTION} wrap>{`Discobox opens GitHub with everything filled in; you press “Create GitHub app”. It asks for: ${PERMISSIONS} Installable by any account, no webhook.`}</text>
         <text {...CAPTION}>App name</text>
         {at === 1 && <slot name="github-app-name" />}
         <text {...CAPTION} color="text-tertiary" wrap>Must be unique on GitHub, and is shown to people who approve the app. One app serves every computer, so it isn’t named for this one.</text>
+        <text {...CAPTION}>Owner</text>
+        {at === 1 && <slot name="github-app-owner" />}
+        <text {...CAPTION} color="text-tertiary" wrap>Your own login, or the name of an org that should own the app. For an org you need to be one of its owners.</text>
         <row gap={10} align="center">
           <Button key="app-create" title="Create on GitHub" prominent disabled={busy} onPress={() => dispatch({ type: "identityAppStep" })} />
+          {m.canClose && <Button key="app-close" title="Cancel" onPress={() => dispatch({ type: "identityCloseCard" })} />}
           {busy && at === 1 && <text {...CAPTION}>{m.busy}</text>}
         </row>
       </StepRow>
@@ -56,7 +61,7 @@ function AppSetup({ m }: { m: GithubModel }) {
           <Button key="app-check-device" title="Check it" disabled={busy} onPress={() => dispatch({ type: "identityAppStep" })} />
           {busy && at === 2 && <text {...CAPTION}>{m.busy}</text>}
         </row>
-        <text {...CAPTION} color="text-tertiary" wrap>Check it asks GitHub for a sign-in code. If Device Flow is still off, it says so here.</text>
+        <text {...CAPTION} color="text-tertiary" wrap>Check it asks GitHub for a sign-in code. If Device Flow is still off, it says so here. If the app is gone from GitHub, it says that too.</text>
       </StepRow>
       <StepRow n={3} at={at} title="Install it where you work">
         <text {...CAPTION} wrap>Install the app on your own account and on each org whose repositories it should reach. An org owner has to approve it.</text>
@@ -65,6 +70,34 @@ function AppSetup({ m }: { m: GithubModel }) {
           <Button key="app-installed" title="I’ve installed it" onPress={() => dispatch({ type: "identityAppStep" })} />
         </row>
       </StepRow>
+      {at > 1 && (
+        <row w="full" gap={10} align="center">
+          <Button key="app-start-over" title="Start over" onPress={() => dispatch({ type: "identityAppReset" })} />
+          <text {...CAPTION} color="text-tertiary" wrap grow={1}>{FORGETS}</text>
+        </row>
+      )}
+    </col>
+  );
+}
+
+function AppItem({ a }: { a: AppRow }) {
+  return (
+    <col px={12} py={9} gap={6} key={`app-${a.clientId}`}>
+      <row w="full" gap={10} align="center">
+        <col grow={1} minW={0} gap={1}>
+          <text {...CALLOUT_SEMIBOLD} noWrap truncate>{a.name}</text>
+          <text {...CAPTION} noWrap>{`Owner: ${a.owner} · ${a.logins === 1 ? "1 login" : `${a.logins} logins`}`}</text>
+        </col>
+        <Pill text={a.status} tone={a.tone} />
+        <row gap={6} align="center">
+          {a.unfinished && <Button key={`app-continue-${a.clientId}`} title="Continue setup" prominent onPress={() => dispatch({ type: "identityContinueApp", clientId: a.clientId })} />}
+          {a.missing && <Button key={`app-again-${a.clientId}`} title="Set up again" prominent onPress={() => dispatch({ type: "identitySetUpAgain", clientId: a.clientId })} />}
+          <Button key={`app-remove-${a.clientId}`} title={a.missing ? "Remove" : "Remove from Discobox"} onPress={() => dispatch({ type: "identityRemoveApp", clientId: a.clientId })} />
+        </row>
+      </row>
+      {a.missing && (
+        <text {...CAPTION} color="accent" wrap>GitHub doesn’t have this app any more; it was probably deleted there. Logins made through it need a new app. “Set up again” forgets it here and starts a new one.</text>
+      )}
     </col>
   );
 }
@@ -85,7 +118,7 @@ function Account({ a }: { a: AccountRow }) {
       <row w="full" gap={10} align="center">
         <col grow={1} minW={0} gap={1}>
           <text {...CALLOUT_SEMIBOLD} noWrap truncate>{a.login}</text>
-          <text {...CAPTION} noWrap>{a.kind}</text>
+          <text {...CAPTION} noWrap truncate>{a.app === "" ? a.kind : `${a.kind} · through ${a.app}`}</text>
         </col>
         <Pill text={a.status} tone={a.tone} />
         <row gap={6} align="center">
@@ -95,6 +128,7 @@ function Account({ a }: { a: AccountRow }) {
           <Button key={`remove-${a.id}`} title="Remove" onPress={() => dispatch({ type: "identityRemove", id: a.id })} />
         </row>
       </row>
+      {a.needsApp && <text {...CAPTION} color="accent" wrap>The app this came through is gone from GitHub, so it can’t refresh. Reconnect it through another app.</text>}
       {a.orgs.length > 0 && (
         <row w="full" gap={5} align="center" wrap>
           {a.orgs.map((o) => <Pill key={`org-${a.id}-${o}`} text={o} />)}
@@ -114,6 +148,24 @@ function Device({ f, m }: { f: FlowModel; m: GithubModel }) {
       </col>
     );
   }
+  if (f.stage === "choose") {
+    return (
+      <col w="full" pad={14} gap={9} radius={8} fill="canvas" border="border" borderWidth={1}>
+        <text {...HEADLINE}>Which GitHub app?</text>
+        <text {...CAPTION} wrap>Sign in through the app that owns the repositories you want boxes to reach.</text>
+        {f.apps.map((a) => (
+          <row w="full" gap={10} align="center" key={`choose-${a.clientId}`}>
+            <col grow={1} minW={0} gap={1}>
+              <text {...CALLOUT_SEMIBOLD} noWrap truncate>{a.name}</text>
+              <text {...CAPTION} noWrap>{`Owner: ${a.owner}`}</text>
+            </col>
+            <Button key={`choose-with-${a.clientId}`} title="Sign in with this app" prominent onPress={() => dispatch({ type: "identityConnectWith", clientId: a.clientId, bot: f.bot, again: f.again ?? null })} />
+          </row>
+        ))}
+        <row><Button key="choose-cancel" title="Cancel" onPress={() => dispatch({ type: "identityCancel" })} /></row>
+      </col>
+    );
+  }
   const who = f.bot ? "a bot login" : "your login";
   return (
     <col w="full" pad={14} gap={9} radius={8} fill="canvas" border="border" borderWidth={1}>
@@ -121,6 +173,7 @@ function Device({ f, m }: { f: FlowModel; m: GithubModel }) {
       <text {...CAPTION} wrap>
         {f.bot ? "Sign in to github.com as the bot, not as you: use a private window, or sign out first. Then enter this code." : "Open GitHub, then enter this code."}
       </text>
+      {f.app !== "" && <text {...CAPTION} color="text-tertiary">{`Signing in through ${f.app}.`}</text>}
       <row gap={12} align="center">
         <row h={38} px={14} center radius={6} fill="surface" border="border" borderWidth={1}>
           <text size={20} weight={600} mono color="text" selectable>{f.code === "" ? "…" : f.code}</text>
@@ -157,22 +210,21 @@ function TokenForm() {
 }
 
 export function github(m: GithubModel, c: CatalogPage): Child[] {
-  const ready = m.app === "ready";
   const out: Child[] = [
     <col w="full" gap={4}>
       <text {...HEADLINE}>GitHub</text>
       <text {...CAPTION} wrap>{INTRO}</text>
     </col>,
   ];
-  if (!ready) out.push(<AppSetup m={m} />);
-  else {
+  if (m.app !== "closed") out.push(<AppSetup m={m} />);
+  if (m.apps.length > 0) {
     out.push(
-      <row w="full" h={32} px={12} gap={8} align="center" radius={8} fill="canvas" border="border" borderWidth={1}>
-        <Dot tone="ok" />
-        <text {...CALLOUT_SEMIBOLD}>Your GitHub app</text>
-        <text {...CAPTION} mono noWrap grow={1}>{m.appName}</text>
-        <Button key="app-reset" title="Set up again" onPress={() => dispatch({ type: "identityAppReset" })} />
+      <row w="full" gap={8} align="center">
+        <text {...CALLOUT_SEMIBOLD} grow={1}>GitHub apps</text>
+        {m.app === "closed" && <Button key="app-add" title="Add another GitHub App" onPress={() => dispatch({ type: "identityAddApp" })} />}
       </row>,
+      <Section rows={m.apps.map((a) => <AppItem a={a} />)} />,
+      <text {...CAPTION} color="text-tertiary" wrap>{`Remove from Discobox: ${FORGETS}`}</text>,
     );
   }
   if (m.error !== undefined) out.push(<text {...CAPTION} color="accent" wrap>{m.error}</text>);
@@ -189,7 +241,7 @@ export function github(m: GithubModel, c: CatalogPage): Child[] {
       </row>,
     );
   }
-  const off = !ready || !c.connected;
+  const off = !m.ready || !c.connected;
   out.push(
     <row w="full" gap={8} align="center" opacity={off ? 0.5 : 1}>
       <text {...CALLOUT_SEMIBOLD} grow={1}>Accounts</text>

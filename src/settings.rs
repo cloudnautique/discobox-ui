@@ -453,6 +453,7 @@ pub struct Settings {
     pub github: crate::github_accounts::Accounts,
     /// The name the GitHub app is made with: asked for in the setup card.
     pub github_app_name: TextEdit,
+    pub github_app_owner: TextEdit,
     pub github_token: TextEdit,
     pub github_scope: TextEdit,
     pub catalog_host: Option<String>,
@@ -640,6 +641,7 @@ impl Settings {
             credentials: crate::credentials::Panel::default(),
             github: Default::default(),
             github_app_name: TextEdit::new(crate::github_app::suggested_name()),
+            github_app_owner: TextEdit::new(""),
             github_token: TextEdit::new(""),
             github_scope: TextEdit::new(""),
             catalog_host: None,
@@ -676,6 +678,10 @@ impl Settings {
     }
 
     pub fn set_tab(&mut self, tab: Tab) {
+        if self.tab == Tab::Credentials && tab != Tab::Credentials {
+            self.clear_github_drafts();
+            self.github.token_form = false;
+        }
         self.tab = tab;
         self.sync_catalog();
     }

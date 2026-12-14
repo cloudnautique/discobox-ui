@@ -13,7 +13,12 @@ impl Settings {
     pub fn github_env(&self) -> Env {
         let project = self.catalog_project().cloned();
         let demo = project.as_ref().is_some_and(|p| p.client.is_demo());
-        Env { project, demo, app_name: self.github_app_name.text.clone() }
+        Env {
+            project,
+            demo,
+            app_name: self.github_app_name.text.clone(),
+            app_owner: self.github_app_owner.text.clone(),
+        }
     }
 
     /// Shown (or the computer changed): take the saved app and read the accounts.
@@ -22,42 +27,87 @@ impl Settings {
             return;
         }
         let env = self.github_env();
-        let saved = self.prefs.github_app.clone();
-        self.github.show(&env, saved.as_ref(), &mut self.jobs, wrap);
+        if self.github.sync_scope(&env) {
+            self.clear_github_drafts();
+        }
+        let saved = self.prefs.github_apps.clone();
+        self.github.show(&env, &saved, &mut self.jobs, wrap);
+    }
+
+    /// The pasted token and where it may be used are never kept past the form: not on Cancel, not
+    /// on leaving the tab, not when the computer changes.
+    pub fn clear_github_drafts(&mut self) {
+        self.github_token = rune::TextEdit::new("");
+        self.github_scope = rune::TextEdit::new("");
     }
 
     pub fn apply_github(&mut self, update: Update) {
         let env = self.github_env();
+        if self.github.sync_scope(&env) {
+            self.clear_github_drafts();
+        }
         self.github.apply(&env, &mut self.jobs, wrap, update);
         self.save_github_app();
     }
 
     /// Writes the app to preferences, here and in the main window, when it changed.
     pub fn save_github_app(&mut self) {
-        if std::mem::take(&mut self.github.app_changed) {
-            let app = self.github.app.clone();
-            self.patch(move |p| p.github_app = app.clone());
+        if std::mem::take(&mut self.github.apps_changed) {
+            let apps = self.github.apps.clone();
+            self.patch(move |p| p.github_apps = apps.clone());
         }
+    }
+
+    /// Your own GitHub login, if a login of yours is listed: the Owner field's default.
+    fn own_login(&self) -> String {
+        use crate::github_accounts::Kind;
+        self.github.accounts.iter().find(|a| a.kind == Kind::User).map(|a| a.login.clone()).unwrap_or_default()
     }
 
     pub fn github_step(&mut self, step: GithubStep) {
         let env = self.github_env();
+        if self.github.sync_scope(&env) {
+            self.clear_github_drafts();
+        }
         let github = &mut self.github;
         match step {
             GithubStep::App => github.app_step(&env, &mut self.jobs, wrap),
-            GithubStep::Reset => github.app_reset(&env),
+            GithubStep::StartOver => github.start_over(),
+            GithubStep::AddApp => {
+                github.begin_add();
+                // A new App is named afresh and owned by you until another owner is typed.
+                self.github_app_name = rune::TextEdit::new(crate::github_app::suggested_name());
+                self.github_app_owner = rune::TextEdit::new(self.own_login());
+            }
+            GithubStep::CloseCard => github.close_card(),
+            GithubStep::ContinueApp(id) => github.continue_setup(&id),
+            GithubStep::RemoveApp(id) => github.remove_app(&id),
+            GithubStep::SetUpAgain(id) => {
+                let owner = github.apps.iter().find(|a| a.client_id == id).map(|a| a.owner.clone());
+                github.set_up_again(&id);
+                self.github_app_name = rune::TextEdit::new(crate::github_app::suggested_name());
+                let own = self.own_login();
+                self.github_app_owner = rune::TextEdit::new(owner.filter(|o| !o.is_empty()).unwrap_or(own));
+            }
             GithubStep::OpenSettings => github.open_settings(&env),
             GithubStep::OpenInstall => github.open_install(&env),
-            GithubStep::Connect { bot } => github.connect(&env, &mut self.jobs, wrap, bot, None),
-            GithubStep::Reconnect(id) => github.connect(&env, &mut self.jobs, wrap, false, Some(id)),
+            GithubStep::Connect { bot } => github.connect(&env, &mut self.jobs, wrap, bot, None, None),
+            GithubStep::ConnectWith { client_id, bot, again } => {
+                github.connect(&env, &mut self.jobs, wrap, bot, again, Some(client_id))
+            }
+            GithubStep::Reconnect(id) => github.connect(&env, &mut self.jobs, wrap, false, Some(id), None),
             GithubStep::OpenDevice => github.open_device(&env),
             GithubStep::Approve => github.approve(&env, &mut self.jobs, wrap),
-            GithubStep::Cancel => github.cancel(),
+            GithubStep::Cancel => {
+                github.cancel();
+                self.clear_github_drafts();
+            }
             GithubStep::Break => github.break_one(),
             GithubStep::Remove(id) => github.remove(&env, &mut self.jobs, wrap, &id),
             GithubStep::TokenForm => {
                 github.error = None;
                 github.token_form = !github.token_form;
+                self.clear_github_drafts();
             }
             GithubStep::SaveToken => {
                 let token = Zeroizing::new(std::mem::take(&mut self.github_token.text));
@@ -76,10 +126,16 @@ impl Settings {
 
 pub enum GithubStep {
     App,
-    Reset,
+    StartOver,
+    AddApp,
+    CloseCard,
+    ContinueApp(String),
+    RemoveApp(String),
+    SetUpAgain(String),
     OpenSettings,
     OpenInstall,
     Connect { bot: bool },
+    ConnectWith { client_id: String, bot: bool, again: Option<String> },
     Reconnect(String),
     OpenDevice,
     Approve,

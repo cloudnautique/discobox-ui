@@ -407,6 +407,50 @@ fn settings_catalog_scene(w: &mut settings::Settings, tab: settings::Tab) {
     w.tick();
 }
 
+enum GithubScene {
+    /// The card at step 1, with the Owner field.
+    Add,
+    /// The card at step 2, with Start over.
+    StepTwo,
+    /// An App left at step 2, in the list with Continue setup.
+    Unfinished,
+    /// Two Apps can sign in: Connect asks which.
+    Choose,
+}
+
+/// The GitHub section of Settings ▸ Credentials in the offline demo, which starts with two Apps:
+/// yours, ready, and an `acme` org's that GitHub no longer has.
+fn github_scene(w: &mut settings::Settings, scene: GithubScene) {
+    use crate::settings_github::GithubStep;
+    settings_catalog_scene(w, settings::Tab::Credentials);
+    w.jobs.set_inline(true);
+    match scene {
+        GithubScene::Add => w.github_step(GithubStep::AddApp),
+        GithubScene::StepTwo => {
+            w.github_step(GithubStep::AddApp);
+            w.github_step(GithubStep::App);
+        }
+        GithubScene::Unfinished => {
+            w.github_step(GithubStep::AddApp);
+            w.github_step(GithubStep::App);
+            w.github_step(GithubStep::CloseCard);
+        }
+        GithubScene::Choose => {
+            w.github.apps.push(prefs::GithubApp {
+                client_id: "Iv23demo-lab".into(),
+                slug: "acme-lab".into(),
+                name: "acme-lab".into(),
+                stage: "ready".into(),
+                owner: "acme".into(),
+                ..Default::default()
+            });
+            w.github_step(GithubStep::Connect { bot: false });
+        }
+    }
+    w.tick();
+    w.jobs.set_inline(false);
+}
+
 fn credential_scene(w: &mut settings::Settings, mode: credentials::Mode, edit_routes: bool) {
     settings_catalog_scene(w, settings::Tab::Credentials);
     w.jobs.set_inline(true);
@@ -1845,6 +1889,10 @@ fn main() {
                 }),
                 ("harnesses", |w| settings_catalog_scene(w, settings::Tab::Harnesses)),
                 ("credentials", |w| settings_catalog_scene(w, settings::Tab::Credentials)),
+                ("github-add-app", |w| github_scene(w, GithubScene::Add)),
+                ("github-app-step-two", |w| github_scene(w, GithubScene::StepTwo)),
+                ("github-app-unfinished", |w| github_scene(w, GithubScene::Unfinished)),
+                ("github-choose-app", |w| github_scene(w, GithubScene::Choose)),
                 ("credential-details", |w| credential_scene(w, credentials::Mode::Details, false)),
                 ("credential-routes", |w| credential_scene(w, credentials::Mode::Details, true)),
                 ("credential-rotate", |w| credential_scene(w, credentials::Mode::Rotate, false)),

@@ -16,7 +16,15 @@ reconnect: boolean,
 /**
  * GitHub no longer accepts this login.
  */
-ended: boolean, };
+ended: boolean, 
+/**
+ * The name of the App this login came through, or empty when that isn't known.
+ */
+app: string, 
+/**
+ * The App it came through was deleted on GitHub: the login needs a new one.
+ */
+needsApp: boolean, };
 
 /**
  * Everything a script may ask the app to do: `dispatch({ type: "…", … })`. Anything that doesn't
@@ -26,7 +34,7 @@ ended: boolean, };
  * A script's `disabled` is presentation, not permission: each view's `apply` checks again what
  * the Rust view would have disabled.
  */
-export type Action = { "type": "setSection", section: Section, } | { "type": "closeInspector", } | { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, } | { "type": "taskServices", pane: string, action: Action, } | { "type": "toggleUsage", } | { "type": "usageDetails", } | { "type": "selectBox", key: BoxKey, shift: boolean, add: boolean, } | { "type": "confirmBox", key: BoxKey, action: string, } | { "type": "toggleGroup", name: string, } | { "type": "toggleArchived", } | { "type": "toggleSidebar", key: string, } | { "type": "openPoolResources", host: string, } | { "type": "pickArchived", key: BoxKey, } | { "type": "pickAllArchived", } | { "type": "purgePicked", } | { "type": "setFilter", filter: Filter, } | { "type": "clearFilters", } | { "type": "openLead", key: BoxKey, } | { "type": "toggleInboxSection", state: Work, } | { "type": "setInboxFilter", filter: WorkFilter, } | { "type": "startBox", key: BoxKey, } | { "type": "toggleFiles", } | { "type": "toggleDetails", } | { "type": "setManagerTab", tab: ManagerTab, } | { "type": "setWorkerTab", tab: WorkerTab, } | { "type": "showEarlierSteps", } | { "type": "managerReport", path: string, } | { "type": "managerReportInFiles", } | { "type": "openWorker", key: BoxKey, } | { "type": "reviewWorker", key: BoxKey, } | { "type": "openPanel", tab: PanelTab, } | { "type": "togglePanel", } | { "type": "dockPanel", docked: boolean, } | { "type": "panelBoxMenu", } | { "type": "openDesktopWindow", } | { "type": "openEditor", editor: string, } | { "type": "editorMenu", } | { "type": "toolsMenu", } | { "type": "boxMenu", key: BoxKey, } | { "type": "openTask", key: BoxKey, } | { "type": "toggleTaskServices", } | { "type": "openTaskLink", url: string, } | { "type": "closePool", } | { "type": "refreshPool", } | { "type": "poolMenu", } | { "type": "poolSortMenu", } | { "type": "poolNetwork", } | { "type": "togglePoolBox", id: string, } | { "type": "reviewPoolStop", } | { "type": "reviewPoolClear", } | { "type": "commitPool", } | { "type": "closeNewBox", } | { "type": "newBoxMenu", picker: NewBoxPicker, } | { "type": "toggleNewBoxSecrets", } | { "type": "addNewBoxSecret", } | { "type": "removeNewBoxSecret", id: number, } | { "type": "toggleNewBoxResources", } | { "type": "manageNewBoxResources", } | { "type": "setScope", computer?: string, } | { "type": "catalogComputerMenu", } | { "type": "makeDefaultHarness", id: string, } | { "type": "manageHarness", id: string, } | { "type": "openCredential", id: string, mode: CredentialMode, } | { "type": "refreshCatalog", } | { "type": "kindMenu", } | { "type": "toggleEnrollment", } | { "type": "toggleAdvanced", } | { "type": "setDirectOnly", on: boolean, } | { "type": "showPeerId", } | { "type": "copyPeerId", } | { "type": "copyDiagnostics", } | { "type": "revealDiagnosticsLog", } | { "type": "copyEnrollment", } | { "type": "editCredentialRoutes", } | { "type": "toggleCredentialExpiry", } | { "type": "toggleHarnessSection", key: string, } | { "type": "toggleHarnessManagerDefault", } | { "type": "makeHarnessDefault", } | { "type": "harnessSourceMenu", } | { "type": "openHarnessSource", } | { "type": "reviewHarness", } | { "type": "newBoxForHarness", } | { "type": "toggleHarnessReviewed", } | { "type": "setSettingsTab", tab: SettingsTab, } | { "type": "setTheme", theme: Theme, } | { "type": "setPref", pref: Pref, on: boolean, } | { "type": "testNotification", } | { "type": "restoreNormalRefresh", } | { "type": "compactRailMenu", } | { "type": "saveKeybindings", } | { "type": "restoreKeybindings", } | { "type": "leaderMenu", } | { "type": "selectConnection", id: string, } | { "type": "addConnection", } | { "type": "editConnection", } | { "type": "removeConnection", } | { "type": "connectComputer", id: string, } | { "type": "disconnectComputer", id: string, } | { "type": "shellHome", } | { "type": "shellNewManager", } | { "type": "shellReview", host: string, kind: string, id: string, } | { "type": "shellInbox", } | { "type": "homeReview", host: string, } | { "type": "homeAnswer", host: string, kind: string, id: string, deny: boolean, } | { "type": "shellMenu", } | { "type": "computerMenu", } | { "type": "shellSetup", target: SetupTarget, } | { "type": "identityConnect", bot: boolean, } | { "type": "identityOpenDevice", } | { "type": "identityApprove", } | { "type": "identityCancel", } | { "type": "identityAddToken", } | { "type": "identitySaveToken", } | { "type": "identityBreak", } | { "type": "identityAppStep", } | { "type": "identityAppReset", } | { "type": "identityReconnect", id: string, } | { "type": "identityRemove", id: string, } | { "type": "identityOpenSettings", } | { "type": "identityOpenInstall", } | { "type": "onboardingChoose", host: string, id: string, } | { "type": "onboardingComputer", host: string, } | { "type": "onboardingContinueOn", host: string, } | { "type": "onboardingCancel", } | { "type": "onboardingStart", } | { "type": "onboardingResume", } | { "type": "onboardingCreate", } | { "type": "onboardingGithub", choice: string, } | { "type": "onboardingGithubDiscard", } | { "type": "onboardingOpenManager", } | { "type": "harnessesTab", tab: HarnessTab, } | { "type": "harnessMakeDefault", host: string, id: string, } | { "type": "harnessRunCheck", host: string, id: string, } | { "type": "harnessManage", } | { "type": "harnessSignIn", host: string, id: string, } | { "type": "signInSave", } | { "type": "signInCancel", } | { "type": "signInRetry", } | { "type": "runCommand", command: Command, };
+export type Action = { "type": "setSection", section: Section, } | { "type": "closeInspector", } | { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, } | { "type": "taskServices", pane: string, action: Action, } | { "type": "toggleUsage", } | { "type": "usageDetails", } | { "type": "selectBox", key: BoxKey, shift: boolean, add: boolean, } | { "type": "confirmBox", key: BoxKey, action: string, } | { "type": "toggleGroup", name: string, } | { "type": "toggleArchived", } | { "type": "toggleSidebar", key: string, } | { "type": "openPoolResources", host: string, } | { "type": "pickArchived", key: BoxKey, } | { "type": "pickAllArchived", } | { "type": "purgePicked", } | { "type": "setFilter", filter: Filter, } | { "type": "clearFilters", } | { "type": "openLead", key: BoxKey, } | { "type": "toggleInboxSection", state: Work, } | { "type": "setInboxFilter", filter: WorkFilter, } | { "type": "startBox", key: BoxKey, } | { "type": "toggleFiles", } | { "type": "toggleDetails", } | { "type": "setManagerTab", tab: ManagerTab, } | { "type": "setWorkerTab", tab: WorkerTab, } | { "type": "showEarlierSteps", } | { "type": "managerReport", path: string, } | { "type": "managerReportInFiles", } | { "type": "openWorker", key: BoxKey, } | { "type": "reviewWorker", key: BoxKey, } | { "type": "openPanel", tab: PanelTab, } | { "type": "togglePanel", } | { "type": "dockPanel", docked: boolean, } | { "type": "panelBoxMenu", } | { "type": "openDesktopWindow", } | { "type": "openEditor", editor: string, } | { "type": "editorMenu", } | { "type": "toolsMenu", } | { "type": "boxMenu", key: BoxKey, } | { "type": "openTask", key: BoxKey, } | { "type": "toggleTaskServices", } | { "type": "openTaskLink", url: string, } | { "type": "closePool", } | { "type": "refreshPool", } | { "type": "poolMenu", } | { "type": "poolSortMenu", } | { "type": "poolNetwork", } | { "type": "togglePoolBox", id: string, } | { "type": "reviewPoolStop", } | { "type": "reviewPoolClear", } | { "type": "commitPool", } | { "type": "closeNewBox", } | { "type": "newBoxMenu", picker: NewBoxPicker, } | { "type": "toggleNewBoxSecrets", } | { "type": "addNewBoxSecret", } | { "type": "removeNewBoxSecret", id: number, } | { "type": "toggleNewBoxResources", } | { "type": "manageNewBoxResources", } | { "type": "setScope", computer?: string, } | { "type": "catalogComputerMenu", } | { "type": "makeDefaultHarness", id: string, } | { "type": "manageHarness", id: string, } | { "type": "openCredential", id: string, mode: CredentialMode, } | { "type": "refreshCatalog", } | { "type": "kindMenu", } | { "type": "toggleEnrollment", } | { "type": "toggleAdvanced", } | { "type": "setDirectOnly", on: boolean, } | { "type": "showPeerId", } | { "type": "copyPeerId", } | { "type": "copyDiagnostics", } | { "type": "revealDiagnosticsLog", } | { "type": "copyEnrollment", } | { "type": "editCredentialRoutes", } | { "type": "toggleCredentialExpiry", } | { "type": "toggleHarnessSection", key: string, } | { "type": "toggleHarnessManagerDefault", } | { "type": "makeHarnessDefault", } | { "type": "harnessSourceMenu", } | { "type": "openHarnessSource", } | { "type": "reviewHarness", } | { "type": "newBoxForHarness", } | { "type": "toggleHarnessReviewed", } | { "type": "setSettingsTab", tab: SettingsTab, } | { "type": "setTheme", theme: Theme, } | { "type": "setPref", pref: Pref, on: boolean, } | { "type": "testNotification", } | { "type": "restoreNormalRefresh", } | { "type": "compactRailMenu", } | { "type": "saveKeybindings", } | { "type": "restoreKeybindings", } | { "type": "leaderMenu", } | { "type": "selectConnection", id: string, } | { "type": "addConnection", } | { "type": "editConnection", } | { "type": "removeConnection", } | { "type": "connectComputer", id: string, } | { "type": "disconnectComputer", id: string, } | { "type": "shellHome", } | { "type": "shellNewManager", } | { "type": "shellReview", host: string, kind: string, id: string, } | { "type": "shellInbox", } | { "type": "homeReview", host: string, } | { "type": "homeAnswer", host: string, kind: string, id: string, deny: boolean, } | { "type": "shellMenu", } | { "type": "computerMenu", } | { "type": "shellSetup", target: SetupTarget, } | { "type": "identityConnect", bot: boolean, } | { "type": "identityOpenDevice", } | { "type": "identityApprove", } | { "type": "identityCancel", } | { "type": "identityAddToken", } | { "type": "identitySaveToken", } | { "type": "identityBreak", } | { "type": "identityAppStep", } | { "type": "identityAppReset", } | { "type": "identityAddApp", } | { "type": "identityCloseCard", } | { "type": "identityContinueApp", clientId: string, } | { "type": "identityRemoveApp", clientId: string, } | { "type": "identitySetUpAgain", clientId: string, } | { "type": "identityConnectWith", clientId: string, bot: boolean, again: string | null, } | { "type": "identityReconnect", id: string, } | { "type": "identityRemove", id: string, } | { "type": "identityOpenSettings", } | { "type": "identityOpenInstall", } | { "type": "onboardingChoose", host: string, id: string, } | { "type": "onboardingComputer", host: string, } | { "type": "onboardingContinueOn", host: string, } | { "type": "onboardingCancel", } | { "type": "onboardingStart", } | { "type": "onboardingResume", } | { "type": "onboardingCreate", } | { "type": "onboardingGithub", choice: string, } | { "type": "onboardingGithubDiscard", } | { "type": "onboardingOpenManager", } | { "type": "harnessesTab", tab: HarnessTab, } | { "type": "harnessMakeDefault", host: string, id: string, } | { "type": "harnessRunCheck", host: string, id: string, } | { "type": "harnessManage", } | { "type": "harnessSignIn", host: string, id: string, } | { "type": "signInSave", } | { "type": "signInCancel", } | { "type": "signInRetry", } | { "type": "runCommand", command: Command, };
 
 /**
  * One line of the panel's Activity: what the manager wrote, when.
@@ -81,6 +89,39 @@ export type AnsweredCard = { title: string,
  * *Allowed once* or *Denied*.
  */
 result: string, };
+
+/**
+ * One of the person's GitHub Apps, as a row.
+ */
+export type AppRow = { clientId: string, name: string, 
+/**
+ * `Your account` or the org's login.
+ */
+owner: string, 
+/**
+ * `device`, `install` or `ready`.
+ */
+stage: string, 
+/**
+ * Words for where it is: `Ready`, `Turn on Device Flow`, `Install it`, `Not found on GitHub`.
+ */
+status: string, 
+/**
+ * `ok`, `warn` or `bad`.
+ */
+tone: string, 
+/**
+ * GitHub no longer knows it.
+ */
+missing: boolean, 
+/**
+ * Setup is unfinished (and it still exists): it can be continued.
+ */
+unfinished: boolean, 
+/**
+ * How many of the listed logins came through it.
+ */
+logins: number, };
 
 /**
  * An archived box in the Archived section.
@@ -569,6 +610,18 @@ export type FlowModel = {
  */
 stage: string, bot: boolean, code: string, opened: boolean, reconnecting: boolean, 
 /**
+ * Which App to sign in with (stage `choose`): the ones that can.
+ */
+apps: Array<AppRow>, 
+/**
+ * The login being reconnected, kept for the choice.
+ */
+again?: string, 
+/**
+ * The App the code is for (stage `code`).
+ */
+app: string, 
+/**
  * The account made or reconnected, once connected.
  */
 login?: string, };
@@ -624,9 +677,25 @@ id: string, label: string, selected: boolean, };
 
 export type GithubModel = { 
 /**
- * `start`, `device`, `install` or `ready`.
+ * The setup card's step: `start`, `device` or `install`; `closed` when the card is shut.
  */
-app: string, accounts: Array<AccountRow>, ended?: EndedBanner, flow?: FlowModel, animate: boolean, 
+app: string, 
+/**
+ * The name of the App in the card, once GitHub has made it.
+ */
+cardName: string, 
+/**
+ * Closing the card is allowed: other Apps are listed.
+ */
+canClose: boolean, 
+/**
+ * Every App on this desktop.
+ */
+apps: Array<AppRow>, 
+/**
+ * At least one App can sign a login in.
+ */
+ready: boolean, accounts: Array<AccountRow>, ended?: EndedBanner, flow?: FlowModel, animate: boolean, 
 /**
  * The offline demo: its GitHub steps are stand-ins.
  */
@@ -635,10 +704,6 @@ demo: boolean,
  * What the app is waiting on, in words.
  */
 busy?: string, error?: string, 
-/**
- * The app's name on GitHub, once made.
- */
-appName: string, 
 /**
  * The Add a token form is open (its fields are the slots `github-token` and `github-scope`).
  */

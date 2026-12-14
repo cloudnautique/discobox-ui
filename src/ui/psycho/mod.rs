@@ -333,6 +333,12 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::IdentitySaveToken {}
         | Action::IdentityBreak {}
         | Action::IdentityAppStep {}
+        | Action::IdentityAddApp {}
+        | Action::IdentityCloseCard {}
+        | Action::IdentityContinueApp { .. }
+        | Action::IdentityRemoveApp { .. }
+        | Action::IdentitySetUpAgain { .. }
+        | Action::IdentityConnectWith { .. }
         | Action::IdentityAppReset {}
         | Action::IdentityOpenSettings {}
         | Action::IdentityOpenInstall {}

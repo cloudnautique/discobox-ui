@@ -1006,7 +1006,16 @@ mod settings_window {
         let mut w = catalog_window(Tab::Credentials);
         let page = |w: &Settings| area::model(w).and_then(|m| m.catalog).unwrap();
         let g = page(&w).github.expect("the GitHub section");
-        assert_eq!(g.app, "start");
+        // The demo starts with two Apps: yours, ready, and an org's that GitHub no longer has.
+        assert_eq!((g.app.as_str(), g.apps.len(), g.ready), ("closed", 2, true));
+        let (mine, acme) = (&g.apps[0], &g.apps[1]);
+        assert_eq!((mine.owner.as_str(), mine.status.as_str(), mine.missing), ("Your account", "Ready", false));
+        assert_eq!((acme.owner.as_str(), acme.status.as_str(), acme.missing), ("acme", "Not found on GitHub", true));
+        let login =
+            |g: &super::super::github::GithubModel, l: &str| g.accounts.iter().find(|a| a.login == l).cloned().unwrap();
+        assert_eq!((login(&g, "you").app.as_str(), login(&g, "you").needs_app), ("discobox-demo", false));
+        let bot = login(&g, "acme-bot");
+        assert_eq!((bot.app.as_str(), bot.needs_app, bot.status.as_str()), ("acme-discobox", true, "Needs a new app"));
         let by =
             |g: &super::super::github::GithubModel, login: &str| g.accounts.iter().find(|a| a.login == login).cloned();
         assert_eq!(by(&g, "you").map(|a| a.kind), Some("user login".into()));
@@ -1016,13 +1025,37 @@ mod settings_window {
         assert_eq!(others, ["Registry token"], "GitHub secrets are listed once, in the GitHub section");
 
         let says_app = |w: &Settings, app: &str| assert_eq!(page(w).github.unwrap().app, app);
-        for stage in ["device", "install", "ready"] {
+        // Add another App: three steps, "Start over" at any of them, and it joins the list.
+        area::apply(&mut w, Action::IdentityAddApp {}, None);
+        says_app(&w, "start");
+        for stage in ["device", "install"] {
             area::apply(&mut w, Action::IdentityAppStep {}, None);
             says_app(&w, stage);
         }
+        area::apply(&mut w, Action::IdentityAppReset {}, None);
+        says_app(&w, "start");
+        assert_eq!(page(&w).github.unwrap().apps.len(), 2, "started over: the App was forgotten");
+        w.github_app_owner = rune::TextEdit::new("acme");
+        for stage in ["device", "install", "closed"] {
+            area::apply(&mut w, Action::IdentityAppStep {}, None);
+            says_app(&w, stage);
+        }
+        let g = page(&w).github.unwrap();
+        assert_eq!(g.apps.len(), 3);
+        assert_eq!(g.apps[2].owner, "acme");
+        assert_eq!(w.prefs.github_apps.len(), 3, "the Apps are kept in preferences");
+        // Remove the deleted one, which GitHub no longer has.
+        let gone = g.apps[1].client_id.clone();
+        area::apply(&mut w, Action::IdentityRemoveApp { client_id: gone }, None);
+        assert_eq!(page(&w).github.unwrap().apps.len(), 2);
 
         // A bot login: the code, then the approval, then it is kept on the computer.
+        // Two Apps can sign in now, so Connect asks which.
         area::apply(&mut w, Action::IdentityConnect { bot: true }, None);
+        let choose = page(&w).github.unwrap().flow.expect("the choice");
+        assert_eq!((choose.stage.as_str(), choose.apps.len()), ("choose", 2));
+        let with = choose.apps[0].client_id.clone();
+        area::apply(&mut w, Action::IdentityConnectWith { client_id: with, bot: true, again: None }, None);
         let flow = page(&w).github.unwrap().flow.expect("the code");
         assert_eq!((flow.stage.as_str(), flow.bot, flow.code.is_empty()), ("code", true, false));
         area::apply(&mut w, Action::IdentityApprove {}, None);

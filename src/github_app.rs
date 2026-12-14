@@ -16,6 +16,8 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
 const TIMEOUT: Duration = Duration::from_secs(20);
+/// The longest a manifest listener stays open: the browser wait, and a little more.
+const LISTEN_FOR: Duration = Duration::from_secs(11 * 60);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Endpoints {
@@ -88,6 +90,43 @@ async fn send(request: reqwest::RequestBuilder) -> Result<(u16, Value), String> 
     Ok((status, value))
 }
 
+/// Why a GitHub step failed: the App is gone, or something that may pass.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Failure {
+    /// GitHub doesn’t know the client ID: the App was deleted there.
+    Gone,
+    /// Anything else (a network error, Device Flow off, a refusal): try again.
+    Other(String),
+}
+
+impl From<String> for Failure {
+    fn from(message: String) -> Self {
+        Failure::Other(message)
+    }
+}
+
+impl std::fmt::Display for Failure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Failure::Gone => f.write_str("GitHub doesn’t know this app any more. It was probably deleted on GitHub."),
+            Failure::Other(message) => f.write_str(message),
+        }
+    }
+}
+
+/// Whether an answer from the device endpoints means the client ID no longer exists.
+///
+/// GitHub documents `incorrect_client_credentials` for the access-token poll ("you must pass your
+/// app's client ID") but says nothing of what `POST /login/device/code` returns for an unknown
+/// client ID (docs.github.com ▸ Authorizing OAuth apps ▸ Device flow ▸ Error codes). So, as
+/// agreed: any 404, or an `error` of `incorrect_client_credentials` or `Not Found`, or a bare
+/// `message` of `Not Found`, means gone. Every other refusal is temporary.
+pub fn client_gone(status: u16, body: &Value) -> bool {
+    status == 404
+        || matches!(body["error"].as_str(), Some("incorrect_client_credentials" | "Not Found"))
+        || body["message"].as_str() == Some("Not Found")
+}
+
 /// Opens a page in the person's browser. Only `http(s)` addresses are opened.
 pub fn open_url(url: &str) -> Result<(), String> {
     if !(url.starts_with("https://") || url.starts_with("http://")) {
@@ -153,9 +192,37 @@ pub fn name_problem(name: &str) -> Option<&'static str> {
     }
 }
 
+/// What is wrong with an owner (an org's login), or `None`: empty means the person's own account.
+pub fn owner_problem(owner: &str) -> Option<&'static str> {
+    let owner = owner.trim();
+    if owner.is_empty() {
+        None
+    } else if owner.len() > 39 || !owner.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        Some("An owner is an account or org name: letters, digits and hyphens.")
+    } else {
+        None
+    }
+}
+
+/// Where GitHub's "Register new GitHub App" page is: under the person's settings, or an org's.
+pub fn new_app_path(owner: &str) -> String {
+    match owner.trim() {
+        "" => "/settings/apps/new".to_owned(),
+        org => format!("/organizations/{org}/settings/apps/new"),
+    }
+}
+
+/// The App's settings page on GitHub.
+pub fn app_settings_url(endpoints: &Endpoints, owner: &str, slug: &str) -> String {
+    match owner.trim() {
+        "" => format!("{}/settings/apps/{slug}", endpoints.web),
+        org => format!("{}/organizations/{org}/settings/apps/{slug}", endpoints.web),
+    }
+}
+
 /// The page the browser opens first: it posts the manifest to GitHub on load.
-pub fn manifest_page(endpoints: &Endpoints, manifest: &Value, state: &str) -> String {
-    let action = format!("{}/settings/apps/new?state={}", endpoints.web, state);
+pub fn manifest_page(endpoints: &Endpoints, manifest: &Value, state: &str, owner: &str) -> String {
+    let action = format!("{}{}?state={}", endpoints.web, new_app_path(owner), state);
     let attr = |s: &str| s.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;");
     format!(
         "<!doctype html><meta charset=utf-8><title>Discobox</title>\
@@ -178,7 +245,7 @@ pub struct Listener {
 
 /// Starts the listener: `/start` posts the manifest, `/callback` receives the code. It serves
 /// until the code arrives or the receiver is dropped.
-pub async fn listen(endpoints: Endpoints, name: String) -> Result<Listener, String> {
+pub async fn listen(endpoints: Endpoints, name: String, owner: String) -> Result<Listener, String> {
     use rand::RngCore;
     let socket = TcpListener::bind(("127.0.0.1", 0)).await.map_err(|e| format!("Couldn’t listen for GitHub: {e}"))?;
     let port = socket.local_addr().map_err(|e| e.to_string())?.port();
@@ -190,8 +257,22 @@ pub async fn listen(endpoints: Endpoints, name: String) -> Result<Listener, Stri
     let manifest = manifest(&name, &format!("http://127.0.0.1:{port}/callback"));
     tokio::spawn(async move {
         let mut tx = Some(tx);
+        let deadline = tokio::time::Instant::now() + LISTEN_FOR;
         loop {
-            let Ok((mut conn, _)) = socket.accept().await else { return };
+            // The listener belongs to the attempt: it ends when the code's receiver is dropped
+            // (cancelled, replaced, timed out) and in any case after `LISTEN_FOR`.
+            let closed = async {
+                match tx.as_mut() {
+                    Some(tx) => tx.closed().await,
+                    None => std::future::pending().await,
+                }
+            };
+            let accepted = tokio::select! {
+                accepted = socket.accept() => accepted,
+                () = closed => return,
+                () = tokio::time::sleep_until(deadline) => return,
+            };
+            let Ok((mut conn, _)) = accepted else { return };
             let mut buf = vec![0u8; 4096];
             let n = tokio::time::timeout(Duration::from_secs(5), conn.read(&mut buf)).await.ok().and_then(Result::ok);
             let head = String::from_utf8_lossy(&buf[..n.unwrap_or(0)]).into_owned();
@@ -200,7 +281,7 @@ pub async fn listen(endpoints: Endpoints, name: String) -> Result<Listener, Stri
             let query =
                 |k: &str| url.as_ref().and_then(|u| u.query_pairs().find(|(q, _)| q == k).map(|(_, v)| v.into_owned()));
             let (status, body) = match url.as_ref().map(|u| u.path()) {
-                Some("/start") => ("200 OK", manifest_page(&endpoints, &manifest, &want)),
+                Some("/start") => ("200 OK", manifest_page(&endpoints, &manifest, &want, &owner)),
                 Some("/callback") if query("state").as_deref() == Some(want.as_str()) => match query("code") {
                     Some(code) => {
                         if let Some(tx) = tx.take() {
@@ -271,26 +352,33 @@ fn five() -> u64 {
     5
 }
 
-pub async fn device_code(endpoints: &Endpoints, client_id: &str) -> Result<DeviceCode, String> {
+pub async fn device_code(endpoints: &Endpoints, client_id: &str) -> Result<DeviceCode, Failure> {
     let request = client()?
         .post(format!("{}/login/device/code", endpoints.web))
         .header("Accept", "application/json")
         .header("Content-Type", "application/x-www-form-urlencoded")
         .body(form(&[("client_id", client_id)]));
     let (status, body) = send(request).await?;
+    if client_gone(status, &body) {
+        return Err(Failure::Gone);
+    }
     if let Some(error) = body["error"].as_str() {
-        return Err(match error {
+        return Err(Failure::Other(match error {
             "device_flow_disabled" => {
                 "Device Flow is off for this app. Tick “Enable Device Flow” in its settings on GitHub.".to_owned()
             }
-            "incorrect_client_credentials" => "GitHub doesn’t know this client ID.".to_owned(),
             other => format!("GitHub refused the sign-in: {other}."),
-        });
+        }));
     }
     if !(200..300).contains(&status) {
-        return Err(format!("GitHub refused the sign-in (HTTP {status})."));
+        return Err(Failure::Other(format!("GitHub refused the sign-in (HTTP {status}).")));
     }
-    serde_json::from_value(body).map_err(|_| "GitHub’s answer had no sign-in code.".to_owned())
+    serde_json::from_value(body).map_err(|_| Failure::Other("GitHub’s answer had no sign-in code.".to_owned()))
+}
+
+/// Asks whether GitHub still knows the App: a device-code request, whose code is dropped unused.
+pub async fn probe(endpoints: &Endpoints, client_id: &str) -> Result<(), Failure> {
+    device_code(endpoints, client_id).await.map(drop)
 }
 
 /// What the tokens are, as GitHub sent them.
@@ -321,7 +409,7 @@ pub enum Poll {
     Expired,
 }
 
-pub async fn poll(endpoints: &Endpoints, client_id: &str, device_code: &str) -> Result<Poll, String> {
+pub async fn poll(endpoints: &Endpoints, client_id: &str, device_code: &str) -> Result<Poll, Failure> {
     let request = client()?
         .post(format!("{}/login/oauth/access_token", endpoints.web))
         .header("Accept", "application/json")
@@ -335,19 +423,22 @@ pub async fn poll(endpoints: &Endpoints, client_id: &str, device_code: &str) -> 
     classify_poll(status, &body)
 }
 
-fn classify_poll(status: u16, body: &Value) -> Result<Poll, String> {
+fn classify_poll(status: u16, body: &Value) -> Result<Poll, Failure> {
+    if client_gone(status, body) {
+        return Err(Failure::Gone);
+    }
     if let Some(error) = body["error"].as_str() {
         return match error {
             "authorization_pending" => Ok(Poll::Pending),
             "slow_down" => Ok(Poll::SlowDown(body["interval"].as_u64().unwrap_or(5))),
             "expired_token" => Ok(Poll::Expired),
             "access_denied" => Ok(Poll::Denied),
-            "device_flow_disabled" => Err("Device Flow is off for this app.".to_owned()),
-            other => Err(format!("GitHub refused the sign-in: {other}.")),
+            "device_flow_disabled" => Err(Failure::Other("Device Flow is off for this app.".to_owned())),
+            other => Err(Failure::Other(format!("GitHub refused the sign-in: {other}."))),
         };
     }
     let Some(access) = body["access_token"].as_str().filter(|t| !t.is_empty()) else {
-        return Err(format!("GitHub’s answer had no token (HTTP {status})."));
+        return Err(Failure::Other(format!("GitHub’s answer had no token (HTTP {status}).")));
     };
     let secret = |k: &str| body[k].as_str().filter(|t| !t.is_empty()).map(|t| zeroize::Zeroizing::new(t.to_owned()));
     Ok(Poll::Signed(Tokens {
@@ -492,7 +583,7 @@ pub(crate) mod tests {
             r#"{"id":1,"slug":"discobox-me","name":"discobox-me","client_id":"Iv23abc","client_secret":"S","pem":"P","webhook_secret":"W","html_url":"https://github.com/apps/discobox-me"}"#.into(),
         )])
         .await;
-        let listener = listen(fake.endpoints.clone(), "discobox-me".into()).await.unwrap();
+        let listener = listen(fake.endpoints.clone(), "discobox-me".into(), String::new()).await.unwrap();
         let http = client().unwrap();
         // The first page posts the manifest, with this app's redirect.
         let start = http.get(format!("http://127.0.0.1:{}/start", listener.port)).send().await.unwrap();
@@ -530,7 +621,7 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn the_device_flow_names_a_disabled_app_and_returns_tokens() {
         let off = fake(vec![("/login/device/code", 200, r#"{"error":"device_flow_disabled"}"#.into())]).await;
-        let e = device_code(&off.endpoints, "Iv23abc").await.unwrap_err();
+        let e = device_code(&off.endpoints, "Iv23abc").await.unwrap_err().to_string();
         assert!(e.contains("Enable Device Flow"), "{e}");
 
         let on = fake(vec![
@@ -557,6 +648,76 @@ pub(crate) mod tests {
             "{sent}"
         );
         assert!(sent.to_lowercase().contains("authorization: bearer ghu_x"));
+    }
+
+    /// An App made for an org is created under the org's settings, not the person's.
+    #[test]
+    fn an_org_app_is_made_under_the_orgs_settings() {
+        let e = Endpoints::default();
+        let m = manifest("n", "http://127.0.0.1:1/cb");
+        assert!(manifest_page(&e, &m, "s", "").contains("action=\"https://github.com/settings/apps/new?state=s\""));
+        let page = manifest_page(&e, &m, "s", "acme");
+        assert!(page.contains("action=\"https://github.com/organizations/acme/settings/apps/new?state=s\""), "{page}");
+        assert_eq!(app_settings_url(&e, "acme", "x"), "https://github.com/organizations/acme/settings/apps/x");
+        assert_eq!(app_settings_url(&e, "", "x"), "https://github.com/settings/apps/x");
+        assert_eq!(owner_problem(""), None);
+        assert_eq!(owner_problem("acme-1"), None);
+        assert!(owner_problem("acme/evil").is_some() && owner_problem("a b").is_some());
+        assert!(m["public"] == true, "visibility is unchanged: still public");
+    }
+
+    /// Cancelling or replacing a setup attempt (its receiver dropped) closes its loopback listener.
+    #[tokio::test]
+    async fn the_listener_closes_when_its_attempt_is_dropped() {
+        let fake = fake(vec![]).await;
+        let listener = listen(fake.endpoints.clone(), "n".into(), String::new()).await.unwrap();
+        let port = listener.port;
+        assert!(tokio::net::TcpStream::connect(("127.0.0.1", port)).await.is_ok(), "open while waiting");
+        drop(listener);
+        let mut closed = false;
+        for _ in 0..50 {
+            if tokio::net::TcpStream::connect(("127.0.0.1", port)).await.is_err() {
+                closed = true;
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert!(closed, "the listener outlived its attempt");
+    }
+
+    /// GitHub doesn’t document the device-code answer for an unknown client ID, so a 404 or the
+    /// error names that mean "no such app" are taken as deleted, and nothing else is.
+    #[tokio::test]
+    async fn an_app_deleted_on_github_is_told_from_a_temporary_failure() {
+        for (status, body) in [
+            (404, r#"{"message":"Not Found"}"#),
+            (404, "{}"),
+            (200, r#"{"error":"incorrect_client_credentials"}"#),
+            (200, r#"{"error":"Not Found"}"#),
+            (401, r#"{"error":"incorrect_client_credentials","error_description":"x"}"#),
+        ] {
+            let gone = fake(vec![
+                ("/login/device/code", status, body.into()),
+                ("/login/oauth/access_token", status, body.into()),
+            ])
+            .await;
+            assert_eq!(device_code(&gone.endpoints, "Iv23gone").await.unwrap_err(), Failure::Gone, "{status} {body}");
+            assert_eq!(probe(&gone.endpoints, "Iv23gone").await, Err(Failure::Gone));
+            assert_eq!(poll(&gone.endpoints, "Iv23gone", "dc").await, Err(Failure::Gone), "{status} {body}");
+        }
+        for (status, body) in [
+            (200, r#"{"error":"device_flow_disabled"}"#),
+            (500, "{}"),
+            (403, r#"{"error":"access_denied"}"#),
+            (200, r#"{"error":"slow_down"}"#),
+        ] {
+            let temporary = fake(vec![("/login/device/code", status, body.into())]).await;
+            let e = device_code(&temporary.endpoints, "Iv23abc").await.unwrap_err();
+            assert!(matches!(e, Failure::Other(_)), "{status} {body}: {e:?}");
+        }
+        // Nothing listening is a network error, not a deleted app.
+        let nowhere = Endpoints { web: "http://127.0.0.1:1".into(), api: "http://127.0.0.1:1".into() };
+        assert!(matches!(probe(&nowhere, "Iv23abc").await, Err(Failure::Other(_))));
     }
 
     #[test]

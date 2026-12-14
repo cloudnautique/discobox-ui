@@ -11,7 +11,7 @@ in this checklist has been run against real GitHub yet: where a screen differs, 
    login* and *Add a token* greyed out, and any GitHub secrets the computer already holds listed
    under **Accounts**.
 
-2. **Step 1, create the app.** Press **Create on GitHub**. The button text becomes “Waiting for
+2. **Step 1, create the app.** Leave **Owner** as your login to make the app under your own account, or type an org's name to make it under that org (you must be an owner; the browser opens `github.com/organizations/<org>/settings/apps/new`). Press **Create on GitHub**. The button text becomes “Waiting for
    you to finish creating the app in your browser…”. Your browser opens a page that says “Opening
    GitHub…” and then GitHub's *Register new GitHub App* page, already filled in: name
    `discobox-<this computer>` (it must be unique on GitHub; change it if it is taken), permissions
@@ -33,10 +33,24 @@ in this checklist has been run against real GitHub yet: where a screen differs, 
 
 4. **Step 3, install it.** Press **Open the install page** and install the app on your own account
    and on each org whose repositories boxes should reach (an org owner must approve for org
-   installs). Press **I've installed it**. The card collapses to one row, **Your GitHub app**
-   `<name>` with a *Set up again* button, and the three Connect buttons are enabled.
+   installs). Press **I've installed it**. The card closes and the app is a row under **GitHub apps**
+   (name, owner, *Ready*), and the three Connect buttons are enabled.
 
-5. **Connect a login.** Press **Connect GitHub**. A box shows a code such as `WDJB-MJHT` and
+   **Start over** at step 2 or 3 forgets the app on this desktop and returns to step 1; it never
+   touches GitHub, so delete the app there too if it still exists. **Add another GitHub App**
+   (under the list) makes a second app, for another org say. Leaving a half-made app: its row
+   has **Continue setup**.
+
+   **If an app was deleted on GitHub:** *Check it* (step 2), a sign-in, or a login that ended
+   (the desktop then asks GitHub once whether the app still exists) finds out, and the row says
+   *Not found on GitHub* with **Set up again** and **Remove**; its logins say *Needs a new app*.
+   GitHub's docs name `incorrect_client_credentials` for the access-token request but not for the
+   device-code one, so a 404, or an error of `incorrect_client_credentials` or `Not Found`, is
+   taken as deleted and everything else (offline, Device Flow off, a 5xx) as temporary. To see it
+   without GitHub, use `--demo`: it starts with your app and an `acme` app that is gone.
+
+5. **Connect a login.** Press **Connect GitHub** (with more than one app that can sign in, it first
+   asks **Which GitHub app?**). A box shows a code such as `WDJB-MJHT` and
    “Asking GitHub for a code…” then “The code works for 15 minutes.” Press **Open
    github.com/login/device**, type the code, and authorize. The box says “Waiting for you to
    approve on GitHub…” and then **Connected as `<your login>`**. Under **Accounts** a row appears:
@@ -59,5 +73,7 @@ in this checklist has been run against real GitHub yet: where a screen differs, 
 If something goes wrong: “GitHub sent no refresh token…” means *Expire user authorization tokens*
 is off; “Device Flow is off…” means *Enable Device Flow* is off; “Couldn't save the login: … (HTTP
 4xx)” means the computer refused the secret (its message is shown), which is worth a bug report
-with that text. The setup is remembered in preferences as `githubApp` (client ID, slug, name,
-stage); “Set up again” clears it.
+with that text. The apps are remembered in preferences as `githubApps` (client ID, slug, name,
+stage, owner, whether GitHub still has it, and which logins came through it); an older single
+`githubApp` is moved into the list the first time preferences are read. The app is still created
+public (`"public": true`): whether to allow private apps is undecided.

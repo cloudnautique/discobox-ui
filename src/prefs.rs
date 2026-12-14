@@ -262,8 +262,12 @@ pub struct Prefs {
     /// entries under *Since you were here* are marked new.
     #[serde(deserialize_with = "lenient")]
     pub home_last_viewed_at: Option<f64>,
-    /// The person's own GitHub App, once it is made (`github_app`): the client ID is public.
+    /// The person's GitHub Apps (`github_apps`), one per owner: the client IDs are public.
     #[serde(deserialize_with = "lenient")]
+    pub github_apps: Vec<GithubApp>,
+    /// The single App older versions kept (`github_app`). It is moved into `github_apps` when
+    /// preferences are read and never written back.
+    #[serde(deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
     pub github_app: Option<GithubApp>,
 }
 
@@ -276,6 +280,13 @@ pub struct GithubApp {
     pub name: String,
     /// How far setup got: `device` (turn on Device Flow), `install`, then `ready`.
     pub stage: String,
+    /// Who owns the App on GitHub: an org's login, or empty for the person's own account.
+    pub owner: String,
+    /// GitHub no longer knows this client ID: the App was deleted there.
+    pub missing: bool,
+    /// The secrets (`github-<login>`) that were signed in through this App, since the server
+    /// never says which client ID a login holds.
+    pub logins: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -341,6 +352,7 @@ impl Default for Prefs {
             panel_corner: PanelCorner::TopRight,
             panel_position: None,
             home_last_viewed_at: None,
+            github_apps: Vec::new(),
             github_app: None,
         }
     }
@@ -359,7 +371,14 @@ impl Prefs {
 
     fn parse(data: &[u8]) -> serde_json::Result<Prefs> {
         let object: serde_json::Map<String, Value> = serde_json::from_slice(data)?;
-        serde_json::from_value(Value::Object(object))
+        let mut prefs: Prefs = serde_json::from_value(Value::Object(object))?;
+        if let Some(app) = prefs.github_app.take()
+            && !app.client_id.is_empty()
+            && !prefs.github_apps.iter().any(|a| a.client_id == app.client_id)
+        {
+            prefs.github_apps.insert(0, app);
+        }
+        Ok(prefs)
     }
 
     pub fn load_from(path: &Path) -> Result<Prefs, String> {
@@ -468,6 +487,25 @@ fn detect_computer_name() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The one App older versions kept becomes the first of the list, once, and is not written back.
+    #[test]
+    fn the_single_github_app_of_an_older_version_joins_the_list() {
+        let p = Prefs::parse(br#"{"githubApp":{"clientId":"Iv1","slug":"d","name":"d","stage":"ready"}}"#).unwrap();
+        assert_eq!(p.github_apps.len(), 1);
+        assert_eq!((p.github_apps[0].client_id.as_str(), p.github_apps[0].owner.as_str()), ("Iv1", ""));
+        assert!(!p.github_apps[0].missing);
+        let written = serde_json::to_string(&p).unwrap();
+        assert!(!written.contains("\"githubApp\""), "{written}");
+        let again = Prefs::parse(written.as_bytes()).unwrap();
+        assert_eq!(again.github_apps, p.github_apps);
+        // Both keys present (a file written by both versions): no duplicate.
+        let both =
+            Prefs::parse(br#"{"githubApp":{"clientId":"Iv1"},"githubApps":[{"clientId":"Iv1","owner":"acme"}]}"#)
+                .unwrap();
+        assert_eq!(both.github_apps.len(), 1);
+        assert_eq!(both.github_apps[0].owner, "acme");
+    }
 
     #[test]
     fn defaults_survive_a_partial_or_broken_file() {

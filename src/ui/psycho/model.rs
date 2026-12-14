@@ -333,7 +333,24 @@ pub enum Action {
     IdentitySaveToken {},
     IdentityBreak {},
     IdentityAppStep {},
+    /// "Start over" in the setup card: forgets the App being set up, on this desktop only.
     IdentityAppReset {},
+    IdentityAddApp {},
+    IdentityCloseCard {},
+    IdentityContinueApp {
+        client_id: String,
+    },
+    IdentityRemoveApp {
+        client_id: String,
+    },
+    IdentitySetUpAgain {
+        client_id: String,
+    },
+    IdentityConnectWith {
+        client_id: String,
+        bot: bool,
+        again: Option<String>,
+    },
     IdentityReconnect {
         id: String,
     },
