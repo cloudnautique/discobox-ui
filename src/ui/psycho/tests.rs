@@ -2986,7 +2986,7 @@ mod new_shell {
                 "Discobox",
                 "Computers: Demo",
                 "Home",
-                "NEEDS YOU · 4",
+                "Needs you",
                 "Managers, 1, expanded",
                 "Boxes, 3, expanded",
                 "New manager",
@@ -3122,7 +3122,7 @@ mod new_shell {
         let left: Vec<_> = s.approvals.host_items("demo").filter(|i| i.key.id != "demo-request").cloned().collect();
         s.apply(crate::app::Msg::Approvals { host: "demo".into(), generation, update: Update::Inbox(Ok(left)) }, 1.0);
         assert_eq!(crate::ui::psycho::shell::model(&s, false).needs.len(), 3);
-        says(&scene(s), &["NEEDS YOU · 3"]);
+        says(&scene(s), &["Needs you"]);
     }
 
     /// The demo in the new shell with `id` open.
@@ -3160,7 +3160,7 @@ mod new_shell {
         press(&mut rt, "box-details");
         assert!(rt.state.details_showing() && rt.state.shell.panel.tab == PanelTab::Details);
         let a11y = rt.a11y_json();
-        says(&a11y, &["DETAILS", "TAGS", "Tuck the panel"]);
+        says(&a11y, &["Details", "Tags", "Tuck the panel"]);
         never_says(&a11y, &["Close inspector", "workspace-inspector"]);
         press(&mut rt, "box-details");
         assert!(!rt.state.details_showing());
@@ -3383,7 +3383,7 @@ mod new_shell {
         s.select(BoxRef::new("demo", "demo-ui"));
         s.open_panel(PanelTab::Overview);
         let a11y = scene(s);
-        says(&a11y, &["NEEDS YOU", "Couldn\u{2019}t read requests."]);
+        says(&a11y, &["Needs you", "Couldn\u{2019}t read requests."]);
         never_says(&a11y, &["Nothing needs you."]);
     }
 
@@ -3585,7 +3585,7 @@ mod new_shell {
         never_says(&scene(open_box("demo-manager")), &["box-details"]);
         let mut s = open_box("demo-manager");
         s.open_panel(PanelTab::Details);
-        says(&scene(s), &["DETAILS", "TAGS"]);
+        says(&scene(s), &["Details", "Tags"]);
     }
 
     use crate::app::shell::PanelTab;
@@ -3605,9 +3605,9 @@ mod new_shell {
 
     #[test]
     fn scene_panel() {
-        // Tucked: the pill bar says what needs you, its ports and usage, and how to open it.
+        // Tucked: the pill bar says what needs you, its ports and usage (shortened: the icon tabs take the room), and how to open it.
         let a11y = scene(open_box("demo-ui"));
-        says(&a11y, &["4 needs you", "3 ports", "claude-sonnet 38% \u{b7} 5h / 62% wk", "Open the panel"]);
+        says(&a11y, &["4 needs you", "3 ports", "38% / 62%", "Open the panel"]);
         says(&scene(open_box("demo-tests")), &["No harness"]);
         never_says(&a11y, &["Tuck the panel", "Nothing needs you."]);
 
@@ -3615,7 +3615,7 @@ mod new_shell {
         let mut s = open_box("demo-ui");
         s.open_panel(PanelTab::Overview);
         let a11y = scene(s);
-        says(&a11y, &["Overview", "Services", "NEEDS YOU", "SERVICES AND PORTS", "Usage", "Tuck the panel", "Dock"]);
+        says(&a11y, &["Overview", "Services", "Needs you", "Services and ports", "Usage", "Tuck the panel", "Dock"]);
         says(&a11y, &["Top left", "Top right", "Bottom left", "Bottom right"]);
         says(&a11y, &["Typing in the terminal tucks it back into the pill bar."]);
         never_says(&a11y, &["Workers", "Activity", "Jobs"]);
@@ -3626,7 +3626,7 @@ mod new_shell {
         s.shell.manager_files.clear();
         s.open_panel(PanelTab::Overview);
         let a11y = scene(s);
-        says(&a11y, &["Workers", "Activity", "WORKERS", "JOBS", "No jobs yet.", "Triage 4 new issues", "Manager page"]);
+        says(&a11y, &["Workers", "Activity", "Workers", "Jobs", "No jobs yet.", "Triage 4 new issues", "Manager page"]);
 
         // Docked: Float and its own footer.
         let mut s = open_box("demo-ui");
@@ -3684,7 +3684,7 @@ mod new_shell {
         assert_eq!(signin_phase(&s), Some(crate::app::signin::Phase::Ready));
         let id = s.signin().unwrap().box_id.clone().unwrap();
         let a11y = look(&mut s);
-        says(&a11y, &["Save this sign-in", "THIS SAVES", "Demo subscription sign-in", "Cancel"]);
+        says(&a11y, &["Save this sign-in", "This saves", "Demo subscription sign-in", "Cancel"]);
         // Nothing has been saved yet.
         assert!(
             s.shell
@@ -5083,7 +5083,7 @@ mod new_shell {
         let a11y = scene(harness_step());
         says(
             &a11y,
-            &["STEP 1 OF 2", "Set up a harness", "Every box runs a harness: the coding agent that works in it."],
+            &["Step 1 of 2", "Set up a harness", "Every box runs a harness: the coding agent that works in it."],
         );
         says(&a11y, &["Harness", "Demo agent", "Review agent", "Sign Demo agent in", "Check it runs"]);
         says(&a11y, &["Run the check", "Continue with Demo agent", "Cancel", "Signed in"]);
@@ -5190,7 +5190,7 @@ mod new_shell {
         let a11y = scene_of(&mut s);
         says(&a11y, &["It can create boxes for you", "Only you can approve access"]);
         // It has no GitHub access: nothing asks for it, and the panel has no Read access row.
-        never_says(&a11y, &["Create it", "Read access", "ACCESS REQUEST"]);
+        never_says(&a11y, &["Create it", "Read access", "Access request"]);
         assert!(s.approvals.rows().all(|r| r.key.id != "demo-onboarding-read"));
         // The agent drafts: the app shows it, read-only, and the budget as repositories are added.
         s.shell.onboarding.proposal = crate::app::onboarding::Proposal::parse(
@@ -5228,7 +5228,7 @@ mod new_shell {
         );
         s.tick(210.0);
         assert_eq!(s.shell.onboarding.created, Some(BoxRef::new(&host, "sbx_m")));
-        says(&scene_of(&mut s), &["MANAGER CREATED", "Open terraform-manager", "approve it once in Needs you"]);
+        says(&scene_of(&mut s), &["Manager created", "Open terraform-manager", "approve it once in Needs you"]);
     }
 
     /// The sheet-made manager gets the agent's edited files once it runs, so both ways end the same.
@@ -5281,7 +5281,7 @@ mod new_shell {
             &[
                 "Terminal",
                 "Harness settings",
-                "SO FAR",
+                "So far",
                 "Repositories",
                 "Fork",
                 "Its own repo",
@@ -5290,10 +5290,10 @@ mod new_shell {
                 "Its access",
             ],
         );
-        says(&a11y, &["WHAT IT MAY DO", "Discobox creates what you confirm, as you"]);
+        says(&a11y, &["What it may do", "Discobox creates what you confirm, as you"]);
         says(
             &a11y,
-            &["ACCESS REQUEST \u{b7} GETTING STARTED", "Approve GitHub access", "Details\u{2026}", "Waiting for you"],
+            &["Access request \u{b7} Getting started", "Approve GitHub access", "Details\u{2026}", "Waiting for you"],
         );
         never_says(&a11y, &["Chat", "Welcome back"]);
     }
@@ -5353,7 +5353,7 @@ mod new_shell {
         assert!(s.shell.onboarding.proposal.is_some(), "the proposal was read");
         s.dismiss_proposal_sheet();
         let a11y = scene(s);
-        says(&a11y, &["NEW MANAGER", "terraform-manager", "Works on", "acme/terraform-provider-acme"]);
+        says(&a11y, &["New manager", "terraform-manager", "Works on", "acme/terraform-provider-acme"]);
         says(&a11y, &["Standing job", "Triage new issues every morning", "Source", "discobox-ai/factory-demo"]);
         says(&a11y, &["Created by", "You, in a box of its own", "Create it"]);
         says(&a11y, &["Proposed by Demo agent. Discobox creates it as you; the agent can\u{2019}t create boxes."]);
@@ -6251,7 +6251,7 @@ mod new_shell {
         for t in 0..3 {
             s3.tick(900.0 + f64::from(t) * 7.0);
         }
-        says(&scene(s3), &["NEW MANAGER", "Create it"]);
+        says(&scene(s3), &["New manager", "Create it"]);
     }
 
     /// The Getting started box is archived only after the manager is made; a failed create keeps

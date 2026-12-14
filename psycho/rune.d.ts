@@ -55,8 +55,8 @@ declare module "@rune/ui" {
     pin?: Pin;
     scrollY?: boolean; scrollX?: boolean;
     opacity?: number;
-    /** An elevation name: `card` or `disco-glow` (`Palette::shadow`). */
-    shadow?: "card" | "disco-glow";
+    /** An elevation name: `card`, `control`, `badge-glow` or `disco-glow` (`Palette::shadow`). */
+    shadow?: "card" | "control" | "badge-glow" | "disco-glow";
     role?: Role; label?: string; help?: string; selected?: boolean; focusable?: boolean; disabled?: boolean;
     cursor?: "default" | "pointer" | "text" | "not-allowed" | "grab";
     menuTrigger?: boolean;

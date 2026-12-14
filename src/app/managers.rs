@@ -4,7 +4,7 @@
 //!
 //! Nothing here is stored: the sidebar derives it again whenever the inventory changes.
 
-use crate::app::{Host, natural_cmp};
+use crate::app::{Host, State, natural_cmp};
 use crate::model::Sandbox;
 use std::collections::{HashMap, HashSet};
 
@@ -13,6 +13,52 @@ pub const MANAGER_TAG: &str = "manager";
 
 pub fn is_manager(b: &Sandbox) -> bool {
     b.tag(MANAGER_TAG).is_some()
+}
+
+/// The tag that holds a manager's hue. It is a server tag, so the hue follows the person across
+/// computers and desktops; the views only read it.
+pub const HUE_TAG: &str = "hue";
+
+/// The manager hues of the Act 4 direction, in the order they are handed out.
+pub const HUES: [&str; 4] = ["violet", "orchid", "teal", "ember"];
+
+fn managers_in_order(s: &State) -> Vec<(&str, &str)> {
+    let mut all: Vec<(&str, &str, &str)> = s
+        .hosts
+        .iter()
+        .flat_map(|h| {
+            h.boxes
+                .iter()
+                .filter(|b| is_manager(b) && !b.is_archived())
+                .map(move |b| (b.created_at.as_deref().unwrap_or(""), h.id.as_str(), b.id.as_str()))
+        })
+        .collect();
+    all.sort();
+    all.into_iter().map(|(_, h, b)| (h, b)).collect()
+}
+
+/// The hue of the manager a box is, or works under: the one its tag names, else (a manager made
+/// before hues, or by its agent) the next in order from its place among the managers. Nothing is
+/// written to the box.
+pub fn hue_of(s: &State, host: &str, b: &Sandbox) -> Option<(&'static str, bool)> {
+    let h = s.host(host)?;
+    let mut at = b;
+    let mut worker = false;
+    while !is_manager(at) {
+        at = at.parent_sandbox_id.as_deref().and_then(|id| h.find(id))?;
+        worker = true;
+    }
+    let named = at.tag(HUE_TAG).and_then(|t| HUES.iter().find(|name| **name == t));
+    let hue = named.copied().or_else(|| {
+        let place = managers_in_order(s).iter().position(|(h, id)| *h == host && *id == at.id)?;
+        Some(HUES[place % HUES.len()])
+    })?;
+    Some((hue, worker))
+}
+
+/// The hue a new manager gets: the next in order, wrapping.
+pub fn next_hue(s: &State) -> &'static str {
+    HUES[managers_in_order(s).len() % HUES.len()]
 }
 
 /// A box in a tree, with its depth below the tree's root (a manager, or a top-level box).
@@ -118,6 +164,36 @@ pub fn derive<'a>(hosts: impl IntoIterator<Item = &'a Host>) -> Tree<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_manager_wears_its_tag_else_its_place_and_a_worker_wears_its_managers() {
+        let mut s = crate::app::State::new(vec![crate::hosts::demo()], crate::prefs::Prefs::default());
+        s.jobs.set_inline(true);
+        s.connect_all();
+        for _ in 0..4 {
+            s.tick(0.0);
+        }
+        let (host, manager) = {
+            let (h, b) = s.hosts.iter().find_map(|h| h.boxes.iter().find(|b| is_manager(b)).map(|b| (h, b))).unwrap();
+            (h.id.clone(), b.id.clone())
+        };
+        let hue = |s: &crate::app::State, id: &str| {
+            let h = s.host(&host).unwrap();
+            hue_of(s, &host, h.find(id).unwrap())
+        };
+        let (derived, worker) = hue(&s, &manager).unwrap();
+        assert!(!worker && HUES.contains(&derived));
+        assert_eq!(next_hue(&s), HUES[managers_in_order(&s).len() % HUES.len()]);
+        // A tag wins over position.
+        let want = HUES.iter().find(|h| **h != derived).unwrap();
+        for h in s.hosts.iter_mut() {
+            for b in h.boxes.iter_mut().filter(|b| b.id == manager) {
+                let meta = b.meta.get_or_insert_with(Default::default);
+                meta.tags.get_or_insert_with(Default::default).insert(HUE_TAG.into(), (*want).into());
+            }
+        }
+        assert_eq!(hue(&s, &manager), Some((*want, false)));
+    }
 
     fn host(boxes: &[serde_json::Value]) -> Host {
         let mut h = crate::hosts::demo();

@@ -3,7 +3,7 @@
 // replaced.
 import { dispatch } from "@app";
 import type { ManagerTab, BoxHeaderModel, WorkspaceHeaderModel } from "../model";
-import { Btn, Dot, Pill, T, Tile, boxAttention, boxRunning } from "../shell/kit";
+import { Avatar, Btn, Dot, Pill, T, boxAttention, boxRunning } from "../shell/kit";
 import { Button, CALLOUT, CALLOUT_MEDIUM, CAPTION, IconButton, MenuButton } from "../widgets";
 
 /** A 1 pt border along the bottom edge, inside the padding (`border_sides`). */
@@ -126,24 +126,27 @@ export function boxHeader(_view: unknown, m: BoxHeaderModel) {
   const pending = item.pending !== undefined;
   const primary = h.primary;
   const mgr = m.manager;
-  const tab = (t: string, on: boolean, press: () => void) => (
-    <row key={`box-tab-${t}`} h={26} px={8} center radius={6} fill={on ? "surface" : "hover"} border={on ? "border" : "hover"}
-      borderWidth={1} role="tab" label={t} selected={on} cursor="pointer" focusable hover={on ? "surface" : "selection"}
+  const tab = (t: string, icon: "terminal" | "file" | "activity" | "doc" | "clock", on: boolean, press: () => void) => (
+    <row key={`box-tab-${t}`} h={26} px={8} gap={5} center radius={7} {...(on ? { fill: "surface" as const, shadow: "control" as const } : {})}
+      role="tab" label={t} selected={on} cursor="pointer" focusable hover={on ? "surface" : "hover"}
       {...(on ? {} : { onPress: press })}>
-      <text {...CALLOUT} weight={on ? 600 : 400} color={on ? "text" : "text-secondary"} noWrap>{t}</text>
+      <icon size={14} color={on ? "text" : "text-secondary"}>{icon}</icon>
+      <text size={12.5} weight={500} color={on ? "text" : "text-secondary"} noWrap>{t}</text>
     </row>
   );
-  const MANAGER_TABS: [string, ManagerTab][] = [["Terminal", "terminal"], ["Files", "files"], ["Overview", "overview"], ["Reports", "reports"], ["Jobs", "jobs"]];
+  const MANAGER_TABS: [string, "terminal" | "file" | "activity" | "doc" | "clock", ManagerTab][] = [
+    ["Terminal", "terminal", "terminal"], ["Files", "file", "files"], ["Overview", "activity", "overview"], ["Reports", "doc", "reports"], ["Jobs", "clock", "jobs"],
+  ];
   const tabs = mgr !== undefined
-    ? MANAGER_TABS.map(([t, id]) => tab(t, mgr.tab === id, () => dispatch({ type: "setManagerTab", tab: id })))
-    : [tab("Terminal", !h.filesVisible, () => dispatch({ type: "toggleFiles" })), tab("Files", h.filesVisible, () => dispatch({ type: "toggleFiles" }))];
+    ? MANAGER_TABS.map(([t, icon, id]) => tab(t, icon, mgr.tab === id, () => dispatch({ type: "setManagerTab", tab: id })))
+    : [tab("Terminal", "terminal", !h.filesVisible, () => dispatch({ type: "toggleFiles" })), tab("Files", "file", h.filesVisible, () => dispatch({ type: "toggleFiles" }))];
   const hot = mgr !== undefined ? mgr.attention : attention;
   const pills = m.pills;
   return (
     <col w="full" fill="chrome">
       <row w="full" h={52} px={14} gap={10} align="center">
-        <Tile dark size={28}>{m.initials}</Tile>
-        <col w={150} gap={0}>
+        <Avatar avatar={item.avatar} size={28} />
+        <col w={120} gap={0}>
           <text size={13} weight={600} color="text" noWrap truncate>{item.title}</text>
           <row gap={5} align="center">
             <Dot color={hot ? "accent" : running ? "success" : "text-tertiary"} ring={!hot && !running} size={6} />
@@ -152,10 +155,9 @@ export function boxHeader(_view: unknown, m: BoxHeaderModel) {
             </text>
           </row>
         </col>
-        <row gap={2} pad={2} radius={8} fill="hover" role="tablist" label="Pane">{tabs}</row>
+        <row gap={2} pad={3} radius={9} fill="selection" role="tablist" label="Pane">{tabs}</row>
         <box grow={1} minW={0} />
-        <row key="pill-bar" gap={5} align="center" pad={3} radius={15} fill={pills.open ? "selection" : "canvas"}
-          border={pills.open ? "accent" : "border"} borderWidth={1}>
+        <row key="pill-bar" gap={5} align="center" pad={3} radius={15} {...(pills.open ? { fill: "selection" as const } : {})}>
           {pills.needs > 0 && <Pill k="pill-needs" text={`${pills.needs} needs you`} hot onPress={() => dispatch({ type: "openPanel", tab: "overview" })} />}
           {pills.compact < 4 && pills.workers > 0 && <Pill k="pill-workers" text={`${pills.workers} ${pills.workers === 1 ? "worker" : "workers"}`}
             onPress={() => dispatch({ type: "openPanel", tab: "workers" })} />}
@@ -165,9 +167,10 @@ export function boxHeader(_view: unknown, m: BoxHeaderModel) {
             onPress={() => dispatch({ type: "openPanel", tab: "details" })} />}
           {pills.compact < 3 && <Pill k="pill-usage" text={pills.compact === 0 ? pills.usage.pill : pills.usage.short} hot={pills.usage.hot}
             onPress={() => dispatch({ type: "openPanel", tab: "overview" })} />}
-          <row key="pill-toggle" h={24} px={6} center radius={12} role="button" label={pills.open ? "Tuck the panel" : "Open the panel"}
+          <row key="pill-toggle" h={24} px={6} gap={4} center radius={12} role="button" label={pills.open ? "Tuck the panel" : "Open the panel"}
             cursor="pointer" focusable hover="hover" onPress={() => dispatch({ type: "togglePanel" })}>
-            <text {...T.caption} color="text-tertiary" noWrap>{pills.compact < 2 ? pills.shortcut : "Panel"}</text>
+            <icon size={14} color="text-tertiary">{"panel" as const}</icon>
+            {pills.compact < 2 && <text {...T.caption} color="text-tertiary" noWrap>{pills.shortcut}</text>}
           </row>
         </row>
         {mgr === undefined && <Btn k="box-desktop" kind="ghost" disabled={!h.desktopEnabled} help="Open this box’s desktop in its own window"

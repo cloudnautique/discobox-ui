@@ -87,6 +87,24 @@ export type ArchivedSection = { open: boolean, rows: Array<ArchivedRow>, picked:
 purgeLabel: string, };
 
 /**
+ * A box's avatar: its initials and whose work it is (`docs/design/act4/DESIGN.md` §Avatars).
+ */
+export type Avatar = { 
+/**
+ * `TM`, `T4`.
+ */
+initials: string, 
+/**
+ * A manager's hue (`violet`, `orchid`, `teal`, `ember`), also its workers'; empty for a box
+ * that works for no manager.
+ */
+hue: string, 
+/**
+ * `manager`, `worker` or `box`: a manager draws the hue's base, a worker its tint.
+ */
+kind: string, };
+
+/**
  * A binding's row on the Keybindings page. Its field is the slot `shortcut-<id>` or
  * `command-<index>`.
  */
@@ -176,7 +194,7 @@ actions: Array<string>,
 /**
  * `key=value` or `key` for each tag.
  */
-tags: Array<string>, };
+tags: Array<string>, avatar: Avatar, };
 
 /**
  * A box's identity: the computer it is on and its id. Every box action names one.
@@ -516,6 +534,27 @@ stage: string, bot: boolean, code: string, opened: boolean, reconnecting: boolea
  * The account made or reconnected, once connected.
  */
 login?: string, };
+
+/**
+ * The harness card at the sidebar's foot: the harness and how much of its 5-hour window is used.
+ */
+export type FootCard = { name: string, 
+/**
+ * `38%`.
+ */
+percent: string, 
+/**
+ * *of its 5-hour window*, or the window's own title.
+ */
+window: string, 
+/**
+ * Used, from 0 to 1.
+ */
+used: number, 
+/**
+ * At or over 75%: the meter turns warm.
+ */
+hot: boolean, };
 
 /**
  * How the manager gets GitHub, on the proposal card.
@@ -1753,6 +1792,10 @@ pool: boolean,
  * Collapsed at the bottom of the list; closed boxes the server purges after a day.
  */
 archived: ArchivedSection, harness: HarnessState, 
+/**
+ * The first harness that reports a 5-hour window, when one does.
+ */
+harnessCard?: FootCard, 
 /**
  * The brand row opens the app menu (View › Classic View, Settings): no menu bar here.
  */

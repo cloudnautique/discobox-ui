@@ -1030,7 +1030,10 @@ impl State {
             Some(proposal.config_repo.clone()).filter(|c| !c.is_empty()).or_else(|| slug(&proposal.factory));
         request.discobox_api = Some(true);
         request.prompt = Some(manager_prompt(&proposal));
-        request.tags = Some(manager_tags(&proposal));
+        // Its hue is the next in order, kept as a server tag so every desktop draws the same one.
+        let mut tags = manager_tags(&proposal);
+        tags.insert(super::managers::HUE_TAG.to_owned(), super::managers::next_hue(self).to_owned());
+        request.tags = Some(tags);
         self.shell.onboarding.creating = true;
         self.shell.onboarding.create_error = None;
         let (repo, project) = (proposal.repo.clone(), request.project_id.clone().unwrap_or_default());

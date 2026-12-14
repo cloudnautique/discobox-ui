@@ -139,6 +139,12 @@ impl Palette {
                 // The 1 px highlight along the top edge.
                 rune::Shadow { y: 1.0, color: hex("#ffffff").alpha(0.04), inset: true, ..rune::Shadow::default() },
             ],
+            // A raised control: the secondary button.
+            ("control", false) => vec![layer(1.0, 2.0, hex("#28143c").alpha(0.08))],
+            ("control", true) => vec![layer(1.0, 2.0, Color { r: 0.0, g: 0.0, b: 0.0, a: 0.35 })],
+            // The count badge's glow, at 35% of the card's.
+            ("badge-glow", false) => vec![layer(3.0, 12.0, hex("#d65cff").alpha(0.35))],
+            ("badge-glow", true) => vec![layer(3.0, 12.0, hex("#d65cff").alpha(0.35))],
             // Under needs-you surfaces only.
             ("disco-glow", false) => vec![layer(10.0, 36.0, hex("#d65cff").alpha(0.18))],
             ("disco-glow", true) => vec![layer(10.0, 40.0, hex("#d65cff").alpha(0.22))],

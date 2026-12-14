@@ -118,6 +118,21 @@ pub struct BoxItem {
     pub actions: Vec<String>,
     /// `key=value` or `key` for each tag.
     pub tags: Vec<String>,
+    pub avatar: Avatar,
+}
+
+/// A box's avatar: its initials and whose work it is (`docs/design/act4/DESIGN.md` §Avatars).
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct Avatar {
+    /// `TM`, `T4`.
+    pub initials: String,
+    /// A manager's hue (`violet`, `orchid`, `teal`, `ember`), also its workers'; empty for a box
+    /// that works for no manager.
+    pub hue: String,
+    /// `manager`, `worker` or `box`: a manager draws the hue's base, a worker its tint.
+    pub kind: String,
 }
 
 /// `Grouping`, as the sidebar groups boxes.
@@ -236,6 +251,17 @@ pub struct BoxListModel {
 
 pub fn item(s: &State, h: &Host, b: &Sandbox) -> BoxItem {
     let target = BoxRef::new(&h.id, &b.id);
+    let (hue, worker) = crate::app::managers::hue_of(s, &h.id, b).unzip();
+    let avatar = Avatar {
+        initials: super::workspace::initials(b.title()),
+        hue: hue.unwrap_or_default().to_owned(),
+        kind: match (hue, worker) {
+            (None, _) => "box",
+            (Some(_), Some(true)) => "worker",
+            _ => "manager",
+        }
+        .to_owned(),
+    };
     let indicator = s.box_indicator(h, b);
     let tags = b.meta.as_ref().and_then(|m| m.tags.as_ref());
     BoxItem {
@@ -268,6 +294,7 @@ pub fn item(s: &State, h: &Host, b: &Sandbox) -> BoxItem {
             .flatten()
             .map(|(k, v)| if v.is_empty() { k.clone() } else { format!("{k}={v}") })
             .collect(),
+        avatar,
     }
 }
 

@@ -128,14 +128,16 @@ pub struct BoxHeaderModel {
     pub manager: Option<super::managers::ManagerHeader>,
 }
 
-/// `terraform-manager` → `te`: the first letters of its first two words.
+/// `terraform-manager` → `TM`, `Triage 4 new issues` → `T4`: the first letters of its first two
+/// words; one word gives its first two.
 pub fn initials(name: &str) -> String {
-    name.split(['-', '_', ' '])
-        .filter(|p| !p.is_empty())
-        .take(2)
-        .filter_map(|p| p.chars().next())
-        .flat_map(char::to_lowercase)
-        .collect()
+    let words: Vec<&str> = name.split(|c: char| !c.is_alphanumeric()).filter(|p| !p.is_empty()).collect();
+    let letters: String = match words.as_slice() {
+        [] => String::new(),
+        [one] => one.chars().take(2).collect(),
+        [first, second, ..] => first.chars().take(1).chain(second.chars().take(1)).collect(),
+    };
+    letters.to_uppercase()
 }
 
 /// The line under a box's name in header B, after its lifecycle.
@@ -211,12 +213,12 @@ fn compact_level(m: &BoxHeaderModel, width: f32) -> u8 {
 fn compact_level_with(m: &BoxHeaderModel, width: f32, extra: f32) -> u8 {
     let p = &m.pills;
     let manager = m.manager.is_some();
-    let tabs = if manager { 5.0 * 16.0 + 32.0 * 5.8 + 12.0 } else { 2.0 * 16.0 + 13.0 * 5.8 + 8.0 };
+    let tabs = if manager { 5.0 * 35.0 + 32.0 * 5.8 + 14.0 } else { 2.0 * 35.0 + 13.0 * 5.8 + 26.0 };
     // Tile, name column, tabs, menu, the primary action and Desktop/Details, with a gap between
     // each, the padding either side and a little room for the spacer.
     let buttons = if manager { 66.0 + 26.0 } else { 76.0 + 68.0 + 66.0 + 26.0 };
     let children = if manager { 6.0 } else { 8.0 };
-    let fixed = 28.0 + 150.0 + tabs + buttons + 10.0 * children + 28.0 + 12.0;
+    let fixed = 28.0 + 120.0 + tabs + buttons + 10.0 * children + 28.0 + 12.0;
     let needs = if p.needs > 0 { pill_width(&format!("{} needs you", p.needs)) } else { 0.0 };
     let workers = if p.workers > 0 { pill_width(&format!("{} workers", p.workers)) } else { 0.0 };
     let ports = if p.ports > 0 { pill_width(&format!("{} ports", p.ports)) } else { 0.0 };
@@ -327,5 +329,18 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
             }
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod initials_tests {
+    use super::initials;
+
+    #[test]
+    fn initials_are_two_uppercase_letters() {
+        assert_eq!(initials("terraform-manager"), "TM");
+        assert_eq!(initials("Triage 4 new issues"), "T4");
+        assert_eq!(initials("billing"), "BI");
+        assert_eq!(initials(""), "");
     }
 }

@@ -166,7 +166,7 @@ fn verdict(windows: &[crate::usage::Window]) -> (String, bool) {
     }
 }
 
-fn usage_page(s: &State) -> UsagePageModel {
+pub(super) fn usage_page(s: &State) -> UsagePageModel {
     let now = crate::usage::unix_now();
     let hosts: Vec<_> = s.scoped_hosts().filter(|h| h.connection.is_connected()).collect();
     let many = hosts.len() > 1;
