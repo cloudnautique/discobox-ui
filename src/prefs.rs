@@ -265,6 +265,10 @@ pub struct Prefs {
     /// The person's GitHub Apps (`github_apps`), one per owner: the client IDs are public.
     #[serde(deserialize_with = "lenient")]
     pub github_apps: Vec<GithubApp>,
+    /// Secrets (`github-<login>`) that were made through an App that was since removed here:
+    /// they are shown as such, never as coming through another App.
+    #[serde(deserialize_with = "lenient")]
+    pub github_removed_logins: Vec<String>,
     /// The single App older versions kept (`github_app`). It is moved into `github_apps` when
     /// preferences are read and never written back.
     #[serde(deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
@@ -353,6 +357,7 @@ impl Default for Prefs {
             panel_position: None,
             home_last_viewed_at: None,
             github_apps: Vec::new(),
+            github_removed_logins: Vec::new(),
             github_app: None,
         }
     }

@@ -92,7 +92,7 @@ function AppItem({ a }: { a: AppRow }) {
         <row gap={6} align="center">
           {a.unfinished && <Button key={`app-continue-${a.clientId}`} title="Continue setup" prominent onPress={() => dispatch({ type: "identityContinueApp", clientId: a.clientId })} />}
           {a.missing && <Button key={`app-again-${a.clientId}`} title="Set up again" prominent onPress={() => dispatch({ type: "identitySetUpAgain", clientId: a.clientId })} />}
-          <Button key={`app-remove-${a.clientId}`} title={a.missing ? "Remove" : "Remove from Discobox"} onPress={() => dispatch({ type: "identityRemoveApp", clientId: a.clientId })} />
+          <Button key={`app-remove-${a.clientId}`} title="Remove from Discobox" onPress={() => dispatch({ type: "identityRemoveApp", clientId: a.clientId })} />
         </row>
       </row>
       {a.missing && (

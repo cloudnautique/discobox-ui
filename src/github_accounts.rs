@@ -107,6 +107,8 @@ pub struct Accounts {
     pub apps_changed: bool,
     /// The saved Apps have been taken from preferences.
     loaded: bool,
+    /// Logins made through an App that was removed here (saved with the Apps).
+    pub removed_logins: Vec<String>,
     /// The offline demo's two Apps have been put in the list.
     demo_seeded: bool,
     /// Apps already asked about this visit, so a broken login asks once.
@@ -435,10 +437,22 @@ impl Accounts {
     /// The App a login (by its secret's name) was made through. A login made before Apps were
     /// recorded belongs to the only App there is.
     pub fn app_of(&self, secret_name: &str) -> Option<&GithubApp> {
-        self.apps
-            .iter()
-            .find(|a| a.logins.iter().any(|l| l == secret_name))
-            .or_else(|| if self.apps.len() == 1 { self.apps.first() } else { None })
+        self.apps.iter().find(|a| a.logins.iter().any(|l| l == secret_name)).or_else(|| {
+            let orphan = self.removed_logins.iter().any(|l| l == secret_name);
+            if self.apps.len() == 1 && !orphan { self.apps.first() } else { None }
+        })
+    }
+
+    /// The login came through an App that was removed here.
+    pub fn through_removed_app(&self, secret_name: &str) -> bool {
+        self.removed_logins.iter().any(|l| l == secret_name) && self.app_of(secret_name).is_none()
+    }
+
+    /// Takes the saved list of orphaned logins, once, before the Apps are loaded.
+    pub fn load_removed(&mut self, removed: &[String]) {
+        if !self.loaded {
+            self.removed_logins = removed.to_vec();
+        }
     }
 
     fn app_mut(&mut self, client_id: &str) -> Option<&mut GithubApp> {
@@ -509,6 +523,19 @@ impl Accounts {
 
     /// Forgets an App on this desktop. GitHub is never touched.
     fn forget(&mut self, client_id: &str) {
+        // Its logins stay on the computer; they must not pass to another App by default.
+        let orphans: Vec<String> = self
+            .accounts
+            .iter()
+            .filter(|a| a.kind != Kind::Token && self.app_of(&a.name).is_some_and(|o| o.client_id == client_id))
+            .map(|a| a.name.clone())
+            .chain(self.apps.iter().filter(|a| a.client_id == client_id).flat_map(|a| a.logins.clone()))
+            .collect();
+        for name in orphans {
+            if !self.removed_logins.contains(&name) {
+                self.removed_logins.push(name);
+            }
+        }
         self.apps.retain(|a| a.client_id != client_id);
         self.apps_changed = true;
         if self.app.as_ref().is_some_and(|a| a.client_id == client_id) {
@@ -557,6 +584,7 @@ impl Accounts {
         for app in &mut self.apps {
             app.logins.retain(|l| l != secret_name);
         }
+        self.removed_logins.retain(|l| l != secret_name);
         if let Some(app) = self.app_mut(client_id) {
             app.logins.push(secret_name.to_owned());
         }
@@ -1234,6 +1262,11 @@ mod tests {
         // Remove forgets it here; with none left the card opens at step 1.
         a.cancel();
         a.remove_app("B");
+        // The one App left does not inherit B's login: it came through an App that is gone.
+        assert!(a.app_of("github-bot-x").is_none() && a.through_removed_app("github-bot-x"));
+        // Signing it in again through A is a new fact, and moves it.
+        a.record_login("A", "github-bot-x");
+        assert_eq!(a.app_of("github-bot-x").map(|x| x.client_id.as_str()), Some("A"));
         a.remove_app("A");
         assert!(a.apps.is_empty() && a.card && a.setup == Setup::Start);
     }

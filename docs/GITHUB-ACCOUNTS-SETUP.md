@@ -43,7 +43,7 @@ in this checklist has been run against real GitHub yet: where a screen differs, 
 
    **If an app was deleted on GitHub:** *Check it* (step 2), a sign-in, or a login that ended
    (the desktop then asks GitHub once whether the app still exists) finds out, and the row says
-   *Not found on GitHub* with **Set up again** and **Remove**; its logins say *Needs a new app*.
+   *Not found on GitHub* with **Set up again** and **Remove from Discobox**; its logins say *Needs a new app*.
    GitHub's docs name `incorrect_client_credentials` for the access-token request but not for the
    device-code one, so a 404, or an error of `incorrect_client_credentials` or `Not Found`, is
    taken as deleted and everything else (offline, Device Flow off, a 5xx) as temporary. To see it

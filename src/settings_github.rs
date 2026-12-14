@@ -31,6 +31,7 @@ impl Settings {
             self.clear_github_drafts();
         }
         let saved = self.prefs.github_apps.clone();
+        self.github.load_removed(&self.prefs.github_removed_logins.clone());
         self.github.show(&env, &saved, &mut self.jobs, wrap);
     }
 
@@ -54,7 +55,11 @@ impl Settings {
     pub fn save_github_app(&mut self) {
         if std::mem::take(&mut self.github.apps_changed) {
             let apps = self.github.apps.clone();
-            self.patch(move |p| p.github_apps = apps.clone());
+            let removed = self.github.removed_logins.clone();
+            self.patch(move |p| {
+                p.github_apps = apps.clone();
+                p.github_removed_logins = removed.clone();
+            });
         }
     }
 

@@ -179,7 +179,11 @@ pub fn model(w: &Settings, animate: bool) -> GithubModel {
                 tone,
                 reconnect: a.kind != Kind::Token,
                 ended: a.status == Status::Ended,
-                app: app.map(|app| app.name.clone()).unwrap_or_default(),
+                app: match app {
+                    Some(app) => app.name.clone(),
+                    None if a.kind != Kind::Token && ids.through_removed_app(&a.name) => "a removed app".to_owned(),
+                    None => String::new(),
+                },
                 needs_app,
             }
         })
