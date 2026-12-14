@@ -5437,6 +5437,22 @@ mod new_shell {
         }
     }
 
+    /// The briefing is one paragraph that wraps inside 640 points, its facts in semibold, and says
+    /// its whole sentence to assistive technology.
+    #[test]
+    fn the_briefing_is_one_wrapping_paragraph() {
+        let mut rt = Runtime::new(home_ready(), crate::ui::view, (1400.0, 900.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        rt.frame(0.25);
+        let r = rect_of(&rt, "home-briefing");
+        assert!(r[2] <= 640.5 && r[3] > 10.0, "{r:?}");
+        says(&rt.a11y_json(), &["things are waiting on you."]);
+        let mut narrow = Runtime::new(home_ready(), crate::ui::view, (700.0, 900.0), Env::new(true, 1.0));
+        narrow.frame(0.0);
+        narrow.frame(0.25);
+        assert!(rect_of(&narrow, "home-briefing")[3] > r[3] + 10.0, "it wraps to more lines in a narrow window");
+    }
+
     fn harness_step() -> State {
         let mut s = shell();
         s.open_onboarding(crate::app::onboarding::Step::Harness);

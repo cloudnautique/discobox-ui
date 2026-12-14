@@ -300,16 +300,14 @@ function Computers(p: { computers: HomeComputer[]; wide: boolean }) {
   );
 }
 
-/** The briefing: a wrapping run of words, the key facts in `text`, the rest in `text-secondary`. */
+/** The briefing: one wrapping paragraph, the key facts semibold in `text`, the rest in `text-secondary`. */
 function Briefing({ runs }: { runs: BriefingRun[] }) {
   if (runs.length === 0) return <box />;
   const label = runs.map((r) => r.text).join("");
   return (
-    <row key="home-briefing" w="full" maxW={640} wrap role="group" label={label}>
-      {runs.flatMap((r) => r.text.split(/(?<= )/).filter((w) => w !== "").map((w) => (
-        <text size={15.5} weight={r.strong ? 600 : 400} color={r.strong ? "text" : "text-secondary"} noWrap>{w}</text>
-      )))}
-    </row>
+    <rich key="home-briefing" w="full" maxW={640} size={15.5} wrap role="group" label={label}>
+      {runs.map((r) => ({ text: r.text, weight: r.strong ? 600 : 400, color: r.strong ? "text" as const : "text-secondary" as const }))}
+    </rich>
   );
 }
 
