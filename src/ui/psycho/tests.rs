@@ -5361,6 +5361,57 @@ mod new_shell {
         assert!((feed.0 - managers.0).abs() < 20.0 && feed.1 > managers.1 + 40.0, "stacked: {managers:?} {feed:?}");
     }
 
+    /// In a wide window the two columns end on the same line, whatever the number of managers and
+    /// computers: the last card of each grows to fill. Stacked, nothing stretches.
+    #[test]
+    fn home_columns_end_on_the_same_line() {
+        let bottom = |rt: &Runtime<State>, key: &str| {
+            let r = rect_of(rt, key);
+            r[1] + r[3]
+        };
+        for (managers, labs) in [(1, 0), (3, 0), (1, 1), (3, 1)] {
+            for width in [1100.0_f32, 1500.0] {
+                let mut s = home_ready();
+                if let Some(h) = s.edit_host_inventory("demo") {
+                    let template = h.boxes.iter().find(|b| crate::app::managers::is_manager(b)).cloned().unwrap();
+                    for i in 1..managers {
+                        let mut m = template.clone();
+                        m.id = format!("extra-manager-{i}");
+                        m.display_name = format!("extra-manager-{i}");
+                        h.boxes.push(m);
+                    }
+                }
+                s.jobs.set_inline(true);
+                for lab in 0..labs {
+                    let id = format!("lab{lab}");
+                    s.hosts.push(crate::Host::new(
+                        &id,
+                        "Lab",
+                        "discobox://lab",
+                        false,
+                        crate::Arc::new(crate::DemoClient::new(false)),
+                    ));
+                    s.connect(&id);
+                    s.tick(0.0);
+                    s.tick(0.0);
+                }
+                let mut rt = Runtime::new(s, crate::ui::view, (width, 1100.0), Env::new(true, 1.0));
+                rt.frame(0.0);
+                rt.frame(0.25);
+                let cards: Vec<String> = rt
+                    .elements()
+                    .into_iter()
+                    .filter_map(|e| e.key)
+                    .filter(|k| k.starts_with("home-manager-") || k.starts_with("home-computer-"))
+                    .collect();
+                let last_manager = cards.iter().rfind(|k| k.starts_with("home-manager-")).expect("a manager card");
+                let last_computer = cards.iter().rfind(|k| k.starts_with("home-computer-")).expect("a computer card");
+                let (a, b) = (bottom(&rt, last_manager), bottom(&rt, last_computer));
+                assert!((a - b).abs() < 1.0, "{managers} managers, {} computers, {width} wide: {a} vs {b}", 1 + labs);
+            }
+        }
+    }
+
     fn harness_step() -> State {
         let mut s = shell();
         s.open_onboarding(crate::app::onboarding::Step::Harness);

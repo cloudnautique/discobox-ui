@@ -1574,3 +1574,7 @@ The strings the Act 4 visual direction (`docs/design/act4/DESIGN.md`) added or c
 - The title has the whole row (the shortcut button, *Ctrl+Shift+I*, sits at its right): it wraps to two lines before it is cut off, and the full name is its tooltip and accessible label. The shortcut button’s tooltip and label are *Tuck the panel ({shortcut})*.
 - Under the title, a worker or manager has *Showing* and a menu button, *Worker* or *Manager*, label *{Worker}: {name}. Switch the panel to another box*, tooltip *Switch the panel to this box’s manager or workers · {shortcut} tucks it*. Its menu lists *Manager — {name}* and *Worker — {name}* for each of its workers, the current one checked; choosing one selects that box and the panel stays open. A manager’s menu also ends with *Manager page* (or *Its box* on the page). A box with no manager has no switcher.
 - The footer is the hint and one button: floating, *Typing in the terminal tucks it back into the pill bar.* and **Dock** (beside the terminal, not over it); docked, *Docked beside the terminal.* and **Undock**, which puts it back where it was last dropped.
+
+### 9.6 Home: the two columns end on the same line
+
+- In the wide layout (the window is 860 or more wide, as before) the columns stretch to one height: the last manager card on the left and the last computer card on the right grow to fill, so both columns end on the same line, whether there are one or three managers and one or two computers. Content stays at the top of a card that has grown. Stacked below 860, nothing stretches.

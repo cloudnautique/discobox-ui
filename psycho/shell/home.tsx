@@ -30,9 +30,9 @@ function Para(p: { children: string }) {
   return <text size={13} color="text-secondary" wrap>{p.children}</text>;
 }
 
-function Card(p: { accent?: boolean; pad?: number; gap?: number; children?: Child }) {
+function Card(p: { accent?: boolean; pad?: number; gap?: number; fill?: boolean; children?: Child }) {
   return (
-    <col w="full" pad={p.pad ?? 16} gap={p.gap ?? 8} radius={14} fill="surface" shadow="card"
+    <col w="full" {...(p.fill === true ? { grow: 1 } : {})} pad={p.pad ?? 16} gap={p.gap ?? 8} radius={14} fill="surface" shadow="card"
       {...(p.accent === true ? { border: "activity-attention" as const, borderWidth: 1.5 } : {})}>
       {p.children}
     </col>
@@ -211,11 +211,11 @@ function ActivityBars({ g }: { g: HomeManager }) {
 }
 
 /** A manager: its status, its latest report and its workers. The card opens it. */
-function ManagerCard({ g, animate }: { g: HomeManager; animate: boolean }) {
+function ManagerCard({ g, animate, fill }: { g: HomeManager; animate: boolean; fill: boolean }) {
   const k = `home-manager-${g.key.host}-${g.key.box}`;
   const status = [g.stopped ? "Stopped" : g.item.lifecycleTitle, g.next].filter((x) => x !== undefined).join(" · ");
   return (
-    <col key={k} w="full" radius={14} fill="surface" pad={18} gap={12} shadow="card"
+    <col key={k} w="full" {...(fill ? { grow: 1 } : {})} radius={14} fill="surface" pad={18} gap={12} shadow="card"
       role="button" label={g.name} focusable cursor="pointer" hover="hover"
       onPress={() => dispatch({ type: "selectBox", key: g.key, shift: false, add: false })}>
       <row w="full" gap={12} align="center">
@@ -272,12 +272,12 @@ function Feed(p: { feed: HomeFeedRow[]; title: string; wide: boolean }) {
 function Computers(p: { computers: HomeComputer[]; wide: boolean }) {
   const computers = p.computers;
   return (
-    <col key="home-computers" w="full" gap={8}>
+    <col key="home-computers" w="full" gap={8} {...(p.wide ? { grow: 1 } : {})}>
       <Heading>Your computers</Heading>
-      {computers.length === 0 && <Card pad={12}><text {...T.caption}>No computer is connected.</text></Card>}
-      {computers.map((c) => (
-        <col key={`home-computer-${c.host}`} w="full">
-          <Card pad={12} gap={4}>
+      {computers.length === 0 && <Card pad={12} fill={p.wide}><text {...T.caption}>No computer is connected.</text></Card>}
+      {computers.map((c, i) => (
+        <col key={`home-computer-${c.host}`} w="full" {...(p.wide && i === computers.length - 1 ? { grow: 1 } : {})}>
+          <Card pad={12} gap={4} fill={p.wide && i === computers.length - 1}>
             <row w="full" gap={8} align="center">
               <text size={13} weight={600} color="text" grow={1} minW={0} noWrap truncate>{c.name}</text>
               <text {...T.caption} noWrap>{c.counts}</text>
@@ -347,13 +347,13 @@ export function home(_view: unknown, m: HomeModel) {
       ? <Btn k="home-new-manager" onPress={newManager}>New manager</Btn>
       : undefined;
   const managers = (
-    <col key="home-managers" w="full" gap={8}>
+    <col key="home-managers" w="full" gap={8} {...(m.wide ? { grow: 1 } : {})}>
       <Heading right={ask}>Your managers</Heading>
-      {m.managers.map((g) => <ManagerCard g={g} animate={m.animate} />)}
+      {m.managers.map((g, i) => <ManagerCard g={g} animate={m.animate} fill={m.wide && i === m.managers.length - 1} />)}
     </col>
   );
   const side = (
-    <col key="home-side" w="full" gap={20}>
+    <col key="home-side" w="full" gap={20} {...(m.wide ? { grow: 1 } : {})}>
       <Feed feed={m.feed} title={m.feedTitle} wide={m.wide} />
       <Computers computers={m.computers} wide={m.wide} />
     </col>
@@ -371,7 +371,7 @@ export function home(_view: unknown, m: HomeModel) {
         )}
         <Needs needs={m.needs.filter((n) => n.go.to !== "request")} heading={m.card === undefined && m.answered === undefined} />
         {m.wide ? (
-          <row key="home-columns" w="full" gap={20} align="start">
+          <row key="home-columns" w="full" gap={20} align="stretch">
             <col w={1} grow={5} minW={0}>{managers}</col>
             <col w={1} grow={4} minW={0}>{side}</col>
           </row>
