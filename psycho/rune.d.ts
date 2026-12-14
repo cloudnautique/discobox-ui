@@ -34,6 +34,15 @@ declare module "@rune/ui" {
     mod?: boolean;
   }
 
+  /** What `onDrag` receives: the pointer in the node's own points (`x`, `y`) and as fractions of its size (`fx`, `fy`), and its travel since the press (`dx`, `dy`, in window points). A cancelled drag ends with `phase: "up"` and `cancelled: true`. */
+  export interface DragEvent {
+    kind: "drag";
+    phase: "down" | "move" | "up";
+    x: number; y: number; fx: number; fy: number; dx: number; dy: number;
+    cancelled: boolean;
+    shift?: boolean; alt?: boolean; mod?: boolean;
+  }
+
   export interface Props {
     key?: string;
     w?: Size; h?: Size; minW?: number; minH?: number; maxW?: number; maxH?: number;
@@ -49,6 +58,12 @@ declare module "@rune/ui" {
     center?: boolean;
     wrap?: boolean;
     fill?: Color; hover?: Color; press?: Color;
+    /** Colours painted over `fill`, 2 to 16, spaced evenly: `El::linear_gradient`, or `radial_gradient` with `radial`. There is no gradient border. */
+    gradient?: Color[];
+    /** The gradient's direction in degrees, as in CSS: 0 bottom to top, 90 left to right, 180 top to bottom, 135 toward the bottom right. */
+    angle?: number;
+    /** A radial gradient of this radius in points, centred at `cx`, `cy`. */
+    radial?: number; cx?: number; cy?: number;
     border?: Color; borderWidth?: number; radius?: number;
     clip?: boolean;
     /** Positions the node against its parent's edges, out of the layout flow. */
@@ -58,10 +73,18 @@ declare module "@rune/ui" {
     /** An elevation name: `card`, `control`, `badge-glow` or `disco-glow` (`Palette::shadow`). */
     shadow?: "card" | "control" | "badge-glow" | "disco-glow";
     role?: Role; label?: string; help?: string; selected?: boolean; focusable?: boolean; disabled?: boolean;
+    /** The side the `help` tooltip opens on (default below). */
+    helpSide?: "top" | "left" | "right";
+    /** Shows the `help` tooltip without a hover, for a screenshot or a tour. */
+    helpOpen?: boolean;
+    /** The axis a touch drag starts on: the other one scrolls. */
+    dragAxis?: "x" | "y";
     cursor?: "default" | "pointer" | "text" | "not-allowed" | "grab";
     menuTrigger?: boolean;
     onPress?: (event: UiEvent) => void;
     onHover?: (event: UiEvent) => void;
+    /** Down, then moves, then up. Tracks the pointer without Rust: a panel's grip, a resize handle. */
+    onDrag?: (event: DragEvent) => void;
   }
 
   export interface TextProps extends Props {
@@ -70,7 +93,14 @@ declare module "@rune/ui" {
     wrap?: boolean;
     noWrap?: boolean; truncate?: boolean; maxLines?: number; selectable?: boolean;
     textAlign?: "start" | "center" | "end";
+    /** Letter-spacing in points added after each glyph (negative tightens): `-0.025em` of 30 pt is `-0.75`. */
+    tracking?: number;
   }
+
+  /** One styled run of `<rich>` text. A plain string or number is a run in the node's own style. */
+  export type RichRun =
+    | string | number | null | undefined | false
+    | { text: string; color?: Color; weight?: Weight; bold?: boolean; italic?: boolean; mono?: boolean; size?: number; underline?: boolean | Color; strike?: boolean; href?: string };
 
   /** `ui.virtualList`: lays out only the rows in view (`El::virtual_rows`), measuring each. */
   export interface VirtualListProps extends Props {
@@ -88,6 +118,8 @@ declare module "@rune/ui" {
   export function box(props?: Props | null, children?: Child[]): Node;
   export function spacer(props?: Props): Node;
   export function text(content: string, props?: TextProps, overlay?: TextProps): Node;
+  /** Inline rich text: one wrapping paragraph of runs in different weights, colours or links (`ui.rich`). */
+  export function rich(runs: RichRun[], props?: TextProps): Node;
   export function hex(color: string): Color;
 
   // This app's host nodes (src/ui/psycho/mod.rs, `options`).
@@ -171,6 +203,8 @@ declare namespace JSX {
     spacer: import("@rune/ui").Props;
     virtualList: import("@rune/ui").VirtualListProps;
     text: import("@rune/ui").TextProps & { children?: string | number | (string | number)[] };
+    /** Runs in different weights or colours in one paragraph. */
+    rich: import("@rune/ui").TextProps & { children?: import("@rune/ui").RichRun | import("@rune/ui").RichRun[] };
     // Host nodes.
     icon: import("@rune/ui").IconProps & { children: import("@rune/ui").IconName };
     spinner: import("@rune/ui").SpinnerProps;

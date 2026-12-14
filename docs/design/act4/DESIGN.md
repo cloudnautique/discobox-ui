@@ -326,15 +326,16 @@ All server calls stay on worker threads through `Jobs`, with results applied in 
 
 ## Renderer gaps
 
-Six things in the boards are not in `@rune/ui` as `psycho/rune.d.ts` declares it on `proto/new-shell`. Each has a fallback, so none blocks the work; the gradient is the one worth adding to Rune.
+Most of what the boards need is in `@rune/ui`; `psycho/rune.d.ts` now declares it. What is left is Rust-only. Checked against Rune `b9a17fb5` (our pin) and `7cf13214` (docs/spikes/rune-bump-2026-12.md).
 
-| Gap | What the declarations show | Fallback that ships | Worth adding |
+| Gap | What there is | What ships | Still missing |
 | --- | --- | --- | --- |
-| Gradient fill and border | `fill` and `border` take a role or `hex()` only | `activity-attention` solid for the badge, light and card border | Yes: a `disco` host node or a gradient `Color`; it is the brand moment |
-| Shadows | `shadow?: string` is declared; its format is not documented and no view uses it yet | If it does not render: no shadow, and cards get `surface` on `canvas` plus a `border` ring in light mode | Confirm the format first; may already work |
-| Sidebar translucency | No backdrop blur | Solid `sidebar` (the table value) | No |
-| Mixed-weight text in one paragraph | `text()` takes one style | The briefing as a wrapping `row` of `text` runs; check line breaks at 640 wide | Maybe: a rich-text host node also helps the feed |
-| Letter-spacing | No tracking prop | Display heading at 0 tracking | Low priority |
+| Gradient fill | `gradient={[colour, …]}` (2 to 16 stops, **spaced evenly**) with `angle` (CSS degrees) or `radial`, painted over `fill` | The disco gradient on the count badge and the needs-you light, with stops `#f45cff`, `#a77bff`, `#ffc95c` (the doc's 0, 48 and 100% become 0, 50 and 100%) | A gradient **border** (the needs-you card's): `activity-attention` solid stays. Rust has conic gradients driven by `Live` bindings, not exposed to TSX |
+| Shadows | `shadow` takes an elevation name (`card`, `control`, `badge-glow`, `disco-glow`), mapped by `Palette::shadow` | All four in use | `El::drop_shadow` (alpha-cast, newer than our pin) is Rust only |
+| Sidebar translucency | `El::backdrop_blur` in Rust | Solid `sidebar` | Not in PsychoScript: it would be a host node, and a window backdrop |
+| Mixed-weight text in one paragraph | `<rich>` (`rich([...])`): runs with `weight`, `color`, `italic`, `mono`, `size`, `underline`, `strike`, `href` | The Home briefing is one `<rich>` paragraph | None |
+| Letter-spacing | `tracking` on text, in points | The Home greeting at `-0.025em` (`-0.75` at 30 pt) | None |
+| Pointer drag | `onDrag` (`phase`, `x`, `y`, `fx`, `fy`, `dx`, `dy`, `cancelled`) and `dragAxis` | See the panel grip | `El::window_drag_only` is Rust only |
 | Breathing halo | Only `statusLight` animates (`animate`) | Extend the `statusLight` host node in Rust with the new *working* drawing | Done in Rust anyway |
 
 Icons are a host node with a fixed list (`IconName`). The twelve new icons in Components go into `src/ui/psycho/mod.rs` `icon` and the `IconName` type together; `cargo test rune_types_match_the_engine` holds the two in step.
