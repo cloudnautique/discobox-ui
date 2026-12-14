@@ -89,8 +89,35 @@ impl Item {
     }
 
     /// Allow once and Deny can answer this on Home: a repository-scoped GitHub request.
+    ///
+    /// Only when the card can say all of it: nothing to share on (no delegation), and the access
+    /// is one kind of action, not a mix such as *open a pull request* with a *push* beside it.
+    /// Anything else is answered in the sheet, which shows use and sharing apart.
     pub fn answerable_inline(&self) -> bool {
-        self.supported() && self.github_repo().is_some()
+        self.supported() && self.github_repo().is_some() && self.data["delegate"].is_null() && self.one_action()
+    }
+
+    /// The access asked for is a single kind of thing, which `home::action_phrase` names whole.
+    fn one_action(&self) -> bool {
+        let routes: Vec<&str> =
+            self.data["use"]["routes"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+        if routes.is_empty() {
+            // A policy: one statement says what it does.
+            return self.data["policy"]["statements"].as_array().is_none_or(|s| s.len() <= 1);
+        }
+        let kind = |r: &&str| {
+            if r.starts_with("POST") && r.contains("/pulls") {
+                "pull request"
+            } else if r.contains(".git/") {
+                "push"
+            } else {
+                "read"
+            }
+        };
+        let mut kinds: Vec<&str> = routes.iter().map(kind).collect();
+        kinds.sort_unstable();
+        kinds.dedup();
+        kinds.len() == 1
     }
 
     pub fn title(&self) -> String {
@@ -723,8 +750,9 @@ impl State {
         if review.error.is_some() {
             return;
         }
+        // Allow once is use only: sharing is never granted from the card.
         review.use_approved = true;
-        review.share_approved = true;
+        review.share_approved = false;
         self.answer_approval(false);
     }
 

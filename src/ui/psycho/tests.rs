@@ -5254,9 +5254,11 @@ mod new_shell {
         let item = |id: &str| s.approvals.rows().find(|r| r.key.id == id).unwrap();
         assert_eq!(item("demo-scoped").github_repo().as_deref(), Some("example/project"));
         assert_eq!(item("demo-request").github_repo().as_deref(), Some("example/project"));
-        for other in s.approvals.rows().filter(|r| !matches!(r.key.id.as_str(), "demo-scoped" | "demo-request")) {
+        for other in s.approvals.rows().filter(|r| r.key.id != "demo-request") {
             assert!(!other.answerable_inline(), "{} opens the sheet", other.key.id);
         }
+        assert!(item("demo-request").answerable_inline());
+        assert!(!item("demo-scoped").answerable_inline(), "it asks to share access on, so it is Review only");
         // Wider than one repository: another host, a wildcard repository, GraphQL.
         let wide = |routes: serde_json::Value| {
             let mut i = item("demo-scoped").clone();
@@ -5274,10 +5276,39 @@ mod new_shell {
         );
     }
 
+    /// The card says one thing ("open a pull request"), so Allow once is only offered when that is
+    /// the whole of what would be granted: no sharing, and no second kind of action beside it.
+    #[test]
+    fn allow_once_is_offered_only_when_the_card_can_say_all_of_it() {
+        let s = inline_state();
+        let base = s.approvals.rows().find(|r| r.key.id == "demo-scoped").unwrap().clone();
+        let with = |use_routes: serde_json::Value, delegate: serde_json::Value| {
+            let mut i = base.clone();
+            i.data["use"] = serde_json::json!({ "routes": use_routes });
+            i.data["delegate"] = delegate;
+            i.answerable_inline()
+        };
+        let pr = "POST api.github.com/repos/acme/web/pulls";
+        let push = "github.com/acme/web.git/**,/acme/web/**";
+        let read = "GET api.github.com/repos/acme/web/**";
+        assert!(with(serde_json::json!([pr]), serde_json::Value::Null), "one action, no sharing");
+        assert!(with(serde_json::json!([push]), serde_json::Value::Null));
+        assert!(with(serde_json::json!([read]), serde_json::Value::Null));
+        assert!(
+            !with(serde_json::json!([pr, push]), serde_json::Value::Null),
+            "a pull request with a push beside it is Review only"
+        );
+        assert!(!with(serde_json::json!([pr, read]), serde_json::Value::Null), "so is a pull request with reads");
+        assert!(
+            !with(serde_json::json!([pr]), serde_json::json!({ "routes": [pr] })),
+            "a request to share it on is Review only"
+        );
+    }
+
     #[test]
     fn allow_once_answers_a_scoped_request_without_opening_the_sheet_and_the_result_shows_for_two_seconds() {
         let mut s = inline_state();
-        let key = key_of(&s, "demo-scoped");
+        let key = key_of(&s, "demo-request");
         s.answer_inline(key.clone(), false);
         for t in 6..12 {
             s.tick(f64::from(t));
