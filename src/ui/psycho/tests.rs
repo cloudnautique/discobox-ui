@@ -5412,6 +5412,31 @@ mod new_shell {
         }
     }
 
+    /// Side by side, "Your managers" (its New manager button makes the row taller) and "Since you
+    /// were here" sit on one line.
+    #[test]
+    fn home_column_headings_share_a_line() {
+        {
+            let s = home_ready();
+            let mut rt = Runtime::new(s, crate::ui::view, (1400.0, 900.0), Env::new(true, 1.0));
+            rt.frame(0.0);
+            rt.frame(0.25);
+            let y = |text: &str| {
+                rt.elements()
+                    .into_iter()
+                    .find(|e| e.text.as_deref() == Some(text))
+                    .unwrap_or_else(|| panic!("no {text}"))
+                    .rect[1]
+            };
+            assert!(
+                (y("Your managers") - y("Since you were here")).abs() < 1.0,
+                "{} vs {}",
+                y("Your managers"),
+                y("Since you were here")
+            );
+        }
+    }
+
     fn harness_step() -> State {
         let mut s = shell();
         s.open_onboarding(crate::app::onboarding::Step::Harness);

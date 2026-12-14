@@ -84,9 +84,10 @@ function FirstRun({ m }: { m: HomeModel }) {
   );
 }
 
-function Heading(p: { children: string; right?: Child }) {
+/** `tall`: the height of the New manager button, so side-by-side column headings share a line. */
+function Heading(p: { children: string; right?: Child; tall?: boolean }) {
   return (
-    <row w="full" gap={10} align="center">
+    <row w="full" gap={10} align="center" {...(p.tall === true ? { h: 30 } : {})}>
       <text size={14} weight={600} color="text" role="heading" label={p.children} grow={1}>{p.children}</text>
       {p.right}
     </row>
@@ -252,7 +253,7 @@ function Feed(p: { feed: HomeFeedRow[]; title: string; wide: boolean }) {
   const feed = quiet ? p.feed.slice(0, 4) : p.feed;
   return (
     <col key="home-feed" w="full" gap={8}>
-      <Heading>{p.title}</Heading>
+      <Heading tall>{p.title}</Heading>
       <Card pad={14} gap={2}>
         {feed.length === 0 && <text {...T.caption}>Nothing since you were here.</text>}
         {feed.map((e, i) => (
@@ -348,7 +349,7 @@ export function home(_view: unknown, m: HomeModel) {
       : undefined;
   const managers = (
     <col key="home-managers" w="full" gap={8} {...(m.wide ? { grow: 1 } : {})}>
-      <Heading right={ask}>Your managers</Heading>
+      <Heading right={ask} tall>Your managers</Heading>
       {m.managers.map((g, i) => <ManagerCard g={g} animate={m.animate} fill={m.wide && i === m.managers.length - 1} />)}
     </col>
   );
