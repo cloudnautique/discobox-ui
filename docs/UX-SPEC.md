@@ -1519,3 +1519,22 @@ Each slice is shippable and must work on all three OSes.
     - Done when "Open in VS Code" works on a running box, and clicking a `discobox://` link in a browser focuses that box.
 20. **Diagnostics and keybinding settings.** Refresh policy, launch-only toggles, counters, keybinding editor with validation.
     - Done when Manual refresh stops all scheduled reads (counters flat), and custom bindings persist and validate per §3.
+
+## 9. New shell: Act 4 copy
+
+The strings the Act 4 visual direction (`docs/design/act4/DESIGN.md`) added or changed in the new shell, verbatim. Section labels are sentence case throughout (*Managers*, not *MANAGERS*).
+
+### 9.1 Home: greeting and briefing
+
+- Date, `label` weight, locale day and month: *Monday, 14 December*.
+- Greeting: *Good morning.* before 12:00, *Good afternoon.* before 18:00, *Good evening.* from 18:00.
+- Briefing, at most two sentences, from fixed templates over what the feed holds for the last 24 hours (the manager does not write it). The names and counts are in `text`, the rest in `text-secondary`:
+  - Something done, nothing waiting: *{manager} finished {N} jobs and wrote {M} reports. Nothing needs you.* With one manager its name is used, with several *Your managers*. A part with a zero count is left out; *1 job* and *1 report* are singular.
+  - Something waiting: *… One thing is waiting on you.* / *… {N} things are waiting on you.*
+  - Nothing done: *All quiet since yesterday.* Followed by the waiting sentence when something waits; alone when nothing does.
+  - No harness: *A harness needs setting up before your managers can work.*
+  - First run: *Let’s set up your first manager.* (the existing first-run content follows).
+  - Loading and unreadable: no briefing.
+- Home sections: *Your managers* (was *Managers*), *Since you were here* — *Since yesterday* when the last visit was yesterday — and *Your computers*.
+- With nothing new in the feed, it shows the last four events in `text-secondary`.
+- The page is one column below 860 wide, managers first; otherwise managers on the left, the feed and the computers on the right.

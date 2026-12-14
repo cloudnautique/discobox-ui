@@ -1008,6 +1008,7 @@ fn main() {
                 s.tick(1.0);
                 s.jobs.set_inline(false);
             }),
+            ("shell-home-many", home_scene),
             ("shell-home-narrow", home_scene),
             ("shell-home-first-run", |s| {
                 managers_scene(s, None);

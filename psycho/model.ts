@@ -234,6 +234,11 @@ total: number, running: number, attention: number,
 selection: number, };
 
 /**
+ * A run of the briefing sentence: the key facts are `strong`, the rest `text-secondary`.
+ */
+export type BriefingRun = { text: string, strong: boolean, };
+
+/**
  * A stored credential on the Credentials page.
  */
 export type CatalogCredential = { id: string, name: string, 
@@ -890,6 +895,22 @@ filesLoaded: boolean,
 stopped: boolean, workers: Array<HomeWorker>, };
 
 export type HomeModel = { 
+/**
+ * *Good morning.* before 12:00, *Good afternoon.* before 18:00, else *Good evening.*
+ */
+greeting: string, 
+/**
+ * *Monday, 14 December*, from the local clock.
+ */
+date: string, 
+/**
+ * At most two sentences, from fixed templates over what the feed holds; empty while loading.
+ */
+briefing: Array<BriefingRun>, 
+/**
+ * The feed's heading: *Since yesterday* when the last visit was yesterday.
+ */
+feedTitle: string, 
 /**
  * `loading`, `unreadable` (this sign-in can't list harnesses), `firstRun` (no managers yet),
  * `ready` or `noHarness` (managers, none set up).

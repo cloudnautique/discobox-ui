@@ -149,10 +149,27 @@ pub struct HomeHarness {
     pub note: String,
 }
 
+/// A run of the briefing sentence: the key facts are `strong`, the rest `text-secondary`.
+#[derive(Clone, Debug, Hash, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct BriefingRun {
+    pub text: String,
+    pub strong: bool,
+}
+
 #[derive(Clone, Debug, Hash, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct HomeModel {
+    /// *Good morning.* before 12:00, *Good afternoon.* before 18:00, else *Good evening.*
+    pub greeting: String,
+    /// *Monday, 14 December*, from the local clock.
+    pub date: String,
+    /// At most two sentences, from fixed templates over what the feed holds; empty while loading.
+    pub briefing: Vec<BriefingRun>,
+    /// The feed's heading: *Since yesterday* when the last visit was yesterday.
+    pub feed_title: String,
     /// `loading`, `unreadable` (this sign-in can't list harnesses), `firstRun` (no managers yet),
     /// `ready` or `noHarness` (managers, none set up).
     pub state: String,
@@ -172,6 +189,57 @@ pub struct HomeModel {
     pub wide: bool,
     /// Status lights may spin.
     pub animate: bool,
+}
+
+pub fn greeting(hour: u32) -> &'static str {
+    match hour {
+        0..=11 => "Good morning.",
+        12..=17 => "Good afternoon.",
+        _ => "Good evening.",
+    }
+}
+
+fn run(text: impl Into<String>, strong: bool) -> BriefingRun {
+    BriefingRun { text: text.into(), strong }
+}
+
+fn waiting_sentence(waiting: usize) -> Vec<BriefingRun> {
+    match waiting {
+        0 => vec![run(" Nothing needs you.", false)],
+        1 => vec![run(" ", false), run("One thing", true), run(" is waiting on you.", false)],
+        n => vec![run(" ", false), run(format!("{n} things"), true), run(" are waiting on you.", false)],
+    }
+}
+
+/// The briefing, from fixed templates: who did what since yesterday (`done` workers finished,
+/// `reports` written), then what is waiting on you.
+pub fn briefing(state: &str, who: &str, done: usize, reports: usize, waiting: usize) -> Vec<BriefingRun> {
+    match state {
+        "firstRun" => vec![run("Let\u{2019}s set up your first manager.", true)],
+        "noHarness" => vec![run("A harness needs setting up", true), run(" before your managers can work.", false)],
+        "ready" => {
+            let mut out = Vec::new();
+            if done == 0 && reports == 0 {
+                out.push(run("All quiet since yesterday.", false));
+                if waiting == 0 {
+                    return out;
+                }
+            } else {
+                let mut did = Vec::new();
+                if done > 0 {
+                    did.push(format!("finished {}", plural(done, "job", "jobs")));
+                }
+                if reports > 0 {
+                    did.push(format!("wrote {}", plural(reports, "report", "reports")));
+                }
+                out.push(run(who, true));
+                out.push(run(format!(" {}.", did.join(" and ")), false));
+            }
+            out.extend(waiting_sentence(waiting));
+            out
+        }
+        _ => Vec::new(),
+    }
 }
 
 /// Home is the page showing: chosen from the sidebar, or what is left when no box is open.
@@ -401,10 +469,31 @@ pub fn model(s: &State, width: f32, animate: bool) -> HomeModel {
         (Health::None, false) => "noHarness",
         (Health::Ready, false) => "ready",
     };
+    let needs = needs(s, state, wall);
+    let now = chrono::Local::now();
+    let day = 86_400.0;
+    let (mut done, mut reports) = (0, 0);
+    for e in s.shell.home.feed.iter().filter(|e| e.at >= wall - day && s.scoped_hosts().any(|h| h.id == e.host)) {
+        if e.text.ends_with(" went to done") {
+            done += 1;
+        } else if e.text.starts_with("Report: ") {
+            reports += 1;
+        }
+    }
+    let waiting = needs.iter().filter(|n| !matches!(n.go, HomeGo::Nothing {})).count();
+    let who = match managers.as_slice() {
+        [only] => only.name.clone(),
+        _ => "Your managers".to_owned(),
+    };
+    let yesterday = s.shell.home.since.is_some_and(|at| wall - at >= day * 0.5 && wall - at < day * 2.0);
     HomeModel {
+        greeting: greeting(chrono::Timelike::hour(&now)).into(),
+        date: now.format("%A, %-d %B").to_string(),
+        briefing: briefing(state, &who, done, reports, waiting),
+        feed_title: if yesterday { "Since yesterday" } else { "Since you were here" }.into(),
         state: state.into(),
         harness: harness(s),
-        needs: needs(s, state, wall),
+        needs,
         managers,
         feed: feed(s, wall),
         computers: computers(s),
@@ -418,5 +507,47 @@ pub fn model(s: &State, width: f32, animate: bool) -> HomeModel {
 pub fn apply(s: &mut State, action: Action) {
     if let Action::HomeReview { host } = action {
         s.review_held_boxes(&host);
+    }
+}
+
+#[cfg(test)]
+mod briefing_tests {
+    use super::*;
+
+    fn text(runs: &[BriefingRun]) -> String {
+        runs.iter().map(|r| r.text.as_str()).collect()
+    }
+
+    #[test]
+    fn the_greeting_follows_the_hour() {
+        assert_eq!(greeting(0), "Good morning.");
+        assert_eq!(greeting(11), "Good morning.");
+        assert_eq!(greeting(12), "Good afternoon.");
+        assert_eq!(greeting(17), "Good afternoon.");
+        assert_eq!(greeting(18), "Good evening.");
+    }
+
+    #[test]
+    fn the_briefing_says_what_was_done_and_what_waits() {
+        let b = briefing("ready", "terraform-manager", 2, 1, 0);
+        assert_eq!(text(&b), "terraform-manager finished 2 jobs and wrote 1 report. Nothing needs you.");
+        assert!(b[0].strong && b[0].text == "terraform-manager");
+        let b = briefing("ready", "Your managers", 1, 0, 1);
+        assert_eq!(text(&b), "Your managers finished 1 job. One thing is waiting on you.");
+        let b = briefing("ready", "m", 0, 2, 3);
+        assert_eq!(text(&b), "m wrote 2 reports. 3 things are waiting on you.");
+    }
+
+    #[test]
+    fn a_quiet_day_is_all_quiet() {
+        assert_eq!(text(&briefing("ready", "m", 0, 0, 0)), "All quiet since yesterday.");
+        assert_eq!(text(&briefing("ready", "m", 0, 0, 2)), "All quiet since yesterday. 2 things are waiting on you.");
+    }
+
+    #[test]
+    fn first_run_and_no_harness_have_their_own_lines() {
+        assert_eq!(text(&briefing("firstRun", "", 0, 0, 0)), "Let\u{2019}s set up your first manager.");
+        assert!(text(&briefing("noHarness", "", 0, 0, 1)).starts_with("A harness needs setting up"));
+        assert!(briefing("loading", "", 0, 0, 0).is_empty());
     }
 }

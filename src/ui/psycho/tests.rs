@@ -5059,17 +5059,17 @@ mod new_shell {
     /// Home's manager cards fill the column; the feed and the computers sit side by side in a wide
     /// window and stack in a narrow one.
     #[test]
-    fn home_puts_the_feed_and_computers_side_by_side_when_wide() {
+    fn home_puts_the_managers_beside_the_feed_and_computers_when_wide() {
         let at = |width: f32| -> ((f32, f32), (f32, f32)) {
             let mut rt = Runtime::new(home_ready(), crate::ui::view, (width, 900.0), Env::new(true, 1.0));
             rt.frame(0.0);
             rt.frame(0.25);
-            (rt.find("home-feed").unwrap(), rt.find("home-computers").unwrap())
+            (rt.find("home-managers").unwrap(), rt.find("home-feed").unwrap())
         };
-        let (feed, computers) = at(1100.0);
-        assert!(computers.0 > feed.0 + 300.0, "side by side: {feed:?} {computers:?}");
-        let (feed, computers) = at(1000.0);
-        assert!((computers.0 - feed.0).abs() < 20.0 && computers.1 > feed.1 + 40.0, "stacked: {feed:?} {computers:?}");
+        let (managers, feed) = at(1100.0);
+        assert!(feed.0 > managers.0 + 300.0, "side by side: {managers:?} {feed:?}");
+        let (managers, feed) = at(1000.0);
+        assert!((feed.0 - managers.0).abs() < 20.0 && feed.1 > managers.1 + 40.0, "stacked: {managers:?} {feed:?}");
     }
 
     fn harness_step() -> State {

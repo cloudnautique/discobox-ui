@@ -4,8 +4,8 @@
 // prototype's setup.tsx, minus its demo-only "Start over").
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
-import type { BoxItem, HomeComputer, HomeFeedRow, HomeGo, HomeManager, HomeModel, HomeNeed, HomeWorker } from "../model";
-import { Btn, Dot, Hairline, Light, T, boxAttention, boxRunning } from "./kit";
+import type { BoxItem, BriefingRun, HomeComputer, HomeFeedRow, HomeGo, HomeManager, HomeModel, HomeNeed, HomeWorker } from "../model";
+import { Avatar, Btn, Dot, Hairline, Light, T, boxAttention, boxRunning } from "./kit";
 
 /** A box's light, as the sidebar draws it (`lightOf` in sidebar.tsx). */
 function lightOf(b: BoxItem): "attention" | "working" | "done" | "idle" {
@@ -20,7 +20,7 @@ const newManager = () => dispatch({ type: "shellNewManager" });
 
 function Body(p: { children?: Child }) {
   return (
-    <col key="home" w="full" grow={1} minH={0} px={24} py={32} scrollY fill="canvas" align="center">
+    <col key="home" w="full" grow={1} minH={0} px={44} pt={30} pb={32} scrollY fill="canvas" align="center">
       {p.children}
     </col>
   );
@@ -32,7 +32,8 @@ function Para(p: { children: string }) {
 
 function Card(p: { accent?: boolean; pad?: number; gap?: number; children?: Child }) {
   return (
-    <col w="full" pad={p.pad ?? 16} gap={p.gap ?? 8} radius={12} fill="surface" border={p.accent === true ? "accent" : "border"} borderWidth={1}>
+    <col w="full" pad={p.pad ?? 16} gap={p.gap ?? 8} radius={14} fill="surface" shadow="card"
+      {...(p.accent === true ? { border: "activity-attention" as const, borderWidth: 1.5 } : {})}>
       {p.children}
     </col>
   );
@@ -61,7 +62,8 @@ function FirstRun({ m }: { m: HomeModel }) {
   const name = m.harness?.name ?? "it";
   return (
     <Body>
-      <col w="full" maxW={580} gap={22} pt={40}>
+      <col w="full" maxW={580} gap={22} pt={10}>
+        <Header m={m} />
         <col gap={6}>
           <text size={26} weight={600} color="text" role="heading" label="First, a harness">First, a harness</text>
           <Para>{FIRST_INTRO}</Para>
@@ -151,32 +153,34 @@ function WorkerLine({ w, last, animate }: { w: HomeWorker; last: boolean; animat
   );
 }
 
-/** A manager: its next job, its latest report and its workers. The card opens it. */
+/** A manager: its status, its latest report and its workers. The card opens it. */
 function ManagerCard({ g, animate }: { g: HomeManager; animate: boolean }) {
   const k = `home-manager-${g.key.host}-${g.key.box}`;
+  const status = [g.stopped ? "Stopped" : g.item.lifecycleTitle, g.next].filter((x) => x !== undefined).join(" · ");
   return (
-    <col key={k} w="full" radius={12} fill="surface" border="border" borderWidth={1} pad={14} gap={8} shadow="card"
+    <col key={k} w="full" radius={14} fill="surface" pad={18} gap={12} shadow="card"
       role="button" label={g.name} focusable cursor="pointer" hover="hover"
       onPress={() => dispatch({ type: "selectBox", key: g.key, shift: false, add: false })}>
-      <row w="full" gap={10} align="center">
-        <row w={12} center><Light state={lightOf(g.item)} animate={animate} /></row>
-        <text size={14} weight={600} color="text" grow={1} minW={0} noWrap truncate>{g.name}</text>
-        {g.stopped && <text {...T.caption}>Stopped</text>}
-        {g.next !== undefined && <text {...T.caption} noWrap truncate>{g.next}</text>}
+      <row w="full" gap={12} align="center">
+        <Avatar avatar={g.item.avatar} size={38} />
+        <col grow={1} minW={0} gap={2}>
+          <text size={14.5} weight={600} color="text" noWrap truncate>{g.name}</text>
+          <text {...T.caption} noWrap truncate>{status}</text>
+        </col>
       </row>
       {g.report !== undefined ? (
-        <row w="full" gap={12} align="start" pl={22}>
-          <col grow={1} minW={0} gap={3}>
-            <text size={12.5} weight={600} color="text" noWrap truncate>{g.report.title}</text>
-            {g.report.summary !== "" && <text size={12.5} color="text-secondary" wrap>{`“${g.report.summary}”`}</text>}
-          </col>
-          <text {...T.caption} noWrap>{g.report.when}</text>
-        </row>
+        <col w="full" pad={10} px={12} gap={3} radius={10} fill="selection">
+          <row w="full" gap={12} align="center">
+            <text size={13} weight={600} color="text" grow={1} minW={0} noWrap truncate>{g.report.title}</text>
+            <text {...T.caption} noWrap>{g.report.when}</text>
+          </row>
+          {g.report.summary !== "" && <text size={13} color="text-secondary" wrap>{`“${g.report.summary}”`}</text>}
+        </col>
       ) : (
-        <row w="full" pl={22}><text {...T.caption}>{g.filesLoaded || g.stopped ? "No reports yet" : "Reading reports…"}</text></row>
+        <text {...T.caption}>{g.filesLoaded || g.stopped ? "No reports yet" : "Reading reports…"}</text>
       )}
       {g.workers.length > 0 && (
-        <col w="full" pl={16} gap={0}>
+        <col w="full" gap={0}>
           {g.workers.map((w, i) => <WorkerLine w={w} last={i === g.workers.length - 1} animate={animate} />)}
         </col>
       )}
@@ -184,17 +188,21 @@ function ManagerCard({ g, animate }: { g: HomeManager; animate: boolean }) {
   );
 }
 
-function Feed(p: { feed: HomeFeedRow[]; wide: boolean }) {
-  const feed = p.feed;
+function Feed(p: { feed: HomeFeedRow[]; title: string; wide: boolean }) {
+  // With nothing new, the last four events, quietly.
+  const quiet = !p.feed.some((e) => e.new);
+  const feed = quiet ? p.feed.slice(0, 4) : p.feed;
   return (
-    <col key="home-feed" w={p.wide ? 1 : "full"} grow={p.wide ? 3 : 0} minW={0} gap={8}>
-      <Heading>Since you were here</Heading>
-      <Card pad={12} gap={2}>
+    <col key="home-feed" w="full" gap={8}>
+      <Heading>{p.title}</Heading>
+      <Card pad={14} gap={2}>
         {feed.length === 0 && <text {...T.caption}>Nothing since you were here.</text>}
         {feed.map((e, i) => (
-          <row key={`home-feed-${i}`} w="full" h={24} gap={8} align="center">
-            {e.new ? <Dot color="accent" size={6} /> : <text {...T.caption} w={6}>·</text>}
-            <text size={12.5} color="text" weight={e.new ? 500 : 400} grow={1} minW={0} noWrap truncate>{e.text}</text>
+          <row key={`home-feed-${i}`} w="full" h={30} gap={10} align="center">
+            <row w={28} h={28} radius={8} center fill="selection">
+              {e.new ? <Dot color="accent" size={6} /> : <text {...T.caption} color="text-tertiary">·</text>}
+            </row>
+            <text size={13} color={quiet ? "text-secondary" : "text"} weight={e.new ? 600 : 400} grow={1} minW={0} noWrap truncate>{e.text}</text>
             <text {...T.caption} noWrap>{e.when}</text>
           </row>
         ))}
@@ -206,7 +214,7 @@ function Feed(p: { feed: HomeFeedRow[]; wide: boolean }) {
 function Computers(p: { computers: HomeComputer[]; wide: boolean }) {
   const computers = p.computers;
   return (
-    <col key="home-computers" w={p.wide ? 1 : "full"} grow={p.wide ? 2 : 0} minW={0} gap={8}>
+    <col key="home-computers" w="full" gap={8}>
       <Heading>Your computers</Heading>
       {computers.length === 0 && <Card pad={12}><text {...T.caption}>No computer is connected.</text></Card>}
       {computers.map((c) => (
@@ -233,34 +241,77 @@ function Computers(p: { computers: HomeComputer[]; wide: boolean }) {
   );
 }
 
+/** The briefing: a wrapping run of words, the key facts in `text`, the rest in `text-secondary`. */
+function Briefing({ runs }: { runs: BriefingRun[] }) {
+  if (runs.length === 0) return <box />;
+  const label = runs.map((r) => r.text).join("");
+  return (
+    <row key="home-briefing" w="full" maxW={640} wrap role="group" label={label}>
+      {runs.flatMap((r) => r.text.split(/(?<= )/).filter((w) => w !== "").map((w) => (
+        <text size={15.5} weight={r.strong ? 600 : 400} color={r.strong ? "text" : "text-secondary"} noWrap>{w}</text>
+      )))}
+    </row>
+  );
+}
+
+function Header({ m }: { m: HomeModel }) {
+  return (
+    <col key="home-header" w="full" gap={6}>
+      <text size={13} weight={600} color="text-secondary">{m.date}</text>
+      <text size={30} weight={650} color="text" role="heading" label={m.greeting}>{m.greeting}</text>
+      <Briefing runs={m.briefing} />
+    </col>
+  );
+}
+
+function Loading({ m }: { m: HomeModel }) {
+  return (
+    <Body>
+      <col w="full" maxW={1500} gap={22}>
+        <Header m={m} />
+        <box key="home-loading-briefing" w={640} shrink h={48} radius={10} fill="selection" />
+        <row w="full" gap={20}>
+          <box key="home-loading-managers" grow={5} h={220} radius={14} fill="selection" />
+          <box key="home-loading-side" grow={4} h={220} radius={14} fill="selection" />
+        </row>
+        <text {...T.caption}>Connecting to Discobox…</text>
+      </col>
+    </Body>
+  );
+}
+
 export function home(_view: unknown, m: HomeModel) {
-  if (m.state === "loading") {
-    return <Body><col w="full" maxW={640} pt={40}><text {...T.caption}>Connecting to Discobox…</text></col></Body>;
-  }
+  if (m.state === "loading") return <Loading m={m} />;
   if (m.state === "firstRun") return <FirstRun m={m} />;
   const ask = m.resume
     ? <Btn k="home-continue" kind="primary" onPress={newManager}>Continue in Getting started</Btn>
     : m.state === "ready" && m.harness !== undefined
       ? <Btn k="home-new-manager" onPress={newManager}>New manager</Btn>
       : undefined;
+  const managers = (
+    <col key="home-managers" w="full" gap={8}>
+      <Heading right={ask}>Your managers</Heading>
+      {m.managers.map((g) => <ManagerCard g={g} animate={m.animate} />)}
+    </col>
+  );
+  const side = (
+    <col key="home-side" w="full" gap={20}>
+      <Feed feed={m.feed} title={m.feedTitle} wide={m.wide} />
+      <Computers computers={m.computers} wide={m.wide} />
+    </col>
+  );
   return (
     <Body>
-      <col w="full" maxW={1500} gap={24}>
-        <Needs needs={m.needs} />
-        <col key="home-managers" w="full" gap={8}>
-          <Heading right={ask}>Managers</Heading>
-          {m.managers.map((g) => <ManagerCard g={g} animate={m.animate} />)}
-        </col>
+      <col w="full" maxW={1500} gap={22}>
+        <Header m={m} />
+        {m.needs.length > 0 && <Needs needs={m.needs} />}
         {m.wide ? (
-          <row key="home-bottom" w="full" gap={24} align="start">
-            <Feed feed={m.feed} wide />
-            <Computers computers={m.computers} wide />
+          <row key="home-columns" w="full" gap={20} align="start">
+            <col w={1} grow={5} minW={0}>{managers}</col>
+            <col w={1} grow={4} minW={0}>{side}</col>
           </row>
         ) : (
-          <col key="home-bottom" w="full" gap={24}>
-            <Feed feed={m.feed} wide={false} />
-            <Computers computers={m.computers} wide={false} />
-          </col>
+          <col key="home-columns" w="full" gap={22}>{managers}{side}</col>
         )}
       </col>
     </Body>
