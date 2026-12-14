@@ -49,6 +49,50 @@ impl Item {
         string(&self.data, "requesterSandboxId", string(&self.data, "sandboxId", ""))
     }
 
+    /// `owner/repo`, when this is a request for GitHub that reaches exactly one repository: a
+    /// policy that resolves to one, or routes that all name the same one on `github.com` or
+    /// `api.github.com`. Anything wider (GraphQL, other hosts, wildcards in the repository) is
+    /// `None`: those are answered in the sheet.
+    pub fn github_repo(&self) -> Option<String> {
+        if self.kind() != "credential" || self.consent() {
+            return None;
+        }
+        let mut repos: Vec<String> = Vec::new();
+        if !self.scoped() {
+            if self.data["wellKnownId"] != "github" {
+                return None;
+            }
+            let hosts = self.data["hosts"].as_array()?;
+            if hosts.is_empty() || !hosts.iter().all(|h| matches!(h.as_str(), Some("api.github.com" | "github.com"))) {
+                return None;
+            }
+            for (key, value) in self.data["policy"]["resolved"].as_object()? {
+                if key.ends_with(".repo") {
+                    repos.push(value.as_str()?.to_owned());
+                }
+            }
+        } else {
+            for part in ["use", "delegate"] {
+                for route in self.data[part]["routes"].as_array().into_iter().flatten() {
+                    repos.extend(route_repo(route.as_str()?)?);
+                }
+            }
+        }
+        repos.sort();
+        repos.dedup();
+        match repos.as_slice() {
+            [one] if one.split_once('/').is_some_and(|(o, r)| !o.is_empty() && !r.is_empty() && !one.contains('*')) => {
+                repos.pop()
+            }
+            _ => None,
+        }
+    }
+
+    /// Allow once and Deny can answer this on Home: a repository-scoped GitHub request.
+    pub fn answerable_inline(&self) -> bool {
+        self.supported() && self.github_repo().is_some()
+    }
+
     pub fn title(&self) -> String {
         match self.kind() {
             "trust" => format!("Trust {}", string(&self.data, "host", "certificate")),
@@ -63,6 +107,39 @@ impl Item {
             other => format!("Review {other} request"),
         }
     }
+}
+
+/// The repositories one route names, or `None` when it reaches beyond a repository (another
+/// host, GraphQL or other extras, a blocked route).
+fn route_repo(route: &str) -> Option<Vec<String>> {
+    let mut parts = route.split(' ');
+    let mut first = parts.next()?;
+    if first.chars().all(|c| c.is_ascii_uppercase() || c == ',') {
+        first = parts.next()?;
+    }
+    if parts.next().is_some() || first.ends_with("=blocked") {
+        return None;
+    }
+    let (host, paths) = first.split_once('/')?;
+    let api = match host {
+        "api.github.com" => true,
+        "github.com" => false,
+        _ => return None,
+    };
+    let mut out = Vec::new();
+    for path in format!("/{paths}").split(",/") {
+        let mut seg = path.trim_start_matches('/').split('/');
+        if api && seg.next()? != "repos" {
+            return None;
+        }
+        let owner = seg.next()?;
+        let repo = seg.next()?.trim_end_matches(".git");
+        if owner.contains('*') || repo.contains('*') || owner.is_empty() || repo.is_empty() {
+            return None;
+        }
+        out.push(format!("{owner}/{repo}"));
+    }
+    Some(out)
 }
 
 pub fn string<'a>(value: &'a Value, key: &str, fallback: &'a str) -> &'a str {
@@ -171,6 +248,8 @@ pub struct Review {
     pub consent_read: bool,
     pub consent_end: f32,
     pub consent_bottom: f32,
+    /// Allow once from Home: answer as soon as the context has loaded.
+    pub auto: bool,
 }
 
 impl Review {
@@ -203,6 +282,7 @@ impl Review {
             consent_read: false,
             consent_end: f32::INFINITY,
             consent_bottom: f32::NEG_INFINITY,
+            auto: false,
             item,
         }
     }
@@ -595,6 +675,86 @@ impl State {
         self.approval_job(operation, None, None, |id, result| Update::Context { id, result });
     }
 
+    /// *Allow once* or *Deny* on Home's card, for a repository-scoped GitHub request: the sheet's
+    /// own review and answer, with its defaults (the requested routes, an automatic duration and
+    /// the one credential that fits), without opening the sheet. A request that needs a choice
+    /// leaves a note on the card to use Review.
+    pub fn answer_inline(&mut self, key: Key, deny: bool) {
+        use crate::app::home::InlineAnswer;
+        if self.approvals.open || self.approvals.review.is_some() || self.shell.home.inline.is_some() {
+            return;
+        }
+        let Some(item) = self.approvals.rows().find(|row| row.key == key && row.answerable_inline()).cloned() else {
+            return;
+        };
+        let Some(generation) = self.host(&key.host).map(|h| h.generation) else { return };
+        self.shell.home.inline_error = None;
+        self.shell.home.inline =
+            Some(InlineAnswer { key: key.clone(), deny, title: crate::ui::psycho::home::request_title(self, &item) });
+        self.approvals.review_id = self.approvals.review_id.wrapping_add(1);
+        let mut review = Review::new(self.approvals.review_id, generation, item);
+        review.auto = !deny;
+        self.approvals.review = Some(review);
+        if deny {
+            self.answer_approval(true);
+        } else {
+            self.reload_approval();
+        }
+        self.settle_inline(self.now, false);
+    }
+
+    /// The context of an *Allow once* has loaded (or failed): pick the credential and answer.
+    fn continue_inline(&mut self) {
+        let Some(review) = self.approvals.review.as_mut().filter(|r| r.auto && !r.loading) else { return };
+        review.auto = false;
+        if review.error.is_none() && review.secret_id.is_empty() {
+            let only = {
+                let mut secrets = review.secrets();
+                match (secrets.next(), secrets.next()) {
+                    (Some(only), None) => only["id"].as_str().map(str::to_owned),
+                    _ => None,
+                }
+            };
+            review.secret_id = only.unwrap_or_default();
+        }
+        if review.error.is_none() && review.secret_id.is_empty() {
+            review.error = Some("More than one credential fits. Open Review to choose.".into());
+        }
+        if review.error.is_some() {
+            return;
+        }
+        review.use_approved = true;
+        review.share_approved = true;
+        self.answer_approval(false);
+    }
+
+    /// Ends the inline answer when its review has an outcome: the result for the card, or why not.
+    fn settle_inline(&mut self, now: f64, answered: bool) {
+        let Some(inline) = self.shell.home.inline.clone() else { return };
+        let Some(review) = self.approvals.review.as_ref().filter(|r| r.item.key == inline.key) else {
+            self.shell.home.inline = None;
+            return;
+        };
+        if review.busy || review.loading || (review.auto && review.error.is_none()) {
+            return;
+        }
+        if answered && review.resolved {
+            let wall = crate::activity::now();
+            self.shell.home.answered = Some(crate::app::home::Answered {
+                title: inline.title,
+                result: if inline.deny { "Denied" } else { "Allowed once" }.into(),
+                until: wall + crate::app::home::ANSWERED_FOR,
+            });
+        } else if let Some(message) = review.error.clone() {
+            self.shell.home.inline_error = Some((inline.key, message));
+        } else {
+            return;
+        }
+        self.approvals.review = None;
+        self.shell.home.inline = None;
+        let _ = now;
+    }
+
     pub fn answer_approval(&mut self, deny: bool) {
         let Some(review) = self.approvals.review.as_mut() else { return };
         if review.busy || review.loading || review.resolved || !review.item.supported() {
@@ -748,6 +908,8 @@ impl State {
                     }
                     Err(error) => review.error = Some(error.message),
                 }
+                self.continue_inline();
+                self.settle_inline(now, false);
             }
             Update::Answer { id, key, action, result } => {
                 if result.is_ok()
@@ -781,6 +943,7 @@ impl State {
                         Err(error) => review.error = Some(error.message),
                     }
                 }
+                self.settle_inline(now, true);
             }
             Update::NewSecret { id, result } => {
                 let Some(review) = self.approvals.review.as_mut().filter(|r| r.id == id) else { return false };

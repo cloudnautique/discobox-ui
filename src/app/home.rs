@@ -35,8 +35,34 @@ struct Seen {
     transient: bool,
 }
 
+/// A request being answered from Home's card (Allow once or Deny), until the server replies.
+#[derive(Clone, Debug, PartialEq)]
+pub struct InlineAnswer {
+    pub key: crate::approvals::Key,
+    pub deny: bool,
+    /// What the request asked, for the result line.
+    pub title: String,
+}
+
+/// The result of an inline answer, shown in the card's place for a moment before it leaves.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Answered {
+    pub title: String,
+    /// *Allowed once* or *Denied*.
+    pub result: String,
+    /// Wall time at which the card goes.
+    pub until: f64,
+}
+
+/// How long an answered card stays, in seconds.
+pub const ANSWERED_FOR: f64 = 2.0;
+
 #[derive(Default)]
 pub struct HomeState {
+    pub inline: Option<InlineAnswer>,
+    pub answered: Option<Answered>,
+    /// Why the last inline answer didn't go through: *Open Review to choose a credential.*
+    pub inline_error: Option<(crate::approvals::Key, String)>,
     /// Newest first, at most `FEED_LIMIT`.
     pub feed: VecDeque<FeedEntry>,
     /// Each computer's boxes at its last listing, by id.
@@ -210,7 +236,11 @@ impl State {
 
     /// Keeps `homeLastViewedAt`: the visit that begins remembers the last one, and leaving Home
     /// records when it was last seen.
-    pub(super) fn tick_home(&mut self, wall: f64) -> bool {
+    pub(crate) fn tick_home(&mut self, wall: f64) -> bool {
+        if self.shell.home.answered.as_ref().is_some_and(|a| wall >= a.until) {
+            self.shell.home.answered = None;
+            return true;
+        }
         let showing = self.home_showing();
         if showing == self.shell.home.showing {
             return false;

@@ -56,6 +56,47 @@ pub enum HomeGo {
     Nothing {},
 }
 
+/// The newest request, as a card of its own (DESIGN.md, *Needs-you card*).
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct NeedCard {
+    pub id: String,
+    /// The asking box's avatar.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub avatar: Option<boxes::Avatar>,
+    /// *Triage 4 new issues wants to open a pull request*.
+    pub title: String,
+    /// *to acme/web with your GitHub credential · asked 5 min ago by a worker of terraform-manager*.
+    pub detail: String,
+    /// The branch, when the box has one.
+    pub chips: Vec<String>,
+    /// What *Review* does.
+    pub go: HomeGo,
+    /// Allow once and Deny answer here: a repository-scoped GitHub request. Anything else shows
+    /// only *Review*, which opens the sheet.
+    pub inline: bool,
+    /// An answer is on its way: `allow` or `deny`.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub busy: Option<String>,
+    /// Why the last answer didn't go through.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+/// An answered card, for the moment it stays to say what happened.
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct AnsweredCard {
+    pub title: String,
+    /// *Allowed once* or *Denied*.
+    pub result: String,
+}
+
 /// A worker under a manager's card.
 #[derive(Clone, Debug, Hash, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
@@ -178,6 +219,16 @@ pub struct HomeModel {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub harness: Option<HomeHarness>,
     pub needs: Vec<HomeNeed>,
+    /// The newest request, as a card.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub card: Option<NeedCard>,
+    /// The card just answered, for two seconds.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub answered: Option<AnsweredCard>,
+    /// Requests besides the card: *N more need you*.
+    pub more: usize,
     pub managers: Vec<HomeManager>,
     /// Newest first.
     pub feed: Vec<HomeFeedRow>,
@@ -370,6 +421,114 @@ fn needs(s: &State, state: &str, wall: f64) -> Vec<HomeNeed> {
     out
 }
 
+/// What the request would let the box do, as a verb phrase: *open a pull request*.
+fn action_phrase(item: &crate::approvals::Item) -> String {
+    let routes: Vec<&str> = ["use", "delegate"]
+        .iter()
+        .flat_map(|part| item.data[*part]["routes"].as_array().into_iter().flatten())
+        .filter_map(|r| r.as_str())
+        .collect();
+    let name = crate::approvals::string(
+        &item.data,
+        "name",
+        crate::approvals::string(&item.data, "wellKnownId", "a credential"),
+    );
+    match item.kind() {
+        "trust" => format!("trust {}", crate::approvals::string(&item.data, "host", "a host")),
+        "apiAccess" => "use the Discobox API".into(),
+        "adoption" => "lead another box".into(),
+        "credential" if routes.iter().any(|r| r.starts_with("POST") && r.contains("/pulls")) => {
+            "open a pull request".into()
+        }
+        "credential" if routes.iter().any(|r| r.contains(".git/")) => "push a branch".into(),
+        "credential" if item.github_repo().is_some() => {
+            match item.data["policy"]["statements"][0]["actions"][0].as_str() {
+                Some(verb) => format!(
+                    "{verb} {}s",
+                    item.data["policy"]["statements"][0]["resource"]["type"].as_str().unwrap_or("repository content")
+                ),
+                None => "read the repository".into(),
+            }
+        }
+        _ => format!("use {name}"),
+    }
+}
+
+/// *Triage 4 new issues wants to open a pull request*.
+pub fn request_title(s: &State, item: &crate::approvals::Item) -> String {
+    let asking = s.host(&item.key.host).and_then(|h| h.find(item.sandbox()));
+    let who = asking.map_or_else(|| item.sandbox().to_owned(), |b| b.title().to_owned());
+    format!("{who} wants to {}", action_phrase(item))
+}
+
+/// The newest request as a card, and how many more wait behind it.
+fn card(s: &State, needs: &[HomeNeed], wall: f64) -> (Option<NeedCard>, usize) {
+    let requests: Vec<&HomeNeed> = needs.iter().filter(|n| matches!(n.go, HomeGo::Request { .. })).collect();
+    let Some(newest) = requests.last().copied() else { return (None, 0) };
+    let more = requests.len() - 1;
+    let HomeGo::Request { host, kind, id } = &newest.go else { return (None, 0) };
+    let key = crate::approvals::Key { host: host.clone(), kind: kind.clone(), id: id.clone() };
+    let item = s.approvals.rows().find(|row| row.key == key);
+    let Some(item) = item else {
+        // The agent's proposal: a request with only its sheet.
+        let card = NeedCard {
+            id: newest.id.clone(),
+            avatar: None,
+            title: newest.text.clone(),
+            detail: newest.detail.clone().unwrap_or_default(),
+            chips: Vec::new(),
+            go: newest.go.clone(),
+            inline: false,
+            busy: None,
+            error: None,
+        };
+        return (Some(card), more);
+    };
+    let h = s.host(host);
+    let asking = h.and_then(|h| h.find(item.sandbox()));
+    let title = request_title(s, item);
+    let action = action_phrase(item);
+    let credential =
+        crate::approvals::string(&item.data, "name", crate::approvals::string(&item.data, "wellKnownId", "credential"));
+    let repo = item.github_repo();
+    let mut detail = match &repo {
+        Some(repo) => {
+            let prep = if action.starts_with("push") || action.starts_with("open") { "to" } else { "in" };
+            format!("{prep} {repo} with your {credential}")
+        }
+        None => crate::approvals::string(&item.data, "justification", "").to_owned(),
+    };
+    let when = item.data["createdAt"]
+        .as_str()
+        .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
+        .map(|t| super::managers::ago((wall - t.timestamp() as f64).max(0.0) as i64));
+    let manager = asking.and_then(|b| managers::manager_of(s, host, b)).map(|m| m.title().to_owned());
+    let by = match (&when, &manager) {
+        (Some(w), Some(m)) => format!("asked {w} by a worker of {m}"),
+        (Some(w), None) => format!("asked {w}"),
+        (None, Some(m)) => format!("asked by a worker of {m}"),
+        (None, None) => String::new(),
+    };
+    if !by.is_empty() {
+        detail = if detail.is_empty() { by } else { format!("{detail} \u{b7} {by}") };
+    }
+    let inline = item.answerable_inline();
+    let pending = s.shell.home.inline.as_ref().filter(|i| i.key == key).map(|i| if i.deny { "deny" } else { "allow" });
+    let error = s.shell.home.inline_error.as_ref().filter(|(k, _)| *k == key).map(|(_, m)| m.clone());
+    let card = NeedCard {
+        id: newest.id.clone(),
+        avatar: asking.and_then(|b| h.map(|h| boxes::item(s, h, b).avatar)),
+        title,
+        detail,
+        chips: asking.and_then(|b| b.branch()).into_iter().collect(),
+        go: newest.go.clone(),
+        inline,
+        busy: pending.map(str::to_owned),
+        error,
+    };
+    (Some(card), more)
+}
+
 fn worker(s: &State, h: &Host, b: &Sandbox, wall: f64) -> HomeWorker {
     HomeWorker {
         key: BoxKey::of(h, b),
@@ -470,6 +629,14 @@ pub fn model(s: &State, width: f32, animate: bool) -> HomeModel {
         (Health::Ready, false) => "ready",
     };
     let needs = needs(s, state, wall);
+    let (card, more) = card(s, &needs, wall);
+    let answered = s
+        .shell
+        .home
+        .answered
+        .as_ref()
+        .filter(|a| a.until > wall)
+        .map(|a| AnsweredCard { title: a.title.clone(), result: a.result.clone() });
     let now = chrono::Local::now();
     let day = 86_400.0;
     let (mut done, mut reports) = (0, 0);
@@ -494,6 +661,9 @@ pub fn model(s: &State, width: f32, animate: bool) -> HomeModel {
         state: state.into(),
         harness: harness(s),
         needs,
+        card,
+        answered,
+        more,
         managers,
         feed: feed(s, wall),
         computers: computers(s),
@@ -505,8 +675,10 @@ pub fn model(s: &State, width: f32, animate: bool) -> HomeModel {
 
 /// Home's own buttons.
 pub fn apply(s: &mut State, action: Action) {
-    if let Action::HomeReview { host } = action {
-        s.review_held_boxes(&host);
+    match action {
+        Action::HomeReview { host } => s.review_held_boxes(&host),
+        Action::HomeAnswer { host, kind, id, deny } => s.answer_inline(crate::approvals::Key { host, kind, id }, deny),
+        _ => {}
     }
 }
 

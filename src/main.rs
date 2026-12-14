@@ -550,6 +550,28 @@ fn signin_scene(s: &mut State, reads: u32) {
 
 /// Home, ready and full: requests and a box in error, the manager's report, wakes and workers,
 /// what changed while the app ran, and two computers.
+/// Home with a repository-scoped GitHub request as the newest, so its card has Allow once and
+/// Deny; the other requests still wait behind it.
+fn home_card_scene(s: &mut State) {
+    home_scene(s);
+    s.jobs.set_inline(true);
+    let others: Vec<_> = s
+        .approvals
+        .rows()
+        .filter(|r| matches!(r.key.kind.as_str(), "trust" | "apiAccess"))
+        .map(|r| r.key.clone())
+        .collect();
+    for key in others {
+        s.review_approval(key);
+        s.answer_approval(true);
+        for _ in 0..4 {
+            s.tick(1.0);
+        }
+        s.approvals.review = None;
+    }
+    s.jobs.set_inline(false);
+}
+
 fn home_scene(s: &mut State) {
     managers_scene(s, None);
     s.hosts.push(Host::new("lab", "Lab", "discobox://lab", false, Arc::new(DemoClient::new(false))));
@@ -1009,6 +1031,17 @@ fn main() {
                 s.jobs.set_inline(false);
             }),
             ("shell-home-many", home_scene),
+            ("shell-home-card", home_card_scene),
+            ("shell-home-answered", |s| {
+                home_card_scene(s);
+                let key = s.approvals.rows().last().map(|r| r.key.clone()).unwrap();
+                s.jobs.set_inline(true);
+                s.answer_inline(key, false);
+                for _ in 0..6 {
+                    s.tick(1.0);
+                }
+                s.jobs.set_inline(false);
+            }),
             ("shell-home-narrow", home_scene),
             ("shell-home-first-run", |s| {
                 managers_scene(s, None);

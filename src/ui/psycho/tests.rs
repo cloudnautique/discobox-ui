@@ -4947,6 +4947,82 @@ mod new_shell {
         says(&rt.a11y_json(), &["The home view couldn’t be drawn", "it drew nothing"]);
     }
 
+    fn inline_state() -> State {
+        let mut s = shell();
+        s.jobs.set_inline(true);
+        for t in 0..6 {
+            s.tick(f64::from(t));
+        }
+        s
+    }
+
+    fn key_of(s: &State, id: &str) -> crate::approvals::Key {
+        s.approvals.rows().find(|r| r.key.id == id).unwrap().key.clone()
+    }
+
+    #[test]
+    fn only_repository_scoped_github_requests_answer_inline() {
+        let s = inline_state();
+        let item = |id: &str| s.approvals.rows().find(|r| r.key.id == id).unwrap();
+        assert_eq!(item("demo-scoped").github_repo().as_deref(), Some("example/project"));
+        assert_eq!(item("demo-request").github_repo().as_deref(), Some("example/project"));
+        for other in s.approvals.rows().filter(|r| !matches!(r.key.id.as_str(), "demo-scoped" | "demo-request")) {
+            assert!(!other.answerable_inline(), "{} opens the sheet", other.key.id);
+        }
+        // Wider than one repository: another host, a wildcard repository, GraphQL.
+        let wide = |routes: serde_json::Value| {
+            let mut i = item("demo-scoped").clone();
+            i.data["use"] = serde_json::json!({ "routes": routes });
+            i.data["delegate"] = serde_json::Value::Null;
+            i.github_repo()
+        };
+        assert_eq!(wide(serde_json::json!(["github.com/acme/web.git/**,/acme/web/**"])).as_deref(), Some("acme/web"));
+        assert_eq!(wide(serde_json::json!(["GET api.github.com/repos/acme/*/**"])), None);
+        assert_eq!(wide(serde_json::json!(["api.github.com/graphql graphql=query"])), None);
+        assert_eq!(wide(serde_json::json!(["GET example.com/repos/acme/web/**"])), None);
+        assert_eq!(
+            wide(serde_json::json!(["GET api.github.com/repos/acme/web/**", "GET api.github.com/repos/acme/other/**"])),
+            None
+        );
+    }
+
+    #[test]
+    fn allow_once_answers_a_scoped_request_without_opening_the_sheet_and_the_result_shows_for_two_seconds() {
+        let mut s = inline_state();
+        let key = key_of(&s, "demo-scoped");
+        s.answer_inline(key.clone(), false);
+        for t in 6..12 {
+            s.tick(f64::from(t));
+        }
+        assert!(!s.approvals.open && s.approvals.review.is_none(), "the sheet never opened");
+        assert!(s.approvals.rows().all(|r| r.key != key), "the request is answered");
+        let answered = s.shell.home.answered.clone().expect("the result shows in place");
+        assert_eq!(answered.result, "Allowed once");
+        assert!(s.shell.home.inline.is_none());
+        let m = home::model(&s, 1200.0, false);
+        assert_eq!(m.answered.map(|a| a.result).as_deref(), Some("Allowed once"));
+        // After two seconds the card is gone.
+        assert!(s.tick_home(answered.until + 0.1));
+        assert!(home::model(&s, 1200.0, false).answered.is_none());
+    }
+
+    #[test]
+    fn deny_answers_inline_and_a_request_that_needs_the_sheet_is_left_alone() {
+        let mut s = inline_state();
+        let key = key_of(&s, "demo-request");
+        s.answer_inline(key.clone(), true);
+        for t in 6..12 {
+            s.tick(f64::from(t));
+        }
+        assert!(s.approvals.rows().all(|r| r.key != key));
+        assert_eq!(s.shell.home.answered.as_ref().map(|a| a.result.as_str()), Some("Denied"));
+        // A trust request has no inline answer: asking changes nothing.
+        let trust = s.approvals.rows().find(|r| r.key.kind == "trust").unwrap().key.clone();
+        s.answer_inline(trust.clone(), false);
+        assert!(s.approvals.review.is_none() && s.shell.home.inline.is_none());
+        assert!(s.approvals.rows().any(|r| r.key == trust));
+    }
+
     #[test]
     fn scene_home_with_nothing_waiting_says_so_in_one_line() {
         let mut s = home_ready();
@@ -5040,9 +5116,10 @@ mod new_shell {
         assert_eq!(rt.state.shell.page, crate::app::shell::Page::Onboarding(crate::app::onboarding::Step::Harness));
         // A request's Review opens the approval sheet on it.
         let mut rt = runtime(shell());
-        let first = rt.state.approvals.rows().next().unwrap().key.clone();
-        press(&mut rt, &format!("home-need-go-request-{}-{}-{}", first.host, first.kind, first.id));
+        let newest = rt.state.approvals.rows().last().unwrap().key.clone();
+        press(&mut rt, "home-card-review");
         assert!(rt.state.approvals.open);
+        assert_eq!(rt.state.approvals.review.as_ref().map(|r| r.item.key.clone()), Some(newest));
         // The box in error opens.
         let mut rt = runtime(shell());
         press(&mut rt, "home-need-go-error-demo-demo-tests");

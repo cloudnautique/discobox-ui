@@ -56,6 +56,16 @@ pub fn hue_of(s: &State, host: &str, b: &Sandbox) -> Option<(&'static str, bool)
     Some((hue, worker))
 }
 
+/// The manager a box is, or works under.
+pub fn manager_of<'a>(s: &'a State, host: &str, b: &'a Sandbox) -> Option<&'a Sandbox> {
+    let h = s.host(host)?;
+    let mut at = b;
+    while !is_manager(at) {
+        at = at.parent_sandbox_id.as_deref().and_then(|id| h.find(id))?;
+    }
+    Some(at)
+}
+
 /// The hue a new manager gets: the next in order, wrapping.
 pub fn next_hue(s: &State) -> &'static str {
     HUES[managers_in_order(s).len() % HUES.len()]

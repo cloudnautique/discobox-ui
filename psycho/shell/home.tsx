@@ -4,8 +4,8 @@
 // prototype's setup.tsx, minus its demo-only "Start over").
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
-import type { BoxItem, BriefingRun, HomeComputer, HomeFeedRow, HomeGo, HomeManager, HomeModel, HomeNeed, HomeWorker } from "../model";
-import { Avatar, Btn, Dot, Hairline, Light, T, boxAttention, boxRunning } from "./kit";
+import type { BoxItem, BriefingRun, HomeComputer, HomeFeedRow, HomeGo, HomeManager, HomeModel, HomeNeed, HomeWorker, NeedCard, AnsweredCard } from "../model";
+import { Avatar, Btn, Dot, Hairline, Light, Link, T, boxAttention, boxRunning } from "./kit";
 
 /** A box's light, as the sidebar draws it (`lightOf` in sidebar.tsx). */
 function lightOf(b: BoxItem): "attention" | "working" | "done" | "idle" {
@@ -102,19 +102,13 @@ function go(g: HomeGo) {
   }
 }
 
-/** What needs you, each with the button that deals with it; one line when nothing does. */
-function Needs({ needs }: { needs: HomeNeed[] }) {
-  if (needs.length === 0) {
-    return (
-      <row key="home-needs-none" w="full" gap={8} align="center" px={2}>
-        <text size={13} weight={600} color="success">✓</text>
-        <text size={13} color="text-secondary">Nothing needs you.</text>
-      </row>
-    );
-  }
+/** The rows that aren't requests (a box with a problem, one waiting for you, no harness), each
+ * with the button that deals with it. */
+function Needs({ needs, heading }: { needs: HomeNeed[]; heading: boolean }) {
+  if (needs.length === 0) return <box />;
   return (
     <col key="home-needs" w="full" gap={8}>
-      <Heading right={<text {...T.caption}>{`${needs.length} waiting`}</text>}>Needs you</Heading>
+      {heading && <Heading right={<text {...T.caption}>{`${needs.length} waiting`}</text>}>Needs you</Heading>}
       <Card accent pad={0} gap={0}>
         {needs.map((n, i) => {
           const onPress = go(n.go);
@@ -122,7 +116,7 @@ function Needs({ needs }: { needs: HomeNeed[] }) {
             <col key={`home-need-${n.id}`} w="full">
               {i > 0 && <Hairline />}
               <row w="full" px={14} py={10} gap={10} align="center">
-                <text size={13} color="accent">⚠</text>
+                <statusLight light="attention" />
                 <col grow={1} minW={0} gap={2}>
                   <text size={13} weight={500} color="text" noWrap truncate>{n.text}</text>
                   {n.detail !== undefined && <text {...T.caption} noWrap truncate>{n.detail}</text>}
@@ -134,6 +128,53 @@ function Needs({ needs }: { needs: HomeNeed[] }) {
         })}
       </Card>
     </col>
+  );
+}
+
+/** The newest request: who asks, what for and of what; Deny, Review and Allow once. A request that
+ * isn't a repository-scoped GitHub one has Review only, which opens the sheet. */
+function NeedCardView({ c }: { c: NeedCard }) {
+  const busy = c.busy !== undefined;
+  const g = c.go;
+  const answer = (deny: boolean) => () => g.to === "request" && dispatch({ type: "homeAnswer", host: g.host, kind: g.kind, id: g.id, deny });
+  const review = go(g);
+  return (
+    <col key="home-needs-card" w="full" px={18} py={16} gap={10} radius={16} fill="surface" border="activity-attention" borderWidth={1.5}
+      shadow="disco-glow" role="region" label={c.title}>
+      <row w="full" gap={14} align="center">
+        <Avatar {...(c.avatar !== undefined ? { avatar: c.avatar } : { initials: "!" })} size={36} />
+        <col grow={1} minW={0} gap={3}>
+          <text size={14.5} weight={600} color="text" wrap>{c.title}</text>
+          {c.detail !== "" && <text size={13} color="text-secondary" wrap>{c.detail}</text>}
+          {c.chips.length > 0 && (
+            <row gap={6} pt={2}>
+              {c.chips.map((chip) => (
+                <row h={22} px={8} center radius={7} fill="selection"><text size={12} weight={500} color="text-secondary" noWrap>{chip}</text></row>
+              ))}
+            </row>
+          )}
+        </col>
+        <row gap={8} align="center">
+          {c.inline && <Btn k="home-card-deny" kind="ghost" disabled={busy} label={`Deny: ${c.title}`} onPress={answer(true)}>Deny</Btn>}
+          {review !== undefined && <Btn k="home-card-review" kind={c.inline ? "secondary" : "primary"} disabled={busy} onPress={review}>Review</Btn>}
+          {c.inline && <Btn k="home-card-allow" kind="primary" disabled={busy} label={`Allow once: ${c.title}`} onPress={answer(false)}>Allow once</Btn>}
+        </row>
+      </row>
+      {busy && <text {...T.caption}>{c.busy === "deny" ? "Denying…" : "Allowing…"}</text>}
+      {c.error !== undefined && <text size={12} color="warning" wrap>{c.error}</text>}
+    </col>
+  );
+}
+
+/** The card just answered, in its place for a moment. */
+function AnsweredView({ a }: { a: AnsweredCard }) {
+  return (
+    <row key="home-needs-answered" w="full" px={18} py={16} gap={12} align="center" radius={16} fill="surface" shadow="card"
+      role="status" label={`${a.result}: ${a.title}`}>
+      <text size={14} weight={700} color="success">✓</text>
+      <text size={14.5} weight={600} color="text">{a.result}</text>
+      <text size={13} color="text-secondary" grow={1} minW={0} noWrap truncate>{a.title}</text>
+    </row>
   );
 }
 
@@ -304,7 +345,14 @@ export function home(_view: unknown, m: HomeModel) {
     <Body>
       <col w="full" maxW={1500} gap={22}>
         <Header m={m} />
-        {m.needs.length > 0 && <Needs needs={m.needs} />}
+        {m.answered !== undefined && <AnsweredView a={m.answered} />}
+        {m.answered === undefined && m.card !== undefined && <NeedCardView c={m.card} />}
+        {m.more > 0 && (
+          <row key="home-more" w="full" px={4} gap={6} align="center">
+            <Link k="home-more-needs" onPress={() => dispatch({ type: "shellInbox" })}>{`${m.more} more need you`}</Link>
+          </row>
+        )}
+        <Needs needs={m.needs.filter((n) => n.go.to !== "request")} heading={m.card === undefined && m.answered === undefined} />
         {m.wide ? (
           <row key="home-columns" w="full" gap={20} align="start">
             <col w={1} grow={5} minW={0}>{managers}</col>

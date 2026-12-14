@@ -304,6 +304,13 @@ pub enum Action {
     HomeReview {
         host: String,
     },
+    /// *Allow once* (`deny` false) or *Deny* on Home's card, for a repository-scoped GitHub request.
+    HomeAnswer {
+        host: String,
+        kind: String,
+        id: String,
+        deny: bool,
+    },
     /// The brand row, where the window has no toolbar menu of its own (not macOS).
     ShellMenu {},
     /// The computer switcher on the brand row: All computers, each computer, and what to do about

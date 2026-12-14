@@ -343,7 +343,7 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::OpenPoolResources { .. }
         | Action::ComputerMenu {}
         | Action::ShellSetup { .. } => shell::apply(s, action, tx),
-        Action::HomeReview { .. } => home::apply(s, action),
+        Action::HomeReview { .. } | Action::HomeAnswer { .. } => home::apply(s, action),
         Action::OnboardingChoose { .. }
         | Action::OnboardingComputer { .. }
         | Action::OnboardingContinueOn { .. }
