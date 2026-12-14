@@ -213,7 +213,7 @@ fn compact_level(m: &BoxHeaderModel, width: f32) -> u8 {
 fn compact_level_with(m: &BoxHeaderModel, width: f32, extra: f32) -> u8 {
     let p = &m.pills;
     let manager = m.manager.is_some();
-    let tabs = if manager { 5.0 * 35.0 + 32.0 * 5.8 + 14.0 } else { 2.0 * 35.0 + 13.0 * 5.8 + 26.0 };
+    let tabs = if manager { 5.0 * 35.0 + 32.0 * 5.8 + 14.0 } else { 2.0 * 35.0 + 13.0 * 5.8 + 16.0 };
     // Tile, name column, tabs, menu, the primary action and Desktop/Details, with a gap between
     // each, the padding either side and a little room for the spacer.
     let buttons = if manager { 66.0 + 26.0 } else { 76.0 + 68.0 + 66.0 + 26.0 };
@@ -228,7 +228,7 @@ fn compact_level_with(m: &BoxHeaderModel, width: f32, extra: f32) -> u8 {
             1 | 2 => pill_width(&p.usage.short),
             _ => 0.0,
         };
-        let toggle = if level == 0 || level == 1 { pill_width(&p.shortcut) } else { pill_width("Panel") };
+        let toggle = 32.0;
         let counts = if level >= 4 { 0.0 } else { workers + ports };
         8.0 + needs + counts + usage + toggle + if level == 0 { extra } else { 0.0 }
     };

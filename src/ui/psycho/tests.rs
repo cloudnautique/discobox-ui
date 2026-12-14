@@ -3605,9 +3605,9 @@ mod new_shell {
 
     #[test]
     fn scene_panel() {
-        // Tucked: the pill bar says what needs you, its ports and usage (shortened: the icon tabs take the room), and how to open it.
+        // Tucked: the pill bar says what needs you, its ports and usage, and how to open it.
         let a11y = scene(open_box("demo-ui"));
-        says(&a11y, &["4 needs you", "3 ports", "38% / 62%", "Open the panel"]);
+        says(&a11y, &["4 needs you", "3 ports", "claude-sonnet 38% \u{b7} 5h / 62% wk", "Open the panel"]);
         says(&scene(open_box("demo-tests")), &["No harness"]);
         never_says(&a11y, &["Tuck the panel", "Nothing needs you."]);
 

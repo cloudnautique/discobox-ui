@@ -168,9 +168,9 @@ export function boxHeader(_view: unknown, m: BoxHeaderModel) {
           {pills.compact < 3 && <Pill k="pill-usage" text={pills.compact === 0 ? pills.usage.pill : pills.usage.short} hot={pills.usage.hot}
             onPress={() => dispatch({ type: "openPanel", tab: "overview" })} />}
           <row key="pill-toggle" h={24} px={6} gap={4} center radius={12} role="button" label={pills.open ? "Tuck the panel" : "Open the panel"}
+            help={`${pills.open ? "Tuck the panel" : "Open the panel"} (${pills.shortcut})`}
             cursor="pointer" focusable hover="hover" onPress={() => dispatch({ type: "togglePanel" })}>
             <icon size={14} color="text-tertiary">{"panel" as const}</icon>
-            {pills.compact < 2 && <text {...T.caption} color="text-tertiary" noWrap>{pills.shortcut}</text>}
           </row>
         </row>
         {mgr === undefined && <Btn k="box-desktop" kind="ghost" disabled={!h.desktopEnabled} help="Open this box’s desktop in its own window"
