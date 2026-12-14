@@ -326,7 +326,7 @@ All server calls stay on worker threads through `Jobs`, with results applied in 
 
 ## Renderer gaps
 
-Most of what the boards need is in `@rune/ui`; `psycho/rune.d.ts` now declares it. What is left is Rust-only. Checked against Rune `b9a17fb5` (our pin) and `7cf13214` (docs/spikes/rune-bump-2026-12.md).
+Most of what the boards need is in `@rune/ui`; `psycho/rune.d.ts` now declares it. What is left is Rust-only. Checked against Rune `7cf13214` (our pin since 2026-12-15) and `b9a17fb5` (the pin before; the props below existed there too).
 
 | Gap | What there is | What ships | Still missing |
 | --- | --- | --- | --- |
