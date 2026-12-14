@@ -1176,7 +1176,7 @@ fn main() {
                 );
                 s.shell.onboarding.drafts = app::onboarding::Drafts {
                     yaml: Some("owner: acme\ncoOwners: []\nrepos:\n  - name: acme/terraform-provider-acme\n    defaultBranch: main\n  - name: acme/terraform-docs\n    defaultBranch: main\n  - name: you/terraform-manager\n    defaultBranch: main\n    private: true\ngithub:\n  forkOwner: acme-bot\n".into()),
-                    diff: Some("-owner: ibuildthecloud\n+owner: acme\n-  forkOwner: ibuildthecloud-bot\n+  forkOwner: acme-bot\n".into()),
+                    diff: Some("-owner: you\n+owner: acme\n-  forkOwner: you-bot\n+  forkOwner: acme-bot\n".into()),
                 };
             }),
             ("shell-pool-resources", |s| {
@@ -1548,19 +1548,19 @@ fn main() {
                     (
                         "task-working",
                         "Implement pagination",
-                        serde_json::json!({"repo": "cloudnautique/discobox", "issue": "12", "pr": "18", "job": "implement"}),
+                        serde_json::json!({"repo": "acme/discobox", "issue": "12", "pr": "18", "job": "implement"}),
                         running(serde_json::json!({"state": "working", "msg": "Writing the cursor tests"})),
                     ),
                     (
                         "task-idle",
                         "Update the docs",
-                        serde_json::json!({"repo": "cloudnautique/discobox", "pr": "21"}),
+                        serde_json::json!({"repo": "acme/discobox", "pr": "21"}),
                         running(serde_json::json!({"state": "idle"})),
                     ),
                     (
                         "task-failed",
                         "Bump the toolchain",
-                        serde_json::json!({"repo": "cloudnautique/discobox", "pr": "22"}),
+                        serde_json::json!({"repo": "acme/discobox", "pr": "22"}),
                         serde_json::json!({"state": "failed", "errorMessage": "Source delivery needs attention."}),
                     ),
                 ];

@@ -678,7 +678,7 @@ mod tests {
     #[test]
     fn the_computers_secrets_become_accounts() {
         let secrets = vec![
-            json!({"id":"s1","name":"github-ibuildthecloud","type":"oauth",
+            json!({"id":"s1","name":"github-you","type":"oauth",
                 "routes":[{"hosts":["github.com"],"paths":["/acme/**"]},{"hosts":["api.github.com"],"paths":["/repos/acme/**","/orgs/acme/**"]},
                           {"hosts":["api.github.com"],"paths":["/graphql"]},{"hosts":["api.github.com"],"paths":["/user"]}],
                 "oauth":{"refreshable":true}}),
@@ -690,10 +690,7 @@ mod tests {
         let accounts = accounts_of(&secrets, &[json!({"secretId":"s2"})]);
         let by = |id: &str| accounts.iter().find(|a| a.id == id).unwrap();
         assert_eq!(accounts.len(), 4, "the OpenAI key is not a GitHub account");
-        assert_eq!(
-            (by("s1").kind, by("s1").login.as_str(), &by("s1").status),
-            (Kind::User, "ibuildthecloud", &Status::Refreshes)
-        );
+        assert_eq!((by("s1").kind, by("s1").login.as_str(), &by("s1").status), (Kind::User, "you", &Status::Refreshes));
         assert_eq!(by("s1").orgs, vec!["acme"]);
         assert_eq!((by("s2").kind, by("s2").login.as_str()), (Kind::Bot, "acme-bot"));
         assert_eq!(by("s2").status, Status::Ended, "the server recorded a refusal");

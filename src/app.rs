@@ -4825,7 +4825,7 @@ mod tests {
         assert_eq!(leads, ["demo-tests", "demo-ui", "demo-manager"], "needs you first, then working");
         let ui = &all[1];
         assert_eq!((ui.state(), ui.task_count()), (WorkState::Working, 1));
-        assert_eq!(ui.work.iter().find(|w| w.id.issue == Some(12)).unwrap().title(), "cloudnautique/discobox #12");
+        assert_eq!(ui.work.iter().find(|w| w.id.issue == Some(12)).unwrap().title(), "acme/discobox #12");
         drop(all);
         s.inbox_filter = InboxFilter::NeedsYou;
         assert_eq!(s.inbox_families().len(), 1);

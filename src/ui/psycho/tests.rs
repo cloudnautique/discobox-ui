@@ -611,7 +611,7 @@ fn runtime(s: State) -> Runtime<State> {
 fn scene_box_list() {
     let a11y = scene(boxes_mode("demo-ui"));
     says(&a11y, &["Native macOS workspace, Running", "Review API pagination, Stopped"]);
-    says(&a11y, &["cloudnautique/discobox-ui, 1 boxes", "Investigate integration tests, Needs attention"]);
+    says(&a11y, &["acme/discobox-ui, 1 boxes", "Investigate integration tests, Needs attention"]);
     let mut s = boxes_mode("demo-ui");
     s.pending_actions.push((BoxRef::new("demo", "demo-api"), "start".into()));
     let pending = boxes::model(&s).rows.into_iter().find_map(|r| match r {
@@ -678,10 +678,10 @@ fn box_rows_select_extend_and_toggle() {
 #[test]
 fn group_headers_collapse() {
     let mut rt = runtime(boxes_mode("demo-ui"));
-    press(&mut rt, "group-cloudnautique/discobox-ui");
+    press(&mut rt, "group-acme/discobox-ui");
     rt.frame(1.0);
     assert!(rt.find("box-demo-demo-ui").is_none(), "the group's box is hidden");
-    press(&mut rt, "group-cloudnautique/discobox-ui");
+    press(&mut rt, "group-acme/discobox-ui");
     rt.frame(2.0);
     assert!(rt.find("box-demo-demo-ui").is_some());
 }
@@ -1009,7 +1009,7 @@ mod settings_window {
         assert_eq!(g.app, "start");
         let by =
             |g: &super::super::github::GithubModel, login: &str| g.accounts.iter().find(|a| a.login == login).cloned();
-        assert_eq!(by(&g, "ibuildthecloud").map(|a| a.kind), Some("user login".into()));
+        assert_eq!(by(&g, "you").map(|a| a.kind), Some("user login".into()));
         assert_eq!(by(&g, "acme-bot").map(|a| a.kind), Some("bot login".into()));
         assert_eq!(by(&g, "GitHub token").map(|a| a.kind), Some("pasted token".into()));
         let others: Vec<_> = page(&w).credentials.iter().map(|c| c.name.clone()).collect();
@@ -1036,7 +1036,7 @@ mod settings_window {
         area::apply(&mut w, Action::IdentityCancel {}, None);
         area::apply(&mut w, Action::IdentityBreak {}, None);
         let ended = page(&w).github.unwrap().ended.expect("the banner");
-        assert_eq!(ended.login, "ibuildthecloud");
+        assert_eq!(ended.login, "you");
         area::apply(&mut w, Action::IdentityReconnect { id: ended.id.clone() }, None);
         area::apply(&mut w, Action::IdentityApprove {}, None);
         w.tick();
@@ -1938,12 +1938,12 @@ fn running(message: Option<&str>) -> serde_json::Value {
 /// Tasks with every kind of light, and links of every kind.
 fn busy_rail() -> State {
     rail_with(|boxes| {
-        let repo = serde_json::json!({"repo": "cloudnautique/discobox", "issue": "12", "pr": "18", "job": "implement"});
+        let repo = serde_json::json!({"repo": "acme/discobox", "issue": "12", "pr": "18", "job": "implement"});
         boxes.push(task("task-working", "Implement pagination", repo, running(Some("Writing the cursor tests"))));
         boxes.push(task(
             "task-idle",
             "Update the docs",
-            serde_json::json!({"repo": "cloudnautique/discobox", "pr": "21"}),
+            serde_json::json!({"repo": "acme/discobox", "pr": "21"}),
             running(None),
         ));
         boxes.push(task(
@@ -1961,7 +1961,7 @@ fn rail_without_tasks() -> State {
         boxes.retain(|b| b.id != "demo-api");
         let lead = boxes.iter_mut().find(|b| b.id == "demo-ui").expect("the lead");
         let tags = lead.meta.get_or_insert_default().tags.get_or_insert_default();
-        tags.insert("repo".into(), "cloudnautique/discobox".into());
+        tags.insert("repo".into(), "acme/discobox".into());
         tags.insert("issue".into(), "7".into());
     })
 }
@@ -1988,7 +1988,7 @@ fn light(s: &mut State) {
 fn scene_task_rail() {
     let a11y = scene(rail());
     says(&a11y, &["Tasks · 1", "Native macOS workspace", "Services", "Review API pagination", "Issue #12"]);
-    says(&a11y, &["cloudnautique/discobox #12"]);
+    says(&a11y, &["acme/discobox #12"]);
     let family = s_family(&rail());
     let m = tasks::model(&rail(), &family, false);
     assert_eq!(m.work.iter().flat_map(|w| &w.tasks).next().map(|c| c.note.as_str()), Some("review · Stopped"));
@@ -1999,7 +1999,7 @@ fn scene_task_rail() {
 #[test]
 fn scene_task_rail_states() {
     let a11y = scene(busy_rail());
-    says(&a11y, &["Tasks · 4", "Issue #12", "PR #18", "PR #21", "cloudnautique/discobox PR #21", "../escape PR #10"]);
+    says(&a11y, &["Tasks · 4", "Issue #12", "PR #18", "PR #21", "acme/discobox PR #21", "../escape PR #10"]);
     says(&a11y, &["Bump the toolchain", "Update the docs", "Implement pagination"]);
     let s = busy_rail();
     let m = tasks::model(&s, &s_family(&s), false);
@@ -2069,13 +2069,13 @@ fn task_actions_recheck_what_the_rail_shows() {
 
 #[test]
 fn task_links_open_only_the_works_own_pages() {
-    let url = "https://github.com/cloudnautique/discobox/issues/12";
+    let url = "https://github.com/acme/discobox/issues/12";
     assert_eq!(
         press_probe_view(rail(), "taskList", &format!(r#"{{ type: "openTaskLink", url: "{url}" }}"#))
             .take_url_requests(),
         vec![url.to_owned()]
     );
-    for other in ["https://example.com/", "https://github.com/cloudnautique/discobox/issues/13", "file:///etc/passwd"] {
+    for other in ["https://example.com/", "https://github.com/acme/discobox/issues/13", "file:///etc/passwd"] {
         assert!(
             press_probe_view(rail(), "taskList", &format!(r#"{{ type: "openTaskLink", url: "{other}" }}"#))
                 .take_url_requests()
@@ -2083,7 +2083,7 @@ fn task_links_open_only_the_works_own_pages() {
             "{other} isn't one of the work's links"
         );
     }
-    let pr = "https://github.com/cloudnautique/discobox/pull/18";
+    let pr = "https://github.com/acme/discobox/pull/18";
     assert_eq!(
         press_probe_view(busy_rail(), "taskList", &format!(r#"{{ type: "openTaskLink", url: "{pr}" }}"#))
             .take_url_requests(),
@@ -2286,7 +2286,7 @@ fn new_box_scenes() -> Vec<NewBoxScene> {
             "new-box-repository",
             Box::new(|| {
                 let mut s = new_box();
-                draft(&mut s).repository = rune::TextEdit::new("cloudnautique/discobox-ui");
+                draft(&mut s).repository = rune::TextEdit::new("acme/discobox-ui");
                 s
             }),
         ),
@@ -2296,7 +2296,7 @@ fn new_box_scenes() -> Vec<NewBoxScene> {
                 let mut s = lab("demo-ui", "services");
                 s.open_new_box();
                 s.tick(0.0);
-                draft(&mut s).repository = rune::TextEdit::new("cloudnautique/discobox-ui@main");
+                draft(&mut s).repository = rune::TextEdit::new("acme/discobox-ui@main");
                 s
             }),
         ),
@@ -2458,7 +2458,7 @@ fn new_box_scenes() -> Vec<NewBoxScene> {
                 let d = draft(&mut s);
                 d.show_resources = true;
                 d.manager = crate::app::new_box::ManagerAccess::On;
-                d.repository = rune::TextEdit::new("cloudnautique/discobox-ui");
+                d.repository = rune::TextEdit::new("acme/discobox-ui");
                 d.prompt = rune::TextEdit::new("Review the new layout.\nThen the next one.");
                 d.error = Some("The selected pool is no longer accepting boxes.".into());
                 secret(&mut s, "OBOT_MCP_TOKEN", "mcp.example.com", "");
@@ -2701,10 +2701,10 @@ fn the_new_box_menus_are_rust_popups() {
     says(&rt.a11y_json(), &["Create Manager Box", "Enable for this box"]);
     // Recent repositories: the selected box's repository, then the field has it.
     press(&mut rt, "new-box-repositories");
-    items(&rt, &["current-heading", "https://github.com/cloudnautique/discobox-ui.git", ""]);
-    rt.resolve_popup(Some("https://github.com/cloudnautique/discobox-ui.git")).unwrap();
+    items(&rt, &["current-heading", "https://github.com/acme/discobox-ui.git", ""]);
+    rt.resolve_popup(Some("https://github.com/acme/discobox-ui.git")).unwrap();
     rt.frame(rt.state.now + 0.03);
-    assert_eq!(rt.state.new_box.as_ref().unwrap().repository.text, "https://github.com/cloudnautique/discobox-ui.git");
+    assert_eq!(rt.state.new_box.as_ref().unwrap().repository.text, "https://github.com/acme/discobox-ui.git");
     // Dismissing a menu changes nothing.
     press(&mut rt, "new-box-pool");
     rt.resolve_popup(None).unwrap();
@@ -3263,7 +3263,7 @@ mod new_shell {
     fn scene_header_b() {
         let a11y = scene(open_box("demo-ui"));
         says(&a11y, &["Terminal", "Files", "Desktop", "Details", "Stop", "Native macOS workspace", "4 needs you"]);
-        says(&a11y, &["Running · cloudnautique/discobox-ui · feature/native-workspace"]);
+        says(&a11y, &["Running · acme/discobox-ui · feature/native-workspace"]);
         never_says(&a11y, &["Close inspector", "Tasks · "]);
         // A stopped box offers Start; a worker speaks of its manager.
         let a11y = scene(open_box("demo-api"));
@@ -5405,7 +5405,7 @@ mod new_shell {
         );
         s.shell.onboarding.drafts = crate::app::onboarding::Drafts {
             yaml: Some("owner: acme\nrepos:\n  - name: acme/web\n".into()),
-            diff: Some("-owner: ibuildthecloud\n+owner: acme\n".into()),
+            diff: Some("-owner: you\n+owner: acme\n".into()),
         };
         assert!(s.proposal_waiting().is_none() && !s.shell.onboarding.sheet, "no confirmation sheet");
         let a11y = scene_of(&mut s);

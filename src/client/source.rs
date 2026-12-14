@@ -321,15 +321,12 @@ mod tests {
 
     #[test]
     fn reads_the_cli_source_forms() {
-        let gh = "https://github.com/cloudnautique/discobox-ui.git";
-        assert_eq!(parse("cloudnautique/discobox-ui"), Ok(repo(gh, None, None)));
-        assert_eq!(parse(" github.com/cloudnautique/discobox-ui "), Ok(repo(gh, None, None)));
-        assert_eq!(parse("cloudnautique/discobox-ui.git@v1.2"), Ok(repo(gh, Some("v1.2"), None)));
-        assert_eq!(
-            parse("cloudnautique/discobox-ui@feature/x//docs/ux"),
-            Ok(repo(gh, Some("feature/x"), Some("docs/ux")))
-        );
-        assert_eq!(parse("cloudnautique/discobox-ui//docs"), Ok(repo(gh, None, Some("docs"))));
+        let gh = "https://github.com/acme/discobox-ui.git";
+        assert_eq!(parse("acme/discobox-ui"), Ok(repo(gh, None, None)));
+        assert_eq!(parse(" github.com/acme/discobox-ui "), Ok(repo(gh, None, None)));
+        assert_eq!(parse("acme/discobox-ui.git@v1.2"), Ok(repo(gh, Some("v1.2"), None)));
+        assert_eq!(parse("acme/discobox-ui@feature/x//docs/ux"), Ok(repo(gh, Some("feature/x"), Some("docs/ux"))));
+        assert_eq!(parse("acme/discobox-ui//docs"), Ok(repo(gh, None, Some("docs"))));
         assert_eq!(
             parse("https://example.com/a/b.git@main"),
             Ok(repo("https://example.com/a/b.git", Some("main"), None))
