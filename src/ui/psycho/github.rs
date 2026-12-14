@@ -50,6 +50,8 @@ pub struct AppRow {
     pub unfinished: bool,
     /// How many of the listed logins came through it.
     pub logins: u32,
+    /// Any account can install it (else only its owner).
+    pub public: bool,
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
@@ -95,6 +97,13 @@ pub struct GithubModel {
     pub app: String,
     /// The name of the App in the card, once GitHub has made it.
     pub card_name: String,
+    /// Who the card's App is for: "Only {owner} can install it." (or any account, if ticked).
+    pub card_install: String,
+    /// "Let other accounts install it" is ticked.
+    pub card_public: bool,
+    /// The card's App is private and owned by you, but logins here reach an org: it can't be
+    /// installed there.
+    pub card_warn: bool,
     /// Closing the card is allowed: other Apps are listed.
     pub can_close: bool,
     /// Every App on this desktop.
@@ -138,12 +147,57 @@ fn app_row(ids: &Accounts, a: &GithubApp) -> AppRow {
         tone: tone.into(),
         missing: a.missing,
         unfinished: !a.missing && a.stage != "ready",
+        public: a.public,
         logins: ids
             .accounts
             .iter()
             .filter(|x| x.kind != Kind::Token && ids.app_of(&x.name).is_some_and(|o| o.client_id == a.client_id))
             .count() as u32,
     }
+}
+
+/// The card's owner as the person typed it: empty or their own login is themselves.
+fn card_owner(w: &Settings) -> String {
+    let typed = w.github_app_owner.text.trim();
+    if let Some(app) = w.github.app.as_ref().filter(|_| w.github.setup != Setup::Start) {
+        return app.owner.clone();
+    }
+    let own = w.github.accounts.iter().any(|a| a.kind == Kind::User && a.login.eq_ignore_ascii_case(typed));
+    if own { String::new() } else { typed.to_owned() }
+}
+
+fn card_public(w: &Settings) -> bool {
+    match w.github.app.as_ref().filter(|_| w.github.setup != Setup::Start) {
+        Some(app) => app.public,
+        None => w.github_app_public,
+    }
+}
+
+fn card_install(w: &Settings) -> String {
+    if card_public(w) {
+        return "Any account can install it.".into();
+    }
+    let who = match card_owner(w) {
+        o if o.is_empty() => {
+            w.github.accounts.iter().find(|a| a.kind == Kind::User).map_or("you".to_owned(), |a| a.login.clone())
+        }
+        o => o,
+    };
+    format!("Only {who} can install it.")
+}
+
+/// A private app owned by your own account can't be installed on an org; warn when logins here
+/// reach one.
+fn card_warn(w: &Settings) -> bool {
+    let own: Vec<&str> = w.github.accounts.iter().filter(|a| a.kind == Kind::User).map(|a| a.login.as_str()).collect();
+    let org = w
+        .github
+        .accounts
+        .iter()
+        .filter(|a| a.kind != Kind::Token)
+        .flat_map(|a| a.orgs.iter())
+        .any(|o| !own.iter().any(|u| u.eq_ignore_ascii_case(o)));
+    !card_public(w) && card_owner(w).is_empty() && org
 }
 
 pub fn model(w: &Settings, animate: bool) -> GithubModel {
@@ -242,6 +296,9 @@ pub fn model(w: &Settings, animate: bool) -> GithubModel {
     GithubModel {
         app: app.into(),
         card_name: ids.app.as_ref().map(|a| a.name.clone()).unwrap_or_default(),
+        card_install: card_install(w),
+        card_public: card_public(w),
+        card_warn: card_warn(w),
         can_close: !ids.apps.is_empty(),
         apps: ids.apps.iter().map(app_row).collect(),
         ready: !ids.usable().is_empty(),
@@ -270,6 +327,7 @@ pub fn apply(w: &mut Settings, action: Action) {
         Action::IdentityAppReset {} => GithubStep::StartOver,
         Action::IdentityAddApp {} => GithubStep::AddApp,
         Action::IdentityCloseCard {} => GithubStep::CloseCard,
+        Action::IdentityTogglePublic {} => GithubStep::TogglePublic,
         Action::IdentityContinueApp { client_id } => GithubStep::ContinueApp(client_id),
         Action::IdentityRemoveApp { client_id } => GithubStep::RemoveApp(client_id),
         Action::IdentitySetUpAgain { client_id } => GithubStep::SetUpAgain(client_id),

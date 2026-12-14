@@ -103,6 +103,7 @@ pub struct Accounts {
     pub app: Option<GithubApp>,
     /// Who will own the App being made, from the Owner field.
     making_owner: String,
+    making_public: bool,
     /// Set when `apps` changed and preferences should be written.
     pub apps_changed: bool,
     /// The saved Apps have been taken from preferences.
@@ -320,6 +321,8 @@ pub struct Env {
     pub app_name: String,
     /// Who should own it, from its field: an org's login, or empty or your own login for you.
     pub app_owner: String,
+    /// "Let other accounts install it" is ticked.
+    pub app_public: bool,
 }
 
 impl Env {
@@ -373,6 +376,7 @@ fn demo_apps() -> Vec<GithubApp> {
         stage: "ready".into(),
         owner: owner.into(),
         missing,
+        public: false,
         logins: logins.iter().map(|l| (*l).to_owned()).collect(),
     };
     vec![
@@ -469,6 +473,7 @@ impl Accounts {
                 .map_or(current.name.clone(), |a| if a.name.is_empty() { a.slug.clone() } else { a.name.clone() }),
             stage: stage.stage().into(),
             owner: if made.is_some() { self.making_owner.clone() } else { current.owner.clone() },
+            public: if made.is_some() { self.making_public } else { current.public },
             missing: false,
             logins: current.logins.clone(),
         };
@@ -614,6 +619,7 @@ impl Accounts {
                 return;
             }
             self.making_owner = self.owner_of(&env.app_owner);
+            self.making_public = env.app_public;
         }
         if env.demo {
             let name = env.app_name.trim().to_owned();
@@ -624,6 +630,7 @@ impl Accounts {
                     slug,
                     name,
                     owner: self.making_owner.clone(),
+                    public: self.making_public,
                     ..GithubApp::default()
                 });
             }
@@ -649,9 +656,10 @@ impl Accounts {
                 self.busy = Some("Waiting for you to finish creating the app in your browser…".into());
                 let name = env.app_name.trim().to_owned();
                 let owner = self.making_owner.clone();
+                let public = self.making_public;
                 self.task = jobs.spawn_cancellable(async move {
                     let result = async {
-                        let listener = gh::listen(endpoints.clone(), name, owner).await?;
+                        let listener = gh::listen(endpoints.clone(), name, owner, public).await?;
                         gh::open_url(&format!("http://127.0.0.1:{}/start", listener.port))?;
                         let code = tokio::time::timeout(BROWSER_WAIT, listener.code)
                             .await
@@ -1059,7 +1067,13 @@ mod tests {
     }
 
     fn env(project: Project) -> Env {
-        Env { project: Some(project), demo: true, app_name: "my-app".into(), app_owner: String::new() }
+        Env {
+            project: Some(project),
+            demo: true,
+            app_name: "my-app".into(),
+            app_owner: String::new(),
+            app_public: false,
+        }
     }
 
     fn app(id: &str, owner: &str, stage: &str, missing: bool) -> GithubApp {
@@ -1070,6 +1084,7 @@ mod tests {
             stage: stage.into(),
             owner: owner.into(),
             missing,
+            public: false,
             logins: Vec::new(),
         }
     }
@@ -1269,6 +1284,24 @@ mod tests {
         assert_eq!(a.app_of("github-bot-x").map(|x| x.client_id.as_str()), Some("A"));
         a.remove_app("A");
         assert!(a.apps.is_empty() && a.card && a.setup == Setup::Start);
+    }
+
+    /// The visibility chosen on the form is what the App is made with, and is kept on it.
+    #[test]
+    fn an_app_is_private_unless_the_form_says_others_may_install_it() {
+        let mut jobs = Jobs::<Update>::new();
+        jobs.set_inline(true);
+        let mut a = Accounts::default();
+        let mut e = env(test_project());
+        a.show(&e, &[], &mut jobs, |u| u);
+        a.app_step(&e, &mut jobs, |u| u);
+        let by = |a: &Accounts, n: &str| a.apps.iter().find(|x| x.name == n).cloned().unwrap();
+        assert!(!by(&a, "my-app").public, "private by default");
+        e.app_name = "other".into();
+        e.app_public = true;
+        a.begin_add();
+        a.app_step(&e, &mut jobs, |u| u);
+        assert!(by(&a, "other").public && !by(&a, "my-app").public);
     }
 
     /// "Start over" works at every step, forgets only the one App, and says nothing to GitHub.

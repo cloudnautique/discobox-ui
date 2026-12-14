@@ -18,6 +18,7 @@ impl Settings {
             demo,
             app_name: self.github_app_name.text.clone(),
             app_owner: self.github_app_owner.text.clone(),
+            app_public: self.github_app_public,
         }
     }
 
@@ -83,8 +84,10 @@ impl Settings {
                 // A new App is named afresh and owned by you until another owner is typed.
                 self.github_app_name = rune::TextEdit::new(crate::github_app::suggested_name());
                 self.github_app_owner = rune::TextEdit::new(self.own_login());
+                self.github_app_public = false;
             }
             GithubStep::CloseCard => github.close_card(),
+            GithubStep::TogglePublic => self.github_app_public = !self.github_app_public,
             GithubStep::ContinueApp(id) => github.continue_setup(&id),
             GithubStep::RemoveApp(id) => github.remove_app(&id),
             GithubStep::SetUpAgain(id) => {
@@ -93,6 +96,7 @@ impl Settings {
                 self.github_app_name = rune::TextEdit::new(crate::github_app::suggested_name());
                 let own = self.own_login();
                 self.github_app_owner = rune::TextEdit::new(owner.filter(|o| !o.is_empty()).unwrap_or(own));
+                self.github_app_public = false;
             }
             GithubStep::OpenSettings => github.open_settings(&env),
             GithubStep::OpenInstall => github.open_install(&env),
@@ -134,6 +138,7 @@ pub enum GithubStep {
     StartOver,
     AddApp,
     CloseCard,
+    TogglePublic,
     ContinueApp(String),
     RemoveApp(String),
     SetUpAgain(String),

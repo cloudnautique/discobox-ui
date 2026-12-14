@@ -288,6 +288,8 @@ pub struct GithubApp {
     pub owner: String,
     /// GitHub no longer knows this client ID: the App was deleted there.
     pub missing: bool,
+    /// Any account can install it. Off (private) is the default: only its owner can.
+    pub public: bool,
     /// The secrets (`github-<login>`) that were signed in through this App, since the server
     /// never says which client ID a login holds.
     pub logins: Vec<String>,
@@ -381,7 +383,8 @@ impl Prefs {
             && !app.client_id.is_empty()
             && !prefs.github_apps.iter().any(|a| a.client_id == app.client_id)
         {
-            prefs.github_apps.insert(0, app);
+            // The one App older versions made was always created public.
+            prefs.github_apps.insert(0, GithubApp { public: true, ..app });
         }
         Ok(prefs)
     }
@@ -500,6 +503,7 @@ mod tests {
         assert_eq!(p.github_apps.len(), 1);
         assert_eq!((p.github_apps[0].client_id.as_str(), p.github_apps[0].owner.as_str()), ("Iv1", ""));
         assert!(!p.github_apps[0].missing);
+        assert!(p.github_apps[0].public, "the old app was made public, and says so");
         let written = serde_json::to_string(&p).unwrap();
         assert!(!written.contains("\"githubApp\""), "{written}");
         let again = Prefs::parse(written.as_bytes()).unwrap();

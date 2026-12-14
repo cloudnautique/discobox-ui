@@ -1035,7 +1035,17 @@ mod settings_window {
         area::apply(&mut w, Action::IdentityAppReset {}, None);
         says_app(&w, "start");
         assert_eq!(page(&w).github.unwrap().apps.len(), 2, "started over: the App was forgotten");
+        // Private unless "Let other accounts install it" is ticked.
+        let card = page(&w).github.unwrap();
+        assert!(!card.card_public && card.card_install.starts_with("Only "), "{}", card.card_install);
+        assert!(card.card_warn, "your own private app can't be installed on the org your logins reach");
         w.github_app_owner = rune::TextEdit::new("acme");
+        let card = page(&w).github.unwrap();
+        assert_eq!(card.card_install, "Only acme can install it.");
+        assert!(!card.card_warn, "an org-owned app is installed on the org");
+        area::apply(&mut w, Action::IdentityTogglePublic {}, None);
+        assert_eq!(page(&w).github.unwrap().card_install, "Any account can install it.");
+        area::apply(&mut w, Action::IdentityTogglePublic {}, None);
         for stage in ["device", "install", "closed"] {
             area::apply(&mut w, Action::IdentityAppStep {}, None);
             says_app(&w, stage);
@@ -1043,6 +1053,7 @@ mod settings_window {
         let g = page(&w).github.unwrap();
         assert_eq!(g.apps.len(), 3);
         assert_eq!(g.apps[2].owner, "acme");
+        assert!(!g.apps[2].public && !w.prefs.github_apps[2].public, "the app was made private");
         assert_eq!(w.prefs.github_apps.len(), 3, "the Apps are kept in preferences");
         // Remove the deleted one, which GitHub no longer has.
         let gone = g.apps[1].client_id.clone();

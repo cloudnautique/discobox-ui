@@ -41,13 +41,21 @@ function AppSetup({ m }: { m: GithubModel }) {
         <text {...CAPTION} wrap>Discobox signs in to GitHub through an app that you own, so nothing is shared and there is no secret to keep. Three steps, once for each app.</text>
       </col>
       <StepRow n={1} at={at} title="Create the app on GitHub">
-        <text {...CAPTION} wrap>{`Discobox opens GitHub with everything filled in; you press “Create GitHub app”. It asks for: ${PERMISSIONS} Installable by any account, no webhook.`}</text>
+        <text {...CAPTION} wrap>{`Discobox opens GitHub with everything filled in; you press “Create GitHub app”. It asks for: ${PERMISSIONS} No webhook.`}</text>
         <text {...CAPTION}>App name</text>
         {at === 1 && <slot name="github-app-name" />}
         <text {...CAPTION} color="text-tertiary" wrap>Must be unique on GitHub, and is shown to people who approve the app. One app serves every computer, so it isn’t named for this one.</text>
         <text {...CAPTION}>Owner</text>
         {at === 1 && <slot name="github-app-owner" />}
         <text {...CAPTION} color="text-tertiary" wrap>Your own login, or the name of an org that should own the app. For an org you need to be one of its owners.</text>
+        <text {...CAPTION} wrap>{m.cardInstall}</text>
+        {at === 1 && (
+          <row gap={8} align="center">
+            <switch name="github-app-public" on={m.cardPublic} label="Let other accounts install it" onToggle={() => dispatch({ type: "identityTogglePublic" })} />
+            <text {...CAPTION}>Let other accounts install it</text>
+          </row>
+        )}
+        {m.cardWarn && <text {...CAPTION} color="accent" wrap>A private app can only be installed on its owner. Create one owned by the org.</text>}
         <row gap={10} align="center">
           <Button key="app-create" title="Create on GitHub" prominent disabled={busy} onPress={() => dispatch({ type: "identityAppStep" })} />
           {m.canClose && <Button key="app-close" title="Cancel" onPress={() => dispatch({ type: "identityCloseCard" })} />}
@@ -64,7 +72,8 @@ function AppSetup({ m }: { m: GithubModel }) {
         <text {...CAPTION} color="text-tertiary" wrap>Check it asks GitHub for a sign-in code. If Device Flow is still off, it says so here. If the app is gone from GitHub, it says that too.</text>
       </StepRow>
       <StepRow n={3} at={at} title="Install it where you work">
-        <text {...CAPTION} wrap>Install the app on your own account and on each org whose repositories it should reach. An org owner has to approve it.</text>
+        <text {...CAPTION} wrap>{m.cardPublic ? "Install the app on your own account and on each org whose repositories it should reach. An org owner has to approve it." : `${m.cardInstall} Install it there, and nowhere else: an app that isn’t public can’t be installed on another account.`}</text>
+        {m.cardWarn && <text {...CAPTION} color="accent" wrap>A private app can only be installed on its owner. Create one owned by the org.</text>}
         <row gap={8}>
           <Button key="app-install" title="Open the install page" prominent onPress={() => dispatch({ type: "identityOpenInstall" })} />
           <Button key="app-installed" title="I’ve installed it" onPress={() => dispatch({ type: "identityAppStep" })} />
@@ -86,7 +95,7 @@ function AppItem({ a }: { a: AppRow }) {
       <row w="full" gap={10} align="center">
         <col grow={1} minW={0} gap={1}>
           <text {...CALLOUT_SEMIBOLD} noWrap truncate>{a.name}</text>
-          <text {...CAPTION} noWrap>{`Owner: ${a.owner} · ${a.logins === 1 ? "1 login" : `${a.logins} logins`}`}</text>
+          <text {...CAPTION} noWrap>{`Owner: ${a.owner} · ${a.public ? "any account can install it" : "private"} · ${a.logins === 1 ? "1 login" : `${a.logins} logins`}`}</text>
         </col>
         <Pill text={a.status} tone={a.tone} />
         <row gap={6} align="center">

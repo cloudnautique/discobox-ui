@@ -454,6 +454,8 @@ pub struct Settings {
     /// The name the GitHub app is made with: asked for in the setup card.
     pub github_app_name: TextEdit,
     pub github_app_owner: TextEdit,
+    /// "Let other accounts install it": off unless ticked.
+    pub github_app_public: bool,
     pub github_token: TextEdit,
     pub github_scope: TextEdit,
     pub catalog_host: Option<String>,
@@ -642,6 +644,7 @@ impl Settings {
             github: Default::default(),
             github_app_name: TextEdit::new(crate::github_app::suggested_name()),
             github_app_owner: TextEdit::new(""),
+            github_app_public: false,
             github_token: TextEdit::new(""),
             github_scope: TextEdit::new(""),
             catalog_host: None,

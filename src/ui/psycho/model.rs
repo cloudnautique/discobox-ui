@@ -337,6 +337,7 @@ pub enum Action {
     IdentityAppReset {},
     IdentityAddApp {},
     IdentityCloseCard {},
+    IdentityTogglePublic {},
     IdentityContinueApp {
         client_id: String,
     },

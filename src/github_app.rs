@@ -149,12 +149,12 @@ pub fn open_url(url: &str) -> Result<(), String> {
 
 /// What the app asks GitHub for. Device Flow and expiring user tokens are not manifest settings:
 /// the first is turned on by hand afterwards, the second is GitHub's default.
-pub fn manifest(name: &str, redirect_url: &str) -> Value {
+pub fn manifest(name: &str, redirect_url: &str, public: bool) -> Value {
     json!({
         "name": name,
         "url": "https://github.com",
         "redirect_url": redirect_url,
-        "public": true,
+        "public": public,
         "request_oauth_on_install": false,
         "default_permissions": {
             "contents": "write",
@@ -245,7 +245,7 @@ pub struct Listener {
 
 /// Starts the listener: `/start` posts the manifest, `/callback` receives the code. It serves
 /// until the code arrives or the receiver is dropped.
-pub async fn listen(endpoints: Endpoints, name: String, owner: String) -> Result<Listener, String> {
+pub async fn listen(endpoints: Endpoints, name: String, owner: String, public: bool) -> Result<Listener, String> {
     use rand::RngCore;
     let socket = TcpListener::bind(("127.0.0.1", 0)).await.map_err(|e| format!("Couldn’t listen for GitHub: {e}"))?;
     let port = socket.local_addr().map_err(|e| e.to_string())?.port();
@@ -254,7 +254,7 @@ pub async fn listen(endpoints: Endpoints, name: String, owner: String) -> Result
     let state: String = raw.iter().map(|b| format!("{b:02x}")).collect();
     let (tx, rx) = tokio::sync::oneshot::channel();
     let want = state.clone();
-    let manifest = manifest(&name, &format!("http://127.0.0.1:{port}/callback"));
+    let manifest = manifest(&name, &format!("http://127.0.0.1:{port}/callback"), public);
     tokio::spawn(async move {
         let mut tx = Some(tx);
         let deadline = tokio::time::Instant::now() + LISTEN_FOR;
@@ -502,7 +502,7 @@ pub(crate) mod tests {
             assert_eq!(name_problem(name), None);
         }
         assert_ne!(a, b, "the suffix is random");
-        assert_eq!(manifest("n", "http://127.0.0.1:1/cb")["url"], "https://github.com");
+        assert_eq!(manifest("n", "http://127.0.0.1:1/cb", false)["url"], "https://github.com");
     }
 
     #[test]
@@ -583,7 +583,7 @@ pub(crate) mod tests {
             r#"{"id":1,"slug":"discobox-me","name":"discobox-me","client_id":"Iv23abc","client_secret":"S","pem":"P","webhook_secret":"W","html_url":"https://github.com/apps/discobox-me"}"#.into(),
         )])
         .await;
-        let listener = listen(fake.endpoints.clone(), "discobox-me".into(), String::new()).await.unwrap();
+        let listener = listen(fake.endpoints.clone(), "discobox-me".into(), String::new(), false).await.unwrap();
         let http = client().unwrap();
         // The first page posts the manifest, with this app's redirect.
         let start = http.get(format!("http://127.0.0.1:{}/start", listener.port)).send().await.unwrap();
@@ -654,7 +654,7 @@ pub(crate) mod tests {
     #[test]
     fn an_org_app_is_made_under_the_orgs_settings() {
         let e = Endpoints::default();
-        let m = manifest("n", "http://127.0.0.1:1/cb");
+        let m = manifest("n", "http://127.0.0.1:1/cb", false);
         assert!(manifest_page(&e, &m, "s", "").contains("action=\"https://github.com/settings/apps/new?state=s\""));
         let page = manifest_page(&e, &m, "s", "acme");
         assert!(page.contains("action=\"https://github.com/organizations/acme/settings/apps/new?state=s\""), "{page}");
@@ -663,14 +663,15 @@ pub(crate) mod tests {
         assert_eq!(owner_problem(""), None);
         assert_eq!(owner_problem("acme-1"), None);
         assert!(owner_problem("acme/evil").is_some() && owner_problem("a b").is_some());
-        assert!(m["public"] == true, "visibility is unchanged: still public");
+        assert_eq!(m["public"], false, "private by default: only the owner can install it");
+        assert_eq!(manifest("n", "http://127.0.0.1:1/cb", true)["public"], true, "the checkbox makes it public");
     }
 
     /// Cancelling or replacing a setup attempt (its receiver dropped) closes its loopback listener.
     #[tokio::test]
     async fn the_listener_closes_when_its_attempt_is_dropped() {
         let fake = fake(vec![]).await;
-        let listener = listen(fake.endpoints.clone(), "n".into(), String::new()).await.unwrap();
+        let listener = listen(fake.endpoints.clone(), "n".into(), String::new(), false).await.unwrap();
         let port = listener.port;
         assert!(tokio::net::TcpStream::connect(("127.0.0.1", port)).await.is_ok(), "open while waiting");
         drop(listener);

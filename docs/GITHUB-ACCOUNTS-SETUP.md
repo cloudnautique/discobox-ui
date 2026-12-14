@@ -11,7 +11,7 @@ in this checklist has been run against real GitHub yet: where a screen differs, 
    login* and *Add a token* greyed out, and any GitHub secrets the computer already holds listed
    under **Accounts**.
 
-2. **Step 1, create the app.** Leave **Owner** as your login to make the app under your own account, or type an org's name to make it under that org (you must be an owner; the browser opens `github.com/organizations/<org>/settings/apps/new`). Press **Create on GitHub**. The button text becomes “Waiting for
+2. **Step 1, create the app.** The app is **private** (`"public": false`): only its owner can install it, and the card says *Only <owner> can install it.* Tick **Let other accounts install it** to make it public. Because a private app can't be installed on another account, create it owned by the org whose repositories you want to reach (the card warns when your own private app and an org's logins don't fit). Leave **Owner** as your login to make the app under your own account, or type an org's name to make it under that org (you must be an owner; the browser opens `github.com/organizations/<org>/settings/apps/new`). Press **Create on GitHub**. The button text becomes “Waiting for
    you to finish creating the app in your browser…”. Your browser opens a page that says “Opening
    GitHub…” and then GitHub's *Register new GitHub App* page, already filled in: name
    `discobox-<this computer>` (it must be unique on GitHub; change it if it is taken), permissions
@@ -26,8 +26,8 @@ in this checklist has been run against real GitHub yet: where a screen differs, 
    - make sure **Expire user authorization tokens** is ticked (it is GitHub's default; without it
      GitHub sends no refresh token and Discobox refuses to save the login);
 
-   then **Save changes**. Under *Install App* / *Advanced* the app should be public (“Any
-   account”), so your orgs can install it; the manifest asks for that. Back in the app press
+   then **Save changes**. Under *Install App* / *Advanced* the app is private (“Only on this
+   account”) unless you ticked *Let other accounts install it*; the manifest sets that. Back in the app press
    **Check it**: it asks GitHub for a sign-in code. Success moves to step 3. If Device Flow is
    still off you see “Device Flow is off for this app. Tick ‘Enable Device Flow’…” under the card.
 
@@ -75,5 +75,4 @@ is off; “Device Flow is off…” means *Enable Device Flow* is off; “Couldn
 4xx)” means the computer refused the secret (its message is shown), which is worth a bug report
 with that text. The apps are remembered in preferences as `githubApps` (client ID, slug, name,
 stage, owner, whether GitHub still has it, and which logins came through it); an older single
-`githubApp` is moved into the list the first time preferences are read. The app is still created
-public (`"public": true`): whether to allow private apps is undecided.
+`githubApp` is moved into the list the first time preferences are read. Each app records whether it is `public` (the one app older versions made is kept as public).
