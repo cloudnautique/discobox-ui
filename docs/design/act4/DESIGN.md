@@ -335,7 +335,7 @@ Most of what the boards need is in `@rune/ui`; `psycho/rune.d.ts` now declares i
 | Sidebar translucency | `El::backdrop_blur` in Rust | Solid `sidebar` | Not in PsychoScript: it would be a host node, and a window backdrop |
 | Mixed-weight text in one paragraph | `<rich>` (`rich([...])`): runs with `weight`, `color`, `italic`, `mono`, `size`, `underline`, `strike`, `href` | The Home briefing is one `<rich>` paragraph | None |
 | Letter-spacing | `tracking` on text, in points | The Home greeting at `-0.025em` (`-0.75` at 30 pt) | None |
-| Pointer drag | `onDrag` (`phase`, `x`, `y`, `fx`, `fy`, `dx`, `dy`, `cancelled`) and `dragAxis` | See the panel grip | `El::window_drag_only` is Rust only |
+| Pointer drag | `onDrag` (`phase`, `x`, `y`, `fx`, `fy`, `dx`, `dy`, `cancelled`) and `dragAxis` | The panel grip and the usage resize handle stay Rust host nodes (`panelGrip`, `usageResize`): the grip also nudges with the arrow keys, and PsychoScript has no key-handler prop | `El::window_drag_only` and key handlers are Rust only |
 | Breathing halo | Only `statusLight` animates (`animate`) | Extend the `statusLight` host node in Rust with the new *working* drawing | Done in Rust anyway |
 
 Icons are a host node with a fixed list (`IconName`). The twelve new icons in Components go into `src/ui/psycho/mod.rs` `icon` and the `IconName` type together; `cargo test rune_types_match_the_engine` holds the two in step.
