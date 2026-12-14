@@ -208,8 +208,11 @@ pub fn totals(h: &Host) -> Totals {
 }
 
 impl HomeState {
+    /// Puts an entry where its time says, newest first, whatever order entries arrive in (a clock
+    /// that stepped back, a report read late, seeded demo data). Equal times keep the later push first.
     fn push(&mut self, entry: FeedEntry) {
-        self.feed.push_front(entry);
+        let at = self.feed.iter().take_while(|e| e.at > entry.at).count();
+        self.feed.insert(at, entry);
         self.feed.truncate(FEED_LIMIT);
     }
 }
@@ -464,6 +467,28 @@ mod tests {
         ));
         s.observe_home_boxes("demo", 200.0);
         assert_eq!(s.shell.home.feed.front().map(|e| e.text.as_str()), Some("terraform-manager went to working"));
+    }
+
+    /// Entries that arrive out of order still read newest first: the demo seeds minutes, then
+    /// hours (20 hr … 2 min, then 6, 12 and 30 min was the symptom).
+    #[test]
+    fn the_feed_is_newest_first_whatever_order_entries_arrive_in() {
+        let mut s = State::new(vec![crate::hosts::demo()], crate::prefs::Prefs::default());
+        for (text, ago) in
+            [("2 min", 2.0), ("6 min", 6.0), ("12 min", 12.0), ("30 min", 30.0), ("20 hr", 1200.0), ("3 hr", 180.0)]
+        {
+            s.push_home_feed_for_test("demo", text, 10_000.0 - ago * 60.0);
+        }
+        let texts: Vec<&str> = s.shell.home.feed.iter().map(|e| e.text.as_str()).collect();
+        assert_eq!(texts, ["2 min", "6 min", "12 min", "30 min", "3 hr", "20 hr"]);
+        // The same time keeps the later one first, as before.
+        s.push_home_feed_for_test("demo", "same", 10_000.0 - 2.0 * 60.0);
+        assert_eq!(s.shell.home.feed.front().map(|e| e.text.as_str()), Some("same"));
+        // Past the limit the oldest go, wherever they came in.
+        for i in 0..FEED_LIMIT {
+            s.push_home_feed_for_test("demo", "recent", 9_000.0 + i as f64);
+        }
+        assert!(s.shell.home.feed.iter().all(|e| e.text != "20 hr"));
     }
 
     #[test]
