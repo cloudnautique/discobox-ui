@@ -266,6 +266,25 @@ fn the_model_follows_the_box() {
     assert_eq!(m.tags.len(), 4);
 }
 
+/// Every name `IconName` declares is an icon the `icon` host node draws, and the twelve Act 4
+/// icons are among them.
+#[test]
+fn every_declared_icon_name_is_drawn() {
+    let dts = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/psycho/rune.d.ts")).unwrap();
+    let start = dts.find("export type IconName =").expect("IconName");
+    let end = start + dts[start..].find(';').unwrap();
+    let names: Vec<&str> = dts[start..end].split('"').skip(1).step_by(2).collect();
+    assert!(names.len() >= 41, "{names:?}");
+    for name in [
+        "home", "inbox", "sparkles", "gear", "search", "file", "services", "issue", "doc", "clock", "computer", "panel",
+    ] {
+        assert!(names.contains(&name), "{name} is declared");
+    }
+    for name in names {
+        assert!(super::icon(name).is_some(), "the icon host node has no {name:?}");
+    }
+}
+
 /// `psycho/rune.d.ts` is hand-written (Rune ships no declarations), so check it against the
 /// engine: every prop it gives `@rune/ui` nodes must be one the engine reads, and each host node
 /// must declare exactly the props `options` accepts for it.

@@ -984,6 +984,10 @@ fn main() {
                 ui::psycho::boxes::purge_picked(s);
                 s.jobs.set_inline(false);
             }),
+            ("shell-lights-and-icons", |s| {
+                demo_scene(s);
+                s.snap_kit = true;
+            }),
             ("shell-signin-waiting", |s| signin_scene(s, 2)),
             ("shell-signin-ready", |s| signin_scene(s, 6)),
             ("shell-home", home_scene),

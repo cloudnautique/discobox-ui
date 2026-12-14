@@ -796,6 +796,19 @@ fn icon(name: &str) -> Option<&'static Icon> {
         "check-circle" => &icons::CHECK_CIRCLE,
         "check" => &icons::CHECK,
         "package" => &icons::PACKAGE,
+        // The Act 4 line set.
+        "home" => &icons::line::HOME,
+        "inbox" => &icons::line::INBOX,
+        "sparkles" => &icons::line::SPARKLES,
+        "gear" => &icons::line::GEAR,
+        "search" => &icons::line::SEARCH,
+        "file" => &icons::line::FILE,
+        "services" => &icons::line::SERVICES,
+        "issue" => &icons::line::ISSUE,
+        "doc" => &icons::line::DOC,
+        "clock" => &icons::line::CLOCK,
+        "computer" => &icons::line::COMPUTER,
+        "panel" => &icons::line::PANEL,
         _ => return None,
     })
 }

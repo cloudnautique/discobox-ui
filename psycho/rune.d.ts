@@ -96,7 +96,9 @@ declare module "@rune/ui" {
   export type IconName = "x" | "copy" | "refresh" | "monitor" | "network" | "globe" | "chevron-down" | "chevron-right" | "alert"
     | "terminal" | "tag" | "circle" | "folder" | "repair" | "repair-filled" | "upgrade" | "branch"
     | "ellipsis" | "layers" | "pause-circle" | "play" | "plus" | "palette" | "bell" | "activity"
-    | "keyboard" | "key" | "check-circle" | "check" | "package";
+    | "keyboard" | "key" | "check-circle" | "check" | "package"
+    | "home" | "inbox" | "sparkles" | "gear" | "search" | "file" | "services" | "issue" | "doc" | "clock"
+    | "computer" | "panel";
   /** The app's text styles (`theme::font`) the `wrapAnywhere` host node takes. */
   export type FontName = "caption" | "callout" | "callout-medium" | "body" | "headline" | "mono-caption";
 

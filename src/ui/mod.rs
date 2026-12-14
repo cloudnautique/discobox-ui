@@ -10,6 +10,7 @@ pub(crate) mod file_preview;
 mod files;
 pub mod icons;
 mod inbox;
+mod kit;
 mod maintenance;
 pub mod new_box;
 #[cfg(test)]
@@ -37,6 +38,9 @@ use widgets::{button, hairline_v, icon_button};
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let p = Palette::new(s.prefs.app_appearance.is_dark(cx.system_dark()));
     let animate_lights = s.animates_lights(cx.is_reduced_motion());
+    if s.snap_kit {
+        return kit::view(&p, animate_lights);
+    }
     let mut body = row().key("body").grow(1.0).min_h(0.0).w_full();
     let sidebar = s.prefs.sidebar_visible && !s.in_focus_mode();
     let sidebar_width = if s.managers_shell() { shell_sidebar::WIDTH } else { s.sidebar_width };

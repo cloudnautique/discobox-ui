@@ -165,3 +165,48 @@ lucide!(
     "file",
     r#"<path d="M6 22h12a2 2 0 0 0 2-2V8l-6-6H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2Z"/><path d="M14 2v6h6"/>"#
 );
+
+/// The Act 4 line set (`docs/design/act4/icons/`): a 24-unit grid, 1.7 stroke, round caps and
+/// joins, drawn at 14 to 18. The scripts name them as `home`, `inbox`, `sparkles`, `gear`,
+/// `search`, `file`, `services`, `issue`, `doc`, `clock`, `computer` and `panel`.
+pub mod line {
+    use rune::Icon;
+
+    macro_rules! line {
+        ($name:ident, $id:literal, $body:literal) => {
+            pub static $name: Icon = Icon::svg(
+                concat!("line-", $id),
+                concat!(
+                    r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">"#,
+                    $body,
+                    "</svg>"
+                ),
+            );
+        };
+    }
+
+    line!(HOME, "home", r#"<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/>"#);
+    line!(INBOX, "inbox", r#"<path d="M3 13h5l1.5 3h5L16 13h5"/><path d="M5 5h14l2 8v6H3v-6z"/>"#);
+    line!(
+        SPARKLES,
+        "sparkles",
+        r#"<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>"#
+    );
+    line!(
+        GEAR,
+        "gear",
+        r#"<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>"#
+    );
+    line!(SEARCH, "search", r#"<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>"#);
+    line!(FILE, "file", r#"<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/>"#);
+    line!(
+        SERVICES,
+        "services",
+        r#"<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>"#
+    );
+    line!(ISSUE, "issue", r#"<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="1.5"/>"#);
+    line!(DOC, "doc", r#"<path d="M6 3h12v18H6z"/><path d="M9 8h6M9 12h6M9 16h4"/>"#);
+    line!(CLOCK, "clock", r#"<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>"#);
+    line!(COMPUTER, "computer", r#"<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/>"#);
+    line!(PANEL, "panel", r#"<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/>"#);
+}

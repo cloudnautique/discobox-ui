@@ -516,6 +516,8 @@ pub struct State {
     pub chooser: Option<Chooser>,
     /// The Commands sheet (Workspace Help, §3.4) is showing.
     pub commands_open: bool,
+    /// The `--snap` scene that lays out every light and icon (`ui/kit.rs`); nothing else sets it.
+    pub snap_kit: bool,
     /// An open pop-up menu drawn in the window where the platform has no native ones (Linux).
     pub popup: Option<rune::PopupMenuRequest>,
     pub new_box: Option<new_box::NewBox>,
@@ -593,6 +595,7 @@ impl State {
             settings_boxes_ready: false,
             chooser: None,
             commands_open: false,
+            snap_kit: false,
             popup: None,
             new_box: None,
             new_box_ticket: 0,
