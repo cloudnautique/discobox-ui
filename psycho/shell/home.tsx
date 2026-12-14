@@ -315,7 +315,7 @@ function Header({ m }: { m: HomeModel }) {
   return (
     <col key="home-header" w="full" gap={6}>
       <text size={13} weight={600} color="text-secondary">{m.date}</text>
-      <text size={30} weight={650} color="text" role="heading" label={m.greeting}>{m.greeting}</text>
+      <text size={30} weight={650} tracking={-0.75} color="text" role="heading" label={m.greeting}>{m.greeting}</text>
       <Briefing runs={m.briefing} />
     </col>
   );
