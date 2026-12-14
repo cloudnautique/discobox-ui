@@ -246,7 +246,7 @@ impl State {
                         h.boxes.push(*b);
                     }
                     if !named {
-                        self.spawn_meta(&target, &name, tags, false);
+                        self.spawn_meta(&target, &name, tags, None);
                     }
                     self.refresh_host(&host);
                     self.show_signin();

@@ -204,6 +204,8 @@ pub struct Drafts {
 pub struct ProposalReply {
     target: BoxRef,
     generation: u64,
+    /// The conversation it was asked for (`Onboarding::attempt`).
+    attempt: u64,
     result: Result<(Option<Proposal>, String, Drafts)>,
 }
 
@@ -225,6 +227,9 @@ pub struct FilesReply {
 pub struct CreatedReply {
     host: String,
     generation: u64,
+    /// The conversation the create was made from, and the proposal it approved.
+    source: Source,
+    proposal: Proposal,
     staged: Option<Staged>,
     /// The GitHub secret made from a pasted token, id and name.
     made: Option<(String, String)>,
@@ -236,13 +241,25 @@ pub struct MetaReply {
     host: String,
     generation: u64,
     target: BoxRef,
-    manager: bool,
+    /// Set for the manager's box: the conversation that made it.
+    manager: Option<Source>,
     result: Result<()>,
+}
+
+/// The Getting started conversation a create belongs to: its box, whether the box was only
+/// adopted by name, and which attempt of the conversation it was. Work that outlives a switch of
+/// computer or box finishes against this, never against whatever is current.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Source {
+    agent: BoxRef,
+    adopted: bool,
+    attempt: u64,
 }
 
 /// A box the server made that still needs its name and tags.
 #[derive(Clone)]
 pub struct MetaPending {
+    source: Source,
     target: BoxRef,
     name: String,
     tags: BTreeMap<String, String>,
@@ -412,6 +429,10 @@ pub struct Onboarding {
     pub chosen: Option<(String, String)>,
     /// The onboarding box, once step 2 has started.
     pub agent: Option<BoxRef>,
+    /// The box the conversation's state below belongs to, and which attempt of it this is. Both
+    /// change together when the agent changes, and every async result carries them.
+    owner: Option<BoxRef>,
+    pub(crate) attempt: u64,
     /// A box that was only *named* Getting started, which the person chose to continue. It is
     /// never recorded as onboarding's and never archived when the manager is made.
     pub adopted: Option<BoxRef>,
@@ -701,7 +722,7 @@ impl State {
         match self.onboarding_box() {
             Some((found, _)) => {
                 if self.shell.onboarding.agent.as_ref() != Some(&found) {
-                    self.shell.onboarding.agent = Some(found.clone());
+                    self.set_onboarding_agent(&found);
                     if self.shell.onboarding.adopted.as_ref() != Some(&found) {
                         self.remember_onboarding_box(&found);
                     }
@@ -789,14 +810,24 @@ impl State {
     /// The manager is made: open it, and wind onboarding down by archiving the Getting started box.
     /// Only here, after the create succeeded; a failure keeps the box.
     pub(crate) fn wind_down_onboarding(&mut self, manager: &BoxRef) {
-        self.shell.onboarding.sheet = false;
-        let agent = self.shell.onboarding.agent.clone();
-        self.select(manager.clone());
-        self.shell.page = Page::Box;
+        if let Some(source) = self.onboarding_source() {
+            self.finish_onboarding(manager, &source);
+        }
+    }
+
+    /// The manager exists: the conversation it came from is done. For the conversation still on
+    /// screen the manager opens; for one that was left meanwhile only its box is archived, and
+    /// whatever is on screen now is not touched.
+    fn finish_onboarding(&mut self, manager: &BoxRef, source: &Source) {
+        let current = source.attempt == self.shell.onboarding.attempt;
+        if current {
+            self.shell.onboarding.sheet = false;
+            self.select(manager.clone());
+            self.shell.page = Page::Box;
+        }
         // A box the person only said to continue, which onboarding didn't make, is theirs to keep.
-        let adopted = self.shell.onboarding.adopted.clone();
-        if let Some(agent) = agent.filter(|a| a != manager && Some(a) != adopted.as_ref()) {
-            self.box_action(&agent, "archive", None);
+        if source.agent != *manager && !source.adopted {
+            self.box_action(&source.agent, "archive", None);
         }
     }
 
@@ -808,9 +839,42 @@ impl State {
         }
     }
 
+    /// Makes `target` the conversation's box. Moving to a different box (another computer, or
+    /// another Getting started box on the same one) starts a new attempt with nothing carried over:
+    /// the proposal, the credential choices, the sheet and the staged files belong to the box they
+    /// were read from, and a late answer for the old one is dropped by `apply_proposal`.
+    pub(super) fn set_onboarding_agent(&mut self, target: &BoxRef) {
+        if self.shell.onboarding.owner.as_ref() != Some(target) {
+            if self.shell.onboarding.owner.is_some() {
+                self.reset_conversation();
+            }
+            self.shell.onboarding.owner = Some(target.clone());
+            self.shell.onboarding.attempt += 1;
+        }
+        self.shell.onboarding.agent = Some(target.clone());
+    }
+
+    /// The conversation as it is now, for work that must finish against it later.
+    fn onboarding_source(&self) -> Option<Source> {
+        let o = &self.shell.onboarding;
+        let agent = o.agent.clone()?;
+        Some(Source { adopted: o.adopted.as_ref() == Some(&agent), agent, attempt: o.attempt })
+    }
+
     /// A new Getting started conversation starts clean.
     fn reset_conversation(&mut self) {
         let o = &mut self.shell.onboarding;
+        o.drafts = Drafts::default();
+        o.proposal_reading = false;
+        o.proposal_next = 0.0;
+        o.files_note = None;
+        o.seen_request = false;
+        // Files being copied are cleaned up by the copy's reply; anything else is dropped now.
+        if !o.copying
+            && let Some(staged) = o.staged.take()
+        {
+            let _ = std::fs::remove_dir_all(&staged.dir);
+        }
         o.proposal = None;
         o.created = None;
         o.creating = false;
@@ -841,7 +905,6 @@ impl State {
     /// check. The box is made on the server, named and tagged, and its terminal goes live once it runs. Pressing it again goes back to the box.
     pub fn start_onboarding(&mut self) {
         if let Some((agent, _)) = self.onboarding_box() {
-            self.shell.onboarding.agent = Some(agent.clone());
             self.open_onboarding_agent(&agent);
             return;
         }
@@ -887,11 +950,11 @@ impl State {
                 self.reset_conversation();
                 self.remember_onboarding_box(&target);
                 self.remember_onboarding_computer(&target.host);
-                self.shell.onboarding.agent = Some(target.clone());
+                self.set_onboarding_agent(&target);
                 self.shell.onboarding.seen_request = false;
                 self.shell.onboarding.go_live = true;
                 if !named {
-                    self.spawn_meta(&target, "Getting started", wanted, false);
+                    self.spawn_meta(&target, "Getting started", wanted, None);
                 }
                 self.refresh_host(&reply.host);
                 self.open_onboarding_agent(&target);
@@ -920,7 +983,7 @@ impl State {
         self.shell.onboarding.go_live = true;
         self.shell.onboarding.note = None;
         // The box and the selection are set together, so the page can always draw.
-        self.shell.onboarding.agent = Some(target.clone());
+        self.set_onboarding_agent(target);
         self.select(target.clone());
         self.shell.page = Page::Onboarding(Step::Agent);
     }
@@ -987,17 +1050,24 @@ impl State {
         let access =
             Access { client: h.client.clone(), project, sandbox: agent.id.clone(), progress: Arc::new(|_| {}) };
         let generation = h.generation;
+        let attempt = self.shell.onboarding.attempt;
         self.shell.onboarding.proposal_reading = true;
         self.shell.onboarding.proposal_next = now + PROPOSAL_EVERY;
         self.jobs.spawn(move || {
             let result = crate::net::transport::runtime().block_on(read_proposal(access));
-            Msg::Proposal(Box::new(ProposalReply { target: agent, generation, result }))
+            Msg::Proposal(Box::new(ProposalReply { target: agent, generation, attempt, result }))
         });
     }
 
     pub(super) fn apply_proposal(&mut self, reply: ProposalReply) {
         let current = self.host(&reply.target.host).map(|h| h.generation);
         if current != Some(reply.generation) {
+            return;
+        }
+        // An answer for a conversation that has been left (another box, another computer, another
+        // attempt) is not this one's.
+        if self.shell.onboarding.owner.as_ref() != Some(&reply.target) || self.shell.onboarding.attempt != reply.attempt
+        {
             return;
         }
         let o = &mut self.shell.onboarding;
@@ -1029,9 +1099,12 @@ impl State {
     /// nothing, and after a failure it only finishes what failed (no second box).
     pub fn create_proposed_manager(&mut self) {
         let o = &self.shell.onboarding;
-        let (Some(proposal), Some(agent)) = (o.proposal.clone().filter(Proposal::can_create), o.agent.clone()) else {
+        let (Some(proposal), Some(source)) =
+            (o.proposal.clone().filter(Proposal::can_create), self.onboarding_source())
+        else {
             return;
         };
+        let agent = source.agent.clone();
         if o.creating || o.created.is_some() {
             return;
         }
@@ -1042,7 +1115,7 @@ impl State {
         if let Some(pending) = self.shell.onboarding.manager_meta.clone() {
             self.shell.onboarding.creating = true;
             self.shell.onboarding.create_error = None;
-            self.spawn_meta(&pending.target, &pending.name, pending.tags, true);
+            self.spawn_meta(&pending.target, &pending.name, pending.tags, Some(pending.source));
             return;
         }
         let Some(harness) = h.find(&agent.id).and_then(|b| b.config.harness_config_id.clone()) else { return };
@@ -1082,7 +1155,7 @@ impl State {
             let (made, created) =
                 super::github_access::create_with_access(&*client, &project, &repo, &reach, request, plan);
             let result = created.and_then(|body| decode::<Sandbox>(Operation::CreateBox, &body));
-            Msg::ManagerCreated(Box::new(CreatedReply { host, generation, staged, made, result }))
+            Msg::ManagerCreated(Box::new(CreatedReply { host, generation, source, proposal, staged, made, result }))
         });
     }
 
@@ -1150,54 +1223,78 @@ impl State {
     }
 
     pub(super) fn apply_manager_created(&mut self, reply: CreatedReply) {
-        self.shell.onboarding.creating = false;
-        if let Some(made) = reply.made {
-            // The secret exists now: the token has done its work, and a retry reuses the secret.
-            let g = &mut self.shell.onboarding.github;
-            g.made = Some(made);
-            g.token.replace_text("");
+        // What the create was made from decides where its result lands: only the conversation
+        // still on screen takes the secret, the staged files and the page.
+        let current = reply.source.attempt == self.shell.onboarding.attempt
+            && self.shell.onboarding.owner.as_ref() == Some(&reply.source.agent);
+        if current {
+            self.shell.onboarding.creating = false;
+            if let Some(made) = reply.made.clone() {
+                // The secret exists now: the token has done its work, and a retry reuses the secret.
+                let g = &mut self.shell.onboarding.github;
+                g.made = Some(made);
+                g.token.replace_text("");
+            }
         }
         let Some(h) = self.hosts.iter_mut().find(|h| h.id == reply.host && h.generation == reply.generation) else {
             return;
         };
         if reply.staged.is_some() && reply.result.is_ok() {
-            self.shell.onboarding.staged = reply.staged.clone();
+            if current {
+                self.shell.onboarding.staged = reply.staged.clone();
+            } else if let Some(staged) = &reply.staged {
+                // Nobody is waiting to copy these in.
+                let _ = std::fs::remove_dir_all(&staged.dir);
+            }
         }
         match reply.result {
             Ok(b) => {
                 let target = BoxRef::new(&h.id, &b.id);
-                let name = self.shell.onboarding.proposal.as_ref().map(|p| p.name.clone()).unwrap_or_default();
-                let tags = self.shell.onboarding.proposal.as_ref().map(manager_tags).unwrap_or_default();
+                let name = reply.proposal.name.clone();
+                let tags = manager_tags(&reply.proposal);
                 let named = !meta_missing(&b, &name, &tags);
                 if !h.boxes.iter().any(|x| x.id == b.id) {
                     h.boxes.push(b);
                 }
                 if named {
-                    self.shell.onboarding.created = Some(target.clone());
-                    self.github_bound();
-                    self.wind_down_onboarding(&target);
+                    if current {
+                        self.shell.onboarding.created = Some(target.clone());
+                        self.github_bound();
+                    }
+                    self.finish_onboarding(&target, &reply.source);
                 } else {
                     // The server made the box; now it is named and tagged `manager`.
-                    self.shell.onboarding.creating = true;
-                    self.spawn_meta(&target, &name, tags, true);
+                    if current {
+                        self.shell.onboarding.creating = true;
+                    }
+                    self.spawn_meta(&target, &name, tags, Some(reply.source));
                 }
                 self.refresh_host(&reply.host);
             }
-            Err(e) => self.shell.onboarding.create_error = Some(format!("Couldn’t create the manager. {}", e.message)),
+            Err(e) if current => {
+                self.shell.onboarding.create_error = Some(format!("Couldn’t create the manager. {}", e.message))
+            }
+            Err(_) => {}
         }
     }
 
     /// Names and tags a box the server made (`PATCH …/meta`). The create request carries neither.
-    pub(super) fn spawn_meta(&mut self, target: &BoxRef, name: &str, tags: BTreeMap<String, String>, manager: bool) {
+    pub(super) fn spawn_meta(
+        &mut self,
+        target: &BoxRef,
+        name: &str,
+        tags: BTreeMap<String, String>,
+        manager: Option<Source>,
+    ) {
         let Some(h) = self.host(&target.host) else { return };
         let Some(project) = h.project_id.clone() else { return };
         let (client, generation, host) = (h.client.clone(), h.generation, h.id.clone());
         let mut request = Request::new(Operation::BoxAction).project(project).sandbox(&target.id).action("meta");
         request.name = Some(name.to_owned());
         request.tags = Some(tags.clone());
-        if manager {
+        if let Some(source) = manager.clone().filter(|s| s.attempt == self.shell.onboarding.attempt) {
             self.shell.onboarding.manager_meta =
-                Some(MetaPending { target: target.clone(), name: name.to_owned(), tags });
+                Some(MetaPending { source, target: target.clone(), name: name.to_owned(), tags });
         }
         let target = target.clone();
         self.jobs.spawn(move || {
@@ -1212,25 +1309,29 @@ impl State {
         }
         let o = &mut self.shell.onboarding;
         match (reply.manager, reply.result) {
-            (true, Ok(())) => {
-                o.creating = false;
-                o.manager_meta = None;
-                o.created = Some(reply.target.clone());
-                self.github_bound();
-                let manager = reply.target.clone();
-                self.wind_down_onboarding(&manager);
+            (Some(source), Ok(())) => {
+                let current = source.attempt == o.attempt;
+                if current {
+                    o.creating = false;
+                    o.manager_meta = None;
+                    o.created = Some(reply.target.clone());
+                    self.github_bound();
+                }
+                self.finish_onboarding(&reply.target, &source);
             }
-            (true, Err(e)) => {
-                o.creating = false;
-                o.create_error = Some(format!(
-                    "The manager’s box was made, but naming and tagging it failed. {} Try again finishes that; it won’t make a second box.",
-                    e.message
-                ));
+            (Some(source), Err(e)) => {
+                if source.attempt == o.attempt {
+                    o.creating = false;
+                    o.create_error = Some(format!(
+                        "The manager’s box was made, but naming and tagging it failed. {} Try again finishes that; it won’t make a second box.",
+                        e.message
+                    ));
+                }
             }
-            (false, Err(e)) => {
+            (None, Err(e)) => {
                 o.error = Some(format!("The onboarding box was made, but naming it failed. {}", e.message))
             }
-            (false, Ok(())) => {}
+            (None, Ok(())) => {}
         }
         self.refresh_host(&reply.host);
     }
@@ -1341,12 +1442,13 @@ mod tests {
     use crate::prefs::Prefs;
 
     fn reply(s: &State, found: Option<Proposal>) -> ProposalReply {
+        let agent = s.shell.onboarding.agent.clone().unwrap_or_else(|| BoxRef::new("demo", "demo-api"));
+        reply_for(s, agent, s.shell.onboarding.attempt, found)
+    }
+
+    fn reply_for(s: &State, target: BoxRef, attempt: u64, found: Option<Proposal>) -> ProposalReply {
         let generation = s.hosts[0].generation;
-        ProposalReply {
-            target: BoxRef::new("demo", "demo-api"),
-            generation,
-            result: Ok((found, String::new(), Default::default())),
-        }
+        ProposalReply { target, generation, attempt, result: Ok((found, String::new(), Default::default())) }
     }
 
     #[test]
@@ -1392,6 +1494,7 @@ mod tests {
     #[test]
     fn a_create_failure_goes_when_the_proposal_changes_and_stays_when_it_does_not() {
         let mut s = State::new(vec![crate::hosts::demo()], Prefs::default());
+        s.set_onboarding_agent(&BoxRef::new("demo", "demo-api"));
         let a = Proposal::parse(r#"{"name":"m","repo":"a/b","job":"j","ready":true}"#).unwrap();
         let c = Proposal::parse(r#"{"name":"m","repo":"a/b","job":"other","ready":true}"#).unwrap();
         s.apply_proposal(reply(&s, Some(a.clone())));
@@ -1403,6 +1506,85 @@ mod tests {
         // The agent rewrote the proposal: the old failure isn't about this one.
         s.apply_proposal(reply(&s, Some(c)));
         assert!(s.shell.onboarding.create_error.is_none());
+    }
+
+    fn ready() -> Proposal {
+        Proposal::parse(r#"{"name":"m","repo":"a/b","job":"j","ready":true}"#).unwrap()
+    }
+
+    /// A proposal read on one box, then the conversation moves to another: nothing of the first
+    /// is kept, and its late answer is not the second's.
+    #[test]
+    fn a_proposal_belongs_to_the_box_it_was_read_from() {
+        let (a, b) = (BoxRef::new("demo", "demo-api"), BoxRef::new("demo", "demo-ui"));
+        let mut s = State::new(vec![crate::hosts::demo()], Prefs::default());
+        s.set_onboarding_agent(&a);
+        let first = s.shell.onboarding.attempt;
+        s.apply_proposal(reply_for(&s, a.clone(), first, Some(ready())));
+        s.shell.onboarding.sheet = true;
+        s.shell.onboarding.sheet_seen = Some("x".into());
+        s.shell.onboarding.github.token.replace_text("pasted");
+        assert!(s.shell.onboarding.proposal.is_some());
+
+        s.set_onboarding_agent(&b);
+        let o = &s.shell.onboarding;
+        assert!(o.proposal.is_none() && !o.sheet && o.sheet_seen.is_none(), "the proposal doesn't cross");
+        assert!(o.github.token.text.is_empty(), "nor does a pasted token");
+        assert_ne!(o.attempt, first);
+
+        // A read that was in flight for the first box lands after the switch.
+        s.apply_proposal(reply_for(&s, a.clone(), first, Some(ready())));
+        assert!(s.shell.onboarding.proposal.is_none(), "a late answer for the old attempt is dropped");
+        // The same box asked again under the old attempt number is dropped too.
+        s.apply_proposal(reply_for(&s, b.clone(), first, Some(ready())));
+        assert!(s.shell.onboarding.proposal.is_none());
+        let now = s.shell.onboarding.attempt;
+        s.apply_proposal(reply_for(&s, b.clone(), now, Some(ready())));
+        assert!(s.shell.onboarding.proposal.is_some(), "the current conversation's answer lands");
+    }
+
+    /// *Create it* on one box finishes against that box, though the conversation moved on.
+    #[test]
+    fn a_create_finishes_against_the_conversation_that_started_it() {
+        let mut s = State::new(vec![crate::hosts::demo()], Prefs::default());
+        s.jobs.set_inline(true);
+        s.connect_all();
+        s.tick(0.0);
+        s.tick(0.0);
+        let live: Vec<_> = s.hosts[0].boxes.iter().filter(|b| !b.is_archived()).map(|b| b.id.clone()).collect();
+        let (a, b) = (BoxRef::new("demo", &live[0]), BoxRef::new("demo", &live[1]));
+        s.set_onboarding_agent(&a);
+        let source = s.onboarding_source().unwrap();
+        s.shell.onboarding.creating = true;
+        s.set_onboarding_agent(&b);
+        s.apply_proposal(reply_for(&s, b.clone(), s.shell.onboarding.attempt, Some(ready())));
+        let selected = s.selected.clone();
+        let page = s.shell.page;
+
+        let p = ready();
+        let mut made = s.hosts[0].boxes[0].clone();
+        made.id = "demo-new-manager".into();
+        made.meta = Some(crate::model::Metadata {
+            name: Some(p.name.clone()),
+            tags: Some(super::manager_tags(&p)),
+            ..Default::default()
+        });
+        s.apply_manager_created(super::CreatedReply {
+            host: "demo".into(),
+            generation: s.hosts[0].generation,
+            source,
+            proposal: p,
+            staged: None,
+            made: None,
+            result: Ok(made),
+        });
+
+        let archived: Vec<_> =
+            s.pending_actions.iter().filter(|(_, act)| act == "archive").map(|(t, _)| t.clone()).collect();
+        assert_eq!(archived, vec![a], "the box the create came from is archived, and not the current one");
+        let o = &s.shell.onboarding;
+        assert!(o.created.is_none() && o.proposal.is_some(), "the current conversation is untouched");
+        assert_eq!((s.selected.clone(), s.shell.page), (selected, page), "and the screen stays where it was");
     }
 
     #[test]
