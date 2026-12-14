@@ -63,6 +63,18 @@ impl ManagerTab {
     }
 }
 
+/// A worker's tabs, in the header's order (Act 4): Activity is a page, Terminal and Files are its
+/// box's panes. A worker opens on Activity.
+#[derive(Clone, Copy, Debug, Default, Hash, PartialEq, Eq, serde::Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub enum WorkerTab {
+    #[default]
+    Activity,
+    Terminal,
+    Files,
+}
+
 /// The panel's sections (§3). Workers and Activity are a manager's.
 #[derive(Clone, Copy, Debug, Default, Hash, PartialEq, Eq, serde::Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
@@ -383,6 +395,10 @@ pub struct Shell {
     pub forced_new: bool,
     /// The page a manager is on, for the manager it names; a manager opens on Terminal.
     pub manager_tab: Option<(super::BoxRef, ManagerTab)>,
+    /// The tab a worker is on, for the worker it names; a worker opens on Activity.
+    pub worker_tab: Option<(super::BoxRef, WorkerTab)>,
+    /// *Show N earlier steps* was pressed for this worker.
+    pub steps_open: Option<super::BoxRef>,
     pub panel: Panel,
     harnesses: BTreeMap<String, Harnesses>,
     pub checks: super::harness_check::Checks,
@@ -514,9 +530,51 @@ impl State {
         }
     }
 
+    /// The selected box is a worker: it has a manager and is not one itself.
+    pub fn selected_worker(&self) -> bool {
+        self.managers_shell()
+            && self
+                .selected_box()
+                .is_some_and(|(h, b)| super::managers::hue_of(self, &h.id, b).is_some_and(|(_, worker)| worker))
+    }
+
+    /// The tab the selected worker shows; `None` for any other box. Activity is the page; a pane
+    /// follows the Files pane being open.
+    pub fn worker_tab(&self) -> Option<WorkerTab> {
+        if !self.selected_worker() {
+            return None;
+        }
+        let explicit =
+            self.shell.worker_tab.as_ref().filter(|(t, _)| self.selected.as_ref() == Some(t)).map(|(_, t)| *t);
+        Some(match explicit {
+            Some(WorkerTab::Activity) | None => WorkerTab::Activity,
+            _ if self.files.visible => WorkerTab::Files,
+            _ => WorkerTab::Terminal,
+        })
+    }
+
+    /// The selected worker is on its Activity page.
+    pub fn worker_page(&self) -> bool {
+        self.worker_tab() == Some(WorkerTab::Activity)
+    }
+
+    /// Shows one of the selected worker's tabs.
+    pub fn set_worker_tab(&mut self, tab: WorkerTab) {
+        let Some(target) = self.selected.clone().filter(|_| self.selected_worker()) else { return };
+        self.shell.worker_tab = Some((target, tab));
+        if tab != WorkerTab::Activity && (tab == WorkerTab::Files) != self.files.visible {
+            self.toggle_files();
+        }
+        if tab == WorkerTab::Terminal {
+            self.request_agent_focus();
+        }
+    }
+
     /// The leader's `f`: the selected box's Files tab, whichever tab it was on.
     pub fn show_files_tab(&mut self) {
-        if self.selected_manager().is_some() {
+        if self.selected_worker() {
+            self.set_worker_tab(WorkerTab::Files);
+        } else if self.selected_manager().is_some() {
             self.set_manager_tab(ManagerTab::Files);
         } else if !self.files.visible && self.selected_box().is_some() {
             self.toggle_files();
@@ -536,7 +594,7 @@ impl State {
     /// Where a pill, the chord or a panel control leaves the keyboard: with the agent, when the
     /// workspace is on its terminal, so typing goes there (and tucks a floating panel).
     fn panel_focus_terminal(&mut self) {
-        if !self.files.visible && !self.manager_tab().is_page() {
+        if !self.files.visible && !self.manager_tab().is_page() && !self.worker_page() {
             self.request_agent_focus();
         }
     }

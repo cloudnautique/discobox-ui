@@ -9,6 +9,7 @@ export { inbox } from "./boxes/inbox";
 export { taskList } from "./tasks/list";
 export { boxHeader, stoppedBar, workspaceHeader } from "./workspace/header";
 export { managerPage } from "./manager/overview";
+export { workerActivity } from "./worker/activity";
 export { panel } from "./panel/panel";
 export { settingsPage } from "./settings/pages";
 export { commands } from "./commands/sheet";

@@ -1555,3 +1555,13 @@ The strings the Act 4 visual direction (`docs/design/act4/DESIGN.md`) added or c
 - At the right of a manager card’s header: 24 hourly bars (140 × 28, `accent`) over the caption *last 24 h*. The bars are the feed’s events about the manager and its workers, one bar per hour, oldest first; the busiest hour is full height and full opacity, a quiet hour a 2 px stub at 35%, in between scaled.
 - Accessible name: *Activity, last 24 hours: {N} events* (*1 event*).
 - The feed starts empty when the app starts and fills as it runs, so the bars fill the same way.
+
+### 9.4 A worker’s Activity tab
+
+- A worker (a box that works under a manager) has the tabs *Activity*, *Terminal*, *Files*, in that order, and opens on Activity. A manager keeps *Terminal, Files, Overview, Reports, Jobs*, and a box that works for no manager keeps *Terminal, Files*, each with Terminal first.
+- Activity is a page: a timeline and a 280 wide rail. The timeline is headed *What it did* and lists steps newest first, each with a marker (done: a check; waiting on you: the attention light; working: the working light), a title, the time at the right (*now*, *4 min*, *1 hr*) and optional detail.
+- Where the steps come from (what the app already sees): requests waiting on the box (*Wants to {action}*, then the request’s text and **Allow once**, **Deny** and **Review**; only **Review**, in primary, when the request isn’t a repository-scoped GitHub one, as on Home), what the agent says it is doing now (its label, and its last message under it), *Said its work is ready*, the feed’s events about the box (*Started working*, *Finished its work*, *Went idle*, *Waited for you*, *Stopped*, *Archived*, *Deleted*, *Wrote the report {title}*), and *Created* with its repository and branch as chips.
+- More than 20 steps: the oldest fold into *Show {N} earlier steps* (*Show 1 earlier step*), which unfolds them.
+- Empty: *Nothing yet. Steps show here as it works.*
+- Rail, *Asked to*: its manager’s avatar, name and how long ago the box was made, with the box’s description quoted when it has one. Rail, *This box*: Status, Harness, Repository, Branch, Memory and Disk, those the box reports. Under them a button, *Open the terminal*, which shows the Terminal tab.
+- Not in this release: terminal excerpts, diff counts and the manager’s instruction as given (the app does not hold them yet), and *Allow for this box*.

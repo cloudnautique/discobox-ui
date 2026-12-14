@@ -981,6 +981,39 @@ fn main() {
                 managers_scene(s, Some("demo-ui"));
                 s.open_panel(app::shell::PanelTab::Services);
             }),
+            ("shell-worker-activity", |s| {
+                // A worker with something waiting on it, something happening, and a past.
+                managers_scene(s, None);
+                if let Some(h) = s.edit_host_inventory("demo")
+                    && let Some(b) = h.boxes.iter_mut().find(|b| b.id == "demo-ui")
+                {
+                    b.parent_sandbox_id = Some("demo-manager".into());
+                    b.created_at = Some("2026-12-14T08:10:00Z".into());
+                    b.meta.get_or_insert_with(Default::default).description =
+                        Some("Native macOS workspace: fix the sidebar focus ring and cut a preview build.".into());
+                }
+                s.select(app::BoxRef::new("demo", "demo-ui"));
+                let now = activity::now();
+                for (mins, text) in [
+                    (4.0, "Native macOS workspace went to working"),
+                    (22.0, "Report: Sidebar states"),
+                    (65.0, "Native macOS workspace went to idle"),
+                    (140.0, "Native macOS workspace created"),
+                ] {
+                    s.push_home_feed_box_for_test("demo", "demo-ui", text, now - mins * 60.0);
+                }
+                s.tick(1.0);
+            }),
+            ("shell-worker-activity-empty", |s| {
+                managers_scene(s, None);
+                if let Some(h) = s.edit_host_inventory("demo")
+                    && let Some(b) = h.boxes.iter_mut().find(|b| b.id == "demo-worker-reviews")
+                {
+                    b.created_at = None;
+                }
+                s.select(app::BoxRef::new("demo", "demo-worker-reviews"));
+                s.tick(1.0);
+            }),
             ("shell-worker-panel", |s| {
                 managers_scene(s, Some("demo-worker-triage"));
                 s.open_panel(app::shell::PanelTab::Overview);

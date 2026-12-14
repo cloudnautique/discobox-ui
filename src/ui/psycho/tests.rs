@@ -3136,6 +3136,102 @@ mod new_shell {
     }
 
     #[test]
+    fn a_worker_opens_on_activity_and_other_boxes_keep_terminal_first() {
+        use crate::app::shell::WorkerTab;
+        let s = open_box("demo-worker-triage");
+        assert_eq!(s.worker_tab(), Some(WorkerTab::Activity));
+        let a11y = scene(s);
+        says(&a11y, &["Activity", "Terminal", "Files", "What it did", "Asked to", "This box", "Open the terminal"]);
+        // A manager and a plain box have no Activity tab: they stay on their terminal.
+        let manager = open_box("demo-manager");
+        assert_eq!(manager.worker_tab(), None);
+        assert_eq!(manager.manager_tab(), crate::app::shell::ManagerTab::Terminal);
+        let plain = open_box("demo-api");
+        assert_eq!(plain.worker_tab(), None);
+        never_says(&scene(plain), &["What it did", "box-tab-Activity"]);
+    }
+
+    #[test]
+    fn a_workers_tabs_switch_between_activity_and_its_panes() {
+        use crate::app::shell::WorkerTab;
+        let mut rt = runtime(open_box("demo-worker-triage"));
+        press(&mut rt, "box-tab-Terminal");
+        assert_eq!(rt.state.worker_tab(), Some(WorkerTab::Terminal));
+        assert!(!rt.state.files.visible && !rt.state.worker_page());
+        press(&mut rt, "box-tab-Files");
+        assert_eq!(rt.state.worker_tab(), Some(WorkerTab::Files));
+        assert!(rt.state.files.visible);
+        press(&mut rt, "box-tab-Activity");
+        assert!(rt.state.worker_page());
+        press(&mut rt, "open-terminal");
+        assert_eq!(rt.state.worker_tab(), Some(WorkerTab::Terminal));
+        // Another worker opens on Activity again.
+        rt.state.select(BoxRef::new("demo", "demo-worker-reviews"));
+        assert!(rt.state.worker_page());
+    }
+
+    #[test]
+    fn an_activity_with_nothing_to_show_says_so() {
+        let mut s = open_box("demo-worker-reviews");
+        let h = s.edit_host_inventory("demo").unwrap();
+        let b = h.boxes.iter_mut().find(|b| b.id == "demo-worker-reviews").unwrap();
+        b.created_at = None;
+        b.config.source = None;
+        let a11y = scene(s);
+        says(&a11y, &["Nothing yet. Steps show here as it works."]);
+    }
+
+    #[test]
+    fn the_oldest_steps_fold_after_twenty_until_asked_for() {
+        let mut s = open_box("demo-worker-triage");
+        let now = crate::activity::now();
+        for i in 0..30 {
+            s.push_home_feed_box_for_test(
+                "demo",
+                "demo-worker-triage",
+                "Triage 4 new issues went to idle",
+                now - f64::from(i) * 60.0,
+            );
+        }
+        let h = s.host("demo").unwrap();
+        let b = h.find("demo-worker-triage").unwrap();
+        let m = activity::model(&s, h, b, false);
+        assert_eq!(m.steps.len(), activity::SHOWN);
+        assert!(m.earlier > 0);
+        // The link sits below the fold of a 850 pt window: send its action.
+        let mut rt = runtime(s);
+        rt.frame(0.25);
+        says(&rt.a11y_json(), &[&format!("Show {} earlier steps", m.earlier)]);
+        activity::apply(&mut rt.state, Action::ShowEarlierSteps {});
+        let h = rt.state.host("demo").unwrap();
+        let m = activity::model(&rt.state, h, h.find("demo-worker-triage").unwrap(), false);
+        assert_eq!(m.earlier, 0);
+        assert!(m.steps.len() > activity::SHOWN);
+    }
+
+    #[test]
+    fn a_request_waiting_on_a_worker_is_a_step_with_its_answers() {
+        let mut s = open_box("demo-worker-triage");
+        // Make the box with requests a worker, and open it.
+        s.edit_host_inventory("demo")
+            .unwrap()
+            .boxes
+            .iter_mut()
+            .find(|b| b.id == "demo-ui")
+            .unwrap()
+            .parent_sandbox_id = Some("demo-manager".into());
+        s.select(BoxRef::new("demo", "demo-ui"));
+        s.tick(0.0);
+        let h = s.host("demo").unwrap();
+        let m = activity::model(&s, h, h.find("demo-ui").unwrap(), false);
+        let requests: Vec<_> = m.steps.iter().filter_map(|st| st.request.as_ref()).collect();
+        assert!(requests.len() >= 2 && m.steps[0].state == "waiting", "requests lead the timeline");
+        assert!(requests.iter().any(|r| r.inline), "a GitHub one for a single repository answers in place");
+        assert!(requests.iter().any(|r| !r.inline), "a trust request only opens the sheet");
+        says(&scene(s), &["Wants to trust", "Review"]);
+    }
+
+    #[test]
     fn scene_header_b() {
         let a11y = scene(open_box("demo-ui"));
         says(&a11y, &["Terminal", "Files", "Desktop", "Details", "Stop", "Native macOS workspace", "4 needs you"]);
@@ -4654,9 +4750,15 @@ mod new_shell {
 
     #[test]
     fn the_headers_menu_stays_inside_the_window_at_every_width() {
-        for (id, long) in [("demo-ui", false), ("demo-manager", false), ("demo-api", false), ("demo-tests", false)]
-            .into_iter()
-            .chain([("demo-ui", true), ("demo-manager", true)])
+        for (id, long) in [
+            ("demo-ui", false),
+            ("demo-manager", false),
+            ("demo-api", false),
+            ("demo-tests", false),
+            ("demo-worker-triage", false),
+        ]
+        .into_iter()
+        .chain([("demo-ui", true), ("demo-manager", true)])
         {
             // The window can't be narrower than its minimum, 1000.
             for width in (1000..=1700).step_by(20) {

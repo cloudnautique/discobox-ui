@@ -1804,6 +1804,8 @@ impl State {
         if self.selected.as_ref() != Some(&target) {
             self.shell_dialog = None;
             self.shell.manager_tab = None;
+            self.shell.worker_tab = None;
+            self.shell.steps_open = None;
             if !interactive {
                 self.files.visible = false;
             }

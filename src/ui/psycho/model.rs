@@ -115,6 +115,12 @@ pub enum Action {
     SetManagerTab {
         tab: crate::app::shell::ManagerTab,
     },
+    /// A worker's tab: Activity, Terminal or Files.
+    SetWorkerTab {
+        tab: crate::app::shell::WorkerTab,
+    },
+    /// *Show N earlier steps* on a worker's Activity.
+    ShowEarlierSteps {},
     /// A report on the Reports page, by its path in the manager's box.
     ManagerReport {
         path: String,

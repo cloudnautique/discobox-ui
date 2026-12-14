@@ -126,6 +126,10 @@ pub struct BoxHeaderModel {
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub manager: Option<super::managers::ManagerHeader>,
+    /// A worker's tab, when this box is a worker: Activity, Terminal or Files.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub worker: Option<crate::app::shell::WorkerTab>,
 }
 
 /// `terraform-manager` → `TM`, `Triage 4 new issues` → `T4`: the first letters of its first two
@@ -186,6 +190,7 @@ pub fn box_header_model(s: &State, h: &Host, b: &Sandbox, animate_lights: bool, 
             compact: 0,
         },
         manager,
+        worker: s.worker_tab().filter(|_| s.selected.as_ref().is_some_and(|t| t.host == h.id && t.id == b.id)),
     };
     model.pills.compact = compact_level(&model, width);
     model.pills.stats_fit = stats_fit(&model, width);
@@ -213,7 +218,13 @@ fn compact_level(m: &BoxHeaderModel, width: f32) -> u8 {
 fn compact_level_with(m: &BoxHeaderModel, width: f32, extra: f32) -> u8 {
     let p = &m.pills;
     let manager = m.manager.is_some();
-    let tabs = if manager { 5.0 * 35.0 + 32.0 * 5.8 + 14.0 } else { 2.0 * 35.0 + 13.0 * 5.8 + 16.0 };
+    let tabs = if manager {
+        5.0 * 35.0 + 32.0 * 5.8 + 14.0
+    } else if m.worker.is_some() {
+        3.0 * 35.0 + 21.0 * 5.8 + 16.0
+    } else {
+        2.0 * 35.0 + 13.0 * 5.8 + 16.0
+    };
     // Tile, name column, tabs, menu, the primary action and Desktop/Details, with a gap between
     // each, the padding either side and a little room for the spacer.
     let buttons = if manager { 66.0 + 26.0 } else { 76.0 + 68.0 + 66.0 + 26.0 };

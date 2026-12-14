@@ -443,7 +443,7 @@ fn needs(s: &State, state: &str, wall: f64) -> Vec<HomeNeed> {
 }
 
 /// What the request would let the box do, as a verb phrase: *open a pull request*.
-fn action_phrase(item: &crate::approvals::Item) -> String {
+pub fn action_phrase(item: &crate::approvals::Item) -> String {
     let routes: Vec<&str> = ["use", "delegate"]
         .iter()
         .flat_map(|part| item.data[*part]["routes"].as_array().into_iter().flatten())

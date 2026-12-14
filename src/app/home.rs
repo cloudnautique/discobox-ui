@@ -39,7 +39,7 @@ struct Seen {
 }
 
 /// A request being answered from Home's card (Allow once or Deny), until the server replies.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct InlineAnswer {
     pub key: crate::approvals::Key,
     pub deny: bool,

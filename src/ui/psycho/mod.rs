@@ -22,6 +22,7 @@ compile_error!(
      Discobox Dev app with --features dev-app"
 );
 
+pub mod activity;
 pub mod boxes;
 pub mod commands;
 pub mod connections;
@@ -63,7 +64,7 @@ const EMBEDDED: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/psycho_sou
 
 /// The views `psycho/init.tsx` exports, each `name(view, model)`. Pinned on every VM start, so
 /// a hot reload that drops one shows an error in its place instead of a stale view.
-const VIEWS: [&str; 24] = [
+const VIEWS: [&str; 25] = [
     "inspector",
     "usageShelf",
     "boxList",
@@ -82,6 +83,7 @@ const VIEWS: [&str; 24] = [
     "shellSidebar",
     "boxHeader",
     "managerPage",
+    "workerActivity",
     "panel",
     "harnessesPage",
     "home",
@@ -263,6 +265,7 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         Action::OpenTask { .. } | Action::ToggleTaskServices {} | Action::OpenTaskLink { .. } => {
             tasks::apply(s, action, tx)
         }
+        Action::SetWorkerTab { .. } | Action::ShowEarlierSteps {} => activity::apply(s, action),
         Action::SetManagerTab { .. }
         | Action::ManagerReport { .. }
         | Action::ManagerReportInFiles {}

@@ -198,7 +198,28 @@ fn managers_workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) 
     };
     let revision = s.inventory_view_revision();
     let manager_page = s.selected_manager().is_some() && s.manager_tab().is_page();
-    let content = if manager_page {
+    let worker_page = s.worker_page();
+    let content = if worker_page {
+        // Activity replaces the box's panes; the terminal remounts on return.
+        rune::memo(
+            "worker-activity",
+            (
+                revision,
+                &s.selected,
+                animate_lights,
+                p.dark,
+                s.psycho.version(),
+                s.approvals.revision,
+                s.shell.home.inline_error.as_ref().map(|(_, m)| m.clone()),
+                s.shell.home.feed.len(),
+                &s.shell.steps_open,
+                &s.shell.home.inline,
+                // Its times are relative to now: redrawn when a minute passes.
+                crate::usage::unix_now() / 60,
+            ),
+            || s.psycho.render("workerActivity", &super::psycho::activity::model(s, h, b, animate_lights), p),
+        )
+    } else if manager_page {
         // Overview, Reports and Jobs replace the box's panes; the terminal remounts on return.
         rune::memo(
             "manager-page",
@@ -267,7 +288,14 @@ fn managers_workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) 
             revision,
             &s.selected,
             &s.pending_actions,
-            (s.files.visible, s.desktops.is_opening(), s.details_showing(), s.manager_tab(), s.panel_showing()),
+            (
+                s.files.visible,
+                s.desktops.is_opening(),
+                s.details_showing(),
+                s.manager_tab(),
+                s.panel_showing(),
+                s.worker_tab(),
+            ),
             (
                 super::psycho::panel::usage(s, h, b).pill,
                 s.services.revision,

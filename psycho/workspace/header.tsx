@@ -2,7 +2,7 @@
 // (src/ui/psycho/workspace.rs). Menus are Rust popups; copy is verbatim from the Rust views this
 // replaced.
 import { dispatch } from "@app";
-import type { ManagerTab, BoxHeaderModel, WorkspaceHeaderModel } from "../model";
+import type { ManagerTab, BoxHeaderModel, WorkerTab, WorkspaceHeaderModel } from "../model";
 import { Avatar, Btn, Dot, Pill, T, boxAttention, boxRunning } from "../shell/kit";
 import { Button, CALLOUT, CALLOUT_MEDIUM, CAPTION, IconButton, MenuButton } from "../widgets";
 
@@ -137,7 +137,13 @@ export function boxHeader(_view: unknown, m: BoxHeaderModel) {
   const MANAGER_TABS: [string, "terminal" | "file" | "activity" | "doc" | "clock", ManagerTab][] = [
     ["Terminal", "terminal", "terminal"], ["Files", "file", "files"], ["Overview", "activity", "overview"], ["Reports", "doc", "reports"], ["Jobs", "clock", "jobs"],
   ];
-  const tabs = mgr !== undefined
+  const worker = m.worker;
+  const WORKER_TABS: [string, "terminal" | "file" | "activity" | "doc" | "clock", WorkerTab][] = [
+    ["Activity", "activity", "activity"], ["Terminal", "terminal", "terminal"], ["Files", "file", "files"],
+  ];
+  const tabs = worker !== undefined
+    ? WORKER_TABS.map(([t, icon, id]) => tab(t, icon, worker === id, () => dispatch({ type: "setWorkerTab", tab: id })))
+    : mgr !== undefined
     ? MANAGER_TABS.map(([t, icon, id]) => tab(t, icon, mgr.tab === id, () => dispatch({ type: "setManagerTab", tab: id })))
     : [tab("Terminal", "terminal", !h.filesVisible, () => dispatch({ type: "toggleFiles" })), tab("Files", "file", h.filesVisible, () => dispatch({ type: "toggleFiles" }))];
   const hot = mgr !== undefined ? mgr.attention : attention;
