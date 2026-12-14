@@ -4726,6 +4726,38 @@ mod new_shell {
         }
     }
 
+    /// The box header drags the window (macOS has no titlebar below the traffic lights), and a
+    /// double press on it does not zoom; its controls keep their presses (act 4, `window_drag_only`).
+    #[test]
+    fn the_box_header_drags_the_window_without_taking_its_controls_presses() {
+        use rune::TitlebarAction;
+        let mut rt = runtime(open_box("demo-ui"));
+        rt.frame(0.5);
+        let _ = rt.take_titlebar_action();
+        // A bare part of the header: between the tabs and the pill bar.
+        let (x, y) = (595.0, 26.0);
+        rt.pointer_down(x, y);
+        rt.pointer_move(x + 20.0, y);
+        assert_eq!(rt.take_titlebar_action(), Some(TitlebarAction::Drag), "dragging the header moves the window");
+        rt.pointer_up(x + 20.0, y);
+        // Two quick presses: no zoom or minimise.
+        for _ in 0..2 {
+            rt.pointer_down(x, y);
+            rt.pointer_up(x, y);
+        }
+        assert_ne!(rt.take_titlebar_action(), Some(TitlebarAction::DoubleClick), "a double press must not zoom");
+        // A tab keeps its press: it switches the tab and does not start a drag.
+        rt.frame(rt.state.now + 0.5);
+        let (tx, ty) = rt.find("box-tab-Files").expect("the Files tab");
+        let _ = rt.take_titlebar_action();
+        rt.pointer_down(tx, ty);
+        rt.pointer_move(tx + 1.0, ty);
+        rt.pointer_up(tx, ty);
+        assert_eq!(rt.take_titlebar_action(), None, "a press on a control is not a window drag");
+        rt.frame(rt.state.now + 0.02);
+        assert!(rt.state.files.visible, "the press reached the tab");
+    }
+
     /// Losing and regaining the window's focus (Cmd+Tab, a click on another app) leaves the
     /// terminal as the focused element, so the activating click and the next key reach it.
     #[test]

@@ -317,9 +317,24 @@ fn managers_workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) 
                 s.psycho.version(),
             ),
         ),
-        || s.psycho.render("boxHeader", &super::psycho::workspace::box_header_model(s, h, b, animate_lights, width), p),
+        || {
+            let header = s.psycho.render(
+                "boxHeader",
+                &super::psycho::workspace::box_header_model(s, h, b, animate_lights, width),
+                p,
+            );
+            if header_drags_window() { header.window_drag_only() } else { header }
+        },
     );
     col().key("workspace").grow(1.0).h_full().min_w(0.0).fill(p.canvas).child(header).child(notice(s, p)).child(body)
+}
+
+/// On macOS the window has no titlebar of its own below the traffic-light strip, so the box header
+/// moves it: a press on its bare parts drags the window, and its controls keep their presses.
+/// `window_drag_only`, not `window_drag`: a double press on the header must not zoom the window.
+/// Elsewhere the window manager draws the titlebar, so the header stays still. (Tests run it too.)
+fn header_drags_window() -> bool {
+    cfg!(target_os = "macos") || cfg!(test)
 }
 
 /// The header, drawn by `psycho/workspace/header.tsx`.
