@@ -13,7 +13,7 @@ impl Settings {
     pub fn github_env(&self) -> Env {
         let project = self.catalog_project().cloned();
         let demo = project.as_ref().is_some_and(|p| p.client.is_demo());
-        Env { project, demo, local_name: self.prefs.local_name() }
+        Env { project, demo, app_name: self.github_app_name.text.clone() }
     }
 
     /// Shown (or the computer changed): take the saved app and read the accounts.

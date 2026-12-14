@@ -57,11 +57,22 @@ pub struct Answered {
     pub until: f64,
 }
 
+/// A GitHub credential the server holds, as far as naming one on a request needs.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Credential {
+    pub name: String,
+    pub well_known: String,
+}
+
 /// How long an answered card stays, in seconds.
 pub const ANSWERED_FOR: f64 = 2.0;
 
 #[derive(Default)]
 pub struct HomeState {
+    /// The GitHub credentials each computer holds, read once per connection while a request that
+    /// Home answers is showing.
+    pub credentials: HashMap<String, Vec<Credential>>,
+    asked_credentials: HashMap<String, u64>,
     pub inline: Option<InlineAnswer>,
     pub answered: Option<Answered>,
     /// Why the last inline answer didn't go through: *Open Review to choose a credential.*
@@ -252,9 +263,56 @@ impl State {
         }
     }
 
+    /// Reads a computer's GitHub credentials, once per connection, while Home or a worker's
+    /// Activity shows a request that can be answered in place: the card names the credential.
+    fn read_home_credentials(&mut self) {
+        use crate::client::{Operation, Request};
+        if !(self.home_showing() || self.worker_page()) {
+            return;
+        }
+        let wanted: Vec<String> =
+            self.approvals.rows().filter(|r| r.answerable_inline()).map(|r| r.key.host.clone()).collect();
+        for host in wanted {
+            let Some(h) = self.host(&host).filter(|h| h.connection.is_connected()) else { continue };
+            if self.shell.home.asked_credentials.get(&host) == Some(&h.generation) {
+                continue;
+            }
+            let Some(project) = h.project_id.clone() else { continue };
+            let (client, generation) = (h.client.clone(), h.generation);
+            self.shell.home.asked_credentials.insert(host.clone(), generation);
+            self.jobs.spawn(move || {
+                let secrets = client
+                    .perform(&Request::new(Operation::Secrets).project(project))
+                    .ok()
+                    .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+                    .map(|v| {
+                        v["secrets"]
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .filter(|s| super::github_access::is_github(s))
+                            .map(|s| Credential {
+                                name: s["name"].as_str().unwrap_or_default().to_owned(),
+                                well_known: s["wellKnownId"].as_str().unwrap_or_default().to_owned(),
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                super::Msg::HomeSecrets { host, generation, secrets }
+            });
+        }
+    }
+
+    pub(super) fn apply_home_secrets(&mut self, host: &str, generation: u64, secrets: Vec<Credential>) {
+        if self.host(host).is_some_and(|h| h.generation == generation) {
+            self.shell.home.credentials.insert(host.to_owned(), secrets);
+        }
+    }
+
     /// Keeps `homeLastViewedAt`: the visit that begins remembers the last one, and leaving Home
     /// records when it was last seen.
     pub(crate) fn tick_home(&mut self, wall: f64) -> bool {
+        self.read_home_credentials();
         if self.shell.home.answered.as_ref().is_some_and(|a| wall >= a.until) {
             self.shell.home.answered = None;
             return true;

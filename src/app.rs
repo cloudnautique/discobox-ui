@@ -367,16 +367,37 @@ struct Project {
 
 pub enum Msg {
     NewBox(new_box::Update),
-    SourceDelivered { target: BoxRef, generation: u64, result: Result<(), ClientError> },
+    SourceDelivered {
+        target: BoxRef,
+        generation: u64,
+        result: Result<(), ClientError>,
+    },
     Notifications(Box<crate::notifications::Reply>),
     Shell(shells::Update),
-    ReadFinished { host: String, generation: u64, scheduled: bool, message: Box<Msg> },
+    ReadFinished {
+        host: String,
+        generation: u64,
+        scheduled: bool,
+        message: Box<Msg>,
+    },
     Task(Box<task_rail::Update>),
     Editor(Box<editor::Update>),
     Extra(audit_tools::Update),
-    Services { slot: crate::services::Slot, epoch: u64, update: crate::services::Update },
-    Approvals { host: String, generation: u64, update: crate::approvals::Update },
-    Files { identity: crate::files::Identity, sequence: u64, update: crate::files::FilesUpdate },
+    Services {
+        slot: crate::services::Slot,
+        epoch: u64,
+        update: crate::services::Update,
+    },
+    Approvals {
+        host: String,
+        generation: u64,
+        update: crate::approvals::Update,
+    },
+    Files {
+        identity: crate::files::Identity,
+        sequence: u64,
+        update: crate::files::FilesUpdate,
+    },
     Usage(crate::usage::Reply),
     ShellHarnesses(shell::Reply),
     HarnessLogin(Box<shell::LoginReply>),
@@ -387,18 +408,63 @@ pub enum Msg {
     Proposal(Box<onboarding::ProposalReply>),
     ManagerCreated(Box<onboarding::CreatedReply>),
     OnboardingFiles(Box<onboarding::FilesReply>),
-    GithubSecrets { host: String, generation: u64, secrets: Vec<(String, String)> },
-    GithubDiscarded { host: String, generation: u64, result: Result<(), ClientError> },
+    GithubSecrets {
+        host: String,
+        generation: u64,
+        secrets: Vec<(String, String)>,
+    },
+    /// The server's GitHub credentials, for naming the one a request would use on Home.
+    HomeSecrets {
+        host: String,
+        generation: u64,
+        secrets: Vec<home::Credential>,
+    },
+    GithubDiscarded {
+        host: String,
+        generation: u64,
+        result: Result<(), ClientError>,
+    },
     BoxMeta(Box<onboarding::MetaReply>),
     SignIn(Box<signin::Update>),
     PoolResources(pool_resources::Target, pool_resources::Reply),
-    Project { host: String, generation: u64, result: Result<String, ClientError> },
-    Boxes { host: String, generation: u64, result: Result<Vec<Sandbox>, ClientError> },
-    Events { host: String, generation: u64, update: crate::client::events::Update },
-    ActionDone { target: BoxRef, generation: u64, action: String, sheet: Option<u64>, result: Result<(), ClientError> },
-    Execs { target: BoxRef, generation: u64, revision: u64, result: Result<ExecList, ClientError> },
-    Screen { target: BoxRef, generation: u64, exec: String, result: Result<Screen, ClientError> },
-    Terminal { scope: terminal::Scope, event: crate::client::attach::Event },
+    Project {
+        host: String,
+        generation: u64,
+        result: Result<String, ClientError>,
+    },
+    Boxes {
+        host: String,
+        generation: u64,
+        result: Result<Vec<Sandbox>, ClientError>,
+    },
+    Events {
+        host: String,
+        generation: u64,
+        update: crate::client::events::Update,
+    },
+    ActionDone {
+        target: BoxRef,
+        generation: u64,
+        action: String,
+        sheet: Option<u64>,
+        result: Result<(), ClientError>,
+    },
+    Execs {
+        target: BoxRef,
+        generation: u64,
+        revision: u64,
+        result: Result<ExecList, ClientError>,
+    },
+    Screen {
+        target: BoxRef,
+        generation: u64,
+        exec: String,
+        result: Result<Screen, ClientError>,
+    },
+    Terminal {
+        scope: terminal::Scope,
+        event: crate::client::attach::Event,
+    },
 }
 
 /// The box chooser (⌘K, §2.4) while it is open.
@@ -1326,6 +1392,7 @@ impl State {
             Msg::ManagerCreated(reply) => self.apply_manager_created(*reply),
             Msg::OnboardingFiles(reply) => self.apply_onboarding_files(*reply),
             Msg::GithubSecrets { host, generation, secrets } => self.apply_github_secrets(&host, generation, secrets),
+            Msg::HomeSecrets { host, generation, secrets } => self.apply_home_secrets(&host, generation, secrets),
             Msg::GithubDiscarded { host, generation, result } => self.apply_github_discarded(&host, generation, result),
             Msg::BoxMeta(reply) => self.apply_box_meta(*reply),
             Msg::SignIn(update) => self.apply_signin(*update),

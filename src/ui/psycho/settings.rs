@@ -746,6 +746,8 @@ fn fields_hash(w: &Settings, page: SettingsPage) -> u64 {
         for edit in [&w.github_token, &w.github_scope] {
             (edit.text.len(), edit.anchor, edit.focus, edit.focused).hash(&mut h);
         }
+        let edit = &w.github_app_name;
+        (&edit.text, edit.anchor, edit.focus, edit.focused).hash(&mut h);
     }
     if page == SettingsPage::Connections {
         let edit = &w.computer_name;

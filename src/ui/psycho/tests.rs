@@ -3210,6 +3210,34 @@ mod new_shell {
     }
 
     #[test]
+    fn a_request_names_the_credential_it_would_use() {
+        let mut s = inline_state();
+        let item = s.approvals.rows().find(|r| r.key.id == "demo-scoped").unwrap().clone();
+        // Before the computer's credentials are known: the request's own name.
+        assert_eq!(home::credential_phrase(&s, &item), "GitHub");
+        s.shell.home.credentials.insert(
+            "demo".into(),
+            vec![crate::app::home::Credential { name: "github-acme".into(), well_known: String::new() }],
+        );
+        assert_eq!(home::credential_phrase(&s, &item), "GitHub token github-acme", "the only one is the one");
+        s.shell.home.credentials.insert(
+            "demo".into(),
+            vec![
+                crate::app::home::Credential { name: "github-other".into(), well_known: String::new() },
+                crate::app::home::Credential { name: "Work token".into(), well_known: String::new() },
+            ],
+        );
+        assert_eq!(home::credential_phrase(&s, &item), "GitHub", "two could be, so it doesn’t guess");
+        // The demo reads the credentials by itself while the card shows.
+        let mut s = inline_state();
+        for t in 6..12 {
+            s.tick(f64::from(t));
+        }
+        let item = s.approvals.rows().find(|r| r.key.id == "demo-request").unwrap().clone();
+        assert_eq!(home::credential_phrase(&s, &item), "GitHub token", "the one made for GitHub, by its own name");
+    }
+
+    #[test]
     fn a_request_waiting_on_a_worker_is_a_step_with_its_answers() {
         let mut s = open_box("demo-worker-triage");
         // Make the box with requests a worker, and open it.

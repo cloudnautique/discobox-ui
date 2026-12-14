@@ -113,7 +113,7 @@ pub fn open_url(url: &str) -> Result<(), String> {
 pub fn manifest(name: &str, redirect_url: &str) -> Value {
     json!({
         "name": name,
-        "url": "https://github.com/discobox-ai",
+        "url": "https://github.com",
         "redirect_url": redirect_url,
         "public": true,
         "request_oauth_on_install": false,
@@ -126,6 +126,31 @@ pub fn manifest(name: &str, redirect_url: &str) -> Value {
             "metadata": "read",
         },
     })
+}
+
+/// A name for the app to start from: `discobox-` and six random letters and digits. One app serves
+/// every computer and its name must be unique across GitHub, so the computer's name is no part of it.
+pub fn suggested_name() -> String {
+    use rand::Rng;
+    const CHARS: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789";
+    let mut rng = rand::thread_rng();
+    let suffix: String = (0..6).map(|_| char::from(CHARS[rng.gen_range(0..CHARS.len())])).collect();
+    format!("discobox-{suffix}")
+}
+
+/// What is wrong with an app name, in words, or `None` when GitHub would take it: 1 to 34
+/// letters, digits, hyphens and spaces.
+pub fn name_problem(name: &str) -> Option<&'static str> {
+    let name = name.trim();
+    if name.is_empty() {
+        Some("Give the app a name.")
+    } else if name.chars().count() > 34 {
+        Some("GitHub app names are at most 34 characters.")
+    } else if !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == ' ') {
+        Some("Use letters, digits, hyphens and spaces in the app name.")
+    } else {
+        None
+    }
 }
 
 /// The page the browser opens first: it posts the manifest to GitHub on load.
@@ -378,6 +403,25 @@ pub async fn installations(endpoints: &Endpoints, token: &str) -> Result<Vec<Str
 pub(crate) mod tests {
     use super::*;
 
+    #[test]
+    fn the_suggested_name_is_discobox_and_a_random_suffix_and_the_manifest_points_at_github() {
+        let (a, b) = (suggested_name(), suggested_name());
+        for name in [&a, &b] {
+            assert!(name.starts_with("discobox-") && name.len() == "discobox-".len() + 6, "{name}");
+            assert_eq!(name_problem(name), None);
+        }
+        assert_ne!(a, b, "the suffix is random");
+        assert_eq!(manifest("n", "http://127.0.0.1:1/cb")["url"], "https://github.com");
+    }
+
+    #[test]
+    fn an_app_name_github_would_refuse_is_said_so() {
+        assert!(name_problem("  ").is_some());
+        assert!(name_problem(&"a".repeat(35)).is_some());
+        assert!(name_problem("bad_name!").is_some());
+        assert_eq!(name_problem("my app-1"), None);
+    }
+
     /// A stand-in for github.com and api.github.com on one loopback port: it answers by path and
     /// records what it was sent.
     pub(crate) struct Fake {
@@ -492,8 +536,8 @@ pub(crate) mod tests {
         let on = fake(vec![
             ("/login/device/code", 200, r#"{"device_code":"dc","user_code":"WDJB-MJHT","verification_uri":"https://github.com/login/device","expires_in":900,"interval":5}"#.into()),
             ("/login/oauth/access_token", 200, r#"{"access_token":"ghu_x","expires_in":28800,"refresh_token":"ghr_y","refresh_token_expires_in":15897600,"token_type":"bearer"}"#.into()),
-            ("/user/installations", 200, r#"{"total_count":2,"installations":[{"id":1,"account":{"login":"acme"}},{"id":2,"account":{"login":"wmaxwell"}}]}"#.into()),
-            ("/user", 200, r#"{"login":"wmaxwell","type":"User"}"#.into()),
+            ("/user/installations", 200, r#"{"total_count":2,"installations":[{"id":1,"account":{"login":"acme"}},{"id":2,"account":{"login":"you"}}]}"#.into()),
+            ("/user", 200, r#"{"login":"you","type":"User"}"#.into()),
         ])
         .await;
         let code = device_code(&on.endpoints, "Iv23abc").await.unwrap();
@@ -504,11 +548,8 @@ pub(crate) mod tests {
         assert_eq!(tokens.access.as_str(), "ghu_x");
         assert_eq!(tokens.refresh.as_ref().map(|r| r.as_str()), Some("ghr_y"));
         assert_eq!((tokens.expires_in, tokens.refresh_expires_in), (Some(28800), Some(15897600)));
-        assert_eq!(
-            user(&on.endpoints, "ghu_x").await.unwrap(),
-            Login { login: "wmaxwell".into(), kind: "User".into() }
-        );
-        assert_eq!(installations(&on.endpoints, "ghu_x").await.unwrap(), vec!["acme", "wmaxwell"]);
+        assert_eq!(user(&on.endpoints, "ghu_x").await.unwrap(), Login { login: "you".into(), kind: "User".into() });
+        assert_eq!(installations(&on.endpoints, "ghu_x").await.unwrap(), vec!["acme", "you"]);
         let sent = on.seen.lock().unwrap().join("\n");
         assert!(
             sent.contains("client_id=Iv23abc")

@@ -451,6 +451,8 @@ pub struct Settings {
     pub credentials: crate::credentials::Panel,
     /// Settings ▸ Credentials' GitHub section: the logins and pasted tokens.
     pub github: crate::github_accounts::Accounts,
+    /// The name the GitHub app is made with: asked for in the setup card.
+    pub github_app_name: TextEdit,
     pub github_token: TextEdit,
     pub github_scope: TextEdit,
     pub catalog_host: Option<String>,
@@ -637,6 +639,7 @@ impl Settings {
             fit_pending: true,
             credentials: crate::credentials::Panel::default(),
             github: Default::default(),
+            github_app_name: TextEdit::new(crate::github_app::suggested_name()),
             github_token: TextEdit::new(""),
             github_scope: TextEdit::new(""),
             catalog_host: None,

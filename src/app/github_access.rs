@@ -183,7 +183,7 @@ pub fn grants(repo: &str, reach: &Reach, choice: &Choice, name: Option<&str>) ->
 }
 
 /// Is this server secret a GitHub one: named so, or sent to GitHub.
-fn is_github(secret: &Value) -> bool {
+pub(crate) fn is_github(secret: &Value) -> bool {
     let named = secret["name"].as_str().is_some_and(|n| n.to_ascii_lowercase().contains("github"));
     let routed = secret["routes"].as_array().into_iter().flatten().any(|r| {
         r["hosts"].as_array().into_iter().flatten().filter_map(Value::as_str).any(|h| h.ends_with("github.com"))

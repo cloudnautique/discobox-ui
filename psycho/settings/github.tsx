@@ -41,6 +41,9 @@ function AppSetup({ m }: { m: GithubModel }) {
       </col>
       <StepRow n={1} at={at} title="Create the app on GitHub">
         <text {...CAPTION} wrap>{`Discobox opens GitHub with everything filled in; you press “Create GitHub app”. It asks for: ${PERMISSIONS} Installable by any account, no webhook.`}</text>
+        <text {...CAPTION}>App name</text>
+        {at === 1 && <slot name="github-app-name" />}
+        <text {...CAPTION} color="text-tertiary" wrap>Must be unique on GitHub, and is shown to people who approve the app. One app serves every computer, so it isn’t named for this one.</text>
         <row gap={10} align="center">
           <Button key="app-create" title="Create on GitHub" prominent disabled={busy} onPress={() => dispatch({ type: "identityAppStep" })} />
           {busy && at === 1 && <text {...CAPTION}>{m.busy}</text>}
@@ -167,7 +170,7 @@ export function github(m: GithubModel, c: CatalogPage): Child[] {
       <row w="full" h={32} px={12} gap={8} align="center" radius={8} fill="canvas" border="border" borderWidth={1}>
         <Dot tone="ok" />
         <text {...CALLOUT_SEMIBOLD}>Your GitHub app</text>
-        <text {...CAPTION} mono noWrap grow={1}>{m.demo ? "discobox-wmaxwell" : m.appName}</text>
+        <text {...CAPTION} mono noWrap grow={1}>{m.appName}</text>
         <Button key="app-reset" title="Set up again" onPress={() => dispatch({ type: "identityAppReset" })} />
       </row>,
     );

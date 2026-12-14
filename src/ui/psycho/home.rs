@@ -475,6 +475,35 @@ pub fn action_phrase(item: &crate::approvals::Item) -> String {
     }
 }
 
+/// The credential a request would use, as a phrase after *with your*: *GitHub token github-acme*
+/// when the server's credentials say which one (the request's own, the one made for this kind of
+/// credential, the only one, or the one named for the repository's owner), else its plain name.
+pub fn credential_phrase(s: &State, item: &crate::approvals::Item) -> String {
+    let name =
+        crate::approvals::string(&item.data, "name", crate::approvals::string(&item.data, "wellKnownId", "credential"));
+    let known = s.shell.home.credentials.get(&item.key.host).map(Vec::as_slice).unwrap_or_default();
+    let well_known = item.data["wellKnownId"].as_str().unwrap_or_default();
+    let owner = item.github_repo().and_then(|r| r.split('/').next().map(str::to_lowercase)).unwrap_or_default();
+    let one = |found: Vec<&crate::app::home::Credential>| match found.as_slice() {
+        [only] => Some(only.name.clone()),
+        _ => None,
+    };
+    let chosen = item.data["secretName"]
+        .as_str()
+        .filter(|n| !n.is_empty())
+        .map(str::to_owned)
+        .or_else(|| one(known.iter().filter(|c| !well_known.is_empty() && c.well_known == well_known).collect()))
+        .or_else(|| one(known.iter().collect()))
+        .or_else(|| {
+            one(known.iter().filter(|c| !owner.is_empty() && c.name.to_lowercase().ends_with(&owner)).collect())
+        });
+    match chosen {
+        Some(secret) if secret.to_lowercase().contains("token") => secret,
+        Some(secret) => format!("{name} token {secret}"),
+        None => name.to_owned(),
+    }
+}
+
 /// *Triage 4 new issues wants to open a pull request*.
 pub fn request_title(s: &State, item: &crate::approvals::Item) -> String {
     let asking = s.host(&item.key.host).and_then(|h| h.find(item.sandbox()));

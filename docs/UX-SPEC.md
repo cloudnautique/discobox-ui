@@ -1542,6 +1542,7 @@ The strings the Act 4 visual direction (`docs/design/act4/DESIGN.md`) added or c
 ### 9.2 Home: the needs-you card
 
 - The newest request is a card: the asking box’s avatar, then *{worker} wants to {action}* (*open a pull request*, *push a branch*, *read issues*, *trust {host}*, *use the Discobox API*, *lead another box*, *use {credential}*), a detail line *to {repository} with your {credential} · asked {when} by a worker of {manager}* (*in* rather than *to* when it only reads; the parts it has no data for are left out), and the box’s branch as a chip.
+- *{credential}* names the one the request would use when the computer’s credentials say which: *GitHub token github-acme* (a name that already says *token* is used as it is), else the request’s own name (*GitHub*).
 - Buttons: **Deny** (ghost), **Review** (secondary), **Allow once** (primary). *Review* opens the approval sheet on that request.
 - Allow once and Deny are offered only for a request for GitHub that reaches exactly one repository (a policy resolving to one, or routes that all name the same one on `github.com` or `api.github.com`). Every other request (trust a host, Discobox API, a credential beyond one repository, GraphQL) shows only *Review*, in primary.
 - *Allow once* approves what was asked with the sheet’s defaults: the requested routes, an automatic duration and the one credential that fits. If more than one credential fits it says *More than one credential fits. Open Review to choose.* and leaves the request waiting.

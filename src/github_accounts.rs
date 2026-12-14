@@ -258,7 +258,8 @@ pub struct Env {
     pub project: Option<Project>,
     /// The offline demo: every GitHub step is a stand-in.
     pub demo: bool,
-    pub local_name: String,
+    /// The name to give the app on GitHub, from its field.
+    pub app_name: String,
 }
 
 impl Env {
@@ -351,13 +352,22 @@ impl Accounts {
     /// The setup card's button: each press does the step it is on.
     pub fn app_step<M: Send + 'static>(&mut self, env: &Env, jobs: &mut Jobs<M>, wrap: fn(Update) -> M) {
         self.error = None;
+        // The name is asked for before the app is made, in the demo as for real.
+        if self.setup == Setup::Start
+            && let Some(problem) = gh::name_problem(&env.app_name)
+        {
+            self.error = Some(problem.into());
+            return;
+        }
         if env.demo {
+            let name = env.app_name.trim().to_owned();
             self.app.get_or_insert_with(|| GithubApp {
                 client_id: "Iv23demo".into(),
-                slug: "discobox-demo".into(),
-                name: "discobox-wmaxwell".into(),
+                slug: name.to_lowercase().replace(' ', "-"),
+                name,
                 stage: String::new(),
             });
+            self.app_name = self.app.as_ref().map(|a| a.name.clone()).unwrap_or_default();
             self.setup = match self.setup {
                 Setup::Start => Setup::DeviceFlow,
                 Setup::DeviceFlow => Setup::Install,
@@ -372,10 +382,7 @@ impl Accounts {
         match self.setup {
             Setup::Start => {
                 self.busy = Some("Waiting for you to finish creating the app in your browser…".into());
-                let name = format!(
-                    "discobox-{}",
-                    env.local_name.to_lowercase().replace(|c: char| !c.is_ascii_alphanumeric(), "-")
-                );
+                let name = env.app_name.trim().to_owned();
                 self.task = jobs.spawn_cancellable(async move {
                     let result = async {
                         let listener = gh::listen(endpoints.clone(), name).await?;
@@ -480,7 +487,7 @@ impl Accounts {
         }
         self.next += 1;
         let login = gh::Login {
-            login: if bot { format!("acme-bot-{}", self.next) } else { "wmaxwell".into() },
+            login: if bot { format!("acme-bot-{}", self.next) } else { "you".into() },
             kind: "User".into(),
         };
         let tokens = gh::Tokens {
@@ -730,7 +737,7 @@ mod tests {
             ("/login/device/code", 200, r#"{"device_code":"dc","user_code":"WDJB-MJHT","verification_uri":"https://github.com/login/device","expires_in":900,"interval":1}"#.into()),
             ("/login/oauth/access_token", 200, r#"{"access_token":"ghu_x","expires_in":28800,"refresh_token":"ghr_y","refresh_token_expires_in":15897600}"#.into()),
             ("/user/installations", 200, r#"{"installations":[{"account":{"login":"acme"}}]}"#.into()),
-            ("/user", 200, r#"{"login":"wmaxwell","type":"User"}"#.into()),
+            ("/user", 200, r#"{"login":"you","type":"User"}"#.into()),
         ])
         .await;
         let shown = std::sync::Mutex::new(Vec::new());
@@ -740,7 +747,7 @@ mod tests {
             shown.lock().unwrap().as_slice(),
             [("WDJB-MJHT".to_owned(), "https://github.com/login/device".to_owned())]
         );
-        assert_eq!((signed.login.login.as_str(), signed.installs.clone()), ("wmaxwell", vec!["acme".to_owned()]));
+        assert_eq!((signed.login.login.as_str(), signed.installs.clone()), ("you", vec!["acme".to_owned()]));
 
         // An app that doesn't expire its tokens gives nothing the server could refresh.
         let none = crate::github_app::tests::fake(vec![
