@@ -382,6 +382,17 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
 
 /// The computer a purge starts with: the first, in ticked order, that has a box that can go now,
 /// and those boxes.
+/// The ticked archived boxes the person can see: those on the computers in scope. The Purge link
+/// and the purge itself both start from these, so they never act on a tick that is out of view.
+pub(crate) fn visible_picks(s: &State) -> Vec<BoxRef> {
+    s.shell
+        .archive_picks
+        .iter()
+        .filter(|t| s.scoped_hosts().any(|h| h.id == t.host) && s.find_box(t).is_some_and(Sandbox::is_archived))
+        .cloned()
+        .collect()
+}
+
 pub(crate) fn next_purge(s: &State, picks: &[BoxRef]) -> Option<(String, Vec<BoxRef>)> {
     let mut seen: Vec<&str> = Vec::new();
     for t in picks {
@@ -405,11 +416,14 @@ pub(crate) fn next_purge(s: &State, picks: &[BoxRef]) -> Option<(String, Vec<Box
 /// something purgeable. It never does nothing silently: what can't go now, and what waits for the
 /// next round, is said in a notice, and stays ticked.
 pub(crate) fn purge_picked(s: &mut State) {
-    let picks: Vec<BoxRef> = std::mem::take(&mut s.shell.archive_picks)
+    // Ticks of boxes no longer archived are forgotten; ticks of another computer than the one in
+    // scope are kept for when it is shown again, but this action never acts on them.
+    let kept: Vec<BoxRef> = std::mem::take(&mut s.shell.archive_picks)
         .into_iter()
         .filter(|t| s.find_box(t).is_some_and(Sandbox::is_archived))
         .collect();
-    s.shell.archive_picks = picks.clone();
+    s.shell.archive_picks = kept;
+    let picks = visible_picks(s);
     if picks.is_empty() {
         return;
     }

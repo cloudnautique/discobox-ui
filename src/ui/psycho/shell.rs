@@ -142,8 +142,7 @@ fn archived(s: &State) -> ArchivedSection {
         })
         .collect();
     let picked = rows.iter().filter(|r| r.picked).count() as u32;
-    let picks: Vec<_> =
-        s.shell.archive_picks.iter().filter(|t| s.find_box(t).is_some_and(|b| b.is_archived())).cloned().collect();
+    let picks = boxes::visible_picks(s);
     let purge_label = match boxes::next_purge(s, &picks) {
         Some((host, ready)) if picks.iter().any(|t| t.host != host) => {
             let name = s.host(&host).map_or(host, |h| h.name.clone());

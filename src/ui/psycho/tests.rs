@@ -4329,6 +4329,38 @@ mod new_shell {
         assert!(text.contains("Lab") && warning, "{text}");
     }
 
+    /// Ticks on a computer that is out of scope are out of view: the Purge link and the purge
+    /// ignore them, and they are still ticked when that computer is shown again.
+    #[test]
+    fn purge_acts_only_on_ticks_in_the_computer_in_scope() {
+        let mut s = two_computers_with_archived_boxes();
+        let archived = |s: &State, host: &str| -> Vec<BoxRef> {
+            s.host(host).unwrap().boxes.iter().filter(|b| b.is_archived()).map(|b| BoxRef::new(host, &b.id)).collect()
+        };
+        // Tick one on Lab, then one on Demo, in that order, with every computer shown.
+        let (lab, demo) = (archived(&s, "lab")[0].clone(), archived(&s, "demo")[0].clone());
+        s.shell.archive_picks = vec![lab.clone(), demo.clone()];
+        s.set_scope(Some("demo".into()));
+        let a11y = scene(std::mem::replace(&mut s, shell()));
+        says(&a11y, &["Purge 1"]);
+        never_says(&a11y, &["on Lab"]);
+
+        let mut s = two_computers_with_archived_boxes();
+        s.shell.archive_picks = vec![lab.clone(), demo.clone()];
+        s.set_scope(Some("demo".into()));
+        apply(&mut s, Action::PurgePicked {}, None);
+        let sheet = s.action_sheet.take().expect("a Purge sheet opens for what is in view");
+        assert_eq!(sheet.targets.iter().map(|t| t.id.clone()).collect::<Vec<_>>(), vec![demo.clone()]);
+        assert!(s.shell.archive_picks.contains(&lab), "the hidden tick is kept, not acted on");
+
+        // Only a hidden tick: nothing to purge here, and no sheet opens for the other computer.
+        let mut s = two_computers_with_archived_boxes();
+        s.shell.archive_picks = vec![lab.clone()];
+        s.set_scope(Some("demo".into()));
+        apply(&mut s, Action::PurgePicked {}, None);
+        assert!(s.action_sheet.is_none(), "{:?}", s.action_sheet.as_ref().map(|a| a.targets.len()));
+    }
+
     /// With two computers shown each archived row names its computer, and the link says what it
     /// purges next: all of them when they are on one computer, one computer's when they span two.
     #[test]
