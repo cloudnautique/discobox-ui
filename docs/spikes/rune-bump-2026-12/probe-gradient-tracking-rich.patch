@@ -1,0 +1,44 @@
+diff --git a/psycho/shell/home.tsx b/psycho/shell/home.tsx
+index 0d10cfe..063ff97 100644
+--- a/psycho/shell/home.tsx
++++ b/psycho/shell/home.tsx
+@@ -4,6 +4,7 @@
+ // prototype's setup.tsx, minus its demo-only "Start over").
+ import { dispatch } from "@app";
+ import type { Child } from "@rune/ui";
++import { rich } from "@rune/ui";
+ import type { BoxItem, BriefingRun, HomeComputer, HomeFeedRow, HomeGo, HomeManager, HomeModel, HomeNeed, HomeWorker, NeedCard, AnsweredCard } from "../model";
+ import { Avatar, Btn, Dot, Hairline, Light, Link, T, boxAttention, boxRunning } from "./kit";
+ 
+@@ -304,6 +305,9 @@ function Computers(p: { computers: HomeComputer[]; wide: boolean }) {
+ function Briefing({ runs }: { runs: BriefingRun[] }) {
+   if (runs.length === 0) return <box />;
+   const label = runs.map((r) => r.text).join("");
++  return (
++    <col key="home-briefing" w="full" maxW={640}>{rich(runs.map((r) => ({ text: r.text, weight: r.strong ? 600 : 400 })), { size: 15.5, wrap: true, color: "text-secondary" })}</col>
++  );
+   return (
+     <row key="home-briefing" w="full" maxW={640} wrap role="group" label={label}>
+       {runs.flatMap((r) => r.text.split(/(?<= )/).filter((w) => w !== "").map((w) => (
+@@ -317,7 +321,7 @@ function Header({ m }: { m: HomeModel }) {
+   return (
+     <col key="home-header" w="full" gap={6}>
+       <text size={13} weight={600} color="text-secondary">{m.date}</text>
+-      <text size={30} weight={650} color="text" role="heading" label={m.greeting}>{m.greeting}</text>
++      <text size={30} weight={650} tracking={-0.9} color="text" role="heading" label={m.greeting}>{m.greeting}</text>
+       <Briefing runs={m.briefing} />
+     </col>
+   );
+diff --git a/psycho/shell/kit.tsx b/psycho/shell/kit.tsx
+index b25d99d..3edd76c 100644
+--- a/psycho/shell/kit.tsx
++++ b/psycho/shell/kit.tsx
+@@ -41,7 +41,7 @@ export function Avatar(p: { avatar?: AvatarModel; initials?: string; size?: numb
+ export function Badge(p: { count: number }) {
+   if (p.count <= 0) return <box />;
+   return (
+-    <row h={18} minW={18} px={6} center radius={9} fill="badge-solid" shadow="badge-glow" role="none">
++    <row h={18} minW={18} px={6} center radius={9} fill="badge-solid" gradient={[hex("#f45cff"), hex("#a77bff"), hex("#ffc95c")]} angle={135} shadow="badge-glow" role="none">
+       <text size={11} weight={600} color={hex("#1d1424")} tabular noWrap>{String(p.count)}</text>
+     </row>
+   );
