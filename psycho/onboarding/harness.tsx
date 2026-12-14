@@ -122,6 +122,12 @@ export function onboardingHarness(_view: unknown, m: HarnessStepModel) {
             </Section>
           )}
           {m.elsewhere.map((e) => <Existing e={e} />)}
+          {m.nameOnly !== undefined && (
+            <row key="onboarding-name-only" w="full" gap={8} align="center" px={12} py={8} radius={8} fill="surface" border="border" borderWidth={1}>
+              <text {...T.caption} grow={1} minW={0} wrap>{`A box named “${m.nameOnly}” is on this computer, but Discobox didn’t make it. Continue this conversation? It stays yours: it won’t be archived.`}</text>
+              <Link k="onboarding-adopt" onPress={() => dispatch({ type: "onboardingAdopt" })}>Continue this conversation</Link>
+            </row>
+          )}
           <Section n="1" title={m.computer !== undefined ? `Harness on ${m.computer}` : "Harness"} done={picked}>
             {!m.loaded && <text {...T.caption}>Reading harnesses…</text>}
             {m.loaded && m.choices.length === 0 && <text {...T.caption} wrap>This computer offers no harnesses yet.</text>}

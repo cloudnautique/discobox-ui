@@ -412,6 +412,9 @@ pub struct Onboarding {
     pub chosen: Option<(String, String)>,
     /// The onboarding box, once step 2 has started.
     pub agent: Option<BoxRef>,
+    /// A box that was only *named* Getting started, which the person chose to continue. It is
+    /// never recorded as onboarding's and never archived when the manager is made.
+    pub adopted: Option<BoxRef>,
     /// Creating the onboarding box.
     pub starting: bool,
     /// Why it couldn't start.
@@ -544,13 +547,14 @@ impl State {
 
     fn onboarding_box_on(&self, computer: &str) -> Option<(BoxRef, String)> {
         let found = |h: &Host, b: &Sandbox| (BoxRef::new(&h.id, &b.id), b.title().to_owned());
-        // A box this app made is recognised by the id it recorded, by its tag, or by its name: a
-        // past build made it without the tag, and the name is all it kept.
+        // A box this app made is recognised by its tag or the id it recorded, never by its name
+        // alone (an ordinary box can be called anything): a name-only match is offered to the
+        // person (`onboarding_name_only`), and counts once they have chosen it.
         let is_one = |h: &Host, b: &Sandbox| {
             !b.is_archived()
                 && (b.tag(TAG).is_some()
                     || self.prefs.onboarding_box.get(&h.id) == Some(&b.id)
-                    || b.title() == "Getting started")
+                    || self.shell.onboarding.adopted.as_ref().is_some_and(|a| a.host == h.id && a.id == b.id))
         };
         if let Some(a) = &self.shell.onboarding.agent
             && a.host == computer
@@ -566,6 +570,34 @@ impl State {
             // The recorded one first, then the newest.
             .max_by_key(|(h, b)| (self.prefs.onboarding_box.get(&h.id) == Some(&b.id), made(b)))
             .map(|(h, b)| found(h, b))
+    }
+
+    /// An active box only *named* Getting started on the computer a new manager runs on: nothing
+    /// records that onboarding made it, so it is asked about (*Continue this conversation?*) and
+    /// never taken.
+    pub fn onboarding_name_only(&self) -> Option<(BoxRef, String)> {
+        let computer = self.onboarding_computer()?;
+        let made = |b: &Sandbox| b.created_at.as_deref().and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok());
+        self.scoped_hosts()
+            .filter(|h| h.id == computer && h.connection.is_connected())
+            .flat_map(|h| h.boxes.iter().map(move |b| (h, b)))
+            .filter(|(h, b)| {
+                !b.is_archived()
+                    && b.tag(TAG).is_none()
+                    && b.title() == "Getting started"
+                    && self.prefs.onboarding_box.get(&h.id) != Some(&b.id)
+                    && !self.shell.onboarding.adopted.as_ref().is_some_and(|a| a.host == h.id && a.id == b.id)
+            })
+            .max_by_key(|(_, b)| made(b))
+            .map(|(h, b)| (BoxRef::new(&h.id, &b.id), b.title().to_owned()))
+    }
+
+    /// *Continue this conversation*: the person says the box named Getting started is the one. It
+    /// is used for this session only, and winding down leaves it alone.
+    pub fn adopt_onboarding_box(&mut self) {
+        let Some((target, _)) = self.onboarding_name_only() else { return };
+        self.shell.onboarding.adopted = Some(target);
+        self.start_onboarding();
     }
 
     /// Step 1's computer picker: a new manager runs on this one. Its default harness comes with it.
@@ -670,7 +702,9 @@ impl State {
             Some((found, _)) => {
                 if self.shell.onboarding.agent.as_ref() != Some(&found) {
                     self.shell.onboarding.agent = Some(found.clone());
-                    self.remember_onboarding_box(&found);
+                    if self.shell.onboarding.adopted.as_ref() != Some(&found) {
+                        self.remember_onboarding_box(&found);
+                    }
                 }
                 if self.shell.page == Page::Onboarding(Step::Agent) && self.selected.is_none() {
                     self.shell.onboarding.go_live = true;
@@ -754,12 +788,14 @@ impl State {
 
     /// The manager is made: open it, and wind onboarding down by archiving the Getting started box.
     /// Only here, after the create succeeded; a failure keeps the box.
-    fn wind_down_onboarding(&mut self, manager: &BoxRef) {
+    pub(crate) fn wind_down_onboarding(&mut self, manager: &BoxRef) {
         self.shell.onboarding.sheet = false;
         let agent = self.shell.onboarding.agent.clone();
         self.select(manager.clone());
         self.shell.page = Page::Box;
-        if let Some(agent) = agent.filter(|a| a != manager) {
+        // A box the person only said to continue, which onboarding didn't make, is theirs to keep.
+        let adopted = self.shell.onboarding.adopted.clone();
+        if let Some(agent) = agent.filter(|a| a != manager && Some(a) != adopted.as_ref()) {
             self.box_action(&agent, "archive", None);
         }
     }

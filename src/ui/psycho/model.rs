@@ -370,6 +370,8 @@ pub enum Action {
     OnboardingComputer {
         host: String,
     },
+    /// *Continue this conversation* on a box that is only named Getting started.
+    OnboardingAdopt {},
     /// Continues the Getting started box that is on another computer.
     OnboardingContinueOn {
         host: String,

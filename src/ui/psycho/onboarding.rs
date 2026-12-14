@@ -54,6 +54,10 @@ pub struct HarnessStepModel {
     pub computer: Option<String>,
     /// Getting started boxes on the other computers: continue one there, or start here.
     pub elsewhere: Vec<Elsewhere>,
+    /// A box here that is only named Getting started: ask before continuing it.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name_only: Option<String>,
     /// The harnesses are read.
     pub loaded: bool,
     pub choices: Vec<Choice>,
@@ -160,6 +164,7 @@ pub fn harness_step(s: &State, animate: bool) -> HarnessStepModel {
         computers,
         computer,
         elsewhere,
+        name_only: s.onboarding_name_only().map(|(_, title)| title),
         loaded: s.harness_health() != crate::app::shell::Health::Loading,
         choices,
         host: picked.as_ref().map(|(h, _)| h.clone()),
@@ -530,6 +535,7 @@ pub fn apply(s: &mut State, action: Action) {
         Action::OnboardingChoose { host, id } => s.choose_onboarding_harness(&host, &id),
         Action::OnboardingComputer { host } => s.choose_onboarding_computer(&host),
         Action::OnboardingContinueOn { host } => s.continue_onboarding_on(&host),
+        Action::OnboardingAdopt {} => s.adopt_onboarding_box(),
         Action::OnboardingCancel {} => s.open_home(),
         Action::OnboardingStart {} => s.start_onboarding(),
         Action::OnboardingResume {} => s.resume_onboarding_box(),

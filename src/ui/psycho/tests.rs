@@ -6280,26 +6280,62 @@ mod new_shell {
         assert!(!s.on_onboarding_agent());
     }
 
-    /// The box a past build made has no `onboarding` tag (its tags never reached the server), only
-    /// the name "Getting started". It is still the onboarding box: step 2 finds it, and it is not
-    /// reported gone while it runs in the sidebar.
+    /// A box that is only *named* Getting started (no tag, no recorded id) is not onboarding's: an
+    /// ordinary box can be called that (review #5). Onboarding asks before going on with it, never
+    /// records it, and never archives it when the manager is made.
     #[test]
-    fn an_untagged_getting_started_box_is_still_the_onboarding_box() {
+    fn a_box_only_named_getting_started_is_asked_about_and_never_archived() {
+        use crate::app::onboarding::Step;
         let mut s = on_step_two();
         let agent = s.shell.onboarding.agent.clone().unwrap();
         for b in s.hosts[0].boxes.iter_mut().filter(|b| b.id == agent.id) {
             b.meta.as_mut().unwrap().tags = None;
         }
-        // A restart: nothing remembered, step 2 showing.
+        // The server keeps what it was told: an old build's box has no tag there either.
+        let mut meta = crate::client::Request::new(crate::client::Operation::BoxAction)
+            .project("demo")
+            .sandbox(&agent.id)
+            .action("meta");
+        meta.name = Some("Getting started".into());
+        meta.tags = Some(Default::default());
+        s.hosts[0].client.perform(&meta).unwrap();
+        // A restart: nothing remembered.
         s.shell.onboarding.agent = None;
         s.prefs.onboarding_box.clear();
         s.selected = None;
+        assert!(s.onboarding_box().is_none(), "a name alone is not onboarding's box");
+        assert_eq!(s.onboarding_name_only().map(|(b, _)| b), Some(agent.clone()), "it is offered");
         settle(&mut s, 200.0);
-        assert_eq!(s.shell.page, crate::app::shell::Page::Onboarding(crate::app::onboarding::Step::Agent));
-        assert!(s.on_onboarding_agent(), "found by its name");
-        let a11y = scene(s);
-        never_says(&a11y, &["is gone"]);
-        // The id recorded when it was made finds it even if it were renamed.
+        assert_eq!(s.shell.page, crate::app::shell::Page::Onboarding(Step::Harness), "step 2 doesn't take it");
+        assert!(
+            s.prefs.onboarding_box.is_empty(),
+            "nothing is recorded behind the person's back: {:?}",
+            s.prefs.onboarding_box
+        );
+        let mut rt = runtime(s);
+        rt.frame(0.5);
+        says(&rt.a11y_json(), &["Continue this conversation"]);
+        let mut s = rt.state;
+
+        // The person says yes: it is used for this session, not recorded, and left alone at the end.
+        s.adopt_onboarding_box();
+        settle(&mut s, 200.0);
+        assert_eq!(s.onboarding_box().map(|(b, _)| b), Some(agent.clone()));
+        assert!(s.prefs.onboarding_box.is_empty(), "an adopted box is not recorded as onboarding's");
+        assert!(s.onboarding_name_only().is_none());
+        s.wind_down_onboarding(&BoxRef::new(&agent.host, "demo-manager"));
+        let asked = s.pending_actions.iter().any(|(b, a)| b == &agent && a == "archive");
+        assert!(!asked, "winding down never archives a box onboarding didn't make");
+        // Control: a box onboarding did make is archived.
+        let mut t = on_step_two();
+        let made = t.shell.onboarding.agent.clone().unwrap();
+        t.wind_down_onboarding(&BoxRef::new(&made.host, "demo-manager"));
+        assert!(t.pending_actions.iter().any(|(b, a)| b == &made && a == "archive"), "{:?}", t.pending_actions);
+    }
+
+    /// The id recorded when the box was made finds it even if it were renamed.
+    #[test]
+    fn the_recorded_id_finds_a_renamed_onboarding_box() {
         let mut s = on_step_two();
         let agent = s.shell.onboarding.agent.clone().unwrap();
         assert_eq!(s.prefs.onboarding_box.get(&agent.host), Some(&agent.id), "recorded when it was made");

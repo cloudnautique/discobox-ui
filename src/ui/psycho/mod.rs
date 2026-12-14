@@ -358,6 +358,7 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         Action::OnboardingChoose { .. }
         | Action::OnboardingComputer { .. }
         | Action::OnboardingContinueOn { .. }
+        | Action::OnboardingAdopt {}
         | Action::OnboardingCancel {}
         | Action::OnboardingStart {}
         | Action::OnboardingResume {}
