@@ -242,11 +242,12 @@ pub fn manifest_page(endpoints: &Endpoints, manifest: &Value, state: &str, owner
 pub struct Listener {
     pub port: u16,
     pub state: String,
+    /// The one-time key the page this app opens carries (`/start?key=…`).
+    pub start_key: String,
     /// The one-time code GitHub redirected back with.
     pub code: tokio::sync::oneshot::Receiver<String>,
 }
 
-/// Whether the request's `Host` is exactly the loopback address and port this listener gave out.
 /// The request's head, read until the blank line that ends the headers, so a client that sends
 /// its request line first and its `Host` after is judged on all of it. It is cut off at
 /// `MAX_HEAD` bytes or `HEAD_WITHIN`, whichever comes first; what was read then is the head.
@@ -269,6 +270,7 @@ async fn read_head(conn: &mut tokio::net::TcpStream) -> String {
 const MAX_HEAD: usize = 16 * 1024;
 const HEAD_WITHIN: Duration = Duration::from_secs(5);
 
+/// Whether the request's `Host` is exactly the loopback address and port this listener gave out.
 fn host_is_ours(head: &str, port: u16) -> bool {
     let want = format!("127.0.0.1:{port}");
     let mut hosts = head.lines().skip(1).take_while(|l| !l.is_empty()).filter_map(|l| {
@@ -279,80 +281,147 @@ fn host_is_ours(head: &str, port: u16) -> bool {
     matches!((hosts.next(), hosts.next()), (Some(h), None) if h == want)
 }
 
-/// Starts the listener: `/start` posts the manifest, `/callback` receives the code. It serves
-/// until the code arrives or the receiver is dropped.
-pub async fn listen(endpoints: Endpoints, name: String, owner: String, public: bool) -> Result<Listener, String> {
+/// What the listener's connections share: the one place the code goes, and the one-time key
+/// `/start` needs.
+struct Shared {
+    tx: Option<tokio::sync::oneshot::Sender<String>>,
+    start_key: Option<String>,
+}
+
+/// A code GitHub redirects back with: lower-case hex, 20 characters. Anything else is not it.
+fn is_code(code: &str) -> bool {
+    code.len() == 20 && code.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+fn random_hex() -> String {
     use rand::RngCore;
-    let socket = TcpListener::bind(("127.0.0.1", 0)).await.map_err(|e| format!("Couldn’t listen for GitHub: {e}"))?;
-    let port = socket.local_addr().map_err(|e| e.to_string())?.port();
     let mut raw = [0u8; 16];
     rand::thread_rng().fill_bytes(&mut raw);
-    let state: String = raw.iter().map(|b| format!("{b:02x}")).collect();
+    raw.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Starts the listener: `/start` posts the manifest (once, and only with the key in the URL this
+/// app opened), `/callback` receives the code. Each connection is served on its own, so one that
+/// says nothing can't hold up the callback. It serves until the code arrives or the receiver is
+/// dropped.
+pub async fn listen(endpoints: Endpoints, name: String, owner: String, public: bool) -> Result<Listener, String> {
+    let socket = TcpListener::bind(("127.0.0.1", 0)).await.map_err(|e| format!("Couldn’t listen for GitHub: {e}"))?;
+    let port = socket.local_addr().map_err(|e| e.to_string())?.port();
+    let state = random_hex();
+    let start_key = random_hex();
     let (tx, rx) = tokio::sync::oneshot::channel();
-    let want = state.clone();
     let manifest = manifest(&name, &format!("http://127.0.0.1:{port}/callback"), public);
-    tokio::spawn(async move {
-        let mut tx = Some(tx);
-        let deadline = tokio::time::Instant::now() + LISTEN_FOR;
-        loop {
-            // The listener belongs to the attempt: it ends when the code's receiver is dropped
-            // (cancelled, replaced, timed out) and in any case after `LISTEN_FOR`.
-            let closed = async {
-                match tx.as_mut() {
-                    Some(tx) => tx.closed().await,
-                    None => std::future::pending().await,
-                }
-            };
-            let accepted = tokio::select! {
-                accepted = socket.accept() => accepted,
-                () = closed => return,
-                () = tokio::time::sleep_until(deadline) => return,
-            };
-            let Ok((mut conn, _)) = accepted else { return };
-            let head = read_head(&mut conn).await;
-            // Only the page this app opened, on the address it opened, is answered: a page on
-            // another site that rebinds its name to loopback, or any other local client, is not.
-            if !host_is_ours(&head, port) {
-                let reply = "HTTP/1.1 421 Misdirected Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
-                let _ = conn.write_all(reply.as_bytes()).await;
-                let _ = conn.shutdown().await;
-                continue;
-            }
-            let target = head.lines().next().and_then(|l| l.split(' ').nth(1)).unwrap_or("/").to_owned();
-            let url = url::Url::parse(&format!("http://127.0.0.1{target}")).ok();
-            let query =
-                |k: &str| url.as_ref().and_then(|u| u.query_pairs().find(|(q, _)| q == k).map(|(_, v)| v.into_owned()));
-            let (status, body) = match url.as_ref().map(|u| u.path()) {
-                Some("/start") => ("200 OK", manifest_page(&endpoints, &manifest, &want, &owner)),
-                Some("/callback") if query("state").as_deref() == Some(want.as_str()) => match query("code") {
-                    Some(code) => {
-                        if let Some(tx) = tx.take() {
-                            let _ = tx.send(code);
-                        }
-                        (
-                            "200 OK",
-                            "<!doctype html><meta charset=utf-8><body style=\"font:15px system-ui;margin:3em\">\
-                             <p>Your GitHub app is created. You can close this tab and go back to Discobox.</p>"
-                                .to_owned(),
-                        )
+    let shared =
+        std::sync::Arc::new(std::sync::Mutex::new(Shared { tx: Some(tx), start_key: Some(start_key.clone()) }));
+    let done = std::sync::Arc::new(tokio::sync::Notify::new());
+    let want = state.clone();
+    tokio::spawn({
+        let (shared, done) = (shared.clone(), done.clone());
+        async move {
+            let deadline = tokio::time::Instant::now() + LISTEN_FOR;
+            loop {
+                // The listener belongs to the attempt: it ends when the code's receiver is dropped
+                // (cancelled, replaced, timed out) and in any case after `LISTEN_FOR`.
+                let closed = async {
+                    let waiting = shared.lock().unwrap().tx.is_some();
+                    if waiting { futures_closed(&shared).await } else { std::future::pending().await }
+                };
+                let accepted = tokio::select! {
+                    accepted = socket.accept() => accepted,
+                    () = closed => return,
+                    () = done.notified() => return,
+                    () = tokio::time::sleep_until(deadline) => return,
+                };
+                let Ok((conn, _)) = accepted else { return };
+                let (endpoints, manifest, want, owner) =
+                    (endpoints.clone(), manifest.clone(), want.clone(), owner.clone());
+                let (shared, done) = (shared.clone(), done.clone());
+                tokio::spawn(async move {
+                    serve(conn, port, &endpoints, &manifest, &want, &owner, &shared).await;
+                    if shared.lock().unwrap().tx.is_none() {
+                        done.notify_one();
                     }
-                    None => ("400 Bad Request", "GitHub sent no code.".to_owned()),
-                },
-                Some("/callback") => ("400 Bad Request", "That doesn’t match this sign-in.".to_owned()),
-                _ => ("404 Not Found", "Not found.".to_owned()),
-            };
-            let reply = format!(
-                "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                body.len()
-            );
-            let _ = conn.write_all(reply.as_bytes()).await;
-            let _ = conn.shutdown().await;
-            if tx.is_none() {
-                return;
+                });
             }
         }
     });
-    Ok(Listener { port, state, code: rx })
+    Ok(Listener { port, state, start_key, code: rx })
+}
+
+/// Waits until the receiver of the code has gone.
+async fn futures_closed(shared: &std::sync::Mutex<Shared>) {
+    loop {
+        let gone = shared.lock().unwrap().tx.as_ref().is_none_or(tokio::sync::oneshot::Sender::is_closed);
+        if gone {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+}
+
+/// Answers one connection.
+async fn serve(
+    mut conn: tokio::net::TcpStream,
+    port: u16,
+    endpoints: &Endpoints,
+    manifest: &Value,
+    want: &str,
+    owner: &str,
+    shared: &std::sync::Mutex<Shared>,
+) {
+    let head = read_head(&mut conn).await;
+    // Only the page this app opened, on the address it opened, is answered: a page on another
+    // site that rebinds its name to loopback, or any other local client, is not.
+    if !host_is_ours(&head, port) {
+        let reply = "HTTP/1.1 421 Misdirected Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+        let _ = conn.write_all(reply.as_bytes()).await;
+        let _ = conn.shutdown().await;
+        return;
+    }
+    let target = head.lines().next().and_then(|l| l.split(' ').nth(1)).unwrap_or("/").to_owned();
+    let url = url::Url::parse(&format!("http://127.0.0.1{target}")).ok();
+    let query = |k: &str| url.as_ref().and_then(|u| u.query_pairs().find(|(q, _)| q == k).map(|(_, v)| v.into_owned()));
+    let (status, body) = match url.as_ref().map(|u| u.path()) {
+        // The key is in the URL this app opened and is used up by the first page it opens: another
+        // program on this computer that finds the port can't ask for the page.
+        Some("/start") => {
+            let allowed = {
+                let mut shared = shared.lock().unwrap();
+                match (&shared.start_key, query("key")) {
+                    (Some(key), Some(given)) if *key == given => shared.start_key.take().is_some(),
+                    _ => false,
+                }
+            };
+            if allowed {
+                ("200 OK", manifest_page(endpoints, manifest, want, owner))
+            } else {
+                ("403 Forbidden", "This page opens only from Discobox.".to_owned())
+            }
+        }
+        Some("/callback") if query("state").as_deref() == Some(want) => match query("code") {
+            Some(code) if is_code(&code) => {
+                if let Some(tx) = shared.lock().unwrap().tx.take() {
+                    let _ = tx.send(code);
+                }
+                (
+                    "200 OK",
+                    "<!doctype html><meta charset=utf-8><body style=\"font:15px system-ui;margin:3em\">\
+                     <p>Your GitHub app is created. You can close this tab and go back to Discobox.</p>"
+                        .to_owned(),
+                )
+            }
+            Some(_) => ("400 Bad Request", "That isn’t a code GitHub gives.".to_owned()),
+            None => ("400 Bad Request", "GitHub sent no code.".to_owned()),
+        },
+        Some("/callback") => ("400 Bad Request", "That doesn’t match this sign-in.".to_owned()),
+        _ => ("404 Not Found", "Not found.".to_owned()),
+    };
+    let reply = format!(
+        "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    let _ = conn.write_all(reply.as_bytes()).await;
+    let _ = conn.shutdown().await;
 }
 
 /// The app GitHub made. The answer also carries a private key, a client secret and a webhook
@@ -367,7 +436,17 @@ pub struct App {
     pub html_url: String,
 }
 
-pub async fn convert(endpoints: &Endpoints, code: &str) -> Result<App, String> {
+impl Listener {
+    /// The address this app opens in the browser.
+    pub fn start_url(&self) -> String {
+        format!("http://127.0.0.1:{}/start?key={}", self.port, self.start_key)
+    }
+}
+
+/// Finishes the manifest flow: GitHub trades the code for the app, which must be the one asked
+/// for (by name or by the slug GitHub makes of it), since the code came back through a page any
+/// program on this computer could have sent.
+pub async fn convert(endpoints: &Endpoints, code: &str, expected_name: &str) -> Result<App, String> {
     let url = format!("{}/app-manifests/{}/conversions", endpoints.api, code);
     let request = client()?.post(url).header("Accept", "application/vnd.github+json");
     let (status, body) = send(request).await?;
@@ -375,7 +454,23 @@ pub async fn convert(endpoints: &Endpoints, code: &str) -> Result<App, String> {
         let why = body["message"].as_str().unwrap_or("GitHub refused it");
         return Err(format!("GitHub wouldn’t finish creating the app (HTTP {status}): {why}."));
     }
-    serde_json::from_value(body).map_err(|_| "GitHub’s answer didn’t include the app’s client ID.".to_owned())
+    let app: App =
+        serde_json::from_value(body).map_err(|_| "GitHub’s answer didn’t include the app’s client ID.".to_owned())?;
+    if !app_is_named(&app, expected_name) {
+        return Err(format!(
+            "GitHub made an app called “{}”, not “{expected_name}”, so Discobox didn’t use it.",
+            crate::activity::clean_text(&app.name, 80)
+        ));
+    }
+    Ok(app)
+}
+
+/// The app's name, or its slug, is the name that was asked for.
+fn app_is_named(app: &App, expected: &str) -> bool {
+    let expected = expected.trim();
+    let slug: String =
+        expected.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
+    !expected.is_empty() && (app.name.eq_ignore_ascii_case(expected) || app.slug == slug)
 }
 
 // ---- the device flow ---------------------------------------------------------------------------
@@ -683,16 +778,24 @@ pub(crate) mod tests {
         assert!(wrong_port.starts_with("HTTP/1.1 421"), "{wrong_port}");
         // Its own address still gets the page.
         let ours: &'static str = Box::leak(format!("127.0.0.1:{}", listener.port).into_boxed_str());
-        let page = ask(ours, "/start".into()).await;
+        // The page needs the key in the URL this app opened; without it nothing is served, and a
+        // wrong attempt doesn't use the key up.
+        let keyless = ask(ours, "/start".into()).await;
+        assert!(keyless.starts_with("HTTP/1.1 403") && !keyless.contains(&listener.state), "{keyless}");
+        let wrong = ask(ours, "/start?key=nope".into()).await;
+        assert!(wrong.starts_with("HTTP/1.1 403"), "{wrong}");
+        let page = ask(ours, format!("/start?key={}", listener.start_key)).await;
         assert!(page.starts_with("HTTP/1.1 200") && page.contains("/settings/apps/new?state="), "{page}");
+        let again = ask(ours, format!("/start?key={}", listener.start_key)).await;
+        assert!(again.starts_with("HTTP/1.1 403"), "the key is used up by the first page: {again}");
         // A head that arrives in pieces is read whole before its Host is judged.
         let mut conn = tokio::net::TcpStream::connect(("127.0.0.1", listener.port)).await.unwrap();
-        conn.write_all(b"GET /start HTTP/1.1\r\n").await.unwrap();
+        conn.write_all(b"GET /nowhere HTTP/1.1\r\n").await.unwrap();
         tokio::time::sleep(Duration::from_millis(150)).await;
         conn.write_all(format!("Host: {ours}\r\nConnection: close\r\n\r\n").as_bytes()).await.unwrap();
         let mut out = String::new();
         tokio::io::AsyncReadExt::read_to_string(&mut conn, &mut out).await.unwrap();
-        assert!(out.starts_with("HTTP/1.1 200"), "{out}");
+        assert!(out.starts_with("HTTP/1.1 404"), "judged on its whole head, so not a 421: {out}");
         assert!(host_is_ours("GET / HTTP/1.1\r\nhost: 127.0.0.1:9\r\n\r\n", 9));
         assert!(!host_is_ours("GET / HTTP/1.1\r\n\r\n", 9), "no Host is not ours");
         assert!(!host_is_ours("GET / HTTP/1.1\r\nHost: 127.0.0.1:9\r\nHost: evil.example\r\n\r\n", 9));
@@ -701,7 +804,7 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn the_manifest_flow_ends_with_only_the_client_id() {
         let fake = fake(vec![(
-            "/app-manifests/abc/conversions",
+            "/app-manifests/0123456789abcdef0123/conversions",
             201,
             r#"{"id":1,"slug":"discobox-me","name":"discobox-me","client_id":"Iv23abc","client_secret":"S","pem":"P","webhook_secret":"W","html_url":"https://github.com/apps/discobox-me"}"#.into(),
         )])
@@ -709,7 +812,7 @@ pub(crate) mod tests {
         let listener = listen(fake.endpoints.clone(), "discobox-me".into(), String::new(), false).await.unwrap();
         let http = client().unwrap();
         // The first page posts the manifest, with this app's redirect.
-        let start = http.get(format!("http://127.0.0.1:{}/start", listener.port)).send().await.unwrap();
+        let start = http.get(listener.start_url()).send().await.unwrap();
         let page = start.text().await.unwrap();
         assert!(page.contains("/settings/apps/new?state="), "{page}");
         assert!(page.contains("administration") && page.contains("workflows"));
@@ -719,15 +822,35 @@ pub(crate) mod tests {
         let wrong =
             http.get(format!("http://127.0.0.1:{}/callback?code=bad&state=nope", listener.port)).send().await.unwrap();
         assert_eq!(wrong.status().as_u16(), 400);
-        let right = http
-            .get(format!("http://127.0.0.1:{}/callback?code=abc&state={}", listener.port, listener.state))
-            .send()
-            .await
-            .unwrap();
+        // A code that isn't the shape GitHub gives is refused and doesn't end the wait.
+        for odd in ["abc", "ZZZZZZZZZZZZZZZZZZZZ", "0123456789abcdef012%2e"] {
+            let refused = http
+                .get(format!("http://127.0.0.1:{}/callback?code={odd}&state={}", listener.port, listener.state))
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(refused.status().as_u16(), 400, "{odd}");
+        }
+        // A connection that says nothing doesn't hold the callback up.
+        let _silent = tokio::net::TcpStream::connect(("127.0.0.1", listener.port)).await.unwrap();
+        let right = tokio::time::timeout(
+            Duration::from_secs(2),
+            http.get(format!(
+                "http://127.0.0.1:{}/callback?code=0123456789abcdef0123&state={}",
+                listener.port, listener.state
+            ))
+            .send(),
+        )
+        .await
+        .expect("the callback was held up by a silent connection")
+        .unwrap();
         assert_eq!(right.status().as_u16(), 200);
         let code = listener.code.await.unwrap();
-        assert_eq!(code, "abc");
-        let app = convert(&fake.endpoints, &code).await.unwrap();
+        assert_eq!(code, "0123456789abcdef0123");
+        // An app that isn't the one asked for is not used.
+        let other = convert(&fake.endpoints, &code, "some-other-app").await.unwrap_err();
+        assert!(other.contains("not “some-other-app”"), "{other}");
+        let app = convert(&fake.endpoints, &code, "discobox-me").await.unwrap();
         assert_eq!(
             app,
             App {

@@ -776,13 +776,13 @@ impl Accounts {
                 let public = self.making_public;
                 self.task = jobs.spawn_cancellable(async move {
                     let result = async {
-                        let listener = gh::listen(endpoints.clone(), name, owner, public).await?;
-                        gh::open_url(&format!("http://127.0.0.1:{}/start", listener.port))?;
+                        let listener = gh::listen(endpoints.clone(), name.clone(), owner, public).await?;
+                        gh::open_url(&listener.start_url())?;
                         let code = tokio::time::timeout(BROWSER_WAIT, listener.code)
                             .await
                             .map_err(|_| "GitHub didn’t come back within ten minutes. Try again.".to_owned())?
                             .map_err(|_| "The sign-in page closed before GitHub came back.".to_owned())?;
-                        gh::convert(&endpoints, &code).await
+                        gh::convert(&endpoints, &code, &name).await
                     }
                     .await;
                     wrap(Update::AppMade(attempt, result))
