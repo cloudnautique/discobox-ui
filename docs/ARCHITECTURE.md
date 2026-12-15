@@ -171,7 +171,10 @@ State in the right-hand column is private to the module. "Today" names where it 
 | `features/onboarding/` | `computer` (choose computer and harness), `conversation` (find/resume the Getting started box), `proposal` (read and validate), `create` (manager creation), `staging` (edited files), `prompts` | `app/onboarding.rs` |
 | `features/harness/` | harness cards, the check (`check`), sign-in (`signin`), harness management data; later the harness detail page | `app/harness_check.rs`, `app/signin.rs`, `harness_management.rs`, `ui/psycho/harness*.rs` |
 | `features/approvals/` | secret requests, inline answers, the Home cards' phrasing, `RouteKind` | `approvals.rs`, `app/home.rs` |
-| `features/shell/` | page, sidebar sections, panel, home feed, managers pages, new-box sheet, pool sheet | `app/shell.rs`, `shells.rs`, `managers.rs`, `home.rs`, `new_box.rs` |
+| `features/shell/` (done) | page, Files maximize, forced layout, the manager's and worker's tab, the floating panel (`pages`, `tabs`, `panel`); private fields, readers on `&View`, writers on `&mut Cx` | `app/shell_glue.rs` (thin State calls; `new_manager`, `tick_shell`) |
+| `features/home/` (done) | the feed, Getting started credentials, what Home shows (`mod`, `feed`) | `app/home_glue.rs` |
+| `features/managers/` (done) | `tree` (who works under whom, hues), `files` (reports and wakes), `Managers` (the folder reads, private map) | `app/managers_glue.rs` (which folders are on screen) |
+| `shells.rs`, `new_box.rs`, `pool_resources.rs` | the box shells, the new-box sheet, the pool sheet | still `impl State` in `app/` |
 | `features/terminal/`, `services/`, `files/`, `editor/` | their own session state | `app/terminal.rs`, `services.rs`, `files/`, `editor.rs` |
 | `prefs.rs`, `diag.rs`, `net/` | unchanged: preferences, diagnostics, transport and identity | |
 | `ui/psycho/*` | views and their typed models; no state | |
