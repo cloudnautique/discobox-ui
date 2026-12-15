@@ -17,7 +17,8 @@ pub fn open_purge_for_selection(s: &mut State) -> bool {
     s.action_sheet().is_some()
 }
 
-/// What a box's menu acts on: the picked boxes when it is one of two or more, else the box.
+/// What a sidebar row's menu acts on: the picked boxes when its row is one of two or more, else
+/// its box. Only a row's menu passes the picks; every other box menu acts on its own box (t2).
 pub fn menu_targets(s: &State, target: &BoxRef) -> Vec<BoxRef> {
     let selected = s.visible_box_selection();
     if selected.len() > 1 && selected.contains(target) {
@@ -26,9 +27,9 @@ pub fn menu_targets(s: &State, target: &BoxRef) -> Vec<BoxRef> {
     vec![target.clone()]
 }
 
-pub fn menu(s: &State, target: &BoxRef, at: impl Into<rune::PopupAnchor>, tx: &mut Tx) {
+/// A box's menu over `ids`: the box alone, or the picks it is one of (`menu_targets`).
+pub fn menu(s: &State, target: &BoxRef, ids: Vec<BoxRef>, at: impl Into<rune::PopupAnchor>, tx: &mut Tx) {
     let Some(b) = s.host(&target.host).and_then(|h| h.find(&target.id)) else { return };
-    let ids = menu_targets(s, target);
     let mut menu = PopupMenu::new();
     for action in Action::ALL {
         if ids.len() > 1 {

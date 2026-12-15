@@ -86,3 +86,16 @@ fn the_bar_is_keyed_by_what_it_shows() {
     assert_ne!(a, b);
     assert_eq!(a, crate::ui::psycho::bulk::model(&picked()).unwrap().bind);
 }
+
+/// The header's ⋯ acts on its own box even while boxes are picked: only a sidebar row's menu
+/// passes the picks (t2).
+#[test]
+fn the_header_menu_acts_on_its_own_box_whatever_is_picked() {
+    let mut rt = runtime(picked());
+    assert_eq!(rt.state.visible_box_selection().len(), 2);
+    press(&mut rt, "box-more");
+    rt.frame(rt.state.now + 0.1);
+    let menu = rt.popup_menu().expect("the box menu");
+    assert_eq!(menu.find("archive").expect("Archive").title(), "Archive…");
+    assert!(menu.find("rename").is_some(), "Rename stays");
+}
