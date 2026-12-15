@@ -4,7 +4,8 @@
 
 use super::shell::{HarnessConfig, Page};
 use super::{BoxRef, Host, Msg, State};
-use crate::client::{Operation, Request, Result, decode};
+use crate::api::{Api, NewBox};
+use crate::client::{Operation, Request, Result};
 use crate::files::transfer::Access;
 use crate::model::Sandbox;
 use std::collections::BTreeMap;
@@ -1128,20 +1129,19 @@ impl State {
         }
         let Some(h) = self.host(&host).filter(|h| h.connection.is_connected()) else { return };
         let Some(project) = h.project_id.clone() else { return };
-        let (client, generation) = (h.client.clone(), h.generation);
-        let mut request = Request::new(Operation::CreateBox).project(project);
-        request.harness_id = Some(harness.clone());
+        let (api, generation) = (Api::new(h.client.clone(), project), h.generation);
+        let mut new = NewBox { harness: Some(harness.clone()), ..NewBox::default() };
         // The agent creates the manager itself when it may (`discoboxApi`, which only a person
         // sets, and this app acts as the person). When the server won't, the sheet is the way.
         let with_api = !self.shell.onboarding.api_unavailable;
-        request.discobox_api = with_api.then_some(true);
-        request.prompt = Some(if with_api { AGENT_PROMPT } else { PROMPT }.into());
-        request.name = Some("Getting started".into());
-        request.tags = Some(BTreeMap::from([(TAG.to_owned(), crate::ledger::desktop_id().to_owned())]));
+        new.discobox_api = with_api.then_some(true);
+        new.prompt = Some(if with_api { AGENT_PROMPT } else { PROMPT }.into());
+        new.name = Some("Getting started".into());
+        new.tags = Some(BTreeMap::from([(TAG.to_owned(), crate::ledger::desktop_id().to_owned())]));
         self.shell.onboarding.starting = true;
         self.shell.onboarding.error = None;
         self.jobs.spawn(move || {
-            let result = client.perform(&request).and_then(|body| decode::<Sandbox>(Operation::CreateBox, &body));
+            let result = api.boxes().create(new).map_err(crate::client::ClientError::from);
             Msg::Onboarding(Box::new(Reply { host, harness, generation, with_api, picks, result }))
         });
     }
@@ -1356,7 +1356,7 @@ impl State {
         }
         let Some(harness) = h.find(&agent.id).and_then(|b| b.config.harness_config_id.clone()) else { return };
         let Some(project) = h.project_id.clone() else { return };
-        let (host, client, generation) = (h.id.clone(), h.client.clone(), h.generation);
+        let (host, generation) = (h.id.clone(), h.generation);
         // The agent's edited files are read now, while its box still runs: it is archived once the
         // manager exists.
         let stage_from = (!proposal.files.is_empty()).then(|| {
@@ -1366,22 +1366,21 @@ impl State {
                 proposal.files.clone(),
             )
         });
-        let mut request = Request::new(Operation::CreateBox).project(project);
-        request.harness_id = Some(harness);
-        request.name = Some(proposal.name.clone());
+        let api = Api::new(h.client.clone(), project.clone());
+        let mut new = NewBox { harness: Some(harness), name: Some(proposal.name.clone()), ..NewBox::default() };
         // The box starts from its own configuration repository, else the one it was seeded from.
         // A new configuration repository isn't there to read yet, and a private one may not be
         // readable by this computer's Git: the public seed it was copied from starts the box.
-        (request.repository, request.repository_fallback) = source_choice(&proposal);
-        request.discobox_api = Some(true);
-        request.prompt = Some(manager_prompt(&proposal));
+        (new.repository, new.repository_fallback) = source_choice(&proposal);
+        new.discobox_api = Some(true);
+        new.prompt = Some(manager_prompt(&proposal));
         // Its hue is the next in order, kept as a server tag so every desktop draws the same one.
         let mut tags = manager_tags(&proposal);
         tags.insert(super::managers::HUE_TAG.to_owned(), super::managers::next_hue(self).to_owned());
-        request.tags = Some(tags);
+        new.tags = Some(tags);
         self.shell.onboarding.creating = true;
         self.shell.onboarding.create_error = None;
-        let (repo, project) = (proposal.repo.clone(), request.project_id.clone().unwrap_or_default());
+        let repo = proposal.repo.clone();
         let reach = super::github_access::Reach::of(&proposal);
         self.jobs.spawn(move || {
             // The files come first, whole: if any can't be read, no manager is made and the Getting
@@ -1395,8 +1394,8 @@ impl State {
                 Ok(staged) => {
                     // The secret (from a pasted token) is made first; the box then carries its binding.
                     let (made, left_behind, created) =
-                        super::github_access::create_with_access(&*client, &project, &repo, &reach, request, plan);
-                    (staged, made, left_behind, created.and_then(|body| decode::<Sandbox>(Operation::CreateBox, &body)))
+                        super::github_access::create_with_access(&api, &repo, &reach, new, plan);
+                    (staged, made, left_behind, created)
                 }
             };
             Msg::ManagerCreated(Box::new(CreatedReply {

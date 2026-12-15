@@ -193,11 +193,12 @@ fn run_step(client: &SharedClient, project: &str, harness: &str, index: usize, b
     let seen = |text: String| Seen { text, box_id: None };
     match index {
         0 => {
-            let mut request = Request::new(Operation::CreateBox).project(project);
-            request.harness_id = Some(harness.to_owned());
-            request.prompt = Some(HELLO.to_owned());
-            let body = client.perform(&request)?;
-            let created = decode::<Sandbox>(Operation::CreateBox, &body)?;
+            let new = crate::api::NewBox {
+                harness: Some(harness.to_owned()),
+                prompt: Some(HELLO.to_owned()),
+                ..Default::default()
+            };
+            let created = crate::api::Api::new(client.clone(), project.to_owned()).boxes().create(new)?;
             // Named and tagged so it can be told apart while it exists, and found and removed if
             // the app stops before it does; a failed rename changes nothing.
             let mut meta = Request::new(Operation::BoxAction).project(project).sandbox(&created.id).action("meta");

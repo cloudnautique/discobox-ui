@@ -9,7 +9,8 @@
 //! the secret by the flow instead of by paste, and everything after the secret exists is shared.
 
 use super::{Msg, State};
-use crate::client::{Operation, Request, Result};
+use crate::api::{Api, NewBox};
+use crate::client::Result;
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
@@ -207,23 +208,17 @@ impl State {
         let Some(agent) = self.shell.onboarding.agent.clone() else { return };
         let Some(h) = self.host(&agent.host).filter(|h| h.connection.is_connected()) else { return };
         let Some(project) = h.project_id.clone() else { return };
-        let (client, host, generation) = (h.client.clone(), h.id.clone(), h.generation);
+        let (api, host, generation) = (Api::new(h.client.clone(), project), h.id.clone(), h.generation);
         let attempt = self.shell.onboarding.attempt;
         self.shell.onboarding.github.secrets_read = true;
         self.jobs.spawn(move || {
-            let secrets = client
-                .perform(&Request::new(Operation::Secrets).project(project))
-                .ok()
-                .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
-                .map(|v| {
-                    v["secrets"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter(|s| is_github(s))
-                        .map(|s| {
-                            (s["id"].as_str().unwrap_or("").to_owned(), s["name"].as_str().unwrap_or("").to_owned())
-                        })
+            let secrets = api
+                .secrets()
+                .list()
+                .map(|all| {
+                    all.iter()
+                        .filter(|s| is_github(s.json()))
+                        .map(|s| (s.id().to_owned(), s.name().to_owned()))
                         .collect()
                 })
                 .unwrap_or_default();
@@ -334,15 +329,13 @@ impl State {
         let Some(agent) = self.shell.onboarding.agent.clone() else { return };
         let Some(h) = self.host(&agent.host).filter(|h| h.connection.is_connected()) else { return };
         let Some(project) = h.project_id.clone() else { return };
-        let (client, host, generation) = (h.client.clone(), h.id.clone(), h.generation);
+        let (api, host, generation) = (Api::new(h.client.clone(), project), h.id.clone(), h.generation);
         let attempt = self.shell.onboarding.attempt;
         let g = &mut self.shell.onboarding.github;
         g.discarding = true;
         g.discard_error = None;
         self.jobs.spawn(move || {
-            let mut request = Request::new(Operation::DeleteSecret).project(project);
-            request.secret_id = Some(secret);
-            let result = client.perform(&request).map(drop);
+            let result = api.secrets().delete(&secret).map_err(crate::client::ClientError::from);
             Msg::GithubDiscarded { host, generation, attempt, result }
         });
     }
@@ -362,19 +355,12 @@ impl State {
 
 /// What `create_with_access` made: the secret from a pasted token (id, name), which secrets it
 /// replaced could not be deleted (id, why), and the create's answer.
-pub type CreateOutcome = (Option<(String, String)>, Vec<(String, String)>, Result<Vec<u8>>);
+pub type CreateOutcome = (Option<(String, String)>, Vec<(String, String)>, Result<crate::model::Sandbox>);
 
 /// Makes the manager's box, with the GitHub secret bound in the same transaction
 /// (`CreateSandboxBody.bindings`), after making the secret from a pasted token. Returns the secret
 /// that was made, so a failed create can keep or delete it, and the create's answer.
-pub fn create_with_access(
-    client: &dyn crate::client::Client,
-    project: &str,
-    repo: &str,
-    reach: &Reach,
-    mut request: Request,
-    plan: Plan,
-) -> CreateOutcome {
+pub fn create_with_access(api: &Api, repo: &str, reach: &Reach, mut new: NewBox, plan: Plan) -> CreateOutcome {
     let mut made = None;
     // Set when the earlier secret could not be deleted, so the caller keeps it to retry.
     let mut left_behind = Vec::new();
@@ -387,12 +373,10 @@ pub fn create_with_access(
                     // What the earlier proposals made goes first; one that is already gone is no
                     // reason to stop.
                     for old in old {
-                        let mut delete = Request::new(Operation::DeleteSecret).project(project);
-                        delete.secret_id = Some(old.clone());
-                        if let Err(e) = client.perform(&delete)
-                            && e.http_status != Some(404)
+                        if let Err(e) = api.secrets().delete(&old)
+                            && e.status() != Some(404)
                         {
-                            left_behind.push((old, e.message));
+                            left_behind.push((old, e.message().to_owned()));
                         }
                     }
                     token
@@ -401,18 +385,16 @@ pub fn create_with_access(
                 _ => unreachable!("matched above"),
             };
             let name = secret_name(repo);
-            let mut create = Request::new(Operation::CreateSecret).project(project);
-            create.payload = Some(secret_payload(reach, &name));
-            create.sensitive_value = Some(token);
-            let id = match client.perform(&create) {
-                Ok(body) => {
-                    serde_json::from_slice::<Value>(&body).ok().and_then(|v| v["id"].as_str().map(str::to_owned))
-                }
+            let id = match api.secrets().create(secret_payload(reach, &name), token) {
+                Ok(id) => id,
                 Err(e) => {
                     return (
                         None,
                         left_behind,
-                        Err(crate::client::ClientError::new(format!("Couldn’t save the GitHub token. {}", e.message))),
+                        Err(crate::client::ClientError::new(format!(
+                            "Couldn’t save the GitHub token. {}",
+                            e.message()
+                        ))),
                     );
                 }
             };
@@ -429,8 +411,8 @@ pub fn create_with_access(
             Some(id)
         }
     };
-    request.payload = secret.map(|secret| json!({ "bindings": [binding_input(&secret)] }));
-    (made, left_behind, client.perform(&request))
+    new.payload = secret.map(|secret| json!({ "bindings": [binding_input(&secret)] }));
+    (made, left_behind, api.boxes().create(new).map_err(crate::client::ClientError::from))
 }
 
 /// Pins to the server's OpenAPI (`api/openapi/server.yaml`, copied from main). Each fixture is a
@@ -441,6 +423,7 @@ pub fn create_with_access(
 mod spec_pins {
     use super::*;
     use crate::app::shell::{Login, login_of};
+    use crate::client::{Operation, Request};
     use serde_json::json;
 
     const CREATE_SECRET_BODY: &[&str] = &[

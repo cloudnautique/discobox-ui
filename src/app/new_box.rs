@@ -378,21 +378,24 @@ impl State {
         let Some(d) = self.new_box.as_ref().filter(|d| d.create_blocker(self).is_none()) else { return };
         let Some(h) = self.host(&d.host) else { return };
         let Some(project) = h.project_id.clone() else { return };
-        let (ticket, host, generation, client) = (d.ticket, h.id.clone(), h.generation, h.client.clone());
-        let mut request = Request::new(Operation::CreateBox).project(project);
-        request.harness_id = Some(d.harness.clone());
-        request.pool_id = d.destination().map(str::to_string);
-        request.repository = Some(d.repository.text.trim().into());
-        request.prompt = Some(d.prompt.text.clone());
-        request.discobox_api = d.manager(self).then_some(true);
+        let (ticket, host, generation) = (d.ticket, h.id.clone(), h.generation);
+        let api = crate::api::Api::new(h.client.clone(), project);
         let Ok(payload) = d.secret_payload() else { return };
-        request.payload = payload;
+        let new = crate::api::NewBox {
+            harness: Some(d.harness.clone()),
+            pool: d.destination().map(str::to_string),
+            repository: Some(d.repository.text.trim().into()),
+            prompt: Some(d.prompt.text.clone()),
+            discobox_api: d.manager(self).then_some(true),
+            payload,
+            ..Default::default()
+        };
         if let Some(d) = &mut self.new_box {
             d.creating = true;
             d.error = None;
         }
         self.jobs.spawn(move || {
-            let result = client.perform(&request).and_then(|body| decode(Operation::CreateBox, &body)).map(Box::new);
+            let result = api.boxes().create(new).map(Box::new).map_err(crate::client::ClientError::from);
             Msg::NewBox(Update::Created { ticket, host, generation, result })
         });
     }

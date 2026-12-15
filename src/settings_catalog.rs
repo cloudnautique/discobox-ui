@@ -18,6 +18,13 @@ pub struct Project {
     pub client: SharedClient,
 }
 
+impl Project {
+    /// What this project's computer can be asked.
+    pub fn api(&self) -> crate::api::Api {
+        crate::api::Api::new(self.client.clone(), self.scope.project.clone())
+    }
+}
+
 impl std::fmt::Debug for Project {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         self.scope.fmt(f)

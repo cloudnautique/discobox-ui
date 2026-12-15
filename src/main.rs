@@ -5,6 +5,7 @@
 #![allow(dead_code)]
 
 mod activity;
+mod api;
 mod app;
 mod app_icon;
 mod approvals;

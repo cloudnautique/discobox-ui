@@ -271,7 +271,6 @@ impl State {
     /// Reads a computer's GitHub credentials, once per connection, while Home or a worker's
     /// Activity shows a request that can be answered in place: the card names the credential.
     fn read_home_credentials(&mut self) {
-        use crate::client::{Operation, Request};
         if !(self.home_showing() || self.worker_page()) {
             return;
         }
@@ -283,23 +282,19 @@ impl State {
                 continue;
             }
             let Some(project) = h.project_id.clone() else { continue };
-            let (client, generation) = (h.client.clone(), h.generation);
+            let (api, generation) = (crate::api::Api::new(h.client.clone(), project), h.generation);
             self.shell.home.asked_credentials.insert(host.clone(), generation);
             self.jobs.spawn(move || {
-                let secrets = client
-                    .perform(&Request::new(Operation::Secrets).project(project))
-                    .ok()
-                    .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
-                    .map(|v| {
-                        v["secrets"]
-                            .as_array()
-                            .into_iter()
-                            .flatten()
-                            .filter(|s| super::github_access::is_github(s))
+                let secrets = api
+                    .secrets()
+                    .list()
+                    .map(|all| {
+                        all.iter()
+                            .filter(|s| super::github_access::is_github(s.json()))
                             .map(|s| Credential {
-                                name: s["name"].as_str().unwrap_or_default().to_owned(),
-                                well_known: s["wellKnownId"].as_str().unwrap_or_default().to_owned(),
-                                hosts: crate::approvals::secret_hosts(s),
+                                name: s.name().to_owned(),
+                                well_known: s.well_known().to_owned(),
+                                hosts: crate::approvals::secret_hosts(s.json()),
                             })
                             .collect()
                     })

@@ -233,14 +233,15 @@ impl State {
         let (host, harness, name, run) = (flow.host.clone(), flow.harness.clone(), flow.name.clone(), flow.run);
         let Some(h) = self.host(&host) else { return };
         let Some(project) = h.project_id.clone() else { return };
-        let (client, generation) = (h.client.clone(), h.generation);
-        let mut request = Request::new(Operation::CreateBox).project(project);
-        request.harness_id = Some(harness);
-        request.name = Some(format!("Sign in to {name}"));
-        request.tags = Some(BTreeMap::from([(TAG.to_owned(), crate::ledger::desktop_id().to_owned())]));
+        let (api, generation) = (crate::api::Api::new(h.client.clone(), project), h.generation);
+        let new = crate::api::NewBox {
+            harness: Some(harness),
+            name: Some(format!("Sign in to {name}")),
+            tags: Some(BTreeMap::from([(TAG.to_owned(), crate::ledger::desktop_id().to_owned())])),
+            ..Default::default()
+        };
         self.jobs.spawn(move || {
-            let result =
-                client.perform(&request).and_then(|body| decode::<Sandbox>(Operation::CreateBox, &body).map(Box::new));
+            let result = api.boxes().create(new).map(Box::new).map_err(crate::client::ClientError::from);
             Msg::SignIn(Box::new(Update::Created { host, generation, run, result }))
         });
     }

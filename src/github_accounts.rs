@@ -460,7 +460,12 @@ fn read_job(project: &Project, removal_error: Option<String>) -> Update {
     };
     Update::Read {
         scope: project.scope.clone(),
-        secrets: read(Operation::Secrets).map(|v| v["secrets"].as_array().cloned().unwrap_or_default()),
+        secrets: project
+            .api()
+            .secrets()
+            .list()
+            .map(|all| all.into_iter().map(crate::api::Secret::into_json).collect())
+            .map_err(|e| e.message().to_owned()),
         rejections: read(Operation::SecretRejections)
             .map(|v| v["secretRejections"].as_array().cloned().unwrap_or_default()),
         removal_error,
@@ -961,14 +966,12 @@ impl Accounts {
         self.busy = Some(format!("Saving {name} on this computer…"));
         let metadata = json!({"name": name, "type": "token", "routes": token_routes(&scope)});
         jobs.spawn(move || {
-            let mut request = Request::new(Operation::CreateSecret).project(&project.scope.project);
-            request.payload = Some(metadata);
-            request.sensitive_value = Some(zeroize::Zeroizing::new(token.trim().to_owned()));
             let result = project
-                .client
-                .perform(&request)
+                .api()
+                .secrets()
+                .create(metadata, zeroize::Zeroizing::new(token.trim().to_owned()))
                 .map(drop)
-                .map_err(|e| format!("Couldn’t save the token: {}", e.message));
+                .map_err(|e| format!("Couldn’t save the token: {}", e.message()));
             wrap(Update::Saved { scope: project.scope.clone(), login: name, result, after: Aftermath::default() })
         });
     }
@@ -981,9 +984,7 @@ impl Accounts {
         }
         let id = id.to_owned();
         jobs.spawn(move || {
-            let mut request = Request::new(Operation::DeleteSecret).project(&project.scope.project);
-            request.secret_id = Some(id);
-            let refused = project.client.perform(&request).err().map(|e| e.message);
+            let refused = project.api().secrets().delete(&id).err().map(|e| e.message().to_owned());
             wrap(read_job(&project, refused))
         });
     }
@@ -1210,16 +1211,11 @@ impl Accounts {
         });
         jobs.spawn(move || {
             let create = |project: &Project| {
-                let mut request = Request::new(Operation::CreateSecret).project(&project.scope.project);
-                request.payload = Some(metadata.clone());
-                request.sensitive_value = Some(value.clone());
                 project
-                    .client
-                    .perform(&request)
-                    .map(|body| {
-                        serde_json::from_slice::<Value>(&body).ok().and_then(|v| v["id"].as_str().map(str::to_owned))
-                    })
-                    .map_err(|e| format!("Couldn’t save the login: {}", e.message))
+                    .api()
+                    .secrets()
+                    .create(metadata.clone(), value.clone())
+                    .map_err(|e| format!("Couldn’t save the login: {}", e.message()))
             };
             let mut after =
                 Aftermath { link: Some((client_id, name)), demo: project.client.is_demo(), ..Aftermath::default() };
@@ -1227,12 +1223,11 @@ impl Accounts {
             let replace = |after: &mut Aftermath, old: String| {
                 after.rebind = true;
                 let mut result = create(&project).map(|id| after.secret_id = id);
-                if result.is_ok() {
-                    let mut request = Request::new(Operation::DeleteSecret).project(&project.scope.project);
-                    request.secret_id = Some(old);
-                    if let Err(e) = project.client.perform(&request) {
-                        result = Err(format!("The new login is saved, but the old one couldn’t be removed: {}", e.message));
-                    }
+                if result.is_ok()
+                    && let Err(e) = project.api().secrets().delete(&old)
+                {
+                    result =
+                        Err(format!("The new login is saved, but the old one couldn’t be removed: {}", e.message()));
                 }
                 result
             };
@@ -1246,11 +1241,7 @@ impl Accounts {
                 // Otherwise a reconnect renews the secret it replaces where it is, so every box
                 // bound to it keeps its GitHub.
                 Some(old) => {
-                    let mut rotate = Request::new(Operation::RotateToken).project(&project.scope.project);
-                    rotate.secret_id = Some(old.clone());
-                    rotate.payload = Some(json!({"type": "oauth"}));
-                    rotate.sensitive_value = Some(value.clone());
-                    match project.client.perform(&rotate) {
+                    match project.api().secrets().rotate(&old, json!({"type": "oauth"}), value.clone()) {
                         Ok(_) => {
                             after.secret_id = Some(old.clone());
                             after.rotated = Some(old);
@@ -1259,10 +1250,10 @@ impl Accounts {
                         // Only a definite refusal falls back: after an unconfirmed one (a server
                         // error, or no answer) the secret may already hold the new login, and a
                         // second copy would only confuse.
-                        Err(e) if is_refusal(e.http_status) => replace(&mut after, old),
+                        Err(e) if is_refusal(e.status()) => replace(&mut after, old),
                         Err(e) => Err(format!(
                             "Couldn’t confirm the login was renewed: {} Try again; the earlier login is unchanged until it is.",
-                            e.message
+                            e.message()
                         )),
                     }
                 }
