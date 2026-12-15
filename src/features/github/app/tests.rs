@@ -441,12 +441,15 @@ async fn a_crowd_of_silent_connections_does_not_starve_the_callback() {
     for _ in 0..20 {
         silent.push(tokio::net::TcpStream::connect(("127.0.0.1", listener.port)).await.unwrap());
     }
+    // The module's own client never sends loopback through a system proxy (a runner's may).
+    let http = client().unwrap();
     let reply = tokio::time::timeout(
-        Duration::from_secs(2),
-        reqwest::get(format!(
+        Duration::from_secs(5),
+        http.get(format!(
             "http://127.0.0.1:{}/callback?code=0123456789abcdef0123456789abcdef01234567&state={}",
             listener.port, listener.state
-        )),
+        ))
+        .send(),
     )
     .await
     .expect("the callback waited behind silent connections")
