@@ -65,7 +65,15 @@ pub struct Repair {
 #[serde(rename_all = "camelCase")]
 pub struct BoxItem {
     pub key: BoxKey,
+    /// The stored name, as the server has it: what Rename shows and saves.
     pub title: String,
+    /// The name without the live status written into it (`features::boxes::names`): what the
+    /// new shell shows.
+    pub name: String,
+    /// The live status that came in the name: *Running tests*.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub doing: Option<String>,
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
@@ -135,9 +143,10 @@ pub struct Avatar {
 
 pub fn item(s: &State, h: &Host, b: &Sandbox) -> BoxItem {
     let target = BoxRef::new(h.id(), &b.id);
+    let shown = crate::features::boxes::names::shown(b.title());
     let (hue, worker) = crate::features::managers::hue_of(&s.hosts, h.id(), b).unzip();
     let avatar = Avatar {
-        initials: super::workspace::initials(b.title()),
+        initials: super::workspace::initials(&shown.name),
         hue: hue.unwrap_or_default().to_owned(),
         kind: match (hue, worker) {
             (None, _) => "box",
@@ -151,6 +160,8 @@ pub fn item(s: &State, h: &Host, b: &Sandbox) -> BoxItem {
     BoxItem {
         key: BoxKey::of(h, b),
         title: b.title().to_owned(),
+        name: shown.name,
+        doing: shown.doing,
         description: b.description().map(str::to_owned),
         lifecycle: format!("{:?}", b.lifecycle()).to_lowercase(),
         lifecycle_title: b.lifecycle().title().to_owned(),

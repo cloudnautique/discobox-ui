@@ -169,12 +169,15 @@ function AnsweredView({ a }: { a: AnsweredCard }) {
 function WorkerLine({ w, last, animate }: { w: HomeWorker; last: boolean; animate: boolean }) {
   const k = `home-worker-${w.key.host}-${w.key.box}`;
   return (
-    <row key={k} w="full" h={26} px={6} gap={8} align="center" radius={6} role="button" label={[w.name, w.state, w.diff === "—" ? undefined : w.diff, w.disk].filter((x) => x !== undefined).join(", ")} focusable
+    <row key={k} w="full" h={26} px={6} gap={8} align="center" radius={6} role="button" label={[w.name, w.doing, w.state, w.diff === "—" ? undefined : w.diff, w.disk].filter((x) => x !== undefined).join(", ")} focusable
       cursor="pointer" hover="hover" onPress={() => dispatch({ type: "selectBox", key: w.key, shift: false, add: false })}>
       <col w={1} h={26}><box w={1} h={last ? 13 : 26} fill="border" /></col>
       <box w={8} h={1} fill="border" ml={-8} />
       <row w={12} center><Light state={lightOf(w.item)} animate={animate} /></row>
-      <text size={12} color="text" grow={1} minW={0} noWrap truncate>{w.name}</text>
+      <row grow={1} minW={0} gap={8} align="center">
+        <text size={12} color="text" shrink minW={0} noWrap truncate>{w.name}</text>
+        {w.doing !== undefined && <text size={12} color="text-secondary" grow={1} minW={0} noWrap truncate>{w.doing}</text>}
+      </row>
       <text {...T.caption} w={64} noWrap>{w.state}</text>
       <text {...T.caption} w={56} noWrap>{w.diff}</text>
       <text {...T.caption} w={72} noWrap>{w.disk ?? ""}</text>
@@ -201,7 +204,7 @@ function ActivityBars({ g }: { g: HomeManager }) {
 /** A manager: its status, its latest report and its workers. The card opens it. */
 function ManagerCard({ g, animate }: { g: HomeManager; animate: boolean }) {
   const k = `home-manager-${g.key.host}-${g.key.box}`;
-  const status = [g.stopped ? "Stopped" : g.item.lifecycleTitle, g.next].filter((x) => x !== undefined).join(" · ");
+  const status = [g.stopped ? "Stopped" : g.item.lifecycleTitle, g.stopped ? undefined : g.item.doing, g.next].filter((x) => x !== undefined).join(" · ");
   return (
     <col key={k} w="full" radius={14} fill="surface" pad={18} gap={12} shadow="card"
       role="button" label={g.name} focusable cursor="pointer" hover="hover"
