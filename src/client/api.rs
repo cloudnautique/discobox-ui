@@ -143,7 +143,7 @@ impl Client for ApiClient {
                 return Err(ClientError::new(format!("Couldn’t read the box: HTTP {}", response.status)));
             }
             let info: crate::model::Sandbox = super::decode(Operation::Sandbox, &response.body)?;
-            if !info.has_running_runtime() {
+            if !info.runtime_confirmed_running() {
                 return Err(ClientError::new("Box is not running. Start it to open its services."));
             }
             let network = if port.is_udp() { "udp" } else { "tcp" };
@@ -187,7 +187,7 @@ impl Client for ApiClient {
                 return Err(error);
             }
             let b: crate::model::Sandbox = serde_json::from_slice(&res.body).map_err(super::files::file_error)?;
-            if !b.has_running_runtime() {
+            if !b.runtime_confirmed_running() {
                 return Err(ClientError::new("Start this box to open its files."));
             }
             super::files::request(&self.transport, &base, path, operation, progress).await
@@ -343,7 +343,7 @@ impl ApiClient {
 
     fn read_running_box(&self, base: &str, request: &Request, message: &str) -> Result<()> {
         let b: Sandbox = decode(request.operation, &self.call(get(base.into()))?)?;
-        if Some(b.id.as_str()) != request.sandbox_id.as_deref() || !b.has_running_runtime() {
+        if Some(b.id.as_str()) != request.sandbox_id.as_deref() || !b.runtime_confirmed_running() {
             return Err(ClientError::new(message));
         }
         Ok(())

@@ -191,6 +191,14 @@ impl Sandbox {
         self.is_running() && self.runtime.runtime_state.as_deref().is_none_or(|state| state == "running")
     }
 
+    /// The same, but only when the record says so itself: a `runtimeState` of `running`. The
+    /// guards that read a box fresh before waking it (opening files, attaching, a service's port)
+    /// use this one: a box that only an event called running must not pass them and be started
+    /// by the attach (cc:F12, cc:t52).
+    pub fn runtime_confirmed_running(&self) -> bool {
+        self.is_running() && self.runtime.runtime_state.as_deref() == Some("running")
+    }
+
     /// The power state as the server words it (`Models.swift` status).
     pub fn status(&self) -> String {
         let r = &self.runtime;
@@ -460,6 +468,10 @@ mod tests {
         assert!(held.is_running() && !held.has_running_runtime(), "a runtime that says otherwise still counts");
         let stopped = decode(r#"{"id":"x","runtime":{"state":"ready","displayState":"stopped"}}"#);
         assert!(!stopped.has_running_runtime());
+        assert!(!event.runtime_confirmed_running(), "the fresh-read guards want the runtime to say so");
+        let said =
+            decode(r#"{"id":"x","runtime":{"state":"ready","displayState":"running","runtimeState":"running"}}"#);
+        assert!(said.runtime_confirmed_running());
     }
 
     fn indicator_for(b: &Sandbox, approvals: usize, reachable: bool, now: f64) -> Indicator {

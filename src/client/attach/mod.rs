@@ -76,7 +76,7 @@ impl Target {
             return Err(ConnectError::Ended("The box is no longer available"));
         }
         let sandbox: Sandbox = decode(sandbox)?;
-        if !sandbox.has_running_runtime() {
+        if !sandbox.runtime_confirmed_running() {
             return Err(ConnectError::Ended("The box is no longer running"));
         }
         let mut response = transport.request("GET", &self.agent, None, DIAL_TIMEOUT).await?;
