@@ -154,12 +154,24 @@ first; a spacer; the pill bar (§3). Its subtitle, where shown (Home, Overview),
 **Box header** (a worker or a plain box): the tile; the name (a worker shows its task title),
 and under it the light and *<lifecycle> · <sub>*, where sub is *<box> · <age or state> · a
 worker of <manager>* for a worker, *Manager · <repo>* for a manager's own box, and *<repo> ·
-<branch>* otherwise; *Terminal* and *Files*; a spacer; the pill bar; *Desktop* (*Opening…*
+<branch>* otherwise; *Terminal* and *Files*; a spacer; the pill bar; *Open in editor* and
+*Workspace tools* (below); *Desktop* (*Opening…*
 while it opens; off while stopped or pending); *Details* (opens the panel at its Details section, or tucks it);
 and the primary action *Start*, *Stop* or *Restore* (primary style, *Stop* secondary), or
 *Repair* for a failed box, which can't be started. The *Ports* pill is hidden when there are
 none, and the whole pill bar with it when it is empty. While
 an action runs: a row *Working on it…* under the header (a start has its own, the state row below).
+
+**Open in editor and Workspace tools** (every box, managers too), between the pill bar and
+*Desktop*: the preferred editor by name (ghost; the last one used if it is still installed, else
+the only one), the editor menu (the `code` icon, *Editor*, or *Looking for editors…* until the
+first discovery), and the workspace tools menu (the `layers` icon: *Audit*, *Tools*). The editor
+menu lists the preferred editor first, as *<Editor>* or *Start & Open in <Editor>…*, then
+*Locate Editor…* (UX-SPEC §2.19). As the header narrows the name goes first, then the tools
+button, then the editor button. They are actions, so they keep their place before the usage
+pill's words. The box menu (⋯ and a box's context menu) always has *Open in Editor*, and for the
+open box *Audit* and *Tools*. The editor button is off while the box can't open (offline, the
+demo, archived, changing state). The confirmation that starts a box is keyed by its launch.
 
 **Empty** (Boxes with nothing selected): *Boxes* and *Pick a box in the sidebar to open its
 terminal.*

@@ -58,6 +58,8 @@ pub struct EditorState {
 
 struct PendingOpen {
     target: BoxRef,
+    /// The box that was open when it was asked: moving to another one drops the launch.
+    selected: Option<BoxRef>,
     generation: u64,
     editor: Editor,
 }
@@ -65,6 +67,31 @@ struct PendingOpen {
 impl EditorState {
     pub fn looking_for_editors(&self) -> bool {
         !self.discovered
+    }
+
+    /// The editor the header offers by name: the last one used while it is still installed, else
+    /// the only one installed.
+    pub fn preferred(&self, last: Option<&str>) -> Option<Editor> {
+        let installed = self.installed.as_slice();
+        last.and_then(|last| installed.iter().find(|e| e.id() == last))
+            .or(if let [only] = installed { Some(only) } else { None })
+            .copied()
+    }
+}
+
+impl Intent {
+    /// What a confirmation was drawn for (docs/REVIEW.md, P3): its button's key ends with this,
+    /// and the press carries it back.
+    pub fn bind(&self) -> String {
+        crate::ui::bound::suffix(&[
+            &self.target.host,
+            &self.target.id,
+            &self.generation.to_string(),
+            &self.project,
+            &self.title,
+            &self.computer,
+            self.editor.id(),
+        ])
     }
 }
 
@@ -98,7 +125,7 @@ pub enum Update {
 pub struct Discovered {
     pub(crate) changed: bool,
     /// An editor a person asked for while discovery was still running, now found.
-    pub(crate) begin: Option<Editor>,
+    pub(crate) begin: Option<(BoxRef, Editor)>,
 }
 
 /// What an editor launch that finished asks of the window.
@@ -154,13 +181,19 @@ impl EditorState {
         self.launchers = launchers;
         self.cli = cli;
         if let Some(wanted) = self.pending_open.take()
-            && cx.selected() == Some(&wanted.target)
+            && cx.selected() == wanted.selected.as_ref()
             && cx.host(&wanted.target.host).is_some_and(|h| h.generation() == wanted.generation)
-            && self.can_open(&cx.view(), pending)
+            && self.can_open(&cx.view(), pending, &wanted.target)
         {
-            return Discovered { changed: true, begin: Some(wanted.editor) };
+            return Discovered { changed: true, begin: Some((wanted.target, wanted.editor)) };
         }
         Discovered { changed, begin: None }
+    }
+
+    /// Scenes: these editors are installed, whatever this computer has.
+    pub fn demo_installed(&mut self, editors: &[Editor]) {
+        self.installed = editors.to_vec();
+        self.discovered = true;
     }
 
     pub fn demo_confirmation(&mut self, view: &View, stage: Stage) {
@@ -178,13 +211,13 @@ impl EditorState {
         });
     }
 
-    pub fn can_open(&self, view: &View, pending: &[BoxRef]) -> bool {
-        view.selected_box().is_some_and(|(h, b)| {
+    pub fn can_open(&self, view: &View, pending: &[BoxRef], target: &BoxRef) -> bool {
+        view.host(&target.host).and_then(|h| Some((h, h.find(&target.id)?))).is_some_and(|(h, b)| {
             !h.is_demo()
                 && h.connection().is_connected()
                 && h.project_id().is_some()
                 && h.editor_server().is_some()
-                && !view.selected.is_some_and(|id| pending.contains(id))
+                && !pending.contains(target)
                 && !b.is_archived()
                 && !b.is_transitioning()
                 && can_start_or_open(b)
@@ -192,15 +225,15 @@ impl EditorState {
         })
     }
 
-    pub fn begin(&mut self, cx: &mut Cx, pending: &[BoxRef], chosen: Editor) {
-        if !self.can_open(&cx.view(), pending) {
+    pub fn begin(&mut self, cx: &mut Cx, pending: &[BoxRef], target: BoxRef, chosen: Editor) {
+        if !self.can_open(&cx.view(), pending, &target) {
             return;
         }
-        let (target, generation, title, computer, running, project, server_direct_only) = {
-            let Some((h, b)) = cx.view().selected_box() else { return };
+        let (generation, title, computer, running, project, server_direct_only) = {
+            let Some(h) = cx.host(&target.host) else { return };
+            let Some(b) = h.find(&target.id) else { return };
             let (Some(server), Some(project)) = (h.editor_server(), h.project_id()) else { return };
             (
-                BoxRef::new(h.id(), &b.id),
                 h.generation(),
                 b.title().to_owned(),
                 h.name().to_owned(),
@@ -211,7 +244,8 @@ impl EditorState {
         };
         let Some((_, program)) = self.launchers.iter().find(|(editor, _)| *editor == chosen) else {
             if self.looking_for_editors() || self.discovering {
-                self.pending_open = Some(PendingOpen { target, generation, editor: chosen });
+                let selected = cx.selected().cloned();
+                self.pending_open = Some(PendingOpen { target, selected, generation, editor: chosen });
                 self.discover(cx, true);
             } else {
                 cx.notice(format!("{} was not found. Use Locate Editor… to choose its launcher.", chosen.name()), true);
@@ -265,8 +299,9 @@ impl EditorState {
         self.advance(cx, pending);
     }
 
-    pub fn ssh_ready(&mut self, cx: &mut Cx, pending: &[BoxRef]) {
-        if self.intent.as_ref().is_some_and(|i| matches!(i.stage, Stage::Ssh)) {
+    /// `bind` is the confirmation that was pressed ([`Intent::bind`]); any other is dropped.
+    pub fn ssh_ready(&mut self, cx: &mut Cx, pending: &[BoxRef], bind: &str) {
+        if self.intent.as_ref().is_some_and(|i| matches!(i.stage, Stage::Ssh) && i.bind() == bind) {
             cx.patch_prefs(|p| p.editor_ssh_configured = true);
             self.advance(cx, pending);
         }
@@ -285,8 +320,9 @@ impl EditorState {
     }
 
     /// Starts the box and opens the editor; the box to hold awake until the launch answers.
-    pub fn start_and_open(&mut self, cx: &mut Cx, pending: &[BoxRef]) -> Option<BoxRef> {
-        if self.intent.as_ref().is_some_and(|i| matches!(i.stage, Stage::Start)) {
+    /// `bind` is the confirmation that was pressed ([`Intent::bind`]); any other is dropped.
+    pub fn start_and_open(&mut self, cx: &mut Cx, pending: &[BoxRef], bind: &str) -> Option<BoxRef> {
+        if self.intent.as_ref().is_some_and(|i| matches!(i.stage, Stage::Start) && i.bind() == bind) {
             return self.send(cx, pending, true);
         }
         None

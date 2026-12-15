@@ -118,15 +118,6 @@ fn a_narrower_header_drops_the_stats_pill_first() {
     assert_eq!((kept.compact, lost.compact), (0, 0), "the rest is still in full when the stats go");
 }
 
-/// Right edge of a node in the a11y tree, by the tail of its path.
-fn right_edge(a11y: &str, key: &str) -> Option<f64> {
-    let nodes: serde_json::Value = serde_json::from_str(a11y).unwrap();
-    nodes.as_array().unwrap().iter().find(|n| n["p"].as_str().is_some_and(|p| p.ends_with(key))).map(|n| {
-        let r = n["r"].as_array().unwrap();
-        r[0].as_f64().unwrap() + r[2].as_f64().unwrap()
-    })
-}
-
 #[test]
 fn the_headers_menu_stays_inside_the_window_at_every_width() {
     for (id, long) in [

@@ -16,7 +16,8 @@ export function Button(p: ButtonProps) {
   if (p.variant === "icon") {
     return (
       <row key={p.key} w={26} h={24} center radius={5} {...(p.on === true ? { fill: "selection" as const, selected: true } : {})} hover="hover" cursor="pointer" focusable role="button"
-        label={p.help} help={p.help} disabled={p.disabled === true} onPress={p.onPress}>
+        label={p.help} help={p.help} disabled={p.disabled === true} onPress={p.onPress}
+        {...(p.disabled === true && { opacity: 0.45 })}>
         <icon size={15} color={p.on === true ? "text" : "text-secondary"}>{p.glyph}</icon>
       </row>
     );

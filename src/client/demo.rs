@@ -15,6 +15,8 @@ use std::sync::Mutex;
 #[derive(Default)]
 pub struct DemoClient {
     inner: Mutex<Inner>,
+    /// Says it isn't the demo ([`DemoClient::posing_as_computer`]).
+    computer: bool,
 }
 
 #[derive(Default)]
@@ -81,7 +83,7 @@ impl DemoClient {
     }
 
     pub fn new(pending_requests: bool) -> DemoClient {
-        DemoClient { inner: Mutex::new(Inner { pending_requests, ..Inner::default() }) }
+        DemoClient { inner: Mutex::new(Inner { pending_requests, ..Inner::default() }), computer: false }
     }
 
     /// The demo as a first run: no manager yet, and none of its workers.
@@ -105,6 +107,12 @@ impl DemoClient {
 
     pub fn set_worker_approval_pending(&self, pending: bool) {
         self.inner.lock().expect("demo fixture").worker_approval_pending = pending;
+    }
+
+    /// The demo's answers from a client that says it isn't the demo, for scenes of what the demo
+    /// turns off (*Open in editor*). Still in process: it reaches no server.
+    pub fn posing_as_computer(self) -> DemoClient {
+        DemoClient { computer: true, ..self }
     }
 
     /// Each read of an archiving box brings it closer to archived: the second one finds it done.
@@ -262,7 +270,7 @@ impl Client for DemoClient {
     }
 
     fn is_demo(&self) -> bool {
-        true
+        !self.computer
     }
 
     fn perform(&self, request: &Request) -> Result<Vec<u8>> {

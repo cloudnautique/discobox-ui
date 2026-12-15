@@ -2,7 +2,7 @@
 
 use super::icons;
 use super::widgets::{button, confirmation, field, icon_button, menu_button, sheet, spinner};
-use crate::app::State;
+use crate::app::{BoxRef, State};
 use crate::client::{AUDIT_SOURCES, AuditRecord};
 use crate::features::audit_tools::{Audit, Part, Session, Tools};
 use crate::theme::{Palette, font};
@@ -10,6 +10,32 @@ use rune::{El, FileDialogOptions, PopupItem, PopupMenu, ScrollSpec, Tx, col, el,
 use rune_kit::{Kit, SplitPane};
 use std::borrow::Cow;
 use std::rc::Rc;
+
+/// *Audit* and *Tools*, as the header's tools button and the box menu list them.
+pub fn items(menu: PopupMenu) -> PopupMenu {
+    menu.item(PopupItem::new("audit", "Audit")).item(PopupItem::new("tools", "Tools"))
+}
+
+/// Runs a pick from [`items`] on the open box, when that is still `target`.
+pub fn pick(s: &mut State, target: &BoxRef, id: &str, tx: &mut Tx) {
+    if s.selection.selected() != Some(target) {
+        return;
+    }
+    match id {
+        "audit" => open_audit(s, tx),
+        "tools" => s.open_tools(),
+        _ => {}
+    }
+}
+
+/// The header's workspace tools menu, for the box it shows.
+pub fn menu(target: BoxRef, tx: &mut Tx) {
+    tx.popup_menu(items(PopupMenu::new()), "workspace-tools-menu", move |s: &mut State, picked, tx| {
+        if let Some(id) = picked {
+            pick(s, &target, id, tx);
+        }
+    });
+}
 
 pub fn open_audit(s: &mut State, tx: &mut Tx) {
     s.open_audit();

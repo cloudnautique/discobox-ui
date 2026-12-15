@@ -20,7 +20,8 @@ const WORKER_TABS: TabItem<WorkerTab>[] = [
 const BOX_TABS: TabItem<"terminal" | "files">[] = [{ id: "terminal", title: "Terminal", icon: "terminal" }, { id: "files", title: "Files", icon: "file" }];
 
 /** Header B for a box (docs/design/new-shell/SPEC.md §2): the box and its state, Terminal and
- * Files inline, the pill bar, then Desktop, Details and the primary action. */
+ * Files inline, the pill bar, then the editor and workspace tools, Desktop, Details and the
+ * primary action. */
 export function boxHeader(_view: unknown, m: BoxHeaderModel) {
   const h = m.header;
   const item = h.box;
@@ -73,6 +74,19 @@ export function boxHeader(_view: unknown, m: BoxHeaderModel) {
             <icon size={14} color="text-tertiary">{"panel" as const}</icon>
           </row>
         </row>
+        {m.tools !== "menu" && (
+          <row key="box-editor" gap={2} align="center">
+            {m.tools === "named" && h.editor.preferred !== undefined && (
+              <Button key="open-preferred-editor" variant="ghost" title={h.editor.preferred.name} disabled={!h.editor.enabled}
+                help={`${running ? "Open" : "Start and open"} ${item.title} in ${h.editor.preferred.name}`}
+                onPress={() => dispatch({ type: "openEditor", key, editor: h.editor.preferred!.id })} />
+            )}
+            <Button variant="icon" key="editor-picker" glyph="code" help={h.editor.looking ? "Looking for editors…" : "Editor"}
+              disabled={!h.editor.enabled} onPress={() => dispatch({ type: "editorMenu", key })} />
+          </row>
+        )}
+        {(m.tools === "icons" || m.tools === "named") && <Button variant="icon" key="workspace-tools-menu" glyph="layers" help="Workspace tools"
+          onPress={() => dispatch({ type: "toolsMenu", key })} />}
         {mgr === undefined && <Button key="box-desktop" variant="ghost" disabled={!h.desktopEnabled} help="Open this box’s desktop in its own window"
           onPress={() => dispatch({ type: "openDesktopWindow" })} title={h.desktopOpening ? "Opening…" : "Desktop"} />}
         {mgr === undefined && <Button key="box-details" variant={m.details ? "secondary" : "ghost"} onPress={() => dispatch({ type: "toggleDetails" })} title="Details" />}

@@ -83,6 +83,19 @@ pub enum Action {
     },
     /// Opens the selected box's desktop in its own window.
     OpenDesktopWindow {},
+    /// Opens the header's box in an editor, by the editor's id.
+    OpenEditor {
+        key: BoxKey,
+        editor: String,
+    },
+    /// The editor picker's menu (Rust popup).
+    EditorMenu {
+        key: BoxKey,
+    },
+    /// The workspace tools menu: Audit and Tools (Rust popup).
+    ToolsMenu {
+        key: BoxKey,
+    },
     /// The box menu, anchored at the header's `box-more` button (Rust popup).
     BoxMenu {
         key: BoxKey,

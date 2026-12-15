@@ -178,6 +178,7 @@ One line set, 24-unit grid, 1.7 stroke, round caps and joins, drawn at 14, 15, 1
 | `clock` | Wake events |
 | `computer` | Computers card (or reuse `monitor`) |
 | `panel` | Panel toggle |
+| `code` | Open in editor |
 
 Already there and reused: `key`, `terminal`, `activity`, `branch`, `check`, `plus` (the package includes the concept's drawings of these for reference only). `disco-mark.svg` is the concept's small brand tile; the real mark stays `assets/brand/favicon.svg`.
 

@@ -4,6 +4,7 @@
 use super::boxes::{self, BoxItem, BoxKey};
 use super::{Action, BoxesAction};
 use crate::app::{BoxRef, Host, State};
+use crate::editor::Editor;
 use crate::features::boxes::Action as BoxAction;
 use crate::features::new_box::SourceDelivery;
 use crate::model::{Lifecycle, Sandbox};
@@ -24,6 +25,28 @@ pub struct Primary {
 #[derive(Clone, Debug, Hash, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
 #[serde(rename_all = "camelCase")]
+pub struct EditorChoice {
+    pub id: String,
+    pub name: String,
+}
+
+/// *Open in editor*: the preferred editor by name, and the menu of every editor.
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct EditorPicker {
+    /// The last editor used, or the only one installed.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub preferred: Option<EditorChoice>,
+    /// Still discovering installed editors.
+    pub looking: bool,
+    pub enabled: bool,
+}
+
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
 pub struct WorkspaceHeaderModel {
     #[serde(rename = "box")]
     pub item: BoxItem,
@@ -35,6 +58,7 @@ pub struct WorkspaceHeaderModel {
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub primary: Option<Primary>,
+    pub editor: EditorPicker,
     /// Status lights may spin: the window is active and motion isn't reduced.
     pub animate_lights: bool,
 }
@@ -106,6 +130,9 @@ pub struct BoxHeaderModel {
     pub tasks: Option<bool>,
     /// *Maximize Agent* is on: the header offers the way back.
     pub maximized: bool,
+    /// How much of the editor and workspace tools buttons the header has room for. The box menu
+    /// always has both.
+    pub tools: ToolsFit,
     pub pills: PillBar,
     /// The row under the header while the box isn't running.
     #[cfg_attr(test, ts(optional))]
@@ -119,6 +146,21 @@ pub struct BoxHeaderModel {
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub worker: Option<crate::features::shell::WorkerTab>,
+}
+
+/// The header's editor and workspace tools buttons, as room allows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub enum ToolsFit {
+    /// Neither: they are in the box menu.
+    Menu,
+    /// The editor menu's icon.
+    Editor,
+    /// Both icons.
+    Icons,
+    /// Both icons, and the preferred editor by name.
+    Named,
 }
 
 /// `terraform-manager` → `TM`, `Triage 4 new issues` → `T4`: the first letters of its first two
@@ -169,6 +211,7 @@ pub fn box_header_model(s: &State, h: &Host, b: &Sandbox, animate_lights: bool, 
         details: s.details_showing(),
         tasks: s.has_tasks().then(|| s.task_rail_visible()),
         maximized: s.in_focus_mode(),
+        tools: ToolsFit::Menu,
         pills: PillBar {
             needs: super::managers::needs(s, h, b).len() as u32,
             ports: ports as u32,
@@ -184,6 +227,7 @@ pub fn box_header_model(s: &State, h: &Host, b: &Sandbox, animate_lights: bool, 
         manager,
         worker: s.worker_tab().filter(|_| s.selection.selected().is_some_and(|t| t.host == h.id() && t.id == b.id)),
     };
+    model.tools = tools_fit(&model, width);
     model.pills.compact = compact_level(&model, width);
     model.pills.stats_fit = stats_fit(&model, width);
     model
@@ -203,6 +247,38 @@ fn stats_fit(m: &BoxHeaderModel, width: f32) -> bool {
     !m.pills.stats.is_empty() && m.pills.compact == 0 && compact_level_with(m, width, pill_width(&m.pills.stats)) == 0
 }
 
+/// Two icon buttons, each with the row's gap before it.
+const TOOL_ICON: f32 = 26.0 + 10.0;
+
+/// What the editor and tools buttons add to the header's width.
+fn tools_width(m: &BoxHeaderModel, fit: ToolsFit) -> f32 {
+    match fit {
+        ToolsFit::Menu => 0.0,
+        ToolsFit::Editor => TOOL_ICON,
+        ToolsFit::Icons => 2.0 * TOOL_ICON,
+        ToolsFit::Named => {
+            let name = m.header.editor.preferred.as_ref().map_or(0, |e| e.name.chars().count());
+            2.0 * TOOL_ICON + name as f32 * 7.0 + 26.0 + 2.0
+        }
+    }
+}
+
+/// The widest form of the editor and tools buttons that fits. They are actions, so they come
+/// before the usage pill's words: the icons only need the rest of the bar without usage, and the
+/// name needs it with usage as numbers.
+fn tools_fit(m: &BoxHeaderModel, width: f32) -> ToolsFit {
+    let fits = |fit, level| header_width(m, fit, level, 0.0) <= width;
+    if m.header.editor.preferred.is_some() && fits(ToolsFit::Named, 1) {
+        ToolsFit::Named
+    } else if fits(ToolsFit::Icons, 3) {
+        ToolsFit::Icons
+    } else if fits(ToolsFit::Editor, 4) {
+        ToolsFit::Editor
+    } else {
+        ToolsFit::Menu
+    }
+}
+
 /// How much of the pill bar fits in `width` beside the rest of header B (§2). The widths are
 /// estimates of the script's layout, kept a little generous so the menu stays in the window.
 fn compact_level(m: &BoxHeaderModel, width: f32) -> u8 {
@@ -211,6 +287,11 @@ fn compact_level(m: &BoxHeaderModel, width: f32) -> u8 {
 
 /// [`compact_level`] with `extra` more points of pill at full size.
 fn compact_level_with(m: &BoxHeaderModel, width: f32, extra: f32) -> u8 {
+    (0..=4).find(|level| header_width(m, m.tools, *level, extra) <= width).unwrap_or(5)
+}
+
+/// The header's width with the pill bar at `level` and the editor and tools buttons as `tools`.
+fn header_width(m: &BoxHeaderModel, tools: ToolsFit, level: u8, extra: f32) -> f32 {
     let p = &m.pills;
     let manager = m.manager.is_some();
     let tabs = if manager {
@@ -230,17 +311,15 @@ fn compact_level_with(m: &BoxHeaderModel, width: f32, extra: f32) -> u8 {
     let needs = if p.needs > 0 { pill_width(&format!("{} needs you", p.needs)) } else { 0.0 };
     let workers = if p.workers > 0 { pill_width(&format!("{} workers", p.workers)) } else { 0.0 };
     let ports = if p.ports > 0 { pill_width(&format!("{} ports", p.ports)) } else { 0.0 };
-    let bar = |level: u8| {
-        let usage = match level {
-            0 => pill_width(&p.usage.pill),
-            1 | 2 => pill_width(&p.usage.short),
-            _ => 0.0,
-        };
-        let toggle = 32.0;
-        let counts = if level >= 4 { 0.0 } else { workers + ports };
-        8.0 + needs + counts + usage + toggle + if level == 0 { extra } else { 0.0 }
+    let usage = match level {
+        0 => pill_width(&p.usage.pill),
+        1 | 2 => pill_width(&p.usage.short),
+        _ => 0.0,
     };
-    (0..=4).find(|level| fixed + bar(*level) <= width).unwrap_or(5)
+    let toggle = 32.0;
+    let counts = if level >= 4 { 0.0 } else { workers + ports };
+    let bar = 8.0 + needs + counts + usage + toggle + if level == 0 { extra } else { 0.0 };
+    fixed + tools_width(m, tools) + bar
 }
 
 /// What header B says under its row while the box isn't running. A delivery that failed comes
@@ -319,6 +398,14 @@ pub fn model(s: &State, h: &Host, b: &Sandbox, animate_lights: bool) -> Workspac
             title: primary.title().to_owned(),
             enabled: s.can_box_action(&target, primary),
         }),
+        editor: EditorPicker {
+            preferred: s
+                .editor
+                .preferred(s.prefs.last_box_editor.as_deref())
+                .map(|e| EditorChoice { id: e.id().to_owned(), name: e.name().to_owned() }),
+            looking: s.editor.looking_for_editors(),
+            enabled: s.can_open_editor(&target),
+        },
         animate_lights,
     }
 }
@@ -339,6 +426,28 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         Action::ToggleFiles {} => s.toggle_files(),
         Action::ToggleDetails {} => s.toggle_details(),
         Action::OpenDesktopWindow {} => s.open_desktop(),
+        Action::OpenEditor { key, editor } => {
+            if let (Some(tx), Some(editor)) = (tx, Editor::ALL.into_iter().find(|e| e.id() == editor))
+                && selected(s, &key)
+            {
+                crate::ui::editor::choose(s, tx, key.as_ref(), editor);
+            }
+        }
+        Action::EditorMenu { key } => {
+            if let Some(tx) = tx
+                && selected(s, &key)
+                && s.can_open_editor(&key.as_ref())
+            {
+                crate::ui::editor::menu(s, key.as_ref(), tx);
+            }
+        }
+        Action::ToolsMenu { key } => {
+            if let Some(tx) = tx
+                && selected(s, &key)
+            {
+                crate::ui::audit_tools::menu(key.as_ref(), tx);
+            }
+        }
         Action::BoxMenu { key } => {
             if let Some(tx) = tx
                 && s.host(&key.host).and_then(|h| h.find(&key.id)).is_some()

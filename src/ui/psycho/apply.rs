@@ -55,6 +55,9 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::ToggleFiles {}
         | Action::ToggleDetails {}
         | Action::OpenDesktopWindow {}
+        | Action::OpenEditor { .. }
+        | Action::EditorMenu { .. }
+        | Action::ToolsMenu { .. }
         | Action::BoxMenu { .. } => workspace::apply(s, action, tx),
         // The Settings window's (`settings::apply`).
         Action::SetSettingsTab { .. }

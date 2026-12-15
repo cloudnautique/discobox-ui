@@ -33,8 +33,8 @@ impl State {
             let cx = crate::cx!(self);
             self.editor.discovered(&cx, &pending, id, launchers, cli)
         };
-        if let Some(chosen) = found.begin {
-            self.begin_editor(chosen);
+        if let Some((target, chosen)) = found.begin {
+            self.begin_editor(target, chosen);
             return true;
         }
         found.changed
@@ -49,20 +49,25 @@ impl State {
         self.editor.modal()
     }
 
-    pub fn begin_editor(&mut self, chosen: Editor) {
-        self.editing(|e, cx, pending| e.begin(cx, pending, chosen));
+    /// *Open in editor* applies to this box now.
+    pub fn can_open_editor(&self, target: &super::BoxRef) -> bool {
+        self.editor.can_open(&self.view(), &self.pending_boxes(), target)
+    }
+
+    pub fn begin_editor(&mut self, target: super::BoxRef, chosen: Editor) {
+        self.editing(|e, cx, pending| e.begin(cx, pending, target, chosen));
     }
 
     pub fn editor_located_cli(&mut self, path: PathBuf) {
         self.editing(|e, cx, pending| e.located_cli(cx, pending, path));
     }
 
-    pub fn editor_ssh_ready(&mut self) {
-        self.editing(|e, cx, pending| e.ssh_ready(cx, pending));
+    pub fn editor_ssh_ready(&mut self, bind: &str) {
+        self.editing(|e, cx, pending| e.ssh_ready(cx, pending, bind));
     }
 
-    pub fn editor_start_and_open(&mut self) {
-        if let Some(target) = self.editing(|e, cx, pending| e.start_and_open(cx, pending)) {
+    pub fn editor_start_and_open(&mut self, bind: &str) {
+        if let Some(target) = self.editing(|e, cx, pending| e.start_and_open(cx, pending, bind)) {
             self.boxes.hold(&target, "editor-start");
         }
     }
