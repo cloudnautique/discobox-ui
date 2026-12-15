@@ -176,7 +176,20 @@ impl Host {
     pub fn local(&self) -> bool {
         self.local
     }
-    pub fn client(&self) -> &SharedClient {
+    /// What to ask this computer's project, once its project is known. Whether it is connected
+    /// is the caller's to say; an answer belongs to `generation()`.
+    pub fn api(&self) -> Option<crate::api::Api> {
+        Some(crate::api::Api::new(self.client.clone(), self.project_id.clone()?))
+    }
+
+    /// What to ask the computer before there is a project to ask about.
+    pub fn server(&self) -> crate::api::Server {
+        crate::api::Server::new(self.client.clone())
+    }
+
+    /// The handle the terminal, file-transfer, service and editor transports run on. Requests go
+    /// through [`Host::api`], never through this.
+    pub fn transport(&self) -> &SharedClient {
         &self.client
     }
     pub fn connection(&self) -> &Connection {

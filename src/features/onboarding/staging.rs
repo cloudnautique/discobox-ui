@@ -200,7 +200,7 @@ impl Onboarding {
         let Some(b) = h.find(&manager.id).filter(|b| b.has_running_runtime()) else { return };
         let Some(project) = h.project_id().map(str::to_owned) else { return };
         let access =
-            Access { client: h.client().clone(), project, sandbox: manager.id.clone(), progress: Arc::new(|_| {}) };
+            Access { client: h.transport().clone(), project, sandbox: manager.id.clone(), progress: Arc::new(|_| {}) };
         // The workspace is where the box checked its source out.
         let url = b.config.source.as_ref().and_then(|s| s["url"].as_str()).map(str::to_owned).or_else(|| {
             self.proposal

@@ -416,7 +416,7 @@ fn an_orphaned_sign_in_box_is_removed_and_leaves_the_ledger() {
     // Ask the server itself: the listing the app holds never saw a box whose answer was late.
     let (client, project) = {
         let h = s.host("demo").unwrap();
-        (h.client().clone(), h.project_id().map(str::to_owned).unwrap())
+        (h.transport().clone(), h.project_id().map(str::to_owned).unwrap())
     };
     let body =
         client.perform(&crate::client::Request::new(crate::client::Operation::Sandboxes).project(&project)).unwrap();

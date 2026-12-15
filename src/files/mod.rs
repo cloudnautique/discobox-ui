@@ -175,7 +175,7 @@ impl State {
                 && let Some(identity) = self.files.identity.clone()
                 && let Some(host) = self.host(&identity.target.host)
             {
-                let client = host.client().clone();
+                let client = host.transport().clone();
                 let api = crate::api::Api::new(client, host.project_id().map(str::to_owned).unwrap());
                 let sequence = self.files.sequence;
                 self.jobs.spawn(move || {
@@ -212,7 +212,7 @@ impl State {
         }
         let host = self.host(&identity.target.host)?;
         Some(Access {
-            client: host.client().clone(),
+            client: host.transport().clone(),
             project: host.project_id().map(str::to_owned)?,
             sandbox: identity.target.id.clone(),
             progress,

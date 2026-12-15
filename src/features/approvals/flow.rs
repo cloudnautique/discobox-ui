@@ -74,7 +74,7 @@ impl Approvals {
         }
         let mut reads = Vec::new();
         for host in v.hosts.iter().filter(|h| h.connection().is_connected()) {
-            let Some(project) = host.project_id() else { continue };
+            let Some(api) = host.api() else { continue };
             let q = self.queues.entry(host.id().to_owned()).or_insert_with(|| Queue {
                 requested: true,
                 generation: host.generation(),
@@ -86,7 +86,7 @@ impl Approvals {
             q.reading = true;
             q.requested = false;
             q.event_at = None;
-            reads.push((Api::new(host.client().clone(), project), host.id().to_owned(), host.generation()));
+            reads.push((api, host.id().to_owned(), host.generation()));
         }
         for (api, id, generation) in reads {
             cx.spawn(move || {
@@ -252,8 +252,7 @@ impl Approvals {
         else {
             return;
         };
-        let Some(project) = h.project_id().map(str::to_owned) else { return };
-        let api = Api::new(h.client().clone(), project);
+        let Some(api) = h.api() else { return };
         let (host, generation, id) = (h.id().to_owned(), h.generation(), review.id);
         let review = self.review.as_mut().unwrap();
         review.error = None;

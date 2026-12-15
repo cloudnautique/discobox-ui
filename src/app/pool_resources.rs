@@ -80,7 +80,7 @@ impl State {
         (h.connection().is_connected()
             && h.generation() == target.generation
             && h.project_id() == Some(target.project.as_str()))
-        .then(|| h.client().clone())
+        .then(|| h.transport().clone())
     }
 
     pub fn open_pool_resources(&mut self, host: &str) {

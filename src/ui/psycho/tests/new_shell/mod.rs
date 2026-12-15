@@ -106,7 +106,7 @@ fn on_a_connected_computer(s: &mut State, fail_meta: bool) -> std::sync::Arc<Ser
     let agent = s.onboarding.agent().clone().unwrap();
     let host = agent.host.clone();
     let project = s.host(&host).unwrap().project_id().map(str::to_owned).unwrap_or_default();
-    let old = s.host(&host).unwrap().client().clone();
+    let old = s.host(&host).unwrap().transport().clone();
     let mut one = crate::client::Request::new(crate::client::Operation::Sandbox).project(project).sandbox(&agent.id);
     one.sandbox_id = Some(agent.id.clone());
     let extra = old.perform(&one).ok().and_then(|b| serde_json::from_slice(&b).ok()).into_iter().collect();

@@ -473,7 +473,7 @@ impl Onboarding {
         }
         let Some(project) = h.project_id().map(str::to_owned) else { return };
         let access =
-            Access { client: h.client().clone(), project, sandbox: agent.id.clone(), progress: Arc::new(|_| {}) };
+            Access { client: h.transport().clone(), project, sandbox: agent.id.clone(), progress: Arc::new(|_| {}) };
         let generation = h.generation();
         let attempt = self.attempt;
         self.proposal_reading = Some((agent.clone(), generation, attempt));

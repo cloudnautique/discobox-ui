@@ -52,7 +52,7 @@ impl Boxes {
     ) {
         let Some(h) = cx.host(&target.host) else { return };
         let Some(project) = h.project_id().map(str::to_owned) else { return };
-        let (client, generation) = (h.client().clone(), h.generation());
+        let (client, generation) = (h.transport().clone(), h.generation());
         // Archiving and purging are asked for in one place, and only with a confirmation.
         let Some(req) = destroy::request(&project, target, action, confirmed.as_ref()) else { return };
         let action = action.id();

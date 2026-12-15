@@ -94,7 +94,7 @@ fn run(s: &mut State) {
 }
 
 fn leftovers(s: &State) -> usize {
-    let body = s.hosts[0].client().perform(&Request::new(Operation::Sandboxes).project("demo")).unwrap();
+    let body = s.hosts[0].transport().perform(&Request::new(Operation::Sandboxes).project("demo")).unwrap();
     decode::<crate::model::SandboxList>(Operation::Sandboxes, &body)
         .unwrap()
         .sandboxes

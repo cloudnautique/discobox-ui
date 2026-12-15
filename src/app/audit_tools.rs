@@ -279,7 +279,7 @@ impl State {
         let h = self
             .host(&scope.box_.host)
             .filter(|h| h.connection().is_connected() && h.generation() == scope.generation)?;
-        Some(Api::new(h.client().clone(), h.project_id().map(str::to_owned)?))
+        h.api()
     }
 
     pub fn open_audit(&mut self) {

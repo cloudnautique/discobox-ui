@@ -134,7 +134,7 @@ fn a_box_only_named_getting_started_is_asked_about_and_never_archived() {
         .action("meta");
     meta.name = Some("Getting started".into());
     meta.tags = Some(Default::default());
-    s.hosts[0].client().perform(&meta).unwrap();
+    s.hosts[0].transport().perform(&meta).unwrap();
     // A restart: nothing remembered.
     s.onboarding.put_agent(None);
     s.prefs.onboarding_box.clear();
@@ -193,7 +193,7 @@ fn an_onboarding_tag_without_this_desktops_id_is_asked_about_and_never_taken() {
             .action("meta");
         meta.name = Some("Something else".into());
         meta.tags = Some([("onboarding".to_owned(), value.to_owned())].into());
-        s.hosts[0].client().perform(&meta).unwrap();
+        s.hosts[0].transport().perform(&meta).unwrap();
         s.onboarding.put_agent(None);
         s.prefs.onboarding_box.clear();
         let address = s.hosts[0].server_key();

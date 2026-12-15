@@ -165,7 +165,7 @@ impl State {
                 .collect();
             state.reading = true;
             changed = true;
-            let (client, host_id, generation) = (host.client().clone(), host.id().to_owned(), host.generation());
+            let (client, host_id, generation) = (host.transport().clone(), host.id().to_owned(), host.generation());
             let snapshot = state.snapshot.clone();
             self.jobs.spawn(move || {
                 let result = collect(&client, &project, &boxes, snapshot, now);

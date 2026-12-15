@@ -349,8 +349,7 @@ impl<'a> Cx<'a> {
     /// connected and its project is known.
     pub fn api(&self, id: &str) -> Option<(Api, Scope)> {
         let h = self.host(id).filter(|h| h.connection().is_connected())?;
-        let project = h.project_id().map(str::to_owned)?;
-        Some((Api::new(h.client().clone(), project), Scope::new(h.id().to_owned(), h.generation())))
+        Some((h.api()?, Scope::new(h.id().to_owned(), h.generation())))
     }
 
     pub fn prefs(&self) -> &Prefs {

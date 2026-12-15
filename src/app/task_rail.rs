@@ -305,8 +305,8 @@ impl State {
         let generation = h.generation();
         let connected =
             h.connection().is_connected() && self.task_rail.surface.pane().unwrap().generation == generation;
-        let live = running && (h.is_demo() || self.terminals.live() && h.client().terminal_transport().is_some());
-        let client = h.client().clone();
+        let live = running && (h.is_demo() || self.terminals.live() && h.transport().terminal_transport().is_some());
+        let client = h.transport().clone();
         self.task_rail.next_ticket += 1;
         let ticket = self.task_rail.next_ticket;
         let pane = self.task_rail.surface.pane_mut().unwrap();
@@ -336,8 +336,8 @@ impl State {
     fn read_task_changes(&mut self) {
         let Some(target) = self.task_target(Tab::Changes).cloned() else { return };
         let Some(host) = self.host(&target.host).filter(|h| h.connection().is_connected()) else { return };
-        let Some(project) = host.project_id().map(str::to_owned) else { return };
-        let (api, generation) = (Api::new(host.client().clone(), project), host.generation());
+        let Some(api) = host.api() else { return };
+        let generation = host.generation();
         let pane = self.task_rail.surface.pane_mut().unwrap();
         if let Changes::Session(session) = &mut pane.changes {
             if let Some((box_id, exec)) = session.request_screen() {

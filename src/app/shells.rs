@@ -226,7 +226,7 @@ impl State {
         let Some(target) = self.selection.selected().cloned() else { return };
         let Some(h) = self.host(&target.host) else { return };
         let Some(project) = h.project_id().map(str::to_owned) else { return };
-        let (client, generation) = (h.client().clone(), h.generation());
+        let (client, generation) = (h.transport().clone(), h.generation());
         let split_with = split.then(|| self.shell_layout().and_then(|l| l.selected.clone())).flatten();
         self.shell_operations.insert(target.clone(), generation);
         self.jobs.spawn(move || {
@@ -304,7 +304,7 @@ impl State {
         }
         let Some(h) = self.host(&target.host) else { return };
         let Some(project) = h.project_id().map(str::to_owned) else { return };
-        let (client, generation) = (h.client().clone(), h.generation());
+        let (client, generation) = (h.transport().clone(), h.generation());
         if forget {
             self.prefs.confirm_shell_close = false;
             self.prefs_changed();

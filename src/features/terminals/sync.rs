@@ -85,7 +85,7 @@ impl super::Terminals {
         let (client, demo, connected, hidden) = {
             let host = cx.host(&want.target.host)?;
             (
-                host.client().clone(),
+                host.transport().clone(),
                 host.is_demo(),
                 host.connection().is_connected(),
                 cx.view().presence == Presence::Hidden,

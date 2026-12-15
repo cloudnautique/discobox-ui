@@ -207,7 +207,7 @@ impl State {
                             generation: h.generation(),
                             project: project.to_owned(),
                         },
-                        client: h.client().clone(),
+                        client: h.transport().clone(),
                     }),
                     reads: h.reads(),
                 }

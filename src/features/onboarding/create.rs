@@ -93,11 +93,16 @@ impl Onboarding {
         let stage_from = (!proposal.files.is_empty()).then(|| {
             let project = project.clone();
             (
-                Access { client: h.client().clone(), project, sandbox: agent.id.clone(), progress: Arc::new(|_| {}) },
+                Access {
+                    client: h.transport().clone(),
+                    project,
+                    sandbox: agent.id.clone(),
+                    progress: Arc::new(|_| {}),
+                },
                 proposal.files.clone(),
             )
         });
-        let api = Api::new(h.client().clone(), project.clone());
+        let api = Api::new(h.transport().clone(), project.clone());
         let mut new = NewBox { harness: Some(harness), name: Some(proposal.name.clone()), ..NewBox::default() };
         // The box starts from its own configuration repository, else the one it was seeded from.
         // A new configuration repository isn't there to read yet, and a private one may not be
@@ -246,7 +251,7 @@ impl Onboarding {
         let Some(h) = cx.host(&target.host) else { return };
         let Some(project) = h.project_id().map(str::to_owned) else { return };
         let (client, generation, host, server) =
-            (h.client().clone(), h.generation(), h.id().to_owned(), h.server_key());
+            (h.transport().clone(), h.generation(), h.id().to_owned(), h.server_key());
         let (api, naming) = (crate::api::Api::new(client, project), (name.to_owned(), tags.clone()));
         if let Some(source) = manager.clone().filter(|s| s.attempt == self.attempt) {
             self.manager_meta = Some(MetaPending { source, target: target.clone(), name: name.to_owned(), tags });

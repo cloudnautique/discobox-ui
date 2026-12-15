@@ -327,7 +327,7 @@ impl State {
         let Some(generation) = generation else { return };
         let Some(h) = self.host(host) else { return };
         let Some(project) = h.project_id().map(str::to_owned) else { return };
-        let (host, client) = (h.id().to_owned(), h.client().clone());
+        let (host, client) = (h.id().to_owned(), h.transport().clone());
         self.new_box.as_mut().unwrap().loading = true;
         self.jobs.spawn(move || {
             let result = (|| {
@@ -370,9 +370,8 @@ impl State {
     pub fn create_new_box(&mut self) {
         let Some(d) = self.new_box.as_ref().filter(|d| d.create_blocker(self).is_none()) else { return };
         let Some(h) = self.host(&d.host) else { return };
-        let Some(project) = h.project_id().map(str::to_owned) else { return };
+        let Some(api) = h.api() else { return };
         let (ticket, host, generation) = (d.ticket, h.id().to_owned(), h.generation());
-        let api = crate::api::Api::new(h.client().clone(), project);
         let Ok(payload) = d.secret_payload() else { return };
         let new = crate::api::NewBox {
             harness: Some(d.harness.clone()),
@@ -401,7 +400,7 @@ impl State {
         if source.and_then(|s| s["delivery"].as_str()) != Some("cache") {
             return;
         }
-        let (generation, client) = (h.generation(), h.client().clone());
+        let (generation, client) = (h.generation(), h.transport().clone());
         let (api, box_id) = (Api::new(client, b.project_id.clone()), b.id.clone());
         self.source_deliveries.insert(target.clone(), SourceDelivery::Delivering);
         let target = target.clone();

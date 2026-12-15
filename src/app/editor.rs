@@ -309,7 +309,7 @@ impl State {
             return;
         };
         let Some(cli) = intent.cli.clone() else { return };
-        let client = h.client().clone();
+        let client = h.transport().clone();
         let candidates = editor::cli_candidates(&self.prefs);
         let start = !b.is_running();
         let args =
@@ -393,7 +393,7 @@ impl State {
                     name: h.name().to_owned(),
                     generation: h.generation(),
                     project: h.project_id().map(str::to_owned)?,
-                    client: h.client().clone(),
+                    client: h.transport().clone(),
                     ids: h.boxes().iter().filter(|b| b.status() != "Deleted").map(|b| b.id.clone()).collect(),
                 })
             })

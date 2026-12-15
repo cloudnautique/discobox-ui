@@ -204,7 +204,7 @@ impl Harness {
     fn spawn_check_step(&self, cx: &mut Cx, host: &str, harness: &str, run: u64, index: usize, box_id: String) {
         let Some(h) = cx.host(host) else { return };
         let (Some(project), client, generation) =
-            (h.project_id().map(str::to_owned), h.client().clone(), h.generation())
+            (h.project_id().map(str::to_owned), h.transport().clone(), h.generation())
         else {
             return;
         };
@@ -227,7 +227,7 @@ impl Harness {
     fn spawn_check_removal(&self, cx: &mut Cx, host: &str, harness: &str, run: u64, box_id: String) {
         let Some(h) = cx.host(host) else { return };
         let (Some(project), client, generation) =
-            (h.project_id().map(str::to_owned), h.client().clone(), h.generation())
+            (h.project_id().map(str::to_owned), h.transport().clone(), h.generation())
         else {
             return;
         };
@@ -342,7 +342,7 @@ impl Harness {
                 continue;
             }
             let Some(h) = cx.host(&host) else { continue };
-            let (Some(project), client) = (h.project_id().map(str::to_owned), h.client().clone()) else { continue };
+            let (Some(project), client) = (h.project_id().map(str::to_owned), h.transport().clone()) else { continue };
             let in_use: Vec<&String> = self.check_boxes.values().collect();
             let address = h.server_key();
             let ledger = cx.view().ledger;
@@ -473,7 +473,7 @@ impl Harness {
         for (host, id) in ready {
             let Some(h) = cx.host(&host) else { continue };
             let (Some(project), client, generation) =
-                (h.project_id().map(str::to_owned), h.client().clone(), h.generation())
+                (h.project_id().map(str::to_owned), h.transport().clone(), h.generation())
             else {
                 continue;
             };

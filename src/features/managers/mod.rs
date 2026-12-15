@@ -59,8 +59,12 @@ impl Managers {
     fn read(&mut self, cx: &mut Cx, target: &BoxRef, now: f64) {
         let Some(host) = cx.host(&target.host) else { return };
         let Some(project) = host.project_id().map(str::to_owned) else { return };
-        let access =
-            Access { client: host.client().clone(), project, sandbox: target.id.clone(), progress: Arc::new(|_| {}) };
+        let access = Access {
+            client: host.transport().clone(),
+            project,
+            sandbox: target.id.clone(),
+            progress: Arc::new(|_| {}),
+        };
         let generation = host.generation();
         let Some(files) = self.by_box.get_mut(&key(target)) else { return };
         files.reading = true;

@@ -166,7 +166,7 @@ impl Following {
         let target = d.target.clone();
         let Some(h) = cx.host(&target.host).filter(|h| h.connection().is_connected()) else { return };
         let Some(project) = h.project_id().map(str::to_owned) else { return };
-        let (client, generation) = (h.client().clone(), h.generation());
+        let (client, generation) = (h.transport().clone(), h.generation());
         let now = cx.now;
         let Some(d) = &mut self.current else { return };
         for exec in ids {

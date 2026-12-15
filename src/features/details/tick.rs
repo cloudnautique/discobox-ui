@@ -73,7 +73,7 @@ impl Following {
             );
             return changed;
         };
-        let (client, generation) = (h.client().clone(), h.generation());
+        let (client, generation) = (h.transport().clone(), h.generation());
         // A box can't open itself through the server: say so without asking it.
         if around.own_box == Some(target.id.as_str()) {
             let d = self.current.as_mut().unwrap();

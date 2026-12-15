@@ -221,7 +221,7 @@ fn pool_resources_include_children_missing_from_the_event_inventory() {
     s.choose_resource_pool("remote".into());
     assert!(s.resource_boxes().iter().any(|b| b.id == "demo-tests"));
     // Archive through the demo client while the event inventory still omits the row.
-    let client = &s.host("local").unwrap().client();
+    let client = &s.host("local").unwrap().transport();
     client
         .perform(&Request::new(Operation::BoxAction).project("demo").sandbox("demo-tests").action("archive"))
         .unwrap();

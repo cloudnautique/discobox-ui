@@ -175,7 +175,7 @@ fn allow_once_approves_only_what_the_card_showed() {
     for (request, secret) in [(true, false), (false, true), (false, false)] {
         let mut s = shell();
         s.jobs.set_inline(true);
-        let inner = s.hosts[0].client().clone();
+        let inner = s.hosts[0].transport().clone();
         *s.hosts[0].client_mut() = std::sync::Arc::new(Changing { inner, request, secret });
         for t in 0..6 {
             s.tick(f64::from(t));

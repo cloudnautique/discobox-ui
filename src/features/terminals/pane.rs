@@ -48,7 +48,7 @@ impl Pane {
 
     pub(super) fn rebind(&mut self, hosts: &[Host]) -> bool {
         let Some(host) = hosts.iter().find(|host| host.id() == self.scope.target.host) else { return false };
-        if !Arc::ptr_eq(host.client(), &self.client)
+        if !Arc::ptr_eq(host.transport(), &self.client)
             || self.scope.project.as_deref() != host.project_id()
             || matches!(host.connection(), crate::app::Connection::Disconnected)
             || host.find(&self.scope.target.id).is_none_or(|box_| !box_.has_running_runtime())

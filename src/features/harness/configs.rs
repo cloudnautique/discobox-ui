@@ -359,7 +359,7 @@ impl Harness {
     pub fn make_default(&mut self, cx: &mut Cx, host: &str, harness: &str) {
         let Some(h) = cx.host(host).filter(|h| h.connection().is_connected()) else { return };
         let Some(project) = h.project_id().map(str::to_owned) else { return };
-        let (client, generation) = (h.client().clone(), h.generation());
+        let (client, generation) = (h.transport().clone(), h.generation());
         let Some(state) = self.harnesses.get_mut(host) else { return };
         let offered =
             state.configs.as_ref().is_some_and(|c| c.iter().any(|c| c.id == harness && c.configured != Some(false)));
@@ -416,7 +416,7 @@ impl Harness {
                 continue;
             }
             state.reading = true;
-            let (client, generation) = (host.client().clone(), host.generation());
+            let (client, generation) = (host.transport().clone(), host.generation());
             cx.spawn(move || {
                 let api = Api::new(client, project);
                 let result = api.harnesses::<HarnessConfig>().map_err(ClientError::from).map(|configs| {
@@ -449,7 +449,7 @@ impl Harness {
                 if read.is_some_and(|r| r.reading || r.next > now) {
                     continue;
                 }
-                jobs.push((h.id().to_owned(), h.generation(), h.client().clone(), project.clone(), c.id.clone()));
+                jobs.push((h.id().to_owned(), h.generation(), h.transport().clone(), project.clone(), c.id.clone()));
             }
         }
         let changed = !jobs.is_empty();

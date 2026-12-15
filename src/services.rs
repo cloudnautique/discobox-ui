@@ -474,7 +474,7 @@ impl State {
             return changed;
         }
         let host = self.host(&identity.target.host).unwrap();
-        let client = host.client().clone();
+        let client = host.transport().clone();
         let project = host.project_id().map(str::to_owned).unwrap();
         let sandbox = identity.target.id;
         let session = self.services_in_mut(slot);
@@ -612,7 +612,7 @@ impl State {
         let identity = self.services_in(slot).identity.clone().unwrap();
         let host = self.host(&identity.target.host).unwrap();
         let demo = host.is_demo();
-        let client = host.client().clone();
+        let client = host.transport().clone();
         let project = host.project_id().map(str::to_owned).unwrap();
         let sandbox = identity.target.id.clone();
         let publish = Arc::new(self.jobs.publisher());
