@@ -29,7 +29,12 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::Boxes { action: BoxesAction::ToggleArchived {} }
         | Action::Boxes { action: BoxesAction::PickArchived { .. } }
         | Action::Boxes { action: BoxesAction::PickAllArchived {} }
-        | Action::Boxes { action: BoxesAction::PurgePicked {} } => boxes::apply(s, action, tx),
+        | Action::Boxes { action: BoxesAction::PurgePicked {} }
+        | Action::Boxes { action: BoxesAction::FilterMenu {} }
+        | Action::Boxes { action: BoxesAction::RemoveFilter { .. } }
+        | Action::Boxes { action: BoxesAction::ClearFilters {} }
+        | Action::Boxes { action: BoxesAction::ShowAllComputers {} }
+        | Action::Boxes { action: BoxesAction::ToggleGroup { .. } } => boxes::apply(s, action, tx),
         Action::Shell { action: ShellAction::WorkerTab { .. } } | Action::ShowEarlierSteps {} => {
             activity::apply(s, action)
         }

@@ -165,4 +165,59 @@ pub(super) const SCENES: Scenes<State> = &[
         s.tick(0.0);
         s.jobs.set_inline(false);
     }),
+    ("shell-search", |s| {
+        managers_scene(s, Some("demo-ui"));
+        s.sidebar.search_mut().replace_text("triage");
+    }),
+    ("shell-search-light", |s| {
+        managers_scene(s, Some("demo-ui"));
+        s.sidebar.search_mut().replace_text("triage");
+        s.prefs.app_appearance = theme::Appearance::Light;
+    }),
+    ("shell-search-nothing", |s| {
+        managers_scene(s, None);
+        s.sidebar.search_mut().replace_text("no such box");
+    }),
+    ("shell-filters", |s| {
+        managers_scene(s, Some("demo-ui"));
+        filters_scene(s);
+    }),
+    ("shell-filters-light", |s| {
+        managers_scene(s, Some("demo-ui"));
+        filters_scene(s);
+        s.prefs.app_appearance = theme::Appearance::Light;
+    }),
+    ("shell-filter-archived", |s| {
+        managers_scene(s, Some("demo-ui"));
+        s.jobs.set_inline(true);
+        s.archive_via_sheet(&[app::BoxRef::new("demo", "demo-api"), app::BoxRef::new("demo", "demo-tests")]);
+        for step in 1..=4 {
+            s.tick(10.0 * f64::from(step));
+        }
+        s.jobs.set_inline(false);
+        s.notice = None;
+        s.sidebar.set_filter(features::sidebar::ActivityFilter::Archived);
+    }),
+    ("shell-grouped-repository", |s| {
+        managers_scene(s, Some("demo-ui"));
+        s.set_grouping(prefs::Grouping::Repository, None);
+    }),
+    ("shell-grouped-repository-light", |s| {
+        managers_scene(s, Some("demo-ui"));
+        s.set_grouping(prefs::Grouping::Repository, None);
+        s.prefs.app_appearance = theme::Appearance::Light;
+    }),
+    ("shell-grouped-state", |s| {
+        managers_scene(s, Some("demo-ui"));
+        s.set_grouping(prefs::Grouping::State, None);
+        s.toggle_group("Stopped");
+    }),
 ];
+
+/// A state and two tags, any of which will do.
+fn filters_scene(s: &mut State) {
+    s.sidebar.set_filter(features::sidebar::ActivityFilter::Running);
+    s.sidebar.toggle_tag_filter("branch");
+    s.sidebar.toggle_tag_filter("job=triage");
+    s.sidebar.set_tag_match_all(false);
+}

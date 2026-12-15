@@ -51,6 +51,47 @@ impl RefreshPolicy {
     }
 }
 
+/// The sidebar's grouping, stored by name (`boxGrouping`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Grouping {
+    Repository,
+    /// The managers with their workers, then the other boxes as a tree.
+    #[default]
+    Parent,
+    Harness,
+    State,
+    Tag,
+    None,
+}
+
+impl Grouping {
+    pub const ALL: [Grouping; 6] =
+        [Grouping::Repository, Grouping::Parent, Grouping::Harness, Grouping::State, Grouping::Tag, Grouping::None];
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Grouping::Repository => "Repository",
+            Grouping::Parent => "Parent box",
+            Grouping::Harness => "Harness",
+            Grouping::State => "State",
+            Grouping::Tag => "Tag…",
+            Grouping::None => "None",
+        }
+    }
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Grouping::Repository => "repository",
+            Grouping::Parent => "parent",
+            Grouping::Harness => "harness",
+            Grouping::State => "state",
+            Grouping::Tag => "tag",
+            Grouping::None => "none",
+        }
+    }
+}
+
 /// Where a dropped floating panel sits (`panelPosition`): each axis is a fraction, 0 to 1, of the
 /// room the panel has in the window, so it survives resizes and always stays inside.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -148,6 +189,19 @@ pub struct Prefs {
     pub command_bindings: Option<CommandBindings>,
     #[serde(rename = "appShortcuts.v1", deserialize_with = "lenient")]
     pub app_shortcuts: Option<AppShortcuts>,
+    /// How the sidebar groups boxes (`boxGrouping`).
+    #[serde(deserialize_with = "lenient")]
+    pub box_grouping: Grouping,
+    /// The person chose the grouping themselves. The classic window wrote `repository`, its
+    /// default, into every file, so a `repository` without this is nobody's choice.
+    #[serde(deserialize_with = "lenient")]
+    pub box_grouping_chosen: bool,
+    /// The tag to group by, for `Grouping::Tag`.
+    #[serde(deserialize_with = "lenient")]
+    pub box_grouping_tag_key: Option<String>,
+    /// Keys `<computer|all>\n<grouping>\n<tagKey>\n<group>` of collapsed groups.
+    #[serde(deserialize_with = "lenient")]
+    pub collapsed_computer_repository_groups: Vec<String>,
     /// The new shell's sidebar width as the person dragged it; None is its default. Read through
     /// `ui::shell_sidebar::width`, which keeps it between the bounds the window allows.
     #[serde(deserialize_with = "lenient")]
@@ -271,6 +325,10 @@ impl Default for Prefs {
             disable_automatic_guest_reads: false,
             command_bindings: None,
             app_shortcuts: None,
+            box_grouping: Grouping::Parent,
+            box_grouping_chosen: false,
+            box_grouping_tag_key: None,
+            collapsed_computer_repository_groups: Vec::new(),
             shell_sidebar_width: None,
             pane_fractions: BTreeMap::new(),
             last_box_editor: None,
@@ -331,6 +389,9 @@ impl Prefs {
         {
             // The one App older versions made was always created public.
             prefs.github_apps.insert(0, GithubApp { public: true, ..app });
+        }
+        if prefs.box_grouping == Grouping::Repository && !prefs.box_grouping_chosen {
+            prefs.box_grouping = Grouping::default();
         }
         Ok(prefs)
     }
@@ -473,6 +534,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(p.app_appearance, Appearance::Dark);
+        assert_eq!(p.box_grouping, Grouping::Parent);
         assert!(p.saved_connections.is_empty());
         assert!(!p.confirm_shell_close);
         assert!(p.inspector_compact_rail);
@@ -493,16 +555,28 @@ mod tests {
         assert_eq!(saved["inspectorSection"], "box");
     }
 
+    /// The classic window saved `repository`, its default, in every file: that opens the managers'
+    /// tree. Any other grouping was picked by a person, and so is a `repository` picked since.
+    #[test]
+    fn a_repository_grouping_nobody_chose_opens_the_managers_tree() {
+        let grouping = |file: &str| Prefs::parse(file.as_bytes()).unwrap().box_grouping;
+        assert_eq!(grouping(r#"{"boxGrouping":"repository"}"#), Grouping::Parent);
+        assert_eq!(grouping(r#"{"boxGrouping":"state"}"#), Grouping::State);
+        let chosen = Prefs { box_grouping: Grouping::Repository, box_grouping_chosen: true, ..Prefs::default() };
+        let saved = serde_json::to_string(&chosen).unwrap();
+        assert_eq!(grouping(&saved), Grouping::Repository, "{saved}");
+    }
+
     /// The classic window is gone: files written while it existed still say `shellLayout`, and
     /// the keys are ignored (and not written back) while everything else in the file is kept.
     #[test]
     fn an_old_file_with_the_retired_layout_keys_still_loads_and_drops_them() {
-        // What the classic window wrote: the layout pair, and the seven keys only it used, each with
-        // a value of the right type.
-        let retired = r#""shellLayoutChosen":true,"inspectorOpen":false,
+        // What the classic window wrote: the layout pair, and the four keys only it used, each with a
+        // value of the right type. Its three grouping keys are the sidebar's now, and are kept.
+        let retired = r#""shellLayoutChosen":true,"inspectorOpen":false,"sidebarComputersExpanded":false,
+            "harnessUsageExpanded":false,"harnessUsageShelfHeight":220.5,
             "boxGrouping":"tag","boxGroupingTagKey":"team",
-            "sidebarComputersExpanded":false,"collapsedComputerRepositoryGroups":["all\nrepository\n\nacme/web"],
-            "harnessUsageExpanded":false,"harnessUsageShelfHeight":220.5"#;
+            "collapsedComputerRepositoryGroups":["all\ntag\nteam\nweb"]"#;
         for layout in [r#""classic""#, r#""managers""#, r#""sideways""#, "7"] {
             let file = format!(r#"{{"shellLayout":{layout},{retired},"sidebarVisible":false,"panelDocked":true}}"#);
             let prefs = Prefs::parse(file.as_bytes()).unwrap();
@@ -513,16 +587,17 @@ mod tests {
                 "shellLayout",
                 "shellLayoutChosen",
                 "inspectorOpen",
-                "boxGrouping",
-                "boxGroupingTagKey",
                 "sidebarComputersExpanded",
-                "collapsedComputerRepositoryGroups",
                 "harnessUsageExpanded",
                 "harnessUsageShelfHeight",
             ] {
                 assert!(!saved.contains(key), "{layout}: {key} is not written back");
             }
-            assert!(Prefs::parse(saved.as_bytes()).unwrap().panel_docked);
+            let again = Prefs::parse(saved.as_bytes()).unwrap();
+            assert!(again.panel_docked);
+            assert_eq!(again.box_grouping, Grouping::Tag, "{layout}");
+            assert_eq!(again.box_grouping_tag_key.as_deref(), Some("team"), "{layout}");
+            assert_eq!(again.collapsed_computer_repository_groups, ["all\ntag\nteam\nweb"], "{layout}");
         }
     }
 

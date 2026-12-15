@@ -25,6 +25,7 @@ compile_error!(
 pub mod activity;
 pub mod boxes;
 pub mod commands;
+pub mod find;
 pub mod github;
 pub mod harness;
 pub mod harnesses;

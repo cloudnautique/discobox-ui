@@ -1,5 +1,5 @@
 import { hex } from "@rune/ui";
-import type { Color } from "@rune/ui";
+import type { Color, IconName } from "@rune/ui";
 import type { BoxItem } from "../model";
 import { CAPTION } from "./text";
 
@@ -55,6 +55,7 @@ export function boxRunning(b: BoxItem): boolean {
 }
 
 type PillProps =
+  | { variant: "removable"; k: string; text: string; glyph?: IconName; onRemove: () => void }
   | { variant: "action"; k: string; text: string; hot?: boolean; disabled?: boolean; help?: string; onPress: () => void }
   | { variant: "compact" | "regular"; children: string; hot?: boolean }
   | { variant: "status"; text: string; color?: Color; help?: string }
@@ -63,6 +64,18 @@ type PillProps =
 
 /** An action chip, status lozenge, or passive tag. */
 export function Pill(p: PillProps) {
+  if (p.variant === "removable") {
+    return (
+      <row key={p.k} h={20} maxW={200} pl={8} pr={3} gap={4} align="center" radius={10} fill="selection">
+        {p.glyph !== undefined && <icon size={10} color="accent">{p.glyph}</icon>}
+        <text size={11} weight={500} color="text" noWrap truncate minW={0}>{p.text}</text>
+        <row key={`${p.k}-remove`} w={16} h={16} center radius={8} role="button" label={`Remove ${p.text}`}
+          cursor="pointer" focusable hover="hover" onPress={p.onRemove}>
+          <icon size={9} color="text-secondary">{"x" as const}</icon>
+        </row>
+      </row>
+    );
+  }
   if (p.variant === "action") {
     const hot = p.hot === true;
     const off = p.disabled === true;

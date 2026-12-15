@@ -14,6 +14,7 @@ import { Empty } from "../kit/empty";
 import { Hairline, NavRow, SelectableRow } from "../kit/rows";
 import { Avatar } from "../kit/avatar";
 import { UsageAgentRow, UsageRestLine } from "../kit/usage";
+import { Find, Group, NoMatch } from "./find";
 
 type LightState = "attention" | "working" | "done" | "idle";
 
@@ -57,8 +58,17 @@ function SidebarBox(p: { box: BoxItem; depth: number; animate: boolean; computer
 }
 
 /** A section whose header collapses it: a chevron, the title, and, collapsed, the count and a dot
- *  when something inside needs you. The header is a button, so the keyboard reaches it. */
-function Fold(p: { k: string; title: string; count: number; open: boolean; needs: boolean; action?: Child; children?: Child }) {
+ *  when something inside needs you. The header is a button, so the keyboard reaches it. `fixed`
+ *  (while a search or filter narrows the list) keeps it open, with a plain header. */
+function Fold(p: { k: string; title: string; count: number; open: boolean; needs: boolean; fixed: boolean; action?: Child; children?: Child }) {
+  if (p.fixed) {
+    return (
+      <col gap={2} w="full">
+        <row px={8} pt={10} pb={2}><Label>{`${p.title} · ${p.count}`}</Label></row>
+        {p.children}
+      </col>
+    );
+  }
   const state = p.open ? "expanded" : "collapsed";
   const label = `${p.title}, ${p.count}, ${state}${!p.open && p.needs ? ", needs you" : ""}`;
   return (
@@ -78,7 +88,7 @@ function Fold(p: { k: string; title: string; count: number; open: boolean; needs
 }
 
 /** A manager and its workers; the chevron on its row folds the workers away. */
-function ManagerGroup(p: { g: ManagerRow; animate: boolean; computer: boolean }) {
+function ManagerGroup(p: { g: ManagerRow; fixed: boolean; animate: boolean; computer: boolean }) {
   const g = p.g;
   const k = `${g.item.key.host}/${g.item.key.box}`;
   const n = g.workers.length;
@@ -87,7 +97,7 @@ function ManagerGroup(p: { g: ManagerRow; animate: boolean; computer: boolean })
   return (
     <col key={`side-manager-${g.item.key.host}-${g.item.key.box}`} gap={2} w="full">
       <row w="full" align="center">
-        {n > 0
+        {n > 0 && !p.fixed
           ? (
             <row key={`side-workers-${k}`} w={16} h={28} center role="button"
               label={`${g.item.name}: ${words}, ${g.workersOpen ? "expanded" : "collapsed"}`} cursor="pointer" focusable onPress={toggle}>
@@ -142,17 +152,21 @@ function ArchivedBox(p: { r: ArchivedRow }) {
 }
 
 /** Collapsed by default at the bottom: archived boxes, which the server purges after a day. */
-function Archived(p: { a: ArchivedSection }) {
+function Archived(p: { a: ArchivedSection; fixed: boolean }) {
   const a = p.a;
   if (a.rows.length === 0) return <col key="side-archived" />;
   return (
     <col key="side-archived" gap={2} w="full">
       <row px={8} pt={10} pb={2} gap={6} align="center">
-        <row key="archived-toggle" gap={6} align="center" grow={1} role="button"
-          label={`Archived, ${a.rows.length}`} cursor="pointer" focusable onPress={() => dispatch({ type: "boxes", action: { kind: "toggleArchived" } })}>
-          <icon size={10} color="text-tertiary">{a.open ? ("chevron-down" as const) : ("chevron-right" as const)}</icon>
-          <Label>{`Archived · ${a.rows.length}`}</Label>
-        </row>
+        {p.fixed
+          ? <row grow={1}><Label>{`Archived · ${a.rows.length}`}</Label></row>
+          : (
+            <row key="archived-toggle" gap={6} align="center" grow={1} role="button"
+              label={`Archived, ${a.rows.length}`} cursor="pointer" focusable onPress={() => dispatch({ type: "boxes", action: { kind: "toggleArchived" } })}>
+              <icon size={10} color="text-tertiary">{a.open ? ("chevron-down" as const) : ("chevron-right" as const)}</icon>
+              <Label>{`Archived · ${a.rows.length}`}</Label>
+            </row>
+          )}
         {a.open && a.picked > 0 && a.purgeLabel.length <= 9 && (
           <Link k="archived-purge-picked" onPress={() => dispatch({ type: "boxes", action: { kind: "purgePicked" } })}>{a.purgeLabel}</Link>
         )}
@@ -215,6 +229,9 @@ export function shellSidebar(_view: unknown, m: ShellSidebarModel) {
   const ready = m.harness === "ready";
   const badge = m.harness === "none" ? "Set up" : undefined;
   const anyManager = m.managers.length > 0;
+  const narrowed = m.find.narrowed;
+  // On Managers, or on Boxes while groups stand in for it.
+  const addManager = <Add k="side-manager-add" label="New manager" onPress={() => dispatch({ type: "shell", action: { what: "newManager" } })} />;
   return (
     <col key="shell-sidebar" w={m.width} h="full" fill="sidebar" px={10} pt={12} pb={10} gap={10}>
       <row key="side-brand" h={34} px={8} gap={8} align="center" radius={8} fill="surface" shadow="control"
@@ -241,6 +258,7 @@ export function shellSidebar(_view: unknown, m: ShellSidebarModel) {
         <Home selected={m.home} />
         <NavRow k="nav-work" icon="inbox" label="Work" selected={m.work} onPress={() => dispatch({ type: "shell", action: { what: "work" } })} />
       </col>
+      <Find f={m.find} />
       <col grow={1} minH={0} gap={4} scrollY>
         <col gap={2} w="full">
           <row px={8} pt={10} pb={2} gap={6} align="center">
@@ -253,20 +271,33 @@ export function shellSidebar(_view: unknown, m: ShellSidebarModel) {
           {m.needs.length === 0 && m.needsUnreadable && <Empty variant="inline">Couldn’t read requests.</Empty>}
           {m.needs.map((n) => <NeedRow n={n} />)}
         </col>
-        <Fold k="managers" title="Managers" count={m.managers.length} open={m.managersOpen} needs={m.managersNeeds}
-          action={<Add k="side-manager-add" label="New manager" onPress={() => dispatch({ type: "shell", action: { what: "newManager" } })} />}>
+        {m.current !== undefined && (
+          <col key="side-current" gap={2} w="full">
+            <row px={8} pt={10} pb={2}><Label>Current box</Label></row>
+            <SidebarBox box={m.current} depth={0} animate={m.animate} computer={m.showComputer} />
+          </col>
+        )}
+        {m.find.empty && <NoMatch f={m.find} />}
+        {!m.grouped && (!narrowed || anyManager) && <Fold k="managers" fixed={narrowed} title="Managers" count={m.managers.length} open={m.managersOpen} needs={m.managersNeeds}
+          action={addManager}>
           {m.loaded && !anyManager && (
             <Empty variant="inline">{ready
               ? "A manager follows a factory repo and runs its jobs. Ask your harness for one with +."
               : "A manager runs on a harness. Set one up first, then ask it for a manager with +."}</Empty>
           )}
-          {m.managers.map((g) => <ManagerGroup g={g} animate={m.animate} computer={m.showComputer} />)}
-        </Fold>
-        <Fold k="boxes" title="Boxes" count={m.boxes.length} open={m.boxesOpen} needs={m.boxesNeeds}>
-          {m.loaded && m.boxes.length === 0 && <Empty variant="inline">Boxes you start yourself show up here.</Empty>}
+          {m.managers.map((g) => <ManagerGroup g={g} fixed={narrowed} animate={m.animate} computer={m.showComputer} />)}
+        </Fold>}
+        {(!narrowed || m.boxCount > 0) && <Fold k="boxes" fixed={narrowed} title="Boxes" count={m.boxCount} open={m.boxesOpen} needs={m.boxesNeeds}
+          action={m.grouped && addManager}>
+          {m.loaded && m.boxCount === 0 && <Empty variant="inline">Boxes you start yourself show up here.</Empty>}
           {m.boxes.map((b: TreeBox) => <SidebarBox box={b.item} depth={b.depth} animate={m.animate} computer={m.showComputer} />)}
-        </Fold>
-        <Archived a={m.archived} />
+          {m.groups.map((g) => (
+            <Group g={g} fixed={narrowed}>
+              {g.items.map((b) => <SidebarBox box={b} depth={0} animate={m.animate} computer={m.showComputer} />)}
+            </Group>
+          ))}
+        </Fold>}
+        <Archived a={m.archived} fixed={narrowed} />
       </col>
       <Hairline />
       <col key="side-setup" w="full" gap={2}>

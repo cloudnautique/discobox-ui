@@ -355,6 +355,21 @@ pub enum BoxesAction {
     },
     PickAllArchived {},
     PurgePicked {},
+    /// The filter and grouping menu beside the search field (Rust popup).
+    FilterMenu {},
+    /// A filter chip's ×: the tag it names, or the state filter with none.
+    RemoveFilter {
+        #[cfg_attr(test, ts(optional))]
+        tag: Option<String>,
+    },
+    /// Search, state and tags: every box again.
+    ClearFilters {},
+    /// *Show all computers*, when the one in scope has no match.
+    ShowAllComputers {},
+    /// Folds a group shut, or opens it.
+    ToggleGroup {
+        name: String,
+    },
     /// Starts the selected box, as the header's Start button and the stopped bar do.
     Start {
         key: BoxKey,

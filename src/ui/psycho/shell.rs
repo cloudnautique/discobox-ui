@@ -6,7 +6,7 @@ use super::{Action, ShellAction};
 use crate::app::State;
 use crate::features::approvals::{Item, Key};
 use crate::features::harness::Health;
-use crate::features::managers::{self, Node};
+use crate::features::managers::Node;
 use crate::features::shell::HarnessTab;
 use rune::Tx;
 use serde::Serialize;
@@ -102,11 +102,8 @@ pub fn purge_note(archived_at: Option<i64>, now: i64) -> String {
     }
 }
 
-fn archived(s: &State) -> ArchivedSection {
+fn archived(s: &State, found: Vec<(&crate::app::Host, &crate::model::Sandbox)>) -> ArchivedSection {
     let now = chrono::Utc::now().timestamp();
-    let mut found: Vec<_> =
-        s.scoped_hosts().flat_map(|h| h.boxes().iter().filter(|b| b.is_archived()).map(move |b| (h, b))).collect();
-    found.sort_by_key(|(_, b)| (b.archived_at().unwrap_or(i64::MAX), b.title().to_owned()));
     let several = s.scoped_hosts().count() > 1;
     let rows: Vec<ArchivedRow> = found
         .into_iter()
@@ -135,7 +132,8 @@ fn archived(s: &State) -> ArchivedSection {
         Some((_, ready)) => format!("Purge {}", ready.len()),
         None => format!("Purge {picked}"),
     };
-    ArchivedSection { open: s.boxes.archived_open(), rows, picked, purge_label }
+    // Narrowed, every section is open: a match folded away would read as no match.
+    ArchivedSection { open: s.boxes.archived_open() || s.sidebar.narrowed(), rows, picked, purge_label }
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
@@ -167,6 +165,17 @@ pub struct ShellSidebarModel {
     pub needs_unread: bool,
     pub managers: Vec<ManagerRow>,
     pub boxes: Vec<TreeBox>,
+    /// The boxes in groups, instead of Managers and the tree under Boxes.
+    pub groups: Vec<super::find::BoxGroup>,
+    /// Grouped by something else than the managers: there is no Managers section.
+    pub grouped: bool,
+    /// What the Boxes header counts.
+    pub box_count: u32,
+    pub find: super::find::FindModel,
+    /// The selected box, when the search or a filter hides it.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub current: Option<BoxItem>,
     /// MANAGERS and BOXES show their rows. Collapsed, the header keeps its count.
     pub managers_open: bool,
     pub boxes_open: bool,
@@ -268,23 +277,25 @@ fn computer(s: &State) -> Option<String> {
 }
 
 pub fn model(s: &State, animate: bool) -> ShellSidebarModel {
-    let tree = managers::derive(s.scoped_hosts());
-    let managers: Vec<ManagerRow> = tree
+    let list = s.sidebar_listing();
+    let nothing = list.is_empty();
+    let managers: Vec<ManagerRow> = list
         .managers
         .iter()
         .map(|m| {
             let workers: Vec<TreeBox> = m.workers.iter().map(|n| tree_box(s, n)).collect();
             ManagerRow {
                 item: boxes::item(s, m.host, m.b),
-                workers_open: !s.sidebar_collapsed(&format!("workers:{}/{}", m.host.id(), m.b.id)),
+                workers_open: m.open,
                 workers_needs: workers.iter().any(|w| needs_you(s, &w.item)),
                 workers,
             }
         })
         .collect();
-    let box_rows: Vec<TreeBox> = tree.boxes.iter().map(|n| tree_box(s, n)).collect();
+    let box_rows: Vec<TreeBox> = list.boxes.iter().map(|n| tree_box(s, n)).collect();
+    let groups: Vec<_> = list.groups.iter().map(|g| super::find::group(s, g, |b| needs_you(s, b))).collect();
     let managers_needs = managers.iter().any(|m| needs_you(s, &m.item) || m.workers_needs);
-    let boxes_needs = box_rows.iter().any(|b| needs_you(s, &b.item));
+    let boxes_needs = box_rows.iter().any(|b| needs_you(s, &b.item)) || groups.iter().any(|g| g.needs);
     ShellSidebarModel {
         computer: computer(s),
         switch: s.hosts.len() > 1,
@@ -303,13 +314,18 @@ pub fn model(s: &State, animate: bool) -> ShellSidebarModel {
         needs_unreadable: s.approvals.error().is_some(),
         needs_unread: s.approvals.unread(),
         managers,
-        managers_open: !s.sidebar_collapsed("managers"),
-        boxes_open: !s.sidebar_collapsed("boxes"),
+        managers_open: list.managers_open,
+        boxes_open: list.boxes_open,
         managers_needs,
         boxes_needs,
         pool: s.hosts.iter().any(|h| h.connection().is_connected()),
+        box_count: box_rows.len() as u32 + groups.iter().map(|g| g.count).sum::<u32>(),
         boxes: box_rows,
-        archived: archived(s),
+        grouped: crate::features::sidebar::grouping(&s.view()) != crate::prefs::Grouping::Parent,
+        groups,
+        find: super::find::model(s, nothing),
+        current: list.current.map(|(h, b)| boxes::item(s, h, b)),
+        archived: archived(s, list.archived),
         harness: match s.harness_health() {
             Health::Loading | Health::Unreadable => HarnessState::Loading,
             Health::None => HarnessState::None,

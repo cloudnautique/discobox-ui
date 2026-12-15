@@ -1,7 +1,7 @@
 //! The `boxes` area (docs/PSYCHOSCRIPT.md, "Area models and actions"): one box as any view may
 //! show it, and what a press on a box does (select it, confirm an action, purge the archived).
 
-use super::{Action, BoxesAction};
+use super::{Action, BoxesAction, find};
 use crate::app::{BoxRef, Host, State};
 use crate::model::{IndicatorState, Lifecycle, Sandbox};
 use rune::Tx;
@@ -206,7 +206,6 @@ pub fn item(s: &State, h: &Host, b: &Sandbox) -> BoxItem {
 
 /// Runs a `boxes` action. Each names its box by key, which must still resolve.
 pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
-    let _ = tx;
     match action {
         Action::SelectBox { key, shift, add } => {
             if s.host(&key.host).is_some_and(|h| h.boxes().iter().any(|b| b.id == key.id)) {
@@ -225,14 +224,16 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         Action::Boxes { action: BoxesAction::PickArchived { key } } => s.pick_archived(key.as_ref()),
         Action::Boxes { action: BoxesAction::PickAllArchived {} } => s.pick_all_archived(),
         Action::Boxes { action: BoxesAction::PurgePicked {} } => purge_picked(s),
+        Action::Boxes { action } => find::apply(s, action, tx),
         _ => {}
     }
 }
 
-/// The ticked archived boxes the person can see: those on the computers in scope. The Purge link
-/// and the purge itself both start from these, so they never act on a tick that is out of view.
+/// The ticked archived boxes the person can see: those on the computers in scope that the search
+/// and filters leave. The Purge link and the purge itself both start from these, so they never act
+/// on a tick that is out of view.
 pub(crate) fn visible_picks(s: &State) -> Vec<BoxRef> {
-    s.boxes.visible_picks(&s.view())
+    s.boxes.visible_picks(&s.listed_archived())
 }
 
 pub(crate) fn next_purge(s: &State, picks: &[BoxRef]) -> Option<(String, Vec<BoxRef>)> {
@@ -259,7 +260,7 @@ pub(crate) fn next_purge(s: &State, picks: &[BoxRef]) -> Option<(String, Vec<Box
 /// next round, is said in a notice, and stays ticked.
 pub(crate) fn purge_picked(s: &mut State) {
     // Ticks of boxes no longer archived are forgotten; ticks of another computer than the one in
-    // scope are kept for when it is shown again, but this action never acts on them.
+    // scope, or that a filter hides, are kept for when they show again, but never acted on here.
     let v = crate::view!(s);
     s.boxes.forget_unarchived(&v);
     let picks = visible_picks(s);
