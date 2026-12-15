@@ -47,9 +47,9 @@ fn actions_lists_what_every_picked_box_allows_and_opens_one_sheet_for_them_all()
     press(&mut rt, "bulk-actions");
     rt.frame(rt.state.now + 0.1);
     let menu = rt.popup_menu().expect("the Actions… menu");
-    assert!(menu.find("archive").is_some(), "running boxes can be archived");
-    assert!(menu.find("start").is_none(), "they are already running");
-    assert!(menu.find("purge").is_none(), "Purge isn't a bulk action for running boxes");
+    assert!(menu.find("archive").is_some(), "a stopped box and a failed one can both be archived");
+    assert!(menu.find("start").is_none(), "the failed box can't start, so Start isn't offered for both");
+    assert!(menu.find("purge").is_none(), "neither is archived, so neither can be purged");
     rt.resolve_popup(Some("archive")).unwrap();
     rt.frame(rt.state.now + 0.1);
     let sheet = rt.state.action_sheet().expect("the archive sheet");
