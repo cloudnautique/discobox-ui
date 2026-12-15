@@ -192,7 +192,7 @@ impl Following {
                 let result = crate::api::Api::new(client, project)
                     .screen(&target.id, &exec)
                     .map_err(crate::client::ClientError::from);
-                Msg::Shell(crate::app::shells::Update::Preview { target, generation, exec, result })
+                Msg::Shell(crate::features::shells::Update::Preview { target, generation, exec, result })
             });
         }
     }

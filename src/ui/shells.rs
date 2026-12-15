@@ -2,8 +2,8 @@
 
 use super::icons;
 use super::widgets::{button, confirmation, field, icon_button, sheet, spinner};
-use crate::app::shells::ShellDialog;
 use crate::app::{Details, State};
+use crate::features::shells::ShellDialog;
 use crate::features::terminals::Slot;
 use crate::model::{Exec, Sandbox, Screen};
 use crate::theme::{Palette, font};
@@ -36,7 +36,7 @@ pub fn panes(s: &State, b: &Sandbox, p: &Palette) -> El {
     }
     let Some(d) = details else { return agent };
     let Some(layout) = s.shell_layout() else { return agent };
-    let Some(selected) = layout.selected.as_deref() else { return agent };
+    let Some(selected) = layout.selected() else { return agent };
     let Some(current) = d.execs.iter().find(|e| e.id == selected) else { return agent };
     let shells: Vec<_> = d.execs.iter().filter(|e| e.is_shell()).collect();
     let visible = layout.visible();
@@ -98,13 +98,16 @@ pub fn panes(s: &State, b: &Sandbox, p: &Palette) -> El {
     let body = if let [a, b] = visible.as_slice()
         && let (Some(first), Some(second)) = (shells.iter().find(|e| &e.id == a), shells.iter().find(|e| &e.id == b))
     {
-        let (axis, part) =
-            if layout.side_by_side { (SplitAxis::Horizontal, "horizontal") } else { (SplitAxis::Vertical, "vertical") };
+        let (axis, part) = if layout.side_by_side() {
+            (SplitAxis::Horizontal, "horizontal")
+        } else {
+            (SplitAxis::Vertical, "vertical")
+        };
         split(
             s,
             format!("{prefix}.{part}"),
             axis,
-            [if layout.side_by_side { 360.0 } else { 180.0 }; 2],
+            [if layout.side_by_side() { 360.0 } else { 180.0 }; 2],
             pane(first),
             pane(second),
             p,
@@ -119,7 +122,7 @@ pub fn panes(s: &State, b: &Sandbox, p: &Palette) -> El {
         s,
         prefix,
         SplitAxis::Horizontal,
-        [360.0, if layout.side_by_side && visible.len() == 2 { 720.0 } else { 360.0 }],
+        [360.0, if layout.side_by_side() && visible.len() == 2 { 720.0 } else { 360.0 }],
         agent,
         companion,
         p,
@@ -240,13 +243,13 @@ fn shell_menu_action(s: &mut State, id: &str, action: &str) {
 
 fn split_menu(s: &State, tx: &mut Tx) {
     let Some(layout) = s.shell_layout() else { return };
-    let Some(id) = layout.selected.clone() else { return };
+    let Some(id) = layout.selected().map(str::to_owned) else { return };
     let mut menu = PopupMenu::new();
     if layout.visible().len() > 1 {
         menu = menu
             .item(PopupItem::new("merge", "Merge into Tabs"))
-            .item(PopupItem::new("stack", "Stack Shells").checked(!layout.side_by_side))
-            .item(PopupItem::new("side", "Shells Side by Side").checked(layout.side_by_side));
+            .item(PopupItem::new("stack", "Stack Shells").checked(!layout.side_by_side()))
+            .item(PopupItem::new("side", "Shells Side by Side").checked(layout.side_by_side()));
     } else {
         if let Some(d) = s.details.current() {
             for other in d.execs.iter().filter(|e| e.is_shell() && e.id != id) {
@@ -473,7 +476,7 @@ fn refused_terminal(s: &State, d: &Details, p: &Palette) -> El {
 }
 
 pub fn dialog(dialog: &ShellDialog, p: &Palette) -> El {
-    let cancel = button("shell-dialog-cancel", "Cancel", false, p).on_press(|s: &mut State| s.shell_dialog = None);
+    let cancel = button("shell-dialog-cancel", "Cancel", false, p).on_press(|s: &mut State| s.shells.close_dialog());
     let (title, body, key, action, submit): (_, _, _, _, fn(&mut State)) = match dialog {
         ShellDialog::Rename { name, .. } => (
             "Rename shell tab".into(),
@@ -484,7 +487,7 @@ pub fn dialog(dialog: &ShellDialog, p: &Palette) -> El {
                         .color(p.text)
                         .autofocus()
                         .on_edit(|s: &mut State| {
-                            let Some(ShellDialog::Rename { name, .. }) = &mut s.shell_dialog else { unreachable!() };
+                            let Some(ShellDialog::Rename { name, .. }) = s.shells.dialog_mut() else { unreachable!() };
                             name
                         })
                         .on_submit(|s: &mut State, _| s.confirm_shell_rename()),
@@ -519,7 +522,7 @@ pub fn dialog(dialog: &ShellDialog, p: &Palette) -> El {
                         .checked(*forget)
                         .focusable(true)
                         .on_press(|s: &mut State| {
-                            if let Some(ShellDialog::Close { forget, .. }) = &mut s.shell_dialog {
+                            if let Some(ShellDialog::Close { forget, .. }) = s.shells.dialog_mut() {
                                 *forget = !*forget;
                             }
                         })
@@ -547,6 +550,6 @@ pub fn dialog(dialog: &ShellDialog, p: &Palette) -> El {
     }
     let footer = row().w_full().center_y().gap(10.0).child(cancel).child(el().grow(1.0)).child(primary);
     sheet("shell-dialog", 420.0, confirmation(&title, &icons::TERMINAL, None, body, footer, p), p, |s: &mut State| {
-        s.shell_dialog = None
+        s.shells.close_dialog()
     })
 }

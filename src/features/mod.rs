@@ -14,6 +14,7 @@ pub mod onboarding;
 pub mod selection;
 pub mod services;
 pub mod shell;
+pub mod shells;
 pub mod sidebar;
 pub mod terminals;
 pub mod usage;

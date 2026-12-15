@@ -96,7 +96,7 @@ impl State {
             self.host_reconnected_notifications(host);
         }
         self.invalidate_box_actions(host);
-        self.shell_operations.retain(|target, _| target.host != host);
+        self.shells.forget_host(host);
         if self.host(host).is_some() {
             self.close_interrupted_approval(host);
             if !disconnected {

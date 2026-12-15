@@ -82,7 +82,7 @@ fn shell_companions_open_split_rename_and_close_in_demo() {
     }
     assert_eq!(s.shell_layout().unwrap().visible(), ["shell-1", "shell-2"]);
     s.shell_orientation(true);
-    assert!(s.shell_layout().unwrap().side_by_side);
+    assert!(s.shell_layout().unwrap().side_by_side());
     assert_eq!(s.details.current().unwrap().execs.iter().filter(|e| e.is_shell()).count(), 2);
     assert!(s.details.current().unwrap().previews["agent-1"].screen.is_some());
     s.move_shell_pane(1);
@@ -90,16 +90,20 @@ fn shell_companions_open_split_rename_and_close_in_demo() {
     assert_eq!(s.shell_layout().unwrap().visible(), ["shell-1", "shell-2"]);
 
     s.request_shell_rename("shell-2");
-    let Some(shells::ShellDialog::Rename { name, .. }) = &mut s.shell_dialog else { panic!("rename dialog") };
+    let Some(crate::features::shells::ShellDialog::Rename { name, .. }) = s.shells.dialog_mut() else {
+        panic!("rename dialog")
+    };
     **name = TextEdit::new(" Build logs ");
     s.confirm_shell_rename();
     let shell = s.details.current().unwrap().execs.iter().find(|e| e.id == "shell-2").unwrap();
     assert_eq!(s.shell_title(shell), "Build logs");
 
     s.request_shell_close("agent-1");
-    assert!(s.shell_dialog.is_none());
+    assert!(s.shells.dialog().is_none());
     s.request_shell_close("shell-2");
-    let Some(shells::ShellDialog::Close { forget, .. }) = &mut s.shell_dialog else { panic!("close dialog") };
+    let Some(crate::features::shells::ShellDialog::Close { forget, .. }) = s.shells.dialog_mut() else {
+        panic!("close dialog")
+    };
     *forget = true;
     s.confirm_shell_close();
     for _ in 0..5 {
@@ -156,7 +160,7 @@ fn a_stopped_box_can_show_a_saved_shell_without_starting() {
     for _ in 0..3 {
         s.tick(1.0);
     }
-    assert!(s.shell_dialog.is_none());
+    assert!(s.shells.dialog().is_none());
     assert_eq!(s.shell_layout().unwrap().visible(), ["shell-1"]);
     assert!(s.details.current().unwrap().screen.as_ref().unwrap().exited);
     assert_eq!(s.selected_box().unwrap().1.lifecycle(), Lifecycle::Stopped);

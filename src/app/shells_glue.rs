@@ -1,89 +1,15 @@
-//! Shell tabs and split layout. A preview fetches the stored screen without attaching.
+//! `State`'s side of the shell tabs (`features/shells`): what needs the open box's details, the
+//! terminals and the server.
 
-use super::{BoxRef, Msg, State};
-use crate::client::ClientError;
+use super::{Msg, State};
 use crate::features::details::Preview;
-use crate::model::{Exec, Screen};
+use crate::features::shells::{ShellDialog, ShellLayout, Update};
+use crate::model::Exec;
 use rune::TextEdit;
-use std::collections::HashMap;
-
-#[derive(Default)]
-pub struct ShellLayout {
-    pub selected: Option<String>,
-    last: Option<String>,
-    split: Option<[String; 2]>,
-    pub side_by_side: bool,
-    names: HashMap<String, String>,
-}
-
-impl ShellLayout {
-    pub fn visible(&self) -> Vec<&str> {
-        let Some(selected) = self.selected.as_deref() else { return Vec::new() };
-        if let Some(split) = &self.split
-            && split.iter().any(|id| id == selected)
-        {
-            return split.iter().map(String::as_str).collect();
-        }
-        vec![selected]
-    }
-
-    fn open(&mut self, id: &str) {
-        self.selected = Some(id.into());
-        self.last = self.selected.clone();
-    }
-
-    fn split(&mut self, a: &str, b: &str) {
-        self.split = Some([a.into(), b.into()]);
-        self.open(b);
-    }
-
-    pub fn title(&self, exec: &Exec, terminals: &[Exec]) -> String {
-        if let Some(name) = self.names.get(&exec.id) {
-            return name.clone();
-        }
-        let title = exec.title();
-        let matches: Vec<_> = terminals.iter().filter(|other| other.is_shell() && other.title() == title).collect();
-        if matches.len() > 1
-            && let Some(index) = matches.iter().position(|e| e.id == exec.id)
-        {
-            return format!("{title} {}", index + 1);
-        }
-        title
-    }
-
-    fn reconcile(&mut self, execs: &[Exec]) {
-        let exists = |id: &str| execs.iter().any(|e| e.id == id && e.is_shell());
-        if self.selected.as_deref().is_some_and(|id| !exists(id)) {
-            self.selected = self
-                .split
-                .as_ref()
-                .and_then(|ids| ids.iter().find(|id| exists(id)).cloned())
-                .or_else(|| execs.iter().find(|e| e.is_shell()).map(|e| e.id.clone()));
-        }
-        if self.split.as_ref().is_some_and(|ids| ids.iter().any(|id| !exists(id))) {
-            self.split = None;
-        }
-        if self.last.as_deref().is_some_and(|id| !exists(id)) {
-            self.last = self.selected.clone();
-        }
-        self.names.retain(|id, _| exists(id));
-    }
-}
-
-pub enum ShellDialog {
-    Rename { target: BoxRef, generation: u64, exec: String, name: Box<TextEdit> },
-    Close { target: BoxRef, generation: u64, exec: String, title: String, forget: bool },
-}
-
-pub enum Update {
-    Created { target: BoxRef, generation: u64, split_with: Option<String>, result: Result<Exec, ClientError> },
-    Closed { target: BoxRef, generation: u64, exec: String, result: Result<(), ClientError> },
-    Preview { target: BoxRef, generation: u64, exec: String, result: Result<Screen, ClientError> },
-}
 
 impl State {
     pub fn shell_layout(&self) -> Option<&ShellLayout> {
-        self.shell_layouts.get(self.selection.selected()?)
+        self.shells.layout(self.selection.selected()?)
     }
 
     pub fn shell_title(&self, exec: &Exec) -> String {
@@ -93,7 +19,7 @@ impl State {
     }
 
     pub fn shell_busy(&self) -> bool {
-        self.selection.selected().is_some_and(|target| self.shell_operations.contains_key(target))
+        self.selection.selected().is_some_and(|target| self.shells.busy(target))
     }
 
     pub fn can_new_shell(&self) -> bool {
@@ -110,7 +36,7 @@ impl State {
         {
             return;
         }
-        self.shell_layouts.entry(target).or_default().open(exec);
+        self.shells.open(&target, exec);
         self.show_terminal(exec);
     }
 
@@ -141,18 +67,16 @@ impl State {
     }
 
     pub fn hide_shells(&mut self) {
-        if let Some(target) = &self.selection.selected()
-            && let Some(layout) = self.shell_layouts.get_mut(target)
-        {
-            layout.selected = None;
+        if let Some(target) = self.selection.selected() {
+            self.shells.hide(target);
         }
         self.focus_agent_pane();
     }
 
     pub fn toggle_shells(&mut self) {
-        if self.shell_layout().is_some_and(|layout| layout.selected.is_some()) {
+        if self.shell_layout().is_some_and(|layout| layout.selected().is_some()) {
             self.hide_shells();
-        } else if let Some(id) = self.shell_layout().and_then(|layout| layout.last.clone()).or_else(|| {
+        } else if let Some(id) = self.shell_layout().and_then(|layout| layout.last().map(str::to_owned)).or_else(|| {
             self.details.current().and_then(|d| d.execs.iter().find(|e| e.is_shell())).map(|e| e.id.clone())
         }) {
             self.open_shell_tab(&id);
@@ -164,7 +88,7 @@ impl State {
     pub fn move_shell_tab(&mut self, delta: isize) {
         let Some(d) = self.details.current() else { return };
         let ids: Vec<_> = d.execs.iter().filter(|e| e.is_shell()).map(|e| e.id.clone()).collect();
-        let selected = self.shell_layout().and_then(|l| l.selected.clone());
+        let selected = self.shell_layout().and_then(|l| l.selected().map(str::to_owned));
         self.move_terminal_from(&ids, selected.as_deref(), delta);
     }
 
@@ -195,22 +119,19 @@ impl State {
     pub fn shell_split(&mut self, a: &str, b: &str) {
         let Some(d) = self.details.current() else { return };
         if a != b && [a, b].iter().all(|id| d.execs.iter().any(|e| &e.id == id && e.is_shell())) {
-            self.shell_layouts.entry(d.target.clone()).or_default().split(a, b);
+            self.shells.split(&d.target, a, b);
             self.show_terminal(b);
         }
     }
 
     pub fn shell_orientation(&mut self, side_by_side: bool) {
         let Some(d) = self.details.current() else { return };
-        let layout = self.shell_layouts.entry(d.target.clone()).or_default();
-        layout.side_by_side = side_by_side;
+        self.shells.set_side_by_side(&d.target, side_by_side);
     }
 
     pub fn merge_shells(&mut self) {
-        if let Some(target) = &self.selection.selected()
-            && let Some(layout) = self.shell_layouts.get_mut(target)
-        {
-            layout.split = None;
+        if let Some(target) = self.selection.selected() {
+            self.shells.merge(target);
         }
     }
 
@@ -227,8 +148,8 @@ impl State {
         let Some(h) = self.host(&target.host) else { return };
         let Some(project) = h.project_id().map(str::to_owned) else { return };
         let (client, generation) = (h.transport().clone(), h.generation());
-        let split_with = split.then(|| self.shell_layout().and_then(|l| l.selected.clone())).flatten();
-        self.shell_operations.insert(target.clone(), generation);
+        let split_with = split.then(|| self.shell_layout().and_then(|l| l.selected().map(str::to_owned))).flatten();
+        self.shells.begin(target.clone(), generation);
         self.jobs.spawn(move || {
             let result =
                 crate::api::Api::new(client, project).new_shell(&target.id).map_err(crate::client::ClientError::from);
@@ -239,7 +160,7 @@ impl State {
     pub fn request_shell_rename(&mut self, id: &str) {
         let Some(d) = self.details.current() else { return };
         if let Some(e) = d.execs.iter().find(|e| e.id == id && e.is_shell()) {
-            self.shell_dialog = Some(ShellDialog::Rename {
+            self.shells.set_dialog(ShellDialog::Rename {
                 target: d.target.clone(),
                 generation: d.generation,
                 exec: e.id.clone(),
@@ -249,19 +170,13 @@ impl State {
     }
 
     pub fn confirm_shell_rename(&mut self) {
-        let Some(ShellDialog::Rename { target, generation, exec, name }) = self.shell_dialog.take() else { return };
+        let Some(ShellDialog::Rename { target, generation, exec, name }) = self.shells.take_dialog() else { return };
         if self.selection.selected() != Some(&target)
             || self.host(&target.host).is_none_or(|h| h.generation() != generation)
         {
             return;
         }
-        let layout = self.shell_layouts.entry(target).or_default();
-        let name: String = name.text.trim().chars().take(60).collect();
-        if name.is_empty() {
-            layout.names.remove(&exec);
-        } else {
-            layout.names.insert(exec, name);
-        }
+        self.shells.rename(&target, exec, &name.text);
     }
 
     pub fn can_close_shell(&self, id: &str) -> bool {
@@ -279,7 +194,7 @@ impl State {
         }
         let Some(d) = self.details.current() else { return };
         if let Some(e) = d.execs.iter().find(|e| e.id == id) {
-            self.shell_dialog = Some(ShellDialog::Close {
+            self.shells.set_dialog(ShellDialog::Close {
                 target: d.target.clone(),
                 generation: d.generation,
                 exec: e.id.clone(),
@@ -293,7 +208,7 @@ impl State {
     }
 
     pub fn confirm_shell_close(&mut self) {
-        let Some(ShellDialog::Close { target, generation, exec, forget, .. }) = self.shell_dialog.take() else {
+        let Some(ShellDialog::Close { target, generation, exec, forget, .. }) = self.shells.take_dialog() else {
             return;
         };
         if self.selection.selected() != Some(&target)
@@ -309,7 +224,7 @@ impl State {
             self.prefs.confirm_shell_close = false;
             self.prefs_changed();
         }
-        self.shell_operations.insert(target.clone(), generation);
+        self.shells.begin(target.clone(), generation);
         self.jobs.spawn(move || {
             let result = crate::api::Api::new(client, project)
                 .close_shell(&target.id, &exec)
@@ -320,14 +235,14 @@ impl State {
 
     pub(super) fn reconcile_shells(&mut self) {
         if let Some(d) = self.details.current().filter(|d| d.loaded) {
-            self.shell_layouts.entry(d.target.clone()).or_default().reconcile(&d.execs);
+            self.shells.reconcile(&d.target, &d.execs);
         }
         self.details.prune_previews();
     }
 
     fn passive_terminals(&self) -> Vec<String> {
         let (Some(d), Some(layout)) = (self.details.current(), self.shell_layout()) else { return Vec::new() };
-        if layout.selected.is_none() {
+        if layout.selected().is_none() {
             return Vec::new();
         }
         layout
@@ -362,8 +277,8 @@ impl State {
             | Update::Closed { target, generation, .. }
             | Update::Preview { target, generation, .. } => (target, *generation),
         };
-        if !matches!(update, Update::Preview { .. }) && self.shell_operations.get(target) == Some(&generation) {
-            self.shell_operations.remove(target);
+        if !matches!(update, Update::Preview { .. }) {
+            self.shells.finish(target, generation);
         }
         if self.host(&target.host).is_none_or(|h| h.generation() != generation)
             || self.selection.selected() != Some(target)
@@ -392,7 +307,7 @@ impl State {
                     self.details.shell_closed(&exec);
                     self.reconcile_shells();
                     if self.details.current().is_some_and(|d| d.exec.as_deref() == Some(&exec)) {
-                        if let Some(id) = self.shell_layout().and_then(|layout| layout.selected.clone()) {
+                        if let Some(id) = self.shell_layout().and_then(|layout| layout.selected().map(str::to_owned)) {
                             self.open_shell_tab(&id);
                         } else {
                             self.focus_agent_pane();

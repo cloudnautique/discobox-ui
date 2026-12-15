@@ -41,7 +41,7 @@ pub(crate) fn route_app_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         || s.action_sheet().is_some()
         || s.editor_modal()
         || s.extras.tools.is_some()
-        || s.shell_dialog.is_some()
+        || s.shells.dialog().is_some()
     {
         return false;
     }
@@ -105,7 +105,7 @@ pub(crate) fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         || s.action_sheet().is_some()
         || s.editor_modal()
         || s.extras.tools.is_some()
-        || s.shell_dialog.is_some()
+        || s.shells.dialog().is_some()
     {
         return false;
     }

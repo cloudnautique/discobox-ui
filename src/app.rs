@@ -23,7 +23,8 @@ mod selection_glue;
 mod services_glue;
 mod settings_glue;
 mod shell_glue;
-pub mod shells;
+mod shells_glue;
+
 mod sidebar_glue;
 pub mod task_rail;
 mod terminals_glue;
@@ -82,7 +83,7 @@ pub enum Msg {
         result: Result<(), ClientError>,
     },
     Notifications(Box<crate::features::notifications::Reply>),
-    Shell(shells::Update),
+    Shell(crate::features::shells::Update),
     ReadFinished {
         host: String,
         generation: u64,
@@ -192,9 +193,7 @@ pub struct State {
     pub editor: editor::EditorState,
     pub extras: audit_tools::WorkspaceExtras,
     pub services: crate::features::services::Services,
-    pub shell_dialog: Option<shells::ShellDialog>,
-    shell_layouts: std::collections::HashMap<BoxRef, shells::ShellLayout>,
-    shell_operations: std::collections::HashMap<BoxRef, u64>,
+    pub shells: crate::features::shells::Shells,
     pub approvals: crate::features::approvals::Approvals,
     pub files: crate::files::Browser,
     pub usage: crate::features::usage::Usage,
@@ -271,9 +270,7 @@ impl State {
             terminals: Default::default(),
             own_box: crate::hosts::own_box_id().map(str::to_owned),
             services: crate::features::services::Services::default(),
-            shell_dialog: None,
-            shell_layouts: Default::default(),
-            shell_operations: Default::default(),
+            shells: Default::default(),
             files: crate::files::Browser::default(),
             desktops: crate::desktop::workspace::Desktops::default(),
             notice: None,
@@ -499,7 +496,7 @@ impl State {
             Effect::HideFiles => self.files.visible = false,
             Effect::BoxSelected { target, interactive, changed, running } => {
                 if changed {
-                    self.shell_dialog = None;
+                    self.shells.close_dialog();
                     self.shell.forget_tabs();
                     if !interactive {
                         self.files.visible = false;

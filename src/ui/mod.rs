@@ -103,7 +103,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             dismiss,
         ));
     }
-    if let Some(dialog) = &s.shell_dialog {
+    if let Some(dialog) = s.shells.dialog() {
         root = root.child(shells::dialog(dialog, &p));
     }
     if s.onboarding.sheet() && s.managers_shell() {
