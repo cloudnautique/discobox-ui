@@ -65,10 +65,12 @@ fn with_proxies(builder: reqwest::ClientBuilder, env: impl Fn(&str) -> Option<St
     let bypass = format!("localhost,127.0.0.1,::1,{}", get("NO_PROXY").unwrap_or_default());
     let mut builder = builder.no_proxy();
     type Make = fn(String) -> reqwest::Result<reqwest::Proxy>;
+    // reqwest uses the first proxy that matches a request, so the scheme-specific ones go first
+    // and the catch-all last: it only serves what they don't.
     let kinds: [(&str, Make); 3] = [
-        ("ALL_PROXY", |u| reqwest::Proxy::all(u)),
         ("HTTP_PROXY", |u| reqwest::Proxy::http(u)),
         ("HTTPS_PROXY", |u| reqwest::Proxy::https(u)),
+        ("ALL_PROXY", |u| reqwest::Proxy::all(u)),
     ];
     for (name, make) in kinds {
         if let Some(proxy) = get(name).and_then(|url| make(url).ok()) {
@@ -573,6 +575,48 @@ pub(crate) mod tests {
         let via = with_proxies(reqwest::Client::builder(), env("")).build().unwrap();
         let _ = via.get("http://203.0.113.8:81/").timeout(Duration::from_millis(300)).send().await;
         assert!(seen.await.unwrap(), "other hosts should use the proxy");
+    }
+
+    /// A scheme's own proxy wins over `ALL_PROXY`, whatever order the variables were set in; the
+    /// catch-all serves what has none.
+    #[tokio::test]
+    async fn a_scheme_specific_proxy_beats_the_catch_all() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        async fn proxy() -> (String, tokio::task::JoinHandle<Option<String>>) {
+            let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+            let url = format!("http://{}", listener.local_addr().unwrap());
+            let first_line = tokio::spawn(async move {
+                let (conn, _) = tokio::time::timeout(Duration::from_secs(3), listener.accept()).await.ok()?.ok()?;
+                let mut line = String::new();
+                tokio::io::AsyncBufReadExt::read_line(&mut tokio::io::BufReader::new(conn), &mut line).await.ok()?;
+                Some(line)
+            });
+            (url, first_line)
+        }
+        for (scheme_var, url) in [("HTTPS_PROXY", "https://example.test/"), ("HTTP_PROXY", "http://example.test/")] {
+            let (specific, specific_saw) = proxy().await;
+            let (catch_all, catch_all_saw) = proxy().await;
+            let env = {
+                let (specific, catch_all) = (specific.clone(), catch_all.clone());
+                move |name: &str| match name {
+                    n if n == scheme_var => Some(specific.clone()),
+                    "ALL_PROXY" => Some(catch_all.clone()),
+                    _ => None,
+                }
+            };
+            let http = with_proxies(reqwest::Client::builder(), env).build().unwrap();
+            let _ = http.get(url).timeout(Duration::from_millis(500)).send().await;
+            let line = specific_saw.await.unwrap().unwrap_or_default();
+            assert!(line.contains("example.test"), "{scheme_var} should carry {url}: {line:?}");
+            catch_all_saw.abort();
+            assert!(catch_all_saw.await.is_err(), "ALL_PROXY took a request {scheme_var} should have");
+        }
+        // With only the catch-all set, it serves both.
+        let (catch_all, saw) = proxy().await;
+        let env = move |name: &str| (name == "ALL_PROXY").then(|| catch_all.clone());
+        let http = with_proxies(reqwest::Client::builder(), env).build().unwrap();
+        let _ = http.get("https://example.test/").timeout(Duration::from_millis(500)).send().await;
+        assert!(saw.await.unwrap().unwrap_or_default().contains("example.test"));
     }
 
     #[tokio::test]
