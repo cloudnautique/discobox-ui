@@ -8,16 +8,34 @@ use crate::theme::{Palette, font};
 use rune::{El, PopupItem, PopupMenu, ScrollSpec, Tx, col, el, row, text};
 
 pub fn open_purge_for_selection(s: &mut State) -> bool {
-    let targets = s.selection.selected().cloned().into_iter().collect();
+    let picked = s.visible_box_selection();
+    let targets = if picked.is_empty() { s.selection.selected().cloned().into_iter().collect() } else { picked };
     s.open_box_action(Action::Purge, targets);
     s.action_sheet().is_some()
 }
 
+/// What a box's menu acts on: the picked boxes when it is one of two or more, else the box.
+pub fn menu_targets(s: &State, target: &BoxRef) -> Vec<BoxRef> {
+    let selected = s.visible_box_selection();
+    if selected.len() > 1 && selected.contains(target) {
+        return selected;
+    }
+    vec![target.clone()]
+}
+
 pub fn menu(s: &State, target: &BoxRef, at: impl Into<rune::PopupAnchor>, tx: &mut Tx) {
     let Some(b) = s.host(&target.host).and_then(|h| h.find(&target.id)) else { return };
+    let ids = menu_targets(s, target);
     let mut menu = PopupMenu::new();
     for action in Action::ALL {
-        if action.available(b) {
+        if ids.len() > 1 {
+            if (Action::BULK.contains(&action) || action == Action::Purge)
+                && ids.iter().all(|id| s.can_box_action(id, action))
+            {
+                menu =
+                    menu.item(PopupItem::new(action.id(), format!("{} {} Selected Boxes…", action.title(), ids.len())));
+            }
+        } else if action.available(b) {
             menu = menu.item(
                 PopupItem::new(action.id(), format!("{}…", action.title())).enabled(s.can_box_action(target, action)),
             );
@@ -42,7 +60,7 @@ pub fn menu(s: &State, target: &BoxRef, at: impl Into<rune::PopupAnchor>, tx: &m
         Some(id) if super::editor::pick(s, &target, id, tx) => {}
         action => {
             if let Some(action) = action.and_then(Action::parse) {
-                s.open_box_action(action, vec![target.clone()]);
+                s.open_box_action(action, ids.clone());
             }
         }
     });

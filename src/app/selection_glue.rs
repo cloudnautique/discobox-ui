@@ -66,6 +66,22 @@ impl State {
         self.selecting(|s, cx| s.context_click_row(cx, target));
     }
 
+    /// The picked boxes the sidebar still draws: a collapsed section or manager hides its rows, and
+    /// a bulk action must never reach what the person can't see.
+    pub fn visible_box_selection(&self) -> Vec<BoxRef> {
+        let shown = self.shell_rows();
+        self.selection.picks().iter().filter(|p| shown.contains(p)).cloned().collect()
+    }
+
+    /// Select All: every box the sidebar draws on one computer (the one in scope, else the first
+    /// shown), because a bulk action runs against one computer at a time.
+    pub fn select_all_boxes(&mut self) {
+        let shown = self.shell_rows();
+        let host = self.active_host().map(|h| h.id().to_owned()).or_else(|| shown.first().map(|r| r.host.clone()));
+        let targets: Vec<_> = shown.into_iter().filter(|r| Some(&r.host) == host.as_ref()).collect();
+        self.selecting(|s, cx| s.pick_all(cx, targets));
+    }
+
     /// The boxes of one computer the sidebar draws, top to bottom.
     fn box_rows_for(&self, host: &str) -> Vec<BoxRef> {
         self.shell_rows().into_iter().filter(|r| r.host == host).collect()

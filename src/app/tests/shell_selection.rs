@@ -92,3 +92,66 @@ fn the_services_chord_opens_the_panel_at_services() {
     assert!(s.panel_showing(), "the chord opens the panel");
     assert_eq!(s.shell.panel().tab(), PanelTab::Services);
 }
+
+#[test]
+fn select_all_in_the_new_shell_leaves_out_a_folded_section() {
+    let mut s = shell();
+    s.toggle_sidebar_section("boxes");
+    s.select_all_boxes();
+    let tree = crate::features::managers::derive(s.scoped_hosts());
+    let plain: Vec<BoxRef> = tree.boxes.iter().map(|n| BoxRef::new(n.host.id(), &n.b.id)).collect();
+    assert!(!plain.is_empty());
+    assert!(s.selection.picks().iter().all(|p| !plain.contains(p)), "Boxes is folded: its rows aren't picked");
+}
+
+#[test]
+fn folding_a_section_takes_its_picks_out_of_a_bulk_action() {
+    let mut s = shell();
+    s.select_all_boxes();
+    let all = s.visible_box_selection();
+    assert!(all.len() > 2, "the demo draws several rows: {all:?}");
+    let plain: Vec<BoxRef> = {
+        let tree = crate::features::managers::derive(s.scoped_hosts());
+        tree.boxes.iter().map(|n| BoxRef::new(n.host.id(), &n.b.id)).collect()
+    };
+    s.toggle_sidebar_section("boxes");
+    let shown = s.visible_box_selection();
+    assert!(shown.iter().all(|p| !plain.contains(p)), "folded rows are not acted on: {shown:?}");
+    assert!(s.selection.picks().iter().any(|p| plain.contains(p)), "the picks themselves stay for when it opens");
+}
+
+#[test]
+fn the_box_menu_acts_on_the_picks_only_when_its_box_is_one_of_them() {
+    let mut s = shell();
+    let rows = s.shell_rows();
+    let (a, b, c) = (rows[0].clone(), rows[1].clone(), rows[2].clone());
+    s.click_box_row(a.clone(), Mods::default());
+    s.click_box_row(b.clone(), Mods { cmd: true, ..Mods::default() });
+    assert_eq!(crate::ui::actions::menu_targets(&s, &a), vec![a.clone(), b.clone()]);
+    // A right click on a row outside the picks picks it alone, as classic did.
+    s.context_click_box_row(c.clone());
+    assert_eq!(crate::ui::actions::menu_targets(&s, &c), vec![c]);
+}
+
+#[test]
+fn picked_boxes_archive_together_through_one_sheet_and_delete_never_purges_running_ones() {
+    use crate::features::boxes::Action;
+    let mut s = shell();
+    let rows = s.shell_rows();
+    let n = rows.len();
+    let (a, b) = (rows[n - 2].clone(), rows[n - 1].clone());
+    s.click_box_row(a.clone(), Mods::default());
+    s.click_box_row(b.clone(), Mods { cmd: true, ..Mods::default() });
+    let picked = s.visible_box_selection();
+    assert_eq!(picked, vec![a.clone(), b.clone()]);
+    // Delete asks to purge what is picked; running boxes can't be, so no sheet opens.
+    assert!(!crate::ui::actions::open_purge_for_selection(&mut s));
+    s.open_box_action(Action::Archive, picked.clone());
+    assert_eq!(s.action_sheet().expect("the archive sheet").targets().len(), 2);
+    assert!(s.boxes.pending().is_empty(), "nothing runs until it is confirmed");
+    s.boxes.close_sheet();
+    s.archive_via_sheet(&picked);
+    for t in &picked {
+        assert!(s.host("local").unwrap().find(&t.id).unwrap().is_archived(), "{t:?}");
+    }
+}

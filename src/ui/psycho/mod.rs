@@ -24,6 +24,7 @@ compile_error!(
 
 pub mod activity;
 pub mod boxes;
+pub mod bulk;
 pub mod commands;
 pub mod find;
 pub mod github;
