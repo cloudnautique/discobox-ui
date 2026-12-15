@@ -299,15 +299,13 @@ impl State {
                             .collect()
                     })
                     .unwrap_or_default();
-                super::Msg::HomeSecrets { host, generation, secrets }
+                super::Msg::Host(crate::jobs::Scope::new(host, generation), super::HostMsg::HomeSecrets(secrets))
             });
         }
     }
 
-    pub(super) fn apply_home_secrets(&mut self, host: &str, generation: u64, secrets: Vec<Credential>) {
-        if self.host(host).is_some_and(|h| h.generation == generation) {
-            self.shell.home.credentials.insert(host.to_owned(), secrets);
-        }
+    pub(super) fn apply_home_secrets(&mut self, host: &str, secrets: Vec<Credential>) {
+        self.shell.home.credentials.insert(host.to_owned(), secrets);
     }
 
     /// Keeps `homeLastViewedAt`: the visit that begins remembers the last one, and leaving Home

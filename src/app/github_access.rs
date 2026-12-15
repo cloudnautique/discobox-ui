@@ -8,9 +8,10 @@
 //! The seam for "Sign in with GitHub" (OAuth device flow) is `Choice`: a third variant would make
 //! the secret by the flow instead of by paste, and everything after the secret exists is shared.
 
-use super::{Msg, State};
+use super::{HostMsg, Msg, State};
 use crate::api::{Api, NewBox};
 use crate::client::Result;
+use crate::jobs::Scope;
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
@@ -222,27 +223,19 @@ impl State {
                         .collect()
                 })
                 .unwrap_or_default();
-            Msg::GithubSecrets { host, generation, attempt, secrets }
+            Msg::Host(Scope::new(host, generation), HostMsg::GithubSecrets { attempt, secrets })
         });
     }
 
     /// Whether an answer for `host` in `attempt` is still for the conversation on screen: the same
     /// computer's connection, the same onboarding box's computer, and the same attempt.
-    fn is_onboarding_target(&self, host: &str, generation: u64, attempt: u64) -> bool {
+    fn is_onboarding_target(&self, host: &str, attempt: u64) -> bool {
         let o = &self.shell.onboarding;
-        self.host(host).is_some_and(|h| h.generation == generation)
-            && o.attempt == attempt
-            && o.owner_host() == Some(host)
+        o.attempt == attempt && o.owner_host() == Some(host)
     }
 
-    pub(super) fn apply_github_secrets(
-        &mut self,
-        host: &str,
-        generation: u64,
-        attempt: u64,
-        secrets: Vec<(String, String)>,
-    ) {
-        if self.is_onboarding_target(host, generation, attempt) {
+    pub(super) fn apply_github_secrets(&mut self, host: &str, attempt: u64, secrets: Vec<(String, String)>) {
+        if self.is_onboarding_target(host, attempt) {
             self.shell.onboarding.github.secrets = secrets;
         }
     }
@@ -336,12 +329,12 @@ impl State {
         g.discard_error = None;
         self.jobs.spawn(move || {
             let result = api.secrets().delete(&secret).map_err(crate::client::ClientError::from);
-            Msg::GithubDiscarded { host, generation, attempt, result }
+            Msg::Host(Scope::new(host, generation), HostMsg::GithubDiscarded { attempt, result })
         });
     }
 
-    pub(super) fn apply_github_discarded(&mut self, host: &str, generation: u64, attempt: u64, result: Result<()>) {
-        if !self.is_onboarding_target(host, generation, attempt) {
+    pub(super) fn apply_github_discarded(&mut self, host: &str, attempt: u64, result: Result<()>) {
+        if !self.is_onboarding_target(host, attempt) {
             return;
         }
         let g = &mut self.shell.onboarding.github;

@@ -5,6 +5,21 @@ use rune::Waker;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 
+/// Which connection an answer belongs to: the computer, and the generation of its connection when
+/// the job started. The dispatcher drops an answer whose connection has since been replaced, so a
+/// feature never has to compare generations itself.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Scope {
+    pub host: String,
+    pub generation: u64,
+}
+
+impl Scope {
+    pub fn new(host: impl Into<String>, generation: u64) -> Scope {
+        Scope { host: host.into(), generation }
+    }
+}
+
 pub struct Jobs<M> {
     tx: Sender<M>,
     rx: Receiver<M>,

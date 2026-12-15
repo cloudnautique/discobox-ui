@@ -22,7 +22,7 @@ pub mod task_rail;
 pub(crate) mod terminal;
 
 use crate::client::{ClientError, ErrorKind, Operation, Request, SharedClient, decode};
-use crate::jobs::Jobs;
+use crate::jobs::{Jobs, Scope};
 pub mod pool_resources;
 use crate::keys::{AppShortcuts, CommandBindings, Leader};
 use crate::model::{Exec, ExecList, Lifecycle, Sandbox, SandboxList, Screen};
@@ -365,6 +365,23 @@ struct Project {
     id: String,
 }
 
+/// What a job for one connection of a computer brings back (see `Msg::Host`).
+pub enum HostMsg {
+    Project(Result<String, ClientError>),
+    Boxes(Result<Vec<Sandbox>, ClientError>),
+    Events(crate::client::events::Update),
+    GithubSecrets {
+        attempt: u64,
+        secrets: Vec<(String, String)>,
+    },
+    /// The server's GitHub credentials, for naming the one a request would use on Home.
+    HomeSecrets(Vec<home::Credential>),
+    GithubDiscarded {
+        attempt: u64,
+        result: Result<(), ClientError>,
+    },
+}
+
 pub enum Msg {
     NewBox(new_box::Update),
     SourceDelivered {
@@ -408,42 +425,12 @@ pub enum Msg {
     Proposal(Box<onboarding::ProposalReply>),
     ManagerCreated(Box<onboarding::CreatedReply>),
     OnboardingFiles(Box<onboarding::FilesReply>),
-    GithubSecrets {
-        host: String,
-        generation: u64,
-        attempt: u64,
-        secrets: Vec<(String, String)>,
-    },
-    /// The server's GitHub credentials, for naming the one a request would use on Home.
-    HomeSecrets {
-        host: String,
-        generation: u64,
-        secrets: Vec<home::Credential>,
-    },
-    GithubDiscarded {
-        host: String,
-        generation: u64,
-        attempt: u64,
-        result: Result<(), ClientError>,
-    },
+    /// An answer for one connection of one computer; dropped, in one place, once that connection
+    /// has been replaced.
+    Host(Scope, HostMsg),
     BoxMeta(Box<onboarding::MetaReply>),
     SignIn(Box<signin::Update>),
     PoolResources(pool_resources::Target, pool_resources::Reply),
-    Project {
-        host: String,
-        generation: u64,
-        result: Result<String, ClientError>,
-    },
-    Boxes {
-        host: String,
-        generation: u64,
-        result: Result<Vec<Sandbox>, ClientError>,
-    },
-    Events {
-        host: String,
-        generation: u64,
-        update: crate::client::events::Update,
-    },
     ActionDone {
         target: BoxRef,
         generation: u64,
@@ -1025,7 +1012,7 @@ impl State {
                 // A client that may not read the project record (a box's own) still reaches it
                 // as `default`, the name the CLI uses; a real refusal resurfaces on the list.
                 .or_else(|e| if e.kind == ErrorKind::Unauthorized { Ok("default".to_string()) } else { Err(e) });
-            Msg::Project { host, generation, result }
+            Msg::Host(Scope::new(host, generation), HostMsg::Project(result))
         });
     }
 
@@ -1113,7 +1100,7 @@ impl State {
                 .perform(&Request::new(Operation::Sandboxes).project(project))
                 .and_then(|body| decode::<SandboxList>(Operation::Sandboxes, &body))
                 .map(|l| l.sandboxes);
-            let message = Msg::Boxes { host: host.clone(), generation, result };
+            let message = Msg::Host(Scope::new(host.clone(), generation), HostMsg::Boxes(result));
             Msg::ReadFinished { host, generation, scheduled, message: Box::new(message) }
         });
     }
@@ -1123,7 +1110,8 @@ impl State {
         let Some(project) = h.project_id.clone() else { return };
         let (host, generation) = (h.id.clone(), h.generation);
         let send = self.jobs.publisher();
-        let publish = Box::new(move |update| send(Msg::Events { host: host.clone(), generation, update }));
+        let publish =
+            Box::new(move |update| send(Msg::Host(Scope::new(host.clone(), generation), HostMsg::Events(update))));
         if let Some(subscription) = h.client.clone().project_events(project, publish) {
             let task = self.jobs.spawn_task(subscription);
             if let Some(h) = self.host_mut(host_id) {
@@ -1396,110 +1384,12 @@ impl State {
             Msg::Proposal(reply) => self.apply_proposal(*reply),
             Msg::ManagerCreated(reply) => self.apply_manager_created(*reply),
             Msg::OnboardingFiles(reply) => self.apply_onboarding_files(*reply),
-            Msg::GithubSecrets { host, generation, attempt, secrets } => {
-                self.apply_github_secrets(&host, generation, attempt, secrets)
-            }
-            Msg::HomeSecrets { host, generation, secrets } => self.apply_home_secrets(&host, generation, secrets),
-            Msg::GithubDiscarded { host, generation, attempt, result } => {
-                self.apply_github_discarded(&host, generation, attempt, result)
-            }
             Msg::BoxMeta(reply) => self.apply_box_meta(*reply),
             Msg::SignIn(update) => self.apply_signin(*update),
             Msg::PoolResources(target, reply) => self.apply_pool_reply(target, reply),
-            Msg::Project { host, generation, result } => {
-                let Some(h) = self.edit_host_inventory(&host).filter(|h| h.generation == generation) else { return };
-                match result {
-                    Ok(id) => {
-                        h.project_id = Some(id.clone());
-                        h.connection = Connection::Connected;
-                        h.failure = None;
-                        self.notification_project(&host, &id);
-                        self.refresh_host(&host);
-                        self.subscribe_to_project(&host);
-                    }
-                    Err(e) => self.fail(&host, e, now),
-                }
-            }
-            Msg::Boxes { host, generation, result } => {
-                let Some(h) = self.host_mut(&host).filter(|h| h.generation == generation) else { return };
-                h.refreshing = false;
-                match result {
-                    Ok(mut boxes) => {
-                        // The inventory may have been read before the demo accepted a new box.
-                        let mut missing_created = false;
-                        for created in h.created_during_refresh.drain(..) {
-                            if !boxes.iter().any(|b| b.id == created.id) {
-                                boxes.push(created);
-                                missing_created = true;
-                            }
-                        }
-                        let boxes = h.events.listed(boxes);
-                        let inventory_changed = h.boxes != boxes || !h.loaded || !h.connection.is_connected();
-                        h.boxes = boxes;
-                        h.loaded = true;
-                        h.connection = Connection::Connected;
-                        h.failure = None;
-                        h.failures = 0;
-                        h.last_read = now;
-                        if inventory_changed {
-                            self.inventory_revision = self.inventory_revision.wrapping_add(1);
-                        }
-                        let interval = self.inventory_interval(&host).unwrap_or(f64::INFINITY);
-                        if let Some(h) = self.host_mut(&host) {
-                            h.next_refresh = now + interval;
-                        }
-                        if self
-                            .settings_connect
-                            .as_ref()
-                            .is_some_and(|(id, attempt)| id == &host && *attempt == generation)
-                        {
-                            self.show_boxes_from_settings(&host);
-                        }
-                        self.reconcile_inventory_selection(&host);
-                        if missing_created {
-                            self.refresh_host(&host);
-                        }
-                        self.notify_about_boxes(&host, now);
-                        self.observe_home_boxes(&host, crate::activity::now());
-                    }
-                    Err(e) => self.fail(&host, e, now),
-                }
-            }
-            Msg::Events { host, generation, update } => {
-                use crate::client::events::Update;
-                let Some(h) =
-                    self.host_mut(&host).filter(|h| h.generation == generation && h.connection.is_connected())
-                else {
-                    return;
-                };
-                let rows_changed = !matches!(update, Update::Offline | Update::Current);
-                let was_current = h.events.current;
-                let hydrate = h.events.apply(update);
-                let current = h.events.current;
-                let last_read = h.last_read;
-                if rows_changed {
-                    let boxes = h.events.rows();
-                    let inventory_changed = h.boxes != boxes || !h.loaded;
-                    h.boxes = boxes;
-                    h.loaded = true;
-                    if inventory_changed {
-                        self.inventory_revision = self.inventory_revision.wrapping_add(1);
-                    }
-                    self.reconcile_inventory_selection(&host);
-                    self.notify_about_boxes(&host, now);
-                    self.observe_home_boxes(&host, crate::activity::now());
-                }
-                if rows_changed || (!was_current && current) {
-                    self.approval_inventory_changed(&host, now);
-                }
-                let interval = self.inventory_interval(&host).unwrap_or(f64::INFINITY);
-                if let Some(h) = self.host_mut(&host) {
-                    if was_current != current {
-                        h.next_refresh = last_read + interval;
-                    }
-                    if hydrate && !h.refreshing && interval.is_finite() {
-                        h.next_refresh = h.next_refresh.min(now + 0.25);
-                    }
+            Msg::Host(scope, message) => {
+                if self.host(&scope.host).is_some_and(|h| h.generation == scope.generation) {
+                    self.apply_host(scope, message, now);
                 }
             }
             Msg::Execs { target, generation, revision, result } => {
@@ -1612,6 +1502,110 @@ impl State {
                     Err(e) => self.notice = Some((e.message, true)),
                 }
             }
+        }
+    }
+
+    /// An answer for a connection that is still the current one (`Msg::Host` checked).
+    fn apply_host(&mut self, scope: Scope, message: HostMsg, now: f64) {
+        let Scope { host, generation } = scope;
+        match message {
+            HostMsg::Project(result) => {
+                let Some(h) = self.edit_host_inventory(&host) else { return };
+                match result {
+                    Ok(id) => {
+                        h.project_id = Some(id.clone());
+                        h.connection = Connection::Connected;
+                        h.failure = None;
+                        self.notification_project(&host, &id);
+                        self.refresh_host(&host);
+                        self.subscribe_to_project(&host);
+                    }
+                    Err(e) => self.fail(&host, e, now),
+                }
+            }
+            HostMsg::Boxes(result) => {
+                let Some(h) = self.host_mut(&host) else { return };
+                h.refreshing = false;
+                match result {
+                    Ok(mut boxes) => {
+                        // The inventory may have been read before the demo accepted a new box.
+                        let mut missing_created = false;
+                        for created in h.created_during_refresh.drain(..) {
+                            if !boxes.iter().any(|b| b.id == created.id) {
+                                boxes.push(created);
+                                missing_created = true;
+                            }
+                        }
+                        let boxes = h.events.listed(boxes);
+                        let inventory_changed = h.boxes != boxes || !h.loaded || !h.connection.is_connected();
+                        h.boxes = boxes;
+                        h.loaded = true;
+                        h.connection = Connection::Connected;
+                        h.failure = None;
+                        h.failures = 0;
+                        h.last_read = now;
+                        if inventory_changed {
+                            self.inventory_revision = self.inventory_revision.wrapping_add(1);
+                        }
+                        let interval = self.inventory_interval(&host).unwrap_or(f64::INFINITY);
+                        if let Some(h) = self.host_mut(&host) {
+                            h.next_refresh = now + interval;
+                        }
+                        if self
+                            .settings_connect
+                            .as_ref()
+                            .is_some_and(|(id, attempt)| id == &host && *attempt == generation)
+                        {
+                            self.show_boxes_from_settings(&host);
+                        }
+                        self.reconcile_inventory_selection(&host);
+                        if missing_created {
+                            self.refresh_host(&host);
+                        }
+                        self.notify_about_boxes(&host, now);
+                        self.observe_home_boxes(&host, crate::activity::now());
+                    }
+                    Err(e) => self.fail(&host, e, now),
+                }
+            }
+            HostMsg::Events(update) => {
+                use crate::client::events::Update;
+                let Some(h) = self.host_mut(&host).filter(|h| h.connection.is_connected()) else {
+                    return;
+                };
+                let rows_changed = !matches!(update, Update::Offline | Update::Current);
+                let was_current = h.events.current;
+                let hydrate = h.events.apply(update);
+                let current = h.events.current;
+                let last_read = h.last_read;
+                if rows_changed {
+                    let boxes = h.events.rows();
+                    let inventory_changed = h.boxes != boxes || !h.loaded;
+                    h.boxes = boxes;
+                    h.loaded = true;
+                    if inventory_changed {
+                        self.inventory_revision = self.inventory_revision.wrapping_add(1);
+                    }
+                    self.reconcile_inventory_selection(&host);
+                    self.notify_about_boxes(&host, now);
+                    self.observe_home_boxes(&host, crate::activity::now());
+                }
+                if rows_changed || (!was_current && current) {
+                    self.approval_inventory_changed(&host, now);
+                }
+                let interval = self.inventory_interval(&host).unwrap_or(f64::INFINITY);
+                if let Some(h) = self.host_mut(&host) {
+                    if was_current != current {
+                        h.next_refresh = last_read + interval;
+                    }
+                    if hydrate && !h.refreshing && interval.is_finite() {
+                        h.next_refresh = h.next_refresh.min(now + 0.25);
+                    }
+                }
+            }
+            HostMsg::GithubSecrets { attempt, secrets } => self.apply_github_secrets(&host, attempt, secrets),
+            HostMsg::HomeSecrets(secrets) => self.apply_home_secrets(&host, secrets),
+            HostMsg::GithubDiscarded { attempt, result } => self.apply_github_discarded(&host, attempt, result),
         }
     }
 
@@ -2673,6 +2667,25 @@ mod tests {
         assert!(s.take_settings_boxes_ready());
     }
 
+    /// One place drops every answer for a connection that has been replaced, whichever feature
+    /// asked for it.
+    #[test]
+    fn an_answer_for_a_replaced_connection_is_dropped_by_the_dispatcher() {
+        let mut s = demo();
+        let generation = s.host("local").unwrap().generation;
+        let before = s.host("local").unwrap().boxes.len();
+        assert!(before > 0);
+        s.apply(Msg::Host(Scope::new("local", generation + 1), HostMsg::Boxes(Ok(Vec::new()))), 1.0);
+        assert_eq!(s.host("local").unwrap().boxes.len(), before, "a newer connection's answer isn't ours yet");
+        s.apply(Msg::Host(Scope::new("gone", generation), HostMsg::Boxes(Ok(Vec::new()))), 1.0);
+        s.apply(Msg::Host(Scope::new("local", generation), HostMsg::Boxes(Ok(Vec::new()))), 1.0);
+        assert_eq!(s.host("local").unwrap().boxes.len(), 0, "the current one lands");
+        s.apply(Msg::Host(Scope::new("local", generation + 1), HostMsg::HomeSecrets(Vec::new())), 1.0);
+        assert!(!s.shell.home.credentials.contains_key("local"));
+        s.apply(Msg::Host(Scope::new("local", generation), HostMsg::HomeSecrets(Vec::new())), 1.0);
+        assert!(s.shell.home.credentials.contains_key("local"));
+    }
+
     #[test]
     fn a_failed_settings_connect_never_hands_off_on_retry_or_recovery() {
         for automatic in [false, true] {
@@ -2681,11 +2694,10 @@ mod tests {
             s.connect_from_settings("local");
             let generation = s.host("local").unwrap().generation;
             s.apply(
-                Msg::Project {
-                    host: "local".into(),
-                    generation,
-                    result: Err(ClientError::new("offline").kind(ErrorKind::Transport)),
-                },
+                Msg::Host(
+                    Scope::new("local", generation),
+                    HostMsg::Project(Err(ClientError::new("offline").kind(ErrorKind::Transport))),
+                ),
                 0.0,
             );
             s.retry_host("local", automatic);
@@ -2815,7 +2827,7 @@ mod tests {
             }))
             .unwrap();
             let update = Update::Upsert(Box::new(event));
-            s.apply(Msg::Events { host: "studio".into(), generation, update }, now);
+            s.apply(Msg::Host(Scope::new("studio", generation), HostMsg::Events(update)), now);
             s.tick(now + 0.5);
             s.tick(now + 0.5);
         };
@@ -3711,11 +3723,10 @@ mod tests {
         }))
         .unwrap();
         s.apply(
-            Msg::Events {
-                host: "local".into(),
-                generation: s.hosts[0].generation,
-                update: Update::Replace([("demo-ui".into(), lead)].into()),
-            },
+            Msg::Host(
+                Scope::new("local", s.hosts[0].generation),
+                HostMsg::Events(Update::Replace([("demo-ui".into(), lead)].into())),
+            ),
             1.0,
         );
         assert!(s.find_box(&r("demo-api")).is_none());
@@ -3773,7 +3784,8 @@ mod tests {
 
         let mut s = demo();
         let generation = s.hosts[0].generation;
-        let send = |s: &mut State, update| s.apply(Msg::Events { host: "local".into(), generation, update }, 2.0);
+        let send =
+            |s: &mut State, update| s.apply(Msg::Host(Scope::new("local", generation), HostMsg::Events(update)), 2.0);
         let rows = s.hosts[0].boxes.clone();
         let original_title = s.find_box(&r("demo-ui")).unwrap().display_name.clone();
 
@@ -3788,7 +3800,7 @@ mod tests {
         send(&mut s, Update::Delete("demo-api".into()));
         assert_eq!(s.inventory_interval("local"), Some(15.0));
 
-        s.apply(Msg::Boxes { host: "local".into(), generation, result: Ok(rows.clone()) }, 3.0);
+        s.apply(Msg::Host(Scope::new("local", generation), HostMsg::Boxes(Ok(rows.clone()))), 3.0);
         assert_eq!(s.hosts[0].boxes.len(), 1);
         let row = s.find_box(&r("demo-ui")).unwrap();
         assert_eq!(row.display_name, original_title);
@@ -3797,7 +3809,7 @@ mod tests {
         send(&mut s, Update::Offline);
         assert_eq!(s.inventory_interval("local"), Some(3.0));
         s.refresh_host("local");
-        s.apply(Msg::Boxes { host: "local".into(), generation, result: Ok(rows) }, 4.0);
+        s.apply(Msg::Host(Scope::new("local", generation), HostMsg::Boxes(Ok(rows))), 4.0);
         assert_eq!(s.hosts[0].boxes.len(), 6);
 
         s.disconnect("local");
@@ -3987,7 +3999,10 @@ mod tests {
         assert!(s.host("sleeping").unwrap().connection.is_connected());
         assert_eq!(interrupted.streams.load(SeqCst), 2);
         assert_eq!(untouched.reads.load(SeqCst), 0);
-        s.apply(Msg::Events { host: "sleeping".into(), generation, update: Update::Replace(Default::default()) }, 1.1);
+        s.apply(
+            Msg::Host(Scope::new("sleeping", generation), HostMsg::Events(Update::Replace(Default::default()))),
+            1.1,
+        );
         assert_eq!(s.host("sleeping").unwrap().boxes.len(), 6);
         let reads = interrupted.reads.load(SeqCst);
         s.connection_hint();

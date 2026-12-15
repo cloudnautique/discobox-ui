@@ -2030,20 +2030,56 @@ mod tests {
         let mine = vec![("lab-secret".to_owned(), "github-lab".to_owned())];
 
         // Demo's read lands after the switch: right connection for demo, wrong conversation.
-        s.apply_github_secrets("demo", demo_gen, first, vec![("demo-secret".into(), "github-demo".into())]);
+        s.apply(
+            crate::app::Msg::Host(
+                crate::jobs::Scope::new("demo", demo_gen),
+                crate::app::HostMsg::GithubSecrets {
+                    attempt: first,
+                    secrets: vec![("demo-secret".into(), "github-demo".into())],
+                },
+            ),
+            0.0,
+        );
         assert!(s.shell.onboarding.github.secrets.is_empty(), "the other computer's credentials are not offered");
         // Even stamped with the current attempt, a reply from a computer that isn't the target is dropped.
-        s.apply_github_secrets("demo", demo_gen, now, vec![("demo-secret".into(), "github-demo".into())]);
+        s.apply(
+            crate::app::Msg::Host(
+                crate::jobs::Scope::new("demo", demo_gen),
+                crate::app::HostMsg::GithubSecrets {
+                    attempt: now,
+                    secrets: vec![("demo-secret".into(), "github-demo".into())],
+                },
+            ),
+            0.0,
+        );
         assert!(s.shell.onboarding.github.secrets.is_empty());
-        s.apply_github_secrets("lab", lab_gen, now, mine.clone());
+        s.apply(
+            crate::app::Msg::Host(
+                crate::jobs::Scope::new("lab", lab_gen),
+                crate::app::HostMsg::GithubSecrets { attempt: now, secrets: mine.clone() },
+            ),
+            0.0,
+        );
         assert_eq!(s.shell.onboarding.github.secrets, mine, "the target's own answer lands");
 
         // A discard for the old conversation doesn't clear this one's saved-token state.
         s.shell.onboarding.github.made = Some(("m".into(), "github-x".into()));
         s.shell.onboarding.github.discarding = true;
-        s.apply_github_discarded("demo", demo_gen, first, Ok(()));
+        s.apply(
+            crate::app::Msg::Host(
+                crate::jobs::Scope::new("demo", demo_gen),
+                crate::app::HostMsg::GithubDiscarded { attempt: first, result: Ok(()) },
+            ),
+            0.0,
+        );
         assert!(s.shell.onboarding.github.made.is_some() && s.shell.onboarding.github.discarding);
-        s.apply_github_discarded("lab", lab_gen, now, Ok(()));
+        s.apply(
+            crate::app::Msg::Host(
+                crate::jobs::Scope::new("lab", lab_gen),
+                crate::app::HostMsg::GithubDiscarded { attempt: now, result: Ok(()) },
+            ),
+            0.0,
+        );
         assert!(s.shell.onboarding.github.made.is_none());
     }
 
