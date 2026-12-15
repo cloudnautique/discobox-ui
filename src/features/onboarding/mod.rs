@@ -117,8 +117,9 @@ pub struct Onboarding {
     /// A box that was only *named* Getting started, which the person chose to continue. It is
     /// never recorded as onboarding's and never archived when the manager is made.
     adopted: Option<BoxRef>,
-    /// Creating the onboarding box.
-    starting: bool,
+    /// Creating the onboarding box: the attempt that is in flight. Only its own reply clears it.
+    starting: Option<u64>,
+    starts: crate::jobs::Attempts,
     /// Why it couldn't start.
     error: Option<String>,
     /// A request for the box has been seen: its read access is settled once none waits.
@@ -205,7 +206,7 @@ impl Onboarding {
     }
     /// The onboarding box is being created.
     pub fn starting(&self) -> bool {
-        self.starting
+        self.starting.is_some()
     }
     /// Why it couldn't start.
     pub fn error(&self) -> &Option<String> {

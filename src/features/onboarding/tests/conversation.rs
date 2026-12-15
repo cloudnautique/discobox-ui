@@ -11,7 +11,7 @@ fn start_keeps_the_computer_that_was_confirmed() {
     }
     // Started on demo; meanwhile the person picks lab.
     let refused = crate::client::ClientError::new("discoboxApi: not allowed for this caller");
-    let started = started_on(&s, "demo", Err(refused));
+    let started = started_on(&mut s, "demo", Err(refused));
     s.choose_onboarding_computer("lab");
     s.apply_onboarding(started);
     for t in 0..4 {
@@ -39,7 +39,7 @@ fn a_start_on_the_fallback_computer_opens_its_box() {
     // The remembered computer isn't the one the person is looking at, and nothing was picked.
     s.prefs.shell_onboarding_computer = Some("lab".into());
     let made = s.host("demo").unwrap().boxes[0].clone();
-    let reply = started_on(&s, "demo", Ok(made.clone()));
+    let reply = started_on(&mut s, "demo", Ok(made.clone()));
     s.apply_onboarding(reply);
     assert_eq!(s.onboarding.agent, Some(BoxRef::new("demo", &made.id)), "its box is the conversation");
     assert!(
@@ -50,7 +50,7 @@ fn a_start_on_the_fallback_computer_opens_its_box() {
     // A pick made after the Start began leaves it where it is.
     let mut s = two_computers();
     s.mark_check_passed("demo", "demo-harness");
-    let reply = started_on(&s, "demo", Ok(made));
+    let reply = started_on(&mut s, "demo", Ok(made));
     s.choose_onboarding_computer("lab");
     s.apply_onboarding(reply);
     assert!(s.onboarding.agent.is_none(), "not taken over");
@@ -157,4 +157,22 @@ fn a_proposal_belongs_to_the_box_it_was_read_from() {
     let now = s.onboarding.attempt;
     s.apply_proposal(reply_for(&s, b.clone(), now, Some(ready())));
     assert!(s.onboarding.proposal.is_some(), "the current conversation's answer lands");
+}
+
+/// N7: `starting` is cleared only by the reply of the start that set it. A late answer from an
+/// earlier one (here, for another computer) must not let a second Getting started begin while
+/// the current one is still being made.
+#[test]
+fn a_late_start_reply_does_not_clear_the_start_in_flight() {
+    let mut s = two_computers();
+    s.mark_check_passed("demo", "demo-harness");
+    let late = started_on(&mut s, "lab", Err(crate::client::ClientError::new("HTTP 503: no pool")));
+    // A newer start is now the one in flight.
+    let current = s.onboarding.starts.begin();
+    s.onboarding.starting = Some(current);
+    s.apply_onboarding(late);
+    assert!(s.onboarding.starting(), "the late reply left the current start alone");
+    let mine = Reply { start: current, ..started_on_stub(&s) };
+    s.apply_onboarding(mine);
+    assert!(!s.onboarding.starting(), "its own reply clears it");
 }

@@ -10,6 +10,8 @@ pub struct Reply {
     pub(super) with_api: bool,
     /// `picks` when it began: a different count at the answer means the person chose again.
     pub(super) picks: u64,
+    /// Which start this answers (`Onboarding::starting`).
+    pub(super) start: u64,
     pub(super) result: Result<Sandbox>,
 }
 
@@ -288,7 +290,7 @@ impl Onboarding {
             .view()
             .harness_check(&host, &harness)
             .is_some_and(|c| c.outcome() == crate::features::harness::Outcome::Passed);
-        if !passed || self.starting {
+        if !passed || self.starting.is_some() {
             return;
         }
         let Some((api, scope)) = cx.api(&host) else { return };
@@ -301,16 +303,29 @@ impl Onboarding {
         new.prompt = Some(if with_api { AGENT_PROMPT } else { PROMPT }.into());
         new.name = Some("Getting started".into());
         new.tags = Some(BTreeMap::from([(TAG.to_owned(), crate::ledger::desktop_id().to_owned())]));
-        self.starting = true;
+        let start = self.starts.begin();
+        self.starting = Some(start);
         self.error = None;
         cx.spawn(move || {
             let result = api.boxes().create(new).map_err(crate::client::ClientError::from);
-            Msg::from(OnboardingMsg::Started(Box::new(Reply { host, harness, generation, with_api, picks, result })))
+            Msg::from(OnboardingMsg::Started(Box::new(Reply {
+                host,
+                harness,
+                generation,
+                with_api,
+                picks,
+                start,
+                result,
+            })))
         });
     }
 
     pub(super) fn apply_started(&mut self, cx: &mut Cx, reply: Reply) {
-        self.starting = false;
+        // Only the start that is in flight clears it: a late answer must not let a second one begin.
+        let own = self.starting == Some(reply.start);
+        if own {
+            self.starting = None;
+        }
         if cx.host(&reply.host).is_none_or(|h| h.generation != reply.generation) {
             return;
         }
@@ -349,7 +364,7 @@ impl Onboarding {
             }
             // The server won't let this box call the Discobox API: start it again the old way, where
             // the agent proposes and the person confirms.
-            Err(e) if reply.with_api && refuses_api(&e.message) => {
+            Err(e) if own && reply.with_api && refuses_api(&e.message) => {
                 self.api_unavailable = true;
                 self.start_on(cx, reply.host, reply.harness, reply.picks);
             }

@@ -46,14 +46,31 @@ fn two_computers() -> State {
     s
 }
 
-fn started_on(s: &State, host: &str, result: crate::client::Result<crate::model::Sandbox>) -> Reply {
+/// The answer to a start that is in flight on `host`.
+fn started_on(s: &mut State, host: &str, result: crate::client::Result<crate::model::Sandbox>) -> Reply {
+    let start = s.onboarding.starts.begin();
+    s.onboarding.starting = Some(start);
     Reply {
+        start,
         host: host.into(),
         harness: "demo-harness".into(),
         generation: s.host(host).unwrap().generation,
         with_api: true,
         picks: s.onboarding.picks,
         result,
+    }
+}
+
+/// A reply to fill in the parts a test overrides.
+fn started_on_stub(s: &State) -> Reply {
+    Reply {
+        host: "demo".into(),
+        harness: "demo-harness".into(),
+        generation: s.host("demo").unwrap().generation,
+        with_api: true,
+        picks: s.onboarding.picks,
+        start: 0,
+        result: Err(crate::client::ClientError::new("HTTP 503: no pool")),
     }
 }
 
