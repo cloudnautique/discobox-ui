@@ -267,33 +267,75 @@ mod tests {
         assert_ne!(context_fingerprint(&a), context_fingerprint(&c));
     }
 
-    /// cc3:F4, sec3:t13. The shown shape comes from the inbox row's `credential` object; the live
-    /// one from the by-id read. Both are written as the server writes them (the demo's shape), so
-    /// the comparison is between two bodies that differ in the way real ones do.
+    // The real client against a loopback server that records what it is sent (cx4:t1, t14).
+
+    use crate::client::loopback::serve;
+    use crate::net::endpoint::Endpoint;
+    use std::sync::{Arc, Mutex};
+
+    /// The answer `action` for credential request `r1`, with `shown`, through the real client.
+    fn answer_through(endpoint: Endpoint, action: &str, shown: Option<Value>) -> (Result<Vec<u8>>, ()) {
+        let client = ApiClient::new(endpoint, Default::default());
+        let mut request = Request::new(Operation::Answer).project("p");
+        request.request_id = Some("r1".into());
+        request.kind = Some("credential".into());
+        request.action = Some(action.into());
+        request.payload = Some(json!({}));
+        request.shown = shown;
+        (crate::net::transport::runtime().block_on(client.approval(&request)), ())
+    }
+
+    fn plain() -> Value {
+        json!({"id":"r1","status":"pending","sandboxId":"b1","wellKnownId":"github","hosts":["api.github.com"],"reason":"why"})
+    }
+
+    fn delegating() -> Value {
+        let mut v = plain();
+        v["delegate"] = json!({"to":"b2"});
+        v
+    }
+
+    fn posts(seen: &Arc<Mutex<Vec<String>>>) -> usize {
+        seen.lock().unwrap().iter().filter(|l| l.starts_with("POST")).count()
+    }
+
+    /// cc3:F4, sec3:t13, cx4 item 9: through `answer`, not the helper. The inbox row and the by-id
+    /// body differ in order and extra fields; the same request is posted, a changed one is not.
     #[test]
-    fn changed_since_shown_compares_a_row_with_a_by_id_body() {
-        let row: Value = serde_json::from_str(
-            r#"{"kind":"credential","credential":{"id":"r1","sandboxId":"b1","status":"pending","name":"GitHub",
-            "wellKnownId":"github","hosts":["api.github.com"],"grantTTLSeconds":3600,"justification":"why",
-            "policy":{"statements":[{"effect":"allow","actions":["read"],"resource":{"type":"issue"}}]}}}"#,
-        )
-        .unwrap();
-        let shown = crate::features::approvals::request_shape(&row["credential"]);
-        // The by-id body: same request, other fields and another key order.
-        let live = |extra: &str| -> Value {
-            serde_json::from_str(&format!(
-                r#"{{"updatedAt":"t","policy":{{"statements":[{{"resource":{{"type":"issue"}},"actions":["read"],"effect":"allow"}}]}},
-                "hosts":["api.github.com"],"status":"pending","id":"r1","sandboxId":"b1","wellKnownId":"github"{extra}}}"#
-            ))
-            .unwrap()
-        };
-        assert!(changed_since_shown(&live(""), Some(&shown)).is_ok(), "the same request, written differently");
-        let wider = live("").as_object().cloned().map(|mut o| {
-            o.insert("hosts".into(), json!(["api.github.com", "evil.example"]));
-            Value::Object(o)
-        });
-        assert!(changed_since_shown(&wider.unwrap(), Some(&shown)).is_err(), "another host");
-        assert!(changed_since_shown(&live(r#","reason":"refresh""#), Some(&shown)).is_err(), "another reason");
-        assert!(changed_since_shown(&live(""), None).is_err(), "nothing shown refuses");
+    fn a_plain_answer_posts_when_unchanged_and_not_when_changed_or_unshown() {
+        let shown = crate::features::approvals::request_shape(&plain());
+        for action in ["approve", "deny"] {
+            let (endpoint, seen) = serve(plain());
+            let mut live = plain();
+            live["updatedAt"] = json!("t");
+            let (endpoint2, seen2) = serve(live);
+            assert!(answer_through(endpoint, action, Some(shown.clone())).0.is_ok(), "{action}");
+            assert_eq!(posts(&seen), 1);
+            assert!(answer_through(endpoint2, action, Some(shown.clone())).0.is_ok(), "{action}: extra fields");
+            assert_eq!(posts(&seen2), 1);
+            let mut moved = plain();
+            moved["hosts"] = json!(["api.github.com", "evil.example"]);
+            let (endpoint, seen) = serve(moved);
+            assert!(answer_through(endpoint, action, Some(shown.clone())).0.is_err(), "{action}: another host");
+            assert_eq!(posts(&seen), 0);
+            let (endpoint, seen) = serve(plain());
+            assert!(answer_through(endpoint, action, None).0.is_err(), "{action}: nothing shown");
+            assert_eq!(posts(&seen), 0);
+        }
+    }
+
+    /// cx4:t1, t14. A delegating or `use` request is denied with what the review showed: an
+    /// unchanged one is posted, a changed one is not.
+    #[test]
+    fn a_scoped_deny_posts_when_unchanged_and_not_when_changed() {
+        let shown = crate::features::approvals::request_shape(&delegating());
+        let (endpoint, seen) = serve(delegating());
+        assert!(answer_through(endpoint, "deny", Some(shown.clone())).0.is_ok());
+        assert_eq!(posts(&seen), 1);
+        let mut moved = delegating();
+        moved["delegate"] = json!({"to":"b3"});
+        let (endpoint, seen) = serve(moved);
+        assert!(answer_through(endpoint, "deny", Some(shown)).0.is_err());
+        assert_eq!(posts(&seen), 0);
     }
 }

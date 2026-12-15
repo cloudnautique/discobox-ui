@@ -10,6 +10,8 @@ mod demo;
 mod demo_files;
 pub(crate) mod events;
 pub mod files;
+#[cfg(test)]
+pub(crate) mod loopback;
 pub(crate) mod source;
 
 pub use api::ApiClient;

@@ -353,3 +353,42 @@ fn a_deny_for_a_request_that_changed_is_refused_and_an_unchanged_one_goes_throug
     settle(&mut s);
     assert_eq!(s.approvals.answered().as_ref().map(|a| a.result.as_str()), Some("Denied"));
 }
+
+/// A computer whose answers go to the REAL client, over loopback, and whose reads are served as
+/// `body` (the request as the server has it).
+struct Wire {
+    inner: Arc<dyn Client>,
+    real: crate::client::ApiClient,
+}
+
+impl Client for Wire {
+    fn perform(&self, request: &Request) -> crate::client::Result<Vec<u8>> {
+        if request.operation == Operation::Answer { self.real.perform(request) } else { self.inner.perform(request) }
+    }
+}
+
+/// cx4:t1, t14. Review on a delegating request, then Deny: through the flow and the real client,
+/// an unchanged request is denied (a POST), and one changed since it was read is not.
+#[test]
+fn a_scoped_deny_from_review_reaches_the_real_client_and_is_posted_only_when_unchanged() {
+    let scoped = |s: &State| s.approvals.rows().find(|r| r.key.id == "demo-scoped").unwrap().clone();
+    for changed in [false, true] {
+        let mut s = inline_state();
+        let item = scoped(&s);
+        let mut live = item.data.clone();
+        live["status"] = "pending".into();
+        if changed {
+            live["delegate"] = serde_json::json!({"to": "somebody-else"});
+        }
+        let (endpoint, seen) = crate::client::loopback::serve(live);
+        let inner = s.hosts[0].transport().clone();
+        *s.hosts[0].client_mut() =
+            Arc::new(Wire { inner, real: crate::client::ApiClient::new(endpoint, Default::default()) });
+        s.review_approval(item.key.clone());
+        settle(&mut s);
+        s.answer_approval(true);
+        settle(&mut s);
+        let posted = seen.lock().unwrap().iter().filter(|l| l.starts_with("POST")).count();
+        assert_eq!(posted, usize::from(!changed), "changed {changed}: {:?}", seen.lock().unwrap());
+    }
+}
