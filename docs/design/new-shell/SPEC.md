@@ -27,10 +27,10 @@ it is. Placeholders are in angle brackets: `<Agent>` is a harness's name (*Claud
 **Contents**
 
 1. [Sidebar (nav B)](#1-sidebar-nav-b)
-2. [Header B](#2-header-b)
+2. [Header B](#2-header-b), with [the task rail (2a)](#2a-the-task-rail)
 3. [The panel](#3-the-panel)
 4. [Manager tabs](#4-manager-tabs)
-5. [Home](#5-home)
+5. [Home](#5-home), and [Work (5a)](#5a-work)
 6. [Harnesses](#6-harnesses)
 7. [Usage](#7-usage)
 8. [Inbox and the approval sheet](#8-inbox-and-the-approval-sheet)
@@ -47,7 +47,7 @@ Prototype: `shell.tsx`. Width 232. The window's only sidebar (the classic one is
 **Layout, top to bottom**
 
 1. Brand row: a dot, *Discobox*, and the computer's label (*Demo* in demo).
-2. *Home*, alone.
+2. *Home*, then *Work* (the work inbox, §5a).
 3. A scrolling tree:
    - **Needs you.** Section title *Needs you · <n>* (or *Needs you* at zero), with *All* that
      opens the Inbox. One row per pending approval: accent bar, `approvalShort` (*Approve GitHub
@@ -149,9 +149,14 @@ terminal.*
   scrollback).
 - A manager's Terminal and Files tabs show its box's terminal and files; Overview, Reports and
   Jobs are scripted pages (§4).
-- In the new shell the task rail is not attached (`workspace::body` with no header); the services
-  rail stands beside the workspace while the panel isn't docked (§3). There is no separate Details view or inspector: **the panel is the one place that shows a
-  box's facts** (§3).
+- The services rail stands beside the workspace while the panel isn't docked (§3). There is no
+  separate Details view or inspector: **the panel is the one place that shows a box's facts** (§3).
+  The task rail (§2a) shows other boxes, the open one's tasks, beside its terminal.
+- After the tabs, *Show tasks* / *Hide tasks* (an icon) toggles the task rail. It is there only
+  while the open box's family has tasks. While the agent is maximized (§2a), *Restore agent layout*
+  (an icon) follows it.
+- Below the pill bar's last compact step, the name column goes from 120 to 80 wide, so the header
+  still fits a 1000-wide window.
 
 - Header B is the only header row: the window has no toolbar. The sidebar's brand row opens the app
   menu where there is no menu bar (Linux, Windows). On macOS a 28-high strip under the traffic
@@ -206,6 +211,50 @@ the terminal). The Files header has *Maximize* (the old full view, which hides t
 reads *Restore split* while maximized) and *Close*. *Close*, or Esc outside the terminal, returns to
 the terminal alone with the keyboard in it. Opening Files always starts as a split. The classic
 window's Files pane is unchanged (it replaces the terminal).
+
+### 2a. The task rail
+
+A lead's tasks beside its terminal: a worker's terminal, files, changes and services without
+leaving the lead. It is closed until asked for: opening a lead from Work (§5a) opens it, and so
+does *Show tasks* in the header.
+
+**Placement**: a split like Files, with a draggable divider whose ratio is remembered
+(`paneFractions["tasks-split-h"]` and `["tasks-split-v"]`, default 0.64 and 0.55 for the terminal). It is
+beside the terminal from 760 wide, and under it below that. It shows only where the terminal does:
+Files, the managers' pages and a worker's Activity hide it, and it is back with the terminal.
+
+**The list** (`taskList`): *Tasks · <n>* over the lead's name, then for each lead its issue and pull
+request links (only a listed link opens, in the browser) and a card per task: light, title,
+status, and the latest activity. The open box's own card is checked and does nothing. *No child boxes
+reported.* when there are none. *Maximize agent* and *Hide tasks* sit at the end of the header.
+
+**A task** (`taskHeader`): *Tasks* goes back to the list; the title; *Start Box* for a stopped one;
+*Reload task*; *Review approvals (<n>)*, which opens the approval sheet for that box; and four tabs:
+
+| Tab | Shows |
+| --- | --- |
+| Terminal | The task's agent, attached while live terminals are on, else its screen (*Preview · read-only*, or *Saved terminal state · Read only* for a stopped box) |
+| Files | The task's files. For a stopped one, its last listing, *Saved file listing · Read only*: no row opens, uploads or drags |
+| Changes | Its review session, or *Start this box to open its changes.* |
+| Services | Its services, drawn as the panel's are (§3) |
+
+*Start Box* and *Review approvals* carry and are keyed by the box and what they show
+(docs/REVIEW.md, P1), so a press drawn for one task never reaches another.
+
+**Maximize agent** is focus mode (leader `z`, *Maximize Agent* in the commands): the sidebar, the
+rail, Files and extra shells hide until *Restore agent layout*, which brings back the terminal
+that was in front.
+
+**Keys**: Esc outside the terminal goes from a task to the list, then closes the rail with the
+keyboard in the terminal. Opening a task puts the keyboard on *Tasks*, not in a terminal.
+
+**Data**: families from the inventory (`src/work.rs`); the task's execs, screen, files, review
+and services by the same routes as the open box's.
+
+**Acceptance**: `src/app/tests/task_rail*.rs` and `new_shell/task_rail.rs`; snaps
+`task-rail-closed`, `task-rail`, `task-rail-links`, `task-rail-manager`, `task-maximized`,
+`task-approval`, `task-terminal`, `task-live-terminal`, `task-files`, `task-files-saved`,
+`task-changes`, `task-services`.
 
 ## 3. The panel
 
@@ -459,6 +508,27 @@ the feed), `Approvals` (Needs you), and every running manager's `~/reports` and
 **Acceptance**: `scene_home_*` for ready, nothing waiting, the feed, none ready and first run;
 snaps `shell-home`, `shell-home-quiet`, `shell-home-narrow` (render it with `--size 1000x1000`),
 `shell-home-first-run`, `shell-home-none-ready`.
+
+## 5a. Work
+
+Opened by *Work* in the sidebar. It lists every box that leads work, managers or not, by what its
+work needs; Needs you (§1) lists requests, and Home's table lists boxes.
+
+**Layout**: *Work* and *Every box that leads work, by what its work needs. Open one to see its
+agent with its tasks beside it.*; the filter *All*, *Needs you*, *Working*, *Running*, *Stopped*;
+then a foldable section per state with its count. *Stopped* starts folded, and is unfolded when it
+is what the filter asks for. A row has the light, the title, the status and its source (or its
+computer, with several), the latest activity, the place, and the number of tasks.
+
+**Behaviour**: a row opens the box at its terminal, with the task rail (§2a) open if it has tasks.
+A right-click opens the box's menu and stays on the page. Boxes are searched in the chooser (§1).
+
+**States**: *Loading work…*, *No work yet*, and *No matching work* with *Show all work*.
+
+**Data**: the inventory, read by no new request (`src/work.rs`, `src/app/work_glue.rs`).
+
+**Acceptance**: `new_shell/work_inbox.rs`; snaps `work-inbox`, `work-inbox-filtered`,
+`work-inbox-empty`.
 
 ## 6. Harnesses
 

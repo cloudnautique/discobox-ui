@@ -277,6 +277,19 @@ pub enum Action {
     // Onboarding (`onboarding.rs`).
     /// *Cancel* on step 1: back to Home.
     OnboardingCancel {},
+    /// The work inbox (`work.rs`).
+    Work {
+        action: WorkAction,
+    },
+    /// The task rail and the header's buttons for it (`tasks.rs`).
+    Tasks {
+        action: TasksAction,
+    },
+    /// A press in the task rail's Services tab; `pane` is the tab it was drawn for.
+    TaskServices {
+        pane: String,
+        action: Box<Action>,
+    },
     /// What a person does to boxes: the confirmation sheet, the Archived section, Start.
     Boxes {
         action: BoxesAction,
@@ -354,6 +367,7 @@ pub enum BoxesAction {
 #[serde(tag = "what", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
 pub enum ShellAction {
     Home {},
+    Work {},
     NewManager {},
     Review {
         host: String,
@@ -402,5 +416,55 @@ pub enum ShellAction {
     Reconnect {
         host: String,
         server: String,
+    },
+}
+
+/// What a script may ask of the work inbox (`Action::Work`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
+pub enum WorkAction {
+    /// Opens a lead: its agent, with its tasks beside it.
+    OpenLead {
+        key: BoxKey,
+    },
+    ToggleSection {
+        state: crate::work::WorkState,
+    },
+    Filter {
+        filter: crate::features::work_inbox::InboxFilter,
+    },
+}
+
+/// What a script may ask of the task rail (`Action::Tasks`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
+pub enum TasksAction {
+    /// The header's *Show tasks* / *Hide tasks*.
+    Toggle {},
+    Close {},
+    /// *Maximize agent*, and *Restore agent layout* in the header.
+    Maximize {},
+    Open {
+        key: BoxKey,
+    },
+    /// An issue or pull request the list shows.
+    Link {
+        url: String,
+    },
+    /// *Tasks*: from the open task back to the list.
+    Back {},
+    Tab {
+        tab: crate::features::task_rail::TaskTab,
+    },
+    Reload {},
+    /// *Start Box* for the open task, naming the one it was drawn for.
+    Start {
+        key: BoxKey,
+    },
+    /// *Review approvals*, likewise.
+    Review {
+        key: BoxKey,
     },
 }

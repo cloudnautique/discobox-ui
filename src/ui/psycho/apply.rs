@@ -17,6 +17,13 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         Action::RailPort { .. }
         | Action::RailServices {}
         | Action::Shell { action: ShellAction::ToggleInspector {} } => rail::apply(s, action, tx),
+        Action::TaskServices { pane, action } => {
+            if s.task_services_key().as_deref() == Some(pane.as_str()) {
+                inspector::apply_services(s, crate::features::services::Slot::Task, *action, tx);
+            }
+        }
+        Action::Work { action } => work::apply(s, action),
+        Action::Tasks { action } => tasks::apply(s, action, tx),
         Action::SelectBox { .. }
         | Action::Boxes { action: BoxesAction::Confirm { .. } }
         | Action::Boxes { action: BoxesAction::ToggleArchived {} }
@@ -110,6 +117,7 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::IdentityReconnect { .. }
         | Action::IdentityRemove { .. } => {}
         Action::Shell { action: ShellAction::Home {} }
+        | Action::Shell { action: ShellAction::Work {} }
         | Action::Shell { action: ShellAction::NewManager {} }
         | Action::Shell { action: ShellAction::Review { .. } }
         | Action::Shell { action: ShellAction::Menu {} }

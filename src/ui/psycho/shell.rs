@@ -158,6 +158,8 @@ pub struct ShellSidebarModel {
     pub loaded: bool,
     /// Home is the open page.
     pub home: bool,
+    /// The Work page is.
+    pub work: bool,
     pub needs: Vec<Need>,
     /// The computer refused to list requests: *Nothing needs you* would be a guess.
     pub needs_unreadable: bool,
@@ -296,6 +298,7 @@ pub fn model(s: &State, animate: bool) -> ShellSidebarModel {
         show_computer: s.prefs.scope.is_none() && s.hosts.iter().filter(|h| h.connection().is_connected()).count() > 1,
         loaded: s.loaded(),
         home: super::home::shown(s),
+        work: super::work::shown(s),
         needs: needs(s),
         needs_unreadable: s.approvals.error().is_some(),
         needs_unread: s.approvals.unread(),
@@ -335,6 +338,7 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         Action::ToggleSidebar { key } => s.toggle_sidebar_section(&key),
         Action::OpenPoolResources { host } => s.open_pool_resources(&host),
         Action::Shell { action: ShellAction::Home {} } => s.open_home(),
+        Action::Shell { action: ShellAction::Work {} } => s.open_work(),
         Action::Shell { action: ShellAction::NewManager {} } => s.new_manager(),
         Action::Shell { action: ShellAction::Review { host, kind, id } } => {
             s.review_approval_row(Key { host, kind, id })

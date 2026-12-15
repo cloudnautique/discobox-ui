@@ -1,14 +1,15 @@
-//! `State`'s side of the terminals (`features/terminals`): what the selection and the details
-//! want shown in each slot, handed over as `Inputs`, and the entry points the views
+//! `State`'s side of the terminals (`features/terminals`): what the selection, the details and
+//! the task rail want shown in each slot, handed over as `Inputs`, and the entry points the views
 //! and the tick call.
 
 use super::State;
 use crate::client::attach::Status;
+use crate::features::task_rail::TaskTab;
 use crate::features::terminals::{Env, Inputs, Loaded, Scope, Slot, TerminalsMsg, Want};
 use crate::terminal::{Size, Terminal};
 
 impl State {
-    /// The running terminal a slot wants: the selected box's shown exec.
+    /// The running terminal a slot wants: the selected box's shown exec, or the task rail's.
     fn terminal_want(&self, slot: Slot) -> Option<Want> {
         if self.files_cover_terminal() {
             return None;
@@ -19,6 +20,14 @@ impl State {
                     Some(d.target()) == self.selection.selected() && Some(d.target()) == self.selection.live()
                 })?;
                 (details.target(), details.shown()?)
+            }
+            Slot::Task => {
+                let pane = self.active_task().filter(|pane| pane.tab() == TaskTab::Terminal)?;
+                let exec = &pane.terminal().as_ref()?.as_ref().ok()?.exec;
+                if !exec.is_harness() {
+                    return None;
+                }
+                (pane.target(), exec.as_ref())
             }
         };
         let host = self.host(&target.host)?;
@@ -48,6 +57,10 @@ impl State {
                             .is_none_or(|d| d.target() != *target || !d.loaded() && d.error().is_none())
                 })
                 .cloned(),
+            Slot::Task => self
+                .active_task()
+                .filter(|pane| pane.running() && pane.tab() == TaskTab::Terminal && pane.terminal().is_none())
+                .map(|pane| pane.target().clone()),
         }
     }
 

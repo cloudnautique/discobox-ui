@@ -103,6 +103,10 @@ impl DemoClient {
         self
     }
 
+    pub fn set_worker_approval_pending(&self, pending: bool) {
+        self.inner.lock().expect("demo fixture").worker_approval_pending = pending;
+    }
+
     /// Each read of an archiving box brings it closer to archived: the second one finds it done.
     fn settle_archiving(inner: &mut Inner) {
         let archiving: Vec<String> = inner

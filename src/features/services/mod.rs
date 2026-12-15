@@ -166,10 +166,11 @@ impl Forward {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Slot {
     Workspace,
+    Task,
 }
 
 impl Slot {
-    const ALL: [Self; 1] = [Self::Workspace];
+    const ALL: [Self; 2] = [Self::Workspace, Self::Task];
 
     fn index(self) -> usize {
         self as usize
@@ -333,13 +334,13 @@ impl Session {
 #[derive(Default)]
 pub struct Wiring {
     /// The box each slot points at.
-    targets: [Option<BoxRef>; 1],
+    targets: [Option<BoxRef>; 2],
     /// Boxes with a start or stop under way.
     pending: Vec<BoxRef>,
     /// The slot's services are on screen (or counted by a visible pill bar).
-    shown: [bool; 1],
+    shown: [bool; 2],
     /// A desktop is waiting for the listing's access key.
-    wants_key: [bool; 1],
+    wants_key: [bool; 2],
     /// How often the listing is re-read; `None` while it should not be.
     interval: Option<f64>,
 }
@@ -348,8 +349,14 @@ impl Wiring {
     /// What each slot is told by `of`: its box, whether its services are on screen, and whether a
     /// desktop waits for its key.
     pub fn new(pending: Vec<BoxRef>, interval: Option<f64>, of: impl Fn(Slot) -> (Option<BoxRef>, bool, bool)) -> Self {
-        let [workspace] = Slot::ALL.map(of);
-        Self { targets: [workspace.0], pending, shown: [workspace.1], wants_key: [workspace.2], interval }
+        let [workspace, task] = Slot::ALL.map(of);
+        Self {
+            targets: [workspace.0, task.0],
+            pending,
+            shown: [workspace.1, task.1],
+            wants_key: [workspace.2, task.2],
+            interval,
+        }
     }
 
     /// The listing is read while it is on screen, and while a desktop waits for its access key.
@@ -369,10 +376,11 @@ impl Wiring {
     }
 }
 
-/// Where a box's services are read: the workspace's selected box.
+/// The two places a box's services are read: the workspace's selected box and the task rail's.
 #[derive(Default)]
 pub struct Services {
     workspace: Session,
+    task: Session,
     /// Forwards of boxes that stopped being shown but are still running, kept to come back to.
     retained: HashMap<Identity, Bindings>,
 }
@@ -382,21 +390,32 @@ impl Services {
         &self.workspace
     }
 
+    pub fn task(&self) -> &Session {
+        &self.task
+    }
+
     pub fn session(&self, slot: Slot) -> &Session {
         match slot {
             Slot::Workspace => &self.workspace,
+            Slot::Task => &self.task,
         }
     }
 
     fn session_mut(&mut self, slot: Slot) -> &mut Session {
         match slot {
             Slot::Workspace => &mut self.workspace,
+            Slot::Task => &mut self.task,
         }
     }
 
     #[cfg(test)]
     pub(crate) fn workspace_mut(&mut self) -> &mut Session {
         &mut self.workspace
+    }
+
+    #[cfg(test)]
+    pub(crate) fn task_mut(&mut self) -> &mut Session {
+        &mut self.task
     }
 
     pub fn request_ports(&mut self) {
@@ -419,7 +438,7 @@ impl Services {
     pub fn wake(&self, view: &View, wiring: &Wiring) -> Option<f64> {
         Slot::ALL
             .into_iter()
-            .filter_map(|slot| self.session(slot).next_wake(self.ports_wake(view, slot), wiring.wanted(slot)))
+            .filter_map(|slot| self.session(slot).next_wake(self.ports_wake(view, wiring, slot), wiring.wanted(slot)))
             .reduce(f64::min)
     }
 

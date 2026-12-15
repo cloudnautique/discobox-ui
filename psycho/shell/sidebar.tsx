@@ -1,4 +1,4 @@
-// The new shell's sidebar (nav B, docs/design/new-shell/SPEC.md §1): Home on top; a tree of what
+// The new shell's sidebar (nav B, docs/design/new-shell/SPEC.md §1): Home and Work on top; a tree of what
 // needs you (approvals as rows you review), your managers with the workers under each, and every
 // other box; then Setup as three icons at the bottom: Harnesses (with where harnesses stand),
 // Credentials and Settings. Selection, the box menu and approvals go through Rust (`ShellSidebarModel`
@@ -237,7 +237,10 @@ export function shellSidebar(_view: unknown, m: ShellSidebarModel) {
             {m.computer !== undefined && m.computer.length > 10 && <text {...T.caption} noWrap truncate minW={0}>{m.computer}</text>}
           </>}
       </row>
-      <col gap={2}><Home selected={m.home} /></col>
+      <col gap={2}>
+        <Home selected={m.home} />
+        <NavRow k="nav-work" icon="inbox" label="Work" selected={m.work} onPress={() => dispatch({ type: "shell", action: { what: "work" } })} />
+      </col>
       <col grow={1} minH={0} gap={4} scrollY>
         <col gap={2} w="full">
           <row px={8} pt={10} pb={2} gap={6} align="center">

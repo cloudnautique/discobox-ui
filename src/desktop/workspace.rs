@@ -295,6 +295,59 @@ mod tests {
         }
     }
 
+    /// A worker's desktop opened from its task pane after the worker restarts never uses the
+    /// previous boot's key, even though the pane keeps showing the services it last listed.
+    #[test]
+    fn a_restarted_task_never_opens_with_the_previous_boots_key() {
+        use crate::features::services::Slot;
+        use crate::features::task_rail::TaskTab;
+        use std::sync::atomic::Ordering::Relaxed;
+
+        let client = Arc::new(Rebooting {
+            demo: DemoClient::new(false),
+            boots: Default::default(),
+            listing: std::sync::atomic::AtomicBool::new(true),
+        });
+        let host = crate::app::Host::new("local", "Fixture", "fixture", true, client.clone());
+        let mut s = State::new(vec![host], crate::prefs::Prefs::default());
+        s.jobs.set_inline(true);
+        s.connect_all();
+        let settle = |s: &mut State, at: f64| {
+            for _ in 0..4 {
+                s.tick(at);
+            }
+        };
+        settle(&mut s, 1.0);
+        let (lead, child) = (BoxRef::new("local", "demo-ui"), BoxRef::new("local", "demo-api"));
+        s.open_lead(lead);
+        s.open_task(child.clone());
+        s.pick_task_tab(TaskTab::Services);
+        s.box_action(&child, "start", None);
+        settle(&mut s, 1.0);
+        s.open_desktop_in(Slot::Task, child.clone());
+        settle(&mut s, 1.0);
+        assert_eq!(s.desktops.launched(&child).and_then(|l| l.token.as_deref()), Some("boot-1"));
+        s.desktops.close(&child);
+
+        s.box_action(&child, "stop", None);
+        settle(&mut s, 2.0);
+        // The box comes back with a new key, and this time the listing doesn't answer.
+        client.listing.store(false, Relaxed);
+        s.box_action(&child, "start", None);
+        settle(&mut s, 3.0);
+        assert!(s.find_box(&child).unwrap().has_running_runtime());
+        s.open_desktop_in(Slot::Task, child.clone());
+        settle(&mut s, 3.0);
+        assert!(s.desktops.launched(&child).is_none(), "opened with the previous boot's key");
+
+        // A fresh listing opens it with this boot's key.
+        s.tick(14.0);
+        client.listing.store(true, Relaxed);
+        s.open_desktop_in(Slot::Task, child.clone());
+        settle(&mut s, 14.0);
+        assert_eq!(s.desktops.launched(&child).and_then(|l| l.token.as_deref()), Some("boot-2"));
+    }
+
     /// A box's desktop opened after the box restarts never uses the previous boot's key, even
     /// though the panel keeps showing the services it last listed.
     #[test]

@@ -1,17 +1,18 @@
 //! `State`'s side of the Files pane (`features/files`): which box it is bound to, and what each
 //! entry point lends it.
 
-use super::State;
+use super::{BoxRef, State};
 use crate::client::files::Entry;
 use crate::cx::Cx;
 use crate::features::files::{Bound, Browser, Choice, FilesUpdate, Identity};
+use crate::features::task_rail::TaskTab;
 use rune::{DragItem, DragOutcome, Tx};
 use std::path::PathBuf;
 
 impl State {
-    /// The box the Files pane reads, once it can be read.
+    /// The box the Files pane (or a task's Files tab) reads, once it can be read.
     fn files_target(&self) -> Bound {
-        let target = if self.files.visible() { self.selection.selected()? } else { return None };
+        let target = if self.files.visible() { self.selection.selected()? } else { self.task_target(TaskTab::Files)? };
         let host = self.host(&target.host)?;
         let b = host.find(&target.id)?;
         (host.connection().is_connected()
@@ -38,6 +39,7 @@ impl State {
 
     pub fn sync_files(&mut self) -> bool {
         let current = self.files_target();
+        let task_files: Option<BoxRef> = self.task_target(TaskTab::Files).cloned();
         let details = &self.details;
         let execs_of = |identity: &Identity| {
             details
@@ -50,7 +52,7 @@ impl State {
                 .map(|d| d.execs().as_slice())
         };
         let mut cx = crate::cx!(self);
-        let changed = self.files.sync(&mut cx, current, &execs_of);
+        let changed = self.files.sync(&mut cx, current, task_files.as_ref(), &execs_of);
         self.settle();
         changed
     }

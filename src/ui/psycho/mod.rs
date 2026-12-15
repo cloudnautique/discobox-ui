@@ -41,11 +41,13 @@ pub mod settings;
 pub mod shell;
 pub mod signin;
 pub mod statusbar;
+pub mod tasks;
 pub mod usage;
 pub mod usage_card;
+pub mod work;
 pub mod workspace;
 
-pub use model::{Action, BoxesAction, ShellAction};
+pub use model::{Action, BoxesAction, ShellAction, TasksAction, WorkAction};
 
 use crate::app::State;
 use crate::theme::{Palette, font};
@@ -75,7 +77,7 @@ const EMBEDDED: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/psycho_sou
 
 /// The views `psycho/init.tsx` exports, each `name(view, model)`. Pinned on every VM start, so
 /// a hot reload that drops one shows an error in its place instead of a stale view.
-const VIEWS: [&str; 19] = [
+const VIEWS: [&str; 23] = [
     "settingsPage",
     "commands",
     "poolResources",
@@ -95,6 +97,10 @@ const VIEWS: [&str; 19] = [
     "onboardingHarness",
     "onboardingAgent",
     "signIn",
+    "workInbox",
+    "taskList",
+    "taskHeader",
+    "taskServices",
 ];
 
 /// What a view that couldn't draw shows in its place: a visible panel naming the view and why, never

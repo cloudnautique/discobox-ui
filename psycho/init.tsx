@@ -20,3 +20,6 @@ export { home } from "./shell/home";
 export { onboardingHarness } from "./onboarding/harness";
 export { onboardingAgent } from "./onboarding/agent";
 export { signIn } from "./signin/view";
+export { workInbox } from "./work/inbox";
+export { taskHeader, taskList } from "./work/rail";
+export { taskServices } from "./inspector/services";

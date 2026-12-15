@@ -6,8 +6,18 @@ import { Button } from "../kit/buttons";
 import { Dot, Pill, boxAttention, boxRunning } from "../kit/indicators";
 import { StateNote } from "../kit/notes";
 import { Avatar } from "../kit/avatar";
+import { TabBar, type TabItem } from "../kit/tabs";
 
 const PRIMARY: Record<string, string> = { start: "Start", stop: "Stop", unarchive: "Restore" };
+
+const MANAGER_TABS: TabItem<ManagerTab>[] = [
+  { id: "terminal", title: "Terminal", icon: "terminal" }, { id: "files", title: "Files", icon: "file" },
+  { id: "overview", title: "Overview", icon: "activity" }, { id: "reports", title: "Reports", icon: "doc" }, { id: "jobs", title: "Jobs", icon: "clock" },
+];
+const WORKER_TABS: TabItem<WorkerTab>[] = [
+  { id: "activity", title: "Activity", icon: "activity" }, { id: "terminal", title: "Terminal", icon: "terminal" }, { id: "files", title: "Files", icon: "file" },
+];
+const BOX_TABS: TabItem<"terminal" | "files">[] = [{ id: "terminal", title: "Terminal", icon: "terminal" }, { id: "files", title: "Files", icon: "file" }];
 
 /** Header B for a box (docs/design/new-shell/SPEC.md §2): the box and its state, Terminal and
  * Files inline, the pill bar, then Desktop, Details and the primary action. */
@@ -20,33 +30,19 @@ export function boxHeader(_view: unknown, m: BoxHeaderModel) {
   const pending = item.pending !== undefined;
   const primary = h.primary;
   const mgr = m.manager;
-  const tab = (t: string, icon: "terminal" | "file" | "activity" | "doc" | "clock", on: boolean, press: () => void) => (
-    <row key={`box-tab-${t}`} h={26} px={8} gap={5} center radius={7} {...(on ? { fill: "surface" as const, shadow: "control" as const } : {})}
-      role="tab" label={t} selected={on} cursor="pointer" focusable hover={on ? "surface" : "hover"}
-      {...(on ? {} : { onPress: press })}>
-      <icon size={14} color={on ? "text" : "text-secondary"}>{icon}</icon>
-      <text size={12.5} weight={500} color={on ? "text" : "text-secondary"} noWrap>{t}</text>
-    </row>
-  );
-  const MANAGER_TABS: [string, "terminal" | "file" | "activity" | "doc" | "clock", ManagerTab][] = [
-    ["Terminal", "terminal", "terminal"], ["Files", "file", "files"], ["Overview", "activity", "overview"], ["Reports", "doc", "reports"], ["Jobs", "clock", "jobs"],
-  ];
   const worker = m.worker;
-  const WORKER_TABS: [string, "terminal" | "file" | "activity" | "doc" | "clock", WorkerTab][] = [
-    ["Activity", "activity", "activity"], ["Terminal", "terminal", "terminal"], ["Files", "file", "files"],
-  ];
   const tabs = worker !== undefined
-    ? WORKER_TABS.map(([t, icon, id]) => tab(t, icon, worker === id, () => dispatch({ type: "shell", action: { what: "workerTab", tab: id } })))
+    ? <TabBar k="box-tab" label="Pane" tabs={WORKER_TABS} on={worker} onPick={(tab) => dispatch({ type: "shell", action: { what: "workerTab", tab } })} />
     : mgr !== undefined
-    ? MANAGER_TABS.map(([t, icon, id]) => tab(t, icon, mgr.tab === id, () => dispatch({ type: "shell", action: { what: "managerTab", tab: id } })))
-    : [tab("Terminal", "terminal", !h.filesVisible, () => dispatch({ type: "toggleFiles" })), tab("Files", "file", h.filesVisible, () => dispatch({ type: "toggleFiles" }))];
+    ? <TabBar k="box-tab" label="Pane" tabs={MANAGER_TABS} on={mgr.tab} onPick={(tab) => dispatch({ type: "shell", action: { what: "managerTab", tab } })} />
+    : <TabBar k="box-tab" label="Pane" tabs={BOX_TABS} on={h.filesVisible ? "files" : "terminal"} onPick={() => dispatch({ type: "toggleFiles" })} />;
   const hot = mgr !== undefined ? mgr.attention : attention;
   const pills = m.pills;
   return (
     <col w="full" fill="chrome">
       <row w="full" h={52} px={14} gap={10} align="center">
         <Avatar avatar={item.avatar} size={28} />
-        <col w={120} gap={0}>
+        <col w={pills.compact >= 5 ? 80 : 120} gap={0}>
           <text size={13} weight={600} color="text" noWrap truncate>{item.title}</text>
           <row gap={5} align="center">
             <Dot color={hot ? "accent" : running ? "success" : "text-tertiary"} ring={!hot && !running} size={6} />
@@ -55,7 +51,11 @@ export function boxHeader(_view: unknown, m: BoxHeaderModel) {
             </text>
           </row>
         </col>
-        <row gap={2} pad={3} radius={9} fill="selection" role="tablist" label="Pane">{tabs}</row>
+        {tabs}
+        {m.tasks !== undefined && <Button variant="icon" key="box-tasks" glyph="branch" help={m.tasks ? "Hide tasks" : "Show tasks"} on={m.tasks}
+          onPress={() => dispatch({ type: "tasks", action: { op: "toggle" } })} />}
+        {m.maximized && <Button variant="icon" key="box-restore-layout" glyph="minimize" help="Restore agent layout"
+          onPress={() => dispatch({ type: "tasks", action: { op: "maximize" } })} />}
         <box grow={1} minW={0} />
         <row key="pill-bar" gap={5} align="center" pad={3} radius={15} {...(pills.open ? { fill: "selection" as const } : {})}>
           {pills.needs > 0 && <Pill variant="action" k="pill-needs" text={`${pills.needs} needs you`} hot onPress={() => dispatch({ type: "shell", action: { what: "openPanel", tab: "overview" } })} />}

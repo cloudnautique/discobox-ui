@@ -55,6 +55,16 @@ pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El
         };
         return col().key("workspace").grow(1.0).h_full().min_w(0.0).fill(p.canvas).child(notice(s, p)).child(view);
     }
+    if super::psycho::work::shown(s) {
+        return col()
+            .key("workspace")
+            .grow(1.0)
+            .h_full()
+            .min_w(0.0)
+            .fill(p.canvas)
+            .child(notice(s, p))
+            .child(s.psycho.render("workInbox", &super::psycho::work::model(s, animate_lights), p));
+    }
     let Some((h, b)) = s.selected_box() else {
         // No box open: Home (§5), whether it was chosen or is what is left.
         return col()
@@ -119,12 +129,14 @@ pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El
             },
         )
     } else {
+        // The room a split has: the services rail's column is beside it.
+        let rail = if s.services_rail_showing() { super::psycho::rail::WIDTH + 1.0 } else { 0.0 };
         if s.files.visible() {
-            // The room the split has: the rail's column is beside it.
-            let rail = if s.services_rail_showing() { super::psycho::rail::WIDTH + 1.0 } else { 0.0 };
             files_split(s, b, width - rail, p)
         } else {
-            super::audit_tools::companion(s, super::shells::panes(s, b, p), p)
+            let terminal = super::audit_tools::companion(s, super::shells::panes(s, b, p), p);
+            let docked = if s.panel_showing() && s.prefs.panel_docked { super::psycho::panel::WIDTH } else { 0.0 };
+            super::task_rail::attach(s, terminal, width - docked - rail, animate_lights, p)
         }
     };
     // One shape whether the panel is tucked, floating or docked, so the terminal keeps its place
@@ -186,6 +198,7 @@ pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El
                 s.panel_showing(),
                 s.worker_tab(),
                 super::psycho::workspace::box_state(s, h, b),
+                (s.has_tasks(), s.task_rail_visible(), s.in_focus_mode()),
             ),
             (
                 super::psycho::panel::usage(s, h, b).pill,

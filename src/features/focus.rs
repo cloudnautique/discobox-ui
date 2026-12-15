@@ -1,10 +1,13 @@
-//! Where the keyboard is wanted next: focus mode (the sidebar hides) and the agent's terminal.
+//! Where the keyboard is wanted next: focus mode (*Maximize Agent*: the sidebar, the task rail and
+//! the companion shells hide) and the agent's terminal.
 
 use crate::app::BoxRef;
 
 #[derive(Default)]
 pub struct Focus {
     mode: bool,
+    /// The box and terminal that were in front when focus mode began, to bring back after it.
+    front: Option<(BoxRef, String)>,
     agent: Option<BoxRef>,
     /// A click on a pane wants the keyboard once that pane's terminal is the live one.
     terminal: bool,
@@ -15,14 +18,16 @@ impl Focus {
         self.mode
     }
 
-    /// Flips focus mode; true when it is now on.
-    pub fn toggle_mode(&mut self) -> bool {
-        self.mode = !self.mode;
-        self.mode
+    /// Focus mode begins; `front` is the terminal it covers.
+    pub fn enter_mode(&mut self, front: Option<(BoxRef, String)>) {
+        self.mode = true;
+        self.front = front;
     }
 
-    pub fn leave_mode(&mut self) {
+    /// Focus mode ends; returns the terminal that was in front before it.
+    pub fn leave_mode(&mut self) -> Option<(BoxRef, String)> {
         self.mode = false;
+        self.front.take()
     }
 
     /// The agent of `target` takes the keyboard once its terminal is live.
