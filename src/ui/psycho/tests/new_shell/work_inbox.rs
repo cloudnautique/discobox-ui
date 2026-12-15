@@ -115,8 +115,8 @@ fn a_lead_row_opens_its_work_and_its_menu_leaves_the_page_alone() {
     assert!(s.selection.selected().is_none() && !s.task_rail.is_open());
 }
 
-/// A worker whose manager is gone from view is a lead of its own: it opens on its terminal, not on
-/// its Activity page, or its rail would stay hidden.
+/// A manager left on one of its pages opens from Work on its terminal, or its rail would stay
+/// hidden.
 #[test]
 fn a_manager_opens_from_work_on_its_terminal() {
     let mut s = inbox();
