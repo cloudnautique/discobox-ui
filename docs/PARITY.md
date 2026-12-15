@@ -51,7 +51,6 @@ The new shell is the only window. The classic window had these, and the new shel
 - The harness usage shelf and its details sheet. The Harnesses page and the panel's Usage cover usage.
 - The Computers section and its per-computer context menu (Copy Address); the brand-row computers menu replaces the section.
 - Most of the **per-computer context menu**: Show All Computers, Show Workspace, Retry now, Connect and Disconnect. Connect and Retry now are in Settings › Connections, Disconnect on the `q` chord and the app menu.
-- Box links no longer **remember the last editor** (`lastBoxEditor` is still written, nothing reads it).
 - The **Services chord** (`S 0`) used to toggle a task-rail pane; it now opens the panel at Services and never closes it.
 - **Shift/⌘-click** on sidebar rows still builds a multi-selection and paints it, with no action behind it (kept deliberately, for bulk actions to come back on top).
 
