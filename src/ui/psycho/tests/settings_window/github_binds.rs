@@ -174,3 +174,41 @@ fn an_answer_to_another_question_is_refused() {
         assert!(g.error.as_deref().is_some_and(|e| e.contains("That computer changed")), "{what}: {:?}", g.error);
     }
 }
+
+/// cx5:t15. The chooser's keys follow what its rows say (the App's name and owner), not only the
+/// client ids behind them.
+#[test]
+fn the_chooser_keys_follow_the_names_and_owners_of_the_apps() {
+    let chooser = |name: &str, owner: &str| {
+        let mut w = catalog_window(Tab::Credentials);
+        area::apply(&mut w, Action::IdentityAddApp {}, None);
+        w.github_app_name = rune::TextEdit::new(name);
+        w.github_app_owner = rune::TextEdit::new(owner);
+        for _ in 0..3 {
+            area::apply(&mut w, Action::IdentityAppStep {}, None);
+        }
+        let gone = github(&w).apps[1].client_id.clone();
+        area::apply(&mut w, Action::IdentityRemoveApp { client_id: gone }, None);
+        area::apply(&mut w, Action::IdentityConnect { bot: true }, None);
+        let rt = runtime(w, true);
+        keys(&rt, "choose-with-")
+    };
+    let first = chooser("alpha-app", "acme");
+    assert!(first.len() >= 2, "{first:?}");
+    assert_ne!(first, chooser("beta-app", "acme"), "another name is another question");
+    assert_ne!(first, chooser("alpha-app", "other-org"), "so is another owner");
+}
+
+/// cx5:t7. Start over carries the setup target it was drawn for: a held press can't forget another App.
+#[test]
+fn start_over_changes_key_with_the_setup_target() {
+    let mut w = catalog_window(Tab::Credentials);
+    area::apply(&mut w, Action::IdentityAddApp {}, None);
+    area::apply(&mut w, Action::IdentityAppStep {}, None);
+    let mut rt = runtime(w, true);
+    let before = keys(&rt, "app-start-over");
+    assert_eq!(before.len(), 1, "{before:?}");
+    rt.state.github_app_name = rune::TextEdit::new("another-name");
+    redraw(&mut rt, 1.0);
+    assert_ne!(before, keys(&rt, "app-start-over"));
+}
