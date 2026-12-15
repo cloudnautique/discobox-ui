@@ -3,8 +3,8 @@
 use super::icons;
 use super::widgets::{button, confirmation, field, icon_button, sheet, spinner};
 use crate::app::shells::ShellDialog;
-use crate::app::terminal::Slot;
 use crate::app::{Details, State};
+use crate::features::terminals::Slot;
 use crate::model::{Exec, Sandbox, Screen};
 use crate::theme::{Palette, font};
 use rune::{El, PopupItem, PopupMenu, ScrollSpec, Tx, col, el, icon, row, text};

@@ -261,7 +261,7 @@ fn task_files_open_preview_and_stage_worker_files() {
     settle_terminal(&mut s);
     assert_eq!(s.files.directory, "/workspace/pagination");
     assert!(s.terminal().is_some());
-    assert!(s.terminal_in(terminal::Slot::Task).is_none());
+    assert!(s.terminal_in(crate::features::terminals::Slot::Task).is_none());
 
     let mut rt = Runtime::new(s, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
     rt.on_key = Some(crate::on_key);

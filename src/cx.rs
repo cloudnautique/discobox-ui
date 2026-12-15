@@ -357,6 +357,11 @@ impl<'a> Cx<'a> {
         *self.notice = Some((text.into(), is_error));
     }
 
+    /// Wakes the UI when a stream (a terminal session) has something to say.
+    pub fn stream_waker(&self) -> impl Fn() + Send + Sync + 'static {
+        self.jobs.stream_waker()
+    }
+
     /// Runs `work` off the UI thread; its answer is a message the dispatcher delivers.
     pub fn spawn(&mut self, work: impl FnOnce() -> Msg + Send + 'static) {
         self.jobs.spawn(work);

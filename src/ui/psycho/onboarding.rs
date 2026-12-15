@@ -516,7 +516,7 @@ pub fn agent_step(s: &State, h: &crate::app::Host, b: &crate::model::Sandbox, an
 fn terminal_key(s: &State, target: &crate::app::BoxRef) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut h = std::hash::DefaultHasher::new();
-    let slot = crate::app::terminal::Slot::Workspace;
+    let slot = crate::features::terminals::Slot::Workspace;
     s.terminal().map(|t| (t.revision(), t.size().cols, t.size().rows)).hash(&mut h);
     format!("{:?}", s.terminal_status(slot)).hash(&mut h);
     s.previous_terminal(slot).is_some().hash(&mut h);

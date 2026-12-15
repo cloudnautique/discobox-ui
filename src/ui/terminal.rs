@@ -6,7 +6,7 @@ use alacritty_terminal::vte::ansi::{Color as AnsiColor, CursorShape};
 use rune::{Color, El, Phase, TextStyle, col, el, icon, row, text};
 
 use crate::app::State;
-use crate::app::terminal::Slot;
+use crate::features::terminals::Slot;
 use crate::terminal::{self, CELL_HEIGHT, CELL_WIDTH, Edit, Size, Terminal};
 use crate::theme::{Palette, font};
 

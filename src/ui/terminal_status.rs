@@ -1,8 +1,8 @@
 use super::icons;
 use super::widgets::{button, confirmation, sheet, spinner};
 use crate::app::State;
-use crate::app::terminal::Slot;
 use crate::client::attach::Status;
+use crate::features::terminals::Slot;
 use crate::theme::{Palette, font};
 use rune::{El, ScrollSpec, Tx, col, el, icon, row, text};
 
@@ -80,11 +80,11 @@ fn previous_button(slot: Slot, p: &Palette) -> El {
         false,
         p,
     )
-    .on_press(move |s: &mut State| s.previous_terminal_open = Some(slot))
+    .on_press(move |s: &mut State| s.terminals.set_previous_open(Some(slot)))
 }
 
 pub fn previous_output(s: &State, p: &Palette) -> El {
-    let Some(slot) = s.previous_terminal_open else { return el() };
+    let Some(slot) = s.terminals.previous_open() else { return el() };
     let Some(output) = s.previous_terminal(slot) else { return el() };
     let content = col().h(440.0).w_full().radius(6.0).fill(p.terminal_bg).child(
         col()
@@ -105,7 +105,8 @@ pub fn previous_output(s: &State, p: &Palette) -> El {
             }
         }))
         .child(
-            button("terminal-previous-done", "Done", true, p).on_press(|s: &mut State| s.previous_terminal_open = None),
+            button("terminal-previous-done", "Done", true, p)
+                .on_press(|s: &mut State| s.terminals.set_previous_open(None)),
         );
     sheet(
         "terminal-previous-output",
@@ -119,6 +120,6 @@ pub fn previous_output(s: &State, p: &Palette) -> El {
             p,
         ),
         p,
-        |s: &mut State| s.previous_terminal_open = None,
+        |s: &mut State| s.terminals.set_previous_open(None),
     )
 }

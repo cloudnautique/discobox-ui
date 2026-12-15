@@ -94,7 +94,7 @@ fn init() -> State {
     s.prefs_path = prefs_path;
     s.ledger = ledger::Ledger::open();
     shell_flags(&mut s);
-    s.live_terminals = !std::env::args().any(|arg| arg == "--snap" || arg.starts_with("--snap="));
+    s.terminals.set_live(!std::env::args().any(|arg| arg == "--snap" || arg.starts_with("--snap=")));
     if !problems.is_empty() {
         s.notice = Some((problems.join(" · "), true));
     }
@@ -498,7 +498,7 @@ fn demo_scene(s: &mut State) {
         s.prefs.app_appearance = theme::Appearance::from_key(&key);
     }
     s.prefs_path = None;
-    s.live_terminals = false;
+    s.terminals.set_live(false);
     s.selection.deselect();
     s.jobs.set_inline(true);
     s.connect_all();
@@ -517,7 +517,7 @@ fn refused_scene(s: &mut State) {
     s.prefs.shell_layout = prefs::ShellLayout::Managers;
     s.prefs.inspector_open = false;
     s.prefs_path = None;
-    s.live_terminals = false;
+    s.terminals.set_live(false);
     s.selection.deselect();
     s.jobs.set_inline(true);
     s.connect_all();
@@ -1450,7 +1450,7 @@ fn main() {
             ("terminal-previous", |s| {
                 demo_box_scene(s, "demo-ui");
                 s.terminal_scene(client::attach::Status::Disconnected(String::new()));
-                s.previous_terminal_open = Some(app::terminal::Slot::Workspace);
+                s.terminals.set_previous_open(Some(features::terminals::Slot::Workspace));
             }),
             ("terminal-saved", |s| {
                 demo_box_scene(s, "demo-ui");

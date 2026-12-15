@@ -24,7 +24,7 @@ impl State {
 
     /// Restore the last box on this computer. Demo fixtures select their first row by default.
     pub(super) fn restore_selection(&mut self, host: &str) {
-        let fallback = if !self.live_terminals || self.host(host).is_some_and(Host::is_demo) {
+        let fallback = if !self.terminals.live() || self.host(host).is_some_and(Host::is_demo) {
             self.visible_boxes().first().map(|(h, b)| BoxRef::new(&h.id, &b.id))
         } else {
             None

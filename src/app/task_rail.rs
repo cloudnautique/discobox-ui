@@ -303,7 +303,7 @@ impl State {
         let Some(project) = h.project_id.clone() else { return };
         let generation = h.generation;
         let connected = h.connection.is_connected() && self.task_rail.surface.pane().unwrap().generation == generation;
-        let live = running && (h.is_demo() || self.live_terminals && h.client.terminal_transport().is_some());
+        let live = running && (h.is_demo() || self.terminals.live() && h.client.terminal_transport().is_some());
         let client = h.client.clone();
         self.task_rail.next_ticket += 1;
         let ticket = self.task_rail.next_ticket;

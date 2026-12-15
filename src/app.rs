@@ -22,7 +22,7 @@ mod shell_glue;
 pub mod shells;
 mod sidebar_glue;
 pub mod task_rail;
-pub(crate) mod terminal;
+mod terminals_glue;
 mod window_glue;
 
 use crate::client::ClientError;
@@ -108,10 +108,7 @@ pub enum Msg {
     PoolResources(pool_resources::Target, pool_resources::Reply),
     Boxes(Box<crate::features::boxes::BoxesMsg>),
     Details(Box<crate::features::details::DetailsMsg>),
-    Terminal {
-        scope: terminal::Scope,
-        event: crate::client::attach::Event,
-    },
+    Terminals(Box<crate::features::terminals::TerminalsMsg>),
 }
 
 struct WorkCache {
@@ -149,13 +146,9 @@ pub struct State {
     /// The selection allowed to attach after a direct pick or a successful Start.
     pub(crate) details: crate::features::details::Following,
     pub task_rail: task_rail::TaskRail,
-    terminal: Option<terminal::Pane>,
-    terminal_cache: Vec<terminal::Pane>,
-    task_terminal: Option<terminal::Pane>,
-    pub live_terminals: bool,
+    pub(crate) terminals: crate::features::terminals::Terminals,
     /// The id of the box this app runs in, if it runs in one: the server won't let a box open itself.
     pub own_box: Option<String>,
-    pub previous_terminal_open: Option<terminal::Slot>,
     pub editor: editor::EditorState,
     pub extras: audit_tools::WorkspaceExtras,
     pub services: crate::services::Session,
@@ -234,12 +227,8 @@ impl State {
             extras: Default::default(),
             approvals: crate::features::approvals::Approvals::default(),
             usage: crate::usage::Usage::default(),
-            terminal: None,
-            terminal_cache: Vec::new(),
-            task_terminal: None,
-            live_terminals: false,
+            terminals: Default::default(),
             own_box: crate::hosts::own_box_id().map(str::to_owned),
-            previous_terminal_open: None,
             services: crate::services::Session::default(),
             task_services: crate::services::Session::default(),
             shell_dialog: None,
@@ -688,7 +677,7 @@ impl State {
     pub fn apply(&mut self, msg: Msg, now: f64) -> bool {
         match msg {
             Msg::Services { slot, epoch, update } => self.apply_services(slot, epoch, update, now),
-            Msg::Terminal { scope, event } => self.apply_terminal(&scope, event),
+            Msg::Terminals(message) => self.update_terminals(*message),
             Msg::Approvals(message) => self.update_approvals(*message, now),
             Msg::Editor(update) => match *update {
                 editor::Update::Discovered { id, launchers, cli } => self.apply_editor_discovery(id, launchers, cli),
@@ -716,7 +705,7 @@ impl State {
             | Msg::Approvals(_)
             | Msg::ReadFinished { .. }
             | Msg::Editor(_)
-            | Msg::Terminal { .. } => unreachable!(),
+            | Msg::Terminals(_) => unreachable!(),
             Msg::NewBox(update) => self.apply_new_box(update),
             Msg::SourceDelivered { target, generation, result } => {
                 self.apply_source_delivery(target, generation, result)

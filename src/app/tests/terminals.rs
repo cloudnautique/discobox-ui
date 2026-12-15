@@ -239,24 +239,42 @@ fn an_attached_pane_keeps_output_across_tab_switches_and_ignores_stale_events() 
     let agent = s.terminal_scope().unwrap();
     s.terminal_scene(Status::Connected);
     s.apply(
-        Msg::Terminal { scope: agent.clone(), event: Event::Output(bytes::Bytes::from_static(b"agent output")) },
+        Msg::from(crate::features::terminals::TerminalsMsg::Event {
+            scope: agent.clone(),
+            event: Event::Output(bytes::Bytes::from_static(b"agent output")),
+        }),
         1.0,
     );
     s.cycle_terminal(1);
     s.tick(1.0);
     assert!(s.terminal_scope().as_ref() != Some(&agent));
-    s.apply(Msg::Terminal { scope: agent.clone(), event: Event::Status(Status::Disconnected(String::new())) }, 1.0);
+    s.apply(
+        Msg::from(crate::features::terminals::TerminalsMsg::Event {
+            scope: agent.clone(),
+            event: Event::Status(Status::Disconnected(String::new())),
+        }),
+        1.0,
+    );
     assert!(!s.terminal().unwrap().all_text().contains("agent output"));
 
     s.cycle_terminal(-1);
     s.tick(1.0);
-    assert_eq!(s.terminal_status(terminal::Slot::Workspace), Some(&Status::Disconnected(String::new())));
-    assert!(s.previous_terminal(terminal::Slot::Workspace).unwrap().contains("agent output"));
+    assert_eq!(
+        s.terminal_status(crate::features::terminals::Slot::Workspace),
+        Some(&Status::Disconnected(String::new()))
+    );
+    assert!(s.previous_terminal(crate::features::terminals::Slot::Workspace).unwrap().contains("agent output"));
 
     s.connect("local");
     s.tick(1.0);
-    s.apply(Msg::Terminal { scope: agent, event: Event::Status(Status::Stalled) }, 1.0);
-    assert_ne!(s.terminal_status(terminal::Slot::Workspace), Some(&Status::Stalled));
+    s.apply(
+        Msg::from(crate::features::terminals::TerminalsMsg::Event {
+            scope: agent,
+            event: Event::Status(Status::Stalled),
+        }),
+        1.0,
+    );
+    assert_ne!(s.terminal_status(crate::features::terminals::Slot::Workspace), Some(&Status::Stalled));
 }
 
 #[test]
@@ -265,10 +283,10 @@ fn selecting_a_running_box_creates_a_session_without_selecting_one_at_launch() {
 
     let mut s = live_terminal_fixture();
     assert!(s.selection.selected().is_none());
-    assert!(s.terminal.is_none());
+    assert!(!s.terminals.has_workspace_pane());
     s.select(r("demo-ui"));
     settle_terminal(&mut s);
-    assert_eq!(s.terminal_status(terminal::Slot::Workspace), Some(&Status::Connecting));
+    assert_eq!(s.terminal_status(crate::features::terminals::Slot::Workspace), Some(&Status::Connecting));
     assert!(s.terminal().is_some());
 }
 
@@ -281,8 +299,8 @@ fn restoring_the_last_running_box_stays_passive_until_the_user_selects_it() {
 
     assert_eq!(s.selection.selected(), Some(&target));
     assert!(s.details.current().unwrap().screen.is_some());
-    assert!(s.terminal.is_none());
-    assert!(s.terminal_cache.is_empty());
+    assert!(!s.terminals.has_workspace_pane());
+    assert!(s.terminals.cached() == 0);
     assert_eq!(client.attach_attempts(), 0);
     assert!(client.operations("demo-ui").contains(&Operation::Screen));
 
@@ -295,7 +313,7 @@ fn restoring_the_last_running_box_stays_passive_until_the_user_selects_it() {
 #[test]
 fn restoring_a_selection_across_computers_keeps_the_saved_box_passive() {
     let (mut s, first) = live_terminal_fixture_with_prefs(Prefs::default());
-    let second = Arc::new(terminal::TerminalFixture::new());
+    let second = Arc::new(crate::features::terminals::TerminalFixture::new());
     s.hosts.add(Host::new("other", "Second Fixture", "fixture", false, second.clone()));
     s.connect("other");
     settle_terminal(&mut s);
@@ -332,7 +350,7 @@ fn selecting_a_stopped_box_reads_the_snapshot_without_an_attach_or_action() {
     s.refresh_services_in(crate::services::Slot::Workspace);
     settle_terminal(&mut s);
 
-    assert!(s.terminal.is_none());
+    assert!(!s.terminals.has_workspace_pane());
     assert!(s.details.current().unwrap().screen.as_ref().unwrap().exited);
     assert!(s.files.identity.is_none());
     assert!(!s.services.is_available());
@@ -357,7 +375,7 @@ fn selecting_a_stopped_box_reads_the_snapshot_without_an_attach_or_action() {
 #[test]
 fn keyboard_navigation_attaches_and_box_links_show_a_preview() {
     use crate::client::attach::Status;
-    use terminal::Slot;
+    use crate::features::terminals::Slot;
 
     let mut s = live_terminal_fixture();
     let running = r("demo-ui");
@@ -384,8 +402,8 @@ fn keyboard_navigation_attaches_and_box_links_show_a_preview() {
 #[test]
 fn opening_a_running_task_attaches_its_concrete_agent_without_attaching_the_lead() {
     use crate::client::attach::Status;
+    use crate::features::terminals::Slot;
     use task_rail::TerminalPreview;
-    use terminal::Slot;
 
     let mut s = live_terminal_fixture();
     let lead = r("demo-ui");
@@ -418,16 +436,16 @@ fn opening_a_running_task_attaches_its_concrete_agent_without_attaching_the_lead
     s.take_agent_focus();
     settle_terminal(&mut s);
     assert!(s.terminal_in(Slot::Workspace).is_none());
-    assert!(s.task_terminal.is_none());
-    assert!(s.terminal_cache.is_empty());
+    assert!(!s.terminals.has_task_pane());
+    assert!(s.terminals.cached() == 0);
 }
 
 #[test]
 fn opening_a_stopped_task_shows_a_saved_screen_and_waits_for_start() {
     use crate::client::attach::Status;
+    use crate::features::terminals::Slot;
     use rune::{Env, Runtime};
     use task_rail::TerminalPreview;
-    use terminal::Slot;
 
     let (mut s, client) = live_terminal_fixture_with_prefs(Prefs::default());
     let child = r("demo-api");
@@ -460,8 +478,8 @@ fn opening_a_stopped_task_shows_a_saved_screen_and_waits_for_start() {
 #[test]
 fn the_onboarding_terminal_attaches_like_a_boxs_own() {
     use crate::client::attach::Status;
+    use crate::features::terminals::Slot;
     use rune::{Env, Runtime};
-    use terminal::Slot;
 
     let (mut s, client) = live_terminal_fixture_with_prefs(Prefs::default());
     s.open_onboarding_agent(&r("demo-ui"));
@@ -482,9 +500,9 @@ fn the_onboarding_terminal_attaches_like_a_boxs_own() {
 #[test]
 fn clicking_the_task_terminal_routes_typing_and_terminal_keys_to_the_worker() {
     use crate::client::attach::Input;
+    use crate::features::terminals::Slot;
     use crate::terminal::{Size, Terminal};
     use rune::{Env, Key, KeyEvent, Mods, Runtime};
-    use terminal::Slot;
 
     let mut s = live_terminal_fixture();
     let child = r("demo-api");
@@ -523,7 +541,7 @@ fn clicking_the_task_terminal_routes_typing_and_terminal_keys_to_the_worker() {
 #[test]
 fn switching_tasks_detaches_the_old_worker_and_hands_off_to_the_workspace() {
     use crate::client::attach::{Event, Status};
-    use terminal::Slot;
+    use crate::features::terminals::Slot;
 
     let mut s = live_terminal_fixture();
     let lead = r("demo-ui");
@@ -543,14 +561,20 @@ fn switching_tasks_detaches_the_old_worker_and_hands_off_to_the_workspace() {
     s.open_task(other.clone());
     assert!(s.terminal_mut_in(Slot::Task).is_none());
     settle_terminal(&mut s);
-    assert!(s.terminal_cache.is_empty());
+    assert!(s.terminals.cached() == 0);
     let other_scope = s.terminal_scope_in(Slot::Task).unwrap();
     assert!(first_scope != other_scope);
-    s.apply(Msg::Terminal { scope: other_scope.clone(), event: Event::Status(Status::Connected) }, 1.0);
+    s.apply(
+        Msg::from(crate::features::terminals::TerminalsMsg::Event {
+            scope: other_scope.clone(),
+            event: Event::Status(Status::Connected),
+        }),
+        1.0,
+    );
 
     s.select(other);
     settle_terminal(&mut s);
-    assert!(s.task_terminal.is_none());
+    assert!(!s.terminals.has_task_pane());
     assert!(s.terminal_scope().as_ref() == Some(&other_scope));
     assert_eq!(s.terminal_status(Slot::Workspace), Some(&Status::Connected));
 }
@@ -558,10 +582,16 @@ fn switching_tasks_detaches_the_old_worker_and_hands_off_to_the_workspace() {
 #[test]
 fn switching_running_boxes_keeps_up_to_eight_hidden_sessions_across_computers() {
     use crate::client::attach::{Event, Status};
-    use terminal::{HIDDEN_SESSION_LIMIT, Slot};
+    use crate::features::terminals::{HIDDEN_SESSION_LIMIT, Slot};
 
     let mut s = live_terminal_fixture();
-    s.hosts.add(Host::new("other", "Second Fixture", "fixture", false, Arc::new(terminal::TerminalFixture::new())));
+    s.hosts.add(Host::new(
+        "other",
+        "Second Fixture",
+        "fixture",
+        false,
+        Arc::new(crate::features::terminals::TerminalFixture::new()),
+    ));
     s.connect("other");
     settle_terminal(&mut s);
     let template = s.hosts[0].find("demo-ui").unwrap().clone();
@@ -580,19 +610,25 @@ fn switching_running_boxes_keeps_up_to_eight_hidden_sessions_across_computers() 
         settle_terminal(&mut s);
         assert_eq!(s.terminal_status(Slot::Workspace), Some(&Status::Connecting));
         let scope = s.terminal_scope().unwrap();
-        s.apply(Msg::Terminal { scope, event: Event::Status(Status::Connected) }, 1.0);
-        assert_eq!(s.terminal_cache.len(), index.min(HIDDEN_SESSION_LIMIT));
+        s.apply(
+            Msg::from(crate::features::terminals::TerminalsMsg::Event {
+                scope,
+                event: Event::Status(Status::Connected),
+            }),
+            1.0,
+        );
+        assert_eq!(s.terminals.cached(), index.min(HIDDEN_SESSION_LIMIT));
     }
 
     s.select(targets[1].clone());
     settle_terminal(&mut s);
     assert_eq!(s.terminal_status(Slot::Workspace), Some(&Status::Connected));
-    assert_eq!(s.terminal_cache.len(), HIDDEN_SESSION_LIMIT);
+    assert_eq!(s.terminals.cached(), HIDDEN_SESSION_LIMIT);
 
     s.select(targets[0].clone());
     settle_terminal(&mut s);
     assert_eq!(s.terminal_status(Slot::Workspace), Some(&Status::Connecting));
-    assert_eq!(s.terminal_cache.len(), HIDDEN_SESSION_LIMIT);
+    assert_eq!(s.terminals.cached(), HIDDEN_SESSION_LIMIT);
 }
 
 #[test]

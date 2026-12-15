@@ -49,12 +49,14 @@ pub(super) fn live_terminal_fixture() -> State {
     live_terminal_fixture_with_prefs(Prefs::default()).0
 }
 
-pub(super) fn live_terminal_fixture_with_prefs(prefs: Prefs) -> (State, Arc<terminal::TerminalFixture>) {
-    let client = Arc::new(terminal::TerminalFixture::new());
+pub(super) fn live_terminal_fixture_with_prefs(
+    prefs: Prefs,
+) -> (State, Arc<crate::features::terminals::TerminalFixture>) {
+    let client = Arc::new(crate::features::terminals::TerminalFixture::new());
     let host = Host::new("local", "Fixture", "fixture", true, client.clone());
     let mut s = State::new(vec![host], prefs);
     // Inline jobs perform fixture reads and never poll the websocket worker.
-    s.live_terminals = true;
+    s.terminals.set_live(true);
     s.jobs.set_inline(true);
     s.connect_all();
     settle_terminal(&mut s);
