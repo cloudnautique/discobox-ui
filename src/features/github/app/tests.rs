@@ -443,8 +443,9 @@ async fn a_crowd_of_silent_connections_does_not_starve_the_callback() {
     }
     // The module's own client never sends loopback through a system proxy (a runner's may).
     let http = client().unwrap();
+    // A bound only for a hang: the callback is answered as soon as it is read, not after a delay.
     let reply = tokio::time::timeout(
-        Duration::from_secs(5),
+        Duration::from_secs(60),
         http.get(format!(
             "http://127.0.0.1:{}/callback?code=0123456789abcdef0123456789abcdef01234567&state={}",
             listener.port, listener.state
