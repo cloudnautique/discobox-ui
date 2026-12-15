@@ -69,6 +69,7 @@ function Workers({ m, all }: { m: PanelModel; all?: boolean }) {
 }
 
 function Jobs({ m }: { m: PanelModel }) {
+  if (m.jobsError !== undefined) return <Muted>{`Can’t read its jobs: ${m.jobsError}`}</Muted>;
   if (m.jobs.length === 0) return <Muted>No jobs yet.</Muted>;
   return (
     <col w="full" gap={5}>

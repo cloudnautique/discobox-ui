@@ -74,6 +74,10 @@ pub struct PanelModel {
     pub workers: Vec<WorkerRow>,
     /// A manager's wakes, soonest first, and what it wrote lately.
     pub jobs: Vec<managers::JobRow>,
+    /// Why the wakes couldn't be read: *No jobs yet* would be a guess.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub jobs_error: Option<String>,
     pub activity: Vec<managers::ActivityLine>,
     /// The box's facts, as the separate Details view listed them.
     pub facts: Vec<super::inspector::Fact>,
@@ -249,6 +253,12 @@ pub fn box_menu(s: &State, tx: &mut rune::Tx) {
 pub fn model(s: &State, h: &Host, b: &Sandbox, animate: bool) -> PanelModel {
     let manager = crate::features::managers::is_manager(b);
     let details = super::inspector::model(s, h, b);
+    let (jobs, jobs_error) = if manager {
+        let files = managers::files_view(s, h, b);
+        (files.jobs, files.error)
+    } else {
+        (Vec::new(), None)
+    };
     PanelModel {
         docked: s.prefs.panel_docked,
         tab: tab(s, manager),
@@ -260,7 +270,8 @@ pub fn model(s: &State, h: &Host, b: &Sandbox, animate: bool) -> PanelModel {
         needs_unreadable: s.approvals.error().is_some(),
         needs_unread: s.approvals.unread(),
         workers: if manager { managers::worker_rows(s, h, b) } else { Vec::new() },
-        jobs: if manager { managers::files_view(s, h, b).jobs } else { Vec::new() },
+        jobs,
+        jobs_error,
         activity: if manager { managers::activity(s, h, b) } else { Vec::new() },
         facts: {
             let mut facts = details.facts;

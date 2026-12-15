@@ -142,6 +142,19 @@ fn a_manager_this_sign_in_does_not_lead_says_so_instead_of_claiming_it_is_empty(
 }
 
 #[test]
+fn the_panel_says_a_refused_read_of_the_wakes_instead_of_no_jobs_yet() {
+    let mut s = refused();
+    s.select(BoxRef::new("demo", "demo-manager"));
+    s.set_manager_tab(ManagerTab::Overview);
+    s.tick(10.0);
+    s.tick(10.0);
+    s.open_panel(PanelTab::Overview);
+    let a11y = scene(s);
+    says(&a11y, &["Can\u{2019}t read its jobs"]);
+    never_says(&a11y, &["No jobs yet."]);
+}
+
+#[test]
 fn a_refused_read_of_a_managers_box_is_not_repeated_every_fifteen_seconds() {
     let mut s = refused();
     // Home asked first; this pins the manager page's own read.

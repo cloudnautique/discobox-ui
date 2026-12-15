@@ -1604,7 +1604,11 @@ needsUnread: boolean, workers: Array<WorkerRow>,
 /**
  * A manager's wakes, soonest first, and what it wrote lately.
  */
-jobs: Array<JobRow>, activity: Array<ActivityLine>, 
+jobs: Array<JobRow>, 
+/**
+ * Why the wakes couldn't be read: *No jobs yet* would be a guess.
+ */
+jobsError?: string, activity: Array<ActivityLine>, 
 /**
  * The box's facts, as the separate Details view listed them.
  */
