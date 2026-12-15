@@ -1187,8 +1187,10 @@ impl Accounts {
         self.busy = Some(format!("Saving {} on this computer…", login.login));
         let who = login.login.clone();
         // Whether the organisations the login reaches differ from those of the secret it renews.
+        // (The login's own account is always among them, so it is left out of the comparison.)
+        let own = login.login.to_ascii_lowercase();
         let owners = |list: &[String]| {
-            let mut v: Vec<String> = list.iter().map(|o| o.to_ascii_lowercase()).collect();
+            let mut v: Vec<String> = list.iter().map(|o| o.to_ascii_lowercase()).filter(|o| *o != own).collect();
             v.sort();
             v.dedup();
             v
