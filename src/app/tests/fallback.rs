@@ -108,6 +108,14 @@ mod no_real_server {
         let _ = Prefs::load();
     }
 
+    /// sec4:N5. Under test the preferences path is never answered, from the environment or
+    /// otherwise: a variable that happened to be set could name the person's own file.
+    #[test]
+    #[should_panic(expected = "real preferences path")]
+    fn the_preferences_path_is_never_answered_under_test() {
+        let _ = crate::prefs::path();
+    }
+
     #[test]
     fn the_real_ledger_is_never_opened_under_test() {
         let mut ledger = crate::ledger::Ledger::open();

@@ -147,6 +147,9 @@ impl State {
         if self.prefs.scope.as_ref().is_some_and(|id| self.host(id).is_none()) {
             self.prefs.scope = None;
         }
+        // A delivery that waited for a computer that is gone has nowhere to go.
+        let hosts = &self.hosts;
+        self.pending_deliveries.retain(|r| hosts.find(&r.target.host).is_some());
     }
 }
 

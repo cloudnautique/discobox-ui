@@ -217,3 +217,47 @@ fn a_failed_create_answered_after_a_reconnect_still_shows_its_error() {
     assert!(!d.creating, "it can be tried again");
     assert!(d.error.as_deref().is_some_and(|e| e.contains("Refresh the box list")), "{:?}", d.error);
 }
+
+/// sec4:N4. A cache delivery is sent only to the server that made the box: the same computer name
+/// answered by another server (another key) gets nothing.
+#[test]
+fn a_delivery_for_another_server_is_not_sent_to_this_one() {
+    let (mut s, server) = lab();
+    let made = {
+        let mut b = s.host("lab").unwrap().boxes()[0].clone();
+        b.id = "made-elsewhere".into();
+        b.project_id = s.host("lab").unwrap().project_id().unwrap().to_owned();
+        b
+    };
+    let mut receipt = crate::features::new_box::Receipt::of("lab", &s.host("lab").unwrap().server_key(), &made);
+    receipt.cache = true;
+    receipt.server = "discobox://another-server".into();
+    s.deliver_source(receipt.clone());
+    s.tick(1.0);
+    assert_eq!(delivered(&server), 0, "another server's box is not delivered here");
+    assert!(s.pending_deliveries.is_empty() && s.notice.is_some(), "and the person is told");
+    // The same receipt for this server goes through.
+    receipt.server = s.host("lab").unwrap().server_key();
+    s.deliver_source(receipt);
+    for _ in 0..3 {
+        s.tick(2.0);
+    }
+    assert_eq!(delivered(&server), 1);
+}
+
+/// A delivery that waited for a computer which is removed is dropped with it.
+#[test]
+fn a_delivery_waiting_for_a_removed_computer_is_dropped() {
+    use crate::features::hosts::Connection;
+    let (mut s, _server) = lab();
+    s.open_new_box();
+    s.tick(0.0);
+    s.new_box.as_mut().unwrap().repository = TextEdit::new("example/project");
+    s.create_new_box();
+    *s.hosts.find_mut("lab").unwrap().connection_mut() = Connection::Connecting;
+    s.tick(0.0);
+    assert_eq!(s.pending_deliveries.len(), 1);
+    s.hosts.replace(Vec::new());
+    s.forget_missing_hosts();
+    assert!(s.pending_deliveries.is_empty());
+}

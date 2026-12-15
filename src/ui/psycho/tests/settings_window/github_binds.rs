@@ -131,3 +131,46 @@ fn the_setup_cards_buttons_change_key_with_the_fields() {
     redraw(&mut rt, 2.0);
     assert_ne!(after, keys(&rt, "app-create"), "so is the name");
 }
+
+/// sec4:N4. An answer to *Which GitHub app?* for another login, kind or asking is refused: this
+/// fails when the `choosing` check is taken out of the handler.
+#[test]
+fn an_answer_to_another_question_is_refused() {
+    for (what, edit) in [
+        (
+            "another login",
+            (|a: &mut Action| {
+                if let Action::IdentityConnectWith { login, .. } = a {
+                    *login = "someone-else".into()
+                }
+            }) as fn(&mut Action),
+        ),
+        ("another kind", |a| {
+            if let Action::IdentityConnectWith { bot, .. } = a {
+                *bot = !*bot
+            }
+        }),
+        ("another asking", |a| {
+            if let Action::IdentityConnectWith { question, .. } = a {
+                *question += 1
+            }
+        }),
+    ] {
+        let mut w = two_apps();
+        area::apply(&mut w, Action::IdentityConnect { bot: true }, None);
+        let choose = github(&w).flow.expect("the choice");
+        let mut answer = Action::IdentityConnectWith {
+            client_id: choose.apps[0].client_id.clone(),
+            bot: true,
+            again: None,
+            scope: choose.scope.clone(),
+            login: choose.login.clone().unwrap_or_default(),
+            question: choose.question,
+        };
+        edit(&mut answer);
+        area::apply(&mut w, answer, None);
+        let g = github(&w);
+        assert!(g.flow.as_ref().is_none_or(|f| f.stage == "choose"), "{what}: no sign-in began");
+        assert!(g.error.as_deref().is_some_and(|e| e.contains("That computer changed")), "{what}: {:?}", g.error);
+    }
+}
