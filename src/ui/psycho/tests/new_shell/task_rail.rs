@@ -185,6 +185,25 @@ fn maximizing_from_a_page_shows_the_agent_and_restoring_goes_back_to_the_page() 
     }
 }
 
+/// The panel's Usage link leaves a maximized box for a page with no box header: the way back is
+/// still on screen.
+#[test]
+fn a_page_reached_while_maximized_offers_the_layout_back() {
+    let mut rt = runtime(rail());
+    assert!(rt.find("page-restore-layout").is_none());
+    press(&mut rt, "tasks-maximize");
+    press(&mut rt, "pill-usage");
+    // Below the panel's fold, as someone tabbing to it presses it.
+    assert!(rt.accessibility_action("panel-usage", rune::accesskit::Action::Click, None));
+    rt.frame(rt.state.now + 0.02);
+    assert!(rt.state.in_focus_mode() && rt.find("nav-home").is_none());
+    assert!(rt.find("box-restore-layout").is_none(), "Harnesses has no box header");
+    says(&rt.a11y_json(), &["Restore agent layout"]);
+    press(&mut rt, "page-restore-layout");
+    assert!(!rt.state.in_focus_mode() && rt.find("nav-home").is_some());
+    assert!(rt.find("page-restore-layout").is_none());
+}
+
 #[test]
 fn a_task_card_opens_its_terminal_tabs_and_back() {
     let mut rt = runtime(rail());

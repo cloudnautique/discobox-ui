@@ -10,9 +10,8 @@ use rune::{El, col, el, icon, row, text};
 
 pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El {
     if let Some(tab) = super::psycho::harnesses::shown(s) {
-        return col().key("workspace").grow(1.0).h_full().min_w(0.0).fill(p.canvas).child(notice(s, p)).child(
-            s.psycho.render("harnessesPage", &super::psycho::harnesses::model(s, tab, animate_lights, width), p),
-        );
+        let model = super::psycho::harnesses::model(s, tab, animate_lights, width);
+        return page(s, s.psycho.render("harnessesPage", &model, p), p);
     }
     if super::psycho::signin::shown(s) {
         let model = super::psycho::signin::model(s, animate_lights);
@@ -27,7 +26,7 @@ pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El
                 s.psycho.render("signIn", &model, p)
             }),
         };
-        return col().key("workspace").grow(1.0).h_full().min_w(0.0).fill(p.canvas).child(notice(s, p)).child(view);
+        return page(s, view, p);
     }
     if let Some(step) = super::psycho::onboarding::shown(s) {
         let view = match step {
@@ -53,28 +52,14 @@ pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El
                 }
             },
         };
-        return col().key("workspace").grow(1.0).h_full().min_w(0.0).fill(p.canvas).child(notice(s, p)).child(view);
+        return page(s, view, p);
     }
     if super::psycho::work::shown(s) {
-        return col()
-            .key("workspace")
-            .grow(1.0)
-            .h_full()
-            .min_w(0.0)
-            .fill(p.canvas)
-            .child(notice(s, p))
-            .child(s.psycho.render("workInbox", &super::psycho::work::model(s, animate_lights), p));
+        return page(s, s.psycho.render("workInbox", &super::psycho::work::model(s, animate_lights), p), p);
     }
     let Some((h, b)) = s.selected_box() else {
         // No box open: Home (§5), whether it was chosen or is what is left.
-        return col()
-            .key("workspace")
-            .grow(1.0)
-            .h_full()
-            .min_w(0.0)
-            .fill(p.canvas)
-            .child(notice(s, p))
-            .child(s.psycho.render("home", &super::psycho::home::model(s, width, animate_lights), p));
+        return page(s, s.psycho.render("home", &super::psycho::home::model(s, width, animate_lights), p), p);
     };
     let revision = s.inventory_view_revision();
     let manager_page = s.selected_manager().is_some() && s.manager_tab().is_page();
@@ -220,6 +205,27 @@ pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El
         },
     );
     col().key("workspace").grow(1.0).h_full().min_w(0.0).fill(p.canvas).child(header).child(notice(s, p)).child(body)
+}
+
+/// A page with no box header. Reached while the agent is maximized it has no sidebar either, so it
+/// carries *Restore agent layout* itself.
+fn page(s: &State, view: El, p: &Palette) -> El {
+    let restore = if s.in_focus_mode() {
+        row()
+            .key("page-restore")
+            .w_full()
+            .px(14.0)
+            .py(8.0)
+            .fill(p.chrome)
+            .border_sides([0.0, 0.0, 1.0, 0.0], p.border)
+            .child(
+                super::widgets::button("page-restore-layout", "Restore agent layout", false, p)
+                    .on_press(State::toggle_focus_mode),
+            )
+    } else {
+        el()
+    };
+    col().key("workspace").grow(1.0).h_full().min_w(0.0).fill(p.canvas).child(restore).child(notice(s, p)).child(view)
 }
 
 /// Files: split beside the terminal (stacked in a narrow window), with a draggable
