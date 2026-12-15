@@ -61,7 +61,9 @@ pub enum Flow {
     /// The code is on screen and the person has not approved it on GitHub yet.
     Code { bot: bool, client_id: String, code: String, uri: String, opened: bool, again: Option<String> },
     /// More than one App could sign this login in: which?
-    Choose { bot: bool, again: Option<String> },
+    /// `scope` and `login` are the computer and the login being reconnected, as they were when the
+    /// question was asked: the answer is applied only to those.
+    Choose { bot: bool, again: Option<String>, scope: String, login: String },
     /// Approved: the account that was made.
     Connected { login: String },
 }

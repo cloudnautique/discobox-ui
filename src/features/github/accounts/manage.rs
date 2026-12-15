@@ -50,6 +50,14 @@ impl Accounts {
         true
     }
 
+    /// The question *Which GitHub app?* is still the one that was asked: the same kind of login,
+    /// computer and login being reconnected (cx3:t11, t12).
+    pub fn choosing(&self, bot: bool, again: Option<&str>, scope: &str, login: &str) -> bool {
+        matches!(&self.flow, Flow::Choose { bot: b, again: a, scope: s, login: l }
+            if *b == bot && a.as_deref() == again && s == scope && l == login)
+            && again.is_none_or(|id| self.accounts.iter().any(|a| a.id == id && a.login == login))
+    }
+
     /// A press on a row drawn for another computer (or another connection) is not applied.
     pub fn refuse_stale_row(&mut self) {
         self.error = Some("That computer changed. Nothing was changed; look at its logins again.".into());

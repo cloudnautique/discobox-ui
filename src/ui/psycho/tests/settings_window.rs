@@ -240,7 +240,17 @@ fn github_accounts_live_in_settings_credentials() {
     let choose = page(&w).github.unwrap().flow.expect("the choice");
     assert_eq!((choose.stage.as_str(), choose.apps.len()), ("choose", 2));
     let with = choose.apps[0].client_id.clone();
-    area::apply(&mut w, Action::IdentityConnectWith { client_id: with, bot: true, again: None }, None);
+    area::apply(
+        &mut w,
+        Action::IdentityConnectWith {
+            client_id: with,
+            bot: true,
+            again: None,
+            scope: choose.scope.clone(),
+            login: choose.login.clone().unwrap_or_default(),
+        },
+        None,
+    );
     let flow = page(&w).github.unwrap().flow.expect("the code");
     assert_eq!((flow.stage.as_str(), flow.bot, flow.code.is_empty()), ("code", true, false));
     area::apply(&mut w, Action::IdentityApprove {}, None);

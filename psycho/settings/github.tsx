@@ -186,7 +186,7 @@ function Device({ f, m }: { f: FlowModel; m: GithubModel }) {
               <text {...CALLOUT_SEMIBOLD} noWrap truncate>{a.name}</text>
               <text {...CAPTION} noWrap>{`Owner: ${a.owner}`}</text>
             </col>
-            <Button key={`choose-with-${a.clientId}`} title="Sign in with this app" variant="prominent" onPress={() => dispatch({ type: "identityConnectWith", clientId: a.clientId, bot: f.bot, again: f.again ?? null })} />
+            <Button key={`choose-with-${a.clientId}`} title="Sign in with this app" variant="prominent" onPress={() => dispatch({ type: "identityConnectWith", clientId: a.clientId, bot: f.bot, again: f.again ?? null, scope: f.scope, login: f.login ?? "" })} />
           </row>
         ))}
         <row><Button key="choose-cancel" title="Cancel" onPress={() => dispatch({ type: "identityCancel" })} /></row>

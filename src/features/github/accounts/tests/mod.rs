@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 
 mod links;
+mod reads;
 
 fn project(host: &str, generation: u64) -> Project {
     Project {
@@ -215,7 +216,7 @@ fn several_apps_are_listed_chosen_between_and_forgotten_without_touching_github(
     );
 
     a.connect(&mut Ax::new(&env, &mut jobs, |u| u), false, None, None);
-    assert!(matches!(a.flow, Flow::Choose { bot: false, again: None }), "{:?}", a.flow);
+    assert!(matches!(a.flow, Flow::Choose { bot: false, again: None, .. }), "{:?}", a.flow);
     a.connect(&mut Ax::new(&env, &mut jobs, |u| u), false, None, Some("B".into()));
     assert!(matches!(&a.flow, Flow::Code { client_id, .. } if client_id == "B"), "{:?}", a.flow);
     // Reconnecting a login uses the App it came through, without asking.
@@ -755,31 +756,4 @@ fn every_secret_is_listed_by_the_github_section_or_the_generic_list() {
     assert!(is_github_account(&named_bare) && is_github_account(&github));
     let listed = accounts_of(&[both, named_elsewhere, named_bare, github], &[]);
     assert_eq!(listed.iter().map(|a| a.id.as_str()).collect::<Vec<_>>(), ["c", "d"]);
-}
-
-/// cc2:M5, cx2:t34/t103. A read begun before a removal, landing after the read that follows it,
-/// can't bring the removed login back: every read is numbered and an older one is dropped.
-#[test]
-fn an_older_read_cannot_restore_a_removed_login() {
-    let mut jobs = Jobs::<Update>::new();
-    let on = env(project("A", 1));
-    let mut a = Accounts::default();
-    let scope = on.scope().unwrap().clone();
-    let one = json!({"id":"s1","name":"github-you","type":"oauth","routes":[]});
-    let older = a.next_read();
-    let newer = a.next_read();
-    let read = |seq, secrets| Update::Read {
-        scope: scope.clone(),
-        seq,
-        secrets: Ok(secrets),
-        rejections: Ok(vec![]),
-        removal_error: None,
-    };
-    a.apply(&mut Ax::new(&on, &mut jobs, |u| u), read(newer, vec![]));
-    assert!(a.accounts.is_empty(), "the read after the removal");
-    a.apply(&mut Ax::new(&on, &mut jobs, |u| u), read(older, vec![one.clone()]));
-    assert!(a.accounts.is_empty(), "the older read doesn't restore it");
-    let latest = a.next_read();
-    a.apply(&mut Ax::new(&on, &mut jobs, |u| u), read(latest, vec![one]));
-    assert_eq!(a.accounts.len(), 1, "a later read lands");
 }

@@ -79,6 +79,8 @@ pub struct FlowModel {
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub again: Option<String>,
+    /// The computer the question was asked on (stage `choose`): the answer carries it back.
+    pub scope: String,
     /// The App the code is for (stage `code`).
     pub app: String,
     /// The account made or reconnected, once connected.
@@ -324,10 +326,11 @@ pub fn model(w: &Settings, animate: bool) -> GithubModel {
             reconnecting: again.is_some(),
             apps: Vec::new(),
             again: None,
+            scope: String::new(),
             app: ids.apps().iter().find(|a| &a.client_id == client_id).map(|a| a.name.clone()).unwrap_or_default(),
             login: None,
         }),
-        Flow::Choose { bot, again } => Some(FlowModel {
+        Flow::Choose { bot, again, scope, login } => Some(FlowModel {
             stage: "choose".into(),
             bot: *bot,
             code: String::new(),
@@ -335,8 +338,9 @@ pub fn model(w: &Settings, animate: bool) -> GithubModel {
             reconnecting: again.is_some(),
             apps: ids.usable().into_iter().map(app_row).collect(),
             again: again.clone(),
+            scope: scope.clone(),
             app: String::new(),
-            login: None,
+            login: Some(login.clone()),
         }),
         Flow::Connected { login } => Some(FlowModel {
             stage: "connected".into(),
@@ -346,6 +350,7 @@ pub fn model(w: &Settings, animate: bool) -> GithubModel {
             reconnecting: false,
             apps: Vec::new(),
             again: None,
+            scope: String::new(),
             app: String::new(),
             login: Some(login.clone()),
         }),
@@ -422,7 +427,9 @@ pub fn apply(w: &mut Settings, action: Action) {
         Action::IdentityRemoveApp { client_id } => GithubStep::RemoveApp(client_id),
         Action::IdentitySetUpAgain { client_id } => GithubStep::SetUpAgain(client_id),
         Action::IdentityCheckAgain { client_id } => GithubStep::CheckAgain(client_id),
-        Action::IdentityConnectWith { client_id, bot, again } => GithubStep::ConnectWith { client_id, bot, again },
+        Action::IdentityConnectWith { client_id, bot, again, scope, login } => {
+            GithubStep::ConnectWith { client_id, bot, again, scope, login }
+        }
         Action::IdentityOpenSettings {} => GithubStep::OpenSettings,
         Action::IdentityOpenInstall {} => GithubStep::OpenInstall,
         Action::IdentityRemove { id, scope } => GithubStep::Remove(id, scope),

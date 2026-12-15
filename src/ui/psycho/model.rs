@@ -297,10 +297,13 @@ pub enum Action {
     IdentityCheckAgain {
         client_id: String,
     },
+    /// `scope` and `login` are what the chooser was asked for (`FlowModel`).
     IdentityConnectWith {
         client_id: String,
         bot: bool,
         again: Option<String>,
+        scope: String,
+        login: String,
     },
     /// `scope` is the computer the row was drawn for (`AccountRow::scope`).
     IdentityReconnect {

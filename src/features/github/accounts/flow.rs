@@ -140,7 +140,9 @@ impl Accounts {
                     "None of your GitHub apps can sign in. Finish setting one up, or set up again.".into()
                 });
             } else {
-                self.flow = Flow::Choose { bot, again };
+                let scope = env.scope().map(|s| s.key()).unwrap_or_default();
+                let login = old.as_ref().map(|a| a.login.clone()).unwrap_or_default();
+                self.flow = Flow::Choose { bot, again, scope, login };
             }
             return;
         };
