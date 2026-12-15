@@ -492,3 +492,21 @@ fn the_chooser_opens_a_stopped_box_on_its_saved_screen() {
     assert_eq!(s.selected_box().unwrap().1.lifecycle(), Lifecycle::Stopped);
     assert!(s.details.current().unwrap().screen.as_ref().unwrap().exited);
 }
+
+/// A report read over a connection that was replaced before it answered says nothing of the fresh
+/// cache: it doesn't fill it, and doesn't clear the busy flag of the read that is on now.
+#[test]
+fn a_report_read_from_a_replaced_connection_does_not_land_in_the_fresh_cache() {
+    use crate::features::managers::Managers;
+    let mut s = State::new(vec![demo_host("local", "This Computer")], Prefs::default());
+    let target = r("demo-api");
+    let generation = s.host("local").unwrap().generation;
+    s.managers.set_empty_for_test(&target, generation);
+    s.managers.set_reading_for_test(&target);
+    s.update_managers(Managers::reply_for_test(&target, generation.wrapping_sub(1), "old.md"));
+    let files = s.managers.files(&target).unwrap();
+    assert!(files.reports.is_empty() && files.latest.is_none(), "the old material wasn't published");
+    // The read on the live connection is taken.
+    s.update_managers(Managers::reply_for_test(&target, generation, "new.md"));
+    assert_eq!(s.managers.files(&target).unwrap().reports.len(), 1);
+}

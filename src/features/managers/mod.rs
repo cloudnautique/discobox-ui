@@ -108,8 +108,14 @@ impl Managers {
     }
 
     fn apply(&mut self, cx: &mut Cx, reply: Reply) {
+        // A read is display data: one asked over a connection that has since been replaced says
+        // nothing of the fresh cache, which was cleared when the connection changed.
         let current = cx.host(&reply.target.host).map(|h| h.generation);
-        let Some(files) = self.by_box.get_mut(&key(&reply.target)).filter(|f| Some(f.generation) == current) else {
+        let Some(files) = self
+            .by_box
+            .get_mut(&key(&reply.target))
+            .filter(|f| Some(f.generation) == current && f.generation == reply.generation)
+        else {
             return;
         };
         files.reading = false;
@@ -154,6 +160,22 @@ impl Managers {
     pub fn set_empty_for_test(&mut self, target: &BoxRef, generation: u64) {
         let files = ManagerFiles { generation, loaded: true, next: f64::INFINITY, ..Default::default() };
         self.by_box.insert(key(target), files);
+    }
+
+    /// A read of one report, as the job brings it back, and a read marked as in flight (tests).
+    #[cfg(test)]
+    pub fn reply_for_test(target: &BoxRef, generation: u64, report: &str) -> ManagersMsg {
+        let report = files::Report { name: report.into(), path: report.into(), modified: None };
+        let read =
+            files::Read { reports: vec![report], wakes: Vec::new(), latest: Some("an old report".into()), body: None };
+        ManagersMsg::Files(Reply { target: target.clone(), generation, result: Ok(read) })
+    }
+
+    #[cfg(test)]
+    pub fn set_reading_for_test(&mut self, target: &BoxRef) {
+        if let Some(files) = self.by_box.get_mut(&key(target)) {
+            files.reading = true;
+        }
     }
 
     #[cfg(test)]
