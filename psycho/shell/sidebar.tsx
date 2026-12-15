@@ -178,7 +178,7 @@ function Bulk({ b }: { b: BulkBar }) {
   return (
     <SelectionBar k="box-selection-bar" bind={b.bind} title={`${b.count} selected`} hint={b.hint}
       aside={<Link k="select-all-boxes" onPress={() => dispatch({ type: "boxes", action: { kind: "selectAll" } })}>Select All</Link>}>
-      <Button key="bulk-actions" variant="menu" title="Actions…" disabled={!b.ready} opacity={b.ready ? 1 : 0.5}
+      <Button key="bulk-actions" title="Actions…" disabled={!b.ready} opacity={b.ready ? 1 : 0.5}
         onPress={() => dispatch({ type: "boxes", action: { kind: "bulkMenu" } })} />
     </SelectionBar>
   );
