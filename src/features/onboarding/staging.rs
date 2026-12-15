@@ -188,80 +188,85 @@ pub(super) fn refuses_api(message: &str) -> bool {
 /// repository's own layout: `~/.discobox/proposals/files/<path>`.
 pub const FILES_DIR: &str = "~/.discobox/proposals/files";
 
-impl State {
+impl Onboarding {
     /// The sheet-made manager runs: the files its agent edited are copied in, as the agent does
     /// itself when it makes the manager, so both ways end the same.
-    pub(super) fn copy_staged_files(&mut self) {
-        let o = &self.onboarding;
-        let (Some(staged), Some(manager)) = (o.staged.clone(), o.created.clone()) else { return };
-        if o.copying {
+    pub(super) fn copy_staged_files(&mut self, cx: &mut Cx) {
+        let (Some(staged), Some(manager)) = (self.staged.clone(), self.created.clone()) else { return };
+        if self.copying {
             return;
         }
-        let Some(h) = self.host(&manager.host) else { return };
+        let Some(h) = cx.host(&manager.host) else { return };
         let Some(b) = h.find(&manager.id).filter(|b| b.has_running_runtime()) else { return };
         let Some(project) = h.project_id.clone() else { return };
         let access =
             Access { client: h.client.clone(), project, sandbox: manager.id.clone(), progress: Arc::new(|_| {}) };
         // The workspace is where the box checked its source out.
         let url = b.config.source.as_ref().and_then(|s| s["url"].as_str()).map(str::to_owned).or_else(|| {
-            o.proposal
+            self.proposal
                 .as_ref()
                 .map(|p| Some(p.config_repo.clone()).filter(|c| !c.is_empty()).unwrap_or_else(|| p.factory.clone()))
         });
         let repo = checkout_dir(b.config.source.as_ref(), url.as_deref());
         let (host, generation) = (h.id.clone(), h.generation);
-        let attempt = self.onboarding.attempt;
-        let (manager, kept) = (manager.clone(), staged.clone());
-        self.onboarding.copying = true;
-        self.jobs.spawn(move || {
+        let attempt = self.attempt;
+        let kept = staged.clone();
+        self.copying = true;
+        cx.spawn(move || {
             let result = crate::net::transport::runtime().block_on(upload_staged(access, &staged, &repo));
-            Msg::OnboardingFiles(Box::new(FilesReply { host, generation, manager, attempt, staged: kept, result }))
+            Msg::from(OnboardingMsg::Files(Box::new(FilesReply {
+                host,
+                generation,
+                manager,
+                attempt,
+                staged: kept,
+                result,
+            })))
         });
     }
 
-    pub(crate) fn apply_onboarding_files(&mut self, reply: FilesReply) {
+    pub(super) fn apply_files(&mut self, cx: &mut Cx, reply: FilesReply) {
         // The answer to an upload is about the manager's box, which a reconnect doesn't change, so
         // it is taken whichever connection it came over: dropping it would leave `copying` set and
         // lose the outcome (and, if it failed, the pointer to the saved files).
-        if self.host(&reply.host).is_none() {
+        if cx.host(&reply.host).is_none() {
             return;
         }
         // An upload for a conversation that was left says nothing to this one and frees nothing of
         // its own; if it failed, the files are kept for the person.
-        if reply.attempt != self.onboarding.attempt {
+        if reply.attempt != self.attempt {
             if let Err(e) = reply.result {
                 let path = reply.staged.keep();
-                self.notice = Some((
+                let title = cx.view().box_title(&reply.manager);
+                cx.notice(
                     format!(
-                        "The edited files couldn’t be copied into {}. {} They are saved in {} on this computer.",
-                        self.box_title(&reply.manager),
+                        "The edited files couldn’t be copied into {title}. {} They are saved in {} on this computer.",
                         e.message,
                         path.display()
                     ),
                     true,
-                ));
+                );
             }
             return;
         }
-        let o = &mut self.onboarding;
-        o.copying = false;
+        self.copying = false;
         match reply.result {
             Ok(n) => {
-                o.staged = None;
-                o.files_note =
+                self.staged = None;
+                self.files_note =
                     Some(format!("Copied {n} edited file{} into the manager.", if n == 1 { "" } else { "s" }));
                 // The files are safe in the manager: now the Getting started box can go.
-                if let Some(source) = o.pending_archive.take() {
-                    self.box_action(&source.agent, "archive", None);
+                if let Some(source) = self.pending_archive.take() {
+                    cx.emit(Effect::BoxAction(source.agent, "archive"));
                 }
             }
             // One try: the person is told, and the files stay in the Getting started box's folder.
             Err(e) => {
                 // The folder stays, so nothing the agent edited is lost with a failed copy.
                 // And the Getting started box is kept too: it still holds them.
-                o.pending_archive = None;
-                let saved = o.staged.take().map(|s| s.keep());
-                o.files_note = Some(match saved {
+                self.pending_archive = None;
+                let saved = self.staged.take().map(|s| s.keep());
+                self.files_note = Some(match saved {
                     Some(path) => format!(
                         "Couldn’t copy the edited files into the manager. {} They are saved in {} on this computer, and still in {FILES_DIR} of the Getting started box.",
                         e.message,

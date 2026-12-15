@@ -103,13 +103,13 @@ function Proposal({ p, agent, computer }: { p: ProposalCard; agent: string; comp
           <text {...T.caption} wrap>{`You created ${p.name} from ${p.factory}. It’s a box of its own, not part of this one.`}</text>
           {p.filesNote !== undefined && <text {...T.caption} wrap>{p.filesNote}</text>}
           <row gap={8}>
-            <Btn k="onboarding-open-manager" kind="primary" onPress={() => dispatch({ type: "onboardingOpenManager" })}>{`Open ${p.name}`}</Btn>
+            <Btn k="onboarding-open-manager" kind="primary" onPress={() => dispatch({ type: "onboarding", action: { kind: "openManager" } })}>{`Open ${p.name}`}</Btn>
           </row>
         </col>
       ) : (
         <col w="full" gap={8}>
           <row gap={8}>
-            <Btn k="onboarding-create" kind="primary" disabled={p.state === "creating"} onPress={() => dispatch({ type: "onboardingCreate" })}>{p.state === "creating" ? "Creating…" : p.note !== undefined ? "Try again" : "Create it"}</Btn>
+            <Btn k="onboarding-create" kind="primary" disabled={p.state === "creating"} onPress={() => dispatch({ type: "onboarding", action: { kind: "create" } })}>{p.state === "creating" ? "Creating…" : p.note !== undefined ? "Try again" : "Create it"}</Btn>
           </row>
           {p.note !== undefined && <text {...T.caption} color="accent" wrap>{p.note}</text>}
           <text {...T.caption} wrap>{`Proposed by ${agent}${computer !== undefined ? ` on ${computer}` : ""}. Discobox creates it as you; the agent can’t create boxes.`}</text>
@@ -153,7 +153,7 @@ function HandOverCard({ h }: { h: HandOver }) {
       <text {...T.caption} wrap>A copy of the manager repository is public if its repository is, so manager.yaml must hold no personal data.</text>
       {h.created ? (
         <row gap={8}>
-          <Btn k="onboarding-open-manager" kind="primary" onPress={() => dispatch({ type: "onboardingOpenManager" })}>{`Open ${h.name}`}</Btn>
+          <Btn k="onboarding-open-manager" kind="primary" onPress={() => dispatch({ type: "onboarding", action: { kind: "openManager" } })}>{`Open ${h.name}`}</Btn>
         </row>
       ) : (
         <text {...T.caption} wrap>It makes the manager when you say yes in the chat. Nothing is created before that.</text>
@@ -185,7 +185,7 @@ export function onboardingAgent(_view: unknown, m: AgentStepModel) {
               : m.resting === "failed" ? "Getting started failed to start. Use Harness settings, or start it again from the sidebar."
               : "Getting started is stopped. Start it to carry on the conversation."}
           </text>
-          {m.canStart && <Btn k="onboarding-resume" kind="primary" onPress={() => dispatch({ type: "onboardingResume" })}>Start it</Btn>}
+          {m.canStart && <Btn k="onboarding-resume" kind="primary" onPress={() => dispatch({ type: "onboarding", action: { kind: "resume" } })}>Start it</Btn>}
         </row>
       )}
       <row w="full" grow={1} minH={0}>

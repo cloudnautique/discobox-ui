@@ -51,29 +51,27 @@ pub(super) fn meta_missing(b: &Sandbox, name: &str, tags: &BTreeMap<String, Stri
     !(has_tags && has_name)
 }
 
-impl State {
+impl Onboarding {
     /// *Create it*: the manager, as you, a box of its own (not a child of the onboarding box),
     /// tagged `manager`, `factory` and `repo`, with the Discobox API on. Once: pressing it again changes
-    /// nothing, and after a failure it only finishes what failed (no second box).
-    pub fn create_proposed_manager(&mut self) {
-        let o = &self.onboarding;
-        let (Some(proposal), Some(source)) =
-            (o.proposal.clone().filter(Proposal::can_create), self.onboarding_source())
-        else {
+    /// nothing, and after a failure it only finishes what failed (no second box). `hue` is the next
+    /// in the managers' order; the GitHub choice is read, never changed, here.
+    pub fn create(&mut self, cx: &mut Cx, github: &Github, hue: &'static str) {
+        let (Some(proposal), Some(source)) = (self.proposal.clone().filter(Proposal::can_create), self.source()) else {
             return;
         };
         let agent = source.agent.clone();
-        if o.creating || o.created.is_some() {
+        if self.creating || self.created.is_some() {
             return;
         }
         // A token to paste that isn't there, or a picked secret that has gone, waits.
-        let Some(plan) = self.github.plan(self.proposal_reach().as_ref()) else { return };
-        let Some(h) = self.host(&agent.host).filter(|h| h.connection.is_connected()) else { return };
+        let Some(plan) = github.plan(self.reach().as_ref()) else { return };
+        let Some(h) = cx.host(&agent.host).filter(|h| h.connection.is_connected()) else { return };
         // The box exists and only its name and tags failed: finish those, don't make a second box.
-        if let Some(pending) = self.onboarding.manager_meta.clone() {
-            self.onboarding.creating = true;
-            self.onboarding.create_error = None;
-            self.spawn_meta(&pending.target, &pending.name, pending.tags, Some(pending.source));
+        if let Some(pending) = self.manager_meta.clone() {
+            self.creating = true;
+            self.create_error = None;
+            self.spawn_meta(cx, &pending.target, &pending.name, pending.tags, Some(pending.source));
             return;
         }
         let Some(harness) = h.find(&agent.id).and_then(|b| b.config.harness_config_id.clone()) else { return };
@@ -98,13 +96,13 @@ impl State {
         new.prompt = Some(manager_prompt(&proposal));
         // Its hue is the next in order, kept as a server tag so every desktop draws the same one.
         let mut tags = manager_tags(&proposal);
-        tags.insert(crate::app::managers::HUE_TAG.to_owned(), crate::app::managers::next_hue(self).to_owned());
+        tags.insert(crate::app::managers::HUE_TAG.to_owned(), hue.to_owned());
         new.tags = Some(tags);
-        self.onboarding.creating = true;
-        self.onboarding.create_error = None;
+        self.creating = true;
+        self.create_error = None;
         let repo = proposal.repo.clone();
         let reach = crate::features::github::Reach::of(&proposal);
-        self.jobs.spawn(move || {
+        cx.spawn(move || {
             // The files come first, whole: if any can't be read, no manager is made and the Getting
             // started box (which holds them) is left alone.
             let staged = match stage_from {
@@ -120,7 +118,7 @@ impl State {
                     (staged, made, left_behind, created)
                 }
             };
-            Msg::ManagerCreated(Box::new(CreatedReply {
+            Msg::from(OnboardingMsg::Created(Box::new(CreatedReply {
                 host,
                 generation,
                 source,
@@ -129,66 +127,69 @@ impl State {
                 made,
                 left_behind,
                 result,
-            }))
+            })))
         });
     }
 
-    pub(crate) fn apply_manager_created(&mut self, reply: CreatedReply) {
+    pub(super) fn apply_created(&mut self, cx: &mut Cx, reply: CreatedReply) {
         // What the create was made from decides where its result lands: only the conversation
         // still on screen takes the secret, the staged files and the page.
-        let current = reply.source.attempt == self.onboarding.attempt
-            && self.onboarding.owner.as_ref() == Some(&reply.source.agent);
+        let current = reply.source.attempt == self.attempt && self.owner.as_ref() == Some(&reply.source.agent);
         if current {
-            self.onboarding.creating = false;
-            let reach = crate::features::github::Reach::of(&reply.proposal);
-            let wanted = self.proposal_reach();
-            self.github.created(reply.made.clone(), reach, wanted, &reply.left_behind);
+            self.creating = false;
+            cx.emit(Effect::Github(Command::Created {
+                made: reply.made.clone(),
+                reach: crate::features::github::Reach::of(&reply.proposal),
+                wanted: self.reach(),
+                left_behind: reply.left_behind.clone(),
+            }));
         }
-        let Some(h) = self.hosts.iter_mut().find(|h| h.id == reply.host && h.generation == reply.generation) else {
+        if cx.host(&reply.host).is_none_or(|h| h.generation != reply.generation) {
             return;
-        };
+        }
         if current && reply.staged.is_some() && reply.result.is_ok() {
-            self.onboarding.staged = reply.staged.clone();
+            self.staged = reply.staged.clone();
         }
         match reply.result {
             Ok(b) => {
-                let target = BoxRef::new(&h.id, &b.id);
+                let target = BoxRef::new(&reply.host, &b.id);
                 let name = reply.proposal.name.clone();
                 let tags = manager_tags(&reply.proposal);
                 let named = !meta_missing(&b, &name, &tags);
-                if !h.boxes.iter().any(|x| x.id == b.id) {
-                    h.boxes.push(b);
-                }
+                cx.emit(Effect::BoxMade {
+                    host: reply.host.clone(),
+                    generation: reply.generation,
+                    sandbox: Box::new(b),
+                });
                 if !current {
-                    self.note_orphaned_manager(true, &reply.proposal.name, &reply.made, &reply.staged);
+                    self.note_orphaned(cx, true, &reply.proposal.name, &reply.made, &reply.staged);
                 }
                 if named {
                     if current {
-                        self.onboarding.created = Some(target.clone());
-                        self.github.bound();
+                        self.created = Some(target.clone());
+                        cx.emit(Effect::Github(Command::Bound));
                     }
-                    self.finish_onboarding(&target, &reply.source);
+                    self.finish(cx, &target, &reply.source);
                 } else {
                     // The server made the box; now it is named and tagged `manager`.
                     if current {
-                        self.onboarding.creating = true;
+                        self.creating = true;
                     }
-                    self.spawn_meta(&target, &name, tags, Some(reply.source));
+                    self.spawn_meta(cx, &target, &name, tags, Some(reply.source));
                 }
-                self.refresh_host(&reply.host);
+                cx.emit(Effect::RefreshHost(reply.host));
             }
-            Err(e) if current => {
-                self.onboarding.create_error = Some(format!("Couldn’t create the manager. {}", e.message))
-            }
-            Err(_) => self.note_orphaned_manager(false, &reply.proposal.name, &reply.made, &reply.staged),
+            Err(e) if current => self.create_error = Some(format!("Couldn’t create the manager. {}", e.message)),
+            Err(_) => self.note_orphaned(cx, false, &reply.proposal.name, &reply.made, &reply.staged),
         }
     }
 
     /// A create that finished after its conversation was left made things nobody is looking at: the
     /// manager's box, the secret saved from a pasted token, and the files the agent edited. The
     /// Getting started box is left alone, so nothing is lost; this says what exists.
-    fn note_orphaned_manager(
-        &mut self,
+    fn note_orphaned(
+        &self,
+        cx: &mut Cx,
         made_box: bool,
         name: &str,
         secret: &Option<(String, String)>,
@@ -210,72 +211,70 @@ impl State {
             ));
         }
         if !parts.is_empty() {
-            self.notice = Some((parts.join(" "), true));
+            cx.notice(parts.join(" "), true);
         }
     }
 
     /// Names and tags a box the server made (`PATCH …/meta`). The create request carries neither.
     pub(crate) fn spawn_meta(
         &mut self,
+        cx: &mut Cx,
         target: &BoxRef,
         name: &str,
         tags: BTreeMap<String, String>,
         manager: Option<Source>,
     ) {
-        let Some(h) = self.host(&target.host) else { return };
+        let Some(h) = cx.host(&target.host) else { return };
         let Some(project) = h.project_id.clone() else { return };
         let (client, generation, host) = (h.client.clone(), h.generation, h.id.clone());
         let mut request = Request::new(Operation::BoxAction).project(project).sandbox(&target.id).action("meta");
         request.name = Some(name.to_owned());
         request.tags = Some(tags.clone());
-        if let Some(source) = manager.clone().filter(|s| s.attempt == self.onboarding.attempt) {
-            self.onboarding.manager_meta =
-                Some(MetaPending { source, target: target.clone(), name: name.to_owned(), tags });
+        if let Some(source) = manager.clone().filter(|s| s.attempt == self.attempt) {
+            self.manager_meta = Some(MetaPending { source, target: target.clone(), name: name.to_owned(), tags });
         }
         let target = target.clone();
-        self.jobs.spawn(move || {
+        cx.spawn(move || {
             let result = client.perform(&request).map(drop);
-            Msg::BoxMeta(Box::new(MetaReply { host, generation, target, manager, result }))
+            Msg::from(OnboardingMsg::Meta(Box::new(MetaReply { host, generation, target, manager, result })))
         });
     }
 
-    pub(crate) fn apply_box_meta(&mut self, reply: MetaReply) {
-        if self.host(&reply.host).is_none_or(|h| h.generation != reply.generation) {
+    pub(super) fn apply_meta(&mut self, cx: &mut Cx, reply: MetaReply) {
+        if cx.host(&reply.host).is_none_or(|h| h.generation != reply.generation) {
             return;
         }
-        let o = &mut self.onboarding;
         match (reply.manager, reply.result) {
             (Some(source), Ok(())) => {
-                let current = source.attempt == o.attempt;
-                if current {
-                    o.creating = false;
-                    o.manager_meta = None;
-                    o.created = Some(reply.target.clone());
-                    self.github.bound();
+                if source.attempt == self.attempt {
+                    self.creating = false;
+                    self.manager_meta = None;
+                    self.created = Some(reply.target.clone());
+                    cx.emit(Effect::Github(Command::Bound));
                 }
-                self.finish_onboarding(&reply.target, &source);
+                self.finish(cx, &reply.target, &source);
             }
             (Some(source), Err(e)) => {
-                if source.attempt == o.attempt {
-                    o.creating = false;
-                    o.create_error = Some(format!(
+                if source.attempt == self.attempt {
+                    self.creating = false;
+                    self.create_error = Some(format!(
                         "The manager’s box was made, but naming and tagging it failed. {} Try again finishes that; it won’t make a second box.",
                         e.message
                     ));
                 }
             }
             (None, Err(e)) => {
-                o.error = Some(format!("The onboarding box was made, but naming it failed. {}", e.message))
+                self.error = Some(format!("The onboarding box was made, but naming it failed. {}", e.message))
             }
             (None, Ok(())) => {}
         }
-        self.refresh_host(&reply.host);
+        cx.emit(Effect::RefreshHost(reply.host));
     }
 
     /// *Open <manager>* on the card.
-    pub fn open_created_manager(&mut self) {
-        if let Some(target) = self.onboarding.created.clone() {
-            self.select(target);
+    pub fn open_manager(&self, cx: &mut Cx) {
+        if let Some(target) = self.created.clone() {
+            cx.emit(Effect::SelectBox(target));
         }
     }
 }

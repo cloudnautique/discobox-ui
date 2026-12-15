@@ -532,16 +532,9 @@ fn terminal_key(s: &State, target: &crate::app::BoxRef) -> u64 {
 
 pub fn apply(s: &mut State, action: Action) {
     match action {
-        Action::OnboardingChoose { host, id } => s.choose_onboarding_harness(&host, &id),
-        Action::OnboardingComputer { host } => s.choose_onboarding_computer(&host),
-        Action::OnboardingContinueOn { host } => s.continue_onboarding_on(&host),
-        Action::OnboardingAdopt {} => s.adopt_onboarding_box(),
         Action::OnboardingCancel {} => s.open_home(),
-        Action::OnboardingStart {} => s.start_onboarding(),
-        Action::OnboardingResume {} => s.resume_onboarding_box(),
-        Action::OnboardingCreate {} => s.create_proposed_manager(),
+        Action::Onboarding { action } => s.act_onboarding(action),
         Action::Github { action } => s.act_github(action),
-        Action::OnboardingOpenManager {} => s.open_created_manager(),
         _ => {}
     }
 }

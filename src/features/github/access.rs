@@ -180,7 +180,32 @@ pub fn is_github(secret: &Value) -> bool {
     secret["id"].as_str().is_some() && (super::accounts::reaches_github(secret) || (named && !has_routes))
 }
 
+/// What another feature asks of the GitHub access flow, applied in the order it was asked.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Command {
+    /// A conversation on this computer begins.
+    Begin(String),
+    /// The conversation starts clean.
+    Reset,
+    /// The proposal now on screen has this reach.
+    RetireStale(Reach),
+    /// The manager was made with its binding.
+    Bound,
+    /// A create for the conversation answered.
+    Created { made: Option<(String, String)>, reach: Reach, wanted: Option<Reach>, left_behind: Vec<(String, String)> },
+}
+
 impl Github {
+    pub fn apply(&mut self, command: Command) {
+        match command {
+            Command::Begin(host) => self.begin(&host),
+            Command::Reset => self.reset(),
+            Command::RetireStale(reach) => self.retire_stale(&reach),
+            Command::Bound => self.bound(),
+            Command::Created { made, reach, wanted, left_behind } => self.created(made, reach, wanted, &left_behind),
+        }
+    }
+
     /// A conversation begins (another box, or the first): nothing is carried over, and answers
     /// still on their way for an earlier one are stale.
     pub fn begin(&mut self, host: &str) {

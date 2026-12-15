@@ -365,33 +365,16 @@ pub enum Action {
     IdentityOpenSettings {},
     IdentityOpenInstall {},
     // Onboarding (`onboarding.rs`).
-    /// Picks a harness on step 1.
-    OnboardingChoose {
-        host: String,
-        id: String,
-    },
-    /// Picks the computer a new manager runs on, on step 1.
-    OnboardingComputer {
-        host: String,
-    },
-    /// *Continue this conversation* on a box that is only named Getting started.
-    OnboardingAdopt {},
-    /// Continues the Getting started box that is on another computer.
-    OnboardingContinueOn {
-        host: String,
-    },
     /// *Cancel* on step 1: back to Home.
     OnboardingCancel {},
-    /// *Continue with <Agent>*.
-    OnboardingStart {},
-    /// *Start it*: the Getting started box has stopped.
-    OnboardingResume {},
-    OnboardingCreate {},
+    /// What a person does on the onboarding pages (`features/onboarding`).
+    Onboarding {
+        action: crate::features::onboarding::OnboardingAction,
+    },
     /// The GitHub choice of the manager being made (`features/github`).
     Github {
         action: crate::features::github::GithubAction,
     },
-    OnboardingOpenManager {},
     // The new shell's Harnesses page (`harnesses.rs`).
     /// The page's tabs: Harnesses and Usage.
     HarnessesTab {

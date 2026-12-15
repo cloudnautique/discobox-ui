@@ -4,14 +4,19 @@
 
 use crate::api::{Api, NewBox};
 use crate::app::shell::{HarnessConfig, Page};
-use crate::app::{BoxRef, Host, Msg, State};
+use crate::app::{BoxRef, Host, Msg};
 use crate::client::{Operation, Request, Result};
+use crate::cx::{Cx, Effect, View};
+use crate::features::github::{Command, Github};
 use crate::files::transfer::Access;
 use crate::model::Sandbox;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
 mod computer;
+pub use computer::Offered;
+use computer::inventory_settled;
 mod conversation;
 pub use conversation::*;
 mod create;
@@ -41,6 +46,58 @@ pub enum Step {
     Harness,
     /// Step 2 of 2: the conversation in the onboarding box (§11).
     Agent,
+}
+
+/// What a person can do on the onboarding pages (from the views).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
+pub enum OnboardingAction {
+    /// Picks a harness on step 1.
+    Choose { host: String, id: String },
+    /// Picks the computer a new manager runs on, on step 1.
+    Computer { host: String },
+    /// *Continue this conversation* on a box that is only named Getting started.
+    Adopt {},
+    /// Continues the Getting started box that is on another computer.
+    ContinueOn { host: String },
+    /// *Continue with <Agent>*.
+    Start {},
+    /// *Start it*: the Getting started box has stopped.
+    Resume {},
+    /// *Create it*, on the confirmation sheet or the card.
+    Create {},
+    /// *Open <manager>* on the card.
+    OpenManager {},
+}
+
+/// What a job of this feature brings back. A late answer for a conversation or a connection that
+/// has gone is still delivered: each one decides for itself what it still means (a create that
+/// finished after the person left made things they should hear about).
+pub enum OnboardingMsg {
+    /// The onboarding box was created (or refused).
+    Started(Box<Reply>),
+    /// The agent's proposal was read.
+    Proposal(Box<ProposalReply>),
+    /// *Create it* answered.
+    Created(Box<CreatedReply>),
+    /// The agent's edited files were copied into the manager.
+    Files(Box<FilesReply>),
+    /// A box the server made was named and tagged.
+    Meta(Box<MetaReply>),
+}
+
+impl From<OnboardingMsg> for Msg {
+    fn from(m: OnboardingMsg) -> Msg {
+        Msg::Onboarding(Box::new(m))
+    }
+}
+
+/// What onboarding reads of the features beside it and may not change.
+pub struct Around<'a> {
+    pub github: &'a Github,
+    /// The hue the next manager gets.
+    pub hue: &'static str,
 }
 
 #[derive(Default)]
@@ -104,6 +161,31 @@ pub struct Onboarding {
 }
 
 impl Onboarding {
+    /// What a person asked for.
+    pub fn act(&mut self, cx: &mut Cx, around: Around, action: OnboardingAction) {
+        match action {
+            OnboardingAction::Choose { host, id } => self.choose_harness(cx, &host, &id),
+            OnboardingAction::Computer { host } => self.choose_computer(cx, &host),
+            OnboardingAction::Adopt {} => self.adopt(cx),
+            OnboardingAction::ContinueOn { host } => self.continue_on(cx, &host),
+            OnboardingAction::Start {} => self.start(cx),
+            OnboardingAction::Resume {} => self.resume(cx),
+            OnboardingAction::Create {} => self.create(cx, around.github, around.hue),
+            OnboardingAction::OpenManager {} => self.open_manager(cx),
+        }
+    }
+
+    /// What a job brought back.
+    pub fn update(&mut self, cx: &mut Cx, msg: OnboardingMsg) {
+        match msg {
+            OnboardingMsg::Started(reply) => self.apply_started(cx, *reply),
+            OnboardingMsg::Proposal(reply) => self.apply_proposal(cx, *reply),
+            OnboardingMsg::Created(reply) => self.apply_created(cx, *reply),
+            OnboardingMsg::Files(reply) => self.apply_files(cx, *reply),
+            OnboardingMsg::Meta(reply) => self.apply_meta(cx, *reply),
+        }
+    }
+
     /// The harness picked on step 1: its computer and id.
     pub fn chosen(&self) -> &Option<(String, String)> {
         &self.chosen
@@ -177,6 +259,11 @@ impl Onboarding {
         self.sheet
     }
 
+    /// A proposal is ready to ask for access to GitHub: its choices can be read.
+    pub fn wants_secrets(&self) -> bool {
+        self.agent.is_some() && self.proposal.as_ref().is_some_and(Proposal::can_create)
+    }
+
     /// *New manager*: step 1 starts from the default harness, whatever was picked before.
     pub fn forget_choice(&mut self) {
         self.chosen = None;
@@ -194,7 +281,7 @@ impl Onboarding {
     }
 
     #[cfg(test)]
-    pub(crate) fn set_agent(&mut self, agent: Option<BoxRef>) {
+    pub(crate) fn put_agent(&mut self, agent: Option<BoxRef>) {
         self.agent = agent;
     }
     #[cfg(test)]

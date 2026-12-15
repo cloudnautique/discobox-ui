@@ -37,7 +37,7 @@ function Pick({ c, locked }: { c: Choice; locked: boolean }) {
     <col key={`onboarding-harness-${c.host}-${c.id}`} grow={1} w={1} minW={0} pad={14} gap={8} radius={12}
       fill={c.selected ? "selection" : "surface"} border={c.selected ? "accent" : "border"} borderWidth={1}
       role="radio" label={c.name} selected={c.selected} opacity={locked && !c.selected ? 0.5 : 1}
-      {...(locked ? {} : { cursor: "pointer" as const, focusable: true, hover: c.selected ? "selection" as const : "hover" as const, onPress: () => dispatch({ type: "onboardingChoose", host: c.host, id: c.id }) })}>
+      {...(locked ? {} : { cursor: "pointer" as const, focusable: true, hover: c.selected ? "selection" as const : "hover" as const, onPress: () => dispatch({ type: "onboarding", action: { kind: "choose", host: c.host, id: c.id } }) })}>
       <row w="full" gap={10} align="center">
         <Tile dark={c.selected}>{c.name.slice(0, 1).toUpperCase()}</Tile>
         <col grow={1} minW={0} gap={1}>
@@ -57,7 +57,7 @@ function Computers({ cs }: { cs: ComputerChoice[] }) {
         <row key={`onboarding-computer-${c.host}`} h={30} px={12} center radius={15} gap={6}
           fill={c.selected ? "selection" : "surface"} border={c.selected ? "accent" : "border"} borderWidth={1}
           role="radio" label={c.name} selected={c.selected} cursor="pointer" focusable hover={c.selected ? "selection" : "hover"}
-          onPress={() => dispatch({ type: "onboardingComputer", host: c.host })}>
+          onPress={() => dispatch({ type: "onboarding", action: { kind: "computer", host: c.host } })}>
           <text size={12} weight={600} color="text" noWrap>{c.name}</text>
         </row>
       ))}
@@ -69,7 +69,7 @@ function Existing({ e }: { e: Elsewhere }) {
   return (
     <row key={`onboarding-elsewhere-${e.host}`} w="full" gap={8} align="center" px={12} py={8} radius={8} fill="surface" border="border" borderWidth={1}>
       <text {...T.caption} grow={1} minW={0} wrap>{`${e.title} is already on ${e.computer}. Continue it there, or start a new one here.`}</text>
-      <Link k={`onboarding-continue-on-${e.host}`} onPress={() => dispatch({ type: "onboardingContinueOn", host: e.host })}>{`Continue on ${e.computer}`}</Link>
+      <Link k={`onboarding-continue-on-${e.host}`} onPress={() => dispatch({ type: "onboarding", action: { kind: "continueOn", host: e.host } })}>{`Continue on ${e.computer}`}</Link>
     </row>
   );
 }
@@ -125,7 +125,7 @@ export function onboardingHarness(_view: unknown, m: HarnessStepModel) {
           {m.nameOnly !== undefined && (
             <row key="onboarding-name-only" w="full" gap={8} align="center" px={12} py={8} radius={8} fill="surface" border="border" borderWidth={1}>
               <text {...T.caption} grow={1} minW={0} wrap>{`A box named “${m.nameOnly}” is on this computer, but Discobox didn’t make it. Continue this conversation? It stays yours: it won’t be archived.`}</text>
-              <Link k="onboarding-adopt" onPress={() => dispatch({ type: "onboardingAdopt" })}>Continue this conversation</Link>
+              <Link k="onboarding-adopt" onPress={() => dispatch({ type: "onboarding", action: { kind: "adopt" } })}>Continue this conversation</Link>
             </row>
           )}
           <Section n="1" title={m.computer !== undefined ? `Harness on ${m.computer}` : "Harness"} done={picked}>
@@ -166,7 +166,7 @@ export function onboardingHarness(_view: unknown, m: HarnessStepModel) {
           : m.startNote !== undefined ? <text {...T.caption} grow={1} minW={0} wrap>{m.startNote}</text>
           : <box grow={1} />}
         {m.canCancel && <Btn k="onboarding-cancel" kind="ghost" onPress={() => dispatch({ type: "onboardingCancel" })}>Cancel</Btn>}
-        <Btn k="onboarding-start" kind="primary" disabled={m.startNote !== undefined || m.starting} onPress={() => dispatch({ type: "onboardingStart" })}>{m.error !== undefined ? "Try again" : m.start}</Btn>
+        <Btn k="onboarding-start" kind="primary" disabled={m.startNote !== undefined || m.starting} onPress={() => dispatch({ type: "onboarding", action: { kind: "start" } })}>{m.error !== undefined ? "Try again" : m.start}</Btn>
       </row>
     </col>
   );

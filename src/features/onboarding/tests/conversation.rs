@@ -115,14 +115,16 @@ fn a_reconnect_during_a_proposal_read_does_not_stop_proposal_polling() {
     s.apply_proposal(reply_for(&s, agent.clone(), attempt, None).with_generation(generation));
     assert_eq!(s.hosts[0].generation, generation + 1);
     // Its reply is dropped as stale, yet polling goes on: the next tick reads again.
-    s.tick_onboarding(1_000.0);
+    s.now = 1_000.0;
+    s.tick_onboarding();
     let reading = s.onboarding.proposal_reading.clone();
     assert_eq!(reading, Some((agent, generation + 1, attempt)), "a read on the new connection started: {reading:?}");
     // Even if its reply never comes at all, the marker of a read on an ended connection goes.
     let agent = s.onboarding.agent.clone().unwrap();
     s.onboarding.proposal_reading = Some((agent.clone(), generation, attempt));
     s.onboarding.proposal_next = 0.0;
-    s.tick_onboarding(2_000.0);
+    s.now = 2_000.0;
+    s.tick_onboarding();
     assert_eq!(s.onboarding.proposal_reading, Some((agent, generation + 1, attempt)));
 }
 

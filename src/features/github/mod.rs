@@ -16,7 +16,7 @@ mod spec_pins;
 
 use crate::jobs::{Attempts, Scoped};
 use crate::{client::ClientError, jobs::Scope};
-pub use access::{Choice, ENV, Progress, Reach, create_with_access, grants, is_github};
+pub use access::{Choice, Command, ENV, Progress, Reach, create_with_access, grants, is_github};
 use serde::{Deserialize, Serialize};
 
 /// What a person can do to the GitHub choice (from the views).

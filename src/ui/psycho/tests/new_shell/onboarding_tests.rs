@@ -145,7 +145,7 @@ fn the_sheet_made_manager_gets_the_agents_edited_files() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path().to_path_buf();
     std::fs::write(dir.join("MANAGER-NOTES.md"), "owner: acme\n").unwrap();
-    s.onboarding.set_agent(Some(BoxRef::new("demo", "demo-api")));
+    s.onboarding.put_agent(Some(BoxRef::new("demo", "demo-api")));
     s.onboarding.set_created(Some(BoxRef::new("demo", "demo-manager")));
     s.onboarding.set_staged(Some(crate::features::onboarding::Staged::new(tmp, vec!["MANAGER-NOTES.md".into()])));
     s.jobs.set_inline(true);

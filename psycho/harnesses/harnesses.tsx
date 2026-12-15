@@ -129,7 +129,7 @@ function Onboarding({ resume }: { resume?: string }) {
             : "An agent can walk you through a repository, a manager and its access."}</text>
         </col>
         {resume !== undefined
-          ? <Btn k="harnesses-resume-onboarding" onPress={() => dispatch({ type: "onboardingStart" })}>Resume onboarding</Btn>
+          ? <Btn k="harnesses-resume-onboarding" onPress={() => dispatch({ type: "onboarding", action: { kind: "start" } })}>Resume onboarding</Btn>
           : <Btn k="harnesses-set-up-with-agent" onPress={() => dispatch({ type: "shellNewManager" })}>Set up with an agent</Btn>}
       </row>
     </col>

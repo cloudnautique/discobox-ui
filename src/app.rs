@@ -13,6 +13,7 @@ pub mod home;
 pub mod manager_files;
 pub mod managers;
 pub mod new_box;
+mod onboard;
 pub mod shell;
 pub mod shells;
 pub mod signin;
@@ -414,14 +415,10 @@ pub enum Msg {
     HarnessDefault(shell::DefaultReply),
     HarnessCheck(harness_check::Update),
     ManagerFiles(manager_files::Reply),
-    Onboarding(Box<onboarding::Reply>),
-    Proposal(Box<onboarding::ProposalReply>),
-    ManagerCreated(Box<onboarding::CreatedReply>),
-    OnboardingFiles(Box<onboarding::FilesReply>),
+    Onboarding(Box<onboarding::OnboardingMsg>),
     /// An answer for one connection of one computer; dropped, in one place, once that connection
     /// has been replaced.
     Host(Scope, HostMsg),
-    BoxMeta(Box<onboarding::MetaReply>),
     SignIn(Box<signin::Update>),
     PoolResources(pool_resources::Target, pool_resources::Reply),
     ActionDone {
@@ -859,6 +856,15 @@ impl State {
                 self.task_rail.focus_terminal = true;
             }
             Effect::BoxAction(target, action) => self.box_action(&target, action, None),
+            Effect::BoxMade { host, generation, sandbox } => {
+                if let Some(h) = self.hosts.iter_mut().find(|h| h.id == host && h.generation == generation)
+                    && !h.boxes.iter().any(|x| x.id == sandbox.id)
+                {
+                    h.boxes.push(*sandbox);
+                }
+            }
+            Effect::OpenOnboarding(step) => self.open_onboarding(step),
+            Effect::Github(command) => self.github.apply(command),
             #[cfg(test)]
             Effect::Cycle => {
                 self.cycles_applied += 1;
@@ -1444,11 +1450,7 @@ impl State {
             Msg::HarnessDefault(reply) => self.apply_harness_default(reply),
             Msg::HarnessCheck(update) => self.apply_harness_check(update),
             Msg::ManagerFiles(reply) => self.apply_manager_files(reply),
-            Msg::Onboarding(reply) => self.apply_onboarding(*reply),
-            Msg::Proposal(reply) => self.apply_proposal(*reply),
-            Msg::ManagerCreated(reply) => self.apply_manager_created(*reply),
-            Msg::OnboardingFiles(reply) => self.apply_onboarding_files(*reply),
-            Msg::BoxMeta(reply) => self.apply_box_meta(*reply),
+            Msg::Onboarding(message) => self.update_onboarding(*message),
             Msg::SignIn(update) => self.apply_signin(*update),
             Msg::PoolResources(target, reply) => self.apply_pool_reply(target, reply),
             Msg::Github(message) => {

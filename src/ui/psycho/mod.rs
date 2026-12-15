@@ -357,16 +357,7 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::ComputerMenu {}
         | Action::ShellSetup { .. } => shell::apply(s, action, tx),
         Action::HomeReview { .. } | Action::HomeAnswer { .. } => home::apply(s, action),
-        Action::OnboardingChoose { .. }
-        | Action::OnboardingComputer { .. }
-        | Action::OnboardingContinueOn { .. }
-        | Action::OnboardingAdopt {}
-        | Action::OnboardingCancel {}
-        | Action::OnboardingStart {}
-        | Action::OnboardingResume {}
-        | Action::OnboardingCreate {}
-        | Action::Github { .. }
-        | Action::OnboardingOpenManager {} => onboarding::apply(s, action),
+        Action::OnboardingCancel {} | Action::Onboarding { .. } | Action::Github { .. } => onboarding::apply(s, action),
         Action::HarnessesTab { .. }
         | Action::HarnessMakeDefault { .. }
         | Action::HarnessRunCheck { .. }

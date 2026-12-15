@@ -20,7 +20,7 @@ use std::collections::VecDeque;
 pub const DEPTH_LIMIT: usize = 8;
 
 /// A request from one feature that another part of the app carries out.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Effect {
     /// Read the computer's inventory again.
     RefreshHost(String),
@@ -34,6 +34,13 @@ pub enum Effect {
     AttachTerminal(BoxRef),
     /// What the box's menu would do (`start`, `archive`, …), as a person asking for it.
     BoxAction(BoxRef, &'static str),
+    /// The computer's inventory now has this box (a create the server answered), unless it
+    /// already lists it. Dropped when the computer's connection is not the one the answer came on.
+    BoxMade { host: String, generation: u64, sandbox: Box<crate::model::Sandbox> },
+    /// Opens a step of onboarding in place of any box.
+    OpenOnboarding(crate::features::onboarding::Step),
+    /// Something the GitHub access flow does.
+    Github(crate::features::github::Command),
     /// Asks for itself again: only for the test of the depth limit.
     #[cfg(test)]
     Cycle,
@@ -100,6 +107,11 @@ impl<'a> View<'a> {
 
     pub fn page(&self) -> Page {
         self.shell.page
+    }
+
+    /// A box's name, or its id when it isn't listed.
+    pub fn box_title(&self, r: &BoxRef) -> String {
+        self.find_box(r).map(|b| b.title().to_string()).unwrap_or_else(|| r.id.clone())
     }
 
     pub fn harness_check(&self, host: &str, harness: &str) -> Option<&'a crate::app::harness_check::Check> {
@@ -183,6 +195,11 @@ impl<'a> Cx<'a> {
         *self.notice = Some((text.into(), is_error));
     }
 
+    /// Runs `work` off the UI thread; its answer is a message the dispatcher delivers.
+    pub fn spawn(&mut self, work: impl FnOnce() -> Msg + Send + 'static) {
+        self.jobs.spawn(work);
+    }
+
     /// Runs `work` off the UI thread; see `Jobs::spawn_scoped`.
     pub fn spawn_scoped<T: Send + 'static>(
         &mut self,
@@ -218,6 +235,22 @@ macro_rules! cx {
             &mut $state.effects,
             $state.effect_depth,
         )
+    };
+}
+
+/// A `View` over the parts of a `State` it shows, borrowing only those fields so the caller can
+/// still hold `&mut` to a feature's own field beside it.
+#[macro_export]
+macro_rules! view {
+    ($state:expr) => {
+        $crate::cx::View {
+            now: $state.now,
+            hosts: &$state.hosts,
+            prefs: &$state.prefs,
+            shell: &$state.shell,
+            approvals: &$state.approvals,
+            selected: $state.selected.as_ref(),
+        }
     };
 }
 

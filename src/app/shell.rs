@@ -836,7 +836,7 @@ impl State {
         if let Some(sel) = self.onboarding_row_selected() {
             self.open_onboarding_agent(&sel);
         }
-        self.tick_onboarding(now);
+        self.tick_onboarding();
         self.tick_signin(now);
         self.sweep_check_boxes();
         if self.selected.is_some() && !self.on_onboarding_agent() && !self.on_signin() {

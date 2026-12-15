@@ -259,15 +259,14 @@ pub(super) async fn read_proposal(access: Access) -> Result<(Option<Proposal>, S
     Ok((None, trail, drafts))
 }
 
-impl State {
+impl Onboarding {
     /// The proposal the agent marked ready and nobody has created yet, as one string.
-    pub(super) fn ready_signature(&self) -> Option<String> {
-        if self.agent_creates() {
+    pub(super) fn ready_signature(&self, v: &View) -> Option<String> {
+        if self.agent_creates(v) {
             return None;
         }
-        let o = &self.onboarding;
-        let p = o.proposal.as_ref().filter(|p| p.can_create())?;
-        (o.created.is_none() && o.agent.is_some()).then(|| {
+        let p = self.proposal.as_ref().filter(|p| p.can_create())?;
+        (self.created.is_none() && self.agent.is_some()).then(|| {
             format!(
                 "{}\u{1}{}\u{1}{}\u{1}{}\u{1}{}\u{1}{}\u{1}{}",
                 p.name,
@@ -283,56 +282,57 @@ impl State {
 
     /// A ready proposal waiting on the person, with the box it came from: under *Needs you* while
     /// its sheet is closed.
-    pub fn proposal_waiting(&self) -> Option<(BoxRef, String)> {
-        let o = &self.onboarding;
-        self.ready_signature()?;
-        (!o.sheet && !o.creating).then(|| (o.agent.clone().unwrap(), o.proposal.as_ref().unwrap().name.clone()))
+    pub fn waiting(&self, v: &View) -> Option<(BoxRef, String)> {
+        self.ready_signature(v)?;
+        (!self.sheet && !self.creating)
+            .then(|| (self.agent.clone().unwrap(), self.proposal.as_ref().unwrap().name.clone()))
     }
 
     /// *Review* on the *Manager proposal ready* item reopens the sheet.
-    pub fn review_proposal(&mut self) {
-        if self.ready_signature().is_some() {
-            self.onboarding.sheet = true;
+    pub fn review(&mut self, v: &View) {
+        if self.ready_signature(v).is_some() {
+            self.sheet = true;
         }
     }
 
     /// *Not now*: the sheet closes and the proposal waits under *Needs you*.
-    pub fn dismiss_proposal_sheet(&mut self) {
-        if !self.onboarding.creating {
-            self.onboarding.sheet = false;
+    pub fn dismiss_sheet(&mut self) {
+        if !self.creating {
+            self.sheet = false;
         }
     }
 
-    pub(crate) fn apply_proposal(&mut self, reply: ProposalReply) {
+    pub(super) fn apply_proposal(&mut self, cx: &mut Cx, reply: ProposalReply) {
         // The reply settles the read it answers, whether or not it is still wanted.
-        if self.onboarding.proposal_reading == Some((reply.target.clone(), reply.generation, reply.attempt)) {
-            self.onboarding.proposal_reading = None;
+        if self.proposal_reading == Some((reply.target.clone(), reply.generation, reply.attempt)) {
+            self.proposal_reading = None;
         }
-        let current = self.host(&reply.target.host).map(|h| h.generation);
+        let current = cx.host(&reply.target.host).map(|h| h.generation);
         if current != Some(reply.generation) {
             return;
         }
         // An answer for a conversation that has been left (another box, another computer, another
         // attempt) is not this one's.
-        if self.onboarding.owner.as_ref() != Some(&reply.target) || self.onboarding.attempt != reply.attempt {
+        if self.owner.as_ref() != Some(&reply.target) || self.attempt != reply.attempt {
             return;
         }
-        let o = &mut self.onboarding;
         // A file that isn't a proposal yet (half written) leaves what was shown.
         match reply.result {
             Ok((found, trail, drafts)) => {
                 // A read that finds no draft leaves the one on screen, like a half-written proposal.
-                o.drafts =
-                    Drafts { yaml: drafts.yaml.or(o.drafts.yaml.take()), diff: drafts.diff.or(o.drafts.diff.take()) };
+                self.drafts = Drafts {
+                    yaml: drafts.yaml.or(self.drafts.yaml.take()),
+                    diff: drafts.diff.or(self.drafts.diff.take()),
+                };
                 crate::diag::log_changed("proposal.read", "proposal", format!("read on {}: {trail}", reply.target.id));
-                let next = found.or_else(|| o.proposal.clone());
+                let next = found.or_else(|| self.proposal.clone());
                 // A failure belongs to the proposal it was made for: a changed one starts clean.
-                if o.proposal != next {
-                    o.create_error = None;
+                if self.proposal != next {
+                    self.create_error = None;
                 }
-                o.proposal = next;
-                if let Some(reach) = self.proposal_reach() {
-                    self.github.retire_stale(&reach);
+                self.proposal = next;
+                if let Some(reach) = self.reach() {
+                    cx.emit(Effect::Github(Command::RetireStale(reach)));
                 }
             }
             Err(e) => crate::diag::log_changed(
