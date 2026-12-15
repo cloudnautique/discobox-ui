@@ -54,7 +54,7 @@ fn real_listing() -> Vec<crate::model::Sandbox> {
 #[test]
 fn home_draws_on_real_shaped_data_however_thin() {
     let draw = |mut s: State| {
-        s.edit_host_inventory("demo").unwrap().boxes = real_listing();
+        *s.edit_host_inventory("demo").unwrap().boxes_mut() = real_listing();
         s.open_home();
         let a11y = scene(s);
         says(&a11y, &["Managers", "Since you were here", "Your computers"]);
@@ -67,21 +67,21 @@ fn home_draws_on_real_shaped_data_however_thin() {
     never_says(&a11y, &["Old", "Going"]);
     // A running manager whose folders haven't been read yet says it is reading.
     let mut s = home_ready();
-    s.edit_host_inventory("demo").unwrap().boxes = real_listing();
-    s.edit_host_inventory("demo").unwrap().boxes[1].runtime.runtime_state = Some("running".into());
-    s.edit_host_inventory("demo").unwrap().boxes[1].runtime.display_state = Some("running".into());
+    *s.edit_host_inventory("demo").unwrap().boxes_mut() = real_listing();
+    s.edit_host_inventory("demo").unwrap().boxes_mut()[1].runtime.runtime_state = Some("running".into());
+    s.edit_host_inventory("demo").unwrap().boxes_mut()[1].runtime.display_state = Some("running".into());
     s.open_home();
     says(&scene(s), &["obot manager", "Reading reports…"]);
     // No harness, no approvals, no computers' stats: still a page.
     let mut s = home_ready();
     s.approvals = Default::default();
     s.set_harness_configs_for_test("demo", Vec::new());
-    s.edit_host_inventory("demo").unwrap().boxes = real_listing();
+    *s.edit_host_inventory("demo").unwrap().boxes_mut() = real_listing();
     s.open_home();
     says(&scene(s), &["No harness is ready", "obot manager"]);
     // Nothing listed at all, and no computer loaded.
     let mut s = home_ready();
-    s.edit_host_inventory("demo").unwrap().boxes.clear();
+    s.edit_host_inventory("demo").unwrap().boxes_mut().clear();
     s.open_home();
     says(&scene(s), &["First, a harness"]);
 }
@@ -97,7 +97,8 @@ fn home_draws_with_a_second_computer() {
     for t in 0..8 {
         s.tick(f64::from(t));
     }
-    s.edit_host_inventory("lab").unwrap().boxes = real_listing().into_iter().filter(|b| b.is_archived()).collect();
+    *s.edit_host_inventory("lab").unwrap().boxes_mut() =
+        real_listing().into_iter().filter(|b| b.is_archived()).collect();
     s.open_home();
     let a11y = scene(s);
     says(&a11y, &["Demo computer", "Lab", "terraform-manager"]);
@@ -131,7 +132,7 @@ fn a_view_that_cannot_draw_says_so_instead_of_leaving_a_blank_page() {
 fn scene_home_with_nothing_waiting_says_so_in_one_line() {
     let mut s = home_ready();
     s.approvals = Default::default();
-    s.edit_host_inventory("demo").unwrap().boxes.retain(|b| !b.needs_attention());
+    s.edit_host_inventory("demo").unwrap().boxes_mut().retain(|b| !b.needs_attention());
     let a11y = scene(s);
     says(&a11y, &["Nothing needs you.", "Managers", "Since you were here"]);
     never_says(&a11y, &["home-need-go-request", "has a problem"]);
@@ -174,7 +175,7 @@ fn home_without_harness() -> State {
 }
 
 fn without_managers(mut s: State) -> State {
-    s.hosts[0].boxes.retain(|b| !crate::features::managers::is_manager(b) && b.parent_sandbox_id.is_none());
+    s.hosts[0].boxes_mut().retain(|b| !crate::features::managers::is_manager(b) && b.parent_sandbox_id.is_none());
     s
 }
 
@@ -264,13 +265,13 @@ fn home_columns_end_on_the_same_line() {
     for (managers, labs) in [(1, 0), (3, 0), (1, 1), (3, 1)] {
         for width in [1100.0_f32, 1500.0] {
             let mut s = home_ready();
-            if let Some(h) = s.edit_host_inventory("demo") {
-                let template = h.boxes.iter().find(|b| crate::features::managers::is_manager(b)).cloned().unwrap();
+            if let Some(mut h) = s.edit_host_inventory("demo") {
+                let template = h.boxes().iter().find(|b| crate::features::managers::is_manager(b)).cloned().unwrap();
                 for i in 1..managers {
                     let mut m = template.clone();
                     m.id = format!("extra-manager-{i}");
                     m.display_name = format!("extra-manager-{i}");
-                    h.boxes.push(m);
+                    h.boxes_mut().push(m);
                 }
             }
             s.jobs.set_inline(true);

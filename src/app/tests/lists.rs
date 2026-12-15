@@ -14,7 +14,7 @@ fn worker_approval_rolls_up_to_its_lead_and_opens_the_task_review() {
 
     let worker = BoxRef::new("studio", "demo-api");
     let lead = BoxRef::new("studio", "demo-ui");
-    let generation = s.host("studio").unwrap().generation;
+    let generation = s.host("studio").unwrap().generation();
     let send = |s: &mut State, now| {
         let event: BoxEvent = serde_json::from_value(serde_json::json!({
             "projectId":"demo", "sandboxId":"demo-api", "parentSandboxId":"demo-ui",
@@ -30,7 +30,7 @@ fn worker_approval_rolls_up_to_its_lead_and_opens_the_task_review() {
 
     client.set_worker_approval_pending(true);
     send(&mut s, 0.1);
-    assert_eq!(s.active_host().unwrap().id, "local");
+    assert_eq!(s.active_host().unwrap().id(), "local");
     assert_eq!(s.approvals.count(), 1);
     assert_eq!(s.approvals.count_for_box("local", &worker.id), 0);
     assert_eq!(s.approvals.count_for_box(&lead.host, &lead.id), 0);
@@ -177,7 +177,7 @@ fn pool_resources_include_children_missing_from_the_event_inventory() {
     .unwrap();
     s.apply(
         Msg::Host(
-            Scope::new("local", s.hosts[0].generation),
+            Scope::new("local", s.hosts[0].generation()),
             HostMsg::Events(Update::Replace([("demo-ui".into(), lead)].into())),
         ),
         1.0,
@@ -221,7 +221,7 @@ fn pool_resources_include_children_missing_from_the_event_inventory() {
     s.choose_resource_pool("remote".into());
     assert!(s.resource_boxes().iter().any(|b| b.id == "demo-tests"));
     // Archive through the demo client while the event inventory still omits the row.
-    let client = &s.host("local").unwrap().client;
+    let client = &s.host("local").unwrap().client();
     client
         .perform(&Request::new(Operation::BoxAction).project("demo").sandbox("demo-tests").action("archive"))
         .unwrap();
@@ -286,8 +286,8 @@ fn the_chooser_ranks_filters_and_opens() {
     assert!(!rows.is_empty());
     assert!(rows.windows(2).all(|w| w[0].rank <= w[1].rank));
     assert!(rows.iter().all(|r| !r.b.is_archived()));
-    let first = BoxRef { host: rows[0].host.id.clone(), id: rows[0].b.id.clone() };
-    let second = BoxRef { host: rows[1].host.id.clone(), id: rows[1].b.id.clone() };
+    let first = BoxRef { host: rows[0].host.id().to_owned(), id: rows[0].b.id.clone() };
+    let second = BoxRef { host: rows[1].host.id().to_owned(), id: rows[1].b.id.clone() };
     drop(rows);
     s.chooser.clear_highlight();
     s.chooser_move(1);
@@ -316,8 +316,8 @@ fn work_families_are_shared_until_their_inputs_change() {
     assert_eq!(s.inbox_families().len(), 1);
     assert!(Rc::ptr_eq(&initial, &s.work_families()));
 
-    let host = s.edit_host_inventory("local").unwrap();
-    host.boxes.iter_mut().find(|b| b.id == "demo-ui").unwrap().display_name = "Renamed lead".into();
+    let mut host = s.edit_host_inventory("local").unwrap();
+    host.boxes_mut().iter_mut().find(|b| b.id == "demo-ui").unwrap().display_name = "Renamed lead".into();
     assert_eq!(s.selected_family().unwrap().lead.title(), "Renamed lead");
     assert!(!Rc::ptr_eq(&initial, &s.work_families()));
     let inventory_changed = s.work_families();
@@ -339,9 +339,9 @@ fn sidebar_search_index_resolves_stale_positions_by_identity() {
     let mut s = demo();
     s.sidebar.search_mut().replace_text("pagination");
     assert_eq!(s.visible_boxes()[0].1.id, "demo-api");
-    s.hosts[0].boxes.reverse();
+    s.hosts[0].boxes_mut().reverse();
     assert_eq!(s.visible_boxes()[0].1.id, "demo-api");
-    s.hosts[0].boxes.retain(|b| b.id != "demo-api");
+    s.hosts[0].boxes_mut().retain(|b| b.id != "demo-api");
     assert!(s.visible_boxes().is_empty());
 }
 
@@ -356,8 +356,8 @@ fn sidebar_search_index_reuses_order_and_invalidates_on_inventory_edits() {
     assert!(ids(&s).len() > 1);
     assert_eq!(s.sidebar.index_revision().unwrap(), revision);
 
-    let host = s.edit_host_inventory("local").unwrap();
-    host.name = "Renamed computer".into();
+    let mut host = s.edit_host_inventory("local").unwrap();
+    *host.name_mut() = "Renamed computer".into();
     assert!(ids(&s).is_empty());
     s.sidebar.search_mut().replace_text("RENAMED pagination");
     assert_eq!(ids(&s), ["demo-api"]);
@@ -500,7 +500,7 @@ fn a_report_read_from_a_replaced_connection_does_not_land_in_the_fresh_cache() {
     use crate::features::managers::Managers;
     let mut s = State::new(vec![demo_host("local", "This Computer")], Prefs::default());
     let target = r("demo-api");
-    let generation = s.host("local").unwrap().generation;
+    let generation = s.host("local").unwrap().generation();
     s.managers.set_empty_for_test(&target, generation);
     s.managers.set_reading_for_test(&target);
     s.update_managers(Managers::reply_for_test(&target, generation.wrapping_sub(1), "old.md"));

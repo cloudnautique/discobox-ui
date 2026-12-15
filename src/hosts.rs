@@ -51,10 +51,8 @@ fn api_host(endpoint: Endpoint, address: Option<&str>, name: String, iroh: IrohO
     let local = endpoint.is_local();
     let config = format!("{}|{}|{}", endpoint.address(), iroh.relays.join(","), iroh.direct_only);
     let editor_server = crate::editor::Server::new(&endpoint, address, &iroh);
-    let mut h = Host::new(endpoint.key(), name, endpoint.address(), local, Arc::new(ApiClient::new(endpoint, iroh)));
-    h.config = config;
-    h.editor_server = Some(editor_server);
-    h
+    Host::new(endpoint.key(), name, endpoint.address(), local, Arc::new(ApiClient::new(endpoint, iroh)))
+        .configured(config, editor_server)
 }
 
 /// The computers the app opens on: the server the CLI would use (this computer by default),
@@ -64,7 +62,7 @@ pub fn configured(prefs: &Prefs) -> (Vec<Host>, Vec<String>) {
     let mut hosts: Vec<Host> = Vec::new();
     let mut problems = Vec::new();
     let add = |hosts: &mut Vec<Host>, endpoint: Endpoint, address: Option<&str>, name: String, iroh: IrohOptions| {
-        if !hosts.iter().any(|h| h.id == endpoint.key()) {
+        if !hosts.iter().any(|h| h.id() == endpoint.key()) {
             hosts.push(api_host(endpoint, address, name, iroh));
         }
     };
@@ -137,20 +135,20 @@ mod tests {
         let internal = Endpoint::parse("https://api.discobox.internal").unwrap();
         assert_eq!(label(&internal), "This computer");
         let host = api_host(internal, None, "api.discobox.internal".into(), IrohOptions::default());
-        assert_eq!(host.name, "This computer");
+        assert_eq!(host.name(), "This computer");
         let named = api_host(
             Endpoint::parse("https://api.discobox.internal").unwrap(),
             None,
             "Studio".into(),
             IrohOptions::default(),
         );
-        assert_eq!(named.name, "Studio", "a saved or CLI name wins");
+        assert_eq!(named.name(), "Studio", "a saved or CLI name wins");
         for other in ["https://db.corp.internal", "https://build.internal:8443/"] {
             let endpoint = Endpoint::parse(other).unwrap();
             let name = label(&endpoint);
             assert_ne!(name, "This computer", "{other} is another machine");
             assert!(name.contains(".internal"), "{name}");
-            assert_ne!(api_host(endpoint, None, name.clone(), IrohOptions::default()).name, "This computer");
+            assert_ne!(api_host(endpoint, None, name.clone(), IrohOptions::default()).name(), "This computer");
         }
         let lab = Endpoint::parse("https://lab.example.com:8443/").unwrap();
         assert_eq!(label(&lab), "lab.example.com:8443");

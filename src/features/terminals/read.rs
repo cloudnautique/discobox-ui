@@ -7,14 +7,14 @@ impl Terminals {
     /// The computer, and the scope a slot's wanted terminal has on it now.
     fn wanted<'a>(&self, env: Env<'a>, i: &Inputs, slot: Slot) -> Option<(&'a Host, Scope)> {
         let want = i.want[slot.index()].as_ref()?;
-        let host = env.hosts.iter().find(|h| h.id == want.target.host)?;
+        let host = env.hosts.iter().find(|h| h.id() == want.target.host)?;
         Some((
             host,
             Scope {
                 target: want.target.clone(),
                 exec: want.exec.clone(),
-                generation: host.generation,
-                project: host.project_id.clone(),
+                generation: host.generation(),
+                project: host.project_id().map(str::to_owned),
             },
         ))
     }
@@ -47,8 +47,8 @@ impl Terminals {
         };
         let matches = pane.scope.target == scope.target
             && pane.scope.exec == scope.exec
-            && pane.scope.generation == host.generation
-            && pane.scope.project == host.project_id;
+            && pane.scope.generation == host.generation()
+            && pane.scope.project.as_deref() == host.project_id();
         if !matches {
             crate::diag::log_changed(
                 "pane.hidden",
@@ -59,8 +59,8 @@ impl Terminals {
                     pane.scope.exec,
                     pane.scope.target == scope.target,
                     pane.scope.exec == scope.exec,
-                    pane.scope.generation == host.generation,
-                    pane.scope.project == host.project_id
+                    pane.scope.generation == host.generation(),
+                    pane.scope.project.as_deref() == host.project_id()
                 ),
             );
         }

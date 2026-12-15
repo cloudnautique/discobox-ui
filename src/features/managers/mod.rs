@@ -45,7 +45,7 @@ impl Managers {
     }
 
     fn tick_one(&mut self, cx: &mut Cx, target: &BoxRef, now: f64) {
-        let Some(generation) = cx.host(&target.host).map(|h| h.generation) else { return };
+        let Some(generation) = cx.host(&target.host).map(|h| h.generation()) else { return };
         let files = self.by_box.entry(key(target)).or_insert_with(|| ManagerFiles { generation, ..Default::default() });
         if files.generation != generation {
             *files = ManagerFiles { generation, ..Default::default() };
@@ -58,10 +58,10 @@ impl Managers {
 
     fn read(&mut self, cx: &mut Cx, target: &BoxRef, now: f64) {
         let Some(host) = cx.host(&target.host) else { return };
-        let Some(project) = host.project_id.clone() else { return };
+        let Some(project) = host.project_id().map(str::to_owned) else { return };
         let access =
-            Access { client: host.client.clone(), project, sandbox: target.id.clone(), progress: Arc::new(|_| {}) };
-        let generation = host.generation;
+            Access { client: host.client().clone(), project, sandbox: target.id.clone(), progress: Arc::new(|_| {}) };
+        let generation = host.generation();
         let Some(files) = self.by_box.get_mut(&key(target)) else { return };
         files.reading = true;
         files.next = now + files::EVERY;
@@ -110,7 +110,7 @@ impl Managers {
     fn apply(&mut self, cx: &mut Cx, reply: Reply) {
         // A read is display data: one asked over a connection that has since been replaced says
         // nothing of the fresh cache, which was cleared when the connection changed.
-        let current = cx.host(&reply.target.host).map(|h| h.generation);
+        let current = cx.host(&reply.target.host).map(|h| h.generation());
         let Some(files) = self
             .by_box
             .get_mut(&key(&reply.target))

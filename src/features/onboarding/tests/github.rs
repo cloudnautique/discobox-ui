@@ -10,10 +10,10 @@ fn a_late_github_secret_answer_from_another_computer_is_dropped() {
     let on_demo = BoxRef::new("demo", "demo-ui");
     let on_lab = BoxRef::new("lab", "demo-ui");
     s.set_onboarding_agent(&on_demo);
-    let (demo_gen, first) = (s.hosts[0].generation, s.github.attempt());
+    let (demo_gen, first) = (s.hosts[0].generation(), s.github.attempt());
     s.set_onboarding_agent(&on_lab);
     let now = s.github.attempt();
-    let lab_gen = s.hosts[1].generation;
+    let lab_gen = s.hosts[1].generation();
     let mine = vec![("lab-secret".to_owned(), "github-lab".to_owned())];
 
     // Demo's read lands after the switch: right connection for demo, wrong conversation.
@@ -107,7 +107,7 @@ fn a_replaced_secret_that_could_not_be_deleted_is_kept_and_reported() {
     s.connect_all();
     s.tick(0.0);
     s.tick(0.0);
-    let a = BoxRef::new("demo", &s.hosts[0].boxes.iter().find(|b| !b.is_archived()).unwrap().id);
+    let a = BoxRef::new("demo", &s.hosts[0].boxes().iter().find(|b| !b.is_archived()).unwrap().id);
     s.set_onboarding_agent(&a);
     let p = Proposal::parse(r#"{"name":"m","repo":"a/b","job":"j","ready":true}"#).unwrap();
     s.apply_proposal(reply_for(&s, a.clone(), s.onboarding.attempt, Some(p.clone())));
@@ -117,7 +117,7 @@ fn a_replaced_secret_that_could_not_be_deleted_is_kept_and_reported() {
     s.onboarding.creating = true;
     s.apply_manager_created(crate::features::onboarding::CreatedReply {
         host: "demo".into(),
-        generation: s.hosts[0].generation,
+        generation: s.hosts[0].generation(),
         server: s.hosts[0].server_key(),
         source,
         proposal: p,
@@ -152,7 +152,7 @@ fn a_failed_creates_late_secret_is_never_bound_to_a_changed_proposal() {
     s.connect_all();
     s.tick(0.0);
     s.tick(0.0);
-    let a = BoxRef::new("demo", &s.hosts[0].boxes.iter().find(|b| !b.is_archived()).unwrap().id);
+    let a = BoxRef::new("demo", &s.hosts[0].boxes().iter().find(|b| !b.is_archived()).unwrap().id);
     s.set_onboarding_agent(&a);
     let wide = Proposal::parse(r#"{"name":"m","repo":"a/b","watch":["a/b","a/c"],"job":"j","ready":true}"#).unwrap();
     let narrow = Proposal::parse(r#"{"name":"m","repo":"a/b","job":"j","ready":true}"#).unwrap();
@@ -164,7 +164,7 @@ fn a_failed_creates_late_secret_is_never_bound_to_a_changed_proposal() {
     s.apply_proposal(reply_for(&s, a.clone(), s.onboarding.attempt, Some(narrow)));
     s.apply_manager_created(crate::features::onboarding::CreatedReply {
         host: "demo".into(),
-        generation: s.hosts[0].generation,
+        generation: s.hosts[0].generation(),
         server: s.hosts[0].server_key(),
         source,
         proposal: wide,

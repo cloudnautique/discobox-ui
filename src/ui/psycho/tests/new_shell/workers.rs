@@ -42,8 +42,8 @@ fn a_workers_tabs_switch_between_activity_and_its_panes() {
 #[test]
 fn an_activity_with_nothing_to_show_says_so() {
     let mut s = open_box("demo-worker-reviews");
-    let h = s.edit_host_inventory("demo").unwrap();
-    let b = h.boxes.iter_mut().find(|b| b.id == "demo-worker-reviews").unwrap();
+    let mut h = s.edit_host_inventory("demo").unwrap();
+    let b = h.boxes_mut().iter_mut().find(|b| b.id == "demo-worker-reviews").unwrap();
     b.created_at = None;
     b.config.source = None;
     let a11y = scene(s);
@@ -145,8 +145,13 @@ fn a_request_names_the_credential_it_would_use() {
 fn a_request_waiting_on_a_worker_is_a_step_with_its_answers() {
     let mut s = open_box("demo-worker-triage");
     // Make the box with requests a worker, and open it.
-    s.edit_host_inventory("demo").unwrap().boxes.iter_mut().find(|b| b.id == "demo-ui").unwrap().parent_sandbox_id =
-        Some("demo-manager".into());
+    s.edit_host_inventory("demo")
+        .unwrap()
+        .boxes_mut()
+        .iter_mut()
+        .find(|b| b.id == "demo-ui")
+        .unwrap()
+        .parent_sandbox_id = Some("demo-manager".into());
     s.select(BoxRef::new("demo", "demo-ui"));
     s.tick(0.0);
     let h = s.host("demo").unwrap();

@@ -137,7 +137,7 @@ impl ComputerAction {
         match self {
             Self::ShowBoxes => s.show_boxes_from_settings(id),
             Self::Connect => {
-                if s.host(id).is_some_and(|h| h.connection == Connection::Disconnected) {
+                if s.host(id).is_some_and(|h| *h.connection() == Connection::Disconnected) {
                     s.connect_from_settings(id);
                 }
             }
@@ -183,29 +183,33 @@ impl State {
             .hosts
             .iter()
             .map(|h| {
-                let status = match &h.connection {
+                let status = match &h.connection() {
                     Connection::Connected => RowStatus::Connected,
                     Connection::Connecting | Connection::Recovering { .. } => {
-                        RowStatus::Busy(h.connection.badge(h.is_demo()))
+                        RowStatus::Busy(h.connection().badge(h.is_demo()))
                     }
                     Connection::NeedsAction(_) => RowStatus::Issue,
                     Connection::Disconnected => RowStatus::Saved,
                 };
                 HostRow {
-                    id: h.id.clone(),
-                    name: h.name.clone(),
-                    address: h.address.clone(),
-                    local: h.local,
-                    saved: saved.iter().position(|k| k.as_deref() == Some(h.id.as_str())),
+                    id: h.id().to_owned(),
+                    name: h.name().to_owned(),
+                    address: h.address().to_owned(),
+                    local: h.local(),
+                    saved: saved.iter().position(|k| k.as_deref() == Some(h.id())),
                     status,
-                    error: h.connection.error().map(str::to_string),
+                    error: h.connection().error().map(str::to_string),
                     diagnosis: h.diagnosis(),
-                    live: !matches!(h.connection, Connection::Disconnected),
-                    project: h.project_id.as_ref().filter(|_| h.connection.is_connected()).map(|project| Project {
-                        scope: Scope { host: h.id.clone(), generation: h.generation, project: project.clone() },
-                        client: h.client.clone(),
+                    live: !matches!(h.connection(), Connection::Disconnected),
+                    project: h.project_id().filter(|_| h.connection().is_connected()).map(|project| Project {
+                        scope: Scope {
+                            host: h.id().to_owned(),
+                            generation: h.generation(),
+                            project: project.to_owned(),
+                        },
+                        client: h.client().clone(),
                     }),
-                    reads: h.reads,
+                    reads: h.reads(),
                 }
             })
             .collect();
@@ -213,7 +217,7 @@ impl State {
             prefs: self.prefs.clone(),
             hosts,
             legacy_identity_used: crate::net::identity::legacy_used(),
-            active_host: self.active_host().map(|h| h.id.clone()),
+            active_host: self.active_host().map(|h| h.id().to_owned()),
         }
     }
 }
@@ -515,7 +519,7 @@ pub fn hide_harness_window() {
 
 pub fn open_harness_box(target: crate::app::BoxRef) {
     to_main(move |s, _| {
-        if s.host(&target.host).is_some_and(|h| h.connection.is_connected() && h.find(&target.id).is_some()) {
+        if s.host(&target.host).is_some_and(|h| h.connection().is_connected() && h.find(&target.id).is_some()) {
             s.select(target);
             MAIN.with(|m| {
                 if let Some(handle) = m.borrow().as_ref() {
@@ -529,7 +533,7 @@ pub fn open_harness_box(target: crate::app::BoxRef) {
 
 pub fn new_box_for_harness(host: String, harness: String) {
     to_main(move |s, tx| {
-        if s.new_box.is_none() && s.host(&host).is_some_and(|h| h.is_demo() && h.connection.is_connected()) {
+        if s.new_box.is_none() && s.host(&host).is_some_and(|h| h.is_demo() && h.connection().is_connected()) {
             s.open_new_box();
             if s.new_box.as_ref().is_some_and(|d| d.host != host) {
                 s.choose_new_box_host(&host);
@@ -1200,12 +1204,12 @@ mod tests {
         assert!(s.take_settings_boxes_ready());
 
         s.set_scope(None);
-        s.hosts[0].connection = Connection::NeedsAction("Offline".into());
+        *s.hosts[0].connection_mut() = Connection::NeedsAction("Offline".into());
         assert_eq!(action(&s), (ComputerAction::Retry, true));
         action(&s).0.apply(&mut s, "demo");
         s.tick(0.0);
         s.tick(0.0);
-        assert!(s.host("demo").unwrap().connection.is_connected());
+        assert!(s.host("demo").unwrap().connection().is_connected());
         assert!(s.prefs.scope.is_none());
         assert!(!s.take_settings_boxes_ready());
 

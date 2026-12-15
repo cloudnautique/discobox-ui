@@ -32,17 +32,17 @@ impl Harness {
         }
         let (name, generation, from, now, earlier) = {
             let v = cx.view();
-            let Some(h) = v.host(host).filter(|h| h.connection.is_connected()) else { return };
+            let Some(h) = v.host(host).filter(|h| h.connection().is_connected()) else { return };
             let Some(config) =
                 self.configs(host).and_then(|c| c.configs().as_ref()).and_then(|c| c.iter().find(|c| c.id == harness))
             else {
                 return;
             };
-            if h.project_id.is_none() {
+            if h.project_id().is_none() {
                 return;
             }
             let earlier = v.ledger.ids(&h.server_key(), crate::ledger::Purpose::Signin);
-            (config.name.clone(), h.generation, v.page(), v.now, earlier)
+            (config.name.clone(), h.generation(), v.page(), v.now, earlier)
         };
         self.signin.runs += 1;
         let run = self.signin.runs;
@@ -84,8 +84,9 @@ impl Harness {
         flow.error = None;
         let (host, harness, name, run) = (flow.host.clone(), flow.harness.clone(), flow.name.clone(), flow.run);
         let Some(h) = cx.host(&host) else { return };
-        let Some(project) = h.project_id.clone() else { return };
-        let (api, generation, server) = (crate::api::Api::new(h.client.clone(), project), h.generation, h.server_key());
+        let Some(project) = h.project_id().map(str::to_owned) else { return };
+        let (api, generation, server) =
+            (crate::api::Api::new(h.client().clone(), project), h.generation(), h.server_key());
         let new = crate::api::NewBox {
             harness: Some(harness),
             name: Some(format!("Sign in to {name}")),
@@ -119,10 +120,10 @@ impl Harness {
                 cx.record_made(server.clone(), b.id.clone(), crate::ledger::Purpose::Signin);
             }
             if let Some(h) = cx.host(&host).filter(|h| h.server_key() == *server) {
-                generation = h.generation;
+                generation = h.generation();
             }
         }
-        if cx.host(&host).is_none_or(|h| h.generation != generation) {
+        if cx.host(&host).is_none_or(|h| h.generation() != generation) {
             // The connection changed, so the answer is dropped and what it was about is unknown.
             // The box we made, if we know it, still exists: it is kept, so nothing is left behind
             // and no second one is made, and the read it was waiting on is asked again.
@@ -279,9 +280,9 @@ impl Harness {
         let (host, harness, run) = (flow.host.clone(), flow.harness.clone(), flow.run);
         // Only once the computer can be asked does the save begin; else the flow would wait in
         // Saving for an answer that can't come, and Cancel is refused there.
-        let reached = cx.host(&host).filter(|h| h.connection.is_connected()).and_then(|h| {
-            let project = h.project_id.clone()?;
-            Some((project, h.client.clone(), h.generation))
+        let reached = cx.host(&host).filter(|h| h.connection().is_connected()).and_then(|h| {
+            let project = h.project_id().map(str::to_owned)?;
+            Some((project, h.client().clone(), h.generation()))
         });
         let Some(flow) = self.signin.current.as_mut() else { return };
         let Some((project, client, generation)) = reached else {
@@ -369,7 +370,7 @@ impl Harness {
         let flow = self.signin()?;
         let name = format!("Sign in to {}", flow.name);
         let h = v.host(&flow.host)?;
-        h.boxes
+        h.boxes()
             .iter()
             .find(|b| {
                 // Only a box this desktop recorded making: another desktop's live sign-in is not ours.
@@ -382,7 +383,7 @@ impl Harness {
                     && !b.is_archived()
                     && !b.is_deleted()
             })
-            .map(|b| (h.id.clone(), b.id.clone()))
+            .map(|b| (h.id().to_owned(), b.id.clone()))
     }
 
     /// Discards a candidate that is still pending (best effort), then archives and purges the box.
@@ -415,8 +416,8 @@ impl Harness {
         );
         let (host, harness, run) = (flow.host.clone(), flow.harness.clone(), flow.run);
         let Some(h) = cx.host(&host) else { return };
-        let Some(project) = h.project_id.clone() else { return };
-        let (client, generation) = (h.client.clone(), h.generation);
+        let Some(project) = h.project_id().map(str::to_owned) else { return };
+        let (client, generation) = (h.client().clone(), h.generation());
         let removal =
             crate::features::boxes::destroy::authorise(cx, &host, &box_id, crate::features::boxes::Reason::SignIn);
         cx.spawn(move || {
@@ -443,8 +444,9 @@ impl Harness {
     /// A box a sign-in made after the person had already left it.
     fn remove_orphan(&self, cx: &mut Cx, host: &str, box_id: &str) {
         let Some(h) = cx.host(host) else { return };
-        let Some(project) = h.project_id.clone() else { return };
-        let (client, generation, host, box_id) = (h.client.clone(), h.generation, host.to_owned(), box_id.to_owned());
+        let Some(project) = h.project_id().map(str::to_owned) else { return };
+        let (client, generation, host, box_id) =
+            (h.client().clone(), h.generation(), host.to_owned(), box_id.to_owned());
         let removal =
             crate::features::boxes::destroy::authorise(cx, &host, &box_id, crate::features::boxes::Reason::SignIn);
         cx.spawn(move || {
@@ -510,8 +512,8 @@ impl Harness {
         flow.next = now + POLL_SECONDS;
         let (host, harness, run) = (flow.host.clone(), flow.harness.clone(), flow.run);
         let Some(h) = cx.host(&host) else { return };
-        let Some(project) = h.project_id.clone() else { return };
-        let (client, generation) = (h.client.clone(), h.generation);
+        let Some(project) = h.project_id().map(str::to_owned) else { return };
+        let (client, generation) = (h.client().clone(), h.generation());
         let api = Api::new(client, project);
         let box_id = target.id.clone();
         cx.spawn(move || {

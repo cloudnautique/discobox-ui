@@ -26,10 +26,10 @@ fn managers_in_order(hosts: &[Host]) -> Vec<(&str, &str)> {
     let mut all: Vec<(&str, &str, &str)> = hosts
         .iter()
         .flat_map(|h| {
-            h.boxes
+            h.boxes()
                 .iter()
                 .filter(|b| is_manager(b) && !b.is_archived())
-                .map(move |b| (b.created_at.as_deref().unwrap_or(""), h.id.as_str(), b.id.as_str()))
+                .map(move |b| (b.created_at.as_deref().unwrap_or(""), h.id(), b.id.as_str()))
         })
         .collect();
     all.sort();
@@ -40,7 +40,7 @@ fn managers_in_order(hosts: &[Host]) -> Vec<(&str, &str)> {
 /// before hues, or by its agent) the next in order from its place among the managers. Nothing is
 /// written to the box.
 pub fn hue_of(hosts: &[Host], host: &str, b: &Sandbox) -> Option<(&'static str, bool)> {
-    let h = hosts.iter().find(|h| h.id == host)?;
+    let h = hosts.iter().find(|h| h.id() == host)?;
     let (at, worker) = manager_above(h, b)?;
     let named = at.tag(HUE_TAG).and_then(|t| HUES.iter().find(|name| **name == t));
     let hue = named.copied().or_else(|| {
@@ -61,12 +61,12 @@ pub fn recorded(ledger: &crate::ledger::Ledger, h: &Host, m: &Sandbox) -> bool {
 
 /// The managers on `h` that this desktop didn't make, so far as it knows.
 pub fn unrecorded<'a>(ledger: &crate::ledger::Ledger, h: &'a Host) -> Vec<&'a Sandbox> {
-    h.boxes.iter().filter(|b| !b.is_archived() && is_manager(b) && !recorded(ledger, h, b)).collect()
+    h.boxes().iter().filter(|b| !b.is_archived() && is_manager(b) && !recorded(ledger, h, b)).collect()
 }
 
 /// The manager a box is, or works under.
 pub fn manager_of<'a>(hosts: &'a [Host], host: &str, b: &'a Sandbox) -> Option<&'a Sandbox> {
-    let h = hosts.iter().find(|h| h.id == host)?;
+    let h = hosts.iter().find(|h| h.id() == host)?;
     manager_above(h, b).map(|(m, _)| m)
 }
 
@@ -119,7 +119,7 @@ pub struct Tree<'a> {
 pub fn derive<'a>(hosts: impl IntoIterator<Item = &'a Host>) -> Tree<'a> {
     let mut tree = Tree::default();
     for host in hosts {
-        let live: Vec<&Sandbox> = host.boxes.iter().filter(|b| !b.is_archived()).collect();
+        let live: Vec<&Sandbox> = host.boxes().iter().filter(|b| !b.is_archived()).collect();
         let by_id: HashMap<&str, &Sandbox> = live.iter().map(|b| (b.id.as_str(), *b)).collect();
         let mut children: HashMap<&str, Vec<&Sandbox>> = HashMap::new();
         let mut roots: Vec<&Sandbox> = Vec::new();
@@ -205,8 +205,8 @@ mod tests {
             s.tick(0.0);
         }
         let (host, manager) = {
-            let (h, b) = s.hosts.iter().find_map(|h| h.boxes.iter().find(|b| is_manager(b)).map(|b| (h, b))).unwrap();
-            (h.id.clone(), b.id.clone())
+            let (h, b) = s.hosts.iter().find_map(|h| h.boxes().iter().find(|b| is_manager(b)).map(|b| (h, b))).unwrap();
+            (h.id().to_owned(), b.id.clone())
         };
         let hue = |s: &crate::app::State, id: &str| {
             let h = s.host(&host).unwrap();
@@ -218,7 +218,7 @@ mod tests {
         // A tag wins over position.
         let want = HUES.iter().find(|h| **h != derived).unwrap();
         for h in s.hosts.iter_mut() {
-            for b in h.boxes.iter_mut().filter(|b| b.id == manager) {
+            for b in h.boxes_mut().iter_mut().filter(|b| b.id == manager) {
                 let meta = b.meta.get_or_insert_with(Default::default);
                 meta.tags.get_or_insert_with(Default::default).insert(HUE_TAG.into(), (*want).into());
             }
@@ -228,7 +228,7 @@ mod tests {
 
     fn host(boxes: &[serde_json::Value]) -> Host {
         let mut h = crate::hosts::demo();
-        h.boxes = boxes
+        *h.boxes_mut() = boxes
             .iter()
             .map(|b| {
                 let mut b = b.clone();
@@ -308,7 +308,7 @@ mod tests {
     fn a_parent_cycle_has_no_manager_and_the_walk_ends() {
         let h = host(&[b("a", Some("b"), false), b("b", Some("a"), false), b("self", Some("self"), false)]);
         let hosts = [h];
-        let id_of_host = hosts[0].id.clone();
+        let id_of_host = hosts[0].id().to_owned();
         for id in ["a", "b", "self"] {
             let bx = hosts[0].find(id).unwrap();
             assert!(manager_of(&hosts, &id_of_host, bx).is_none(), "{id}");
@@ -319,7 +319,7 @@ mod tests {
     #[test]
     fn a_worker_still_finds_its_manager_and_hue() {
         let hosts = [host(&[b("m", None, true), b("w", Some("m"), false)])];
-        let (id, w) = (hosts[0].id.clone(), hosts[0].find("w").unwrap());
+        let (id, w) = (hosts[0].id().to_owned(), hosts[0].find("w").unwrap());
         assert_eq!(manager_of(&hosts, &id, w).map(|m| m.id.as_str()), Some("m"));
         assert_eq!(hue_of(&hosts, &id, w).map(|(_, worker)| worker), Some(true));
     }
@@ -331,7 +331,7 @@ mod tests {
         let mut h = host(&[b("m", None, true), b("w", Some("m"), false)]);
         let mut old: Sandbox = serde_json::from_value(archived).unwrap();
         old.runtime.state = "archived".into();
-        h.boxes.push(old);
+        h.boxes_mut().push(old);
         let t = derive([&h]);
         assert_eq!(t.managers.len(), 1);
     }

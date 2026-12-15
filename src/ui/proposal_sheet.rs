@@ -31,7 +31,7 @@ pub fn view(s: &State, p: &Palette) -> El {
                 .as_ref()
                 .and_then(|id| {
                     s.harness
-                        .configs(&h.id)
+                        .configs(h.id())
                         .and_then(|c| c.configs().as_ref())
                         .and_then(|c| c.iter().find(|c| c.id == *id))
                 })
@@ -61,7 +61,7 @@ pub fn view(s: &State, p: &Palette) -> El {
     if s.hosts.len() > 1
         && let Some(h) = o.agent().as_ref().and_then(|a| s.host(&a.host))
     {
-        body = body.child(fact("Computer", &h.name, p));
+        body = body.child(fact("Computer", h.name(), p));
     }
     if !proposal.job.is_empty() {
         body = body.child(fact("Standing job", &proposal.job, p));

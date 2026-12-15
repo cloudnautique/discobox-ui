@@ -25,7 +25,7 @@ impl State {
     /// Restore the last box on this computer. Demo fixtures select their first row by default.
     pub(super) fn restore_selection(&mut self, host: &str) {
         let fallback = if !self.terminals.live() || self.host(host).is_some_and(Host::is_demo) {
-            self.visible_boxes().first().map(|(h, b)| BoxRef::new(&h.id, &b.id))
+            self.visible_boxes().first().map(|(h, b)| BoxRef::new(h.id(), &b.id))
         } else {
             None
         };
@@ -56,7 +56,7 @@ impl State {
         self.sidebar_rows()
             .into_iter()
             .filter_map(|row| match row {
-                super::SidebarRow::Box { host: h, b, .. } if h.id == host => Some(BoxRef::new(&h.id, &b.id)),
+                super::SidebarRow::Box { host: h, b, .. } if h.id() == host => Some(BoxRef::new(h.id(), &b.id)),
                 _ => None,
             })
             .collect()
@@ -67,18 +67,18 @@ impl State {
         self.selection
             .picks()
             .iter()
-            .filter(|id| visible.iter().any(|(h, b)| h.id == id.host && b.id == id.id))
+            .filter(|id| visible.iter().any(|(h, b)| h.id() == id.host && b.id == id.id))
             .cloned()
             .collect()
     }
 
     pub fn select_all_boxes(&mut self) {
-        let host = self.active_host().map(|h| h.id.clone());
+        let host = self.active_host().map(|h| h.id().to_owned());
         let mut targets: Vec<_> = self
             .visible_boxes()
             .iter()
-            .filter(|(h, _)| Some(&h.id) == host.as_ref())
-            .map(|(h, b)| BoxRef::new(&h.id, &b.id))
+            .filter(|(h, _)| Some(h.id()) == host.as_deref())
+            .map(|(h, b)| BoxRef::new(h.id(), &b.id))
             .collect();
         if targets.is_empty()
             && let Some((h, _)) = self.visible_boxes().first()
@@ -86,8 +86,8 @@ impl State {
             targets = self
                 .visible_boxes()
                 .iter()
-                .filter(|(other, _)| other.id == h.id)
-                .map(|(h, b)| BoxRef::new(&h.id, &b.id))
+                .filter(|(other, _)| other.id() == h.id())
+                .map(|(h, b)| BoxRef::new(h.id(), &b.id))
                 .collect();
         }
         self.selecting(|s, cx| s.pick_all(cx, targets));

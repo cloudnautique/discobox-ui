@@ -47,17 +47,17 @@ impl Pane {
     }
 
     pub(super) fn rebind(&mut self, hosts: &[Host]) -> bool {
-        let Some(host) = hosts.iter().find(|host| host.id == self.scope.target.host) else { return false };
-        if !Arc::ptr_eq(&host.client, &self.client)
-            || self.scope.project != host.project_id
-            || matches!(host.connection, crate::app::Connection::Disconnected)
+        let Some(host) = hosts.iter().find(|host| host.id() == self.scope.target.host) else { return false };
+        if !Arc::ptr_eq(host.client(), &self.client)
+            || self.scope.project.as_deref() != host.project_id()
+            || matches!(host.connection(), crate::app::Connection::Disconnected)
             || host.find(&self.scope.target.id).is_none_or(|box_| !box_.has_running_runtime())
         {
             return false;
         }
         // Inventory reconnect bumps its generation. The attach worker's own resume
         // token can survive that as long as the computer and client are unchanged.
-        self.scope.generation = host.generation;
+        self.scope.generation = host.generation();
         true
     }
 

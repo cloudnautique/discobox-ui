@@ -17,7 +17,7 @@ fn requests_are_unread_until_the_computer_answers_either_way() {
     state.approvals.queues.clear();
     state.tick_approvals(0.0);
     assert!(state.approvals.unread(), "asked, not answered: Nothing needs you would be a guess");
-    let generation = state.host("demo").unwrap().generation;
+    let generation = state.host("demo").unwrap().generation();
     state.apply(ApprovalsMsg { host: "demo".into(), generation, update: Update::Inbox(Ok(vec![])) }.into(), 1.0);
     assert!(!state.approvals.unread());
     state.apply(
@@ -40,7 +40,7 @@ fn inbox_poll_debounces_events_backs_off_and_reports_only_changes() {
     for _ in 0..5 {
         state.tick(0.0);
     }
-    let generation = state.host("demo").unwrap().generation;
+    let generation = state.host("demo").unwrap().generation();
     let inbox = |state: &mut State, now, result| {
         state.apply(ApprovalsMsg { host: "demo".into(), generation, update: Update::Inbox(result) }.into(), now)
     };

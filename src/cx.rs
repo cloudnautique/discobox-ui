@@ -162,12 +162,12 @@ pub struct View<'a> {
 /// The computers the person is looking at: the one in scope, or all.
 pub fn scoped_hosts<'a>(hosts: &'a [Host], prefs: &Prefs) -> impl Iterator<Item = &'a Host> + use<'a> {
     let scope = prefs.scope.clone();
-    hosts.iter().filter(move |h| scope.as_ref().is_none_or(|s| *s == h.id))
+    hosts.iter().filter(move |h| scope.as_ref().is_none_or(|s| *s == h.id()))
 }
 
 impl<'a> View<'a> {
     pub fn host(&self, id: &str) -> Option<&'a Host> {
-        self.hosts.iter().find(|h| h.id == id)
+        self.hosts.iter().find(|h| h.id() == id)
     }
 
     pub fn scoped_hosts(&self) -> impl Iterator<Item = &'a Host> + use<'a> {
@@ -342,15 +342,15 @@ impl<'a> Cx<'a> {
     }
 
     pub fn host(&self, id: &str) -> Option<&Host> {
-        self.hosts.iter().find(|h| h.id == id)
+        self.hosts.iter().find(|h| h.id() == id)
     }
 
     /// What to ask the computer `id` and the connection an answer will belong to: only while it is
     /// connected and its project is known.
     pub fn api(&self, id: &str) -> Option<(Api, Scope)> {
-        let h = self.host(id).filter(|h| h.connection.is_connected())?;
-        let project = h.project_id.clone()?;
-        Some((Api::new(h.client.clone(), project), Scope::new(h.id.clone(), h.generation)))
+        let h = self.host(id).filter(|h| h.connection().is_connected())?;
+        let project = h.project_id().map(str::to_owned)?;
+        Some((Api::new(h.client().clone(), project), Scope::new(h.id().to_owned(), h.generation())))
     }
 
     pub fn prefs(&self) -> &Prefs {

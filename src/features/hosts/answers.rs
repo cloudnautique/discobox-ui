@@ -54,7 +54,7 @@ impl Hosts {
         let Scope { host, generation } = scope;
         match message {
             HostMsg::Project(result) => {
-                let Some(h) = self.edit_inventory(&host) else { return };
+                let Some(mut h) = self.edit_inventory(&host) else { return };
                 match result {
                     Ok(id) => {
                         h.project_id = Some(id.clone());
@@ -149,7 +149,7 @@ impl Hosts {
 
     fn fail(&mut self, host: &str, e: ClientError, now: f64) {
         self.cancel_settings_connect(host);
-        let Some(h) = self.edit_inventory(host) else { return };
+        let Some(mut h) = self.edit_inventory(host) else { return };
         h.refreshing = false;
         h.events = crate::event_inventory::EventInventory::seeded(h.boxes.clone());
         h.failure = Some(e.clone());

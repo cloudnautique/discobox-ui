@@ -187,7 +187,7 @@ fn port(f: &Forward) -> Port {
 
 fn services(s: &State, h: &Host, b: &Sandbox, slot: Slot, embedded: bool) -> ServicesModel {
     let session = s.services_in(slot);
-    let target = crate::app::BoxRef::new(&h.id, &b.id);
+    let target = crate::app::BoxRef::new(h.id(), &b.id);
     let current = s.service_is_current(slot, &target);
     let running = b.has_running_runtime();
     let has_desktop = session.ports().any(|f| f.report.is_desktop());
@@ -214,7 +214,7 @@ fn services(s: &State, h: &Host, b: &Sandbox, slot: Slot, embedded: bool) -> Ser
             }
         })
         .collect();
-    let live = running && h.connection.is_connected() && !s.is_pending(&target);
+    let live = running && h.connection().is_connected() && !s.is_pending(&target);
     ServicesModel {
         running,
         current,
@@ -255,7 +255,7 @@ pub(super) fn apply_services(s: &mut State, slot: Slot, action: Action, tx: Opti
     let Some(target) = s.service_target(slot).cloned() else { return };
     let live = s
         .host(&target.host)
-        .is_some_and(|h| h.connection.is_connected() && h.find(&target.id).is_some_and(Sandbox::has_running_runtime))
+        .is_some_and(|h| h.connection().is_connected() && h.find(&target.id).is_some_and(Sandbox::has_running_runtime))
         && !s.is_pending(&target);
     if !live {
         return;

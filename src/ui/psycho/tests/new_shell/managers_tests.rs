@@ -216,7 +216,7 @@ fn a_manager_with_nothing_in_its_folders_says_so_and_a_stopped_one_is_not_read()
     let mut s = open_box("demo-manager");
     // What Home read while the manager ran.
     s.clear_manager_files_for_test();
-    for b in &mut s.hosts[0].boxes {
+    for b in s.hosts[0].boxes_mut() {
         if b.id == "demo-manager" {
             b.runtime.runtime_state = Some("stopped".into());
         }
@@ -282,7 +282,7 @@ fn open_box_on_a_worker_selects_it() {
 fn a_stopped_manager_offers_start_and_says_so_on_its_pages() {
     let mut s = open_box("demo-manager");
     for h in s.hosts.iter_mut() {
-        if let Some(b) = h.boxes.iter_mut().find(|b| b.id == "demo-manager") {
+        if let Some(b) = h.boxes_mut().iter_mut().find(|b| b.id == "demo-manager") {
             b.runtime.runtime_state = Some("stopped".into());
         }
     }

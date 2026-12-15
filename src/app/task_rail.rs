@@ -211,7 +211,7 @@ impl State {
     }
 
     fn task_pane(&mut self, target: BoxRef, tab: Tab) -> Option<Pane> {
-        let generation = self.host(&target.host)?.generation;
+        let generation = self.host(&target.host)?.generation();
         self.task_rail.next_ticket += 1;
         Some(Pane {
             target,
@@ -239,7 +239,7 @@ impl State {
         (self.task_rail_visible()
             && !self.files.visible
             && self.selection.selected() != Some(&pane.target)
-            && self.host(&pane.target.host).is_some_and(|h| h.generation == pane.generation)
+            && self.host(&pane.target.host).is_some_and(|h| h.generation() == pane.generation)
             && self.selected_family().is_some_and(|f| f.contains(&pane.target.host, &pane.target.id)))
         .then_some(pane)
     }
@@ -301,11 +301,12 @@ impl State {
             Tab::Terminal => {}
         }
         let Some(h) = self.host(&target.host) else { return };
-        let Some(project) = h.project_id.clone() else { return };
-        let generation = h.generation;
-        let connected = h.connection.is_connected() && self.task_rail.surface.pane().unwrap().generation == generation;
-        let live = running && (h.is_demo() || self.terminals.live() && h.client.terminal_transport().is_some());
-        let client = h.client.clone();
+        let Some(project) = h.project_id().map(str::to_owned) else { return };
+        let generation = h.generation();
+        let connected =
+            h.connection().is_connected() && self.task_rail.surface.pane().unwrap().generation == generation;
+        let live = running && (h.is_demo() || self.terminals.live() && h.client().terminal_transport().is_some());
+        let client = h.client().clone();
         self.task_rail.next_ticket += 1;
         let ticket = self.task_rail.next_ticket;
         let pane = self.task_rail.surface.pane_mut().unwrap();
@@ -334,9 +335,9 @@ impl State {
 
     fn read_task_changes(&mut self) {
         let Some(target) = self.task_target(Tab::Changes).cloned() else { return };
-        let Some(host) = self.host(&target.host).filter(|h| h.connection.is_connected()) else { return };
-        let Some(project) = host.project_id.clone() else { return };
-        let (api, generation) = (Api::new(host.client.clone(), project), host.generation);
+        let Some(host) = self.host(&target.host).filter(|h| h.connection().is_connected()) else { return };
+        let Some(project) = host.project_id().map(str::to_owned) else { return };
+        let (api, generation) = (Api::new(host.client().clone(), project), host.generation());
         let pane = self.task_rail.surface.pane_mut().unwrap();
         if let Changes::Session(session) = &mut pane.changes {
             if let Some((box_id, exec)) = session.request_screen() {
@@ -406,7 +407,7 @@ impl State {
 
     pub(super) fn apply_task_rail(&mut self, update: Update) {
         let Update { target, generation, ticket, content } = update;
-        if self.host(&target.host).is_none_or(|h| h.generation != generation) {
+        if self.host(&target.host).is_none_or(|h| h.generation() != generation) {
             return;
         }
         let Some(pane) = self.task_rail.surface.pane_mut().filter(|p| p.target == target) else { return };
@@ -449,7 +450,7 @@ impl State {
                 Surface::Network(_) => self.selection.selected() == Some(&pane.target),
                 Surface::Tasks => true,
             };
-            if !visible || self.host(&pane.target.host).is_none_or(|h| h.generation != pane.generation) {
+            if !visible || self.host(&pane.target.host).is_none_or(|h| h.generation() != pane.generation) {
                 self.task_rail.surface = Surface::Tasks;
                 return true;
             }

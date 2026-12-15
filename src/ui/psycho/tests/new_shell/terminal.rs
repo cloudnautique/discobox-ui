@@ -145,8 +145,8 @@ fn selecting_a_stopped_or_sleeping_box_sends_nothing_that_starts_or_attaches() {
                 demo_ui_is: Some((state, display)),
                 fail_once: Default::default(),
             });
-            s.hosts[0].client = server.clone();
-            for b in &mut s.hosts[0].boxes {
+            *s.hosts[0].client_mut() = server.clone();
+            for b in s.hosts[0].boxes_mut() {
                 if b.id == "demo-ui" {
                     b.runtime.runtime_state = Some(state.into());
                     b.runtime.display_state = Some(display.into());

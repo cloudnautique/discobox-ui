@@ -261,7 +261,7 @@ fn computers(s: &State, p: &Palette) -> El {
         .scope
         .as_ref()
         .and_then(|id| s.host(id))
-        .map(|h| h.name.clone())
+        .map(|h| h.name().to_owned())
         .unwrap_or_else(|| "All computers".into());
     let header = row()
         .key("computers-header")
@@ -310,16 +310,16 @@ fn computers(s: &State, p: &Palette) -> El {
 }
 
 fn computer_row(s: &State, h: &Host, p: &Palette) -> El {
-    let on = s.prefs.scope.as_deref() == Some(h.id.as_str()) || (s.hosts.len() == 1);
-    let badge = h.connection.badge(h.is_demo());
-    let (id, menu_id) = (h.id.clone(), h.id.clone());
-    let mut help = format!("{} — {badge}", h.address);
-    if let Some(e) = h.connection.error() {
+    let on = s.prefs.scope.as_deref() == Some(h.id()) || (s.hosts.len() == 1);
+    let badge = h.connection().badge(h.is_demo());
+    let (id, menu_id) = (h.id().to_owned(), h.id().to_owned());
+    let mut help = format!("{} — {badge}", h.address());
+    if let Some(e) = h.connection().error() {
         help.push_str(&format!("\n{e}"));
     }
-    let name = if h.local && !h.is_demo() { format!("{} (This computer)", h.name) } else { h.name.clone() };
+    let name = if h.local() && !h.is_demo() { format!("{} (This computer)", h.name()) } else { h.name().to_owned() };
     row()
-        .key(format!("computer-{}", h.id))
+        .key(format!("computer-{}", h.id()))
         .px(8.0)
         .py(6.0)
         .gap(8.0)
@@ -334,21 +334,21 @@ fn computer_row(s: &State, h: &Host, p: &Palette) -> El {
         .help(help)
         .on_press(move |s: &mut State| s.set_scope(Some(id.clone())))
         .on_secondary_press(move |s: &mut State, press, tx: &mut Tx| computer_menu(s, &menu_id, press, tx))
-        .child(icon(if h.local { &icons::MONITOR } else { &icons::LAPTOP }, 14.0).color(p.text_secondary))
+        .child(icon(if h.local() { &icons::MONITOR } else { &icons::LAPTOP }, 14.0).color(p.text_secondary))
         .child(text(name).font(font::CALLOUT).color(p.text).truncate().grow(1.0))
-        .child(el().size(6.0, 6.0).radius(3.0).fill(connection_color(&h.connection, p)).label(badge))
+        .child(el().size(6.0, 6.0).radius(3.0).fill(connection_color(h.connection(), p)).label(badge))
 }
 
 /// A computer's context menu (§2.2).
 fn computer_menu(s: &State, id: &str, at: impl Into<rune::PopupAnchor>, tx: &mut Tx) {
     let Some(h) = s.host(id) else { return };
-    let connected = !matches!(h.connection, Connection::Disconnected);
+    let connected = !matches!(h.connection(), Connection::Disconnected);
     let menu = PopupMenu::new()
         .item(PopupItem::new("all", "Show All Computers").enabled(s.prefs.scope.is_some()))
         .item(PopupItem::new("show", "Show Workspace"))
         .separator()
-        .item(PopupItem::new("resources", "Pool Resources…").enabled(h.connection.is_connected()))
-        .item(PopupItem::new("retry", "Retry now").enabled(connected && !h.connection.is_connected()))
+        .item(PopupItem::new("resources", "Pool Resources…").enabled(h.connection().is_connected()))
+        .item(PopupItem::new("retry", "Retry now").enabled(connected && !h.connection().is_connected()))
         .item(if connected { PopupItem::new("disconnect", "Disconnect") } else { PopupItem::new("connect", "Connect") })
         .separator()
         .item(PopupItem::new("copy", "Copy Address"));
@@ -362,7 +362,7 @@ fn computer_menu(s: &State, id: &str, at: impl Into<rune::PopupAnchor>, tx: &mut
         Some("connect") => s.connect(&id),
         Some("copy") => {
             if let Some(h) = s.host(&id) {
-                tx.copy(h.address.clone());
+                tx.copy(h.address().to_owned());
             }
         }
         _ => {}
@@ -372,13 +372,13 @@ fn computer_menu(s: &State, id: &str, at: impl Into<rune::PopupAnchor>, tx: &mut
 /// The *Pool resources* entries of the computer menu: one for a single connected computer, one per
 /// connected computer otherwise. Ids are `pool:<computer>`.
 pub fn pool_entries(s: &State) -> Vec<(String, String)> {
-    let connected: Vec<&crate::app::Host> = s.hosts.iter().filter(|h| h.connection.is_connected()).collect();
+    let connected: Vec<&crate::app::Host> = s.hosts.iter().filter(|h| h.connection().is_connected()).collect();
     match connected.as_slice() {
         [] => Vec::new(),
-        [h] => vec![(format!("pool:{}", h.id), "Pool resources\u{2026}".to_owned())],
+        [h] => vec![(format!("pool:{}", h.id()), "Pool resources\u{2026}".to_owned())],
         many => many
             .iter()
-            .map(|h| (format!("pool:{}", h.id), format!("Pool resources \u{2014} {}\u{2026}", h.name)))
+            .map(|h| (format!("pool:{}", h.id()), format!("Pool resources \u{2014} {}\u{2026}", h.name())))
             .collect(),
     }
 }
@@ -389,9 +389,9 @@ pub fn pool_target(s: &State) -> Option<String> {
         .scope
         .as_deref()
         .and_then(|id| s.host(id))
-        .filter(|h| h.connection.is_connected())
-        .or_else(|| s.hosts.iter().find(|h| h.connection.is_connected()))
-        .map(|h| h.id.clone())
+        .filter(|h| h.connection().is_connected())
+        .or_else(|| s.hosts.iter().find(|h| h.connection().is_connected()))
+        .map(|h| h.id().to_owned())
 }
 
 /// The new shell's computer switcher (the brand row): All computers, each computer with where its
@@ -402,19 +402,20 @@ pub fn computers_menu(s: &State, at: impl Into<rune::PopupAnchor>, tx: &mut Tx) 
         menu = menu.item(PopupItem::new("all", "All computers").checked(s.prefs.scope.is_none()));
     }
     for h in &s.hosts {
-        let on = s.prefs.scope.as_deref() == Some(h.id.as_str()) || s.hosts.len() == 1;
-        let badge = h.connection.badge(h.is_demo());
-        menu = menu.item(PopupItem::new(format!("show:{}", h.id), format!("{} \u{2014} {badge}", h.name)).checked(on));
+        let on = s.prefs.scope.as_deref() == Some(h.id()) || s.hosts.len() == 1;
+        let badge = h.connection().badge(h.is_demo());
+        menu =
+            menu.item(PopupItem::new(format!("show:{}", h.id()), format!("{} \u{2014} {badge}", h.name())).checked(on));
     }
     let fixes: Vec<PopupItem> = s
         .hosts
         .iter()
-        .filter(|h| !h.connection.is_connected())
+        .filter(|h| !h.connection().is_connected())
         .map(|h| {
-            if matches!(h.connection, Connection::Disconnected) {
-                PopupItem::new(format!("connect:{}", h.id), format!("Connect {}", h.name))
+            if matches!(h.connection(), Connection::Disconnected) {
+                PopupItem::new(format!("connect:{}", h.id()), format!("Connect {}", h.name()))
             } else {
-                PopupItem::new(format!("retry:{}", h.id), format!("Retry {} now", h.name))
+                PopupItem::new(format!("retry:{}", h.id()), format!("Retry {} now", h.name()))
             }
         })
         .collect();

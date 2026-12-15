@@ -39,7 +39,7 @@ fn new_box_creates_and_opens_a_demo_manager_with_the_selected_repository() {
     assert_eq!(b.id, "demo-new-1");
     assert_eq!(b.discobox_api, Some(true));
     assert_eq!(b.repository().as_deref(), Some("example/project"));
-    assert_eq!(s.hosts[0].boxes.len(), 7);
+    assert_eq!(s.hosts[0].boxes().len(), 7);
     let screen = s.details.current().unwrap().screen.as_ref().unwrap();
     assert!(screen.lines.iter().any(|line| line.contains("Review the new layout.")));
 }
@@ -104,9 +104,9 @@ fn new_box_on_iroh_dispatches_an_empty_box() {
     }
     assert!(s.new_box.is_none());
     let (host, box_) = s.selected_box().unwrap();
-    assert_eq!(host.id, "lab");
+    assert_eq!(host.id(), "lab");
     assert_eq!(box_.id, "demo-new-1");
-    assert_eq!(host.boxes.len(), 7);
+    assert_eq!(host.boxes().len(), 7);
 }
 
 /// A box created with a repository sits in `awaiting_source` while the server takes it. The
@@ -258,7 +258,7 @@ fn rename_is_validated_and_transitioning_boxes_reject_actions() {
     assert_eq!(s.box_title(&id), "Render preview");
     assert!(s.action_sheet().is_none());
 
-    let box_ = s.hosts[0].boxes.iter_mut().find(|b| b.id == id.id).unwrap();
+    let box_ = s.hosts[0].boxes_mut().iter_mut().find(|b| b.id == id.id).unwrap();
     box_.runtime.display_state = Some("archiving".into());
     assert!(Action::ALL.into_iter().all(|a| !s.can_box_action(&id, a)));
     s.archive_via_sheet(&[id]);

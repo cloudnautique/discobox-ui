@@ -291,11 +291,11 @@ impl State {
         let target = self.service_target(slot)?;
         let h = self.host(&target.host)?;
         let b = h.find(&target.id)?;
-        if !h.connection.is_connected() || h.project_id.is_none() {
+        if !h.connection().is_connected() || h.project_id().is_none() {
             return None;
         }
         let live = b.has_running_runtime() && !self.is_pending(target);
-        Some(Identity { target: target.clone(), generation: h.generation, live })
+        Some(Identity { target: target.clone(), generation: h.generation(), live })
     }
 
     pub fn services_visible(&self) -> bool {
@@ -409,9 +409,9 @@ impl State {
             id.live
                 && !pending.iter().any(|(b, _)| b == &id.target)
                 && hosts.iter().any(|h| {
-                    h.id == id.target.host
-                        && h.generation == id.generation
-                        && h.connection.is_connected()
+                    h.id() == id.target.host
+                        && h.generation() == id.generation
+                        && h.connection().is_connected()
                         && h.find(&id.target.id).is_some_and(Sandbox::has_running_runtime)
                 })
         };
@@ -474,8 +474,8 @@ impl State {
             return changed;
         }
         let host = self.host(&identity.target.host).unwrap();
-        let client = host.client.clone();
-        let project = host.project_id.clone().unwrap();
+        let client = host.client().clone();
+        let project = host.project_id().map(str::to_owned).unwrap();
         let sandbox = identity.target.id;
         let session = self.services_in_mut(slot);
         let epoch = session.epoch;
@@ -612,8 +612,8 @@ impl State {
         let identity = self.services_in(slot).identity.clone().unwrap();
         let host = self.host(&identity.target.host).unwrap();
         let demo = host.is_demo();
-        let client = host.client.clone();
-        let project = host.project_id.clone().unwrap();
+        let client = host.client().clone();
+        let project = host.project_id().map(str::to_owned).unwrap();
         let sandbox = identity.target.id.clone();
         let publish = Arc::new(self.jobs.publisher());
         let session = self.services_in_mut(slot);

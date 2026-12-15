@@ -315,7 +315,7 @@ impl Onboarding {
         if self.proposal_reading == Some((reply.target.clone(), reply.generation, reply.attempt)) {
             self.proposal_reading = None;
         }
-        let current = cx.host(&reply.target.host).map(|h| h.generation);
+        let current = cx.host(&reply.target.host).map(|h| h.generation());
         if current != Some(reply.generation) {
             return;
         }

@@ -85,9 +85,9 @@ impl super::Terminals {
         let (client, demo, connected, hidden) = {
             let host = cx.host(&want.target.host)?;
             (
-                host.client.clone(),
+                host.client().clone(),
                 host.is_demo(),
-                host.connection.is_connected(),
+                host.connection().is_connected(),
                 cx.view().presence == Presence::Hidden,
             )
         };
@@ -158,7 +158,11 @@ impl super::Terminals {
     }
 
     pub(super) fn apply(&mut self, env: Env, i: &Inputs, scope: &Scope, event: Event) -> bool {
-        if !env.hosts.iter().find(|h| h.id == scope.target.host).is_some_and(|host| host.generation == scope.generation)
+        if !env
+            .hosts
+            .iter()
+            .find(|h| h.id() == scope.target.host)
+            .is_some_and(|host| host.generation() == scope.generation)
         {
             return false;
         }

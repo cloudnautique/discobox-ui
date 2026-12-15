@@ -40,7 +40,7 @@ impl Shell {
     pub fn selected_worker(&self, v: &View) -> bool {
         self.managers_shell(v.prefs)
             && v.selected_box().is_some_and(|(h, b)| {
-                crate::features::managers::hue_of(v.hosts, &h.id, b).is_some_and(|(_, worker)| worker)
+                crate::features::managers::hue_of(v.hosts, h.id(), b).is_some_and(|(_, worker)| worker)
             })
     }
 

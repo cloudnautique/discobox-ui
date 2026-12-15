@@ -21,7 +21,7 @@ fn running_boxes_are_green_in_the_sidebar() {
     };
     assert!(green(shell()) > 8, "a running box should draw a green dot");
     let mut stopped = shell();
-    for b in &mut stopped.hosts[0].boxes {
+    for b in stopped.hosts[0].boxes_mut() {
         b.runtime.display_state = Some("stopped".into());
         b.runtime.runtime_state = Some("stopped".into());
     }
@@ -84,7 +84,7 @@ fn nothing_needing_you_no_manager_and_no_harness_say_so() {
         s.tick(0.0);
     }
     s.hosts[0]
-        .boxes
+        .boxes_mut()
         .retain(|b| b.id != "demo-manager" && b.id != "demo-worker-triage" && b.id != "demo-worker-reviews");
     s.set_harness_configs_for_test("demo", Vec::new());
     s.tick(0.5);
@@ -97,7 +97,7 @@ fn nothing_needing_you_no_manager_and_no_harness_say_so() {
     never_says(&a11y, &["NEEDS YOU · "]);
     // With a harness ready the empty text points at "+".
     let mut s = shell();
-    s.hosts[0].boxes.retain(|b| !b.id.starts_with("demo-manager") && !b.id.starts_with("demo-worker"));
+    s.hosts[0].boxes_mut().retain(|b| !b.id.starts_with("demo-manager") && !b.id.starts_with("demo-worker"));
     says(&scene(s), &["A manager follows a factory repo and runs its jobs. Ask your harness for one with +."]);
 }
 
@@ -144,7 +144,7 @@ fn a_notice_goes_when_you_open_another_page_or_box() {
     s.open_home();
     s.tick(4.0);
     assert!(s.notice.is_some());
-    let first = s.hosts[0].boxes[0].id.clone();
+    let first = s.hosts[0].boxes()[0].id.clone();
     s.select(BoxRef::new("demo", &first));
     s.tick(5.0);
     assert!(s.notice.is_none(), "another box too");
@@ -170,7 +170,7 @@ fn an_answered_approval_leaves_the_sidebar_without_a_refresh() {
     use crate::features::approvals::Update;
     let mut s = shell();
     assert_eq!(crate::ui::psycho::shell::model(&s, false).needs.len(), 4);
-    let generation = s.hosts[0].generation;
+    let generation = s.hosts[0].generation();
     let left: Vec<_> = s.approvals.host_items("demo").filter(|i| i.key.id != "demo-request").cloned().collect();
     s.apply(
         crate::features::approvals::ApprovalsMsg { host: "demo".into(), generation, update: Update::Inbox(Ok(left)) }

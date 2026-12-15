@@ -61,11 +61,11 @@ pub(super) const SCENES: Scenes<State> = &[
                 serde_json::json!({"state": "failed", "errorMessage": "Source delivery needs attention."}),
             ),
         ];
-        if let Some(host) = s.edit_host_inventory("demo") {
+        if let Some(mut host) = s.edit_host_inventory("demo") {
             for (id, name, tags, runtime) in tasks {
                 let task = serde_json::json!({"id": id, "projectId": "demo", "parentSandboxId": "demo-ui", "displayName": name,
                     "runtime": runtime, "meta": {"tags": tags}, "poolId": "local"});
-                host.boxes.push(serde_json::from_value(task).expect("a demo task"));
+                host.boxes_mut().push(serde_json::from_value(task).expect("a demo task"));
             }
         }
         s.open_lead(app::BoxRef::new("demo", "demo-ui"));
@@ -78,7 +78,7 @@ pub(super) const SCENES: Scenes<State> = &[
         task_scene(s);
         let client = client::DemoClient::new(false);
         client.set_worker_approval_pending(true);
-        s.hosts.each_edit().next().unwrap().client = std::sync::Arc::new(client);
+        *s.hosts.each_edit().next().unwrap().client_mut() = std::sync::Arc::new(client);
         s.refresh_approvals();
         s.open_task(app::BoxRef::new("demo", "demo-api"));
         s.tick(0.0);

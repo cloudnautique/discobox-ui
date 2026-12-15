@@ -50,7 +50,7 @@ impl Hosts {
     fn connect_host(&mut self, cx: &mut Cx, host_id: &str, retire_transport: bool) {
         self.cancel_settings_connect(host_id);
         cx.emit(Effect::HostLink { host: host_id.to_owned(), disconnected: false });
-        let Some(h) = self.edit_inventory(host_id) else { return };
+        let Some(mut h) = self.edit_inventory(host_id) else { return };
         h.generation += 1;
         h.events = crate::event_inventory::EventInventory::seeded(h.boxes.clone());
         h.created_during_refresh.clear();
@@ -79,7 +79,7 @@ impl Hosts {
     pub fn disconnect(&mut self, cx: &mut Cx, host_id: &str) {
         self.cancel_settings_connect(host_id);
         cx.emit(Effect::HostLink { host: host_id.to_owned(), disconnected: true });
-        if let Some(h) = self.edit_inventory(host_id) {
+        if let Some(mut h) = self.edit_inventory(host_id) {
             h.generation += 1;
             h.events = Default::default();
             h.created_during_refresh.clear();

@@ -38,12 +38,12 @@ fn the_harness_step_picks_a_harness_runs_its_check_and_cancels_to_home() {
     assert_eq!(rt.state.shell.page(), crate::features::shell::Page::Home);
     // With no manager there is nowhere to cancel to.
     let mut s = harness_step();
-    s.hosts[0].boxes.retain(|b| !crate::features::managers::is_manager(b) && b.parent_sandbox_id.is_none());
+    s.hosts[0].boxes_mut().retain(|b| !crate::features::managers::is_manager(b) && b.parent_sandbox_id.is_none());
     never_says(&scene(s), &["Cancel"]);
 }
 
 fn onboarding_boxes(s: &State) -> Vec<&crate::model::Sandbox> {
-    s.hosts[0].boxes.iter().filter(|b| b.tag(crate::features::onboarding::TAG).is_some()).collect()
+    s.hosts[0].boxes().iter().filter(|b| b.tag(crate::features::onboarding::TAG).is_some()).collect()
 }
 
 #[test]
@@ -122,8 +122,8 @@ fn getting_started_can_create_boxes_and_the_agent_makes_the_manager() {
     s.onboarding.proposal_mut().as_mut().unwrap().policies = Some(33);
     says(&scene_of(&mut s), &["33 of 31 policies: over the limit"]);
     // The agent made the manager and let go of it: the app finds it by who created it.
-    let host = s.hosts[0].id.clone();
-    s.hosts[0].boxes.extend(
+    let host = s.hosts[0].id().to_owned();
+    s.hosts[0].boxes_mut().extend(
         serde_json::from_value::<Vec<crate::model::Sandbox>>(serde_json::json!([{"id":"sbx_m","displayName":"triage",
             "createdBySandboxId": agent.id, "parentSandboxId": agent.id, "discoboxApi": true,
             "meta":{"tags":{"manager":""}},"runtime":{"state":"ready","displayState":"running"}}]))
@@ -131,7 +131,7 @@ fn getting_started_can_create_boxes_and_the_agent_makes_the_manager() {
     );
     // Still the agent's child: it hasn't finished copying and released it, so it isn't offered.
     assert!(s.find_handed_manager().is_none(), "not handed over while the agent still parents it");
-    s.hosts[0].boxes.iter_mut().find(|b| b.id == "sbx_m").unwrap().parent_sandbox_id = None;
+    s.hosts[0].boxes_mut().iter_mut().find(|b| b.id == "sbx_m").unwrap().parent_sandbox_id = None;
     assert!(s.find_handed_manager().is_some(), "handed over once it is released");
     s.tick(210.0);
     assert_eq!(s.onboarding.created().clone(), Some(BoxRef::new(&host, "sbx_m")));

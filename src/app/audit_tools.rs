@@ -266,8 +266,8 @@ pub enum Update {
 impl State {
     fn new_extras_scope(&mut self) -> Option<Scope> {
         let target = self.selection.selected().cloned()?;
-        let h = self.host(&target.host).filter(|h| h.connection.is_connected())?;
-        let generation = h.generation;
+        let h = self.host(&target.host).filter(|h| h.connection().is_connected())?;
+        let generation = h.generation();
         self.extras.ticket += 1;
         Some(Scope { box_: target, generation, presentation: self.extras.ticket })
     }
@@ -276,9 +276,10 @@ impl State {
         if self.selection.selected() != Some(&scope.box_) {
             return None;
         }
-        let h =
-            self.host(&scope.box_.host).filter(|h| h.connection.is_connected() && h.generation == scope.generation)?;
-        Some(Api::new(h.client.clone(), h.project_id.clone()?))
+        let h = self
+            .host(&scope.box_.host)
+            .filter(|h| h.connection().is_connected() && h.generation() == scope.generation)?;
+        Some(Api::new(h.client().clone(), h.project_id().map(str::to_owned)?))
     }
 
     pub fn open_audit(&mut self) {

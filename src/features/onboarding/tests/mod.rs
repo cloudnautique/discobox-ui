@@ -23,7 +23,7 @@ impl ProposalReply {
 }
 
 fn reply_for(s: &State, target: BoxRef, attempt: u64, found: Option<Proposal>) -> ProposalReply {
-    let generation = s.hosts[0].generation;
+    let generation = s.hosts[0].generation();
     ProposalReply { target, generation, attempt, result: Ok((found, String::new(), Default::default())) }
 }
 
@@ -55,7 +55,7 @@ fn started_on(s: &mut State, host: &str, result: crate::client::Result<crate::mo
         start,
         host: host.into(),
         harness: "demo-harness".into(),
-        generation: s.host(host).unwrap().generation,
+        generation: s.host(host).unwrap().generation(),
         server: s.host(host).unwrap().server_key(),
         with_api: true,
         picks: s.onboarding.picks,
@@ -68,7 +68,7 @@ fn started_on_stub(s: &State) -> Reply {
     Reply {
         host: "demo".into(),
         harness: "demo-harness".into(),
-        generation: s.host("demo").unwrap().generation,
+        generation: s.host("demo").unwrap().generation(),
         server: s.host("demo").unwrap().server_key(),
         with_api: true,
         picks: s.onboarding.picks,
@@ -78,5 +78,5 @@ fn started_on_stub(s: &State) -> Reply {
 }
 
 fn tagged_boxes(s: &State, host: &str) -> usize {
-    s.host(host).unwrap().boxes.iter().filter(|b| b.tag(crate::features::onboarding::TAG).is_some()).count()
+    s.host(host).unwrap().boxes().iter().filter(|b| b.tag(crate::features::onboarding::TAG).is_some()).count()
 }

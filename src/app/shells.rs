@@ -98,7 +98,7 @@ impl State {
 
     pub fn can_new_shell(&self) -> bool {
         !self.shell_busy()
-            && self.selected_box().is_some_and(|(h, b)| h.connection.is_connected() && b.has_running_runtime())
+            && self.selected_box().is_some_and(|(h, b)| h.connection().is_connected() && b.has_running_runtime())
     }
 
     pub fn open_shell_tab(&mut self, exec: &str) {
@@ -225,8 +225,8 @@ impl State {
         }
         let Some(target) = self.selection.selected().cloned() else { return };
         let Some(h) = self.host(&target.host) else { return };
-        let Some(project) = h.project_id.clone() else { return };
-        let (client, generation) = (h.client.clone(), h.generation);
+        let Some(project) = h.project_id().map(str::to_owned) else { return };
+        let (client, generation) = (h.client().clone(), h.generation());
         let split_with = split.then(|| self.shell_layout().and_then(|l| l.selected.clone())).flatten();
         self.shell_operations.insert(target.clone(), generation);
         self.jobs.spawn(move || {
@@ -251,7 +251,7 @@ impl State {
     pub fn confirm_shell_rename(&mut self) {
         let Some(ShellDialog::Rename { target, generation, exec, name }) = self.shell_dialog.take() else { return };
         if self.selection.selected() != Some(&target)
-            || self.host(&target.host).is_none_or(|h| h.generation != generation)
+            || self.host(&target.host).is_none_or(|h| h.generation() != generation)
         {
             return;
         }
@@ -266,7 +266,7 @@ impl State {
 
     pub fn can_close_shell(&self, id: &str) -> bool {
         !self.shell_busy()
-            && self.selected_box().is_some_and(|(h, b)| h.connection.is_connected() && b.has_running_runtime())
+            && self.selected_box().is_some_and(|(h, b)| h.connection().is_connected() && b.has_running_runtime())
             && self
                 .details
                 .current()
@@ -297,14 +297,14 @@ impl State {
             return;
         };
         if self.selection.selected() != Some(&target)
-            || self.host(&target.host).is_none_or(|h| h.generation != generation)
+            || self.host(&target.host).is_none_or(|h| h.generation() != generation)
             || !self.can_close_shell(&exec)
         {
             return;
         }
         let Some(h) = self.host(&target.host) else { return };
-        let Some(project) = h.project_id.clone() else { return };
-        let (client, generation) = (h.client.clone(), h.generation);
+        let Some(project) = h.project_id().map(str::to_owned) else { return };
+        let (client, generation) = (h.client().clone(), h.generation());
         if forget {
             self.prefs.confirm_shell_close = false;
             self.prefs_changed();
@@ -365,7 +365,7 @@ impl State {
         if !matches!(update, Update::Preview { .. }) && self.shell_operations.get(target) == Some(&generation) {
             self.shell_operations.remove(target);
         }
-        if self.host(&target.host).is_none_or(|h| h.generation != generation)
+        if self.host(&target.host).is_none_or(|h| h.generation() != generation)
             || self.selection.selected() != Some(target)
         {
             return;

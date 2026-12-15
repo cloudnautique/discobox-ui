@@ -121,11 +121,11 @@ impl State {
         };
         let host = self.host(&target.host)?;
         let b = host.find(&target.id)?;
-        (host.connection.is_connected()
-            && host.project_id.is_some()
+        (host.connection().is_connected()
+            && host.project_id().is_some()
             && b.has_running_runtime()
             && !self.is_pending(target))
-        .then(|| (target.clone(), host.generation))
+        .then(|| (target.clone(), host.generation()))
     }
 
     pub fn toggle_files(&mut self) {
@@ -139,13 +139,13 @@ impl State {
         let current = self.files_target();
         let bound = self.files.identity.as_ref().map(|i| (&i.target, i.generation));
         let saved = self.task_target(crate::app::task_rail::Tab::Files).and_then(|target| {
-            let generation = self.host(&target.host)?.generation;
+            let generation = self.host(&target.host)?.generation();
             (current.is_none() && self.files.loaded && bound == Some((target, generation)))
                 .then(|| (target.clone(), generation))
         });
         let saved_left = self.files.saved_task.as_ref().is_some_and(|(target, generation)| {
             self.task_target(crate::app::task_rail::Tab::Files) != Some(target)
-                || self.host(&target.host).is_none_or(|host| host.generation != *generation)
+                || self.host(&target.host).is_none_or(|host| host.generation() != *generation)
         });
         let changed = current.as_ref().map(|(target, generation)| (target, *generation)) != bound || saved_left;
         if changed {
@@ -175,8 +175,8 @@ impl State {
                 && let Some(identity) = self.files.identity.clone()
                 && let Some(host) = self.host(&identity.target.host)
             {
-                let client = host.client.clone();
-                let api = crate::api::Api::new(client, host.project_id.clone().unwrap());
+                let client = host.client().clone();
+                let api = crate::api::Api::new(client, host.project_id().map(str::to_owned).unwrap());
                 let sequence = self.files.sequence;
                 self.jobs.spawn(move || {
                     let list = api.execs(&identity.target.id);
@@ -212,8 +212,8 @@ impl State {
         }
         let host = self.host(&identity.target.host)?;
         Some(Access {
-            client: host.client.clone(),
-            project: host.project_id.clone()?,
+            client: host.client().clone(),
+            project: host.project_id().map(str::to_owned)?,
             sandbox: identity.target.id.clone(),
             progress,
         })

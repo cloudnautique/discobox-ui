@@ -218,7 +218,7 @@ fn a_harness_the_server_wont_describe_is_unknown_not_signed_in() {
         }
     }
     let mut s = harnesses_page();
-    s.hosts[0].client = std::sync::Arc::new(Refuse(crate::client::DemoClient::new(true)));
+    *s.hosts[0].client_mut() = std::sync::Arc::new(Refuse(crate::client::DemoClient::new(true)));
     for t in 0..4 {
         s.tick(500.0 + f64::from(t) * 70.0);
     }
@@ -346,7 +346,7 @@ fn usage_without_a_reading_says_how_it_is_signed_in_not_signed_in() {
 #[test]
 fn harnesses_onboarding_offers_to_resume_a_getting_started_box() {
     let mut s = harnesses_page();
-    s.hosts[0].boxes.push(
+    s.hosts[0].boxes_mut().push(
         serde_json::from_value(serde_json::json!({"id":"sbx_ob","displayName":"Getting started","projectId":"p",
             "meta":{"tags":{"onboarding":crate::ledger::desktop_id()}},"runtime":{"state":"ready","displayState":"stopped"}}))
         .unwrap(),

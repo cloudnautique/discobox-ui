@@ -94,7 +94,7 @@ fn run(s: &mut State) {
 }
 
 fn leftovers(s: &State) -> usize {
-    let body = s.hosts[0].client.perform(&Request::new(Operation::Sandboxes).project("demo")).unwrap();
+    let body = s.hosts[0].client().perform(&Request::new(Operation::Sandboxes).project("demo")).unwrap();
     decode::<crate::model::SandboxList>(Operation::Sandboxes, &body)
         .unwrap()
         .sandboxes
@@ -160,10 +160,10 @@ fn one_check_runs_per_harness_at_a_time() {
 fn a_stale_step_is_dropped_but_its_box_is_still_removed() {
     let (mut s, client) = state();
     s.run_harness_check("demo", "demo-harness");
-    let generation = s.hosts[0].generation;
+    let generation = s.hosts[0].generation();
     // The connection moved on before the first step answered.
     s.harness.checks = Checks::default();
-    s.hosts[0].generation = generation + 1;
+    *s.hosts[0].generation_mut() = generation + 1;
     for t in 0..20 {
         s.tick(10.0 + f64::from(t));
     }

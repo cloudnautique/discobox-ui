@@ -33,7 +33,7 @@ fn inbox(s: &State, p: &Palette) -> El {
         let subject = h
             .and_then(|h| h.find(item.sandbox()))
             .map_or_else(|| item.sandbox().to_string(), |b| b.title().to_string());
-        let computer = h.map_or("", |h| h.name.as_str());
+        let computer = h.map_or("", |h| h.name());
         let info = format!("{computer} · {subject}");
         let card = col()
             .grow(1.0)

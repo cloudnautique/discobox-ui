@@ -92,8 +92,8 @@ impl NewBox {
     pub fn default_manager(&self, s: &State) -> bool {
         let Some(harness) = self.harness().filter(|h| !h.legacy()) else { return false };
         let Some(host) = s.host(&self.host) else { return false };
-        let Some(project) = host.project_id.as_deref() else { return false };
-        let key = crate::prefs::HarnessLaunchDefaults::key(&host.address, project, &harness.id);
+        let Some(project) = host.project_id() else { return false };
+        let key = crate::prefs::HarnessLaunchDefaults::key(host.address(), project, &harness.id);
         s.prefs.harness_launch_defaults.enabled(&key)
     }
 
@@ -175,10 +175,10 @@ impl NewBox {
         if self.loading {
             return Some("Loading harnesses…".into());
         }
-        let Some(host) = s.host(&self.host).filter(|h| h.connection.is_connected()) else {
+        let Some(host) = s.host(&self.host).filter(|h| h.connection().is_connected()) else {
             return Some("Connect to a server first.".into());
         };
-        if host.project_id.is_none() || Some(host.generation) != self.generation {
+        if host.project_id().is_none() || Some(host.generation()) != self.generation {
             return Some("Reconnect to load the server’s launch settings.".into());
         }
         if !self.harness().is_some_and(Harness::configured) {
@@ -255,7 +255,7 @@ pub fn repository_choice(box_: &Sandbox) -> Option<(&str, String)> {
 }
 
 pub fn recent_repositories(host: &Host) -> Vec<(&str, String)> {
-    let mut boxes: Vec<_> = host.boxes.iter().collect();
+    let mut boxes: Vec<_> = host.boxes().iter().collect();
     boxes.sort_by(|a, b| b.created_at.cmp(&a.created_at));
     let mut seen = HashSet::new();
     boxes.into_iter().filter_map(repository_choice).filter(|(source, _)| seen.insert(*source)).take(12).collect()
@@ -283,9 +283,9 @@ impl State {
         }
         let host = self
             .active_host()
-            .filter(|h| h.connection.is_connected())
-            .or_else(|| self.hosts.iter().find(|h| h.connection.is_connected()));
-        let host = host.map(|h| h.id.clone()).unwrap_or_default();
+            .filter(|h| h.connection().is_connected())
+            .or_else(|| self.hosts.iter().find(|h| h.connection().is_connected()));
+        let host = host.map(|h| h.id().to_owned()).unwrap_or_default();
         self.chooser.close();
         self.commands_open = false;
         self.leader.keys = None;
@@ -303,7 +303,7 @@ impl State {
             return;
         }
         let old = self.new_box.take();
-        let generation = self.host(host).filter(|h| h.connection.is_connected()).map(|h| h.generation);
+        let generation = self.host(host).filter(|h| h.connection().is_connected()).map(|h| h.generation());
         self.new_box_ticket += 1;
         let ticket = self.new_box_ticket;
         self.new_box = Some(NewBox {
@@ -326,8 +326,8 @@ impl State {
         });
         let Some(generation) = generation else { return };
         let Some(h) = self.host(host) else { return };
-        let Some(project) = h.project_id.clone() else { return };
-        let (host, client) = (h.id.clone(), h.client.clone());
+        let Some(project) = h.project_id().map(str::to_owned) else { return };
+        let (host, client) = (h.id().to_owned(), h.client().clone());
         self.new_box.as_mut().unwrap().loading = true;
         self.jobs.spawn(move || {
             let result = (|| {
@@ -355,7 +355,7 @@ impl State {
 
     pub(super) fn sync_new_box_host(&mut self) -> bool {
         let Some(d) = &self.new_box else { return false };
-        let generation = self.host(&d.host).filter(|h| h.connection.is_connected()).map(|h| h.generation);
+        let generation = self.host(&d.host).filter(|h| h.connection().is_connected()).map(|h| h.generation());
         if d.generation == generation {
             return false;
         }
@@ -370,9 +370,9 @@ impl State {
     pub fn create_new_box(&mut self) {
         let Some(d) = self.new_box.as_ref().filter(|d| d.create_blocker(self).is_none()) else { return };
         let Some(h) = self.host(&d.host) else { return };
-        let Some(project) = h.project_id.clone() else { return };
-        let (ticket, host, generation) = (d.ticket, h.id.clone(), h.generation);
-        let api = crate::api::Api::new(h.client.clone(), project);
+        let Some(project) = h.project_id().map(str::to_owned) else { return };
+        let (ticket, host, generation) = (d.ticket, h.id().to_owned(), h.generation());
+        let api = crate::api::Api::new(h.client().clone(), project);
         let Ok(payload) = d.secret_payload() else { return };
         let new = crate::api::NewBox {
             harness: Some(d.harness.clone()),
@@ -396,12 +396,12 @@ impl State {
     /// A box created with a repository waits in `awaiting_source`; see it through to the server taking it.
     fn deliver_source(&mut self, target: &BoxRef) {
         let Some(h) = self.host(&target.host) else { return };
-        let Some(b) = h.boxes.iter().find(|b| b.id == target.id) else { return };
+        let Some(b) = h.boxes().iter().find(|b| b.id == target.id) else { return };
         let source = b.config.source.as_ref();
         if source.and_then(|s| s["delivery"].as_str()) != Some("cache") {
             return;
         }
-        let (generation, client) = (h.generation, h.client.clone());
+        let (generation, client) = (h.generation(), h.client().clone());
         let (api, box_id) = (Api::new(client, b.project_id.clone()), b.id.clone());
         self.source_deliveries.insert(target.clone(), SourceDelivery::Delivering);
         let target = target.clone();
@@ -418,7 +418,7 @@ impl State {
     }
 
     pub(super) fn apply_source_delivery(&mut self, target: BoxRef, generation: u64, result: Result<()>) {
-        if !self.host(&target.host).is_some_and(|h| h.generation == generation && h.connection.is_connected()) {
+        if !self.host(&target.host).is_some_and(|h| h.generation() == generation && h.connection().is_connected()) {
             return;
         }
         match result {
@@ -449,7 +449,7 @@ impl State {
                 (*ticket, host, *generation)
             }
         };
-        if !self.host(host).is_some_and(|h| h.generation == generation && h.connection.is_connected()) {
+        if !self.host(host).is_some_and(|h| h.generation() == generation && h.connection().is_connected()) {
             return;
         }
         let Some(d) = self.new_box.as_mut().filter(|d| d.ticket == ticket) else { return };

@@ -98,7 +98,7 @@ fn the_stats_pill_and_the_panel_say_the_same_readings() {
     let mut s = open_box("demo-ui");
     let sel = s.selection.live().cloned().expect("open");
     let at = (chrono::Utc::now() - chrono::Duration::minutes(5)).to_rfc3339();
-    for b in &mut s.hosts[0].boxes {
+    for b in s.hosts[0].boxes_mut() {
         if b.id == sel.id {
             b.runtime.last_active_at = Some(at.clone());
         }
@@ -174,7 +174,7 @@ fn the_headers_menu_stays_inside_the_window_at_every_width() {
             if long {
                 // A long harness name makes the widest usage pill.
                 for h in s.hosts.iter_mut() {
-                    for b in h.boxes.iter_mut() {
+                    for b in h.boxes_mut().iter_mut() {
                         b.config.model = Some("Claude Code Enterprise Edition".into());
                     }
                 }

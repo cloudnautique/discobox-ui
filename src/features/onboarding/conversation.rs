@@ -52,29 +52,29 @@ impl Onboarding {
     fn owns_box(&self, v: &View, h: &Host, b: &Sandbox) -> bool {
         !b.is_archived()
             && (v.ledger.has(&h.server_key(), &b.id, crate::ledger::Purpose::Onboarding)
-                || v.prefs.onboarding_box.get(&h.id) == Some(&b.id)
-                || self.adopted.as_ref().is_some_and(|a| a.host == h.id && a.id == b.id))
+                || v.prefs.onboarding_box.get(h.id()) == Some(&b.id)
+                || self.adopted.as_ref().is_some_and(|a| a.host == h.id() && a.id == b.id))
     }
 
     fn box_on(&self, v: &View, computer: &str) -> Option<(BoxRef, String)> {
-        let found = |h: &Host, b: &Sandbox| (BoxRef::new(&h.id, &b.id), b.title().to_owned());
+        let found = |h: &Host, b: &Sandbox| (BoxRef::new(h.id(), &b.id), b.title().to_owned());
         // A box this app made is recognised by the ledger or the id it recorded, never by a tag or
         // a name (any box can carry either): a tag or name match is offered to the person
         // (`name_only`), and counts once they have chosen it.
         let is_one = |h: &Host, b: &Sandbox| self.owns_box(v, h, b);
         if let Some(a) = &self.agent
             && a.host == computer
-            && let Some(h) = v.host(&a.host).filter(|h| h.connection.is_connected())
+            && let Some(h) = v.host(&a.host).filter(|h| h.connection().is_connected())
             && let Some(b) = h.find(&a.id).filter(|b| is_one(h, b))
         {
             return Some(found(h, b));
         }
         let made = |b: &Sandbox| b.created_at.as_deref().and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok());
         v.scoped_hosts()
-            .filter(|h| h.id == computer && h.connection.is_connected())
-            .flat_map(|h| h.boxes.iter().filter(|b| is_one(h, b)).map(move |b| (h, b)))
+            .filter(|h| h.id() == computer && h.connection().is_connected())
+            .flat_map(|h| h.boxes().iter().filter(|b| is_one(h, b)).map(move |b| (h, b)))
             // The recorded one first, then the newest.
-            .max_by_key(|(h, b)| (v.prefs.onboarding_box.get(&h.id) == Some(&b.id), made(b)))
+            .max_by_key(|(h, b)| (v.prefs.onboarding_box.get(h.id()) == Some(&b.id), made(b)))
             .map(|(h, b)| found(h, b))
     }
 
@@ -85,13 +85,13 @@ impl Onboarding {
         let computer = self.computer(v)?;
         let made = |b: &Sandbox| b.created_at.as_deref().and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok());
         v.scoped_hosts()
-            .filter(|h| h.id == computer && h.connection.is_connected())
-            .flat_map(|h| h.boxes.iter().map(move |b| (h, b)))
+            .filter(|h| h.id() == computer && h.connection().is_connected())
+            .flat_map(|h| h.boxes().iter().map(move |b| (h, b)))
             .filter(|(h, b)| {
                 !b.is_archived() && (b.tag(TAG).is_some() || b.title() == "Getting started") && !self.owns_box(v, h, b)
             })
             .max_by_key(|(_, b)| made(b))
-            .map(|(h, b)| (BoxRef::new(&h.id, &b.id), b.title().to_owned()))
+            .map(|(h, b)| (BoxRef::new(h.id(), &b.id), b.title().to_owned()))
     }
 
     /// *Continue this conversation*: the person says the box named Getting started is the one. It
@@ -146,7 +146,7 @@ impl Onboarding {
     pub(crate) fn handed_manager(&self, v: &View) -> Option<BoxRef> {
         let agent = self.agent.as_ref()?;
         let h = v.host(&agent.host)?;
-        h.boxes
+        h.boxes()
             .iter()
             .find(|b| {
                 b.created_by_sandbox_id.as_deref() == Some(agent.id.as_str())
@@ -156,7 +156,7 @@ impl Onboarding {
                     && !b.is_archived()
                     && b.tag(crate::features::managers::MANAGER_TAG).is_some()
             })
-            .map(|b| BoxRef::new(&h.id, &b.id))
+            .map(|b| BoxRef::new(h.id(), &b.id))
     }
 
     /// The manager exists: the conversation it came from is done. For the conversation still on
@@ -341,7 +341,7 @@ impl Onboarding {
         }
         // The connection may have been replaced meanwhile; the server is what matters. A computer
         // that is gone, or another server at the same name, has nothing of this to show.
-        let Some(live) = cx.host(&reply.host).filter(|h| h.server_key() == reply.server).map(|h| h.generation) else {
+        let Some(live) = cx.host(&reply.host).filter(|h| h.server_key() == reply.server).map(|h| h.generation()) else {
             return;
         };
         match reply.result {
@@ -458,7 +458,7 @@ impl Onboarding {
         }
         // A read whose connection has ended or whose conversation has moved on will never be
         // answered to any use (its reply is dropped): forget it so a new one can start.
-        let live = cx.host(&agent.host).map(|h| h.generation);
+        let live = cx.host(&agent.host).map(|h| h.generation());
         if let Some((target, generation, attempt)) = self.proposal_reading.clone()
             && (Some(generation) != live || attempt != self.attempt || target != agent)
         {
@@ -471,10 +471,10 @@ impl Onboarding {
         if !h.find(&agent.id).is_some_and(|b| b.has_running_runtime()) {
             return;
         }
-        let Some(project) = h.project_id.clone() else { return };
+        let Some(project) = h.project_id().map(str::to_owned) else { return };
         let access =
-            Access { client: h.client.clone(), project, sandbox: agent.id.clone(), progress: Arc::new(|_| {}) };
-        let generation = h.generation;
+            Access { client: h.client().clone(), project, sandbox: agent.id.clone(), progress: Arc::new(|_| {}) };
+        let generation = h.generation();
         let attempt = self.attempt;
         self.proposal_reading = Some((agent.clone(), generation, attempt));
         self.proposal_next = now + PROPOSAL_EVERY;

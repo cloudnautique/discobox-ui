@@ -237,8 +237,8 @@ pub(super) fn new_box_scenes() -> Vec<NewBoxScene> {
                 let mut s = new_box();
                 let host = s.host("demo").unwrap();
                 let key = crate::prefs::HarnessLaunchDefaults::key(
-                    &host.address,
-                    host.project_id.as_deref().unwrap(),
+                    host.address(),
+                    host.project_id().unwrap(),
                     "demo-harness",
                 );
                 s.prefs.harness_launch_defaults.set(key, true);

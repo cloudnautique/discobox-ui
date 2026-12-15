@@ -136,36 +136,36 @@ impl State {
     pub fn tick_usage(&mut self, now: f64, manual: bool) -> bool {
         let prior = self.usage.computers.len();
         self.usage.computers.retain(|id, state| {
-            self.hosts
-                .iter()
-                .any(|host| host.id == *id && host.connection.is_connected() && state.generation == host.generation)
+            self.hosts.iter().any(|host| {
+                host.id() == *id && host.connection().is_connected() && state.generation == host.generation()
+            })
         });
         let mut changed = prior != self.usage.computers.len();
         if self.usage_interval().is_none() && !manual {
             return changed;
         }
-        for host in self.hosts.iter().filter(|h| h.connection.is_connected() && h.loaded) {
-            let Some(project) = host.project_id.clone() else { continue };
-            let state = self.usage.computers.entry(host.id.clone()).or_insert_with(|| Computer {
-                name: host.name.clone(),
+        for host in self.hosts.iter().filter(|h| h.connection().is_connected() && h.loaded()) {
+            let Some(project) = host.project_id().map(str::to_owned) else { continue };
+            let state = self.usage.computers.entry(host.id().to_owned()).or_insert_with(|| Computer {
+                name: host.name().to_owned(),
                 reading: false,
                 snapshot: Snapshot::default(),
-                generation: host.generation,
+                generation: host.generation(),
                 next: now,
                 error: None,
             });
-            state.name.clone_from(&host.name);
+            state.name = host.name().to_owned();
             if state.reading || state.next > now {
                 continue;
             }
             let boxes: BTreeMap<_, _> = host
-                .boxes
+                .boxes()
                 .iter()
                 .filter_map(|b| Some((b.id.clone(), (b.config.harness_config_id.clone()?, b.pool_id.clone()))))
                 .collect();
             state.reading = true;
             changed = true;
-            let (client, host_id, generation) = (host.client.clone(), host.id.clone(), host.generation);
+            let (client, host_id, generation) = (host.client().clone(), host.id().to_owned(), host.generation());
             let snapshot = state.snapshot.clone();
             self.jobs.spawn(move || {
                 let result = collect(&client, &project, &boxes, snapshot, now);

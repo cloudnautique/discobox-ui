@@ -20,7 +20,7 @@ impl State {
         self.hosts.find_mut(id)
     }
 
-    pub(crate) fn edit_host_inventory(&mut self, id: &str) -> Option<&mut Host> {
+    pub(crate) fn edit_host_inventory(&mut self, id: &str) -> Option<crate::features::hosts::HostEdit<'_>> {
         self.hosts.edit_inventory(id)
     }
 

@@ -12,7 +12,7 @@ impl Following {
         let selection = cx.selected().cloned().and_then(|target| {
             let host = cx.host(&target.host)?;
             let (generation, running) =
-                (host.generation, host.find(&target.id).is_some_and(Sandbox::has_running_runtime));
+                (host.generation(), host.find(&target.id).is_some_and(Sandbox::has_running_runtime));
             Some((target, generation, running))
         });
         if self.current.as_ref().map(|d| (&d.target, d.generation))
@@ -57,7 +57,7 @@ impl Following {
         }
         let Some(d) = &self.current else { return changed };
         let target = d.target.clone();
-        let Some(h) = cx.host(&target.host).filter(|h| h.connection.is_connected()) else {
+        let Some(h) = cx.host(&target.host).filter(|h| h.connection().is_connected()) else {
             crate::diag::log_changed(
                 &format!("details.skip.{}", target.id),
                 "details",
@@ -65,7 +65,7 @@ impl Following {
             );
             return changed;
         };
-        let Some(project) = h.project_id.clone() else {
+        let Some(project) = h.project_id().map(str::to_owned) else {
             crate::diag::log_changed(
                 &format!("details.skip.{}", target.id),
                 "details",
@@ -73,7 +73,7 @@ impl Following {
             );
             return changed;
         };
-        let (client, generation) = (h.client.clone(), h.generation);
+        let (client, generation) = (h.client().clone(), h.generation());
         // A box can't open itself through the server: say so without asking it.
         if around.own_box == Some(target.id.as_str()) {
             let d = self.current.as_mut().unwrap();

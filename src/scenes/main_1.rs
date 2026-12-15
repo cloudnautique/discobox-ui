@@ -45,8 +45,8 @@ pub(super) const SCENES: Scenes<State> = &[
     ("shell-worker-activity", |s| {
         // A worker with something waiting on it, something happening, and a past.
         managers_scene(s, None);
-        if let Some(h) = s.edit_host_inventory("demo")
-            && let Some(b) = h.boxes.iter_mut().find(|b| b.id == "demo-ui")
+        if let Some(mut h) = s.edit_host_inventory("demo")
+            && let Some(b) = h.boxes_mut().iter_mut().find(|b| b.id == "demo-ui")
         {
             b.parent_sandbox_id = Some("demo-manager".into());
             b.created_at = Some("2026-12-14T08:10:00Z".into());
@@ -67,8 +67,8 @@ pub(super) const SCENES: Scenes<State> = &[
     }),
     ("shell-worker-activity-empty", |s| {
         managers_scene(s, None);
-        if let Some(h) = s.edit_host_inventory("demo")
-            && let Some(b) = h.boxes.iter_mut().find(|b| b.id == "demo-worker-reviews")
+        if let Some(mut h) = s.edit_host_inventory("demo")
+            && let Some(b) = h.boxes_mut().iter_mut().find(|b| b.id == "demo-worker-reviews")
         {
             b.created_at = None;
         }
@@ -103,7 +103,7 @@ pub(super) const SCENES: Scenes<State> = &[
             .iter()
             .flat_map(|h| {
                 let ids: Vec<_> =
-                    s.host(h).map(|h| h.boxes.iter().take(2).map(|b| b.id.clone()).collect()).unwrap_or_default();
+                    s.host(h).map(|h| h.boxes().iter().take(2).map(|b| b.id.clone()).collect()).unwrap_or_default();
                 ids.into_iter().map(move |id| app::BoxRef::new(h, &id))
             })
             .collect();
@@ -135,8 +135,8 @@ pub(super) const SCENES: Scenes<State> = &[
         for _ in 0..8 {
             s.tick(0.0);
         }
-        if let Some(h) = s.edit_host_inventory("demo") {
-            h.boxes.retain(|b| !b.needs_attention());
+        if let Some(mut h) = s.edit_host_inventory("demo") {
+            h.boxes_mut().retain(|b| !b.needs_attention());
         }
         s.open_home();
         s.tick(1.0);
@@ -163,7 +163,7 @@ pub(super) const SCENES: Scenes<State> = &[
             .each_edit()
             .next()
             .unwrap()
-            .boxes
+            .boxes_mut()
             .retain(|b| !features::managers::is_manager(b) && b.parent_sandbox_id.is_none());
     }),
     ("shell-home-none-ready", |s| {
@@ -187,7 +187,7 @@ pub(super) const SCENES: Scenes<State> = &[
         for _ in 0..10 {
             s.tick(1.0);
         }
-        let Some(mut old) = s.host("lab").and_then(|h| h.boxes.iter().find(|b| b.meta.is_some()).cloned()) else {
+        let Some(mut old) = s.host("lab").and_then(|h| h.boxes().iter().find(|b| b.meta.is_some()).cloned()) else {
             return;
         };
         old.id = "lab-getting-started".into();
@@ -195,8 +195,8 @@ pub(super) const SCENES: Scenes<State> = &[
         if let Some(meta) = old.meta.as_mut() {
             meta.tags = Some(std::collections::BTreeMap::from([("onboarding".to_owned(), String::new())]));
         }
-        if let Some(h) = s.edit_host_inventory("lab") {
-            h.boxes.push(old);
+        if let Some(mut h) = s.edit_host_inventory("lab") {
+            h.boxes_mut().push(old);
         }
         s.choose_onboarding_computer("demo");
         s.open_onboarding(features::onboarding::Step::Harness);
@@ -290,8 +290,8 @@ pub(super) const SCENES: Scenes<State> = &[
         }
         s.jobs.set_inline(false);
         if let Some(agent) = s.onboarding.agent().clone() {
-            for h in s.hosts.each_edit() {
-                for b in h.boxes.iter_mut().filter(|b| b.id == agent.id) {
+            for mut h in s.hosts.each_edit() {
+                for b in h.boxes_mut().iter_mut().filter(|b| b.id == agent.id) {
                     b.runtime.display_state = Some("stopped".into());
                     b.runtime.runtime_state = Some("stopped".into());
                 }

@@ -20,7 +20,7 @@ pub struct BoxKey {
 
 impl BoxKey {
     pub fn of(h: &Host, b: &Sandbox) -> BoxKey {
-        BoxKey { host: h.id.clone(), id: b.id.clone() }
+        BoxKey { host: h.id().to_owned(), id: b.id.clone() }
     }
 
     pub fn as_ref(&self) -> BoxRef {
@@ -250,8 +250,8 @@ pub struct BoxListModel {
 }
 
 pub fn item(s: &State, h: &Host, b: &Sandbox) -> BoxItem {
-    let target = BoxRef::new(&h.id, &b.id);
-    let (hue, worker) = crate::features::managers::hue_of(&s.hosts, &h.id, b).unzip();
+    let target = BoxRef::new(h.id(), &b.id);
+    let (hue, worker) = crate::features::managers::hue_of(&s.hosts, h.id(), b).unzip();
     let avatar = Avatar {
         initials: super::workspace::initials(b.title()),
         hue: hue.unwrap_or_default().to_owned(),
@@ -276,8 +276,8 @@ pub fn item(s: &State, h: &Host, b: &Sandbox) -> BoxItem {
         branch: b.branch(),
         harness: b.harness_name(),
         this_box: s.own_box.as_deref() == Some(b.id.as_str()),
-        computer: h.name.clone(),
-        reachable: h.connection.is_connected(),
+        computer: h.name().to_owned(),
+        reachable: h.connection().is_connected(),
         pending: s.boxes.pending().iter().find(|(r, _)| *r == target).map(|(_, a)| a.clone()),
         error: b.runtime.error_message.clone().filter(|e| !e.is_empty()),
         warning: b.running_warning().map(str::to_owned),
@@ -334,7 +334,7 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
     let _ = tx;
     match action {
         Action::SelectBox { key, shift, add } => {
-            if s.host(&key.host).is_some_and(|h| h.boxes.iter().any(|b| b.id == key.id)) {
+            if s.host(&key.host).is_some_and(|h| h.boxes().iter().any(|b| b.id == key.id)) {
                 let mods = rune::Mods { shift, cmd: add, ..Default::default() };
                 s.click_box_row(key.as_ref(), mods);
             }
@@ -401,7 +401,7 @@ pub(crate) fn purge_picked(s: &mut State) {
         s.notice = Some(("Finish or close the box action that is open first, then Purge again.".into(), true));
         return;
     }
-    let name = |s: &State, host: &str| s.host(host).map_or_else(|| host.to_owned(), |h| h.name.clone());
+    let name = |s: &State, host: &str| s.host(host).map_or_else(|| host.to_owned(), |h| h.name().to_owned());
     let chosen = next_purge(s, &picks);
     let mut notes = Vec::new();
     let mut hosts: Vec<&str> = Vec::new();

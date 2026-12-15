@@ -70,8 +70,8 @@ pub(crate) fn probe() -> i32 {
     }
     let mut status = 0;
     for h in &hosts {
-        println!("server   {} ({})", h.address, h.name);
-        let project = match crate::api::Server::new(h.client.clone()).project_id_or_default() {
+        println!("server   {} ({})", h.address(), h.name());
+        let project = match crate::api::Server::new(h.client().clone()).project_id_or_default() {
             Ok(project) => project,
             Err(e) if e.kind() == client::ErrorKind::Unauthorized => {
                 println!("project  record refused ({}); using default", e.message());
@@ -84,7 +84,7 @@ pub(crate) fn probe() -> i32 {
             }
         };
         println!("project  {project}");
-        match crate::api::Api::new(h.client.clone(), project.clone()).sandboxes() {
+        match crate::api::Api::new(h.client().clone(), project.clone()).sandboxes() {
             Ok(list) => {
                 println!("boxes    {}", list.sandboxes.len());
                 for b in &list.sandboxes {

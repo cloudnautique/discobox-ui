@@ -22,7 +22,7 @@ fn scene_box_list() {
     assert_eq!(pending.as_deref(), Some("start"));
     scene(s);
     let mut s = boxes_mode("demo-ui");
-    s.hosts[0].loaded = false;
+    *s.hosts[0].loaded_mut() = false;
     says(&scene(s), &["Loading boxes…"]);
 }
 

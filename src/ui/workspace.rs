@@ -227,7 +227,7 @@ fn managers_workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) 
                 animate_lights,
                 p.dark,
                 s.psycho.version(),
-                s.manager_files(&crate::app::BoxRef::new(&h.id, &b.id)).map(|f| f.revision),
+                s.manager_files(&crate::app::BoxRef::new(h.id(), &b.id)).map(|f| f.revision),
                 // Its times are relative to now: redrawn when a minute passes.
                 crate::usage::unix_now() / 60,
             ),
@@ -307,7 +307,7 @@ fn managers_workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) 
                 super::psycho::panel::usage(s, h, b).pill,
                 s.services.revision,
                 width as u32,
-                s.can_box_action(&crate::app::BoxRef::new(&h.id, &b.id), super::psycho::workspace::primary_action(b)),
+                s.can_box_action(&crate::app::BoxRef::new(h.id(), &b.id), super::psycho::workspace::primary_action(b)),
                 animate_lights,
                 p.dark,
                 s.psycho.version(),

@@ -22,9 +22,9 @@ impl State {
         let mut out: Vec<BoxRef> =
             self.selection.selected().cloned().filter(|_| self.manager_files_wanted()).into_iter().collect();
         if self.home_showing() {
-            let tree = crate::features::managers::derive(self.scoped_hosts().filter(|h| h.connection.is_connected()));
+            let tree = crate::features::managers::derive(self.scoped_hosts().filter(|h| h.connection().is_connected()));
             for m in tree.managers.iter().filter(|m| m.b.has_running_runtime()) {
-                let target = BoxRef::new(&m.host.id, &m.b.id);
+                let target = BoxRef::new(m.host.id(), &m.b.id);
                 if !out.contains(&target) {
                     out.push(target);
                 }
@@ -80,7 +80,7 @@ impl State {
     /// Both folders read as empty, for tests.
     #[cfg(test)]
     pub fn set_manager_files_empty_for_test(&mut self, target: &BoxRef) {
-        let generation = self.host(&target.host).map_or(0, |h| h.generation);
+        let generation = self.host(&target.host).map_or(0, |h| h.generation());
         self.managers.set_empty_for_test(target, generation);
     }
 

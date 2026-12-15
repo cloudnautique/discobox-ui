@@ -178,15 +178,15 @@ impl Harness {
     pub fn run_check(&mut self, cx: &mut Cx, host: &str, harness: &str) {
         let (generation, ready) = {
             let v = cx.view();
-            let Some(h) = v.host(host).filter(|h| h.connection.is_connected()) else { return };
-            if h.project_id.is_none() {
+            let Some(h) = v.host(host).filter(|h| h.connection().is_connected()) else { return };
+            if h.project_id().is_none() {
                 return;
             }
             let ready = self
                 .configs(host)
                 .and_then(|c| c.configs().as_ref())
                 .is_some_and(|c| c.iter().any(|c| c.id == harness && c.configured != Some(false)));
-            (h.generation, ready)
+            (h.generation(), ready)
         };
         let key = (host.to_owned(), harness.to_owned());
         if !ready || self.checks.by_harness.get(&key).is_some_and(|c| c.outcome == Outcome::Running) {
@@ -203,7 +203,9 @@ impl Harness {
 
     fn spawn_check_step(&self, cx: &mut Cx, host: &str, harness: &str, run: u64, index: usize, box_id: String) {
         let Some(h) = cx.host(host) else { return };
-        let (Some(project), client, generation) = (h.project_id.clone(), h.client.clone(), h.generation) else {
+        let (Some(project), client, generation) =
+            (h.project_id().map(str::to_owned), h.client().clone(), h.generation())
+        else {
             return;
         };
         let (host, harness) = (host.to_owned(), harness.to_owned());
@@ -224,7 +226,9 @@ impl Harness {
 
     fn spawn_check_removal(&self, cx: &mut Cx, host: &str, harness: &str, run: u64, box_id: String) {
         let Some(h) = cx.host(host) else { return };
-        let (Some(project), client, generation) = (h.project_id.clone(), h.client.clone(), h.generation) else {
+        let (Some(project), client, generation) =
+            (h.project_id().map(str::to_owned), h.client().clone(), h.generation())
+        else {
             return;
         };
         self.spawn_removal_on(cx, client, project, generation, host, harness, run, box_id);
@@ -329,8 +333,8 @@ impl Harness {
         let hosts: Vec<(String, u64)> = cx
             .hosts()
             .iter()
-            .filter(|h| h.connection.is_connected() && h.loaded)
-            .map(|h| (h.id.clone(), h.generation))
+            .filter(|h| h.connection().is_connected() && h.loaded())
+            .map(|h| (h.id().to_owned(), h.generation()))
             .collect();
         let now = chrono::Utc::now().timestamp();
         for (host, generation) in hosts {
@@ -338,7 +342,7 @@ impl Harness {
                 continue;
             }
             let Some(h) = cx.host(&host) else { continue };
-            let (Some(project), client) = (h.project_id.clone(), h.client.clone()) else { continue };
+            let (Some(project), client) = (h.project_id().map(str::to_owned), h.client().clone()) else { continue };
             let in_use: Vec<&String> = self.check_boxes.values().collect();
             let address = h.server_key();
             let ledger = cx.view().ledger;
@@ -348,7 +352,7 @@ impl Harness {
             let mut elsewhere = 0usize;
             let signing_in = self.signin_box_id().map(str::to_owned);
             let mut signins = 0usize;
-            for b in h.boxes.iter().filter(|b| !in_use.contains(&&b.id) && !b.is_deleted()) {
+            for b in h.boxes().iter().filter(|b| !in_use.contains(&&b.id) && !b.is_deleted()) {
                 let name = b.meta.as_ref().and_then(|m| m.name.as_deref());
                 // A sign-in box that isn't this session's was left by one that ended unfinished.
                 if b.tag(super::signin::TAG).is_some()
@@ -463,12 +467,14 @@ impl Harness {
     pub(super) fn remove_retired(&mut self, cx: &mut Cx) {
         let (ready, waiting): (Vec<_>, Vec<_>) =
             std::mem::take(&mut self.retired).into_iter().partition(|(host, _)| {
-                cx.host(host).is_some_and(|h| h.connection.is_connected() && h.project_id.is_some())
+                cx.host(host).is_some_and(|h| h.connection().is_connected() && h.project_id().is_some())
             });
         self.retired = waiting;
         for (host, id) in ready {
             let Some(h) = cx.host(&host) else { continue };
-            let (Some(project), client, generation) = (h.project_id.clone(), h.client.clone(), h.generation) else {
+            let (Some(project), client, generation) =
+                (h.project_id().map(str::to_owned), h.client().clone(), h.generation())
+            else {
                 continue;
             };
             self.spawn_removal_on(cx, client, project, generation, &host, "", 0, id);
@@ -484,5 +490,5 @@ impl Harness {
 }
 
 fn host_is_live(cx: &Cx, host: &str, generation: u64) -> bool {
-    cx.host(host).is_some_and(|h| h.connection.is_connected() && h.generation == generation)
+    cx.host(host).is_some_and(|h| h.connection().is_connected() && h.generation() == generation)
 }

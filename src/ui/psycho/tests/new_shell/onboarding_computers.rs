@@ -13,19 +13,19 @@ fn two_computers_for_onboarding() -> State {
         s.refresh_host(h);
     }
     s.tick(11.0);
-    assert!(s.host("lab").unwrap().connection.is_connected());
+    assert!(s.host("lab").unwrap().connection().is_connected());
     s
 }
 
 /// A Getting started box, stopped and not archived, on a computer.
 fn plant_getting_started(s: &mut State, host: &str) -> crate::app::BoxRef {
-    let mut b = s.host(host).unwrap().boxes.iter().find(|b| !b.is_archived() && b.meta.is_some()).unwrap().clone();
+    let mut b = s.host(host).unwrap().boxes().iter().find(|b| !b.is_archived() && b.meta.is_some()).unwrap().clone();
     b.id = format!("{host}-getting-started");
     b.display_name = "Getting started".into();
     b.meta.as_mut().unwrap().tags =
         Some(std::collections::BTreeMap::from([("onboarding".to_owned(), crate::ledger::desktop_id().to_owned())]));
     let address = s.host(host).unwrap().server_key();
-    s.edit_host_inventory(host).unwrap().boxes.push(b);
+    s.edit_host_inventory(host).unwrap().boxes_mut().push(b);
     // This desktop made it (its tag alone would prove nothing).
     s.ledger.record(&address, &format!("{host}-getting-started"), crate::ledger::Purpose::Onboarding);
     crate::app::BoxRef::new(host, &format!("{host}-getting-started"))
@@ -122,8 +122,8 @@ fn onboarding_runs_on_the_picked_computer_end_to_end() {
     }
     let agent = s.onboarding.agent().clone().expect("started");
     assert_eq!(agent.host, "lab");
-    assert!(s.host("lab").unwrap().boxes.iter().any(|b| b.tag("onboarding").is_some()));
-    assert!(s.host("demo").unwrap().boxes.iter().all(|b| b.tag("onboarding").is_none()));
+    assert!(s.host("lab").unwrap().boxes().iter().any(|b| b.tag("onboarding").is_some()));
+    assert!(s.host("demo").unwrap().boxes().iter().all(|b| b.tag("onboarding").is_none()));
     says(&scene_of(&mut s), &["Getting started with Demo agent", "on Lab"]);
     s.onboarding.set_proposal(Some(ready("lab manager")));
     s.tick(500.0);
@@ -133,7 +133,7 @@ fn onboarding_runs_on_the_picked_computer_end_to_end() {
     for t in 0..10 {
         s.tick(600.0 + f64::from(t) * 5.0);
     }
-    let made = |h: &str| s.host(h).unwrap().boxes.iter().any(|b| b.title() == "lab manager");
+    let made = |h: &str| s.host(h).unwrap().boxes().iter().any(|b| b.title() == "lab manager");
     assert!(made("lab") && !made("demo"), "the manager is made on the computer picked");
 }
 
@@ -167,7 +167,7 @@ fn a_new_manager_starts_on_the_default_harness_not_the_last_pick() {
 fn an_archived_onboarding_box_sends_step_two_back_to_step_one_with_a_note() {
     let mut s = on_step_two();
     let agent = s.onboarding.agent().clone().unwrap();
-    s.hosts[0].boxes.retain(|b| b.id != agent.id);
+    s.hosts[0].boxes_mut().retain(|b| b.id != agent.id);
     settle(&mut s, 200.0);
     assert_eq!(s.shell.page(), crate::features::shell::Page::Onboarding(crate::features::onboarding::Step::Harness));
     let a11y = scene(s);
@@ -176,7 +176,7 @@ fn an_archived_onboarding_box_sends_step_two_back_to_step_one_with_a_note() {
     // Archived rather than gone is the same.
     let mut s = on_step_two();
     let agent = s.onboarding.agent().clone().unwrap();
-    for b in s.hosts[0].boxes.iter_mut().filter(|b| b.id == agent.id) {
+    for b in s.hosts[0].boxes_mut().iter_mut().filter(|b| b.id == agent.id) {
         b.runtime.state = "archived".into();
         b.runtime.display_state = Some("archived".into());
     }

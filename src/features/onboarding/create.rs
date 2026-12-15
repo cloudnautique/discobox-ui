@@ -77,7 +77,7 @@ impl Onboarding {
         }
         // A token to paste that isn't there, or a picked secret that has gone, waits.
         let Some(plan) = github.plan(self.reach().as_ref()) else { return };
-        let Some(h) = cx.host(&agent.host).filter(|h| h.connection.is_connected()) else { return };
+        let Some(h) = cx.host(&agent.host).filter(|h| h.connection().is_connected()) else { return };
         // The box exists and only its name and tags failed: finish those, don't make a second box.
         if let Some(pending) = self.manager_meta.clone() {
             self.creating = true;
@@ -86,18 +86,18 @@ impl Onboarding {
             return;
         }
         let Some(harness) = h.find(&agent.id).and_then(|b| b.config.harness_config_id.clone()) else { return };
-        let Some(project) = h.project_id.clone() else { return };
-        let (host, generation, server) = (h.id.clone(), h.generation, h.server_key());
+        let Some(project) = h.project_id().map(str::to_owned) else { return };
+        let (host, generation, server) = (h.id().to_owned(), h.generation(), h.server_key());
         // The agent's edited files are read now, while its box still runs: it is archived once the
         // manager exists.
         let stage_from = (!proposal.files.is_empty()).then(|| {
             let project = project.clone();
             (
-                Access { client: h.client.clone(), project, sandbox: agent.id.clone(), progress: Arc::new(|_| {}) },
+                Access { client: h.client().clone(), project, sandbox: agent.id.clone(), progress: Arc::new(|_| {}) },
                 proposal.files.clone(),
             )
         });
-        let api = Api::new(h.client.clone(), project.clone());
+        let api = Api::new(h.client().clone(), project.clone());
         let mut new = NewBox { harness: Some(harness), name: Some(proposal.name.clone()), ..NewBox::default() };
         // The box starts from its own configuration repository, else the one it was seeded from.
         // A new configuration repository isn't there to read yet, and a private one may not be
@@ -164,7 +164,7 @@ impl Onboarding {
         // The connection may have been replaced; the server is what matters. If the computer is
         // gone (or another server answers to its name) the manager can't be shown, but the edited
         // files are kept and the person is told, and nothing says "Create it" again as if none existed.
-        let Some(live) = cx.host(&reply.host).filter(|h| h.server_key() == reply.server).map(|h| h.generation) else {
+        let Some(live) = cx.host(&reply.host).filter(|h| h.server_key() == reply.server).map(|h| h.generation()) else {
             if reply.result.is_ok() {
                 self.note_orphaned(cx, true, &reply.proposal.name, &reply.made, &reply.staged);
             }
@@ -244,8 +244,9 @@ impl Onboarding {
         manager: Option<Source>,
     ) {
         let Some(h) = cx.host(&target.host) else { return };
-        let Some(project) = h.project_id.clone() else { return };
-        let (client, generation, host, server) = (h.client.clone(), h.generation, h.id.clone(), h.server_key());
+        let Some(project) = h.project_id().map(str::to_owned) else { return };
+        let (client, generation, host, server) =
+            (h.client().clone(), h.generation(), h.id().to_owned(), h.server_key());
         let (api, naming) = (crate::api::Api::new(client, project), (name.to_owned(), tags.clone()));
         if let Some(source) = manager.clone().filter(|s| s.attempt == self.attempt) {
             self.manager_meta = Some(MetaPending { source, target: target.clone(), name: name.to_owned(), tags });

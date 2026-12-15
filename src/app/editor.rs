@@ -145,7 +145,7 @@ impl State {
         self.editor.cli = cli;
         if let Some(pending) = self.editor.pending_open.take()
             && self.selection.selected() == Some(&pending.target)
-            && self.host(&pending.target.host).is_some_and(|h| h.generation == pending.generation)
+            && self.host(&pending.target.host).is_some_and(|h| h.generation() == pending.generation)
             && self.can_open_editor()
         {
             self.begin_editor(pending.editor);
@@ -157,13 +157,13 @@ impl State {
     pub(crate) fn demo_editor_confirmation(&mut self, stage: Stage) {
         let Some((h, b)) = self.selected_box().filter(|(h, _)| h.is_demo()) else { return };
         self.editor.intent = Some(Intent {
-            target: BoxRef::new(&h.id, &b.id),
+            target: BoxRef::new(h.id(), &b.id),
             title: b.title().into(),
-            computer: h.name.clone(),
+            computer: h.name().to_owned(),
             editor: Editor::VSCode,
             launcher: PathBuf::new(),
-            generation: h.generation,
-            project: h.project_id.clone().unwrap_or_default(),
+            generation: h.generation(),
+            project: h.project_id().map(str::to_owned).unwrap_or_default(),
             cli: None,
             stage,
         });
@@ -176,9 +176,9 @@ impl State {
     pub fn can_open_editor(&self) -> bool {
         self.selected_box().is_some_and(|(h, b)| {
             !h.is_demo()
-                && h.connection.is_connected()
-                && h.project_id.is_some()
-                && h.editor_server.is_some()
+                && h.connection().is_connected()
+                && h.project_id().is_some()
+                && h.editor_server().is_some()
                 && !self.selection.selected().is_some_and(|id| self.is_pending(id))
                 && !b.is_archived()
                 && !b.is_transitioning()
@@ -194,8 +194,11 @@ impl State {
         let Some((h, b)) = self.selected_box() else { return };
         let Some((_, program)) = self.editor.launchers.iter().find(|(editor, _)| *editor == chosen) else {
             if self.editor.looking_for_editors() || self.editor.discovering {
-                self.editor.pending_open =
-                    Some(PendingOpen { target: BoxRef::new(&h.id, &b.id), generation: h.generation, editor: chosen });
+                self.editor.pending_open = Some(PendingOpen {
+                    target: BoxRef::new(h.id(), &b.id),
+                    generation: h.generation(),
+                    editor: chosen,
+                });
                 self.discover_editors(true);
             } else {
                 self.notice = Some((
@@ -205,7 +208,7 @@ impl State {
             }
             return;
         };
-        let (Some(server), Some(project)) = (&h.editor_server, &h.project_id) else { return };
+        let (Some(server), Some(project)) = (h.editor_server(), h.project_id()) else { return };
         let cli = self.editor.cli.clone();
         let stage = if server.direct_only {
             Stage::Error(
@@ -222,13 +225,13 @@ impl State {
             Stage::Running
         };
         self.editor.intent = Some(Intent {
-            target: BoxRef::new(&h.id, &b.id),
+            target: BoxRef::new(h.id(), &b.id),
             title: b.title().into(),
-            computer: h.name.clone(),
+            computer: h.name().to_owned(),
             editor: chosen,
             launcher: program.clone(),
-            generation: h.generation,
-            project: project.clone(),
+            generation: h.generation(),
+            project: project.to_owned(),
             cli,
             stage: stage.clone(),
         });
@@ -289,12 +292,12 @@ impl State {
         let Some(mut intent) = self.editor.intent.clone() else { return };
         let host = self.host(&intent.target.host).filter(|h| {
             !h.is_demo()
-                && h.connection.is_connected()
-                && h.generation == intent.generation
-                && h.project_id.as_deref() == Some(intent.project.as_str())
+                && h.connection().is_connected()
+                && h.generation() == intent.generation
+                && h.project_id() == Some(intent.project.as_str())
                 && !self.is_pending(&intent.target)
         });
-        let current = host.and_then(|h| Some((h, h.find(&intent.target.id)?, h.editor_server.as_ref()?.clone())));
+        let current = host.and_then(|h| Some((h, h.find(&intent.target.id)?, h.editor_server()?.clone())));
         let Some((h, b, server)) = current.filter(|(_, b, server)| {
             !server.direct_only
                 && !b.is_archived()
@@ -306,7 +309,7 @@ impl State {
             return;
         };
         let Some(cli) = intent.cli.clone() else { return };
-        let client = h.client.clone();
+        let client = h.client().clone();
         let candidates = editor::cli_candidates(&self.prefs);
         let start = !b.is_running();
         let args =
@@ -371,7 +374,7 @@ impl State {
             number: self.editor.link_ticket,
             link,
             source: self.selection.selected().cloned(),
-            reader: self.active_host().map(|h| h.id.clone()),
+            reader: self.active_host().map(|h| h.id().to_owned()),
             reading: false,
         });
         self.tick_box_link();
@@ -382,23 +385,23 @@ impl State {
         let connected: Vec<_> = self
             .hosts
             .iter()
-            .filter(|h| h.connection.is_connected() && h.loaded)
+            .filter(|h| h.connection().is_connected() && h.loaded())
             .filter_map(|h| {
                 Some(Candidate {
-                    host: h.id.clone(),
-                    address: h.address.clone(),
-                    name: h.name.clone(),
-                    generation: h.generation,
-                    project: h.project_id.clone()?,
-                    client: h.client.clone(),
-                    ids: h.boxes.iter().filter(|b| b.status() != "Deleted").map(|b| b.id.clone()).collect(),
+                    host: h.id().to_owned(),
+                    address: h.address().to_owned(),
+                    name: h.name().to_owned(),
+                    generation: h.generation(),
+                    project: h.project_id().map(str::to_owned)?,
+                    client: h.client().clone(),
+                    ids: h.boxes().iter().filter(|b| b.status() != "Deleted").map(|b| b.id.clone()).collect(),
                 })
             })
             .collect();
         let loading = self
             .hosts
             .iter()
-            .any(|h| matches!(h.connection, Connection::Connecting) || h.connection.is_connected() && !h.loaded);
+            .any(|h| matches!(h.connection(), Connection::Connecting) || h.connection().is_connected() && !h.loaded());
         if loading && (connected.is_empty() || pending.link.server.is_some()) {
             return false;
         }
@@ -423,7 +426,7 @@ impl State {
             Update::Discovered { .. } => unreachable!("handled by State::apply"),
             Update::Opened { mut intent, result } => {
                 self.boxes.release(&intent.target, "editor-start");
-                if self.host(&intent.target.host).is_none_or(|h| h.generation != intent.generation) {
+                if self.host(&intent.target.host).is_none_or(|h| h.generation() != intent.generation) {
                     self.editor.intent = None;
                     return;
                 }
@@ -451,18 +454,17 @@ impl State {
                 match result {
                     Err(e) => self.editor.link_error = Some(e),
                     Ok(Destination { host, generation, id, found }) => {
-                        let Some(h) = self
-                            .edit_host_inventory(&host)
-                            .filter(|h| h.generation == generation && h.connection.is_connected())
+                        let Some(h) =
+                            self.host(&host).filter(|h| h.generation() == generation && h.connection().is_connected())
                         else {
                             return;
                         };
                         if h.find(&id).is_none()
                             && let Some(b) = found
                         {
-                            h.boxes.push(*b);
+                            self.hosts.box_created(&host, *b);
                         }
-                        if h.find(&id).is_none() {
+                        if self.host(&host).is_none_or(|h| h.find(&id).is_none()) {
                             return;
                         }
                         let target = BoxRef::new(&host, &id);
@@ -678,15 +680,15 @@ mod discovery_tests {
         }
 
         let mut host = Host::new("fixture", "Fixture", "https://fixture.invalid", false, Arc::new(Fixture));
-        host.connection = Connection::Connected;
-        host.project_id = Some("project".into());
-        host.editor_server = Some(editor::Server {
-            address: host.address.clone(),
+        *host.connection_mut() = Connection::Connected;
+        *host.project_id_mut() = Some("project".into());
+        *host.editor_server_mut() = Some(editor::Server {
+            address: host.address().to_owned(),
             remote: false,
             relays: String::new(),
             direct_only: false,
         });
-        host.boxes.push(
+        host.boxes_mut().push(
             serde_json::from_value(serde_json::json!({
                 "id": "box",
                 "displayName": "Fixture box",

@@ -122,17 +122,17 @@ pub fn purge_note(archived_at: Option<i64>, now: i64) -> String {
 fn archived(s: &State) -> ArchivedSection {
     let now = chrono::Utc::now().timestamp();
     let mut found: Vec<_> =
-        s.scoped_hosts().flat_map(|h| h.boxes.iter().filter(|b| b.is_archived()).map(move |b| (h, b))).collect();
+        s.scoped_hosts().flat_map(|h| h.boxes().iter().filter(|b| b.is_archived()).map(move |b| (h, b))).collect();
     found.sort_by_key(|(_, b)| (b.archived_at().unwrap_or(i64::MAX), b.title().to_owned()));
     let several = s.scoped_hosts().count() > 1;
     let rows: Vec<ArchivedRow> = found
         .into_iter()
         .map(|(h, b)| {
-            let target = crate::app::BoxRef::new(&h.id, &b.id);
+            let target = crate::app::BoxRef::new(h.id(), &b.id);
             ArchivedRow {
                 item: boxes::item(s, h, b),
                 note: if several {
-                    format!("{} · {}", purge_note(b.archived_at(), now), h.name)
+                    format!("{} · {}", purge_note(b.archived_at(), now), h.name())
                 } else {
                     purge_note(b.archived_at(), now)
                 },
@@ -146,7 +146,7 @@ fn archived(s: &State) -> ArchivedSection {
     let picks = boxes::visible_picks(s);
     let purge_label = match boxes::next_purge(s, &picks) {
         Some((host, ready)) if picks.iter().any(|t| t.host != host) => {
-            let name = s.host(&host).map_or(host, |h| h.name.clone());
+            let name = s.host(&host).map_or(host, |h| h.name().to_owned());
             format!("Purge {} on {name}", ready.len())
         }
         Some((_, ready)) => format!("Purge {}", ready.len()),
@@ -246,7 +246,7 @@ pub fn proposal_need(s: &State) -> Option<Need> {
 
 fn needs(s: &State) -> Vec<Need> {
     s.scoped_hosts()
-        .flat_map(|h| s.approvals.host_items(&h.id).map(move |item| need_of(h, item)))
+        .flat_map(|h| s.approvals.host_items(h.id()).map(move |item| need_of(h, item)))
         .chain(proposal_need(s))
         .collect()
 }
@@ -266,7 +266,7 @@ fn computer(s: &State) -> Option<String> {
     }
     let mut scoped = s.scoped_hosts();
     let only = scoped.next()?;
-    scoped.next().is_none().then(|| only.name.clone())
+    scoped.next().is_none().then(|| only.name().to_owned())
 }
 
 pub fn model(s: &State, animate: bool) -> ShellSidebarModel {
@@ -278,7 +278,7 @@ pub fn model(s: &State, animate: bool) -> ShellSidebarModel {
             let workers: Vec<TreeBox> = m.workers.iter().map(|n| tree_box(s, n)).collect();
             ManagerRow {
                 item: boxes::item(s, m.host, m.b),
-                workers_open: !s.sidebar_collapsed(&format!("workers:{}/{}", m.host.id, m.b.id)),
+                workers_open: !s.sidebar_collapsed(&format!("workers:{}/{}", m.host.id(), m.b.id)),
                 workers_needs: workers.iter().any(|w| needs_you(s, &w.item)),
                 workers,
             }
@@ -295,9 +295,9 @@ pub fn model(s: &State, animate: bool) -> ShellSidebarModel {
             .scope
             .as_deref()
             .and_then(|id| s.host(id))
-            .map_or_else(|| "All computers".to_owned(), |h| h.name.clone()),
-        troubled: s.hosts.iter().any(|h| !h.connection.is_connected()),
-        show_computer: s.prefs.scope.is_none() && s.hosts.iter().filter(|h| h.connection.is_connected()).count() > 1,
+            .map_or_else(|| "All computers".to_owned(), |h| h.name().to_owned()),
+        troubled: s.hosts.iter().any(|h| !h.connection().is_connected()),
+        show_computer: s.prefs.scope.is_none() && s.hosts.iter().filter(|h| h.connection().is_connected()).count() > 1,
         loaded: s.loaded(),
         home: super::home::shown(s),
         needs: needs(s),
@@ -308,7 +308,7 @@ pub fn model(s: &State, animate: bool) -> ShellSidebarModel {
         boxes_open: !s.sidebar_collapsed("boxes"),
         managers_needs,
         boxes_needs,
-        pool: s.hosts.iter().any(|h| h.connection.is_connected()),
+        pool: s.hosts.iter().any(|h| h.connection().is_connected()),
         boxes: box_rows,
         archived: archived(s),
         harness: match s.harness_health() {

@@ -12,10 +12,10 @@ fn the_confirmation_opens_over_whatever_page_shows_when_the_proposal_becomes_rea
         ("another box", |s| {
             let agent = s.onboarding.agent().clone().unwrap();
             let other = s.hosts[0]
-                .boxes
+                .boxes()
                 .iter()
                 .find(|b| b.id != agent.id && b.tag("onboarding").is_none())
-                .map(|b| crate::app::BoxRef::new(&s.hosts[0].id, &b.id))
+                .map(|b| crate::app::BoxRef::new(s.hosts[0].id(), &b.id))
                 .unwrap();
             s.select(other);
         }),
@@ -217,7 +217,7 @@ fn a_failed_create_says_why_in_plain_words_and_can_be_tried_again() {
             Err(crate::client::ClientError::new("HTTP 503: no pool is accepting boxes."))
         }
     }
-    s.hosts[0].client = std::sync::Arc::new(Refuse);
+    *s.hosts[0].client_mut() = std::sync::Arc::new(Refuse);
     s.start_onboarding();
     for t in 0..4 {
         s.tick(60.0 + f64::from(t));

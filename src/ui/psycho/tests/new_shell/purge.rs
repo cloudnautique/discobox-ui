@@ -108,7 +108,7 @@ fn two_computers_with_archived_boxes() -> State {
     }
     let boxes: Vec<_> = ["demo", "lab"]
         .iter()
-        .flat_map(|h| s.host(h).unwrap().boxes.iter().take(2).map(move |b| BoxRef::new(h, &b.id)).collect::<Vec<_>>())
+        .flat_map(|h| s.host(h).unwrap().boxes().iter().take(2).map(move |b| BoxRef::new(h, &b.id)).collect::<Vec<_>>())
         .collect();
     for b in &boxes {
         s.archive_via_sheet(std::slice::from_ref(b));
@@ -150,7 +150,7 @@ fn purging_picks_across_computers_purges_one_computer_at_a_time_and_says_so() {
 fn purge_acts_only_on_ticks_in_the_computer_in_scope() {
     let mut s = two_computers_with_archived_boxes();
     let archived = |s: &State, host: &str| -> Vec<BoxRef> {
-        s.host(host).unwrap().boxes.iter().filter(|b| b.is_archived()).map(|b| BoxRef::new(host, &b.id)).collect()
+        s.host(host).unwrap().boxes().iter().filter(|b| b.is_archived()).map(|b| BoxRef::new(host, &b.id)).collect()
     };
     // Tick one on Lab, then one on Demo, in that order, with every computer shown.
     let (lab, demo) = (archived(&s, "lab")[0].clone(), archived(&s, "demo")[0].clone());
@@ -180,7 +180,8 @@ fn purge_acts_only_on_ticks_in_the_computer_in_scope() {
 #[test]
 fn select_all_in_one_computer_keeps_the_ticks_of_another() {
     let mut s = two_computers_with_archived_boxes();
-    let lab = s.host("lab").unwrap().boxes.iter().find(|b| b.is_archived()).map(|b| BoxRef::new("lab", &b.id)).unwrap();
+    let lab =
+        s.host("lab").unwrap().boxes().iter().find(|b| b.is_archived()).map(|b| BoxRef::new("lab", &b.id)).unwrap();
     s.boxes.set_picks(vec![lab.clone()]);
     s.set_scope(Some("demo".into()));
     apply(&mut s, Action::Boxes { action: BoxesAction::PickAllArchived {} }, None);
@@ -247,7 +248,7 @@ fn purging_every_archived_box_takes_two_rounds_and_leaves_nothing_ticked() {
         }
         s.tick(1.0);
     }
-    let left = s.scoped_hosts().flat_map(|h| h.boxes.iter()).filter(|b| b.is_archived()).count();
+    let left = s.scoped_hosts().flat_map(|h| h.boxes().iter()).filter(|b| b.is_archived()).count();
     assert_eq!(left, 0, "every archived box is purged");
     assert!(s.boxes.picks().is_empty(), "{:?}", s.boxes.picks());
 }
@@ -278,7 +279,7 @@ fn purge_picked_never_does_nothing_silently() {
     assert!(s.notice.take().is_some_and(|(t, bad)| bad && t.contains("can’t be purged yet")));
     // Another sheet is open: it is named.
     let lab: Vec<BoxRef> =
-        s.host("lab").unwrap().boxes.iter().filter(|b| b.is_archived()).map(|b| BoxRef::new("lab", &b.id)).collect();
+        s.host("lab").unwrap().boxes().iter().filter(|b| b.is_archived()).map(|b| BoxRef::new("lab", &b.id)).collect();
     s.boxes.set_picks(lab);
     apply(&mut s, Action::Boxes { action: BoxesAction::PurgePicked {} }, None);
     assert!(s.action_sheet().is_some());

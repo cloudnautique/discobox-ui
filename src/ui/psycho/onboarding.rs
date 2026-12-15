@@ -110,11 +110,11 @@ pub fn shown(s: &State) -> Option<Step> {
 
 pub fn harness_step(s: &State, animate: bool) -> HarnessStepModel {
     let offered = s.offered_harnesses();
-    let many = s.scoped_hosts().filter(|h| h.connection.is_connected()).count() > 1;
+    let many = s.scoped_hosts().filter(|h| h.connection().is_connected()).count() > 1;
     let picked = s.onboarding_harness();
     let target = s.onboarding_computer();
     let computer =
-        (s.hosts.len() > 1).then(|| target.as_deref().and_then(|t| s.host(t)).map(|h| h.name.clone())).flatten();
+        (s.hosts.len() > 1).then(|| target.as_deref().and_then(|t| s.host(t)).map(|h| h.name().to_owned())).flatten();
     let computers: Vec<ComputerChoice> = if many {
         s.onboarding_computers()
             .into_iter()
@@ -139,7 +139,7 @@ pub fn harness_step(s: &State, animate: bool) -> HarnessStepModel {
             } else {
                 s.harness_login(o.host, o.config).title()
             };
-            let computer = many.then(|| s.host(o.host).map(|h| h.name.clone())).flatten();
+            let computer = many.then(|| s.host(o.host).map(|h| h.name().to_owned())).flatten();
             Choice {
                 host: o.host.to_owned(),
                 id: o.config.id.clone(),
@@ -346,14 +346,14 @@ pub fn agent_step(s: &State, h: &crate::app::Host, b: &crate::model::Sandbox, an
         .harness_config_id
         .as_ref()
         .and_then(|id| {
-            s.harness.configs(&h.id).and_then(|c| c.configs().as_ref()).and_then(|c| c.iter().find(|c| c.id == *id))
+            s.harness.configs(h.id()).and_then(|c| c.configs().as_ref()).and_then(|c| c.iter().find(|c| c.id == *id))
         })
         .map(|c| c.name.clone())
         .or_else(|| b.harness_name())
         .unwrap_or_else(|| "its harness".to_owned());
     let needs: Vec<super::shell::Need> = s
         .approvals
-        .host_items(&h.id)
+        .host_items(h.id())
         .filter(|item| item.sandbox() == b.id)
         .map(|item| super::shell::need_of(h, item))
         .collect();
@@ -492,7 +492,7 @@ pub fn agent_step(s: &State, h: &crate::app::Host, b: &crate::model::Sandbox, an
         files: file_lines(&p.files),
         signature: s.onboarding.signature(&s.view()).unwrap_or_default(),
     });
-    let target = crate::app::BoxRef::new(&h.id, &b.id);
+    let target = crate::app::BoxRef::new(h.id(), &b.id);
     let (resting, can_start) = if b.has_running_runtime() {
         ("", false)
     } else if b.is_transitioning() || s.is_pending(&target) {
@@ -503,7 +503,7 @@ pub fn agent_step(s: &State, h: &crate::app::Host, b: &crate::model::Sandbox, an
         ("stopped", true)
     };
     let terminal = terminal_key(s, &target);
-    let computer = (s.hosts.len() > 1).then(|| h.name.clone());
+    let computer = (s.hosts.len() > 1).then(|| h.name().to_owned());
     AgentStepModel {
         agent,
         computer,

@@ -202,7 +202,7 @@ pub struct FilesView {
 
 pub fn files_view(s: &State, h: &Host, b: &Sandbox) -> FilesView {
     let now = crate::usage::unix_now() as f64;
-    let Some(files) = s.manager_files(&crate::app::BoxRef::new(&h.id, &b.id)) else {
+    let Some(files) = s.manager_files(&crate::app::BoxRef::new(h.id(), &b.id)) else {
         return FilesView {
             loaded: false,
             error: None,
@@ -255,7 +255,7 @@ pub fn files_view(s: &State, h: &Host, b: &Sandbox) -> FilesView {
 /// The panel's Activity: the reports the manager wrote, newest first.
 pub fn activity(s: &State, h: &Host, b: &Sandbox) -> Vec<ActivityLine> {
     let now = crate::usage::unix_now() as f64;
-    let Some(files) = s.manager_files(&crate::app::BoxRef::new(&h.id, &b.id)) else { return Vec::new() };
+    let Some(files) = s.manager_files(&crate::app::BoxRef::new(h.id(), &b.id)) else { return Vec::new() };
     files
         .reports
         .iter()
@@ -274,7 +274,7 @@ fn workers<'a>(h: &'a Host, b: &Sandbox) -> Vec<Node<'a>> {
 /// Pending requests from a box; a manager's also from its workers.
 pub fn needs(s: &State, h: &Host, b: &Sandbox) -> Vec<Need> {
     let mine: Vec<&str> = std::iter::once(b.id.as_str()).chain(workers(h, b).iter().map(|w| w.b.id.as_str())).collect();
-    s.approvals.host_items(&h.id).filter(|item| mine.contains(&item.sandbox())).map(|item| need_of(h, item)).collect()
+    s.approvals.host_items(h.id()).filter(|item| mine.contains(&item.sandbox())).map(|item| need_of(h, item)).collect()
 }
 
 pub fn header(s: &State, h: &Host, b: &Sandbox) -> ManagerHeader {
@@ -314,7 +314,7 @@ pub fn worker_rows(s: &State, h: &Host, b: &Sandbox) -> Vec<WorkerRow> {
                 .flatten()
                 .collect::<Vec<_>>()
                 .join(" \u{b7} ");
-            WorkerRow { item, sub, needs: s.approvals.count_for_box(&h.id, &w.b.id) as u32 }
+            WorkerRow { item, sub, needs: s.approvals.count_for_box(h.id(), &w.b.id) as u32 }
         })
         .collect()
 }

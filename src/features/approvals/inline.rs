@@ -38,7 +38,7 @@ impl Approvals {
             return;
         };
         let Some((title, credential)) = shown else { return };
-        let Some(generation) = cx.host(&key.host).map(|h| h.generation) else { return };
+        let Some(generation) = cx.host(&key.host).map(|h| h.generation()) else { return };
         self.inline_error = None;
         self.inline = Some(InlineAnswer { key: key.clone(), deny, title });
         self.review_id = self.review_id.wrapping_add(1);

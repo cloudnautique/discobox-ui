@@ -105,8 +105,8 @@ fn agent_of(s: &State) -> crate::model::Sandbox {
 fn on_a_connected_computer(s: &mut State, fail_meta: bool) -> std::sync::Arc<Server> {
     let agent = s.onboarding.agent().clone().unwrap();
     let host = agent.host.clone();
-    let project = s.host(&host).unwrap().project_id.clone().unwrap_or_default();
-    let old = s.host(&host).unwrap().client.clone();
+    let project = s.host(&host).unwrap().project_id().map(str::to_owned).unwrap_or_default();
+    let old = s.host(&host).unwrap().client().clone();
     let mut one = crate::client::Request::new(crate::client::Operation::Sandbox).project(project).sandbox(&agent.id);
     one.sandbox_id = Some(agent.id.clone());
     let extra = old.perform(&one).ok().and_then(|b| serde_json::from_slice(&b).ok()).into_iter().collect();
@@ -118,7 +118,7 @@ fn on_a_connected_computer(s: &mut State, fail_meta: bool) -> std::sync::Arc<Ser
         demo_ui_is: None,
         fail_once: Default::default(),
     });
-    s.hosts.iter_mut().find(|h| h.id == host).unwrap().client = server.clone();
+    *s.hosts.iter_mut().find(|h| h.id() == host).unwrap().client_mut() = server.clone();
     server
 }
 
@@ -203,9 +203,9 @@ impl crate::client::Client for Server {
 /// a real server would still list it.
 fn restore_agent(s: &mut State, b: &crate::model::Sandbox) {
     let agent = s.onboarding.agent().clone().unwrap();
-    let h = s.hosts.iter_mut().find(|h| h.id == agent.host).unwrap();
-    if !h.boxes.iter().any(|x| x.id == b.id) {
-        h.boxes.push(b.clone());
+    let h = s.hosts.iter_mut().find(|h| h.id() == agent.host).unwrap();
+    if !h.boxes().iter().any(|x| x.id == b.id) {
+        h.boxes_mut().push(b.clone());
     }
 }
 
@@ -224,7 +224,7 @@ fn checked_step() -> State {
 }
 
 fn manager_count(s: &State) -> usize {
-    s.hosts.iter().flat_map(|h| h.boxes.iter()).filter(|b| b.tag("manager").is_some()).count()
+    s.hosts.iter().flat_map(|h| h.boxes().iter()).filter(|b| b.tag("manager").is_some()).count()
 }
 
 /// Home with managers and a harness set up.

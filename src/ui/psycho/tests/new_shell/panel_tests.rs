@@ -53,7 +53,7 @@ fn the_ports_pill_counts_every_forward_the_services_tab_lists() {
     let listed = s.services.ports().count();
     assert!(listed >= 3, "the demo box forwards the desktop and two more: {listed}");
     let sel = s.selection.live().cloned().expect("a box is open");
-    let h = s.hosts.iter().find(|h| h.id == sel.host).expect("its computer");
+    let h = s.hosts.iter().find(|h| h.id() == sel.host).expect("its computer");
     let b = h.find(&sel.id).expect("the box");
     let model = crate::ui::psycho::workspace::box_header_model(&s, h, b, false, 1400.0);
     assert_eq!(model.pills.ports as usize, listed);
@@ -208,7 +208,7 @@ fn dragging_the_panel_keeps_it_inside_snaps_to_edges_and_scales_with_the_window(
 fn a_long_title_wraps_to_two_lines_in_the_panel_and_keeps_its_full_name() {
     let long = "Triage the four new issues in the terraform provider and label each by area and severity until the queue is empty";
     let mut s = open_box("demo-worker-triage");
-    for b in &mut s.hosts[0].boxes {
+    for b in s.hosts[0].boxes_mut() {
         if b.id == "demo-worker-triage" {
             b.display_name = long.into();
         }

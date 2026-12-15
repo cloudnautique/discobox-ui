@@ -8,7 +8,7 @@ fn show_boxes_from_settings_scopes_the_workspace_and_requests_a_single_window_ha
     s.show_boxes_from_settings("lab");
     assert_eq!(s.prefs.scope.as_deref(), Some("lab"));
     assert!(s.selection.selected().is_none_or(|selected| selected.host == "lab"));
-    assert!(s.host("local").unwrap().connection.is_connected());
+    assert!(s.host("local").unwrap().connection().is_connected());
     assert!(s.take_settings_boxes_ready());
     assert!(!s.take_settings_boxes_ready());
 
@@ -22,7 +22,7 @@ fn settings_connect_shows_boxes_only_after_the_inventory_loads() {
     s.disconnect("local");
     s.connect_from_settings("local");
     s.tick(0.0);
-    assert!(s.host("local").unwrap().connection.is_connected());
+    assert!(s.host("local").unwrap().connection().is_connected());
     assert!(!s.take_settings_boxes_ready());
     assert!(s.prefs.scope.is_none());
 
@@ -40,7 +40,7 @@ fn saving_a_new_settings_computer_opens_its_boxes_after_it_connects() {
         for _ in 0..4 {
             s.tick(0.0);
         }
-        assert!(s.host("lab").unwrap().connection.is_connected());
+        assert!(s.host("lab").unwrap().connection().is_connected());
         assert_eq!(s.prefs.scope.as_deref(), show_boxes_for);
         assert_eq!(s.take_settings_boxes_ready(), show_boxes_for.is_some());
     }
@@ -49,15 +49,15 @@ fn saving_a_new_settings_computer_opens_its_boxes_after_it_connects() {
 #[test]
 fn saving_a_computer_supersedes_its_automatic_recovery() {
     let mut s = demo();
-    s.hosts[0].connection = Connection::Recovering { error: "offline".into(), retry_at: 0.0 };
+    *s.hosts[0].connection_mut() = Connection::Recovering { error: "offline".into(), retry_at: 0.0 };
     let mut saved = demo_host("local", "This Computer");
-    saved.config = "updated connection".into();
+    *saved.config_mut() = "updated connection".into();
     s.sync_hosts(vec![saved], Some("local"));
     for _ in 0..4 {
         s.tick(0.0);
     }
 
-    assert!(s.host("local").unwrap().connection.is_connected());
+    assert!(s.host("local").unwrap().connection().is_connected());
     assert_eq!(s.prefs.scope.as_deref(), Some("local"));
     assert!(s.take_settings_boxes_ready());
 }
@@ -117,14 +117,14 @@ fn a_feature_changing_prefs_through_its_cx_gets_them_saved_and_effects_run_in_or
 #[test]
 fn an_answer_for_a_replaced_connection_is_dropped_by_the_dispatcher() {
     let mut s = demo();
-    let generation = s.host("local").unwrap().generation;
-    let before = s.host("local").unwrap().boxes.len();
+    let generation = s.host("local").unwrap().generation();
+    let before = s.host("local").unwrap().boxes().len();
     assert!(before > 0);
     s.apply(Msg::Host(Scope::new("local", generation + 1), HostMsg::Boxes(Ok(Vec::new()))), 1.0);
-    assert_eq!(s.host("local").unwrap().boxes.len(), before, "a newer connection's answer isn't ours yet");
+    assert_eq!(s.host("local").unwrap().boxes().len(), before, "a newer connection's answer isn't ours yet");
     s.apply(Msg::Host(Scope::new("gone", generation), HostMsg::Boxes(Ok(Vec::new()))), 1.0);
     s.apply(Msg::Host(Scope::new("local", generation), HostMsg::Boxes(Ok(Vec::new()))), 1.0);
-    assert_eq!(s.host("local").unwrap().boxes.len(), 0, "the current one lands");
+    assert_eq!(s.host("local").unwrap().boxes().len(), 0, "the current one lands");
     s.apply(Msg::Host(Scope::new("local", generation + 1), HostMsg::HomeSecrets(Vec::new())), 1.0);
     assert!(!s.home.credentials("local").is_some());
     s.apply(Msg::Host(Scope::new("local", generation), HostMsg::HomeSecrets(Vec::new())), 1.0);
@@ -137,7 +137,7 @@ fn a_failed_settings_connect_never_hands_off_on_retry_or_recovery() {
         let mut s = demo();
         s.disconnect("local");
         s.connect_from_settings("local");
-        let generation = s.host("local").unwrap().generation;
+        let generation = s.host("local").unwrap().generation();
         s.apply(
             Msg::Host(
                 Scope::new("local", generation),
@@ -149,7 +149,7 @@ fn a_failed_settings_connect_never_hands_off_on_retry_or_recovery() {
         for _ in 0..4 {
             s.tick(0.0);
         }
-        assert!(s.host("local").unwrap().connection.is_connected());
+        assert!(s.host("local").unwrap().connection().is_connected());
         assert!(s.prefs.scope.is_none());
         assert!(!s.take_settings_boxes_ready());
     }
@@ -246,8 +246,8 @@ fn quit_and_window_close_flush_pending_settings_before_the_debounce() {
 #[test]
 fn connecting_lists_boxes_and_selects_the_first() {
     let s = demo();
-    assert!(s.hosts[0].connection.is_connected());
-    assert_eq!(s.hosts[0].boxes.len(), 6);
+    assert!(s.hosts[0].connection().is_connected());
+    assert_eq!(s.hosts[0].boxes().len(), 6);
     assert!(s.selection.selected().is_some());
 }
 
@@ -257,10 +257,10 @@ fn events_update_the_inbox_and_newer_state_survives_an_in_flight_listing() {
     use crate::client::events::Update;
 
     let mut s = demo();
-    let generation = s.hosts[0].generation;
+    let generation = s.hosts[0].generation();
     let send =
         |s: &mut State, update| s.apply(Msg::Host(Scope::new("local", generation), HostMsg::Events(update)), 2.0);
-    let rows = s.hosts[0].boxes.clone();
+    let rows = s.hosts[0].boxes().to_vec();
     let original_title = s.find_box(&r("demo-ui")).unwrap().display_name.clone();
 
     s.refresh_host("local");
@@ -275,7 +275,7 @@ fn events_update_the_inbox_and_newer_state_survives_an_in_flight_listing() {
     assert_eq!(s.inventory_interval("local"), Some(15.0));
 
     s.apply(Msg::Host(Scope::new("local", generation), HostMsg::Boxes(Ok(rows.clone()))), 3.0);
-    assert_eq!(s.hosts[0].boxes.len(), 1);
+    assert_eq!(s.hosts[0].boxes().len(), 1);
     let row = s.find_box(&r("demo-ui")).unwrap();
     assert_eq!(row.display_name, original_title);
     assert_eq!(s.approvals.box_activity("local", row, true, crate::activity::now()).state, ActivityState::Question);
@@ -284,28 +284,28 @@ fn events_update_the_inbox_and_newer_state_survives_an_in_flight_listing() {
     assert_eq!(s.inventory_interval("local"), Some(3.0));
     s.refresh_host("local");
     s.apply(Msg::Host(Scope::new("local", generation), HostMsg::Boxes(Ok(rows))), 4.0);
-    assert_eq!(s.hosts[0].boxes.len(), 6);
+    assert_eq!(s.hosts[0].boxes().len(), 6);
 
     s.disconnect("local");
     send(&mut s, Update::Delete("demo-ui".into()));
-    assert_eq!(s.hosts[0].boxes.len(), 6);
+    assert_eq!(s.hosts[0].boxes().len(), 6);
 }
 
 #[test]
 fn read_counts_track_scheduled_jobs_and_retired_results() {
     let mut s = demo();
-    assert_eq!(s.hosts[0].reads, Default::default());
+    assert_eq!(s.hosts[0].reads(), Default::default());
     s.refresh();
     s.tick(1.0);
-    assert_eq!(s.hosts[0].reads.finished, 0);
+    assert_eq!(s.hosts[0].reads().finished, 0);
     s.read_inventory("local", true);
-    assert_eq!(s.hosts[0].reads.in_flight, 1);
+    assert_eq!(s.hosts[0].reads().in_flight, 1);
     s.tick(2.0);
-    assert_eq!(s.hosts[0].reads.finished, 1);
+    assert_eq!(s.hosts[0].reads().finished, 1);
     s.read_inventory("local", true);
     s.disconnect("local");
     s.tick(2.0);
-    let reads = s.hosts[0].reads;
+    let reads = s.hosts[0].reads();
     assert_eq!((reads.in_flight, reads.finished, reads.cancelled), (0, 1, 1));
 }
 
@@ -314,13 +314,13 @@ fn two_hosts_list_together_and_scope_narrows() {
     let mut s = connected(vec![demo_host("a", "Studio"), demo_host("b", "Lab")], Prefs::default());
     assert_eq!(s.visible_boxes().len(), 12);
     s.set_scope(Some("b".into()));
-    assert!(s.visible_boxes().iter().all(|(h, _)| h.id == "b"));
+    assert!(s.visible_boxes().iter().all(|(h, _)| h.id() == "b"));
     assert_eq!(s.selection.selected().unwrap().host, "b");
     // The computer's name narrows a search across all computers.
     s.set_scope(None);
     *s.sidebar.search_mut() = TextEdit::new("lab");
     assert_eq!(s.visible_boxes().len(), 6);
-    assert!(s.visible_boxes().iter().all(|(h, _)| h.id == "b"));
+    assert!(s.visible_boxes().iter().all(|(h, _)| h.id() == "b"));
     *s.sidebar.search_mut() = TextEdit::new("lab pagination");
     assert_eq!(s.visible_boxes().len(), 1);
 }
@@ -352,23 +352,25 @@ fn transport_failure_backs_off_with_jitter_and_keeps_the_boxes() {
     }
     let flaky = Arc::new(Flaky(false.into()));
     let mut s = connected(vec![Host::new("l", "L", "x", true, flaky.clone())], Prefs::default());
-    assert_eq!(s.hosts[0].boxes.len(), 6);
+    assert_eq!(s.hosts[0].boxes().len(), 6);
     flaky.0.store(true, Ordering::SeqCst);
     s.tick(10.0);
     s.tick(10.0);
-    let Connection::Recovering { retry_at, .. } = s.hosts[0].connection else { panic!("{:?}", s.hosts[0].connection) };
+    let &Connection::Recovering { retry_at, .. } = s.hosts[0].connection() else {
+        panic!("{:?}", s.hosts[0].connection())
+    };
     assert!((10.0 + 2.0 * 0.85..=10.0 + 2.0 * 1.15).contains(&retry_at));
-    assert_eq!(s.hosts[0].boxes.len(), 6, "last-known boxes stay");
+    assert_eq!(s.hosts[0].boxes().len(), 6, "last-known boxes stay");
     assert_eq!(s.troubled_hosts().len(), 1);
     s.tick(retry_at);
     s.tick(retry_at);
-    let Connection::Recovering { retry_at: next, .. } = s.hosts[0].connection else { panic!() };
+    let &Connection::Recovering { retry_at: next, .. } = s.hosts[0].connection() else { panic!() };
     assert!((retry_at + 4.0 * 0.85..=retry_at + 4.0 * 1.15).contains(&next));
     flaky.0.store(false, Ordering::SeqCst);
     s.retry("l");
     s.tick(next);
     s.tick(next);
-    assert!(s.hosts[0].connection.is_connected());
+    assert!(s.hosts[0].connection().is_connected());
 }
 
 #[test]
@@ -409,7 +411,7 @@ fn network_hint_retires_the_interrupted_transport_and_resubscribes_to_events() {
     let interrupted = Arc::new(Interrupted::default());
     let untouched = Arc::new(Interrupted::default());
     let mut s = connected(vec![Host::new("sleeping", "Sleeping", "x", false, interrupted.clone())], Prefs::default());
-    let generation = s.host("sleeping").unwrap().generation;
+    let generation = s.host("sleeping").unwrap().generation();
     assert_eq!(interrupted.streams.load(SeqCst), 1);
     s.hosts.add(Host::new("disconnected", "Disconnected", "x", false, untouched.clone()));
     s.disconnect("disconnected");
@@ -421,11 +423,11 @@ fn network_hint_retires_the_interrupted_transport_and_resubscribes_to_events() {
     assert_eq!(interrupted.retires.load(SeqCst), 1);
     s.tick(1.1);
     s.tick(1.1);
-    assert!(s.host("sleeping").unwrap().connection.is_connected());
+    assert!(s.host("sleeping").unwrap().connection().is_connected());
     assert_eq!(interrupted.streams.load(SeqCst), 2);
     assert_eq!(untouched.reads.load(SeqCst), 0);
     s.apply(Msg::Host(Scope::new("sleeping", generation), HostMsg::Events(Update::Replace(Default::default()))), 1.1);
-    assert_eq!(s.host("sleeping").unwrap().boxes.len(), 6);
+    assert_eq!(s.host("sleeping").unwrap().boxes().len(), 6);
     let reads = interrupted.reads.load(SeqCst);
     s.connection_hint();
     s.connection_hint();
@@ -441,7 +443,7 @@ fn refused_connection_needs_action() {
         }
     }
     let s = connected(vec![Host::new("l", "L", "x", false, Arc::new(Refused))], Prefs::default());
-    assert_eq!(s.hosts[0].connection.badge(false), "Connection issue");
+    assert_eq!(s.hosts[0].connection().badge(false), "Connection issue");
     assert_eq!(s.next_wake(), None);
 }
 
@@ -508,12 +510,12 @@ fn silent_host(id: &str) -> Host {
 fn a_computer_added_again_does_not_restart_its_generation() {
     let mut s = demo();
     s.sync_hosts(vec![demo_host("local", "This Computer"), silent_host("lab")], None);
-    let before = s.host("lab").unwrap().generation;
+    let before = s.host("lab").unwrap().generation();
     assert!(before >= 1, "connecting counted once");
     s.sync_hosts(vec![demo_host("local", "This Computer")], None);
     assert!(s.host("lab").is_none(), "removed");
     s.sync_hosts(vec![demo_host("local", "This Computer"), silent_host("lab")], None);
-    let after = s.host("lab").unwrap().generation;
+    let after = s.host("lab").unwrap().generation();
     assert!(after > before, "an old answer (generation {before}) must not pass as current ({after})");
     assert!(!s.hosts.is_current("lab", before));
 }

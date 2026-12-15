@@ -152,7 +152,7 @@ pub struct NewBoxModel {
 }
 
 fn computers(s: &State) -> impl Iterator<Item = &crate::app::Host> {
-    s.hosts.iter().filter(|h| h.connection.is_connected())
+    s.hosts.iter().filter(|h| h.connection().is_connected())
 }
 
 fn disabled(s: &State, d: &NewBox, picker: NewBoxPicker) -> bool {
@@ -185,9 +185,9 @@ fn harness_title(d: &NewBox, h: &crate::app::new_box::Harness) -> String {
 /// The menu a button opens.
 fn choices(s: &State, d: &NewBox, picker: NewBoxPicker) -> Vec<PopupItem> {
     match picker {
-        NewBoxPicker::Computer => {
-            computers(s).map(|h| PopupItem::new(h.id.clone(), h.name.clone()).checked(d.host == h.id)).collect()
-        }
+        NewBoxPicker::Computer => computers(s)
+            .map(|h| PopupItem::new(h.id().to_owned(), h.name().to_owned()).checked(d.host == h.id()))
+            .collect(),
         NewBoxPicker::Pool => std::iter::once(PopupItem::new("", "Automatic placement").checked(d.pool.is_empty()))
             .chain(
                 d.catalog
@@ -209,7 +209,7 @@ fn choices(s: &State, d: &NewBox, picker: NewBoxPicker) -> Vec<PopupItem> {
             })
             .collect(),
         NewBoxPicker::Repositories => {
-            let current = s.selected_box().filter(|(h, _)| h.id == d.host).and_then(|(_, b)| repository_choice(b));
+            let current = s.selected_box().filter(|(h, _)| h.id() == d.host).and_then(|(_, b)| repository_choice(b));
             let mut choices = Vec::new();
             if let Some((source, title)) = &current {
                 choices.push(PopupItem::new("current-heading", "Current repository").enabled(false));
@@ -312,10 +312,7 @@ pub fn model(s: &State, d: &NewBox, window_height: f32) -> NewBoxModel {
     NewBoxModel {
         window_height: window_height.max(0.0) as u32,
         shortcut: s.shortcuts.0.get(&AppAction::NewBox).filter(|v| !v.is_empty()).map(|spec| display(spec)),
-        computer: button(
-            NewBoxPicker::Computer,
-            s.host(&d.host).map_or("Choose a computer", |h| h.name.as_str()).to_owned(),
-        ),
+        computer: button(NewBoxPicker::Computer, s.host(&d.host).map_or("Choose a computer", |h| h.name()).to_owned()),
         pool: button(
             NewBoxPicker::Pool,
             d.catalog.pools.iter().find(|pool| pool.id == d.pool).map_or("Automatic placement", |p| &p.name).to_owned(),

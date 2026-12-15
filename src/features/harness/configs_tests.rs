@@ -18,7 +18,7 @@ fn shell_state() -> State {
 #[test]
 fn a_stale_harness_read_is_dropped() {
     let mut s = shell_state();
-    let generation = s.host("demo").unwrap().generation;
+    let generation = s.host("demo").unwrap().generation();
     s.now = 9.0;
     s.update_harness(HarnessMsg::Configs(Reply {
         host: "demo".into(),

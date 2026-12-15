@@ -11,18 +11,18 @@ pub struct Offered<'a> {
 /// Every connected computer in scope has been read, so "no onboarding box" is an answer and not
 /// a reconnect in progress.
 pub(super) fn inventory_settled(v: &View) -> bool {
-    let mut connected = v.scoped_hosts().filter(|h| h.connection.is_connected()).peekable();
-    connected.peek().is_some() && connected.all(|h| h.loaded)
+    let mut connected = v.scoped_hosts().filter(|h| h.connection().is_connected()).peekable();
+    connected.peek().is_some() && connected.all(|h| h.loaded())
 }
 
 impl Onboarding {
     /// Every harness the connected computers in scope offer, set up or not.
     pub fn offered_harnesses<'a>(&self, v: &View<'a>) -> Vec<Offered<'a>> {
         let mut out = Vec::new();
-        for h in v.scoped_hosts().filter(|h| h.connection.is_connected()) {
-            let Some(state) = v.configs(&h.id) else { continue };
+        for h in v.scoped_hosts().filter(|h| h.connection().is_connected()) {
+            let Some(state) = v.configs(h.id()) else { continue };
             for config in state.configs().iter().flatten() {
-                out.push(Offered { host: &h.id, config, is_default: state.default().as_deref() == Some(&config.id) });
+                out.push(Offered { host: h.id(), config, is_default: state.default().as_deref() == Some(&config.id) });
             }
         }
         out
@@ -36,7 +36,10 @@ impl Onboarding {
 
     /// The computers in scope that are connected, in order: what step 1 offers to run a manager on.
     pub fn computers(&self, v: &View) -> Vec<(String, String)> {
-        v.scoped_hosts().filter(|h| h.connection.is_connected()).map(|h| (h.id.clone(), h.name.clone())).collect()
+        v.scoped_hosts()
+            .filter(|h| h.connection().is_connected())
+            .map(|h| (h.id().to_owned(), h.name().to_owned()))
+            .collect()
     }
 
     /// The harness step shows this one: the one picked, else the last computer used (its default,
@@ -100,10 +103,10 @@ impl Onboarding {
     pub(super) fn resolution(&self, v: &View) -> String {
         let mut parts = Vec::new();
         let mut others = 0;
-        let connected: Vec<&Host> = v.scoped_hosts().filter(|h| h.connection.is_connected()).collect();
+        let connected: Vec<&Host> = v.scoped_hosts().filter(|h| h.connection().is_connected()).collect();
         for h in &connected {
-            let recorded = v.prefs.onboarding_box.get(&h.id);
-            for b in &h.boxes {
+            let recorded = v.prefs.onboarding_box.get(h.id());
+            for b in h.boxes() {
                 let by_pref = recorded == Some(&b.id);
                 let by_tag = b.tag(TAG) == Some(crate::ledger::desktop_id());
                 let by_name = b.title() == "Getting started";
@@ -130,7 +133,7 @@ impl Onboarding {
                 };
                 parts.push(format!(
                     "[{} {} name={:?} tags={:?} state={} display={} archived={}: {verdict}]",
-                    h.id,
+                    h.id(),
                     b.id,
                     b.title(),
                     tags,

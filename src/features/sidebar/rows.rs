@@ -52,15 +52,15 @@ impl Sidebar {
             _ => {
                 let mut entries = Vec::new();
                 for (host, h) in v.hosts.iter().enumerate() {
-                    let computer = h.name.to_lowercase();
-                    for (sandbox, b) in h.boxes.iter().enumerate() {
+                    let computer = h.name().to_lowercase();
+                    for (sandbox, b) in h.boxes().iter().enumerate() {
                         let mut fields = b.search_fields();
                         fields.push(computer.clone());
-                        entries.push(IndexedBox { target: BoxRef::new(&h.id, &b.id), host, sandbox, fields });
+                        entries.push(IndexedBox { target: BoxRef::new(h.id(), &b.id), host, sandbox, fields });
                     }
                 }
                 entries.sort_by(|a, b| {
-                    natural_cmp(v.hosts[a.host].boxes[a.sandbox].title(), v.hosts[b.host].boxes[b.sandbox].title())
+                    natural_cmp(v.hosts[a.host].boxes()[a.sandbox].title(), v.hosts[b.host].boxes()[b.sandbox].title())
                 });
                 cache.insert(SearchIndex { revision: v.hosts_revision, entries })
             }
@@ -74,14 +74,14 @@ impl Sidebar {
                 let h = v
                     .hosts
                     .get(entry.host)
-                    .filter(|h| h.id == entry.target.host)
+                    .filter(|h| h.id() == entry.target.host)
                     .or_else(|| v.host(&entry.target.host))?;
                 let b = h
-                    .boxes
+                    .boxes()
                     .get(entry.sandbox)
                     .filter(|b| b.id == entry.target.id)
                     .or_else(|| h.find(&entry.target.id))?;
-                (v.prefs.scope.as_ref().is_none_or(|id| *id == h.id)
+                (v.prefs.scope.as_ref().is_none_or(|id| *id == h.id())
                     && self.admits(b)
                     && query.split_whitespace().all(|term| entry.fields.iter().any(|field| field.contains(term))))
                 .then_some((h, b))
@@ -123,7 +123,7 @@ impl Sidebar {
         let boxes = self.visible_boxes(v);
         let mut rows = Vec::new();
         if let Some((h, b)) = v.selected_box()
-            && !boxes.iter().any(|(vh, vb)| vh.id == h.id && vb.id == b.id)
+            && !boxes.iter().any(|(vh, vb)| vh.id() == h.id() && vb.id == b.id)
         {
             rows.push(SidebarRow::Section("Current box"));
             rows.push(SidebarRow::Box { host: h, b, depth: 0, has_children: false });
@@ -140,20 +140,19 @@ impl Sidebar {
             })),
             Grouping::Parent => {
                 use std::collections::{HashMap, HashSet};
-                let ids: HashSet<_> = boxes.iter().map(|(h, b)| (h.id.as_str(), b.id.as_str())).collect();
+                let ids: HashSet<_> = boxes.iter().map(|(h, b)| (h.id(), b.id.as_str())).collect();
                 let mut children: HashMap<_, Vec<_>> = HashMap::new();
                 let mut pending = Vec::new();
                 for (h, b) in boxes {
-                    if let Some(parent) = b.parent_sandbox_id.as_deref().filter(|p| ids.contains(&(h.id.as_str(), *p)))
-                    {
-                        children.entry((h.id.as_str(), parent)).or_default().push((h, b));
+                    if let Some(parent) = b.parent_sandbox_id.as_deref().filter(|p| ids.contains(&(h.id(), *p))) {
+                        children.entry((h.id(), parent)).or_default().push((h, b));
                     } else {
                         pending.push((h, b, 0));
                     }
                 }
                 pending.reverse();
                 while let Some((host, b, depth)) = pending.pop() {
-                    let nested = children.get(&(host.id.as_str(), b.id.as_str()));
+                    let nested = children.get(&(host.id(), b.id.as_str()));
                     rows.push(SidebarRow::Box { host, b, depth, has_children: nested.is_some() });
                     if let Some(nested) = nested {
                         pending.extend(nested.iter().rev().map(|&(h, b)| (h, b, depth + 1)));
@@ -198,7 +197,7 @@ impl Sidebar {
     pub fn tag_selectors(&self, v: &View) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
         for h in v.scoped_hosts() {
-            for b in &h.boxes {
+            for b in h.boxes() {
                 if let Some(tags) = b.meta.as_ref().and_then(|m| m.tags.as_ref()) {
                     for (k, v) in tags {
                         out.push(k.clone());
@@ -227,7 +226,7 @@ impl Sidebar {
             .rows(v)
             .iter()
             .filter_map(|r| match r {
-                SidebarRow::Box { host, b, .. } => Some(BoxRef::new(&host.id, &b.id)),
+                SidebarRow::Box { host, b, .. } => Some(BoxRef::new(host.id(), &b.id)),
                 _ => None,
             })
             .collect();
@@ -239,7 +238,8 @@ impl Sidebar {
 
     /// Boxes, running boxes and boxes needing attention, across the scope.
     pub fn counts(&self, v: &View) -> (usize, usize, usize) {
-        let live: Vec<&Sandbox> = v.scoped_hosts().flat_map(|h| h.boxes.iter()).filter(|b| !b.is_archived()).collect();
+        let live: Vec<&Sandbox> =
+            v.scoped_hosts().flat_map(|h| h.boxes().iter()).filter(|b| !b.is_archived()).collect();
         let running = live.iter().filter(|b| b.lifecycle() == Lifecycle::Running).count();
         let attention = live.iter().filter(|b| b.needs_attention()).count();
         (live.len(), running, attention)
@@ -248,7 +248,7 @@ impl Sidebar {
     /// Hosts in scope that need the recovery banner: recovering or needing action.
     pub fn troubled_hosts<'a>(&self, v: &View<'a>) -> Vec<&'a Host> {
         v.scoped_hosts()
-            .filter(|h| matches!(h.connection, Connection::Recovering { .. } | Connection::NeedsAction(_)))
+            .filter(|h| matches!(h.connection(), Connection::Recovering { .. } | Connection::NeedsAction(_)))
             .collect()
     }
 }

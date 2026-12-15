@@ -133,7 +133,7 @@ pub struct Totals {
 pub fn totals(h: &Host) -> Totals {
     let mut t = Totals::default();
     let mut held: Vec<(&Sandbox, f64)> = Vec::new();
-    for b in h.boxes.iter().filter(|b| !b.is_archived()) {
+    for b in h.boxes().iter().filter(|b| !b.is_archived()) {
         t.boxes += 1;
         let disk = Sort::Disk.reading(b).unwrap_or(0.0);
         t.disk += disk;

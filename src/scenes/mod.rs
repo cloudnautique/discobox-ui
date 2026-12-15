@@ -258,8 +258,8 @@ pub(crate) fn home_scene(s: &mut State) {
     s.tick(0.0);
     s.tick(0.0);
     // The lab runs plain boxes only, so Home has one manager card.
-    if let Some(lab) = s.edit_host_inventory("lab") {
-        lab.boxes.retain(|b| !features::managers::is_manager(b) && b.parent_sandbox_id.is_none());
+    if let Some(mut lab) = s.edit_host_inventory("lab") {
+        lab.boxes_mut().retain(|b| !features::managers::is_manager(b) && b.parent_sandbox_id.is_none());
     }
     let now = activity::now();
     s.prefs.home_last_viewed_at = Some(now - 20.0 * 60.0);
@@ -333,7 +333,7 @@ pub(crate) fn indicators_scene(s: &mut State) {
     s.prefs.discobox_refresh_policy.manual = true;
     s.prefs.inspector_open = false;
     s.sidebar.set_mode(app::SidebarMode::Boxes);
-    s.edit_host_inventory("demo").unwrap().boxes = serde_json::from_str(
+    *s.edit_host_inventory("demo").unwrap().boxes_mut() = serde_json::from_str(
         r#"[
             {"id":"indicator-working","displayName":"Working","runtime":{"state":"ready","runtimeState":"running",
                 "agentStatus":{"sessions":[{"primary":true,"execStatus":"running","programStatus":{"state":"working"}}]}}},

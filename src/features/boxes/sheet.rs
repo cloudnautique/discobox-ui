@@ -41,7 +41,7 @@ impl Boxes {
     pub fn unavailable(&self, v: &View) -> Option<&'static str> {
         let sheet = self.sheet.as_ref()?;
         let host = &sheet.targets()[0].id.host;
-        if v.host(host).is_none_or(|h| !h.connection.is_connected() || h.generation != sheet.generation) {
+        if v.host(host).is_none_or(|h| !h.connection().is_connected() || h.generation() != sheet.generation) {
             return Some("This computer disconnected or reconnected. Cancel and choose the box again.");
         }
         if sheet.targets().len() == 1 {

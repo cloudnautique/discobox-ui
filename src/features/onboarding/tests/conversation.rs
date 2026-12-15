@@ -38,7 +38,7 @@ fn a_start_on_the_fallback_computer_opens_its_box() {
     s.mark_check_passed("demo", "demo-harness");
     // The remembered computer isn't the one the person is looking at, and nothing was picked.
     s.prefs.shell_onboarding_computer = Some("lab".into());
-    let made = s.host("demo").unwrap().boxes[0].clone();
+    let made = s.host("demo").unwrap().boxes()[0].clone();
     let reply = started_on(&mut s, "demo", Ok(made.clone()));
     s.apply_onboarding(reply);
     assert_eq!(s.onboarding.agent, Some(BoxRef::new("demo", &made.id)), "its box is the conversation");
@@ -82,7 +82,7 @@ fn an_upload_for_a_conversation_that_was_left_touches_nothing_of_this_one() {
     let theirs_path = theirs.path().to_path_buf();
     s.apply_onboarding_files(crate::features::onboarding::FilesReply {
         host: "demo".into(),
-        generation: s.hosts[0].generation,
+        generation: s.hosts[0].generation(),
         manager: BoxRef::new("demo", "demo-manager"),
         attempt: first,
         staged: theirs.clone(),
@@ -106,16 +106,16 @@ fn a_reconnect_during_a_proposal_read_does_not_stop_proposal_polling() {
     s.connect_all();
     s.tick(0.0);
     s.tick(0.0);
-    let id = s.hosts[0].boxes.iter().find(|b| b.has_running_runtime()).expect("a running box").id.clone();
+    let id = s.hosts[0].boxes().iter().find(|b| b.has_running_runtime()).expect("a running box").id.clone();
     let agent = BoxRef::new("demo", &id);
     s.set_onboarding_agent(&agent);
-    let (generation, attempt) = (s.hosts[0].generation, s.onboarding.attempt);
+    let (generation, attempt) = (s.hosts[0].generation(), s.onboarding.attempt);
     // A read is in flight on this connection...
     s.onboarding.proposal_reading = Some((agent.clone(), generation, attempt));
     // ...and the computer reconnects before it answers.
-    s.hosts[0].generation += 1;
+    *s.hosts[0].generation_mut() += 1;
     s.apply_proposal(reply_for(&s, agent.clone(), attempt, None).with_generation(generation));
-    assert_eq!(s.hosts[0].generation, generation + 1);
+    assert_eq!(s.hosts[0].generation(), generation + 1);
     // Its reply is dropped as stale, yet polling goes on: the next tick reads again.
     s.now = 1_000.0;
     s.tick_onboarding();

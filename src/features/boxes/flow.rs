@@ -11,8 +11,8 @@ impl Boxes {
     fn can_dispatch(&self, v: &View, target: &BoxRef, action: Action) -> bool {
         !self.is_pending(target)
             && v.host(&target.host).is_some_and(|h| {
-                h.connection.is_connected()
-                    && h.project_id.is_some()
+                h.connection().is_connected()
+                    && h.project_id().is_some()
                     && h.find(&target.id).is_some_and(|b| action.available(b))
             })
     }
@@ -51,8 +51,8 @@ impl Boxes {
         confirmed: Option<Confirmed>,
     ) {
         let Some(h) = cx.host(&target.host) else { return };
-        let Some(project) = h.project_id.clone() else { return };
-        let (client, generation) = (h.client.clone(), h.generation);
+        let Some(project) = h.project_id().map(str::to_owned) else { return };
+        let (client, generation) = (h.client().clone(), h.generation());
         // Archiving and purging are asked for in one place, and only with a confirmation.
         let Some(req) = destroy::request(&project, target, action, confirmed.as_ref()) else { return };
         let action = action.id();
@@ -93,8 +93,8 @@ impl Boxes {
         if targets.is_empty() {
             return;
         }
-        let generation = host.generation;
-        let computer = host.name.clone();
+        let generation = host.generation();
+        let computer = host.name().to_owned();
         let input = TextEdit::new(if action == Action::Rename { targets[0].title.as_str() } else { "" });
         self.sheet_id += 1;
         self.sheet = Some(ActionSheet {
@@ -134,7 +134,7 @@ impl Boxes {
     fn advance(&mut self, cx: &mut Cx, name: Option<String>) {
         let Some(mut run) = self.run.take() else { return };
         while let Some(target) = run.targets.get(run.next) {
-            let current = cx.host(&target.id.host).is_some_and(|h| h.generation == run.generation);
+            let current = cx.host(&target.id.host).is_some_and(|h| h.generation() == run.generation);
             run.next += 1;
             if current && self.can_dispatch(&cx.view(), &target.id, run.action) {
                 let id = target.id.clone();
@@ -181,7 +181,7 @@ impl Boxes {
             cx.notice(failure_message(title, error), true);
         }
         let host = &run.targets[0].id.host;
-        if cx.host(host).is_some_and(|h| h.connection.is_connected() && h.generation == run.generation) {
+        if cx.host(host).is_some_and(|h| h.connection().is_connected() && h.generation() == run.generation) {
             cx.emit(Effect::RefreshHost(host.clone()));
         }
     }
@@ -209,7 +209,7 @@ impl Boxes {
         sheet: Option<u64>,
         result: Result<(), ClientError>,
     ) {
-        if cx.host(&target.host).is_none_or(|h| h.generation != generation) {
+        if cx.host(&target.host).is_none_or(|h| h.generation() != generation) {
             if let Some(sheet) = sheet {
                 self.progress(
                     cx,

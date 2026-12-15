@@ -81,7 +81,7 @@ pub struct UsageShelfModel {
 
 pub fn model(s: &State) -> UsageShelfModel {
     let expanded = s.prefs.harness_usage_expanded;
-    let count = s.hosts.iter().filter(|h| h.connection.is_connected()).count();
+    let count = s.hosts.iter().filter(|h| h.connection().is_connected()).count();
     let now = unix_now();
     UsageShelfModel {
         expanded,

@@ -47,7 +47,7 @@ impl Boxes {
     pub fn pick_all(&mut self, v: &View) {
         let all: Vec<BoxRef> = v
             .scoped_hosts()
-            .flat_map(|h| h.boxes.iter().filter(|b| b.is_archived()).map(|b| BoxRef::new(&h.id, &b.id)))
+            .flat_map(|h| h.boxes().iter().filter(|b| b.is_archived()).map(|b| BoxRef::new(h.id(), &b.id)))
             .collect();
         let all_ticked = all.iter().all(|t| self.picks.contains(t));
         self.picks.retain(|t| !all.contains(t));
@@ -66,7 +66,7 @@ impl Boxes {
     pub fn visible_picks(&self, v: &View) -> Vec<BoxRef> {
         self.picks
             .iter()
-            .filter(|t| v.scoped_hosts().any(|h| h.id == t.host) && v.find_box(t).is_some_and(Sandbox::is_archived))
+            .filter(|t| v.scoped_hosts().any(|h| h.id() == t.host) && v.find_box(t).is_some_and(Sandbox::is_archived))
             .cloned()
             .collect()
     }

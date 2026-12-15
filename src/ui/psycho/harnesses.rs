@@ -168,23 +168,23 @@ fn verdict(windows: &[crate::usage::Window]) -> (String, bool) {
 
 pub(super) fn usage_page(s: &State) -> UsagePageModel {
     let now = crate::usage::unix_now();
-    let hosts: Vec<_> = s.scoped_hosts().filter(|h| h.connection.is_connected()).collect();
+    let hosts: Vec<_> = s.scoped_hosts().filter(|h| h.connection().is_connected()).collect();
     let many = hosts.len() > 1;
     let mut cards = Vec::new();
     let mut none = Vec::new();
     let mut delayed = None;
     for h in hosts {
-        let computer = s.usage.computers.get(&h.id);
+        let computer = s.usage.computers.get(h.id());
         delayed = delayed.or_else(|| computer.and_then(|c| c.error.clone()));
-        let Some(configs) = s.harness.configs(&h.id).and_then(|c| c.configs().as_ref()) else { continue };
+        let Some(configs) = s.harness.configs(h.id()).and_then(|c| c.configs().as_ref()) else { continue };
         for c in configs {
             let reading =
                 computer.and_then(|computer| computer.snapshot.readings.get(&c.id)).filter(|r| !r.windows.is_empty());
             let Some(reading) = reading else {
                 none.push(NoUsage {
-                    name: if many { format!("{} · {}", c.name, h.name) } else { c.name.clone() },
+                    name: if many { format!("{} · {}", c.name, h.name()) } else { c.name.clone() },
                     set_up: c.configured != Some(false),
-                    sign_in: s.harness_login(&h.id, c).title().to_owned(),
+                    sign_in: s.harness_login(h.id(), c).title().to_owned(),
                 });
                 continue;
             };
@@ -192,7 +192,7 @@ pub(super) fn usage_page(s: &State) -> UsagePageModel {
             let (verdict, close) = verdict(&reading.windows);
             cards.push(LimitCard {
                 name: c.name.clone(),
-                by: if many { format!("{} · {age}", h.name) } else { age },
+                by: if many { format!("{} · {age}", h.name()) } else { age },
                 windows: reading
                     .windows
                     .iter()
@@ -251,22 +251,22 @@ pub fn columns(width: f32) -> u32 {
 }
 
 pub fn model(s: &State, tab: HarnessTab, animate: bool, width: f32) -> HarnessesPageModel {
-    let hosts: Vec<_> = s.scoped_hosts().filter(|h| h.connection.is_connected()).collect();
+    let hosts: Vec<_> = s.scoped_hosts().filter(|h| h.connection().is_connected()).collect();
     let many = hosts.len() > 1;
     let mut loaded = false;
     let mut error = None;
     let mut default_error = None;
     let mut cards = Vec::new();
     for h in hosts {
-        let Some(state) = s.harness.configs(&h.id) else { continue };
+        let Some(state) = s.harness.configs(h.id()) else { continue };
         error = error.or_else(|| state.error().clone());
         default_error = default_error.or_else(|| state.default_error().clone());
         let Some(configs) = &state.configs() else { continue };
         loaded = true;
         for c in configs {
-            let check = s.harness_check(&h.id, &c.id);
+            let check = s.harness_check(h.id(), &c.id);
             let set_up = c.configured != Some(false);
-            let login = s.harness_login(&h.id, c);
+            let login = s.harness_login(h.id(), c);
             let status = match (set_up, check.map(|c| c.outcome())) {
                 (false, _) => "Not set up".to_owned(),
                 (true, Some(Outcome::Running)) => "Running its check…".to_owned(),
@@ -277,15 +277,15 @@ pub fn model(s: &State, tab: HarnessTab, animate: bool, width: f32) -> Harnesses
             let problem =
                 check.and_then(|c| c.failure().as_ref().map(|(_, why)| why.clone()).or_else(|| c.cleanup().clone()));
             cards.push(HarnessCard {
-                host: h.id.clone(),
+                host: h.id().to_owned(),
                 id: c.id.clone(),
                 name: c.name.clone(),
-                computer: many.then(|| h.name.clone()),
+                computer: many.then(|| h.name().to_owned()),
                 status,
                 can_sign_out: set_up && login.has_saved_login(),
                 can_sign_in: !set_up || login.needs_sign_in(),
                 sign_in_again: set_up && login.again(),
-                signing_in: s.signing_in(&h.id, &c.id),
+                signing_in: s.signing_in(h.id(), &c.id),
                 is_default: state.default().as_deref() == Some(&c.id),
                 set_up,
                 steps: check.map(steps).unwrap_or_default(),

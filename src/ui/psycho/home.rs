@@ -333,14 +333,14 @@ pub fn shown(s: &State) -> bool {
 /// The set-up harness new managers run: the default if it is set up, else the first that is.
 fn harness(s: &State) -> Option<HomeHarness> {
     let mut first = None;
-    for h in s.scoped_hosts().filter(|h| h.connection.is_connected()) {
-        let Some(state) = s.harness.configs(&h.id) else { continue };
+    for h in s.scoped_hosts().filter(|h| h.connection().is_connected()) {
+        let Some(state) = s.harness.configs(h.id()) else { continue };
         for c in state.configs().iter().flatten().filter(|c| c.configured != Some(false)) {
             let is_default = state.default().as_deref() == Some(&c.id);
-            let checked = s.harness_check(&h.id, &c.id).is_some_and(|c| c.outcome() == Outcome::Passed);
+            let checked = s.harness_check(h.id(), &c.id).is_some_and(|c| c.outcome() == Outcome::Passed);
             let note = format!(
                 "{}{}",
-                if checked { "Checked" } else { s.harness_login(&h.id, c).title() },
+                if checked { "Checked" } else { s.harness_login(h.id(), c).title() },
                 if is_default { " \u{b7} runs new managers" } else { "" }
             );
             let found = HomeHarness { name: c.name.clone(), note };
@@ -413,7 +413,7 @@ fn needs(s: &State, state: &str, wall: f64) -> Vec<HomeNeed> {
         });
     }
     for h in s.scoped_hosts() {
-        for item in s.approvals.host_items(&h.id) {
+        for item in s.approvals.host_items(h.id()) {
             let need = super::shell::need_of(h, item);
             out.push(HomeNeed {
                 id: format!("request-{}-{}-{}", need.host, need.kind, need.id),
@@ -443,15 +443,15 @@ fn needs(s: &State, state: &str, wall: f64) -> Vec<HomeNeed> {
             later: Some("Not now".into()),
         });
     }
-    let several = s.scoped_hosts().filter(|h| h.connection.is_connected()).count() > 1;
-    for h in s.scoped_hosts().filter(|h| h.connection.is_connected()) {
+    let several = s.scoped_hosts().filter(|h| h.connection().is_connected()).count() > 1;
+    for h in s.scoped_hosts().filter(|h| h.connection().is_connected()) {
         // With more than one computer, a row says which.
         let on = |detail: Option<String>| match (several, detail) {
             (false, detail) => detail,
-            (true, Some(d)) => Some(format!("{} \u{b7} {d}", h.name)),
-            (true, None) => Some(h.name.clone()),
+            (true, Some(d)) => Some(format!("{} \u{b7} {d}", h.name())),
+            (true, None) => Some(h.name().to_owned()),
         };
-        for b in h.boxes.iter().filter(|b| !b.is_archived()) {
+        for b in h.boxes().iter().filter(|b| !b.is_archived()) {
             let key = BoxKey::of(h, b);
             let open = |id: String, text: String, detail: Option<String>| HomeNeed {
                 id,
@@ -463,11 +463,15 @@ fn needs(s: &State, state: &str, wall: f64) -> Vec<HomeNeed> {
             };
             if b.needs_attention() || b.needs_repair() {
                 let detail = b.runtime.error_message.clone().filter(|m| !m.is_empty()).or_else(|| b.repair_tooltip());
-                out.push(open(format!("error-{}-{}", h.id, b.id), format!("{} has a problem", b.title()), on(detail)));
-            } else if agent_state(b, wall) == "waiting" && s.approvals.count_for_box(&h.id, &b.id) == 0 {
+                out.push(open(
+                    format!("error-{}-{}", h.id(), b.id),
+                    format!("{} has a problem", b.title()),
+                    on(detail),
+                ));
+            } else if agent_state(b, wall) == "waiting" && s.approvals.count_for_box(h.id(), &b.id) == 0 {
                 let label = Activity::of(b, 0, true, wall).label;
                 out.push(open(
-                    format!("input-{}-{}", h.id, b.id),
+                    format!("input-{}-{}", h.id(), b.id),
                     format!("{} is waiting for you", b.title()),
                     on(Some(label)),
                 ));
@@ -558,7 +562,7 @@ pub fn request_words(home: &crate::features::home::Home, item: &crate::features:
 /// The manager a box's request is asked on behalf of, only if this desktop made that manager: a
 /// box can tag itself `manager` and copy another's hue (L9).
 pub fn recorded_manager<'a>(s: &'a State, h: &Host, b: &'a Sandbox) -> Option<&'a Sandbox> {
-    managers::manager_of(&s.hosts, &h.id, b).filter(|m| crate::features::managers::recorded(&s.ledger, h, m))
+    managers::manager_of(&s.hosts, h.id(), b).filter(|m| crate::features::managers::recorded(&s.ledger, h, m))
 }
 
 /// How much of a name or sentence a box wrote is shown on a card.
@@ -669,7 +673,7 @@ fn worker(s: &State, h: &Host, b: &Sandbox, wall: f64) -> HomeWorker {
 }
 
 fn manager(s: &State, m: &managers::Manager, wall: f64) -> HomeManager {
-    let files = s.manager_files(&BoxRef::new(&m.host.id, &m.b.id));
+    let files = s.manager_files(&BoxRef::new(m.host.id(), &m.b.id));
     let next = files.and_then(|f| {
         let w = f.wakes.iter().find(|w| w.modified.is_some_and(|at| at >= wall)).or_else(|| f.wakes.first())?;
         Some(match w.modified {
@@ -693,7 +697,7 @@ fn manager(s: &State, m: &managers::Manager, wall: f64) -> HomeManager {
     });
     let feed: Vec<_> = s.home.feed().iter().cloned().collect();
     let ids: Vec<&str> = std::iter::once(m.b.id.as_str()).chain(m.workers.iter().map(|w| w.b.id.as_str())).collect();
-    let (activity, activity_events) = activity_bars(&feed, &m.host.id, &ids, wall);
+    let (activity, activity_events) = activity_bars(&feed, m.host.id(), &ids, wall);
     HomeManager {
         activity,
         activity_events,
@@ -710,12 +714,12 @@ fn manager(s: &State, m: &managers::Manager, wall: f64) -> HomeManager {
 
 fn computers(s: &State) -> Vec<HomeComputer> {
     s.scoped_hosts()
-        .filter(|h| h.connection.is_connected() && h.loaded)
+        .filter(|h| h.connection().is_connected() && h.loaded())
         .map(|h| {
             let t = totals(h);
             HomeComputer {
-                host: h.id.clone(),
-                name: h.name.clone(),
+                host: h.id().to_owned(),
+                name: h.name().to_owned(),
                 counts: format!("{} running \u{b7} {} stopped", t.running, t.stopped),
                 disk: format!("{} across {}", bytes(Some(t.disk)), plural(t.boxes as usize, "box", "boxes")),
                 held: (!t.held.is_empty()).then(|| {
@@ -736,7 +740,7 @@ fn feed(s: &State, wall: f64) -> Vec<HomeFeedRow> {
     s.home
         .feed()
         .iter()
-        .filter(|e| s.scoped_hosts().any(|h| h.id == e.host))
+        .filter(|e| s.scoped_hosts().any(|h| h.id() == e.host))
         .map(|e| HomeFeedRow {
             text: e.text.clone(),
             when: short_ago((wall - e.at).max(0.0) as i64),
@@ -771,7 +775,7 @@ pub fn model(s: &State, width: f32, animate: bool) -> HomeModel {
     let now = chrono::Local::now();
     let day = 86_400.0;
     let (mut done, mut reports) = (0, 0);
-    for e in s.home.feed().iter().filter(|e| e.at >= wall - day && s.scoped_hosts().any(|h| h.id == e.host)) {
+    for e in s.home.feed().iter().filter(|e| e.at >= wall - day && s.scoped_hosts().any(|h| h.id() == e.host)) {
         if e.text.ends_with(" went to done") {
             done += 1;
         } else if e.text.starts_with("Report: ") {

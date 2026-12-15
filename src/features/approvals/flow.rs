@@ -5,7 +5,7 @@ use crate::api::{Api, Subject};
 impl Approvals {
     /// When the next read of any computer's requests is due.
     pub(crate) fn wake(&self, v: &View) -> Option<f64> {
-        let active = v.active_host().map(|h| h.id.as_str());
+        let active = v.active_host().map(|h| h.id());
         self.queues
             .iter()
             .filter_map(|(id, q)| q.wake(v.now, v.prefs.discobox_refresh_policy.manual, v.presence, active == Some(id)))
@@ -59,11 +59,13 @@ impl Approvals {
         let v = cx.view();
         let manual = v.prefs.discobox_refresh_policy.manual;
         let presence = v.presence;
-        let active = v.active_host().map(|h| h.id.clone());
+        let active = v.active_host().map(|h| h.id().to_owned());
         let mut changed = false;
         self.queues.retain(|id, q| {
-            let keep =
-                v.hosts.iter().any(|h| h.id == *id && h.connection.is_connected() && h.generation == q.generation);
+            let keep = v
+                .hosts
+                .iter()
+                .any(|h| h.id() == *id && h.connection().is_connected() && h.generation() == q.generation);
             changed |= !keep && (!q.items.is_empty() || q.error.is_some());
             keep
         });
@@ -71,20 +73,20 @@ impl Approvals {
             self.revision = self.revision.wrapping_add(1);
         }
         let mut reads = Vec::new();
-        for host in v.hosts.iter().filter(|h| h.connection.is_connected()) {
-            let Some(project) = host.project_id.as_ref() else { continue };
-            let q = self.queues.entry(host.id.clone()).or_insert_with(|| Queue {
+        for host in v.hosts.iter().filter(|h| h.connection().is_connected()) {
+            let Some(project) = host.project_id() else { continue };
+            let q = self.queues.entry(host.id().to_owned()).or_insert_with(|| Queue {
                 requested: true,
-                generation: host.generation,
+                generation: host.generation(),
                 ..Queue::default()
             });
-            if q.wake(now, manual, presence, active.as_ref() == Some(&host.id)).is_none_or(|at| at > now) {
+            if q.wake(now, manual, presence, active.as_deref() == Some(host.id())).is_none_or(|at| at > now) {
                 continue;
             }
             q.reading = true;
             q.requested = false;
             q.event_at = None;
-            reads.push((Api::new(host.client.clone(), project.clone()), host.id.clone(), host.generation));
+            reads.push((Api::new(host.client().clone(), project), host.id().to_owned(), host.generation()));
         }
         for (api, id, generation) in reads {
             cx.spawn(move || {
@@ -137,7 +139,7 @@ impl Approvals {
 
     pub fn review_request(&mut self, cx: &mut Cx, key: Key) {
         let Some(item) = self.rows().find(|row| row.key == key).cloned() else { return };
-        let Some(generation) = cx.host(&key.host).map(|h| h.generation) else { return };
+        let Some(generation) = cx.host(&key.host).map(|h| h.generation()) else { return };
         self.interruption = None;
         self.review_id = self.review_id.wrapping_add(1);
         self.review = Some(Review::new(self.review_id, generation, item));
@@ -245,13 +247,14 @@ impl Approvals {
     ) {
         let Some(review) = self.review.as_ref() else { return };
         let key = &review.item.key;
-        let Some(h) = cx.host(&key.host).filter(|h| h.generation == review.generation && h.connection.is_connected())
+        let Some(h) =
+            cx.host(&key.host).filter(|h| h.generation() == review.generation && h.connection().is_connected())
         else {
             return;
         };
-        let Some(project) = h.project_id.clone() else { return };
-        let api = Api::new(h.client.clone(), project);
-        let (host, generation, id) = (h.id.clone(), h.generation, review.id);
+        let Some(project) = h.project_id().map(str::to_owned) else { return };
+        let api = Api::new(h.client().clone(), project);
+        let (host, generation, id) = (h.id().to_owned(), h.generation(), review.id);
         let review = self.review.as_mut().unwrap();
         review.error = None;
         review.loading = loading;
@@ -268,7 +271,7 @@ impl Approvals {
     }
 
     pub fn apply_at(&mut self, cx: &mut Cx, host: String, generation: u64, update: Update, now: f64) -> bool {
-        if !cx.host(&host).is_some_and(|h| h.generation == generation && h.connection.is_connected()) {
+        if !cx.host(&host).is_some_and(|h| h.generation() == generation && h.connection().is_connected()) {
             // An answer the server already took is recorded, whichever connection brings the news.
             if let Update::Answer { key, action, result: Ok(_), .. } = &update {
                 return self.record_late_answer(&host, key, action);

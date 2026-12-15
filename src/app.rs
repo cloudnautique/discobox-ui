@@ -276,7 +276,7 @@ impl State {
     }
 
     pub fn host(&self, id: &str) -> Option<&Host> {
-        self.hosts.iter().find(|h| h.id == id)
+        self.hosts.iter().find(|h| h.id() == id)
     }
 
     pub fn is_demo(&self) -> bool {
@@ -318,15 +318,15 @@ impl State {
         let now = crate::activity::now();
         let mut items = Vec::new();
         for h in self.scoped_hosts() {
-            let reachable = h.connection.is_connected();
-            let host: Rc<str> = h.id.as_str().into();
-            let computer: Rc<str> = h.name.as_str().into();
-            for b in &h.boxes {
+            let reachable = h.connection().is_connected();
+            let host: Rc<str> = h.id().into();
+            let computer: Rc<str> = h.name().into();
+            for b in h.boxes() {
                 items.push(Rc::new(work::Item {
                     host: host.clone(),
                     computer: computer.clone(),
                     b: b.clone(),
-                    activity: Some(self.approvals.box_activity(&h.id, b, reachable, now)),
+                    activity: Some(self.approvals.box_activity(h.id(), b, reachable, now)),
                     power: crate::activity::Power::of(b, reachable, now),
                 }));
             }
@@ -345,8 +345,8 @@ impl State {
                 let at = self
                     .hosts
                     .iter()
-                    .filter(|h| h.connection.is_connected())
-                    .flat_map(|h| &h.boxes)
+                    .filter(|h| h.connection().is_connected())
+                    .flat_map(|h| h.boxes())
                     .map(|b| crate::activity::next_report_boundary(b, now))
                     .fold(f64::INFINITY, f64::min);
                 self.report_deadline.set(Some((self.hosts.revision(), at)));
@@ -358,9 +358,9 @@ impl State {
 
     pub fn box_indicator(&self, h: &Host, b: &Sandbox) -> crate::model::Indicator {
         let now = crate::activity::now();
-        let reachable = h.connection.is_connected();
+        let reachable = h.connection().is_connected();
         let power = crate::activity::Power::of(b, reachable, now);
-        let activity = self.approvals.box_activity(&h.id, b, reachable, now);
+        let activity = self.approvals.box_activity(h.id(), b, reachable, now);
         crate::model::Indicator::of(b, &activity, reachable, &power)
     }
 
@@ -386,7 +386,7 @@ impl State {
     }
 
     pub fn loaded(&self) -> bool {
-        self.scoped_hosts().any(|h| h.loaded)
+        self.scoped_hosts().any(|h| h.loaded())
     }
 
     // ---- preferences ---------------------------------------------------------------------
@@ -476,9 +476,7 @@ impl State {
                 let _ = target;
             }
             Effect::ReadStarted(host) => {
-                if let Some(h) = self.hosts.find_mut(&host) {
-                    h.reads.start();
-                }
+                self.hosts.read_started(&host);
             }
             Effect::HostLink { host, disconnected } => self.host_link(&host, disconnected),
             Effect::InventoryRead { host, now } => {
@@ -559,8 +557,8 @@ impl State {
         let now = self.now;
         let ids: Vec<String> = self
             .scoped_hosts()
-            .filter(|h| h.connection.is_connected() && now - h.last_read() > STALE_SECONDS)
-            .map(|h| h.id.clone())
+            .filter(|h| h.connection().is_connected() && now - h.last_read() > STALE_SECONDS)
+            .map(|h| h.id().to_owned())
             .collect();
         for id in ids {
             self.refresh_host(&id);
@@ -756,7 +754,7 @@ impl State {
             Msg::Onboarding(message) => self.update_onboarding(*message),
             Msg::PoolResources(target, reply) => self.apply_pool_reply(target, reply),
             Msg::Github(message) => {
-                if self.host(&message.scope().host).is_some_and(|h| h.generation == message.scope().generation) {
+                if self.host(&message.scope().host).is_some_and(|h| h.generation() == message.scope().generation) {
                     let mut cx = crate::cx!(self);
                     self.github.update(&mut cx, message);
                     self.settle();

@@ -14,7 +14,7 @@ impl Managers {
         if v.prefs.managers_recognised_asked {
             return 0;
         }
-        v.scoped_hosts().filter(|h| h.connection.is_connected()).map(|h| unrecorded(v.ledger, h).len()).sum()
+        v.scoped_hosts().filter(|h| h.connection().is_connected()).map(|h| unrecorded(v.ledger, h).len()).sum()
     }
 
     /// The answer: `all` records every manager now in scope as the person's own; either way the
@@ -24,7 +24,7 @@ impl Managers {
             let v = cx.view();
             let records: Vec<(String, String)> = v
                 .scoped_hosts()
-                .filter(|h| h.connection.is_connected())
+                .filter(|h| h.connection().is_connected())
                 .flat_map(|h| unrecorded(v.ledger, h).into_iter().map(|m| (h.server_key(), m.id.clone())))
                 .collect();
             for (address, id) in records {

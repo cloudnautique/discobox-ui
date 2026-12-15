@@ -203,7 +203,7 @@ fn a_failed_start_says_why_and_try_again_makes_the_box() {
         demo_ui_is: None,
         fail_once: std::sync::Mutex::new(vec![crate::client::Operation::CreateBox]),
     });
-    s.hosts[0].client = server.clone();
+    *s.hosts[0].client_mut() = server.clone();
     apply(&mut s, Action::Harness { action: HarnessAction::SignIn { host: UNSET.0.into(), id: UNSET.1.into() } }, None);
     let t = wait(&mut s, 100.0, 2);
     let a11y = look(&mut s);
@@ -227,7 +227,7 @@ fn a_failed_save_keeps_the_sign_in_and_try_again_saves_it() {
         demo_ui_is: None,
         fail_once: std::sync::Mutex::new(vec![crate::client::Operation::SaveHarnessChanges]),
     });
-    s.hosts[0].client = server.clone();
+    *s.hosts[0].client_mut() = server.clone();
     apply(&mut s, Action::Harness { action: HarnessAction::SignIn { host: UNSET.0.into(), id: UNSET.1.into() } }, None);
     let mut t = wait(&mut s, 100.0, 5);
     assert_eq!(signin_phase(&s), Some(crate::features::harness::Phase::Ready));
@@ -256,7 +256,7 @@ fn a_save_with_the_computer_gone_does_not_stick_in_saving() {
     let (mut s, t) = start_sign_in();
     wait(&mut s, t, 3);
     assert_eq!(signin_phase(&s), Some(crate::features::harness::Phase::Ready));
-    s.hosts[0].project_id = None;
+    *s.hosts[0].project_id_mut() = None;
     apply(&mut s, Action::Harness { action: HarnessAction::SignInSave {} }, None);
     assert_eq!(signin_phase(&s), Some(crate::features::harness::Phase::Ready), "not Saving");
     assert!(s.signin().unwrap().error().as_ref().is_some_and(|(_, m)| m.contains("isn’t connected")));
@@ -271,8 +271,8 @@ fn a_late_read_never_reopens_a_save_under_way() {
     let (mut s, mut t) = start_sign_in();
     t = wait(&mut s, t, 3);
     assert_eq!(signin_phase(&s), Some(crate::features::harness::Phase::Ready));
-    let (host, run) = (s.hosts[0].id.clone(), s.signin().unwrap().run());
-    let (generation, old_op) = (s.hosts[0].generation, s.signin().unwrap().op());
+    let (host, run) = (s.hosts[0].id().to_owned(), s.signin().unwrap().run());
+    let (generation, old_op) = (s.hosts[0].generation(), s.signin().unwrap().op());
     let pending = s.signin().unwrap().preview().clone().unwrap();
     apply(&mut s, Action::Harness { action: HarnessAction::SignInSave {} }, None);
     assert_eq!(signin_phase(&s), Some(crate::features::harness::Phase::Saving));
@@ -333,9 +333,9 @@ fn the_sign_in_lists_every_file_and_each_credentials_hosts_and_type() {
 fn a_reconnect_keeps_the_sign_in_box_and_try_again_does_not_make_a_second() {
     let (mut s, t) = start_sign_in();
     let id = s.signin().unwrap().box_id().clone().unwrap();
-    let (host, run) = (s.hosts[0].id.clone(), s.signin().unwrap().run());
-    let old = s.hosts[0].generation;
-    s.hosts[0].generation += 1;
+    let (host, run) = (s.hosts[0].id().to_owned(), s.signin().unwrap().run());
+    let old = s.hosts[0].generation();
+    *s.hosts[0].generation_mut() += 1;
     s.apply(
         crate::app::Msg::from(crate::features::harness::HarnessMsg::SignIn(Box::new(
             crate::features::harness::SignInUpdate::Changes {
@@ -351,11 +351,11 @@ fn a_reconnect_keeps_the_sign_in_box_and_try_again_does_not_make_a_second() {
     assert_eq!(s.signin().unwrap().box_id().as_deref(), Some(id.as_str()), "the box is still ours");
     // The answer to making a box was lost: try again finds it rather than making another.
     s.harness.signin_mut().unwrap().lose_the_box();
-    let before = s.host("demo").unwrap().boxes.len();
+    let before = s.host("demo").unwrap().boxes().len();
     apply(&mut s, Action::Harness { action: HarnessAction::SignInRetry {} }, None);
     wait(&mut s, t, 2);
     assert_eq!(s.signin().unwrap().box_id().as_deref(), Some(id.as_str()), "the same box is used");
-    assert_eq!(s.host("demo").unwrap().boxes.len(), before, "and none was made");
+    assert_eq!(s.host("demo").unwrap().boxes().len(), before, "and none was made");
 }
 
 /// A sign-in box another desktop made (live, tagged `signin`, same name) is never adopted by a
@@ -391,15 +391,15 @@ fn another_desktops_sign_in_box_is_neither_adopted_nor_removed() {
 #[test]
 fn a_sign_in_box_made_across_a_reconnect_is_recorded_and_kept() {
     let mut s = harnesses_page();
-    let before = s.host("demo").unwrap().boxes.len();
+    let before = s.host("demo").unwrap().boxes().len();
     apply(&mut s, Action::Harness { action: HarnessAction::SignIn { host: UNSET.0.into(), id: UNSET.1.into() } }, None);
     // The answer is still on its way when the computer reconnects.
-    s.hosts[0].generation += 1;
+    *s.hosts[0].generation_mut() += 1;
     let t = wait(&mut s, 100.0, 2);
     let id = s.signin().unwrap().box_id().clone().expect("the box it made is the flow's");
     let address = s.host("demo").unwrap().server_key();
     assert!(s.ledger.has(&address, &id, crate::ledger::Purpose::Signin), "recorded as this desktop's");
-    assert_eq!(s.host("demo").unwrap().boxes.len(), before + 1, "and listed");
+    assert_eq!(s.host("demo").unwrap().boxes().len(), before + 1, "and listed");
     let _ = t;
 }
 
@@ -410,13 +410,13 @@ fn an_orphaned_sign_in_box_is_removed_and_leaves_the_ledger() {
     let mut s = harnesses_page();
     apply(&mut s, Action::Harness { action: HarnessAction::SignIn { host: UNSET.0.into(), id: UNSET.1.into() } }, None);
     apply(&mut s, Action::Harness { action: HarnessAction::SignInCancel {} }, None);
-    s.hosts[0].generation += 1;
+    *s.hosts[0].generation_mut() += 1;
     wait(&mut s, 100.0, 6);
     let address = s.host("demo").unwrap().server_key();
     // Ask the server itself: the listing the app holds never saw a box whose answer was late.
     let (client, project) = {
         let h = s.host("demo").unwrap();
-        (h.client.clone(), h.project_id.clone().unwrap())
+        (h.client().clone(), h.project_id().map(str::to_owned).unwrap())
     };
     let body =
         client.perform(&crate::client::Request::new(crate::client::Operation::Sandboxes).project(&project)).unwrap();

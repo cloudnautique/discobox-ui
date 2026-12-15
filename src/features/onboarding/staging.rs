@@ -198,9 +198,9 @@ impl Onboarding {
         }
         let Some(h) = cx.host(&manager.host) else { return };
         let Some(b) = h.find(&manager.id).filter(|b| b.has_running_runtime()) else { return };
-        let Some(project) = h.project_id.clone() else { return };
+        let Some(project) = h.project_id().map(str::to_owned) else { return };
         let access =
-            Access { client: h.client.clone(), project, sandbox: manager.id.clone(), progress: Arc::new(|_| {}) };
+            Access { client: h.client().clone(), project, sandbox: manager.id.clone(), progress: Arc::new(|_| {}) };
         // The workspace is where the box checked its source out.
         let url = b.config.source.as_ref().and_then(|s| s["url"].as_str()).map(str::to_owned).or_else(|| {
             self.proposal
@@ -208,7 +208,7 @@ impl Onboarding {
                 .map(|p| Some(p.config_repo.clone()).filter(|c| !c.is_empty()).unwrap_or_else(|| p.factory.clone()))
         });
         let repo = checkout_dir(b.config.source.as_ref(), url.as_deref());
-        let (host, generation) = (h.id.clone(), h.generation);
+        let (host, generation) = (h.id().to_owned(), h.generation());
         let attempt = self.attempt;
         let kept = staged.clone();
         self.copying = true;

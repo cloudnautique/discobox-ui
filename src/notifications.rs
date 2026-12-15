@@ -195,7 +195,7 @@ pub struct Reply {
 }
 
 fn ready(h: &Host) -> bool {
-    !h.is_demo() && h.connection.is_connected() && h.project_id.is_some()
+    !h.is_demo() && h.connection().is_connected() && h.project_id().is_some()
 }
 
 impl State {
@@ -203,7 +203,7 @@ impl State {
         let approvals = self.prefs.approval_notifications_enabled && !self.prefs.discobox_refresh_policy.manual;
         let boxes = self.prefs.box_attention_notifications_enabled;
         for h in self.hosts.each_mut().filter(|h| ready(h)) {
-            let notices = h.notifications.retries(now, boxes, approvals);
+            let notices = h.notifications_mut().retries(now, boxes, approvals);
             if !notices.is_empty() {
                 queue(&mut self.notification_worker, &self.jobs, h, notices.into());
             }
@@ -216,17 +216,17 @@ impl State {
         self.hosts
             .iter()
             .filter(|h| ready(h))
-            .filter_map(|h| h.notifications.next_retry(boxes, approvals))
+            .filter_map(|h| h.notifications().next_retry(boxes, approvals))
             .reduce(f64::min)
     }
 
     pub fn apply_notification(&mut self, reply: Reply, now: f64) {
         let Reply { host, generation, failures } = reply;
-        let Some(h) = self.hosts.each_mut().find(|h| h.id == host && h.generation == generation && ready(h)) else {
+        let Some(h) = self.hosts.each_mut().find(|h| h.id() == host && h.generation() == generation && ready(h)) else {
             return;
         };
         for (key, title) in failures {
-            if let Some(active) = h.notifications.active.get_mut(&key)
+            if let Some(active) = h.notifications_mut().active.get_mut(&key)
                 && active.notice.title == title
             {
                 active.retry_at = Some(now + RETRY_DELAY);
@@ -235,14 +235,15 @@ impl State {
     }
 
     pub(crate) fn approval_notices_changed(&mut self, host: &str, now: f64) {
-        let Some(h) = self.hosts.each_mut().find(|h| h.id == host && ready(h)) else { return };
-        h.notifications.approvals_checked = true;
+        let Some(h) = self.hosts.each_mut().find(|h| h.id() == host && ready(h)) else { return };
+        h.notifications_mut().approvals_checked = true;
         if self.prefs.approval_notifications_enabled && !self.prefs.discobox_refresh_policy.manual {
-            let computer = activity::clean_text(&h.name, 100);
-            let changes = h.notifications.update_approvals(&computer, &h.boxes, self.approvals.host_items(host));
+            let computer = activity::clean_text(h.name(), 100);
+            let (notices, boxes) = h.notices_and_boxes();
+            let changes = notices.update_approvals(&computer, boxes, self.approvals.host_items(host));
             queue(&mut self.notification_worker, &self.jobs, h, changes);
         }
-        if h.notifications.inventory_checked {
+        if h.notifications().inventory_checked {
             self.notify_about_boxes(host, now);
         }
     }
@@ -252,10 +253,10 @@ impl State {
             return;
         }
         let approval_alerts = self.prefs.approval_notifications_enabled && !self.prefs.discobox_refresh_policy.manual;
-        let Some(h) = self.hosts.each_mut().find(|h| h.id == host && ready(h)) else { return };
-        h.notifications.inventory_checked = true;
+        let Some(h) = self.hosts.each_mut().find(|h| h.id() == host && ready(h)) else { return };
+        h.notifications_mut().inventory_checked = true;
         let mut changes = box_notices(h, &self.approvals, approval_alerts, activity::now());
-        changes.post.extend(h.notifications.retries(now, true, false));
+        changes.post.extend(h.notifications_mut().retries(now, true, false));
         queue(&mut self.notification_worker, &self.jobs, h, changes);
     }
 
@@ -266,50 +267,52 @@ impl State {
             return;
         }
         for h in self.hosts.each_mut() {
-            let withdraw = h.notifications.withdraw_where(|key| !HostNotices::enabled(key, boxes, approvals));
+            let withdraw = h.notifications_mut().withdraw_where(|key| !HostNotices::enabled(key, boxes, approvals));
             queue(&mut self.notification_worker, &self.jobs, h, Changes { withdraw, ..Default::default() });
         }
     }
 
     pub fn notification_project(&mut self, host: &str, project: &str) {
-        if let Some(h) = self.hosts.each_mut().find(|h| h.id == host)
-            && h.notifications.project.as_deref() != Some(project)
+        if let Some(h) = self.hosts.each_mut().find(|h| h.id() == host)
+            && h.notifications().project.as_deref() != Some(project)
         {
-            let withdraw = h.notifications.withdraw_where(|_| true);
-            h.notifications = HostNotices { project: Some(project.to_string()), ..Default::default() };
+            let withdraw = h.notifications_mut().withdraw_where(|_| true);
+            *h.notifications_mut() = HostNotices { project: Some(project.to_string()), ..Default::default() };
             queue(&mut self.notification_worker, &self.jobs, h, Changes { withdraw, ..Default::default() });
         }
     }
 
     pub fn clear_host_notifications(&mut self, host: &str) {
-        if let Some(h) = self.hosts.each_mut().find(|h| h.id == host) {
-            let withdraw = h.notifications.withdraw_where(|_| true);
+        if let Some(h) = self.hosts.each_mut().find(|h| h.id() == host) {
+            let withdraw = h.notifications_mut().withdraw_where(|_| true);
             queue(&mut self.notification_worker, &self.jobs, h, Changes { withdraw, ..Default::default() });
         }
     }
 }
 
 fn box_notices(h: &mut Host, approvals: &Approvals, approval_alerts: bool, wall_time: f64) -> Changes {
-    let computer = activity::clean_text(&h.name, 100);
-    let ids: HashSet<_> = h.boxes.iter().map(|b| b.id.as_str()).collect();
-    let withdraw = h.notifications.withdraw_where(|key| matches!(key, Key::Box(id) if !ids.contains(id.as_str())));
+    let computer = activity::clean_text(h.name(), 100);
+    let host_id = h.id().to_owned();
+    let (notices, boxes) = h.notices_and_boxes();
+    let ids: HashSet<_> = boxes.iter().map(|b| b.id.as_str()).collect();
+    let withdraw = notices.withdraw_where(|key| matches!(key, Key::Box(id) if !ids.contains(id.as_str())));
     let mut changes = Changes { withdraw, ..Changes::default() };
-    for b in &h.boxes {
+    for b in boxes {
         let power = Power::of(b, true, wall_time);
         if !power.current {
             continue;
         }
-        let activity = approvals.box_activity(&h.id, b, true, wall_time);
+        let activity = approvals.box_activity(&host_id, b, true, wall_time);
         let title = if activity.needs_you() { activity.label.clone() } else { "Needs attention".into() };
         let duplicate_approval = approval_alerts
             && activity.state == ActivityState::Approval
-            && (!h.notifications.approvals_checked || activity.approvals > 0);
+            && (!notices.approvals_checked || activity.approvals > 0);
         let key = Key::Box(b.id.clone());
         if !b.is_archived() && !duplicate_approval && work::state_for(b, Some(&activity), &power) == WorkState::NeedsYou
         {
             let box_name = activity::clean_text(b.title(), 100);
-            h.notifications.add(key, Notice { title, body: format!("{computer} · {box_name}") }, &mut changes.post);
-        } else if h.notifications.active.remove(&key).is_some() {
+            notices.add(key, Notice { title, body: format!("{computer} · {box_name}") }, &mut changes.post);
+        } else if notices.active.remove(&key).is_some() {
             changes.withdraw.push(key);
         }
     }
@@ -411,7 +414,7 @@ fn queue(worker: &mut Option<NativeWorker>, jobs: &crate::jobs::Jobs<Msg>, host:
         return;
     }
     let worker = worker.get_or_insert_with(|| NativeWorker::new(jobs.publisher()));
-    let _ = worker.0.send(Delivery { host: host.id.clone(), generation: host.generation, changes });
+    let _ = worker.0.send(Delivery { host: host.id().to_owned(), generation: host.generation(), changes });
 }
 
 #[cfg(test)]
@@ -458,14 +461,14 @@ mod tests {
                 "sessions": [{"primary": true, "execStatus": "running", "programStatus": {"state": "blocked", "kind": "question"}}]
             }}
         })).unwrap();
-        host.boxes.push(b);
+        host.boxes_mut().push(b);
         let first = box_notices(&mut host, &Approvals::default(), true, 0.0);
         assert_eq!(first.post[0].1.title, "Needs an answer");
         assert!(box_notices(&mut host, &Approvals::default(), true, 0.0).post.is_empty());
-        host.boxes[0].runtime.agent_status.as_mut().unwrap()["sessions"][0]["programStatus"]["kind"] =
+        host.boxes_mut()[0].runtime.agent_status.as_mut().unwrap()["sessions"][0]["programStatus"]["kind"] =
             json!("permission");
         assert!(box_notices(&mut host, &Approvals::default(), true, 0.0).post.is_empty());
-        host.notifications.approvals_checked = true;
+        host.notifications_mut().approvals_checked = true;
         assert_eq!(box_notices(&mut host, &Approvals::default(), true, 0.0).post[0].1.title, "Needs approval");
     }
 
@@ -475,13 +478,13 @@ mod tests {
         let mut send = Vec::new();
         let boxed = Key::Box("box-1".into());
         let approval = Key::Approval { kind: "credential".into(), id: "request-1".into() };
-        host.notifications.add(boxed.clone(), Notice::test(), &mut send);
-        host.notifications.add(approval.clone(), Notice::test(), &mut send);
+        host.notifications_mut().add(boxed.clone(), Notice::test(), &mut send);
+        host.notifications_mut().add(approval.clone(), Notice::test(), &mut send);
         let mut state = State::new(vec![host], Default::default());
         state.prefs.approval_notifications_enabled = false;
         state.prefs_applied();
-        assert!(!state.hosts[0].notifications.active.contains_key(&approval));
-        assert!(state.hosts[0].notifications.active.contains_key(&boxed));
+        assert!(!state.hosts[0].notifications().active.contains_key(&approval));
+        assert!(state.hosts[0].notifications().active.contains_key(&boxed));
     }
 
     #[test]

@@ -111,7 +111,7 @@ impl State {
 impl State {
     /// A check that passed, without running one.
     pub(crate) fn mark_check_passed(&mut self, host: &str, harness: &str) {
-        let generation = self.host(host).map_or(0, |h| h.generation);
+        let generation = self.host(host).map_or(0, |h| h.generation());
         self.harness.mark_passed(host, harness, generation);
     }
 }

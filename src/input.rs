@@ -175,7 +175,7 @@ pub(crate) fn run_command(s: &mut State, command: Command, tx: &mut Tx) {
         Command::Services => s.toggle_task_services(),
         Command::NewShell => s.new_shell(false),
         Command::Disconnect => {
-            if let Some(id) = s.active_host().map(|h| h.id.clone()) {
+            if let Some(id) = s.active_host().map(|h| h.id().to_owned()) {
                 s.disconnect(&id);
             }
         }

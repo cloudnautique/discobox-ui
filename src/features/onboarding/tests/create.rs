@@ -26,7 +26,7 @@ fn a_create_that_finishes_after_you_left_keeps_the_source_and_the_files() {
     s.connect_all();
     s.tick(0.0);
     s.tick(0.0);
-    let live: Vec<_> = s.hosts[0].boxes.iter().filter(|b| !b.is_archived()).map(|b| b.id.clone()).collect();
+    let live: Vec<_> = s.hosts[0].boxes().iter().filter(|b| !b.is_archived()).map(|b| b.id.clone()).collect();
     let (a, b) = (BoxRef::new("demo", &live[0]), BoxRef::new("demo", &live[1]));
     s.set_onboarding_agent(&a);
     let source = s.onboarding_source().unwrap();
@@ -41,7 +41,7 @@ fn a_create_that_finishes_after_you_left_keeps_the_source_and_the_files() {
     std::fs::write(dir.path().join("x.md"), "edited").unwrap();
     let staged = crate::features::onboarding::Staged::new(dir, vec!["x.md".into()]);
     let folder = staged.path().to_path_buf();
-    let mut made = s.hosts[0].boxes[0].clone();
+    let mut made = s.hosts[0].boxes()[0].clone();
     made.id = "demo-new-manager".into();
     made.meta = Some(crate::model::Metadata {
         name: Some(p.name.clone()),
@@ -50,7 +50,7 @@ fn a_create_that_finishes_after_you_left_keeps_the_source_and_the_files() {
     });
     s.apply_manager_created(crate::features::onboarding::CreatedReply {
         host: "demo".into(),
-        generation: s.hosts[0].generation,
+        generation: s.hosts[0].generation(),
         server: s.hosts[0].server_key(),
         source,
         proposal: p,
@@ -93,7 +93,7 @@ fn the_source_is_archived_only_after_its_edited_files_are_in_the_manager() {
     s.connect_all();
     s.tick(0.0);
     s.tick(0.0);
-    let live: Vec<_> = s.hosts[0].boxes.iter().filter(|b| !b.is_archived()).map(|b| b.id.clone()).collect();
+    let live: Vec<_> = s.hosts[0].boxes().iter().filter(|b| !b.is_archived()).map(|b| b.id.clone()).collect();
     let (agent, other) = (BoxRef::new("demo", &live[0]), BoxRef::new("demo", &live[1]));
     // This desktop made the Getting started box: only then is it archived unasked.
     let address = s.hosts[0].server_key();
@@ -107,7 +107,7 @@ fn the_source_is_archived_only_after_its_edited_files_are_in_the_manager() {
     std::fs::write(dir.path().join("x.md"), "edited").unwrap();
     let staged = crate::features::onboarding::Staged::new(dir, vec!["x.md".into()]);
     let folder = staged.path().to_path_buf();
-    let mut made = s.hosts[0].boxes[0].clone();
+    let mut made = s.hosts[0].boxes()[0].clone();
     made.id = other.id.clone();
     made.meta = Some(crate::model::Metadata {
         name: Some(p.name.clone()),
@@ -116,7 +116,7 @@ fn the_source_is_archived_only_after_its_edited_files_are_in_the_manager() {
     });
     s.apply_manager_created(crate::features::onboarding::CreatedReply {
         host: "demo".into(),
-        generation: s.hosts[0].generation,
+        generation: s.hosts[0].generation(),
         server: s.hosts[0].server_key(),
         source,
         proposal: p,
@@ -132,7 +132,7 @@ fn the_source_is_archived_only_after_its_edited_files_are_in_the_manager() {
     let attempt = s.onboarding.attempt;
     s.apply_onboarding_files(crate::features::onboarding::FilesReply {
         host: "demo".into(),
-        generation: s.hosts[0].generation + 7,
+        generation: s.hosts[0].generation() + 7,
         manager: other.clone(),
         attempt,
         staged: staged.clone(),
@@ -152,7 +152,7 @@ fn leaving_while_the_manager_starts_keeps_the_edited_files() {
     s.connect_all();
     s.tick(0.0);
     s.tick(0.0);
-    let live: Vec<_> = s.hosts[0].boxes.iter().filter(|b| !b.is_archived()).map(|b| b.id.clone()).collect();
+    let live: Vec<_> = s.hosts[0].boxes().iter().filter(|b| !b.is_archived()).map(|b| b.id.clone()).collect();
     let (a, b) = (BoxRef::new("demo", &live[0]), BoxRef::new("demo", &live[1]));
     s.set_onboarding_agent(&a);
     let dir = crate::features::onboarding::stage_dir().unwrap();

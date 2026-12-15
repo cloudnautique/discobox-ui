@@ -103,7 +103,7 @@ pub fn usage(s: &State, h: &Host, b: &Sandbox) -> UsageLine {
         .config
         .harness_config_id
         .as_ref()
-        .and_then(|id| s.usage.computers.get(&h.id).and_then(|c| c.snapshot.readings.get(id)));
+        .and_then(|id| s.usage.computers.get(h.id()).and_then(|c| c.snapshot.readings.get(id)));
     let Some(reading) = reading.filter(|r| !r.windows.is_empty()) else {
         return none(
             &format!("{short} · no usage reported"),
@@ -216,7 +216,7 @@ pub fn box_menu(s: &State, tx: &mut rune::Tx) {
         let page = s.manager_tab().is_page();
         menu = menu.separator().item(PopupItem::new("page", if page { "Its box" } else { "Manager page" }));
     }
-    let host = h.id.clone();
+    let host = h.id().to_owned();
     tx.popup_menu(menu, "panel-box", move |s: &mut State, picked, _tx| match picked {
         Some("page") => {
             let to = if s.manager_tab().is_page() {

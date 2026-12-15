@@ -7,7 +7,7 @@ use super::*;
 fn rail_with(edit: impl FnOnce(&mut Vec<crate::model::Sandbox>)) -> State {
     let mut s = demo("demo-ui", "services");
     s.prefs.inspector_open = false;
-    edit(&mut s.edit_host_inventory("demo").expect("the demo").boxes);
+    edit(s.edit_host_inventory("demo").expect("the demo").boxes_mut());
     s.open_lead(BoxRef::new("demo", "demo-ui"));
     for _ in 0..4 {
         s.tick(0.0);
@@ -75,7 +75,7 @@ fn needs_you_rail() -> State {
     let mut s = rail();
     let client = crate::client::DemoClient::new(false);
     client.set_worker_approval_pending(true);
-    s.hosts[0].client = std::sync::Arc::new(client);
+    *s.hosts[0].client_mut() = std::sync::Arc::new(client);
     s.refresh_approvals();
     s.tick(0.0);
     s
@@ -125,7 +125,7 @@ fn scene_task_rail_states() {
     says(&a11y, &["Tasks · 0", "Issue #7", "No child boxes reported."]);
     // A lead with nothing to list draws no rail.
     let mut s = rail();
-    s.hosts[0].boxes.retain(|b| b.id != "demo-api");
+    s.hosts[0].boxes_mut().retain(|b| b.id != "demo-api");
     s.tick(0.0);
     never_says(&scene(s), &["Tasks · "]);
     // The rail needs the inspector closed.

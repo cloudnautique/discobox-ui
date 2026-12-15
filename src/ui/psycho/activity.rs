@@ -113,11 +113,11 @@ fn from_feed(title: &str, text: &str, when: String) -> Option<Step> {
 
 pub fn model(s: &State, h: &Host, b: &Sandbox, animate: bool) -> ActivityModel {
     let wall = crate::activity::now();
-    let target = BoxRef::new(&h.id, &b.id);
+    let target = BoxRef::new(h.id(), &b.id);
     let mut steps: Vec<Step> = Vec::new();
 
     // Requests waiting on it, then what it is doing now.
-    for item in s.approvals.host_items(&h.id).filter(|i| i.sandbox() == b.id) {
+    for item in s.approvals.host_items(h.id()).filter(|i| i.sandbox() == b.id) {
         let key = item.key.clone();
         let mut waiting = step("waiting", format!("Wants to {}", super::home::action_phrase(item)), String::new());
         // The same words Home's card says for the same item.
@@ -138,7 +138,7 @@ pub fn model(s: &State, h: &Host, b: &Sandbox, animate: bool) -> ActivityModel {
         });
         steps.push(waiting);
     }
-    let live = Activity::of(b, 0, h.connection.is_connected(), wall);
+    let live = Activity::of(b, 0, h.connection().is_connected(), wall);
     match live.state {
         ActivityState::Working => {
             let mut now = step("working", live.label.clone(), "now".into());
@@ -158,7 +158,7 @@ pub fn model(s: &State, h: &Host, b: &Sandbox, animate: bool) -> ActivityModel {
 
     // What the feed saw happen to it, newest first.
     let mut events: Vec<&crate::features::home::FeedEntry> =
-        s.home.feed().iter().filter(|e| e.host == h.id && e.box_id.as_deref() == Some(b.id.as_str())).collect();
+        s.home.feed().iter().filter(|e| e.host == h.id() && e.box_id.as_deref() == Some(b.id.as_str())).collect();
     events.sort_by(|a, b| b.at.total_cmp(&a.at));
     let created = b
         .created_at

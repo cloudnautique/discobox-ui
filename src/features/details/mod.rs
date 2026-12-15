@@ -164,9 +164,9 @@ impl Following {
     pub fn tick_previews(&mut self, cx: &mut Cx, ids: Vec<String>, polling: bool) {
         let Some(d) = &self.current else { return };
         let target = d.target.clone();
-        let Some(h) = cx.host(&target.host).filter(|h| h.connection.is_connected()) else { return };
-        let Some(project) = h.project_id.clone() else { return };
-        let (client, generation) = (h.client.clone(), h.generation);
+        let Some(h) = cx.host(&target.host).filter(|h| h.connection().is_connected()) else { return };
+        let Some(project) = h.project_id().map(str::to_owned) else { return };
+        let (client, generation) = (h.client().clone(), h.generation());
         let now = cx.now;
         let Some(d) = &mut self.current else { return };
         for exec in ids {

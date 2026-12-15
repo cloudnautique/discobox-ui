@@ -337,8 +337,8 @@ impl Harness {
     /// Where harnesses stand across the computers in scope that have listed their boxes.
     pub fn health(&self, v: &View) -> Health {
         let mut seen = false;
-        for h in v.scoped_hosts().filter(|h| h.connection.is_connected()) {
-            if let Some(configs) = self.configs(&h.id).and_then(|c| c.configs.as_ref()) {
+        for h in v.scoped_hosts().filter(|h| h.connection().is_connected()) {
+            if let Some(configs) = self.configs(h.id()).and_then(|c| c.configs.as_ref()) {
                 seen = true;
                 if configs.iter().any(|c| c.configured != Some(false)) {
                     return Health::Ready;
@@ -350,16 +350,16 @@ impl Harness {
         }
         let refused = v
             .scoped_hosts()
-            .filter(|h| h.connection.is_connected())
-            .any(|h| self.configs(&h.id).is_some_and(|c| c.configs.is_none() && c.error.is_some()));
+            .filter(|h| h.connection().is_connected())
+            .any(|h| self.configs(h.id()).is_some_and(|c| c.configs.is_none() && c.error.is_some()));
         if refused { Health::Unreadable } else { Health::Loading }
     }
 
     /// *Make default* on a harness card.
     pub fn make_default(&mut self, cx: &mut Cx, host: &str, harness: &str) {
-        let Some(h) = cx.host(host).filter(|h| h.connection.is_connected()) else { return };
-        let Some(project) = h.project_id.clone() else { return };
-        let (client, generation) = (h.client.clone(), h.generation);
+        let Some(h) = cx.host(host).filter(|h| h.connection().is_connected()) else { return };
+        let Some(project) = h.project_id().map(str::to_owned) else { return };
+        let (client, generation) = (h.client().clone(), h.generation());
         let Some(state) = self.harnesses.get_mut(host) else { return };
         let offered =
             state.configs.as_ref().is_some_and(|c| c.iter().any(|c| c.id == harness && c.configured != Some(false)));
@@ -397,18 +397,18 @@ impl Harness {
         let manual = cx.prefs().discobox_refresh_policy.manual;
         let mut changed = false;
         let live: Vec<String> =
-            cx.hosts().iter().filter(|h| h.connection.is_connected()).map(|h| h.id.clone()).collect();
+            cx.hosts().iter().filter(|h| h.connection().is_connected()).map(|h| h.id().to_owned()).collect();
         let before = self.harnesses.len();
         let hosts = cx.hosts();
         self.harnesses.retain(|id, state| {
-            hosts.iter().any(|h| h.id == *id && h.connection.is_connected() && h.generation == state.generation)
+            hosts.iter().any(|h| h.id() == *id && h.connection().is_connected() && h.generation() == state.generation)
         });
         changed |= before != self.harnesses.len();
         for id in live {
             let Some(host) = cx.host(&id) else { continue };
-            let Some(project) = host.project_id.clone() else { continue };
+            let Some(project) = host.project_id().map(str::to_owned) else { continue };
             let state = self.harnesses.entry(id.clone()).or_insert_with(|| Harnesses {
-                generation: host.generation,
+                generation: host.generation(),
                 next: now,
                 ..Default::default()
             });
@@ -416,7 +416,7 @@ impl Harness {
                 continue;
             }
             state.reading = true;
-            let (client, generation) = (host.client.clone(), host.generation);
+            let (client, generation) = (host.client().clone(), host.generation());
             cx.spawn(move || {
                 let api = Api::new(client, project);
                 let result = api.harnesses::<HarnessConfig>().map_err(ClientError::from).map(|configs| {
@@ -437,8 +437,8 @@ impl Harness {
             return false;
         }
         let mut jobs = Vec::new();
-        for h in cx.hosts().iter().filter(|h| h.connection.is_connected()) {
-            let (Some(project), Some(state)) = (h.project_id.clone(), self.harnesses.get(&h.id)) else {
+        for h in cx.hosts().iter().filter(|h| h.connection().is_connected()) {
+            let (Some(project), Some(state)) = (h.project_id().map(str::to_owned), self.harnesses.get(h.id())) else {
                 continue;
             };
             for c in state.configs.iter().flatten() {
@@ -449,7 +449,7 @@ impl Harness {
                 if read.is_some_and(|r| r.reading || r.next > now) {
                     continue;
                 }
-                jobs.push((h.id.clone(), h.generation, h.client.clone(), project.clone(), c.id.clone()));
+                jobs.push((h.id().to_owned(), h.generation(), h.client().clone(), project.clone(), c.id.clone()));
             }
         }
         let changed = !jobs.is_empty();

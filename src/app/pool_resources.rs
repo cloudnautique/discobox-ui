@@ -77,10 +77,10 @@ pub enum Reply {
 impl State {
     fn pool_client(&self, target: &Target) -> Option<SharedClient> {
         let h = self.host(&target.host)?;
-        (h.connection.is_connected()
-            && h.generation == target.generation
-            && h.project_id.as_ref() == Some(&target.project))
-        .then(|| h.client.clone())
+        (h.connection().is_connected()
+            && h.generation() == target.generation
+            && h.project_id() == Some(target.project.as_str()))
+        .then(|| h.client().clone())
     }
 
     pub fn open_pool_resources(&mut self, host: &str) {
@@ -99,8 +99,8 @@ impl State {
     }
 
     fn open_pool_resources_at(&mut self, host: &str, pool: Option<String>) {
-        let Some(h) = self.host(host).filter(|h| h.connection.is_connected()) else { return };
-        let Some(project) = &h.project_id else { return };
+        let Some(h) = self.host(host).filter(|h| h.connection().is_connected()) else { return };
+        let Some(project) = h.project_id().map(str::to_owned) else { return };
         if self.pool_resources.as_ref().is_some_and(|r| r.busy) {
             return;
         }
@@ -108,8 +108,8 @@ impl State {
         // sheet nobody remembers asking for can be traced.
         crate::diag::log("ui", format!("Pool resources opened for {host} (pool {pool:?})"));
         self.pool_resources = Some(Resources {
-            target: Target { host: host.into(), generation: h.generation, project: project.clone() },
-            name: h.name.clone(),
+            target: Target { host: host.into(), generation: h.generation(), project: project.clone() },
+            name: h.name().to_owned(),
             demo: h.is_demo(),
             snapshot: Snapshot::default(),
             boxes: Vec::new(),
@@ -183,7 +183,7 @@ impl State {
     fn resource_candidates(&self) -> impl Iterator<Item = &Sandbox> {
         let r = self.pool_resources.as_ref();
         let listed: &[Sandbox] = r.map_or(&[], |r| &r.boxes);
-        let inventory: &[Sandbox] = r.and_then(|r| self.host(&r.target.host)).map_or(&[], |h| &h.boxes);
+        let inventory: &[Sandbox] = r.and_then(|r| self.host(&r.target.host)).map_or(&[], |h| h.boxes());
         let ids: HashSet<&str> = listed.iter().map(|b| b.id.as_str()).collect();
         listed.iter().chain(inventory.iter().filter(move |b| !ids.contains(b.id.as_str()))).filter(|b| !b.is_archived())
     }

@@ -98,7 +98,7 @@ fn pool_scenes() -> Vec<PoolScene> {
             Box::new(|| {
                 let mut s = pool_sheet(false);
                 s.pool_resources.as_mut().unwrap().notice = Some("Caches cleared. 1 boxes stopped.".into());
-                s.hosts[0].generation += 1;
+                *s.hosts[0].generation_mut() += 1;
                 s
             }),
         ),
@@ -107,7 +107,7 @@ fn pool_scenes() -> Vec<PoolScene> {
             Box::new(|| {
                 let mut s = pool_sheet(false);
                 s.review_pool_action(true);
-                s.hosts[0].generation += 1;
+                *s.hosts[0].generation_mut() += 1;
                 s
             }),
         ),
@@ -115,10 +115,10 @@ fn pool_scenes() -> Vec<PoolScene> {
             "pool-not-demo-unplaced",
             Box::new(|| {
                 let mut s = pool_sheet(false);
-                let mut unplaced = s.hosts[0].boxes[0].clone();
+                let mut unplaced = s.hosts[0].boxes()[0].clone();
                 unplaced.id = "elsewhere".into();
                 unplaced.pool_id = None;
-                s.hosts[0].boxes.push(unplaced);
+                s.hosts[0].boxes_mut().push(unplaced);
                 let r = s.pool_resources.as_mut().unwrap();
                 r.demo = false;
                 assert!(r.snapshot.pools.len() > 1);
@@ -261,7 +261,7 @@ fn pool_actions_are_checked_again() {
     let r = s.pool_resources.as_ref().unwrap();
     assert!(r.network.is_none() && r.confirm.is_none());
     s.pool_resources.as_mut().unwrap().busy = false;
-    s.hosts[0].generation += 1;
+    *s.hosts[0].generation_mut() += 1;
     apply(&mut s, Action::PoolNetwork {}, None);
     apply(&mut s, Action::ReviewPoolClear {}, None);
     let r = s.pool_resources.as_ref().unwrap();

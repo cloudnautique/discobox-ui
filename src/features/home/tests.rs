@@ -22,14 +22,14 @@ fn the_feed_starts_empty_then_says_what_changed_between_listings() {
     s.home = Home::default();
     s.observe_home_boxes("demo", 100.0);
     assert!(s.home.feed.is_empty(), "a first listing is only remembered");
-    let h = s.edit_host_inventory("demo").unwrap();
+    let mut h = s.edit_host_inventory("demo").unwrap();
     // One stops, one goes away, one is archived and one is new.
-    let stop = h.boxes.iter().position(|b| b.id == "demo-ui").unwrap();
-    h.boxes[stop].runtime.runtime_state = Some("stopped".into());
-    h.boxes.retain(|b| b.id != "demo-tests");
-    let archive = h.boxes.iter().position(|b| b.id == "demo-worker-reviews").unwrap();
-    h.boxes[archive].runtime.state = "archived".into();
-    h.boxes.extend(boxes(
+    let stop = h.boxes().iter().position(|b| b.id == "demo-ui").unwrap();
+    h.boxes_mut()[stop].runtime.runtime_state = Some("stopped".into());
+    h.boxes_mut().retain(|b| b.id != "demo-tests");
+    let archive = h.boxes().iter().position(|b| b.id == "demo-worker-reviews").unwrap();
+    h.boxes_mut()[archive].runtime.state = "archived".into();
+    h.boxes_mut().extend(boxes(
         r#"[{"id":"fresh","displayName":"Fresh box","runtime":{"state":"ready","runtimeState":"running"}}]"#,
     ));
     s.observe_home_boxes("demo", 200.0);
@@ -39,14 +39,14 @@ fn the_feed_starts_empty_then_says_what_changed_between_listings() {
     assert!(texts.contains(&"Nudge reviews over 7 days archived"), "{texts:?}");
     assert!(texts.contains(&"Fresh box created"), "{texts:?}");
     // The boxes the app makes for a moment, to sign a harness in or check it, are not news.
-    let h = s.edit_host_inventory("demo").unwrap();
-    h.boxes.extend(boxes(
+    let mut h = s.edit_host_inventory("demo").unwrap();
+    h.boxes_mut().extend(boxes(
         r#"[{"id":"si","displayName":"Sign in to X","meta":{"tags":{"signin":""}},"runtime":{"state":"ready","runtimeState":"running"}},
             {"id":"ck","displayName":"Check X","meta":{"tags":{"harness-check":""}},"runtime":{"state":"ready","runtimeState":"running"}}]"#,
     ));
     s.observe_home_boxes("demo", 250.0);
-    let h = s.edit_host_inventory("demo").unwrap();
-    h.boxes.retain(|b| b.id != "si" && b.id != "ck");
+    let mut h = s.edit_host_inventory("demo").unwrap();
+    h.boxes_mut().retain(|b| b.id != "si" && b.id != "ck");
     s.observe_home_boxes("demo", 260.0);
     assert!(s.home.feed.iter().all(|e| !e.text.contains(" X")), "{:?}", s.home.feed);
     assert!(s.home.feed.iter().all(|e| e.at == 200.0 && e.host == "demo"));
@@ -62,22 +62,22 @@ fn the_feed_starts_empty_then_says_what_changed_between_listings() {
 fn a_stale_activity_report_does_not_flap_the_feed() {
     let mut s = demo_with_inline_jobs();
     s.home = Home::default();
-    let h = s.edit_host_inventory("demo").unwrap();
-    h.boxes.retain(|b| b.id == "demo-manager");
+    let mut h = s.edit_host_inventory("demo").unwrap();
+    h.boxes_mut().retain(|b| b.id == "demo-manager");
     let reported = 1_767_225_600.0; // 2026-01-01T00:00:00Z
-    h.boxes[0].runtime.state_reported_at = Some("2026-01-01T00:00:00Z".into());
-    h.boxes[0].runtime.agent_status = Some(serde_json::json!(
+    h.boxes_mut()[0].runtime.state_reported_at = Some("2026-01-01T00:00:00Z".into());
+    h.boxes_mut()[0].runtime.agent_status = Some(serde_json::json!(
         {"sessions":[{"primary":true,"execStatus":"running","programStatus":{"state":"working"}}]}
     ));
-    assert_eq!(agent_state(&s.host("demo").unwrap().boxes[0], reported), "working");
+    assert_eq!(agent_state(&s.host("demo").unwrap().boxes()[0], reported), "working");
     s.observe_home_boxes("demo", reported);
     // The report goes stale, then comes back.
-    assert_eq!(super::feed::reported_state(&s.host("demo").unwrap().boxes[0], reported + 3_600.0), "unavailable");
+    assert_eq!(super::feed::reported_state(&s.host("demo").unwrap().boxes()[0], reported + 3_600.0), "unavailable");
     s.observe_home_boxes("demo", reported + 3_600.0);
     s.observe_home_boxes("demo", reported + 1.0);
     assert!(s.home.feed.is_empty(), "no line for a stale report: {:?}", s.home.feed);
     // A real change still shows.
-    s.edit_host_inventory("demo").unwrap().boxes[0].runtime.runtime_state = Some("stopped".into());
+    s.edit_host_inventory("demo").unwrap().boxes_mut()[0].runtime.runtime_state = Some("stopped".into());
     s.observe_home_boxes("demo", reported + 2.0);
     assert_eq!(s.home.feed.front().map(|e| e.text.as_str()), Some("terraform-manager went to stopped"));
 }
@@ -87,14 +87,14 @@ fn an_agent_going_to_work_is_in_the_feed() {
     let mut s = demo_with_inline_jobs();
     s.home = Home::default();
     // Idle first: a box with no report yet is `unavailable`, and a move from that isn't news.
-    let h = s.edit_host_inventory("demo").unwrap();
-    let i = h.boxes.iter().position(|b| b.id == "demo-manager").unwrap();
-    h.boxes[i].runtime.agent_status = Some(serde_json::json!(
+    let mut h = s.edit_host_inventory("demo").unwrap();
+    let i = h.boxes().iter().position(|b| b.id == "demo-manager").unwrap();
+    h.boxes_mut()[i].runtime.agent_status = Some(serde_json::json!(
         {"sessions":[{"primary":true,"execStatus":"running","programStatus":{"state":"idle"}}]}
     ));
     s.observe_home_boxes("demo", 100.0);
-    let h = s.edit_host_inventory("demo").unwrap();
-    h.boxes[i].runtime.agent_status = Some(serde_json::json!(
+    let mut h = s.edit_host_inventory("demo").unwrap();
+    h.boxes_mut()[i].runtime.agent_status = Some(serde_json::json!(
         {"sessions":[{"primary":true,"execStatus":"running","programStatus":{"state":"working"}}]}
     ));
     s.observe_home_boxes("demo", 200.0);
@@ -156,8 +156,8 @@ fn a_new_report_is_in_the_feed_once_the_folder_was_read_before() {
 fn computers_count_running_stopped_disk_and_the_stopped_boxes_that_hold_it() {
     let gib = 1024.0 * 1024.0 * 1024.0;
     let mut s = demo_with_inline_jobs();
-    let h = s.edit_host_inventory("demo").unwrap();
-    h.boxes = boxes(&format!(
+    let mut h = s.edit_host_inventory("demo").unwrap();
+    *h.boxes_mut() = boxes(&format!(
         r#"[
         {{"id":"a","runtime":{{"state":"ready","runtimeState":"running","resources":{{"storage":{{"totalBytes":{}}}}}}}}},
         {{"id":"b","runtime":{{"state":"ready","runtimeState":"stopped","resources":{{"storage":{{"totalBytes":{}}}}}}}}},
@@ -183,8 +183,8 @@ fn computers_count_running_stopped_disk_and_the_stopped_boxes_that_hold_it() {
 fn review_selects_the_held_boxes_and_starts_none_of_them() {
     let gib = 1024.0 * 1024.0 * 1024.0;
     let mut s = demo_with_inline_jobs();
-    let h = s.edit_host_inventory("demo").unwrap();
-    for b in h.boxes.iter_mut().filter(|b| matches!(b.id.as_str(), "demo-api" | "demo-worker-reviews")) {
+    let mut h = s.edit_host_inventory("demo").unwrap();
+    for b in h.boxes_mut().iter_mut().filter(|b| matches!(b.id.as_str(), "demo-api" | "demo-worker-reviews")) {
         b.runtime.resources = Some(serde_json::json!({"storage":{"totalBytes": 9.0 * gib}}));
     }
     s.review_held_boxes("demo");

@@ -302,7 +302,7 @@ mod tests {
         s.open_home();
         assert!(s.selection.selected().is_none());
         assert_eq!(s.shell.page(), Page::Home);
-        let (rows, generation) = (s.hosts[0].boxes.clone(), s.hosts[0].generation);
+        let (rows, generation) = (s.hosts[0].boxes().to_vec(), s.hosts[0].generation());
         s.apply(Msg::Host(crate::jobs::Scope::new("demo", generation), crate::app::HostMsg::Boxes(Ok(rows))), 50.0);
         assert!(s.selection.selected().is_none(), "a refresh doesn't undo Home");
         s.select(crate::app::BoxRef::new("demo", "demo-ui"));

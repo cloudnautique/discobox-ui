@@ -551,7 +551,7 @@ fn switching_tasks_detaches_the_old_worker_and_hands_off_to_the_workspace() {
     settle_terminal(&mut s);
     let mut second_worker = s.find_box(&child).unwrap().clone();
     second_worker.id = other.id.clone();
-    s.edit_host_inventory(&child.host).unwrap().boxes.push(second_worker);
+    s.edit_host_inventory(&child.host).unwrap().boxes_mut().push(second_worker);
     s.open_lead(lead);
     settle_terminal(&mut s);
     s.open_task(child.clone());
@@ -600,8 +600,8 @@ fn switching_running_boxes_keeps_up_to_eight_hidden_sessions_across_computers() 
             let host = &mut s.hosts[index % 2];
             let mut sandbox = template.clone();
             sandbox.id = format!("running-{index}");
-            let target = BoxRef::new(&host.id, &sandbox.id);
-            host.boxes.push(sandbox);
+            let target = BoxRef::new(host.id(), &sandbox.id);
+            host.boxes_mut().push(sandbox);
             target
         })
         .collect();
@@ -665,7 +665,7 @@ fn ended_execs_stay_read_only_and_keep_the_saved_screen() {
 #[test]
 fn a_reconnecting_computer_redraws_once_a_second_not_every_frame() {
     let mut s = demo();
-    s.hosts[0].connection = Connection::Recovering { error: String::new(), retry_at: 100.0 };
+    *s.hosts[0].connection_mut() = Connection::Recovering { error: String::new(), retry_at: 100.0 };
     s.tick(90.0);
     // Same second, nothing else going on: no change to draw.
     assert!(!s.tick(90.2));

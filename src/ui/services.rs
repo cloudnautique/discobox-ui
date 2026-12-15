@@ -9,7 +9,7 @@ use crate::theme::{Palette, font};
 use rune::{El, PopupAnchor, PopupItem, PopupMenu, ScrollSpec, Tx, col, el, icon, row, text};
 
 pub fn rail(s: &State, h: &Host, b: &Sandbox, p: &Palette) -> El {
-    if !s.prefs.inspector_compact_rail || !b.has_running_runtime() || !s.services.is_for(&h.id, &b.id) {
+    if !s.prefs.inspector_compact_rail || !b.has_running_runtime() || !s.services.is_for(h.id(), &b.id) {
         return el();
     }
     let mut list = col().w_full().gap(4.0).padding(4.0);

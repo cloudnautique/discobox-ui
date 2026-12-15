@@ -175,8 +175,8 @@ fn allow_once_approves_only_what_the_card_showed() {
     for (request, secret) in [(true, false), (false, true), (false, false)] {
         let mut s = shell();
         s.jobs.set_inline(true);
-        let inner = s.hosts[0].client.clone();
-        s.hosts[0].client = std::sync::Arc::new(Changing { inner, request, secret });
+        let inner = s.hosts[0].client().clone();
+        *s.hosts[0].client_mut() = std::sync::Arc::new(Changing { inner, request, secret });
         for t in 0..6 {
             s.tick(f64::from(t));
         }
@@ -207,7 +207,7 @@ fn a_box_cannot_dress_up_a_request_with_its_own_words() {
     let item = s.approvals.rows().find(|r| r.key.id == "demo-scoped").unwrap().clone();
     let asking = item.sandbox().to_owned();
     let long_name = format!("\u{202E}evil\u{0007}\n{}", "x".repeat(500));
-    s.edit_host_inventory("demo").unwrap().boxes.iter_mut().find(|b| b.id == asking).unwrap().meta =
+    s.edit_host_inventory("demo").unwrap().boxes_mut().iter_mut().find(|b| b.id == asking).unwrap().meta =
         Some(crate::model::Metadata { name: Some(long_name), ..Default::default() });
     let title = home::request_title(&s.view(), &item);
     assert!(title.ends_with(" wants to read the repository"), "the action is never cut off: {title}");
@@ -328,8 +328,8 @@ fn an_approval_card_trusts_only_managers_this_desktop_made() {
         let asking = s.approvals.rows().next().unwrap().sandbox().to_owned();
         let h = &mut s.hosts[0];
         let manager =
-            h.boxes.iter().find(|b| crate::features::managers::is_manager(b)).expect("a demo manager").id.clone();
-        h.boxes.iter_mut().find(|b| b.id == asking).unwrap().parent_sandbox_id = Some(manager.clone());
+            h.boxes().iter().find(|b| crate::features::managers::is_manager(b)).expect("a demo manager").id.clone();
+        h.boxes_mut().iter_mut().find(|b| b.id == asking).unwrap().parent_sandbox_id = Some(manager.clone());
         (s, manager)
     };
     let card = |s: &State| home::model(s, 1200.0, false).card.expect("a card");
@@ -350,7 +350,7 @@ fn an_approval_card_trusts_only_managers_this_desktop_made() {
 
     // A manager that a Getting started box this desktop made created counts too.
     let (mut s, manager) = under_a_manager();
-    s.hosts[0].boxes.iter_mut().find(|b| b.id == manager).unwrap().created_by_sandbox_id =
+    s.hosts[0].boxes_mut().iter_mut().find(|b| b.id == manager).unwrap().created_by_sandbox_id =
         Some("onboarding-box".into());
     assert!(card(&s).avatar.unwrap().hue.is_empty(), "made by a box nothing recorded");
     let address = s.hosts[0].server_key();
@@ -387,8 +387,8 @@ fn the_activity_tab_says_what_home_says_for_the_same_request() {
     });
     let manager = {
         let h = &mut s.hosts[0];
-        let manager = h.boxes.iter().find(|b| crate::features::managers::is_manager(b)).unwrap().id.clone();
-        h.boxes.iter_mut().find(|b| b.id == asking).unwrap().parent_sandbox_id = Some(manager.clone());
+        let manager = h.boxes().iter().find(|b| crate::features::managers::is_manager(b)).unwrap().id.clone();
+        h.boxes_mut().iter_mut().find(|b| b.id == asking).unwrap().parent_sandbox_id = Some(manager.clone());
         manager
     };
     let h = s.host("demo").unwrap();

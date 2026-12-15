@@ -11,7 +11,7 @@ fn scene_inbox() {
         1
     );
     let mut s = demo("demo-ui", "services");
-    s.hosts[0].loaded = false;
+    *s.hosts[0].loaded_mut() = false;
     says(&scene(s), &["Loading work…"]);
     let mut s = demo("demo-ui", "services");
     s.sidebar.search_mut().text = "zzzz-no-such-work".into();

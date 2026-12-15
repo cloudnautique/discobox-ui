@@ -10,7 +10,7 @@ mod model;
 #[cfg(test)]
 mod tests;
 
-pub use model::{Connection, Host};
+pub use model::{Connection, Host, HostEdit};
 
 use crate::app::{BoxRef, Presence};
 use crate::client::ClientError;
@@ -86,9 +86,9 @@ impl Hosts {
     }
 
     /// A computer whose box list is about to be edited: what caches built from it must rebuild.
-    pub(crate) fn edit_inventory(&mut self, id: &str) -> Option<&mut Host> {
+    pub(crate) fn edit_inventory(&mut self, id: &str) -> Option<HostEdit<'_>> {
         self.revision = self.revision.wrapping_add(1);
-        self.find_mut(id)
+        self.find_mut(id).map(HostEdit::new)
     }
 
     /// Changes whenever what a computer lists does.
@@ -102,9 +102,9 @@ impl Hosts {
     }
 
     /// Every computer, to edit what each lists (scenes).
-    pub fn each_edit(&mut self) -> impl Iterator<Item = &mut Host> {
+    pub fn each_edit(&mut self) -> impl Iterator<Item = HostEdit<'_>> {
         self.revision = self.revision.wrapping_add(1);
-        self.list.iter_mut()
+        self.list.iter_mut().map(HostEdit::new)
     }
 
     /// Adds a computer (scenes and the first configuration).
@@ -117,6 +117,13 @@ impl Hosts {
     pub fn replace(&mut self, list: Vec<Host>) {
         self.revision = self.revision.wrapping_add(1);
         self.list = list;
+    }
+
+    /// A scheduled read of `host` has begun.
+    pub fn read_started(&mut self, host: &str) {
+        if let Some(h) = self.find_mut(host) {
+            h.reads.start();
+        }
     }
 
     /// A box the server made on `host` while its connection was `generation`: it is listed from
@@ -138,7 +145,7 @@ impl Hosts {
     /// A box the person asked for on `host` (any connection): it replaces what was listed under
     /// its id, and is kept if a read under way doesn't list it yet.
     pub fn box_created(&mut self, host: &str, sandbox: Sandbox) {
-        if let Some(h) = self.edit_inventory(host) {
+        if let Some(mut h) = self.edit_inventory(host) {
             h.boxes.retain(|b| b.id != sandbox.id);
             if h.refreshing {
                 h.created_during_refresh.push(sandbox.clone());
@@ -149,7 +156,7 @@ impl Hosts {
 
     /// A box is gone from `host` (purged, or removed by whoever made it).
     pub fn box_gone(&mut self, host: &str, id: &str) {
-        if let Some(h) = self.edit_inventory(host) {
+        if let Some(mut h) = self.edit_inventory(host) {
             h.boxes.retain(|b| b.id != id);
         }
     }

@@ -157,7 +157,7 @@ fn lead(s: &State, f: &Family) -> Lead {
         activity: source.activity.as_ref().map(|a| a.message.clone()).filter(|m| !m.is_empty()),
         light: indicator.state.into(),
         working: indicator.is_working,
-        reachable: s.host(&lead.host).is_some_and(|h| h.connection.is_connected()),
+        reachable: s.host(&lead.host).is_some_and(|h| h.connection().is_connected()),
         selected: s.selection.selected().is_some_and(|r| f.contains(&r.host, &r.id)),
         tasks: f.task_count() as u32,
     }
@@ -191,7 +191,7 @@ pub fn model(s: &State, animate_lights: bool) -> InboxModel {
 pub fn apply(s: &mut State, action: Action) {
     match action {
         Action::OpenLead { key } => {
-            if s.host(&key.host).is_some_and(|h| h.boxes.iter().any(|b| b.id == key.id)) {
+            if s.host(&key.host).is_some_and(|h| h.boxes().iter().any(|b| b.id == key.id)) {
                 s.open_lead(BoxRef::new(&key.host, &key.id));
             }
         }

@@ -31,7 +31,7 @@ pub struct Chooser {
 
 /// discobox-ui's `BoxBrowser.switcherGroup`: needs attention, running, other states, stopped.
 fn switcher_group(h: &Host, b: &Sandbox) -> (u8, String) {
-    if !h.connection.is_connected() {
+    if !h.connection().is_connected() {
         return (2, "Status unknown".into());
     }
     if b.needs_attention() {
@@ -47,7 +47,7 @@ fn switcher_group(h: &Host, b: &Sandbox) -> (u8, String) {
 }
 
 fn ref_of(r: &ChooserRow) -> BoxRef {
-    BoxRef { host: r.host.id.clone(), id: r.b.id.clone() }
+    BoxRef { host: r.host.id().to_owned(), id: r.b.id.clone() }
 }
 
 impl Chooser {
@@ -95,11 +95,11 @@ impl Chooser {
         let mut rows: Vec<ChooserRow> = v
             .hosts
             .iter()
-            .filter(|h| h.connection.is_connected() && c.scope.as_ref().is_none_or(|s| *s == h.id))
-            .flat_map(|h| h.boxes.iter().map(move |b| (h, b)))
+            .filter(|h| h.connection().is_connected() && c.scope.as_ref().is_none_or(|s| *s == h.id()))
+            .flat_map(|h| h.boxes().iter().map(move |b| (h, b)))
             .filter(|(h, b)| {
                 !b.is_archived() && {
-                    let computer = h.name.to_lowercase();
+                    let computer = h.name().to_lowercase();
                     query.split_whitespace().all(|t| computer.contains(&t.to_lowercase()) || b.matches_search(t))
                 }
             })
@@ -112,7 +112,7 @@ impl Chooser {
             (x.rank, &x.group)
                 .cmp(&(y.rank, &y.group))
                 .then_with(|| natural_cmp(&x.b.display_name, &y.b.display_name))
-                .then_with(|| natural_cmp(&x.host.name, &y.host.name))
+                .then_with(|| natural_cmp(x.host.name(), y.host.name()))
         });
         rows
     }

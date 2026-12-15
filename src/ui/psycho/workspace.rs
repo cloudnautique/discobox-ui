@@ -163,19 +163,19 @@ pub fn header_sub(s: &State, h: &Host, b: &Sandbox) -> String {
 }
 
 pub fn box_header_model(s: &State, h: &Host, b: &Sandbox, animate_lights: bool, width: f32) -> BoxHeaderModel {
-    let ports = if s.services.is_for(&h.id, &b.id) { s.services.ports().count() } else { 0 };
+    let ports = if s.services.is_for(h.id(), &b.id) { s.services.ports().count() } else { 0 };
     let manager = crate::features::managers::is_manager(b).then(|| super::managers::header(s, h, b));
     let mut model = BoxHeaderModel {
         header: model(s, h, b, animate_lights),
         initials: initials(b.title()),
         sub: {
             // With several computers connected and none picked, the header names this box's too.
-            let many = s.prefs.scope.is_none() && s.hosts.iter().filter(|h| h.connection.is_connected()).count() > 1;
+            let many = s.prefs.scope.is_none() && s.hosts.iter().filter(|h| h.connection().is_connected()).count() > 1;
             let sub = header_sub(s, h, b);
             match (many, sub.is_empty()) {
                 (false, _) => sub,
-                (true, true) => h.name.clone(),
-                (true, false) => format!("{sub} \u{b7} {}", h.name),
+                (true, true) => h.name().to_owned(),
+                (true, false) => format!("{sub} \u{b7} {}", h.name()),
             }
         },
         details: s.details_showing(),
@@ -191,7 +191,7 @@ pub fn box_header_model(s: &State, h: &Host, b: &Sandbox, animate_lights: bool, 
             compact: 0,
         },
         manager,
-        worker: s.worker_tab().filter(|_| s.selection.selected().is_some_and(|t| t.host == h.id && t.id == b.id)),
+        worker: s.worker_tab().filter(|_| s.selection.selected().is_some_and(|t| t.host == h.id() && t.id == b.id)),
     };
     model.pills.compact = compact_level(&model, width);
     model.pills.stats_fit = stats_fit(&model, width);
@@ -261,7 +261,7 @@ pub fn primary_action(b: &Sandbox) -> BoxAction {
 }
 
 pub fn model(s: &State, h: &Host, b: &Sandbox, animate_lights: bool) -> WorkspaceHeaderModel {
-    let target = BoxRef::new(&h.id, &b.id);
+    let target = BoxRef::new(h.id(), &b.id);
     let pending = s.is_pending(&target);
     let primary = primary_action(b);
     let editors = s.editor.installed.as_slice();
@@ -276,7 +276,7 @@ pub fn model(s: &State, h: &Host, b: &Sandbox, animate_lights: bool) -> Workspac
         item: boxes::item(s, h, b),
         files_visible: s.files.visible,
         desktop_opening: s.desktops.is_opening(),
-        desktop_enabled: !s.desktops.is_opening() && !pending && b.is_running() && h.connection.is_connected(),
+        desktop_enabled: !s.desktops.is_opening() && !pending && b.is_running() && h.connection().is_connected(),
         primary: primary.available(b).then(|| Primary {
             id: primary.id().to_owned(),
             title: primary.title().to_owned(),

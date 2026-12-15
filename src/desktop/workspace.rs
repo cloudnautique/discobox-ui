@@ -70,12 +70,12 @@ impl State {
     pub fn open_desktop_in(&mut self, slot: Slot, target: BoxRef) {
         let Some(host) = self.host(&target.host) else { return };
         if !host.find(&target.id).is_some_and(crate::model::Sandbox::has_running_runtime)
-            || !host.connection.is_connected()
+            || !host.connection().is_connected()
             || self.is_pending(&target)
         {
             return;
         }
-        let generation = host.generation;
+        let generation = host.generation();
         if let Some(window) = self.desktops.windows.get_mut(&target)
             && window.generation == generation
             && window.viewer.show().is_ok()
@@ -93,9 +93,9 @@ impl State {
         let mut failed = false;
         let (hosts, pending) = (&self.hosts, &self.boxes.pending());
         self.desktops.windows.retain(|target, window| {
-            let running = hosts.iter().find(|h| h.id == target.host).is_some_and(|host| {
-                host.generation == window.generation
-                    && host.connection.is_connected()
+            let running = hosts.iter().find(|h| h.id() == target.host).is_some_and(|host| {
+                host.generation() == window.generation
+                    && host.connection().is_connected()
                     && host.find(&target.id).is_some_and(crate::model::Sandbox::has_running_runtime)
             }) && !pending.iter().any(|(box_ref, _)| box_ref == target);
             if !running {
@@ -126,8 +126,8 @@ impl State {
             })
             .filter(|(host, b)| {
                 b.has_running_runtime()
-                    && host.generation == opening.generation
-                    && host.connection.is_connected()
+                    && host.generation() == opening.generation
+                    && host.connection().is_connected()
                     && !self.is_pending(&opening.target)
             })
         else {
@@ -135,10 +135,10 @@ impl State {
             return true;
         };
         let demo = host.is_demo();
-        let title = format!("{} › {}", host.name, b.title());
+        let title = format!("{} › {}", host.name(), b.title());
         let services = self.services_in(opening.slot);
         let forward = services
-            .is_for(&host.id, &b.id)
+            .is_for(host.id(), &b.id)
             .then(|| services.ports().find(|f| f.report.is_desktop() && f.report.protocol() == "http"))
             .flatten();
         // No link without the key: wait for the listing, which reports it (or reports none, from an
@@ -159,7 +159,7 @@ impl State {
             }
             return true;
         }
-        let no_forward = forward.is_none() && services.is_for(&host.id, &b.id) && !services.finding;
+        let no_forward = forward.is_none() && services.is_for(host.id(), &b.id) && !services.finding;
         if now >= opening.deadline || no_forward {
             let message =
                 services.error().or(services.read_error.as_deref()).map(str::to_string).unwrap_or_else(|| {
@@ -219,7 +219,7 @@ mod tests {
         for _ in 0..4 {
             s.tick(0.0);
         }
-        s.hosts[0].client = Arc::new(KeyedDesktop { demo: DemoClient::new(true), listing });
+        *s.hosts[0].client_mut() = Arc::new(KeyedDesktop { demo: DemoClient::new(true), listing });
         assert!(!s.is_demo() && s.services.is_available());
         assert!(s.services.ports().any(|f| f.report.is_desktop()));
         assert_eq!(s.services.desktop_access(), None, "the listing was read before the desktop asked for it");

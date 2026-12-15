@@ -63,8 +63,8 @@ fn a_dropped_selection_or_a_reconnect_returns_to_the_box_without_an_error() {
     drew_step_two(s);
     // The computer reconnects: its inventory is empty and unread for a moment.
     let mut s = on_step_two();
-    let boxes = std::mem::take(&mut s.hosts[0].boxes);
-    s.hosts[0].loaded = false;
+    let boxes = std::mem::take(s.hosts[0].boxes_mut());
+    *s.hosts[0].loaded_mut() = false;
     s.selection.deselect();
     s.tick(300.0);
     assert_eq!(
@@ -75,12 +75,12 @@ fn a_dropped_selection_or_a_reconnect_returns_to_the_box_without_an_error() {
     let a11y = scene(s);
     never_says(&a11y, &["couldn’t be drawn"]);
     let mut s = on_step_two();
-    s.hosts[0].boxes.clear();
-    s.hosts[0].loaded = false;
+    s.hosts[0].boxes_mut().clear();
+    *s.hosts[0].loaded_mut() = false;
     s.selection.deselect();
     s.tick(300.0);
-    s.hosts[0].boxes = boxes;
-    s.hosts[0].loaded = true;
+    *s.hosts[0].boxes_mut() = boxes;
+    *s.hosts[0].loaded_mut() = true;
     settle(&mut s, 320.0);
     assert!(s.on_onboarding_agent(), "back on the box once it is listed again");
     drew_step_two(s);
@@ -92,10 +92,10 @@ fn leaving_step_two_and_coming_back_through_the_sidebar_row() {
     let mut s = on_step_two();
     let agent = s.onboarding.agent().clone().unwrap();
     let other = s.hosts[0]
-        .boxes
+        .boxes()
         .iter()
         .find(|b| b.id != agent.id && b.tag("onboarding").is_none() && !b.is_archived())
-        .map(|b| crate::app::BoxRef::new(&s.hosts[0].id, &b.id))
+        .map(|b| crate::app::BoxRef::new(s.hosts[0].id(), &b.id))
         .expect("another box");
     s.select(other.clone());
     settle(&mut s, 200.0);
@@ -124,7 +124,7 @@ fn a_box_only_named_getting_started_is_asked_about_and_never_archived() {
     use crate::features::onboarding::Step;
     let mut s = on_step_two();
     let agent = s.onboarding.agent().clone().unwrap();
-    for b in s.hosts[0].boxes.iter_mut().filter(|b| b.id == agent.id) {
+    for b in s.hosts[0].boxes_mut().iter_mut().filter(|b| b.id == agent.id) {
         b.meta.as_mut().unwrap().tags = None;
     }
     // The server keeps what it was told: an old build's box has no tag there either.
@@ -134,7 +134,7 @@ fn a_box_only_named_getting_started_is_asked_about_and_never_archived() {
         .action("meta");
     meta.name = Some("Getting started".into());
     meta.tags = Some(Default::default());
-    s.hosts[0].client.perform(&meta).unwrap();
+    s.hosts[0].client().perform(&meta).unwrap();
     // A restart: nothing remembered.
     s.onboarding.put_agent(None);
     s.prefs.onboarding_box.clear();
@@ -181,7 +181,7 @@ fn an_onboarding_tag_without_this_desktops_id_is_asked_about_and_never_taken() {
     for value in ["", "desktop-somebody-else", crate::ledger::desktop_id()] {
         let mut s = on_step_two();
         let agent = s.onboarding.agent().clone().unwrap();
-        for b in s.hosts[0].boxes.iter_mut().filter(|b| b.id == agent.id) {
+        for b in s.hosts[0].boxes_mut().iter_mut().filter(|b| b.id == agent.id) {
             b.meta.as_mut().unwrap().tags = Some([("onboarding".to_owned(), value.to_owned())].into());
             b.display_name = "Something else".into();
             b.meta.as_mut().unwrap().name = Some("Something else".into());
@@ -193,7 +193,7 @@ fn an_onboarding_tag_without_this_desktops_id_is_asked_about_and_never_taken() {
             .action("meta");
         meta.name = Some("Something else".into());
         meta.tags = Some([("onboarding".to_owned(), value.to_owned())].into());
-        s.hosts[0].client.perform(&meta).unwrap();
+        s.hosts[0].client().perform(&meta).unwrap();
         s.onboarding.put_agent(None);
         s.prefs.onboarding_box.clear();
         let address = s.hosts[0].server_key();
@@ -223,7 +223,7 @@ fn the_recorded_id_finds_a_renamed_onboarding_box() {
     let mut s = on_step_two();
     let agent = s.onboarding.agent().clone().unwrap();
     assert_eq!(s.prefs.onboarding_box.get(&agent.host), Some(&agent.id), "recorded when it was made");
-    for b in s.hosts[0].boxes.iter_mut().filter(|b| b.id == agent.id) {
+    for b in s.hosts[0].boxes_mut().iter_mut().filter(|b| b.id == agent.id) {
         b.meta = None;
         b.display_name = "Renamed".into();
     }
@@ -237,7 +237,7 @@ fn the_recorded_id_finds_a_renamed_onboarding_box() {
 fn the_sidebar_row_of_an_untagged_getting_started_box_opens_its_step() {
     let mut s = on_step_two();
     let agent = s.onboarding.agent().clone().unwrap();
-    for b in s.hosts[0].boxes.iter_mut().filter(|b| b.id == agent.id) {
+    for b in s.hosts[0].boxes_mut().iter_mut().filter(|b| b.id == agent.id) {
         b.meta.as_mut().unwrap().tags = None;
     }
     s.open_home();
@@ -254,7 +254,7 @@ fn the_sidebar_row_of_an_untagged_getting_started_box_opens_its_step() {
 fn step_two_with_a_stopped_box_says_so_and_offers_to_start_it() {
     let mut s = on_step_two();
     let agent = s.onboarding.agent().clone().unwrap();
-    for b in s.hosts[0].boxes.iter_mut().filter(|b| b.id == agent.id) {
+    for b in s.hosts[0].boxes_mut().iter_mut().filter(|b| b.id == agent.id) {
         b.runtime.state = "ready".into();
         b.runtime.display_state = Some("stopped".into());
         b.runtime.runtime_state = Some("stopped".into());
@@ -284,7 +284,7 @@ fn step_two_with_a_stopped_box_says_so_and_offers_to_start_it() {
 fn the_diagnostics_log_explains_each_onboarding_box_decision() {
     let mut s = on_step_two();
     let agent = s.onboarding.agent().clone().unwrap();
-    for b in s.hosts[0].boxes.iter_mut().filter(|b| b.id == agent.id) {
+    for b in s.hosts[0].boxes_mut().iter_mut().filter(|b| b.id == agent.id) {
         b.meta.as_mut().unwrap().tags = None;
     }
     s.onboarding.put_agent(None);
@@ -295,7 +295,7 @@ fn the_diagnostics_log_explains_each_onboarding_box_decision() {
     assert!(log.contains(&agent.id) && log.contains("matched by name"), "{log}");
     assert!(log.contains("chose"), "{log}");
     // Archived: it says why it no longer counts.
-    for b in s.hosts[0].boxes.iter_mut().filter(|b| b.id == agent.id) {
+    for b in s.hosts[0].boxes_mut().iter_mut().filter(|b| b.id == agent.id) {
         b.runtime.state = "archived".into();
         b.runtime.display_state = Some("archived".into());
     }
