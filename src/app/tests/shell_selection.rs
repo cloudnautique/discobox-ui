@@ -155,3 +155,20 @@ fn picked_boxes_archive_together_through_one_sheet_and_delete_never_purges_runni
         assert!(s.host("local").unwrap().find(&t.id).unwrap().is_archived(), "{t:?}");
     }
 }
+
+/// The bar is drawn from the picks, so Select All extends them on their own computer, whatever
+/// computer was active last (t1).
+#[test]
+fn select_all_stays_on_the_computer_of_the_picks() {
+    let mut s = connected(vec![demo_host("a", "A"), demo_host("b", "B")], Prefs::default());
+    let on_b: Vec<BoxRef> = s.shell_rows().into_iter().filter(|r| r.host == "b").collect();
+    assert!(on_b.len() > 2, "{on_b:?}");
+    s.click_box_row(on_b[0].clone(), Mods::default());
+    s.click_box_row(on_b[1].clone(), Mods { cmd: true, ..Mods::default() });
+    s.set_scope(Some("a".into()));
+    s.set_scope(None);
+    assert_eq!(s.active_host().map(|h| h.id().to_owned()).as_deref(), Some("a"), "A was active last");
+    s.select_all_boxes();
+    let picked = s.visible_box_selection();
+    assert_eq!(picked, on_b, "every row on B, and nothing on A");
+}

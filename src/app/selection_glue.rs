@@ -73,11 +73,17 @@ impl State {
         self.selection.picks().iter().filter(|p| shown.contains(p)).cloned().collect()
     }
 
-    /// Select All: every box the sidebar draws on one computer (the one in scope, else the first
-    /// shown), because a bulk action runs against one computer at a time.
+    /// Select All: every box the sidebar draws on one computer, because a bulk action runs against
+    /// one computer at a time. That is the computer of the picks the bar was drawn for, else the
+    /// active one, else the first shown.
     pub fn select_all_boxes(&mut self) {
         let shown = self.shell_rows();
-        let host = self.active_host().map(|h| h.id().to_owned()).or_else(|| shown.first().map(|r| r.host.clone()));
+        let host = self
+            .visible_box_selection()
+            .first()
+            .map(|r| r.host.clone())
+            .or_else(|| self.active_host().map(|h| h.id().to_owned()))
+            .or_else(|| shown.first().map(|r| r.host.clone()));
         let targets: Vec<_> = shown.into_iter().filter(|r| Some(&r.host) == host.as_ref()).collect();
         self.selecting(|s, cx| s.pick_all(cx, targets));
     }
