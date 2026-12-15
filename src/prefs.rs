@@ -216,6 +216,10 @@ pub struct Prefs {
     pub harness_usage_expanded: bool,
     #[serde(deserialize_with = "lenient_shelf_height")]
     pub harness_usage_shelf_height: f64,
+    /// The new shell's sidebar width as the person dragged it; None is its default. Read through
+    /// `ui::shell_sidebar::width`, which keeps it between the bounds the window allows.
+    #[serde(deserialize_with = "lenient")]
+    pub shell_sidebar_width: Option<f64>,
     /// Split fractions by key (`workspace.<computer>.<box>`, with `.horizontal`/`.vertical`).
     #[serde(deserialize_with = "lenient")]
     pub pane_fractions: BTreeMap<String, f64>,
@@ -344,6 +348,7 @@ impl Default for Prefs {
             collapsed_computer_repository_groups: Vec::new(),
             harness_usage_expanded: yes(),
             harness_usage_shelf_height: shelf_height(),
+            shell_sidebar_width: None,
             pane_fractions: BTreeMap::new(),
             last_box_editor: None,
             editor_apps: BTreeMap::new(),

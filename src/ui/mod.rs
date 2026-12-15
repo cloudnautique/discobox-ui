@@ -43,15 +43,17 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
     let mut body = row().key("body").grow(1.0).min_h(0.0).w_full();
     let sidebar = s.prefs.sidebar_visible && !s.in_focus_mode();
-    let sidebar_width = if s.managers_shell() { shell_sidebar::WIDTH } else { s.sidebar.width() };
-    let width = cx.window_size().0 - if sidebar { sidebar_width } else { 0.0 };
+    let window = cx.window_size().0;
+    let sidebar_width =
+        if s.managers_shell() { shell_sidebar::width(s.prefs.shell_sidebar_width, window) } else { s.sidebar.width() };
+    let width = window - if sidebar { sidebar_width } else { 0.0 };
     if sidebar {
-        let bar = if s.managers_shell() {
-            shell_sidebar::sidebar(s, animate_lights, &p)
+        body = if s.managers_shell() {
+            body.child(shell_sidebar::sidebar(s, animate_lights, window, &p))
+                .child(hairline_v(&p).child(shell_sidebar::handle(s, window)))
         } else {
-            sidebar::sidebar(s, animate_lights, &p)
+            body.child(sidebar::sidebar(s, animate_lights, &p)).child(hairline_v(&p))
         };
-        body = body.child(bar).child(hairline_v(&p));
     }
     // The new shell has one header row, header B, and no status bar: its toolbar's jobs moved
     // (the menu to the brand row, refresh and the sidebar to chords) and approvals are Needs you.

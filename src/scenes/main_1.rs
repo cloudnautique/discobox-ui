@@ -272,6 +272,10 @@ pub(super) const SCENES: Scenes<State> = &[
         s.toggle_sidebar_section("boxes");
         s.toggle_sidebar_section("workers:demo/demo-manager");
     }),
+    ("shell-sidebar-wide", |s| {
+        managers_scene(s, Some("demo-ui"));
+        s.prefs.shell_sidebar_width = Some(380.0);
+    }),
     ("shell-sidebar-managers-collapsed", |s| {
         managers_scene(s, Some("demo-ui"));
         s.toggle_sidebar_section("managers");

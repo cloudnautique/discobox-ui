@@ -223,7 +223,7 @@ export function shellSidebar(_view: unknown, m: ShellSidebarModel) {
   const badge = m.harness === "none" ? "Set up" : undefined;
   const anyManager = m.managers.length > 0;
   return (
-    <col key="shell-sidebar" w={232} h="full" fill="sidebar" px={10} pt={12} pb={10} gap={10}>
+    <col key="shell-sidebar" w={m.width} h="full" fill="sidebar" px={10} pt={12} pb={10} gap={10}>
       <row key="side-brand" h={34} px={8} gap={8} align="center" radius={8} fill="surface" shadow="control"
         {...(m.menu ? { help: "Menu", cursor: "pointer", hover: "hover", onPress: () => dispatch({ type: "shell", action: { what: "menu" } }) } : {})}>
         <Dot color="accent" size={7} />

@@ -201,6 +201,9 @@ pub struct ShellSidebarModel {
     pub menu: bool,
     /// Status lights may spin.
     pub animate: bool,
+    /// The sidebar's width: the person's, within what the window allows.
+    #[cfg_attr(test, ts(type = "number"))]
+    pub width: super::usage::Number,
 }
 
 /// *Approve GitHub access*, *Approve GitHub sharing*, *Turn on Discobox API*: the short form of a
@@ -319,6 +322,7 @@ pub fn model(s: &State, animate: bool) -> ShellSidebarModel {
         harness_card: harness_card(s),
         menu: !cfg!(target_os = "macos"),
         animate,
+        width: super::usage::Number(f64::from(crate::ui::shell_sidebar::WIDTH)),
     }
 }
 

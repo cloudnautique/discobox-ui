@@ -38,6 +38,8 @@ pub struct Sidebar {
     tag_filters: Vec<String>,
     tag_match_all: bool,
     width: f32,
+    /// The width at the start of a drag of the new shell's resize handle.
+    resize_origin: Option<f32>,
     /// The boxes' searchable text, rebuilt when what a computer lists changes.
     pub(super) index: RefCell<Option<SearchIndex>>,
 }
@@ -53,6 +55,7 @@ impl Default for Sidebar {
             tag_filters: Vec::new(),
             tag_match_all: true,
             width: 282.0,
+            resize_origin: None,
             index: RefCell::new(None),
         }
     }
@@ -114,6 +117,14 @@ impl Sidebar {
 
     pub fn width(&self) -> f32 {
         self.width
+    }
+
+    pub fn resize_origin(&self) -> Option<f32> {
+        self.resize_origin
+    }
+
+    pub fn set_resize_origin(&mut self, origin: Option<f32>) {
+        self.resize_origin = origin;
     }
 
     pub fn toggle_inbox_section(&mut self, state: WorkState) {

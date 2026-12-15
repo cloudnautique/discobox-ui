@@ -2079,7 +2079,11 @@ menu: boolean,
 /**
  * Status lights may spin.
  */
-animate: boolean, };
+animate: boolean, 
+/**
+ * The sidebar's width: the person's, within what the window allows.
+ */
+width: number, };
 
 /**
  * A shortcut pressed directly.
