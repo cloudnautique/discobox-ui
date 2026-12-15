@@ -66,9 +66,9 @@ pub enum Choice {
 
 #[derive(Default)]
 pub struct Browser {
-    pub(crate) visible: bool,
-    pub(crate) identity: Option<Identity>,
-    pub(crate) directory: String,
+    pub(in crate::features::files) visible: bool,
+    pub(in crate::features::files) identity: Option<Identity>,
+    pub(in crate::features::files) directory: String,
     pub(crate) source: String,
     pub(crate) path: TextEdit,
     pub(crate) entries: Vec<Entry>,
@@ -77,7 +77,7 @@ pub struct Browser {
     pub(crate) loaded: bool,
     pub(crate) error: Option<String>,
     pub(crate) receipt: Option<String>,
-    pub(crate) conflict: Option<Conflict>,
+    pub(in crate::features::files) conflict: Option<Conflict>,
     pub(crate) transfer: Option<String>,
     pub(crate) progress: u64,
     pub(crate) drag: drag::DragCache,
@@ -91,6 +91,30 @@ pub struct Browser {
 }
 
 impl Browser {
+    pub fn conflict(&self) -> &Option<Conflict> {
+        &self.conflict
+    }
+
+    pub fn directory(&self) -> &String {
+        &self.directory
+    }
+
+    pub fn identity(&self) -> &Option<Identity> {
+        &self.identity
+    }
+
+    pub fn visible(&self) -> bool {
+        self.visible
+    }
+
+    pub fn set_visible(&mut self, visible: bool) {
+        self.visible = visible;
+    }
+
+    pub fn set_conflict(&mut self, conflict: Option<Conflict>) {
+        self.conflict = conflict;
+    }
+
     pub fn rows_revision(&self) -> (u64, u64) {
         (self.counter, self.listing_revision)
     }

@@ -29,7 +29,7 @@ pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El
                 ),
         );
     };
-    let panes = if s.files.visible {
+    let panes = if s.files.visible() {
         super::files::pane(s, p)
     } else {
         super::task_rail::attach(s, super::shells::panes(s, b, p), width, animate_lights, p)
@@ -69,7 +69,7 @@ pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El
             revision,
             &s.selection.selected(),
             &s.boxes.pending(),
-            s.files.visible,
+            s.files.visible(),
             desktop_opening,
             s.editor.revision,
             &s.prefs.last_box_editor,
@@ -244,7 +244,7 @@ fn managers_workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) 
             },
         )
     } else {
-        if s.files.visible {
+        if s.files.visible() {
             files_in_new_shell(s, b, width, p)
         } else {
             super::audit_tools::companion(s, super::shells::panes(s, b, p), p)
@@ -296,7 +296,7 @@ fn managers_workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) 
             &s.selection.selected(),
             &s.boxes.pending(),
             (
-                s.files.visible,
+                s.files.visible(),
                 s.desktops.is_opening(),
                 s.details_showing(),
                 s.manager_tab(),

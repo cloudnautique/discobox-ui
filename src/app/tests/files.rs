@@ -13,7 +13,7 @@ fn files_switch_to_the_selected_boxes_workdir_after_details_arrive() {
     s.toggle_files();
     s.tick(0.0);
     assert!(s.files.loaded);
-    assert_eq!(s.files.directory, "/workspace/discobox");
+    assert_eq!(s.files.directory(), "/workspace/discobox");
 
     s.load_files("/workspace/discobox/src".into());
     let stale_listing = s.jobs.drain().into_iter().find(|msg| matches!(msg, Msg::Files { .. })).unwrap();
@@ -24,19 +24,19 @@ fn files_switch_to_the_selected_boxes_workdir_after_details_arrive() {
     assert!(s.files.loading);
     assert!(s.files.entries.is_empty());
     assert!(s.files.error.is_none());
-    let waiting_for_workdir = s.files.directory.is_empty();
+    let waiting_for_workdir = s.files.directory().is_empty();
 
     s.tick(1.0);
     s.tick(1.0);
     assert!(s.files.loaded, "new box's listing failed: {:?}", s.files.error);
-    assert_eq!(s.files.directory, "/workspace/pagination");
+    assert_eq!(s.files.directory(), "/workspace/pagination");
     assert!(waiting_for_workdir, "the pane should wait for the new box's workdir");
 
     // Match the old listing's sequence so the box identity must reject it.
-    s.load_files(s.files.directory.clone());
+    s.load_files(s.files.directory().clone());
     s.tick(1.0);
     s.apply(stale_listing, 1.0);
-    assert_eq!(s.files.directory, "/workspace/pagination");
+    assert_eq!(s.files.directory(), "/workspace/pagination");
     assert!(!s.files.entries.is_empty());
     assert!(s.files.entries.iter().all(|entry| entry.path.starts_with("/workspace/pagination/")));
 
@@ -45,7 +45,7 @@ fn files_switch_to_the_selected_boxes_workdir_after_details_arrive() {
         s.tick(2.0);
     }
     assert!(s.files.loaded);
-    assert_eq!(s.files.directory, "/workspace/discobox");
+    assert_eq!(s.files.directory(), "/workspace/discobox");
 }
 
 #[test]
@@ -79,13 +79,13 @@ fn files_open_workspace_when_exec_details_have_no_primary_workdir_or_fail() {
         s.tick(0.0);
         s.tick(0.0);
         assert!(!s.files.loading && s.files.loaded, "{case} should fall back to a workspace listing");
-        assert_eq!(s.files.directory, "/workspace");
+        assert_eq!(s.files.directory(), "/workspace");
         assert!(s.files.error.is_none());
         assert!(s.files.can_navigate());
 
         s.load_files("/workspace/discobox/src".into());
         s.tick(0.0);
-        assert_eq!(s.files.directory, "/workspace/discobox/src");
+        assert_eq!(s.files.directory(), "/workspace/discobox/src");
     }
 }
 
@@ -255,11 +255,11 @@ fn task_files_open_preview_and_stage_worker_files() {
     s.pick_task_tab(Tab::Files);
     settle_terminal(&mut s);
     assert!(!s.find_box(&child).unwrap().has_running_runtime());
-    assert!(s.files.identity.is_none());
+    assert!(s.files.identity().is_none());
 
     s.box_action(&child, "start", None);
     settle_terminal(&mut s);
-    assert_eq!(s.files.directory, "/workspace/pagination");
+    assert_eq!(s.files.directory(), "/workspace/pagination");
     assert!(s.terminal().is_some());
     assert!(s.terminal_in(crate::features::terminals::Slot::Task).is_none());
 
@@ -274,7 +274,7 @@ fn task_files_open_preview_and_stage_worker_files() {
     }
     rt.frame(1.1);
     settle_terminal(&mut rt.state);
-    assert_eq!(rt.state.files.directory, "/workspace/pagination/src");
+    assert_eq!(rt.state.files.directory(), "/workspace/pagination/src");
     rt.invalidate();
     rt.frame(1.2);
     let path = "/workspace/pagination/src/main.rs";
@@ -296,13 +296,13 @@ fn task_files_open_preview_and_stage_worker_files() {
     assert!(std::fs::read_to_string(&staged.paths()[0]).unwrap().contains("Hello from a box"));
     rt.state.box_action(&r("demo-api"), "stop", None);
     settle_terminal(&mut rt.state);
-    assert_eq!(rt.state.files.directory, "/workspace/pagination/src");
+    assert_eq!(rt.state.files.directory(), "/workspace/pagination/src");
     assert_eq!(rt.state.files.entries[0].path, path);
     assert!(rt.state.files.is_saved());
     assert!(!rt.state.files.can_transfer());
     rt.state.close_task_pane();
     settle_terminal(&mut rt.state);
-    assert!(rt.state.files.identity.is_none());
+    assert!(rt.state.files.identity().is_none());
     assert!(rt.state.files.entries.is_empty());
     assert_eq!(rt.state.selection.selected(), Some(&lead));
 }

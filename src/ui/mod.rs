@@ -115,7 +115,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if let Some(preview) = &s.files.preview {
         root = root.child(file_preview::view(s, preview, cx.window_size(), &p));
     }
-    if let Some(conflict) = &s.files.conflict {
+    if let Some(conflict) = &s.files.conflict() {
         root = root.child(files::conflict(conflict, &p));
     }
     if s.usage.show_details() {

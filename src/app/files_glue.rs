@@ -12,7 +12,7 @@ use std::path::PathBuf;
 impl State {
     /// The box the Files pane (or a task's Files tab) reads, once it can be read.
     fn files_target(&self) -> Bound {
-        let target = if self.files.visible { self.selection.selected()? } else { self.task_target(Tab::Files)? };
+        let target = if self.files.visible() { self.selection.selected()? } else { self.task_target(Tab::Files)? };
         let host = self.host(&target.host)?;
         let b = host.find(&target.id)?;
         (host.connection().is_connected()
@@ -31,7 +31,7 @@ impl State {
     }
 
     pub fn toggle_files(&mut self) {
-        self.files.visible = !self.files.visible;
+        self.files.set_visible(!self.files.visible());
         // Files opens as a split with the terminal; *Maximize* is a second step.
         self.shell.files_toggled();
         self.sync_files();
@@ -90,11 +90,11 @@ impl State {
         if !self.files.can_transfer() || entries.is_empty() || entries.iter().any(|entry| !entry.transferable()) {
             return;
         }
-        let identity = self.files.identity.clone();
+        let identity = self.files.identity().clone();
         let names = if entries.len() == 1 { entries[0].name.as_str() } else { "the selected items" };
         let title = format!("Choose where to save {names}. Existing local files won’t be replaced.");
         tx.open_folder(rune::FileDialogOptions { title, ..Default::default() }, move |s: &mut State, result, _| {
-            if s.files.identity != identity || !s.files.can_transfer() {
+            if *s.files.identity() != identity || !s.files.can_transfer() {
                 return;
             }
             match result {
@@ -106,13 +106,13 @@ impl State {
     }
 
     pub fn choose_file_upload(&mut self, folder: bool, tx: &mut Tx) {
-        let identity = self.files.identity.clone();
-        let dest = self.files.directory.clone();
+        let identity = self.files.identity().clone();
+        let dest = self.files.directory().clone();
         if folder {
             tx.open_folder(
                 rune::FileDialogOptions { title: "Upload Folder".into(), ..Default::default() },
                 move |s: &mut State, result, _| {
-                    if s.files.identity == identity {
+                    if *s.files.identity() == identity {
                         match result {
                             Ok(Some(folder)) => s.upload_files(vec![folder], dest),
                             Ok(None) => {}
@@ -125,7 +125,7 @@ impl State {
             tx.open_files(
                 rune::FileDialogOptions { title: "Upload".into(), ..Default::default() },
                 move |s: &mut State, result, _| {
-                    if s.files.identity == identity {
+                    if *s.files.identity() == identity {
                         match result {
                             Ok(Some(files)) => s.upload_files(files, dest),
                             Ok(None) => {}

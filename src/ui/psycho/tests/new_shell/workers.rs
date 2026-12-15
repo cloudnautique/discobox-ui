@@ -26,10 +26,10 @@ fn a_workers_tabs_switch_between_activity_and_its_panes() {
     let mut rt = runtime(open_box("demo-worker-triage"));
     press(&mut rt, "box-tab-Terminal");
     assert_eq!(rt.state.worker_tab(), Some(WorkerTab::Terminal));
-    assert!(!rt.state.files.visible && !rt.state.worker_page());
+    assert!(!rt.state.files.visible() && !rt.state.worker_page());
     press(&mut rt, "box-tab-Files");
     assert_eq!(rt.state.worker_tab(), Some(WorkerTab::Files));
-    assert!(rt.state.files.visible);
+    assert!(rt.state.files.visible());
     press(&mut rt, "box-tab-Activity");
     assert!(rt.state.worker_page());
     press(&mut rt, "open-terminal");

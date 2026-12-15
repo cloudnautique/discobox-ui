@@ -31,9 +31,9 @@ fn details_opens_the_panel_at_its_details_section_and_files_switch_the_pane() {
     assert!(!rt.state.details_showing());
     assert!(rt.state.terminal_mut().is_some());
     press(&mut rt, "box-tab-Files");
-    assert!(rt.state.files.visible);
+    assert!(rt.state.files.visible());
     press(&mut rt, "box-tab-Terminal");
-    assert!(!rt.state.files.visible);
+    assert!(!rt.state.files.visible());
     assert!(rt.state.terminal_mut().is_some(), "the terminal is kept across Files");
 }
 

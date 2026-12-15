@@ -274,7 +274,7 @@ pub fn model(s: &State, h: &Host, b: &Sandbox, animate_lights: bool) -> Workspac
     let life = b.lifecycle();
     WorkspaceHeaderModel {
         item: boxes::item(s, h, b),
-        files_visible: s.files.visible,
+        files_visible: s.files.visible(),
         desktop_opening: s.desktops.is_opening(),
         desktop_enabled: !s.desktops.is_opening() && !pending && b.is_running() && h.connection().is_connected(),
         primary: primary.available(b).then(|| Primary {

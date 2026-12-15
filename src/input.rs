@@ -120,7 +120,7 @@ pub(crate) fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
     match ev.key {
         // Files beside the terminal: Esc, outside the terminal, goes back to the terminal alone.
-        rune::Key::Escape if s.managers_shell() && s.files.visible && !s.chooser.is_open() && !s.commands_open => {
+        rune::Key::Escape if s.managers_shell() && s.files.visible() && !s.chooser.is_open() && !s.commands_open => {
             s.close_files();
             true
         }

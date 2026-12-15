@@ -340,7 +340,7 @@ impl State {
             self.hosts.revision(),
             &self.prefs,
             Some(&self.shell),
-            self.files.visible,
+            self.files.visible(),
             Some(&self.approvals),
             self.selection.selected(),
             self.window.presence(),

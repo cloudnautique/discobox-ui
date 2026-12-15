@@ -27,13 +27,13 @@ fn the_leader_files_key_shows_the_files_tab() {
     assert_eq!(s.manager_tab(), ManagerTab::Reports);
     s.show_files_tab();
     assert_eq!(s.manager_tab(), ManagerTab::Files);
-    assert!(s.files.visible);
+    assert!(s.files.visible());
     s.show_files_tab();
-    assert!(s.files.visible, "pressing it again keeps Files showing");
+    assert!(s.files.visible(), "pressing it again keeps Files showing");
     let mut plain = open_box("demo-ui");
-    assert!(!plain.files.visible);
+    assert!(!plain.files.visible());
     plain.show_files_tab();
-    assert!(plain.files.visible);
+    assert!(plain.files.visible());
 }
 
 /// A manager's page with its box read: the demo manager has two reports and two wakes.
@@ -262,7 +262,7 @@ fn open_in_files_leaves_the_files_tab_in_the_reports_folder() {
     press(&mut rt, "report-files");
     assert_eq!(rt.state.manager_tab(), ManagerTab::Files);
     rt.state.tick(1.0);
-    assert_eq!(rt.state.files.directory, "/home/demo/reports", "the folder the report is in");
+    assert_eq!(rt.state.files.directory(), "/home/demo/reports", "the folder the report is in");
 }
 
 #[test]
@@ -272,11 +272,11 @@ fn the_tabs_switch_pages_and_a_manager_reopens_on_terminal() {
     assert_eq!(rt.state.manager_tab(), ManagerTab::Overview);
     press(&mut rt, "box-tab-Files");
     assert_eq!(rt.state.manager_tab(), ManagerTab::Files);
-    assert!(rt.state.files.visible);
+    assert!(rt.state.files.visible());
     press(&mut rt, "box-tab-Jobs");
     press(&mut rt, "box-tab-Terminal");
     assert_eq!(rt.state.manager_tab(), ManagerTab::Terminal);
-    assert!(!rt.state.files.visible);
+    assert!(!rt.state.files.visible());
     press(&mut rt, "box-tab-Reports");
     rt.state.select(BoxRef::new("demo", "demo-ui"));
     rt.state.select(BoxRef::new("demo", "demo-manager"));
@@ -320,7 +320,7 @@ fn files_split_the_workspace_and_maximize_and_close_go_back() {
     }
     assert!(rt.state.terminal_mut().is_some(), "the terminal is live before Files opens");
     press(&mut rt, "box-tab-Files");
-    assert!(rt.state.files.visible && !rt.state.files_cover_terminal(), "a split, not a takeover");
+    assert!(rt.state.files.visible() && !rt.state.files_cover_terminal(), "a split, not a takeover");
     assert!(rt.state.terminal_mut().is_some(), "the terminal is still live beside the files");
     let a11y = rt.a11y_json();
     says(&a11y, &["Files", "Maximize", "Close", "Agent terminal"]);
@@ -336,7 +336,7 @@ fn files_split_the_workspace_and_maximize_and_close_go_back() {
     assert!(!rt.state.files_cover_terminal());
     // Close (and Esc, which calls it) returns to the terminal alone, with the keyboard there.
     press(&mut rt, "files-close");
-    assert!(!rt.state.files.visible && !rt.state.shell.files_max());
+    assert!(!rt.state.files.visible() && !rt.state.shell.files_max());
     assert_eq!(
         rt.state.task_rail.agent_focus().cloned(),
         rt.state.selection.selected().cloned(),

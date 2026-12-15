@@ -70,13 +70,13 @@ impl State {
                 self.select(target);
             }
             Effect::EndLiveSelection => self.selection.end_live(),
-            Effect::HideFiles => self.files.visible = false,
+            Effect::HideFiles => self.files.set_visible(false),
             Effect::BoxSelected { target, interactive, changed, running } => {
                 if changed {
                     self.shells.close_dialog();
                     self.shell.forget_tabs();
                     if !interactive {
-                        self.files.visible = false;
+                        self.files.set_visible(false);
                     }
                 }
                 // Opening a box with a live terminal, workers and managers alike, lands on that

@@ -13,7 +13,7 @@ fn scene_workspace_header() {
     s.boxes.put_pending(&BoxRef::new("demo", "demo-api"), "start");
     says(&scene(s), &["Starting box…", "Waiting for Discobox to finish preparing this box."]);
     let mut s = demo("demo-ui", "services");
-    s.files.visible = true;
+    s.files.set_visible(true);
     says(&scene(s), &["Terminal"]);
     let mut s = demo("demo-ui", "services");
     s.editor.installed = crate::editor::Editor::ALL[..1].to_vec();
@@ -24,7 +24,7 @@ fn scene_workspace_header() {
 fn header_buttons_act_on_the_selected_box() {
     let mut rt = runtime(demo("demo-ui", "services"));
     press(&mut rt, "workspace-files");
-    assert!(rt.state.files.visible);
+    assert!(rt.state.files.visible());
     press(&mut rt, "stop");
     let sheet = rt.state.action_sheet().expect("Stop asks first");
     assert!(sheet.action == crate::features::boxes::Action::Stop);

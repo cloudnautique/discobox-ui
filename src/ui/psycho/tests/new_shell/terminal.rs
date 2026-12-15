@@ -76,7 +76,7 @@ fn the_box_header_drags_the_window_without_taking_its_controls_presses() {
     rt.pointer_up(tx, ty);
     assert_eq!(rt.take_titlebar_action(), None, "a press on a control is not a window drag");
     rt.frame(rt.state.now + 0.02);
-    assert!(rt.state.files.visible, "the press reached the tab");
+    assert!(rt.state.files.visible(), "the press reached the tab");
 }
 
 /// Losing and regaining the window's focus (Cmd+Tab, a click on another app) leaves the

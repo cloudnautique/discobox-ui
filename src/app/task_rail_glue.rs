@@ -128,7 +128,7 @@ impl State {
     pub(crate) fn active_task(&self) -> Option<&Pane> {
         let Surface::Task(pane) = self.task_rail.surface() else { return None };
         (self.task_rail_visible()
-            && !self.files.visible
+            && !self.files.visible()
             && self.selection.selected() != Some(&pane.target)
             && self.host(&pane.target.host).is_some_and(|h| h.generation() == pane.generation())
             && self.selected_family().is_some_and(|f| f.contains(&pane.target.host, &pane.target.id)))
@@ -141,7 +141,7 @@ impl State {
 
     pub(crate) fn network_pane_visible(&self) -> bool {
         self.task_rail_visible()
-            && !self.files.visible
+            && !self.files.visible()
             && matches!(self.task_rail.surface(), Surface::Network(pane) if Some(&pane.target) == self.selection.selected())
     }
 
@@ -170,7 +170,7 @@ impl State {
         match tab {
             Tab::Files => {
                 if !self.sync_files() && self.task_target(Tab::Files).is_some() {
-                    self.load_files(self.files.directory.clone());
+                    self.load_files(self.files.directory().clone());
                 }
             }
             Tab::Services => self.refresh_services_in(self.task_service_slot()),

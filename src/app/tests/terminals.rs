@@ -346,7 +346,7 @@ fn restoring_a_selection_across_computers_keeps_the_saved_box_passive() {
 fn selecting_a_stopped_box_reads_the_snapshot_without_an_attach_or_action() {
     let prefs = Prefs { inspector_open: true, inspector_section: "services".into(), ..Prefs::default() };
     let (mut s, client) = live_terminal_fixture_with_prefs(prefs);
-    s.files.visible = true;
+    s.files.set_visible(true);
     s.select(r("demo-api"));
     settle_terminal(&mut s);
     s.toggle_shells();
@@ -356,7 +356,7 @@ fn selecting_a_stopped_box_reads_the_snapshot_without_an_attach_or_action() {
 
     assert!(!s.terminals.has_workspace_pane());
     assert!(s.details.current().unwrap().screen.as_ref().unwrap().exited);
-    assert!(s.files.identity.is_none());
+    assert!(s.files.identity().is_none());
     assert!(!s.services.workspace().is_available());
     assert!(s.boxes.pending().is_empty());
     assert_eq!(client.attach_attempts(), 0);
