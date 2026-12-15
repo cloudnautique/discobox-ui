@@ -9,7 +9,7 @@ import { Button } from "../kit/buttons";
 import { Section } from "../kit/cards";
 import { Note } from "../kit/notes";
 import { Dot, Pill } from "../kit/indicators";
-import { SetupStep } from "../kit/rows";
+import { ItemRow, SetupStep } from "../kit/rows";
 
 const INTRO =
   "The GitHub logins Discobox can act as. Connect one by signing in on github.com; the computer keeps it signed in, so boxes keep working with this app closed.";
@@ -117,19 +117,14 @@ function AppSetup({ m }: { m: GithubModel }) {
 function AppItem({ a }: { a: AppRow }) {
   return (
     <col px={12} py={9} gap={6} key={`app-${a.clientId}`}>
-      <row w="full" gap={10} align="center">
-        <col grow={1} minW={0} gap={1}>
-          <text {...CALLOUT_SEMIBOLD} noWrap truncate>{a.name}</text>
-          <text {...CAPTION} noWrap>{`Owner: ${a.owner} · ${a.public ? "any account can install it" : "private"} · ${a.logins === 1 ? "1 login" : `${a.logins} logins`}`}</text>
-        </col>
-        <Pill variant="status" text={a.status} color={a.tone === "ok" ? "success" : "accent"} />
-        <row gap={6} align="center">
-          {a.unfinished && <Button key={`app-continue-${a.clientId}`} title="Continue setup" variant="prominent" onPress={() => dispatch({ type: "identityContinueApp", clientId: a.clientId })} />}
-          {(a.missing || a.suspected) && <Button key={`app-check-${a.clientId}`} title={a.checking ? "Checking…" : "Check again"} disabled={a.checking} onPress={() => dispatch({ type: "identityCheckAgain", clientId: a.clientId })} />}
-          {a.missing && <Button key={`app-again-${a.clientId}`} title="Set up again" variant="prominent" onPress={() => dispatch({ type: "identitySetUpAgain", clientId: a.clientId })} />}
-          <Button key={`app-remove-${a.clientId}`} title="Remove from Discobox" onPress={() => dispatch({ type: "identityRemoveApp", clientId: a.clientId })} />
-        </row>
-      </row>
+      <ItemRow title={a.name} status={a.status} ok={a.tone === "ok"}
+        caption={`Owner: ${a.owner} · ${a.public ? "any account can install it" : "private"} · ${a.logins === 1 ? "1 login" : `${a.logins} logins`}`}
+        actions={[
+          ...(a.unfinished ? [<Button key={`app-continue-${a.clientId}`} title="Continue setup" variant="prominent" onPress={() => dispatch({ type: "identityContinueApp", clientId: a.clientId })} />] : []),
+          ...(a.missing || a.suspected ? [<Button key={`app-check-${a.clientId}`} title={a.checking ? "Checking…" : "Check again"} disabled={a.checking} onPress={() => dispatch({ type: "identityCheckAgain", clientId: a.clientId })} />] : []),
+          ...(a.missing ? [<Button key={`app-again-${a.clientId}`} title="Set up again" variant="prominent" onPress={() => dispatch({ type: "identitySetUpAgain", clientId: a.clientId })} />] : []),
+          <Button key={`app-remove-${a.clientId}`} title="Remove from Discobox" onPress={() => dispatch({ type: "identityRemoveApp", clientId: a.clientId })} />,
+        ]} />
       {a.suspected && (
         <text {...CAPTION} color="accent" wrap>GitHub didn’t recognise this app once. That can be a network or GitHub problem, so nothing was changed. “Check again” asks once more.</text>
       )}
@@ -144,19 +139,15 @@ function Account({ a }: { a: AccountRow }) {
   const token = a.kind === "pasted token";
   return (
     <col px={12} py={9} gap={6} key={`account-${a.id}`}>
-      <row w="full" gap={10} align="center">
-        <col grow={1} minW={0} gap={1}>
-          <text {...CALLOUT_SEMIBOLD} noWrap truncate>{a.login}</text>
-          <text {...CAPTION} noWrap truncate>{a.app === "" ? a.kind : `${a.kind} · through ${a.app}`}</text>
-        </col>
-        <Pill variant="status" text={a.status} color={a.tone === "ok" ? "success" : "accent"} />
-        <row gap={6} align="center">
-          {a.reconnect && !token && <Button key={`reconnect-${a.id}`} title="Reconnect" variant={a.ended ? "prominent" : "compact"} onPress={() => dispatch({ type: "identityReconnect", id: a.id })} />}
-          {token && <Button key={`details-${a.id}`} title="Details…" onPress={() => dispatch({ type: "openCredential", id: a.id, mode: "details" })} />}
-          {token && <Button key={`rotate-${a.id}`} title="Rotate token…" onPress={() => dispatch({ type: "openCredential", id: a.id, mode: "rotate" })} />}
-          <Button key={`remove-${a.id}`} title="Remove" onPress={() => dispatch({ type: "identityRemove", id: a.id })} />
-        </row>
-      </row>
+      <ItemRow title={a.login} status={a.status} ok={a.tone === "ok"} caption={a.app === "" ? a.kind : `${a.kind} · through ${a.app}`}
+        actions={[
+          ...(a.reconnect && !token ? [<Button key={`reconnect-${a.id}`} title="Reconnect" variant={a.ended ? "prominent" : "compact"} onPress={() => dispatch({ type: "identityReconnect", id: a.id })} />] : []),
+          ...(token ? [
+            <Button key={`details-${a.id}`} title="Details…" onPress={() => dispatch({ type: "openCredential", id: a.id, mode: "details" })} />,
+            <Button key={`rotate-${a.id}`} title="Rotate token…" onPress={() => dispatch({ type: "openCredential", id: a.id, mode: "rotate" })} />,
+          ] : []),
+          <Button key={`remove-${a.id}`} title="Remove" onPress={() => dispatch({ type: "identityRemove", id: a.id })} />,
+        ]} />
       {a.needsApp && <text {...CAPTION} color="accent" wrap>The app this came through is gone from GitHub, so it can’t refresh. Reconnect it through another app.</text>}
       {a.orgs.length > 0 && (
         <row w="full" gap={5} align="center" wrap>

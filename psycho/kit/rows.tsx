@@ -1,5 +1,5 @@
 import type { Child, UiEvent } from "@rune/ui";
-import { Dot, Light } from "./indicators";
+import { Dot, Light, Pill } from "./indicators";
 import { Note } from "./notes";
 import { CALLOUT_SEMIBOLD, CAPTION, MONO_CAPTION, T } from "./text";
 
@@ -192,6 +192,23 @@ export function UsageMeter(p: UsageMeterProps) {
     <row grow={1} minW={40} h={8} radius={4} fill="hover">
       <box grow={Math.max(used, 0.02)} h={8} radius={4} fill={p.hot ? "accent" : "text-secondary"} />
       <box grow={Math.max(1 - used, 0.0001)} h={8} />
+    </row>
+  );
+}
+
+/** A list item: its title, then a caption with its status beside it, and its actions on the right.
+ * Title and caption truncate, so a long name or many buttons never overlap them. */
+export function ItemRow(p: { title: string; caption: string; status: string; ok: boolean; actions: Child[] }) {
+  return (
+    <row w="full" gap={10} align="center">
+      <col grow={1} minW={0} gap={3}>
+        <text {...CALLOUT_SEMIBOLD} noWrap truncate>{p.title}</text>
+        <row w="full" gap={8} align="center">
+          <Pill variant="status" text={p.status} color={p.ok ? "success" : "accent"} />
+          <text {...CAPTION} noWrap truncate minW={0}>{p.caption}</text>
+        </row>
+      </col>
+      <row gap={6} align="center">{p.actions}</row>
     </row>
   );
 }

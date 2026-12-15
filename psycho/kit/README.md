@@ -12,7 +12,7 @@ stay in the view. Put styled reusable pieces and their named variants here.
 | `cards.tsx` | `Card`, `Section` |
 | `notes.tsx` | `Note`, `Warning` |
 | `indicators.tsx` | `Pill`, `Dot`, `Light`, `ActivityMarker`, `Badge`, `StatusBadge` |
-| `rows.tsx` | `NavRow`, `SelectableRow`, `Fact`, `ProgressRow`, `Header`, `Hairline`, `FirstRunStep`, `SetupStep`, `CheckRow`, `UsageMeter` |
+| `rows.tsx` | `NavRow`, `SelectableRow`, `Fact`, `ProgressRow`, `Header`, `Hairline`, `FirstRunStep`, `SetupStep`, `CheckRow`, `UsageMeter`, `ItemRow` |
 | `empty.tsx` | `Empty` |
 | `avatar.tsx` | `Avatar`, `Tile` |
 | `form.tsx` | `Form`, `Line`, `Switch`, `Disclosure`, `Toggle`, `Radio`, `Code` |

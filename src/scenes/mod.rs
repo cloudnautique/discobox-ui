@@ -50,6 +50,8 @@ pub(crate) enum GithubScene {
     Unfinished,
     /// Two Apps can sign in: Connect asks which.
     Choose,
+    /// The list as it opens: a ready App, one GitHub no longer has (three buttons), the logins.
+    Rows,
     /// "Use an existing app": the address and client ID filled in.
     Existing,
     /// ... and added: the card goes on to step 3.
@@ -82,6 +84,7 @@ pub(crate) fn github_scene(w: &mut settings::Settings, scene: GithubScene) {
                 w.github_step(GithubStep::AddExisting);
             }
         }
+        GithubScene::Rows => {}
         GithubScene::Choose => {
             w.github.add_app(prefs::GithubApp {
                 client_id: "Iv23demo-lab".into(),

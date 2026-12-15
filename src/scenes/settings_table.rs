@@ -26,6 +26,7 @@ pub(super) const SETTINGS: Scenes<Settings> = &[
     ("github-add-app", |w| github_scene(w, GithubScene::Add)),
     ("github-app-step-two", |w| github_scene(w, GithubScene::StepTwo)),
     ("github-app-unfinished", |w| github_scene(w, GithubScene::Unfinished)),
+    ("github-rows", |w| github_scene(w, GithubScene::Rows)),
     ("github-choose-app", |w| github_scene(w, GithubScene::Choose)),
     ("github-existing-app", |w| github_scene(w, GithubScene::Existing)),
     ("github-existing-app-added", |w| github_scene(w, GithubScene::ExistingAdded)),
