@@ -5350,6 +5350,26 @@ mod new_shell {
             !with(serde_json::json!([pr]), serde_json::json!({ "routes": [pr] })),
             "a request to share it on is Review only"
         );
+        // Anything that isn't plainly a read, a push or opening a pull request is Review only,
+        // however much it looks like one.
+        assert!(with(serde_json::json!(["GET,HEAD api.github.com/repos/acme/web/**"]), serde_json::Value::Null));
+        for wider in [
+            "DELETE api.github.com/repos/acme/web/**",
+            "PUT,PATCH api.github.com/repos/acme/web/**",
+            "POST api.github.com/repos/acme/web/**",
+            "api.github.com/repos/acme/web/**",
+            "POST api.github.com/repos/acme/web/pulls/**",
+            "PUT api.github.com/repos/acme/web/pulls/*/merge",
+            "GET,POST api.github.com/repos/acme/web/**",
+            "github.com/acme/web/**",
+        ] {
+            assert!(!with(serde_json::json!([wider]), serde_json::Value::Null), "{wider} is Review only");
+        }
+        // And the card never calls a write a read.
+        let mut write = base.clone();
+        write.data["use"] = serde_json::json!({ "routes": ["DELETE api.github.com/repos/acme/web/**"] });
+        write.data["delegate"] = serde_json::Value::Null;
+        assert!(!super::super::home::action_phrase(&write).contains("read"));
     }
 
     #[test]

@@ -99,25 +99,20 @@ impl Item {
 
     /// The access asked for is a single kind of thing, which `home::action_phrase` names whole.
     fn one_action(&self) -> bool {
-        let routes: Vec<&str> =
-            self.data["use"]["routes"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+        let routes = self.use_routes();
         if routes.is_empty() {
             // A policy: one statement says what it does.
             return self.data["policy"]["statements"].as_array().is_none_or(|s| s.len() <= 1);
         }
-        let kind = |r: &&str| {
-            if r.starts_with("POST") && r.contains("/pulls") {
-                "pull request"
-            } else if r.contains(".git/") {
-                "push"
-            } else {
-                "read"
-            }
-        };
-        let mut kinds: Vec<&str> = routes.iter().map(kind).collect();
+        let mut kinds: Vec<Option<RouteKind>> = routes.iter().map(|r| RouteKind::of(r)).collect();
         kinds.sort_unstable();
         kinds.dedup();
-        kinds.len() == 1
+        matches!(kinds.as_slice(), [Some(_)])
+    }
+
+    /// The routes a request asks to use.
+    pub fn use_routes(&self) -> Vec<&str> {
+        self.data["use"]["routes"].as_array().into_iter().flatten().filter_map(Value::as_str).collect()
     }
 
     pub fn title(&self) -> String {
@@ -132,6 +127,50 @@ impl Item {
                 format!("{action} {name}")
             }
             other => format!("Review {other} request"),
+        }
+    }
+}
+
+/// What a GitHub route lets its holder do, for the few things Home can say in full. Everything
+/// else (any other method, a wildcard path, a bare all-method route, merges) is `None` and is
+/// answered in the sheet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum RouteKind {
+    /// `GET` / `HEAD` only.
+    Read,
+    /// Git over HTTPS (`github.com/<owner>/<repo>.git/…`).
+    Push,
+    /// `POST api.github.com/repos/<owner>/<repo>/pulls`, exactly.
+    PullRequest,
+}
+
+impl RouteKind {
+    pub fn of(route: &str) -> Option<Self> {
+        let mut parts = route.split(' ');
+        let first = parts.next()?;
+        let (methods, target) = if first.chars().all(|c| c.is_ascii_uppercase() || c == ',') {
+            (Some(first), parts.next()?)
+        } else {
+            (None, first)
+        };
+        if parts.next().is_some() || target.ends_with("=blocked") {
+            return None;
+        }
+        let (host, paths) = target.split_once('/')?;
+        let methods: Option<Vec<&str>> = methods.map(|m| m.split(',').collect());
+        match host {
+            "github.com" if methods.is_none() && paths.contains(".git/") => Some(Self::Push),
+            "api.github.com" => {
+                let methods = methods?;
+                if methods.iter().all(|m| matches!(*m, "GET" | "HEAD")) {
+                    return Some(Self::Read);
+                }
+                let single = !paths.contains(",/") && !paths.contains('*');
+                let segs: Vec<&str> = paths.split('/').collect();
+                (methods == ["POST"] && single && segs.len() == 4 && segs[0] == "repos" && segs[3] == "pulls")
+                    .then_some(Self::PullRequest)
+            }
+            _ => None,
         }
     }
 }

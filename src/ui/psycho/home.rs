@@ -444,11 +444,20 @@ fn needs(s: &State, state: &str, wall: f64) -> Vec<HomeNeed> {
 
 /// What the request would let the box do, as a verb phrase: *open a pull request*.
 pub fn action_phrase(item: &crate::approvals::Item) -> String {
+    use crate::approvals::RouteKind;
     let routes: Vec<&str> = ["use", "delegate"]
         .iter()
         .flat_map(|part| item.data[*part]["routes"].as_array().into_iter().flatten())
         .filter_map(|r| r.as_str())
         .collect();
+    // One kind of route names the request whole; anything mixed or wider is just "use <name>".
+    let mut kinds: Vec<Option<RouteKind>> = routes.iter().map(|r| RouteKind::of(r)).collect();
+    kinds.sort_unstable();
+    kinds.dedup();
+    let kind = match kinds.as_slice() {
+        [Some(kind)] => Some(*kind),
+        _ => None,
+    };
     let name = crate::approvals::string(
         &item.data,
         "name",
@@ -458,10 +467,9 @@ pub fn action_phrase(item: &crate::approvals::Item) -> String {
         "trust" => format!("trust {}", crate::approvals::string(&item.data, "host", "a host")),
         "apiAccess" => "use the Discobox API".into(),
         "adoption" => "lead another box".into(),
-        "credential" if routes.iter().any(|r| r.starts_with("POST") && r.contains("/pulls")) => {
-            "open a pull request".into()
-        }
-        "credential" if routes.iter().any(|r| r.contains(".git/")) => "push a branch".into(),
+        "credential" if kind == Some(RouteKind::PullRequest) => "open a pull request".into(),
+        "credential" if kind == Some(RouteKind::Push) => "push a branch".into(),
+        "credential" if kind == Some(RouteKind::Read) => "read the repository".into(),
         "credential" if item.github_repo().is_some() => {
             match item.data["policy"]["statements"][0]["actions"][0].as_str() {
                 Some(verb) => format!(
