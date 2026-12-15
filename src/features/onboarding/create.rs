@@ -86,6 +86,17 @@ impl Onboarding {
                 Some("The proposal changed while you were looking. Check it again, then create it.".into());
             return;
         }
+        // A naming that can't be retried where the computer is now is dropped, not refused again:
+        // the box stays as the server made it, and the person is told (F2).
+        if self.naming_blocked(&cx.view()) {
+            self.manager_meta = None;
+            self.create_error = None;
+            cx.notice(
+                "Dismissed. The manager’s box was made but never named; it is still on its computer. Refresh to find it there.",
+                false,
+            );
+            return;
+        }
         // A token to paste that isn't there, or a picked secret that has gone, waits.
         let Some(plan) = github.plan(self.reach().as_ref()) else { return };
         let Some(h) = cx.host(&agent.host).filter(|h| h.connection().is_connected()) else { return };
@@ -262,6 +273,15 @@ impl Onboarding {
                 &reply.staged,
             ),
         }
+    }
+
+    /// The manager's box was made but couldn't be named, and its computer is no longer on the
+    /// server and project that made it: a retry would only be refused again, so the card offers
+    /// *Dismiss* in its place (F2).
+    pub fn naming_blocked(&self, v: &View) -> bool {
+        let Some(pending) = self.manager_meta.as_ref().filter(|_| !self.creating) else { return false };
+        !v.host(&pending.target.host)
+            .is_some_and(|h| h.server_key() == pending.owner.0 && h.project_id() == Some(pending.owner.1.as_str()))
     }
 
     /// A create that finished after its conversation was left made things nobody is looking at: the

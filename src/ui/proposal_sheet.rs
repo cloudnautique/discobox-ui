@@ -143,6 +143,8 @@ pub fn view(s: &State, p: &Palette) -> El {
     }
     let label = if busy {
         "Creating…"
+    } else if o.naming_blocked(&s.view()) {
+        "Dismiss"
     } else if o.create_error().is_some() {
         "Try again"
     } else {

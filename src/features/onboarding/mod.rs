@@ -321,6 +321,8 @@ impl Onboarding {
             // whatever token is typed), and whether its deletion is under way (cx5:t3).
             github.made().map(|(id, _)| id.as_str()),
             github.discarding(),
+            // Whether the press would only drop the naming that can't be retried (F2).
+            self.naming_blocked(v),
         ]))
         .ok()
     }

@@ -276,6 +276,8 @@ pub struct HandOver {
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct ProposalCard {
+    /// A retry of the naming would only be refused: the button says *Dismiss* and drops it.
+    pub retry_blocked: bool,
     pub name: String,
     pub repo: String,
     pub job: String,
@@ -509,6 +511,7 @@ pub fn agent_step(s: &State, h: &crate::app::Host, b: &crate::model::Sandbox, an
         }
         .into(),
         note: o.create_error().clone(),
+        retry_blocked: o.naming_blocked(&s.view()),
         files_note: o.files_note().clone(),
         files: file_lines(&p.files),
         bind: crate::ui::bound::suffix(&[&signature]),

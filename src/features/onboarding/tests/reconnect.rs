@@ -164,6 +164,34 @@ fn a_naming_retry_goes_only_to_the_project_the_box_was_made_in() {
     assert!(!s.onboarding.creating, "and nothing says it is under way");
 }
 
+/// F2. A naming that can't be retried where the computer is now offers Dismiss: the press drops
+/// the pending naming and says so, sends nothing, and the card goes back to a plain *Create it*.
+#[test]
+fn a_refused_naming_retry_offers_dismiss_and_dismissing_drops_it() {
+    let mut s = connected();
+    let inner = s.hosts[0].transport().clone();
+    let client = Arc::new(NamingRefused { inner, projects: Default::default() });
+    *s.hosts[0].client_mut() = client.clone();
+    let (mut reply, _folder) = creating(&mut s);
+    reply.result = reply.result.map(|mut b| {
+        b.meta = None;
+        b
+    });
+    s.apply_manager_created(reply);
+    s.tick(1.0);
+    assert!(!s.onboarding.naming_blocked(&s.view()), "where it was made, Try again can work");
+    let before = s.confirmation();
+    *s.hosts[0].project_id_mut() = Some("another-project".into());
+    assert!(s.onboarding.naming_blocked(&s.view()), "elsewhere, it can't");
+    assert_ne!(before, s.confirmation(), "the press is bound to Dismiss, not to Try again");
+    s.notice = None;
+    s.act_onboarding(crate::features::onboarding::OnboardingAction::Create { shown: s.confirmation() });
+    assert_eq!(client.projects.lock().unwrap().len(), 1, "nothing was sent");
+    assert!(s.onboarding.manager_meta.is_none() && s.onboarding.create_error.is_none(), "dropped");
+    assert!(!s.onboarding.naming_blocked(&s.view()));
+    assert!(s.notice.is_some(), "it says what it did");
+}
+
 /// cx5:t2. A secret saved in A, with the box made or not, is not adopted by B's GitHub state: the
 /// reply says what exists and the choice for B is untouched.
 #[test]

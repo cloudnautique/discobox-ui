@@ -90,7 +90,7 @@ function Proposal({ p, agent, computer }: { p: ProposalCard; agent: string; comp
       ) : (
         <col w="full" gap={8}>
           <row gap={8}>
-            <Button key={`onboarding-create${p.bind}`} variant="primary" disabled={p.state === "creating"} onPress={() => dispatch({ type: "onboarding", action: { kind: "create", shown: p.signature } })} title={p.state === "creating" ? "Creating…" : p.note !== undefined ? "Try again" : "Create it"} />
+            <Button key={`onboarding-create${p.bind}`} variant="primary" disabled={p.state === "creating"} onPress={() => dispatch({ type: "onboarding", action: { kind: "create", shown: p.signature } })} title={p.state === "creating" ? "Creating…" : p.retryBlocked ? "Dismiss" : p.note !== undefined ? "Try again" : "Create it"} />
           </row>
           {p.note !== undefined && <text {...T.caption} color="accent" wrap>{p.note}</text>}
           <text {...T.caption} wrap>{`Proposed by ${agent}${computer !== undefined ? ` on ${computer}` : ""}. Discobox creates it as you; the agent can’t create boxes.`}</text>
