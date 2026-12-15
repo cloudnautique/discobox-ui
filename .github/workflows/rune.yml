@@ -70,6 +70,14 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - run: npx --yes -p typescript@5.9.3 tsc -p psycho
+      # A [patch] that matches nothing is a patch that isn't applied: the build would use the
+      # crates.io crate beside Rune's own, and the macOS Metal patch would never reach the app.
+      - name: Every Cargo [patch] is used
+        run: |
+          if grep -n '^\[\[patch.unused\]\]' Cargo.lock; then
+            echo "Cargo.lock has unused patches: run cargo update -p <crate> --precise <the patched version>" >&2
+            exit 1
+          fi
 
   lint:
     needs: changes
@@ -349,7 +357,9 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: startsWith(github.ref, 'refs/tags/rune-v')
+    # A push of the tag only. A manual dispatch on a tag builds macOS alone with the `proto` profile
+    # and must never replace the release's assets.
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/rune-v')
     needs: [fmt, scripts, lint, test, snap, package]
     runs-on: ubuntu-24.04
     timeout-minutes: 10

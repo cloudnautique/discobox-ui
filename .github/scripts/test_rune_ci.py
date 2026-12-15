@@ -10,6 +10,20 @@ from rune_matrix import ALL_TARGETS, LINUX, MACOS, WINDOWS, git, package_targets
 from rune_snapshots import UNKNOWN_SCENE, capture
 
 
+REPO = Path(__file__).resolve().parents[2]
+
+
+class WorkflowTests(unittest.TestCase):
+    def test_a_manual_dispatch_on_a_release_tag_never_publishes(self):
+        text = (REPO / ".github/workflows/rune.yml").read_text()
+        release = text[text.index("\n  release:"):]
+        condition = next(line for line in release.splitlines() if line.strip().startswith("if:"))
+        self.assertIn("github.event_name == 'push'", condition)
+
+    def test_every_cargo_patch_is_used(self):
+        self.assertNotIn("[[patch.unused]]", (REPO / "Cargo.lock").read_text())
+
+
 class MatrixTests(unittest.TestCase):
     def setUp(self):
         repo = Path(self.enterContext(tempfile.TemporaryDirectory()))
