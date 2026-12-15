@@ -100,12 +100,16 @@ function AppItem({ a }: { a: AppRow }) {
         <Pill text={a.status} tone={a.tone} />
         <row gap={6} align="center">
           {a.unfinished && <Button key={`app-continue-${a.clientId}`} title="Continue setup" prominent onPress={() => dispatch({ type: "identityContinueApp", clientId: a.clientId })} />}
+          {(a.missing || a.suspected) && <Button key={`app-check-${a.clientId}`} title={a.checking ? "Checking…" : "Check again"} disabled={a.checking} onPress={() => dispatch({ type: "identityCheckAgain", clientId: a.clientId })} />}
           {a.missing && <Button key={`app-again-${a.clientId}`} title="Set up again" prominent onPress={() => dispatch({ type: "identitySetUpAgain", clientId: a.clientId })} />}
           <Button key={`app-remove-${a.clientId}`} title="Remove from Discobox" onPress={() => dispatch({ type: "identityRemoveApp", clientId: a.clientId })} />
         </row>
       </row>
+      {a.suspected && (
+        <text {...CAPTION} color="accent" wrap>GitHub didn’t recognise this app once. That can be a network or GitHub problem, so nothing was changed. “Check again” asks once more.</text>
+      )}
       {a.missing && (
-        <text {...CAPTION} color="accent" wrap>GitHub doesn’t have this app any more; it was probably deleted there. Logins made through it need a new app. “Set up again” forgets it here and starts a new one.</text>
+        <text {...CAPTION} color="accent" wrap>GitHub doesn’t have this app any more; it was probably deleted there. Logins made through it need a new app. “Check again” asks GitHub once more, in case it was a mistake. “Set up again” forgets it here and starts a new one.</text>
       )}
     </col>
   );

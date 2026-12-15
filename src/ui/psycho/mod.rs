@@ -339,6 +339,7 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::IdentityContinueApp { .. }
         | Action::IdentityRemoveApp { .. }
         | Action::IdentitySetUpAgain { .. }
+        | Action::IdentityCheckAgain { .. }
         | Action::IdentityConnectWith { .. }
         | Action::IdentityAppReset {}
         | Action::IdentityOpenSettings {}

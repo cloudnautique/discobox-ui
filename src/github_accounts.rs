@@ -114,6 +114,11 @@ pub struct Accounts {
     demo_seeded: bool,
     /// Apps already asked about this visit, so a broken login asks once.
     probed: Vec<String>,
+    /// Apps one background probe was told were gone. One answer is not enough to say so (a proxy,
+    /// a captive portal or an outage answers 404 too): it is only shown, never saved.
+    pub suspected: Vec<String>,
+    /// Apps a "Check again" is asking about.
+    pub checking: Vec<String>,
     probes: Vec<crate::jobs::Task>,
     /// The computer the accounts, flow and form below belong to.
     pub scope: Option<crate::settings_catalog::Scope>,
@@ -150,6 +155,8 @@ pub enum Update {
     Signed(u64, String, Result<Box<Signed>, Failure>),
     /// GitHub was asked whether this App (client ID) still exists.
     Probed(String, Result<(), Failure>),
+    /// The answer to a check the person asked for ("Check again"): this one is believed.
+    Rechecked(String, Result<(), Failure>),
     Saved {
         scope: crate::settings_catalog::Scope,
         login: String,
@@ -435,6 +442,7 @@ impl Accounts {
         self.busy = None;
         self.error = None;
         self.probed.clear();
+        self.suspected.clear();
         self.attempt += 1;
         true
     }
@@ -936,9 +944,33 @@ impl Accounts {
                     Ok(signed) => self.save_login(env, jobs, wrap, *signed),
                 }
             }
-            Update::Probed(client_id, result) => {
-                if result == Err(Failure::Gone) {
-                    self.mark_missing(&client_id);
+            Update::Probed(client_id, result) => match result {
+                Err(Failure::Gone) => {
+                    if !self.suspected.contains(&client_id) {
+                        self.suspected.push(client_id);
+                    }
+                }
+                Ok(()) => self.suspected.retain(|id| *id != client_id),
+                Err(_) => {}
+            },
+            Update::Rechecked(client_id, result) => {
+                self.checking.retain(|id| *id != client_id);
+                match result {
+                    Err(Failure::Gone) => {
+                        self.suspected.retain(|id| *id != client_id);
+                        self.mark_missing(&client_id);
+                    }
+                    Ok(()) => {
+                        self.suspected.retain(|id| *id != client_id);
+                        if let Some(app) = self.app_mut(&client_id).filter(|a| a.missing) {
+                            app.missing = false;
+                            self.apps_changed = true;
+                        }
+                        self.error = None;
+                    }
+                    Err(e) => {
+                        self.error = Some(format!("Couldn’t reach GitHub to check: {e}. The app was left as it was."));
+                    }
                 }
             }
             Update::Saved { scope, login, result, after } => {
@@ -1003,6 +1035,20 @@ impl Accounts {
 
     /// The server refreshes logins and only says that one was refused, not why. So when a login
     /// has ended, ask GitHub once whether the App it came through still exists.
+    pub fn check_again<M: Send + 'static>(&mut self, jobs: &mut Jobs<M>, wrap: fn(Update) -> M, client_id: &str) {
+        if self.checking.iter().any(|id| id == client_id) || self.app_mut(client_id).is_none() {
+            return;
+        }
+        self.checking.push(client_id.to_owned());
+        self.error = None;
+        let endpoints = Endpoints::from_env();
+        let id = client_id.to_owned();
+        self.probes.extend(jobs.spawn_cancellable(async move {
+            let result = gh::probe(&endpoints, &id).await;
+            wrap(Update::Rechecked(id, result))
+        }));
+    }
+
     fn probe_apps_of_ended_logins<M: Send + 'static>(&mut self, jobs: &mut Jobs<M>, wrap: fn(Update) -> M) {
         let ids = ended_apps_to_probe(self);
         for client_id in ids {
@@ -1404,8 +1450,19 @@ mod tests {
         b.show(&env, &[app("Y", "", "ready", false)], &mut jobs, |u| u);
         b.apply(&env, &mut jobs, |u| u, Update::Probed("Y".into(), Err(Failure::Other("offline".into()))));
         assert!(!b.apps[0].missing);
+        // One background answer of 404 (a proxy, a portal, an outage) is shown but never saved.
         b.apply(&env, &mut jobs, |u| u, Update::Probed("Y".into(), Err(Failure::Gone)));
-        assert!(b.apps[0].missing);
+        assert!(!b.apps[0].missing && !b.apps_changed, "a background 404 is not saved");
+        assert_eq!(b.suspected, vec!["Y".to_owned()]);
+        // A check the person asked for that fails to reach GitHub changes nothing.
+        b.apply(&env, &mut jobs, |u| u, Update::Rechecked("Y".into(), Err(Failure::Other("offline".into()))));
+        assert!(!b.apps[0].missing);
+        // Their own check is believed.
+        b.apply(&env, &mut jobs, |u| u, Update::Rechecked("Y".into(), Err(Failure::Gone)));
+        assert!(b.apps[0].missing && b.suspected.is_empty() && b.apps_changed);
+        // And "Check again" clears it when GitHub does know the app.
+        b.apply(&env, &mut jobs, |u| u, Update::Rechecked("Y".into(), Ok(())));
+        assert!(!b.apps[0].missing);
         // Only an App with an ended login that is still believed to exist is asked about, once.
         let mut c = Accounts::default();
         c.show(&env, &[app("Z", "", "ready", false)], &mut jobs, |u| u);

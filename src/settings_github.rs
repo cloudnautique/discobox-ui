@@ -101,6 +101,7 @@ impl Settings {
                 self.github_app_owner = rune::TextEdit::new(owner.filter(|o| !o.is_empty()).unwrap_or(own));
                 self.github_app_public = false;
             }
+            GithubStep::CheckAgain(id) => github.check_again(&mut self.jobs, wrap, &id),
             GithubStep::OpenSettings => github.open_settings(&env),
             GithubStep::OpenInstall => github.open_install(&env),
             GithubStep::Connect { bot } => github.connect(&env, &mut self.jobs, wrap, bot, None, None),
@@ -145,6 +146,7 @@ pub enum GithubStep {
     ContinueApp(String),
     RemoveApp(String),
     SetUpAgain(String),
+    CheckAgain(String),
     OpenSettings,
     OpenInstall,
     Connect { bot: bool },

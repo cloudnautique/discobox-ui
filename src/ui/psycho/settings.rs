@@ -780,6 +780,7 @@ pub fn apply(w: &mut Settings, action: Action, tx: Option<&mut Tx>) {
         | Action::IdentityContinueApp { .. }
         | Action::IdentityRemoveApp { .. }
         | Action::IdentitySetUpAgain { .. }
+        | Action::IdentityCheckAgain { .. }
         | Action::IdentityConnectWith { .. }
         | Action::IdentityAppStep {}
         | Action::IdentityAppReset {}

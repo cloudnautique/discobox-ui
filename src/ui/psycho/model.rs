@@ -347,6 +347,9 @@ pub enum Action {
     IdentitySetUpAgain {
         client_id: String,
     },
+    IdentityCheckAgain {
+        client_id: String,
+    },
     IdentityConnectWith {
         client_id: String,
         bot: bool,

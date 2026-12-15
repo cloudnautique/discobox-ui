@@ -46,6 +46,10 @@ pub struct AppRow {
     pub tone: String,
     /// GitHub no longer knows it.
     pub missing: bool,
+    /// One check was told GitHub doesn’t know it; not saved until the person checks again.
+    pub suspected: bool,
+    /// A "Check again" is waiting for GitHub.
+    pub checking: bool,
     /// Setup is unfinished (and it still exists): it can be continued.
     pub unfinished: bool,
     /// How many of the listed logins came through it.
@@ -132,8 +136,10 @@ pub struct GithubModel {
 }
 
 fn app_row(ids: &Accounts, a: &GithubApp) -> AppRow {
+    let suspected = !a.missing && ids.suspected.contains(&a.client_id);
     let (status, tone) = match (a.missing, a.stage.as_str()) {
         (true, _) => ("Not found on GitHub", "bad"),
+        (false, "ready") if suspected => ("May be gone from GitHub", "warn"),
         (false, "ready") => ("Ready", "ok"),
         (false, "install") => ("Install it to finish", "warn"),
         _ => ("Turn on Device Flow to finish", "warn"),
@@ -146,6 +152,8 @@ fn app_row(ids: &Accounts, a: &GithubApp) -> AppRow {
         status: status.into(),
         tone: tone.into(),
         missing: a.missing,
+        suspected,
+        checking: ids.checking.contains(&a.client_id),
         unfinished: !a.missing && a.stage != "ready",
         public: a.public,
         logins: ids
@@ -331,6 +339,7 @@ pub fn apply(w: &mut Settings, action: Action) {
         Action::IdentityContinueApp { client_id } => GithubStep::ContinueApp(client_id),
         Action::IdentityRemoveApp { client_id } => GithubStep::RemoveApp(client_id),
         Action::IdentitySetUpAgain { client_id } => GithubStep::SetUpAgain(client_id),
+        Action::IdentityCheckAgain { client_id } => GithubStep::CheckAgain(client_id),
         Action::IdentityConnectWith { client_id, bot, again } => GithubStep::ConnectWith { client_id, bot, again },
         Action::IdentityOpenSettings {} => GithubStep::OpenSettings,
         Action::IdentityOpenInstall {} => GithubStep::OpenInstall,
