@@ -23,7 +23,7 @@ fn typing_narrows_the_list_and_escape_brings_it_back() {
     assert!(rt.find("side-box-demo-demo-ui").is_none() && rt.find("side-box-demo-demo-worker-triage").is_none());
     let a11y = rt.a11y_json();
     says(&a11y, &["Current box", "Boxes · 1", "Clear the search", "Needs you"]);
-    never_says(&a11y, &["Boxes, 1, expanded", "New manager"]);
+    never_says(&a11y, &["Boxes, 1, expanded"]);
     rt.key(KeyEvent { key: Key::Escape, mods: Mods::default() });
     rt.frame(1.1);
     assert_eq!(rt.state.sidebar.search().text, "");
@@ -43,6 +43,25 @@ fn nothing_found_says_so_and_clears() {
     press(&mut rt, "side-clear-filters");
     assert!(!rt.state.sidebar.narrowed());
     assert!(rt.find("side-box-demo-demo-ui").is_some());
+}
+
+#[test]
+fn a_new_manager_can_be_started_while_the_list_is_narrowed() {
+    for grouping in [Grouping::Parent, Grouping::Repository] {
+        for words in ["triage", "pagination", "no such box"] {
+            let mut s = shell();
+            s.set_grouping(grouping, None);
+            s.sidebar.search_mut().replace_text(words);
+            let mut rt = runtime(s);
+            assert!(rt.find("side-manager-add").is_some(), "{grouping:?}, {words}");
+            says(
+                &rt.a11y_json(),
+                &["New manager", if grouping == Grouping::Parent { "Managers · " } else { "Boxes · " }],
+            );
+            press(&mut rt, "side-manager-add");
+            assert!(matches!(rt.state.shell.page(), crate::features::shell::Page::Onboarding(_)));
+        }
+    }
 }
 
 #[test]

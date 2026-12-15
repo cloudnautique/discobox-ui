@@ -100,9 +100,10 @@ refused sign-in*) is not ported; there is no *Classic view*: the classic window 
   *Filter by tag…* (*Match all* or *Match any*; `key` is any value, `key=value` that one) with
   *Clear tag filters*. The state and each tag show as chips with ×, the tags after *All:* or
   *Any:*. *Needs attention* is a failure, a waiting request, or a light that says so.
-- While the list is narrowed every section, manager and group is open and can't be folded, empty
-  ones aren't drawn, and a manager stays for a worker that matches. The selected box is pinned
-  under *Current box* when it is hidden. Nothing found: *No matching boxes*, *Clear filters*, and
+- While the list is narrowed every section, manager and group is open and can't be folded, and a
+  manager stays for a worker that matches. Empty ones aren't drawn, except the section with "+"
+  (*Managers · 0*), so a new manager can always be started.
+  The selected box is pinned under *Current box* when it is hidden. Nothing found: *No matching boxes*, *Clear filters*, and
   *Show all computers* when one of several is in scope.
 - *Group by* is *Parent box* by default: the tree of this section. *Repository*, *Harness*,
   *State* and *Tag…* put every box, managers and workers too, in groups under *Boxes*, each with

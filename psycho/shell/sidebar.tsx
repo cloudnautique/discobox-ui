@@ -64,7 +64,7 @@ function Fold(p: { k: string; title: string; count: number; open: boolean; needs
   if (p.fixed) {
     return (
       <col gap={2} w="full">
-        <SectionHeader title={`${p.title} · ${p.count}`} />
+        <SectionHeader title={`${p.title} · ${p.count}`}>{p.action}</SectionHeader>
         {p.children}
       </col>
     );
@@ -217,7 +217,8 @@ export function shellSidebar(_view: unknown, m: ShellSidebarModel) {
   const badge = m.harness === "none" ? "Set up" : undefined;
   const anyManager = m.managers.length > 0;
   const narrowed = m.find.narrowed;
-  // On Managers, or on Boxes while groups stand in for it.
+  // On Managers, or on Boxes while groups stand in for it: that section stays, even with no match
+  // under it, so "+" is always there.
   const addManager = <Add k="side-manager-add" label="New manager" onPress={() => dispatch({ type: "shell", action: { what: "newManager" } })} />;
   return (
     <col key="shell-sidebar" w={m.width} h="full" fill="sidebar" px={10} pt={12} pb={10} gap={10}>
@@ -264,19 +265,18 @@ export function shellSidebar(_view: unknown, m: ShellSidebarModel) {
             <SidebarBox box={m.current} depth={0} animate={m.animate} computer={m.showComputer} />
           </col>
         )}
-        {m.find.empty && <NoMatch f={m.find} />}
-        {!m.grouped && (!narrowed || anyManager) && <Fold k="managers" fixed={narrowed} title="Managers" count={m.managers.length} open={m.managersOpen} needs={m.managersNeeds}
+        {!m.grouped && <Fold k="managers" fixed={narrowed} title="Managers" count={m.managers.length} open={m.managersOpen} needs={m.managersNeeds}
           action={addManager}>
-          {m.loaded && !anyManager && (
+          {m.loaded && !anyManager && !narrowed && (
             <Empty variant="inline">{ready
               ? "A manager follows a factory repo and runs its jobs. Ask your harness for one with +."
               : "A manager runs on a harness. Set one up first, then ask it for a manager with +."}</Empty>
           )}
           {m.managers.map((g) => <ManagerGroup g={g} fixed={narrowed} animate={m.animate} computer={m.showComputer} />)}
         </Fold>}
-        {(!narrowed || m.boxCount > 0) && <Fold k="boxes" fixed={narrowed} title="Boxes" count={m.boxCount} open={m.boxesOpen} needs={m.boxesNeeds}
+        {(!narrowed || m.grouped || m.boxCount > 0) && <Fold k="boxes" fixed={narrowed} title="Boxes" count={m.boxCount} open={m.boxesOpen} needs={m.boxesNeeds}
           action={m.grouped && addManager}>
-          {m.loaded && m.boxCount === 0 && <Empty variant="inline">Boxes you start yourself show up here.</Empty>}
+          {m.loaded && m.boxCount === 0 && !narrowed && <Empty variant="inline">Boxes you start yourself show up here.</Empty>}
           {m.boxes.map((b: TreeBox) => <SidebarBox box={b.item} depth={b.depth} animate={m.animate} computer={m.showComputer} />)}
           {m.groups.map((g) => (
             <Group g={g} fixed={narrowed}>
@@ -284,6 +284,7 @@ export function shellSidebar(_view: unknown, m: ShellSidebarModel) {
             </Group>
           ))}
         </Fold>}
+        {m.find.empty && <NoMatch f={m.find} />}
         <Archived a={m.archived} fixed={narrowed} />
       </col>
       <Hairline />
