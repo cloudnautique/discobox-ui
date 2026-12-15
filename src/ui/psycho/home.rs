@@ -9,11 +9,11 @@ use super::Action;
 use super::boxes::{self, BoxItem, BoxKey};
 use crate::activity::Activity;
 use crate::app::State;
-use crate::app::harness_check::Outcome;
 use crate::app::home::{agent_state, totals};
 use crate::app::managers;
 use crate::app::shell::Health;
 use crate::app::{BoxRef, Host};
+use crate::features::harness::Outcome;
 use crate::model::Sandbox;
 use crate::resources::{Sort, bytes};
 use serde::Serialize;
@@ -326,7 +326,7 @@ fn harness(s: &State) -> Option<HomeHarness> {
         let Some(state) = s.shell.configs(&h.id) else { continue };
         for c in state.configs.iter().flatten().filter(|c| c.configured != Some(false)) {
             let is_default = state.default.as_deref() == Some(&c.id);
-            let checked = s.harness_check(&h.id, &c.id).is_some_and(|c| c.outcome == Outcome::Passed);
+            let checked = s.harness_check(&h.id, &c.id).is_some_and(|c| c.outcome() == Outcome::Passed);
             let note = format!(
                 "{}{}",
                 if checked { "Checked" } else { s.harness_login(&h.id, c).title() },

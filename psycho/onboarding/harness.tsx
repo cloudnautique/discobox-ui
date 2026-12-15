@@ -138,7 +138,7 @@ export function onboardingHarness(_view: unknown, m: HarnessStepModel) {
               <text size={13} weight={600} color="text">{m.name !== "" ? `${m.name} signs in the way it always does, in a box of its own.` : "Pick a harness first."}</text>
               {m.signedIn
                 ? <row gap={8} align="center"><Dot color="text" size={6} /><text size={12} color="text">{m.signIn}</text></row>
-                : picked && <row><Btn k="onboarding-sign-in" onPress={() => dispatch({ type: "harnessSignIn", host: m.host ?? "", id: m.id ?? "" })}>{m.signingIn ? "Continue signing in" : `Sign ${m.name} in`}</Btn></row>}
+                : picked && <row><Btn k="onboarding-sign-in" onPress={() => dispatch({ type: "harness", action: { kind: "signIn", host: m.host ?? "", id: m.id ?? "" } })}>{m.signingIn ? "Continue signing in" : `Sign ${m.name} in`}</Btn></row>}
             </col>
           </Section>
           <Section n="3" title="Check it runs" done={m.ready}>
@@ -147,11 +147,11 @@ export function onboardingHarness(_view: unknown, m: HarnessStepModel) {
               {m.steps.length === 0 && (
                 <row pt={2}>
                   <Btn k="onboarding-check" help={CHECK_HELP} disabled={!m.signedIn || m.checking}
-                    onPress={() => dispatch({ type: "harnessRunCheck", host: m.host ?? "", id: m.id ?? "" })}>Run the check</Btn>
+                    onPress={() => dispatch({ type: "harness", action: { kind: "runCheck", host: m.host ?? "", id: m.id ?? "" } })}>Run the check</Btn>
                 </row>
               )}
               {m.steps.length > 0 && !m.checking && !m.ready && (
-                <row pt={4}><Btn k="onboarding-check-again" onPress={() => dispatch({ type: "harnessRunCheck", host: m.host ?? "", id: m.id ?? "" })}>Run the check again</Btn></row>
+                <row pt={4}><Btn k="onboarding-check-again" onPress={() => dispatch({ type: "harness", action: { kind: "runCheck", host: m.host ?? "", id: m.id ?? "" } })}>Run the check again</Btn></row>
               )}
               {m.problem !== undefined && <text {...T.caption} color="accent" wrap>{m.problem}</text>}
               <text {...T.caption} color="text-tertiary" wrap pt={4}>{CHECK_HELP}</text>

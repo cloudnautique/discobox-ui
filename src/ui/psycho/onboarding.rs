@@ -4,8 +4,8 @@
 use super::Action;
 use super::harnesses::{CheckStep, steps};
 use crate::app::State;
-use crate::app::harness_check::Outcome;
 use crate::app::shell::Page;
+use crate::features::harness::Outcome;
 use crate::features::onboarding::Step;
 use serde::Serialize;
 
@@ -157,7 +157,7 @@ pub fn harness_step(s: &State, animate: bool) -> HarnessStepModel {
     let sign_in = login.map_or_else(String::new, |l| l.title().to_owned());
     let signing_in = picked.as_ref().is_some_and(|(h, i)| s.signing_in(h, i));
     let check = picked.as_ref().and_then(|(h, i)| s.harness_check(h, i));
-    let ready = check.is_some_and(|c| c.outcome == Outcome::Passed);
+    let ready = check.is_some_and(|c| c.outcome() == Outcome::Passed);
     let (start, start_note) = start_button(s, &name, ready, computer.as_deref());
     let start_note = start_note.or_else(|| s.onboarding.note().clone());
     HarnessStepModel {
@@ -174,8 +174,8 @@ pub fn harness_step(s: &State, animate: bool) -> HarnessStepModel {
         signing_in,
         sign_in,
         steps: check.map(steps).unwrap_or_default(),
-        checking: check.is_some_and(|c| c.outcome == Outcome::Running),
-        problem: check.and_then(|c| c.failure.as_ref().map(|(_, why)| why.clone()).or_else(|| c.cleanup.clone())),
+        checking: check.is_some_and(|c| c.outcome() == Outcome::Running),
+        problem: check.and_then(|c| c.failure().as_ref().map(|(_, why)| why.clone()).or_else(|| c.cleanup().clone())),
         ready,
         can_cancel: !crate::app::managers::derive(s.scoped_hosts()).managers.is_empty(),
         start,

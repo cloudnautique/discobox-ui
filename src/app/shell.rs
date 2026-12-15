@@ -392,8 +392,6 @@ pub struct Shell {
     /// Files fills the workspace (*Maximize*) instead of splitting it with the terminal. Reset
     /// whenever Files opens.
     pub files_max: bool,
-    /// Signing a harness in, from a box of its own.
-    pub signin: super::signin::Flow,
     /// The sidebar's Archived section is open.
     pub archived_open: bool,
     /// Archived boxes ticked for Purge.
@@ -410,15 +408,10 @@ pub struct Shell {
     pub steps_open: Option<super::BoxRef>,
     pub panel: Panel,
     harnesses: BTreeMap<String, Harnesses>,
-    pub checks: super::harness_check::Checks,
     /// A manager's reports and wakes, by computer and box.
     pub manager_files: BTreeMap<(String, String), super::manager_files::ManagerFiles>,
     /// Home's feed and when it was last viewed.
     pub home: super::home::HomeState,
-    /// The box each running check made, until it is removed.
-    pub(super) check_boxes: BTreeMap<(String, String), String>,
-    /// The connections whose leftover check boxes were already cleared.
-    pub(super) check_swept: std::collections::HashSet<(String, u64)>,
 }
 
 impl Shell {
@@ -837,8 +830,7 @@ impl State {
             self.open_onboarding_agent(&sel);
         }
         self.tick_onboarding();
-        self.tick_signin(now);
-        self.sweep_check_boxes();
+        self.tick_harness();
         if self.selected.is_some() && !self.on_onboarding_agent() && !self.on_signin() {
             self.shell.page = Page::Box;
         }
@@ -974,7 +966,7 @@ impl State {
         let login = self.harness_login_decided(host, config);
         let declared: Vec<&str> = config.secrets.iter().flatten().map(|s| s.name.as_str()).collect();
         let read = self.shell.harnesses.get(host).and_then(|h| h.logins.get(&config.id)).and_then(|r| r.login);
-        let checked = self.harness_check(host, &config.id).map(|c| format!("{:?}", c.outcome));
+        let checked = self.harness_check(host, &config.id).map(|c| format!("{:?}", c.outcome()));
         crate::diag::log_changed(
             &format!("signin.{host}.{}", config.id),
             "signin",
@@ -1004,8 +996,9 @@ impl State {
             .unwrap_or(Login::Unknown);
         // A check that started the harness and got its answer is evidence it is signed in, for a
         // saved login that is expired or says nothing. A refusal the server recorded stands.
-        let checked =
-            self.harness_check(host, &config.id).is_some_and(|c| c.outcome == super::harness_check::Outcome::Passed);
+        let checked = self
+            .harness_check(host, &config.id)
+            .is_some_and(|c| c.outcome() == crate::features::harness::Outcome::Passed);
         if checked && matches!(read, Login::Expired | Login::Unknown) { Login::Saved } else { read }
     }
 
@@ -1027,7 +1020,7 @@ impl State {
             .filter(|h| !h.reading)
             .map(|h| h.next)
             .chain(self.manager_files_wake())
-            .chain(self.signin_wake())
+            .chain(self.harness.signin_wake())
             .reduce(f64::min)
     }
 

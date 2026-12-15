@@ -160,7 +160,7 @@ impl Onboarding {
         let v = cx.view();
         let known = self.offered_harnesses(&v).iter().any(|o| o.host == host && o.config.id == id);
         let running = self.chosen.as_ref().or(self.harness(&v).as_ref()).is_some_and(|(h, i)| {
-            v.harness_check(h, i).is_some_and(|c| c.outcome == crate::app::harness_check::Outcome::Running)
+            v.harness_check(h, i).is_some_and(|c| c.outcome() == crate::features::harness::Outcome::Running)
         });
         if known && !running {
             self.chosen = Some((host.to_owned(), id.to_owned()));

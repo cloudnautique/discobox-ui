@@ -15,7 +15,7 @@ function Header({ m }: { m: SignInModel }) {
           <text size={13} weight={600} color="text" noWrap truncate>{`Sign ${m.harness} in`}</text>
           <text {...T.caption} noWrap truncate>In a box of its own · nothing is saved until you say so</text>
         </col>
-        {m.canCancel && <Btn k="signin-cancel" kind="ghost" onPress={() => dispatch({ type: "signInCancel" })}>Cancel</Btn>}
+        {m.canCancel && <Btn k="signin-cancel" kind="ghost" onPress={() => dispatch({ type: "harness", action: { kind: "signInCancel" } })}>Cancel</Btn>}
       </row>
       <Hairline />
     </col>
@@ -42,8 +42,8 @@ function Status({ m }: { m: SignInModel }) {
       )}
       {m.error !== undefined && <text key="signin-error" size={12} color="accent" wrap>{m.error}</text>}
       <row gap={8}>
-        {m.canSave && <Btn k="signin-save" kind="primary" onPress={() => dispatch({ type: "signInSave" })}>Save this sign-in</Btn>}
-        {m.canRetry && <Btn k="signin-retry" kind="primary" onPress={() => dispatch({ type: "signInRetry" })}>Try again</Btn>}
+        {m.canSave && <Btn k="signin-save" kind="primary" onPress={() => dispatch({ type: "harness", action: { kind: "signInSave" } })}>Save this sign-in</Btn>}
+        {m.canRetry && <Btn k="signin-retry" kind="primary" onPress={() => dispatch({ type: "harness", action: { kind: "signInRetry" } })}>Try again</Btn>}
       </row>
     </col>
   );

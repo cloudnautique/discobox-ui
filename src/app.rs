@@ -8,7 +8,7 @@
 pub mod actions;
 pub mod audit_tools;
 pub mod editor;
-pub mod harness_check;
+mod harness_glue;
 pub mod home;
 pub mod manager_files;
 pub mod managers;
@@ -16,7 +16,6 @@ pub mod new_box;
 mod onboard;
 pub mod shell;
 pub mod shells;
-pub mod signin;
 pub mod task_rail;
 pub(crate) mod terminal;
 
@@ -413,13 +412,12 @@ pub enum Msg {
     ShellHarnesses(shell::Reply),
     HarnessLogin(Box<shell::LoginReply>),
     HarnessDefault(shell::DefaultReply),
-    HarnessCheck(harness_check::Update),
+    Harness(Box<crate::features::harness::HarnessMsg>),
     ManagerFiles(manager_files::Reply),
     Onboarding(Box<onboarding::OnboardingMsg>),
     /// An answer for one connection of one computer; dropped, in one place, once that connection
     /// has been replaced.
     Host(Scope, HostMsg),
-    SignIn(Box<signin::Update>),
     PoolResources(pool_resources::Target, pool_resources::Reply),
     ActionDone {
         target: BoxRef,
@@ -490,6 +488,8 @@ pub struct State {
     pub github: crate::features::github::Github,
     /// The conversation that makes a manager (Getting started).
     pub onboarding: onboarding::Onboarding,
+    /// Harness checks and sign-in.
+    pub harness: crate::features::harness::Harness,
     pub pool_resources: Option<pool_resources::Resources>,
     pub hosts: Vec<Host>,
     inventory_revision: u64,
@@ -593,6 +593,7 @@ impl State {
             shell: Default::default(),
             github: Default::default(),
             onboarding: Default::default(),
+            harness: Default::default(),
             hosts,
             inventory_revision: 0,
             activity_revision: 0,
@@ -707,6 +708,8 @@ impl State {
             shell: &self.shell,
             approvals: &self.approvals,
             selected: self.selected.as_ref(),
+            ledger: &self.ledger,
+            harness: Some(&self.harness),
         }
     }
 
@@ -864,6 +867,16 @@ impl State {
                 }
             }
             Effect::OpenOnboarding(step) => self.open_onboarding(step),
+            Effect::LedgerRecord { address, id, purpose } => self.ledger.record(&address, &id, purpose),
+            Effect::LedgerForget { address, id } => self.ledger.forget(&address, &id),
+            Effect::NameBox { target, name, tags } => self.spawn_meta(&target, &name, tags, None),
+            Effect::BoxRemoved { host, id } => {
+                if let Some(h) = self.hosts.iter_mut().find(|h| h.id == host) {
+                    h.boxes.retain(|b| b.id != id);
+                }
+            }
+            Effect::ClearBoxSelection => self.box_selection.clear(),
+            Effect::RereadHarness { host, harness } => self.reread_harness(&host, &harness),
             Effect::Github(command) => self.github.apply(command),
             #[cfg(test)]
             Effect::Cycle => {
@@ -1448,10 +1461,9 @@ impl State {
             Msg::ShellHarnesses(reply) => self.apply_shell_harnesses(reply, now),
             Msg::HarnessLogin(reply) => self.apply_harness_login(*reply, now),
             Msg::HarnessDefault(reply) => self.apply_harness_default(reply),
-            Msg::HarnessCheck(update) => self.apply_harness_check(update),
+            Msg::Harness(message) => self.update_harness(*message),
             Msg::ManagerFiles(reply) => self.apply_manager_files(reply),
             Msg::Onboarding(message) => self.update_onboarding(*message),
-            Msg::SignIn(update) => self.apply_signin(*update),
             Msg::PoolResources(target, reply) => self.apply_pool_reply(target, reply),
             Msg::Github(message) => {
                 if self.host(&message.scope().host).is_some_and(|h| h.generation == message.scope().generation) {

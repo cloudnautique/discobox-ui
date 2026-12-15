@@ -217,8 +217,8 @@ fn checked_step() -> State {
         s.tick(10.0 + f64::from(t));
     }
     assert_eq!(
-        s.harness_check("demo", "demo-harness").map(|c| c.outcome),
-        Some(crate::app::harness_check::Outcome::Passed)
+        s.harness_check("demo", "demo-harness").map(|c| c.outcome()),
+        Some(crate::features::harness::Outcome::Passed)
     );
     s
 }

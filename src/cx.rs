@@ -11,7 +11,9 @@ use crate::api::Api;
 use crate::app::shell::{Page, Shell};
 use crate::app::{BoxRef, Host, Msg};
 use crate::approvals::Approvals;
+use crate::features::harness::Harness;
 use crate::jobs::{Jobs, Scope, Scoped};
+use crate::ledger::Ledger;
 use crate::prefs::Prefs;
 use std::collections::VecDeque;
 
@@ -39,6 +41,18 @@ pub enum Effect {
     BoxMade { host: String, generation: u64, sandbox: Box<crate::model::Sandbox> },
     /// Opens a step of onboarding in place of any box.
     OpenOnboarding(crate::features::onboarding::Step),
+    /// This desktop made the box `id` on the server at `address` (it may later remove it).
+    LedgerRecord { address: String, id: String, purpose: crate::ledger::Purpose },
+    /// The box `id` on the server at `address` is gone; the ledger drops it.
+    LedgerForget { address: String, id: String },
+    /// Names and tags a box the server made.
+    NameBox { target: BoxRef, name: String, tags: std::collections::BTreeMap<String, String> },
+    /// The inventory no longer lists this box (a box a flow removed).
+    BoxRemoved { host: String, id: String },
+    /// No boxes are ticked in the sidebar.
+    ClearBoxSelection,
+    /// Reads a harness's configuration and login again, now.
+    RereadHarness { host: String, harness: String },
     /// Something the GitHub access flow does.
     Github(crate::features::github::Command),
     /// Asks for itself again: only for the test of the depth limit.
@@ -84,6 +98,11 @@ pub struct View<'a> {
     pub shell: &'a Shell,
     pub approvals: &'a Approvals,
     pub selected: Option<&'a BoxRef>,
+    /// What this desktop recorded making.
+    pub ledger: &'a Ledger,
+    /// The harness checks and sign-in. Absent while the harness feature itself is being called
+    /// (it reads its own state directly).
+    pub harness: Option<&'a Harness>,
 }
 
 /// The computers the person is looking at: the one in scope, or all.
@@ -114,8 +133,8 @@ impl<'a> View<'a> {
         self.find_box(r).map(|b| b.title().to_string()).unwrap_or_else(|| r.id.clone())
     }
 
-    pub fn harness_check(&self, host: &str, harness: &str) -> Option<&'a crate::app::harness_check::Check> {
-        self.shell.checks.get(host, harness)
+    pub fn harness_check(&self, host: &str, harness: &str) -> Option<&'a crate::features::harness::Check> {
+        self.harness?.check(host, harness)
     }
 }
 
@@ -125,6 +144,8 @@ pub struct Cx<'a> {
     shell: &'a Shell,
     approvals: &'a Approvals,
     selected: Option<&'a BoxRef>,
+    ledger: &'a Ledger,
+    harness: Option<&'a Harness>,
     prefs: &'a mut Prefs,
     prefs_patched: &'a mut bool,
     jobs: &'a mut Jobs<Msg>,
@@ -142,6 +163,8 @@ impl<'a> Cx<'a> {
         shell: &'a Shell,
         approvals: &'a Approvals,
         selected: Option<&'a BoxRef>,
+        ledger: &'a Ledger,
+        harness: Option<&'a Harness>,
         prefs: &'a mut Prefs,
         prefs_patched: &'a mut bool,
         jobs: &'a mut Jobs<Msg>,
@@ -149,7 +172,21 @@ impl<'a> Cx<'a> {
         effects: &'a mut Effects,
         depth: usize,
     ) -> Cx<'a> {
-        Cx { now, hosts, shell, approvals, selected, prefs, prefs_patched, jobs, notice, effects, depth }
+        Cx {
+            now,
+            hosts,
+            shell,
+            approvals,
+            selected,
+            ledger,
+            harness,
+            prefs,
+            prefs_patched,
+            jobs,
+            notice,
+            effects,
+            depth,
+        }
     }
 
     /// Everything this call may read, for the code that only reads.
@@ -161,6 +198,8 @@ impl<'a> Cx<'a> {
             shell: self.shell,
             approvals: self.approvals,
             selected: self.selected,
+            ledger: self.ledger,
+            harness: self.harness,
         }
     }
 
@@ -222,12 +261,21 @@ impl<'a> Cx<'a> {
 #[macro_export]
 macro_rules! cx {
     ($state:expr) => {
+        $crate::cx!($state, Some(&$state.harness))
+    };
+    // For the harness feature's own calls, which hold `&mut` to it: it isn't lent to itself.
+    ($state:expr, without_harness) => {
+        $crate::cx!($state, None)
+    };
+    ($state:expr, $harness:expr) => {
         $crate::cx::Cx::new(
             $state.now,
             &$state.hosts,
             &$state.shell,
             &$state.approvals,
             $state.selected.as_ref(),
+            &$state.ledger,
+            $harness,
             &mut $state.prefs,
             &mut $state.prefs_patched,
             &mut $state.jobs,
@@ -250,6 +298,8 @@ macro_rules! view {
             shell: &$state.shell,
             approvals: &$state.approvals,
             selected: $state.selected.as_ref(),
+            ledger: &$state.ledger,
+            harness: Some(&$state.harness),
         }
     };
 }
@@ -262,6 +312,7 @@ mod tests {
     fn cx<'a>(
         shell: &'a Shell,
         approvals: &'a Approvals,
+        ledger: &'a Ledger,
         hosts: &'a [Host],
         prefs: &'a mut Prefs,
         patched: &'a mut bool,
@@ -269,7 +320,7 @@ mod tests {
         notice: &'a mut Option<(String, bool)>,
         effects: &'a mut Effects,
     ) -> Cx<'a> {
-        Cx::new(1.0, hosts, shell, approvals, None, prefs, patched, jobs, notice, effects, 0)
+        Cx::new(1.0, hosts, shell, approvals, None, ledger, None, prefs, patched, jobs, notice, effects, 0)
     }
 
     #[test]
@@ -277,7 +328,9 @@ mod tests {
         let (mut prefs, mut patched, mut jobs, mut notice, mut effects) =
             (Prefs::default(), false, Jobs::<Msg>::new(), None, Effects::default());
         let (shell, approvals) = (Shell::default(), Approvals::default());
-        let mut cx = cx(&shell, &approvals, &[], &mut prefs, &mut patched, &mut jobs, &mut notice, &mut effects);
+        let ledger = Ledger::default();
+        let mut cx =
+            cx(&shell, &approvals, &ledger, &[], &mut prefs, &mut patched, &mut jobs, &mut notice, &mut effects);
         cx.emit(Effect::RefreshHost("a".into()));
         cx.emit(Effect::SelectBox(BoxRef::new("a", "x")));
         cx.emit(Effect::RefreshHost("b".into()));
@@ -297,7 +350,9 @@ mod tests {
         let (mut prefs, mut patched, mut jobs, mut notice, mut effects) =
             (Prefs::default(), false, Jobs::<Msg>::new(), None, Effects::default());
         let (shell, approvals) = (Shell::default(), Approvals::default());
-        let mut cx = cx(&shell, &approvals, &[], &mut prefs, &mut patched, &mut jobs, &mut notice, &mut effects);
+        let ledger = Ledger::default();
+        let mut cx =
+            cx(&shell, &approvals, &ledger, &[], &mut prefs, &mut patched, &mut jobs, &mut notice, &mut effects);
         assert!(cx.host("a").is_none() && cx.api("a").is_none());
         let before = cx.prefs().confirm_shell_close;
         cx.patch_prefs(|p| p.confirm_shell_close = !before);

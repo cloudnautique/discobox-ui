@@ -360,13 +360,9 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         Action::OnboardingCancel {} | Action::Onboarding { .. } | Action::Github { .. } => onboarding::apply(s, action),
         Action::HarnessesTab { .. }
         | Action::HarnessMakeDefault { .. }
-        | Action::HarnessRunCheck { .. }
+        | Action::Harness { .. }
         | Action::HarnessManage {}
-        | Action::HarnessSettings { .. }
-        | Action::HarnessSignIn { .. }
-        | Action::SignInSave {}
-        | Action::SignInCancel {}
-        | Action::SignInRetry {} => harnesses::apply(s, action),
+        | Action::HarnessSettings { .. } => harnesses::apply(s, action),
         Action::RunCommand { .. } => commands::apply(s, action, tx),
         Action::ClosePool {}
         | Action::RefreshPool {}

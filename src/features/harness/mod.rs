@@ -1,0 +1,93 @@
+//! Harnesses, from the new shell's side (docs/design/new-shell/SPEC.md §6 and the sign-in item of
+//! RESEARCH-8-10): the *check* that a harness runs (a short-lived box that says hello), and
+//! *signing in* to one (a box of its own with its terminal live). Both make boxes on a computer
+//! and both must remove them, so they share the removal and the leftovers sweep. The rest of the
+//! app asks and reads through `Harness`'s methods; what it needs of others it asks for with
+//! `Effect`s.
+
+use crate::app::Msg;
+use crate::cx::Cx;
+use serde::{Deserialize, Serialize};
+
+mod check;
+mod signin;
+use check::Checks;
+pub use check::{Check, Outcome, STEPS, TAG as CHECK_TAG, Update as CheckUpdate};
+use signin::Flow;
+pub use signin::{Phase, Retry, SignIn, TAG as SIGNIN_TAG, Update as SignInUpdate};
+
+/// What a person can do about a harness's check or sign-in (from the views).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
+pub enum HarnessAction {
+    /// *Run the check* on a harness card.
+    RunCheck { host: String, id: String },
+    /// *Sign X in*: a box of its own on the harness, with its terminal live.
+    SignIn { host: String, id: String },
+    /// *Save this sign-in*, for every box that runs the harness.
+    SignInSave {},
+    /// *Cancel*: nothing is saved, and the sign-in box is removed.
+    SignInCancel {},
+    /// *Try again*, after a failure.
+    SignInRetry {},
+}
+
+/// What a job of this feature brings back. A stale one (another connection, another run) is
+/// dropped by the code that applies it, though the box it names is still removed.
+pub enum HarnessMsg {
+    Check(CheckUpdate),
+    SignIn(Box<SignInUpdate>),
+}
+
+impl From<HarnessMsg> for Msg {
+    fn from(m: HarnessMsg) -> Msg {
+        Msg::Harness(Box::new(m))
+    }
+}
+
+#[derive(Default)]
+pub struct Harness {
+    /// The last check of each harness, and the counter that numbers runs.
+    checks: Checks,
+    /// The box each running check made, until it is removed.
+    check_boxes: std::collections::BTreeMap<(String, String), String>,
+    /// The connections whose leftover check boxes were already cleared.
+    check_swept: std::collections::HashSet<(String, u64)>,
+    /// Signing a harness in, from a box of its own.
+    signin: Flow,
+}
+
+impl Harness {
+    /// The flow under way, to set up what a test needs.
+    #[cfg(test)]
+    pub(crate) fn signin_mut(&mut self) -> Option<&mut SignIn> {
+        self.signin.current.as_mut()
+    }
+
+    /// What a person asked for.
+    pub fn act(&mut self, cx: &mut Cx, action: HarnessAction) {
+        match action {
+            HarnessAction::RunCheck { host, id } => self.run_check(cx, &host, &id),
+            HarnessAction::SignIn { host, id } => self.start_signin(cx, &host, &id),
+            HarnessAction::SignInSave {} => self.save_signin(cx),
+            HarnessAction::SignInCancel {} => self.cancel_signin(cx),
+            HarnessAction::SignInRetry {} => self.retry_signin(cx),
+        }
+    }
+
+    /// What a job brought back.
+    pub fn update(&mut self, cx: &mut Cx, msg: HarnessMsg) {
+        match msg {
+            HarnessMsg::Check(update) => self.apply_check(cx, update),
+            HarnessMsg::SignIn(update) => self.apply_signin(cx, *update),
+        }
+    }
+
+    /// Every tick while the new shell shows: the sign-in box is watched, and boxes a check left
+    /// behind are cleared once per connection.
+    pub fn tick(&mut self, cx: &mut Cx) {
+        self.tick_signin(cx);
+        self.sweep(cx);
+    }
+}

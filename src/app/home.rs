@@ -136,7 +136,8 @@ fn seen(b: &Sandbox, wall: f64) -> Seen {
         title: b.title().to_owned(),
         state: reported_state(b, wall),
         archived: b.is_archived(),
-        transient: b.tag(super::signin::TAG).is_some() || b.tag(super::harness_check::TAG).is_some(),
+        transient: b.tag(crate::features::harness::SIGNIN_TAG).is_some()
+            || b.tag(crate::features::harness::CHECK_TAG).is_some(),
     }
 }
 

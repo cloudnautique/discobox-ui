@@ -65,12 +65,12 @@ function Card({ c }: { c: HarnessCard }) {
       </row>
       <row w="full" gap={6} align="center">
         {!c.setUp
-          ? <Btn k={key("set-up")} onPress={() => dispatch({ type: "harnessSignIn", host: c.host, id: c.id })}>{c.signingIn ? "Continue signing in" : "Set up"}</Btn>
+          ? <Btn k={key("set-up")} onPress={() => dispatch({ type: "harness", action: { kind: "signIn", host: c.host, id: c.id } })}>{c.signingIn ? "Continue signing in" : "Set up"}</Btn>
           : (
             <row gap={6} align="center">
-              {c.canSignIn && <Btn k={key("sign-in")} kind="primary" onPress={() => dispatch({ type: "harnessSignIn", host: c.host, id: c.id })}>{c.signingIn ? "Continue signing in" : c.signInAgain ? "Sign in again" : "Sign in"}</Btn>}
+              {c.canSignIn && <Btn k={key("sign-in")} kind="primary" onPress={() => dispatch({ type: "harness", action: { kind: "signIn", host: c.host, id: c.id } })}>{c.signingIn ? "Continue signing in" : c.signInAgain ? "Sign in again" : "Sign in"}</Btn>}
               {!c.isDefault && <Btn k={key("default")} disabled={c.makingDefault} onPress={() => dispatch({ type: "harnessMakeDefault", host: c.host, id: c.id })}>Make default</Btn>}
-              <Btn k={key("check")} kind="ghost" help={CHECK_HELP} disabled={c.checking} onPress={() => dispatch({ type: "harnessRunCheck", host: c.host, id: c.id })}>Run the check</Btn>
+              <Btn k={key("check")} kind="ghost" help={CHECK_HELP} disabled={c.checking} onPress={() => dispatch({ type: "harness", action: { kind: "runCheck", host: c.host, id: c.id } })}>Run the check</Btn>
               {c.canSignOut && <Btn k={key("sign-out")} kind="ghost" disabled={c.isDefault} {...(c.isDefault ? {} : { onPress: () => dispatch({ type: "harnessManage" }) })}>Sign out</Btn>}
             </row>
           )}

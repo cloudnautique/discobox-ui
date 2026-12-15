@@ -284,7 +284,7 @@ impl Onboarding {
         let passed = cx
             .view()
             .harness_check(&host, &harness)
-            .is_some_and(|c| c.outcome == crate::app::harness_check::Outcome::Passed);
+            .is_some_and(|c| c.outcome() == crate::features::harness::Outcome::Passed);
         if !passed || self.starting {
             return;
         }

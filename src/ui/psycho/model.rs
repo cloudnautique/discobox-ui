@@ -385,10 +385,9 @@ pub enum Action {
         host: String,
         id: String,
     },
-    /// *Run the check* on a harness card.
-    HarnessRunCheck {
-        host: String,
-        id: String,
+    /// A harness's check or sign-in (`features/harness`).
+    Harness {
+        action: crate::features::harness::HarnessAction,
     },
     /// *Set up* and *Sign out*: harness management, where a harness signs out.
     HarnessManage {},
@@ -398,17 +397,6 @@ pub enum Action {
         id: String,
     },
     // Signing a harness in (`signin.rs`).
-    /// *Sign X in*: a box of its own on the harness, with its terminal live.
-    HarnessSignIn {
-        host: String,
-        id: String,
-    },
-    /// *Save this sign-in*, for every box that runs the harness.
-    SignInSave {},
-    /// *Cancel*: nothing is saved, and the sign-in box is removed.
-    SignInCancel {},
-    /// *Try again*, after a failure.
-    SignInRetry {},
     // The Commands sheet (`commands.rs`).
     /// Closes the sheet and runs a leader command.
     RunCommand {

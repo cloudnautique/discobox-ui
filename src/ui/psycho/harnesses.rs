@@ -5,8 +5,8 @@
 use super::Action;
 use super::usage::Number;
 use crate::app::State;
-use crate::app::harness_check::{Outcome, STEPS};
 use crate::app::shell::{HarnessTab, Page};
+use crate::features::harness::{Outcome, STEPS};
 use serde::Serialize;
 
 /// One of the check's four steps.
@@ -219,21 +219,21 @@ pub fn shown(s: &State) -> Option<HarnessTab> {
     }
 }
 
-pub(super) fn steps(check: &crate::app::harness_check::Check) -> Vec<CheckStep> {
+pub(super) fn steps(check: &crate::features::harness::Check) -> Vec<CheckStep> {
     STEPS
         .iter()
         .enumerate()
         .map(|(i, title)| {
-            let state = if check.failure.as_ref().is_some_and(|(at, _)| *at == i) {
+            let state = if check.failure().as_ref().is_some_and(|(at, _)| *at == i) {
                 "failed"
-            } else if i < check.seen.len() {
+            } else if i < check.seen().len() {
                 "done"
             } else if check.now() == Some(i) {
                 "now"
             } else {
                 "next"
             };
-            CheckStep { title: (*title).into(), state: state.into(), result: check.seen.get(i).cloned() }
+            CheckStep { title: (*title).into(), state: state.into(), result: check.seen().get(i).cloned() }
         })
         .collect()
 }
@@ -267,7 +267,7 @@ pub fn model(s: &State, tab: HarnessTab, animate: bool, width: f32) -> Harnesses
             let check = s.harness_check(&h.id, &c.id);
             let set_up = c.configured != Some(false);
             let login = s.harness_login(&h.id, c);
-            let status = match (set_up, check.map(|c| c.outcome)) {
+            let status = match (set_up, check.map(|c| c.outcome())) {
                 (false, _) => "Not set up".to_owned(),
                 (true, Some(Outcome::Running)) => "Running its check…".to_owned(),
                 (true, Some(Outcome::Passed)) => format!("{} \u{b7} checked", login.title()),
@@ -275,7 +275,7 @@ pub fn model(s: &State, tab: HarnessTab, animate: bool, width: f32) -> Harnesses
                 (true, None) => format!("{} \u{b7} not checked yet", login.title()),
             };
             let problem =
-                check.and_then(|c| c.failure.as_ref().map(|(_, why)| why.clone()).or_else(|| c.cleanup.clone()));
+                check.and_then(|c| c.failure().as_ref().map(|(_, why)| why.clone()).or_else(|| c.cleanup().clone()));
             cards.push(HarnessCard {
                 host: h.id.clone(),
                 id: c.id.clone(),
@@ -289,7 +289,7 @@ pub fn model(s: &State, tab: HarnessTab, animate: bool, width: f32) -> Harnesses
                 is_default: state.default.as_deref() == Some(&c.id),
                 set_up,
                 steps: check.map(steps).unwrap_or_default(),
-                checking: check.is_some_and(|c| c.outcome == Outcome::Running),
+                checking: check.is_some_and(|c| c.outcome() == Outcome::Running),
                 problem,
                 making_default: state.making_default.as_deref() == Some(&c.id),
             });
@@ -316,12 +316,8 @@ pub fn apply(s: &mut State, action: Action) {
             }
         }
         Action::HarnessMakeDefault { host, id } => s.make_default_harness(&host, &id),
-        Action::HarnessRunCheck { host, id } => s.run_harness_check(&host, &id),
+        Action::Harness { action } => s.act_harness(action),
         // Signing in and out is harness management's: a box of its own, then review and save.
-        Action::HarnessSignIn { host, id } => s.start_sign_in(&host, &id),
-        Action::SignInSave {} => s.save_sign_in(),
-        Action::SignInCancel {} => s.cancel_sign_in(),
-        Action::SignInRetry {} => s.retry_sign_in(),
         Action::HarnessSettings { host, id } => crate::settings::open_harness_settings(s, &host, &id),
         Action::HarnessManage {} => crate::settings::open(s, Some(crate::settings::Tab::Harnesses)),
         _ => {}

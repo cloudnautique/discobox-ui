@@ -4,7 +4,7 @@
 
 use crate::app::State;
 use crate::app::shell::Page;
-use crate::app::signin::{Phase, Retry};
+use crate::features::harness::{Phase, Retry};
 use serde::Serialize;
 
 #[derive(Clone, Debug, Hash, Serialize)]
@@ -39,27 +39,27 @@ pub fn shown(s: &State) -> bool {
 
 pub fn model(s: &State, animate: bool) -> SignInModel {
     let flow = s.signin().expect("a sign-in");
-    let name = flow.name.clone();
-    let (phase, status) = match flow.phase {
+    let name = flow.name().to_owned();
+    let (phase, status) = match flow.phase() {
         Phase::Starting => ("starting", "Starting a box for the sign-in…".to_owned()),
         Phase::Signing => ("signing", format!("Sign {name} in, in the terminal. Discobox is watching for it.")),
         Phase::Ready => ("ready", format!("{name} is signed in here. Save it, and every box that runs it has it.")),
         Phase::Saving => ("saving", "Saving the sign-in…".to_owned()),
         Phase::Removing => ("removing", "Removing the sign-in box…".to_owned()),
     };
-    let failed = flow.error.is_some();
+    let failed = flow.error().is_some();
     SignInModel {
         harness: name,
         phase: phase.into(),
         status,
         saves: flow.summary(),
-        error: flow.error.as_ref().map(|(_, why)| why.clone()),
-        can_retry: flow.error.as_ref().is_some_and(|(r, _)| match r {
+        error: flow.error().as_ref().map(|(_, why)| why.clone()),
+        can_retry: flow.error().as_ref().is_some_and(|(r, _)| match r {
             // A read that failed is tried again on its own; the button reads now.
             Retry::Start | Retry::Save | Retry::Remove => true,
         }),
-        can_save: flow.phase == Phase::Ready && !failed,
-        can_cancel: match flow.phase {
+        can_save: flow.phase() == Phase::Ready && !failed,
+        can_cancel: match flow.phase() {
             Phase::Signing | Phase::Ready => true,
             Phase::Starting => failed,
             Phase::Saving => false,

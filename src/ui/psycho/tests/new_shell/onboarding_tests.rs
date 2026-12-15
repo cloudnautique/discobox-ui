@@ -24,7 +24,7 @@ fn the_harness_step_picks_a_harness_runs_its_check_and_cancels_to_home() {
         if rt
             .state
             .harness_check("demo", "demo-harness")
-            .is_some_and(|c| c.outcome != crate::app::harness_check::Outcome::Running)
+            .is_some_and(|c| c.outcome() != crate::features::harness::Outcome::Running)
         {
             break;
         }
