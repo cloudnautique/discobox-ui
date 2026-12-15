@@ -235,3 +235,32 @@ fn a_confirmation_drawn_for_another_launch_does_nothing() {
     assert!(!s.prefs.editor_ssh_configured);
     assert!(matches!(s.editor.intent.as_ref().unwrap().stage, Stage::Ssh), "still asking");
 }
+
+/// A launch that worked is what the header and a linked box offer next; one that failed is not.
+#[test]
+fn a_launch_that_worked_is_remembered() {
+    let mut s = editor_fixture();
+    s.editor.demo_installed(&Editor::ALL);
+    // A finished launch reads its computer's boxes again: answered in process.
+    *s.hosts[0].client_mut() = std::sync::Arc::new(crate::client::DemoClient::new(false).posing_as_computer());
+    let answer = |s: &mut State, editor, result| {
+        let intent = Intent {
+            target: fixture_box(),
+            title: "Fixture box".into(),
+            computer: "Fixture".into(),
+            editor,
+            launcher: PathBuf::new(),
+            generation: s.hosts[0].generation(),
+            project: "project".into(),
+            cli: None,
+            stage: Stage::Running,
+        };
+        s.editor.intent = Some(intent.clone());
+        s.apply(crate::app::Msg::Editor(Box::new(Update::Opened { intent, result })), 0.0);
+        s.editor.preferred(s.prefs.last_box_editor.as_deref())
+    };
+    assert_eq!(answer(&mut s, Editor::Zed, Err(Stage::Error("no".into()))), None);
+    assert_eq!(answer(&mut s, Editor::Zed, Ok(())), Some(Editor::Zed));
+    assert_eq!(s.prefs.last_box_editor.as_deref(), Some("zed"));
+    assert_eq!(answer(&mut s, Editor::VSCode, Ok(())), Some(Editor::VSCode));
+}
