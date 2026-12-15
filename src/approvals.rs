@@ -101,13 +101,43 @@ impl Item {
     fn one_action(&self) -> bool {
         let routes = self.use_routes();
         if routes.is_empty() {
-            // A policy: one statement says what it does.
-            return self.data["policy"]["statements"].as_array().is_none_or(|s| s.len() <= 1);
+            // A policy: one plain statement says what it does; anything else is for Review.
+            return self.policy_action().is_some();
         }
         let mut kinds: Vec<Option<RouteKind>> = routes.iter().map(|r| RouteKind::of(r)).collect();
         kinds.sort_unstable();
         kinds.dedup();
         matches!(kinds.as_slice(), [Some(_)])
+    }
+
+    /// What a policy request lets its holder do, when it is exactly one `allow` statement with one
+    /// action on one resource type that Home knows how to say (`read`, `issues`). Anything else (two
+    /// statements, a `deny`, several actions, an action or type not listed, extra conditions) is
+    /// `None`, so it is read in Review.
+    pub fn policy_action(&self) -> Option<(&'static str, &'static str)> {
+        let [statement] = self.data["policy"]["statements"].as_array()?.as_slice() else { return None };
+        let statement_keys = statement.as_object()?;
+        if statement_keys.keys().any(|k| !matches!(k.as_str(), "effect" | "actions" | "resource"))
+            || statement["effect"] != "allow"
+        {
+            return None;
+        }
+        let [action] = statement["actions"].as_array()?.as_slice() else { return None };
+        let resource = statement["resource"].as_object()?;
+        if resource.len() != 1 {
+            return None;
+        }
+        let verb = match action.as_str()? {
+            "read" => "read",
+            _ => return None,
+        };
+        let noun = match resource.get("type")?.as_str()? {
+            "issue" => "issues",
+            "pull_request" => "pull requests",
+            "repository" => "repository content",
+            _ => return None,
+        };
+        Some((verb, noun))
     }
 
     /// The routes a request asks to use.

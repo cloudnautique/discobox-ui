@@ -112,6 +112,51 @@ fn allow_once_is_offered_only_when_the_card_can_say_all_of_it() {
     assert_eq!(super::super::home::action_phrase(&one), "read the repository");
 }
 
+/// A policy request is answered inline only when it is exactly one plain `allow` of one known
+/// action on one known resource type; anything else is read in Review, and the card never says
+/// "read" for what the policy doesn't plainly say.
+#[test]
+fn a_policy_is_answered_inline_only_when_it_is_exactly_one_plain_statement() {
+    let s = inline_state();
+    let base = s.approvals.rows().find(|r| r.key.id == "demo-request").unwrap().clone();
+    let with = |statements: serde_json::Value| {
+        let mut i = base.clone();
+        i.data["policy"]["statements"] = statements;
+        i
+    };
+    let plain = serde_json::json!([{"effect":"allow","actions":["read"],"resource":{"type":"issue"}}]);
+    let ok = with(plain.clone());
+    assert!(ok.answerable_inline());
+    assert_eq!(super::super::home::action_phrase(&ok), "read issues");
+    for (what, statements) in [
+        ("none", serde_json::json!([])),
+        (
+            "two statements",
+            serde_json::json!([plain[0], {"effect":"allow","actions":["read"],"resource":{"type":"pull_request"}}]),
+        ),
+        ("a deny", serde_json::json!([{"effect":"deny","actions":["read"],"resource":{"type":"issue"}}])),
+        ("two actions", serde_json::json!([{"effect":"allow","actions":["read","write"],"resource":{"type":"issue"}}])),
+        ("a write", serde_json::json!([{"effect":"allow","actions":["write"],"resource":{"type":"issue"}}])),
+        ("an unknown type", serde_json::json!([{"effect":"allow","actions":["read"],"resource":{"type":"secret"}}])),
+        (
+            "a condition",
+            serde_json::json!([{"effect":"allow","actions":["read"],"resource":{"type":"issue"},"when":{"branch":"main"}}]),
+        ),
+        (
+            "a narrowed resource",
+            serde_json::json!([{"effect":"allow","actions":["read"],"resource":{"type":"issue","label":"x"}}]),
+        ),
+    ] {
+        let item = with(statements);
+        assert!(!item.answerable_inline(), "{what} is Review only");
+        assert!(
+            super::super::home::action_phrase(&item).starts_with("use "),
+            "{what}: {}",
+            super::super::home::action_phrase(&item)
+        );
+    }
+}
+
 #[test]
 fn allow_once_answers_a_scoped_request_without_opening_the_sheet_and_the_result_shows_for_two_seconds() {
     let mut s = inline_state();
