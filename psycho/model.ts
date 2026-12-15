@@ -1181,8 +1181,8 @@ go: HomeGo,
  */
 later?: string, 
 /**
- * The managers *Recognise existing managers?* lists, each with a tick (all ticked until
- * the person unticks one). Empty for every other row.
+ * The managers *Recognise existing managers?* lists, each with a tick (none ticked until
+ * the person ticks it). Empty for every other row.
  */
 rows: Array<RecogniseRow>, 
 /**

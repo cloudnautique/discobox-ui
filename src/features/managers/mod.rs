@@ -36,8 +36,8 @@ impl ManagersMsg {
 #[derive(Default)]
 pub struct Managers {
     by_box: BTreeMap<(String, String), ManagerFiles>,
-    /// The managers the person unticked in *Recognise existing managers?* (all start ticked).
-    unticked: std::collections::BTreeSet<(String, String)>,
+    /// The managers the person ticked in *Recognise existing managers?* (none start ticked).
+    ticked: std::collections::BTreeSet<(String, String)>,
 }
 
 fn key(target: &BoxRef) -> (String, String) {

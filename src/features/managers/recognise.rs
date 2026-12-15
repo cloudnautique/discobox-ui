@@ -17,6 +17,13 @@ pub struct Candidate {
     pub ticked: bool,
 }
 
+/// The last characters of a box id (ids differ at the end more often than at the start), to tell two managers apart.
+fn short(id: &str) -> String {
+    let id = crate::activity::clean_text(id, 64);
+    let skip = id.chars().count().saturating_sub(6);
+    id.chars().skip(skip).collect()
+}
+
 /// How many managers the question lists. The rest stay as they are: neutral on cards.
 const LISTED: usize = 20;
 
@@ -27,7 +34,8 @@ impl Managers {
         if v.prefs.managers_recognised_asked {
             return Vec::new();
         }
-        v.scoped_hosts()
+        let mut listed: Vec<Candidate> = v
+            .scoped_hosts()
             .filter(|h| h.connection().is_connected())
             .flat_map(|h| {
                 unrecorded(v.ledger, h).into_iter().map(move |m| Candidate {
@@ -35,12 +43,26 @@ impl Managers {
                     id: m.id.clone(),
                     name: crate::activity::clean_text(m.title(), 60),
                     computer: crate::activity::clean_text(h.name(), 40),
-                    ticked: true,
+                    ticked: false,
                 })
             })
-            .map(|c| Candidate { ticked: !self.unticked.contains(&(c.host.clone(), c.id.clone())), ..c })
+            .map(|c| Candidate { ticked: self.ticked.contains(&(c.host.clone(), c.id.clone())), ..c })
             .take(LISTED)
-            .collect()
+            .collect();
+        // A blank name, or one that two listed managers share, can't tell them apart: the box's
+        // short id does (sec3:t9, t10).
+        for c in &mut listed {
+            if c.name.trim().is_empty() {
+                c.name = format!("Unnamed manager ({})", short(&c.id));
+            }
+        }
+        let names: Vec<String> = listed.iter().map(|c| c.name.clone()).collect();
+        for (i, c) in listed.iter_mut().enumerate() {
+            if names.iter().enumerate().any(|(j, n)| j != i && *n == c.name) {
+                c.name = format!("{} ({})", c.name, short(&c.id));
+            }
+        }
+        listed
     }
 
     /// How many managers there are to ask about, listed or not.
@@ -53,8 +75,8 @@ impl Managers {
 
     /// A tick on the question's list.
     pub fn toggle_recognise(&mut self, host: String, id: String) {
-        if !self.unticked.remove(&(host.clone(), id.clone())) {
-            self.unticked.insert((host, id));
+        if !self.ticked.remove(&(host.clone(), id.clone())) {
+            self.ticked.insert((host, id));
         }
     }
 
@@ -72,7 +94,7 @@ impl Managers {
         for (address, id) in records {
             cx.emit(Effect::LedgerRecord { address, id, purpose: Purpose::Manager });
         }
-        self.unticked.clear();
+        self.ticked.clear();
         cx.patch_prefs(|p| p.managers_recognised_asked = true);
     }
 }

@@ -368,6 +368,9 @@ fn an_approval_card_trusts_only_managers_this_desktop_made() {
     let (mut s, _) = under_a_manager();
     let listed: Vec<_> =
         need(&s).expect("the question").rows.iter().map(|r| (r.key.host.clone(), r.key.id.clone())).collect();
+    for (host, id) in &listed {
+        s.toggle_recognise_manager(host.clone(), id.clone());
+    }
     s.recognise_managers(listed);
     assert!(need(&s).is_none() && s.prefs.managers_recognised_asked);
     assert!(!card(&s).avatar.unwrap().hue.is_empty());

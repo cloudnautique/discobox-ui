@@ -144,7 +144,7 @@ pub(super) const SCENES: Scenes<State> = &[
     }),
     ("shell-home-many", home_scene),
     ("shell-home-recognise", |s| {
-        // Managers this desktop didn't make, listed by name and computer, one of them unticked.
+        // Managers this desktop didn't make, listed by name and computer, one of them ticked.
         home_scene(s);
         let mut extra = Vec::new();
         if let Some(mut h) = s.edit_host_inventory("demo") {

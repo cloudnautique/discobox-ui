@@ -25,8 +25,8 @@ pub struct HomeNeed {
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub later: Option<String>,
-    /// The managers *Recognise existing managers?* lists, each with a tick (all ticked until
-    /// the person unticks one). Empty for every other row.
+    /// The managers *Recognise existing managers?* lists, each with a tick (none ticked until
+    /// the person ticks it). Empty for every other row.
     pub rows: Vec<RecogniseRow>,
     /// Key suffix of this row's button when it confirms something (`ui::bound::suffix`): empty
     /// for rows that only navigate.
