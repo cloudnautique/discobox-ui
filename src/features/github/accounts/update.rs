@@ -150,7 +150,7 @@ impl Accounts {
                     self.accounts.retain(|a| &a.id != id);
                 }
                 if let Some(e) = &removal_error {
-                    self.error = Some(format!("Couldn’t remove it: {e}"));
+                    self.say(format!("Couldn’t remove it: {e}"));
                 }
                 if seq < self.read_seen {
                     return;
@@ -176,12 +176,23 @@ impl Accounts {
                         }
                     }
                     // The list from the last good read stays, with the reason it may be old.
-                    Err(e) => self.error = Some(format!("Couldn’t read this computer’s GitHub logins: {e}")),
-                }
-                if let Some(e) = removal_error {
-                    self.error = Some(format!("Couldn’t remove it: {e}"));
+                    Err(e) => self.say(format!("Couldn’t read this computer’s GitHub logins: {e}")),
                 }
             }
+        }
+    }
+
+    /// Says `line`. A removal that was refused keeps its line beside any that come after it, so
+    /// two refusals, or a refusal and a failed read, are all there to read.
+    fn say(&mut self, line: String) {
+        match self.error.as_mut() {
+            Some(old) if old.starts_with("Couldn’t remove it") => {
+                if !old.lines().any(|l| l == line) {
+                    old.push('\n');
+                    old.push_str(&line);
+                }
+            }
+            _ => self.error = Some(line),
         }
     }
 

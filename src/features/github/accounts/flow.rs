@@ -303,9 +303,11 @@ impl Accounts {
             return;
         }
         let id = id.to_owned();
+        let login = self.accounts.iter().find(|a| a.id == id).map(|a| a.login.clone()).unwrap_or_default();
         let counter = self.read_counter();
         jobs.spawn(move || {
-            let refused = project.api().secrets().delete(&id).err().map(|e| e.message().to_owned());
+            // Each refusal names the login it is about, so two at once say both (cx4:t10).
+            let refused = project.api().secrets().delete(&id).err().map(|e| format!("{login}: {}", e.message()));
             // Numbered when it starts, after the delete: a slower delete reads later than a quick
             // one that began after it, and keeps its result either way.
             let seq = counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;

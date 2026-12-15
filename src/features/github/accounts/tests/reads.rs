@@ -90,3 +90,29 @@ fn a_removal_is_applied_whatever_order_the_reads_land_in() {
     a.apply(&mut Ax::new(&on, &mut jobs, |u| u), read(first, None, vec![a_row], Some("not yours")));
     assert!(a.error.as_deref().is_some_and(|e| e.contains("not yours")), "{:?}", a.error);
 }
+
+/// cx4:t10. Two refusals before one frame are both said, each with its login, and a read that
+/// fails after them doesn't replace them.
+#[test]
+fn two_refused_removals_and_a_failed_read_are_all_said() {
+    let mut jobs = Jobs::<Update>::new();
+    let on = env(project("A", 1));
+    let scope = on.scope().unwrap().clone();
+    let mut a = Accounts::default();
+    let (one, two, three) = (a.next_read(), a.next_read(), a.next_read());
+    let read = |seq, secrets: Result<Vec<serde_json::Value>, String>, removal_error: Option<&str>| Update::Read {
+        scope: scope.clone(),
+        seq,
+        removed: None,
+        secrets,
+        rejections: Ok(vec![]),
+        removal_error: removal_error.map(str::to_owned),
+    };
+    a.apply(&mut Ax::new(&on, &mut jobs, |u| u), read(one, Ok(vec![]), Some("github-b: refused B")));
+    a.apply(&mut Ax::new(&on, &mut jobs, |u| u), read(two, Ok(vec![]), Some("github-a: refused A")));
+    a.apply(&mut Ax::new(&on, &mut jobs, |u| u), read(three, Err("offline".to_owned()), None));
+    let said = a.error.clone().unwrap_or_default();
+    for part in ["github-b: refused B", "github-a: refused A", "offline"] {
+        assert!(said.contains(part), "{part} missing from {said:?}");
+    }
+}
