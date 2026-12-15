@@ -252,12 +252,18 @@ fn github_accounts_live_in_settings_credentials() {
 fn catalog_buttons_open_sheets_and_refuse_when_busy() {
     use super::super::settings::CredentialMode;
     let mut rt = runtime(catalog_window(Tab::Credentials), true);
-    // The GitHub section above the list pushes the first Details… below the window's fold, so
-    // the list's own button is pressed by its key.
-    let list_button = rt.a11y_json().contains("\"Details…\"");
-    assert!(list_button, "the list has a Details… button");
-    let id = area::model(&rt.state).and_then(|m| m.catalog).unwrap().credentials[0].id.clone();
-    area::apply(&mut rt.state, Action::OpenCredential { id, mode: CredentialMode::Details }, None);
+    // The GitHub section above the list pushes the first Details… below the window's fold: scroll
+    // to it, then press it as a person does (cc:t18).
+    for _ in 0..6 {
+        if rt.find("Details…").is_some_and(|(_, y)| y < 560.0) {
+            break;
+        }
+        rt.wheel(320.0, 400.0, -600.0);
+        for i in 0..20 {
+            rt.frame(1.0 + f64::from(i) * 0.02);
+        }
+    }
+    press(&mut rt, "Details…");
     let e = rt.state.credentials.editor.as_ref().expect("the credential sheet");
     assert!(e.mode == crate::credentials::Mode::Details);
 
