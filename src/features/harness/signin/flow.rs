@@ -83,7 +83,7 @@ impl Harness {
         let (host, harness, name, run) = (flow.host.clone(), flow.harness.clone(), flow.name.clone(), flow.run);
         let Some(h) = cx.host(&host) else { return };
         let Some(project) = h.project_id.clone() else { return };
-        let (api, generation) = (crate::api::Api::new(h.client.clone(), project), h.generation);
+        let (api, generation, server) = (crate::api::Api::new(h.client.clone(), project), h.generation, h.server_key());
         let new = crate::api::NewBox {
             harness: Some(harness),
             name: Some(format!("Sign in to {name}")),
@@ -92,17 +92,34 @@ impl Harness {
         };
         cx.spawn(move || {
             let result = api.boxes().create(new).map(Box::new).map_err(crate::client::ClientError::from);
-            Msg::from(super::super::HarnessMsg::SignIn(Box::new(Update::Created { host, generation, run, result })))
+            Msg::from(super::super::HarnessMsg::SignIn(Box::new(Update::Created {
+                host,
+                generation,
+                server,
+                run,
+                result,
+            })))
         });
     }
 
     pub(in crate::features::harness) fn apply_signin(&mut self, cx: &mut Cx, update: Update) {
-        let (host, generation, run) = match &update {
+        let (host, mut generation, run) = match &update {
             Update::Created { host, generation, run, .. }
             | Update::Changes { host, generation, run, .. }
             | Update::Saved { host, generation, run, .. }
             | Update::Removed { host, generation, run, .. } => (host.clone(), *generation, *run),
         };
+        // The server made the box whatever connection the answer came back on: it is recorded
+        // first, as this desktop's, and only then is it decided what to show (rule 1). If the same
+        // server is still there, the answer is read as if it had come over the current connection.
+        if let Update::Created { server, result, .. } = &update {
+            if let Ok(b) = result {
+                cx.record_made(server.clone(), b.id.clone(), crate::ledger::Purpose::Signin);
+            }
+            if let Some(h) = cx.host(&host).filter(|h| h.server_key() == *server) {
+                generation = h.generation;
+            }
+        }
         if cx.host(&host).is_none_or(|h| h.generation != generation) {
             // The connection changed, so the answer is dropped and what it was about is unknown.
             // The box we made, if we know it, still exists: it is kept, so nothing is left behind
@@ -151,9 +168,16 @@ impl Harness {
             return;
         }
         let Some(flow) = self.signin.current.as_mut().filter(|f| f.run == run) else {
-            // A cancelled or replaced sign-in: a box it made still has to go.
-            if let Update::Created { result: Ok(b), .. } = update {
-                self.remove_orphan(cx, &host, &b.id);
+            // A cancelled or replaced sign-in: a box it made still has to go, and once it has, it
+            // leaves the ledger.
+            match update {
+                Update::Created { result: Ok(b), .. } => self.remove_orphan(cx, &host, &b.id),
+                Update::Removed { orphan: Some(id), result: Ok(()), .. } => {
+                    if let Some(h) = cx.host(&host) {
+                        cx.emit(Effect::LedgerForget { address: h.server_key(), id });
+                    }
+                }
+                _ => {}
             }
             return;
         };
@@ -164,11 +188,6 @@ impl Harness {
                     let name = format!("Sign in to {}", flow.name);
                     let tags = BTreeMap::from([(TAG.to_owned(), crate::ledger::desktop_id().to_owned())]);
                     let named = b.title() == name && b.tag(TAG).is_some();
-                    // This desktop made it: only boxes written here are ever adopted or removed.
-                    if let Some(h) = cx.host(&host) {
-                        let address = h.server_key();
-                        cx.record_made(address, b.id.clone(), crate::ledger::Purpose::Signin);
-                    }
                     flow.box_id = Some(b.id.clone());
                     flow.phase = Phase::Signing;
                     flow.started = cx.now;
@@ -404,7 +423,13 @@ impl Harness {
                 let _ = client.perform(&request);
             }
             let result = super::super::check::remove(&client, &project, removal.as_ref());
-            Msg::from(super::super::HarnessMsg::SignIn(Box::new(Update::Removed { host, generation, run, result })))
+            Msg::from(super::super::HarnessMsg::SignIn(Box::new(Update::Removed {
+                host,
+                generation,
+                run,
+                orphan: None,
+                result,
+            })))
         });
     }
 
@@ -418,7 +443,13 @@ impl Harness {
         cx.spawn(move || {
             // Run 0 is no sign-in's: the answer is dropped, and the box is gone either way.
             let result = super::super::check::remove(&client, &project, removal.as_ref());
-            Msg::from(super::super::HarnessMsg::SignIn(Box::new(Update::Removed { host, generation, run: 0, result })))
+            Msg::from(super::super::HarnessMsg::SignIn(Box::new(Update::Removed {
+                host,
+                generation,
+                run: 0,
+                orphan: Some(box_id),
+                result,
+            })))
         });
     }
 

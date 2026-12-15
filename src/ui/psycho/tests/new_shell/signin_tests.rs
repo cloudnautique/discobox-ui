@@ -385,3 +385,49 @@ fn another_desktops_sign_in_box_is_neither_adopted_nor_removed() {
     let note = s.notice.as_ref().map(|n| n.0.clone()).unwrap_or_default();
     assert!(note.contains("left alone"), "{note}");
 }
+
+/// Rule 1: a box the server made for a sign-in is recorded even when the answer comes back over a
+/// connection that has since been replaced, so the flow keeps it and Try again makes no second one.
+#[test]
+fn a_sign_in_box_made_across_a_reconnect_is_recorded_and_kept() {
+    let mut s = harnesses_page();
+    let before = s.host("demo").unwrap().boxes.len();
+    apply(&mut s, Action::Harness { action: HarnessAction::SignIn { host: UNSET.0.into(), id: UNSET.1.into() } }, None);
+    // The answer is still on its way when the computer reconnects.
+    s.hosts[0].generation += 1;
+    let t = wait(&mut s, 100.0, 2);
+    let id = s.signin().unwrap().box_id().clone().expect("the box it made is the flow's");
+    let address = s.host("demo").unwrap().server_key();
+    assert!(s.ledger.has(&address, &id, crate::ledger::Purpose::Signin), "recorded as this desktop's");
+    assert_eq!(s.host("demo").unwrap().boxes.len(), before + 1, "and listed");
+    let _ = t;
+}
+
+/// The person left before the box came back, over a new connection: it is removed, and once it
+/// is gone it leaves the ledger too.
+#[test]
+fn an_orphaned_sign_in_box_is_removed_and_leaves_the_ledger() {
+    let mut s = harnesses_page();
+    apply(&mut s, Action::Harness { action: HarnessAction::SignIn { host: UNSET.0.into(), id: UNSET.1.into() } }, None);
+    apply(&mut s, Action::Harness { action: HarnessAction::SignInCancel {} }, None);
+    s.hosts[0].generation += 1;
+    wait(&mut s, 100.0, 6);
+    let address = s.host("demo").unwrap().server_key();
+    // Ask the server itself: the listing the app holds never saw a box whose answer was late.
+    let (client, project) = {
+        let h = s.host("demo").unwrap();
+        (h.client.clone(), h.project_id.clone().unwrap())
+    };
+    let body =
+        client.perform(&crate::client::Request::new(crate::client::Operation::Sandboxes).project(&project)).unwrap();
+    let all: crate::model::SandboxList = crate::client::decode(crate::client::Operation::Sandboxes, &body).unwrap();
+    let left: Vec<_> = all
+        .sandboxes
+        .iter()
+        .filter(|b| b.tag(crate::features::harness::SIGNIN_TAG).is_some() && !b.is_archived() && !b.is_deleted())
+        .map(|b| b.id.clone())
+        .collect();
+    assert!(left.is_empty(), "the orphan was removed, not leaked: {left:?}");
+    let held = s.ledger.ids(&address, crate::ledger::Purpose::Signin);
+    assert!(held.is_empty(), "and nothing of it is left in the ledger: {held:?}");
+}

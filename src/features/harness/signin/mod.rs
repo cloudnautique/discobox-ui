@@ -91,10 +91,37 @@ pub(super) struct Flow {
 }
 
 pub enum Update {
-    Created { host: String, generation: u64, run: u64, result: Result<Box<Sandbox>> },
-    Changes { host: String, generation: u64, run: u64, op: u64, result: Result<(String, Value)> },
-    Saved { host: String, generation: u64, run: u64, op: u64, result: Result<()> },
-    Removed { host: String, generation: u64, run: u64, result: Result<()> },
+    /// `server` is whom the create was asked of (`Host::server_key`): a box it made is recorded
+    /// under that server whatever connection the answer comes back on.
+    Created {
+        host: String,
+        generation: u64,
+        server: String,
+        run: u64,
+        result: Result<Box<Sandbox>>,
+    },
+    Changes {
+        host: String,
+        generation: u64,
+        run: u64,
+        op: u64,
+        result: Result<(String, Value)>,
+    },
+    Saved {
+        host: String,
+        generation: u64,
+        run: u64,
+        op: u64,
+        result: Result<()>,
+    },
+    /// `orphan` is the id of a box a sign-in made after the person had left it (run 0).
+    Removed {
+        host: String,
+        generation: u64,
+        run: u64,
+        orphan: Option<String>,
+        result: Result<()>,
+    },
 }
 
 impl SignIn {

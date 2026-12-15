@@ -127,6 +127,12 @@ impl Ledger {
             && self.entries.iter().any(|e| e.server == server && e.id == id && e.purpose == purpose)
     }
 
+    /// The ids held for a server and purpose (tests).
+    #[cfg(test)]
+    pub fn ids(&self, server: &str, purpose: Purpose) -> Vec<String> {
+        self.entries.iter().filter(|e| e.server == server && e.purpose == purpose).map(|e| e.id.clone()).collect()
+    }
+
     pub fn forget(&mut self, server: &str, id: &str) {
         let before = self.entries.len();
         self.entries.retain(|e| !(e.server == server && e.id == id));
