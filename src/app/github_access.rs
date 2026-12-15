@@ -358,6 +358,10 @@ impl State {
     }
 }
 
+/// What `create_with_access` made: the secret from a pasted token (id, name), why the secret it
+/// replaced could not be deleted, and the create's answer.
+pub type CreateOutcome = (Option<(String, String)>, Option<String>, Result<Vec<u8>>);
+
 /// Makes the manager's box, with the GitHub secret bound in the same transaction
 /// (`CreateSandboxBody.bindings`), after making the secret from a pasted token. Returns the secret
 /// that was made, so a failed create can keep or delete it, and the create's answer.
@@ -368,8 +372,10 @@ pub fn create_with_access(
     reach: &Reach,
     mut request: Request,
     plan: Plan,
-) -> (Option<(String, String)>, Result<Vec<u8>>) {
+) -> CreateOutcome {
     let mut made = None;
+    // Set when the earlier secret could not be deleted, so the caller keeps it to retry.
+    let mut left_behind = None;
     let secret = match plan {
         Plan::Nothing => None,
         Plan::Secret(id, _) => Some(id),
@@ -380,7 +386,11 @@ pub fn create_with_access(
                     // reason to stop.
                     let mut delete = Request::new(Operation::DeleteSecret).project(project);
                     delete.secret_id = Some(old);
-                    let _ = client.perform(&delete);
+                    if let Err(e) = client.perform(&delete)
+                        && e.http_status != Some(404)
+                    {
+                        left_behind = Some(e.message);
+                    }
                     token
                 }
                 Plan::Token(token) => token,
@@ -397,6 +407,7 @@ pub fn create_with_access(
                 Err(e) => {
                     return (
                         None,
+                        left_behind,
                         Err(crate::client::ClientError::new(format!("Couldn’t save the GitHub token. {}", e.message))),
                     );
                 }
@@ -404,6 +415,7 @@ pub fn create_with_access(
             let Some(id) = id.filter(|id| !id.is_empty()) else {
                 return (
                     None,
+                    left_behind,
                     Err(crate::client::ClientError::new(
                         "Couldn’t save the GitHub token. The server did not confirm it.",
                     )),
@@ -414,7 +426,7 @@ pub fn create_with_access(
         }
     };
     request.payload = secret.map(|secret| json!({ "bindings": [binding_input(&secret)] }));
-    (made, client.perform(&request))
+    (made, left_behind, client.perform(&request))
 }
 
 /// Pins to the server's OpenAPI (`api/openapi/server.yaml`, copied from main). Each fixture is a

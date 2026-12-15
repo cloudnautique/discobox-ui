@@ -286,6 +286,8 @@ pub struct CreatedReply {
     staged: Option<Staged>,
     /// The GitHub secret made from a pasted token, id and name.
     made: Option<(String, String)>,
+    /// Why the secret this one replaced could not be deleted, when it couldn't.
+    left_behind: Option<String>,
     result: Result<Sandbox>,
 }
 
@@ -1355,16 +1357,25 @@ impl State {
                 Some((access, files)) => crate::net::transport::runtime().block_on(stage_files(access, &files)),
                 None => Ok(None),
             };
-            let (staged, made, result) = match staged {
-                Err(e) => (None, None, Err(e)),
+            let (staged, made, left_behind, result) = match staged {
+                Err(e) => (None, None, None, Err(e)),
                 Ok(staged) => {
                     // The secret (from a pasted token) is made first; the box then carries its binding.
-                    let (made, created) =
+                    let (made, left_behind, created) =
                         super::github_access::create_with_access(&*client, &project, &repo, &reach, request, plan);
-                    (staged, made, created.and_then(|body| decode::<Sandbox>(Operation::CreateBox, &body)))
+                    (staged, made, left_behind, created.and_then(|body| decode::<Sandbox>(Operation::CreateBox, &body)))
                 }
             };
-            Msg::ManagerCreated(Box::new(CreatedReply { host, generation, source, proposal, staged, made, result }))
+            Msg::ManagerCreated(Box::new(CreatedReply {
+                host,
+                generation,
+                source,
+                proposal,
+                staged,
+                made,
+                left_behind,
+                result,
+            }))
         });
     }
 
@@ -1473,13 +1484,21 @@ impl State {
                 if wanted.is_none_or(|w| w == reach) {
                     g.made = Some(made);
                     g.made_for = Some(reach);
-                    g.stale = None;
+                    // The secret it replaced stays on record when it could not be deleted.
+                    if reply.left_behind.is_none() {
+                        g.stale = None;
+                    }
                 } else {
                     g.made = None;
                     g.made_for = None;
                     g.stale = Some(made);
                 }
                 g.token.replace_text("");
+            }
+            if let (Some(why), Some((_, name))) = (&reply.left_behind, self.shell.onboarding.github.stale.clone()) {
+                let g = &mut self.shell.onboarding.github;
+                g.discard_error =
+                    Some(format!("Couldn’t delete the earlier GitHub secret {name}. {why} It is still on the server."));
             }
         }
         let Some(h) = self.hosts.iter_mut().find(|h| h.id == reply.host && h.generation == reply.generation) else {
@@ -1994,6 +2013,40 @@ mod tests {
         assert!(matches!(s.github_plan(), Some(Plan::Replace(old, _)) if old == "sec_1"));
     }
 
+    /// Replacing a retired token's secret deletes the old one first. When that delete fails the old
+    /// secret is still on the server, so it stays on record and the person is told.
+    #[test]
+    fn a_replaced_secret_that_could_not_be_deleted_is_kept_and_reported() {
+        use crate::app::github_access::Choice;
+        let mut s = State::new(vec![crate::hosts::demo()], Prefs::default());
+        s.jobs.set_inline(true);
+        s.connect_all();
+        s.tick(0.0);
+        s.tick(0.0);
+        let a = BoxRef::new("demo", &s.hosts[0].boxes.iter().find(|b| !b.is_archived()).unwrap().id);
+        s.set_onboarding_agent(&a);
+        let p = Proposal::parse(r#"{"name":"m","repo":"a/b","job":"j","ready":true}"#).unwrap();
+        s.apply_proposal(reply_for(&s, a.clone(), s.shell.onboarding.attempt, Some(p.clone())));
+        s.shell.onboarding.github.choice = Choice::Paste;
+        s.shell.onboarding.github.stale = Some(("sec_old".into(), "github-a-b".into()));
+        let source = s.onboarding_source().unwrap();
+        s.shell.onboarding.creating = true;
+        s.apply_manager_created(super::CreatedReply {
+            host: "demo".into(),
+            generation: s.hosts[0].generation,
+            source,
+            proposal: p,
+            staged: None,
+            made: Some(("sec_new".into(), "github-a-b-2".into())),
+            left_behind: Some("The server is busy.".into()),
+            result: Err(crate::client::ClientError::new("the pool is busy")),
+        });
+        let g = &s.shell.onboarding.github;
+        assert_eq!(g.stale.as_ref().map(|(id, _)| id.as_str()), Some("sec_old"), "still on record for a retry");
+        let why = g.discard_error.clone().expect("and it says so");
+        assert!(why.contains("github-a-b") && why.contains("still on the server"), "{why}");
+    }
+
     /// A create that fails after saving its secret, answered after a narrower proposal was read,
     /// must not put its older, wider secret back where the next click would bind it.
     #[test]
@@ -2022,6 +2075,7 @@ mod tests {
             proposal: wide,
             staged: None,
             made: Some(("sec_wide".into(), "github-a-b".into())),
+            left_behind: None,
             result: Err(crate::client::ClientError::new("the pool is busy")),
         });
         let g = &s.shell.onboarding.github;
@@ -2250,6 +2304,7 @@ mod tests {
             proposal: p,
             staged: Some(staged),
             made: Some(("sec_x".into(), "github-a-b".into())),
+            left_behind: None,
             result: Ok(made),
         });
 
@@ -2424,6 +2479,7 @@ mod tests {
             proposal: p,
             staged: Some(staged.clone()),
             made: None,
+            left_behind: None,
             result: Ok(made),
         });
         assert!(!s.pending_actions.iter().any(|(_, a)| a == "archive"), "not archived before the upload");
