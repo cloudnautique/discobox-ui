@@ -1,8 +1,8 @@
 //! Settings ▸ Credentials' GitHub section, drawn by `psycho/settings/github.tsx`.
 
 use super::Action;
-use crate::github::accounts::{Accounts, Flow, Kind, Setup, Status};
-use crate::github::settings::GithubStep;
+use crate::features::github::accounts::{Accounts, Flow, Kind, Setup, Status};
+use crate::features::github::settings::GithubStep;
 use crate::prefs::GithubApp;
 use crate::settings::Settings;
 use serde::Serialize;
@@ -311,7 +311,7 @@ pub fn model(w: &Settings, animate: bool) -> GithubModel {
         card_install: card_install(w),
         card_public: card_public(w),
         card_admin: w.github_app_admin,
-        card_permissions: crate::github::app::permission_words(w.github_app_admin),
+        card_permissions: crate::features::github::app::permission_words(w.github_app_admin),
         card_warn: card_warn(w),
         can_close: !ids.apps.is_empty(),
         apps: ids.apps.iter().map(app_row).collect(),

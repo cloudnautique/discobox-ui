@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::client::{Operation, Request};
-use crate::github::app::{self as gh, Endpoints, Failure, Poll};
+use crate::features::github::app::{self as gh, Endpoints, Failure, Poll};
 use crate::prefs::GithubApp;
 use crate::settings_catalog::Project;
 use serde_json::{Value, json};

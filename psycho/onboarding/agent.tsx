@@ -64,7 +64,7 @@ function Github({ g, created }: { g: GithubCard; created: boolean }) {
       {!created && (
         <row w="full" gap={6} wrap>
           {g.choices.map((c) => (
-            <Btn k={`onboarding-github-${c.id}`} kind={c.selected ? "primary" : "ghost"} onPress={() => dispatch({ type: "onboardingGithub", choice: c.id })}>{c.label}</Btn>
+            <Btn k={`onboarding-github-${c.id}`} kind={c.selected ? "primary" : "ghost"} onPress={() => dispatch({ type: "github", action: { kind: "choose", choice: c.id } })}>{c.label}</Btn>
           ))}
         </row>
       )}
@@ -75,7 +75,7 @@ function Github({ g, created }: { g: GithubCard; created: boolean }) {
       {g.kept !== undefined && (
         <col w="full" gap={6}>
           <text {...T.caption} wrap>{`Your token is saved as ${g.kept}. Try again uses it; or delete it.`}</text>
-          <row><Btn k="onboarding-github-discard" disabled={g.discarding} onPress={() => dispatch({ type: "onboardingGithubDiscard" })}>{g.discarding ? "Deleting…" : "Delete the saved secret"}</Btn></row>
+          <row><Btn k="onboarding-github-discard" disabled={g.discarding} onPress={() => dispatch({ type: "github", action: { kind: "discard" } })}>{g.discarding ? "Deleting…" : "Delete the saved secret"}</Btn></row>
         </col>
       )}
     </col>

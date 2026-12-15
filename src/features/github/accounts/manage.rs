@@ -1,7 +1,7 @@
 //! The Apps and accounts on the page: showing, choosing, forgetting.
 
 use super::*;
-use crate::github::app::{self as gh};
+use crate::features::github::app::{self as gh};
 use crate::jobs::Jobs;
 use crate::prefs::GithubApp;
 

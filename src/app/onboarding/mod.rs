@@ -99,8 +99,6 @@ pub struct Onboarding {
     pub sheet: bool,
     /// The ready proposal the sheet last opened for, so *Not now* isn't undone by the next read.
     pub(crate) sheet_seen: Option<String>,
-    /// How the manager gets GitHub.
-    pub github: super::github_access::GithubAccess,
     /// The manager's box exists and only its name and tags are left (retried by *Try again*).
     pub manager_meta: Option<MetaPending>,
 }

@@ -387,12 +387,10 @@ pub enum Action {
     /// *Start it*: the Getting started box has stopped.
     OnboardingResume {},
     OnboardingCreate {},
-    /// How the manager gets GitHub: `none`, `paste`, or a secret's id.
-    OnboardingGithub {
-        choice: String,
+    /// The GitHub choice of the manager being made (`features/github`).
+    Github {
+        action: crate::features::github::GithubAction,
     },
-    /// Delete the secret made from the pasted token, after a create that failed.
-    OnboardingGithubDiscard {},
     OnboardingOpenManager {},
     // The new shell's Harnesses page (`harnesses.rs`).
     /// The page's tabs: Harnesses and Usage.

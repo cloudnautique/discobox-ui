@@ -202,6 +202,7 @@ impl State {
             }
             self.shell.onboarding.owner = Some(target.clone());
             self.shell.onboarding.attempt += 1;
+            self.github.begin(&target.host);
         }
         self.shell.onboarding.agent = Some(target.clone());
     }
@@ -246,7 +247,7 @@ impl State {
         o.manager_meta = None;
         o.sheet = false;
         o.sheet_seen = None;
-        o.github = Default::default();
+        self.github.reset();
     }
 
     /// Opening the Getting started box from the sidebar goes to its step, not to the plain box page.
@@ -255,6 +256,19 @@ impl State {
         let b = self.find_box(&sel)?;
         let h = self.host(&sel.host)?;
         (self.owns_onboarding_box(h, b) && self.shell.page == Page::Box).then_some(sel)
+    }
+
+    /// What the proposal on screen would have the manager reach on GitHub.
+    pub(in crate::app) fn proposal_reach(&self) -> Option<crate::features::github::Reach> {
+        self.shell.onboarding.proposal.as_ref().map(crate::features::github::Reach::of)
+    }
+
+    /// A person's choice about the manager's GitHub access.
+    pub fn act_github(&mut self, action: crate::features::github::GithubAction) {
+        let agent_host = self.shell.onboarding.agent.as_ref().map(|a| a.host.clone());
+        let mut cx = crate::cx!(self);
+        self.github.act(&mut cx, action, agent_host.as_deref());
+        self.settle();
     }
 
     /// Opens a step of onboarding in place of any box.
@@ -394,7 +408,10 @@ impl State {
             self.shell.onboarding.created = Some(manager);
         }
         if self.shell.onboarding.proposal.as_ref().is_some_and(Proposal::can_create) {
-            self.read_github_secrets();
+            let agent_host = self.shell.onboarding.agent.as_ref().map(|a| a.host.clone());
+            let mut cx = crate::cx!(self);
+            self.github.read_secrets(&mut cx, agent_host.as_deref());
+            self.settle();
         }
         // The agent marked the proposal ready: ask, over whatever page shows (once for each).
         if let Some(sig) = self.ready_signature()

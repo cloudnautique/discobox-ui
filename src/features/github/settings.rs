@@ -1,7 +1,7 @@
 //! Settings ▸ Credentials, GitHub section: the logins Discobox may act as and the pasted tokens
 //! (`accounts` holds the flows; this is the window's side of them).
 
-use crate::github::accounts::{Env, Update};
+use crate::features::github::accounts::{Env, Update};
 use crate::settings::{Msg, Settings, Tab};
 use zeroize::Zeroizing;
 
@@ -70,7 +70,7 @@ impl Settings {
 
     /// Your own GitHub login, if a login of yours is listed: the Owner field's default.
     fn own_login(&self) -> String {
-        use crate::github::accounts::Kind;
+        use crate::features::github::accounts::Kind;
         self.github.accounts.iter().find(|a| a.kind == Kind::User).map(|a| a.login.clone()).unwrap_or_default()
     }
 
@@ -86,7 +86,7 @@ impl Settings {
             GithubStep::AddApp => {
                 github.begin_add();
                 // A new App is named afresh and owned by you until another owner is typed.
-                self.github_app_name = rune::TextEdit::new(crate::github::app::suggested_name());
+                self.github_app_name = rune::TextEdit::new(crate::features::github::app::suggested_name());
                 self.github_app_owner = rune::TextEdit::new(self.own_login());
                 self.github_app_public = false;
                 self.github_app_admin = false;
@@ -99,7 +99,7 @@ impl Settings {
             GithubStep::SetUpAgain(id) => {
                 let owner = github.apps.iter().find(|a| a.client_id == id).map(|a| a.owner.clone());
                 github.set_up_again(&id);
-                self.github_app_name = rune::TextEdit::new(crate::github::app::suggested_name());
+                self.github_app_name = rune::TextEdit::new(crate::features::github::app::suggested_name());
                 let own = self.own_login();
                 self.github_app_owner = rune::TextEdit::new(owner.filter(|o| !o.is_empty()).unwrap_or(own));
                 self.github_app_public = false;

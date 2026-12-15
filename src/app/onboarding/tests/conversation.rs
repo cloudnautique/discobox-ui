@@ -134,13 +134,13 @@ fn a_proposal_belongs_to_the_box_it_was_read_from() {
     s.apply_proposal(reply_for(&s, a.clone(), first, Some(ready())));
     s.shell.onboarding.sheet = true;
     s.shell.onboarding.sheet_seen = Some("x".into());
-    s.shell.onboarding.github.token.replace_text("pasted");
+    s.github.set_token("pasted");
     assert!(s.shell.onboarding.proposal.is_some());
 
     s.set_onboarding_agent(&b);
     let o = &s.shell.onboarding;
     assert!(o.proposal.is_none() && !o.sheet && o.sheet_seen.is_none(), "the proposal doesn't cross");
-    assert!(o.github.token.text.is_empty(), "nor does a pasted token");
+    assert!(s.github.token().text.is_empty(), "nor does a pasted token");
     assert_ne!(o.attempt, first);
 
     // A read that was in flight for the first box lands after the switch.

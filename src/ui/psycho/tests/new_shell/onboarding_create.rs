@@ -41,15 +41,15 @@ fn ops(server: &Server) -> Vec<crate::client::Operation> {
 
 #[test]
 fn a_pasted_github_token_is_saved_first_and_the_manager_is_created_with_it_bound_in_one_request() {
-    use crate::app::github_access::Progress;
     use crate::client::Operation;
+    use crate::features::github::Progress;
     let mut s = proposed_step();
     let server = on_a_connected_computer(&mut s, false);
-    s.choose_github("paste");
+    s.act_github(crate::features::github::GithubAction::Choose { choice: "paste".into() });
     // Choosing to paste and pasting nothing doesn't create anything.
     s.create_proposed_manager();
     assert!(!s.shell.onboarding.creating && asked_of(&server, Operation::CreateBox).is_empty());
-    s.shell.onboarding.github.token.replace_text("ghp_not_a_real_token");
+    s.github.set_token("ghp_not_a_real_token");
     create_and_settle(&mut s);
     let made = asked_of(&server, Operation::CreateSecret);
     assert_eq!(made.len(), 1);
@@ -83,8 +83,8 @@ fn a_pasted_github_token_is_saved_first_and_the_manager_is_created_with_it_bound
         serde_json::json!([{"secret":"demo-secret-1","envVar":"GH_TOKEN","use":true,"delegate":true}])
     );
     assert!(s.shell.onboarding.created.is_some());
-    assert!(matches!(s.shell.onboarding.github.progress, Progress::Done(_)));
-    assert!(s.shell.onboarding.github.token.text.is_empty(), "the field was cleared");
+    assert!(matches!(s.github.progress(), Progress::Done(_)));
+    assert!(s.github.token().text.is_empty(), "the field was cleared");
 }
 
 #[test]
@@ -92,11 +92,10 @@ fn an_existing_github_secret_is_picked_and_bound_in_the_create_without_making_an
     use crate::client::Operation;
     let mut s = proposed_step();
     let server = on_a_connected_computer(&mut s, false);
-    s.shell.onboarding.github.secrets = vec![("demo-github".into(), "github-acme".into())];
-    s.shell.onboarding.github.secrets_read = true;
-    s.choose_github("not-a-secret");
-    assert_eq!(s.shell.onboarding.github.choice, crate::app::github_access::Choice::None, "only a listed one");
-    s.choose_github("demo-github");
+    s.github.set_secrets(vec![("demo-github".into(), "github-acme".into())], true);
+    s.act_github(crate::features::github::GithubAction::Choose { choice: "not-a-secret".into() });
+    assert_eq!(*s.github.choice(), crate::features::github::Choice::None, "only a listed one");
+    s.act_github(crate::features::github::GithubAction::Choose { choice: "demo-github".into() });
     create_and_settle(&mut s);
     assert!(asked_of(&server, Operation::CreateSecret).is_empty(), "no new secret");
     let creates = asked_of(&server, Operation::CreateBox);
@@ -124,14 +123,14 @@ fn a_failed_create_keeps_the_new_secret_for_try_again_or_deletes_it_on_request()
     let agent_box = agent_of(&s);
     let server = on_a_connected_computer(&mut s, false);
     server.fail_once.lock().unwrap().push(Operation::CreateBox);
-    s.choose_github("paste");
-    s.shell.onboarding.github.token.replace_text("ghp_not_a_real_token");
+    s.act_github(crate::features::github::GithubAction::Choose { choice: "paste".into() });
+    s.github.set_token("ghp_not_a_real_token");
     create_and_settle(&mut s);
     assert!(s.shell.onboarding.created.is_none(), "no manager: the box and its binding are one request");
     assert!(s.shell.onboarding.create_error.as_deref().unwrap().contains("Couldn’t create the manager"));
-    let (id, name) = s.shell.onboarding.github.made.clone().expect("the secret exists");
+    let (id, name) = s.github.made().cloned().expect("the secret exists");
     assert_eq!(name, "github-acme-terraform-provider-acme");
-    assert!(s.shell.onboarding.github.token.text.is_empty(), "the token is in the server's secret now");
+    assert!(s.github.token().text.is_empty(), "the token is in the server's secret now");
     // Try again reuses the secret: no second one, and the box is made with its binding.
     restore_agent(&mut s, &agent_box);
     create_and_settle(&mut s);
@@ -146,18 +145,18 @@ fn a_failed_create_keeps_the_new_secret_for_try_again_or_deletes_it_on_request()
     let agent_box2 = agent_of(&s);
     let server = on_a_connected_computer(&mut s, false);
     server.fail_once.lock().unwrap().push(Operation::CreateBox);
-    s.choose_github("paste");
-    s.shell.onboarding.github.token.replace_text("ghp_not_a_real_token");
+    s.act_github(crate::features::github::GithubAction::Choose { choice: "paste".into() });
+    s.github.set_token("ghp_not_a_real_token");
     create_and_settle(&mut s);
-    let id = s.shell.onboarding.github.made.clone().unwrap().0;
-    s.discard_github_secret();
+    let id = s.github.made().cloned().unwrap().0;
+    s.act_github(crate::features::github::GithubAction::Discard {});
     for t in 0..4 {
         s.tick(500.0 + f64::from(t));
     }
     let deleted = asked_of(&server, Operation::DeleteSecret);
     assert_eq!(deleted.len(), 1);
     assert_eq!(deleted[0].secret_id.as_deref(), Some(id.as_str()));
-    assert!(s.shell.onboarding.github.made.is_none());
+    assert!(s.github.made().is_none());
     restore_agent(&mut s, &agent_box2);
     s.create_proposed_manager();
     assert!(!s.shell.onboarding.creating, "a new token is wanted");
@@ -171,14 +170,14 @@ fn when_the_token_cannot_be_saved_no_box_is_made_and_the_token_stays_to_try_agai
     let agent_box = agent_of(&s);
     let server = on_a_connected_computer(&mut s, false);
     server.fail_once.lock().unwrap().push(Operation::CreateSecret);
-    s.choose_github("paste");
-    s.shell.onboarding.github.token.replace_text("ghp_not_a_real_token");
+    s.act_github(crate::features::github::GithubAction::Choose { choice: "paste".into() });
+    s.github.set_token("ghp_not_a_real_token");
     create_and_settle(&mut s);
     assert!(asked_of(&server, Operation::CreateBox).is_empty(), "nothing is created");
     let said = s.shell.onboarding.create_error.clone().unwrap();
     assert!(said.contains("Couldn’t save the GitHub token"), "{said}");
-    assert!(s.shell.onboarding.github.made.is_none());
-    assert_eq!(s.shell.onboarding.github.token.text, "ghp_not_a_real_token", "still there to retry");
+    assert!(s.github.made().is_none());
+    assert_eq!(s.github.token().text, "ghp_not_a_real_token", "still there to retry");
     let before = ops(&server).len();
     restore_agent(&mut s, &agent_box);
     create_and_settle(&mut s);

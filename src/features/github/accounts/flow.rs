@@ -1,7 +1,7 @@
 //! Setting up an App and connecting a login: each step the person takes.
 
 use super::*;
-use crate::github::app::{self as gh, Endpoints};
+use crate::features::github::app::{self as gh, Endpoints};
 use crate::jobs::Jobs;
 use crate::prefs::GithubApp;
 use serde_json::json;

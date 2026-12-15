@@ -429,7 +429,7 @@ pub enum Msg {
     NotificationTest(Result<(), String>),
     Catalog(crate::settings_catalog::Reply),
     Credential(crate::credentials::Reply),
-    Github(Box<crate::github::accounts::Update>),
+    Github(Box<crate::features::github::accounts::Update>),
 }
 
 pub struct Settings {
@@ -450,7 +450,7 @@ pub struct Settings {
     pub catalog: Panel,
     pub credentials: crate::credentials::Panel,
     /// Settings ▸ Credentials' GitHub section: the logins and pasted tokens.
-    pub github: crate::github::accounts::Accounts,
+    pub github: crate::features::github::accounts::Accounts,
     /// The name the GitHub app is made with: asked for in the setup card.
     pub github_app_name: TextEdit,
     pub github_app_owner: TextEdit,
@@ -658,7 +658,7 @@ impl Settings {
             fit_pending: true,
             credentials: crate::credentials::Panel::default(),
             github: Default::default(),
-            github_app_name: TextEdit::new(crate::github::app::suggested_name()),
+            github_app_name: TextEdit::new(crate::features::github::app::suggested_name()),
             github_app_owner: TextEdit::new(""),
             github_app_public: false,
             github_app_admin: false,

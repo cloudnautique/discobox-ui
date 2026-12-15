@@ -1,7 +1,7 @@
 //! What a finished job changes: answers applied, logins saved.
 
 use super::*;
-use crate::github::app::{self as gh, Endpoints, Failure};
+use crate::features::github::app::{self as gh, Endpoints, Failure};
 use crate::jobs::Jobs;
 use crate::settings_catalog::Project;
 use serde_json::json;

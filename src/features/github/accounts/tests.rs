@@ -2,7 +2,7 @@ use super::secrets::is_github_host;
 use super::update::ended_apps_to_probe;
 use super::*;
 use crate::client::{Operation, Request};
-use crate::github::app::Endpoints;
+use crate::features::github::app::Endpoints;
 use crate::jobs::Jobs;
 use crate::settings_catalog::Scope;
 use serde_json::{Value, json};
@@ -103,7 +103,7 @@ fn a_login_is_saved_as_an_oauth_secret_with_the_apps_public_client_id_only() {
 
 #[tokio::test]
 async fn a_login_signs_in_by_the_device_flow() {
-    let fake = crate::github::app::tests::fake(vec![
+    let fake = crate::features::github::app::tests::fake(vec![
         ("/login/device/code", 200, r#"{"device_code":"dc","user_code":"WDJB-MJHT","verification_uri":"https://github.com/login/device","expires_in":900,"interval":1}"#.into()),
         ("/login/oauth/access_token", 200, r#"{"access_token":"ghu_x","expires_in":28800,"refresh_token":"ghr_y","refresh_token_expires_in":15897600}"#.into()),
         ("/user/installations", 200, r#"{"installations":[{"account":{"login":"acme"}}]}"#.into()),
@@ -129,7 +129,7 @@ async fn a_login_signs_in_by_the_device_flow() {
     assert_eq!((signed.login.login.as_str(), signed.installs.clone()), ("you", vec!["acme".to_owned()]));
 
     // An app that doesn't expire its tokens gives nothing the server could refresh.
-    let none = crate::github::app::tests::fake(vec![
+    let none = crate::features::github::app::tests::fake(vec![
         (
             "/login/device/code",
             200,
@@ -145,7 +145,7 @@ async fn a_login_signs_in_by_the_device_flow() {
         .to_string();
     assert!(e.contains("no refresh token"), "{e}");
 
-    let no = crate::github::app::tests::fake(vec![
+    let no = crate::features::github::app::tests::fake(vec![
         (
             "/login/device/code",
             200,
@@ -167,7 +167,7 @@ async fn a_login_signs_in_by_the_device_flow() {
 /// A reconnect replaces one login, so only the same GitHub account may do it.
 #[tokio::test]
 async fn a_reconnect_by_a_different_github_account_is_refused() {
-    let fake = crate::github::app::tests::fake(vec![
+    let fake = crate::features::github::app::tests::fake(vec![
         (
             "/login/device/code",
             200,

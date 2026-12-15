@@ -7,7 +7,7 @@
 //! which refreshes them from then on, with this app closed. In the offline demo every GitHub step
 //! is a stand-in the page can advance.
 
-use crate::github::app::{self as gh, Failure};
+use crate::features::github::app::{self as gh, Failure};
 use crate::prefs::GithubApp;
 use crate::settings_catalog::Project;
 use serde_json::Value;

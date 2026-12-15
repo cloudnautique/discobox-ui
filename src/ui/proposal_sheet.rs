@@ -6,7 +6,7 @@
 use super::icons;
 use super::widgets::{button, confirmation, field, sheet};
 use crate::app::State;
-use crate::app::github_access::{Choice, Progress, grants};
+use crate::features::github::{Choice, GithubAction, Progress, grants};
 use crate::theme::{Palette, font};
 use rune::{El, ScrollSpec, col, el, row, text};
 
@@ -36,7 +36,7 @@ pub fn view(s: &State, p: &Palette) -> El {
                 .or_else(|| b.harness_name())
         })
         .unwrap_or_else(|| "its harness".to_owned());
-    let g = &o.github;
+    let g = &s.github;
     let mut body = col().gap(10.0).w_full();
     body = body
         .child(fact("Name", &proposal.name, p))
@@ -85,36 +85,36 @@ pub fn view(s: &State, p: &Palette) -> El {
     let mut add = |id: String, label: String, selected: bool| {
         choices = std::mem::replace(&mut choices, row()).child(
             button(&format!("proposal-github-{id}"), &label, selected, p)
-                .on_press(move |s: &mut State| s.choose_github(&id)),
+                .on_press(move |s: &mut State| s.act_github(GithubAction::Choose { choice: id.clone() })),
         );
     };
-    add("none".into(), "No GitHub access".into(), g.choice == Choice::None);
-    for (id, name) in &g.secrets {
-        add(id.clone(), format!("Use {name}"), g.choice == Choice::Existing(id.clone()));
+    add("none".into(), "No GitHub access".into(), *g.choice() == Choice::None);
+    for (id, name) in g.secrets() {
+        add(id.clone(), format!("Use {name}"), *g.choice() == Choice::Existing(id.clone()));
     }
-    add("paste".into(), "Paste a token".into(), g.choice == Choice::Paste);
+    add("paste".into(), "Paste a token".into(), *g.choice() == Choice::Paste);
     body = body.child(text("GitHub access".to_string()).font(font::CAPTION).color(p.text_secondary));
-    if !matches!(g.progress, Progress::Done(_)) && !busy {
+    if !matches!(g.progress(), Progress::Done(_)) && !busy {
         body = body.child(choices);
     }
-    if g.choice == Choice::Paste {
+    if *g.choice() == Choice::Paste {
         body = body.child(
-            field("proposal-github-token", &g.token, "GitHub token", true, p)
+            field("proposal-github-token", g.token(), "GitHub token", true, p)
                 .secure()
-                .on_edit(|s: &mut State| &mut s.shell.onboarding.github.token),
+                .on_edit(|s: &mut State| s.github.token_mut()),
         );
     }
-    let named = match &g.choice {
-        Choice::Existing(id) => g.secrets.iter().find(|(s, _)| s == id).map(|(_, n)| n.as_str()),
+    let named = match g.choice() {
+        Choice::Existing(id) => g.secrets().iter().find(|(s, _)| s == id).map(|(_, n)| n.as_str()),
         _ => None,
     };
     body = body.child(
-        text(grants(&proposal.repo, &crate::app::github_access::Reach::of(proposal), &g.choice, named))
+        text(grants(&proposal.repo, &crate::features::github::Reach::of(proposal), g.choice(), named))
             .font(font::CAPTION)
             .color(p.text_secondary)
             .wrap_anywhere(),
     );
-    if let Some((_, name)) = g.made.as_ref().filter(|_| o.create_error.is_some()) {
+    if let Some((_, name)) = g.made().filter(|_| o.create_error.is_some()) {
         body = body.child(
             text(format!("Your token is saved as {name}. Try again uses it."))
                 .font(font::CAPTION)
@@ -124,11 +124,11 @@ pub fn view(s: &State, p: &Palette) -> El {
         body = body.child(
             button(
                 "proposal-github-discard",
-                if g.discarding { "Deleting…" } else { "Delete the saved secret" },
+                if g.discarding() { "Deleting…" } else { "Delete the saved secret" },
                 false,
                 p,
             )
-            .on_press(|s: &mut State| s.discard_github_secret()),
+            .on_press(|s: &mut State| s.act_github(GithubAction::Discard {})),
         );
     }
     if let Some(error) = &o.create_error {

@@ -8,7 +8,6 @@
 pub mod actions;
 pub mod audit_tools;
 pub mod editor;
-pub mod github_access;
 pub mod harness_check;
 pub mod home;
 pub mod manager_files;
@@ -370,19 +369,13 @@ pub enum HostMsg {
     Project(Result<String, ClientError>),
     Boxes(Result<Vec<Sandbox>, ClientError>),
     Events(crate::client::events::Update),
-    GithubSecrets {
-        attempt: u64,
-        secrets: Vec<(String, String)>,
-    },
     /// The server's GitHub credentials, for naming the one a request would use on Home.
     HomeSecrets(Vec<home::Credential>),
-    GithubDiscarded {
-        attempt: u64,
-        result: Result<(), ClientError>,
-    },
 }
 
 pub enum Msg {
+    /// An answer for the GitHub feature; the dispatcher drops it once its connection is replaced.
+    Github(crate::features::github::GithubMsg),
     NewBox(new_box::Update),
     SourceDelivered {
         target: BoxRef,
@@ -496,6 +489,8 @@ pub struct State {
     pub psycho: crate::ui::psycho::PsychoUi,
     /// The managers shell (docs/design/new-shell), behind `shellLayout`.
     pub shell: shell::Shell,
+    /// How a new manager gets GitHub (the onboarding choice).
+    pub github: crate::features::github::Github,
     pub pool_resources: Option<pool_resources::Resources>,
     pub hosts: Vec<Host>,
     inventory_revision: u64,
@@ -597,6 +592,7 @@ impl State {
         let mut s = State {
             psycho: crate::ui::psycho::PsychoUi::start(),
             shell: Default::default(),
+            github: Default::default(),
             hosts,
             inventory_revision: 0,
             activity_revision: 0,
@@ -1431,6 +1427,13 @@ impl State {
             Msg::BoxMeta(reply) => self.apply_box_meta(*reply),
             Msg::SignIn(update) => self.apply_signin(*update),
             Msg::PoolResources(target, reply) => self.apply_pool_reply(target, reply),
+            Msg::Github(message) => {
+                if self.host(&message.scope().host).is_some_and(|h| h.generation == message.scope().generation) {
+                    let mut cx = crate::cx!(self);
+                    self.github.update(&mut cx, message);
+                    self.settle();
+                }
+            }
             Msg::Host(scope, message) => {
                 if self.host(&scope.host).is_some_and(|h| h.generation == scope.generation) {
                     self.apply_host(scope, message, now);
@@ -1647,9 +1650,7 @@ impl State {
                     }
                 }
             }
-            HostMsg::GithubSecrets { attempt, secrets } => self.apply_github_secrets(&host, attempt, secrets),
             HostMsg::HomeSecrets(secrets) => self.apply_home_secrets(&host, secrets),
-            HostMsg::GithubDiscarded { attempt, result } => self.apply_github_discarded(&host, attempt, result),
         }
     }
 

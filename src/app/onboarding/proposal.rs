@@ -332,7 +332,9 @@ impl State {
                     o.create_error = None;
                 }
                 o.proposal = next;
-                self.retire_stale_github_secret();
+                if let Some(reach) = self.proposal_reach() {
+                    self.github.retire_stale(&reach);
+                }
             }
             Err(e) => crate::diag::log_changed(
                 "proposal.read",

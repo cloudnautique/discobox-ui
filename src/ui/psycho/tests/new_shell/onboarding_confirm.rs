@@ -140,7 +140,7 @@ fn scene_of_sheet(s: &State) -> String {
 #[test]
 fn scene_the_confirmation_offers_github_access_and_says_what_each_choice_grants() {
     let mut s = proposed_step();
-    s.shell.onboarding.github.secrets = vec![("demo-github".into(), "github-acme".into())];
+    s.github.set_secrets(vec![("demo-github".into(), "github-acme".into())], false);
     let a11y = scene(s);
     says(&a11y, &["Create terraform-manager?", "Works on", "acme/terraform-provider-acme", "Harness", "Demo agent"]);
     says(&a11y, &["The Discobox API, on the boxes it leads only."]);
@@ -161,7 +161,7 @@ fn scene_the_confirmation_offers_github_access_and_says_what_each_choice_grants(
     says(&a11y, &["GitHub access", "No GitHub access", "Use github-acme", "Paste a token", "Create it", "Not now"]);
     says(&a11y, &["No GitHub access. It can use the Discobox API on the boxes it leads, and nothing else."]);
     let mut s = proposed_step();
-    s.choose_github("paste");
+    s.act_github(crate::features::github::GithubAction::Choose { choice: "paste".into() });
     let a11y = scene(s);
     says(&a11y, &["GitHub token", "Saves your token as github-acme-terraform-provider-acme"]);
     says(&a11y, &["GH_TOKEN", "The token never enters the box."]);

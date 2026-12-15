@@ -703,7 +703,7 @@ fn catalog(w: &Settings) -> CatalogPage {
             }
             credentials = matches
                 .into_iter()
-                .filter(|c| !crate::github::accounts::is_github_secret(&c.name, &c.host))
+                .filter(|c| !crate::features::github::accounts::is_github_secret(&c.name, &c.host))
                 .map(|c| CatalogCredential {
                     id: c.id.clone(),
                     name: c.name.clone(),

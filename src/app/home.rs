@@ -290,7 +290,7 @@ impl State {
                     .list()
                     .map(|all| {
                         all.iter()
-                            .filter(|s| super::github_access::is_github(s.json()))
+                            .filter(|s| crate::features::github::is_github(s.json()))
                             .map(|s| Credential {
                                 name: s.name().to_owned(),
                                 well_known: s.well_known().to_owned(),

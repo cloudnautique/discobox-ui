@@ -16,8 +16,8 @@ mod desktop;
 mod diag;
 mod editor;
 mod event_inventory;
+mod features;
 mod files;
-mod github;
 mod harness_diff;
 mod harness_management;
 mod hosts;
@@ -423,7 +423,7 @@ enum GithubScene {
 /// The GitHub section of Settings ▸ Credentials in the offline demo, which starts with two Apps:
 /// yours, ready, and an `acme` org's that GitHub no longer has.
 fn github_scene(w: &mut settings::Settings, scene: GithubScene) {
-    use crate::github::settings::GithubStep;
+    use crate::features::github::settings::GithubStep;
     settings_catalog_scene(w, settings::Tab::Credentials);
     w.jobs.set_inline(true);
     match scene {
@@ -1274,20 +1274,20 @@ fn main() {
             }),
             ("shell-onboarding-github", |s| {
                 proposal_scene(s);
-                s.shell.onboarding.github.secrets = vec![("demo-github".into(), "github-acme".into())];
-                s.choose_github("paste");
-                s.shell.onboarding.github.token.replace_text("ghp_demo_token_value");
+                s.github.set_secrets(vec![("demo-github".into(), "github-acme".into())], false);
+                s.act_github(crate::features::github::GithubAction::Choose { choice: "paste".into() });
+                s.github.set_token("ghp_demo_token_value");
             }),
             ("shell-onboarding-github-existing", |s| {
                 proposal_scene(s);
-                s.shell.onboarding.github.secrets = vec![("demo-github".into(), "github-acme".into())];
-                s.choose_github("demo-github");
+                s.github.set_secrets(vec![("demo-github".into(), "github-acme".into())], false);
+                s.act_github(crate::features::github::GithubAction::Choose { choice: "demo-github".into() });
             }),
             ("shell-onboarding-github-given", |s| {
                 proposal_scene(s);
                 s.jobs.set_inline(true);
-                s.shell.onboarding.github.secrets = vec![("demo-github".into(), "github-acme".into())];
-                s.choose_github("demo-github");
+                s.github.set_secrets(vec![("demo-github".into(), "github-acme".into())], false);
+                s.act_github(crate::features::github::GithubAction::Choose { choice: "demo-github".into() });
                 s.create_proposed_manager();
                 for t in 0..8 {
                     s.tick(300.0 + f64::from(t) * 6.0);

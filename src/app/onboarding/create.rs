@@ -67,7 +67,7 @@ impl State {
             return;
         }
         // A token to paste that isn't there, or a picked secret that has gone, waits.
-        let Some(plan) = self.github_plan() else { return };
+        let Some(plan) = self.github.plan(self.proposal_reach().as_ref()) else { return };
         let Some(h) = self.host(&agent.host).filter(|h| h.connection.is_connected()) else { return };
         // The box exists and only its name and tags failed: finish those, don't make a second box.
         if let Some(pending) = self.shell.onboarding.manager_meta.clone() {
@@ -103,7 +103,7 @@ impl State {
         self.shell.onboarding.creating = true;
         self.shell.onboarding.create_error = None;
         let repo = proposal.repo.clone();
-        let reach = crate::app::github_access::Reach::of(&proposal);
+        let reach = crate::features::github::Reach::of(&proposal);
         self.jobs.spawn(move || {
             // The files come first, whole: if any can't be read, no manager is made and the Getting
             // started box (which holds them) is left alone.
@@ -116,7 +116,7 @@ impl State {
                 Ok(staged) => {
                     // The secret (from a pasted token) is made first; the box then carries its binding.
                     let (made, left_behind, created) =
-                        crate::app::github_access::create_with_access(&api, &repo, &reach, new, plan);
+                        crate::features::github::create_with_access(&api, &repo, &reach, new, plan);
                     (staged, made, left_behind, created)
                 }
             };
@@ -140,39 +140,9 @@ impl State {
             && self.shell.onboarding.owner.as_ref() == Some(&reply.source.agent);
         if current {
             self.shell.onboarding.creating = false;
-            if let Some(made) = reply.made.clone() {
-                // The secret exists now: the token has done its work. A retry reuses it only if the
-                // proposal on screen still has the reach it was made for; a proposal that changed
-                // while the create ran has already retired its secrets, so this one (routed for
-                // the old reach) is set aside to be replaced, never bound.
-                let reach = crate::app::github_access::Reach::of(&reply.proposal);
-                let wanted = self.shell.onboarding.proposal.as_ref().map(crate::app::github_access::Reach::of);
-                let g = &mut self.shell.onboarding.github;
-                // The secrets it replaced are gone, except those that could not be deleted: they
-                // stay on record to be retried, whatever is retired after them.
-                g.stale.retain(|(id, _)| reply.left_behind.iter().any(|(left, _)| left == id));
-                if wanted.is_none_or(|w| w == reach) {
-                    g.made = Some(made);
-                    g.made_for = Some(reach);
-                } else {
-                    g.made = None;
-                    g.made_for = None;
-                    g.stale.push(made);
-                }
-                g.token.replace_text("");
-            }
-            let g = &mut self.shell.onboarding.github;
-            let kept: Vec<String> = g
-                .stale
-                .iter()
-                .filter_map(|(id, name)| {
-                    reply.left_behind.iter().find(|(l, _)| l == id).map(|(_, why)| format!("{name}. {why}"))
-                })
-                .collect();
-            if let Some(first) = kept.first() {
-                g.discard_error =
-                    Some(format!("Couldn’t delete the earlier GitHub secret {first} It is still on the server."));
-            }
+            let reach = crate::features::github::Reach::of(&reply.proposal);
+            let wanted = self.proposal_reach();
+            self.github.created(reply.made.clone(), reach, wanted, &reply.left_behind);
         }
         let Some(h) = self.hosts.iter_mut().find(|h| h.id == reply.host && h.generation == reply.generation) else {
             return;
@@ -195,7 +165,7 @@ impl State {
                 if named {
                     if current {
                         self.shell.onboarding.created = Some(target.clone());
-                        self.github_bound();
+                        self.github.bound();
                     }
                     self.finish_onboarding(&target, &reply.source);
                 } else {
@@ -281,7 +251,7 @@ impl State {
                     o.creating = false;
                     o.manager_meta = None;
                     o.created = Some(reply.target.clone());
-                    self.github_bound();
+                    self.github.bound();
                 }
                 self.finish_onboarding(&reply.target, &source);
             }

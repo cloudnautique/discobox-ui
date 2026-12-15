@@ -164,15 +164,10 @@ fn managers_workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) 
                 Some((h, b)) => {
                     let model = super::psycho::onboarding::agent_step(s, h, b, animate_lights);
                     let panes = super::audit_tools::companion(s, super::shells::panes(s, b, p), p);
-                    let token = super::widgets::field(
-                        "onboarding-github-token",
-                        &s.shell.onboarding.github.token,
-                        "GitHub token",
-                        true,
-                        p,
-                    )
-                    .secure()
-                    .on_edit(|s: &mut State| &mut s.shell.onboarding.github.token);
+                    let token =
+                        super::widgets::field("onboarding-github-token", s.github.token(), "GitHub token", true, p)
+                            .secure()
+                            .on_edit(|s: &mut State| s.github.token_mut());
                     let slots =
                         vec![("onboarding-terminal".to_owned(), panes), ("onboarding-github-token".to_owned(), token)];
                     super::psycho::with_slots(slots, || s.psycho.render("onboardingAgent", &model, p))
