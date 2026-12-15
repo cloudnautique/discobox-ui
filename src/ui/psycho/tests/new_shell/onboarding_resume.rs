@@ -160,13 +160,13 @@ fn a_box_only_named_getting_started_is_asked_about_and_never_archived() {
     assert!(s.prefs.onboarding_box.is_empty(), "an adopted box is not recorded as onboarding's");
     assert!(s.onboarding_name_only().is_none());
     s.wind_down_onboarding(&BoxRef::new(&agent.host, "demo-manager"));
-    let asked = s.pending_actions.iter().any(|(b, a)| b == &agent && a == "archive");
+    let asked = s.boxes.pending().iter().any(|(b, a)| b == &agent && a == "archive");
     assert!(!asked, "winding down never archives a box onboarding didn't make");
     // Control: a box onboarding did make is archived.
     let mut t = on_step_two();
     let made = t.onboarding.agent().clone().unwrap();
     t.wind_down_onboarding(&BoxRef::new(&made.host, "demo-manager"));
-    assert!(t.pending_actions.iter().any(|(b, a)| b == &made && a == "archive"), "{:?}", t.pending_actions);
+    assert!(t.boxes.pending().iter().any(|(b, a)| b == &made && a == "archive"), "{:?}", t.boxes.pending());
 }
 
 /// A box that carries the `onboarding` tag, but not with this desktop's id (an older build's, or
@@ -203,7 +203,7 @@ fn an_onboarding_tag_without_this_desktops_id_is_asked_about_and_never_taken() {
         settle(&mut s, 200.0);
         assert!(s.prefs.onboarding_box.is_empty());
         s.wind_down_onboarding(&BoxRef::new(&agent.host, "demo-manager"));
-        assert!(!s.pending_actions.iter().any(|(b, a)| b == &agent && a == "archive"), "{value:?}: never archived");
+        assert!(!s.boxes.pending().iter().any(|(b, a)| b == &agent && a == "archive"), "{value:?}: never archived");
     }
 }
 
@@ -255,14 +255,14 @@ fn step_two_with_a_stopped_box_says_so_and_offers_to_start_it() {
     let a11y = rt.a11y_json();
     says(&a11y, &["Getting started is stopped", "Start it"]);
     let mut s = rt.state;
-    let before = s.pending_actions.len();
+    let before = s.boxes.pending().len();
     crate::ui::psycho::onboarding::apply(
         &mut s,
         crate::ui::psycho::model::Action::Onboarding {
             action: crate::features::onboarding::OnboardingAction::Resume {},
         },
     );
-    assert!(s.pending_actions.len() > before || s.notice.is_some(), "pressing it asks the box to start");
+    assert!(s.boxes.pending().len() > before || s.notice.is_some(), "pressing it asks the box to start");
     assert!(s.onboarding.go_live(), "and the terminal goes live when it runs");
     let a11y = scene(on_step_two());
     never_says(&a11y, &["Start it", "is stopped"]);

@@ -534,7 +534,7 @@ mod tests {
             let b = s.host("demo").unwrap().find(id).unwrap();
             assert!(!b.is_running(), "{id} was started");
         }
-        assert!(s.pending_actions.is_empty(), "nothing was asked of the boxes");
+        assert!(s.boxes.pending().is_empty(), "nothing was asked of the boxes");
     }
 
     #[test]

@@ -136,8 +136,8 @@ fn archived(s: &State) -> ArchivedSection {
                     purge_note(b.archived_at(), now)
                 },
                 picked: s.shell.archive_picks.contains(&target),
-                can_restore: s.can_box_action(&target, crate::app::actions::Action::Restore),
-                can_purge: s.can_box_action(&target, crate::app::actions::Action::Purge),
+                can_restore: s.can_box_action(&target, crate::features::boxes::Action::Restore),
+                can_purge: s.can_box_action(&target, crate::features::boxes::Action::Purge),
             }
         })
         .collect();

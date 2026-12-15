@@ -404,7 +404,7 @@ impl State {
 
     pub fn tick_services(&mut self, now: f64) -> bool {
         let identities = Slot::ALL.map(|slot| self.service_identity(slot));
-        let (hosts, pending) = (&self.hosts, &self.pending_actions);
+        let (hosts, pending) = (&self.hosts, &self.boxes.pending());
         let still_running = |id: &Identity| {
             id.live
                 && !pending.iter().any(|(b, _)| b == &id.target)

@@ -5,9 +5,10 @@
 //! saved servers, and the connections saved in Settings. Each connects, polls and recovers on its
 //! own; the sidebar shows one of them or all of them (the scope).
 
-pub mod actions;
 mod approvals_glue;
 pub mod audit_tools;
+mod box_selection;
+mod boxes_glue;
 pub mod editor;
 mod harness_glue;
 pub mod home;
@@ -416,13 +417,7 @@ pub enum Msg {
     /// has been replaced.
     Host(Scope, HostMsg),
     PoolResources(pool_resources::Target, pool_resources::Reply),
-    ActionDone {
-        target: BoxRef,
-        generation: u64,
-        action: String,
-        sheet: Option<u64>,
-        result: Result<(), ClientError>,
-    },
+    Boxes(Box<crate::features::boxes::BoxesMsg>),
     Execs {
         target: BoxRef,
         generation: u64,
@@ -543,14 +538,11 @@ pub struct State {
     pub notice: Option<(String, bool)>,
     /// Where the notice was first seen: moving to another page or box lets it go.
     notice_seen: Option<(String, (crate::app::shell::Page, Option<BoxRef>))>,
-    pub pending_actions: Vec<(BoxRef, String)>,
+    pub boxes: crate::features::boxes::Boxes,
     /// Boxes created with a repository, while the server takes their source, and why one failed.
     pub source_deliveries: std::collections::HashMap<BoxRef, new_box::SourceDelivery>,
     pub box_selection: Vec<BoxRef>,
     box_selection_anchor: Option<BoxRef>,
-    pub action_sheet: Option<actions::ActionSheet>,
-    action_sheet_id: u64,
-    action_run: Option<actions::Run>,
     pub jobs: Jobs<Msg>,
     pub reachability: Option<crate::net::reachability::Reachability>,
     pub notification_worker: Option<crate::notifications::NativeWorker>,
@@ -637,13 +629,10 @@ impl State {
             sidebar_width: 282.0,
             notice: None,
             notice_seen: None,
-            pending_actions: Vec::new(),
+            boxes: Default::default(),
             source_deliveries: std::collections::HashMap::new(),
             box_selection: Vec::new(),
             box_selection_anchor: None,
-            action_sheet: None,
-            action_sheet_id: 0,
-            action_run: None,
             jobs: Jobs::new(),
             reachability: None,
             notification_worker: None,
@@ -876,6 +865,28 @@ impl State {
             }
             Effect::ClearBoxSelection => self.box_selection.clear(),
             Effect::RereadHarness { host, harness } => self.reread_harness(&host, &harness),
+            Effect::Unpick(target) => self.box_selection.retain(|id| id != &target),
+            Effect::GoLiveIfSelected(target) => {
+                if self.selected.as_ref() == Some(&target) {
+                    self.live_selection = Some(target);
+                }
+            }
+            Effect::Archived(target) => {
+                if self.managers_shell() {
+                    // The section opens so the box is easy to find, but it isn't ticked: a purge is
+                    // permanent, and only a deliberate tick (or Purge on a row) starts one. Ticks the
+                    // person made on other boxes, here or on another computer, are theirs and stay.
+                    self.shell.archived_open = true;
+                    self.shell.archive_picks.retain(|t| t != &target);
+                }
+            }
+            Effect::Purged(target) => {
+                if let Some(h) = self.edit_host_inventory(&target.host) {
+                    h.boxes.retain(|b| b.id != target.id);
+                }
+                self.reconcile_inventory_selection(&target.host);
+                self.shell.archive_picks.retain(|t| t != &target);
+            }
             Effect::Github(command) => self.github.apply(command),
             #[cfg(test)]
             Effect::Cycle => {
@@ -1544,48 +1555,7 @@ impl State {
                     Err(e) => d.screen_error = Some(e.message),
                 }
             }
-            Msg::ActionDone { target, generation, action, sheet, result } => {
-                if self.host(&target.host).is_none_or(|h| h.generation != generation) {
-                    if let Some(sheet) = sheet {
-                        self.apply_box_action_progress(
-                            sheet,
-                            &target,
-                            Err(ClientError::new("The connection changed. Check the box’s current state.")),
-                        );
-                    }
-                    return;
-                }
-                self.pending_actions.retain(|(b, a)| !(b == &target && a == &action));
-                if result.is_ok() && action == "start" && self.selected.as_ref() == Some(&target) {
-                    self.live_selection = Some(target.clone());
-                }
-                if result.is_ok() && action == "archive" && self.managers_shell() {
-                    // The section opens so the box is easy to find, but it isn't ticked: a purge is
-                    // permanent, and only a deliberate tick (or Purge on a row) starts one. Ticks the
-                    // person made on other boxes, here or on another computer, are theirs and stay.
-                    self.shell.archived_open = true;
-                    self.shell.archive_picks.retain(|t| t != &target);
-                }
-                if let Some(sheet) = sheet {
-                    if result.is_ok() && action == "purge" {
-                        if let Some(h) = self.edit_host_inventory(&target.host) {
-                            h.boxes.retain(|b| b.id != target.id);
-                        }
-                        self.reconcile_inventory_selection(&target.host);
-                        self.shell.archive_picks.retain(|t| t != &target);
-                    }
-                    self.apply_box_action_progress(sheet, &target, result);
-                    return;
-                }
-                match result {
-                    Ok(()) => {
-                        let title = self.box_title(&target);
-                        self.notice = Some((format!("{} {}.", past_tense(&action), title), false));
-                        self.refresh_host(&target.host);
-                    }
-                    Err(e) => self.notice = Some((e.message, true)),
-                }
-            }
+            Msg::Boxes(message) => self.update_boxes(*message),
         }
     }
 
@@ -2352,46 +2322,6 @@ impl State {
 
     // ---- box actions ---------------------------------------------------------------------
 
-    /// Run an explicit box action from the workspace or start prompt.
-    pub fn box_action(&mut self, target: &BoxRef, action: &str, name: Option<String>) {
-        let Some(action) = actions::Action::parse(action).filter(|a| self.can_box_action(target, *a)) else { return };
-        if action == actions::Action::Purge {
-            self.open_box_action(action, vec![target.clone()]);
-            return;
-        }
-        self.dispatch_box_action(target, action, name, None);
-    }
-
-    fn dispatch_box_action(
-        &mut self,
-        target: &BoxRef,
-        action: actions::Action,
-        name: Option<String>,
-        sheet: Option<u64>,
-    ) {
-        let Some(h) = self.host(&target.host) else { return };
-        let Some(project) = h.project_id.clone() else { return };
-        let (client, generation) = (h.client.clone(), h.generation);
-        let action = action.id();
-        self.pending_actions.push((target.clone(), action.to_string()));
-        if sheet.is_none() {
-            self.notice = Some((format!("{} {}…", present_participle(action), self.box_title(target)), false));
-        }
-        let (target, action) = (target.clone(), action.to_string());
-        self.jobs.spawn(move || {
-            let mut req = Request::new(Operation::BoxAction).project(project).sandbox(&target.id).action(&action);
-            if let Some(n) = name {
-                req = req.named(n);
-            }
-            let result = client.perform(&req).map(|_| ());
-            Msg::ActionDone { target, generation, action, sheet, result }
-        });
-    }
-
-    pub fn is_pending(&self, target: &BoxRef) -> bool {
-        self.pending_actions.iter().any(|(b, _)| b == target)
-    }
-
     /// Boxes, running boxes and boxes needing attention, across the scope.
     pub fn counts(&self) -> (usize, usize, usize) {
         let live: Vec<&Sandbox> =
@@ -2442,36 +2372,6 @@ fn jitter(host: &str, attempt: u32) -> f64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     (host, attempt, std::process::id()).hash(&mut h);
     0.85 + (h.finish() % 10_000) as f64 / 10_000.0 * 0.30
-}
-
-fn past_tense(action: &str) -> &'static str {
-    match action {
-        "start" => "Started",
-        "stop" => "Stopped",
-        "restart" => "Restarted",
-        "archive" => "Archived",
-        "unarchive" => "Restored",
-        "rename" => "Renamed",
-        "purge" => "Purged",
-        "upgrade" => "Upgraded",
-        "repair" => "Repaired",
-        _ => "Updated",
-    }
-}
-
-fn present_participle(action: &str) -> &'static str {
-    match action {
-        "start" => "Starting",
-        "stop" => "Stopping",
-        "restart" => "Restarting",
-        "archive" => "Archiving",
-        "unarchive" => "Restoring",
-        "rename" => "Renaming",
-        "purge" => "Purging",
-        "upgrade" => "Upgrading",
-        "repair" => "Repairing",
-        _ => "Updating",
-    }
 }
 
 /// Finder-style ordering: case-insensitive, with runs of digits compared by value.
@@ -3245,65 +3145,65 @@ mod tests {
 
     #[test]
     fn bulk_actions_archive_and_purge_only_after_exact_confirmation() {
-        use actions::Action;
+        use crate::features::boxes::Action;
         let mut s = demo();
         let targets = vec![r("demo-ui"), r("demo-api")];
         s.open_box_action(Action::Purge, targets.clone());
-        assert!(s.action_sheet.is_none());
+        assert!(s.action_sheet().is_none());
 
         s.open_box_action(Action::Archive, targets.clone());
         s.submit_action_sheet();
         s.tick(0.1);
-        assert_eq!(s.action_sheet.as_ref().unwrap().progress, 1);
+        assert_eq!(s.action_sheet().unwrap().progress, 1);
         for _ in 0..4 {
             s.tick(0.2);
         }
-        assert_eq!(s.action_sheet.take().unwrap().summary.unwrap().accepted, 2);
+        assert_eq!(s.boxes.take_sheet().unwrap().summary.unwrap().accepted, 2);
         assert!(targets.iter().all(|t| s.host("local").unwrap().find(&t.id).unwrap().is_archived()));
         // Archiving takes a moment on a server, and a purge is refused until it is over.
         s.open_box_action(Action::Purge, targets.clone());
-        assert!(s.action_sheet.is_none(), "not while archiving");
+        assert!(s.action_sheet().is_none(), "not while archiving");
         for _ in 0..4 {
             s.refresh_host("local");
             s.tick(0.25);
         }
 
         s.open_box_action(Action::Purge, targets.clone());
-        s.action_sheet.as_mut().unwrap().input = TextEdit::new("delete");
+        s.boxes.sheet_mut().unwrap().input = TextEdit::new("delete");
         s.submit_action_sheet();
-        assert!(!s.action_sheet.as_ref().unwrap().working());
-        s.action_sheet.as_mut().unwrap().input = TextEdit::new("DELETE");
+        assert!(!s.action_sheet().unwrap().working());
+        s.boxes.sheet_mut().unwrap().input = TextEdit::new("DELETE");
         s.submit_action_sheet();
         for _ in 0..4 {
             s.tick(0.3);
         }
-        assert!(s.action_sheet.is_none());
+        assert!(s.action_sheet().is_none());
         assert!(targets.iter().all(|t| s.host("local").unwrap().find(&t.id).is_none()));
     }
 
     #[test]
     fn rename_is_validated_and_transitioning_boxes_reject_actions() {
-        use actions::Action;
+        use crate::features::boxes::Action;
         let mut s = demo();
         let id = r("demo-ui");
         s.open_box_action(Action::Rename, vec![id.clone()]);
-        s.action_sheet.as_mut().unwrap().input = TextEdit::new("é".repeat(65));
+        s.boxes.sheet_mut().unwrap().input = TextEdit::new("é".repeat(65));
         s.submit_action_sheet();
-        assert!(!s.action_sheet.as_ref().unwrap().working());
+        assert!(!s.action_sheet().unwrap().working());
 
-        s.action_sheet.as_mut().unwrap().input = TextEdit::new("  Render preview  ");
+        s.boxes.sheet_mut().unwrap().input = TextEdit::new("  Render preview  ");
         s.submit_action_sheet();
         for _ in 0..3 {
             s.tick(1.0);
         }
         assert_eq!(s.box_title(&id), "Render preview");
-        assert!(s.action_sheet.is_none());
+        assert!(s.action_sheet().is_none());
 
         let box_ = s.hosts[0].boxes.iter_mut().find(|b| b.id == id.id).unwrap();
         box_.runtime.display_state = Some("archiving".into());
         assert!(Action::ALL.into_iter().all(|a| !s.can_box_action(&id, a)));
         s.box_action(&id, "archive", None);
-        assert!(s.pending_actions.is_empty());
+        assert!(s.boxes.pending().is_empty());
     }
 
     #[test]
@@ -3614,7 +3514,7 @@ mod tests {
         s.receive_box_link("discobox:///demo-api");
         s.tick(1.0);
         settle_terminal(&mut s);
-        assert!(s.pending_actions.is_empty());
+        assert!(s.boxes.pending().is_empty());
         assert!(!s.can_open_editor());
         assert_eq!(s.selected.as_ref(), Some(&r("demo-api")));
         assert!(s.details.as_ref().unwrap().screen.is_some());
@@ -4382,7 +4282,7 @@ mod tests {
         assert!(s.details.as_ref().unwrap().screen.as_ref().unwrap().exited);
         assert!(s.files.identity.is_none());
         assert!(!s.services.is_available());
-        assert!(s.pending_actions.is_empty());
+        assert!(s.boxes.pending().is_empty());
         assert_eq!(client.attach_attempts(), 0);
         let operations = client.operations("demo-api");
         assert!(operations.contains(&Operation::Screen));
@@ -4444,7 +4344,7 @@ mod tests {
         settle_terminal(&mut s);
         s.receive_box_link("discobox:///demo-ui");
         settle_terminal(&mut s);
-        s.pending_actions.push((child.clone(), "rename".into()));
+        s.boxes.put_pending(&child.clone(), "rename");
         s.open_task(child.clone());
         settle_terminal(&mut s);
         assert!(s.terminal_in(Slot::Task).is_none());
@@ -4453,7 +4353,7 @@ mod tests {
             Some(Ok(TerminalPreview { screen: Some(Ok(_)), .. }))
         ));
 
-        s.pending_actions.clear();
+        s.boxes.clear_pending();
         settle_terminal(&mut s);
 
         assert_eq!(s.selected.as_ref(), Some(&lead));

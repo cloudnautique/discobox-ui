@@ -278,13 +278,13 @@ pub fn item(s: &State, h: &Host, b: &Sandbox) -> BoxItem {
         this_box: s.own_box.as_deref() == Some(b.id.as_str()),
         computer: h.name.clone(),
         reachable: h.connection.is_connected(),
-        pending: s.pending_actions.iter().find(|(r, _)| *r == target).map(|(_, a)| a.clone()),
+        pending: s.boxes.pending().iter().find(|(r, _)| *r == target).map(|(_, a)| a.clone()),
         error: b.runtime.error_message.clone().filter(|e| !e.is_empty()),
         warning: b.running_warning().map(str::to_owned),
         repair: b.repair_tooltip().map(|tooltip| Repair { needed: b.needs_repair(), tooltip }),
         upgrade: b.upgrade_tooltip().map(str::to_owned),
         selected: s.selected.as_ref() == Some(&target) || s.box_selection.contains(&target),
-        actions: crate::app::actions::Action::ALL
+        actions: crate::features::boxes::Action::ALL
             .into_iter()
             .filter(|a| s.can_box_action(&target, *a))
             .map(|a| a.id().to_owned())
@@ -342,7 +342,7 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         Action::ConfirmBox { key, action } => {
             // The same confirmation sheet the box menu opens; it checks the box and whether the
             // action is available, and nothing runs until it is confirmed.
-            if let Some(action) = crate::app::actions::Action::parse(&action) {
+            if let Some(action) = crate::features::boxes::Action::parse(&action) {
                 s.open_box_action(action, vec![key.as_ref()]);
             }
         }
@@ -406,7 +406,7 @@ pub(crate) fn next_purge(s: &State, picks: &[BoxRef]) -> Option<(String, Vec<Box
         seen.push(&t.host);
         let ready: Vec<BoxRef> = picks
             .iter()
-            .filter(|p| p.host == t.host && s.can_box_action(p, crate::app::actions::Action::Purge))
+            .filter(|p| p.host == t.host && s.can_box_action(p, crate::features::boxes::Action::Purge))
             .cloned()
             .collect();
         if !ready.is_empty() {
@@ -431,7 +431,7 @@ pub(crate) fn purge_picked(s: &mut State) {
     if picks.is_empty() {
         return;
     }
-    if s.action_sheet.is_some() {
+    if s.action_sheet().is_some() {
         s.notice = Some(("Finish or close the box action that is open first, then Purge again.".into(), true));
         return;
     }
@@ -469,8 +469,8 @@ pub(crate) fn purge_picked(s: &mut State) {
         s.notice = Some((notes.join(" "), true));
         return;
     };
-    s.open_box_action(crate::app::actions::Action::Purge, ready);
-    if s.action_sheet.is_none() {
+    s.open_box_action(crate::features::boxes::Action::Purge, ready);
+    if s.action_sheet().is_none() {
         notes.push("The purge couldn’t be opened. Try again.".into());
     }
     if !notes.is_empty() {

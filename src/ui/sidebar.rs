@@ -42,7 +42,7 @@ pub fn sidebar(s: &State, animate_lights: bool, p: &Palette) -> El {
                         &s.prefs.box_grouping_tag_key,
                         &s.prefs.collapsed_computer_repository_groups,
                     ),
-                    (&s.selected, &s.box_selection, &s.pending_actions, animate_lights, p.dark),
+                    (&s.selected, &s.box_selection, &s.boxes.pending(), animate_lights, p.dark),
                     // A hot-reloaded script shows without anything else changing.
                     s.psycho.version(),
                 ),

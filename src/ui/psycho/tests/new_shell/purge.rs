@@ -69,13 +69,13 @@ fn restore_and_purge_use_the_confirmation_sheet_and_bulk_purge_takes_the_ticked_
     s.shell.archive_picks.clear();
     // Restore, then Purge for one row.
     apply(&mut s, Action::ConfirmBox { key: archived_key("demo-api"), action: "unarchive".into() }, None);
-    let sheet = s.action_sheet.take().expect("the Restore sheet");
-    assert!(sheet.action == crate::app::actions::Action::Restore && sheet.targets.len() == 1);
+    let sheet = s.boxes.take_sheet().expect("the Restore sheet");
+    assert!(sheet.action == crate::features::boxes::Action::Restore && sheet.targets.len() == 1);
     apply(&mut s, Action::ConfirmBox { key: archived_key("demo-api"), action: "purge".into() }, None);
-    assert!(s.action_sheet.take().unwrap().action == crate::app::actions::Action::Purge);
+    assert!(s.boxes.take_sheet().unwrap().action == crate::features::boxes::Action::Purge);
     // Nothing ticked: nothing to purge.
     apply(&mut s, Action::PurgePicked {}, None);
-    assert!(s.action_sheet.is_none());
+    assert!(s.action_sheet().is_none());
     // Tick both, purge them together; a live box can't be ticked.
     apply(&mut s, Action::PickArchived { key: archived_key("demo-api") }, None);
     apply(&mut s, Action::PickArchived { key: archived_key("demo-ui") }, None);
@@ -83,8 +83,8 @@ fn restore_and_purge_use_the_confirmation_sheet_and_bulk_purge_takes_the_ticked_
     apply(&mut s, Action::PickAllArchived {}, None);
     assert_eq!(s.shell.archive_picks.len(), 2);
     apply(&mut s, Action::PurgePicked {}, None);
-    let sheet = s.action_sheet.take().expect("the Purge sheet");
-    assert!(sheet.action == crate::app::actions::Action::Purge && sheet.targets.len() == 2);
+    let sheet = s.boxes.take_sheet().expect("the Purge sheet");
+    assert!(sheet.action == crate::features::boxes::Action::Purge && sheet.targets.len() == 2);
     // Select all twice unticks.
     apply(&mut s, Action::PickAllArchived {}, None);
     assert!(s.shell.archive_picks.is_empty());
@@ -128,8 +128,8 @@ fn purging_picks_across_computers_purges_one_computer_at_a_time_and_says_so() {
     apply(&mut s, Action::PickAllArchived {}, None);
     assert_eq!(s.shell.archive_picks.len(), 4);
     apply(&mut s, Action::PurgePicked {}, None);
-    let sheet = s.action_sheet.take().expect("a Purge sheet opens, not nothing");
-    assert!(sheet.action == crate::app::actions::Action::Purge);
+    let sheet = s.boxes.take_sheet().expect("a Purge sheet opens, not nothing");
+    assert!(sheet.action == crate::features::boxes::Action::Purge);
     assert_eq!(sheet.targets.len(), 2);
     assert!(sheet.targets.iter().all(|t| t.id.host == sheet.targets[0].id.host));
     assert_eq!(s.shell.archive_picks.len(), 4, "the other computer's boxes stay ticked");
@@ -157,7 +157,7 @@ fn purge_acts_only_on_ticks_in_the_computer_in_scope() {
     s.shell.archive_picks = vec![lab.clone(), demo.clone()];
     s.set_scope(Some("demo".into()));
     apply(&mut s, Action::PurgePicked {}, None);
-    let sheet = s.action_sheet.take().expect("a Purge sheet opens for what is in view");
+    let sheet = s.boxes.take_sheet().expect("a Purge sheet opens for what is in view");
     assert_eq!(sheet.targets.iter().map(|t| t.id.clone()).collect::<Vec<_>>(), vec![demo.clone()]);
     assert!(s.shell.archive_picks.contains(&lab), "the hidden tick is kept, not acted on");
 
@@ -166,7 +166,7 @@ fn purge_acts_only_on_ticks_in_the_computer_in_scope() {
     s.shell.archive_picks = vec![lab.clone()];
     s.set_scope(Some("demo".into()));
     apply(&mut s, Action::PurgePicked {}, None);
-    assert!(s.action_sheet.is_none(), "{:?}", s.action_sheet.as_ref().map(|a| a.targets.len()));
+    assert!(s.action_sheet().is_none(), "{:?}", s.action_sheet().map(|a| a.targets.len()));
 }
 
 /// Select all (and clear all) only touches what is in view; ticks on another computer stay.
@@ -220,16 +220,16 @@ fn purging_every_archived_box_takes_two_rounds_and_leaves_nothing_ticked() {
     apply(&mut s, Action::PickAllArchived {}, None);
     for round in 0..2 {
         apply(&mut s, Action::PurgePicked {}, None);
-        assert!(s.action_sheet.is_some(), "round {round} opens a sheet");
-        s.action_sheet.as_mut().unwrap().input = rune::TextEdit::new("DELETE");
+        assert!(s.action_sheet().is_some(), "round {round} opens a sheet");
+        s.boxes.sheet_mut().unwrap().input = rune::TextEdit::new("DELETE");
         s.submit_action_sheet();
         for _ in 0..20 {
             s.tick(1.0);
-            if s.action_sheet.is_none() {
+            if s.action_sheet().is_none() {
                 break;
             }
         }
-        let sheet = s.action_sheet.as_ref();
+        let sheet = s.action_sheet();
         assert!(
             sheet.is_none(),
             "round {round}: the sheet closes with nothing failed: {:?}",
@@ -253,27 +253,27 @@ fn purge_picked_never_does_nothing_silently() {
     apply(&mut s, Action::PickAllArchived {}, None);
     let demo: Vec<BoxRef> = s.shell.archive_picks.iter().filter(|t| t.host == "demo").cloned().collect();
     // One of the first computer's boxes is still busy.
-    s.pending_actions.push((demo[0].clone(), "start".into()));
+    s.boxes.put_pending(&demo[0].clone(), "start");
     apply(&mut s, Action::PurgePicked {}, None);
-    let sheet = s.action_sheet.take().expect("the other box still purges");
+    let sheet = s.boxes.take_sheet().expect("the other box still purges");
     assert_eq!(sheet.targets.len(), 1);
     let (text, _) = s.notice.take().expect("and the busy one is explained");
     assert!(text.contains("can’t be purged yet"), "{text}");
     // Both of them busy: the next computer goes instead of nothing happening.
-    s.pending_actions.push((demo[1].clone(), "start".into()));
+    s.boxes.put_pending(&demo[1].clone(), "start");
     apply(&mut s, Action::PurgePicked {}, None);
-    let sheet = s.action_sheet.take().expect("the next computer's boxes purge");
+    let sheet = s.boxes.take_sheet().expect("the next computer's boxes purge");
     assert!(sheet.targets.iter().all(|t| t.id.host == "lab"));
     // Only busy boxes are ticked: a message, no sheet.
     s.shell.archive_picks = demo;
     apply(&mut s, Action::PurgePicked {}, None);
-    assert!(s.action_sheet.is_none());
+    assert!(s.action_sheet().is_none());
     assert!(s.notice.take().is_some_and(|(t, bad)| bad && t.contains("can’t be purged yet")));
     // Another sheet is open: it is named.
     s.shell.archive_picks =
         s.host("lab").unwrap().boxes.iter().filter(|b| b.is_archived()).map(|b| BoxRef::new("lab", &b.id)).collect();
     apply(&mut s, Action::PurgePicked {}, None);
-    assert!(s.action_sheet.is_some());
+    assert!(s.action_sheet().is_some());
     apply(&mut s, Action::PurgePicked {}, None);
     assert!(s.notice.take().is_some_and(|(t, _)| t.contains("open first")));
 }
@@ -292,7 +292,7 @@ fn the_purge_note_counts_down_the_servers_day() {
 /// that isn't archived; an archived one offers Restore and Purge instead.
 #[test]
 fn the_box_menu_offers_archive_then_restore_and_purge() {
-    use crate::app::actions::Action as A;
+    use crate::features::boxes::Action as A;
     let mut s = shell();
     let live = s.host("demo").unwrap().find("demo-api").unwrap().clone();
     assert!(A::Archive.available(&live) && !A::Purge.available(&live) && !A::Restore.available(&live));

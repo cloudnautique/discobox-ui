@@ -206,7 +206,7 @@ fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
 
 fn route_app_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if s.new_box.is_some()
-        || s.action_sheet.is_some()
+        || s.action_sheet().is_some()
         || s.editor_modal()
         || s.extras.tools.is_some()
         || s.shell_dialog.is_some()
@@ -270,7 +270,7 @@ fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return ui::file_preview::key(s, ev, tx);
     }
     if s.new_box.is_some()
-        || s.action_sheet.is_some()
+        || s.action_sheet().is_some()
         || s.editor_modal()
         || s.extras.tools.is_some()
         || s.shell_dialog.is_some()
@@ -1552,14 +1552,14 @@ fn main() {
                 demo_scene(s);
                 let target = app::BoxRef::new("demo", "demo-ui");
                 s.select(target.clone());
-                s.open_box_action(app::actions::Action::Rename, vec![target]);
+                s.open_box_action(features::boxes::Action::Rename, vec![target]);
             }),
             ("bulk-archive", |s| {
                 demo_scene(s);
                 s.sidebar_mode = app::SidebarMode::Boxes;
                 let targets = vec![app::BoxRef::new("demo", "demo-ui"), app::BoxRef::new("demo", "demo-api")];
                 s.box_selection = targets.clone();
-                s.open_box_action(app::actions::Action::Archive, targets);
+                s.open_box_action(features::boxes::Action::Archive, targets);
             }),
             ("bulk-purge", |s| {
                 demo_scene(s);
@@ -1574,7 +1574,7 @@ fn main() {
                 }
                 s.filter = app::ActivityFilter::Archived;
                 s.box_selection = targets.clone();
-                s.open_box_action(app::actions::Action::Purge, targets);
+                s.open_box_action(features::boxes::Action::Purge, targets);
                 s.jobs.set_inline(false);
             }),
             ("task-rail", |s| {

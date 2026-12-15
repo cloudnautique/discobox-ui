@@ -209,7 +209,7 @@ fn home_is_what_the_window_opens_on_and_its_buttons_lead_where_the_sidebars_do()
     let mut rt = runtime(shell());
     press(&mut rt, "home-worker-demo-demo-worker-reviews");
     assert_eq!(rt.state.selected.as_ref().map(|b| b.id.as_str()), Some("demo-worker-reviews"));
-    assert!(rt.state.pending_actions.is_empty(), "opening a worker starts nothing");
+    assert!(rt.state.boxes.pending().is_empty(), "opening a worker starts nothing");
     let b = rt.state.host("demo").unwrap().find("demo-worker-reviews").unwrap();
     assert!(!b.is_running());
     let mut rt = runtime(shell());
@@ -231,7 +231,7 @@ fn home_is_what_the_window_opens_on_and_its_buttons_lead_where_the_sidebars_do()
     let mut picked: Vec<&str> = rt.state.box_selection.iter().map(|b| b.id.as_str()).collect();
     picked.sort_unstable();
     assert_eq!(picked, ["demo-api", "demo-worker-reviews"]);
-    assert!(rt.state.pending_actions.is_empty());
+    assert!(rt.state.boxes.pending().is_empty());
 }
 
 /// Home's manager cards fill the column; the feed and the computers sit side by side in a wide

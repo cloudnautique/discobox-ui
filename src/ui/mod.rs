@@ -74,7 +74,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if let Some(draft) = &s.new_box {
         root = root.child(new_box::view(s, draft, cx.window_size().1, &p));
     }
-    if let Some(action) = &s.action_sheet {
+    if let Some(action) = s.action_sheet() {
         root = root.child(actions::view(s, action, &p));
     }
     if let Some(intent) = &s.editor.intent {

@@ -3,8 +3,9 @@
 
 use super::Action;
 use super::boxes::{self, BoxItem, BoxKey};
-use crate::app::{BoxRef, Host, State, actions::Action as BoxAction};
+use crate::app::{BoxRef, Host, State};
 use crate::editor::Editor;
+use crate::features::boxes::Action as BoxAction;
 use crate::model::{Lifecycle, Sandbox};
 use rune::Tx;
 use serde::Serialize;
@@ -288,7 +289,7 @@ pub fn model(s: &State, h: &Host, b: &Sandbox, animate_lights: bool) -> Workspac
         },
         stopped: (!b.has_running_runtime()).then(|| Stopped {
             starting: life == Lifecycle::Starting
-                || s.pending_actions.iter().any(|(t, a)| *t == target && a == "start"),
+                || s.boxes.pending().iter().any(|(t, a)| *t == target && a == "start"),
             preparation: s.preparation_status(&target, b),
             archived: b.is_archived(),
             can_start: BoxAction::Start.available(b),

@@ -3,9 +3,9 @@
 use super::icons;
 use super::widgets::{button, hairline_v, icon_button, segmented, spinner};
 use crate::app::State;
-use crate::app::actions::Action;
 use crate::app::task_rail::{Changes, Pane, Surface, Tab, TerminalPreview};
 use crate::app::terminal::Slot;
+use crate::features::boxes::Action;
 use crate::theme::{Palette, font};
 use crate::work::Family;
 use rune::{El, ScrollSpec, col, el, icon, row, text};

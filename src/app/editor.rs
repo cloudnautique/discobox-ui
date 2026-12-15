@@ -312,7 +312,7 @@ impl State {
         let args =
             editor::arguments(intent.editor, &intent.launcher, &server.address, &intent.project, &intent.target.id);
         if start {
-            self.pending_actions.push((intent.target.clone(), "editor-start".into()));
+            self.boxes.hold(&intent.target.clone(), "editor-start");
         }
         intent.stage = Stage::Running;
         self.editor.intent = Some(intent.clone());
@@ -431,7 +431,7 @@ impl State {
         match update {
             Update::Discovered { .. } => unreachable!("handled by State::apply"),
             Update::Opened { mut intent, result } => {
-                self.pending_actions.retain(|(target, kind)| target != &intent.target || kind != "editor-start");
+                self.boxes.release(&intent.target, "editor-start");
                 if self.host(&intent.target.host).is_none_or(|h| h.generation != intent.generation) {
                     self.editor.intent = None;
                     return;

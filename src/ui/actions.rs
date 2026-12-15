@@ -2,8 +2,8 @@
 
 use super::icons;
 use super::widgets::{button, confirmation, field, sheet, spinner, subject};
-use crate::app::actions::{Action, ActionSheet};
 use crate::app::{ActivityFilter, BoxRef, SidebarMode, State};
+use crate::features::boxes::{Action, ActionSheet};
 use crate::theme::{Palette, font};
 use rune::{El, PopupItem, PopupMenu, ScrollSpec, Tx, col, el, row, text};
 
@@ -80,7 +80,7 @@ pub fn open_purge_for_selection(s: &mut State) -> bool {
     let selected = if s.sidebar_mode == SidebarMode::Boxes { s.visible_box_selection() } else { Vec::new() };
     let targets = if selected.is_empty() { s.selected.iter().cloned().collect() } else { selected };
     s.open_box_action(Action::Purge, targets);
-    s.action_sheet.is_some()
+    s.action_sheet().is_some()
 }
 
 pub fn menu_targets(s: &State, target: &BoxRef) -> Vec<BoxRef> {
@@ -200,7 +200,7 @@ pub fn view(s: &State, d: &ActionSheet, p: &Palette) -> El {
                     .color(p.text)
                     .disabled(d.working())
                     .autofocus()
-                    .on_edit(|s: &mut State| &mut s.action_sheet.as_mut().expect("action sheet open").input)
+                    .on_edit(|s: &mut State| s.boxes.sheet_input().expect("action sheet open"))
                     .on_submit(|s: &mut State, _| s.submit_action_sheet()),
             ),
         );
@@ -253,7 +253,7 @@ pub fn view(s: &State, d: &ActionSheet, p: &Palette) -> El {
         if let Some(e) = &d.failure {
             content = content.child(error(e, p));
         }
-        if let Some(issue) = d.unavailable(s) {
+        if let Some(issue) = s.action_sheet_unavailable() {
             content = content.child(copy(issue, p));
         }
     }
@@ -268,11 +268,11 @@ pub fn view(s: &State, d: &ActionSheet, p: &Palette) -> El {
         .w_full()
         .center_y()
         .gap(8.0)
-        .child(button("box-action-cancel", close, false, p).on_press(|s: &mut State| s.action_sheet = None))
+        .child(button("box-action-cancel", close, false, p).on_press(|s: &mut State| s.boxes.close_sheet()))
         .child(el().grow(1.0));
     if d.summary.is_none() {
         let confirm = if n == 1 { d.action.title().into() } else { format!("{} {n} Boxes", d.action.title()) };
-        let enabled = d.can_submit(s);
+        let enabled = s.action_sheet_can_submit();
         let mut action = button("box-action-confirm", &confirm, true, p)
             .default_button()
             .disabled(!enabled)
@@ -289,8 +289,8 @@ pub fn view(s: &State, d: &ActionSheet, p: &Palette) -> El {
         confirmation(&title, symbol, Some(&d.computer), content, footer, p),
         p,
         |s: &mut State| {
-            if s.action_sheet.as_ref().is_some_and(|d| !d.working()) {
-                s.action_sheet = None;
+            if s.action_sheet().is_some_and(|d| !d.working()) {
+                s.boxes.close_sheet();
             }
         },
     )

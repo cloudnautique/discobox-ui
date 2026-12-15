@@ -91,7 +91,7 @@ impl State {
     pub fn tick_desktop(&mut self, now: f64) -> bool {
         let mut changed = false;
         let mut failed = false;
-        let (hosts, pending) = (&self.hosts, &self.pending_actions);
+        let (hosts, pending) = (&self.hosts, &self.boxes.pending());
         self.desktops.windows.retain(|target, window| {
             let running = hosts.iter().find(|h| h.id == target.host).is_some_and(|host| {
                 host.generation == window.generation

@@ -68,7 +68,7 @@ pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El
         (
             revision,
             &s.selected,
-            &s.pending_actions,
+            &s.boxes.pending(),
             s.files.visible,
             desktop_opening,
             s.editor.revision,
@@ -293,7 +293,7 @@ fn managers_workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) 
         (
             revision,
             &s.selected,
-            &s.pending_actions,
+            &s.boxes.pending(),
             (
                 s.files.visible,
                 s.desktops.is_opening(),

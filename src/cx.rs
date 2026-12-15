@@ -57,6 +57,14 @@ pub enum Effect {
     Github(crate::features::github::Command),
     /// The computer's approval queue changed (or was confirmed unchanged): box notifications follow.
     ApprovalNotices { host: String, now: f64 },
+    /// A box action went through and the box is no longer one the person has picked in the sidebar.
+    Unpick(BoxRef),
+    /// A box started: its terminal goes live if it is the one showing.
+    GoLiveIfSelected(BoxRef),
+    /// A box was archived: the Archived section opens so it is easy to find, and it isn't ticked.
+    Archived(BoxRef),
+    /// A box was purged: it leaves the inventory, the selection and the ticks.
+    Purged(BoxRef),
     /// Asks for itself again: only for the test of the depth limit.
     #[cfg(test)]
     Cycle,

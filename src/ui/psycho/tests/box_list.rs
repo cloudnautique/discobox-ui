@@ -14,7 +14,7 @@ fn scene_box_list() {
     says(&a11y, &["Native macOS workspace, Running", "Review API pagination, Stopped"]);
     says(&a11y, &["acme/discobox-ui, 1 boxes", "Investigate integration tests, Needs attention"]);
     let mut s = boxes_mode("demo-ui");
-    s.pending_actions.push((BoxRef::new("demo", "demo-api"), "start".into()));
+    s.boxes.put_pending(&BoxRef::new("demo", "demo-api"), "start");
     let pending = boxes::model(&s).rows.into_iter().find_map(|r| match r {
         boxes::BoxRow::Box { item, .. } if item.key.id == "demo-api" => item.pending,
         _ => None,
@@ -95,9 +95,9 @@ fn a_box_action_from_a_script_only_opens_its_confirmation() {
         json_action(r#"{"type":"confirmBox","key":{"host":"demo","box":"demo-api"},"action":"start"}"#),
         None,
     );
-    let sheet = s.action_sheet.as_ref().expect("the confirmation sheet");
+    let sheet = s.action_sheet().expect("the confirmation sheet");
     assert_eq!(sheet.targets.len(), 1);
-    assert!(sheet.started.is_none() && s.pending_actions.is_empty(), "nothing runs until confirmed");
+    assert!(sheet.started.is_none() && s.boxes.pending().is_empty(), "nothing runs until confirmed");
     // Unavailable actions, unknown ids and missing boxes are refused.
     for bad in [
         r#"{"type":"confirmBox","key":{"host":"demo","box":"demo-ui"},"action":"start"}"#,
@@ -106,7 +106,7 @@ fn a_box_action_from_a_script_only_opens_its_confirmation() {
     ] {
         let mut s = boxes_mode("demo-ui");
         apply(&mut s, json_action(bad), None);
-        assert!(s.action_sheet.is_none(), "{bad} opened a sheet");
+        assert!(s.action_sheet().is_none(), "{bad} opened a sheet");
     }
 }
 

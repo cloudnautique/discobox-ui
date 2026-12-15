@@ -60,9 +60,9 @@ fn a_create_that_finishes_after_you_left_keeps_the_source_and_the_files() {
     });
 
     assert!(
-        !s.pending_actions.iter().any(|(_, act)| act == "archive"),
+        !s.boxes.pending().iter().any(|(_, act)| act == "archive"),
         "nothing is archived: the source may hold the only copy of the edits: {:?}",
-        s.pending_actions
+        s.boxes.pending()
     );
     let (note, _) = s.notice.clone().expect("it says what was made");
     assert!(note.contains("The manager m was made") && note.contains("github-a-b"), "{note}");
@@ -113,7 +113,7 @@ fn the_source_is_archived_only_after_its_edited_files_are_in_the_manager() {
         left_behind: Vec::new(),
         result: Ok(made),
     });
-    assert!(!s.pending_actions.iter().any(|(_, a)| a == "archive"), "not archived before the upload");
+    assert!(!s.boxes.pending().iter().any(|(_, a)| a == "archive"), "not archived before the upload");
     assert!(s.onboarding.pending_archive.is_some());
     // The upload's answer comes over a connection that has since been replaced: still taken.
     s.onboarding.copying = true;
@@ -127,7 +127,7 @@ fn the_source_is_archived_only_after_its_edited_files_are_in_the_manager() {
         result: Ok(1),
     });
     assert!(!s.onboarding.copying, "settled");
-    assert!(s.pending_actions.iter().any(|(b, a)| a == "archive" && *b == agent), "now it is archived");
+    assert!(s.boxes.pending().iter().any(|(b, a)| a == "archive" && *b == agent), "now it is archived");
     let _ = std::fs::remove_dir_all(&folder);
 }
 

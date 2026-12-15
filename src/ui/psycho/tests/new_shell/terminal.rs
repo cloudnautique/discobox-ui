@@ -172,7 +172,7 @@ fn selecting_a_stopped_or_sleeping_box_sends_nothing_that_starts_or_attaches() {
             let s = &mut rt.state;
             assert_eq!(s.live_selection, None, "{label}: no live terminal");
             assert!(s.terminal().is_none(), "{label}: nothing attached");
-            assert!(s.pending_actions.is_empty(), "{label}: no action pending");
+            assert!(s.boxes.pending().is_empty(), "{label}: no action pending");
             for r in server.asked.lock().unwrap().iter().filter(|r| r.sandbox_id.as_deref() == Some("demo-ui")) {
                 assert!(
                     !matches!(
