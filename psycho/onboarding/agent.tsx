@@ -25,7 +25,7 @@ function AccessRequest({ n }: { n: Need }) {
       </row>
       <text size={13} weight={600} color="text" wrap>{n.short}</text>
       <row gap={8}>
-        <Button key={`onboarding-details-${n.id}`} variant="primary" onPress={() => dispatch({ type: "shell", action: { what: "review", host: n.host, kind: n.kind, id: n.id } })}>Details…</Button>
+        <Button key={`onboarding-details-${n.id}`} variant="primary" onPress={() => dispatch({ type: "shell", action: { what: "review", host: n.host, kind: n.kind, id: n.id } })} title="Details…" />
       </row>
     </Card>
   );
@@ -39,7 +39,7 @@ function Github({ g, created }: { g: GithubCard; created: boolean }) {
       {!created && (
         <row w="full" gap={6} wrap>
           {g.choices.map((c) => (
-            <Button key={`onboarding-github-${c.id}`} variant={c.selected ? "primary" : "ghost"} onPress={() => dispatch({ type: "github", action: { kind: "choose", choice: c.id } })}>{c.label}</Button>
+            <Button key={`onboarding-github-${c.id}`} variant={c.selected ? "primary" : "ghost"} onPress={() => dispatch({ type: "github", action: { kind: "choose", choice: c.id } })} title={c.label} />
           ))}
         </row>
       )}
@@ -50,7 +50,7 @@ function Github({ g, created }: { g: GithubCard; created: boolean }) {
       {g.kept !== undefined && (
         <col w="full" gap={6}>
           <text {...T.caption} wrap>{`Your token is saved as ${g.kept}. Try again uses it; or delete it.`}</text>
-          <row><Button key="onboarding-github-discard" variant="secondary" disabled={g.discarding} onPress={() => dispatch({ type: "github", action: { kind: "discard" } })}>{g.discarding ? "Deleting…" : "Delete the saved secret"}</Button></row>
+          <row><Button key="onboarding-github-discard" variant="secondary" disabled={g.discarding} onPress={() => dispatch({ type: "github", action: { kind: "discard" } })} title={g.discarding ? "Deleting…" : "Delete the saved secret"} /></row>
         </col>
       )}
     </col>
@@ -84,13 +84,13 @@ function Proposal({ p, agent, computer }: { p: ProposalCard; agent: string; comp
           <text {...T.caption} wrap>{`You created ${p.name} from ${p.factory}. It’s a box of its own, not part of this one.`}</text>
           {p.filesNote !== undefined && <text {...T.caption} wrap>{p.filesNote}</text>}
           <row gap={8}>
-            <Button key="onboarding-open-manager" variant="primary" onPress={() => dispatch({ type: "onboarding", action: { kind: "openManager" } })}>{`Open ${p.name}`}</Button>
+            <Button key="onboarding-open-manager" variant="primary" onPress={() => dispatch({ type: "onboarding", action: { kind: "openManager" } })} title={`Open ${p.name}`} />
           </row>
         </col>
       ) : (
         <col w="full" gap={8}>
           <row gap={8}>
-            <Button key="onboarding-create" variant="primary" disabled={p.state === "creating"} onPress={() => dispatch({ type: "onboarding", action: { kind: "create", shown: p.signature } })}>{p.state === "creating" ? "Creating…" : p.note !== undefined ? "Try again" : "Create it"}</Button>
+            <Button key="onboarding-create" variant="primary" disabled={p.state === "creating"} onPress={() => dispatch({ type: "onboarding", action: { kind: "create", shown: p.signature } })} title={p.state === "creating" ? "Creating…" : p.note !== undefined ? "Try again" : "Create it"} />
           </row>
           {p.note !== undefined && <text {...T.caption} color="accent" wrap>{p.note}</text>}
           <text {...T.caption} wrap>{`Proposed by ${agent}${computer !== undefined ? ` on ${computer}` : ""}. Discobox creates it as you; the agent can’t create boxes.`}</text>
@@ -134,7 +134,7 @@ function HandOverCard({ h }: { h: HandOver }) {
       <text {...T.caption} wrap>A copy of the manager repository is public if its repository is, so manager.yaml must hold no personal data.</text>
       {h.created ? (
         <row gap={8}>
-          <Button key="onboarding-open-manager" variant="primary" onPress={() => dispatch({ type: "onboarding", action: { kind: "openManager" } })}>{`Open ${h.name}`}</Button>
+          <Button key="onboarding-open-manager" variant="primary" onPress={() => dispatch({ type: "onboarding", action: { kind: "openManager" } })} title={`Open ${h.name}`} />
         </row>
       ) : (
         <text {...T.caption} wrap>It makes the manager when you say yes in the chat. Nothing is created before that.</text>
@@ -153,7 +153,7 @@ export function onboardingAgent(_view: unknown, m: AgentStepModel) {
           <text size={12} weight={600} color="text" noWrap>Terminal</text>
         </row>
       </row>
-      <Button key="onboarding-harness-settings" variant="ghost" onPress={() => dispatch({ type: "harnessManage" })}>Harness settings</Button>
+      <Button key="onboarding-harness-settings" variant="ghost" onPress={() => dispatch({ type: "harnessManage" })} title="Harness settings" />
       </Header>
       {m.resting !== "" && (
         <row key="onboarding-resting" w="full" px={18} py={8} gap={10} align="center" fill="surface">
@@ -162,7 +162,7 @@ export function onboardingAgent(_view: unknown, m: AgentStepModel) {
               : m.resting === "failed" ? "Getting started failed to start. Use Harness settings, or start it again from the sidebar."
               : "Getting started is stopped. Start it to carry on the conversation."}
           </text>
-          {m.canStart && <Button key="onboarding-resume" variant="primary" onPress={() => dispatch({ type: "onboarding", action: { kind: "resume" } })}>Start it</Button>}
+          {m.canStart && <Button key="onboarding-resume" variant="primary" onPress={() => dispatch({ type: "onboarding", action: { kind: "resume" } })} title="Start it" />}
         </row>
       )}
       <row w="full" grow={1} minH={0}>

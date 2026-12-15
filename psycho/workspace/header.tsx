@@ -170,13 +170,11 @@ export function boxHeader(_view: unknown, m: BoxHeaderModel) {
           </row>
         </row>
         {mgr === undefined && <Button key="box-desktop" variant="ghost" disabled={!h.desktopEnabled} help="Open this box’s desktop in its own window"
-          onPress={() => dispatch({ type: "openDesktopWindow" })}>{h.desktopOpening ? "Opening…" : "Desktop"}</Button>}
-        {mgr === undefined && <Button key="box-details" variant={m.details ? "secondary" : "ghost"} onPress={() => dispatch({ type: "toggleDetails" })}>Details</Button>}
+          onPress={() => dispatch({ type: "openDesktopWindow" })} title={h.desktopOpening ? "Opening…" : "Desktop"} />}
+        {mgr === undefined && <Button key="box-details" variant={m.details ? "secondary" : "ghost"} onPress={() => dispatch({ type: "toggleDetails" })} title="Details" />}
         {primary !== undefined && (mgr === undefined || primary.id !== "stop") && (
           <Button key="box-primary" variant={primary.id === "stop" ? "secondary" : "primary"} disabled={!primary.enabled || pending}
-            onPress={() => dispatch(primary.id === "start" ? { type: "boxes", action: { kind: "start", key } } : { type: "boxes", action: { kind: "confirm", key, action: primary.id } })}>
-            {PRIMARY[primary.id] ?? primary.title}
-          </Button>
+            onPress={() => dispatch(primary.id === "start" ? { type: "boxes", action: { kind: "start", key } } : { type: "boxes", action: { kind: "confirm", key, action: primary.id } })} title={PRIMARY[primary.id] ?? primary.title} />
         )}
         <Button variant="icon" key="box-more" glyph="ellipsis" help="Box actions" onPress={() => dispatch({ type: "boxMenu", key })} />
       </row>

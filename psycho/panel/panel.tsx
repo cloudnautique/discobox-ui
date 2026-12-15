@@ -21,7 +21,7 @@ function Needs({ m }: { m: PanelModel }) {
         <col key={`panel-need-${n.id}`} w="full" pad={10} gap={6} radius={8} fill="selection" border="accent" borderWidth={1}>
           <text size={13} weight={600} color="text" wrap>{`${n.short} · ${n.boxName}`}</text>
           <row gap={6}>
-            <Button key={`panel-review-${n.id}`} variant="primary" onPress={() => dispatch({ type: "shell", action: { what: "review", host: n.host, kind: n.kind, id: n.id } })}>Review</Button>
+            <Button key={`panel-review-${n.id}`} variant="primary" onPress={() => dispatch({ type: "shell", action: { what: "review", host: n.host, kind: n.kind, id: n.id } })} title="Review" />
           </row>
         </col>
       ))}
@@ -96,7 +96,7 @@ function ServicesSummary({ m }: { m: PanelModel }) {
         <row key={`panel-desktop-${d.port}`} w="full" gap={8} align="center">
           <Dot color="success" size={7} />
           <text size={12} weight={600} color="text" grow={1} noWrap truncate>{`Desktop · Box ${d.port} · ${d.proto.toUpperCase()}`}</text>
-          <Button key="panel-open-desktop" variant="secondary" disabled={sv.desktopOpening} onPress={() => dispatch({ type: "openDesktop" })}>Open Desktop</Button>
+          <Button key="panel-open-desktop" variant="secondary" disabled={sv.desktopOpening} onPress={() => dispatch({ type: "openDesktop" })} title="Open Desktop" />
         </row>
       ))}
       {sv.rows.map((r) => (

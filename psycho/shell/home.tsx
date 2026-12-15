@@ -48,12 +48,12 @@ function FirstRun({ m }: { m: HomeModel }) {
           <FirstRunStep number="1" title={ready ? (m.harness !== undefined ? `${name} is ready` : "Your harness is set up") : "Set up a harness"}
             body={ready ? "Signed in and checked. Signing in set it up for every box that runs it." : "Pick one, sign it in, and let Discobox check that it runs."}
             done={ready} on={!ready}
-            action={ready ? undefined : <row pt={4}><Button key="begin-agent" variant="primary" onPress={newManager}>Set up a harness</Button></row>} />
+            action={ready ? undefined : <row pt={4}><Button key="begin-agent" variant="primary" onPress={newManager} title="Set up a harness" /></row>} />
           <Hairline />
           <FirstRunStep number="2" title="Set up your first manager with it"
             body="A conversation with the harness, in a box of its own. It looks at a repository with you and proposes a manager; Discobox creates it, as you, when you confirm."
             on={ready}
-            action={ready ? <row pt={4}><Button key="begin-manager" variant="primary" onPress={newManager}>{resume ? "Continue in Getting started" : `Start with ${name}`}</Button></row> : undefined} />
+            action={ready ? <row pt={4}><Button key="begin-manager" variant="primary" onPress={newManager} title={resume ? "Continue in Getting started" : `Start with ${name}`} /></row> : undefined} />
         </Card>
       </col>
     </HomeScroll>
@@ -91,7 +91,7 @@ function Needs({ needs, heading }: { needs: HomeNeed[]; heading: boolean }) {
                   {n.detail !== undefined && <text {...T.caption} noWrap truncate>{n.detail}</text>}
                 </col>
                 {n.later !== undefined && <Link k={`home-need-later-${n.id}`} onPress={() => dispatch({ type: "homeRecognise", all: false })}>{n.later}</Link>}
-                {n.button !== undefined && onPress !== undefined && <Button key={`home-need-go-${n.id}`} variant="secondary" onPress={onPress}>{n.button}</Button>}
+                {n.button !== undefined && onPress !== undefined && <Button key={`home-need-go-${n.id}`} variant="secondary" onPress={onPress} title={n.button} />}
               </row>
             </col>
           );
@@ -125,9 +125,9 @@ function NeedCardView({ c }: { c: NeedCard }) {
           )}
         </col>
         <row gap={8} align="center">
-          {c.inline && <Button key="home-card-deny" variant="ghost" disabled={busy} label={`Deny: ${c.title}`} onPress={answer(true)}>Deny</Button>}
-          {review !== undefined && <Button key="home-card-review" variant={c.inline ? "secondary" : "primary"} disabled={busy} onPress={review}>Review</Button>}
-          {c.inline && <Button key="home-card-allow" variant="primary" disabled={busy} label={`Allow once: ${c.title}`} onPress={answer(false)}>Allow once</Button>}
+          {c.inline && <Button key="home-card-deny" variant="ghost" disabled={busy} label={`Deny: ${c.title}`} onPress={answer(true)} title="Deny" />}
+          {review !== undefined && <Button key="home-card-review" variant={c.inline ? "secondary" : "primary"} disabled={busy} onPress={review} title="Review" />}
+          {c.inline && <Button key="home-card-allow" variant="primary" disabled={busy} label={`Allow once: ${c.title}`} onPress={answer(false)} title="Allow once" />}
         </row>
       </row>
       {busy && <text {...T.caption}>{c.busy === "deny" ? "Denying…" : "Allowing…"}</text>}
@@ -254,12 +254,12 @@ function Computers(p: { computers: HomeComputer[]; wide: boolean }) {
             </row>
             <text {...T.caption}>{c.disk}</text>
             <row w="full" pt={4}>
-              <Button key={`home-pool-${c.host}`} variant="secondary" onPress={() => dispatch({ type: "openPoolResources", host: c.host })}>Pool resources</Button>
+              <Button key={`home-pool-${c.host}`} variant="secondary" onPress={() => dispatch({ type: "openPoolResources", host: c.host })} title="Pool resources" />
             </row>
             {c.held !== undefined && (
               <row w="full" gap={8} align="center" pt={4}>
                 <text size={12} color="text" grow={1} minW={0} wrap>{c.held}</text>
-                <Button key={`home-review-${c.host}`} variant="secondary" onPress={() => dispatch({ type: "homeReview", host: c.host })}>Review</Button>
+                <Button key={`home-review-${c.host}`} variant="secondary" onPress={() => dispatch({ type: "homeReview", host: c.host })} title="Review" />
               </row>
             )}
           </Card>
@@ -300,9 +300,9 @@ export function home(_view: unknown, m: HomeModel) {
   if (m.state === "loading") return <Loading m={m} />;
   if (m.state === "firstRun") return <FirstRun m={m} />;
   const ask = m.resume
-    ? <Button key="home-continue" variant="primary" onPress={newManager}>Continue in Getting started</Button>
+    ? <Button key="home-continue" variant="primary" onPress={newManager} title="Continue in Getting started" />
     : m.state === "ready" && m.harness !== undefined
-      ? <Button key="home-new-manager" variant="secondary" onPress={newManager}>New manager</Button>
+      ? <Button key="home-new-manager" variant="secondary" onPress={newManager} title="New manager" />
       : undefined;
   const managers = (
     <col key="home-managers" w="full" gap={8} {...(m.wide ? { grow: 1 } : {})}>

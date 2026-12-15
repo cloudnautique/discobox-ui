@@ -30,8 +30,8 @@ function Status({ m }: { m: SignInModel }) {
       )}
       {m.error !== undefined && <text key="signin-error" size={12} color="accent" wrap>{m.error}</text>}
       <row gap={8}>
-        {m.canSave && <Button key="signin-save" variant="primary" onPress={() => dispatch({ type: "harness", action: { kind: "signInSave" } })}>Save this sign-in</Button>}
-        {m.canRetry && <Button key="signin-retry" variant="primary" onPress={() => dispatch({ type: "harness", action: { kind: "signInRetry" } })}>Try again</Button>}
+        {m.canSave && <Button key="signin-save" variant="primary" onPress={() => dispatch({ type: "harness", action: { kind: "signInSave" } })} title="Save this sign-in" />}
+        {m.canRetry && <Button key="signin-retry" variant="primary" onPress={() => dispatch({ type: "harness", action: { kind: "signInRetry" } })} title="Try again" />}
       </row>
     </col>
   );
@@ -41,7 +41,7 @@ export function signIn(_view: unknown, m: SignInModel) {
   return (
     <col key="signin" w="full" grow={1} minH={0} fill="canvas">
       <Header variant="session" title={`Sign ${m.harness} in`} subtitle="In a box of its own · nothing is saved until you say so">
-      {m.canCancel && <Button key="signin-cancel" variant="ghost" onPress={() => dispatch({ type: "harness", action: { kind: "signInCancel" } })}>Cancel</Button>}
+      {m.canCancel && <Button key="signin-cancel" variant="ghost" onPress={() => dispatch({ type: "harness", action: { kind: "signInCancel" } })} title="Cancel" />}
       </Header>
       <row w="full" grow={1} minH={0}>
         <col grow={1} minW={0} h="full">

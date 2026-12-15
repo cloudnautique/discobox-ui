@@ -7,10 +7,10 @@ type ButtonProps = ButtonBase & (
   | { variant?: "compact" | "prominent"; title: string; onPress: Press; help?: string; opacity?: number }
   | { variant: "menu"; title: string; onPress: Press; opacity?: number }
   | { variant: "icon"; glyph: IconName; help: string; onPress: Press }
-  | { variant: "primary" | "secondary" | "ghost"; children: string; onPress?: Press; help?: string; label?: string }
+  | { variant: "primary" | "secondary" | "ghost"; title: string; onPress?: Press; help?: string; label?: string }
 );
 
-/** A compact, menu, icon, or 30-point action button with the corresponding focus and press behavior. */
+/** A compact, menu, icon, or 30-point action button  with the corresponding focus and press behavior. */
 export function Button(p: ButtonProps) {
   if (p.variant === "icon") {
     return (
@@ -30,7 +30,7 @@ export function Button(p: ButtonProps) {
       </row>
     );
   }
-  if ("children" in p) {
+  if (p.variant === "primary" || p.variant === "secondary" || p.variant === "ghost") {
     const kind = p.variant;
     const off = p.disabled === true || p.onPress === undefined;
     const look = kind === "primary"
@@ -40,14 +40,14 @@ export function Button(p: ButtonProps) {
         : {};
     return (
       <row key={p.key} h={30} px={13} center radius={8} {...look}
-        opacity={off ? 0.45 : 1} role="button" label={p.label ?? p.children} focusable={!off} disabled={off}
+        opacity={off ? 0.45 : 1} role="button" label={p.label ?? p.title} focusable={!off} disabled={off}
         {...(p.help !== undefined ? { help: p.help } : {})}
         {...(off ? {} : { cursor: "pointer" as const, hover: kind === "primary" ? "text" as const : "hover" as const, onPress: p.onPress })}>
-        <text size={13} weight={500} color={kind === "primary" ? "on-accent" : kind === "ghost" ? "text-secondary" : "text"} noWrap>{p.children}</text>
+        <text size={13} weight={500} color={kind === "primary" ? "on-accent" : kind === "ghost" ? "text-secondary" : "text"} noWrap>{p.title}</text>
       </row>
     );
   }
-  const extra = { ...(p.help !== undefined && { help: p.help }), ...(p.opacity !== undefined && { opacity: p.opacity }) };
+  const extra = { ...(p.help !== undefined && { help: p.help }), ...("opacity" in p && p.opacity !== undefined && { opacity: p.opacity }) };
   if (p.variant === "prominent") {
     return (
       <row key={p.key} h={24} px={10} align="center" radius={6} fill="accent" hover="accent-hover" cursor="pointer"

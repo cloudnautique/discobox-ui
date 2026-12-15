@@ -18,7 +18,7 @@ function Banner({ n }: { n: Need }) {
       <row gap={10} align="center">
         <Dot color="accent" />
         <text size={13} weight={600} color="text" grow={1} minW={0} noWrap truncate>{`${n.boxName} is waiting for you`}</text>
-        <Button key={`banner-review-${n.id}`} variant="primary" onPress={() => dispatch({ type: "shell", action: { what: "review", host: n.host, kind: n.kind, id: n.id } })}>Review</Button>
+        <Button key={`banner-review-${n.id}`} variant="primary" onPress={() => dispatch({ type: "shell", action: { what: "review", host: n.host, kind: n.kind, id: n.id } })} title="Review" />
       </row>
       <text {...T.caption} wrap>{n.short}</text>
     </Card>
@@ -38,9 +38,7 @@ function Worker({ w, animate }: { w: WorkerRow; animate: boolean }) {
       <row gap={10} align="center">
         <Link k={`worker-open-${b.key.box}`} onPress={() => dispatch({ type: "openWorker", key: b.key })}>Open box →</Link>
         {w.needs > 0 && (
-          <Button key={`worker-review-${b.key.box}`} variant="primary" onPress={() => dispatch({ type: "approvals", action: { op: "reviewBox", host: b.key.host, id: b.key.box } })}>
-            {`Review approvals (${w.needs})`}
-          </Button>
+          <Button key={`worker-review-${b.key.box}`} variant="primary" onPress={() => dispatch({ type: "approvals", action: { op: "reviewBox", host: b.key.host, id: b.key.box } })} title={`Review approvals (${w.needs})`} />
         )}
       </row>
     </Card>
