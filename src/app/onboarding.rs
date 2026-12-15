@@ -715,17 +715,22 @@ impl State {
             .collect()
     }
 
+    /// Whether a box is a Getting started box this desktop has the right to use: it recorded the
+    /// id, or the tag's value carries this desktop's id, or the person chose it this session. A
+    /// tag alone proves nothing (any box, on any desktop, can carry one).
+    fn owns_onboarding_box(&self, h: &Host, b: &Sandbox) -> bool {
+        !b.is_archived()
+            && (b.tag(TAG) == Some(crate::ledger::desktop_id())
+                || self.prefs.onboarding_box.get(&h.id) == Some(&b.id)
+                || self.shell.onboarding.adopted.as_ref().is_some_and(|a| a.host == h.id && a.id == b.id))
+    }
+
     fn onboarding_box_on(&self, computer: &str) -> Option<(BoxRef, String)> {
         let found = |h: &Host, b: &Sandbox| (BoxRef::new(&h.id, &b.id), b.title().to_owned());
         // A box this app made is recognised by its tag or the id it recorded, never by its name
         // alone (an ordinary box can be called anything): a name-only match is offered to the
         // person (`onboarding_name_only`), and counts once they have chosen it.
-        let is_one = |h: &Host, b: &Sandbox| {
-            !b.is_archived()
-                && (b.tag(TAG).is_some()
-                    || self.prefs.onboarding_box.get(&h.id) == Some(&b.id)
-                    || self.shell.onboarding.adopted.as_ref().is_some_and(|a| a.host == h.id && a.id == b.id))
-        };
+        let is_one = |h: &Host, b: &Sandbox| self.owns_onboarding_box(h, b);
         if let Some(a) = &self.shell.onboarding.agent
             && a.host == computer
             && let Some(h) = self.host(&a.host).filter(|h| h.connection.is_connected())
@@ -742,9 +747,9 @@ impl State {
             .map(|(h, b)| found(h, b))
     }
 
-    /// An active box only *named* Getting started on the computer a new manager runs on: nothing
-    /// records that onboarding made it, so it is asked about (*Continue this conversation?*) and
-    /// never taken.
+    /// An active box only *named* Getting started, or tagged `onboarding` without this desktop's
+    /// id, on the computer a new manager runs on: nothing records that this desktop made it, so
+    /// it is asked about (*Continue this conversation?*) and never taken.
     pub fn onboarding_name_only(&self) -> Option<(BoxRef, String)> {
         let computer = self.onboarding_computer()?;
         let made = |b: &Sandbox| b.created_at.as_deref().and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok());
@@ -753,10 +758,8 @@ impl State {
             .flat_map(|h| h.boxes.iter().map(move |b| (h, b)))
             .filter(|(h, b)| {
                 !b.is_archived()
-                    && b.tag(TAG).is_none()
-                    && b.title() == "Getting started"
-                    && self.prefs.onboarding_box.get(&h.id) != Some(&b.id)
-                    && !self.shell.onboarding.adopted.as_ref().is_some_and(|a| a.host == h.id && a.id == b.id)
+                    && (b.tag(TAG).is_some() || b.title() == "Getting started")
+                    && !self.owns_onboarding_box(h, b)
             })
             .max_by_key(|(_, b)| made(b))
             .map(|(h, b)| (BoxRef::new(&h.id, &b.id), b.title().to_owned()))
@@ -806,7 +809,7 @@ impl State {
             let recorded = self.prefs.onboarding_box.get(&h.id);
             for b in &h.boxes {
                 let by_pref = recorded == Some(&b.id);
-                let by_tag = b.tag(TAG).is_some();
+                let by_tag = b.tag(TAG) == Some(crate::ledger::desktop_id());
                 let by_name = b.title() == "Getting started";
                 if !(by_pref || by_tag || by_name) && !b.title().to_lowercase().contains("getting started") {
                     others += 1;
@@ -1062,7 +1065,8 @@ impl State {
     pub(super) fn onboarding_row_selected(&self) -> Option<BoxRef> {
         let sel = self.selected.clone()?;
         let b = self.find_box(&sel)?;
-        (b.tag(TAG).is_some() && !b.is_archived() && self.shell.page == Page::Box).then_some(sel)
+        let h = self.host(&sel.host)?;
+        (self.owns_onboarding_box(h, b) && self.shell.page == Page::Box).then_some(sel)
     }
 
     /// Opens a step of onboarding in place of any box.
@@ -1104,7 +1108,7 @@ impl State {
         request.discobox_api = with_api.then_some(true);
         request.prompt = Some(if with_api { AGENT_PROMPT } else { PROMPT }.into());
         request.name = Some("Getting started".into());
-        request.tags = Some(BTreeMap::from([(TAG.to_owned(), String::new())]));
+        request.tags = Some(BTreeMap::from([(TAG.to_owned(), crate::ledger::desktop_id().to_owned())]));
         self.shell.onboarding.starting = true;
         self.shell.onboarding.error = None;
         self.jobs.spawn(move || {
@@ -1121,7 +1125,7 @@ impl State {
         match reply.result {
             Ok(b) => {
                 let target = BoxRef::new(&h.id, &b.id);
-                let wanted = BTreeMap::from([(TAG.to_owned(), String::new())]);
+                let wanted = BTreeMap::from([(TAG.to_owned(), crate::ledger::desktop_id().to_owned())]);
                 let named = !meta_missing(&b, "Getting started", &wanted);
                 if !h.boxes.iter().any(|x| x.id == b.id) {
                     h.boxes.push(b);

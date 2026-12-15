@@ -165,6 +165,44 @@ fn a_box_only_named_getting_started_is_asked_about_and_never_archived() {
     assert!(t.pending_actions.iter().any(|(b, a)| b == &made && a == "archive"), "{:?}", t.pending_actions);
 }
 
+/// A box that carries the `onboarding` tag, but not with this desktop's id (an older build's, or
+/// another desktop's), proves nothing: a tag can be put on any box. It is asked about like a box
+/// that is only named so, and never taken, recorded, opened on its own or archived.
+#[test]
+fn an_onboarding_tag_without_this_desktops_id_is_asked_about_and_never_taken() {
+    use crate::app::onboarding::Step;
+    for value in ["", "desktop-somebody-else"] {
+        let mut s = on_step_two();
+        let agent = s.shell.onboarding.agent.clone().unwrap();
+        for b in s.hosts[0].boxes.iter_mut().filter(|b| b.id == agent.id) {
+            b.meta.as_mut().unwrap().tags = Some([("onboarding".to_owned(), value.to_owned())].into());
+            b.display_name = "Something else".into();
+            b.meta.as_mut().unwrap().name = Some("Something else".into());
+        }
+        // The server keeps what it was told.
+        let mut meta = crate::client::Request::new(crate::client::Operation::BoxAction)
+            .project("demo")
+            .sandbox(&agent.id)
+            .action("meta");
+        meta.name = Some("Something else".into());
+        meta.tags = Some([("onboarding".to_owned(), value.to_owned())].into());
+        s.hosts[0].client.perform(&meta).unwrap();
+        s.shell.onboarding.agent = None;
+        s.prefs.onboarding_box.clear();
+        s.selected = None;
+        assert!(s.onboarding_box().is_none(), "{value:?}: a tag alone is not onboarding's box");
+        assert_eq!(s.onboarding_name_only().map(|(b, _)| b), Some(agent.clone()), "{value:?}: it is offered");
+        settle(&mut s, 200.0);
+        assert_eq!(s.shell.page, crate::app::shell::Page::Onboarding(Step::Harness), "{value:?}: nothing opens it");
+        assert!(s.prefs.onboarding_box.is_empty(), "{value:?}: nothing is recorded");
+        s.adopt_onboarding_box();
+        settle(&mut s, 200.0);
+        assert!(s.prefs.onboarding_box.is_empty());
+        s.wind_down_onboarding(&BoxRef::new(&agent.host, "demo-manager"));
+        assert!(!s.pending_actions.iter().any(|(b, a)| b == &agent && a == "archive"), "{value:?}: never archived");
+    }
+}
+
 /// The id recorded when the box was made finds it even if it were renamed.
 #[test]
 fn the_recorded_id_finds_a_renamed_onboarding_box() {

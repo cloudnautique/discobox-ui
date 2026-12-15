@@ -22,7 +22,8 @@ fn plant_getting_started(s: &mut State, host: &str) -> crate::app::BoxRef {
     let mut b = s.host(host).unwrap().boxes.iter().find(|b| !b.is_archived() && b.meta.is_some()).unwrap().clone();
     b.id = format!("{host}-getting-started");
     b.display_name = "Getting started".into();
-    b.meta.as_mut().unwrap().tags = Some(std::collections::BTreeMap::from([("onboarding".to_owned(), String::new())]));
+    b.meta.as_mut().unwrap().tags =
+        Some(std::collections::BTreeMap::from([("onboarding".to_owned(), crate::ledger::desktop_id().to_owned())]));
     s.edit_host_inventory(host).unwrap().boxes.push(b);
     crate::app::BoxRef::new(host, &format!("{host}-getting-started"))
 }

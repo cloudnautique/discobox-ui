@@ -345,7 +345,7 @@ fn harnesses_onboarding_offers_to_resume_a_getting_started_box() {
     let mut s = harnesses_page();
     s.hosts[0].boxes.push(
         serde_json::from_value(serde_json::json!({"id":"sbx_ob","displayName":"Getting started","projectId":"p",
-            "meta":{"tags":{"onboarding":""}},"runtime":{"state":"ready","displayState":"stopped"}}))
+            "meta":{"tags":{"onboarding":crate::ledger::desktop_id()}},"runtime":{"state":"ready","displayState":"stopped"}}))
         .unwrap(),
     );
     let a11y = scene(s);
