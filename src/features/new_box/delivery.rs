@@ -108,13 +108,25 @@ pub fn delivered(
     }
 }
 
+/// A computer's boxes were read: a failure is dropped once its box is past waiting for its source.
+/// The box got it some other way, or never needed this delivery, and a later start must not say so.
+pub fn forget_settled(deliveries: &mut HashMap<BoxRef, SourceDelivery>, host: &str, boxes: &[Sandbox]) {
+    deliveries.retain(|target, delivery| {
+        target.host != host
+            || *delivery == SourceDelivery::Delivering
+            || boxes.iter().find(|b| b.id == target.id).is_none_or(Sandbox::is_awaiting_source)
+    });
+}
+
 /// Why a box that is not running yet is not: delivery trouble first, else what it waits on.
 pub fn preparation_status(
     deliveries: &HashMap<BoxRef, SourceDelivery>,
     target: &BoxRef,
     b: &Sandbox,
 ) -> Option<String> {
-    if let Some(SourceDelivery::Failed(message)) = deliveries.get(target) {
+    if let Some(SourceDelivery::Failed(message)) = deliveries.get(target)
+        && b.is_awaiting_source()
+    {
         return Some(message.clone());
     }
     b.preparation_status

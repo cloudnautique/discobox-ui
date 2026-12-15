@@ -239,8 +239,7 @@ pub fn box_state(s: &State, h: &Host, b: &Sandbox) -> Option<BoxState> {
     let target = BoxRef::new(h.id(), &b.id);
     let life = b.lifecycle();
     let say = |kind, title: &str, detail: String| Some(BoxState { kind, title: title.to_owned(), detail });
-    let over = matches!(life, Lifecycle::Archived | Lifecycle::Stopped);
-    if let Some(SourceDelivery::Failed(message)) = s.source_deliveries.get(&target).filter(|_| !over) {
+    if let Some(SourceDelivery::Failed(message)) = s.source_deliveries.get(&target).filter(|_| b.is_awaiting_source()) {
         return say(BoxStateKind::Failed, "Source delivery failed", message.clone());
     }
     let pending = s.boxes.pending().iter().find(|(t, _)| *t == target).map(|(_, a)| a.as_str());

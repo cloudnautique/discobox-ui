@@ -3,7 +3,9 @@
 
 use super::{BoxRef, State};
 use crate::client::Result;
-use crate::features::new_box::{Delivery, NewBox, Receipt, Update, deliver_source, delivered, preparation_status};
+use crate::features::new_box::{
+    Delivery, NewBox, Receipt, Update, deliver_source, delivered, forget_settled, preparation_status,
+};
 use crate::model::Sandbox;
 
 impl State {
@@ -117,8 +119,12 @@ impl State {
         }
     }
 
-    /// A computer's inventory landed: receipts that waited for it are delivered.
+    /// A computer's inventory landed: receipts that waited for it are delivered, and failures its
+    /// boxes got past are dropped.
     pub(super) fn flush_deliveries(&mut self, host: &str) {
+        if let Some(h) = self.hosts.find(host) {
+            forget_settled(&mut self.source_deliveries, host, h.boxes());
+        }
         let waiting: Vec<Receipt> = self.pending_deliveries.iter().filter(|r| r.target.host == host).cloned().collect();
         for r in waiting {
             self.pending_deliveries.retain(|p| p.target != r.target);

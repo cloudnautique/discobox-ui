@@ -172,3 +172,36 @@ fn a_failed_source_delivery_is_shown_with_its_warning() {
     s.source_deliveries.insert(target, SourceDelivery::Failed(why.into()));
     assert_eq!(state_of(&s).unwrap().0, "Box stopped");
 }
+
+/// A delivery that failed here (a dropped poll, a stall) while the box got its source anyway: it
+/// ran, it was stopped, and it is started again. The old failure isn't said at any point.
+#[test]
+fn a_start_after_a_stop_never_says_an_old_delivery_failure() {
+    let mut s = box_with("demo-api", r#"{"state":"awaiting_source"}"#);
+    let target = s.selection.selected().cloned().unwrap();
+    s.source_deliveries.insert(target.clone(), SourceDelivery::Failed("do not create again".into()));
+    assert_eq!(state_of(&s).unwrap().0, "Source delivery failed");
+    let mut now = 10.0;
+    let mut settle = |s: &mut State| {
+        for _ in 0..6 {
+            now += 10.0;
+            s.refresh();
+            s.tick(now);
+        }
+    };
+    settle(&mut s);
+    assert!(s.source_deliveries.is_empty(), "the inventory says the box is past waiting for its source");
+    s.box_action(&target, "start", None);
+    settle(&mut s);
+    assert_eq!(state_of(&s), None, "running");
+    s.box_action(&target, "stop", None);
+    settle(&mut s);
+    assert_eq!(state_of(&s).unwrap().0, "Box stopped");
+    let starting = ("Starting box…".to_owned(), "Waiting for Discobox to finish preparing this box.".to_owned());
+    s.boxes.hold(&target, "start");
+    assert_eq!(state_of(&s), Some(starting.clone()), "the press");
+    s.boxes.release(&target, "start");
+    let b = s.hosts[0].boxes_mut().iter_mut().find(|b| b.id == "demo-api").unwrap();
+    b.runtime = serde_json::from_str(r#"{"state":"starting"}"#).unwrap();
+    assert_eq!(state_of(&s), Some(starting), "and the server's own starting");
+}
