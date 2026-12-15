@@ -1,0 +1,180 @@
+//! Home's own state (docs/design/new-shell/SPEC.md §5): *Since you were here*, the feed of what
+//! the app saw change between inventory reads, and the totals under *Your computers*.
+//!
+//! Nothing here asks the server anything about boxes. The feed starts empty and fills as the app
+//! runs: a computer's first listing is only remembered, and each later listing is compared with
+//! the last one. The time Home was last looked at is kept in `homeLastViewedAt`, so entries newer
+//! than it are marked new on the next visit.
+
+use crate::app::{BoxRef, Msg};
+use crate::cx::{Cx, View};
+use std::collections::{HashMap, VecDeque};
+
+mod feed;
+#[cfg(test)]
+mod tests;
+
+use feed::Seen;
+pub use feed::{FeedEntry, agent_state, totals};
+
+pub const FEED_LIMIT: usize = 50;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Credential {
+    pub name: String,
+    pub well_known: String,
+    /// The hosts its routes reach.
+    pub hosts: Vec<String>,
+}
+
+#[derive(Default)]
+pub struct Home {
+    /// The GitHub credentials each computer holds, read once per connection while a request that
+    /// Home answers is showing.
+    credentials: HashMap<String, Vec<Credential>>,
+    asked_credentials: HashMap<String, u64>,
+    /// Newest first, at most `FEED_LIMIT`.
+    feed: VecDeque<FeedEntry>,
+    /// Each computer's boxes at its last listing, by id.
+    seen: HashMap<String, HashMap<String, Seen>>,
+    /// Each manager's newest report, once its folder has been read.
+    reports: HashMap<(String, String), Option<String>>,
+    /// `homeLastViewedAt` as it was when this visit began: newer entries are new.
+    since: Option<f64>,
+    /// Home was showing at the last tick.
+    showing: bool,
+}
+
+/// What a box's agent is doing, in a word: *working*, *done*, *idle*, *waiting* or *stopped*, or
+/// the box's own state (*starting*, *failed*, …) when it isn't running.
+impl Home {
+    pub fn feed(&self) -> &VecDeque<FeedEntry> {
+        &self.feed
+    }
+
+    /// Credentials of a computer's GitHub secrets, as last read.
+    pub fn credentials(&self, host: &str) -> Option<&Vec<Credential>> {
+        self.credentials.get(host)
+    }
+
+    /// The time Home was last looked at before this visit.
+    pub fn since(&self) -> Option<f64> {
+        self.since
+    }
+
+    /// Puts an entry where its time says, newest first, whatever order entries arrive in (a clock
+    /// that stepped back, a report read late, seeded demo data). Equal times keep the later push first.
+    fn push(&mut self, entry: FeedEntry) {
+        let at = self.feed.iter().take_while(|e| e.at > entry.at).count();
+        self.feed.insert(at, entry);
+        self.feed.truncate(FEED_LIMIT);
+    }
+
+    /// Home is the page showing: chosen from the sidebar, or what is left when no box is open.
+    pub fn showing(&self, v: &View) -> bool {
+        use crate::app::shell::Page;
+        v.managers_shell() && matches!(v.page(), Page::Home | Page::Box) && v.selected_box().is_none()
+    }
+
+    /// Compares a computer's new listing with the last one and adds what changed to the feed.
+    /// The first listing is only remembered.
+    pub fn observe_boxes(&mut self, v: &View, host: &str, wall: f64) {
+        let Some(h) = v.host(host) else { return };
+        let after: HashMap<String, Seen> = h.boxes.iter().map(|b| (b.id.clone(), feed::seen(b, wall))).collect();
+        let lines = match self.seen.get(host) {
+            Some(before) => feed::changes(before, &h.boxes, wall),
+            None => Vec::new(),
+        };
+        self.seen.insert(host.to_owned(), after);
+        for (box_id, text) in lines {
+            self.push(FeedEntry { at: wall, host: host.to_owned(), text, box_id });
+        }
+    }
+
+    /// A manager's folder was read: a newest report it didn't have before goes in the feed.
+    pub fn observe_report(&mut self, target: &BoxRef, newest: Option<(&str, &str)>, wall: f64) {
+        let key = (target.host.clone(), target.id.clone());
+        let path = newest.map(|(path, _)| path.to_owned());
+        let known = self.reports.insert(key, path.clone());
+        if let (Some(Some(before)), Some((path, title))) = (known.as_ref(), newest)
+            && before != path
+        {
+            let text = format!("Report: {title}");
+            self.push(FeedEntry { at: wall, host: target.host.clone(), text, box_id: Some(target.id.clone()) });
+        }
+        if let (Some(None), Some((_, title))) = (known, newest) {
+            let text = format!("Report: {title}");
+            self.push(FeedEntry { at: wall, host: target.host.clone(), text, box_id: Some(target.id.clone()) });
+        }
+    }
+
+    /// Reads a computer's GitHub credentials, once per connection, while Home or a worker's
+    /// Activity shows a request that can be answered in place: the card names the credential.
+    /// `wanted` are the computers with such a request.
+    pub fn read_credentials(&mut self, cx: &mut Cx, worker_page: bool, wanted: Vec<String>) {
+        if !(self.showing(&cx.view()) || worker_page) {
+            return;
+        }
+        for host in wanted {
+            let Some((api, scope)) = cx.api(&host) else { continue };
+            if self.asked_credentials.get(&host) == Some(&scope.generation) {
+                continue;
+            }
+            self.asked_credentials.insert(host.clone(), scope.generation);
+            cx.spawn(move || {
+                let secrets = api
+                    .secrets()
+                    .list()
+                    .map(|all| {
+                        all.iter()
+                            .filter(|s| crate::features::github::is_github(s.json()))
+                            .map(|s| Credential {
+                                name: s.name().to_owned(),
+                                well_known: s.well_known().to_owned(),
+                                hosts: crate::features::approvals::secret_hosts(s.json()),
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                Msg::Host(scope, crate::app::HostMsg::HomeSecrets(secrets))
+            });
+        }
+    }
+
+    pub fn apply_secrets(&mut self, host: &str, secrets: Vec<Credential>) {
+        self.credentials.insert(host.to_owned(), secrets);
+    }
+
+    /// Keeps `homeLastViewedAt`: the visit that begins remembers the last one, and leaving Home
+    /// records when it was last seen. Whether anything the person sees changed.
+    pub fn track_visit(&mut self, cx: &mut Cx, wall: f64) -> bool {
+        let v = cx.view();
+        let showing = self.showing(&v);
+        if showing == self.showing {
+            return false;
+        }
+        self.showing = showing;
+        if showing {
+            self.since = v.prefs.home_last_viewed_at;
+        }
+        cx.patch_prefs(|p| p.home_last_viewed_at = Some(wall));
+        true
+    }
+
+    /// Adds a feed entry, for tests and snap scenes.
+    pub fn push_entry(&mut self, host: &str, box_id: Option<&str>, text: &str, at: f64) {
+        self.push(FeedEntry { at, host: host.to_owned(), text: text.to_owned(), box_id: box_id.map(str::to_owned) });
+    }
+
+    /// Replaces what is known of a computer's credentials (tests).
+    #[cfg(test)]
+    pub(crate) fn credentials_mut(&mut self) -> &mut HashMap<String, Vec<Credential>> {
+        &mut self.credentials
+    }
+
+    /// Sets when Home was last viewed (tests).
+    #[cfg(test)]
+    pub(crate) fn set_since(&mut self, since: Option<f64>) {
+        self.since = since;
+    }
+}

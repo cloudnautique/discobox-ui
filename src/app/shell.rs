@@ -121,8 +121,6 @@ pub struct Shell {
     pub panel: Panel,
     /// A manager's reports and wakes, by computer and box.
     pub manager_files: BTreeMap<(String, String), super::manager_files::ManagerFiles>,
-    /// Home's feed and when it was last viewed.
-    pub home: super::home::HomeState,
 }
 
 impl State {

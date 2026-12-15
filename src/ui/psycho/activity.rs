@@ -165,8 +165,8 @@ pub fn model(s: &State, h: &Host, b: &Sandbox, animate: bool) -> ActivityModel {
     }
 
     // What the feed saw happen to it, newest first.
-    let mut events: Vec<&crate::app::home::FeedEntry> =
-        s.shell.home.feed.iter().filter(|e| e.host == h.id && e.box_id.as_deref() == Some(b.id.as_str())).collect();
+    let mut events: Vec<&crate::features::home::FeedEntry> =
+        s.home.feed().iter().filter(|e| e.host == h.id && e.box_id.as_deref() == Some(b.id.as_str())).collect();
     events.sort_by(|a, b| b.at.total_cmp(&a.at));
     let created = b
         .created_at

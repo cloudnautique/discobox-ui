@@ -11,7 +11,7 @@ mod box_selection;
 mod boxes_glue;
 pub mod editor;
 mod harness_glue;
-pub mod home;
+mod home_glue;
 pub mod manager_files;
 pub mod managers;
 pub mod new_box;
@@ -372,7 +372,7 @@ pub enum HostMsg {
     Boxes(Result<Vec<Sandbox>, ClientError>),
     Events(crate::client::events::Update),
     /// The server's GitHub credentials, for naming the one a request would use on Home.
-    HomeSecrets(Vec<home::Credential>),
+    HomeSecrets(Vec<crate::features::home::Credential>),
 }
 
 pub enum Msg {
@@ -536,6 +536,7 @@ pub struct State {
     /// Where the notice was first seen: moving to another page or box lets it go.
     notice_seen: Option<(String, (crate::app::shell::Page, Option<BoxRef>))>,
     pub boxes: crate::features::boxes::Boxes,
+    pub home: crate::features::home::Home,
     /// Boxes created with a repository, while the server takes their source, and why one failed.
     pub source_deliveries: std::collections::HashMap<BoxRef, new_box::SourceDelivery>,
     pub box_selection: Vec<BoxRef>,
@@ -627,6 +628,7 @@ impl State {
             notice: None,
             notice_seen: None,
             boxes: Default::default(),
+            home: Default::default(),
             source_deliveries: std::collections::HashMap::new(),
             box_selection: Vec::new(),
             box_selection_anchor: None,
@@ -2706,9 +2708,9 @@ mod tests {
         s.apply(Msg::Host(Scope::new("local", generation), HostMsg::Boxes(Ok(Vec::new()))), 1.0);
         assert_eq!(s.host("local").unwrap().boxes.len(), 0, "the current one lands");
         s.apply(Msg::Host(Scope::new("local", generation + 1), HostMsg::HomeSecrets(Vec::new())), 1.0);
-        assert!(!s.shell.home.credentials.contains_key("local"));
+        assert!(!s.home.credentials("local").is_some());
         s.apply(Msg::Host(Scope::new("local", generation), HostMsg::HomeSecrets(Vec::new())), 1.0);
-        assert!(s.shell.home.credentials.contains_key("local"));
+        assert!(s.home.credentials("local").is_some());
     }
 
     #[test]

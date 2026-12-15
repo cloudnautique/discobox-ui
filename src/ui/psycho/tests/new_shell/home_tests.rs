@@ -143,7 +143,7 @@ fn scene_home_feed_marks_what_came_after_the_last_visit() {
     let now = crate::activity::now();
     s.push_home_feed_for_test("demo", "Old box deleted", now - 3_600.0);
     s.push_home_feed_for_test("demo", "Triage 4 new issues went to working", now - 120.0);
-    s.shell.home.since = Some(now - 600.0);
+    s.home.set_since(Some(now - 600.0));
     let m = super::home::model(&s, 1000.0, false);
     let row = |t: &str| m.feed.iter().find(|r| r.text == t).unwrap().clone();
     assert!(row("Triage 4 new issues went to working").new);

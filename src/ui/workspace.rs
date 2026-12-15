@@ -207,7 +207,7 @@ fn managers_workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) 
                 s.psycho.version(),
                 s.approvals.revision(),
                 s.approvals.inline_error().as_ref().map(|(_, m)| m.clone()),
-                s.shell.home.feed.len(),
+                s.home.feed().len(),
                 &s.shell.steps_open,
                 &s.approvals.inline(),
                 // Its times are relative to now: redrawn when a minute passes.

@@ -133,6 +133,13 @@ impl<'a> View<'a> {
         scoped_hosts(self.hosts, self.prefs)
     }
 
+    /// The box that is selected, with its computer.
+    pub fn selected_box(&self) -> Option<(&'a Host, &'a crate::model::Sandbox)> {
+        let r = self.selected?;
+        let h = self.host(&r.host)?;
+        Some((h, h.find(&r.id)?))
+    }
+
     pub fn find_box(&self, r: &BoxRef) -> Option<&'a crate::model::Sandbox> {
         self.host(&r.host)?.find(&r.id)
     }

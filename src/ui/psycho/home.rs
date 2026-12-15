@@ -9,11 +9,11 @@ use super::Action;
 use super::boxes::{self, BoxItem, BoxKey};
 use crate::activity::Activity;
 use crate::app::State;
-use crate::app::home::{agent_state, totals};
 use crate::app::managers;
 use crate::app::{BoxRef, Host};
 use crate::features::harness::Health;
 use crate::features::harness::Outcome;
+use crate::features::home::{agent_state, totals};
 use crate::model::Sandbox;
 use crate::resources::{Sort, bytes};
 use serde::Serialize;
@@ -158,7 +158,12 @@ pub struct HomeManager {
 
 /// Hourly event counts over the last 24 hours (oldest first) for a set of boxes, scaled to 0–100,
 /// and how many events there were.
-pub fn activity_bars(feed: &[crate::app::home::FeedEntry], host: &str, boxes: &[&str], wall: f64) -> (Vec<u8>, usize) {
+pub fn activity_bars(
+    feed: &[crate::features::home::FeedEntry],
+    host: &str,
+    boxes: &[&str],
+    wall: f64,
+) -> (Vec<u8>, usize) {
     let mut counts = [0u32; 24];
     let mut total = 0;
     for e in feed.iter().filter(|e| e.host == host && e.box_id.as_deref().is_some_and(|b| boxes.contains(&b))) {
@@ -482,8 +487,8 @@ pub fn action_phrase(item: &crate::features::approvals::Item) -> String {
 
 /// The name of the one credential the computer holds that is GitHub's and reaches every host the
 /// request does: what Allow once would bind. `None` when none or several do.
-pub fn credential_name(s: &crate::cx::View, item: &crate::features::approvals::Item) -> Option<String> {
-    let known = s.shell.home.credentials.get(&item.key.host).map(Vec::as_slice).unwrap_or_default();
+pub fn credential_name(home: &crate::features::home::Home, item: &crate::features::approvals::Item) -> Option<String> {
+    let known = home.credentials(&item.key.host).map(Vec::as_slice).unwrap_or_default();
     let wanted = item.requested_hosts();
     let mut fitting = known.iter().filter(|c| {
         c.well_known == "github" && !wanted.is_empty() && crate::features::approvals::covers(&c.hosts, &wanted)
@@ -497,8 +502,8 @@ pub fn credential_name(s: &crate::cx::View, item: &crate::features::approvals::I
 /// The credential a request would use, as a phrase after *with your*: *GitHub token github-acme*
 /// when exactly one of the computer's own credentials is GitHub's and reaches every host the
 /// request does, else just *GitHub*. The name the box gave the request never chooses or names it.
-pub fn credential_phrase(s: &crate::cx::View, item: &crate::features::approvals::Item) -> String {
-    match credential_name(s, item) {
+pub fn credential_phrase(home: &crate::features::home::Home, item: &crate::features::approvals::Item) -> String {
+    match credential_name(home, item) {
         Some(name) if name.to_lowercase().contains("token") => name,
         Some(name) => format!("GitHub token {name}"),
         None => "GitHub".to_owned(),
@@ -555,7 +560,7 @@ fn card(s: &State, needs: &[HomeNeed], wall: f64) -> (Option<NeedCard>, usize) {
     let asking = h.and_then(|h| h.find(item.sandbox()));
     let title = request_title(&s.view(), item);
     let action = action_phrase(item);
-    let credential = credential_phrase(&s.view(), item);
+    let credential = credential_phrase(&s.home, item);
     let repo = item.github_repo();
     let mut detail = match &repo {
         Some(repo) => {
@@ -629,7 +634,7 @@ fn manager(s: &State, m: &managers::Manager, wall: f64) -> HomeManager {
             when,
         })
     });
-    let feed: Vec<_> = s.shell.home.feed.iter().cloned().collect();
+    let feed: Vec<_> = s.home.feed().iter().cloned().collect();
     let ids: Vec<&str> = std::iter::once(m.b.id.as_str()).chain(m.workers.iter().map(|w| w.b.id.as_str())).collect();
     let (activity, activity_events) = activity_bars(&feed, &m.host.id, &ids, wall);
     HomeManager {
@@ -670,10 +675,9 @@ fn computers(s: &State) -> Vec<HomeComputer> {
 }
 
 fn feed(s: &State, wall: f64) -> Vec<HomeFeedRow> {
-    let since = s.shell.home.since;
-    s.shell
-        .home
-        .feed
+    let since = s.home.since();
+    s.home
+        .feed()
         .iter()
         .filter(|e| s.scoped_hosts().any(|h| h.id == e.host))
         .map(|e| HomeFeedRow {
@@ -710,7 +714,7 @@ pub fn model(s: &State, width: f32, animate: bool) -> HomeModel {
     let now = chrono::Local::now();
     let day = 86_400.0;
     let (mut done, mut reports) = (0, 0);
-    for e in s.shell.home.feed.iter().filter(|e| e.at >= wall - day && s.scoped_hosts().any(|h| h.id == e.host)) {
+    for e in s.home.feed().iter().filter(|e| e.at >= wall - day && s.scoped_hosts().any(|h| h.id == e.host)) {
         if e.text.ends_with(" went to done") {
             done += 1;
         } else if e.text.starts_with("Report: ") {
@@ -722,7 +726,7 @@ pub fn model(s: &State, width: f32, animate: bool) -> HomeModel {
         [only] => only.name.clone(),
         _ => "Your managers".to_owned(),
     };
-    let yesterday = s.shell.home.since.is_some_and(|at| wall - at >= day * 0.5 && wall - at < day * 2.0);
+    let yesterday = s.home.since().is_some_and(|at| wall - at >= day * 0.5 && wall - at < day * 2.0);
     HomeModel {
         greeting: greeting(chrono::Timelike::hour(&now)).into(),
         date: now.format("%A, %-d %B").to_string(),
@@ -795,7 +799,7 @@ mod briefing_tests {
 #[cfg(test)]
 mod activity_tests {
     use super::*;
-    use crate::app::home::FeedEntry;
+    use crate::features::home::FeedEntry;
 
     fn at(hours_ago: f64, host: &str, box_id: &str) -> FeedEntry {
         FeedEntry {

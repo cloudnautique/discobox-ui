@@ -31,7 +31,7 @@ impl State {
     /// The title Home's card shows for a request, and the credential it names, if any.
     fn inline_words(&self, item: &Item) -> (String, Option<String>) {
         let v = self.view();
-        (crate::ui::psycho::home::request_title(&v, item), crate::ui::psycho::home::credential_name(&v, item))
+        (crate::ui::psycho::home::request_title(&v, item), crate::ui::psycho::home::credential_name(&self.home, item))
     }
 
     /// What one of the feature's jobs brought back. Whether what is on screen changed.
