@@ -33,7 +33,9 @@ fn only_the_destructive_module_builds_an_archive_or_purge_request() {
         .iter()
         .filter(|p| {
             let s = p.to_string_lossy();
-            !s.contains("/client/") && !s.ends_with("boxes/tests.rs") && !s.ends_with("boxes/destroy.rs")
+            !s.contains("/client/")
+                && !s.contains("/tests/") // only compiled under `#[cfg(test)] mod tests;`
+                && !s.ends_with("boxes/tests.rs") && !s.ends_with("boxes/destroy.rs")
         })
         .filter(|p| {
             let text = std::fs::read_to_string(p).unwrap();

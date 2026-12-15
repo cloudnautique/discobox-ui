@@ -1,0 +1,65 @@
+use super::*;
+use crate::client::DemoClient;
+use std::sync::Arc;
+
+mod boxes;
+mod connect;
+mod files;
+mod lists;
+mod terminals;
+
+pub(super) fn demo_host(id: &str, name: &str) -> Host {
+    Host::new(id, name, "demo://", true, Arc::new(DemoClient::new(false)))
+}
+
+pub(super) fn connected(hosts: Vec<Host>, prefs: Prefs) -> State {
+    let mut s = State::new(hosts, prefs);
+    s.jobs.set_inline(true);
+    s.connect_all();
+    s.tick(0.0);
+    s.tick(0.0);
+    s
+}
+
+pub(super) fn demo() -> State {
+    connected(vec![demo_host("local", "This Computer")], Prefs::default())
+}
+
+pub(super) fn r(id: &str) -> BoxRef {
+    BoxRef::new("local", id)
+}
+
+pub(super) fn files_demo() -> State {
+    let mut s = demo();
+    s.select(r("demo-ui"));
+    for _ in 0..4 {
+        s.tick(0.0);
+    }
+    s.toggle_files();
+    s.load_files("/workspace/discobox".into());
+    s.tick(0.0);
+    assert!(s.files.loaded);
+    s
+}
+
+pub(super) fn live_terminal_fixture() -> State {
+    live_terminal_fixture_with_prefs(Prefs::default()).0
+}
+
+pub(super) fn live_terminal_fixture_with_prefs(prefs: Prefs) -> (State, Arc<terminal::TerminalFixture>) {
+    let client = Arc::new(terminal::TerminalFixture::new());
+    let host = Host::new("local", "Fixture", "fixture", true, client.clone());
+    let mut s = State::new(vec![host], prefs);
+    // Inline jobs perform fixture reads and never poll the websocket worker.
+    s.live_terminals = true;
+    s.jobs.set_inline(true);
+    s.connect_all();
+    settle_terminal(&mut s);
+    (s, client)
+}
+
+pub(super) fn settle_terminal(s: &mut State) {
+    for _ in 0..4 {
+        s.tick(1.0);
+    }
+}
