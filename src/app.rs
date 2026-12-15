@@ -9,6 +9,7 @@ mod approvals_glue;
 pub mod audit_tools;
 mod boxes_glue;
 mod chooser_glue;
+mod desktop_glue;
 mod details_glue;
 pub mod editor;
 mod harness_glue;

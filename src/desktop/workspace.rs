@@ -1,6 +1,7 @@
 use super::{Launch, Viewer};
-use crate::app::{BoxRef, State};
-use crate::features::services::Slot;
+use crate::app::BoxRef;
+use crate::cx::View;
+use crate::features::services::{Services, Slot};
 use std::collections::HashMap;
 
 #[derive(Default)]
@@ -60,52 +61,63 @@ impl Desktops {
     }
 }
 
-impl State {
-    pub fn open_desktop(&mut self) {
-        if let Some(target) = self.selection.selected().cloned() {
-            self.open_desktop_in(Slot::Workspace, target);
-        }
-    }
+/// What the window says while a desktop is opened or watched.
+pub struct Surroundings<'a> {
+    pub view: &'a View<'a>,
+    /// Boxes with a start or stop under way.
+    pub pending: &'a [BoxRef],
+    /// The box each services slot points at.
+    pub target_of: &'a dyn Fn(Slot) -> Option<&'a BoxRef>,
+    pub services: &'a Services,
+}
 
-    pub fn open_desktop_in(&mut self, slot: Slot, target: BoxRef) {
-        let Some(host) = self.host(&target.host) else { return };
+/// What a tick did: whether to redraw, and what to tell the person.
+#[derive(Default)]
+pub struct Tick {
+    pub changed: bool,
+    pub notice: Option<String>,
+}
+
+impl Desktops {
+    /// Starts opening `target`'s desktop in `slot`; true when the window must first read a fresh
+    /// services listing (its key is made at every boot, and one listed earlier may be stale).
+    pub fn open(&mut self, view: &View, pending: &[BoxRef], slot: Slot, target: BoxRef) -> bool {
+        let Some(host) = view.host(&target.host) else { return false };
         if !host.find(&target.id).is_some_and(crate::model::Sandbox::has_running_runtime)
             || !host.connection().is_connected()
-            || self.is_pending(&target)
+            || pending.contains(&target)
         {
-            return;
+            return false;
         }
         let generation = host.generation();
-        if let Some(window) = self.desktops.windows.get_mut(&target)
+        if let Some(window) = self.windows.get_mut(&target)
             && window.generation == generation
             && window.viewer.show().is_ok()
         {
-            return;
+            return false;
         }
-        self.desktops.waiting = Some(Opening { slot, target, generation, deadline: self.now + 10.0 });
-        // Always a fresh listing: a key is made at every boot, and one listed earlier may be stale.
-        self.relist_services_in(slot);
-        self.tick_desktop(self.now);
+        self.waiting = Some(Opening { slot, target, generation, deadline: view.now + 10.0 });
+        true
     }
 
-    pub fn tick_desktop(&mut self, now: f64) -> bool {
-        let mut changed = false;
+    pub fn tick(&mut self, around: &Surroundings, now: f64) -> Tick {
+        let (view, pending) = (around.view, around.pending);
+        let mut out = Tick::default();
         let mut failed = false;
-        let (hosts, pending) = (&self.hosts, &self.boxes.pending());
-        self.desktops.windows.retain(|target, window| {
-            let running = hosts.iter().find(|h| h.id() == target.host).is_some_and(|host| {
+        self.windows.retain(|target, window| {
+            let running = view.hosts.iter().find(|h| h.id() == target.host).is_some_and(|host| {
                 host.generation() == window.generation
                     && host.connection().is_connected()
                     && host.find(&target.id).is_some_and(crate::model::Sandbox::has_running_runtime)
-            }) && !pending.iter().any(|(box_ref, _)| box_ref == target);
+            }) && !pending.contains(target);
             if !running {
-                changed = true;
+                out.changed = true;
                 return false;
             }
             match window.viewer.exited() {
                 Ok(None) => true,
                 result => {
-                    changed = true;
+                    out.changed = true;
                     failed |=
                         result.is_err() || result.is_ok_and(|status| status.is_some_and(|status| !status.success()));
                     false
@@ -113,30 +125,30 @@ impl State {
             }
         });
         if failed {
-            self.notice = Some(("Desktop viewer stopped. Use Reconnect to reload it.".into(), true));
+            out.notice = Some("Desktop viewer stopped. Use Reconnect to reload it.".into());
         }
 
-        let Some(opening) = &self.desktops.waiting else { return changed };
-        let Some((host, b)) = self
-            .service_target(opening.slot)
+        let Some(opening) = &self.waiting else { return out };
+        let Some((host, b)) = (around.target_of)(opening.slot)
             .filter(|target| *target == &opening.target)
             .and_then(|target| {
-                let host = self.host(&target.host)?;
+                let host = view.host(&target.host)?;
                 Some((host, host.find(&target.id)?))
             })
             .filter(|(host, b)| {
                 b.has_running_runtime()
                     && host.generation() == opening.generation
                     && host.connection().is_connected()
-                    && !self.is_pending(&opening.target)
+                    && !pending.contains(&opening.target)
             })
         else {
-            self.desktops.waiting = None;
-            return true;
+            self.waiting = None;
+            out.changed = true;
+            return out;
         };
         let demo = host.is_demo();
         let title = format!("{} › {}", host.name(), b.title());
-        let services = self.services_in(opening.slot);
+        let services = around.services.session(opening.slot);
         let forward = services
             .is_for(host.id(), &b.id)
             .then(|| services.ports().find(|f| f.report.is_desktop() && f.report.protocol() == "http"))
@@ -150,25 +162,26 @@ impl State {
                 port: forward.map(|f| f.local).filter(|_| !demo),
                 token: access.flatten().filter(|_| !demo).map(str::to_string),
             };
-            let opening = self.desktops.waiting.take().unwrap();
+            let opening = self.waiting.take().unwrap();
             match Viewer::open(launch) {
                 Ok(viewer) => {
-                    self.desktops.windows.insert(opening.target, Window { viewer, generation: opening.generation });
+                    self.windows.insert(opening.target, Window { viewer, generation: opening.generation });
                 }
-                Err(error) => self.notice = Some((format!("Couldn’t open Desktop: {error}"), true)),
+                Err(error) => out.notice = Some(format!("Couldn’t open Desktop: {error}")),
             }
-            return true;
+            out.changed = true;
+            return out;
         }
         let no_forward = forward.is_none() && services.is_for(host.id(), &b.id) && !services.finding();
         if now >= opening.deadline || no_forward {
             let message = services.error().or(services.read_error()).map(str::to_string).unwrap_or_else(|| {
                 "No Desktop service is available for this box. Open Services to check its available ports.".into()
             });
-            self.desktops.waiting = None;
-            self.notice = Some((message, true));
-            return true;
+            self.waiting = None;
+            out.notice = Some(message);
+            out.changed = true;
         }
-        changed
+        out
     }
 }
 
