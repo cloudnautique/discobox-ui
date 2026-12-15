@@ -62,6 +62,9 @@ pub(super) fn meta_missing(b: &Sandbox, name: &str, tags: &BTreeMap<String, Stri
     !(has_tags && has_name)
 }
 
+/// The secret a create saved and the earlier ones it couldn't delete, as `(id, name)` and `(id, why)`.
+type Kept<'a> = (&'a Option<(String, String)>, &'a [(String, String)]);
+
 impl Onboarding {
     /// *Create it*: the manager, as you, a box of its own (not a child of the onboarding box),
     /// tagged `manager`, `factory` and `repo`, with the Discobox API on. Once: pressing it again changes
@@ -199,7 +202,14 @@ impl Onboarding {
         // secret too), and nothing says "Create it" again as if none existed.
         let Some(live) = live else {
             let moved = cx.host(&reply.host).is_some_and(|h| h.server_key() == reply.server);
-            self.note_orphaned(cx, reply.result.is_ok(), moved, &reply.proposal.name, &reply.made, &reply.staged);
+            self.note_orphaned(
+                cx,
+                reply.result.is_ok(),
+                moved,
+                &reply.proposal.name,
+                (&reply.made, &reply.left_behind),
+                &reply.staged,
+            );
             return;
         };
         if current && reply.staged.is_some() && reply.result.is_ok() {
@@ -217,7 +227,14 @@ impl Onboarding {
                 // A manager made from a repository waits for the server to take it (cx2:t14).
                 cx.emit(Effect::DeliverSource(receipt));
                 if !current {
-                    self.note_orphaned(cx, true, false, &reply.proposal.name, &reply.made, &reply.staged);
+                    self.note_orphaned(
+                        cx,
+                        true,
+                        false,
+                        &reply.proposal.name,
+                        (&reply.made, &reply.left_behind),
+                        &reply.staged,
+                    );
                 }
                 if named {
                     if current {
@@ -236,7 +253,14 @@ impl Onboarding {
                 cx.emit(Effect::RefreshHost(reply.host));
             }
             Err(e) if current => self.create_error = Some(format!("Couldn’t create the manager. {}", e.message)),
-            Err(_) => self.note_orphaned(cx, false, false, &reply.proposal.name, &reply.made, &reply.staged),
+            Err(_) => self.note_orphaned(
+                cx,
+                false,
+                false,
+                &reply.proposal.name,
+                (&reply.made, &reply.left_behind),
+                &reply.staged,
+            ),
         }
     }
 
@@ -249,7 +273,7 @@ impl Onboarding {
         made_box: bool,
         other_project: bool,
         name: &str,
-        secret: &Option<(String, String)>,
+        (secret, left_behind): Kept<'_>,
         staged: &Option<Staged>,
     ) {
         let mut parts = Vec::new();
@@ -264,6 +288,13 @@ impl Onboarding {
         }
         if let Some((_, secret)) = secret {
             parts.push(format!("The GitHub secret {secret} saved for it stays in Credentials."));
+        }
+        // What the create couldn't delete is still on the server, in the project it was made in,
+        // whichever project the computer is on now (cx5:F1).
+        for (id, why) in left_behind {
+            parts.push(format!(
+                "The earlier GitHub secret {id} is still on the server in the project it was saved in: {why}"
+            ));
         }
         if made_box && let Some(staged) = staged {
             parts.push(format!(

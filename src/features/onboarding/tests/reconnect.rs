@@ -172,6 +172,7 @@ fn a_secret_saved_in_another_project_is_not_kept_for_this_one() {
         let mut s = connected();
         let (mut reply, _folder) = creating(&mut s);
         reply.made = Some(("secret-a".into(), "github-a".into()));
+        reply.left_behind = vec![("old-secret".into(), "delete refused".into())];
         if failed {
             reply.result = Err(crate::client::ClientError::new("create refused"));
         }
@@ -181,6 +182,7 @@ fn a_secret_saved_in_another_project_is_not_kept_for_this_one() {
         assert!(!s.onboarding.creating, "failed {failed}");
         let (note, _) = s.notice.clone().expect("it says what exists");
         assert!(note.contains("github-a"), "failed {failed}: {note}");
+        assert!(note.contains("old-secret") && note.contains("delete refused"), "failed {failed}, left behind: {note}");
     }
 }
 
