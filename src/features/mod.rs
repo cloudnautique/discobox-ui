@@ -9,6 +9,7 @@ pub mod harness;
 pub mod home;
 pub mod hosts;
 pub mod managers;
+pub mod notifications;
 pub mod onboarding;
 pub mod selection;
 pub mod shell;

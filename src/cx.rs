@@ -218,6 +218,28 @@ impl<'a> View<'a> {
     }
 
     /// The managers shell is showing.
+    /// A computer's pending approvals, as last read.
+    pub fn approval_items<'h>(
+        &self,
+        host: &'h str,
+    ) -> impl Iterator<Item = &'a crate::features::approvals::Item> + use<'a, 'h> {
+        self.approvals.into_iter().flat_map(move |a| a.host_items(host))
+    }
+
+    /// What a box is doing, with its pending approvals counted in.
+    pub fn box_activity(
+        &self,
+        host: &str,
+        b: &crate::model::Sandbox,
+        reachable: bool,
+        now: f64,
+    ) -> crate::activity::Activity {
+        match self.approvals {
+            Some(a) => a.box_activity(host, b, reachable, now),
+            None => Approvals::default().box_activity(host, b, reachable, now),
+        }
+    }
+
     pub fn managers_shell(&self) -> bool {
         self.shell.is_some_and(|s| s.managers_shell(self.prefs))
     }

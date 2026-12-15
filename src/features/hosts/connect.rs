@@ -57,7 +57,6 @@ impl Hosts {
         h.reads.retire();
         // Answers to the old generation are dropped, so nothing is in flight for this one.
         h.refreshing = false;
-        h.notifications.reconnect();
         if !matches!(h.connection, Connection::Recovering { .. }) {
             h.connection = Connection::Connecting;
         }

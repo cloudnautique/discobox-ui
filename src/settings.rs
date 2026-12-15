@@ -760,7 +760,7 @@ impl Settings {
         }
         self.testing_notifications = true;
         self.notification_test = None;
-        self.jobs.spawn(|| Msg::NotificationTest(crate::notifications::Notice::test().deliver()));
+        self.jobs.spawn(|| Msg::NotificationTest(crate::features::notifications::Notice::test().deliver()));
     }
 
     fn apply(&mut self, msg: Msg) {

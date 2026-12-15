@@ -92,6 +92,8 @@ impl State {
     pub(super) fn host_link(&mut self, host: &str, disconnected: bool) {
         if disconnected {
             self.clear_host_notifications(host);
+        } else {
+            self.host_reconnected_notifications(host);
         }
         self.invalidate_box_actions(host);
         self.shell_operations.retain(|target, _| target.host != host);

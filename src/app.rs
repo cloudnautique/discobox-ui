@@ -16,6 +16,7 @@ mod home_glue;
 mod hosts_glue;
 mod managers_glue;
 pub mod new_box;
+mod notifications_glue;
 mod onboard;
 mod selection_glue;
 mod shell_glue;
@@ -77,7 +78,7 @@ pub enum Msg {
         generation: u64,
         result: Result<(), ClientError>,
     },
-    Notifications(Box<crate::notifications::Reply>),
+    Notifications(Box<crate::features::notifications::Reply>),
     Shell(shells::Update),
     ReadFinished {
         host: String,
@@ -209,7 +210,7 @@ pub struct State {
     pub(crate) selection: crate::features::selection::Selection,
     pub jobs: Jobs<Msg>,
     pub reachability: Option<crate::net::reachability::Reachability>,
-    pub notification_worker: Option<crate::notifications::NativeWorker>,
+    pub notifications: crate::features::notifications::Notifications,
     pub now: f64,
     /// The window title last set, so it's set only when it changes.
     pub title: String,
@@ -283,7 +284,7 @@ impl State {
             selection: Default::default(),
             jobs: Jobs::new(),
             reachability: None,
-            notification_worker: None,
+            notifications: Default::default(),
             pool_resources: None,
             now: 0.0,
             title: String::new(),

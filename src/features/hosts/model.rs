@@ -71,7 +71,6 @@ pub struct Host {
     pub(super) next_refresh: f64,
     pub(super) last_read: f64,
     pub(super) failures: u32,
-    pub(super) notifications: crate::notifications::HostNotices,
 }
 
 /// A computer whose box list is being edited: what [`Hosts::edit_inventory`] and
@@ -153,17 +152,6 @@ impl Host {
         self
     }
 
-    /// The notices and the listed boxes together, to record notices about those boxes.
-    pub fn notices_and_boxes(&mut self) -> (&mut crate::notifications::HostNotices, &[Sandbox]) {
-        (&mut self.notifications, &self.boxes)
-    }
-
-    /// The notices this computer has made, to record what was shown or withdrawn. They are not
-    /// part of what the computer lists.
-    pub fn notifications_mut(&mut self) -> &mut crate::notifications::HostNotices {
-        &mut self.notifications
-    }
-
     pub fn id(&self) -> &str {
         &self.id
     }
@@ -219,9 +207,6 @@ impl Host {
     pub fn reads(&self) -> crate::read_counts::ReadCounts {
         self.reads
     }
-    pub fn notifications(&self) -> &crate::notifications::HostNotices {
-        &self.notifications
-    }
 
     /// Which step of connecting failed, the route tried and the error, to read or send back.
     pub fn diagnosis(&self) -> Option<String> {
@@ -256,7 +241,6 @@ impl Host {
             next_refresh: 0.0,
             last_read: f64::NEG_INFINITY,
             failures: 0,
-            notifications: Default::default(),
         }
     }
 

@@ -27,7 +27,6 @@ mod ledger;
 mod menus;
 mod model;
 mod net;
-mod notifications;
 mod port_forward;
 mod prefs;
 mod read_counts;
