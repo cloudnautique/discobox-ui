@@ -162,3 +162,20 @@ fn recognise_and_not_now_follow_the_names_shown_and_no_two_rows_read_alike() {
     let unique: std::collections::BTreeSet<_> = labels.iter().collect();
     assert_eq!(unique.len(), labels.len(), "{labels:?}");
 }
+
+/// cx5:t11. Labels the last two steps would make can themselves be spelled by other rows: the
+/// final labels are chosen against the whole set.
+#[test]
+fn a_final_label_never_equals_another_rows() {
+    let s = with_managers(&[
+        "Twin",
+        "Twin",
+        "Twin (ager-0)",
+        "Twin (ager-0) [demo/extra-manager-0]",
+        "Twin (ager-0) [demo/extra-manager-0] #2",
+    ]);
+    let rows = question(&s).unwrap().rows;
+    let labels: Vec<_> = rows.iter().map(|r| format!("{} · {}", r.name, r.computer)).collect();
+    let unique: std::collections::BTreeSet<_> = labels.iter().collect();
+    assert_eq!(unique.len(), labels.len(), "{labels:?}");
+}
