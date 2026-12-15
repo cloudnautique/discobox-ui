@@ -3,9 +3,10 @@
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
 import type { SettingsModel } from "../model";
-import { Form, Line, Note, Section } from "./form";
+import { Form, Line, Note } from "./form";
 import { CAPTION } from "../kit/text";
 import { Button } from "../kit/buttons";
+import { Section } from "../kit/cards";
 
 /** A binding row: its title, the field, and the field's error beneath when it has one. */
 function Binding(p: { title: string; field: string; error?: string }) {
@@ -44,14 +45,14 @@ export function keybindings(m: SettingsModel) {
   return (
     <col w="full" h="full">
       <Form named>{[
-        <Section title="App Shortcuts · No Leader Required" rows={shortcuts} />,
-        <Section title="Leader" rows={[
+        <Section variant="grouped" title="App Shortcuts · No Leader Required" rows={shortcuts} />,
+        <Section variant="grouped" title="Leader" rows={[
           <Line label="Start a command with"
             control={<Button variant="menu" key="leader" title={leader} onPress={() => dispatch({ type: "leaderMenu" })} />}
             caption="Press the leader, then a command. Press it twice to send it literally to the terminal. Escape cancels; an unfinished sequence expires after 3 seconds." />,
         ]} />,
-        <Section title="Commands" rows={commands} />,
-        <Section rows={[
+        <Section variant="grouped" title="Commands" rows={commands} />,
+        <Section variant="grouped" rows={[
           <Note text="Use Open tools for box tools, advanced review, and additional agent sessions. Use the box’s action menu for start, stop, archive, repair, and upgrade. Command keys are handled by this app and are not forwarded to the remote shell." />,
         ]} />,
       ]}</Form>

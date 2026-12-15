@@ -4,10 +4,11 @@
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
 import type { CatalogPage, CredentialMode, SettingsModel } from "../model";
-import { Line, Note, Section } from "./form";
+import { Line, Note } from "./form";
 import { github } from "./github";
 import { CAPTION } from "../kit/text";
 import { Button } from "../kit/buttons";
+import { Section } from "../kit/cards";
 
 const CREDENTIAL_ACTIONS: [CredentialMode, string][] = [
   ["rotate", "Rotate token…"],
@@ -59,7 +60,7 @@ export function catalog(m: SettingsModel): Child[] {
     </text>,
   ];
   if (!c.connected) {
-    content.push(<Section title="Connect to Discobox" rows={[<Note text="Choose a server in Connection settings." />]} />);
+    content.push(<Section variant="grouped" title="Connect to Discobox" rows={[<Note text="Choose a server in Connection settings." />]} />);
     return content;
   }
   if (c.github !== undefined) {
@@ -77,7 +78,7 @@ export function catalog(m: SettingsModel): Child[] {
   );
   if (c.error !== undefined) content.push(<text {...CAPTION} color="danger">{c.error}</text>);
   const list = c.empty !== undefined ? [<Note text={c.empty} />] : rows(m, c);
-  if (list.length > 0) content.push(<Section rows={list} />);
+  if (list.length > 0) content.push(<Section variant="grouped" rows={list} />);
   content.push(
     <row w="full">
       <box grow={1} />

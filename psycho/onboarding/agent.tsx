@@ -7,6 +7,7 @@ import type { AgentStepModel, GithubCard, HandOver, Need, ProposalCard, SoFar } 
 import { Dot, Hairline } from "../shell/kit";
 import { Label, T } from "../kit/text";
 import { Button, Link } from "../kit/buttons";
+import { Card } from "../kit/cards";
 
 const MAY = "Read what you let it read, ask you questions, and propose. It can’t grant access or create boxes: Discobox creates what you confirm, as you, and only you turn on Discobox API access.";
 const MAY_CREATE = "Read what you let it read, ask you questions, and draft. It can create boxes for you: the manager, once you say yes in the chat, then hand it over to you. Only you can approve access: that stays with you in Needs you.";
@@ -32,9 +33,9 @@ function Header({ m }: { m: AgentStepModel }) {
 }
 
 /** An access request the agent raised. Answered in the approval sheet, with Details…. */
-function Card({ n }: { n: Need }) {
+function AccessRequest({ n }: { n: Need }) {
   return (
-    <col key={`onboarding-need-${n.id}`} w="full" pad={14} gap={8} radius={10} fill="selection" border="accent" borderWidth={1}>
+    <Card variant="callout" key={`onboarding-need-${n.id}`}>
       <row gap={8} align="center">
         <Dot color="accent" size={7} />
         <Label>{`Access request · ${n.boxName}`}</Label>
@@ -45,7 +46,7 @@ function Card({ n }: { n: Need }) {
       <row gap={8}>
         <Button key={`onboarding-details-${n.id}`} variant="primary" onPress={() => dispatch({ type: "shell", action: { what: "review", host: n.host, kind: n.kind, id: n.id } })}>Details…</Button>
       </row>
-    </col>
+    </Card>
   );
 }
 
@@ -207,7 +208,7 @@ export function onboardingAgent(_view: unknown, m: AgentStepModel) {
           )}
           {m.needs.length > 0 && (
             <col w="full" px={14} py={10} gap={8}>
-              {m.needs.map((n) => <Card n={n} />)}
+              {m.needs.map((n) => <AccessRequest n={n} />)}
             </col>
           )}
         </col>

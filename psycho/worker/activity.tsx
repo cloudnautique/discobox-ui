@@ -5,6 +5,7 @@ import type { ActivityModel, Asked, Step } from "../model";
 import { Avatar } from "../shell/kit";
 import { Label, T } from "../kit/text";
 import { Button, Link } from "../kit/buttons";
+import { Card } from "../kit/cards";
 
 function Marker({ state, animate }: { state: string; animate: boolean }) {
   if (state === "waiting") return <row w={22} h={22} center><statusLight light="attention" /></row>;
@@ -56,13 +57,9 @@ function StepRow({ st, last, animate }: { st: Step; last: boolean; animate: bool
   );
 }
 
-function Card(p: { children?: import("@rune/ui").Child }) {
-  return <col w="full" pad={16} gap={10} radius={14} fill="surface" shadow="card">{p.children}</col>;
-}
-
 function AskedCard({ a }: { a: Asked }) {
   return (
-    <Card>
+    <Card variant="raised" gap={10}>
       <Label>Asked to</Label>
       <row w="full" gap={10} align="center">
         <Avatar avatar={a.avatar} size={28} />
@@ -91,7 +88,7 @@ export function workerActivity(_view: unknown, m: ActivityModel) {
       </col>
       <col w={280} gap={14}>
         {m.asked !== undefined && <AskedCard a={m.asked} />}
-        <Card>
+        <Card variant="raised" gap={10}>
           <Label>This box</Label>
           {m.facts.map((f) => (
             <row key={`fact-${f.key}`} w="full" gap={10} align="start">

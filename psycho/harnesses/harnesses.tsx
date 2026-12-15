@@ -8,6 +8,7 @@ import type { CheckStep, HarnessCard, HarnessTab, HarnessesPageModel, LimitCard,
 import { Dot, Tile } from "../shell/kit";
 import { Heading, T } from "../kit/text";
 import { Button, Link } from "../kit/buttons";
+import { Card } from "../kit/cards";
 
 const INTRO = "Every box runs a harness: the coding agent that works in it. Here is each one Discobox has, how it signs in, and which one new managers run. Signing one in sets it up for every box that runs it.";
 const CHECK_HELP = "The check starts a short-lived box on this harness, asks it to say hello, then removes the box. A pass means the harness started, signed in and answered; a failure names the step that failed and why.";
@@ -41,10 +42,10 @@ function Step({ card, step, i, animate }: { card: HarnessCard; step: CheckStep; 
 
 /** One harness. Every card is the same size, so a row of them is even whatever each one holds: how it
  * stands and what it can do. The check's results are below the row, full width, never inside. */
-function Card({ c }: { c: HarnessCard }) {
+function HarnessOverview({ c }: { c: HarnessCard }) {
   const key = (name: string) => `harness-${name}-${c.host}-${c.id}`;
   return (
-    <col key={`harness-card-${c.host}-${c.id}`} w={1} grow={1} h={104} px={16} py={14} gap={12} radius={10} fill="surface" border={c.isDefault ? "accent" : "border"} borderWidth={1}>
+    <Card variant="harness" key={`harness-card-${c.host}-${c.id}`} selected={c.isDefault}>
       <row w="full" gap={12} align="center">
         <Tile dark={c.isDefault}>{c.name.slice(0, 1).toUpperCase()}</Tile>
         <col grow={1} minW={0} gap={2}>
@@ -68,7 +69,7 @@ function Card({ c }: { c: HarnessCard }) {
             </row>
           )}
       </row>
-    </col>
+    </Card>
   );
 }
 
@@ -101,7 +102,7 @@ function Grid({ cards, columns, animate }: { cards: HarnessCard[]; columns: numb
       {rows.map((row, r) => (
         <col key={`harness-row-${r}`} w="full" gap={10}>
           <row w="full" gap={14} align="stretch">
-            {row.map((c) => <Card c={c} />)}
+            {row.map((c) => <HarnessOverview c={c} />)}
             {pads(r, columns - row.length)}
           </row>
           {row.filter((c) => c.steps.length > 0).map((c) => <CheckResults c={c} animate={animate} />)}

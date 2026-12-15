@@ -4,7 +4,7 @@
 import { dispatch } from "@app";
 import type { IconName, UiEvent } from "@rune/ui";
 import type { BoxItem, BoxListModel, BoxRow, GroupKind } from "../model";
-import { CALLOUT, CALLOUT_MEDIUM, CAPTION } from "../kit/text";
+import { CALLOUT, CALLOUT_MEDIUM, CAPTION, Label } from "../kit/text";
 import { Button } from "../kit/buttons";
 
 const GROUP_ICONS: Record<GroupKind, IconName> = {
@@ -15,10 +15,6 @@ const GROUP_ICONS: Record<GroupKind, IconName> = {
   tag: "tag",
   none: "folder",
 };
-
-function Section({ title }: { title: string }) {
-  return <text {...CAPTION} weight="semibold" color="text-tertiary" px={4} pt={8} pb={3}>{title}</text>;
-}
 
 function Group({ name, kind, count, collapsed }: { name: string; kind: GroupKind; count: number; collapsed: boolean }) {
   const slash = name.lastIndexOf("/");
@@ -136,7 +132,7 @@ function Row(p: { row: BoxRow; m: BoxListModel }) {
   const { row } = p;
   switch (row.row) {
     case "section":
-      return <Section title={row.title} />;
+      return <Label variant="group">{row.title}</Label>;
     case "group":
       return <Group name={row.name} kind={row.kind} count={row.count} collapsed={row.collapsed} />;
     case "box":

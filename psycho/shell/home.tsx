@@ -8,6 +8,7 @@ import type { BoxItem, BriefingRun, HomeComputer, HomeFeedRow, HomeGo, HomeManag
 import { Avatar, Dot, Hairline, Light, boxAttention, boxRunning } from "./kit";
 import { Heading, T } from "../kit/text";
 import { Button, Link } from "../kit/buttons";
+import { Card } from "../kit/cards";
 
 /** A box's light, as the sidebar draws it (`lightOf` in sidebar.tsx). */
 function lightOf(b: BoxItem): "attention" | "working" | "done" | "idle" {
@@ -30,15 +31,6 @@ function Body(p: { children?: Child }) {
 
 function Para(p: { children: string }) {
   return <text size={13} color="text-secondary" wrap>{p.children}</text>;
-}
-
-function Card(p: { accent?: boolean; pad?: number; gap?: number; fill?: boolean; children?: Child }) {
-  return (
-    <col w="full" {...(p.fill === true ? { grow: 1 } : {})} pad={p.pad ?? 16} gap={p.gap ?? 8} radius={14} fill="surface" shadow="card"
-      {...(p.accent === true ? { border: "activity-attention" as const, borderWidth: 1.5 } : {})}>
-      {p.children}
-    </col>
-  );
 }
 
 /** One step of the first run. */
@@ -70,7 +62,7 @@ function FirstRun({ m }: { m: HomeModel }) {
           <text size={26} weight={600} color="text" role="heading" label="First, a harness">First, a harness</text>
           <Para>{FIRST_INTRO}</Para>
         </col>
-        <Card pad={20} gap={18}>
+        <Card variant="raised" pad={20} gap={18}>
           <Step n="1" title={ready ? (m.harness !== undefined ? `${name} is ready` : "Your harness is set up") : "Set up a harness"}
             body={ready ? "Signed in and checked. Signing in set it up for every box that runs it." : "Pick one, sign it in, and let Discobox check that it runs."}
             done={ready} on={!ready}
@@ -104,7 +96,7 @@ function Needs({ needs, heading }: { needs: HomeNeed[]; heading: boolean }) {
   return (
     <col key="home-needs" w="full" gap={8}>
       {heading && <Heading variant="with-action" right={<text {...T.caption}>{`${needs.length} waiting`}</text>}>Needs you</Heading>}
-      <Card accent pad={0} gap={0}>
+      <Card variant="raised" attention pad={0} gap={0}>
         {needs.map((n, i) => {
           const onPress = go(n.go);
           return (
@@ -249,7 +241,7 @@ function Feed(p: { feed: HomeFeedRow[]; title: string; wide: boolean }) {
   return (
     <col key="home-feed" w="full" gap={8}>
       <Heading variant="with-action" tall>{p.title}</Heading>
-      <Card pad={14} gap={2}>
+      <Card variant="raised" pad={14} gap={2}>
         {feed.length === 0 && <text {...T.caption}>Nothing since you were here.</text>}
         {feed.map((e, i) => (
           <row key={`home-feed-${i}`} w="full" h={30} gap={10} align="center">
@@ -270,10 +262,10 @@ function Computers(p: { computers: HomeComputer[]; wide: boolean }) {
   return (
     <col key="home-computers" w="full" gap={8} {...(p.wide ? { grow: 1 } : {})}>
       <Heading variant="with-action">Your computers</Heading>
-      {computers.length === 0 && <Card pad={12} fill={p.wide}><text {...T.caption}>No computer is connected.</text></Card>}
+      {computers.length === 0 && <Card variant="raised" pad={12} grow={p.wide}><text {...T.caption}>No computer is connected.</text></Card>}
       {computers.map((c, i) => (
         <col key={`home-computer-${c.host}`} w="full" {...(p.wide && i === computers.length - 1 ? { grow: 1 } : {})}>
-          <Card pad={12} gap={4} fill={p.wide && i === computers.length - 1}>
+          <Card variant="raised" pad={12} gap={4} grow={p.wide && i === computers.length - 1}>
             <row w="full" gap={8} align="center">
               <text size={13} weight={600} color="text" grow={1} minW={0} noWrap truncate>{c.name}</text>
               <text {...T.caption} noWrap>{c.counts}</text>

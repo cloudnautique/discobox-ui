@@ -10,6 +10,7 @@ import type {
 } from "../model";
 import { CALLOUT, CALLOUT_SECONDARY, CAPTION, Label, MONO_CAPTION } from "../kit/text";
 import { Button } from "../kit/buttons";
+import { Card } from "../kit/cards";
 
 function Note({ text }: { text: string }) {
   return <text {...CALLOUT_SECONDARY} wrap>{text}</text>;
@@ -17,15 +18,6 @@ function Note({ text }: { text: string }) {
 
 function Warning({ text }: { text: string }) {
   return <text {...CALLOUT} color="warning" wrap selectable>{text}</text>;
-}
-
-function Card({ title, children }: { title: string; children?: Child }) {
-  return (
-    <col w="full" gap={8} pad={12} radius={6} fill="chrome" border="border" borderWidth={1}>
-      <Label variant="wrapped">{title}</Label>
-      {children}
-    </col>
-  );
 }
 
 /** A button that shows its section's detail beneath it while expanded. */
@@ -119,9 +111,9 @@ function details(m: HarnessModel, d: HarnessDetails): Child[] {
   if (d.extends !== undefined) files.push(<Note text={`Based on · ${d.extends}`} />);
   if (d.image !== undefined) files.push(<Note text={`Image · ${d.image}`} />);
   return [
-    <Card title="Saved login">{logins}</Card>,
-    <Card title="Configuration">{files}</Card>,
-    <Card title="New box defaults">
+    <Card variant="inset" title="Saved login">{logins}</Card>,
+    <Card variant="inset" title="Configuration">{files}</Card>,
+    <Card variant="inset" title="New box defaults">
       <Toggle name="manager-default" title="Enable Discobox API access" on={d.managerDefault}
         disabled={m.blocked || m.legacy} onPress={() => dispatch({ type: "toggleHarnessManagerDefault" })} />
       <Note text={m.legacy
@@ -142,7 +134,7 @@ function overview(m: HarnessModel): Child[] {
   if (m.receipt !== undefined) {
     const [title, message] = RECEIPTS[m.receipt](m);
     out.push(
-      <Card title={title}>
+      <Card variant="inset" title={title}>
         <Note text={message} />
         {m.receipt === "savedHandoffPending" && (
           <Button key="harness-check-update" title="Check box update" disabled={m.blocked}
@@ -153,7 +145,7 @@ function overview(m: HarnessModel): Child[] {
   }
   if (m.details !== undefined) out.push(...details(m, m.details));
   out.push(
-    <Card title="Save changes from a box">
+    <Card variant="inset" title="Save changes from a box">
       {m.hasSources ? (
         <row gap={8} align="center">
           <Button key="harness-source" title={m.source ?? "Choose a running box…"} disabled={m.blocked}
@@ -301,10 +293,10 @@ function review(m: HarnessModel, r: HarnessReview): Child[] {
     );
   }
   if (r.logins.length > 0) {
-    out.push(<Card title="Login and credentials">{r.logins.map((login) => LoginRows({ login }))}</Card>);
+    out.push(<Card variant="inset" title="Login and credentials">{r.logins.map((login) => LoginRows({ login }))}</Card>);
   }
   if (r.files.length > 0) {
-    out.push(<Card title="Configuration changes">{r.files.map((file) => <FileRows file={file} />)}</Card>);
+    out.push(<Card variant="inset" title="Configuration changes">{r.files.map((file) => <FileRows file={file} />)}</Card>);
   }
   out.push(...r.diagnostics.map((message) => <Warning text={message} />));
   if (r.canSave) {

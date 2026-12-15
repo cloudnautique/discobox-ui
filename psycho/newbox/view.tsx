@@ -7,7 +7,7 @@ import { dispatch } from "@app";
 import type { Child, IconName } from "@rune/ui";
 import type { NewBoxModel, NewBoxPicker } from "../model";
 import { Hairline } from "../widgets";
-import { CALLOUT, CALLOUT_MEDIUM, CAPTION, Caption } from "../kit/text";
+import { CALLOUT, CALLOUT_MEDIUM, CAPTION, Caption, Label } from "../kit/text";
 import { Button } from "../kit/buttons";
 
 const CACHE_NOTE =
@@ -15,10 +15,6 @@ const CACHE_NOTE =
 
 function Warning({ children }: { children: string }) {
   return <text {...CALLOUT} color="warning" wrap>{children}</text>;
-}
-
-function Section({ children }: { children: string }) {
-  return <text {...CAPTION} weight="semibold">{children}</text>;
 }
 
 /** A menu button that opens one of Rust's popups, dimmed while it can't be pressed. */
@@ -47,7 +43,7 @@ function Divider() {
 function Destinations({ m }: { m: NewBoxModel }) {
   return (
     <col gap={8}>
-      <Section>DESTINATION & AGENT</Section>
+      <Label variant="caption">DESTINATION & AGENT</Label>
       <col radius={8} fill="chrome" border="border" borderWidth={1}>
         <Destination label="Computer" glyph="monitor"
           control={<Picker name="new-box-computer" picker="computer" title={m.computer.title} disabled={m.computer.disabled} />} />
@@ -65,7 +61,7 @@ function Destinations({ m }: { m: NewBoxModel }) {
 function Repository({ m }: { m: NewBoxModel }) {
   return (
     <col gap={8}>
-      <Section>Repository</Section>
+      <Label variant="caption">Repository</Label>
       <row align="center" gap={8}>
         <slot name="repository" />
         <Picker name="new-box-repositories" picker="repositories" title="Recent repositories"
@@ -78,7 +74,7 @@ function Repository({ m }: { m: NewBoxModel }) {
 function StartingPrompt({ m }: { m: NewBoxModel }) {
   return (
     <col gap={8}>
-      <Section>Starting prompt</Section>
+      <Label variant="caption">Starting prompt</Label>
       <col w="full" role="textbox" pad={10} fill="canvas" radius={8} border={m.promptFocused ? "accent" : "border"}
         borderWidth={1}>
         <slot name="prompt" />
@@ -91,7 +87,7 @@ function ManagerAccess({ m }: { m: NewBoxModel }) {
   const g = m.manager;
   return (
     <col gap={8} pad={12} radius={8} fill="chrome" border="border" borderWidth={1}>
-      <Section>MANAGER ACCESS</Section>
+      <Label variant="caption">MANAGER ACCESS</Label>
       <row align="center" gap={8}>
         <text {...CALLOUT_MEDIUM}>Discobox API access</text>
         <box grow={1} />
@@ -109,14 +105,14 @@ function SecretCard({ id, creating }: { id: number; creating: boolean }) {
   return (
     <col gap={8} pad={12} radius={8} fill="canvas" border="border" borderWidth={1}>
       <row align="center">
-        <Section>Box secret</Section>
+        <Label variant="caption">Box secret</Label>
         <box grow={1} />
         <Button key={`new-box-remove-secret-${id}`} title="Remove secret" disabled={creating}
           onPress={() => dispatch({ type: "removeNewBoxSecret", id })} />
       </row>
-      <col gap={4}><Section>Environment variable</Section><slot name={`environment-${id}`} /></col>
-      <col gap={4}><Section>Allowed host</Section><slot name={`host-${id}`} /></col>
-      <col gap={4}><Section>Secret value</Section><slot name={`token-${id}`} /></col>
+      <col gap={4}><Label variant="caption">Environment variable</Label><slot name={`environment-${id}`} /></col>
+      <col gap={4}><Label variant="caption">Allowed host</Label><slot name={`host-${id}`} /></col>
+      <col gap={4}><Label variant="caption">Secret value</Label><slot name={`token-${id}`} /></col>
     </col>
   );
 }

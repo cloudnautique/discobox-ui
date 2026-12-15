@@ -2,21 +2,13 @@
 // src/ui/psycho/managers.rs. Reports and Jobs read files in the manager's box, which comes with
 // slice 8: until then they say they are empty. Copy is verbatim from the prototype's manager.tsx.
 import { dispatch } from "@app";
-import type { Child } from "@rune/ui";
 import type { JobRow, ManagerPageModel, Need, ReportRow, WorkerRow } from "../model";
 import { Dot, Hairline, Light, boxAttention, boxRunning } from "../shell/kit";
 import { T } from "../kit/text";
 import { Button, Link } from "../kit/buttons";
+import { Card } from "../kit/cards";
 
 const JOBS_HELP = "Jobs are the manager’s own. It wakes itself in its box, does the job, writes a report there, and sets its next wake.";
-
-function Card(p: { children?: Child; hot?: boolean; pad?: number; gap?: number }) {
-  return (
-    <col w="full" pad={p.pad ?? 14} gap={p.gap ?? 6} radius={10} fill="surface" border={p.hot === true ? "accent" : "border"} borderWidth={1}>
-      {p.children}
-    </col>
-  );
-}
 
 function Pill(p: { children: string; hot?: boolean }) {
   const hot = p.hot === true;
@@ -29,7 +21,7 @@ function Pill(p: { children: string; hot?: boolean }) {
 
 function Banner({ n }: { n: Need }) {
   return (
-    <Card hot>
+    <Card variant="outlined" accent>
       <row gap={10} align="center">
         <Dot color="accent" />
         <text size={13} weight={600} color="text" grow={1} minW={0} noWrap truncate>{`${n.boxName} is waiting for you`}</text>
@@ -44,7 +36,7 @@ function Worker({ w, animate }: { w: WorkerRow; animate: boolean }) {
   const b = w.item;
   const state = boxAttention(b) ? "attention" : b.working ? "working" : boxRunning(b) ? "done" : "idle";
   return (
-    <Card>
+    <Card variant="outlined">
       <row gap={8} align="center">
         <Light state={state} animate={animate} />
         <text size={13} weight={600} color="text" grow={1} minW={0} noWrap truncate>{b.title}</text>
@@ -64,7 +56,7 @@ function Worker({ w, animate }: { w: WorkerRow; animate: boolean }) {
 
 function Empty(p: { title: string; children?: string }) {
   return (
-    <Card pad={20}>
+    <Card variant="outlined" pad={20}>
       <text size={13} weight={600} color="text">{p.title}</text>
       {p.children !== undefined && <text {...T.caption} wrap>{p.children}</text>}
     </Card>
@@ -90,7 +82,7 @@ function Overview({ m }: { m: ManagerPageModel }) {
         {m.latest === undefined
           ? <Empty title="No reports yet" />
           : (
-            <Card pad={14} gap={6}>
+            <Card variant="outlined" pad={14} gap={6}>
               <row w="full" gap={8} align="center">
                 <text size={13} weight={600} color="text" grow={1} minW={0} noWrap truncate>{m.latest.title}</text>
                 <text {...T.caption} noWrap>{m.latest.finished}</text>
@@ -108,7 +100,7 @@ function Overview({ m }: { m: ManagerPageModel }) {
 function Reading({ m }: { m: ManagerPageModel }) {
   if (m.filesError !== undefined) {
     return (
-      <Card pad={16} gap={4}>
+      <Card variant="outlined" pad={16} gap={4}>
         <text size={13} weight={600} color="text">Can’t read its reports and jobs</text>
         <text {...T.caption} wrap>{m.filesError}</text>
       </Card>

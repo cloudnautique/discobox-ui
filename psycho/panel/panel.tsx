@@ -2,29 +2,15 @@
 // only the pill bar in the header (psycho/workspace/header.tsx); `src/ui/workspace.rs` places it.
 // Copy is verbatim from the prototype's panel.tsx.
 import { dispatch } from "@app";
-import type { Child } from "@rune/ui";
 import type { PanelModel, PanelTab, UsageLine, WorkerRow } from "../model";
 import { BoxFacts, Tags } from "../inspector/facts";
 import { Services } from "../inspector/services";
 import { Dot, Hairline, Light, boxAttention, boxRunning } from "../shell/kit";
-import { Label, Muted, T } from "../kit/text";
+import { Muted, T } from "../kit/text";
 import { Button, Link } from "../kit/buttons";
+import { Section } from "../kit/cards";
 
 const TABS: [string, PanelTab][] = [["Overview", "overview"], ["Details", "details"], ["Services", "services"], ["Workers", "workers"], ["Activity", "activity"]];
-
-function Section(p: { t: string; n?: string; action?: Child; children?: Child }) {
-  return (
-    <col w="full" gap={6}>
-      <row w="full" gap={6} align="center">
-        <Label>{p.t}</Label>
-        {p.n !== undefined && <text {...T.caption}>{p.n}</text>}
-        <box grow={1} />
-        {p.action}
-      </row>
-      {p.children}
-    </col>
-  );
-}
 
 function Needs({ m }: { m: PanelModel }) {
   if (m.needs.length === 0) return <Muted>{m.needsUnreadable ? "Couldn’t read requests." : m.needsUnread ? "Checking for requests…" : "Nothing needs you."}</Muted>;
@@ -144,26 +130,26 @@ function Body({ m }: { m: PanelModel }) {
   if (m.tab === "details") {
     return (
       <col w="full" gap={13}>
-        <Section t="Details"><BoxFacts facts={m.facts} description={m.description} heading={false} /></Section>
-        <Section t="Tags"><Tags tags={m.tags} /></Section>
+        <Section variant="panel" title="Details"><BoxFacts facts={m.facts} description={m.description} heading={false} /></Section>
+        <Section variant="panel" title="Tags"><Tags tags={m.tags} /></Section>
       </col>
     );
   }
-  if (m.tab === "services") return <Section t="Services and ports"><Services m={m.services} /></Section>;
+  if (m.tab === "services") return <Section variant="panel" title="Services and ports"><Services m={m.services} /></Section>;
   if (m.manager && m.tab === "workers") {
-    return <Section t="Workers" n={String(m.workers.length)}><Workers m={m} all /></Section>;
+    return <Section variant="panel" title="Workers" count={String(m.workers.length)}><Workers m={m} all /></Section>;
   }
-  if (m.manager && m.tab === "activity") return <Section t="Activity"><Activity m={m} /></Section>;
+  if (m.manager && m.tab === "activity") return <Section variant="panel" title="Activity"><Activity m={m} /></Section>;
   return (
     <col w="full" gap={13}>
-      <Section t="Needs you"><Needs m={m} /></Section>
-      {m.manager && <Section t="Workers" n={String(m.workers.length)}><Workers m={m} /></Section>}
-      <Section t="Services and ports"><ServicesSummary m={m} /></Section>
-      {m.manager && <Section t="Jobs" n={m.jobs.length > 0 ? String(m.jobs.length) : undefined}><Jobs m={m} /></Section>}
-      <Section t={m.usage.title} action={<Link k="panel-usage" onPress={() => dispatch({ type: "shell", action: { what: "harnessesTab", tab: "usage" } })}>Usage</Link>}>
+      <Section variant="panel" title="Needs you"><Needs m={m} /></Section>
+      {m.manager && <Section variant="panel" title="Workers" count={String(m.workers.length)}><Workers m={m} /></Section>}
+      <Section variant="panel" title="Services and ports"><ServicesSummary m={m} /></Section>
+      {m.manager && <Section variant="panel" title="Jobs" count={m.jobs.length > 0 ? String(m.jobs.length) : undefined}><Jobs m={m} /></Section>}
+      <Section variant="panel" title={m.usage.title} action={<Link k="panel-usage" onPress={() => dispatch({ type: "shell", action: { what: "harnessesTab", tab: "usage" } })}>Usage</Link>}>
         <Usage u={m.usage} />
       </Section>
-      {m.manager && <Section t="Activity"><Activity m={m} /></Section>}
+      {m.manager && <Section variant="panel" title="Activity"><Activity m={m} /></Section>}
     </col>
   );
 }

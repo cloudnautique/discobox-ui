@@ -3,10 +3,11 @@
 import { dispatch } from "@app";
 import type { Child, IconName } from "@rune/ui";
 import type { EditorModel, SettingsSheet } from "../model";
-import { Line, Note, Section } from "./form";
+import { Line, Note } from "./form";
 import { credential } from "./credential";
 import { Caption, HEADLINE, MONO_CAPTION } from "../kit/text";
 import { Button } from "../kit/buttons";
+import { Section } from "../kit/cards";
 
 const PLACEHOLDER_LABEL = { remote: "Server address", http: "Server address", socket: "Socket address" };
 
@@ -96,7 +97,7 @@ function editor(e: EditorModel) {
       </row>
       <col w="full" maxH={520} scrollY>
         <col w="full" px={20} gap={12}>
-          <Section rows={rows} />
+          <Section variant="grouped" rows={rows} />
           {e.tested !== undefined && (
             <row gap={6} align="center">
               <icon size={14} color="success">{"check-circle" as const}</icon>

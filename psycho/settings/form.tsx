@@ -3,28 +3,7 @@
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
 import type { Pref } from "../model";
-import { CALLOUT_SEMIBOLD, Caption } from "../kit/text";
-
-/** A titled card of rows, as `.formStyle(.grouped)` draws a Section. */
-export function Section(p: { title?: string; rows: Child[] }) {
-  const card: Child[] = [];
-  p.rows.forEach((r, i) => {
-    if (i > 0) {
-      card.push(
-        <row w="full" pl={12}>
-          <box grow={1} h={1} fill="border" />
-        </row>,
-      );
-    }
-    card.push(r);
-  });
-  return (
-    <col w="full" gap={6}>
-      {p.title !== undefined && <text {...CALLOUT_SEMIBOLD} color="text-secondary" pl={4}>{p.title}</text>}
-      <col w="full" radius={8} fill="canvas" border="border" borderWidth={1}>{card}</col>
-    </col>
-  );
-}
+import { Caption } from "../kit/text";
 
 /** One labelled row: the label on the left, its control on the right, a caption beneath. */
 export function Line(p: { label: string; control: Child; caption?: string }) {

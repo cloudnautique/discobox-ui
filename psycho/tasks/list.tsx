@@ -8,6 +8,7 @@ import type { TaskCard, TaskListModel, TaskWork } from "../model";
 import { Hairline } from "../widgets";
 import { CALLOUT_SEMIBOLD, CAPTION, HEADLINE } from "../kit/text";
 import { Button, Link } from "../kit/buttons";
+import { Card } from "../kit/cards";
 
 function References({ work }: { work: TaskWork }) {
   return (
@@ -20,11 +21,10 @@ function References({ work }: { work: TaskWork }) {
   );
 }
 
-function Card(p: { task: TaskCard; animate: boolean }) {
+function TaskEntry(p: { task: TaskCard; animate: boolean }) {
   const { task } = p;
   return (
-    <col key={`work.task.${task.key.box}`} w="full" pad={10} gap={4} radius={6} fill="chrome" hover="hover"
-      label={task.title} role="button" focusable={!task.current} disabled={task.current}
+    <Card variant="action" key={`work.task.${task.key.box}`} label={task.title} disabled={task.current}
       onPress={() => dispatch({ type: "openTask", key: task.key })}>
       <row w="full" gap={6} align="center">
         <statusLight light={task.light} working={task.working} animate={p.animate} />
@@ -33,7 +33,7 @@ function Card(p: { task: TaskCard; animate: boolean }) {
       </row>
       <text {...CAPTION} wrap>{task.note}</text>
       {task.activity !== undefined && <text {...CAPTION} color="text" maxLines={3}>{task.activity}</text>}
-    </col>
+    </Card>
   );
 }
 
@@ -41,7 +41,7 @@ export function taskList(_view: unknown, m: TaskListModel) {
   const items: Child[] = [];
   for (const work of m.work) {
     if (work.title !== undefined) items.push(<References work={work} />);
-    for (const task of work.tasks) items.push(<Card task={task} animate={m.animateLights} />);
+    for (const task of work.tasks) items.push(<TaskEntry task={task} animate={m.animateLights} />);
   }
   if (m.count === 0) items.push(<text {...CAPTION} wrap>No child boxes reported.</text>);
   return (

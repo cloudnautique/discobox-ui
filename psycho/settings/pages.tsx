@@ -4,12 +4,13 @@
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
 import type { SettingsModel, Theme } from "../model";
-import { Form, Line, Note, Section, Switch } from "./form";
+import { Form, Line, Note, Switch } from "./form";
 import { catalog } from "./catalog";
 import { connections } from "./connections";
 import { keybindings } from "./keybindings";
 import { CAPTION } from "../kit/text";
 import { Button } from "../kit/buttons";
+import { Section } from "../kit/cards";
 
 const THEMES: Theme[] = ["system", "light", "dark"];
 const THEME_TITLES = ["System", "Light", "Dark"];
@@ -17,18 +18,18 @@ const THEME_TITLES = ["System", "Light", "Dark"];
 function appearance(m: SettingsModel): Child[] {
   const computer = m.mac ? "your Mac’s" : "your computer’s";
   return [
-    <Section title="Appearance" rows={[
+    <Section variant="grouped" title="Appearance" rows={[
       <Line label="Theme"
         control={<segmented name="appearance-theme" options={THEME_TITLES} selected={THEMES.indexOf(m.theme)} w={220}
           onPick={(e) => dispatch({ type: "setTheme", theme: THEMES[e.index]! })} />}
         caption={`System follows ${computer} appearance. Applies to app windows and dialogs; terminal palettes stay independent.`} />,
     ]} />,
-    <Section title="Terminals" rows={[
+    <Section variant="grouped" title="Terminals" rows={[
       <Line label="Confirm before closing a shell"
         control={<Switch name="confirm-shell-close" pref="confirmShellClose" on={m.confirmShellClose} />}
         caption="Closing a shell ends its running process. Additional agent terminals always require confirmation." />,
     ]} />,
-    <Section title="Inspector" rows={[
+    <Section variant="grouped" title="Inspector" rows={[
       <Line label="When inspector is collapsed"
         control={<Button variant="menu" key="inspector-collapsed" title={m.compactRail ? "Show compact rail" : "Hide completely"}
           onPress={() => dispatch({ type: "compactRailMenu" })} />}
@@ -45,17 +46,17 @@ function notifications(m: SettingsModel): Child[] {
     test = `Couldn’t send the test notification: ${m.notificationError}`;
   }
   return [
-    <Section title="Approvals" rows={[
+    <Section variant="grouped" title="Approvals" rows={[
       <Line label="Approval notifications"
         control={<Switch name="approval-notifications" pref="approvalNotifications" on={m.approvalNotifications} />}
         caption="Get alerts from all connected computers." />,
     ]} />,
-    <Section title="Boxes" rows={[
+    <Section variant="grouped" title="Boxes" rows={[
       <Line label="Boxes that need you"
         control={<Switch name="box-attention-notifications" pref="boxAttentionNotifications"
           on={m.boxAttentionNotifications} />} />,
     ]} />,
-    <Section rows={[
+    <Section variant="grouped" rows={[
       <Line label="System notifications"
         control={<Button key="test-notification" title="Test Notification" disabled={m.testingNotification}
           onPress={() => dispatch({ type: "testNotification" })} />}
@@ -94,7 +95,7 @@ function diagnostics(m: SettingsModel): Child[] {
     <Note text="Counts cover this app’s scheduled read helpers. Explicit actions and live streams have separate lifetimes." />,
   );
   const sections: Child[] = [
-    <Section title="Automatic refresh" rows={[
+    <Section variant="grouped" title="Automatic refresh" rows={[
       <Line label="Manual refresh for polled data"
         control={<Switch name="manual-refresh" pref="manualRefresh" on={m.manualRefresh} />}
         caption={`Manual mode pauses scheduled reads, including approval checks. Box events continue to arrive. Use ${m.refreshShortcut} to refresh the workspace and open the approval inbox to check requests.`} />,
@@ -103,8 +104,8 @@ function diagnostics(m: SettingsModel): Child[] {
       <Line label="Pause harness usage reads"
         control={<Switch name="pause-usage" pref="pauseUsage" on={paused || m.pauseUsage} enabled={!paused} />} />,
     ]} />,
-    <Section title="Terminal recovery" rows={recovery} />,
-    <Section title="Scheduled companion reads this session" rows={reads} />,
+    <Section variant="grouped" title="Terminal recovery" rows={recovery} />,
+    <Section variant="grouped" title="Scheduled companion reads this session" rows={reads} />,
   ];
   const computers: Child[] = m.computers.map((c) => (
     <col key={`computer-${c.name}`} px={12} py={9} gap={4}>
@@ -126,16 +127,16 @@ function diagnostics(m: SettingsModel): Child[] {
     </col>,
     <Note text="The diagnostics log records what the app decided and why: which box it took for Getting started, terminal attaches, sign-in states, harness checks and proposal reads. Names, ids and states only, never a key or token." />,
   );
-  sections.push(<Section title="Connections" rows={computers} />);
+  sections.push(<Section variant="grouped" title="Connections" rows={computers} />);
   if (m.legacyIdentityUsed) {
     sections.push(
-      <Section title="Iroh identity" rows={[
+      <Section variant="grouped" title="Iroh identity" rows={[
         <Note text="This session used the existing CLI identity because the OS secure store was unavailable." />,
       ]} />,
     );
   } else if (m.identityFile !== "") {
     sections.push(
-      <Section title="Iroh identity" rows={[
+      <Section variant="grouped" title="Iroh identity" rows={[
         <Note text={"The OS secure store was unavailable, so this computer's identity is kept in a private file: " + m.identityFile + ". Keep that file: it is what you enrolled."} />,
       ]} />,
     );

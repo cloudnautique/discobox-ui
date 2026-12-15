@@ -4,9 +4,10 @@
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
 import type { AccountRow, AppRow, CatalogPage, FlowModel, GithubModel } from "../model";
-import { Note, Section } from "./form";
+import { Note } from "./form";
 import { CALLOUT_SEMIBOLD, CAPTION, HEADLINE } from "../kit/text";
 import { Button } from "../kit/buttons";
+import { Section } from "../kit/cards";
 
 const INTRO =
   "The GitHub logins Discobox can act as. Connect one by signing in on github.com; the computer keeps it signed in, so boxes keep working with this app closed.";
@@ -277,7 +278,7 @@ export function github(m: GithubModel, c: CatalogPage): Child[] {
         <text {...CALLOUT_SEMIBOLD} grow={1}>GitHub apps</text>
         {m.app === "closed" && <Button key="app-add" title="Add another GitHub App" onPress={() => dispatch({ type: "identityAddApp" })} />}
       </row>,
-      <Section rows={m.apps.map((a) => <AppItem a={a} />)} />,
+      <Section variant="grouped" rows={m.apps.map((a) => <AppItem a={a} />)} />,
       <text {...CAPTION} color="text-tertiary" wrap>{`Remove from Discobox: ${FORGETS}`}</text>,
     );
   }
@@ -307,7 +308,7 @@ export function github(m: GithubModel, c: CatalogPage): Child[] {
   if (m.flow !== undefined) out.push(<Device f={m.flow} m={m} />);
   if (m.tokenForm) out.push(<TokenForm />);
   out.push(
-    <Section rows={m.accounts.length > 0 ? m.accounts.map((a) => <Account a={a} />) : [<Note text="No GitHub accounts yet. Connect one to give boxes access as you, or as a bot." />]} />,
+    <Section variant="grouped" rows={m.accounts.length > 0 ? m.accounts.map((a) => <Account a={a} />) : [<Note text="No GitHub accounts yet. Connect one to give boxes access as you, or as a bot." />]} />,
   );
   if (m.demo) {
     out.push(<row><Button key="break" title="Simulate a login ending" help="Demo only" onPress={() => dispatch({ type: "identityBreak" })} /></row>);

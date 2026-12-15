@@ -7,6 +7,7 @@ import type { ComputerCard, QuotaBar, UsageShelfModel } from "../model";
 import { Hairline } from "../widgets";
 import { CAPTION, CAPTION_SEMIBOLD, MONO_CAPTION } from "../kit/text";
 import { Button } from "../kit/buttons";
+import { Card } from "../kit/cards";
 
 function Bar({ bar }: { bar: QuotaBar }) {
   return (
@@ -21,9 +22,9 @@ function Bar({ bar }: { bar: QuotaBar }) {
   );
 }
 
-function Card({ card }: { card: ComputerCard }) {
+function ComputerQuota({ card }: { card: ComputerCard }) {
   return (
-    <col key={`quota-${card.name}`} w="full" gap={7} pad={8} radius={6} fill="surface">
+    <Card variant="quota" key={`quota-${card.name}`}>
       <text {...CAPTION_SEMIBOLD}>{card.name}</text>
       {card.delayed !== undefined && <text {...CAPTION_SEMIBOLD} color="warning" help={card.delayed}>Refresh delayed</text>}
       {card.readings.map((reading) => [
@@ -35,7 +36,7 @@ function Card({ card }: { card: ComputerCard }) {
         reading.bars.map((bar) => <Bar bar={bar} />),
       ])}
       {card.empty !== undefined && <text {...CAPTION}>{card.empty}</text>}
-    </col>
+    </Card>
   );
 }
 
@@ -58,7 +59,7 @@ export function usageShelf(_view: unknown, m: UsageShelfModel) {
       {m.expanded && (
         <col gap={6} px={10} pb={8} maxH={m.maxHeight} scrollY>
           {m.cards.length === 0 && <text {...CAPTION} wrap>Connect a computer to see harness usage.</text>}
-          {m.cards.map((card) => <Card card={card} />)}
+          {m.cards.map((card) => <ComputerQuota card={card} />)}
         </col>
       )}
     </col>
