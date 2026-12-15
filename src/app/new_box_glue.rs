@@ -43,14 +43,17 @@ impl State {
 
     pub(super) fn sync_new_box_host(&mut self) -> bool {
         let Some(d) = &self.new_box else { return false };
+        // A create the server hasn't answered keeps its draft, and with it Create stays blocked:
+        // starting a fresh draft would let a second press make a second box (cc3:F1). Its answer
+        // is recorded and listed whichever connection brings it, and the draft is renewed then.
+        if d.creating {
+            return false;
+        }
         let cx = crate::cx!(self);
         if !d.host_changed(&cx) {
             return false;
         }
         let host = d.host.clone();
-        if let Some(d) = &mut self.new_box {
-            d.creating = false;
-        }
         self.choose_new_box_host(&host);
         true
     }

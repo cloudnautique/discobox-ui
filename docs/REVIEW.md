@@ -7,3 +7,4 @@
 - **A rendered action carries what the person saw.** A confirm, approve, remove or reconnect carries its computer and server key, the id it acts on and a fingerprint of what was shown (grant, credential, recipient box, proposal signature), compares them with the current state and fails closed. It never looks up a "fresh" item at click time.
 
 - **Inventory ownership (cx2:t93, t94).** A computer's boxes, events and `loaded` belong to the project they were read from. When a connection resolves to another project they are cleared, and a read starts only on a connection that is up, never on a retained project from the last one.
+- **A host-sync that resets a draft must keep unanswered requests.** Re-syncing a sheet to a new connection starts a fresh draft; if a create from the old one is still unanswered, keep the draft (and its `creating`) until the answer lands, or a second press makes a second box. Test the real order: sync, then reply.

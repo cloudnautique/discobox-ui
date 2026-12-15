@@ -99,3 +99,26 @@ fn a_source_delivery_answered_after_a_reconnect_is_noted() {
     assert!(s.apply(done(Err(crate::client::ClientError::new("no"))), 0.0));
     assert_eq!(s.source_deliveries.get(&target), Some(&SourceDelivery::Failed("no".into())));
 }
+
+/// cc3:F1. The connection is replaced and the draft re-synced BEFORE the reply lands (the order
+/// the dispatcher really has when the server is slow): Create stays blocked, so a second press
+/// can't make a second box.
+#[test]
+fn a_reconnect_before_the_reply_does_not_enable_a_second_create() {
+    let (mut s, server) = lab();
+    s.open_new_box();
+    s.tick(0.0);
+    s.new_box.as_mut().unwrap().repository = TextEdit::new("example/project");
+    s.create_new_box();
+    *s.hosts.find_mut("lab").unwrap().generation_mut() += 1;
+    assert!(!s.sync_new_box_host(), "the unanswered create keeps its draft");
+    let d = s.new_box.as_ref().unwrap();
+    assert!(d.creating);
+    assert!(s.new_box_blocker().is_some(), "Create is not offered again");
+    s.create_new_box();
+    for _ in 0..4 {
+        s.tick(0.0);
+    }
+    let made = server.seen.lock().unwrap().iter().filter(|(op, _)| *op == Operation::CreateBox).count();
+    assert_eq!(made, 1, "one box was asked for");
+}
