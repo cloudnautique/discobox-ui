@@ -303,7 +303,7 @@ fn task_changes_uses_the_box_diff_and_reads_saved_output_after_stop() {
     };
     assert!(changes(&s).lines.iter().any(|line| line == "+ Verify API pagination."));
     assert!(s.extras.session.is_none());
-    assert_eq!(s.selected.as_ref(), Some(&lead));
+    assert_eq!(s.selection.selected(), Some(&lead));
 
     let mut rt = Runtime::new(s, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
     rt.frame(1.0);
@@ -370,7 +370,7 @@ fn task_services_opens_and_copies_the_workers_ports() {
     rt.resolve_popup(Some("copy")).unwrap();
     rt.frame(1.05);
     assert_eq!(clipboard.content().unwrap().text(), task_address);
-    assert_eq!(rt.state.selected.as_ref(), Some(&lead));
+    assert_eq!(rt.state.selection.selected(), Some(&lead));
 
     rt.state.box_action(&child, "stop", None);
     settle_terminal(&mut rt.state);

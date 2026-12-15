@@ -11,13 +11,13 @@ use rune::{El, PopupItem, PopupMenu, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Kit, SplitAxis, SplitPane};
 
 pub fn toolbar(s: &State, p: &Palette) -> El {
-    if s.selected.is_none() {
+    if s.selection.selected().is_none() {
         return el();
     }
     let count = s
         .details
         .current()
-        .filter(|d| Some(&d.target) == s.selected.as_ref())
+        .filter(|d| Some(&d.target) == s.selection.selected())
         .map_or(0, |d| d.execs.iter().filter(|e| e.is_shell()).count());
     let title = if count == 0 { "New shell".into() } else { format!("Shells · {count}") };
     let enabled = count > 0 || s.can_new_shell();
@@ -29,7 +29,7 @@ pub fn toolbar(s: &State, p: &Palette) -> El {
 }
 
 pub fn panes(s: &State, b: &Sandbox, p: &Palette) -> El {
-    let details = s.details.current().filter(|d| Some(&d.target) == s.selected.as_ref());
+    let details = s.details.current().filter(|d| Some(&d.target) == s.selection.selected());
     let agent = agent_pane(s, b, details, p);
     if s.agent_maximized() {
         return agent;

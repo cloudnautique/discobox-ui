@@ -144,7 +144,7 @@ impl State {
         self.editor.launchers = launchers;
         self.editor.cli = cli;
         if let Some(pending) = self.editor.pending_open.take()
-            && self.selected.as_ref() == Some(&pending.target)
+            && self.selection.selected() == Some(&pending.target)
             && self.host(&pending.target.host).is_some_and(|h| h.generation == pending.generation)
             && self.can_open_editor()
         {
@@ -179,7 +179,7 @@ impl State {
                 && h.connection.is_connected()
                 && h.project_id.is_some()
                 && h.editor_server.is_some()
-                && !self.selected.as_ref().is_some_and(|id| self.is_pending(id))
+                && !self.selection.selected().is_some_and(|id| self.is_pending(id))
                 && !b.is_archived()
                 && !b.is_transitioning()
                 && can_start_or_open(b)
@@ -379,7 +379,7 @@ impl State {
         self.editor.link = Some(LinkRequest {
             number: self.editor.link_ticket,
             link,
-            source: self.selected.clone(),
+            source: self.selection.selected().cloned(),
             reader: self.active_host().map(|h| h.id.clone()),
             reading: false,
         });
@@ -454,7 +454,7 @@ impl State {
                     return;
                 }
                 self.editor.link = None;
-                if source.is_some() && source != self.selected {
+                if source.is_some() && source != self.selection.selected().cloned() {
                     return;
                 }
                 match result {
@@ -710,7 +710,7 @@ mod discovery_tests {
         );
         let mut state = State::new(vec![host], Default::default());
         state.jobs.set_inline(true);
-        state.selected = Some(BoxRef::new("fixture", "box"));
+        state.selection.set_for_test(Some(BoxRef::new("fixture", "box")));
         state
     }
 
@@ -753,7 +753,7 @@ mod discovery_tests {
     fn queued_open_is_discarded_if_the_selected_box_changes() {
         let mut state = editor_fixture();
         state.begin_editor(Editor::Zed);
-        state.selected = None;
+        state.selection.deselect();
         let id = state.editor.discovery_id;
         state.apply_editor_discovery(id, vec![(Editor::Zed, "/fixture/zed".into())], None);
         assert!(state.editor.intent.is_none());

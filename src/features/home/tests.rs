@@ -188,10 +188,10 @@ fn review_selects_the_held_boxes_and_starts_none_of_them() {
         b.runtime.resources = Some(serde_json::json!({"storage":{"totalBytes": 9.0 * gib}}));
     }
     s.review_held_boxes("demo");
-    let mut picked: Vec<&str> = s.box_selection.iter().map(|b| b.id.as_str()).collect();
+    let mut picked: Vec<&str> = s.selection.picks().iter().map(|b| b.id.as_str()).collect();
     picked.sort_unstable();
     assert_eq!(picked, ["demo-api", "demo-worker-reviews"]);
-    assert!(s.selected.as_ref().is_some_and(|b| picked.contains(&b.id.as_str())));
+    assert!(s.selection.selected().is_some_and(|b| picked.contains(&b.id.as_str())));
     for id in picked {
         let b = s.host("demo").unwrap().find(id).unwrap();
         assert!(!b.is_running(), "{id} was started");

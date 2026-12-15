@@ -12,15 +12,18 @@ fn effects_open_pages_attach_and_clear_the_selection_in_order() {
         cx.emit(Effect::AttachTerminal(target.clone()));
     }
     s.settle();
-    assert_eq!((s.selected.clone(), s.shell.page()), (Some(target.clone()), crate::features::shell::Page::Box));
-    assert_eq!(s.live_selection, Some(target));
+    assert_eq!(
+        (s.selection.selected().cloned(), s.shell.page()),
+        (Some(target.clone()), crate::features::shell::Page::Box)
+    );
+    assert_eq!(s.selection.live().cloned(), Some(target));
     assert!(s.view().page() == crate::features::shell::Page::Box && s.view().selected.is_some());
     {
         let mut cx = crate::cx!(s);
         cx.emit(Effect::Deselect);
     }
     s.settle();
-    assert!(s.selected.is_none() && s.live_selection.is_none());
+    assert!(s.selection.selected().is_none() && s.selection.live().is_none());
 }
 
 #[test]
@@ -42,7 +45,7 @@ fn opening_a_lead_restores_layout_and_focuses_the_agent_even_if_it_is_already_se
     assert!(s.task_rail_visible());
     assert!(s.take_agent_focus());
     assert_eq!(s.details.current().unwrap().exec.as_deref(), Some("agent-1"));
-    assert_eq!(s.selected.as_ref(), Some(&lead));
+    assert_eq!(s.selection.selected(), Some(&lead));
     s.toggle_agent_maximized();
     assert!(!s.task_rail_visible());
     s.toggle_agent_maximized();
@@ -59,7 +62,7 @@ fn local_box_link_uses_the_current_computer_and_does_not_start_a_stopped_box() {
     settle_terminal(&mut s);
     assert!(s.boxes.pending().is_empty());
     assert!(!s.can_open_editor());
-    assert_eq!(s.selected.as_ref(), Some(&r("demo-api")));
+    assert_eq!(s.selection.selected(), Some(&r("demo-api")));
     assert!(s.details.current().unwrap().screen.is_some());
     assert_eq!(s.selected_box().unwrap().1.lifecycle(), Lifecycle::Stopped);
 }
@@ -261,7 +264,7 @@ fn selecting_a_running_box_creates_a_session_without_selecting_one_at_launch() {
     use crate::client::attach::Status;
 
     let mut s = live_terminal_fixture();
-    assert!(s.selected.is_none());
+    assert!(s.selection.selected().is_none());
     assert!(s.terminal.is_none());
     s.select(r("demo-ui"));
     settle_terminal(&mut s);
@@ -276,7 +279,7 @@ fn restoring_the_last_running_box_stays_passive_until_the_user_selects_it() {
     let (mut s, client) = live_terminal_fixture_with_prefs(prefs);
     let target = r("demo-ui");
 
-    assert_eq!(s.selected.as_ref(), Some(&target));
+    assert_eq!(s.selection.selected(), Some(&target));
     assert!(s.details.current().unwrap().screen.is_some());
     assert!(s.terminal.is_none());
     assert!(s.terminal_cache.is_empty());
@@ -304,14 +307,14 @@ fn restoring_a_selection_across_computers_keeps_the_saved_box_passive() {
     s.prefs.last_box.insert("other".into(), "demo-ui".into());
     s.set_scope(Some("other".into()));
     settle_terminal(&mut s);
-    assert_eq!(s.selected, Some(BoxRef::new("other", "demo-ui")));
+    assert_eq!(s.selection.selected().cloned(), Some(BoxRef::new("other", "demo-ui")));
     assert!(s.details.current().unwrap().screen.is_some());
     assert!(s.terminal().is_none());
     assert_eq!(second.attach_attempts(), 0);
 
     s.set_scope(Some("local".into()));
     settle_terminal(&mut s);
-    assert_eq!(s.selected, Some(r("demo-ui")));
+    assert_eq!(s.selection.selected().cloned(), Some(r("demo-ui")));
     assert!(s.details.current().unwrap().screen.is_some());
     assert!(s.terminal().is_none());
     assert_eq!(first.attach_attempts(), 1);
@@ -366,14 +369,14 @@ fn keyboard_navigation_attaches_and_box_links_show_a_preview() {
     settle_terminal(&mut s);
     s.select_relative(row(&running) - row(&stopped));
     settle_terminal(&mut s);
-    assert_eq!(s.selected.as_ref(), Some(&running));
+    assert_eq!(s.selection.selected(), Some(&running));
     assert_eq!(s.terminal_status(Slot::Workspace), Some(&Status::Connecting));
 
     s.select(stopped);
     settle_terminal(&mut s);
     s.receive_box_link("discobox:///demo-ui");
     settle_terminal(&mut s);
-    assert_eq!(s.selected.as_ref(), Some(&running));
+    assert_eq!(s.selection.selected(), Some(&running));
     assert!(s.details.current().unwrap().screen.is_some());
     assert!(s.terminal_in(Slot::Workspace).is_none());
 }
@@ -403,7 +406,7 @@ fn opening_a_running_task_attaches_its_concrete_agent_without_attaching_the_lead
     s.boxes.clear_pending();
     settle_terminal(&mut s);
 
-    assert_eq!(s.selected.as_ref(), Some(&lead));
+    assert_eq!(s.selection.selected(), Some(&lead));
     assert!(s.terminal_in(Slot::Workspace).is_none());
     assert_eq!(s.terminal_status(Slot::Task), Some(&Status::Connecting));
     assert!(matches!(
@@ -514,7 +517,7 @@ fn clicking_the_task_terminal_routes_typing_and_terminal_keys_to_the_worker() {
         assert_eq!(worker_input.try_recv().unwrap().as_ref(), expected);
     }
     assert!(!rt.state.commands_open);
-    assert_eq!(rt.state.selected.as_ref(), Some(&r("demo-ui")));
+    assert_eq!(rt.state.selection.selected(), Some(&r("demo-ui")));
 }
 
 #[test]

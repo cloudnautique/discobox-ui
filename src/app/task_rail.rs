@@ -125,7 +125,7 @@ impl State {
     pub fn toggle_agent_maximized(&mut self) {
         if self.task_rail.maximized.is_some() {
             self.restore_agent_layout();
-        } else if let Some(target) = self.selected.clone() {
+        } else if let Some(target) = self.selection.selected().cloned() {
             self.task_rail.maximized =
                 Some(Maximized { target, exec: self.details.current().and_then(|d| d.exec.clone()) });
             self.request_agent_focus();
@@ -135,7 +135,7 @@ impl State {
     pub(super) fn restore_agent_layout(&mut self) {
         self.task_rail.focus_mode = false;
         if let Some(saved) = self.task_rail.maximized.take()
-            && self.selected.as_ref() == Some(&saved.target)
+            && self.selection.selected() == Some(&saved.target)
             && let Some(exec) =
                 saved.exec.filter(|id| self.details.current().is_some_and(|d| d.execs.iter().any(|e| &e.id == id)))
         {
@@ -144,8 +144,8 @@ impl State {
     }
 
     pub fn request_agent_focus(&mut self) {
-        self.task_rail.focus_agent = self.selected.clone();
-        if let Some(d) = self.details.current().filter(|d| Some(&d.target) == self.selected.as_ref())
+        self.task_rail.focus_agent = self.selection.selected().cloned();
+        if let Some(d) = self.details.current().filter(|d| Some(&d.target) == self.selection.selected())
             && let Some(id) = d.terminals().into_iter().find(|e| e.is_harness()).map(|e| e.id.clone())
         {
             self.show_terminal(&id);
@@ -159,7 +159,7 @@ impl State {
 
     pub fn take_agent_focus(&mut self) -> bool {
         let Some(target) = self.task_rail.focus_agent.as_ref() else { return false };
-        if self.selected.as_ref() != Some(target) {
+        if self.selection.selected() != Some(target) {
             self.task_rail.focus_agent = None;
             return false;
         }
@@ -176,16 +176,16 @@ impl State {
     pub fn close_task_pane(&mut self) {
         self.task_rail.surface = Surface::Tasks;
         if self.details.current().is_some_and(|d| {
-            Some(&d.target) == self.selected.as_ref()
+            Some(&d.target) == self.selection.selected()
                 && d.agent().is_some_and(|agent| d.exec.as_deref() != Some(agent.id.as_str()))
         }) {
-            self.live_selection = None;
+            self.selection.end_live();
         }
         self.request_agent_focus();
     }
 
     pub fn open_task(&mut self, target: BoxRef) {
-        if self.selected.as_ref() == Some(&target)
+        if self.selection.selected() == Some(&target)
             || !self.selected_family().is_some_and(|family| {
                 family.lead.key() != (target.host.as_str(), target.id.as_str())
                     && family.contains(&target.host, &target.id)
@@ -203,7 +203,7 @@ impl State {
             self.close_task_pane();
             return;
         }
-        let Some(target) = self.selected.clone() else { return };
+        let Some(target) = self.selection.selected().cloned() else { return };
         let Some(pane) = self.task_pane(target, Tab::Services) else { return };
         self.task_rail.surface = Surface::Network(pane);
         self.read_task_pane();
@@ -237,7 +237,7 @@ impl State {
         let Surface::Task(pane) = &self.task_rail.surface else { return None };
         (self.task_rail_visible()
             && !self.files.visible
-            && self.selected.as_ref() != Some(&pane.target)
+            && self.selection.selected() != Some(&pane.target)
             && self.host(&pane.target.host).is_some_and(|h| h.generation == pane.generation)
             && self.selected_family().is_some_and(|f| f.contains(&pane.target.host, &pane.target.id)))
         .then_some(pane)
@@ -250,7 +250,7 @@ impl State {
     pub(crate) fn network_pane_visible(&self) -> bool {
         self.task_rail_visible()
             && !self.files.visible
-            && matches!(&self.task_rail.surface, Surface::Network(pane) if Some(&pane.target) == self.selected.as_ref())
+            && matches!(&self.task_rail.surface, Surface::Network(pane) if Some(&pane.target) == self.selection.selected())
     }
 
     pub(crate) fn task_service_slot(&self) -> crate::services::Slot {
@@ -446,12 +446,12 @@ impl State {
         if let Some(pane) = self.task_rail.surface.pane() {
             let visible = match &self.task_rail.surface {
                 Surface::Task(_) => {
-                    self.selected.as_ref() != Some(&pane.target)
+                    self.selection.selected() != Some(&pane.target)
                         && self
                             .selected_family()
                             .is_some_and(|family| family.contains(&pane.target.host, &pane.target.id))
                 }
-                Surface::Network(_) => self.selected.as_ref() == Some(&pane.target),
+                Surface::Network(_) => self.selection.selected() == Some(&pane.target),
                 Surface::Tasks => true,
             };
             if !visible || self.host(&pane.target.host).is_none_or(|h| h.generation != pane.generation) {

@@ -83,7 +83,7 @@ pub enum Update {
 
 impl State {
     pub fn shell_layout(&self) -> Option<&ShellLayout> {
-        self.shell_layouts.get(self.selected.as_ref()?)
+        self.shell_layouts.get(self.selection.selected()?)
     }
 
     pub fn shell_title(&self, exec: &Exec) -> String {
@@ -93,7 +93,7 @@ impl State {
     }
 
     pub fn shell_busy(&self) -> bool {
-        self.selected.as_ref().is_some_and(|target| self.shell_operations.contains_key(target))
+        self.selection.selected().is_some_and(|target| self.shell_operations.contains_key(target))
     }
 
     pub fn can_new_shell(&self) -> bool {
@@ -102,7 +102,7 @@ impl State {
     }
 
     pub fn open_shell_tab(&mut self, exec: &str) {
-        let Some(target) = self.selected.clone() else { return };
+        let Some(target) = self.selection.selected().cloned() else { return };
         if self
             .details
             .current()
@@ -141,7 +141,7 @@ impl State {
     }
 
     pub fn hide_shells(&mut self) {
-        if let Some(target) = &self.selected
+        if let Some(target) = &self.selection.selected()
             && let Some(layout) = self.shell_layouts.get_mut(target)
         {
             layout.selected = None;
@@ -207,7 +207,7 @@ impl State {
     }
 
     pub fn merge_shells(&mut self) {
-        if let Some(target) = &self.selected
+        if let Some(target) = &self.selection.selected()
             && let Some(layout) = self.shell_layouts.get_mut(target)
         {
             layout.split = None;
@@ -223,7 +223,7 @@ impl State {
         if !self.can_new_shell() {
             return;
         }
-        let Some(target) = self.selected.clone() else { return };
+        let Some(target) = self.selection.selected().cloned() else { return };
         let Some(h) = self.host(&target.host) else { return };
         let Some(project) = h.project_id.clone() else { return };
         let (client, generation) = (h.client.clone(), h.generation);
@@ -250,7 +250,8 @@ impl State {
 
     pub fn confirm_shell_rename(&mut self) {
         let Some(ShellDialog::Rename { target, generation, exec, name }) = self.shell_dialog.take() else { return };
-        if self.selected.as_ref() != Some(&target) || self.host(&target.host).is_none_or(|h| h.generation != generation)
+        if self.selection.selected() != Some(&target)
+            || self.host(&target.host).is_none_or(|h| h.generation != generation)
         {
             return;
         }
@@ -295,7 +296,7 @@ impl State {
         let Some(ShellDialog::Close { target, generation, exec, forget, .. }) = self.shell_dialog.take() else {
             return;
         };
-        if self.selected.as_ref() != Some(&target)
+        if self.selection.selected() != Some(&target)
             || self.host(&target.host).is_none_or(|h| h.generation != generation)
             || !self.can_close_shell(&exec)
         {
@@ -363,7 +364,8 @@ impl State {
         if !matches!(update, Update::Preview { .. }) && self.shell_operations.get(target) == Some(&generation) {
             self.shell_operations.remove(target);
         }
-        if self.host(&target.host).is_none_or(|h| h.generation != generation) || self.selected.as_ref() != Some(target)
+        if self.host(&target.host).is_none_or(|h| h.generation != generation)
+            || self.selection.selected() != Some(target)
         {
             return;
         }

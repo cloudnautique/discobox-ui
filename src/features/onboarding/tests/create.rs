@@ -33,7 +33,7 @@ fn a_create_that_finishes_after_you_left_keeps_the_source_and_the_files() {
     s.onboarding.creating = true;
     s.set_onboarding_agent(&b);
     s.apply_proposal(reply_for(&s, b.clone(), s.onboarding.attempt, Some(ready())));
-    let selected = s.selected.clone();
+    let selected = s.selection.selected().cloned();
     let page = s.shell.page();
 
     let p = ready();
@@ -72,7 +72,11 @@ fn a_create_that_finishes_after_you_left_keeps_the_source_and_the_files() {
     let _ = a;
     let o = &s.onboarding;
     assert!(o.created.is_none() && o.proposal.is_some(), "the current conversation is untouched");
-    assert_eq!((s.selected.clone(), s.shell.page()), (selected, page), "and the screen stays where it was");
+    assert_eq!(
+        (s.selection.selected().cloned(), s.shell.page()),
+        (selected, page),
+        "and the screen stays where it was"
+    );
 }
 
 /// The Getting started box holds the only copy of the agent's edits until they are in the

@@ -22,7 +22,7 @@ pub fn picker(s: &State, p: &Palette) -> El {
     let mut picker = row().gap(3.0).center_y();
     if let Some(editor) = preferred {
         let action = if s.selected_box().is_some_and(|(_, b)| b.is_running()) { "Open" } else { "Start and open" };
-        let title = s.selected.as_ref().map(|id| s.box_title(id)).unwrap_or_default();
+        let title = s.selection.selected().map(|id| s.box_title(id)).unwrap_or_default();
         picker = picker.child(
             button("open-preferred-editor", editor.name(), false, p)
                 .help(format!("{action} {title} in {}", editor.name()))

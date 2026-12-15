@@ -16,7 +16,7 @@ pub fn list(s: &State, animate_lights: bool, p: &Palette) -> El {
             &s.sidebar.search().text,
             s.sidebar.inbox_filter(),
             &s.sidebar.inbox_collapsed(),
-            &s.selected,
+            &s.selection.selected(),
             animate_lights,
             p.dark,
             // A hot-reloaded script shows without anything else changing.

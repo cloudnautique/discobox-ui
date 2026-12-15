@@ -40,13 +40,13 @@ fn step_two_after_a_restart_finds_the_box_from_the_server_and_resume_opens_it() 
     s.onboarding.put_agent(None);
     s.start_onboarding();
     assert!(s.on_onboarding_agent());
-    assert_eq!(s.selected, Some(id.clone()));
+    assert_eq!(s.selection.selected().cloned(), Some(id.clone()));
     settle(&mut s, 260.0);
     drew_step_two(s);
     // Landing on step 2 with no agent and no selection (a page restored without them) heals.
     let mut s = on_step_two();
     s.onboarding.put_agent(None);
-    s.selected = None;
+    s.selection.deselect();
     settle(&mut s, 200.0);
     assert!(s.on_onboarding_agent(), "adopted and selected on the next tick");
     drew_step_two(s);
@@ -57,7 +57,7 @@ fn step_two_after_a_restart_finds_the_box_from_the_server_and_resume_opens_it() 
 #[test]
 fn a_dropped_selection_or_a_reconnect_returns_to_the_box_without_an_error() {
     let mut s = on_step_two();
-    s.selected = None;
+    s.selection.deselect();
     settle(&mut s, 200.0);
     assert!(s.on_onboarding_agent(), "re-selected");
     drew_step_two(s);
@@ -65,7 +65,7 @@ fn a_dropped_selection_or_a_reconnect_returns_to_the_box_without_an_error() {
     let mut s = on_step_two();
     let boxes = std::mem::take(&mut s.hosts[0].boxes);
     s.hosts[0].loaded = false;
-    s.selected = None;
+    s.selection.deselect();
     s.tick(300.0);
     assert_eq!(
         s.shell.page(),
@@ -77,7 +77,7 @@ fn a_dropped_selection_or_a_reconnect_returns_to_the_box_without_an_error() {
     let mut s = on_step_two();
     s.hosts[0].boxes.clear();
     s.hosts[0].loaded = false;
-    s.selected = None;
+    s.selection.deselect();
     s.tick(300.0);
     s.hosts[0].boxes = boxes;
     s.hosts[0].loaded = true;
@@ -100,7 +100,7 @@ fn leaving_step_two_and_coming_back_through_the_sidebar_row() {
     s.select(other.clone());
     settle(&mut s, 200.0);
     assert_eq!(s.shell.page(), crate::features::shell::Page::Box, "another box leaves the page");
-    assert_eq!(s.selected, Some(other));
+    assert_eq!(s.selection.selected().cloned(), Some(other));
     assert!(!s.on_onboarding_agent());
     // The Getting started row returns to step 2.
     s.select(agent.clone());
@@ -112,7 +112,7 @@ fn leaving_step_two_and_coming_back_through_the_sidebar_row() {
     s.open_home();
     settle(&mut s, 200.0);
     assert_eq!(s.shell.page(), crate::features::shell::Page::Home);
-    assert!(s.selected.is_none());
+    assert!(s.selection.selected().is_none());
     assert!(!s.on_onboarding_agent());
 }
 
@@ -138,7 +138,7 @@ fn a_box_only_named_getting_started_is_asked_about_and_never_archived() {
     // A restart: nothing remembered.
     s.onboarding.put_agent(None);
     s.prefs.onboarding_box.clear();
-    s.selected = None;
+    s.selection.deselect();
     assert!(s.onboarding_box().is_none(), "a name alone is not onboarding's box");
     assert_eq!(s.onboarding_name_only().map(|(b, _)| b), Some(agent.clone()), "it is offered");
     settle(&mut s, 200.0);
@@ -193,7 +193,7 @@ fn an_onboarding_tag_without_this_desktops_id_is_asked_about_and_never_taken() {
         s.hosts[0].client.perform(&meta).unwrap();
         s.onboarding.put_agent(None);
         s.prefs.onboarding_box.clear();
-        s.selected = None;
+        s.selection.deselect();
         assert!(s.onboarding_box().is_none(), "{value:?}: a tag alone is not onboarding's box");
         assert_eq!(s.onboarding_name_only().map(|(b, _)| b), Some(agent.clone()), "{value:?}: it is offered");
         settle(&mut s, 200.0);

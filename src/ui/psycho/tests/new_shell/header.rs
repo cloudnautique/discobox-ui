@@ -96,7 +96,7 @@ fn the_new_shell_draws_no_classic_status_bar_for_manual_refresh() {
 #[test]
 fn the_stats_pill_and_the_panel_say_the_same_readings() {
     let mut s = open_box("demo-ui");
-    let sel = s.live_selection.clone().expect("open");
+    let sel = s.selection.live().cloned().expect("open");
     let at = (chrono::Utc::now() - chrono::Duration::minutes(5)).to_rfc3339();
     for b in &mut s.hosts[0].boxes {
         if b.id == sel.id {

@@ -202,13 +202,13 @@ fn scene_home_first_run() {
 #[test]
 fn home_is_what_the_window_opens_on_and_its_buttons_lead_where_the_sidebars_do() {
     let mut rt = runtime(shell());
-    assert!(rt.state.selected.is_none(), "no box is picked for the person");
+    assert!(rt.state.selection.selected().is_none(), "no box is picked for the person");
     press(&mut rt, "home-manager-demo-demo-manager");
-    assert_eq!(rt.state.selected.as_ref().map(|b| b.id.as_str()), Some("demo-manager"));
+    assert_eq!(rt.state.selection.selected().map(|b| b.id.as_str()), Some("demo-manager"));
     // A stopped worker's row opens it and starts nothing.
     let mut rt = runtime(shell());
     press(&mut rt, "home-worker-demo-demo-worker-reviews");
-    assert_eq!(rt.state.selected.as_ref().map(|b| b.id.as_str()), Some("demo-worker-reviews"));
+    assert_eq!(rt.state.selection.selected().map(|b| b.id.as_str()), Some("demo-worker-reviews"));
     assert!(rt.state.boxes.pending().is_empty(), "opening a worker starts nothing");
     let b = rt.state.host("demo").unwrap().find("demo-worker-reviews").unwrap();
     assert!(!b.is_running());
@@ -227,11 +227,11 @@ fn home_is_what_the_window_opens_on_and_its_buttons_lead_where_the_sidebars_do()
     // The box in error opens.
     let mut rt = runtime(shell());
     press(&mut rt, "home-need-go-error-demo-demo-tests");
-    assert_eq!(rt.state.selected.as_ref().map(|b| b.id.as_str()), Some("demo-tests"));
+    assert_eq!(rt.state.selection.selected().map(|b| b.id.as_str()), Some("demo-tests"));
     // Review under a computer selects the stopped boxes holding disk, and starts none.
     let mut rt = runtime(shell());
     press(&mut rt, "home-review-demo");
-    let mut picked: Vec<&str> = rt.state.box_selection.iter().map(|b| b.id.as_str()).collect();
+    let mut picked: Vec<&str> = rt.state.selection.picks().iter().map(|b| b.id.as_str()).collect();
     picked.sort_unstable();
     assert_eq!(picked, ["demo-api", "demo-worker-reviews"]);
     assert!(rt.state.boxes.pending().is_empty());

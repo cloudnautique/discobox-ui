@@ -43,7 +43,7 @@ pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El
             "workspace-inspector",
             (
                 revision,
-                &s.selected,
+                &s.selection.selected(),
                 s.services.revision,
                 desktop_opening,
                 s.prefs.inspector_open,
@@ -67,7 +67,7 @@ pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El
         "workspace-header",
         (
             revision,
-            &s.selected,
+            &s.selection.selected(),
             &s.boxes.pending(),
             s.files.visible,
             desktop_opening,
@@ -75,7 +75,8 @@ pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El
             &s.prefs.last_box_editor,
             (
                 s.can_open_editor(),
-                s.selected
+                s.selection
+                    .selected()
                     .as_ref()
                     .is_some_and(|target| s.can_box_action(target, super::psycho::workspace::primary_action(b))),
             ),
@@ -201,7 +202,7 @@ fn managers_workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) 
             "worker-activity",
             (
                 revision,
-                &s.selected,
+                &s.selection.selected(),
                 animate_lights,
                 p.dark,
                 s.psycho.version(),
@@ -221,7 +222,7 @@ fn managers_workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) 
             "manager-page",
             (
                 revision,
-                &s.selected,
+                &s.selection.selected(),
                 s.manager_tab(),
                 animate_lights,
                 p.dark,
@@ -292,7 +293,7 @@ fn managers_workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) 
         "js:ui:boxHeader",
         (
             revision,
-            &s.selected,
+            &s.selection.selected(),
             &s.boxes.pending(),
             (
                 s.files.visible,

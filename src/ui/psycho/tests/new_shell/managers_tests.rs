@@ -275,7 +275,7 @@ fn open_box_on_a_worker_selects_it() {
     let mut rt = runtime(open_box("demo-manager"));
     press(&mut rt, "box-tab-Overview");
     press(&mut rt, "worker-open-demo-worker-triage");
-    assert_eq!(rt.state.selected, Some(BoxRef::new("demo", "demo-worker-triage")));
+    assert_eq!(rt.state.selection.selected().cloned(), Some(BoxRef::new("demo", "demo-worker-triage")));
 }
 
 #[test]
@@ -299,7 +299,9 @@ fn files_split_the_workspace_and_maximize_and_close_go_back() {
     for t in 0..4 {
         rt.state.tick(1.0 + f64::from(t));
     }
-    rt.state.live_selection = rt.state.selected.clone();
+    if let Some(t) = rt.state.selection.selected().cloned() {
+        rt.state.selection.go_live(t);
+    }
     for t in 0..4 {
         rt.state.tick(10.0 + f64::from(t));
     }
@@ -322,7 +324,11 @@ fn files_split_the_workspace_and_maximize_and_close_go_back() {
     // Close (and Esc, which calls it) returns to the terminal alone, with the keyboard there.
     press(&mut rt, "files-close");
     assert!(!rt.state.files.visible && !rt.state.shell.files_max());
-    assert_eq!(rt.state.task_rail.focus_agent, rt.state.selected, "the keyboard goes back to the terminal");
+    assert_eq!(
+        rt.state.task_rail.focus_agent,
+        rt.state.selection.selected().cloned(),
+        "the keyboard goes back to the terminal"
+    );
     never_says(&rt.a11y_json(), &["Maximize"]);
     // Opening again starts as a split, not as the last maximized state.
     press(&mut rt, "box-tab-Files");

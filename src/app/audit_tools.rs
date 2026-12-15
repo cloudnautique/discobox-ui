@@ -265,7 +265,7 @@ pub enum Update {
 
 impl State {
     fn new_extras_scope(&mut self) -> Option<Scope> {
-        let target = self.selected.clone()?;
+        let target = self.selection.selected().cloned()?;
         let h = self.host(&target.host).filter(|h| h.connection.is_connected())?;
         let generation = h.generation;
         self.extras.ticket += 1;
@@ -273,7 +273,7 @@ impl State {
     }
 
     fn extras_client(&self, scope: &Scope) -> Option<(SharedClient, String)> {
-        if self.selected.as_ref() != Some(&scope.box_) {
+        if self.selection.selected() != Some(&scope.box_) {
             return None;
         }
         let h =

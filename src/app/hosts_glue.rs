@@ -26,7 +26,7 @@ impl State {
 
     /// The host the person works on: the selected box's, else the scoped one, else the first.
     pub fn active_host(&self) -> Option<&Host> {
-        self.hosts.active(&self.prefs, self.selected.as_ref())
+        self.hosts.active(&self.prefs, self.selection.selected())
     }
 
     pub fn connect_all(&mut self) {
@@ -81,7 +81,7 @@ impl State {
 
     /// How long until a host's inventory is read again (§5.3); None when nothing is scheduled.
     pub fn inventory_interval(&self, host_id: &str) -> Option<f64> {
-        self.hosts.inventory_interval(host_id, &self.prefs, self.presence, self.selected.as_ref())
+        self.hosts.inventory_interval(host_id, &self.prefs, self.presence, self.selection.selected())
     }
 
     pub(super) fn update_host(&mut self, scope: Scope, message: HostMsg, now: f64) {
@@ -105,9 +105,8 @@ impl State {
 
     /// Computers were dropped from the list: the selection, details and scope that named one go.
     pub(super) fn forget_missing_hosts(&mut self) {
-        if self.selected.as_ref().is_some_and(|r| self.host(&r.host).is_none()) {
-            self.selected = None;
-            self.live_selection = None;
+        if self.selection.selected().is_some_and(|r| self.host(&r.host).is_none()) {
+            self.selection.deselect();
             self.details.clear();
         }
         if self.prefs.scope.as_ref().is_some_and(|id| self.host(id).is_none()) {

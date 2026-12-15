@@ -652,7 +652,7 @@ fn options(actions: Rc<RefCell<Vec<Action>>>, views: Rc<RefCell<[Option<JsFn>; V
                         let id = args.string("box").ok_or("a lead menu needs box")?;
                         let target = crate::app::BoxRef::new(host, id);
                         Ok(el.on_secondary_press(move |s: &mut State, press, tx: &mut Tx| {
-                            if s.selected.as_ref() != Some(&target) {
+                            if s.selection.selected() != Some(&target) {
                                 s.select_preview(target.clone());
                             }
                             super::actions::menu(s, &target, press, tx);

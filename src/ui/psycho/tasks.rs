@@ -95,7 +95,7 @@ pub fn model(s: &State, family: &Family, animate_lights: bool) -> TaskListModel 
                         activity: item.activity.as_ref().map(|a| a.message.clone()).filter(|m| !m.is_empty()),
                         light: indicator.state.into(),
                         working: indicator.is_working,
-                        current: s.selected.as_ref() == Some(&BoxRef::new(&item.host, &item.b.id)),
+                        current: s.selection.selected() == Some(&BoxRef::new(&item.host, &item.b.id)),
                     }
                 })
                 .collect();

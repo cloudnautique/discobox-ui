@@ -118,7 +118,7 @@ fn create_it_archives_the_onboarding_box_only_after_the_manager_exists() {
     restore_agent(&mut s, &agent_box);
     create_and_settle(&mut s);
     let manager = s.onboarding.created().clone().expect("the retry made it");
-    assert_eq!(s.selected, Some(manager), "the new manager is open");
+    assert_eq!(s.selection.selected().cloned(), Some(manager), "the new manager is open");
     assert_eq!(archives(&server), 1, "then the Getting started box is archived, once");
     let order: Vec<_> = server.asked.lock().unwrap().iter().map(|r| (r.operation, r.action.clone())).collect();
     let create = order.iter().rposition(|(op, _)| *op == Operation::CreateBox).unwrap();
@@ -238,7 +238,7 @@ fn onboarding_goes_live_with_the_keyboard_once_the_box_runs() {
     let agent = s.onboarding.agent().clone().unwrap();
     assert!(s.find_box(&agent).unwrap().has_running_runtime());
     assert!(!s.onboarding.go_live(), "it went live");
-    assert_eq!(s.live_selection.as_ref(), Some(&agent), "not a saved screen");
+    assert_eq!(s.selection.live(), Some(&agent), "not a saved screen");
 }
 
 /// A proposal with many files lists them (count and paths) in a body that scrolls, so *Create it*

@@ -52,7 +52,7 @@ fn the_ports_pill_counts_every_forward_the_services_tab_lists() {
     let s = open_box("demo-ui");
     let listed = s.services.ports().count();
     assert!(listed >= 3, "the demo box forwards the desktop and two more: {listed}");
-    let sel = s.live_selection.clone().expect("a box is open");
+    let sel = s.selection.live().cloned().expect("a box is open");
     let h = s.hosts.iter().find(|h| h.id == sel.host).expect("its computer");
     let b = h.find(&sel.id).expect("the box");
     let model = crate::ui::psycho::workspace::box_header_model(&s, h, b, false, 1400.0);
@@ -141,7 +141,7 @@ fn a_manager_has_a_workers_pill_that_opens_its_workers() {
     assert!(rt.state.shell.panel().open() && rt.state.shell.panel().tab() == PanelTab::Workers);
     says(&rt.a11y_json(), &["Nudge reviews over 7 days", "Triage 4 new issues", "Open"]);
     press(&mut rt, "panel-open-demo-worker-triage");
-    assert_eq!(rt.state.selected, Some(BoxRef::new("demo", "demo-worker-triage")));
+    assert_eq!(rt.state.selection.selected().cloned(), Some(BoxRef::new("demo", "demo-worker-triage")));
     assert_eq!(crate::ui::psycho::panel::tab(&rt.state, false), PanelTab::Overview, "a worker has no Workers section");
 }
 
@@ -251,7 +251,7 @@ fn the_box_switcher_lists_the_manager_and_its_workers_and_switches_between_them(
     assert!(menu.find("box:demo-manager").is_some() && menu.find("box:demo-worker-triage").is_some());
     assert!(menu.find("page").is_none(), "a worker has no manager page");
     rt.resolve_popup(Some("box:demo-manager")).unwrap();
-    assert_eq!(rt.state.selected, Some(BoxRef::new("demo", "demo-manager")));
+    assert_eq!(rt.state.selection.selected().cloned(), Some(BoxRef::new("demo", "demo-manager")));
     assert!(rt.state.shell.panel().open(), "the panel keeps its state across the move");
     press(&mut rt, "panel-box-menu");
     assert!(rt.popup_menu().expect("the manager's switcher").find("page").is_some());

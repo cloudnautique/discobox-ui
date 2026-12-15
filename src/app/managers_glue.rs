@@ -19,7 +19,8 @@ impl State {
     /// The managers whose folders are on screen: the selected one's page or panel, and on Home
     /// every running manager in scope. A stopped manager isn't read.
     fn manager_files_targets(&self) -> Vec<BoxRef> {
-        let mut out: Vec<BoxRef> = self.selected.clone().filter(|_| self.manager_files_wanted()).into_iter().collect();
+        let mut out: Vec<BoxRef> =
+            self.selection.selected().cloned().filter(|_| self.manager_files_wanted()).into_iter().collect();
         if self.home_showing() {
             let tree = crate::features::managers::derive(self.scoped_hosts().filter(|h| h.connection.is_connected()));
             for m in tree.managers.iter().filter(|m| m.b.has_running_runtime()) {
@@ -48,7 +49,9 @@ impl State {
 
     /// A report on the Reports page.
     pub fn select_manager_report(&mut self, path: &str) {
-        let Some(target) = self.selected.clone().filter(|_| self.selected_manager().is_some()) else { return };
+        let Some(target) = self.selection.selected().cloned().filter(|_| self.selected_manager().is_some()) else {
+            return;
+        };
         let targets = self.manager_files_targets();
         let now = self.now;
         let mut cx = cx!(self);

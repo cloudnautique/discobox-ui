@@ -7,7 +7,6 @@
 
 mod approvals_glue;
 pub mod audit_tools;
-mod box_selection;
 mod boxes_glue;
 mod chooser_glue;
 mod details_glue;
@@ -18,6 +17,7 @@ mod hosts_glue;
 mod managers_glue;
 pub mod new_box;
 mod onboard;
+mod selection_glue;
 mod shell_glue;
 pub mod shells;
 mod sidebar_glue;
@@ -154,9 +154,7 @@ pub struct State {
     pub leader: Leader,
     pub presence: Presence,
     window_focused: bool,
-    pub selected: Option<BoxRef>,
     /// The selection allowed to attach after a direct pick or a successful Start.
-    pub(crate) live_selection: Option<BoxRef>,
     pub(crate) details: crate::features::details::Following,
     pub task_rail: task_rail::TaskRail,
     terminal: Option<terminal::Pane>,
@@ -187,8 +185,7 @@ pub struct State {
     managers: crate::features::managers::Managers,
     /// Boxes created with a repository, while the server takes their source, and why one failed.
     pub source_deliveries: std::collections::HashMap<BoxRef, new_box::SourceDelivery>,
-    pub box_selection: Vec<BoxRef>,
-    box_selection_anchor: Option<BoxRef>,
+    pub(crate) selection: crate::features::selection::Selection,
     pub jobs: Jobs<Msg>,
     pub reachability: Option<crate::net::reachability::Reachability>,
     pub notification_worker: Option<crate::notifications::NativeWorker>,
@@ -240,8 +237,6 @@ impl State {
             leader: Leader::default(),
             presence: Presence::Focused,
             window_focused: true,
-            selected: None,
-            live_selection: None,
             details: Default::default(),
             task_rail: Default::default(),
             editor: Default::default(),
@@ -267,8 +262,7 @@ impl State {
             home: Default::default(),
             managers: Default::default(),
             source_deliveries: std::collections::HashMap::new(),
-            box_selection: Vec::new(),
-            box_selection_anchor: None,
+            selection: Default::default(),
             jobs: Jobs::new(),
             reachability: None,
             notification_worker: None,
@@ -321,7 +315,7 @@ impl State {
             shell: Some(&self.shell),
             files_visible: self.files.visible,
             approvals: Some(&self.approvals),
-            selected: self.selected.as_ref(),
+            selected: self.selection.selected(),
             presence: self.presence,
             ledger: &self.ledger,
             harness: Some(&self.harness),
@@ -389,7 +383,7 @@ impl State {
 
     /// The family the selected box belongs to, if any.
     pub fn selected_family(&self) -> Option<Rc<work::Family>> {
-        let r = self.selected.as_ref()?;
+        let r = self.selection.selected()?;
         self.work_families().iter().find(|f| f.contains(&r.host, &r.id)).cloned()
     }
 
@@ -404,7 +398,7 @@ impl State {
             self.toggle_inspector();
         }
         self.task_rail.surface = task_rail::Surface::Tasks;
-        self.set_selection(target, interactive);
+        self.selecting(|s, cx| s.select(cx, target, interactive));
         self.request_agent_focus();
     }
 
@@ -443,12 +437,9 @@ impl State {
             }
             Effect::ToggleFiles => self.toggle_files(),
             Effect::FocusAgent => self.request_agent_focus(),
-            Effect::Deselect => {
-                self.selected = None;
-                self.live_selection = None;
-            }
+            Effect::Deselect => self.selection.deselect(),
             Effect::AttachTerminal(target) => {
-                self.live_selection = Some(target);
+                self.selection.go_live(target);
                 self.task_rail.focus_terminal = true;
             }
             // Archive and purge are not asked for this way: they carry a confirmation (`Destroy`).
@@ -464,7 +455,24 @@ impl State {
                 }
                 self.select(target);
             }
-            Effect::EndLiveSelection => self.live_selection = None,
+            Effect::EndLiveSelection => self.selection.end_live(),
+            Effect::HideFiles => self.files.visible = false,
+            Effect::BoxSelected { target, interactive, changed, running } => {
+                if changed {
+                    self.shell_dialog = None;
+                    self.shell.forget_tabs();
+                    if !interactive {
+                        self.files.visible = false;
+                    }
+                }
+                // Opening a box with a live terminal, workers and managers alike, lands on that
+                // terminal with the keyboard there, ready to type a prompt, docked or not. A box
+                // without a live terminal (stopped, sleeping) is only read; nothing is attached to it.
+                if interactive && running && self.managers_shell() {
+                    self.request_agent_focus();
+                }
+                let _ = target;
+            }
             Effect::ReadStarted(host) => {
                 if let Some(h) = self.hosts.find_mut(&host) {
                     h.reads.start();
@@ -486,14 +494,10 @@ impl State {
             Effect::LedgerForget { address, id } => self.ledger.forget(&address, &id),
             Effect::NameBox { target, name, tags } => self.spawn_meta(&target, &name, tags, None),
             Effect::BoxRemoved { host, id } => self.hosts.box_gone(&host, &id),
-            Effect::ClearBoxSelection => self.box_selection.clear(),
+            Effect::ClearBoxSelection => self.selection.clear_picks(),
             Effect::RereadHarness { host, harness } => self.reread_harness(&host, &harness),
-            Effect::Unpick(target) => self.box_selection.retain(|id| id != &target),
-            Effect::GoLiveIfSelected(target) => {
-                if self.selected.as_ref() == Some(&target) {
-                    self.live_selection = Some(target);
-                }
-            }
+            Effect::Unpick(target) => self.selection.unpick(&target),
+            Effect::GoLiveIfSelected(target) => self.selection.go_live_if_selected(target),
             Effect::Purged(target) => {
                 self.hosts.box_gone(&target.host, &target.id);
                 self.reconcile_inventory_selection(&target.host);
@@ -548,7 +552,7 @@ impl State {
             self.refresh_host(&id);
         }
         if let Some(host) = self.prefs.scope.clone()
-            && self.selected.as_ref().is_none_or(|sel| sel.host != host)
+            && self.selection.selected().is_none_or(|sel| sel.host != host)
         {
             self.restore_selection(&host);
         }
@@ -599,20 +603,6 @@ impl State {
 
     // ---- connecting and polling ----------------------------------------------------------
 
-    fn reconcile_inventory_selection(&mut self, host: &str) {
-        if let Some(sel) = &self.selected
-            && sel.host == host
-            && self.host(host).and_then(|h| h.find(&sel.id)).is_none()
-        {
-            self.selected = None;
-        }
-        // Home shows no box: a refresh doesn't pick one for it.
-        let home = self.managers_shell() && self.shell.page() != crate::features::shell::Page::Box;
-        if self.selected.is_none() && !home {
-            self.restore_selection(host);
-        }
-    }
-
     /// Working lights turn whenever the window is on screen, focused or not, and stop while it
     /// is minimised or hidden, or when the system asks for reduced motion.
     pub fn animates_lights(&self, reduced_motion: bool) -> bool {
@@ -649,7 +639,7 @@ impl State {
     /// Land answers and run the clocks. True when anything a view reads changed.
     /// A notice belongs to the page it appeared on: opening another page or box clears it.
     fn expire_notice(&mut self) -> bool {
-        let here = (self.shell.page(), self.selected.clone());
+        let here = (self.shell.page(), self.selection.selected().cloned());
         let Some((text, _)) = &self.notice else {
             self.notice_seen = None;
             return false;
@@ -808,70 +798,13 @@ impl State {
 
     // ---- selection -----------------------------------------------------------------------
 
-    /// Restore the last box on this computer. Demo fixtures select their first row by default.
-    fn restore_selection(&mut self, host: &str) {
-        self.live_selection = None;
-        self.files.visible = false;
-        let last = self.prefs.last_box.get(host).cloned();
-        if let Some(id) = last
-            && self.host(host).and_then(|h| h.find(&id)).is_some()
-            && self.prefs.scope.as_ref().is_none_or(|s| s == host)
-        {
-            self.selected = Some(BoxRef::new(host, &id));
-            return;
-        }
-        self.selected = if !self.live_terminals || self.host(host).is_some_and(Host::is_demo) {
-            self.visible_boxes().first().map(|(h, b)| BoxRef::new(&h.id, &b.id))
-        } else {
-            None
-        };
-    }
-
-    pub fn select(&mut self, target: BoxRef) {
-        self.set_selection(target, true);
-    }
-
-    pub(crate) fn select_preview(&mut self, target: BoxRef) {
-        self.set_selection(target, false);
-    }
-
-    fn set_selection(&mut self, target: BoxRef, interactive: bool) {
-        self.live_selection =
-            (interactive && self.find_box(&target).is_some_and(Sandbox::has_running_runtime)).then(|| target.clone());
-        if !self.box_selection.contains(&target) {
-            self.box_selection.clear();
-            self.box_selection_anchor = None;
-        }
-        if self.selected.as_ref() != Some(&target) {
-            self.shell_dialog = None;
-            self.shell.forget_tabs();
-            if !interactive {
-                self.files.visible = false;
-            }
-        }
-        if self.prefs.last_box.get(&target.host) != Some(&target.id) {
-            self.prefs.last_box.insert(target.host.clone(), target.id.clone());
-            self.prefs_changed();
-        }
-        self.selected = Some(target);
-        // Opening a box with a live terminal, workers and managers alike, lands on that terminal
-        // with the keyboard there, ready to type a prompt, docked or not. A box without a live
-        // terminal (stopped, sleeping) is only read; nothing is attached to it.
-        if interactive
-            && self.managers_shell()
-            && self.find_box(&self.selected.clone().unwrap()).is_some_and(Sandbox::has_running_runtime)
-        {
-            self.request_agent_focus();
-        }
-    }
-
     pub fn find_box(&self, r: &BoxRef) -> Option<&Sandbox> {
         self.host(&r.host)?.find(&r.id)
     }
 
     /// The selected box's "Start Box" (`StoppedBoxBar`).
     pub fn start_selected(&mut self) {
-        if let Some(t) = self.selected.clone() {
+        if let Some(t) = self.selection.selected().cloned() {
             self.box_action(&t, "start", None);
         }
     }
@@ -881,7 +814,7 @@ impl State {
     }
 
     pub fn selected_box(&self) -> Option<(&Host, &Sandbox)> {
-        let r = self.selected.as_ref()?;
+        let r = self.selection.selected()?;
         let h = self.host(&r.host)?;
         Some((h, h.find(&r.id)?))
     }
@@ -894,7 +827,7 @@ impl State {
         if ids.is_empty() {
             return;
         }
-        let at = self.selected.as_ref().and_then(|s| ids.iter().position(|i| i == s));
+        let at = self.selection.selected().and_then(|s| ids.iter().position(|i| i == s));
         let next = match at {
             Some(i) => (i as isize + delta).clamp(0, ids.len() as isize - 1) as usize,
             None => 0,

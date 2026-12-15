@@ -63,7 +63,7 @@ fn starting_onboarding_makes_one_tagged_box_with_the_prompt_and_opens_its_termin
     );
     assert!(boxes[0].parent_sandbox_id.is_none());
     assert_eq!(s.shell.page(), crate::features::shell::Page::Onboarding(crate::features::onboarding::Step::Agent));
-    assert_eq!(s.selected.as_ref().map(|b| b.id.as_str()), Some(boxes[0].id.as_str()));
+    assert_eq!(s.selection.selected().map(|b| b.id.as_str()), Some(boxes[0].id.as_str()));
     // Pressing Start again goes back to the box and makes no second one.
     s.open_home();
     s.start_onboarding();
@@ -251,7 +251,7 @@ fn create_it_makes_one_manager_box_tagged_and_not_a_child_of_the_onboarding_box(
     assert!(b.parent_sandbox_id.is_none(), "a box of its own");
     // Onboarding winds itself down: the new manager is open, and the Getting started box is
     // archived (after the create, never before).
-    assert_eq!(s.selected, Some(target.clone()));
+    assert_eq!(s.selection.selected().cloned(), Some(target.clone()));
     assert_eq!(s.shell.page(), crate::features::shell::Page::Box);
     assert!(!s.onboarding.sheet());
     let agent = s.onboarding.agent().clone().unwrap();

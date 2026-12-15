@@ -158,7 +158,7 @@ fn lead(s: &State, f: &Family) -> Lead {
         light: indicator.state.into(),
         working: indicator.is_working,
         reachable: s.host(&lead.host).is_some_and(|h| h.connection.is_connected()),
-        selected: s.selected.as_ref().is_some_and(|r| f.contains(&r.host, &r.id)),
+        selected: s.selection.selected().is_some_and(|r| f.contains(&r.host, &r.id)),
         tasks: f.task_count() as u32,
     }
 }

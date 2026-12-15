@@ -148,7 +148,7 @@ fn task_cards_open_tasks_and_services() {
     rt.state.toggle_task_services();
     assert!(matches!(rt.state.task_rail.surface, crate::app::task_rail::Surface::Tasks));
     // The selected task's card is disabled and opens nothing.
-    rt.state.selected = Some(BoxRef::new("demo", "demo-api"));
+    rt.state.selection.set_for_test(Some(BoxRef::new("demo", "demo-api")));
     rt.frame(rt.state.now + 0.5);
     assert!(rt.find("work.task.demo-api").is_none(), "a disabled card can't be pressed");
     apply(&mut rt.state, json_action(r#"{"type":"openTask","key":{"host":"demo","box":"demo-api"}}"#), None);

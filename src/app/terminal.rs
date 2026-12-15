@@ -49,7 +49,7 @@ impl State {
         let (target, exec) = match slot {
             Slot::Workspace => {
                 let details = self.details.current().filter(|d| {
-                    Some(&d.target) == self.selected.as_ref() && Some(&d.target) == self.live_selection.as_ref()
+                    Some(&d.target) == self.selection.selected() && Some(&d.target) == self.selection.live()
                 })?;
                 (&details.target, details.shown()?)
             }
@@ -57,7 +57,7 @@ impl State {
                 let Surface::Task(pane) = &self.task_rail.surface else { return None };
                 if !self.task_rail_visible()
                     || pane.tab != Tab::Terminal
-                    || Some(&pane.target) == self.selected.as_ref()
+                    || Some(&pane.target) == self.selection.selected()
                 {
                     return None;
                 }
@@ -174,15 +174,15 @@ impl State {
             return None;
         }
         match slot {
-            Slot::Workspace => self.selected.as_ref().filter(|target| {
-                Some(*target) == self.live_selection.as_ref()
+            Slot::Workspace => self.selection.selected().filter(|target| {
+                Some(*target) == self.selection.live()
                     && self.details.current().is_none_or(|d| &d.target != *target || !d.loaded && d.error.is_none())
             }),
             Slot::Task => match &self.task_rail.surface {
                 Surface::Task(pane)
                     if self.task_rail_visible()
                         && pane.running
-                        && Some(&pane.target) != self.selected.as_ref()
+                        && Some(&pane.target) != self.selection.selected()
                         && pane.tab == Tab::Terminal
                         && pane.terminal.is_none() =>
                 {
@@ -254,8 +254,8 @@ impl State {
                     "{}/{} pane exists but is not shown: no running terminal for the slot (selected={} live_selection={} details_shown={:?})",
                     pane.scope.target.id,
                     pane.scope.exec,
-                    self.selected.as_ref() == Some(&pane.scope.target),
-                    self.live_selection.as_ref() == Some(&pane.scope.target),
+                    self.selection.selected() == Some(&pane.scope.target),
+                    self.selection.live() == Some(&pane.scope.target),
                     self.details.current().and_then(|d| d.shown()).map(|e| (e.id.clone(), e.tty, e.is_running()))
                 ),
             );

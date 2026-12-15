@@ -168,7 +168,7 @@ impl State {
         }
         self.tick_onboarding();
         self.tick_harness();
-        if self.selected.is_some() && !self.on_onboarding_agent() && !self.on_signin() {
+        if self.selection.selected().is_some() && !self.on_onboarding_agent() && !self.on_signin() {
             self.shell.set_page(Page::Box);
         }
         let mut changed = false;
@@ -284,7 +284,7 @@ mod tests {
         s.new_manager();
         assert_eq!(s.shell.page(), Page::Onboarding(crate::features::onboarding::Step::Harness));
         assert!(s.new_box.is_none(), "never a form");
-        assert!(s.selected.is_none(), "the step replaces the box");
+        assert!(s.selection.selected().is_none(), "the step replaces the box");
         s.open_home();
         s.harness.set_configs("demo", Vec::new());
         s.new_manager();
@@ -295,16 +295,16 @@ mod tests {
     fn home_clears_the_selection_and_opening_a_box_leaves_it() {
         let mut s = shell_state();
         assert_eq!(s.shell.page(), Page::Home, "the window opens on Home");
-        assert!(s.selected.is_none(), "and a refresh doesn't pick a box for it");
+        assert!(s.selection.selected().is_none(), "and a refresh doesn't pick a box for it");
         s.select(crate::app::BoxRef::new("demo", "demo-ui"));
         s.tick(5.0);
         assert_eq!(s.shell.page(), Page::Box);
         s.open_home();
-        assert!(s.selected.is_none());
+        assert!(s.selection.selected().is_none());
         assert_eq!(s.shell.page(), Page::Home);
         let (rows, generation) = (s.hosts[0].boxes.clone(), s.hosts[0].generation);
         s.apply(Msg::Host(crate::jobs::Scope::new("demo", generation), crate::app::HostMsg::Boxes(Ok(rows))), 50.0);
-        assert!(s.selected.is_none(), "a refresh doesn't undo Home");
+        assert!(s.selection.selected().is_none(), "a refresh doesn't undo Home");
         s.select(crate::app::BoxRef::new("demo", "demo-ui"));
         s.tick(10.0);
         assert_eq!(s.shell.page(), Page::Box);

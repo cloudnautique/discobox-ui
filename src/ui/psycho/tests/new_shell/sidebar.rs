@@ -105,9 +105,9 @@ fn nothing_needing_you_no_manager_and_no_harness_say_so() {
 fn pressing_a_row_opens_it_and_review_opens_the_sheet() {
     let mut rt = runtime(shell());
     press(&mut rt, "side-box-demo-demo-worker-triage");
-    assert_eq!(rt.state.selected.as_ref().map(|b| b.id.as_str()), Some("demo-worker-triage"));
+    assert_eq!(rt.state.selection.selected().map(|b| b.id.as_str()), Some("demo-worker-triage"));
     press(&mut rt, "side-box-demo-demo-manager");
-    assert_eq!(rt.state.selected.as_ref().map(|b| b.id.as_str()), Some("demo-manager"), "a manager opens its box");
+    assert_eq!(rt.state.selection.selected().map(|b| b.id.as_str()), Some("demo-manager"), "a manager opens its box");
     press(&mut rt, "side-needs-demo-credential-demo-request");
     assert!(rt.state.approvals.open());
     assert_eq!(rt.state.approvals.review().as_ref().map(|r| r.item().key.id.clone()).as_deref(), Some("demo-request"));
@@ -158,7 +158,7 @@ fn home_all_and_plus_do_what_the_sidebar_says() {
     assert!(matches!(rt.state.shell.page(), crate::features::shell::Page::Onboarding(_)));
     let mut rt = runtime(shell());
     press(&mut rt, "nav-home");
-    assert!(rt.state.selected.is_none());
+    assert!(rt.state.selection.selected().is_none());
     assert_eq!(rt.state.shell.page(), crate::features::shell::Page::Home);
     let mut rt = runtime(shell());
     press(&mut rt, "side-inbox-open");

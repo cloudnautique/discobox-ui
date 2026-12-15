@@ -304,7 +304,7 @@ fn task_files_open_preview_and_stage_worker_files() {
     settle_terminal(&mut rt.state);
     assert!(rt.state.files.identity.is_none());
     assert!(rt.state.files.entries.is_empty());
-    assert_eq!(rt.state.selected.as_ref(), Some(&lead));
+    assert_eq!(rt.state.selection.selected(), Some(&lead));
 }
 
 #[test]

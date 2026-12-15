@@ -56,9 +56,7 @@ impl State {
     /// Opens a step of onboarding in place of any box.
     pub fn open_onboarding(&mut self, step: Step) {
         self.shell.set_page(Page::Onboarding(step));
-        self.selected = None;
-        self.live_selection = None;
-        self.box_selection.clear();
+        self.selection.clear();
     }
 
     pub fn offered_harnesses(&self) -> Vec<Offered<'_>> {

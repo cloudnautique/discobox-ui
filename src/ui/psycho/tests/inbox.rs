@@ -37,19 +37,23 @@ fn inbox_sections_collapse_and_filters_clear() {
 #[test]
 fn a_lead_row_opens_its_work_and_its_menu() {
     let mut s = demo("demo-ui", "services");
-    s.selected = None;
+    s.selection.deselect();
     let mut rt = runtime(s);
     press(&mut rt, "lead-demo-demo-tests");
-    assert_eq!(rt.state.selected, Some(BoxRef::new("demo", "demo-tests")));
+    assert_eq!(rt.state.selection.selected().cloned(), Some(BoxRef::new("demo", "demo-tests")));
     rt.frame(1.0);
     let (x, y) = rt.find("lead-demo-demo-ui").expect("row");
     rt.secondary_down(x, y);
     rt.secondary_up(x, y);
     rt.frame(1.1);
     assert!(rt.popup_menu().expect("the box menu").find("copy-id").is_some());
-    assert_eq!(rt.state.selected, Some(BoxRef::new("demo", "demo-ui")), "the right click previews the box");
+    assert_eq!(
+        rt.state.selection.selected().cloned(),
+        Some(BoxRef::new("demo", "demo-ui")),
+        "the right click previews the box"
+    );
     // A lead that doesn't resolve opens nothing.
     let mut s = demo("demo-ui", "services");
     apply(&mut s, json_action(r#"{"type":"openLead","key":{"host":"demo","box":"gone"}}"#), None);
-    assert_eq!(s.selected, Some(BoxRef::new("demo", "demo-ui")));
+    assert_eq!(s.selection.selected().cloned(), Some(BoxRef::new("demo", "demo-ui")));
 }

@@ -30,6 +30,11 @@ pub enum Effect {
     SelectBox(BoxRef),
     /// The chooser opened this box: its computer comes into scope and the box is selected.
     OpenChosen(BoxRef),
+    /// A box was selected: what follows from that (the shell dialog closes, the tabs are
+    /// forgotten, the agent takes the keyboard). `running`: it has a live runtime.
+    BoxSelected { target: BoxRef, interactive: bool, changed: bool, running: bool },
+    /// The Files pane is hidden.
+    HideFiles,
     /// The box stopped: its live view ends.
     EndLiveSelection,
     /// A scheduled read of this computer began (it counts against the computer's reads).
@@ -379,25 +384,29 @@ impl<'a> Cx<'a> {
 #[macro_export]
 macro_rules! cx {
     ($state:expr) => {
-        $crate::cx!(@build $state, &$state.hosts, Some(&$state.harness), Some(&$state.approvals), Some(&$state.shell))
+        $crate::cx!(@build $state, &$state.hosts, Some(&$state.harness), Some(&$state.approvals), Some(&$state.shell), $state.selection.selected())
     };
     // For the harness feature's own calls, which hold `&mut` to it: it isn't lent to itself.
     ($state:expr, without_harness) => {
-        $crate::cx!(@build $state, &$state.hosts, None, Some(&$state.approvals), Some(&$state.shell))
+        $crate::cx!(@build $state, &$state.hosts, None, Some(&$state.approvals), Some(&$state.shell), $state.selection.selected())
     };
     // Likewise for the approvals feature.
     ($state:expr, without_approvals) => {
-        $crate::cx!(@build $state, &$state.hosts, Some(&$state.harness), None, Some(&$state.shell))
+        $crate::cx!(@build $state, &$state.hosts, Some(&$state.harness), None, Some(&$state.shell), $state.selection.selected())
     };
     // Likewise for the shell feature.
     ($state:expr, without_shell) => {
-        $crate::cx!(@build $state, &$state.hosts, Some(&$state.harness), Some(&$state.approvals), None)
+        $crate::cx!(@build $state, &$state.hosts, Some(&$state.harness), Some(&$state.approvals), None, $state.selection.selected())
     };
     // Likewise for the hosts feature: it reads its own list, so the `Cx` lends none.
     ($state:expr, without_hosts) => {
-        $crate::cx!(@build $state, &[], Some(&$state.harness), Some(&$state.approvals), Some(&$state.shell))
+        $crate::cx!(@build $state, &[], Some(&$state.harness), Some(&$state.approvals), Some(&$state.shell), $state.selection.selected())
     };
-    (@build $state:expr, $hosts:expr, $harness:expr, $approvals:expr, $shell:expr) => {
+    // Likewise for the selection feature: it reads its own, so the `Cx` lends none.
+    ($state:expr, without_selection) => {
+        $crate::cx!(@build $state, &$state.hosts, Some(&$state.harness), Some(&$state.approvals), Some(&$state.shell), None)
+    };
+    (@build $state:expr, $hosts:expr, $harness:expr, $approvals:expr, $shell:expr, $selected:expr) => {
         $crate::cx::Cx::new(
             $state.now,
             $hosts,
@@ -405,7 +414,7 @@ macro_rules! cx {
             $shell,
             $state.files.visible,
             $approvals,
-            $state.selected.as_ref(),
+            $selected,
             $state.presence,
             &$state.ledger,
             $harness,
@@ -439,7 +448,7 @@ macro_rules! view {
             shell: $shell,
             files_visible: $state.files.visible,
             approvals: Some(&$state.approvals),
-            selected: $state.selected.as_ref(),
+            selected: $state.selection.selected(),
             presence: $state.presence,
             ledger: &$state.ledger,
             harness: Some(&$state.harness),

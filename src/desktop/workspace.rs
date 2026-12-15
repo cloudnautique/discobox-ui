@@ -62,7 +62,7 @@ impl Desktops {
 
 impl State {
     pub fn open_desktop(&mut self) {
-        if let Some(target) = self.selected.clone() {
+        if let Some(target) = self.selection.selected().cloned() {
             self.open_desktop_in(Slot::Workspace, target);
         }
     }

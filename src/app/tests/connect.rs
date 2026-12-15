@@ -7,7 +7,7 @@ fn show_boxes_from_settings_scopes_the_workspace_and_requests_a_single_window_ha
     s.select(r("demo-ui"));
     s.show_boxes_from_settings("lab");
     assert_eq!(s.prefs.scope.as_deref(), Some("lab"));
-    assert!(s.selected.as_ref().is_none_or(|selected| selected.host == "lab"));
+    assert!(s.selection.selected().is_none_or(|selected| selected.host == "lab"));
     assert!(s.host("local").unwrap().connection.is_connected());
     assert!(s.take_settings_boxes_ready());
     assert!(!s.take_settings_boxes_ready());
@@ -79,7 +79,7 @@ fn effects_that_ask_for_themselves_stop_at_the_depth_limit() {
 #[test]
 fn a_feature_changing_prefs_through_its_cx_gets_them_saved_and_effects_run_in_order() {
     let mut s = demo();
-    s.selected = None;
+    s.selection.deselect();
     let before = s.prefs.confirm_shell_close;
     {
         let mut cx = crate::cx!(s);
@@ -90,7 +90,11 @@ fn a_feature_changing_prefs_through_its_cx_gets_them_saved_and_effects_run_in_or
     s.settle();
     assert_eq!(s.prefs.confirm_shell_close, !before);
     assert!(s.save_at.is_some(), "the change is scheduled to be saved");
-    assert_eq!(s.selected, Some(BoxRef::new("local", "demo-api")), "the later request was applied last");
+    assert_eq!(
+        s.selection.selected().cloned(),
+        Some(BoxRef::new("local", "demo-api")),
+        "the later request was applied last"
+    );
 }
 
 /// One place drops every answer for a connection that has been replaced, whichever feature
@@ -229,7 +233,7 @@ fn connecting_lists_boxes_and_selects_the_first() {
     let s = demo();
     assert!(s.hosts[0].connection.is_connected());
     assert_eq!(s.hosts[0].boxes.len(), 6);
-    assert!(s.selected.is_some());
+    assert!(s.selection.selected().is_some());
 }
 
 #[test]
@@ -296,7 +300,7 @@ fn two_hosts_list_together_and_scope_narrows() {
     assert_eq!(s.visible_boxes().len(), 12);
     s.set_scope(Some("b".into()));
     assert!(s.visible_boxes().iter().all(|(h, _)| h.id == "b"));
-    assert_eq!(s.selected.as_ref().unwrap().host, "b");
+    assert_eq!(s.selection.selected().unwrap().host, "b");
     // The computer's name narrows a search across all computers.
     s.set_scope(None);
     *s.sidebar.search_mut() = TextEdit::new("lab");
@@ -467,5 +471,5 @@ fn selection_is_remembered_per_computer() {
     let mut s = demo();
     s.select(r("demo-api"));
     let t = connected(vec![demo_host("local", "This Computer")], s.prefs.clone());
-    assert_eq!(t.selected, Some(r("demo-api")));
+    assert_eq!(t.selection.selected().cloned(), Some(r("demo-api")));
 }

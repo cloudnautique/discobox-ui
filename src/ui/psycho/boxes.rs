@@ -283,7 +283,7 @@ pub fn item(s: &State, h: &Host, b: &Sandbox) -> BoxItem {
         warning: b.running_warning().map(str::to_owned),
         repair: b.repair_tooltip().map(|tooltip| Repair { needed: b.needs_repair(), tooltip }),
         upgrade: b.upgrade_tooltip().map(str::to_owned),
-        selected: s.selected.as_ref() == Some(&target) || s.box_selection.contains(&target),
+        selected: s.selection.selected() == Some(&target) || s.selection.picks().contains(&target),
         actions: crate::features::boxes::Action::ALL
             .into_iter()
             .filter(|a| s.can_box_action(&target, *a))
@@ -325,7 +325,7 @@ pub fn model(s: &State) -> BoxesModel {
         total: total as u32,
         running: running as u32,
         attention: attention as u32,
-        selection: s.box_selection.len() as u32,
+        selection: s.selection.picks().len() as u32,
     }
 }
 

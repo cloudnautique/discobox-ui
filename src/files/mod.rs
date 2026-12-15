@@ -115,7 +115,7 @@ pub enum FilesUpdate {
 impl State {
     fn files_target(&self) -> Option<(BoxRef, u64)> {
         let target = if self.files.visible {
-            self.selected.as_ref()?
+            self.selection.selected()?
         } else {
             self.task_target(crate::app::task_rail::Tab::Files)?
         };

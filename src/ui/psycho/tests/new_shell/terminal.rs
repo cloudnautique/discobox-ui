@@ -170,7 +170,7 @@ fn selecting_a_stopped_or_sleeping_box_sends_nothing_that_starts_or_attaches() {
             let mut rt = runtime(s);
             rt.frame(1.0);
             let s = &mut rt.state;
-            assert_eq!(s.live_selection, None, "{label}: no live terminal");
+            assert_eq!(s.selection.live(), None, "{label}: no live terminal");
             assert!(s.terminal().is_none(), "{label}: nothing attached");
             assert!(s.boxes.pending().is_empty(), "{label}: no action pending");
             for r in server.asked.lock().unwrap().iter().filter(|r| r.sandbox_id.as_deref() == Some("demo-ui")) {
@@ -202,7 +202,7 @@ fn clicking_a_running_box_puts_the_keyboard_in_its_terminal_docked_or_not() {
     assert!(!s.prefs.panel_docked);
     s.select(BoxRef::new("demo", "demo-ui"));
     assert!(s.find_box(&BoxRef::new("demo", "demo-ui")).unwrap().has_running_runtime());
-    assert_eq!(s.task_rail.focus_agent, s.selected, "a running box takes the keyboard");
+    assert_eq!(s.task_rail.focus_agent, s.selection.selected().cloned(), "a running box takes the keyboard");
     let mut s = shell();
     s.select(BoxRef::new("demo", "demo-api"));
     assert!(!s.find_box(&BoxRef::new("demo", "demo-api")).unwrap().has_running_runtime());
@@ -219,7 +219,11 @@ fn docked_follows_you_to_a_worker_and_back_to_its_managers_terminal() {
     rt.state.select(BoxRef::new("demo", "demo-manager"));
     assert!(rt.state.prefs.panel_docked && rt.state.panel_showing());
     assert_eq!(rt.state.manager_tab(), ManagerTab::Terminal, "a docked manager opens on its Terminal");
-    assert_eq!(rt.state.task_rail.focus_agent, rt.state.selected, "with the keyboard in the terminal");
+    assert_eq!(
+        rt.state.task_rail.focus_agent,
+        rt.state.selection.selected().cloned(),
+        "with the keyboard in the terminal"
+    );
 }
 
 #[test]

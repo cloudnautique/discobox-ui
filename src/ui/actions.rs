@@ -78,7 +78,7 @@ pub fn bulk_bar(s: &State, p: &Palette) -> El {
 
 pub fn open_purge_for_selection(s: &mut State) -> bool {
     let selected = if s.sidebar.mode() == SidebarMode::Boxes { s.visible_box_selection() } else { Vec::new() };
-    let targets = if selected.is_empty() { s.selected.iter().cloned().collect() } else { selected };
+    let targets = if selected.is_empty() { s.selection.selected().cloned().into_iter().collect() } else { selected };
     s.open_box_action(Action::Purge, targets);
     s.action_sheet().is_some()
 }

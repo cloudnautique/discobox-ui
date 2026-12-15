@@ -14,8 +14,8 @@ pub fn sidebar(s: &State, animate_lights: bool, p: &Palette) -> El {
         (
             s.inventory_view_revision(),
             &s.prefs.scope,
-            &s.selected,
-            &s.box_selection,
+            &s.selection.selected(),
+            &s.selection.picks(),
             &s.boxes.pending(),
             s.shell.page(),
             s.harness_health(),

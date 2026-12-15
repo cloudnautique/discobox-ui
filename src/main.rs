@@ -499,7 +499,7 @@ fn demo_scene(s: &mut State) {
     }
     s.prefs_path = None;
     s.live_terminals = false;
-    s.selected = None;
+    s.selection.deselect();
     s.jobs.set_inline(true);
     s.connect_all();
     for _ in 0..4 {
@@ -518,7 +518,7 @@ fn refused_scene(s: &mut State) {
     s.prefs.inspector_open = false;
     s.prefs_path = None;
     s.live_terminals = false;
-    s.selected = None;
+    s.selection.deselect();
     s.jobs.set_inline(true);
     s.connect_all();
     for t in 0..8 {
@@ -1568,7 +1568,7 @@ fn main() {
                 demo_scene(s);
                 s.sidebar.set_mode(app::SidebarMode::Boxes);
                 let targets = vec![app::BoxRef::new("demo", "demo-ui"), app::BoxRef::new("demo", "demo-api")];
-                s.box_selection = targets.clone();
+                s.selection.set_picks(targets.clone());
                 s.open_box_action(features::boxes::Action::Archive, targets);
             }),
             ("bulk-purge", |s| {
@@ -1583,7 +1583,7 @@ fn main() {
                     s.tick(1.0);
                 }
                 s.sidebar.set_filter(app::ActivityFilter::Archived);
-                s.box_selection = targets.clone();
+                s.selection.set_picks(targets.clone());
                 s.open_box_action(features::boxes::Action::Purge, targets);
                 s.jobs.set_inline(false);
             }),

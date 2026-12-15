@@ -236,7 +236,7 @@ fn the_sidebars_harnesses_icon_and_plus_without_a_harness_open_the_page() {
         rt.state.shell.page(),
         crate::features::shell::Page::Harnesses(crate::features::shell::HarnessTab::Harnesses)
     );
-    assert!(rt.state.selected.is_none(), "the page replaces the box");
+    assert!(rt.state.selection.selected().is_none(), "the page replaces the box");
     let mut s = shell();
     s.set_harness_configs_for_test("demo", Vec::new());
     let mut rt = runtime(s);

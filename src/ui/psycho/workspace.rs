@@ -191,7 +191,7 @@ pub fn box_header_model(s: &State, h: &Host, b: &Sandbox, animate_lights: bool, 
             compact: 0,
         },
         manager,
-        worker: s.worker_tab().filter(|_| s.selected.as_ref().is_some_and(|t| t.host == h.id && t.id == b.id)),
+        worker: s.worker_tab().filter(|_| s.selection.selected().is_some_and(|t| t.host == h.id && t.id == b.id)),
     };
     model.pills.compact = compact_level(&model, width);
     model.pills.stats_fit = stats_fit(&model, width);
@@ -300,7 +300,7 @@ pub fn model(s: &State, h: &Host, b: &Sandbox, animate_lights: bool) -> Workspac
 
 /// The selected box, when `key` names it: the header acts only on the box it shows.
 fn selected(s: &State, key: &BoxKey) -> bool {
-    s.selected.as_ref() == Some(&key.as_ref())
+    s.selection.selected() == Some(&key.as_ref())
 }
 
 /// Runs a workspace header action.

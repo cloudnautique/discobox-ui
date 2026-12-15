@@ -34,8 +34,8 @@ fn sign_in_makes_a_box_on_the_harness_and_opens_its_terminal_live() {
     let b = s.host("demo").unwrap().find(&id).expect("in the inventory");
     assert_eq!(b.config.harness_config_id.as_deref(), Some("demo-unconfigured"));
     assert!(b.tag(crate::features::harness::SIGNIN_TAG).is_some() && b.title() == "Sign in to Unavailable agent");
-    assert_eq!(s.selected, Some(BoxRef::new("demo", &id)));
-    assert_eq!(s.live_selection, Some(BoxRef::new("demo", &id)), "the terminal is live, not a saved screen");
+    assert_eq!(s.selection.selected().cloned(), Some(BoxRef::new("demo", &id)));
+    assert_eq!(s.selection.live().cloned(), Some(BoxRef::new("demo", &id)), "the terminal is live, not a saved screen");
     assert!(s.take_terminal_focus(), "and it has the keyboard, with no click");
     let a11y = scene(s);
     says(&a11y, &["Sign Unavailable agent in", "Cancel", "Sign Unavailable agent in, in the terminal."]);

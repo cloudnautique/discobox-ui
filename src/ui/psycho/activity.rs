@@ -224,7 +224,7 @@ pub fn model(s: &State, h: &Host, b: &Sandbox, animate: bool) -> ActivityModel {
 pub fn apply(s: &mut State, action: Action) {
     match action {
         Action::SetWorkerTab { tab } => s.set_worker_tab(tab),
-        Action::ShowEarlierSteps {} => s.shell.show_earlier_steps(s.selected.clone()),
+        Action::ShowEarlierSteps {} => s.shell.show_earlier_steps(s.selection.selected().cloned()),
         _ => {}
     }
 }

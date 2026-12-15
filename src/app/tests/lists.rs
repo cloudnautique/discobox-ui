@@ -148,7 +148,7 @@ fn tools_open_a_demo_review_and_another_agent_beside_the_current_box() {
     assert_eq!(session.exec.title(), "Changes");
     assert_eq!(session.exec.metadata["review"], "true");
     assert!(session.screen.is_some());
-    assert_eq!(s.selected.as_ref(), Some(&r("demo-ui")));
+    assert_eq!(s.selection.selected(), Some(&r("demo-ui")));
 
     s.open_tools();
     s.tick(0.3);
@@ -157,7 +157,7 @@ fn tools_open_a_demo_review_and_another_agent_beside_the_current_box() {
         s.tick(0.4);
     }
     assert!(s.extras.session.as_ref().unwrap().exec.is_harness());
-    assert_eq!(s.selected.as_ref(), Some(&r("demo-ui")));
+    assert_eq!(s.selection.selected(), Some(&r("demo-ui")));
 }
 
 #[test]
@@ -301,7 +301,7 @@ fn the_chooser_ranks_filters_and_opens() {
     s.chooser.set_query("");
     s.chooser_choose();
     assert!(!s.chooser.is_open());
-    assert_eq!(s.selected.as_ref(), Some(&first));
+    assert_eq!(s.selection.selected(), Some(&first));
 }
 
 #[test]
@@ -488,7 +488,7 @@ fn the_chooser_opens_a_stopped_box_on_its_saved_screen() {
     settle_terminal(&mut s);
 
     assert!(!s.chooser.is_open());
-    assert_eq!(s.selected.as_ref(), Some(&r("demo-api")));
+    assert_eq!(s.selection.selected(), Some(&r("demo-api")));
     assert_eq!(s.selected_box().unwrap().1.lifecycle(), Lifecycle::Stopped);
     assert!(s.details.current().unwrap().screen.as_ref().unwrap().exited);
 }

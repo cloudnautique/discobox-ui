@@ -49,7 +49,7 @@ impl State {
         let Some(h) = self.host(host) else { return };
         let held = totals(h).held;
         let Some((first, rest)) = held.split_first() else { return };
-        self.box_selection.clear();
+        self.selection.clear_picks();
         self.select(BoxRef::new(host, first));
         for id in rest {
             self.click_box_row(BoxRef::new(host, id), rune::Mods { cmd: true, ..Default::default() });

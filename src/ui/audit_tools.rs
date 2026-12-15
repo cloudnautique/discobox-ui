@@ -477,7 +477,7 @@ pub fn tools_sheet(s: &State, t: &Tools, height: f32, p: &Palette) -> El {
         .child(if t.busy { caption("Opening session…", p) } else { el() })
         .child(el().grow(1.0))
         .child(button("tools-done", "Done", false, p).disabled(t.busy).on_press(|s: &mut State| s.close_tools()));
-    let title = s.selected.as_ref().map(|target| s.box_title(target));
+    let title = s.selection.selected().map(|target| s.box_title(target));
     let content = confirmation(
         "Tools & review",
         &icons::TERMINAL,

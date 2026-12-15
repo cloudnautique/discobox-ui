@@ -39,13 +39,13 @@ fn scene_box_list_groupings() {
 fn an_empty_box_list_offers_to_clear_filters() {
     // With nothing selected: a selected box stays listed as the current box.
     let mut s = boxes_mode("demo-ui");
-    s.selected = None;
+    s.selection.deselect();
     s.sidebar.search_mut().text = "zzzz-no-such-box".into();
     let a11y = scene(s);
     says(&a11y, &["No matching boxes"]);
     never_says(&a11y, &["Clear filters"]);
     let mut s = boxes_mode("demo-ui");
-    s.selected = None;
+    s.selection.deselect();
     s.sidebar.search_mut().text = "zzzz-no-such-box".into();
     s.sidebar.set_filter(crate::app::ActivityFilter::Running);
     s.sidebar.add_tag_filter("team");
@@ -59,21 +59,21 @@ fn an_empty_box_list_offers_to_clear_filters() {
 fn box_rows_select_extend_and_toggle() {
     let mut rt = runtime(boxes_mode("demo-ui"));
     press(&mut rt, "box-demo-demo-api");
-    assert_eq!(rt.state.selected, Some(BoxRef::new("demo", "demo-api")));
+    assert_eq!(rt.state.selection.selected().cloned(), Some(BoxRef::new("demo", "demo-api")));
     let mut s = boxes_mode("demo-ui");
     apply(
         &mut s,
         json_action(r#"{"type":"selectBox","key":{"host":"demo","box":"demo-api"},"shift":false,"add":true}"#),
         None,
     );
-    assert_eq!(s.box_selection.len(), 2, "add keeps the previous box: {:?}", s.box_selection);
+    assert_eq!(s.selection.picks().len(), 2, "add keeps the previous box: {:?}", s.selection.picks());
     // A key that doesn't resolve changes nothing.
     apply(
         &mut s,
         json_action(r#"{"type":"selectBox","key":{"host":"demo","box":"gone"},"shift":false,"add":false}"#),
         None,
     );
-    assert_eq!(s.selected, Some(BoxRef::new("demo", "demo-api")));
+    assert_eq!(s.selection.selected().cloned(), Some(BoxRef::new("demo", "demo-api")));
 }
 
 #[test]

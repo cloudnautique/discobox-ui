@@ -268,7 +268,7 @@ impl Session {
 impl State {
     pub fn service_target(&self, slot: Slot) -> Option<&BoxRef> {
         match slot {
-            Slot::Workspace => self.selected.as_ref(),
+            Slot::Workspace => self.selection.selected(),
             Slot::Task => self.active_task().map(|pane| &pane.target),
         }
     }
@@ -668,7 +668,7 @@ impl State {
     }
 
     pub fn open_service_port(&mut self, key: (u16, bool), scheme: &str, tx: &mut Tx) {
-        if let Some(target) = self.selected.clone() {
+        if let Some(target) = self.selection.selected().cloned() {
             self.open_service_port_in(Slot::Workspace, &target, key, scheme, tx);
         }
     }
@@ -809,7 +809,7 @@ mod tests {
         assert!(state.services.identity.is_some());
         let old_epoch = state.services.epoch;
 
-        state.selected = None;
+        state.selection.deselect();
         state.reconnect_ports();
         assert_ne!(state.services.epoch, old_epoch);
         state.apply_services(Slot::Workspace, old_epoch, Update::Ports(Ok(Vec::new())), 1.0);

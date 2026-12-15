@@ -10,5 +10,6 @@ pub mod home;
 pub mod hosts;
 pub mod managers;
 pub mod onboarding;
+pub mod selection;
 pub mod shell;
 pub mod sidebar;
