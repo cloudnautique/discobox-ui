@@ -51,6 +51,8 @@ impl Terminal {
             _ => return false,
         };
         self.grid.scroll_display(scroll);
+        // What is drawn changed, so a memoized view of it must too (cx:t39, sec:t10).
+        self.revision = self.revision.wrapping_add(1);
         true
     }
 
@@ -212,7 +214,9 @@ mod tests {
         let mut term = Terminal::new(Size { cols: 10, rows: 4 });
         term.output("1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n7\r\n8\r\n9\r\n10\r\n11\r\n12".as_bytes());
         assert_eq!(term.render().display_offset, 0);
+        let before = term.revision();
         assert!(press(&mut term, Key::PageUp, shift), "handled by the terminal itself");
+        assert_ne!(term.revision(), before, "the keyboard scroll moves the revision a memoized view keys on");
         assert!(term.render().display_offset > 0);
         assert!(press(&mut term, Key::Home, shift));
         let top = term.render().display_offset;
