@@ -44,9 +44,10 @@ pub(crate) fn init() -> State {
     if let Some(error) = settings_problem {
         problems.insert(0, error);
     }
-    let mut s = if hosts.is_empty() { State::new(vec![hosts::demo()], prefs) } else { State::new(hosts, prefs) };
-    s.prefs_path = prefs_path;
-    s.ledger = ledger::Ledger::open();
+    let fallback = hosts.is_empty();
+    let mut s = if fallback { State::new(vec![hosts::demo()], prefs) } else { State::new(hosts, prefs) };
+    s.prefs_path = persisted_prefs(fallback, prefs_path);
+    s.ledger = if fallback { ledger::Ledger::default() } else { ledger::Ledger::open() };
     shell_flags(&mut s);
     s.terminals.set_live(!std::env::args().any(|arg| arg == "--snap" || arg.starts_with("--snap=")));
     if !problems.is_empty() {
@@ -54,6 +55,13 @@ pub(crate) fn init() -> State {
     }
     s.connect_all();
     s
+}
+
+/// Where preferences are written back. The demo this falls back to when no computer is usable
+/// (and `--demo`) never persists what a person does in it: a selection or layout change there
+/// would overwrite the real preferences (cx:t20, sec:t9, cc:t68).
+fn persisted_prefs(fallback_demo: bool, path: Option<std::path::PathBuf>) -> Option<std::path::PathBuf> {
+    if fallback_demo { None } else { path }
 }
 
 pub(crate) fn flush_prefs_on_exit(s: &mut State, _: &mut Tx) {
@@ -125,5 +133,17 @@ pub(crate) fn init_logging() {
     }
     if let Ok(filter) = tracing_subscriber::EnvFilter::try_new(level) {
         let _ = tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).try_init();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_fallback_demo_never_gets_the_real_prefs_path() {
+        let real = Some(std::path::PathBuf::from("prefs.json"));
+        assert_eq!(persisted_prefs(true, real.clone()), None);
+        assert_eq!(persisted_prefs(false, real.clone()), real);
     }
 }
