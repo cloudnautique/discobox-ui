@@ -111,6 +111,41 @@ pub enum Msg {
     Terminals(Box<crate::features::terminals::TerminalsMsg>),
 }
 
+impl Msg {
+    /// The connection this answer was asked of, when it is wanted only while that connection
+    /// stands. `None` is for what isn't tied to one, and for the replies to a change the server
+    /// already made (a box made or removed, an approval answered): the feature records those
+    /// first, whichever connection brings the news, and decides what to show after.
+    pub(crate) fn asked_of(&self) -> Option<(&str, u64)> {
+        match self {
+            Msg::Github(m) => Some((&m.scope().host, m.scope().generation)),
+            Msg::Host(scope, _) => Some((&scope.host, scope.generation)),
+            Msg::NewBox(u) => Some(u.asked_of()),
+            Msg::SourceDelivered { target, generation, .. } => Some((&target.host, *generation)),
+            Msg::Notifications(r) => Some(r.asked_of()),
+            Msg::Task(u) => Some(u.asked_of()),
+            Msg::Extra(u) => u.asked_of(),
+            Msg::Usage(r) => Some(r.asked_of()),
+            Msg::PoolResources(target, _) => Some(target.asked_of()),
+            Msg::Harness(m) => m.asked_of(),
+            Msg::Managers(m) => m.asked_of(),
+            Msg::Details(m) => m.asked_of(),
+            Msg::Terminals(m) => m.asked_of(),
+            Msg::Approvals(m) => m.asked_of(),
+            Msg::Editor(u) => u.asked_of(),
+            // Read once, under a schedule of their own (`Hosts::read_finished`).
+            Msg::ReadFinished { .. }
+            // Each keeps its own count of attempts or its own identity, which a newer one replaces.
+            | Msg::Services { .. }
+            | Msg::Files { .. }
+            // Replies to what the server already did: recorded by the feature first.
+            | Msg::Shell(_)
+            | Msg::Boxes(_)
+            | Msg::Onboarding(_) => None,
+        }
+    }
+}
+
 struct WorkCache {
     revision: (u64, u64, u64),
     scope: Option<String>,
@@ -707,6 +742,12 @@ impl State {
     }
 
     pub fn apply(&mut self, msg: Msg, now: f64) -> bool {
+        // The one place an answer is dropped for a connection that has been replaced.
+        if let Some((host, generation)) = msg.asked_of()
+            && !self.hosts.is_current(host, generation)
+        {
+            return false;
+        }
         match msg {
             Msg::Services { slot, epoch, update } => self.apply_services(slot, epoch, update, now),
             Msg::Terminals(message) => self.update_terminals(*message),
@@ -739,9 +780,7 @@ impl State {
             | Msg::Editor(_)
             | Msg::Terminals(_) => unreachable!(),
             Msg::NewBox(update) => self.apply_new_box(update),
-            Msg::SourceDelivered { target, generation, result } => {
-                self.apply_source_delivery(target, generation, result)
-            }
+            Msg::SourceDelivered { target, result, .. } => self.apply_source_delivery(target, result),
             Msg::Notifications(reply) => self.apply_notification(*reply, now),
             Msg::Task(update) => self.apply_task_rail(*update),
 
@@ -754,20 +793,14 @@ impl State {
             Msg::Onboarding(message) => self.update_onboarding(*message),
             Msg::PoolResources(target, reply) => self.apply_pool_reply(target, reply),
             Msg::Github(message) => {
-                if self.host(&message.scope().host).is_some_and(|h| h.generation() == message.scope().generation) {
-                    let mut cx = crate::cx!(self);
-                    self.github.update(&mut cx, message);
-                    self.settle();
-                }
+                let mut cx = crate::cx!(self);
+                self.github.update(&mut cx, message);
+                self.settle();
             }
-            Msg::Host(scope, message) => {
-                if self.hosts.is_current(&scope.host, scope.generation) {
-                    match message {
-                        HostMsg::HomeSecrets(secrets) => self.apply_home_secrets(&scope.host, secrets),
-                        message => self.update_host(scope, message, now),
-                    }
-                }
-            }
+            Msg::Host(scope, message) => match message {
+                HostMsg::HomeSecrets(secrets) => self.apply_home_secrets(&scope.host, secrets),
+                message => self.update_host(scope, message, now),
+            },
             Msg::Details(message) => self.update_details(*message, now),
             Msg::Boxes(message) => self.update_boxes(*message),
         }

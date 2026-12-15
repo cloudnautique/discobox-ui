@@ -55,6 +55,18 @@ impl HarnessConfig {
     }
 }
 
+impl LoginReply {
+    pub(super) fn asked_of(&self) -> (&str, u64) {
+        (&self.host, self.generation)
+    }
+}
+
+impl DefaultReply {
+    pub(super) fn asked_of(&self) -> (&str, u64) {
+        (&self.host, self.generation)
+    }
+}
+
 /// What the server says about how a harness is signed in. Nothing here is guessed from "a config
 /// exists": a login is a saved `oauth` secret bound to the harness, a credential is any other
 /// bound secret, and a harness with no sign-in of its own says so.

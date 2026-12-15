@@ -65,6 +65,13 @@ pub struct Snapshot {
     pending: Vec<(Record, f64)>,
 }
 
+impl Reply {
+    /// The connection it was asked of.
+    pub fn asked_of(&self) -> (&str, u64) {
+        (&self.host, self.generation)
+    }
+}
+
 pub struct Reply {
     host: String,
     generation: u64,

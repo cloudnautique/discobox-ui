@@ -519,3 +519,34 @@ fn a_computer_added_again_does_not_restart_its_generation() {
     assert!(after > before, "an old answer (generation {before}) must not pass as current ({after})");
     assert!(!s.hosts.is_current("lab", before));
 }
+
+#[test]
+fn the_dispatcher_alone_drops_an_answer_for_a_replaced_connection_and_lets_the_recorded_kinds_through() {
+    let mut s = demo();
+    let generation = s.host("local").unwrap().generation();
+    let delivered = |generation| Msg::SourceDelivered {
+        target: BoxRef::new("local", "demo-ui"),
+        generation,
+        result: Err(crate::client::ClientError::new("late")),
+    };
+    // Asked of the standing connection: applied (it is only the handler that may still decline).
+    assert_eq!(delivered(generation).asked_of(), Some(("local", generation)));
+    assert!(s.apply(delivered(generation), 0.0));
+    assert!(!s.source_deliveries.is_empty(), "a feature saw it");
+    s.source_deliveries.clear();
+    // Asked of one that has been replaced: dropped before any feature sees it.
+    assert!(!s.apply(delivered(generation + 1), 0.0));
+    assert!(!s.apply(delivered(generation.wrapping_sub(1)), 0.0));
+    assert!(s.source_deliveries.is_empty(), "no feature saw it");
+
+    // What reports a change the server already made names no connection, so the feature records it.
+    let done = Msg::Boxes(Box::new(crate::features::boxes::BoxesMsg::Done {
+        target: BoxRef::new("local", "demo-ui"),
+        generation: generation + 7,
+        action: "start".into(),
+        sheet: None,
+        result: Ok(()),
+    }));
+    assert_eq!(done.asked_of(), None);
+    assert!(s.apply(done, 0.0));
+}

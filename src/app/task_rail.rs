@@ -94,6 +94,13 @@ pub struct Update {
     content: PaneUpdate,
 }
 
+impl Update {
+    /// The connection it was asked of.
+    pub fn asked_of(&self) -> (&str, u64) {
+        (&self.target.host, self.generation)
+    }
+}
+
 enum PaneUpdate {
     Terminal(Result<TerminalPreview>),
     Changes(Result<Option<Box<Exec>>>),
@@ -407,9 +414,6 @@ impl State {
 
     pub(super) fn apply_task_rail(&mut self, update: Update) {
         let Update { target, generation, ticket, content } = update;
-        if self.host(&target.host).is_none_or(|h| h.generation() != generation) {
-            return;
-        }
         let Some(pane) = self.task_rail.surface.pane_mut().filter(|p| p.target == target) else { return };
         match content {
             PaneUpdate::Terminal(result) if pane.ticket == ticket => pane.terminal = Some(result),

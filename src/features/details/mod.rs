@@ -34,6 +34,17 @@ pub enum DetailsMsg {
     Screen { target: BoxRef, generation: u64, exec: String, result: Result<Screen, ClientError> },
 }
 
+impl DetailsMsg {
+    /// The connection a read was asked of.
+    pub fn asked_of(&self) -> Option<(&str, u64)> {
+        match self {
+            DetailsMsg::Execs { target, generation, .. } | DetailsMsg::Screen { target, generation, .. } => {
+                Some((&target.host, *generation))
+            }
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Following {
     current: Option<Details>,

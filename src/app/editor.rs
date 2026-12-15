@@ -98,6 +98,18 @@ pub struct Destination {
     found: Option<Box<Sandbox>>,
 }
 
+impl Update {
+    /// The connection it was asked of, where it says: a link that failed to resolve was not asked
+    /// of one.
+    pub fn asked_of(&self) -> Option<(&str, u64)> {
+        match self {
+            Update::Opened { intent, .. } => Some((&intent.target.host, intent.generation)),
+            Update::Link { result: Ok(d), .. } => Some((&d.host, d.generation)),
+            Update::Discovered { .. } | Update::Link { .. } | Update::Registered(_) => None,
+        }
+    }
+}
+
 pub enum Update {
     Discovered { id: u64, launchers: Vec<(Editor, PathBuf)>, cli: Option<PathBuf> },
     Opened { intent: Intent, result: Result<(), Stage> },

@@ -254,6 +254,22 @@ pub struct WorkspaceExtras {
     ticket: u64,
 }
 
+impl Update {
+    /// The connection a read was asked of. An export saved a file on the server's say-so, and its
+    /// outcome is said whichever connection brings it.
+    pub fn asked_of(&self) -> Option<(&str, u64)> {
+        let (Update::Audit(scope, _)
+        | Update::Body(scope, ..)
+        | Update::Tools(scope, _)
+        | Update::Session(scope, _)
+        | Update::SessionScreen(scope, _)) = self
+        else {
+            return None;
+        };
+        Some((&scope.box_.host, scope.generation))
+    }
+}
+
 pub enum Update {
     Audit(Scope, Result<AuditPage>),
     Body(Scope, String, Part, Result<String>),

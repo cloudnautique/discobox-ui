@@ -23,6 +23,15 @@ pub enum ManagersMsg {
     Files(Reply),
 }
 
+impl ManagersMsg {
+    /// The connection a read was asked of.
+    pub fn asked_of(&self) -> Option<(&str, u64)> {
+        match self {
+            ManagersMsg::Files(r) => Some((&r.target.host, r.generation)),
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Managers {
     by_box: BTreeMap<(String, String), ManagerFiles>,
@@ -112,14 +121,9 @@ impl Managers {
     }
 
     fn apply(&mut self, cx: &mut Cx, reply: Reply) {
-        // A read is display data: one asked over a connection that has since been replaced says
-        // nothing of the fresh cache, which was cleared when the connection changed.
-        let current = cx.host(&reply.target.host).map(|h| h.generation());
-        let Some(files) = self
-            .by_box
-            .get_mut(&key(&reply.target))
-            .filter(|f| Some(f.generation) == current && f.generation == reply.generation)
-        else {
+        // The cache is cleared when the connection changes; a read for an earlier one is the
+        // dispatcher's to drop, and one for an earlier cache is dropped here.
+        let Some(files) = self.by_box.get_mut(&key(&reply.target)).filter(|f| f.generation == reply.generation) else {
             return;
         };
         files.reading = false;

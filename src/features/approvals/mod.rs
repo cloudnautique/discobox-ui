@@ -44,6 +44,17 @@ pub struct ApprovalsMsg {
     pub update: Update,
 }
 
+impl ApprovalsMsg {
+    /// The connection a read was asked of. An answer to a request, or a credential made for one,
+    /// reports a change the server already made: those are for the feature to record first.
+    pub fn asked_of(&self) -> Option<(&str, u64)> {
+        match self.update {
+            Update::Inbox(_) | Update::Context { .. } => Some((&self.host, self.generation)),
+            Update::Answer { .. } | Update::NewSecret { .. } => None,
+        }
+    }
+}
+
 impl From<ApprovalsMsg> for Msg {
     fn from(m: ApprovalsMsg) -> Msg {
         Msg::Approvals(Box::new(m))

@@ -13,6 +13,13 @@ pub struct Target {
     project: String,
 }
 
+impl Target {
+    /// The connection it was asked of.
+    pub fn asked_of(&self) -> (&str, u64) {
+        (&self.host, self.generation)
+    }
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub enum Confirm {
     Stop(Vec<String>),

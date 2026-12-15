@@ -52,6 +52,19 @@ pub enum HarnessMsg {
     Default(DefaultReply),
 }
 
+impl HarnessMsg {
+    /// The connection a read was asked of. A check or a sign-in answers a change the server has
+    /// already made (a box, its removal), so those are for the feature to record first.
+    pub fn asked_of(&self) -> Option<(&str, u64)> {
+        match self {
+            HarnessMsg::Configs(r) => Some((&r.host, r.generation)),
+            HarnessMsg::Login(r) => Some(r.asked_of()),
+            HarnessMsg::Default(r) => Some(r.asked_of()),
+            HarnessMsg::Check(_) | HarnessMsg::SignIn(_) => None,
+        }
+    }
+}
+
 impl From<HarnessMsg> for Msg {
     fn from(m: HarnessMsg) -> Msg {
         Msg::Harness(Box::new(m))

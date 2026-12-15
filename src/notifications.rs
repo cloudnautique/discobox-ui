@@ -188,6 +188,13 @@ impl HostNotices {
     }
 }
 
+impl Reply {
+    /// The connection it was asked of.
+    pub fn asked_of(&self) -> (&str, u64) {
+        (&self.host, self.generation)
+    }
+}
+
 pub struct Reply {
     host: String,
     generation: u64,
@@ -221,8 +228,8 @@ impl State {
     }
 
     pub fn apply_notification(&mut self, reply: Reply, now: f64) {
-        let Reply { host, generation, failures } = reply;
-        let Some(h) = self.hosts.each_mut().find(|h| h.id() == host && h.generation() == generation && ready(h)) else {
+        let Reply { host, failures, .. } = reply;
+        let Some(h) = self.hosts.each_mut().find(|h| h.id() == host && ready(h)) else {
             return;
         };
         for (key, title) in failures {

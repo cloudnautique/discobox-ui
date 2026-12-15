@@ -276,6 +276,15 @@ pub enum Update {
     Created { ticket: u64, host: String, generation: u64, result: Result<Box<Sandbox>> },
 }
 
+impl Update {
+    /// The connection it was asked of.
+    pub fn asked_of(&self) -> (&str, u64) {
+        match self {
+            Update::Catalog { host, generation, .. } | Update::Created { host, generation, .. } => (host, *generation),
+        }
+    }
+}
+
 impl State {
     pub fn open_new_box(&mut self) {
         if self.new_box.is_some() {
@@ -416,8 +425,8 @@ impl State {
         });
     }
 
-    pub(super) fn apply_source_delivery(&mut self, target: BoxRef, generation: u64, result: Result<()>) {
-        if !self.host(&target.host).is_some_and(|h| h.generation() == generation && h.connection().is_connected()) {
+    pub(super) fn apply_source_delivery(&mut self, target: BoxRef, result: Result<()>) {
+        if !self.host(&target.host).is_some_and(|h| h.connection().is_connected()) {
             return;
         }
         match result {
@@ -443,12 +452,10 @@ impl State {
     }
 
     pub(super) fn apply_new_box(&mut self, update: Update) {
-        let (ticket, host, generation) = match &update {
-            Update::Catalog { ticket, host, generation, .. } | Update::Created { ticket, host, generation, .. } => {
-                (*ticket, host, *generation)
-            }
+        let (ticket, host) = match &update {
+            Update::Catalog { ticket, host, .. } | Update::Created { ticket, host, .. } => (*ticket, host),
         };
-        if !self.host(host).is_some_and(|h| h.generation() == generation && h.connection().is_connected()) {
+        if !self.host(host).is_some_and(|h| h.connection().is_connected()) {
             return;
         }
         let Some(d) = self.new_box.as_mut().filter(|d| d.ticket == ticket) else { return };

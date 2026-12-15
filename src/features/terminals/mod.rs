@@ -82,6 +82,15 @@ pub enum TerminalsMsg {
     Event { scope: Scope, event: Event },
 }
 
+impl TerminalsMsg {
+    /// The connection a terminal's event came over.
+    pub fn asked_of(&self) -> Option<(&str, u64)> {
+        match self {
+            TerminalsMsg::Event { scope, .. } => Some((&scope.target.host, scope.generation)),
+        }
+    }
+}
+
 impl From<TerminalsMsg> for Msg {
     fn from(m: TerminalsMsg) -> Msg {
         Msg::Terminals(Box::new(m))
