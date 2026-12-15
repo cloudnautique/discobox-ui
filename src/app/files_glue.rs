@@ -12,7 +12,10 @@ use std::path::PathBuf;
 impl State {
     /// The box the Files pane (or a task's Files tab) reads, once it can be read.
     fn files_target(&self) -> Bound {
-        let target = if self.files.visible() { self.selection.selected()? } else { self.task_target(TaskTab::Files)? };
+        let selected = self.selection.selected();
+        // Set aside by *Maximize agent*, Files stays bound, so its folder and its transfer are kept.
+        let aside = selected.is_some() && self.focus.files_aside() == selected;
+        let target = if self.files.visible() || aside { selected? } else { self.task_target(TaskTab::Files)? };
         let host = self.host(&target.host)?;
         let b = host.find(&target.id)?;
         (host.connection().is_connected()
@@ -32,6 +35,7 @@ impl State {
 
     pub fn toggle_files(&mut self) {
         self.files.set_visible(!self.files.visible());
+        self.focus.forget_files();
         // Files opens as a split with the terminal; *Maximize* is a second step.
         self.shell.files_toggled();
         self.sync_files();

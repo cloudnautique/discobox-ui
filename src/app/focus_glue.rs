@@ -1,6 +1,7 @@
 //! `State`'s side of focus (`features/focus`): focus mode, and who gets the keyboard next.
 
 use super::State;
+use crate::features::focus::Front;
 
 impl State {
     pub fn in_focus_mode(&self) -> bool {
@@ -12,21 +13,32 @@ impl State {
             self.leave_focus_mode();
             return;
         }
-        let front = self.selection.selected().cloned().zip(self.details.current().and_then(|d| d.exec().clone()));
-        self.close_files();
+        let front = self.selection.selected().cloned().map(|target| Front {
+            target,
+            exec: self.details.current().and_then(|d| d.exec().clone()),
+            files: self.files.visible(),
+        });
+        self.files.set_visible(false);
         self.focus.enter_mode(front);
         self.request_agent_focus();
     }
 
-    /// Ends focus mode and brings back the terminal that was in front, if its box is still the
-    /// open one and still has it.
+    /// Ends focus mode and brings back what it covered, if its box is still the open one: the
+    /// terminal that was in front, when the box still has it, and Files.
     pub(super) fn leave_focus_mode(&mut self) {
-        if let Some((target, exec)) = self.focus.leave_mode()
-            && self.selection.selected() == Some(&target)
+        let Some(front) = self.focus.leave_mode() else { return };
+        if self.selection.selected() != Some(&front.target) {
+            return;
+        }
+        if let Some(exec) = front.exec
             && self.details.current().is_some_and(|d| d.execs().iter().any(|e| e.id == exec))
         {
             self.show_terminal(&exec);
             self.focus.want_terminal();
+        }
+        if front.files {
+            self.files.set_visible(true);
+            self.sync_files();
         }
     }
 

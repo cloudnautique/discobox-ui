@@ -125,6 +125,55 @@ fn maximizing_hides_the_rail_and_shells_and_restoring_brings_back_what_was_in_fr
     assert_eq!(shown(&s), before);
 }
 
+/// *Maximize Agent* hides Files until *Restore agent layout*, with its folder and what it copies.
+#[test]
+fn maximizing_sets_files_aside_and_restoring_brings_back_its_folder_and_transfer() {
+    use rune::{Env, Key, KeyEvent, Mods, Runtime};
+
+    let mut s = demo();
+    s.select(r("demo-ui"));
+    settle_terminal(&mut s);
+    s.toggle_files();
+    settle_terminal(&mut s);
+    s.load_files("/workspace/discobox/src".into());
+    settle_terminal(&mut s);
+    s.toggle_files_max();
+    s.files.transfer = Some("Uploading…".into());
+
+    let mut rt = Runtime::new(s, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
+    rt.on_key = Some(crate::on_key);
+    rt.frame(1.0);
+    assert!(rt.find("files-header").is_some());
+    rt.key(KeyEvent { key: Key::Text("a".into()), mods: Mods { ctrl: true, ..Mods::default() } });
+    rt.frame(1.1);
+    rt.key(KeyEvent { key: Key::Text("z".into()), mods: Mods::default() });
+    rt.frame(1.2);
+    settle_terminal(&mut rt.state);
+    rt.frame(1.3);
+    assert!(rt.state.in_focus_mode());
+    assert!(rt.find("files-header").is_none() && rt.state.terminal().is_some(), "only the agent shows");
+    assert_eq!(rt.state.files.transfer.as_deref(), Some("Uploading…"), "the transfer goes on");
+
+    let (x, y) = rt.find("box-restore-layout").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(1.4);
+    settle_terminal(&mut rt.state);
+    let s = &rt.state;
+    assert!(!s.in_focus_mode() && s.files.visible() && s.files_cover_terminal(), "Files is as it was");
+    assert_eq!(s.files.directory(), "/workspace/discobox/src");
+    assert_eq!(s.files.transfer.as_deref(), Some("Uploading…"));
+    assert!(!s.files.entries.is_empty());
+
+    // On another box there is nothing to bring back.
+    rt.state.files.transfer = None;
+    rt.state.toggle_focus_mode();
+    rt.state.select(r("demo-tests"));
+    settle_terminal(&mut rt.state);
+    rt.state.toggle_focus_mode();
+    assert!(!rt.state.files.visible());
+}
+
 #[test]
 fn the_rail_shows_only_beside_the_terminal_of_a_box_with_tasks() {
     let mut s = demo();
