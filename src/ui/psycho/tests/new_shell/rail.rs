@@ -200,6 +200,8 @@ fn desktop_comes_first_and_the_rail_says_what_failed() {
     let m = crate::ui::psycho::rail::model(&s, h, b);
     assert!(m.ports[0].desktop && m.ports[1..].iter().all(|p| !p.desktop));
     assert_eq!(m.ports[0].port, 6900);
+    let web: Vec<_> = m.ports[1..].iter().map(|p| (p.port, p.web)).collect();
+    assert_eq!(web, [(5173, true), (5432, false)], "a plain TCP port isn't a web port");
     let mut s = open_box("demo-ui");
     s.services.workspace_mut().finding_for_test(true);
     s.services.workspace_mut().forward_error_for_test(Some("Couldn’t forward ports: refused".into()));

@@ -19,7 +19,7 @@ export function servicesRail(_view: unknown, m: RailModel) {
         )}
         {m.ports.map((p) => (
           <contextMenu menu="port" port={p.port} udp={p.udp}>
-            <Button variant="rail" key={`rail-${p.port}-${p.udp}${p.bind}`} glyph={p.desktop ? "monitor" : p.udp ? "network" : "globe"}
+            <Button variant="rail" key={`rail-${p.port}-${p.udp}${p.bind}`} glyph={p.desktop ? "monitor" : p.web ? "globe" : "network"}
               label={p.label} help={p.help} {...(p.desktop ? {} : { caption: String(p.local) })}
               onPress={() => dispatch({ type: "railPort", port: p.port, udp: p.udp })} />
           </contextMenu>

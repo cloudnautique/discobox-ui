@@ -274,7 +274,8 @@ Ctrl+Alt+I elsewhere) expands it at Services or Details, whichever showed last
 its place at the right edge of any running box's workspace, pages included:
 
 - *Open inspector* (the panel icon) at the top expands the side panel.
-- Under it, an icon per forwarded port, Desktop first, with the local port as its caption. A
+- Under it, an icon per forwarded port, Desktop first (a monitor, then a globe
+  for a web port and the network icon for any other), with the local port as its caption. A
   press opens Desktop or a web port, asks *Open as HTTP* or *Open as HTTPS* for another TCP port,
   and copies a UDP port's address. A secondary press opens the port's menu (with *Copy Address*).
 - A spinner while ports are being found; an alert with the reason when forwarding failed, which

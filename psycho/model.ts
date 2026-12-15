@@ -1801,6 +1801,10 @@ shortcut: string, };
 
 export type RailPort = { port: number, udp: boolean, desktop: boolean, 
 /**
+ * HTTP or HTTPS: a globe; anything else is a network port.
+ */
+web: boolean, 
+/**
  * The port on this computer, written under the icon.
  */
 local: number, label: string, help: string, 

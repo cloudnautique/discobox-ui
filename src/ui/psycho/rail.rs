@@ -18,6 +18,8 @@ pub struct RailPort {
     pub port: u16,
     pub udp: bool,
     pub desktop: bool,
+    /// HTTP or HTTPS: a globe; anything else is a network port.
+    pub web: bool,
     /// The port on this computer, written under the icon.
     pub local: u16,
     pub label: String,
@@ -47,6 +49,7 @@ fn port(target: &BoxRef, f: &Forward) -> RailPort {
         port: r.port,
         udp: r.is_udp(),
         desktop: r.is_desktop(),
+        web: matches!(r.protocol(), "http" | "https"),
         local: f.local,
         label: if r.is_desktop() {
             "Open Desktop".into()
