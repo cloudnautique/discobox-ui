@@ -34,6 +34,8 @@ impl Approvals {
     pub fn close(&mut self) {
         self.open = false;
         self.review = None;
+        // An inline answer lives in its review: with the review gone it has nothing to wait for.
+        self.inline = None;
         self.interruption = None;
     }
 
@@ -111,6 +113,18 @@ impl Approvals {
     /// A computer's connection changed: what was open on it can't be trusted to have gone through.
     pub(crate) fn close_interrupted(&mut self, host: &str) {
         self.queues.remove(host);
+        // An inline answer on that computer ends here: its reply will be dropped as the stale one
+        // it is, so waiting for it would leave every later inline answer refused.
+        if let Some(inline) = self.inline.take_if(|inline| inline.key.host == host) {
+            let sent = self.review.as_ref().is_some_and(|review| review.busy);
+            let message = if sent {
+                "The connection changed before the answer could be confirmed. Check the inbox before trying again."
+            } else {
+                "The connection changed. Open Review."
+            };
+            self.inline_error = Some((inline.key.clone(), message.into()));
+            self.interrupted = sent.then_some(inline);
+        }
         if let Some(review) = self.review.take_if(|review| review.item.key.host == host) {
             let message = if review.busy {
                 "The connection changed before the approval action could be confirmed. Check the inbox before trying again."
@@ -197,6 +211,31 @@ impl Approvals {
         );
     }
 
+    /// The reply to an inline answer that was out when its connection changed says the server took
+    /// it: the card shows what happened, and the request leaves any queue that still lists it.
+    fn record_late_answer(&mut self, host: &str, key: &Key, action: &str) -> bool {
+        let mut changed = false;
+        if let Some(q) = self.queues.get_mut(host) {
+            let before = q.items.len();
+            q.items.retain(|item| item.key != *key);
+            if before != q.items.len() {
+                q.index_items();
+                self.revision = self.revision.wrapping_add(1);
+                changed = true;
+            }
+        }
+        if let Some(inline) = self.interrupted.take_if(|inline| inline.key == *key) {
+            self.inline_error = self.inline_error.take().filter(|(k, _)| k != key);
+            self.answered = Some(Answered {
+                title: inline.title,
+                result: if action == "deny" { "Denied" } else { "Allowed once" }.into(),
+                until: crate::activity::now() + inline::ANSWERED_FOR,
+            });
+            changed = true;
+        }
+        changed
+    }
+
     fn job(
         &mut self,
         cx: &mut Cx,
@@ -230,6 +269,10 @@ impl Approvals {
 
     pub fn apply_at(&mut self, cx: &mut Cx, host: String, generation: u64, update: Update, now: f64) -> bool {
         if !cx.host(&host).is_some_and(|h| h.generation == generation && h.connection.is_connected()) {
+            // An answer the server already took is recorded, whichever connection brings the news.
+            if let Update::Answer { key, action, result: Ok(_), .. } = &update {
+                return self.record_late_answer(&host, key, action);
+            }
             return false;
         }
         match update {

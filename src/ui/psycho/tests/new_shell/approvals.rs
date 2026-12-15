@@ -417,3 +417,38 @@ fn the_activity_tab_says_what_home_says_for_the_same_request() {
     let m = crate::ui::psycho::activity::model(&s, h, b, false);
     assert!(m.asked.is_some());
 }
+
+/// A reconnect while an inline answer is out must not leave it pending: every later inline answer
+/// was refused until a restart. And when the stale reply says the server took it, that is shown.
+#[test]
+fn a_reconnect_mid_answer_frees_inline_answers_for_allow_once_and_for_deny() {
+    for deny in [false, true] {
+        let mut s = inline_state();
+        let key = key_of(&s, "demo-request");
+        s.answer_inline(key.clone(), deny);
+        assert!(s.approvals.inline().is_some(), "deny={deny}: the answer is out");
+        s.connect("demo");
+        for t in 6..14 {
+            s.tick(f64::from(t));
+        }
+        assert!(s.approvals.inline().is_none(), "deny={deny}: not wedged on a reply that will never be applied");
+        if deny {
+            // The deny had reached the server: its late reply is recorded, not dropped.
+            assert_eq!(s.approvals.answered().as_ref().map(|a| a.result.as_str()), Some("Denied"));
+            assert!(s.approvals.rows().all(|r| r.key != key), "and the request is gone");
+        } else {
+            let (k, message) = s.approvals.inline_error().clone().expect("it says what happened");
+            assert_eq!(k, key);
+            assert!(message.contains("Open Review"), "{message}");
+        }
+        // A later inline answer is not refused by the old one.
+        assert!(s.approvals.review().is_none());
+        if !deny {
+            s.answer_inline(key.clone(), false);
+            for t in 14..20 {
+                s.tick(f64::from(t));
+            }
+            assert_eq!(s.approvals.answered().as_ref().map(|a| a.result.as_str()), Some("Allowed once"));
+        }
+    }
+}

@@ -73,6 +73,9 @@ pub struct Approvals {
     answered: Option<Answered>,
     /// Why the last inline answer didn't go through: *Open Review to choose a credential.*
     inline_error: Option<(Key, String)>,
+    /// An inline answer whose connection changed while it was out: the server may have done it, and
+    /// a late reply that says so is recorded (it is never dropped as stale).
+    interrupted: Option<InlineAnswer>,
 }
 
 impl Approvals {
