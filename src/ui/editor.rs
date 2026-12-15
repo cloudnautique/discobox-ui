@@ -3,8 +3,8 @@
 use super::icons;
 use super::widgets::{button, confirmation, field, menu_button, sheet, spinner};
 use crate::app::State;
-use crate::app::editor::{Intent, Stage};
 use crate::editor::Editor;
+use crate::features::box_editor::{Intent, Stage};
 use crate::theme::{Palette, font};
 use rune::{El, FileDialogOptions, PopupItem, PopupMenu, ScrollSpec, TextEdit, Tx, el, row, text};
 

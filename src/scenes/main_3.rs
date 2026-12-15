@@ -154,12 +154,12 @@ pub(super) const SCENES: Scenes<State> = &[
     ("editor-ssh", |s| {
         demo_scene(s);
         s.select(app::BoxRef::new("demo", "demo-ui"));
-        s.demo_editor_confirmation(app::editor::Stage::Ssh);
+        s.demo_editor_confirmation(crate::features::box_editor::Stage::Ssh);
     }),
     ("editor-error", |s| {
         demo_scene(s);
         s.select(app::BoxRef::new("demo", "demo-ui"));
-        s.demo_editor_confirmation(app::editor::Stage::Error(
+        s.demo_editor_confirmation(crate::features::box_editor::Stage::Error(
             editor::format_cli_failure(
                 editor::Editor::VSCode,
                 std::path::Path::new("/usr/local/bin/discobox"),

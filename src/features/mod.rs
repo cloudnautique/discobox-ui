@@ -2,6 +2,7 @@
 
 pub mod approvals;
 pub mod audit_tools;
+pub mod box_editor;
 pub mod boxes;
 pub mod chooser;
 pub mod details;

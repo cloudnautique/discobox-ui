@@ -11,13 +11,14 @@ mod boxes_glue;
 mod chooser_glue;
 mod desktop_glue;
 mod details_glue;
-pub mod editor;
+
 mod extras_glue;
 mod harness_glue;
 mod home_glue;
 mod hosts_glue;
 mod managers_glue;
 
+mod editor_glue;
 mod new_box_glue;
 mod notifications_glue;
 mod onboard;
@@ -94,7 +95,7 @@ pub enum Msg {
         message: Box<Msg>,
     },
     Task(Box<task_rail::Update>),
-    Editor(Box<editor::Update>),
+    Editor(Box<crate::features::box_editor::Update>),
     Extra(crate::features::audit_tools::Update),
     Services {
         slot: crate::features::services::Slot,
@@ -193,7 +194,7 @@ pub struct State {
     pub(crate) terminals: crate::features::terminals::Terminals,
     /// The id of the box this app runs in, if it runs in one: the server won't let a box open itself.
     pub own_box: Option<String>,
-    pub editor: editor::EditorState,
+    pub editor: crate::features::box_editor::EditorState,
     pub extras: crate::features::audit_tools::WorkspaceExtras,
     pub services: crate::features::services::Services,
     pub shells: crate::features::shells::Shells,
@@ -756,7 +757,9 @@ impl State {
             Msg::Terminals(message) => self.update_terminals(*message),
             Msg::Approvals(message) => self.update_approvals(*message, now),
             Msg::Editor(update) => match *update {
-                editor::Update::Discovered { id, launchers, cli } => self.apply_editor_discovery(id, launchers, cli),
+                crate::features::box_editor::Update::Discovered { id, launchers, cli } => {
+                    self.apply_editor_discovery(id, launchers, cli)
+                }
                 update => {
                     self.apply_editor(update);
                     true
