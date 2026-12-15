@@ -50,8 +50,8 @@ pub(super) fn options(
         )
         .node(
             // One choice of a few: `widgets::segmented_with`, so the radio group and its `checked`
-            // state are the Rust control's (`@rune/ui` has no `radiogroup` role or `checked`
-            // prop yet). `onPick` receives `{ index }`.
+            // state are the Rust control's (`@rune/ui` has the `radiogroup` role but no
+            // `checked` prop yet). `onPick` receives `{ index }`.
             HostNode::new("segmented", |args| {
                 let name = args.string("name").ok_or("segmented needs a name")?.to_owned();
                 let titles: Vec<String> = match args.data("options") {
@@ -135,8 +135,8 @@ pub(super) fn options(
             .props(|name| matches!(name, "light" | "working" | "animate")),
         )
         .node(
-            // Accessibility `@rune/ui` can't express yet, set on the one child: the `option`
-            // role, `checked`, and `expanded` (docs/RUNE-REQUESTS.md).
+            // Accessibility set on the one child: the `option` role, and `checked` and `expanded`,
+            // which `@rune/ui` can't express yet (docs/RUNE-REQUESTS.md).
             HostNode::new("semantics", |args| {
                 let child = args.children.pop().filter(|_| args.children.is_empty());
                 let mut el = child.ok_or("semantics wraps exactly one child")?;

@@ -210,12 +210,11 @@ Order from the spike report: read-mostly views first.
 
 ## Rune gaps we work around
 
-From the spike report, §8, still open at Rune `e644685`:
+From the spike report, §8, still open at Rune `5125b7bc`:
 
 - No `wrapAnywhere` text prop: the `wrapAnywhere` host node.
 - No `.d.ts` for `@rune/ui`: `psycho/rune.d.ts`, checked by `rune_types_match_the_engine`.
 - JSX spread (`<text {...CAPTION}>`) misses the frozen-style fast path. This is acceptable at
   the inspector's size, and memoization keeps rebuilds rare.
-- serde_json `preserve_order` is enabled by rune-psychoscript, so `serde_json::Map` keeps
-  insertion order throughout the app. Now that the engine is always built, there is one
-  behaviour rather than two.
+- serde_json `preserve_order` is enabled in our own `Cargo.toml` (rune-psychoscript no longer does),
+  so `serde_json::Map` keeps insertion order throughout the app.
