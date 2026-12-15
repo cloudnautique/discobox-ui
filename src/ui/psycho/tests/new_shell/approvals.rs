@@ -79,6 +79,28 @@ fn allow_once_is_offered_only_when_the_card_can_say_all_of_it() {
     write.data["use"] = serde_json::json!({ "routes": ["DELETE api.github.com/repos/acme/web/**"] });
     write.data["delegate"] = serde_json::Value::Null;
     assert!(!super::super::home::action_phrase(&write).contains("read"));
+    // Nor does it call a wider grant "the repository": a profile or organisation read, or reads
+    // of two repositories, say what credential they use instead.
+    for (routes, what) in [
+        (serde_json::json!(["GET api.github.com/user"]), "the user's profile"),
+        (serde_json::json!(["GET api.github.com/orgs/acme/**"]), "an organisation"),
+        (serde_json::json!(["GET api.github.com/repos/acme/web/**,/repos/acme/docs/**"]), "two repositories"),
+        (
+            serde_json::json!(["GET api.github.com/repos/acme/web/**", "GET api.github.com/user"]),
+            "a repo and a profile",
+        ),
+    ] {
+        let mut wide = base.clone();
+        wide.data["use"] = serde_json::json!({ "routes": routes });
+        wide.data["delegate"] = serde_json::Value::Null;
+        let phrase = super::super::home::action_phrase(&wide);
+        assert!(!phrase.contains("repository"), "{what}: {phrase}");
+        assert!(phrase.starts_with("use "), "{what}: {phrase}");
+    }
+    let mut one = base.clone();
+    one.data["use"] = serde_json::json!({ "routes": [read] });
+    one.data["delegate"] = serde_json::Value::Null;
+    assert_eq!(super::super::home::action_phrase(&one), "read the repository");
 }
 
 #[test]

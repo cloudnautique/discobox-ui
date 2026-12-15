@@ -454,8 +454,10 @@ pub fn action_phrase(item: &crate::approvals::Item) -> String {
     let mut kinds: Vec<Option<RouteKind>> = routes.iter().map(|r| RouteKind::of(r)).collect();
     kinds.sort_unstable();
     kinds.dedup();
+    // The phrase names *the* repository only when the whole grant is within one: a profile or
+    // organisation read, or reads of several repositories, are not "the repository".
     let kind = match kinds.as_slice() {
-        [Some(kind)] => Some(*kind),
+        [Some(kind)] if item.github_repo().is_some() => Some(*kind),
         _ => None,
     };
     let name = crate::approvals::string(
