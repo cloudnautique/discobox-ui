@@ -53,6 +53,9 @@ impl State {
 
     /// The boxes of one computer the sidebar lists, top to bottom.
     fn box_rows_for(&self, host: &str) -> Vec<BoxRef> {
+        if self.managers_shell() {
+            return self.shell_rows().into_iter().filter(|r| r.host == host).collect();
+        }
         self.sidebar_rows()
             .into_iter()
             .filter_map(|row| match row {
@@ -62,7 +65,30 @@ impl State {
             .collect()
     }
 
+    /// The boxes the new shell's sidebar draws right now, top to bottom: a collapsed section or a
+    /// collapsed manager hides its rows, and a range or a bulk action must not reach them (cx:t69).
+    pub(super) fn shell_rows(&self) -> Vec<BoxRef> {
+        let tree = crate::features::managers::derive(self.scoped_hosts());
+        let mut rows = Vec::new();
+        if !self.sidebar_collapsed("managers") {
+            for m in &tree.managers {
+                rows.push(BoxRef::new(m.host.id(), &m.b.id));
+                if !self.sidebar_collapsed(&format!("workers:{}/{}", m.host.id(), m.b.id)) {
+                    rows.extend(m.workers.iter().map(|n| BoxRef::new(n.host.id(), &n.b.id)));
+                }
+            }
+        }
+        if !self.sidebar_collapsed("boxes") {
+            rows.extend(tree.boxes.iter().map(|n| BoxRef::new(n.host.id(), &n.b.id)));
+        }
+        rows
+    }
+
     pub fn visible_box_selection(&self) -> Vec<BoxRef> {
+        if self.managers_shell() {
+            let shown = self.shell_rows();
+            return self.selection.picks().iter().filter(|p| shown.contains(p)).cloned().collect();
+        }
         let visible = self.visible_boxes();
         self.selection
             .picks()
@@ -73,6 +99,14 @@ impl State {
     }
 
     pub fn select_all_boxes(&mut self) {
+        if self.managers_shell() {
+            let host = self.active_host().map(|h| h.id().to_owned());
+            let shown = self.shell_rows();
+            let host = host.or_else(|| shown.first().map(|r| r.host.clone()));
+            let targets: Vec<_> = shown.into_iter().filter(|r| Some(&r.host) == host.as_ref()).collect();
+            self.selecting(|s, cx| s.pick_all(cx, targets));
+            return;
+        }
         let host = self.active_host().map(|h| h.id().to_owned());
         let mut targets: Vec<_> = self
             .visible_boxes()

@@ -9,6 +9,7 @@ mod boxes;
 mod connect;
 mod files;
 mod lists;
+mod shell_selection;
 mod terminals;
 
 pub(super) fn demo_host(id: &str, name: &str) -> Host {
