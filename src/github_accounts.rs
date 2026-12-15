@@ -1209,9 +1209,10 @@ impl Accounts {
                             after.rotated = Some(old);
                             Ok(())
                         }
-                        // Only a definite refusal falls back: after an unconfirmed one the secret may
-                        // already hold the new login, and a second copy would only confuse.
-                        Err(e) if e.http_status.is_some() => {
+                        // Only a definite refusal falls back: after an unconfirmed one (a server
+                        // error, or no answer) the secret may already hold the new login, and a
+                        // second copy would only confuse.
+                        Err(e) if is_refusal(e.http_status) => {
                             after.rebind = true;
                             let mut result = create(&project).map(|id| after.secret_id = id);
                             if result.is_ok() {
@@ -1226,7 +1227,10 @@ impl Accounts {
                             }
                             result
                         }
-                        Err(e) => Err(format!("Couldn’t renew the login: {}", e.message)),
+                        Err(e) => Err(format!(
+                            "Couldn’t confirm the login was renewed: {} Try again; the earlier login is unchanged until it is.",
+                            e.message
+                        )),
                     }
                 }
                 None => create(&project).map(|id| after.secret_id = id),
@@ -1234,6 +1238,13 @@ impl Accounts {
             wrap(Update::Saved { scope: project.scope.clone(), login: who, result, after })
         });
     }
+}
+
+/// The statuses by which a server says it will not rotate a secret in place (or doesn't offer it):
+/// the answers after which replacing it is the way to renew. A 5xx, or no answer at all, says
+/// nothing about whether it happened.
+fn is_refusal(status: Option<u16>) -> bool {
+    matches!(status, Some(400 | 404 | 405 | 409 | 422))
 }
 
 /// The Apps whose logins have ended and that haven't been asked about yet this visit.
@@ -1761,27 +1772,27 @@ mod tests {
     struct Recording {
         inner: crate::client::DemoClient,
         ops: std::sync::Mutex<Vec<Operation>>,
-        refuse_rotation: bool,
+        rotation_fails: Option<Option<u16>>,
     }
 
     impl crate::client::Client for Recording {
         fn perform(&self, request: &Request) -> crate::client::Result<Vec<u8>> {
             self.ops.lock().unwrap().push(request.operation);
-            if self.refuse_rotation && request.operation == Operation::RotateToken {
+            if let (Some(status), Operation::RotateToken) = (self.rotation_fails, request.operation) {
                 return Err(crate::client::ClientError {
-                    http_status: Some(400),
-                    ..crate::client::ClientError::new("Token rotation was refused (HTTP 400).")
+                    http_status: status,
+                    ..crate::client::ClientError::new(format!("Token rotation failed ({status:?})."))
                 });
             }
             self.inner.perform(request)
         }
     }
 
-    fn reconnect(refuse_rotation: bool) -> (Accounts, Vec<Operation>) {
+    fn reconnect(rotation_fails: Option<Option<u16>>) -> (Accounts, Vec<Operation>) {
         let client = Arc::new(Recording {
             inner: crate::client::DemoClient::new(false),
             ops: Default::default(),
-            refuse_rotation,
+            rotation_fails,
         });
         let project = Project {
             scope: crate::settings_catalog::Scope { host: "demo".into(), generation: 1, project: "p".into() },
@@ -1820,7 +1831,7 @@ mod tests {
     /// box bound to it keeps GitHub. Only a refusal falls back, and then it says to bind again.
     #[test]
     fn a_reconnect_renews_the_secret_in_place_and_only_a_refusal_replaces_it() {
-        let (a, ops) = reconnect(false);
+        let (a, ops) = reconnect(None);
         assert_eq!(ops.first(), Some(&Operation::RotateToken), "{ops:?}");
         assert!(
             !ops.iter().any(|o| matches!(o, Operation::CreateSecret | Operation::DeleteSecret)),
@@ -1828,13 +1839,32 @@ mod tests {
         );
         assert!(a.error.is_none(), "{:?}", a.error);
 
-        let (a, ops) = reconnect(true);
-        assert!(ops.contains(&Operation::CreateSecret) && ops.contains(&Operation::DeleteSecret), "{ops:?}");
-        assert!(
-            a.error.as_deref().is_some_and(|e| e.contains("bound to it again")),
-            "it says bound boxes need binding again: {:?}",
-            a.error
-        );
+        for refused in [400, 404, 405, 409, 422] {
+            let (a, ops) = reconnect(Some(Some(refused)));
+            assert!(
+                ops.contains(&Operation::CreateSecret) && ops.contains(&Operation::DeleteSecret),
+                "{refused}: {ops:?}"
+            );
+            assert!(
+                a.error.as_deref().is_some_and(|e| e.contains("bound to it again")),
+                "it says bound boxes need binding again: {:?}",
+                a.error
+            );
+        }
+        // A server error or no answer is not a refusal: nothing is replaced, and it says it
+        // couldn't confirm.
+        for unconfirmed in [Some(500), Some(502), Some(503), Some(429), None] {
+            let (a, ops) = reconnect(Some(unconfirmed));
+            assert!(
+                !ops.iter().any(|o| matches!(o, Operation::CreateSecret | Operation::DeleteSecret)),
+                "{unconfirmed:?}: a second copy was made: {ops:?}"
+            );
+            assert!(
+                a.error.as_deref().is_some_and(|e| e.contains("Couldn’t confirm") && e.contains("Try again")),
+                "{unconfirmed:?}: {:?}",
+                a.error
+            );
+        }
     }
 
     /// Changing computers forgets the old rows at once (#16), and a failed read or removal says so
