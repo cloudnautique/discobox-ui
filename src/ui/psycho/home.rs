@@ -470,7 +470,7 @@ pub fn action_phrase(item: &crate::approvals::Item) -> String {
         "credential" if kind == Some(RouteKind::PullRequest) => "open a pull request".into(),
         "credential" if kind == Some(RouteKind::Push) => "push a branch".into(),
         "credential" if kind == Some(RouteKind::Read) => "read the repository".into(),
-        "credential" if item.github_repo().is_some() => {
+        "credential" if routes.is_empty() && item.github_repo().is_some() => {
             match item.data["policy"]["statements"][0]["actions"][0].as_str() {
                 Some(verb) => format!(
                     "{verb} {}s",
