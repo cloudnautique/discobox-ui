@@ -199,7 +199,8 @@ pub struct Prefs {
     /// The tag to group by, for `Grouping::Tag`.
     #[serde(deserialize_with = "lenient")]
     pub box_grouping_tag_key: Option<String>,
-    /// Keys `<computer|all>\n<grouping>\n<tagKey>\n<group>` of collapsed groups.
+    /// Keys `<computer|all>\n<grouping>\n<tagKey>\n<group>` of collapsed groups; the tag key is
+    /// empty unless the grouping is by tag.
     #[serde(deserialize_with = "lenient")]
     pub collapsed_computer_repository_groups: Vec<String>,
     /// The new shell's sidebar width as the person dragged it; None is its default. Read through

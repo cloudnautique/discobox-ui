@@ -111,15 +111,15 @@ fn group_name(v: &View, grouping: Grouping, b: &Sandbox) -> String {
     }
 }
 
-/// The persisted key of a collapsed group: `<computer|all>\n<grouping>\n<tagKey>\n<group>`.
+/// The persisted key of a collapsed group: `<computer|all>\n<grouping>\n<tagKey>\n<group>`. The tag
+/// is empty unless it is what groups the list: the last one chosen stays in the preferences, and
+/// must not change what the other groupings' folds are called.
 pub(super) fn group_key(v: &View, group: &str) -> String {
-    format!(
-        "{}\n{}\n{}\n{}",
-        v.prefs.scope.as_deref().unwrap_or("all"),
-        v.prefs.box_grouping.key(),
-        v.prefs.box_grouping_tag_key.as_deref().unwrap_or(""),
-        group
-    )
+    let tag = match v.prefs.box_grouping {
+        Grouping::Tag => v.prefs.box_grouping_tag_key.as_deref().unwrap_or_default(),
+        _ => "",
+    };
+    format!("{}\n{}\n{}\n{}", v.prefs.scope.as_deref().unwrap_or("all"), v.prefs.box_grouping.key(), tag, group)
 }
 
 /// The nodes of a tree (parents before children) that `keep` admits, each under its nearest

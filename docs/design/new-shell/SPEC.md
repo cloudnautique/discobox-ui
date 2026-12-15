@@ -825,7 +825,7 @@ tab shows and its cards still answer.
 | `boxGrouping` | `parent`, `repository`, `harness`, `state`, `tag`, `none` | `parent` | §1. The classic window wrote `repository`, its default, into every file, so `repository` counts only with `boxGroupingChosen` |
 | `boxGroupingChosen` | bool | false | The grouping was picked from the menu |
 | `boxGroupingTagKey` | string | none | The tag *Group by › Tag…* uses |
-| `collapsedComputerRepositoryGroups` | list | empty | Folded groups: `<computer or all>\n<grouping>\n<tag key>\n<group>` |
+| `collapsedComputerRepositoryGroups` | list | empty | Folded groups: `<computer or all>\n<grouping>\n<tag key>\n<group>`. The tag key is empty unless the grouping is `tag` |
 
 The open/tucked state isn't persisted.
 

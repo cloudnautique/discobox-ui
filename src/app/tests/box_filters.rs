@@ -168,6 +168,48 @@ fn collapsed_groups_are_keyed_by_scope_and_grouping_and_open_while_searching() {
     assert!(s.sidebar_listing().groups.iter().all(|g| g.open), "another grouping has its own");
 }
 
+/// The tag stays chosen after the list is grouped by something else: a fold must not depend on it.
+#[test]
+fn folds_survive_a_trip_through_a_tag_grouping() {
+    let mut s = demo();
+    let folded = |s: &State| {
+        let list = s.sidebar_listing();
+        list.groups.iter().filter(|g| !g.open).map(|g| g.name.clone()).collect::<Vec<_>>()
+    };
+    s.set_grouping(Grouping::Repository, None);
+    let repository = group_names(&s)[0].clone();
+    s.toggle_group(&repository);
+    s.set_grouping(Grouping::Tag, Some("job".into()));
+    s.toggle_group("review");
+    s.set_grouping(Grouping::Repository, None);
+    assert_eq!(folded(&s), std::slice::from_ref(&repository));
+    s.set_grouping(Grouping::Tag, Some("branch".into()));
+    assert!(folded(&s).is_empty(), "each tag has its own folds");
+    s.set_grouping(Grouping::Tag, Some("job".into()));
+    assert_eq!(folded(&s), ["review"]);
+    s.set_grouping(Grouping::Repository, None);
+    s.toggle_group(&repository);
+    assert!(folded(&s).is_empty(), "it opens again");
+    assert_eq!(s.prefs.collapsed_computer_repository_groups, ["all\ntag\njob\nreview"]);
+}
+
+#[test]
+fn a_fold_belongs_to_the_computer_in_scope() {
+    let mut s = connected(vec![demo_host("a", "Alpha"), demo_host("b", "Beta")], Prefs::default());
+    s.set_grouping(Grouping::Repository, None);
+    s.set_scope(Some("b".into()));
+    let group = group_names(&s)[0].clone();
+    s.toggle_group(&group);
+    assert_eq!(s.prefs.collapsed_computer_repository_groups, [format!("b\nrepository\n\n{group}")]);
+    assert!(!s.sidebar_listing().groups[0].open);
+    for other in [Some("a".to_owned()), None] {
+        s.set_scope(other.clone());
+        assert!(s.sidebar_listing().groups.iter().all(|g| g.open), "{other:?}");
+    }
+    s.set_scope(Some("b".into()));
+    assert!(!s.sidebar_listing().groups[0].open);
+}
+
 #[test]
 fn a_search_opens_collapsed_sections_without_forgetting_they_are_collapsed() {
     let mut s = demo();
