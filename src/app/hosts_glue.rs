@@ -92,6 +92,9 @@ impl State {
             }
         };
         real.saved_connections = self.prefs.saved_connections.clone();
+        // The look the person picked in the demo (View > Classic View) is theirs to keep.
+        real.shell_layout = self.prefs.shell_layout;
+        real.shell_layout_chosen = self.prefs.shell_layout_chosen;
         if let Err(e) = real.save_to(&path) {
             self.notice = Some((format!("Couldn’t save the computer: {e}"), true));
             return false;

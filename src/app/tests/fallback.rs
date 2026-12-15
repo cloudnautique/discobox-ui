@@ -37,6 +37,25 @@ fn a_computer_added_in_the_fallback_demo_is_on_disk_and_ends_the_demo() {
     assert_eq!(s.prefs.scope, None);
 }
 
+/// sec3:t6, cc3 L-a. Classic View chosen in the fallback demo is still chosen after a computer is
+/// added, and saved with it.
+#[test]
+fn classic_view_picked_in_the_fallback_demo_survives_adding_a_computer() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("desktop.json");
+    crate::hosts::inject_no_servers_for_test();
+    let mut s = fallback(&path);
+    s.set_shell_layout(crate::prefs::ShellLayout::Classic);
+    assert!(s.prefs.shell_layout_chosen);
+    s.prefs.saved_connections.push(profile());
+    crate::hosts::sync(&mut s, None);
+    assert!(!s.is_demo());
+    assert_eq!(s.prefs.shell_layout, crate::prefs::ShellLayout::Classic);
+    let saved = Prefs::load_from(&path).unwrap();
+    assert_eq!(saved.shell_layout, crate::prefs::ShellLayout::Classic, "and on disk");
+    assert!(saved.shell_layout_chosen);
+}
+
 #[test]
 fn an_unreadable_real_prefs_file_is_never_overwritten_by_the_fallback() {
     let dir = tempfile::tempdir().unwrap();
