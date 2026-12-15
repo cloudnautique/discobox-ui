@@ -70,19 +70,33 @@ pub(super) fn secret_routes(owners: &[String]) -> Vec<Value> {
 }
 
 pub(super) fn secret_value(tokens: &gh::Tokens, client_id: &str, endpoints: &Endpoints) -> zeroize::Zeroizing<String> {
+    /// The login as the server stores it. Its fields borrow the tokens, so no second, unwiped copy
+    /// of them is made on the way to the text (sec:t40, cc:t47).
+    #[derive(serde::Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Login<'a> {
+        token: &'a str,
+        refresh_token: &'a str,
+        token_url: String,
+        client_id: &'a str,
+        token_request_encoding: &'static str,
+        access_token_expires_at: Option<i64>,
+    }
     // `accessTokenExpiresAt` is unix milliseconds (SecretValue in the server's API).
     let expires = tokens.expires_in.map(|s| chrono::Utc::now().timestamp_millis() + (s as i64) * 1000);
-    zeroize::Zeroizing::new(
-        json!({
-            "token": tokens.access.as_str(),
-            "refreshToken": tokens.refresh.as_ref().map(|r| r.as_str()).unwrap_or(""),
-            "tokenUrl": format!("{}/login/oauth/access_token", endpoints.web),
-            "clientId": client_id,
-            "tokenRequestEncoding": "form",
-            "accessTokenExpiresAt": expires,
-        })
-        .to_string(),
-    )
+    let login = Login {
+        token: tokens.access.as_str(),
+        refresh_token: tokens.refresh.as_ref().map_or("", |r| r.as_str()),
+        token_url: format!("{}/login/oauth/access_token", endpoints.web),
+        client_id,
+        token_request_encoding: "form",
+        access_token_expires_at: expires,
+    };
+    // Room for all of it up front, so the buffer never moves and leaves a half behind.
+    let room = 256 + login.token.len() + login.refresh_token.len() + login.token_url.len() + client_id.len();
+    let mut bytes = zeroize::Zeroizing::new(Vec::with_capacity(room));
+    serde_json::to_writer(&mut *bytes, &login).expect("a login is JSON");
+    zeroize::Zeroizing::new(String::from_utf8(std::mem::take(&mut *bytes)).expect("JSON is UTF-8"))
 }
 
 /// The device flow, start to finish: a code (announced as soon as there is one), the wait for the
