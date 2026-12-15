@@ -3,8 +3,9 @@
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
 import type { SettingsModel } from "../model";
-import { Button, CAPTION, MenuButton } from "../widgets";
+import { Button, MenuButton } from "../widgets";
 import { Form, Line, Note, Section } from "./form";
+import { CAPTION } from "../kit/text";
 
 /** A binding row: its title, the field, and the field's error beneath when it has one. */
 function Binding(p: { title: string; field: string; error?: string }) {

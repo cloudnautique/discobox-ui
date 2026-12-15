@@ -1,15 +1,8 @@
 // The app's small controls and text styles, as src/ui/widgets.rs and theme::font draw them.
 // Shared by every view.
-import type { IconName, TextProps } from "@rune/ui";
+import type { IconName } from "@rune/ui";
 
-export const CAPTION: TextProps = { size: 10.5, color: "text-secondary" };
-export const CAPTION_SEMIBOLD: TextProps = { size: 10.5, weight: "semibold", color: "text" };
-export const MONO_CAPTION: TextProps = { size: 10.5, mono: true, color: "text" };
-export const CALLOUT: TextProps = { size: 12, color: "text" };
-export const CALLOUT_SECONDARY: TextProps = { size: 12, color: "text-secondary" };
-export const CALLOUT_MEDIUM: TextProps = { size: 12, weight: "medium", color: "text" };
-export const CALLOUT_SEMIBOLD: TextProps = { size: 12, weight: "semibold", color: "text" };
-export const HEADLINE: TextProps = { size: 13, weight: "semibold", color: "text" };
+import { CALLOUT, CALLOUT_MEDIUM } from "./kit/text";
 
 type Press = () => void;
 

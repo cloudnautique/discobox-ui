@@ -4,9 +4,10 @@
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
 import type { CatalogPage, CredentialMode, SettingsModel } from "../model";
-import { Button, CAPTION, MenuButton } from "../widgets";
+import { Button, MenuButton } from "../widgets";
 import { Line, Note, Section } from "./form";
 import { github } from "./github";
+import { CAPTION } from "../kit/text";
 
 const CREDENTIAL_ACTIONS: [CredentialMode, string][] = [
   ["rotate", "Rotate token…"],

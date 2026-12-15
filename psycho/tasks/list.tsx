@@ -5,7 +5,8 @@
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
 import type { TaskCard, TaskLink, TaskListModel, TaskWork } from "../model";
-import { Button, CALLOUT_SEMIBOLD, CAPTION, CAPTION_SEMIBOLD, HEADLINE, Hairline } from "../widgets";
+import { Button, Hairline } from "../widgets";
+import { CALLOUT_SEMIBOLD, CAPTION, CAPTION_SEMIBOLD, HEADLINE } from "../kit/text";
 
 function Link({ link }: { link: TaskLink }) {
   return (

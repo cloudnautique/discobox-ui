@@ -3,7 +3,7 @@
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
 import type { Pref } from "../model";
-import { CALLOUT_SEMIBOLD, CAPTION } from "../widgets";
+import { CALLOUT_SEMIBOLD, Caption } from "../kit/text";
 
 /** A titled card of rows, as `.formStyle(.grouped)` draws a Section. */
 export function Section(p: { title?: string; rows: Child[] }) {
@@ -26,10 +26,6 @@ export function Section(p: { title?: string; rows: Child[] }) {
   );
 }
 
-export function Caption({ text }: { text: string }) {
-  return <text {...CAPTION} wrap w="full">{text}</text>;
-}
-
 /** One labelled row: the label on the left, its control on the right, a caption beneath. */
 export function Line(p: { label: string; control: Child; caption?: string }) {
   return (
@@ -38,7 +34,7 @@ export function Line(p: { label: string; control: Child; caption?: string }) {
         <text size={13} color="text" noWrap grow={1}>{p.label}</text>
         {p.control}
       </row>
-      {p.caption !== undefined && <Caption text={p.caption} />}
+      {p.caption !== undefined && <Caption fullWidth text={p.caption} />}
     </col>
   );
 }
@@ -47,7 +43,7 @@ export function Line(p: { label: string; control: Child; caption?: string }) {
 export function Note({ text }: { text: string }) {
   return (
     <col px={12} py={9}>
-      <Caption text={text} />
+      <Caption fullWidth text={text} />
     </col>
   );
 }

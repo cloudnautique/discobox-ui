@@ -3,8 +3,9 @@
 // replaced.
 import { dispatch } from "@app";
 import type { ManagerTab, BoxHeaderModel, WorkerTab, WorkspaceHeaderModel } from "../model";
-import { Avatar, Btn, Dot, Pill, T, boxAttention, boxRunning } from "../shell/kit";
-import { Button, CALLOUT, CALLOUT_MEDIUM, CAPTION, IconButton, MenuButton } from "../widgets";
+import { Avatar, Btn, Dot, Pill, boxAttention, boxRunning } from "../shell/kit";
+import { Button, IconButton, MenuButton } from "../widgets";
+import { CALLOUT, CALLOUT_MEDIUM, CAPTION, T } from "../kit/text";
 
 /** A 1 pt border along the bottom edge, inside the padding (`border_sides`). */
 function BottomBorder() {

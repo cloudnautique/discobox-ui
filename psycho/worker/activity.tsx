@@ -2,7 +2,8 @@
 // first, with a rail of who asked and the box's facts.
 import { dispatch } from "@app";
 import type { ActivityModel, Asked, Step } from "../model";
-import { Avatar, Btn, Label, Link, T } from "../shell/kit";
+import { Avatar, Btn, Link } from "../shell/kit";
+import { Label, T } from "../kit/text";
 
 function Marker({ state, animate }: { state: string; animate: boolean }) {
   if (state === "waiting") return <row w={22} h={22} center><statusLight light="attention" /></row>;

@@ -4,7 +4,8 @@
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
 import type { JobRow, ManagerPageModel, Need, ReportRow, WorkerRow } from "../model";
-import { Btn, Dot, Hairline, Light, Link, T, boxAttention, boxRunning } from "../shell/kit";
+import { Btn, Dot, Hairline, Light, Link, boxAttention, boxRunning } from "../shell/kit";
+import { T } from "../kit/text";
 
 const JOBS_HELP = "Jobs are the manager’s own. It wakes itself in its box, does the job, writes a report there, and sets its next wake.";
 

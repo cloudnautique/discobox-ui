@@ -1,7 +1,7 @@
 // A box's facts and tags: what the separate Details view listed, now shown in the panel's Details
 // section (and in the classic inspector's Box and Tags sections, so both say the same).
 import type { Fact, Tag } from "../model";
-import { CALLOUT_MEDIUM, CALLOUT_SECONDARY, HEADLINE } from "../widgets";
+import { CALLOUT_MEDIUM, CALLOUT_SECONDARY, HEADLINE } from "../kit/text";
 
 export function BoxFacts({ facts, description, heading = true }: { facts: Fact[]; description?: string | undefined; heading?: boolean }) {
   return (

@@ -4,8 +4,9 @@
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
 import type { AccountRow, AppRow, CatalogPage, FlowModel, GithubModel } from "../model";
-import { Button, CALLOUT_SEMIBOLD, CAPTION, HEADLINE } from "../widgets";
+import { Button } from "../widgets";
 import { Note, Section } from "./form";
+import { CALLOUT_SEMIBOLD, CAPTION, HEADLINE } from "../kit/text";
 
 const INTRO =
   "The GitHub logins Discobox can act as. Connect one by signing in on github.com; the computer keeps it signed in, so boxes keep working with this app closed.";

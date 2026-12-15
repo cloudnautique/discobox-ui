@@ -4,11 +4,12 @@
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
 import type { SettingsModel, Theme } from "../model";
-import { Button, CAPTION, MenuButton } from "../widgets";
+import { Button, MenuButton } from "../widgets";
 import { Form, Line, Note, Section, Switch } from "./form";
 import { catalog } from "./catalog";
 import { connections } from "./connections";
 import { keybindings } from "./keybindings";
+import { CAPTION } from "../kit/text";
 
 const THEMES: Theme[] = ["system", "light", "dark"];
 const THEME_TITLES = ["System", "Light", "Dark"];

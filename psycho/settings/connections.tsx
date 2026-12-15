@@ -3,8 +3,8 @@
 import { dispatch } from "@app";
 import type { Child, Color, IconName } from "@rune/ui";
 import type { ConnectionRow, RowTone, SettingsModel } from "../model";
-import { Button, CALLOUT_MEDIUM, CAPTION } from "../widgets";
-import { Caption } from "./form";
+import { Button } from "../widgets";
+import { CALLOUT_MEDIUM, CAPTION, Caption } from "../kit/text";
 
 const TONES: Record<RowTone, Color> = {
   connected: "success",
@@ -73,7 +73,7 @@ export function connections(m: SettingsModel) {
           <text size={13} color="text" noWrap>This computer’s name</text>
           <slot name="computer-name" />
         </row>
-        <Caption text="Used in the sidebar and remote peer registration commands. Leave blank to use the system computer name." />
+        <Caption fullWidth text="Used in the sidebar and remote peer registration commands. Leave blank to use the system computer name." />
       </col>
       <col w="full" grow={1} minH={160} radius={8} fill="canvas" border="border" borderWidth={1} scrollY>
         <col w="full">{list}</col>
@@ -94,7 +94,7 @@ export function connections(m: SettingsModel) {
             {...dim(c.connect.enabled)} onPress={() => dispatch({ type: "connectComputer", id: selectedId(m)! })} />
         )}
       </row>
-      <Caption text="Show Boxes returns to the main window and shows boxes on this computer. Other computers stay connected." />
+      <Caption fullWidth text="Show Boxes returns to the main window and shows boxes on this computer. Other computers stay connected." />
     </col>
   );
 }

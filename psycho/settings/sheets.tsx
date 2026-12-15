@@ -3,9 +3,10 @@
 import { dispatch } from "@app";
 import type { Child, IconName } from "@rune/ui";
 import type { EditorModel, SettingsSheet } from "../model";
-import { Button, HEADLINE, MenuButton, MONO_CAPTION } from "../widgets";
-import { Caption, Line, Note, Section } from "./form";
+import { Button, MenuButton } from "../widgets";
+import { Line, Note, Section } from "./form";
 import { credential } from "./credential";
+import { Caption, HEADLINE, MONO_CAPTION } from "../kit/text";
 
 const PLACEHOLDER_LABEL = { remote: "Server address", http: "Server address", socket: "Socket address" };
 
@@ -25,8 +26,8 @@ function Disclosure(p: { name: string; title: string; open: boolean; onPress: ()
 function Enrollment({ e }: { e: EditorModel }) {
   return (
     <col px={24} pb={10} gap={8}>
-      <Caption text="On the remote computer, enroll this app’s peer ID with Discobox. It uses the OS secure store and can import an existing CLI identity." />
-      {e.loadingIdentity && <Caption text="Loading identity…" />}
+      <Caption fullWidth text="On the remote computer, enroll this app’s peer ID with Discobox. It uses the OS secure store and can import an existing CLI identity." />
+      {e.loadingIdentity && <Caption fullWidth text="Loading identity…" />}
       {e.peerId === undefined ? (
         <row>
           <Button key="show-peer-id" title="Show My Peer ID" disabled={e.loadingIdentity}
@@ -55,14 +56,14 @@ function Advanced({ e }: { e: EditorModel }) {
           <switch name="direct-only" label="Direct connections only" on={e.directOnly}
             onToggle={() => dispatch({ type: "setDirectOnly", on: !e.directOnly })} />
         </row>,
-        <Caption text="Requires an ?addr=IP:port hint. Relays and discovery are disabled." />,
+        <Caption fullWidth text="Requires an ?addr=IP:port hint. Relays and discovery are disabled." />,
         <row w="full" gap={10} align="center" opacity={e.directOnly ? 0.45 : 1}>
           <text size={13} color="text" noWrap>HTTPS relay URLs</text>
           <slot name="relay-urls" />
         </row>,
       ]}
-      <Caption text="Testing checks access without switching your active workspace." />
-      {e.kind === "socket" && <Caption text="Use unix:// for the default server on this computer." />}
+      <Caption fullWidth text="Testing checks access without switching your active workspace." />
+      {e.kind === "socket" && <Caption fullWidth text="Use unix:// for the default server on this computer." />}
     </col>
   );
 }
@@ -103,7 +104,7 @@ function editor(e: EditorModel) {
             </row>
           )}
           {e.error !== undefined && <text size={12} color="warning" selectable wrap w="full">{e.error}</text>}
-          <Caption text="Save now and finish setup later. Testing is optional." />
+          <Caption fullWidth text="Save now and finish setup later. Testing is optional." />
         </col>
       </col>
     </col>
@@ -116,7 +117,7 @@ export function settingsSheet(_view: unknown, m: SettingsSheet) {
       return (
         <col w="full" gap={10}>
           <text {...HEADLINE}>Remove saved computer?</text>
-          <Caption
+          <Caption fullWidth
             text={`Remove ${m.name}? This removes the saved address. Access and any active connection remain available.`} />
         </col>
       );

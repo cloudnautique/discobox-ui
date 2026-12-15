@@ -8,11 +8,8 @@ import type {
   ConfigFile, Diff, FileChange, FileFlag, FileGroupKind, HarnessDetails, HarnessModel, HarnessReview, LoginChange,
   LoginKind, Receipt, SavedLogin,
 } from "../model";
-import { Button, CALLOUT, CALLOUT_SECONDARY, CALLOUT_SEMIBOLD, CAPTION, MONO_CAPTION } from "../widgets";
-
-function Label({ text }: { text: string }) {
-  return <text {...CALLOUT_SEMIBOLD} wrap>{text}</text>;
-}
+import { Button } from "../widgets";
+import { CALLOUT, CALLOUT_SECONDARY, CAPTION, Label, MONO_CAPTION } from "../kit/text";
 
 function Note({ text }: { text: string }) {
   return <text {...CALLOUT_SECONDARY} wrap>{text}</text>;
@@ -25,7 +22,7 @@ function Warning({ text }: { text: string }) {
 function Card({ title, children }: { title: string; children?: Child }) {
   return (
     <col w="full" gap={8} pad={12} radius={6} fill="chrome" border="border" borderWidth={1}>
-      <Label text={title} />
+      <Label variant="wrapped">{title}</Label>
       {children}
     </col>
   );
@@ -46,7 +43,7 @@ function Toggle(p: { name: string; title: string; on: boolean; disabled: boolean
     <semantics checked={p.on}>
       <row gap={8} align="center" role="checkbox" label={p.title} focusable disabled={p.disabled} onPress={p.onPress}>
         <switch name={p.name} on={p.on} enabled={!p.disabled} label={p.title} focusable={false} />
-        <Label text={p.title} />
+        <Label variant="wrapped">{p.title}</Label>
       </row>
     </semantics>
   );
@@ -108,7 +105,7 @@ function File({ file }: { file: ConfigFile }) {
 function details(m: HarnessModel, d: HarnessDetails): Child[] {
   const logins: Child[] = d.logins.length === 0
     ? [
-      <Label text="No shared login saved" />,
+      <Label variant="wrapped">No shared login saved</Label>,
       <Note text="Sign in inside a box, then save its login here for other boxes using this harness." />,
     ]
     : d.logins.map((login) => <Login login={login} />);
@@ -228,7 +225,7 @@ function LoginRows({ login }: { login: LoginChange }) {
     .filter((part) => part !== undefined)
     .join(" · ");
   return [
-    <Label text={login.account ?? "Shared login"} />,
+    <Label variant="wrapped">{login.account ?? "Shared login"}</Label>,
     summary !== "" && <Note text={summary} />,
     <Note text={login.replaces.length === 0
       ? "No existing shared login reported for this variable."
@@ -285,7 +282,7 @@ function FileRows({ file }: { file: FileChange }) {
 
 function review(m: HarnessModel, r: HarnessReview): Child[] {
   const out: Child[] = [
-    <Label text={heading(r)} />,
+    <Label variant="wrapped">{heading(r)}</Label>,
     <Note text={`Save for ${m.name} · ${m.computer} · project ${m.project}.`} />,
     <Note text="This updates the shared login and settings for this harness on this server. Other computers and account variants are separate. New boxes receive the saved settings; existing boxes keep their local settings. Replacing a shared login affects boxes already using that credential. Settings may include hooks and commands." />,
     <Button key="harness-open-source" title="Open source box" disabled={m.blocked}
@@ -299,7 +296,7 @@ function review(m: HarnessModel, r: HarnessReview): Child[] {
     }
   } else if (!r.canSave && !r.canDiscard) {
     out.push(
-      <Label text="No changes to save" />,
+      <Label variant="wrapped">No changes to save</Label>,
       <Note text="After signing in or changing settings, wait briefly and check again." />,
     );
   }

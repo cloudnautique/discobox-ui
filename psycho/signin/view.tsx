@@ -3,7 +3,8 @@
 // with what to do beside it. Nothing is saved until the person presses Save this sign-in.
 import { dispatch } from "@app";
 import type { SignInModel } from "../model";
-import { Btn, Dot, Hairline, Label, T } from "../shell/kit";
+import { Btn, Dot, Hairline } from "../shell/kit";
+import { Label, T } from "../kit/text";
 
 const WHY = "Signing in happens in a box of its own, the way the command line does it. When the sign-in is done, you save it once and every box that runs this harness has it. The box is removed afterwards.";
 

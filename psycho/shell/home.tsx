@@ -5,7 +5,8 @@
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
 import type { BoxItem, BriefingRun, HomeComputer, HomeFeedRow, HomeGo, HomeManager, HomeModel, HomeNeed, HomeWorker, NeedCard, AnsweredCard } from "../model";
-import { Avatar, Btn, Dot, Hairline, Light, Link, T, boxAttention, boxRunning } from "./kit";
+import { Avatar, Btn, Dot, Hairline, Light, Link, boxAttention, boxRunning } from "./kit";
+import { Heading, T } from "../kit/text";
 
 /** A box's light, as the sidebar draws it (`lightOf` in sidebar.tsx). */
 function lightOf(b: BoxItem): "attention" | "working" | "done" | "idle" {
@@ -85,15 +86,6 @@ function FirstRun({ m }: { m: HomeModel }) {
 }
 
 /** `tall`: the height of the New manager button, so side-by-side column headings share a line. */
-function Heading(p: { children: string; right?: Child; tall?: boolean }) {
-  return (
-    <row w="full" gap={10} align="center" {...(p.tall === true ? { h: 30 } : {})}>
-      <text size={14} weight={600} color="text" role="heading" label={p.children} grow={1}>{p.children}</text>
-      {p.right}
-    </row>
-  );
-}
-
 function go(g: HomeGo) {
   switch (g.to) {
     case "request": return () => dispatch({ type: "shell", action: { what: "review", host: g.host, kind: g.kind, id: g.id } });
@@ -110,7 +102,7 @@ function Needs({ needs, heading }: { needs: HomeNeed[]; heading: boolean }) {
   if (needs.length === 0) return <box />;
   return (
     <col key="home-needs" w="full" gap={8}>
-      {heading && <Heading right={<text {...T.caption}>{`${needs.length} waiting`}</text>}>Needs you</Heading>}
+      {heading && <Heading variant="with-action" right={<text {...T.caption}>{`${needs.length} waiting`}</text>}>Needs you</Heading>}
       <Card accent pad={0} gap={0}>
         {needs.map((n, i) => {
           const onPress = go(n.go);
@@ -255,7 +247,7 @@ function Feed(p: { feed: HomeFeedRow[]; title: string; wide: boolean }) {
   const feed = quiet ? p.feed.slice(0, 4) : p.feed;
   return (
     <col key="home-feed" w="full" gap={8}>
-      <Heading tall>{p.title}</Heading>
+      <Heading variant="with-action" tall>{p.title}</Heading>
       <Card pad={14} gap={2}>
         {feed.length === 0 && <text {...T.caption}>Nothing since you were here.</text>}
         {feed.map((e, i) => (
@@ -276,7 +268,7 @@ function Computers(p: { computers: HomeComputer[]; wide: boolean }) {
   const computers = p.computers;
   return (
     <col key="home-computers" w="full" gap={8} {...(p.wide ? { grow: 1 } : {})}>
-      <Heading>Your computers</Heading>
+      <Heading variant="with-action">Your computers</Heading>
       {computers.length === 0 && <Card pad={12} fill={p.wide}><text {...T.caption}>No computer is connected.</text></Card>}
       {computers.map((c, i) => (
         <col key={`home-computer-${c.host}`} w="full" {...(p.wide && i === computers.length - 1 ? { grow: 1 } : {})}>
@@ -349,7 +341,7 @@ export function home(_view: unknown, m: HomeModel) {
       : undefined;
   const managers = (
     <col key="home-managers" w="full" gap={8} {...(m.wide ? { grow: 1 } : {})}>
-      <Heading right={ask} tall>Your managers</Heading>
+      <Heading variant="with-action" right={ask} tall>Your managers</Heading>
       {m.managers.map((g, i) => <ManagerCard g={g} animate={m.animate} fill={m.wide && i === m.managers.length - 1} />)}
     </col>
   );

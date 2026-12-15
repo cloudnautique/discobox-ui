@@ -5,22 +5,14 @@
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
 import type { CheckStep, HarnessCard, HarnessTab, HarnessesPageModel, LimitCard, LimitWindow, NoUsage, UsagePageModel } from "../model";
-import { Btn, Dot, Label, Link, T, Tile } from "../shell/kit";
+import { Btn, Dot, Link, Tile } from "../shell/kit";
+import { Heading, T } from "../kit/text";
 
 const INTRO = "Every box runs a harness: the coding agent that works in it. Here is each one Discobox has, how it signs in, and which one new managers run. Signing one in sets it up for every box that runs it.";
 const CHECK_HELP = "The check starts a short-lived box on this harness, asks it to say hello, then removes the box. A pass means the harness started, signed in and answered; a failure names the step that failed and why.";
 const USAGE_INTRO = "Each harness’s limits and when they reset. Each harness runs on its own plan; Discobox doesn’t bill for it.";
 const WHERE = "Limits and resets: the latest quota reading the proxy recorded, from a Claude or ChatGPT sign-in. Discobox doesn’t keep the history yet, and no harness reports dollars or tokens.";
 const DEFAULT_HELP = "The default can’t be signed out. Make another harness the default first.";
-
-function Heading(p: { title: string; help?: string }) {
-  return (
-    <col w="full" gap={3} pt={6}>
-      <Label>{p.title}</Label>
-      {p.help !== undefined && <text {...T.caption} wrap>{p.help}</text>}
-    </col>
-  );
-}
 
 function Pill(p: { children: string; hot?: boolean }) {
   const hot = p.hot === true;
@@ -252,14 +244,14 @@ export function harnessesPage(_view: unknown, m: HarnessesPageModel) {
   }
   return (
     <Page tab="harnesses" intro={INTRO}>
-      <Heading title="HARNESSES" help="New managers run the default. A manager keeps the harness it started with." />
+      <Heading variant="with-help" text="HARNESSES" help="New managers run the default. A manager keeps the harness it started with." />
       {m.error !== undefined && !m.loaded && <text {...T.caption} color="accent" wrap>{m.error}</text>}
       {!m.loaded && m.error === undefined && <text {...T.caption}>Reading harnesses…</text>}
       {m.defaultError !== undefined && <text {...T.caption} color="accent" wrap>{m.defaultError}</text>}
       <Grid cards={m.cards} columns={m.columns} animate={m.animate} />
       {m.cards.some((c) => c.isDefault && c.setUp && c.canSignOut) && <text {...T.caption} color="text-tertiary" wrap>{DEFAULT_HELP}</text>}
       {m.cards.some((c) => c.setUp) && <text {...T.caption} color="text-tertiary" wrap>{`Run the check: ${CHECK_HELP}`}</text>}
-      <Heading title="ONBOARDING" />
+      <Heading variant="with-help" text="ONBOARDING" />
       <Onboarding resume={m.resume} />
     </Page>
   );

@@ -5,7 +5,8 @@ import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
 import type { Choice, ComputerChoice, Elsewhere, HarnessStepModel } from "../model";
 import type { CheckStep } from "../model";
-import { Btn, Dot, Hairline, Label, Link, T, Tile } from "../shell/kit";
+import { Btn, Dot, Hairline, Link, Tile } from "../shell/kit";
+import { Label, T } from "../kit/text";
 
 const INTRO = "Every box runs a harness: the coding agent that works in it. Nothing runs without one, so it comes first. Pick one, sign it in, and check that it runs. It then sets you up in a conversation, running in a box of its own, and your managers run it too.";
 const CHECK_HELP = "The check starts a short-lived box on this harness, asks it to say hello, then removes the box. A pass means the harness started, signed in and answered; a failure names the step that failed and why. Fix it and run the check again, or pick another harness.";

@@ -2,15 +2,7 @@
 // sheet around it and its Done button stay Rust. A leader command runs when pressed.
 import { dispatch } from "@app";
 import type { CommandsModel } from "../model";
-import { CAPTION, HEADLINE, MONO_CAPTION } from "../widgets";
-
-function Heading({ text }: { text: string }) {
-  return <text {...HEADLINE}>{text}</text>;
-}
-
-function Caption({ text }: { text: string }) {
-  return <text {...CAPTION} wrap w="full">{text}</text>;
-}
+import { Caption, HEADLINE, Heading, MONO_CAPTION } from "../kit/text";
 
 /** `command-NewShell`: the Rust sheet's keys, by variant name. */
 function commandKey(id: string): string {
@@ -26,8 +18,8 @@ export function commands(_view: unknown, m: CommandsModel) {
       </row>
       <col w="full" maxH={560} scrollY>
         <col w="full" px={20} pb={16} gap={10}>
-          <Heading text={m.mac ? "macOS shortcuts" : "Shortcuts"} />
-          <Caption text="Press these shortcuts directly; no leader needed." />
+          <Heading variant="plain" text={m.mac ? "macOS shortcuts" : "Shortcuts"} />
+          <Caption fullWidth text="Press these shortcuts directly; no leader needed." />
           {m.shortcuts.map((s) => (
             <row w="full">
               <text size={13} color="text" noWrap grow={1}>{s.title}</text>
@@ -35,8 +27,8 @@ export function commands(_view: unknown, m: CommandsModel) {
             </row>
           ))}
           <box w="full" h={1} fill="border" />
-          <Heading text="Leader shortcuts" />
-          <Caption
+          <Heading variant="plain" text="Leader shortcuts" />
+          <Caption fullWidth
             text={`Press ${m.leader}, release it, then press a key below. Press the leader twice to send it to the terminal.`} />
           {m.commands.map((c) => (
             <row key={commandKey(c.command)} w="full" py={2} radius={4} cursor="pointer" hover="hover" role="button"

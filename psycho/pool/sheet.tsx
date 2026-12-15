@@ -5,7 +5,8 @@
 import { dispatch } from "@app";
 import type { Child, Color } from "@rune/ui";
 import type { PoolBox, PoolConfirmModel, PoolHealth, PoolModel, PoolSheetModel } from "../model";
-import { Button, CALLOUT, CALLOUT_SEMIBOLD, CAPTION, Hairline } from "../widgets";
+import { Button, Hairline } from "../widgets";
+import { CALLOUT, CALLOUT_SEMIBOLD, CAPTION, Label } from "../kit/text";
 
 const NOTE = { ...CAPTION, wrap: true } as const;
 const CACHE_NOTE =
@@ -13,10 +14,6 @@ const CACHE_NOTE =
 
 function Note({ children }: { children: string }) {
   return <text {...NOTE}>{children}</text>;
-}
-
-function Label({ children }: { children: string }) {
-  return <text {...CALLOUT_SEMIBOLD}>{children}</text>;
 }
 
 function StatusLine({ name, value }: { name: string; value: string }) {
@@ -98,7 +95,7 @@ function Inventory({ m, pool, tail }: { m: PoolSheetModel; pool: PoolModel; tail
       {pool.storage?.age !== undefined &&
         <Note>{`Storage breakdown measured ${pool.storage.age} ago; updates less often than CPU and memory.`}</Note>}
       <Note>{CACHE_NOTE}</Note>
-      <Label>{pool.boxes.length === 0 ? "Boxes in this pool" : `Boxes in this pool · ${pool.boxes.length}`}</Label>
+      <Label variant="strong">{pool.boxes.length === 0 ? "Boxes in this pool" : `Boxes in this pool · ${pool.boxes.length}`}</Label>
       {pool.boxes.length === 0 ? <Note>No boxes in this pool.</Note> : [
         <row gap={8} px={10}>
           <text {...CALLOUT_SEMIBOLD} grow={1}>Box</text>
@@ -137,10 +134,10 @@ function Confirmation({ c, tail }: { c: PoolConfirmModel; tail: Child }) {
       <Note>{c.clear
         ? "Every running box on this pool will stop, including boxes started by another client while this window is open."
         : "Stop the selected demo boxes."}</Note>
-      {c.boxes.map((title) => <Label>{title}</Label>)}
+      {c.boxes.map((title) => <Label variant="strong">{title}</Label>)}
       {c.clear && [
         <Note>Removes shared package and tool caches, Docker build caches, proxy downloads, and images pushed to the pool registry. Pushed images must be pushed again.</Note>,
-        <Label>Workspaces, source files, configuration, and secrets are kept. Boxes are not restarted automatically.</Label>,
+        <Label variant="strong">Workspaces, source files, configuration, and secrets are kept. Boxes are not restarted automatically.</Label>,
       ]}
       {tail}
     </col>

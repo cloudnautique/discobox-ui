@@ -6,7 +6,8 @@ import type { Child } from "@rune/ui";
 import type { PanelModel, PanelTab, UsageLine, WorkerRow } from "../model";
 import { BoxFacts, Tags } from "../inspector/facts";
 import { Services } from "../inspector/services";
-import { Btn, Dot, Hairline, Label, Light, Link, T, boxAttention, boxRunning } from "../shell/kit";
+import { Btn, Dot, Hairline, Light, Link, boxAttention, boxRunning } from "../shell/kit";
+import { Label, Muted, T } from "../kit/text";
 
 const TABS: [string, PanelTab][] = [["Overview", "overview"], ["Details", "details"], ["Services", "services"], ["Workers", "workers"], ["Activity", "activity"]];
 
@@ -22,10 +23,6 @@ function Section(p: { t: string; n?: string; action?: Child; children?: Child })
       {p.children}
     </col>
   );
-}
-
-function Muted(p: { children: string }) {
-  return <text {...T.caption} color="text-tertiary" wrap w="full">{p.children}</text>;
 }
 
 function Needs({ m }: { m: PanelModel }) {

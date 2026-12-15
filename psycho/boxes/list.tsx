@@ -4,7 +4,8 @@
 import { dispatch } from "@app";
 import type { IconName, UiEvent } from "@rune/ui";
 import type { BoxItem, BoxListModel, BoxRow, GroupKind } from "../model";
-import { Button, CALLOUT, CALLOUT_MEDIUM, CAPTION } from "../widgets";
+import { Button } from "../widgets";
+import { CALLOUT, CALLOUT_MEDIUM, CAPTION } from "../kit/text";
 
 const GROUP_ICONS: Record<GroupKind, IconName> = {
   repository: "folder",

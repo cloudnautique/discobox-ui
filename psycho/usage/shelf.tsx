@@ -4,7 +4,8 @@
 import { dispatch } from "@app";
 import type { IconName } from "@rune/ui";
 import type { ComputerCard, QuotaBar, UsageShelfModel } from "../model";
-import { Button, CAPTION, CAPTION_SEMIBOLD, Hairline, MONO_CAPTION } from "../widgets";
+import { Button, Hairline } from "../widgets";
+import { CAPTION, CAPTION_SEMIBOLD, MONO_CAPTION } from "../kit/text";
 
 function Bar({ bar }: { bar: QuotaBar }) {
   return (

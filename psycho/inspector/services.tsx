@@ -3,18 +3,10 @@
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
 import type { Action, Port, ServiceRow, ServicesModel, TaskServicesModel } from "../model";
-import { Button, CALLOUT, CALLOUT_MEDIUM, CALLOUT_SECONDARY, CAPTION, HEADLINE, Hairline, IconButton, MenuButton } from "../widgets";
+import { Button, Hairline, IconButton, MenuButton } from "../widgets";
+import { CALLOUT, CALLOUT_MEDIUM, CALLOUT_SECONDARY, CAPTION, HEADLINE, Heading } from "../kit/text";
 
 const capitalized = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-
-function Heading(p: { title: string; glyph: "monitor" | "network" }) {
-  return (
-    <row gap={7} align="center">
-      <icon size={14} color="text-secondary">{p.glyph}</icon>
-      <text {...CALLOUT_MEDIUM}>{p.title}</text>
-    </row>
-  );
-}
 
 function Finding() {
   return (
@@ -95,13 +87,13 @@ export function Services({ m, send = dispatch, embedded = false }: { m: Services
       {m.errors.map((message) => <wrapAnywhere font="callout" color="text-secondary" selectable>{message}</wrapAnywhere>)}
       {m.finding && <Finding />}
       {m.desktop.length > 0 && [
-        <Heading title="Desktop" glyph="monitor" />,
+        <Heading variant="with-icon" text="Desktop" glyph="monitor" />,
         m.desktop.map((port) => <PortRow m={m} send={send} port={port} showName={false} />),
         <Hairline />,
       ]}
       {m.rows.map((row) => [<Service m={m} send={send} row={row} />, <Hairline />])}
       {m.other.length > 0 && [
-        <Heading title="Other ports" glyph="network" />,
+        <Heading variant="with-icon" text="Other ports" glyph="network" />,
         m.other.map((port) => <PortRow m={m} send={send} port={port} showName={true} />),
       ]}
       {m.empty && <text {...CALLOUT_SECONDARY}>No services or ports reported.</text>}

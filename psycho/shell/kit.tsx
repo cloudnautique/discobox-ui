@@ -1,18 +1,8 @@
 // The new shell's small pieces, in the app's palette roles (docs/design/new-shell/DESIGN.md:
 // greys plus the accent; the wireframes' tokens become `theme::Palette` roles).
 import { hex } from "@rune/ui";
-import type { Child, Color, TextProps } from "@rune/ui";
+import type { Child, Color } from "@rune/ui";
 import type { Avatar as AvatarModel, BoxItem } from "../model";
-
-export const T = {
-  caption: { size: 11.5, color: "text-secondary" } as TextProps,
-  label: { size: 12, weight: 600, color: "text-tertiary" } as TextProps,
-};
-
-/** A section's small heading, in sentence case. */
-export function Label(p: { children: string }) {
-  return <text {...T.label} role="heading" label={p.children} noWrap>{p.children}</text>;
-}
 
 /** A manager's hue and the tint its workers wear (docs/design/act4/tokens.json, `managerHue`). */
 const HUES: Record<string, { base: string; tint: string }> = {
