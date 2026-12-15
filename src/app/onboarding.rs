@@ -567,6 +567,9 @@ impl Onboarding {
 
 pub struct Reply {
     host: String,
+    /// The harness it was started with: a retry and a late answer keep the computer and harness
+    /// that were confirmed, whatever step 1 shows by then.
+    harness: String,
     generation: u64,
     /// The create asked for `discoboxApi`.
     with_api: bool,
@@ -619,6 +622,15 @@ impl State {
             .and_then(|(host, id)| offered.iter().find(|o| o.host == host && o.config.id == *id));
         let remembered = self.prefs.shell_onboarding_computer.as_deref();
         let there = |o: &&Offered| remembered == Some(o.host);
+        // A computer the person picked that is connected but offers nothing yet (its harnesses are
+        // still loading, or it has none) is the answer: nothing to start, not another computer's.
+        if picked.is_none()
+            && remembered.is_some_and(|r| {
+                self.onboarding_computers().iter().any(|(id, _)| id == r) && !offered.iter().any(|o| o.host == r)
+            })
+        {
+            return None;
+        }
         picked
             .or_else(|| offered.iter().find(|o| there(o) && o.is_default && set_up(o)))
             .or_else(|| offered.iter().find(|o| there(o) && set_up(o)))
@@ -993,6 +1005,11 @@ impl State {
             return;
         }
         let Some((host, harness)) = self.onboarding_harness() else { return };
+        self.start_onboarding_on(host, harness);
+    }
+
+    /// The same, on the computer and harness that were confirmed.
+    fn start_onboarding_on(&mut self, host: String, harness: String) {
         let passed =
             self.harness_check(&host, &harness).is_some_and(|c| c.outcome == super::harness_check::Outcome::Passed);
         if !passed || self.shell.onboarding.starting {
@@ -1002,7 +1019,7 @@ impl State {
         let Some(project) = h.project_id.clone() else { return };
         let (client, generation) = (h.client.clone(), h.generation);
         let mut request = Request::new(Operation::CreateBox).project(project);
-        request.harness_id = Some(harness);
+        request.harness_id = Some(harness.clone());
         // The agent creates the manager itself when it may (`discoboxApi`, which only a person
         // sets, and this app acts as the person). When the server won't, the sheet is the way.
         let with_api = !self.shell.onboarding.api_unavailable;
@@ -1014,7 +1031,7 @@ impl State {
         self.shell.onboarding.error = None;
         self.jobs.spawn(move || {
             let result = client.perform(&request).and_then(|body| decode::<Sandbox>(Operation::CreateBox, &body));
-            Msg::Onboarding(Box::new(Reply { host, generation, with_api, result }))
+            Msg::Onboarding(Box::new(Reply { host, harness, generation, with_api, result }))
         });
     }
 
@@ -1031,8 +1048,21 @@ impl State {
                 if !h.boxes.iter().any(|x| x.id == b.id) {
                     h.boxes.push(b);
                 }
-                self.reset_conversation();
                 self.remember_onboarding_box(&target);
+                // The person picked another computer while this was being made: the box stays
+                // (and is named, and found by its tag), but it doesn't take over their choice or
+                // the screen.
+                let picked = self.shell.onboarding.chosen.as_ref().map(|(host, _)| host.as_str());
+                let still_wanted =
+                    picked.or(self.prefs.shell_onboarding_computer.as_deref()).is_none_or(|host| host == reply.host);
+                if !still_wanted {
+                    if !named {
+                        self.spawn_meta(&target, "Getting started", wanted, None);
+                    }
+                    self.refresh_host(&reply.host);
+                    return;
+                }
+                self.reset_conversation();
                 self.remember_onboarding_computer(&target.host);
                 self.set_onboarding_agent(&target);
                 self.shell.onboarding.seen_request = false;
@@ -1047,7 +1077,7 @@ impl State {
             // the agent proposes and the person confirms.
             Err(e) if reply.with_api && refuses_api(&e.message) => {
                 self.shell.onboarding.api_unavailable = true;
-                self.start_onboarding();
+                self.start_onboarding_on(reply.host, reply.harness);
             }
             Err(e) => self.shell.onboarding.error = Some(format!("Couldn’t start onboarding. {}", e.message)),
         }
@@ -1549,7 +1579,7 @@ async fn read_proposal(access: Access) -> Result<(Option<Proposal>, String, Draf
 
 #[cfg(test)]
 mod tests {
-    use super::{Proposal, ProposalReply};
+    use super::{Proposal, ProposalReply, Reply};
     use crate::app::{BoxRef, State};
     use crate::prefs::Prefs;
     use std::sync::Arc;
@@ -1826,6 +1856,49 @@ mod tests {
         assert!(s.github_needs_token(), "a token is asked for again");
         s.shell.onboarding.github.token.replace_text("ghp_new");
         assert!(matches!(s.github_plan(), Some(Plan::Replace(old, _)) if old == "sec_1"));
+    }
+
+    fn started_on(s: &State, host: &str, result: crate::client::Result<crate::model::Sandbox>) -> Reply {
+        Reply {
+            host: host.into(),
+            harness: "demo-harness".into(),
+            generation: s.host(host).unwrap().generation,
+            with_api: true,
+            result,
+        }
+    }
+
+    fn tagged_boxes(s: &State, host: &str) -> usize {
+        s.host(host).unwrap().boxes.iter().filter(|b| b.tag(super::TAG).is_some()).count()
+    }
+
+    /// Start confirmed a computer and a harness: a refusal that makes the app try the old way
+    /// retries on those, not on whatever step 1 shows by then; and a box that finishes after the
+    /// person picked another computer doesn't take their choice or the screen.
+    #[test]
+    fn start_keeps_the_computer_that_was_confirmed() {
+        let mut s = two_computers();
+        for host in ["demo", "lab"] {
+            s.mark_check_passed(host, "demo-harness");
+        }
+        // Started on demo; meanwhile the person picks lab.
+        s.choose_onboarding_computer("lab");
+        let refused = crate::client::ClientError::new("discoboxApi: not allowed for this caller");
+        s.apply_onboarding(started_on(&s, "demo", Err(refused)));
+        for t in 0..4 {
+            s.tick(f64::from(t));
+        }
+        assert_eq!((tagged_boxes(&s, "demo"), tagged_boxes(&s, "lab")), (1, 0), "the retry stayed on demo");
+        // And that box, finishing for the computer they left, doesn't move their choice.
+        assert_eq!(s.prefs.shell_onboarding_computer.as_deref(), Some("lab"));
+        assert!(s.shell.onboarding.agent.is_none(), "nor the conversation");
+
+        // A computer picked while its harnesses are still loading is not swapped for another's.
+        let mut s = two_computers();
+        s.mark_check_passed("demo", "demo-harness");
+        s.choose_onboarding_computer("lab");
+        s.shell.forget_configs("lab");
+        assert!(s.onboarding_harness().is_none(), "lab's harnesses aren't read yet: nothing from demo is offered");
     }
 
     /// A reconnect while a proposal read is in flight drops that read's reply; the marker for it

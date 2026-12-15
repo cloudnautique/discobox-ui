@@ -366,6 +366,18 @@ pub(super) fn remove(client: &SharedClient, project: &str, box_id: &str) -> Resu
 }
 
 impl State {
+    /// A check that passed, without running one (tests).
+    #[cfg(test)]
+    pub(crate) fn mark_check_passed(&mut self, host: &str, harness: &str) {
+        let generation = self.host(host).map_or(0, |h| h.generation);
+        self.shell.checks.runs += 1;
+        let run = self.shell.checks.runs;
+        self.shell.checks.by_harness.insert(
+            (host.to_owned(), harness.to_owned()),
+            Check { run, generation, outcome: Outcome::Passed, seen: Vec::new(), failure: None, cleanup: None },
+        );
+    }
+
     pub fn harness_check(&self, host: &str, harness: &str) -> Option<&Check> {
         self.shell.checks.get(host, harness)
     }

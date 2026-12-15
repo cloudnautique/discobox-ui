@@ -427,6 +427,12 @@ impl Shell {
         self.harnesses.get(host)
     }
 
+    /// A computer whose harnesses haven't been read (tests).
+    #[cfg(test)]
+    pub(crate) fn forget_configs(&mut self, host: &str) {
+        self.harnesses.remove(host);
+    }
+
     fn harnesses_mut(&mut self, host: &str) -> Option<&mut Harnesses> {
         self.harnesses.get_mut(host)
     }
