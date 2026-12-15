@@ -21,6 +21,8 @@ pub const FEED_LIMIT: usize = 50;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Credential {
+    /// The server's id for it: what Allow once binds, and what the card was drawn for.
+    pub(crate) id: String,
     pub(crate) name: String,
     pub(crate) well_known: String,
     /// The hosts its routes reach.
@@ -33,6 +35,8 @@ pub struct Home {
     /// Home answers is showing.
     credentials: HashMap<String, Vec<Credential>>,
     asked_credentials: HashMap<String, u64>,
+    /// Changes whenever the credentials a card names do, so what drew it is drawn again.
+    credentials_revision: u64,
     /// Newest first, at most `FEED_LIMIT`.
     feed: VecDeque<FeedEntry>,
     /// Each computer's boxes at its last listing, by id.
@@ -129,6 +133,7 @@ impl Home {
                         all.iter()
                             .filter(|s| crate::features::github::is_github(s.json()))
                             .map(|s| Credential {
+                                id: s.id().to_owned(),
                                 name: s.name().to_owned(),
                                 well_known: s.well_known().to_owned(),
                                 hosts: crate::features::approvals::secret_hosts(s.json()),
@@ -141,7 +146,13 @@ impl Home {
         }
     }
 
+    /// Changes whenever the credentials known for any computer do.
+    pub fn credentials_revision(&self) -> u64 {
+        self.credentials_revision
+    }
+
     pub fn apply_secrets(&mut self, host: &str, secrets: Vec<Credential>) {
+        self.credentials_revision = self.credentials_revision.wrapping_add(1);
         self.credentials.insert(host.to_owned(), secrets);
     }
 
@@ -169,6 +180,7 @@ impl Home {
     /// Replaces what is known of a computer's credentials (tests).
     #[cfg(test)]
     pub(crate) fn credentials_mut(&mut self) -> &mut HashMap<String, Vec<Credential>> {
+        self.credentials_revision = self.credentials_revision.wrapping_add(1);
         &mut self.credentials
     }
 

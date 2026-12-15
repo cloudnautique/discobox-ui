@@ -27,6 +27,8 @@ pub struct StepRequest {
     pub text: String,
     /// Allow once and Deny answer here (a repository-scoped GitHub request); else only Review.
     pub inline: bool,
+    /// What the step shows (`home::card_fingerprint`): Allow once and Deny carry it back.
+    pub shown: String,
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub busy: Option<String>,
@@ -128,6 +130,11 @@ pub fn model(s: &State, h: &Host, b: &Sandbox, animate: bool) -> ActivityModel {
             id: key.id.clone(),
             text,
             inline: item.answerable_inline(),
+            shown: if item.answerable_inline() {
+                super::home::card_fingerprint(&s.view(), &s.home, item)
+            } else {
+                String::new()
+            },
             busy: s
                 .approvals
                 .inline()

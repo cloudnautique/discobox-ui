@@ -178,10 +178,13 @@ impl Approvals {
             }
         };
         let subject = subject(&key);
+        // A plain request is read again at the answer and must still be what this review showed.
+        let shown = (!deny && review.item.kind() == "credential" && !review.item.scoped())
+            .then(|| request_shape(&review.item.data));
         self.job(
             cx,
             false,
-            move |api| api.approvals().answer(&subject, action, payload),
+            move |api| api.approvals().answer(&subject, action, payload, shown),
             move |id, result| Update::Answer { id, key, action: action.into(), result },
         );
     }

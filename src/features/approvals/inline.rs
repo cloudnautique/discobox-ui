@@ -30,7 +30,13 @@ impl Approvals {
     /// the one credential that fits), without opening the sheet. A request that needs a choice
     /// leaves a note on the card to use Review. `shown` is what the card said: its title, and the
     /// name of the credential it named, when it named one.
-    pub(super) fn answer_inline(&mut self, cx: &mut Cx, key: Key, deny: bool, shown: Option<(String, Option<String>)>) {
+    pub(super) fn answer_inline(
+        &mut self,
+        cx: &mut Cx,
+        key: Key,
+        deny: bool,
+        shown: Option<(String, Option<(String, String)>)>,
+    ) {
         if self.open || self.review.is_some() || self.inline.is_some() {
             return;
         }
@@ -72,19 +78,21 @@ impl Approvals {
             let only = {
                 let mut fitting = review.secrets().filter(|s| item.secret_fits(s));
                 match (fitting.next(), fitting.next()) {
-                    (Some(only), None) => {
-                        Some((only["id"].as_str().map(str::to_owned), only["name"].as_str().map(str::to_owned)))
-                    }
+                    (Some(only), None) => Some((
+                        only["id"].as_str().map(str::to_owned),
+                        only["name"].as_str().map(str::to_owned).unwrap_or_default(),
+                    )),
                     _ => None,
                 }
             };
             match only {
                 Some((Some(id), name)) => {
+                    // And that very one, by id and name: the card must have named it. A card that
+                    // named no credential bound nothing it showed (sec:t57, cx2:t41).
+                    let same = matches!(&review.shown, Some((_, Some((shown_id, shown_name)))) if *shown_id == id && *shown_name == name);
                     review.secret_id = id;
-                    // And that very one: the card must have named it. A card that named no
-                    // credential bound nothing it showed (sec:t57).
                     match &review.shown {
-                        Some((_, Some(shown))) if name.as_deref() == Some(shown.as_str()) => {}
+                        Some((_, Some(_))) if same => {}
                         Some((_, Some(_))) => review.error = Some(CHANGED.into()),
                         _ => {
                             review.secret_id.clear();

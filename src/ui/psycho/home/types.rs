@@ -68,6 +68,8 @@ pub struct NeedCard {
     /// Allow once and Deny answer here: a repository-scoped GitHub request. Anything else shows
     /// only *Review*, which opens the sheet.
     pub inline: bool,
+    /// What the card shows (`words::card_fingerprint`): Allow once and Deny carry it back.
+    pub shown: String,
     /// An answer is on its way: `allow` or `deny`.
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]

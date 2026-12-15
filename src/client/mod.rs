@@ -158,6 +158,10 @@ pub struct Request {
     pub payload: Option<serde_json::Value>,
     #[serde(skip)]
     pub sensitive_value: Option<zeroize::Zeroizing<String>>,
+    /// What the person was shown of the request an answer is for (`request_shape`), never sent:
+    /// the answer is refused when the request read again just before it is not that.
+    #[serde(skip)]
+    pub shown: Option<serde_json::Value>,
     #[serde(rename = "discoboxAPI", skip_serializing_if = "Option::is_none")]
     pub discobox_api: Option<bool>,
     /// Tags for a box. The create body carries none: a connected computer's box is made first and
@@ -193,6 +197,7 @@ impl Request {
             kind: None,
             payload: None,
             sensitive_value: None,
+            shown: None,
             discobox_api: None,
             tags: None,
         }

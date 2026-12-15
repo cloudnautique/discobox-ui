@@ -32,9 +32,9 @@ pub struct Review {
     /// Allow once from Home: answer as soon as the context has loaded.
     pub(super) auto: bool,
     /// What the card showed when *Allow once* was pressed: the request (see `Item::as_shown`) and
-    /// the name of the credential it said it would use, when it named one. The answer is made
-    /// only if the request as read again, and the credential chosen, are still exactly these.
-    pub(super) shown: Option<(String, Option<String>)>,
+    /// the id and name of the credential it said it would use, when it named one. The answer is
+    /// made only if the request as read again, and the credential chosen, are still exactly these.
+    pub(super) shown: Option<(String, Option<(String, String)>)>,
 }
 
 /// One change the person makes in the review sheet.

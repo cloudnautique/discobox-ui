@@ -178,6 +178,7 @@ pub(super) fn card(s: &State, needs: &[HomeNeed], wall: f64) -> (Option<NeedCard
             chips: Vec::new(),
             go: newest.go.clone(),
             inline: false,
+            shown: String::new(),
             busy: None,
             error: None,
         };
@@ -227,6 +228,7 @@ pub(super) fn card(s: &State, needs: &[HomeNeed], wall: f64) -> (Option<NeedCard
         chips: asking.and_then(|b| b.branch()).map(|b| clip(&b, WHO_LIMIT)).into_iter().collect(),
         go: newest.go.clone(),
         inline,
+        shown: if inline { super::words::card_fingerprint(&s.view(), &s.home, item) } else { String::new() },
         busy: pending.map(str::to_owned),
         error,
     };

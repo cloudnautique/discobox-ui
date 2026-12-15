@@ -88,7 +88,20 @@ impl Item {
     /// is one kind of action, not a mix such as *open a pull request* with a *push* beside it.
     /// Anything else is answered in the sheet, which shows use and sharing apart.
     pub fn answerable_inline(&self) -> bool {
-        self.supported() && self.github_repo().is_some() && self.data["delegate"].is_null() && self.one_action()
+        self.supported()
+            && self.github_repo().is_some()
+            && self.data["delegate"].is_null()
+            && self.one_action()
+            && self.requester_is_target()
+    }
+
+    /// The box the card describes is the box the credential goes to: the request names no other
+    /// requester than its target. A request filed by one box for another is read in Review.
+    fn requester_is_target(&self) -> bool {
+        match self.data["requesterSandboxId"].as_str().filter(|id| !id.is_empty()) {
+            None => true,
+            Some(requester) => self.data["sandboxId"].as_str() == Some(requester),
+        }
     }
 
     /// The access asked for is a single kind of thing, which `home::action_phrase` names whole.
@@ -149,14 +162,17 @@ impl Item {
             r
         };
         format!(
-            "{}|use={:?}|delegate={:?}|policy={:?}|repo={:?}|hosts={:?}|wellKnown={:?}",
+            "{}|use={:?}|delegate={:?}|policy={:?}|repo={:?}|hosts={:?}|wellKnown={:?}|target={:?}|requester={:?}|env={:?}",
             self.key.id,
             routes("use"),
             routes("delegate"),
             self.data["policy"]["statements"],
             self.github_repo(),
             self.requested_hosts(),
-            self.data["wellKnownId"]
+            self.data["wellKnownId"],
+            self.data["sandboxId"],
+            self.data["requesterSandboxId"],
+            self.data["envName"]
         )
     }
 
@@ -197,15 +213,17 @@ impl Item {
     }
 
     pub fn title(&self) -> String {
+        // The box wrote the host, secret and credential names: shown plain and short (cc2:M10).
+        let plain = |text: &str| crate::activity::clean_text(text, 80);
         match self.kind() {
-            "trust" => format!("Trust {}", string(&self.data, "host", "certificate")),
+            "trust" => format!("Trust {}", plain(string(&self.data, "host", "certificate"))),
             "adoption" => "Allow this box to lead another box?".into(),
             "apiAccess" => "Allow Discobox API access?".into(),
-            "refresh" => format!("Refresh {}", string(&self.data, "secretName", "credential")),
+            "refresh" => format!("Refresh {}", plain(string(&self.data, "secretName", "credential"))),
             "credential" => {
                 let action = if self.refresh() { "Refresh" } else { "Approve" };
                 let name = string(&self.data, "name", string(&self.data, "wellKnownId", "credential"));
-                format!("{action} {name}")
+                format!("{action} {}", plain(name))
             }
             other => format!("Review {other} request"),
         }
@@ -333,6 +351,31 @@ pub fn secret_hosts(secret: &Value) -> Vec<String> {
 
 pub fn string<'a>(value: &'a Value, key: &str, fallback: &'a str) -> &'a str {
     value[key].as_str().filter(|s| !s.is_empty()).unwrap_or(fallback)
+}
+
+/// The parts of a pending request that say what an answer grants and to whom, as the server
+/// wrote them. The answer is refused when the request read again just before it differs from
+/// the one the person was shown (a policy a box changed, another recipient).
+pub fn request_shape(request: &Value) -> Value {
+    let mut shape = serde_json::Map::new();
+    for key in [
+        "id",
+        "kind",
+        "policy",
+        "sandboxId",
+        "requesterSandboxId",
+        "envName",
+        "hosts",
+        "use",
+        "delegate",
+        "wellKnownId",
+        "reason",
+    ] {
+        if !request[key].is_null() {
+            shape.insert(key.to_owned(), request[key].clone());
+        }
+    }
+    Value::Object(shape)
 }
 
 #[cfg(test)]

@@ -106,7 +106,7 @@ function Needs({ needs, heading }: { needs: HomeNeed[]; heading: boolean }) {
 function NeedCardView({ c }: { c: NeedCard }) {
   const busy = c.busy !== undefined;
   const g = c.go;
-  const answer = (deny: boolean) => () => g.to === "request" && dispatch({ type: "approvals", action: { op: "answerInline", host: g.host, kind: g.kind, id: g.id, deny } });
+  const answer = (deny: boolean) => () => g.to === "request" && dispatch({ type: "approvals", action: { op: "answerInline", host: g.host, kind: g.kind, id: g.id, deny, shown: c.shown } });
   const review = go(g);
   // Everything that answers is keyed by the request it was drawn for, so a press made on one
   // request's controls can never land on the next request that takes their place.

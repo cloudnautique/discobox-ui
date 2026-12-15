@@ -138,7 +138,7 @@ public: boolean, };
 /**
  * What a person can do to the approval queue (from the views).
  */
-export type ApprovalsAction = { "op": "inbox", } | { "op": "reviewBox", host: string, id: string, } | { "op": "answerInline", host: string, kind: string, id: string, deny: boolean, };
+export type ApprovalsAction = { "op": "inbox", } | { "op": "reviewBox", host: string, id: string, } | { "op": "answerInline", host: string, kind: string, id: string, deny: boolean, shown: string, };
 
 /**
  * An archived box in the Archived section.
@@ -1463,6 +1463,10 @@ go: HomeGo,
  */
 inline: boolean, 
 /**
+ * What the card shows (`words::card_fingerprint`): Allow once and Deny carry it back.
+ */
+shown: string, 
+/**
  * An answer is on its way: `allow` or `deny`.
  */
 busy?: string, 
@@ -2159,7 +2163,11 @@ text: string,
 /**
  * Allow once and Deny answer here (a repository-scoped GitHub request); else only Review.
  */
-inline: boolean, busy?: string, error?: string, };
+inline: boolean, 
+/**
+ * What the step shows (`home::card_fingerprint`): Allow once and Deny carry it back.
+ */
+shown: string, busy?: string, error?: string, };
 
 /**
  * `StoppedBoxBar` (§1.3), when the box isn't running.

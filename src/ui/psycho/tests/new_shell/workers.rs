@@ -88,6 +88,7 @@ fn a_request_names_the_credential_it_would_use() {
     s.home.credentials_mut().insert(
         "demo".into(),
         vec![crate::features::home::Credential {
+            id: "id-github-acme".into(),
             name: "github-acme".into(),
             well_known: "github".into(),
             hosts: vec!["api.github.com".into()],
@@ -98,11 +99,13 @@ fn a_request_names_the_credential_it_would_use() {
         "demo".into(),
         vec![
             crate::features::home::Credential {
+                id: "id-github-other".into(),
                 name: "github-other".into(),
                 well_known: "github".into(),
                 hosts: vec!["api.github.com".into()],
             },
             crate::features::home::Credential {
+                id: "id-Work token".into(),
                 name: "Work token".into(),
                 well_known: "github".into(),
                 hosts: vec!["api.github.com".into()],
@@ -116,11 +119,13 @@ fn a_request_names_the_credential_it_would_use() {
         "demo".into(),
         vec![
             crate::features::home::Credential {
+                id: "id-github-acme".into(),
                 name: "github-acme".into(),
                 well_known: String::new(),
                 hosts: vec!["api.github.com".into()],
             },
             crate::features::home::Credential {
+                id: "id-github-web".into(),
                 name: "github-web".into(),
                 well_known: "github".into(),
                 hosts: vec!["github.com".into()],

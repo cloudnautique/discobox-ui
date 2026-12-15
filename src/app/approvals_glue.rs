@@ -17,21 +17,30 @@ impl State {
 
     /// What a person asked of the approval queue.
     pub fn act_approvals(&mut self, action: ApprovalsAction) {
-        let shown = match &action {
-            ApprovalsAction::AnswerInline { host, kind, id, .. } => {
-                let key = Key { host: host.clone(), kind: kind.clone(), id: id.clone() };
-                let item = self.approvals.rows().find(|row| row.key == key && row.answerable_inline()).cloned();
-                item.map(|item| self.inline_words(&item))
-            }
-            _ => None,
-        };
-        self.approving(|a, cx| a.act(cx, action, shown));
+        let mut words = None;
+        if let ApprovalsAction::AnswerInline { host, kind, id, shown, .. } = &action {
+            // The card was drawn for one request, one recipient and one credential: the answer
+            // goes only if what would be drawn now is the same (P1). It looks nothing up afresh.
+            let key = Key { host: host.clone(), kind: kind.clone(), id: id.clone() };
+            let item = self.approvals.rows().find(|row| row.key == key && row.answerable_inline()).cloned();
+            let Some(item) =
+                item.filter(|item| crate::ui::psycho::home::card_fingerprint(&self.view(), &self.home, item) == *shown)
+            else {
+                self.approvals.refuse_inline(key);
+                return;
+            };
+            words = Some(self.inline_words(&item));
+        }
+        self.approving(|a, cx| a.act(cx, action, words));
     }
 
     /// The title Home's card shows for a request, and the credential it names, if any.
-    fn inline_words(&self, item: &Item) -> (String, Option<String>) {
+    fn inline_words(&self, item: &Item) -> (String, Option<(String, String)>) {
         let v = self.view();
-        (crate::ui::psycho::home::request_title(&v, item), crate::ui::psycho::home::credential_name(&self.home, item))
+        (
+            crate::ui::psycho::home::request_title(&v, item),
+            crate::ui::psycho::home::credential_binding(&self.home, item),
+        )
     }
 
     /// What one of the feature's jobs brought back. Whether what is on screen changed.
@@ -90,6 +99,12 @@ impl State {
 
     /// *Allow once* or *Deny* on Home's card.
     pub fn answer_inline(&mut self, key: Key, deny: bool) {
-        self.act_approvals(ApprovalsAction::AnswerInline { host: key.host, kind: key.kind, id: key.id, deny });
+        let shown = self
+            .approvals
+            .rows()
+            .find(|row| row.key == key)
+            .map(|item| crate::ui::psycho::home::card_fingerprint(&self.view(), &self.home, item))
+            .unwrap_or_default();
+        self.act_approvals(ApprovalsAction::AnswerInline { host: key.host, kind: key.kind, id: key.id, deny, shown });
     }
 }

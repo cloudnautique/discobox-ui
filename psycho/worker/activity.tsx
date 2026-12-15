@@ -11,7 +11,7 @@ import { Avatar } from "../kit/avatar";
 function TimelineEntry({ st, last, animate }: { st: Step; last: boolean; animate: boolean }) {
   const r = st.request;
   const answer = (deny: boolean) => () =>
-    r !== undefined && dispatch({ type: "approvals", action: { op: "answerInline", host: r.host, kind: r.kind, id: r.id, deny } });
+    r !== undefined && dispatch({ type: "approvals", action: { op: "answerInline", host: r.host, kind: r.kind, id: r.id, deny, shown: r.shown } });
   const busy = r?.busy !== undefined;
   return (
     <row key={`step-${st.title}-${st.when}`} w="full" gap={14} align="stretch">

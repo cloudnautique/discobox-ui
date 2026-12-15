@@ -212,10 +212,14 @@ pub fn approval_short(item: &Item) -> String {
     match item.kind() {
         "apiAccess" => "Turn on Discobox API".into(),
         "credential" if !item.consent() => {
-            let name = crate::features::approvals::string(
-                &item.data,
-                "name",
-                crate::features::approvals::string(&item.data, "wellKnownId", "credential"),
+            // The box named it: plain and short, so it can't push out or imitate the words around it.
+            let name = crate::activity::clean_text(
+                crate::features::approvals::string(
+                    &item.data,
+                    "name",
+                    crate::features::approvals::string(&item.data, "wellKnownId", "credential"),
+                ),
+                40,
             );
             if item.data["delegate"].is_null() {
                 format!("Approve {name} access")
@@ -229,7 +233,7 @@ pub fn approval_short(item: &Item) -> String {
 
 /// A pending request as a row: what it asks and which box it's for.
 pub fn need_of(h: &crate::app::Host, item: &Item) -> Need {
-    let box_name = h.find(item.sandbox()).map_or_else(|| item.sandbox().to_owned(), |b| b.title().to_owned());
+    let box_name = crate::activity::clean_text(h.find(item.sandbox()).map_or(item.sandbox(), |b| b.title()), 60);
     let Key { host, kind, id } = item.key.clone();
     Need { host, kind, id, short: approval_short(item), box_name }
 }

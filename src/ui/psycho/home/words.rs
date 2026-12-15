@@ -108,9 +108,12 @@ pub fn action_phrase(item: &crate::features::approvals::Item) -> String {
     }
 }
 
-/// The name of the one credential the computer holds that is GitHub's and reaches every host the
-/// request does: what Allow once would bind. `None` when none or several do.
-pub fn credential_name(home: &crate::features::home::Home, item: &crate::features::approvals::Item) -> Option<String> {
+/// The one credential the computer holds that is GitHub's and reaches every host the request
+/// does, as its id and name: what Allow once would bind. `None` when none or several do.
+pub fn credential_binding(
+    home: &crate::features::home::Home,
+    item: &crate::features::approvals::Item,
+) -> Option<(String, String)> {
     let known = home.credentials(&item.key.host).map(Vec::as_slice).unwrap_or_default();
     let wanted = item.requested_hosts();
     let mut fitting = known.iter().filter(|c| {
@@ -120,9 +123,31 @@ pub fn credential_name(home: &crate::features::home::Home, item: &crate::feature
             && crate::features::approvals::covers(&c.hosts, &wanted)
     });
     match (fitting.next(), fitting.next()) {
-        (Some(only), None) => Some(only.name.clone()),
+        (Some(only), None) => Some((only.id.clone(), only.name.clone())),
         _ => None,
     }
+}
+
+/// The name of that credential, for the words.
+pub fn credential_name(home: &crate::features::home::Home, item: &crate::features::approvals::Item) -> Option<String> {
+    credential_binding(home, item).map(|(_, name)| name)
+}
+
+/// What a card for `item` shows, as one string: the request, who gets the credential, the words
+/// and the credential itself (id and name). An answer carries it, and is refused if what would be
+/// drawn now is not the same (P1: it acts on what the person saw).
+pub fn card_fingerprint(
+    s: &crate::cx::View,
+    home: &crate::features::home::Home,
+    item: &crate::features::approvals::Item,
+) -> String {
+    format!(
+        "{}|title={}|words={}|credential={:?}",
+        item.as_shown(),
+        request_title(s, item),
+        request_words(home, item),
+        credential_binding(home, item)
+    )
 }
 
 /// The credential a request would use, as a phrase after *with your*: *GitHub token github-acme*

@@ -61,10 +61,13 @@ impl<'a> Approvals<'a> {
     }
 
     /// Approves or denies a request: `action` is `deny` or what the answer says, with its payload.
-    pub fn answer(&self, subject: &Subject, action: &str, payload: Value) -> Result<Value> {
+    /// `shown` is the request as the person saw it (`request_shape`); an approval of a plain
+    /// request is refused unless it still is that.
+    pub fn answer(&self, subject: &Subject, action: &str, payload: Value, shown: Option<Value>) -> Result<Value> {
         let mut request = Request::new(Operation::Answer);
         request.action = Some(action.to_owned());
         request.payload = Some(payload);
+        request.shown = shown;
         self.value(Operation::Answer, request, subject)
     }
 

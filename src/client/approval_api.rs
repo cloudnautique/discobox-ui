@@ -145,6 +145,9 @@ impl ApiClient {
             }
             Some(candidate)
         } else {
+            if kind == "credential" && action == "approve" {
+                changed_since_shown(&request, req.shown.as_ref())?;
+            }
             Some(submitted)
         };
         self.approval_call("POST", &format!("{path}/{action}"), payload).await
@@ -231,6 +234,16 @@ fn scoped(request: &Value) -> bool {
 
 /// The approval context's hash, over canonical JSON (sorted keys), so the same context read twice
 /// hashes the same whatever order the server sent its fields in.
+/// A plain credential request is approved only if, read again just now, it is what the person
+/// was shown: the same policy, hosts and recipient. Nothing shown means nothing to compare with,
+/// which is refused too.
+fn changed_since_shown(live: &Value, shown: Option<&Value>) -> Result<()> {
+    match shown {
+        Some(shown) if crate::features::approvals::request_shape(live) == *shown => Ok(()),
+        _ => Err(ClientError::new("The request changed. Open Review.")),
+    }
+}
+
 fn context_fingerprint(snapshot: &Value) -> String {
     format!("{:x}", Sha256::digest(crate::client::canonical_json(snapshot)))
 }

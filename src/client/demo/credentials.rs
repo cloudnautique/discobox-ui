@@ -18,6 +18,17 @@ impl DemoClient {
             Operation::Answer => {
                 let id = request.request_id.as_deref().unwrap_or_default();
                 let exists = approval_fixtures(inner).iter().any(|row| row[row["kind"].as_str().unwrap()]["id"] == id);
+                // As a server read again before the answer: a request that is not what was shown.
+                if let (Some(shown), Some(live)) = (
+                    request.shown.as_ref(),
+                    approval_fixtures(inner).into_iter().find_map(|row| {
+                        let data = row[row["kind"].as_str().unwrap()].clone();
+                        (data["id"] == id).then_some(data)
+                    }),
+                ) && crate::features::approvals::request_shape(&live) != *shown
+                {
+                    return Err(ClientError::new("The request changed. Open Review."));
+                }
                 if !exists || !inner.answered_requests.insert(id.to_string()) {
                     return Err(ClientError::new("This request has already been answered; refresh the inbox."));
                 }

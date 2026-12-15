@@ -250,6 +250,7 @@ fn inline_state() -> State {
 }
 
 mod approvals;
+mod approvals_bound;
 mod harnesses_tests;
 mod header;
 mod home_tests;

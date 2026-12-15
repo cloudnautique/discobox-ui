@@ -34,7 +34,9 @@ pub enum ApprovalsAction {
     /// *Review approvals* on a box: its pending requests.
     ReviewBox { host: String, id: String },
     /// *Allow once* (`deny` false) or *Deny* on Home's card, for a repository-scoped GitHub request.
-    AnswerInline { host: String, kind: String, id: String, deny: bool },
+    /// `shown` is what the card showed (`home::card_fingerprint`): the answer is made only if that is still
+    /// what would be drawn for the request.
+    AnswerInline { host: String, kind: String, id: String, deny: bool, shown: String },
 }
 
 /// What a job of this feature brings back, and the connection it was asked of.
@@ -203,13 +205,19 @@ impl Approvals {
         false
     }
 
+    /// An inline answer the card no longer matches: nothing is answered, and the card says so.
+    pub fn refuse_inline(&mut self, key: Key) {
+        self.inline_error = Some((key, "The request changed. Open Review.".into()));
+        self.revision = self.revision.wrapping_add(1);
+    }
+
     /// What a person asked for. `title` and `credential` are the words Home's card showed for the
     /// request an inline answer is about (see `Review::shown`).
-    pub fn act(&mut self, cx: &mut Cx, action: ApprovalsAction, shown: Option<(String, Option<String>)>) {
+    pub fn act(&mut self, cx: &mut Cx, action: ApprovalsAction, shown: Option<(String, Option<(String, String)>)>) {
         match action {
             ApprovalsAction::Inbox {} => self.open_inbox(cx),
             ApprovalsAction::ReviewBox { host, id } => self.open_box_inbox(cx, host, id),
-            ApprovalsAction::AnswerInline { host, kind, id, deny } => {
+            ApprovalsAction::AnswerInline { host, kind, id, deny, .. } => {
                 self.answer_inline(cx, Key { host, kind, id }, deny, shown)
             }
         }
