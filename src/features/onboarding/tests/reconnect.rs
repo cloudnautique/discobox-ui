@@ -1,0 +1,133 @@
+//! Rule 1: an answer to something the server already did is recorded even when the connection it
+//! came back on has been replaced; only what to show is decided afterwards.
+use super::*;
+
+fn connected() -> State {
+    let mut s = State::new(vec![crate::hosts::demo()], Prefs::default());
+    s.jobs.set_inline(true);
+    s.connect_all();
+    s.tick(0.0);
+    s.tick(0.0);
+    s
+}
+
+/// A Start whose answer arrives after the computer reconnected still records the box it made, opens
+/// it, and leaves nothing for a second Start to duplicate.
+#[test]
+fn a_start_answered_over_a_new_connection_is_still_recorded_and_opened() {
+    let mut s = connected();
+    s.mark_check_passed("demo", "demo-harness");
+    let mut made = s.hosts[0].boxes[0].clone();
+    made.id = "demo-started".into();
+    let reply = started_on(&mut s, "demo", Ok(made));
+    s.hosts[0].generation += 1;
+    s.apply_onboarding(reply);
+    let address = s.hosts[0].server_key();
+    assert!(s.ledger.has(&address, "demo-started", crate::ledger::Purpose::Onboarding), "recorded");
+    assert_eq!(s.onboarding.agent, Some(BoxRef::new("demo", "demo-started")), "and it is the conversation");
+    assert!(s.hosts[0].boxes.iter().any(|b| b.id == "demo-started"), "and listed");
+    assert!(s.onboarding.starting.is_none(), "so Start isn't offered again");
+    assert_eq!(s.onboarding_box().map(|(b, _)| b.id), Some("demo-started".into()), "found by the next Start");
+}
+
+/// The computer is gone when the answer comes: the box is still recorded for its server.
+#[test]
+fn a_start_answered_after_its_computer_was_removed_is_still_recorded() {
+    let mut s = connected();
+    s.mark_check_passed("demo", "demo-harness");
+    let mut made = s.hosts[0].boxes[0].clone();
+    made.id = "demo-started".into();
+    let reply = started_on(&mut s, "demo", Ok(made));
+    let address = s.hosts[0].server_key();
+    s.hosts[0].id = "other".into();
+    s.apply_onboarding(reply);
+    assert!(s.ledger.has(&address, "demo-started", crate::ledger::Purpose::Onboarding));
+}
+
+fn creating(s: &mut State) -> (crate::features::onboarding::CreatedReply, std::path::PathBuf) {
+    let live: Vec<_> = s.hosts[0].boxes.iter().filter(|b| !b.is_archived()).map(|b| b.id.clone()).collect();
+    let agent = BoxRef::new("demo", &live[0]);
+    // This desktop made it, so the sync that runs on every tick keeps it as the conversation.
+    let address = s.hosts[0].server_key();
+    s.ledger.record(&address, &agent.id, crate::ledger::Purpose::Onboarding);
+    s.set_onboarding_agent(&agent);
+    s.apply_proposal(reply_for(s, agent, s.onboarding.attempt, Some(ready())));
+    let source = s.onboarding_source().unwrap();
+    s.onboarding.creating = true;
+    let p = ready();
+    let dir = crate::features::onboarding::stage_dir().unwrap();
+    std::fs::write(dir.path().join("x.md"), "edited").unwrap();
+    let staged = crate::features::onboarding::Staged::new(dir, vec!["x.md".into()]);
+    let folder = staged.path().to_path_buf();
+    let mut made = s.hosts[0].boxes[0].clone();
+    made.id = "demo-new-manager".into();
+    made.meta = Some(crate::model::Metadata {
+        name: Some(p.name.clone()),
+        tags: Some(crate::features::onboarding::manager_tags(&p)),
+        ..Default::default()
+    });
+    let reply = crate::features::onboarding::CreatedReply {
+        host: "demo".into(),
+        generation: s.hosts[0].generation,
+        server: s.hosts[0].server_key(),
+        source,
+        proposal: p,
+        staged: Some(staged),
+        made: None,
+        left_behind: Vec::new(),
+        result: Ok(made),
+    };
+    (reply, folder)
+}
+
+/// *Create it* answered after a reconnect: the manager is recorded, its files are kept for the
+/// copy, it is listed and shown, and "Create it" does not offer a second one.
+#[test]
+fn a_create_answered_over_a_new_connection_keeps_the_manager_and_its_files() {
+    let mut s = connected();
+    let (reply, folder) = creating(&mut s);
+    s.hosts[0].generation += 1;
+    s.apply_manager_created(reply);
+    let address = s.hosts[0].server_key();
+    assert!(s.ledger.has(&address, "demo-new-manager", crate::ledger::Purpose::Manager));
+    assert_eq!(s.onboarding.created, Some(BoxRef::new("demo", "demo-new-manager")), "no second create");
+    assert!(s.onboarding.staged.is_some(), "the edited files wait for the copy");
+    assert!(folder.exists());
+    assert!(s.hosts[0].boxes.iter().any(|b| b.id == "demo-new-manager"));
+    assert!(!s.onboarding.creating);
+}
+
+/// The computer is gone when the create answers: the files are kept and the person is told.
+#[test]
+fn a_create_answered_after_its_computer_went_keeps_the_files_and_says_so() {
+    let mut s = connected();
+    let (reply, folder) = creating(&mut s);
+    let address = s.hosts[0].server_key();
+    s.hosts[0].id = "other".into();
+    s.apply_manager_created(reply);
+    assert!(s.ledger.has(&address, "demo-new-manager", crate::ledger::Purpose::Manager));
+    assert!(folder.exists(), "the folder isn't deleted with the reply");
+    let (note, _) = s.notice.clone().expect("it says what exists");
+    assert!(note.contains(&folder.display().to_string()), "{note}");
+}
+
+/// Naming and tagging the manager finishing on another connection still ends "Creating…".
+#[test]
+fn a_naming_answered_over_a_new_connection_ends_creating() {
+    let mut s = connected();
+    let (mut reply, _folder) = creating(&mut s);
+    // The server made it without its tags, so the app names it.
+    let known = s.hosts[0].boxes.iter().filter(|b| !b.is_archived()).nth(1).unwrap().id.clone();
+    reply.result = reply.result.map(|mut b| {
+        b.meta = None;
+        b.id = known.clone();
+        b
+    });
+    s.apply_manager_created(reply);
+    assert!(s.onboarding.creating, "naming is under way");
+    s.hosts[0].generation += 1;
+    s.tick(1.0);
+    s.tick(2.0);
+    assert!(!s.onboarding.creating, "the card isn't stuck on Creating…");
+    assert_eq!(s.onboarding.created, Some(BoxRef::new("demo", &known)));
+}

@@ -7,6 +7,7 @@ mod conversation;
 mod create;
 mod github;
 mod proposal;
+mod reconnect;
 mod staging;
 
 fn reply(s: &State, found: Option<Proposal>) -> ProposalReply {
@@ -55,6 +56,7 @@ fn started_on(s: &mut State, host: &str, result: crate::client::Result<crate::mo
         host: host.into(),
         harness: "demo-harness".into(),
         generation: s.host(host).unwrap().generation,
+        server: s.host(host).unwrap().server_key(),
         with_api: true,
         picks: s.onboarding.picks,
         result,
@@ -67,6 +69,7 @@ fn started_on_stub(s: &State) -> Reply {
         host: "demo".into(),
         harness: "demo-harness".into(),
         generation: s.host("demo").unwrap().generation,
+        server: s.host("demo").unwrap().server_key(),
         with_api: true,
         picks: s.onboarding.picks,
         start: 0,

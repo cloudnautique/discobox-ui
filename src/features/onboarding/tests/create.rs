@@ -51,6 +51,7 @@ fn a_create_that_finishes_after_you_left_keeps_the_source_and_the_files() {
     s.apply_manager_created(crate::features::onboarding::CreatedReply {
         host: "demo".into(),
         generation: s.hosts[0].generation,
+        server: s.hosts[0].server_key(),
         source,
         proposal: p,
         staged: Some(staged),
@@ -116,6 +117,7 @@ fn the_source_is_archived_only_after_its_edited_files_are_in_the_manager() {
     s.apply_manager_created(crate::features::onboarding::CreatedReply {
         host: "demo".into(),
         generation: s.hosts[0].generation,
+        server: s.hosts[0].server_key(),
         source,
         proposal: p,
         staged: Some(staged.clone()),

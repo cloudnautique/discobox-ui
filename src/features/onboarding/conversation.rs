@@ -6,6 +6,9 @@ pub struct Reply {
     /// that were confirmed, whatever step 1 shows by then.
     pub(super) harness: String,
     pub(super) generation: u64,
+    /// Which server it was asked of (`Host::server_key`), so a box it made is recorded under that
+    /// server whatever connection the answer comes back on.
+    pub(super) server: String,
     /// The create asked for `discoboxApi`.
     pub(super) with_api: bool,
     /// `picks` when it began: a different count at the answer means the person chose again.
@@ -192,16 +195,6 @@ impl Onboarding {
         }
     }
 
-    /// This desktop just made the Getting started box `target` (the server said so): the ledger
-    /// records it, so the managers it creates are this desktop's (L9) and it may be archived once
-    /// the manager exists, and its id is kept for a restart. Never for a box that was only found.
-    fn remember_made(&self, cx: &mut Cx, target: &BoxRef) {
-        if let Some(address) = cx.host(&target.host).map(|h| h.server_key()) {
-            cx.record_made(address, target.id.clone(), crate::ledger::Purpose::Onboarding);
-        }
-        self.remember_id(cx, target);
-    }
-
     /// Keeps the Getting started box's id for the computer, so a restart finds it by id.
     fn remember_id(&self, cx: &mut Cx, target: &BoxRef) {
         if cx.prefs().onboarding_box.get(&target.host) != Some(&target.id) {
@@ -308,6 +301,7 @@ impl Onboarding {
         }
         let Some((api, scope)) = cx.api(&host) else { return };
         let generation = scope.generation;
+        let server = cx.host(&host).map(|h| h.server_key()).unwrap_or_default();
         let mut new = NewBox { harness: Some(harness.clone()), ..NewBox::default() };
         // The agent creates the manager itself when it may (`discoboxApi`, which only a person
         // sets, and this app acts as the person). When the server won't, the sheet is the way.
@@ -325,6 +319,7 @@ impl Onboarding {
                 host,
                 harness,
                 generation,
+                server,
                 with_api,
                 picks,
                 start,
@@ -339,20 +334,23 @@ impl Onboarding {
         if own {
             self.starting = None;
         }
-        if cx.host(&reply.host).is_none_or(|h| h.generation != reply.generation) {
-            return;
+        // The server made the box whatever connection the answer came back on: it is recorded
+        // first, as this desktop's, and only then is it decided what to show (rule 1).
+        if let Ok(b) = &reply.result {
+            cx.record_made(reply.server.clone(), b.id.clone(), crate::ledger::Purpose::Onboarding);
         }
+        // The connection may have been replaced meanwhile; the server is what matters. A computer
+        // that is gone, or another server at the same name, has nothing of this to show.
+        let Some(live) = cx.host(&reply.host).filter(|h| h.server_key() == reply.server).map(|h| h.generation) else {
+            return;
+        };
         match reply.result {
             Ok(b) => {
                 let target = BoxRef::new(&reply.host, &b.id);
                 let wanted = BTreeMap::from([(TAG.to_owned(), crate::ledger::desktop_id().to_owned())]);
                 let named = !meta_missing(&b, "Getting started", &wanted);
-                cx.emit(Effect::BoxMade {
-                    host: reply.host.clone(),
-                    generation: reply.generation,
-                    sandbox: Box::new(b),
-                });
-                self.remember_made(cx, &target);
+                cx.emit(Effect::BoxMade { host: reply.host.clone(), generation: live, sandbox: Box::new(b) });
+                self.remember_id(cx, &target);
                 // The person picked another computer while this was being made: the box stays
                 // (and is named, and found by its tag), but it doesn't take over their choice or
                 // the screen.

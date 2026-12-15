@@ -118,6 +118,7 @@ fn a_replaced_secret_that_could_not_be_deleted_is_kept_and_reported() {
     s.apply_manager_created(crate::features::onboarding::CreatedReply {
         host: "demo".into(),
         generation: s.hosts[0].generation,
+        server: s.hosts[0].server_key(),
         source,
         proposal: p,
         staged: None,
@@ -164,6 +165,7 @@ fn a_failed_creates_late_secret_is_never_bound_to_a_changed_proposal() {
     s.apply_manager_created(crate::features::onboarding::CreatedReply {
         host: "demo".into(),
         generation: s.hosts[0].generation,
+        server: s.hosts[0].server_key(),
         source,
         proposal: wide,
         staged: None,

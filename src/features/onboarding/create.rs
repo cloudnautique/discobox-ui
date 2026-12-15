@@ -3,6 +3,8 @@ use super::*;
 pub struct CreatedReply {
     pub(super) host: String,
     pub(super) generation: u64,
+    /// Which server it was asked of (`Host::server_key`).
+    pub(super) server: String,
     /// The conversation the create was made from, and the proposal it approved.
     pub(super) source: Source,
     pub(super) proposal: Proposal,
@@ -18,6 +20,7 @@ pub struct CreatedReply {
 pub struct MetaReply {
     host: String,
     generation: u64,
+    server: String,
     target: BoxRef,
     /// Set for the manager's box: the conversation that made it.
     manager: Option<Source>,
@@ -76,7 +79,7 @@ impl Onboarding {
         }
         let Some(harness) = h.find(&agent.id).and_then(|b| b.config.harness_config_id.clone()) else { return };
         let Some(project) = h.project_id.clone() else { return };
-        let (host, generation) = (h.id.clone(), h.generation);
+        let (host, generation, server) = (h.id.clone(), h.generation, h.server_key());
         // The agent's edited files are read now, while its box still runs: it is archived once the
         // manager exists.
         let stage_from = (!proposal.files.is_empty()).then(|| {
@@ -121,6 +124,7 @@ impl Onboarding {
             Msg::from(OnboardingMsg::Created(Box::new(CreatedReply {
                 host,
                 generation,
+                server,
                 source,
                 proposal,
                 staged,
@@ -144,13 +148,20 @@ impl Onboarding {
                 left_behind: reply.left_behind.clone(),
             }));
         }
-        // This desktop made the manager, whichever conversation is on screen (L9).
-        if let (Ok(b), Some(address)) = (&reply.result, cx.host(&reply.host).map(|h| h.server_key())) {
-            cx.record_made(address, b.id.clone(), crate::ledger::Purpose::Manager);
+        // This desktop made the manager, whichever conversation is on screen (L9) and whatever
+        // connection the answer came back on: the server did it, so it is recorded first (rule 1).
+        if let Ok(b) = &reply.result {
+            cx.record_made(reply.server.clone(), b.id.clone(), crate::ledger::Purpose::Manager);
         }
-        if cx.host(&reply.host).is_none_or(|h| h.generation != reply.generation) {
+        // The connection may have been replaced; the server is what matters. If the computer is
+        // gone (or another server answers to its name) the manager can't be shown, but the edited
+        // files are kept and the person is told, and nothing says "Create it" again as if none existed.
+        let Some(live) = cx.host(&reply.host).filter(|h| h.server_key() == reply.server).map(|h| h.generation) else {
+            if reply.result.is_ok() {
+                self.note_orphaned(cx, true, &reply.proposal.name, &reply.made, &reply.staged);
+            }
             return;
-        }
+        };
         if current && reply.staged.is_some() && reply.result.is_ok() {
             self.staged = reply.staged.clone();
         }
@@ -160,11 +171,7 @@ impl Onboarding {
                 let name = reply.proposal.name.clone();
                 let tags = manager_tags(&reply.proposal);
                 let named = !meta_missing(&b, &name, &tags);
-                cx.emit(Effect::BoxMade {
-                    host: reply.host.clone(),
-                    generation: reply.generation,
-                    sandbox: Box::new(b),
-                });
+                cx.emit(Effect::BoxMade { host: reply.host.clone(), generation: live, sandbox: Box::new(b) });
                 if !current {
                     self.note_orphaned(cx, true, &reply.proposal.name, &reply.made, &reply.staged);
                 }
@@ -230,7 +237,7 @@ impl Onboarding {
     ) {
         let Some(h) = cx.host(&target.host) else { return };
         let Some(project) = h.project_id.clone() else { return };
-        let (client, generation, host) = (h.client.clone(), h.generation, h.id.clone());
+        let (client, generation, host, server) = (h.client.clone(), h.generation, h.id.clone(), h.server_key());
         let mut request = Request::new(Operation::BoxAction).project(project).sandbox(&target.id).action("meta");
         request.name = Some(name.to_owned());
         request.tags = Some(tags.clone());
@@ -240,12 +247,18 @@ impl Onboarding {
         let target = target.clone();
         cx.spawn(move || {
             let result = client.perform(&request).map(drop);
-            Msg::from(OnboardingMsg::Meta(Box::new(MetaReply { host, generation, target, manager, result })))
+            Msg::from(OnboardingMsg::Meta(Box::new(MetaReply { host, generation, server, target, manager, result })))
         });
     }
 
     pub(super) fn apply_meta(&mut self, cx: &mut Cx, reply: MetaReply) {
-        if cx.host(&reply.host).is_none_or(|h| h.generation != reply.generation) {
+        // A naming that finished on another connection still settles the create it belongs to:
+        // only a computer that is gone (or another server) leaves nothing to settle against.
+        if cx.host(&reply.host).is_none_or(|h| h.server_key() != reply.server) {
+            if reply.manager.as_ref().is_some_and(|s| s.attempt == self.attempt) {
+                self.creating = false;
+                self.manager_meta = None;
+            }
             return;
         }
         match (reply.manager, reply.result) {
