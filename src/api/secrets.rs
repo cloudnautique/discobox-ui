@@ -39,6 +39,16 @@ pub struct Secrets<'a> {
     api: &'a Api,
 }
 
+/// The list under `key`. A server that leaves an empty list out is read as empty; an answer that
+/// isn't an object, or whose `key` isn't a list, is an error rather than "no secrets".
+fn array_of(v: &Value, key: &str) -> Result<Vec<Value>> {
+    match v.as_object().map(|o| o.get(key)) {
+        Some(None | Some(Value::Null)) => Ok(Vec::new()),
+        Some(Some(Value::Array(items))) => Ok(items.clone()),
+        _ => Err(ApiError::unreadable("the answer wasn’t a list of secrets")),
+    }
+}
+
 impl<'a> Secrets<'a> {
     pub(super) fn new(api: &'a Api) -> Secrets<'a> {
         Secrets { api }
@@ -55,14 +65,14 @@ impl<'a> Secrets<'a> {
     pub fn list(&self) -> Result<Vec<Secret>> {
         let body = self.call(&self.request(Operation::Secrets))?;
         let v: Value = serde_json::from_slice(&body).map_err(|_| ApiError::unreadable("the answer wasn’t readable"))?;
-        Ok(v["secrets"].as_array().into_iter().flatten().cloned().map(|raw| Secret { raw }).collect())
+        Ok(array_of(&v, "secrets")?.into_iter().map(|raw| Secret { raw }).collect())
     }
 
     /// The server's record of secrets it refused.
     pub fn rejections(&self) -> Result<Vec<Value>> {
         let body = self.call(&self.request(Operation::SecretRejections))?;
         let v: Value = serde_json::from_slice(&body).map_err(|_| ApiError::unreadable("the answer wasn’t readable"))?;
-        Ok(v["secretRejections"].as_array().cloned().unwrap_or_default())
+        array_of(&v, "secretRejections")
     }
 
     /// One secret's metadata. An empty answer is `{}`.
@@ -121,5 +131,22 @@ impl<'a> Secrets<'a> {
         let mut request = self.request(Operation::DeleteSecret);
         request.secret_id = Some(id.to_owned());
         self.call(&request).map(drop)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::array_of;
+    use serde_json::json;
+
+    #[test]
+    fn a_wrong_shaped_answer_is_an_error_not_an_empty_list() {
+        assert_eq!(array_of(&json!({"secrets": [{"id": "a"}]}), "secrets").unwrap().len(), 1);
+        assert!(array_of(&json!({"secrets": []}), "secrets").unwrap().is_empty());
+        assert!(array_of(&json!({}), "secrets").unwrap().is_empty(), "a left-out empty list is empty");
+        assert!(array_of(&json!({"secrets": "nope"}), "secrets").is_err());
+        assert!(array_of(&json!({"secret": []}), "secrets").unwrap().is_empty());
+        assert!(array_of(&json!([1, 2]), "secrets").is_err());
+        assert!(array_of(&json!("x"), "secrets").is_err());
     }
 }
