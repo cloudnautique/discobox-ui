@@ -71,17 +71,17 @@ fn scripted_list(s: &State, family: &Family, animate_lights: bool, p: &Palette) 
 }
 
 fn task_pane(s: &State, pane: &Pane, p: &Palette) -> El {
-    let tabs = segmented("task-view", &Tab::ALL, pane.tab, p, |s: &mut State, tab| s.pick_task_tab(tab)).w_full();
-    let count = s.approvals.count_for_box(&pane.target.host, &pane.target.id);
+    let tabs = segmented("task-view", &Tab::ALL, pane.tab(), p, |s: &mut State, tab| s.pick_task_tab(tab)).w_full();
+    let count = s.approvals.count_for_box(&pane.target().host, &pane.target().id);
     let approvals = (count > 0).then(|| {
-        let target = pane.target.clone();
+        let target = pane.target().clone();
         row().child(
             button("task-review-approvals", &format!("Review approvals ({count})"), false, p)
                 .on_press(move |s: &mut State| s.open_box_approvals(target.host.clone(), target.id.clone())),
         )
     });
-    let start = s.find_box(&pane.target).filter(|b| Action::Start.available(b)).map(|_| {
-        let target = pane.target.clone();
+    let start = s.find_box(pane.target()).filter(|b| Action::Start.available(b)).map(|_| {
+        let target = pane.target().clone();
         button("start-task", "Start Box", false, p)
             .disabled(!s.can_box_action(&target, Action::Start))
             .on_press(move |s: &mut State| s.box_action(&target, "start", None))
@@ -96,7 +96,7 @@ fn task_pane(s: &State, pane: &Pane, p: &Palette) -> El {
                 .gap(8.0)
                 .center_y()
                 .child(button("task-back", "Tasks", false, p).on_press(|s: &mut State| s.close_task_pane()))
-                .child(title(&s.box_title(&pane.target), p).min_w(0.0).grow(1.0))
+                .child(title(&s.box_title(pane.target()), p).min_w(0.0).grow(1.0))
                 .children(start)
                 .child(
                     icon_button("reload-task", &icons::REFRESH, "Reload task", p)
@@ -120,7 +120,7 @@ fn network_pane(s: &State, pane: &Pane, p: &Palette) -> El {
                 .grow(1.0)
                 .min_w(0.0)
                 .child(title("Network services", p))
-                .child(caption(&s.box_title(&pane.target), p)),
+                .child(caption(&s.box_title(pane.target()), p)),
         )
         .child(
             icon_button("close-task-services", &icons::X, "Close network services", p)
@@ -133,7 +133,7 @@ fn network_pane(s: &State, pane: &Pane, p: &Palette) -> El {
 }
 
 fn content(s: &State, pane: &Pane, p: &Palette) -> El {
-    match pane.tab {
+    match pane.tab() {
         Tab::Terminal => terminal(s, pane, p),
         Tab::Files => el().w_full().grow(1.0).min_h(0.0).child(super::files::task_pane(s, p)),
         Tab::Services => super::psycho::inspector::task_services(s, p),
@@ -176,8 +176,8 @@ fn terminal(s: &State, pane: &Pane, p: &Palette) -> El {
             .child(super::terminal::view(term, Slot::Task, p))
             .child(super::terminal_status::strip(s, Slot::Task, p));
     }
-    let stopped = s.find_box(&pane.target).is_some_and(|b| !b.has_running_runtime());
-    let has_screen = matches!(&pane.terminal, Some(Ok(TerminalPreview { screen: Some(Ok(_)), .. })));
+    let stopped = s.find_box(pane.target()).is_some_and(|b| !b.has_running_runtime());
+    let has_screen = matches!(&pane.terminal(), Some(Ok(TerminalPreview { screen: Some(Ok(_)), .. })));
     if stopped && !has_screen {
         return col()
             .grow(1.0)
@@ -186,7 +186,7 @@ fn terminal(s: &State, pane: &Pane, p: &Palette) -> El {
             .padding(10.0)
             .child(caption("This box is stopped. Start this box to open its terminal.", p));
     }
-    match &pane.terminal {
+    match &pane.terminal() {
         None | Some(Ok(TerminalPreview { screen: None, .. })) => loading("Loading task…", p),
         Some(Err(e)) | Some(Ok(TerminalPreview { screen: Some(Err(e)), .. })) => {
             retry("Task terminal unavailable", &e.message, "Reload terminal", p)

@@ -129,20 +129,20 @@ impl State {
         let Surface::Task(pane) = self.task_rail.surface() else { return None };
         (self.task_rail_visible()
             && !self.files.visible()
-            && self.selection.selected() != Some(&pane.target)
-            && self.host(&pane.target.host).is_some_and(|h| h.generation() == pane.generation())
-            && self.selected_family().is_some_and(|f| f.contains(&pane.target.host, &pane.target.id)))
+            && self.selection.selected() != Some(pane.target())
+            && self.host(&pane.target().host).is_some_and(|h| h.generation() == pane.generation())
+            && self.selected_family().is_some_and(|f| f.contains(&pane.target().host, &pane.target().id)))
         .then_some(pane)
     }
 
     pub(crate) fn task_target(&self, tab: Tab) -> Option<&BoxRef> {
-        self.active_task().filter(|pane| pane.tab == tab).map(|pane| &pane.target)
+        self.active_task().filter(|pane| pane.tab() == tab).map(|pane| pane.target())
     }
 
     pub(crate) fn network_pane_visible(&self) -> bool {
         self.task_rail_visible()
             && !self.files.visible()
-            && matches!(self.task_rail.surface(), Surface::Network(pane) if Some(&pane.target) == self.selection.selected())
+            && matches!(self.task_rail.surface(), Surface::Network(pane) if Some(pane.target()) == self.selection.selected())
     }
 
     pub(crate) fn task_service_slot(&self) -> crate::features::services::Slot {
@@ -164,7 +164,7 @@ impl State {
     }
 
     pub fn read_task_pane(&mut self) {
-        let Some(target) = self.task_rail.surface().pane().map(|pane| pane.target.clone()) else { return };
+        let Some(target) = self.task_rail.surface().pane().map(|pane| pane.target().clone()) else { return };
         let running = self.task_runtime_ready(&target);
         let Some((target, tab)) = self.task_rail.begin_read(running) else { return };
         match tab {
@@ -198,7 +198,9 @@ impl State {
 
     pub(super) fn tick_task_changes(&mut self) {
         if self.task_changes_wake().is_some_and(|at| at <= self.now)
-            || self.active_task().is_some_and(|pane| pane.tab == Tab::Changes && matches!(pane.changes, Changes::Empty))
+            || self
+                .active_task()
+                .is_some_and(|pane| pane.tab() == Tab::Changes && matches!(pane.changes, Changes::Empty))
         {
             self.read_task_changes();
         }
@@ -218,19 +220,19 @@ impl State {
         if let Some(pane) = self.task_rail.surface().pane() {
             let visible = match self.task_rail.surface() {
                 Surface::Task(_) => {
-                    self.selection.selected() != Some(&pane.target)
+                    self.selection.selected() != Some(pane.target())
                         && self
                             .selected_family()
-                            .is_some_and(|family| family.contains(&pane.target.host, &pane.target.id))
+                            .is_some_and(|family| family.contains(&pane.target().host, &pane.target().id))
                 }
-                Surface::Network(_) => self.selection.selected() == Some(&pane.target),
+                Surface::Network(_) => self.selection.selected() == Some(pane.target()),
                 Surface::Tasks => true,
             };
-            if !visible || self.host(&pane.target.host).is_none_or(|h| h.generation() != pane.generation()) {
+            if !visible || self.host(&pane.target().host).is_none_or(|h| h.generation() != pane.generation()) {
                 self.task_rail.close_pane();
                 return true;
             }
-            if self.task_runtime_ready(&pane.target) != pane.running() {
+            if self.task_runtime_ready(pane.target()) != pane.running() {
                 self.read_task_pane();
                 return true;
             }

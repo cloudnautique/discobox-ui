@@ -9,7 +9,7 @@ impl State {
     pub fn service_target(&self, slot: Slot) -> Option<&BoxRef> {
         match slot {
             Slot::Workspace => self.selection.selected(),
-            Slot::Task => self.active_task().map(|pane| &pane.target),
+            Slot::Task => self.active_task().map(|pane| pane.target()),
         }
     }
 

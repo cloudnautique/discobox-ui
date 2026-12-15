@@ -37,9 +37,9 @@ pub enum Changes {
 }
 
 pub struct Pane {
-    pub(crate) target: BoxRef,
-    pub(crate) tab: Tab,
-    pub(crate) terminal: Option<Result<TerminalPreview>>,
+    pub(in crate::features::task_rail) target: BoxRef,
+    pub(in crate::features::task_rail) tab: Tab,
+    pub(in crate::features::task_rail) terminal: Option<Result<TerminalPreview>>,
     generation: u64,
     presentation: u64,
     ticket: u64,
@@ -109,6 +109,18 @@ enum PaneUpdate {
 }
 
 impl Pane {
+    pub fn terminal(&self) -> &Option<Result<TerminalPreview>> {
+        &self.terminal
+    }
+
+    pub fn target(&self) -> &BoxRef {
+        &self.target
+    }
+
+    pub fn tab(&self) -> Tab {
+        self.tab
+    }
+
     /// The connection the pane was opened on.
     pub fn generation(&self) -> u64 {
         self.generation

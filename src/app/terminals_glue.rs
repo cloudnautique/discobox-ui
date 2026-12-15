@@ -24,16 +24,16 @@ impl State {
             Slot::Task => {
                 let Surface::Task(pane) = &self.task_rail.surface() else { return None };
                 if !self.task_rail_visible()
-                    || pane.tab != Tab::Terminal
-                    || Some(&pane.target) == self.selection.selected()
+                    || pane.tab() != Tab::Terminal
+                    || Some(pane.target()) == self.selection.selected()
                 {
                     return None;
                 }
-                let exec = &pane.terminal.as_ref()?.as_ref().ok()?.exec;
+                let exec = &pane.terminal().as_ref()?.as_ref().ok()?.exec;
                 if !exec.is_harness() {
                     return None;
                 }
-                (&pane.target, exec.as_ref())
+                (pane.target(), exec.as_ref())
             }
         };
         let host = self.host(&target.host)?;
@@ -67,11 +67,11 @@ impl State {
                 Surface::Task(pane)
                     if self.task_rail_visible()
                         && pane.running()
-                        && Some(&pane.target) != self.selection.selected()
-                        && pane.tab == Tab::Terminal
-                        && pane.terminal.is_none() =>
+                        && Some(pane.target()) != self.selection.selected()
+                        && pane.tab() == Tab::Terminal
+                        && pane.terminal().is_none() =>
                 {
-                    Some(pane.target.clone())
+                    Some(pane.target().clone())
                 }
                 _ => None,
             },

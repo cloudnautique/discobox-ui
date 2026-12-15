@@ -140,7 +140,7 @@ fn scene_task_rail_states() {
 fn task_cards_open_tasks_and_services() {
     let mut rt = runtime(rail());
     press(&mut rt, "work.task.demo-api");
-    assert_eq!(rt.state.task_rail.surface().pane().map(|p| p.target.clone()), Some(BoxRef::new("demo", "demo-api")));
+    assert_eq!(rt.state.task_rail.surface().pane().map(|p| p.target().clone()), Some(BoxRef::new("demo", "demo-api")));
     // Services shows the network pane, and closing it returns to the list.
     let mut rt = runtime(rail());
     press(&mut rt, "task-services");
