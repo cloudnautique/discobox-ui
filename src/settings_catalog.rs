@@ -1,6 +1,6 @@
 //! Harness and credential metadata for the computer selected in Settings.
 
-use crate::client::{Operation, Request, SharedClient, decode};
+use crate::client::SharedClient;
 use crate::settings::{Msg, Settings, Tab};
 use rune::TextEdit;
 use serde::Deserialize;
@@ -12,10 +12,25 @@ pub struct Scope {
     pub project: String,
 }
 
+impl Scope {
+    /// What a row drawn for this computer carries back, so an action made after the view moved
+    /// to another computer (or the same one, reconnected) is never applied there.
+    pub fn key(&self) -> String {
+        format!("{}\u{1}{}\u{1}{}", self.host, self.generation, self.project)
+    }
+}
+
 #[derive(Clone)]
 pub struct Project {
     pub scope: Scope,
     pub client: SharedClient,
+}
+
+impl Project {
+    /// What this project's computer can be asked.
+    pub fn api(&self) -> crate::api::Api {
+        crate::api::Api::new(self.client.clone(), self.scope.project.clone())
+    }
 }
 
 impl std::fmt::Debug for Project {
@@ -56,24 +71,9 @@ pub struct Credential {
     pub kind: String,
     #[serde(default)]
     pub host: String,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct HarnessList {
-    harness_configs: Option<Vec<Harness>>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ProjectMetadata {
-    id: Option<String>,
-    default_harness_config_id: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct CredentialList {
-    secrets: Option<Vec<Credential>>,
+    /// Where the server sends it, as it lists them: what decides whether it is GitHub's.
+    #[serde(default)]
+    pub routes: serde_json::Value,
 }
 
 #[derive(Default)]
@@ -149,6 +149,7 @@ impl Settings {
     }
 
     pub fn refresh_catalog(&mut self) {
+        self.show_github();
         self.request_catalog(None);
     }
 
@@ -179,27 +180,18 @@ impl Settings {
 }
 
 fn read(project: &Project, tab: Tab, default: Option<String>) -> crate::client::Result<Catalog> {
-    let request = |op| Request::new(op).project(&project.scope.project);
+    let api = project.api();
     match tab {
         Tab::Harnesses => {
-            let load_default = if let Some(harness) = &default {
-                let mut req = request(Operation::SetDefaultHarness);
-                req.harness_id = Some(harness.clone());
-                req
-            } else {
-                Request::new(Operation::DefaultProject)
+            let rows = api.harnesses::<Harness>()?;
+            let response = match &default {
+                Some(harness) => api.set_default_harness(harness)?,
+                None => api.default_project()?,
             };
-            let rows = project.client.perform(&request(Operation::Harnesses))?;
-            let rows = decode::<HarnessList>(Operation::Harnesses, &rows)?.harness_configs.unwrap_or_default();
-            let body = project.client.perform(&load_default)?;
-            let response = decode::<ProjectMetadata>(load_default.operation, &body)?;
             let default = confirmed_default(&project.scope.project, default.as_deref(), response)?;
             Ok(Catalog::Harnesses { rows, default })
         }
-        Tab::Credentials => {
-            let body = project.client.perform(&request(Operation::Secrets))?;
-            Ok(Catalog::Credentials(decode::<CredentialList>(Operation::Secrets, &body)?.secrets.unwrap_or_default()))
-        }
+        Tab::Credentials => Ok(Catalog::Credentials(api.secrets().rows::<Credential>()?)),
         _ => Ok(Catalog::Empty),
     }
 }
@@ -207,7 +199,7 @@ fn read(project: &Project, tab: Tab, default: Option<String>) -> crate::client::
 fn confirmed_default(
     project: &str,
     requested: Option<&str>,
-    response: ProjectMetadata,
+    response: crate::api::DefaultProject,
 ) -> crate::client::Result<Option<String>> {
     let same_project = response.id.as_deref() == Some(project);
     if let Some(harness) = requested {
@@ -231,9 +223,10 @@ mod tests {
 
     #[test]
     fn default_changes_require_the_server_to_confirm_project_and_harness() {
-        let response = |project: &str, harness: &str| ProjectMetadata {
+        let response = |project: &str, harness: &str| crate::api::DefaultProject {
             id: Some(project.into()),
             default_harness_config_id: Some(harness.into()),
+            default_pool_id: None,
         };
         for wrong in [response("other", "h"), response("p", "other")] {
             assert_eq!(

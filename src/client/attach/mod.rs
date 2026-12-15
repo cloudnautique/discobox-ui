@@ -18,6 +18,13 @@ pub struct Target {
     legacy: String,
 }
 
+impl Target {
+    /// `sandbox/agent` for the diagnostics log.
+    pub fn label(&self) -> String {
+        format!("{}/{}", self.sandbox, self.agent)
+    }
+}
+
 pub enum ConnectError {
     Ended(&'static str),
     Failed(ClientError),
@@ -69,7 +76,7 @@ impl Target {
             return Err(ConnectError::Ended("The box is no longer available"));
         }
         let sandbox: Sandbox = decode(sandbox)?;
-        if !sandbox.has_running_runtime() {
+        if !sandbox.runtime_confirmed_running() {
             return Err(ConnectError::Ended("The box is no longer running"));
         }
         let mut response = transport.request("GET", &self.agent, None, DIAL_TIMEOUT).await?;
@@ -99,7 +106,7 @@ fn decode<T: serde::de::DeserializeOwned>(response: Response) -> super::Result<T
     };
     let message = server_error_message(&response.body);
     let message = if message.is_empty() { format!("The terminal check answered {}", response.status) } else { message };
-    Err(ClientError { kind, message, http_status: Some(response.status) })
+    Err(ClientError { kind, message, http_status: Some(response.status), step: None })
 }
 
 #[cfg(test)]

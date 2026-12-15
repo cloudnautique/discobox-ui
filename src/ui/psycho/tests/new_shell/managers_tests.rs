@@ -1,0 +1,382 @@
+use super::*;
+
+#[test]
+fn scene_manager_tabs() {
+    let a11y = scene(open_box("demo-manager"));
+    // A manager opens on Terminal, with its five tabs, its status and its workers counted.
+    says(&a11y, &["Terminal", "Files", "Overview", "Reports", "Jobs", "terraform-manager", "Watching", "2 workers"]);
+    says(&a11y, &["Agent terminal"]);
+    never_says(&a11y, &["box-details", "box-desktop", "box-primary"]);
+    let overview = scene(manager_on(ManagerTab::Overview));
+    says(&overview, &["Working on acme/terraform-provider-acme \u{b7} from discobox-ai/factory-demo"]);
+    says(&overview, &["Workers \u{b7} 2", "Triage 4 new issues", "Nudge reviews over 7 days", "Open box"]);
+    never_says(&overview, &["Agent terminal"]);
+    // Before its box has been read, the pages say so rather than that nothing is there.
+    let mut s = open_box("demo-manager");
+    s.clear_manager_files_for_test();
+    s.set_manager_tab(ManagerTab::Reports);
+    says(&scene(s), &["Reading its box…"]);
+    let a11y = scene(manager_on(ManagerTab::Jobs));
+    says(&a11y, &["Jobs", "Jobs are the manager\u{2019}s own."]);
+}
+
+/// The leader's `f` shows the Files tab from a manager's page, and from a plain box's terminal.
+#[test]
+fn the_leader_files_key_shows_the_files_tab() {
+    let mut s = manager_on(ManagerTab::Reports);
+    assert_eq!(s.manager_tab(), ManagerTab::Reports);
+    s.show_files_tab();
+    assert_eq!(s.manager_tab(), ManagerTab::Files);
+    assert!(s.files.visible());
+    s.show_files_tab();
+    assert!(s.files.visible(), "pressing it again keeps Files showing");
+    let mut plain = open_box("demo-ui");
+    assert!(!plain.files.visible());
+    plain.show_files_tab();
+    assert!(plain.files.visible());
+}
+
+/// A manager's page with its box read: the demo manager has two reports and two wakes.
+fn manager_on(tab: ManagerTab) -> State {
+    let mut s = open_box("demo-manager");
+    s.set_manager_tab(tab);
+    // One tick reads its box, the next takes the answer.
+    s.tick(0.0);
+    s.tick(0.0);
+    s
+}
+
+/// The shell as this box's own identity sees a real server: it leads no box, so harnesses,
+/// requests and files are all refused (shapes copied from the real server, ids scrubbed).
+fn refused() -> State {
+    let mut s = State::new(vec![crate::hosts::demo_refused()], Prefs::default());
+    s.prefs.shell_layout = ShellLayout::Managers;
+    s.prefs.inspector_open = false;
+    s.jobs.set_inline(true);
+    s.connect_all();
+    for t in 0..8 {
+        s.tick(f64::from(t));
+    }
+    s
+}
+
+#[test]
+fn a_box_this_sign_in_does_not_lead_lands_on_a_readable_page() {
+    let mut s = refused();
+    s.own_box = None;
+    s.select(BoxRef::new("demo", "demo-ui"));
+    for t in 0..40 {
+        s.tick(40.0 + f64::from(t));
+    }
+    let a11y = scene(s);
+    says(
+        &a11y,
+        &[
+            "Can\u{2019}t open this terminal",
+            "doesn\u{2019}t lead this box",
+            "discobox adopt <box>",
+            "Terminal",
+            "Files",
+        ],
+    );
+    never_says(&a11y, &["Loading the terminal", "A box can\u{2019}t open itself"]);
+}
+
+#[test]
+fn the_box_the_app_runs_in_is_labelled_and_says_a_box_cant_open_itself() {
+    let mut s = refused();
+    s.own_box = Some("demo-ui".into());
+    s.select(BoxRef::new("demo", "demo-ui"));
+    for t in 0..4 {
+        s.tick(40.0 + f64::from(t));
+    }
+    assert!(s.details.current().is_some_and(|d| d.error_refused && !d.loaded()));
+    let a11y = scene(s);
+    says(&a11y, &["This box", "Can\u{2019}t open this terminal", "A box can\u{2019}t open itself through the server."]);
+    never_says(&a11y, &["doesn\u{2019}t lead this box", "discobox adopt <box>"]);
+    let a11y = scene(open_box("demo-ui"));
+    never_says(&a11y, &["This box \u{b7}"]);
+}
+
+#[test]
+fn a_sign_in_that_may_not_read_harnesses_gets_home_and_the_sidebar_that_say_so() {
+    let a11y = scene(refused());
+    says(&a11y, &["Managers", "terraform-manager", "Harnesses can\u{2019}t be read with this sign-in"]);
+    says(&a11y, &["Couldn\u{2019}t read requests."]);
+    never_says(&a11y, &["Connecting to Discobox", "Nothing needs you", "No harness is ready", "First, a harness"]);
+    // The sentence the server's two refusals become, not the CLI hint they carry.
+    let mut s = refused();
+    s.open_harnesses(crate::features::shell::HarnessTab::Harnesses);
+    let a11y = scene(s);
+    says(&a11y, &["This sign-in isn\u{2019}t allowed to read that here."]);
+    never_says(&a11y, &["discobox adopt", "sandbox role permission"]);
+}
+
+#[test]
+fn a_manager_this_sign_in_does_not_lead_says_so_instead_of_claiming_it_is_empty() {
+    let mut s = refused();
+    s.select(BoxRef::new("demo", "demo-manager"));
+    s.set_manager_tab(ManagerTab::Overview);
+    s.tick(10.0);
+    s.tick(10.0);
+    let a11y = scene(s);
+    says(
+        &a11y,
+        &[
+            "Can\u{2019}t read its reports and jobs",
+            "This sign-in doesn\u{2019}t lead this box, so Discobox can\u{2019}t open it from here.",
+        ],
+    );
+    never_says(&a11y, &["No reports yet", "No jobs yet", "Latest report", "discobox adopt", "HTTP 403"]);
+    // The Reports and Jobs pages say the same.
+    for tab in [ManagerTab::Reports, ManagerTab::Jobs] {
+        let mut s = refused();
+        s.select(BoxRef::new("demo", "demo-manager"));
+        s.set_manager_tab(tab);
+        s.tick(10.0);
+        s.tick(10.0);
+        let a11y = scene(s);
+        says(&a11y, &["Can\u{2019}t read its reports and jobs"]);
+        never_says(&a11y, &["No reports yet", "No jobs yet"]);
+    }
+}
+
+#[test]
+fn the_panel_says_a_refused_read_of_the_wakes_instead_of_no_jobs_yet() {
+    let mut s = refused();
+    s.select(BoxRef::new("demo", "demo-manager"));
+    s.set_manager_tab(ManagerTab::Overview);
+    s.tick(10.0);
+    s.tick(10.0);
+    s.open_panel(PanelTab::Overview);
+    let a11y = scene(s);
+    says(&a11y, &["Can\u{2019}t read its jobs"]);
+    never_says(&a11y, &["No jobs yet."]);
+}
+
+#[test]
+fn a_refused_read_of_a_managers_box_is_not_repeated_every_fifteen_seconds() {
+    let mut s = refused();
+    // Home asked first; this pins the manager page's own read.
+    s.clear_manager_files_for_test();
+    s.select(BoxRef::new("demo", "demo-manager"));
+    s.set_manager_tab(ManagerTab::Overview);
+    s.tick(100.0);
+    s.tick(100.0);
+    let next = s.manager_files_wake().expect("it asks again, eventually");
+    assert!(next >= 100.0 + 100.0, "a refusal waits minutes, not seconds: next at {next}");
+}
+
+#[test]
+fn the_panel_of_a_box_whose_requests_cant_be_read_does_not_say_nothing_needs_you() {
+    let mut s = refused();
+    s.select(BoxRef::new("demo", "demo-ui"));
+    s.open_panel(PanelTab::Overview);
+    let a11y = scene(s);
+    says(&a11y, &["Needs you", "Couldn\u{2019}t read requests."]);
+    never_says(&a11y, &["Nothing needs you."]);
+}
+
+#[test]
+fn scene_manager_reports() {
+    let a11y = scene(manager_on(ManagerTab::Reports));
+    // Newest first, the newest shown and rendered as Markdown, with its path in Files.
+    says(&a11y, &["Reports \u{b7} 2", "2026-w50-review-queue.md", "first-assessment.md", "Finished 1 hr ago"]);
+    says(&a11y, &["Open in Files", "Review queue, week 50", "#1174 is still red"]);
+    never_says(&a11y, &["No reports yet", "Reading its box"]);
+    // Choosing the older one shows it instead.
+    let mut rt = runtime(manager_on(ManagerTab::Reports));
+    press(&mut rt, "report-/home/demo/reports/first-assessment.md");
+    rt.state.tick(40.0);
+    rt.invalidate();
+    rt.frame(0.25);
+    let a11y = rt.a11y_json();
+    says(
+        &a11y,
+        &["acme/terraform-provider-acme, at a glance", "Pull requests waiting on someone", "Finished 3 days ago"],
+    );
+    never_says(&a11y, &["#1174 is still red"]);
+}
+
+#[test]
+fn scene_manager_jobs_and_overview() {
+    let a11y = scene(manager_on(ManagerTab::Jobs));
+    // Soonest first; a wake's title is its note's first line; a file in .done/ is not a wake.
+    says(&a11y, &["Triage new issues", "Wakes tomorrow \u{b7} 09:00", "Nudge reviews that have waited over 7 days"]);
+    // The second is three days out, on a clean time too.
+    assert_eq!(a11y.matches("\u{b7} 09:00").count(), 2, "both wakes at 09:00: {a11y}");
+    says(&a11y, &["/home/demo/.discobox/wake/triage-new-issues"]);
+    never_says(&a11y, &["triage-last-week", "No jobs yet."]);
+    let a11y = scene(manager_on(ManagerTab::Overview));
+    says(&a11y, &["Latest report", "Review queue, week 50", "Finished 1 hr ago", "Open report"]);
+    says(&a11y, &["Two pull requests moved this week, and three are still waiting on a first review."]);
+    says(&a11y, &["/home/demo/reports/2026-w50-review-queue.md", "Triage new issues"]);
+    never_says(&a11y, &["No reports yet"]);
+}
+
+#[test]
+fn a_manager_with_nothing_in_its_folders_says_so_and_a_stopped_one_is_not_read() {
+    let empty = |tab| {
+        let mut s = open_box("demo-manager");
+        s.set_manager_tab(tab);
+        s.set_manager_files_empty_for_test(&BoxRef::new("demo", "demo-manager"));
+        scene(s)
+    };
+    says(&empty(ManagerTab::Reports), &["No reports yet", "The first assessment is still running."]);
+    says(&empty(ManagerTab::Jobs), &["No jobs yet."]);
+    says(&empty(ManagerTab::Overview), &["No reports yet"]);
+    // Stopped: nothing is asked of its box, and the page says it is stopped.
+    let mut s = open_box("demo-manager");
+    // What Home read while the manager ran.
+    s.clear_manager_files_for_test();
+    for b in s.hosts[0].boxes_mut() {
+        if b.id == "demo-manager" {
+            b.runtime.runtime_state = Some("stopped".into());
+        }
+    }
+    s.set_manager_tab(ManagerTab::Reports);
+    s.tick(0.0);
+    let target = BoxRef::new("demo", "demo-manager");
+    assert!(s.manager_files(&target).is_none_or(|f| !f.loaded), "a stopped box isn't read");
+    says(&scene(s), &["terraform-manager is stopped. Start it to wake its jobs."]);
+}
+
+#[test]
+fn the_panel_lists_a_managers_wakes_and_what_it_wrote() {
+    let mut s = manager_on(ManagerTab::Terminal);
+    s.open_panel(crate::features::shell::PanelTab::Overview);
+    s.tick(0.0);
+    s.tick(0.0);
+    let a11y = scene(s);
+    says(&a11y, &["Triage new issues", "Nudge reviews that have waited over 7 days", "Wakes "]);
+    let mut s = manager_on(ManagerTab::Terminal);
+    s.open_panel(crate::features::shell::PanelTab::Activity);
+    s.tick(0.0);
+    s.tick(0.0);
+    says(&scene(s), &["Wrote 2026-w50-review-queue.md", "Wrote first-assessment.md", "1 hr ago"]);
+}
+
+#[test]
+fn open_in_files_leaves_the_files_tab_in_the_reports_folder() {
+    let mut rt = runtime(manager_on(ManagerTab::Reports));
+    press(&mut rt, "report-files");
+    assert_eq!(rt.state.manager_tab(), ManagerTab::Files);
+    rt.state.tick(1.0);
+    assert_eq!(rt.state.files.directory(), "/home/demo/reports", "the folder the report is in");
+}
+
+#[test]
+fn the_tabs_switch_pages_and_a_manager_reopens_on_terminal() {
+    let mut rt = runtime(open_box("demo-manager"));
+    press(&mut rt, "box-tab-Overview");
+    assert_eq!(rt.state.manager_tab(), ManagerTab::Overview);
+    press(&mut rt, "box-tab-Files");
+    assert_eq!(rt.state.manager_tab(), ManagerTab::Files);
+    assert!(rt.state.files.visible());
+    press(&mut rt, "box-tab-Jobs");
+    press(&mut rt, "box-tab-Terminal");
+    assert_eq!(rt.state.manager_tab(), ManagerTab::Terminal);
+    assert!(!rt.state.files.visible());
+    press(&mut rt, "box-tab-Reports");
+    rt.state.select(BoxRef::new("demo", "demo-ui"));
+    rt.state.select(BoxRef::new("demo", "demo-manager"));
+    assert_eq!(rt.state.manager_tab(), ManagerTab::Terminal, "leaving a manager forgets its page");
+}
+
+#[test]
+fn open_box_on_a_worker_selects_it() {
+    let mut rt = runtime(open_box("demo-manager"));
+    press(&mut rt, "box-tab-Overview");
+    press(&mut rt, "worker-open-demo-worker-triage");
+    assert_eq!(rt.state.selection.selected().cloned(), Some(BoxRef::new("demo", "demo-worker-triage")));
+}
+
+#[test]
+fn a_stopped_manager_offers_start_and_says_so_on_its_pages() {
+    let mut s = open_box("demo-manager");
+    for h in s.hosts.iter_mut() {
+        if let Some(b) = h.boxes_mut().iter_mut().find(|b| b.id == "demo-manager") {
+            b.runtime.runtime_state = Some("stopped".into());
+        }
+    }
+    s.set_manager_tab(ManagerTab::Overview);
+    let a11y = scene(s);
+    says(&a11y, &["Start", "Stopped", "terraform-manager is stopped."]);
+}
+
+/// Files splits the workspace: the terminal stays live beside it, with a draggable divider
+/// whose ratio is remembered. *Maximize* is the old full view; *Close* returns to the terminal.
+#[test]
+fn files_split_the_workspace_and_maximize_and_close_go_back() {
+    let mut rt = runtime(open_box("demo-ui"));
+    for t in 0..4 {
+        rt.state.tick(1.0 + f64::from(t));
+    }
+    if let Some(t) = rt.state.selection.selected().cloned() {
+        rt.state.selection.go_live(t);
+    }
+    for t in 0..4 {
+        rt.state.tick(10.0 + f64::from(t));
+    }
+    assert!(rt.state.terminal_mut().is_some(), "the terminal is live before Files opens");
+    press(&mut rt, "box-tab-Files");
+    assert!(rt.state.files.visible() && !rt.state.files_cover_terminal(), "a split, not a takeover");
+    assert!(rt.state.terminal_mut().is_some(), "the terminal is still live beside the files");
+    let a11y = rt.a11y_json();
+    says(&a11y, &["Files", "Maximize", "Close", "Agent terminal"]);
+    assert!(rt.find("files-split-v").is_some(), "a divider between them (stacked at 1320 wide)");
+    // The divider's ratio is remembered in the prefs.
+    rt.state.set_pane_fraction("files-split-v", 0.4);
+    assert!((rt.state.prefs.pane_fractions["files-split-v"] - 0.4).abs() < 1e-6);
+    // Maximize covers the terminal; Restore splits again.
+    press(&mut rt, "files-maximize");
+    assert!(rt.state.files_cover_terminal() && rt.state.terminal_mut().is_none());
+    says(&rt.a11y_json(), &["Restore split"]);
+    press(&mut rt, "files-maximize");
+    assert!(!rt.state.files_cover_terminal());
+    // Close (and Esc, which calls it) returns to the terminal alone, with the keyboard there.
+    press(&mut rt, "files-close");
+    assert!(!rt.state.files.visible() && !rt.state.shell.files_max());
+    assert_eq!(
+        rt.state.task_rail.agent_focus().cloned(),
+        rt.state.selection.selected().cloned(),
+        "the keyboard goes back to the terminal"
+    );
+    never_says(&rt.a11y_json(), &["Maximize"]);
+    // Opening again starts as a split, not as the last maximized state.
+    press(&mut rt, "box-tab-Files");
+    press(&mut rt, "files-maximize");
+    press(&mut rt, "files-close");
+    press(&mut rt, "box-tab-Files");
+    assert!(!rt.state.shell.files_max());
+}
+
+/// In a narrow window the split stacks (terminal above, files below) rather than squeezing the
+/// terminal.
+#[test]
+fn a_narrow_window_stacks_the_files_split() {
+    let mut s = open_box("demo-ui");
+    s.toggle_files();
+    let find = |width: f32, key: &str| {
+        let mut rt = Runtime::new(s_clone(&s), crate::ui::view, (width, 860.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        rt.frame(0.25);
+        rt.find(key)
+    };
+    fn s_clone(_s: &State) -> State {
+        let mut s = open_box("demo-ui");
+        s.toggle_files();
+        s
+    }
+    assert!(find(1100.0, "files-split-v").is_some(), "stacked at 1100 wide");
+    assert!(find(1100.0, "files-split-h").is_none());
+    assert!(find(1500.0, "files-split-h").is_some(), "side by side at 1500 wide");
+}
+
+#[test]
+fn a_manager_has_no_details_button_but_its_panel_has_the_details_section() {
+    never_says(&scene(open_box("demo-manager")), &["box-details"]);
+    let mut s = open_box("demo-manager");
+    s.open_panel(PanelTab::Details);
+    says(&scene(s), &["Details", "Tags"]);
+}

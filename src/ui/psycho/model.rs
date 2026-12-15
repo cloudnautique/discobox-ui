@@ -59,14 +59,17 @@ pub enum Action {
         shift: bool,
         add: bool,
     },
-    /// Opens the confirmation sheet for a box action by id (`start`, `stop`, `archive`, …),
-    /// as the box menu does. Nothing runs until it is confirmed there.
-    ConfirmBox {
-        key: BoxKey,
-        action: String,
-    },
     ToggleGroup {
         name: String,
+    },
+    /// A sidebar section or a manager's workers collapses or expands: `managers`, `boxes` or
+    /// `workers:<host>/<box>`.
+    ToggleSidebar {
+        key: String,
+    },
+    /// *Pool resources* for one computer.
+    OpenPoolResources {
+        host: String,
     },
     SetFilter {
         filter: Filter,
@@ -84,12 +87,22 @@ pub enum Action {
         filter: WorkFilter,
     },
     // The workspace header (`workspace.rs`).
-    /// Starts the selected box, as the header's Start button and the stopped bar do.
-    StartBox {
-        key: BoxKey,
-    },
     /// Shows the Files pane, or the terminal again.
     ToggleFiles {},
+    /// *Details*: shows the classic inspector beside the workspace, or hides it (the new shell).
+    ToggleDetails {},
+    /// *Show N earlier steps* on a worker's Activity.
+    ShowEarlierSteps {},
+    /// A report on the Reports page, by its path in the manager's box.
+    ManagerReport {
+        path: String,
+    },
+    /// *Open in Files* on a report: the Files tab, in its folder.
+    ManagerReportInFiles {},
+    /// *Open box →* on a worker.
+    OpenWorker {
+        key: BoxKey,
+    },
     /// Opens the selected box's desktop in its own window.
     OpenDesktopWindow {},
     /// Opens (or starts and opens) the selected box in an editor by id (`vscode`, `zed`, …).
@@ -179,6 +192,9 @@ pub enum Action {
     },
     ShowPeerId {},
     CopyPeerId {},
+    CopyDiagnostics {},
+    /// *Reveal diagnostics log*.
+    RevealDiagnosticsLog {},
     CopyEnrollment {},
     // The credential sheet.
     EditCredentialRoutes {},
@@ -228,6 +244,116 @@ pub enum Action {
     DisconnectComputer {
         id: String,
     },
+    // The new shell's sidebar (`shell.rs`).
+    // Home (`home.rs`).
+    /// *Review* under a computer: selects its stopped boxes that hold a lot of disk.
+    HomeReview {
+        host: String,
+    },
+    /// *Recognise existing managers* on Home: records the managers it listed ticked, and only
+    /// those, as the person's own. None is *Not now*; either way the question is not asked again.
+    HomeRecognise {
+        ids: Vec<BoxKey>,
+    },
+    /// A tick beside a manager in that list.
+    HomeRecogniseToggle {
+        key: BoxKey,
+    },
+    /// What a person does to the approval queue (`features/approvals`).
+    Approvals {
+        action: crate::features::approvals::ApprovalsAction,
+    },
+    // GitHub accounts (`identities.rs`, a mocked prototype).
+    IdentityConnect {
+        bot: bool,
+    },
+    IdentityOpenDevice {},
+    IdentityApprove {},
+    IdentityCancel {},
+    IdentityAddToken {},
+    IdentitySaveToken {},
+    IdentityBreak {},
+    IdentityAppStep {},
+    /// "Start over" in the setup card: forgets the App being set up, on this desktop only.
+    IdentityAppReset {},
+    IdentityAddApp {},
+    /// The setup card's switch between making an App and using one the person has.
+    IdentityUseExisting {},
+    IdentityAddExisting {},
+    /// "Owner" of an existing App: the person's account, or an organisation.
+    IdentityToggleExistingOrg {},
+    IdentityCloseCard {},
+    IdentityTogglePublic {},
+    IdentityToggleAdmin {},
+    IdentityContinueApp {
+        client_id: String,
+    },
+    IdentityRemoveApp {
+        client_id: String,
+    },
+    IdentitySetUpAgain {
+        client_id: String,
+    },
+    IdentityCheckAgain {
+        client_id: String,
+    },
+    /// `scope` and `login` are what the chooser was asked for (`FlowModel`).
+    IdentityConnectWith {
+        client_id: String,
+        bot: bool,
+        again: Option<String>,
+        scope: String,
+        login: String,
+        question: u32,
+    },
+    /// `scope` is the computer the row was drawn for (`AccountRow::scope`).
+    IdentityReconnect {
+        id: String,
+        scope: String,
+    },
+    IdentityRemove {
+        id: String,
+        scope: String,
+    },
+    IdentityOpenSettings {},
+    IdentityOpenInstall {},
+    // Onboarding (`onboarding.rs`).
+    /// *Cancel* on step 1: back to Home.
+    OnboardingCancel {},
+    /// What a person does to boxes: the confirmation sheet, the Archived section, Start.
+    Boxes {
+        action: BoxesAction,
+    },
+    /// What a person does to the shell: pages, tabs, the panel, the sidebar's menus and links.
+    Shell {
+        action: ShellAction,
+    },
+    /// What a person does on the onboarding pages (`features/onboarding`).
+    Onboarding {
+        action: crate::features::onboarding::OnboardingAction,
+    },
+    /// The GitHub choice of the manager being made (`features/github`).
+    Github {
+        action: crate::features::github::GithubAction,
+    },
+    // The new shell's Harnesses page (`harnesses.rs`).
+    /// *Make default* on a harness card.
+    HarnessMakeDefault {
+        host: String,
+        id: String,
+    },
+    /// A harness's check or sign-in (`features/harness`).
+    Harness {
+        action: crate::features::harness::HarnessAction,
+    },
+    /// *Set up* and *Sign out*: harness management, where a harness signs out.
+    HarnessManage {},
+    /// *Settings…* on a harness card: harness management for that harness on that computer.
+    HarnessSettings {
+        host: String,
+        id: String,
+    },
+    // Signing a harness in (`signin.rs`).
     // The Commands sheet (`commands.rs`).
     /// Closes the sheet and runs a leader command.
     RunCommand {
@@ -240,4 +366,47 @@ impl Action {
     pub fn decode(data: &rune_psychoscript::Data) -> Result<Action, String> {
         data.decode::<Action>().map_err(|e| format!("dispatch: {e}"))
     }
+}
+
+/// What a script may ask of the box actions (`Action::Boxes`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
+pub enum BoxesAction {
+    /// Opens the confirmation sheet for a box action by id (`start`, `stop`, `archive`, …),
+    /// as the box menu does. Nothing runs until it is confirmed there.
+    Confirm {
+        key: BoxKey,
+        action: String,
+    },
+    ToggleArchived {},
+    PickArchived {
+        key: BoxKey,
+    },
+    PickAllArchived {},
+    PurgePicked {},
+    /// Starts the selected box, as the header's Start button and the stopped bar do.
+    Start {
+        key: BoxKey,
+    },
+}
+
+/// What a script may ask of the shell (`Action::Shell`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(tag = "what", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
+pub enum ShellAction {
+    Home {},
+    NewManager {},
+    Review { host: String, kind: String, id: String },
+    Menu {},
+    ComputerMenu {},
+    Setup { target: super::shell::SetupTarget },
+    ManagerTab { tab: crate::features::shell::ManagerTab },
+    WorkerTab { tab: crate::features::shell::WorkerTab },
+    OpenPanel { tab: crate::features::shell::PanelTab },
+    TogglePanel {},
+    DockPanel { docked: bool },
+    PanelBoxMenu {},
+    HarnessesTab { tab: crate::features::shell::HarnessTab },
 }

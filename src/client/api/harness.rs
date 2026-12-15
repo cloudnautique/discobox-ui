@@ -1,6 +1,7 @@
 use super::{ApiClient, Call, get, get_with_legacy, valid_id};
+use crate::client::candidate::candidate_action;
 use crate::client::{ClientError, Operation, Request, Result, decode};
-use crate::harness_management::{candidate_action, fingerprint};
+use crate::harness_management::fingerprint;
 use crate::model::Sandbox;
 use serde_json::{Value, json};
 
@@ -24,9 +25,15 @@ impl ApiClient {
                 Err(e) => return Err(e),
             };
             let secrets = read(format!("{base}/secrets"))?;
-            return encode(
-                json!({"harness": config, "bindings":bindings, "secrets":secrets["secrets"], "notice":notice}),
-            );
+            // The server's record of secrets it refused or failed to refresh (`list-secret-rejections`)
+            // is evidence a saved login no longer works. A server that doesn't offer it, or a sign-in
+            // that can't read it, says nothing either way.
+            let rejections =
+                read(format!("{base}/secret-rejections")).map(|data| rejection_records(&data)).unwrap_or(Value::Null);
+            return encode(json!({
+                "harness": config, "bindings":bindings, "secrets":secrets["secrets"], "notice":notice,
+                "rejections": rejections
+            }));
         }
 
         let sandbox = valid_id(req.sandbox_id.as_deref(), "box")?;
@@ -64,4 +71,9 @@ impl ApiClient {
 
 fn encode(value: Value) -> Result<Vec<u8>> {
     Ok(serde_json::to_vec(&value).expect("JSON"))
+}
+
+/// `ListSecretRejectionsBody`: `{"secretRejections": [SecretRejection]}`.
+pub(crate) fn rejection_records(body: &Value) -> Value {
+    body["secretRejections"].clone()
 }

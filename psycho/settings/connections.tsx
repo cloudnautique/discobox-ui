@@ -3,8 +3,10 @@
 import { dispatch } from "@app";
 import type { Child, Color, IconName } from "@rune/ui";
 import type { ConnectionRow, RowTone, SettingsModel } from "../model";
-import { Button, CALLOUT_MEDIUM, CAPTION } from "../widgets";
-import { Caption } from "./form";
+import { CALLOUT_MEDIUM, CAPTION, Caption } from "../kit/text";
+import { Button } from "../kit/buttons";
+import { StatusBadge } from "../kit/indicators";
+import { SelectableRow } from "../kit/rows";
 
 const TONES: Record<RowTone, Color> = {
   connected: "success",
@@ -13,34 +15,21 @@ const TONES: Record<RowTone, Color> = {
   saved: "text-tertiary",
 };
 
-function Badge({ row }: { row: ConnectionRow }) {
-  const color = TONES[row.tone];
-  return (
-    <row gap={5} align="center" label={row.status}>
-      {row.tone !== "saved" && <box w={7} h={7} radius={3.5} fill={color} />}
-      <text {...CAPTION} color={color}>{row.status}</text>
-    </row>
-  );
-}
-
-function Row({ row, index }: { row: ConnectionRow; index: number }) {
+function ConnectionOption({ row, index }: { row: ConnectionRow; index: number }) {
   const glyph: IconName = row.local ? "monitor" : "network";
   return (
     <contextMenu menu="connection" computer={row.id}>
-      <semantics role="option" checked={row.selected}>
-        <row key={`connection-${index}`} w="full" px={12} py={9} gap={12} align="center" cursor="pointer"
-          label={row.name} fill={row.selected ? "selection" : undefined} hover={row.selected ? "selection" : "hover"}
-          onPress={() => dispatch({ type: "selectConnection", id: row.id })}>
-          <box w={26} center>
-            <icon size={18} color="text-secondary">{glyph}</icon>
-          </box>
-          <col grow={1} minW={0} gap={3}>
-            <text size={13} weight="medium" color="text" truncate>{row.name}</text>
-            <text {...CAPTION} truncate>{row.subtitle}</text>
-          </col>
-          <Badge row={row} />
-        </row>
-      </semantics>
+      <SelectableRow variant="connection" key={`connection-${index}`} selected={row.selected}
+        label={row.name} onPress={() => dispatch({ type: "selectConnection", id: row.id })}>
+        <box w={26} center>
+          <icon size={18} color="text-secondary">{glyph}</icon>
+        </box>
+        <col grow={1} minW={0} gap={3}>
+          <text size={13} weight="medium" color="text" truncate>{row.name}</text>
+          <text {...CAPTION} truncate>{row.subtitle}</text>
+        </col>
+        <StatusBadge text={row.status} color={TONES[row.tone]} showDot={row.tone !== "saved"} />
+      </SelectableRow>
     </contextMenu>
   );
 }
@@ -50,7 +39,7 @@ export function connections(m: SettingsModel) {
   const list: Child[] = [];
   c.rows.forEach((row, i) => {
     if (i > 0) list.push(<box w="full" h={1} fill="border" />);
-    list.push(<Row row={row} index={i} />);
+    list.push(<ConnectionOption row={row} index={i} />);
   });
   const dim = (on: boolean) => (on ? {} : { opacity: 0.45 });
   return (
@@ -73,11 +62,11 @@ export function connections(m: SettingsModel) {
           <text size={13} color="text" noWrap>This computer’s name</text>
           <slot name="computer-name" />
         </row>
-        <Caption text="Used in the sidebar and remote peer registration commands. Leave blank to use the system computer name." />
+        <Caption fullWidth text="Used in the sidebar and remote peer registration commands. Leave blank to use the system computer name." />
       </col>
-      <box w="full" grow={1} minH={160} radius={8} fill="canvas" border="border" borderWidth={1} scrollY>
+      <col w="full" grow={1} minH={160} radius={8} fill="canvas" border="border" borderWidth={1} scrollY>
         <col w="full">{list}</col>
-      </box>
+      </col>
       {c.error !== undefined && <text size={12} color="warning" selectable wrap w="full">{c.error}</text>}
       <row w="full" gap={8} align="center">
         <Button key="connection-edit" title="Edit…" disabled={!c.editable} {...dim(c.editable)}
@@ -90,11 +79,11 @@ export function connections(m: SettingsModel) {
             onPress={() => dispatch({ type: "disconnectComputer", id: selectedId(m)! })} />
         )}
         {c.connect !== undefined && (
-          <Button key="connection-connect" title={c.connect.title} prominent disabled={!c.connect.enabled}
+          <Button key="connection-connect" title={c.connect.title} variant="prominent" disabled={!c.connect.enabled}
             {...dim(c.connect.enabled)} onPress={() => dispatch({ type: "connectComputer", id: selectedId(m)! })} />
         )}
       </row>
-      <Caption text="Show Boxes returns to the main window and shows boxes on this computer. Other computers stay connected." />
+      <Caption fullWidth text="Show Boxes returns to the main window and shows boxes on this computer. Other computers stay connected." />
     </col>
   );
 }

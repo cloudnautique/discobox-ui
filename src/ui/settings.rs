@@ -22,7 +22,9 @@ pub fn view(w: &Settings, cx: &mut Cx<Settings>) -> El {
         .child(scripted_tabs(w, &p))
         .child(col().key("settings-body").grow(1.0).min_h(0.0).w_full().child(body));
     if let Some(e) = &w.editor {
-        root = root.child(sheet("connection-editor", 480.0, editor(w, e, &p), &p, |w: &mut Settings| w.editor = None));
+        let room = cx.window_size().1;
+        root = root
+            .child(sheet("connection-editor", 480.0, editor(w, e, room, &p), &p, |w: &mut Settings| w.editor = None));
     }
     if let Some(i) = w.removing {
         root = root.child(sheet("remove-connection", 380.0, remove_dialog(w, i, &p), &p, |w: &mut Settings| {
@@ -60,7 +62,41 @@ fn fields(w: &Settings, p: &Palette) -> Vec<(String, El)> {
         let search = field("credential-search", &w.catalog.search, "Search credentials", false, p)
             .w_full()
             .on_edit(edit_access(|w: &mut Settings| &mut w.catalog.search));
-        return vec![("credential-search".into(), search)];
+        let mut out = vec![("credential-search".into(), search)];
+        if w.github.card() && w.github.setup() == crate::features::github::accounts::Setup::Start {
+            let name = field("github-app-name", &w.github_app_name, "discobox-yourname", false, p)
+                .w_full()
+                .on_edit(edit_access(|w: &mut Settings| &mut w.github_app_name));
+            out.push(("github-app-name".into(), name));
+            let owner = field("github-app-owner", &w.github_app_owner, "your own account", false, p)
+                .w_full()
+                .on_edit(edit_access(|w: &mut Settings| &mut w.github_app_owner));
+            out.push(("github-app-owner".into(), owner));
+            let url =
+                field("github-existing-url", &w.github_existing_url, "https://github.com/apps/your-app", false, p)
+                    .w_full()
+                    .on_edit(edit_access(|w: &mut Settings| &mut w.github_existing_url));
+            out.push(("github-existing-url".into(), url));
+            let id = field("github-existing-id", &w.github_existing_id, "Iv23…", false, p)
+                .w_full()
+                .on_edit(edit_access(|w: &mut Settings| &mut w.github_existing_id));
+            out.push(("github-existing-id".into(), id));
+            let owner = field("github-existing-owner", &w.github_existing_owner, "organisation login", false, p)
+                .w_full()
+                .on_edit(edit_access(|w: &mut Settings| &mut w.github_existing_owner));
+            out.push(("github-existing-owner".into(), owner));
+        }
+        if w.github.token_form() {
+            let token = field("github-token", &w.github_token, "Paste the token", true, p)
+                .w_full()
+                .on_edit(edit_access(|w: &mut Settings| &mut w.github_token));
+            let scope = field("github-scope", &w.github_scope, "acme or acme/web", false, p)
+                .w_full()
+                .on_edit(edit_access(|w: &mut Settings| &mut w.github_scope));
+            out.push(("github-token".into(), token));
+            out.push(("github-scope".into(), scope));
+        }
+        return out;
     }
     if w.tab == Tab::Connections {
         let name = field("computer-name", &w.computer_name, w.system_computer_name, false, p)
@@ -202,10 +238,27 @@ pub(crate) fn row_menu(w: &Settings, id: &str, at: impl Into<rune::PopupAnchor>,
     });
 }
 
-fn editor(w: &Settings, e: &Editor, p: &Palette) -> El {
+/// The room a sheet's scrolling body may take in a window `window_height` tall: what is left once
+/// its pinned footer and a margin above and below are kept.
+const EDITOR_FOOTER: f32 = 66.0;
+const SHEET_MARGIN: f32 = 48.0;
+
+fn editor_body_room(window_height: f32) -> f32 {
+    (window_height - EDITOR_FOOTER - 2.0 * SHEET_MARGIN).max(120.0)
+}
+
+fn editor(w: &Settings, e: &Editor, window_height: f32, p: &Palette) -> El {
     let body = super::psycho::with_slots(editor_fields(e, p), || {
         w.psycho.render_in::<Settings, _>("settingsSheet", &super::psycho::settings::editor_sheet(e), p)
     });
+    // The body scrolls when the window is short; Cancel, Test Connection and Save stay in view.
+    // A column, not a stack (`el()`): a stack's scroll never moves.
+    let body = col()
+        .key("connection-editor-body")
+        .w_full()
+        .max_h(editor_body_room(window_height))
+        .scroll(ScrollSpec::default())
+        .child(body);
     col().w_full().child(body).child(editor_footer(e, p))
 }
 
@@ -291,4 +344,17 @@ fn remove_buttons(p: &Palette) -> El {
                 .on_press(Settings::confirm_remove)
                 .child(text("Remove").font(font::CALLOUT_MEDIUM).color(rune::Color::WHITE)),
         )
+}
+
+#[cfg(test)]
+mod sheet_tests {
+    use super::editor_body_room;
+
+    #[test]
+    fn a_short_window_leaves_the_sheet_body_less_room_and_never_less_than_a_little() {
+        // 680 pt tall (Settings' default): body + 66 footer + 48 margins above and below fit.
+        assert!(editor_body_room(680.0) + 66.0 + 96.0 <= 680.0 + 0.01);
+        assert!(editor_body_room(400.0) < editor_body_room(680.0));
+        assert_eq!(editor_body_room(50.0), 120.0);
+    }
 }

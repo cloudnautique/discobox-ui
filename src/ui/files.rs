@@ -1,7 +1,7 @@
 use super::{icons, widgets};
 use crate::app::State;
 use crate::client::files::Entry;
-use crate::files::{Choice, Conflict, DragStatus};
+use crate::features::files::{Choice, Conflict, DragStatus};
 use crate::theme::{Palette, font};
 use rune::{El, PopupAnchor, PopupItem, PopupMenu, ScrollSpec, Tx, col, el, icon, row, text};
 
@@ -23,18 +23,20 @@ fn browser(s: &State, compact: bool, p: &Palette) -> El {
                 .disabled(!b.can_navigate())
                 .on_press(|s: &mut State| s.load_files(s.files.source.clone())),
         )
-        .child(widgets::button("files-up", "Up", false, p).disabled(!b.can_navigate() || b.directory == "/").on_press(
-            |s: &mut State| {
-                let parent = s
-                    .files
-                    .directory
-                    .rsplit_once('/')
-                    .map(|(parent, _)| parent)
-                    .filter(|p| !p.is_empty())
-                    .unwrap_or("/");
-                s.load_files(parent.to_string());
-            },
-        ))
+        .child(
+            widgets::button("files-up", "Up", false, p).disabled(!b.can_navigate() || b.directory() == "/").on_press(
+                |s: &mut State| {
+                    let parent = s
+                        .files
+                        .directory()
+                        .rsplit_once('/')
+                        .map(|(parent, _)| parent)
+                        .filter(|p| !p.is_empty())
+                        .unwrap_or("/");
+                    s.load_files(parent.to_string());
+                },
+            ),
+        )
         .child(el().grow(1.0))
         .child(
             widgets::button("files-preview", "Preview", false, p).disabled(b.preview_selection().is_none()).on_press(
@@ -47,13 +49,13 @@ fn browser(s: &State, compact: bool, p: &Palette) -> El {
         );
     let upload = widgets::menu_button("files-upload", "Upload…", p).disabled(!b.can_transfer()).on_press(
         |s: &mut State, tx: &mut Tx| {
-            let identity = s.files.identity.clone();
+            let identity = s.files.identity().clone();
             let menu = PopupMenu::new()
                 .item(PopupItem::new("files", "Choose Files…"))
                 .item(PopupItem::new("folder", "Choose Folder…"));
             tx.popup_menu(menu, "files-upload", move |s: &mut State, picked, tx| {
                 if let Some(kind) = picked
-                    && s.files.identity == identity
+                    && *s.files.identity() == identity
                 {
                     s.choose_file_upload(kind == "folder", tx);
                 }
@@ -69,7 +71,7 @@ fn browser(s: &State, compact: bool, p: &Palette) -> El {
         .on_press(|s: &mut State, tx: &mut Tx| s.choose_file_download(s.files.selected_entries(), tx));
     let refresh = widgets::icon_button("files-refresh", &icons::REFRESH, "Refresh folder", p)
         .disabled(!b.can_navigate())
-        .on_press(|s: &mut State| s.load_files(s.files.directory.clone()));
+        .on_press(|s: &mut State| s.load_files(s.files.directory().clone()));
     let actions = if compact {
         toolbar = toolbar.child(refresh);
         Some(row().gap(6.0).child(upload).child(download))
@@ -91,7 +93,7 @@ fn browser(s: &State, compact: bool, p: &Palette) -> El {
             "Opening source folder…"
         } else if b.is_saved() {
             "This folder was empty."
-        } else if b.error.is_some() || b.identity.is_none() {
+        } else if b.error.is_some() || b.identity().is_none() {
             "Files unavailable"
         } else {
             "Drop files into this folder"
@@ -105,11 +107,13 @@ fn browser(s: &State, compact: bool, p: &Palette) -> El {
         if b.loading {
             empty = empty.child(widgets::spinner(14.0, p));
         } else if let Some(error) = &b.error {
-            empty = empty.child(text(error.clone()).wrap().font(font::CALLOUT).color(p.text_secondary)).child(
-                widgets::button("files-retry", "Try Again", false, p)
-                    .on_press(|s: &mut State| s.load_files(s.files.directory.clone())),
-            );
-        } else if b.identity.is_none() && !b.is_saved() {
+            empty = empty
+                .child(el().max_w(520.0).child(text(error.clone()).wrap().font(font::CALLOUT).color(p.text_secondary)))
+                .child(
+                    widgets::button("files-retry", "Try Again", false, p)
+                        .on_press(|s: &mut State| s.load_files(s.files.directory().clone())),
+                );
+        } else if b.identity().is_none() && !b.is_saved() {
             empty = empty.child(text("Start this box to open its files.").font(font::CALLOUT).color(p.text_secondary));
         } else if b.can_transfer() {
             let hint = if compact { "Files are copied to this box." } else { "Files are copied to the selected box." };
@@ -143,7 +147,8 @@ fn browser(s: &State, compact: bool, p: &Palette) -> El {
             .child(col().key("files-scroll").scroll(ScrollSpec::default()).grow(1.0).min_h(0.0).child(rows));
     }
     if b.can_transfer() {
-        body = body.on_drop_files(|s: &mut State, paths, _| s.upload_files(paths.to_vec(), s.files.directory.clone()));
+        body =
+            body.on_drop_files(|s: &mut State, paths, _| s.upload_files(paths.to_vec(), s.files.directory().clone()));
     }
 
     let mut view = col()
@@ -313,7 +318,7 @@ fn file_row(s: &State, entry: &Entry, p: &Palette) -> El {
 }
 
 fn open_row_menu(s: &State, entry: &Entry, at: impl Into<PopupAnchor>, tx: &mut Tx) {
-    let identity = s.files.identity.clone();
+    let identity = s.files.identity().clone();
     let selected =
         if s.files.selected.contains(&entry.path) { s.files.selected_entries() } else { vec![entry.clone()] };
     let enabled = s.files.can_transfer() && selected.iter().all(Entry::transferable);
@@ -325,7 +330,7 @@ fn open_row_menu(s: &State, entry: &Entry, at: impl Into<PopupAnchor>, tx: &mut 
     let menu =
         menu.item(PopupItem::new("download", "Download…").enabled(enabled)).item(PopupItem::new("copy", "Copy Path"));
     tx.popup_menu(menu, at, move |s: &mut State, picked, tx| {
-        if s.files.identity != identity {
+        if *s.files.identity() != identity {
             return;
         }
         match picked {

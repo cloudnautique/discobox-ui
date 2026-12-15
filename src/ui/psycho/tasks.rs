@@ -4,8 +4,8 @@
 
 use super::Action;
 use super::boxes::{BoxKey, Light};
-use crate::app::task_rail::Surface;
 use crate::app::{BoxRef, State};
+use crate::features::task_rail::Surface;
 use crate::work::{self, Family};
 use rune::Tx;
 use serde::Serialize;
@@ -95,7 +95,7 @@ pub fn model(s: &State, family: &Family, animate_lights: bool) -> TaskListModel 
                         activity: item.activity.as_ref().map(|a| a.message.clone()).filter(|m| !m.is_empty()),
                         light: indicator.state.into(),
                         working: indicator.is_working,
-                        current: s.selected.as_ref() == Some(&BoxRef::new(&item.host, &item.b.id)),
+                        current: s.selection.selected() == Some(&BoxRef::new(&item.host, &item.b.id)),
                     }
                 })
                 .collect();
@@ -107,7 +107,7 @@ pub fn model(s: &State, family: &Family, animate_lights: bool) -> TaskListModel 
 
 /// Runs a task list action. The list shows only while the rail is visible on its task surface.
 pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
-    if !s.task_rail_visible() || !matches!(s.task_rail.surface, Surface::Tasks) {
+    if !s.task_rail_visible() || !matches!(s.task_rail.surface(), Surface::Tasks) {
         return;
     }
     match action {

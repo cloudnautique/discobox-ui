@@ -13,10 +13,10 @@ pub fn list(s: &State, animate_lights: bool, p: &Palette) -> El {
         (
             s.inventory_view_revision(),
             &s.prefs.scope,
-            &s.search.text,
-            s.inbox_filter,
-            &s.inbox_collapsed,
-            &s.selected,
+            &s.sidebar.search().text,
+            s.sidebar.inbox_filter(),
+            &s.sidebar.inbox_collapsed(),
+            &s.selection.selected(),
             animate_lights,
             p.dark,
             // A hot-reloaded script shows without anything else changing.

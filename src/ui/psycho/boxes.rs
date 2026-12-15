@@ -2,7 +2,7 @@
 //! show, its rows after search, filter, grouping and scope, and the selection. Any view may draw
 //! from it; the box list (`psycho/boxes/list.tsx`) is the first.
 
-use super::Action;
+use super::{Action, BoxesAction};
 use crate::app::{ActivityFilter, BoxRef, Host, SidebarRow, State};
 use crate::model::{IndicatorState, Sandbox};
 use crate::prefs::Grouping;
@@ -20,7 +20,7 @@ pub struct BoxKey {
 
 impl BoxKey {
     pub fn of(h: &Host, b: &Sandbox) -> BoxKey {
-        BoxKey { host: h.id.clone(), id: b.id.clone() }
+        BoxKey { host: h.id().to_owned(), id: b.id.clone() }
     }
 
     pub fn as_ref(&self) -> BoxRef {
@@ -87,6 +87,8 @@ pub struct BoxItem {
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub harness: Option<String>,
+    /// The box this app runs in.
+    pub this_box: bool,
     /// The computer's name.
     pub computer: String,
     /// The computer is connected; last-known boxes of one that isn't are dimmed.
@@ -116,6 +118,21 @@ pub struct BoxItem {
     pub actions: Vec<String>,
     /// `key=value` or `key` for each tag.
     pub tags: Vec<String>,
+    pub avatar: Avatar,
+}
+
+/// A box's avatar: its initials and whose work it is (`docs/design/act4/DESIGN.md` §Avatars).
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct Avatar {
+    /// `TM`, `T4`.
+    pub initials: String,
+    /// A manager's hue (`violet`, `orchid`, `teal`, `ember`), also its workers'; empty for a box
+    /// that works for no manager.
+    pub hue: String,
+    /// `manager`, `worker` or `box`: a manager draws the hue's base, a worker its tint.
+    pub kind: String,
 }
 
 /// `Grouping`, as the sidebar groups boxes.
@@ -233,7 +250,18 @@ pub struct BoxListModel {
 }
 
 pub fn item(s: &State, h: &Host, b: &Sandbox) -> BoxItem {
-    let target = BoxRef::new(&h.id, &b.id);
+    let target = BoxRef::new(h.id(), &b.id);
+    let (hue, worker) = crate::features::managers::hue_of(&s.hosts, h.id(), b).unzip();
+    let avatar = Avatar {
+        initials: super::workspace::initials(b.title()),
+        hue: hue.unwrap_or_default().to_owned(),
+        kind: match (hue, worker) {
+            (None, _) => "box",
+            (Some(_), Some(true)) => "worker",
+            _ => "manager",
+        }
+        .to_owned(),
+    };
     let indicator = s.box_indicator(h, b);
     let tags = b.meta.as_ref().and_then(|m| m.tags.as_ref());
     BoxItem {
@@ -247,15 +275,16 @@ pub fn item(s: &State, h: &Host, b: &Sandbox) -> BoxItem {
         repository: b.repository(),
         branch: b.branch(),
         harness: b.harness_name(),
-        computer: h.name.clone(),
-        reachable: h.connection.is_connected(),
-        pending: s.pending_actions.iter().find(|(r, _)| *r == target).map(|(_, a)| a.clone()),
+        this_box: s.own_box.as_deref() == Some(b.id.as_str()),
+        computer: h.name().to_owned(),
+        reachable: h.connection().is_connected(),
+        pending: s.boxes.pending().iter().find(|(r, _)| *r == target).map(|(_, a)| a.clone()),
         error: b.runtime.error_message.clone().filter(|e| !e.is_empty()),
         warning: b.running_warning().map(str::to_owned),
         repair: b.repair_tooltip().map(|tooltip| Repair { needed: b.needs_repair(), tooltip }),
         upgrade: b.upgrade_tooltip().map(str::to_owned),
-        selected: s.selected.as_ref() == Some(&target) || s.box_selection.contains(&target),
-        actions: crate::app::actions::Action::ALL
+        selected: s.selection.selected() == Some(&target) || s.selection.picks().contains(&target),
+        actions: crate::features::boxes::Action::ALL
             .into_iter()
             .filter(|a| s.can_box_action(&target, *a))
             .map(|a| a.id().to_owned())
@@ -265,6 +294,7 @@ pub fn item(s: &State, h: &Host, b: &Sandbox) -> BoxItem {
             .flatten()
             .map(|(k, v)| if v.is_empty() { k.clone() } else { format!("{k}={v}") })
             .collect(),
+        avatar,
     }
 }
 
@@ -286,16 +316,16 @@ pub fn model(s: &State) -> BoxesModel {
     BoxesModel {
         loaded: s.loaded(),
         rows,
-        search: s.search.text.clone(),
-        filter: s.filter.into(),
-        tag_filters: s.tag_filters.clone(),
-        tag_match_all: s.tag_match_all,
+        search: s.sidebar.search().text.clone(),
+        filter: s.sidebar.filter().into(),
+        tag_filters: s.sidebar.tag_filters().to_vec(),
+        tag_match_all: s.sidebar.tag_match_all(),
         grouping: s.prefs.box_grouping.into(),
         show_computer: s.prefs.scope.is_none() && s.hosts.len() > 1,
         total: total as u32,
         running: running as u32,
         attention: attention as u32,
-        selection: s.box_selection.len() as u32,
+        selection: s.selection.picks().len() as u32,
     }
 }
 
@@ -304,24 +334,112 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
     let _ = tx;
     match action {
         Action::SelectBox { key, shift, add } => {
-            if s.host(&key.host).is_some_and(|h| h.boxes.iter().any(|b| b.id == key.id)) {
+            if s.host(&key.host).is_some_and(|h| h.boxes().iter().any(|b| b.id == key.id)) {
                 let mods = rune::Mods { shift, cmd: add, ..Default::default() };
                 s.click_box_row(key.as_ref(), mods);
             }
         }
-        Action::ConfirmBox { key, action } => {
+        Action::Boxes { action: BoxesAction::Confirm { key, action } } => {
             // The same confirmation sheet the box menu opens; it checks the box and whether the
             // action is available, and nothing runs until it is confirmed.
-            if let Some(action) = crate::app::actions::Action::parse(&action) {
+            if let Some(action) = crate::features::boxes::Action::parse(&action) {
                 s.open_box_action(action, vec![key.as_ref()]);
             }
         }
         Action::ToggleGroup { name } => s.toggle_group(&name),
-        Action::SetFilter { filter } => s.filter = filter.into(),
+        Action::Boxes { action: BoxesAction::ToggleArchived {} } => s.toggle_archived(),
+        Action::Boxes { action: BoxesAction::PickArchived { key } } => s.pick_archived(key.as_ref()),
+        Action::Boxes { action: BoxesAction::PickAllArchived {} } => s.pick_all_archived(),
+        Action::Boxes { action: BoxesAction::PurgePicked {} } => purge_picked(s),
+        Action::SetFilter { filter } => s.sidebar.set_filter(filter.into()),
         Action::ClearFilters {} => {
-            s.filter = ActivityFilter::All;
-            s.tag_filters.clear();
+            s.sidebar.set_filter(ActivityFilter::All);
+            s.sidebar.clear_tag_filters();
         }
         _ => {}
+    }
+}
+
+/// The ticked archived boxes the person can see: those on the computers in scope. The Purge link
+/// and the purge itself both start from these, so they never act on a tick that is out of view.
+pub(crate) fn visible_picks(s: &State) -> Vec<BoxRef> {
+    s.boxes.visible_picks(&s.view())
+}
+
+pub(crate) fn next_purge(s: &State, picks: &[BoxRef]) -> Option<(String, Vec<BoxRef>)> {
+    let mut seen: Vec<&str> = Vec::new();
+    for t in picks {
+        if seen.contains(&t.host.as_str()) {
+            continue;
+        }
+        seen.push(&t.host);
+        let ready: Vec<BoxRef> = picks
+            .iter()
+            .filter(|p| p.host == t.host && s.can_box_action(p, crate::features::boxes::Action::Purge))
+            .cloned()
+            .collect();
+        if !ready.is_empty() {
+            return Some((t.host.clone(), ready));
+        }
+    }
+    None
+}
+
+/// Purge what is ticked, a computer at a time (a sheet runs against one): the first computer with
+/// something purgeable. It never does nothing silently: what can't go now, and what waits for the
+/// next round, is said in a notice, and stays ticked.
+pub(crate) fn purge_picked(s: &mut State) {
+    // Ticks of boxes no longer archived are forgotten; ticks of another computer than the one in
+    // scope are kept for when it is shown again, but this action never acts on them.
+    let v = crate::view!(s);
+    s.boxes.forget_unarchived(&v);
+    let picks = visible_picks(s);
+    if picks.is_empty() {
+        return;
+    }
+    if s.action_sheet().is_some() {
+        s.notice = Some(("Finish or close the box action that is open first, then Purge again.".into(), true));
+        return;
+    }
+    let name = |s: &State, host: &str| s.host(host).map_or_else(|| host.to_owned(), |h| h.name().to_owned());
+    let chosen = next_purge(s, &picks);
+    let mut notes = Vec::new();
+    let mut hosts: Vec<&str> = Vec::new();
+    for t in &picks {
+        if !hosts.contains(&t.host.as_str()) {
+            hosts.push(&t.host);
+        }
+    }
+    let mut after = chosen.is_none();
+    for host in hosts {
+        let computer = name(s, host);
+        let all = picks.iter().filter(|t| t.host == host).count();
+        if chosen.as_ref().is_some_and(|(h, _)| h == host) {
+            let ready = chosen.as_ref().map_or(0, |(_, r)| r.len());
+            if all > ready {
+                notes.push(format!(
+                    "{} on {computer} can’t be purged yet: still archiving, busy, or the computer isn’t connected.",
+                    all - ready
+                ));
+            }
+            after = true;
+        } else if after && chosen.is_some() {
+            notes.push(format!("{all} on {computer} stay ticked: Purge again for them."));
+        } else {
+            notes.push(format!(
+                "{all} on {computer} can’t be purged yet: still archiving, busy, or the computer isn’t connected."
+            ));
+        }
+    }
+    let Some((_, ready)) = chosen else {
+        s.notice = Some((notes.join(" "), true));
+        return;
+    };
+    s.open_box_action(crate::features::boxes::Action::Purge, ready);
+    if s.action_sheet().is_none() {
+        notes.push("The purge couldn’t be opened. Try again.".into());
+    }
+    if !notes.is_empty() {
+        s.notice = Some((notes.join(" "), true));
     }
 }

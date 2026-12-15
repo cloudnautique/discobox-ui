@@ -184,7 +184,19 @@ pub fn clean_text(s: &str, limit: usize) -> String {
 }
 
 fn is_format(c: char) -> bool {
-    matches!(c, '\u{00AD}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2064}' | '\u{FEFF}')
+    matches!(
+        c,
+        '\u{00AD}'
+            | '\u{061C}' // Arabic letter mark (bidi)
+            | '\u{180E}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{202E}' // line and paragraph separators, bidi embeddings and overrides
+            | '\u{2060}'..='\u{2064}'
+            | '\u{2066}'..='\u{206F}' // bidi isolates and the deprecated format controls
+            | '\u{FEFF}'
+            | '\u{FFF9}'..='\u{FFFB}' // interlinear annotation
+            | '\u{E0000}'..='\u{E007F}' // tag characters
+    )
 }
 
 /// An RFC 3339 timestamp (`2026-11-17T12:00:00.123Z`, or with an offset) as epoch seconds.
@@ -237,6 +249,14 @@ pub fn parse_server_date(s: &str) -> Option<f64> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn clean_text_drops_every_bidi_isolate_and_tag_character() {
+        for c in ['\u{2066}', '\u{2067}', '\u{2068}', '\u{2069}', '\u{061C}', '\u{2028}', '\u{E0041}', '\u{FFFA}'] {
+            assert_eq!(clean_text(&format!("a{c}b"), 10), "ab", "U+{:04X}", c as u32);
+        }
+        assert_eq!(clean_text("plain «text» é", 20), "plain «text» é", "ordinary text is kept");
+    }
+
     use super::*;
 
     fn boxed(json: &str) -> Sandbox {

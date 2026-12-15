@@ -1,0 +1,294 @@
+use super::*;
+
+#[test]
+fn actions_are_a_fixed_list() {
+    assert_eq!(
+        Action::decode(&json(r#"{"type":"setSection","section":"tags"}"#)),
+        Ok(Action::SetSection { section: Section::Tags })
+    );
+    assert_eq!(
+        Action::decode(&json(r#"{"type":"openPort","port":8080,"udp":false}"#)),
+        Ok(Action::OpenPort { port: 8080, udp: false })
+    );
+    for refused in [
+        r#"{"type":"setSection","section":"settings"}"#,
+        r#"{"type":"archiveBox"}"#,
+        r#"{"type":"openPort","port":8080,"udp":false,"scheme":"https"}"#,
+        r#"{"type":"copyAddress","port":70000,"udp":false}"#,
+        r#"{"type":"copyAddress","port":80}"#,
+        // A unit variant would accept this; the empty-struct variants refuse it.
+        r#"{"type":"closeInspector","box":"demo-ui"}"#,
+        r#""closeInspector""#,
+    ] {
+        assert!(Action::decode(&json(refused)).is_err(), "{refused} decoded");
+    }
+}
+
+#[test]
+fn built_in_scripts_start_with_every_view() {
+    let psycho = PsychoUi::start();
+    assert!(psycho.script.error().is_none(), "{:?}", psycho.script.error());
+    for (name, f) in VIEWS.iter().zip(psycho.views.borrow().iter()) {
+        assert!(f.is_some(), "psycho/init.tsx exports no {name}");
+    }
+}
+
+/// `build.rs` embeds exactly the scripts in `psycho/`, so what a release build runs is what the
+/// tree (and `tsc`) has.
+#[test]
+fn embedded_scripts_are_the_tree() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("psycho");
+    for (path, text) in EMBEDDED {
+        // The export_bindings_* tests rewrite model.ts while this runs; CI's `git diff` guards it.
+        if *path == "model.ts" {
+            continue;
+        }
+        assert_eq!(std::fs::read_to_string(root.join(path)).unwrap(), *text, "{path} is stale");
+    }
+    let paths: Vec<_> = EMBEDDED.iter().map(|(p, _)| *p).collect();
+    for path in [
+        "init.tsx",
+        "model.ts",
+        "inspector/view.tsx",
+        "inspector/services.tsx",
+        "usage/shelf.tsx",
+        "kit/avatar.tsx",
+        "kit/buttons.tsx",
+        "kit/cards.tsx",
+        "kit/empty.tsx",
+        "kit/form.tsx",
+        "kit/indicators.tsx",
+        "kit/notes.tsx",
+        "kit/rows.tsx",
+        "kit/text.tsx",
+    ] {
+        assert!(paths.contains(&path), "{path} isn't built in: {paths:?}");
+    }
+    assert!(!paths.iter().any(|p| p.ends_with(".d.ts")), "declaration files are for tsc only");
+}
+
+#[test]
+fn a_broken_save_keeps_the_running_views() {
+    let psycho = PsychoUi::start();
+    let broken = embedded().with("inspector/services.tsx", "export function Services(m) { this is not ts");
+    assert!(psycho.script.reload(broken).is_err());
+    assert!(psycho.script.error().is_none(), "the old VM keeps running");
+    assert!(psycho.views.borrow()[0].is_some());
+}
+
+#[test]
+fn a_reload_without_a_view_says_so_in_its_place() {
+    let s = demo("demo-ui", "services");
+    let without = embedded().with("init.tsx", "export const nothing = 1;");
+    s.psycho.script.reload(without).unwrap();
+    let mut rt = Runtime::new(s, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    assert!(rt.find("reconnect-ports").is_none());
+    assert!(rt.a11y_json().contains("The inspector view isn’t running"), "no error in the inspector's place");
+}
+
+/// Every name `IconName` declares is an icon the `icon` host node draws, and the twelve Act 4
+/// icons are among them.
+#[test]
+fn every_declared_icon_name_is_drawn() {
+    let dts = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/psycho/rune.d.ts")).unwrap();
+    let start = dts.find("export type IconName =").expect("IconName");
+    let end = start + dts[start..].find(';').unwrap();
+    let names: Vec<&str> = dts[start..end].split('"').skip(1).step_by(2).collect();
+    assert!(names.len() >= 41, "{names:?}");
+    for name in [
+        "home", "inbox", "sparkles", "gear", "search", "file", "services", "issue", "doc", "clock", "computer", "panel",
+    ] {
+        assert!(names.contains(&name), "{name} is declared");
+    }
+    for name in names {
+        assert!(super::icon(name).is_some(), "the icon host node has no {name:?}");
+    }
+}
+
+/// `psycho/rune.d.ts` is hand-written (Rune ships no declarations), so check it against the
+/// engine: every prop it gives `@rune/ui` nodes must be one the engine reads, and each host node
+/// must declare exactly the props `options` accepts for it.
+#[test]
+fn rune_types_match_the_engine() {
+    let dts = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/psycho/rune.d.ts")).unwrap();
+    let engine: std::collections::HashSet<&str> = rune_psychoscript::prop_names().collect();
+    let declared = |interface: &str| -> Vec<String> {
+        let start = dts.find(&format!("interface {interface} ")).unwrap_or_else(|| panic!("no {interface}"));
+        let body = &dts[start..];
+        let open = body.find('{').unwrap() + 1;
+        // A one-line interface closes on its own line; a longer one at `\n  }`.
+        let close = match (body.find('}'), body.find('\n')) {
+            (Some(c), Some(n)) if c < n => c,
+            _ => body.find("\n  }").expect("interface end"),
+        };
+        let body = &body[open..close];
+        body.split([';', '\n'])
+            .filter_map(|field| field.trim().split_once(['?', ':']).map(|(name, _)| name.trim().to_owned()))
+            .filter(|name| {
+                !name.is_empty() && !name.starts_with("//") && !name.starts_with('/') && !name.starts_with('*')
+            })
+            .collect()
+    };
+    for interface in ["Props", "TextProps"] {
+        let props = declared(interface);
+        assert!(props.len() >= 8, "{interface}: parsed only {props:?}");
+        let unknown: Vec<_> = props.iter().filter(|p| p.as_str() != "key" && !engine.contains(p.as_str())).collect();
+        assert!(unknown.is_empty(), "rune.d.ts {interface} declares props the engine doesn't read: {unknown:?}");
+    }
+    for (interface, node) in [
+        ("IconProps", "icon"),
+        ("SpinnerProps", "spinner"),
+        ("WrapAnywhereProps", "wrapAnywhere"),
+        ("SegmentedProps", "segmented"),
+        ("UsageResizeProps", "usageResize"),
+        ("StatusLightProps", "statusLight"),
+        ("SemanticsProps", "semantics"),
+        ("ContextMenuProps", "contextMenu"),
+    ] {
+        // Each declared prop renders without an unknown-prop error (strict in debug builds) ...
+        let props: Vec<_> = declared(interface).into_iter().filter(|p| p != "key").collect();
+        let sample = |p: &str| match p {
+            "size" => "12",
+            "color" => "\"text\"",
+            "font" => "\"caption\"",
+            "name" => "\"pick\"",
+            "options" => "[\"One\", \"Two\"]",
+            "selected" => "0",
+            "grow" => "1",
+            "onPick" => "() => {}",
+            "light" => "\"on\"",
+            "role" => "\"option\"",
+            "menu" => "\"box\"",
+            "host" | "box" => "\"demo\"",
+            _ => "true",
+        };
+        let attrs: String = props.iter().map(|p| format!(" {p}={{{}}}", sample(p))).collect();
+        let child = if node == "icon" {
+            "x"
+        } else if node == "semantics" || node == "contextMenu" {
+            "<box />"
+        } else if node == "spinner" || node == "statusLight" {
+            ""
+        } else {
+            "words"
+        };
+        let source = format!("export function inspector() {{ return <{node}{attrs}>{child}</{node}>; }}");
+        let psycho = PsychoUi::start();
+        psycho.script.reload(embedded().with("init.tsx", source.as_str())).unwrap();
+        let f = psycho.views.borrow()[0].clone().unwrap();
+        let result = psycho.script.try_render_fn::<State>(true, &f, &[]);
+        assert!(result.is_ok(), "<{node}> with {props:?}: {:?}", result.err());
+        // ... and an undeclared one is refused, so the node's prop list isn't wider than the types.
+        let source = format!("export function inspector() {{ return <{node} bogus={{1}}>{child}</{node}>; }}");
+        psycho.script.reload(embedded().with("init.tsx", source.as_str())).unwrap();
+        let f = psycho.views.borrow()[0].clone().unwrap();
+        assert!(psycho.script.try_render_fn::<State>(true, &f, &[]).is_err(), "<{node} bogus> rendered");
+    }
+}
+
+// Measurements: cargo test --release psycho_bench -- --ignored --nocapture
+
+fn stats(mut us: Vec<f64>) -> String {
+    us.sort_by(f64::total_cmp);
+    let n = us.len();
+    let mean = us.iter().sum::<f64>() / n as f64;
+    format!("mean {mean:8.1} µs  p50 {:8.1}  p99 {:8.1}", us[n / 2], us[(n - 1) * 99 / 100])
+}
+
+#[test]
+#[ignore]
+fn psycho_bench() {
+    use std::time::Instant;
+    let n = 2000;
+    let s = demo("demo-ui", "services");
+    let (h, b) = s.selected_box().unwrap();
+    let p = Palette::new(true);
+    let mut rt = Runtime::new(
+        demo("demo-ui", "services"),
+        |s: &State, _: &mut rune::Cx<State>| {
+            let (h, b) = s.selected_box().unwrap();
+            s.psycho.render("inspector", &inspector::model(s, h, b), &Palette::new(true))
+        },
+        (420.0, 900.0),
+        Env::new(true, 1.0),
+    );
+    let mut frames = Vec::new();
+    for i in 0..n {
+        let start = Instant::now();
+        rt.frame(i as f64 / 120.0);
+        frames.push(start.elapsed().as_secs_f64() * 1e6);
+    }
+    println!("inspector frame, memo hit   {}", stats(frames));
+    let mut builds = Vec::new();
+    for _ in 0..n {
+        let start = Instant::now();
+        std::hint::black_box(rune_psychoscript::Script::try_render_fn::<State>(
+            &s.psycho.script,
+            true,
+            &s.psycho.views.borrow()[0].clone().unwrap(),
+            &[Data::from_json(&serde_json::to_value(inspector::model(&s, h, b)).unwrap())],
+        ))
+        .ok();
+        builds.push(start.elapsed().as_secs_f64() * 1e6);
+    }
+    println!("inspector build, uncached   {}", stats(builds));
+    let mut snaps = Vec::new();
+    for _ in 0..n {
+        let start = Instant::now();
+        std::hint::black_box(inspector::model(&s, h, b));
+        snaps.push(start.elapsed().as_secs_f64() * 1e6);
+    }
+    println!("model snapshot              {}", stats(snaps));
+    let _ = p;
+}
+
+/// Discobox Dev compares the scripts folder's `model.ts` with the one built in.
+#[test]
+fn a_dev_build_says_when_the_scripts_model_differs() {
+    let built = EMBEDDED.iter().find(|(path, _)| *path == "model.ts").expect("model.ts is embedded").1;
+    assert_eq!(model_mismatch(built, Some(built)), None);
+    let newer = format!("{built}export type Extra = {{ field: string }};\n");
+    let notice = model_mismatch(built, Some(&newer)).expect("a different model.ts is reported");
+    assert!(notice.starts_with("This build doesn’t match your scripts: psycho/model.ts is "), "{notice}");
+    assert!(notice.matches(|c: char| c.is_ascii_hexdigit()).count() >= 16, "{notice}");
+    assert!(model_mismatch(built, None).is_some(), "a folder without model.ts is reported");
+}
+
+#[test]
+fn psycho_views_use_kit_components() {
+    const KIT_NAMES: &[&str] = &["Card", "Button", "Pill", "Section", "Note"];
+    let defines_kit_component = |line: &str| {
+        let mut tokens =
+            line.split(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '$').filter(|token| !token.is_empty());
+        if line.trim_start().starts_with(['/', '*']) {
+            return false;
+        }
+        let declaration = tokens.find(|token| !matches!(*token, "export" | "default" | "async" | "declare"));
+        matches!(declaration, Some("function" | "class" | "const" | "let" | "var"))
+            && tokens.next().is_some_and(|name| KIT_NAMES.contains(&name))
+    };
+
+    for declaration in
+        ["function Card(", "export default function Button(", "const Pill =", "let Section =", "class Note {"]
+    {
+        assert!(defines_kit_component(declaration), "{declaration}");
+    }
+    for allowed in ["import { Button } from \"../kit/buttons\";", "// function Card(", "function CardDetails("] {
+        assert!(!defines_kit_component(allowed), "{allowed}");
+    }
+
+    assert!(EMBEDDED.iter().any(|(path, _)| *path == "init.tsx"), "the scan sees the views");
+    let mut offenders = Vec::new();
+    for (path, source) in EMBEDDED {
+        if std::path::Path::new(path).starts_with("kit") {
+            continue;
+        }
+        for (index, line) in source.lines().enumerate() {
+            if defines_kit_component(line) {
+                offenders.push(format!("{path}:{} {}", index + 1, line.trim()));
+            }
+        }
+    }
+    assert!(offenders.is_empty(), "import these components from psycho/kit: {offenders:#?}");
+}

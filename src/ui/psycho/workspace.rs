@@ -1,10 +1,11 @@
 //! The selected box's header and its stopped bar, from the `boxes` area plus what the workspace
 //! adds (files, desktop, editors). Drawn by `psycho/workspace/header.tsx`.
 
-use super::Action;
 use super::boxes::{self, BoxItem, BoxKey};
-use crate::app::{BoxRef, Host, State, actions::Action as BoxAction};
+use super::{Action, BoxesAction};
+use crate::app::{BoxRef, Host, State};
 use crate::editor::Editor;
+use crate::features::boxes::Action as BoxAction;
 use crate::model::{Lifecycle, Sandbox};
 use rune::Tx;
 use serde::Serialize;
@@ -80,18 +81,187 @@ pub struct WorkspaceHeaderModel {
     pub animate_lights: bool,
 }
 
+/// The pill bar of header B (§3). Slice 2 has the Needs and Ports pills; the panel's own
+/// pills (workers, usage, and the toggle with its chord) come with the panel.
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct PillBar {
+    /// Pending requests for this box.
+    pub needs: u32,
+    /// Every forwarded port, the desktop included: the same count Services lists.
+    pub ports: u32,
+    /// CPU, memory and disk from the listing, in a line; empty when it reported none. The panel's
+    /// Details lists the same readings.
+    pub stats: String,
+    /// The stats pill has room beside everything else at full size.
+    pub stats_fit: bool,
+    /// Workers under a manager.
+    pub workers: u32,
+    /// The harness's usage, in a line.
+    pub usage: super::panel::UsageLine,
+    /// The panel is open or docked: the bar's outline is accent.
+    pub open: bool,
+    /// The panel's shortcut, as this platform writes it.
+    pub shortcut: String,
+    /// How much of the pill bar the header has room for: 0 all of it, 1 the usage as numbers,
+    /// 2 and no shortcut hint, 3 and no usage pill, 4 and no ports or workers pills. The menu
+    /// never leaves the window.
+    pub compact: u8,
+}
+
+/// Header B for a box (§2): one 52-high row. A manager's own header comes with its page.
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct BoxHeaderModel {
+    pub header: WorkspaceHeaderModel,
+    /// Two letters for the tile.
+    pub initials: String,
+    /// What follows the lifecycle: `<repo> · <branch>`, `Manager · <repo>`, or the worker's line.
+    pub sub: String,
+    /// *Details* (the panel at its Details section) is showing.
+    pub details: bool,
+    pub pills: PillBar,
+    /// A manager's status and tabs, when this box is a manager.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub manager: Option<super::managers::ManagerHeader>,
+    /// A worker's tab, when this box is a worker: Activity, Terminal or Files.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub worker: Option<crate::features::shell::WorkerTab>,
+}
+
+/// `terraform-manager` → `TM`, `Triage 4 new issues` → `T4`: the first letters of its first two
+/// words; one word gives its first two.
+pub fn initials(name: &str) -> String {
+    let words: Vec<&str> = name.split(|c: char| !c.is_alphanumeric()).filter(|p| !p.is_empty()).collect();
+    let letters: String = match words.as_slice() {
+        [] => String::new(),
+        [one] => one.chars().take(2).collect(),
+        [first, second, ..] => first.chars().take(1).chain(second.chars().take(1)).collect(),
+    };
+    letters.to_uppercase()
+}
+
+/// The line under a box's name in header B, after its lifecycle.
+pub fn header_sub(s: &State, h: &Host, b: &Sandbox) -> String {
+    let tree = crate::features::managers::derive([h]);
+    let repo = || b.tag("repo").map(str::to_owned).or_else(|| b.repository());
+    if crate::features::managers::is_manager(b) {
+        return format!("Manager · {}", repo().unwrap_or_else(|| "No repository yet".into()));
+    }
+    if let Some(m) = tree.managers.iter().find(|m| m.workers.iter().any(|w| w.b.id == b.id)) {
+        let name = b.config.name.clone().filter(|n| !n.is_empty());
+        let mut parts: Vec<String> = name.into_iter().collect();
+        parts.push(format!("a worker of {}", m.b.title()));
+        return parts.join(" · ");
+    }
+    let _ = s;
+    [b.repository(), b.branch()].into_iter().flatten().collect::<Vec<_>>().join(" · ")
+}
+
+pub fn box_header_model(s: &State, h: &Host, b: &Sandbox, animate_lights: bool, width: f32) -> BoxHeaderModel {
+    let ports = if s.services.workspace().is_for(h.id(), &b.id) { s.services.workspace().ports().count() } else { 0 };
+    let manager = crate::features::managers::is_manager(b).then(|| super::managers::header(s, h, b));
+    let mut model = BoxHeaderModel {
+        header: model(s, h, b, animate_lights),
+        initials: initials(b.title()),
+        sub: {
+            // With several computers connected and none picked, the header names this box's too.
+            let many = s.prefs.scope.is_none() && s.hosts.iter().filter(|h| h.connection().is_connected()).count() > 1;
+            let sub = header_sub(s, h, b);
+            match (many, sub.is_empty()) {
+                (false, _) => sub,
+                (true, true) => h.name().to_owned(),
+                (true, false) => format!("{sub} \u{b7} {}", h.name()),
+            }
+        },
+        details: s.details_showing(),
+        pills: PillBar {
+            needs: super::managers::needs(s, h, b).len() as u32,
+            ports: ports as u32,
+            stats: crate::resources::box_stats(b).pill(),
+            stats_fit: false,
+            workers: manager.as_ref().map_or(0, |m| m.workers),
+            usage: super::panel::usage(s, h, b),
+            open: s.panel_showing(),
+            shortcut: crate::keys::display(crate::keys::PANEL_CHORD),
+            compact: 0,
+        },
+        manager,
+        worker: s.worker_tab().filter(|_| s.selection.selected().is_some_and(|t| t.host == h.id() && t.id == b.id)),
+    };
+    model.pills.compact = compact_level(&model, width);
+    model.pills.stats_fit = stats_fit(&model, width);
+    model
+}
+
+/// A pill's width: its text, its padding and the gap after it (11 pt text, estimated).
+fn pill_width(text: &str) -> f32 {
+    text.chars().count() as f32 * 5.6 + 21.0
+}
+
+/// The stats pill is the first piece to go: it shows only when everything else is in full and it
+/// still fits. The rest of the bar is sized without it, so it never forces them to compact.
+fn stats_fit(m: &BoxHeaderModel, width: f32) -> bool {
+    !m.pills.stats.is_empty() && m.pills.compact == 0 && compact_level_with(m, width, pill_width(&m.pills.stats)) == 0
+}
+
+/// How much of the pill bar fits in `width` beside the rest of header B (§2). The widths are
+/// estimates of the script's layout, kept a little generous so the menu stays in the window.
+fn compact_level(m: &BoxHeaderModel, width: f32) -> u8 {
+    compact_level_with(m, width, 0.0)
+}
+
+/// [`compact_level`] with `extra` more points of pill at full size.
+fn compact_level_with(m: &BoxHeaderModel, width: f32, extra: f32) -> u8 {
+    let p = &m.pills;
+    let manager = m.manager.is_some();
+    let tabs = if manager {
+        5.0 * 35.0 + 32.0 * 5.8 + 14.0
+    } else if m.worker.is_some() {
+        3.0 * 35.0 + 21.0 * 5.8 + 16.0
+    } else {
+        2.0 * 35.0 + 13.0 * 5.8 + 16.0
+    };
+    // Tile, name column, tabs, menu, the primary action and Desktop/Details, with a gap between
+    // each, the padding either side and a little room for the spacer.
+    let buttons = if manager { 66.0 + 26.0 } else { 76.0 + 68.0 + 66.0 + 26.0 };
+    let children = if manager { 6.0 } else { 8.0 };
+    let fixed = 28.0 + 120.0 + tabs + buttons + 10.0 * children + 28.0 + 12.0;
+    let needs = if p.needs > 0 { pill_width(&format!("{} needs you", p.needs)) } else { 0.0 };
+    let workers = if p.workers > 0 { pill_width(&format!("{} workers", p.workers)) } else { 0.0 };
+    let ports = if p.ports > 0 { pill_width(&format!("{} ports", p.ports)) } else { 0.0 };
+    let bar = |level: u8| {
+        let usage = match level {
+            0 => pill_width(&p.usage.pill),
+            1 | 2 => pill_width(&p.usage.short),
+            _ => 0.0,
+        };
+        let toggle = 32.0;
+        let counts = if level >= 4 { 0.0 } else { workers + ports };
+        8.0 + needs + counts + usage + toggle + if level == 0 { extra } else { 0.0 }
+    };
+    (0..=4).find(|level| fixed + bar(*level) <= width).unwrap_or(4)
+}
+
 pub fn primary_action(b: &Sandbox) -> BoxAction {
     if b.is_archived() {
         BoxAction::Restore
     } else if b.has_running_runtime() {
         BoxAction::Stop
+    } else if b.runtime.state == "failed" {
+        // A failed box can't be started; repair is what the box can do.
+        BoxAction::Repair
     } else {
         BoxAction::Start
     }
 }
 
 pub fn model(s: &State, h: &Host, b: &Sandbox, animate_lights: bool) -> WorkspaceHeaderModel {
-    let target = BoxRef::new(&h.id, &b.id);
+    let target = BoxRef::new(h.id(), &b.id);
     let pending = s.is_pending(&target);
     let primary = primary_action(b);
     let editors = s.editor.installed.as_slice();
@@ -104,9 +274,9 @@ pub fn model(s: &State, h: &Host, b: &Sandbox, animate_lights: bool) -> Workspac
     let life = b.lifecycle();
     WorkspaceHeaderModel {
         item: boxes::item(s, h, b),
-        files_visible: s.files.visible,
+        files_visible: s.files.visible(),
         desktop_opening: s.desktops.is_opening(),
-        desktop_enabled: !s.desktops.is_opening() && !pending && b.is_running() && h.connection.is_connected(),
+        desktop_enabled: !s.desktops.is_opening() && !pending && b.is_running() && h.connection().is_connected(),
         primary: primary.available(b).then(|| Primary {
             id: primary.id().to_owned(),
             title: primary.title().to_owned(),
@@ -119,7 +289,7 @@ pub fn model(s: &State, h: &Host, b: &Sandbox, animate_lights: bool) -> Workspac
         },
         stopped: (!b.has_running_runtime()).then(|| Stopped {
             starting: life == Lifecycle::Starting
-                || s.pending_actions.iter().any(|(t, a)| *t == target && a == "start"),
+                || s.boxes.pending().iter().any(|(t, a)| *t == target && a == "start"),
             preparation: s.preparation_status(&target, b),
             archived: b.is_archived(),
             can_start: BoxAction::Start.available(b),
@@ -130,18 +300,19 @@ pub fn model(s: &State, h: &Host, b: &Sandbox, animate_lights: bool) -> Workspac
 
 /// The selected box, when `key` names it: the header acts only on the box it shows.
 fn selected(s: &State, key: &BoxKey) -> bool {
-    s.selected.as_ref() == Some(&key.as_ref())
+    s.selection.selected() == Some(&key.as_ref())
 }
 
 /// Runs a workspace header action.
 pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
     match action {
-        Action::StartBox { key } => {
+        Action::Boxes { action: BoxesAction::Start { key } } => {
             if selected(s, &key) && s.can_box_action(&key.as_ref(), BoxAction::Start) {
                 s.start_selected();
             }
         }
         Action::ToggleFiles {} => s.toggle_files(),
+        Action::ToggleDetails {} => s.toggle_inspector(),
         Action::OpenDesktopWindow {} => s.open_desktop(),
         Action::OpenEditor { editor } => {
             if let (Some(tx), Some(editor)) = (tx, Editor::ALL.into_iter().find(|e| e.id() == editor))
@@ -170,5 +341,18 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
             }
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod initials_tests {
+    use super::initials;
+
+    #[test]
+    fn initials_are_two_uppercase_letters() {
+        assert_eq!(initials("terraform-manager"), "TM");
+        assert_eq!(initials("Triage 4 new issues"), "T4");
+        assert_eq!(initials("billing"), "BI");
+        assert_eq!(initials(""), "");
     }
 }

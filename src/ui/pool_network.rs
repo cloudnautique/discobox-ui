@@ -6,7 +6,8 @@ use super::{
     icons,
     widgets::{button, confirmation, field, sheet, spinner},
 };
-use crate::app::{State, pool_resources::Resources};
+use crate::app::State;
+use crate::features::pool_resources::Resources;
 use crate::resources::ProxyDraft;
 use crate::theme::{Palette, font};
 use rune::{El, PopupItem, PopupMenu, ScrollSpec, Tx, col, el, row, text};

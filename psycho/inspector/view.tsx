@@ -5,43 +5,13 @@
 // view this replaced.
 import { dispatch } from "@app";
 import type { InspectorModel, Section } from "../model";
-import { CALLOUT_MEDIUM, CALLOUT_SECONDARY, HEADLINE, Hairline, IconButton } from "../widgets";
+import { BoxFacts, Tags } from "./facts";
 import { Services } from "./services";
+import { Button } from "../kit/buttons";
+import { Hairline } from "../kit/rows";
 
 const SECTIONS: readonly Section[] = ["services", "box", "tags"];
 const TITLES = ["Services", "Box", "Tags"];
-
-function BoxFacts({ m }: { m: InspectorModel }) {
-  return (
-    <col w="full" pad={14} gap={14}>
-      <text {...HEADLINE}>Details</text>
-      {m.description !== undefined && <text {...CALLOUT_SECONDARY}>{m.description}</text>}
-      <col gap={10}>
-        {m.facts.map((fact) => (
-          <col gap={2}>
-            <text size={10.5} color="text-tertiary">{fact.label}</text>
-            <text size={12} color="text" maxLines={2}>{fact.value}</text>
-          </col>
-        ))}
-      </col>
-    </col>
-  );
-}
-
-function Tags({ m }: { m: InspectorModel }) {
-  return (
-    <col w="full" pad={14} gap={10}>
-      {m.tags.length === 0 && <text {...CALLOUT_SECONDARY}>No tags</text>}
-      {m.tags.map((tag) => (
-        <row gap={8}>
-          <text {...CALLOUT_MEDIUM}>{tag.key}</text>
-          <spacer />
-          <text {...CALLOUT_SECONDARY} selectable>{tag.value}</text>
-        </row>
-      ))}
-    </col>
-  );
-}
 
 export function inspector(_view: unknown, m: InspectorModel) {
   return (
@@ -52,12 +22,12 @@ export function inspector(_view: unknown, m: InspectorModel) {
             const section = SECTIONS[index];
             if (section !== undefined) dispatch({ type: "setSection", section });
           }} />
-        <IconButton key="close-inspector" glyph="x" help="Close inspector" onPress={() => dispatch({ type: "closeInspector" })} />
+        <Button variant="icon" key="close-inspector" glyph="x" help="Close inspector" onPress={() => dispatch({ type: "closeInspector" })} />
       </row>
       <Hairline />
       {/* The Rust view scrolls the section's body itself, and keys it in the Box section. */}
       <col {...(m.section === "box" ? { key: "inspector-body" } : {})} grow={1} minH={0} scrollY>
-        {m.section === "box" ? <BoxFacts m={m} /> : m.section === "tags" ? <Tags m={m} /> : <Services m={m.services} />}
+        {m.section === "box" ? <BoxFacts facts={m.facts} description={m.description} /> : m.section === "tags" ? <Tags tags={m.tags} /> : <Services m={m.services} />}
       </col>
     </col>
   );

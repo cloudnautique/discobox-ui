@@ -3,18 +3,11 @@
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
 import type { Action, Port, ServiceRow, ServicesModel, TaskServicesModel } from "../model";
-import { Button, CALLOUT, CALLOUT_MEDIUM, CALLOUT_SECONDARY, CAPTION, HEADLINE, Hairline, IconButton, MenuButton } from "../widgets";
+import { CALLOUT, CALLOUT_MEDIUM, CALLOUT_SECONDARY, CAPTION, HEADLINE, Heading } from "../kit/text";
+import { Button } from "../kit/buttons";
+import { Hairline } from "../kit/rows";
 
 const capitalized = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-
-function Heading(p: { title: string; glyph: "monitor" | "network" }) {
-  return (
-    <row gap={7} align="center">
-      <icon size={14} color="text-secondary">{p.glyph}</icon>
-      <text {...CALLOUT_MEDIUM}>{p.title}</text>
-    </row>
-  );
-}
 
 function Finding() {
   return (
@@ -33,7 +26,7 @@ function PortRow({ m, port, showName, send }: { m: ServicesModel; port: Port; sh
   } else if (port.proto === "http" || port.proto === "https") {
     open = <Button key="open" title="Open" disabled={!m.canOpen} onPress={() => send({ type: "openPort", ...target })} />;
   } else if (port.proto === "tcp") {
-    open = <MenuButton key="open" title="Open" disabled={!m.canOpen} onPress={() => send({ type: "portMenu", ...target })} />;
+    open = <Button variant="menu" key="open" title="Open" disabled={!m.canOpen} onPress={() => send({ type: "portMenu", ...target })} />;
   }
   return (
     <col key={`port-${port.port}-${port.udp}`} w="full" gap={5} pad={10} fill="canvas" border="border" borderWidth={1} radius={7}>
@@ -41,7 +34,7 @@ function PortRow({ m, port, showName, send }: { m: ServicesModel; port: Port; sh
       <row gap={6} align="center">
         <text {...CALLOUT} grow={1}>{`Box ${port.port} · ${port.proto.toUpperCase()}`}</text>
         {open}
-        <IconButton key="copy" glyph="copy" help="Copy local address" onPress={() => send({ type: "copyAddress", ...target })} />
+        <Button variant="icon" key="copy" glyph="copy" help="Copy local address" onPress={() => send({ type: "copyAddress", ...target })} />
       </row>
       <wrapAnywhere font="caption" color="text-secondary" selectable>{`On this computer: ${port.address}`}</wrapAnywhere>
     </col>
@@ -67,7 +60,7 @@ export function Services({ m, send = dispatch, embedded = false }: { m: Services
   const header = (
     <row align="center">
       <text {...HEADLINE} grow={1}>Services and ports</text>
-      <IconButton key="refresh-services" glyph="refresh" help="Refresh services" disabled={!m.live || (m.current && m.reading)}
+      <Button variant="icon" key="refresh-services" glyph="refresh" help="Refresh services" disabled={!m.live || (m.current && m.reading)}
         onPress={() => send({ type: "refreshServices" })} />
     </row>
   );
@@ -95,13 +88,13 @@ export function Services({ m, send = dispatch, embedded = false }: { m: Services
       {m.errors.map((message) => <wrapAnywhere font="callout" color="text-secondary" selectable>{message}</wrapAnywhere>)}
       {m.finding && <Finding />}
       {m.desktop.length > 0 && [
-        <Heading title="Desktop" glyph="monitor" />,
+        <Heading variant="with-icon" text="Desktop" glyph="monitor" />,
         m.desktop.map((port) => <PortRow m={m} send={send} port={port} showName={false} />),
         <Hairline />,
       ]}
       {m.rows.map((row) => [<Service m={m} send={send} row={row} />, <Hairline />])}
       {m.other.length > 0 && [
-        <Heading title="Other ports" glyph="network" />,
+        <Heading variant="with-icon" text="Other ports" glyph="network" />,
         m.other.map((port) => <PortRow m={m} send={send} port={port} showName={true} />),
       ]}
       {m.empty && <text {...CALLOUT_SECONDARY}>No services or ports reported.</text>}

@@ -6,7 +6,9 @@ mod approval_api;
 #[path = "credential_api.rs"]
 mod credential_api;
 mod delivery;
-mod harness;
+mod errors;
+pub(crate) mod harness;
+mod route;
 #[path = "usage_api.rs"]
 mod usage_api;
 pub(super) mod workspace;
@@ -16,6 +18,12 @@ use crate::model::{Exec, Sandbox};
 use crate::net::endpoint::Endpoint;
 use crate::net::iroh::IrohOptions;
 use crate::net::transport::{Transport, runtime};
+pub use errors::{OWN_BOX, server_error_message};
+#[cfg(test)]
+pub(crate) use route::create_box_body_for_test;
+pub(super) use route::valid_id;
+use route::{Call, agent, box_path, create_box_call, get, get_with_legacy, route};
+use serde_json::Value;
 use std::time::Duration;
 
 const DEFAULT_DEADLINE: Duration = Duration::from_secs(15);
@@ -30,196 +38,6 @@ pub struct ApiClient {
 impl ApiClient {
     pub fn new(endpoint: Endpoint, iroh: IrohOptions) -> ApiClient {
         ApiClient { transport: Transport::new(endpoint, iroh) }
-    }
-}
-
-/// The companion's identifier rule: letters, digits, `_ - . :` and at most 256 bytes.
-pub(super) fn valid_id(id: Option<&str>, what: &str) -> Result<String> {
-    let id = id.unwrap_or("");
-    if id.is_empty()
-        || matches!(id, "." | "..")
-        || id.len() > 256
-        || !id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.' | b':'))
-    {
-        return Err(ClientError::new(format!("invalid {what} identifier")));
-    }
-    Ok(id.to_string())
-}
-
-struct Call {
-    method: &'static str,
-    path: String,
-    body: Option<Vec<u8>>,
-    deadline: Duration,
-    /// The frozen `/api/…` alias, tried when a server older than the `/agent/` routes answers 404.
-    legacy: Option<String>,
-}
-
-fn get(path: String) -> Call {
-    Call { method: "GET", path, body: None, deadline: DEFAULT_DEADLINE, legacy: None }
-}
-
-fn get_with_legacy(path: String) -> Call {
-    Call { legacy: Some(format!("/api{path}")), ..get(path) }
-}
-
-fn agent(base: &str, suffix: &str, method: &'static str, body: Option<&[u8]>) -> Call {
-    Call {
-        method,
-        path: format!("{base}/agent{suffix}"),
-        body: body.map(<[u8]>::to_vec),
-        deadline: DEFAULT_DEADLINE,
-        legacy: Some(format!("/api{base}{suffix}")),
-    }
-}
-
-fn box_path(req: &Request) -> Result<String> {
-    let project = valid_id(req.project_id.as_deref(), "project")?;
-    let sandbox = valid_id(req.sandbox_id.as_deref(), "box")?;
-    Ok(format!("/projects/{project}/sandboxes/{sandbox}"))
-}
-
-/// The create request. A repository is named by `source` (`config.source`), which the caller pins
-/// first because that needs the network; `route` alone only builds an empty box.
-fn create_box_call(req: &Request, project: &str, source: Option<serde_json::Value>) -> Result<Call> {
-    use serde_json::json;
-
-    if source.is_none() && req.repository.as_deref().is_some_and(|repo| !repo.trim().is_empty()) {
-        return Err(ClientError::new("The repository must be read before the box is created."));
-    }
-    let harness = valid_id(req.harness_id.as_deref(), "harness")?;
-    let name = format!("box-{:016x}", rand::random::<u64>());
-    let mut body = json!({ "config": { "name": name, "harnessConfigId": harness } });
-    if let Some(source) = source {
-        body["config"]["source"] = source;
-    }
-    if let Some(prompt) = req.prompt.as_deref().filter(|prompt| !prompt.trim().is_empty()) {
-        body["config"]["prompt"] = json!([prompt]);
-    }
-    if let Some(secrets) = req.payload.as_ref().and_then(|payload| payload.get("secrets")) {
-        body["config"]["secrets"] = secrets.clone();
-    }
-    if let Some(pool) = req.pool_id.as_deref() {
-        body["poolId"] = json!(valid_id(Some(pool), "pool")?);
-    }
-    if req.discobox_api == Some(true) {
-        body["discoboxApi"] = json!(true);
-    }
-    Ok(Call {
-        method: "POST",
-        path: format!("{project}/sandboxes"),
-        body: Some(serde_json::to_vec(&body).expect("JSON")),
-        deadline: DEFAULT_DEADLINE,
-        legacy: None,
-    })
-}
-
-fn route(req: &Request) -> Result<Call> {
-    use Operation::*;
-    match req.operation {
-        ServerPeer => return Ok(get("/server/peer".into())),
-        DefaultProject => return Ok(get("/projects/default".into())),
-        _ => {}
-    }
-    let project = format!("/projects/{}", valid_id(req.project_id.as_deref(), "project")?);
-    match req.operation {
-        PoolResources => return Ok(get(format!("{project}/pools"))),
-        Secrets => return Ok(get(format!("{project}/secrets"))),
-        SetDefaultHarness => {
-            let harness = valid_id(req.harness_id.as_deref(), "harness")?;
-            return Ok(Call { method: "PUT", ..get(format!("{project}/harness-configs/{harness}/default")) });
-        }
-        Harnesses => return Ok(get(format!("{project}/harness-configs"))),
-        Sandboxes => return Ok(get(format!("{project}/sandboxes"))),
-        CreateBox => return create_box_call(req, &project, None),
-        Approvals => return Ok(get(format!("{project}/approval-requests?status=pending"))),
-        PoolConfiguration => {
-            let pool = valid_id(req.pool_id.as_deref(), "pool")?;
-            return Ok(get(format!("{project}/pools/{pool}")));
-        }
-        _ if matches!(req.operation, UpdatePoolProxy | ClearPoolCache) => {
-            return Err(ClientError::new("Pool changes are available in the demo."));
-        }
-        _ => {}
-    }
-    let sandbox = valid_id(req.sandbox_id.as_deref(), "box")?;
-    let base = format!("{project}/sandboxes/{sandbox}");
-    // Reads answered by the box's agent: `/projects/…/agent/…`, with the old alias as fallback.
-    let agent_get = |suffix: String| agent(&base, &suffix, "GET", None);
-    match req.operation {
-        Sandbox => Ok(get(base)),
-        Execs => Ok(agent_get("/execs".into())),
-        Services => Ok(agent_get("/services".into())),
-        Files => {
-            let path = req.remote_path.as_deref().unwrap_or_default();
-            let query = url::form_urlencoded::Serializer::new(String::new()).append_pair("path", path).finish();
-            Ok(agent_get(format!("/files/list?{query}")))
-        }
-        Screen => {
-            let exec = valid_id(req.exec_id.as_deref(), "terminal")?;
-            if exec == "primary" {
-                return Err(ClientError::new("select a concrete exec; virtual primary is not supported"));
-            }
-            Ok(agent_get(format!("/execs/{exec}/screen?scrollback=250")))
-        }
-        NewShell => Ok(agent(
-            &base,
-            "/execs?wait=ready",
-            "POST",
-            Some(br#"{"shell":true,"tty":true,"cols":100,"rows":30,"env":{"TERM":"xterm-256color"}}"#),
-        )),
-        CloseShell => {
-            let id = valid_id(req.exec_id.as_deref(), "shell")?;
-            if id == "primary" {
-                return Err(ClientError::new("Only a live shell terminal can be closed."));
-            }
-            Ok(agent(&base, &format!("/execs/{id}"), "DELETE", None))
-        }
-        BoxAction => {
-            let action = req.action.as_deref().unwrap_or("");
-            let lifecycle = |path: String, body: Option<&str>| Call {
-                method: "POST",
-                path,
-                body: body.map(|b| b.as_bytes().to_vec()),
-                deadline: LIFECYCLE_DEADLINE,
-                legacy: None,
-            };
-            match action {
-                "start" | "stop" | "upgrade" => Ok(lifecycle(format!("{base}/{action}"), Some("{}"))),
-                "restart" | "repair" | "unarchive" | "purge" => Ok(lifecycle(format!("{base}/{action}"), None)),
-                "archive" => {
-                    Ok(Call { method: "DELETE", path: base, body: None, deadline: ARCHIVE_DEADLINE, legacy: None })
-                }
-                "rename" => {
-                    let name = req.name.as_deref().unwrap_or("").trim();
-                    if name.is_empty() || name.len() > 128 || name.chars().any(char::is_control) {
-                        return Err(ClientError::new("name must be one printable line of 1–128 bytes"));
-                    }
-                    let body = serde_json::to_vec(&serde_json::json!({ "name": name })).unwrap();
-                    Ok(Call {
-                        method: "PATCH",
-                        path: format!("{base}/meta"),
-                        body: Some(body),
-                        deadline: DEFAULT_DEADLINE,
-                        legacy: None,
-                    })
-                }
-                other => Err(ClientError::new(format!("{other:?} is not a box action"))),
-            }
-        }
-        other => Err(ClientError::new(format!("{other:?} isn’t available in this version of the app yet"))),
-    }
-}
-
-/// The reason inside the `{"error": "..."}` envelope every hop answers with.
-pub fn server_error_message(body: &[u8]) -> String {
-    #[derive(serde::Deserialize)]
-    struct Wrapped {
-        error: String,
-    }
-    match serde_json::from_slice::<Wrapped>(body) {
-        Ok(w) if !w.error.trim().is_empty() => w.error.trim().to_string(),
-        _ => String::from_utf8_lossy(body).trim().to_string(),
     }
 }
 
@@ -280,7 +98,7 @@ impl ApiClient {
             _ => ErrorKind::Other,
         };
         let message = if message.is_empty() { format!("The server answered {}", res.status) } else { message };
-        Err(ClientError { message, kind, http_status: Some(res.status) })
+        Err(ClientError { message, kind, http_status: Some(res.status), step: None })
     }
 }
 impl Client for ApiClient {
@@ -312,7 +130,7 @@ impl Client for ApiClient {
         &'a self,
         project: &'a str,
         sandbox: &'a str,
-        port: &'a crate::services::ReportedPort,
+        port: &'a crate::features::services::ReportedPort,
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<crate::net::transport::WebSocket>> + Send + 'a>>
     {
         Box::pin(async move {
@@ -325,7 +143,7 @@ impl Client for ApiClient {
                 return Err(ClientError::new(format!("Couldn’t read the box: HTTP {}", response.status)));
             }
             let info: crate::model::Sandbox = super::decode(Operation::Sandbox, &response.body)?;
-            if !info.has_running_runtime() {
+            if !info.runtime_confirmed_running() {
                 return Err(ClientError::new("Box is not running. Start it to open its services."));
             }
             let network = if port.is_udp() { "udp" } else { "tcp" };
@@ -361,10 +179,15 @@ impl Client for ApiClient {
             let base = format!("/projects/{project}/sandboxes/{sandbox}");
             let res = self.transport.request("GET", &base, None, DEFAULT_DEADLINE).await?;
             if res.status != 200 {
-                return Err(ClientError::new(server_error_message(&res.body)));
+                let mut error = ClientError::new(server_error_message(&res.body));
+                error.http_status = Some(res.status);
+                if matches!(res.status, 401 | 403) {
+                    error.kind = ErrorKind::Unauthorized;
+                }
+                return Err(error);
             }
             let b: crate::model::Sandbox = serde_json::from_slice(&res.body).map_err(super::files::file_error)?;
-            if !b.has_running_runtime() {
+            if !b.runtime_confirmed_running() {
                 return Err(ClientError::new("Start this box to open its files."));
             }
             super::files::request(&self.transport, &base, path, operation, progress).await
@@ -423,12 +246,8 @@ impl Client for ApiClient {
                     let base = call.path.strip_suffix("/purge").expect("purge path");
                     let read = runtime().block_on(self.transport.request("GET", base, None, DEFAULT_DEADLINE))?;
                     let archived = read.status == 200
-                        && super::decode::<Sandbox>(Operation::Sandboxes, &read.body).is_ok_and(|b| {
-                            Some(b.id.as_str()) == request.sandbox_id.as_deref()
-                                && b.is_archived()
-                                && !b.is_transitioning()
-                                && !b.is_deleted()
-                        });
+                        && super::decode::<Sandbox>(Operation::Sandboxes, &read.body)
+                            .is_ok_and(|b| Some(b.id.as_str()) == request.sandbox_id.as_deref() && b.can_purge());
                     if !archived {
                         return Err(ClientError::new("Only archived boxes can be purged from the desktop."));
                     }
@@ -439,17 +258,32 @@ impl Client for ApiClient {
     }
 }
 
+/// The box's source, resolved from this computer's Git. When the named repository can't be read
+/// here and the request offers a public one to start from, that is used instead; the error is the
+/// named repository's own when neither reads.
+fn resolve_source(
+    request: &Request,
+    resolve: &dyn Fn(&str) -> std::result::Result<Value, String>,
+) -> Result<Option<Value>> {
+    let named = |r: &Option<String>| r.as_deref().map(str::trim).filter(|repo| !repo.is_empty()).map(str::to_owned);
+    let Some(repository) = named(&request.repository) else { return Ok(None) };
+    match resolve(&repository) {
+        Ok(source) => Ok(Some(source)),
+        Err(error) => match named(&request.repository_fallback).filter(|f| *f != repository) {
+            Some(fallback) => resolve(&fallback).map(Some).map_err(|_| ClientError::new(error)),
+            None => Err(ClientError::new(error)),
+        },
+    }
+}
+
 impl ApiClient {
     fn create_box(&self, request: &Request) -> Result<Vec<u8>> {
         let project = format!("/projects/{}", valid_id(request.project_id.as_deref(), "project")?);
-        let source = match request.repository.as_deref().map(str::trim).filter(|repo| !repo.is_empty()) {
-            Some(repository) => {
-                let repository = super::source::parse(repository).map_err(ClientError::new)?;
-                let pinned = super::source::resolve(&repository).map_err(ClientError::new)?;
-                Some(super::source::source_json(&repository, &pinned))
-            }
-            None => None,
-        };
+        let source = resolve_source(request, &|repository| {
+            let repository = super::source::parse(repository)?;
+            let pinned = super::source::resolve(&repository)?;
+            Ok(super::source::source_json(&repository, &pinned))
+        })?;
         let call = create_box_call(request, &project, source)?;
         let uncertain =
             || ClientError::new("The server may have created the box. Refresh the box list before retrying.");
@@ -509,7 +343,7 @@ impl ApiClient {
 
     fn read_running_box(&self, base: &str, request: &Request, message: &str) -> Result<()> {
         let b: Sandbox = decode(request.operation, &self.call(get(base.into()))?)?;
-        if Some(b.id.as_str()) != request.sandbox_id.as_deref() || !b.has_running_runtime() {
+        if Some(b.id.as_str()) != request.sandbox_id.as_deref() || !b.runtime_confirmed_running() {
             return Err(ClientError::new(message));
         }
         Ok(())
@@ -565,248 +399,4 @@ impl ApiClient {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    use serde_json::{Value, json};
-    use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
-    use tokio::net::TcpListener;
-
-    struct Exchange {
-        method: &'static str,
-        path: String,
-        status: u16,
-        response: &'static str,
-    }
-
-    fn get_reply(path: impl Into<String>, status: u16, response: &'static str) -> Exchange {
-        Exchange { method: "GET", path: path.into(), status, response }
-    }
-
-    fn with_http_script(script: Vec<Exchange>, test: impl FnOnce(ApiClient)) {
-        let rt = runtime();
-        let listener = rt.block_on(TcpListener::bind("127.0.0.1:0")).unwrap();
-        let endpoint = Endpoint::Http(format!("http://{}", listener.local_addr().unwrap()));
-        let server = rt.spawn(async move {
-            for Exchange { method, path, status, response } in script {
-                let (socket, _) = listener.accept().await.unwrap();
-                let mut socket = BufReader::new(socket);
-                let mut line = String::new();
-                socket.read_line(&mut line).await.unwrap();
-                assert_eq!(line, format!("{method} {path} HTTP/1.1\r\n"));
-                let mut length = 0;
-                loop {
-                    line.clear();
-                    assert_ne!(socket.read_line(&mut line).await.unwrap(), 0);
-                    if line == "\r\n" {
-                        break;
-                    }
-                    if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
-                        length = value.trim().parse().unwrap();
-                    }
-                }
-                if method == "POST" {
-                    let mut body = vec![0; length];
-                    socket.read_exact(&mut body).await.unwrap();
-                    assert_eq!(serde_json::from_slice::<Value>(&body).unwrap(), json!({"candidateId":"candidate"}));
-                }
-                let reply = format!(
-                    "HTTP/1.1 {status} Test\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{response}",
-                    response.len()
-                );
-                socket.write_all(reply.as_bytes()).await.unwrap();
-            }
-        });
-        test(ApiClient::new(endpoint, IrohOptions::default()));
-        rt.block_on(async { tokio::time::timeout(Duration::from_secs(5), server).await.unwrap().unwrap() });
-    }
-
-    #[test]
-    fn harness_changes_use_canonical_reads_and_fall_back_for_legacy_writes() {
-        const BOX: &str = "/projects/p/sandboxes/b";
-        const OWNER: &str =
-            r#"{"id":"b","config":{"harnessConfigId":"h"},"runtime":{"state":"ready","runtimeState":"running"}}"#;
-        const PREVIEW: &str =
-            r#"{"candidateId":"candidate","harnessConfigId":"h","state":"pending","files":[{"path":"config"}]}"#;
-        let path = format!("{BOX}/harness-config-changes");
-        let mut request = Request::new(Operation::SaveHarnessChanges).project("p").sandbox("b");
-        request.harness_id = Some("h".into());
-        let preview: Value = serde_json::from_str(PREVIEW).unwrap();
-        request.payload = Some(json!({
-            "candidateId":"candidate",
-            "fingerprint":crate::harness_management::fingerprint(&preview)
-        }));
-        for legacy in [false, true] {
-            let mut script = vec![get_reply(BOX, 200, OWNER)];
-            let action = format!("{path}/save");
-            if legacy {
-                script.extend([
-                    get_reply(&path, 404, ""),
-                    get_reply(format!("/api{path}"), 200, PREVIEW),
-                    Exchange { method: "POST", path: action.clone(), status: 404, response: "" },
-                    Exchange { method: "POST", path: format!("/api{action}"), status: 200, response: "{}" },
-                ]);
-            } else {
-                script.extend([
-                    get_reply(&path, 200, PREVIEW),
-                    Exchange { method: "POST", path: action, status: 200, response: "{}" },
-                ]);
-            }
-            with_http_script(script, |client| assert_eq!(client.perform(&request).unwrap(), b"{}"));
-        }
-
-        request.operation = Operation::HarnessChanges;
-        with_http_script(
-            vec![get_reply(BOX, 200, OWNER), get_reply(&path, 404, ""), get_reply(format!("/api{path}"), 404, "")],
-            |client| {
-                let body = client.perform(&request).unwrap();
-                assert_eq!(serde_json::from_slice::<Value>(&body).unwrap()["changes"]["state"], "unsupported");
-            },
-        );
-    }
-
-    fn audit_request() -> Request {
-        let mut request = Request::new(Operation::AuditBody).project("p").sandbox("b").action("response");
-        request.pool_id = Some("pool".into());
-        request
-    }
-
-    #[test]
-    fn audit_recording_tries_legacy_only_after_a_canonical_404() {
-        let mut request = audit_request();
-        request.request_id = Some("http_1".into());
-        let path = "/projects/p/pools/pool/audit/http/http_1/response-body?sandboxId=b";
-        with_http_script(vec![get_reply(path, 200, "canonical")], |client| {
-            assert_eq!(client.audit_recording(&request).unwrap().bytes, b"canonical");
-        });
-        with_http_script(vec![get_reply(path, 404, ""), get_reply(format!("/api{path}"), 200, "legacy")], |client| {
-            assert_eq!(client.audit_recording(&request).unwrap().bytes, b"legacy");
-        });
-        with_http_script(vec![get_reply(path, 403, "")], |client| {
-            assert_eq!(client.audit_recording(&request).err().unwrap().http_status, Some(403));
-        });
-    }
-
-    #[test]
-    fn quota_recording_tries_legacy_only_after_a_canonical_404() {
-        let mut request = audit_request().named("codex");
-        request.record_id = Some("http_1".into());
-        request.kind = Some("quota".into());
-        let base = "/projects/p/pools/pool/audit/http/http_1";
-        let path = format!("{base}/response-body?sandboxId=b");
-        let detail =
-            || get_reply(format!("{base}?sandboxId=b"), 200, r#"{"url":"https://chatgpt.com/backend-api/wham/usage"}"#);
-        for (replies, expected) in [
-            (vec![get_reply(&path, 200, "canonical")], json!("canonical")),
-            (vec![get_reply(&path, 404, ""), get_reply(format!("/api{path}"), 200, "legacy")], json!("legacy")),
-            (vec![get_reply(&path, 403, "")], Value::Null),
-        ] {
-            let mut script = vec![detail()];
-            script.extend(replies);
-            with_http_script(script, |client| {
-                let body = client.perform(&request).unwrap();
-                assert_eq!(serde_json::from_slice::<Value>(&body).unwrap()["text"], expected);
-            });
-        }
-    }
-
-    #[test]
-    fn shell_routes_use_agent_and_support_a_legacy_alias() {
-        let new = route(&Request::new(Operation::NewShell).project("p").sandbox("b")).unwrap();
-        assert_eq!((new.method, new.path.as_str()), ("POST", "/projects/p/sandboxes/b/agent/execs?wait=ready"));
-        assert_eq!(new.legacy.as_deref(), Some("/api/projects/p/sandboxes/b/execs?wait=ready"));
-        let body: serde_json::Value = serde_json::from_slice(&new.body.unwrap()).unwrap();
-        assert_eq!(body["shell"], true);
-        assert_eq!(body["tty"], true);
-
-        let request = Request::new(Operation::CloseShell).project("p").sandbox("b");
-        let close = route(&request.clone().exec("shell-1")).unwrap();
-        assert_eq!((close.method, close.path.as_str()), ("DELETE", "/projects/p/sandboxes/b/agent/execs/shell-1"));
-        assert_eq!(close.legacy.as_deref(), Some("/api/projects/p/sandboxes/b/execs/shell-1"));
-        assert!(route(&request.clone().exec("primary")).is_err());
-        assert!(route(&request.exec("..")).is_err());
-    }
-
-    #[test]
-    fn create_box_posts_without_a_local_source_or_a_legacy_retry() {
-        let mut request = Request::new(Operation::CreateBox).project("p");
-        request.harness_id = Some("h".into());
-        let empty = route(&request).unwrap();
-        assert_eq!((empty.method, empty.path.as_str()), ("POST", "/projects/p/sandboxes"));
-        assert!(empty.legacy.is_none());
-        let body: Value = serde_json::from_slice(&empty.body.unwrap()).unwrap();
-        let name = body["config"]["name"].as_str().unwrap();
-        assert!(name.starts_with("box-"));
-        assert_eq!(body, json!({"config": {"name": name, "harnessConfigId": "h"}}));
-
-        let secrets = json!([{"env": "TOKEN", "host": "mcp.example.com", "value": "fixture-token"}]);
-        request.repository = Some(" ".into());
-        request.prompt = Some("Set up a workspace.".into());
-        request.pool_id = Some("pool".into());
-        request.discobox_api = Some(true);
-        request.payload = Some(json!({"secrets": secrets}));
-        let body: Value = serde_json::from_slice(&route(&request).unwrap().body.unwrap()).unwrap();
-        assert_eq!(
-            body,
-            json!({
-                "poolId": "pool",
-                "discoboxApi": true,
-                "config": {
-                    "name": body["config"]["name"],
-                    "harnessConfigId": "h",
-                    "prompt": ["Set up a workspace."],
-                    "secrets": secrets
-                }
-            })
-        );
-        // A repository is pinned first (`create_box`), so `route` alone refuses to guess it.
-        request.repository = Some("example/project".into());
-        assert!(route(&request).is_err());
-    }
-
-    #[test]
-    fn create_box_with_a_repository_files_the_source_the_cli_files() {
-        let mut request = Request::new(Operation::CreateBox).project("p");
-        request.harness_id = Some("h".into());
-        request.repository = Some("example/project@main".into());
-        let repository = super::super::source::parse("example/project@main").unwrap();
-        let pinned = super::super::source::Pinned {
-            commit: "a".repeat(40),
-            name: Some("main".into()),
-            kind: "branch",
-            default_branch: Some("main".into()),
-        };
-        let source = super::super::source::source_json(&repository, &pinned);
-        let call = create_box_call(&request, "/projects/p", Some(source.clone())).unwrap();
-        assert_eq!((call.method, call.path.as_str()), ("POST", "/projects/p/sandboxes"));
-        let body: Value = serde_json::from_slice(&call.body.unwrap()).unwrap();
-        let name = body["config"]["name"].clone();
-        assert_eq!(body, json!({"config": {"name": name, "harnessConfigId": "h", "source": source}}));
-        assert_eq!(body["config"]["source"]["url"], "https://github.com/example/project.git");
-        assert_eq!(body["config"]["source"]["checkout"]["commit"], "a".repeat(40));
-    }
-
-    #[test]
-    fn routes_match_the_companion() {
-        let r = route(&Request::new(Operation::Sandboxes).project("default")).unwrap();
-        assert_eq!((r.method, r.path.as_str()), ("GET", "/projects/default/sandboxes"));
-        let r = route(&Request::new(Operation::BoxAction).project("p").sandbox("s").action("archive")).unwrap();
-        assert_eq!((r.method, r.path.as_str()), ("DELETE", "/projects/p/sandboxes/s"));
-        let r = route(&Request::new(Operation::BoxAction).project("p").sandbox("s").action("start")).unwrap();
-        assert_eq!(
-            (r.method, r.path.as_str(), r.body.as_deref()),
-            ("POST", "/projects/p/sandboxes/s/start", Some(&b"{}"[..]))
-        );
-        let r = route(&Request::new(Operation::Screen).project("p").sandbox("s").exec("ex_1")).unwrap();
-        assert_eq!(r.path, "/projects/p/sandboxes/s/agent/execs/ex_1/screen?scrollback=250");
-        assert_eq!(r.legacy.as_deref(), Some("/api/projects/p/sandboxes/s/execs/ex_1/screen?scrollback=250"));
-        assert!(route(&Request::new(Operation::Sandboxes).project("../x")).is_err());
-        assert!(route(&Request::new(Operation::Screen).project("p").sandbox("s").exec("primary")).is_err());
-    }
-
-    #[test]
-    fn unwraps_server_errors() {
-        assert_eq!(server_error_message(br#"{"error":" box not found "}"#), "box not found");
-        assert_eq!(server_error_message(b"plain text\n"), "plain text");
-    }
-}
+mod tests;

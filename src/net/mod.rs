@@ -2,6 +2,7 @@
 //! address grammar, and its transports (local socket, named pipe, HTTPS, iroh).
 
 pub mod config;
+pub mod diagnosis;
 pub mod endpoint;
 pub mod identity;
 pub mod iroh;

@@ -58,28 +58,28 @@ pub fn model(s: &State) -> ConnectionsModel {
         .hosts
         .iter()
         .map(|h| Computer {
-            id: h.id.clone(),
-            name: h.name.clone(),
-            address: h.address.clone(),
-            local: h.local,
+            id: h.id().to_owned(),
+            name: h.name().to_owned(),
+            address: h.address().to_owned(),
+            local: h.local(),
             demo: h.is_demo(),
-            state: match h.connection {
+            state: match h.connection() {
                 Connection::Connecting => ConnectionState::Connecting,
                 Connection::Connected => ConnectionState::Connected,
                 Connection::Recovering { .. } => ConnectionState::Recovering,
                 Connection::NeedsAction(_) => ConnectionState::NeedsAction,
                 Connection::Disconnected => ConnectionState::Disconnected,
             },
-            badge: h.connection.badge(h.is_demo()).to_owned(),
-            error: h.connection.error().map(str::to_owned),
-            loaded: h.loaded,
-            boxes: h.boxes.iter().filter(|b| !b.is_archived()).count() as u32,
+            badge: h.connection().badge(h.is_demo()).to_owned(),
+            error: h.connection().error().map(str::to_owned),
+            loaded: h.loaded(),
+            boxes: h.boxes().iter().filter(|b| !b.is_archived()).count() as u32,
         })
         .collect();
     ConnectionsModel {
         computers,
         scope: s.prefs.scope.clone(),
-        scope_error: s.scoped_hosts().find_map(|h| h.connection.error().map(str::to_owned)),
+        scope_error: s.scoped_hosts().find_map(|h| h.connection().error().map(str::to_owned)),
     }
 }
 

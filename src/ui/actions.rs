@@ -2,14 +2,14 @@
 
 use super::icons;
 use super::widgets::{button, confirmation, field, sheet, spinner, subject};
-use crate::app::actions::{Action, ActionSheet};
 use crate::app::{ActivityFilter, BoxRef, SidebarMode, State};
+use crate::features::boxes::{Action, ActionSheet};
 use crate::theme::{Palette, font};
 use rune::{El, PopupItem, PopupMenu, ScrollSpec, Tx, col, el, row, text};
 
 pub fn bulk_bar(s: &State, p: &Palette) -> El {
     let selected = s.visible_box_selection();
-    if selected.len() < 2 && s.filter != ActivityFilter::Archived {
+    if selected.len() < 2 && s.sidebar.filter() != ActivityFilter::Archived {
         return el();
     }
     let may_purge = !selected.is_empty() && selected.iter().all(|id| s.can_box_action(id, Action::Purge));
@@ -34,7 +34,7 @@ pub fn bulk_bar(s: &State, p: &Palette) -> El {
             });
         });
     let mut controls = row().w_full().gap(6.0).center_y().child(actions).child(el().grow(1.0));
-    if s.filter == ActivityFilter::Archived {
+    if s.sidebar.filter() == ActivityFilter::Archived {
         controls = controls.child(
             button("purge-selected", "Purge Selected…", false, p)
                 .disabled(!may_purge)
@@ -77,14 +77,14 @@ pub fn bulk_bar(s: &State, p: &Palette) -> El {
 }
 
 pub fn open_purge_for_selection(s: &mut State) -> bool {
-    let selected = if s.sidebar_mode == SidebarMode::Boxes { s.visible_box_selection() } else { Vec::new() };
-    let targets = if selected.is_empty() { s.selected.iter().cloned().collect() } else { selected };
+    let selected = if s.sidebar.mode() == SidebarMode::Boxes { s.visible_box_selection() } else { Vec::new() };
+    let targets = if selected.is_empty() { s.selection.selected().cloned().into_iter().collect() } else { selected };
     s.open_box_action(Action::Purge, targets);
-    s.action_sheet.is_some()
+    s.action_sheet().is_some()
 }
 
 pub fn menu_targets(s: &State, target: &BoxRef) -> Vec<BoxRef> {
-    if s.sidebar_mode == SidebarMode::Boxes {
+    if s.sidebar.mode() == SidebarMode::Boxes {
         let selected = s.visible_box_selection();
         if selected.len() > 1 && selected.contains(target) {
             return selected;
@@ -137,11 +137,11 @@ fn error(label: &str, p: &Palette) -> El {
 }
 
 fn targets(d: &ActionSheet, p: &Palette) -> El {
-    if d.targets.len() == 1 {
-        return subject(&d.targets[0].title, &icons::PACKAGE, p);
+    if d.targets().len() == 1 {
+        return subject(&d.targets()[0].title, &icons::PACKAGE, p);
     }
     let mut list = col().w_full().padding(10.0).gap(8.0);
-    for target in &d.targets {
+    for target in d.targets() {
         let detail = if d.action == Action::Purge {
             target.id.id.clone()
         } else {
@@ -155,7 +155,7 @@ fn targets(d: &ActionSheet, p: &Palette) -> El {
         );
     }
     el().w_full()
-        .h((d.targets.len() as f32 * 43.0 + 20.0).min(220.0))
+        .h((d.targets().len() as f32 * 43.0 + 20.0).min(220.0))
         .radius(8.0)
         .fill(p.canvas)
         .border(1.0, p.border)
@@ -164,7 +164,7 @@ fn targets(d: &ActionSheet, p: &Palette) -> El {
 }
 
 pub fn view(s: &State, d: &ActionSheet, p: &Palette) -> El {
-    let n = d.targets.len();
+    let n = d.targets().len();
     let title = if n == 1 {
         format!("{} box", d.action.title())
     } else if d.action == Action::Purge {
@@ -200,7 +200,7 @@ pub fn view(s: &State, d: &ActionSheet, p: &Palette) -> El {
                     .color(p.text)
                     .disabled(d.working())
                     .autofocus()
-                    .on_edit(|s: &mut State| &mut s.action_sheet.as_mut().expect("action sheet open").input)
+                    .on_edit(|s: &mut State| s.boxes.sheet_input().expect("action sheet open"))
                     .on_submit(|s: &mut State, _| s.submit_action_sheet()),
             ),
         );
@@ -253,7 +253,7 @@ pub fn view(s: &State, d: &ActionSheet, p: &Palette) -> El {
         if let Some(e) = &d.failure {
             content = content.child(error(e, p));
         }
-        if let Some(issue) = d.unavailable(s) {
+        if let Some(issue) = s.action_sheet_unavailable() {
             content = content.child(copy(issue, p));
         }
     }
@@ -268,11 +268,11 @@ pub fn view(s: &State, d: &ActionSheet, p: &Palette) -> El {
         .w_full()
         .center_y()
         .gap(8.0)
-        .child(button("box-action-cancel", close, false, p).on_press(|s: &mut State| s.action_sheet = None))
+        .child(button("box-action-cancel", close, false, p).on_press(|s: &mut State| s.boxes.close_sheet()))
         .child(el().grow(1.0));
     if d.summary.is_none() {
         let confirm = if n == 1 { d.action.title().into() } else { format!("{} {n} Boxes", d.action.title()) };
-        let enabled = d.can_submit(s);
+        let enabled = s.action_sheet_can_submit();
         let mut action = button("box-action-confirm", &confirm, true, p)
             .default_button()
             .disabled(!enabled)
@@ -289,8 +289,8 @@ pub fn view(s: &State, d: &ActionSheet, p: &Palette) -> El {
         confirmation(&title, symbol, Some(&d.computer), content, footer, p),
         p,
         |s: &mut State| {
-            if s.action_sheet.as_ref().is_some_and(|d| !d.working()) {
-                s.action_sheet = None;
+            if s.action_sheet().is_some_and(|d| !d.working()) {
+                s.boxes.close_sheet();
             }
         },
     )

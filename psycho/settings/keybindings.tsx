@@ -3,8 +3,11 @@
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
 import type { SettingsModel } from "../model";
-import { Button, CAPTION, MenuButton } from "../widgets";
-import { Form, Line, Note, Section } from "./form";
+import { Form, Line } from "../kit/form";
+import { CAPTION } from "../kit/text";
+import { Button } from "../kit/buttons";
+import { Section } from "../kit/cards";
+import { Note } from "../kit/notes";
 
 /** A binding row: its title, the field, and the field's error beneath when it has one. */
 function Binding(p: { title: string; field: string; error?: string }) {
@@ -31,27 +34,27 @@ export function keybindings(m: SettingsModel) {
     <Binding title={s.title} field={`shortcut-${s.id}`} {...errorProp(s.error)} />
   ));
   shortcuts.push(
-    <Note text={`Use ${example}. Modifiers: ${modifiers}. Leave blank to disable. These shortcuts also work in search fields.`} />,
+    <Note variant="form">{`Use ${example}. Modifiers: ${modifiers}. Leave blank to disable. These shortcuts also work in search fields.`}</Note>,
   );
   const commands: Child[] = k.commands.map((c, i) => (
     <Binding title={c.title} field={`command-${i}`} {...errorProp(c.error)} />
   ));
   commands.push(
-    <Note text="Case matters: A means Shift-A. Separate successive keys with spaces (S 0), alternatives with commas (h, left). Leave blank to unbind. Digits 1–9 select terminal tabs." />,
+    <Note variant="form">{"Case matters: A means Shift-A. Separate successive keys with spaces (S 0), alternatives with commas (h, left). Leave blank to unbind. Digits 1–9 select terminal tabs."}</Note>,
   );
   const leader = `Control–${k.leader.toUpperCase()}`;
   return (
     <col w="full" h="full">
       <Form named>{[
-        <Section title="App Shortcuts · No Leader Required" rows={shortcuts} />,
-        <Section title="Leader" rows={[
+        <Section variant="grouped" title="App Shortcuts · No Leader Required" rows={shortcuts} />,
+        <Section variant="grouped" title="Leader" rows={[
           <Line label="Start a command with"
-            control={<MenuButton key="leader" title={leader} onPress={() => dispatch({ type: "leaderMenu" })} />}
+            control={<Button variant="menu" key="leader" title={leader} onPress={() => dispatch({ type: "leaderMenu" })} />}
             caption="Press the leader, then a command. Press it twice to send it literally to the terminal. Escape cancels; an unfinished sequence expires after 3 seconds." />,
         ]} />,
-        <Section title="Commands" rows={commands} />,
-        <Section rows={[
-          <Note text="Use Open tools for box tools, advanced review, and additional agent sessions. Use the box’s action menu for start, stop, archive, repair, and upgrade. Command keys are handled by this app and are not forwarded to the remote shell." />,
+        <Section variant="grouped" title="Commands" rows={commands} />,
+        <Section variant="grouped" rows={[
+          <Note variant="form">{"Use Open tools for box tools, advanced review, and additional agent sessions. Use the box’s action menu for start, stop, archive, repair, and upgrade. Command keys are handled by this app and are not forwarded to the remote shell."}</Note>,
         ]} />,
       ]}</Form>
       <col w="full" px={20} py={14} gap={8} fill="chrome">
@@ -61,7 +64,7 @@ export function keybindings(m: SettingsModel) {
         <row w="full" align="center">
           <Button key="restore-keybindings" title="Restore Defaults" onPress={() => dispatch({ type: "restoreKeybindings" })} />
           <box grow={1} />
-          <Button key="save-keybindings" title="Save Keybindings" prominent disabled={!k.canSave}
+          <Button key="save-keybindings" title="Save Keybindings" variant="prominent" disabled={!k.canSave}
             {...(k.canSave ? {} : { opacity: 0.45 })} onPress={() => dispatch({ type: "saveKeybindings" })} />
         </row>
       </col>

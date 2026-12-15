@@ -3,25 +3,15 @@
 // node, because drags stay in Rust. Copy is verbatim from the Rust view this replaced.
 import { dispatch } from "@app";
 import type { IconName } from "@rune/ui";
-import type { ComputerCard, QuotaBar, UsageShelfModel } from "../model";
-import { Button, CAPTION, CAPTION_SEMIBOLD, Hairline, MONO_CAPTION } from "../widgets";
+import type { ComputerCard, UsageShelfModel } from "../model";
+import { CAPTION, CAPTION_SEMIBOLD } from "../kit/text";
+import { Button } from "../kit/buttons";
+import { Card } from "../kit/cards";
+import { Hairline, UsageMeter } from "../kit/rows";
 
-function Bar({ bar }: { bar: QuotaBar }) {
+function ComputerQuota({ card }: { card: ComputerCard }) {
   return (
-    <row gap={8} align="center">
-      <text {...CAPTION} w={44} truncate>{bar.title}</text>
-      <row grow={1} minW={36} h={4} radius={2} fill="border">
-        <box grow={bar.used} h="full" radius={2} fill={bar.warning ? "warning" : "accent"} />
-        <box grow={bar.rest} />
-      </row>
-      <text {...MONO_CAPTION} w={38}>{bar.percent}</text>
-    </row>
-  );
-}
-
-function Card({ card }: { card: ComputerCard }) {
-  return (
-    <col key={`quota-${card.name}`} w="full" gap={7} pad={8} radius={6} fill="surface">
+    <Card variant="quota" key={`quota-${card.name}`}>
       <text {...CAPTION_SEMIBOLD}>{card.name}</text>
       {card.delayed !== undefined && <text {...CAPTION_SEMIBOLD} color="warning" help={card.delayed}>Refresh delayed</text>}
       {card.readings.map((reading) => [
@@ -30,10 +20,10 @@ function Card({ card }: { card: ComputerCard }) {
           <spacer />
           <text {...CAPTION}>{reading.age}</text>
         </row>,
-        reading.bars.map((bar) => <Bar bar={bar} />),
+        reading.bars.map((bar) => <UsageMeter variant="shelf" {...bar} />),
       ])}
       {card.empty !== undefined && <text {...CAPTION}>{card.empty}</text>}
-    </col>
+    </Card>
   );
 }
 
@@ -56,7 +46,7 @@ export function usageShelf(_view: unknown, m: UsageShelfModel) {
       {m.expanded && (
         <col gap={6} px={10} pb={8} maxH={m.maxHeight} scrollY>
           {m.cards.length === 0 && <text {...CAPTION} wrap>Connect a computer to see harness usage.</text>}
-          {m.cards.map((card) => <Card card={card} />)}
+          {m.cards.map((card) => <ComputerQuota card={card} />)}
         </col>
       )}
     </col>

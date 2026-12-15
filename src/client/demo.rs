@@ -1,6 +1,11 @@
 //! Self-contained fixture data, ported from discobox-ui's `DemoClient`. Demo never opens a socket
 //! or starts a process, so screenshots, previews and headless tests need no server.
 
+mod boxes;
+mod credentials;
+mod harnesses;
+mod pool;
+
 use super::{Client, ClientError, Operation, Request, Result};
 use crate::resources::GIB;
 use serde_json::{Value, json};
@@ -18,6 +23,15 @@ struct Inner {
     default_harness: Option<String>,
     harness_candidates: HashMap<String, String>,
     harness_saved: bool,
+    /// Harnesses whose sign-in was saved from a box, so they read as signed in.
+    signed_in: HashSet<String>,
+    /// How many times a new box's pending change was read: its sign-in takes a moment.
+    change_reads: HashMap<String, u32>,
+    /// How many times an archiving box was read: the server takes a moment to finish archiving.
+    archiving_reads: HashMap<String, u32>,
+    /// Secrets made with CreateSecret, and the bindings boxes were created with.
+    made_secrets: Vec<Value>,
+    bindings: Vec<Value>,
     pool_proxies: HashMap<String, Value>,
     cleared_pools: HashSet<String>,
     purged: HashSet<String>,
@@ -32,27 +46,85 @@ struct Inner {
     answered_requests: HashSet<String>,
     created: u32,
     deleted_demo_secret: bool,
+    /// The fixture secrets (`demo-login-*`, `demo-registry`) the person removed.
+    deleted_fixtures: HashSet<String>,
     demo_secret: Option<Value>,
     box_files: HashMap<String, super::demo_files::DemoFiles>,
+    /// The shape of a sign-in that leads no box: harnesses, requests and files are refused.
+    refused: bool,
 }
 
 const BOXES: &str = r#"{"sandboxes":[
-  {"id":"demo-ui","projectId":"demo","displayName":"Native macOS workspace","config":{"name":"discobox-ui","model":"claude-sonnet","harnessConfigId":"demo-harness","source":{"url":"https://github.com/cloudnautique/discobox-ui.git"}},"runtime":{"state":"ready","runtimeState":"running","agentStatus":{"sessions":[{"primary":true,"execStatus":"running","programStatus":{"state":"working","msg":"Reviewing the pagination change"}}]}},"meta":{"description":"A focused desktop experience for your coding agents.","tags":{"repository":"discobox-ui","branch":"feature/native-workspace"}},"poolId":"local","platform":"linux/arm64"},
-  {"id":"demo-api","projectId":"demo","parentSandboxId":"demo-ui","displayName":"Review API pagination","config":{"name":"discobox"},"runtime":{"state":"ready","runtimeState":"stopped"},"meta":{"description":"Inspect the last terminal screen without waking the box.","tags":{"repository":"discobox","repo":"cloudnautique/discobox","issue":"12","job":"review"}},"poolId":"local","platform":"linux/arm64"},
-  {"id":"demo-tests","projectId":"demo","displayName":"Investigate integration tests","config":{"name":"discobox"},"runtime":{"state":"failed","errorMessage":"Source delivery needs attention."},"meta":{"tags":{"repository":"discobox"}},"poolId":"remote"}
+  {"id":"demo-ui","projectId":"demo","displayName":"Native macOS workspace","config":{"name":"discobox-ui","model":"claude-sonnet","harnessConfigId":"demo-harness","source":{"url":"https://github.com/acme/discobox-ui.git"}},"runtime":{"state":"ready","runtimeState":"running","agentStatus":{"sessions":[{"primary":true,"execStatus":"running","programStatus":{"state":"working","msg":"Reviewing the pagination change"}}]}},"meta":{"description":"A focused desktop experience for your coding agents.","tags":{"repository":"discobox-ui","branch":"feature/native-workspace"}},"poolId":"local","platform":"linux/arm64"},
+  {"id":"demo-api","projectId":"demo","parentSandboxId":"demo-ui","displayName":"Review API pagination","config":{"name":"discobox"},"runtime":{"state":"ready","runtimeState":"stopped"},"meta":{"description":"Inspect the last terminal screen without waking the box.","tags":{"repository":"discobox","repo":"acme/discobox","issue":"12","job":"review"}},"poolId":"local","platform":"linux/arm64"},
+  {"id":"demo-tests","projectId":"demo","displayName":"Investigate integration tests","config":{"name":"discobox"},"runtime":{"state":"failed","errorMessage":"Source delivery needs attention."},"meta":{"tags":{"repository":"discobox"}},"poolId":"remote"},
+  {"id":"demo-manager","projectId":"demo","displayName":"terraform-manager","config":{"name":"terraform-manager","model":"claude-sonnet","harnessConfigId":"demo-harness","source":{"url":"https://github.com/acme/terraform-provider-acme.git"}},"runtime":{"state":"ready","runtimeState":"running"},"meta":{"description":"Follows the factory repo and runs its jobs on acme/terraform-provider-acme.","tags":{"manager":"","factory":"discobox-ai/factory-demo","repo":"acme/terraform-provider-acme"}},"poolId":"remote","platform":"linux/arm64"},
+  {"id":"demo-worker-triage","projectId":"demo","parentSandboxId":"demo-manager","displayName":"Triage 4 new issues","config":{"name":"terraform-provider-acme","model":"claude-sonnet","harnessConfigId":"demo-harness","source":{"url":"https://github.com/acme/terraform-provider-acme.git"}},"runtime":{"state":"ready","runtimeState":"running","agentStatus":{"sessions":[{"primary":true,"execStatus":"running","programStatus":{"state":"working","msg":"Labelling issue #214"}}]}},"meta":{"tags":{"job":"triage"}},"poolId":"remote","platform":"linux/arm64"},
+  {"id":"demo-worker-reviews","projectId":"demo","parentSandboxId":"demo-manager","displayName":"Nudge reviews over 7 days","config":{"name":"terraform-provider-acme","model":"claude-sonnet","harnessConfigId":"demo-review"},"runtime":{"state":"ready","runtimeState":"stopped"},"meta":{"tags":{"job":"reviews"}},"poolId":"remote","platform":"linux/arm64"}
 ]}"#;
 
 fn box_usage(box_: &Value) -> (f64, f64, f64) {
-    if box_["id"] == "demo-api" { (0.6, GIB, 4.0 * GIB) } else { (1.2, 2.0 * GIB, 2.0 * GIB) }
+    match box_["id"].as_str() {
+        Some("demo-api") => (0.6, GIB, 4.0 * GIB),
+        // A stopped worker that holds a lot of disk, for Home's *Your computers*.
+        Some("demo-worker-reviews") => (0.6, GIB, 11.0 * GIB),
+        _ => (1.2, 2.0 * GIB, 2.0 * GIB),
+    }
 }
 
 impl DemoClient {
+    /// The secrets made and the bindings given so far, for tests.
+    #[cfg(test)]
+    pub fn secrets_and_bindings(&self) -> (Vec<Value>, Vec<Value>) {
+        let inner = self.inner.lock().unwrap();
+        (inner.made_secrets.clone(), inner.bindings.clone())
+    }
+
     pub fn new(pending_requests: bool) -> DemoClient {
         DemoClient { inner: Mutex::new(Inner { pending_requests, ..Inner::default() }) }
     }
 
+    /// The demo as a first run: no manager yet, and none of its workers.
+    pub fn without_managers(self) -> DemoClient {
+        {
+            let mut inner = self.inner.lock().expect("demo fixture");
+            for id in ["demo-manager", "demo-worker-triage", "demo-worker-reviews"] {
+                inner.purged.insert(id.to_owned());
+            }
+        }
+        self
+    }
+
+    /// The demo as seen by a sign-in that leads nothing (a box's own identity, say): the server
+    /// answers 403 to listing harnesses and requests, and to every box's files, with the sentences
+    /// it really uses. Shapes copied from a real server, with the ids scrubbed.
+    pub fn refused(self) -> DemoClient {
+        self.inner.lock().expect("demo fixture").refused = true;
+        self
+    }
+
     pub fn set_worker_approval_pending(&self, pending: bool) {
         self.inner.lock().expect("demo fixture").worker_approval_pending = pending;
+    }
+
+    /// Each read of an archiving box brings it closer to archived: the second one finds it done.
+    fn settle_archiving(inner: &mut Inner) {
+        let archiving: Vec<String> = inner
+            .overrides
+            .iter()
+            .filter(|(_, b)| b["runtime"]["displayState"] == "archiving")
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in archiving {
+            let reads = inner.archiving_reads.entry(id.clone()).or_default();
+            *reads += 1;
+            if *reads >= 2
+                && let Some(b) = inner.overrides.get_mut(&id)
+            {
+                b["runtime"] = json!({"state":"archived","displayState":"archived",
+                    "stateChangedAt": chrono::Utc::now().to_rfc3339()});
+            }
+        }
     }
 
     fn all_boxes(inner: &Inner) -> Vec<Value> {
@@ -80,6 +152,27 @@ fn demo_secret() -> Value {
         "routes":[{"hosts":["api.github.com"],"methods":["GET"],"paths":["/repos/example/project/**"]}]})
 }
 
+/// Two GitHub sign-ins the server keeps for the demo: a person's and a bot's.
+fn demo_github_logins() -> Vec<Value> {
+    let routes = |owners: &[&str]| -> Vec<Value> {
+        owners
+            .iter()
+            .flat_map(|o| {
+                [
+                    json!({"hosts":["github.com"],"paths":[format!("/{o}/**")]}),
+                    json!({"hosts":["api.github.com"],"paths":[format!("/repos/{o}/**"), format!("/orgs/{o}/**")]}),
+                ]
+            })
+            .collect()
+    };
+    vec![
+        json!({"id":"demo-login-user","type":"oauth","name":"github-you","routes":routes(&["acme","discobox-ai"]),
+            "oauth":{"refreshable":true,"clientId":"Iv23demo","tokenUrl":"https://github.com/login/oauth/access_token"}}),
+        json!({"id":"demo-login-bot","type":"oauth","name":"github-bot-acme-bot","routes":routes(&["acme"]),
+            "oauth":{"refreshable":true,"clientId":"Iv23demo","tokenUrl":"https://github.com/login/oauth/access_token"}}),
+    ]
+}
+
 fn approval_fixtures(inner: &Inner) -> Vec<Value> {
     let mut rows = if inner.pending_requests {
         vec![
@@ -91,6 +184,20 @@ fn approval_fixtures(inner: &Inner) -> Vec<Value> {
     } else {
         Vec::new()
     };
+    // An onboarding box's agent asks to read the repository it was pointed at, until it is answered.
+    // One that may create boxes has no GitHub access at all, so it asks for nothing.
+    for b in inner
+        .new_boxes
+        .iter()
+        .filter(|b| b["meta"]["tags"].get("onboarding").is_some() && b["discoboxApi"] != json!(true))
+    {
+        rows.push(json!({"kind":"credential","credential":{
+            "id":"demo-onboarding-read","sandboxId":b["id"],"status":"pending","name":"GitHub","wellKnownId":"github",
+            "hosts":["api.github.com"],"grantTTLSeconds":3600,
+            "justification":"Read the repository’s issues, pull requests and CI runs to report on them.",
+            "policy":{"statements":[{"effect":"allow","actions":["read"],"resource":{"type":"issue"}}],
+                      "resolved":{"primary.repo":"acme/terraform-provider-acme"}}}}));
+    }
     if inner.worker_approval_pending {
         rows.push(json!({"kind":"apiAccess","apiAccess":{
             "id":"demo-worker-consent","requesterSandboxId":"demo-api","sandboxId":"demo-ui","status":"pending",
@@ -99,6 +206,17 @@ fn approval_fixtures(inner: &Inner) -> Vec<Value> {
     }
     rows
 }
+
+/// A 403 as the server words it, through the same reading the real client does.
+fn refusal(body: &str) -> ClientError {
+    let mut error = ClientError::new(super::server_error_message(body.as_bytes()));
+    error.kind = super::ErrorKind::Unauthorized;
+    error.http_status = Some(403);
+    error
+}
+
+const NOT_LED: &str = r#"{"error":"direct parent permission required: discobox sbx_0000000000000000 is not currently led by the caller, and creating it does not retain authority after release; to lead it, run `discobox adopt sbx_0000000000000000 --reason '<why>'` from the calling discobox and have a person approve the request in the console's inbox"}"#;
+const NO_ROLE: &str = r#"{"error":"sandbox role permission required for GET /projects/default/harness-configs"}"#;
 
 fn ok(v: Value) -> Result<Vec<u8>> {
     Ok(serde_json::to_vec(&v).expect("json"))
@@ -115,16 +233,28 @@ impl Client for DemoClient {
     ) -> super::files::FileFuture<'a> {
         Box::pin(async move {
             let mut inner = self.inner.lock().expect("demo lock");
+            if inner.refused {
+                return Err(refusal(NOT_LED));
+            }
             let running =
                 Self::all_boxes(&inner).iter().any(|b| b["id"] == sandbox && b["runtime"]["runtimeState"] == "running");
             if !running {
                 return Err(ClientError::new("Start this box to open its files."));
             }
-            inner
+            // The onboarding agent writes its proposal once the person has let it read the repository.
+            let proposes = inner.new_boxes.iter().any(|b| {
+                b["id"] == sandbox
+                    && b["meta"]["tags"].get("onboarding").is_some()
+                    && (b["discoboxApi"] == json!(true) || inner.answered_requests.contains("demo-onboarding-read"))
+            });
+            let files = inner
                 .box_files
                 .entry(sandbox.into())
-                .or_insert_with(|| super::demo_files::DemoFiles::new(demo_workdir(sandbox)))
-                .request(path, operation, progress)
+                .or_insert_with(|| super::demo_files::DemoFiles::new(demo_workdir(sandbox), sandbox));
+            if proposes {
+                files.ensure_proposal();
+            }
+            files.request(path, operation, progress)
         })
     }
 
@@ -135,503 +265,62 @@ impl Client for DemoClient {
     fn perform(&self, request: &Request) -> Result<Vec<u8>> {
         let mut inner = self.inner.lock().expect("demo lock");
         let sandbox = request.sandbox_id.clone().unwrap_or_default();
+        if inner.refused && matches!(request.operation, Operation::Harnesses | Operation::Approvals) {
+            return Err(refusal(NO_ROLE));
+        }
+        if inner.refused && matches!(request.operation, Operation::Execs | Operation::Services | Operation::Screen) {
+            return Err(refusal(NOT_LED));
+        }
         match request.operation {
-            Operation::DefaultProject => ok(
-                json!({"id":"demo","name":"Personal workspace","default":true,"defaultPoolId":"local","defaultHarnessConfigId":"demo-harness"}),
-            ),
-            Operation::Sandboxes => {
-                let boxes: Vec<Value> = Self::all_boxes(&inner)
-                    .into_iter()
-                    .map(|mut b| {
-                        let (cpu, memory, data) = box_usage(&b);
-                        b["runtime"]["resources"] = json!({"cpu":{"vcpus":cpu},"memory":{"currentBytes":memory,"residentBytes":0.75*memory},"storage":{"totalBytes":GIB+data,"sourcesBytes":GIB,"dataBytes":data},"processCount":12});
-                        b
-                    })
-                    .collect();
-                ok(json!({ "sandboxes": boxes }))
-            }
-            Operation::Sandbox => {
-                let mut b = Self::all_boxes(&inner)
-                    .into_iter()
-                    .find(|b| b["id"] == sandbox.as_str())
-                    .ok_or_else(|| ClientError::new("Box not found"))?;
-                if b["runtime"]["runtimeState"] == "running" {
-                    b["runtime"]["agentStatus"]["ports"] = json!([
-                        {"port":6900,"protocol":"http","serviceId":"ai.discobox.desktop","serviceName":"Desktop"},
-                        {"port":5173,"protocol":"http","serviceId":"web","serviceName":"Development server"},
-                        {"port":5432,"protocol":"tcp"}
-                    ]);
-                }
-                ok(b)
-            }
-            Operation::BoxAction => {
-                let mut b = Self::all_boxes(&inner)
-                    .into_iter()
-                    .find(|b| b["id"] == sandbox.as_str())
-                    .ok_or_else(|| ClientError::new("Box not found"))?;
-                match request.action.as_deref() {
-                    Some("purge") => {
-                        if b["runtime"]["displayState"] != "archived" {
-                            return Err(ClientError::new("Only archived boxes can be purged from the desktop."));
-                        }
-                        inner.purged.insert(sandbox.clone());
-                    }
-                    Some("rename") => b["displayName"] = json!(request.name.clone().unwrap_or_default()),
-                    Some("archive") => b["runtime"] = json!({"state":"archived","displayState":"archived"}),
-                    Some("stop") | Some("unarchive") => {
-                        b["runtime"] = json!({"state":"ready","runtimeState":"stopped"})
-                    }
-                    _ => b["runtime"] = json!({"state":"ready","runtimeState":"running"}),
-                }
-                inner.overrides.insert(sandbox, b);
-                ok(json!({}))
-            }
-            // The demo's boxes have their source from the start.
-            Operation::DeliverSource => ok(json!({})),
-            Operation::CreateBox => {
-                inner.created += 1;
-                let mut b: Value = serde_json::from_str::<Value>(BOXES).expect("fixture")["sandboxes"][0].clone();
-                b["id"] = json!(format!("demo-new-{}", inner.created));
-                b["displayName"] = json!("New demo box");
-                b["meta"] = json!({});
-                b["config"] = json!({"harnessConfigId": request.harness_id, "initialPrompt": request.prompt});
-                if let Some(repository) = request.repository.as_deref().filter(|r| !r.is_empty()) {
-                    b["config"]["source"] = json!({"url": repository});
-                }
-                b["discoboxApi"] = json!(request.discobox_api.unwrap_or(false));
-                b["poolId"] = json!(request.pool_id.clone().unwrap_or_else(|| "local".into()));
-                inner.new_boxes.push(b.clone());
-                ok(b)
-            }
-            Operation::Execs => {
-                let stopped = inner
-                    .overrides
-                    .get(&sandbox)
-                    .map(|b| b["runtime"]["runtimeState"] != "running")
-                    .unwrap_or(sandbox == "demo-api");
-                let status = if stopped { "exited" } else { "running" };
-                let workdir = demo_workdir(&sandbox);
-                let mut rows = vec![
-                    json!({"id":"agent-1","status":status,"command":["bash"],"startupCommand":["claude"],"workdir":workdir,"tty":true,"primary":true}),
-                ];
-                rows.extend(
-                    std::iter::once("shell-1")
-                        .chain(inner.shells.get(&sandbox).into_iter().flatten().map(String::as_str))
-                        .filter(|id| !inner.closed_shells.contains(&(sandbox.clone(), (*id).to_string())))
-                        .map(|id| demo_shell(id, status, workdir)),
-                );
-                rows.extend(inner.workspace_sessions.iter().filter_map(|((box_id, _), exec)| {
-                    if box_id != &sandbox {
-                        return None;
-                    }
-                    let mut exec = exec.clone();
-                    exec["status"] = json!(status);
-                    Some(exec)
-                }));
-                ok(json!({ "execs": rows }))
-            }
-            Operation::Services => ok(json!({"services":[
-                {"id":"web","name":"Development server","description":"Vite preview","status":"running","ports":[5173]},
-                {"id":"api","name":"API","description":"Local application API","status":"running","ports":[8080]}]})),
-            Operation::Screen => {
-                if let Some(session) =
-                    request.exec_id.as_ref().and_then(|id| inner.workspace_sessions.get(&(sandbox.clone(), id.clone())))
-                {
-                    let lines = if session["metadata"]["tool"] == "ai.discobox.diff" {
-                        vec![
-                            "Changes",
-                            "",
-                            "diff --git a/README.md b/README.md",
-                            if sandbox == "demo-api" {
-                                "+ Verify API pagination."
-                            } else {
-                                "+ Add a demo workspace preview."
-                            },
-                        ]
-                    } else {
-                        vec!["Additional session", "", "Ready for your next message."]
-                    };
-                    let stopped = inner
-                        .overrides
-                        .get(&sandbox)
-                        .map_or(sandbox == "demo-api", |b| b["runtime"]["runtimeState"] != "running");
-                    return ok(json!({"rows":24,"cols":100,"lines":lines,"scrollback":[],"exited":stopped}));
-                }
-                let shell = request.exec_id.as_deref().is_some_and(|e| e.starts_with("shell-"));
-                let created = inner.new_boxes.iter().find(|b| b["id"] == sandbox);
-                let prompt = created.and_then(|b| b["config"]["initialPrompt"].as_str()).unwrap_or_default();
-                let demo_prompt = format!("❯ {prompt}");
-                let lines: Vec<&str> = if created.is_some() && !shell {
-                    if prompt.trim().is_empty() {
-                        vec!["Ready for your next message."]
-                    } else {
-                        vec![demo_prompt.as_str(), "", "Ready for your next message."]
-                    }
-                } else if shell {
-                    vec![
-                        "discobox /workspace/discobox",
-                        "",
-                        "$ git status",
-                        "On branch feature/native-workspace",
-                        "nothing to commit, working tree clean",
-                        "",
-                        "$ ",
-                    ]
-                } else {
-                    vec![
-                        "╭─ Claude Code ───────────────────────────────────────╮",
-                        "│ /workspace/discobox                                │",
-                        "╰────────────────────────────────────────────────────╯",
-                        "",
-                        "❯ Build a native workspace for our existing boxes.",
-                        "",
-                        "● I’ve reviewed the API and the client boundaries.",
-                        "  Existing boxes remain available from every client.",
-                        "",
-                        "  ✓ Project and box navigation",
-                        "  ✓ Services and terminal inspection",
-                        "  ✓ Read-only by default",
-                        "  Local: http://localhost:5173",
-                        "",
-                        "Ready for your next message.",
-                        "",
-                    ]
-                };
-                ok(
-                    json!({"rows":24,"cols":100,"lines":lines,"scrollback":[],"title":"Native workspace","exited": inner.overrides.get(&sandbox).map_or(sandbox == "demo-api", |b| b["runtime"]["runtimeState"] != "running")}),
-                )
-            }
-            Operation::NewShell => {
-                let running = Self::all_boxes(&inner)
-                    .iter()
-                    .any(|b| b["id"] == sandbox && b["runtime"]["runtimeState"] == "running");
-                if !running {
-                    return Err(ClientError::new("Choose a running box to open a shell."));
-                }
-                inner.shell_counter += 1;
-                let id = format!("shell-{}", inner.shell_counter + 1);
-                let workdir = demo_workdir(&sandbox);
-                inner.shells.entry(sandbox).or_default().push(id.clone());
-                ok(demo_shell(&id, "running", workdir))
-            }
-            Operation::CloseShell | Operation::CloseTerminal => {
-                let Some(id) = request.exec_id.as_deref().filter(|id| id.starts_with("shell-")) else {
-                    return Err(ClientError::new("Only a live shell terminal can be closed."));
-                };
-                inner.closed_shells.insert((sandbox, id.to_string()));
-                ok(json!({}))
-            }
-            Operation::Approvals => {
-                let mut rows = approval_fixtures(&inner);
-                rows.retain(|row| {
-                    let kind = row["kind"].as_str().unwrap();
-                    !inner.answered_requests.contains(row[kind]["id"].as_str().unwrap())
-                });
-                ok(json!({"approvalRequests":rows}))
-            }
-            Operation::Answer => {
-                let id = request.request_id.as_deref().unwrap_or_default();
-                let exists = approval_fixtures(&inner).iter().any(|row| row[row["kind"].as_str().unwrap()]["id"] == id);
-                if !exists || !inner.answered_requests.insert(id.to_string()) {
-                    return Err(ClientError::new("This request has already been answered; refresh the inbox."));
-                }
-                ok(json!({}))
-            }
-            Operation::ApprovalContext => {
-                let row = approval_fixtures(&inner)
-                    .into_iter()
-                    .find(|row| row["credential"]["id"].as_str() == request.request_id.as_deref())
-                    .ok_or_else(|| ClientError::new("Request not found"))?;
-                let secrets = if inner.deleted_demo_secret {
-                    Vec::new()
-                } else {
-                    vec![inner.demo_secret.clone().unwrap_or_else(demo_secret)]
-                };
-                ok(json!({"request":row["credential"],"secrets":secrets,"held":[],"bindings":[],"fingerprint":"demo"}))
-            }
-            Operation::Secrets => ok(json!({"secrets": if inner.deleted_demo_secret { Vec::new() }
-                else { vec![inner.demo_secret.clone().unwrap_or_else(demo_secret)] }})),
-            Operation::CredentialDetails => {
-                if inner.deleted_demo_secret {
-                    return Err(ClientError::new("Credential not found"));
-                }
-                ok(inner.demo_secret.clone().unwrap_or_else(demo_secret))
-            }
-            Operation::UpdateSecretLimits => {
-                let mut metadata = inner.demo_secret.clone().unwrap_or_else(demo_secret);
-                let payload = request.payload.as_ref().ok_or_else(|| ClientError::new("No credential changes"))?;
-                if metadata != payload["expectedSecret"] {
-                    return Err(ClientError::new(
-                        "This credential changed elsewhere; reopen its details before saving.",
-                    ));
-                }
-                if let Some(changes) = payload["limits"].as_object() {
-                    for (key, value) in changes {
-                        metadata[key] = value.clone();
-                    }
-                }
-                inner.demo_secret = Some(metadata.clone());
-                ok(metadata)
-            }
-            Operation::RotateToken => {
-                let present = request.sensitive_value.as_ref().is_some_and(|text| !text.is_empty());
-                if inner.deleted_demo_secret || !present {
-                    return Err(ClientError::new("Enter a replacement token."));
-                }
-                let mut metadata = inner.demo_secret.clone().unwrap_or_else(demo_secret);
-                metadata["rotatedAt"] = json!("2026-11-01T12:00:00Z");
-                inner.demo_secret = Some(metadata);
-                ok(json!({}))
-            }
-            Operation::DeleteSecret => {
-                inner.deleted_demo_secret = true;
-                inner.demo_secret = None;
-                ok(json!({}))
-            }
-            Operation::CreateSecret => ok(json!({"id":"demo-token"})),
-            Operation::ServerPeer => ok(json!({})),
-            Operation::Harnesses => ok(json!({"harnessConfigs":[
-                {"id":"demo-harness","name":"Demo agent"},
-                {"id":"demo-review","name":"Review agent"},
-                {"id":"demo-legacy","name":"Legacy agent","configured":true},
-                {"id":"demo-unconfigured","name":"Unavailable agent","configured":false}
-            ]})),
-            Operation::HarnessDetails => {
-                let main = request.harness_id.as_deref() == Some("demo-harness");
-                let saved = main && inner.harness_saved;
-                let revision = if saved { 3 } else { 2 };
-                let configured_files = if main {
-                    json!([{"path":"~/.config/agent/settings.json","content":if saved { "{\"theme\":\"dark\"}" } else { "{}" }}])
-                } else {
-                    json!([])
-                };
-                let configured = match request.harness_id.as_deref() {
-                    Some("demo-legacy") => Some(true),
-                    Some("demo-unconfigured") => Some(false),
-                    _ => None,
-                };
-                let name = match request.harness_id.as_deref() {
-                    Some("demo-review") => "Review agent",
-                    Some("demo-legacy") => "Legacy agent",
-                    Some("demo-unconfigured") => "Unavailable agent",
-                    _ => "Demo agent",
-                };
-                let bindings = if main {
-                    json!([{"bindingId":"login","secretId":"demo-login","secretName":"Agent subscription","envVar":"AGENT_TOKEN","use":true,"from":"harnessConfig"}])
-                } else {
-                    json!([])
-                };
-                ok(
-                    json!({"harness":{"id":request.harness_id,"name":name,"configured":configured,"revision":revision,"saveBack":{"version":1},"configuredFiles":configured_files},
-                    "bindings":bindings,"secrets":[{"id":"demo-login","type":"oauth","name":"Agent subscription"}]}),
-                )
-            }
-            Operation::HarnessChanges | Operation::SaveHarnessChanges | Operation::DiscardHarnessChanges => {
-                let owner = Self::all_boxes(&inner).into_iter().any(|b| {
-                    b["id"] == sandbox
-                        && b["runtime"]["runtimeState"] == "running"
-                        && b["config"]["harnessConfigId"].as_str() == request.harness_id.as_deref()
-                });
-                if !owner {
-                    return Err(ClientError::new("Choose a running box using this harness."));
-                }
-                let state = inner.harness_candidates.get(&sandbox).map_or("pending", String::as_str);
-                let preview = if state == "pending" {
-                    json!({"candidateId":"demo-candidate","harnessConfigId":request.harness_id,"state":"pending",
-                        "configRevision":if inner.harness_saved { 3 } else { 2 },
-                        "files":[{"path":"~/.config/agent/settings.json","previous":{"content":"{}"},"file":{"content":"{\"theme\":\"dark\"}"}}],
-                        "credentials":[{"provider":"claude-code","envName":"AGENT_TOKEN","type":"oauth","account":"Demo subscription"}],"diagnostics":[]})
-                } else {
-                    json!({"state":"idle","harnessConfigId":request.harness_id})
-                };
-                if request.operation == Operation::HarnessChanges {
-                    return ok(
-                        json!({"changes":preview,"fingerprint":crate::harness_management::fingerprint(&preview)}),
-                    );
-                }
-                let (action, candidate) = crate::harness_management::candidate_action(request, &preview)?;
-                let state = if action == "save" { "saved" } else { "discarded" };
-                inner.harness_candidates.insert(sandbox, state.into());
-                inner.harness_saved |= action == "save";
-                ok(
-                    json!({"candidateId":candidate,"harnessConfigId":request.harness_id,"configRevision":if inner.harness_saved { 3 } else { 2 },"state":state}),
-                )
-            }
-            Operation::PoolConfiguration | Operation::UpdatePoolProxy => {
-                let pool = request.pool_id.as_deref().unwrap_or_default();
-                let current = inner.pool_proxies.entry(pool.into()).or_insert(Value::Null);
-                if request.operation == Operation::UpdatePoolProxy {
-                    let body = request.payload.as_ref().ok_or_else(|| ClientError::new("Missing pool settings"))?;
-                    if current != &body["expectedProxy"] {
-                        return Err(ClientError::new("The pool changed. Reload before saving."));
-                    }
-                    let mut proxy = body["proxy"].clone();
-                    if let Some(fields) = proxy.as_object_mut() {
-                        fields.remove("clearHttpCredentials");
-                        fields.remove("clearHttpsCredentials");
-                        for key in ["http", "https"] {
-                            if let Some(mut url) =
-                                fields.get(key).and_then(Value::as_str).and_then(|v| url::Url::parse(v).ok())
-                            {
-                                let _ = url.set_password(None);
-                                let _ = url.set_username("");
-                                fields.insert(key.into(), json!(url.as_str()));
-                            }
-                        }
-                    }
-                    *current = proxy;
-                }
-                let changed = !current.is_null();
-                ok(json!({"id":pool,"proxy":current,"outbound":{
-                    "mode":"direct","source":if changed {"override"} else {"defaults"},
-                    "desiredRevision":if changed {"demo-2"} else {"demo-1"},
-                    "appliedRevision":"demo-1","restartRequired":changed
-                }}))
-            }
-            Operation::PoolResources => {
-                let gib = GIB;
-                let reported = chrono::DateTime::<chrono::Utc>::from(std::time::SystemTime::now()).to_rfc3339();
-                let cache = if inner.cleared_pools.contains("local") { 0.0 } else { 4.0 * gib };
-                let build = if inner.cleared_pools.contains("local") { 0.0 } else { 12.0 * gib };
-                let (mut cpu, mut memory) = (0.2, gib);
-                for b in Self::all_boxes(&inner)
-                    .iter()
-                    .filter(|b| b["poolId"] == "local" && b["runtime"]["runtimeState"] == "running")
-                {
-                    let (box_cpu, box_memory, _) = box_usage(b);
-                    cpu += box_cpu;
-                    memory += box_memory;
-                }
-                ok(json!({"defaultPoolId":"local","pools":[
-                    {"id":"local","name":"Development","platform":"linux/arm64","ready":true,"schedulable":true,"resources":{"reportedAt":reported,
-                        "cpu":{"vcpus":0.2,"capacityVcpus":8},
-                        "memory":{"currentBytes":gib,"capacityBytes":16.0*gib,"availableBytes":10.0*gib},
-                        "total":{"cpuVcpus":cpu,"capacityVcpus":8,"memoryBytes":memory,"capacityBytes":16.0*gib},
-                        "storage":{"filesystem":{"totalBytes":100.0*gib,"usedBytes":40.0*gib,"freeBytes":55.0*gib},"walk":{"cacheBytes":cache,"dataBytes":24.0*gib,"buildBytes":build,"observedAt":reported}}}},
-                    {"id":"remote","name":"Experiments","platform":"linux/arm64","ready":false,"schedulable":false}]}))
-            }
-            Operation::ClearPoolCache => {
-                if let Some(pool) = &request.pool_id {
-                    inner.cleared_pools.insert(pool.clone());
-                }
-                let mut stopped = Vec::new();
-                for mut b in Self::all_boxes(&inner) {
-                    if b["poolId"].as_str() != request.pool_id.as_deref() || b["runtime"]["runtimeState"] != "running" {
-                        continue;
-                    }
-                    let id = b["id"].as_str().unwrap_or_default().to_string();
-                    b["runtime"] = json!({"state":"ready","runtimeState":"stopped"});
-                    inner.overrides.insert(id.clone(), b);
-                    stopped.push(id);
-                }
-                ok(json!({"stoppedSandboxIds":stopped}))
-            }
-            Operation::UsageHeaders => ok(json!({"headers":{}})),
-            Operation::Usage => {
-                let query = request.payload.as_ref().unwrap_or(&Value::Null);
-                let rows = if query["host"] == "chatgpt.com"
-                    && query["after"] == ""
-                    && request.pool_id.as_deref() == Some("local")
-                {
-                    vec![
-                        json!({"id":"http_1","poolId":"local","sandboxId":"demo-ui","createdAt":"2026-12-02T12:30:00Z","provider":"codex"}),
-                    ]
-                } else {
-                    Vec::new()
-                };
-                ok(json!({"records":rows,"through":"http_1","full":false}))
-            }
-            Operation::Audit => ok(json!({"records":[
-                {"id":"demo-hook","source":"Hooks","order":1,"time":"2026-10-26T14:00:00Z","summary":"Agent started a task","detail":"{\"event\": \"task.started\"}"},
-                {"id":"demo-http","source":"HTTP","poolId":"local","recordId":"http_2","order":2,"time":"2026-10-26T14:00:01Z","summary":"GET 200 api.example.test","detail":"{\"method\": \"GET\", \"statusCode\": 200}"}],"missing":[],"limited":[],"before":{"HTTP":"2026-10-26T14:00:01Z"},"since":{"HTTP":"2026-10-26T14:00:01Z"},"after":{"local":"http_2"}})),
-            Operation::AuditBody if request.kind.as_deref() == Some("quota") => {
-                let quota = json!({"rate_limit":{"primary_window":{"used_percent":38,"limit_window_seconds":18000},"secondary_window":{"used_percent":62,"limit_window_seconds":604800}}});
-                ok(json!({"text":quota.to_string(),"truncated":false}))
-            }
-            Operation::AuditBody | Operation::SaveAuditBody => Ok(br#"{"message":"Offline recording"}"#.to_vec()),
-            Operation::Files => {
-                let path = request.remote_path.as_deref().unwrap_or_else(|| demo_workdir(&sandbox));
-                let entries = if path.ends_with("/src") {
-                    vec![json!({"path":format!("{path}/lib.rs"),"name":"lib.rs","type":"file"})]
-                } else {
-                    vec![
-                        json!({"path":format!("{path}/src"),"name":"src","type":"directory"}),
-                        json!({"path":format!("{path}/README.md"),"name":"README.md","type":"file"}),
-                    ]
-                };
-                ok(json!({"path":path,"entries":entries}))
-            }
-            Operation::Tools => ok(json!({"tools":[
-                {"id":"ai.discobox.diff","name":"Changes","description":"Inspect your working tree and review changes.","runs":"sandbox"},
-                {"id":"fresh","name":"Fresh","description":"Open a review terminal.","runs":"sandbox"},
-                {"id":"desktop","name":"Desktop launcher","description":"Open the desktop viewer.","runs":"host"}
-            ]})),
-            Operation::Upload | Operation::Download => {
-                Err(ClientError::new("File transfer is unavailable in the offline demo."))
-            }
-            Operation::OpenTool | Operation::NewAgent => {
-                let running = Self::all_boxes(&inner)
-                    .iter()
-                    .any(|b| b["id"] == sandbox && b["runtime"]["runtimeState"] == "running");
-                if !running {
-                    return Err(ClientError::new("Start this box to open a session."));
-                }
-                if request.operation == Operation::OpenTool
-                    && !matches!(request.name.as_deref(), Some("ai.discobox.diff" | "fresh"))
-                {
-                    return Err(ClientError::new("Tool is unavailable or requires a host launcher."));
-                }
-                if request.action.as_deref() != Some("review")
-                    && let Some(tool) = request.name.as_deref()
-                    && let Some((_, session)) = inner.workspace_sessions.iter().find(|((box_id, _), s)| {
-                        box_id == &sandbox && s["metadata"]["tool"] == tool && s["metadata"]["review"] != "true"
-                    })
-                {
-                    return ok(session.clone());
-                }
-                inner.session_counter += 1;
-                let id = format!("demo-session-{}", inner.session_counter);
-                let mut session = json!({"id":id,"status":"running","command":["bash"],"tty":true});
-                if let Some(tool) = &request.name {
-                    session["metadata"] = json!({"tool":tool});
-                    if request.action.as_deref() == Some("review") {
-                        session["metadata"]["review"] = json!("true");
-                    }
-                } else {
-                    session["currentHarnessId"] = json!("demo-harness");
-                }
-                inner.workspace_sessions.insert((sandbox, id), session.clone());
-                ok(session)
-            }
-            Operation::SetDefaultHarness => {
-                let harness = request
-                    .harness_id
-                    .as_deref()
-                    .filter(|id| matches!(*id, "demo-harness" | "demo-review"))
-                    .ok_or_else(|| ClientError::new("Harness not found"))?;
-                inner.default_harness = Some(harness.to_owned());
-                ok(json!({"id":"demo","defaultHarnessConfigId":harness}))
-            }
-            Operation::CredentialRoutes => Err(ClientError::new("Editing routes requires a connected computer.")),
-            Operation::BoxLink => Err(ClientError::new("No box link parser in the demo fixture")),
+            Operation::BoxAction
+            | Operation::CloseShell
+            | Operation::CloseTerminal
+            | Operation::CreateBox
+            | Operation::DefaultProject
+            | Operation::DeliverSource
+            | Operation::Download
+            | Operation::Execs
+            | Operation::Files
+            | Operation::NewAgent
+            | Operation::NewShell
+            | Operation::OpenTool
+            | Operation::Sandbox
+            | Operation::Sandboxes
+            | Operation::Screen
+            | Operation::Services
+            | Operation::Tools
+            | Operation::Upload => Self::boxes(&mut inner, request, sandbox),
+            Operation::Answer
+            | Operation::ApprovalContext
+            | Operation::Approvals
+            | Operation::CreateSecret
+            | Operation::CredentialDetails
+            | Operation::CredentialRoutes
+            | Operation::DeleteSecret
+            | Operation::RotateToken
+            | Operation::SecretRejections
+            | Operation::Secrets
+            | Operation::UpdateSecretLimits => Self::credentials(&mut inner, request),
+            Operation::DiscardHarnessChanges
+            | Operation::HarnessChanges
+            | Operation::HarnessDetails
+            | Operation::Harnesses
+            | Operation::SaveHarnessChanges
+            | Operation::SetDefaultHarness => Self::harnesses(&mut inner, request, sandbox),
+            Operation::Audit
+            | Operation::AuditBody
+            | Operation::BoxLink
+            | Operation::ClearPoolCache
+            | Operation::PoolConfiguration
+            | Operation::PoolResources
+            | Operation::SaveAuditBody
+            | Operation::ServerPeer
+            | Operation::UpdatePoolProxy
+            | Operation::Usage
+            | Operation::UsageHeaders => Self::pool(&mut inner, request),
         }
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::model::SandboxList;
-
-    #[test]
-    fn the_fixture_lists_three_boxes_and_archive_changes_one() {
-        let demo = DemoClient::new(false);
-        let list: SandboxList =
-            serde_json::from_slice(&demo.perform(&Request::new(Operation::Sandboxes)).unwrap()).unwrap();
-        assert_eq!(list.sandboxes.len(), 3);
-        demo.perform(&Request::new(Operation::BoxAction).sandbox("demo-ui").action("archive")).unwrap();
-        let list: SandboxList =
-            serde_json::from_slice(&demo.perform(&Request::new(Operation::Sandboxes)).unwrap()).unwrap();
-        assert!(list.sandboxes.iter().find(|b| b.id == "demo-ui").unwrap().is_archived());
-    }
-}
+mod tests;

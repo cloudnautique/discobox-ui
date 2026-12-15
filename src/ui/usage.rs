@@ -1,7 +1,7 @@
 use super::{icons, widgets};
 use crate::app::State;
+use crate::features::usage::{Computer, Window, unix_now};
 use crate::theme::{Palette, font};
-use crate::usage::{Computer, Window, unix_now};
 use rune::{El, Phase, ScrollSpec, col, el, row, text};
 
 /// The drag handle above the expanded shelf that sets `harnessUsageShelfHeight` (120 to 320).
@@ -15,14 +15,14 @@ pub(crate) fn resize_handle(p: &Palette) -> El {
         .label("Resize harness usage")
         .help("Drag to resize harness usage")
         .on_drag(|s: &mut State, drag, _| match drag.phase {
-            Phase::Down => s.usage.resize_origin = Some(s.prefs.harness_usage_shelf_height),
+            Phase::Down => s.usage.set_resize_origin(Some(s.prefs.harness_usage_shelf_height)),
             Phase::Move => {
-                if let Some(height) = s.usage.resize_origin {
+                if let Some(height) = s.usage.resize_origin() {
                     s.prefs.harness_usage_shelf_height = (height - f64::from(drag.dy)).clamp(120.0, 320.0).round();
                 }
             }
             Phase::Up => {
-                s.usage.resize_origin = None;
+                s.usage.set_resize_origin(None);
                 s.prefs_changed();
             }
         })
@@ -30,23 +30,23 @@ pub(crate) fn resize_handle(p: &Palette) -> El {
 }
 
 pub fn details(s: &State, p: &Palette) -> El {
-    let close = |s: &mut State| s.usage.show_details = false;
+    let close = |s: &mut State| s.usage.set_details(false);
     let mut content = col().gap(10.0);
-    for computer in s.usage.computers.values() {
+    for computer in s.usage.computers().values() {
         content = content.child(computer_card(computer, true, p));
     }
-    if s.usage.computers.is_empty() {
+    if s.usage.computers().is_empty() {
         content = content.child(text("No connected computers").font(font::CALLOUT).color(p.text_secondary));
     }
     content =
         content.child(widgets::button("usage-about", "About these readings", false, p).on_press(|s: &mut State| {
-            s.usage.show_about = !s.usage.show_about;
+            s.usage.toggle_about();
         }));
-    if s.usage.show_about {
+    if s.usage.show_about() {
         let mut about = col().gap(6.0)
             .child(text("Discobox checks for new quota recordings about every 20 seconds while usage is in focus and every minute while visible in the background. Readings stay separate for each computer and harness.")
                 .font(font::CAPTION).color(p.text_secondary).wrap());
-        for computer in s.usage.computers.values() {
+        for computer in s.usage.computers().values() {
             let notices: std::collections::BTreeSet<_> = computer.snapshot.notices.iter().collect();
             if !notices.is_empty() {
                 about = about.child(text(computer.name.clone()).font(font::CAPTION_SEMIBOLD).color(p.text));
@@ -191,7 +191,7 @@ fn abbreviated(seconds: i64) -> String {
     }
 }
 
-fn reset_labels(at: Option<i64>, now: i64) -> (String, String) {
+pub(crate) fn reset_labels(at: Option<i64>, now: i64) -> (String, String) {
     use chrono::{DateTime, Local};
     let Some(date) = at.and_then(|at| DateTime::from_timestamp(at, 0)).map(|d| d.with_timezone(&Local)) else {
         return ("Reset unknown".into(), "Reset time unavailable".into());

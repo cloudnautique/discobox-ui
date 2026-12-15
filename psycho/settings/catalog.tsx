@@ -4,8 +4,12 @@
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
 import type { CatalogPage, CredentialMode, SettingsModel } from "../model";
-import { Button, CAPTION, MenuButton } from "../widgets";
-import { Line, Note, Section } from "./form";
+import { Line } from "../kit/form";
+import { github } from "./github";
+import { CAPTION } from "../kit/text";
+import { Button } from "../kit/buttons";
+import { Section } from "../kit/cards";
+import { Note } from "../kit/notes";
 
 const CREDENTIAL_ACTIONS: [CredentialMode, string][] = [
   ["rotate", "Rotate token…"],
@@ -48,7 +52,7 @@ export function catalog(m: SettingsModel): Child[] {
   const harnesses = m.page === "harnesses";
   const content: Child[] = [
     <row>
-      <MenuButton key="catalog-computer" title={c.computer} onPress={() => dispatch({ type: "catalogComputerMenu" })} />
+      <Button variant="menu" key="catalog-computer" title={c.computer} onPress={() => dispatch({ type: "catalogComputerMenu" })} />
     </row>,
     <text size={12} color="text-secondary">
       {harnesses
@@ -57,8 +61,12 @@ export function catalog(m: SettingsModel): Child[] {
     </text>,
   ];
   if (!c.connected) {
-    content.push(<Section title="Connect to Discobox" rows={[<Note text="Choose a server in Connection settings." />]} />);
+    content.push(<Section variant="grouped" title="Connect to Discobox" rows={[<Note variant="form">{"Choose a server in Connection settings."}</Note>]} />);
     return content;
+  }
+  if (c.github !== undefined) {
+    content.push(...github(c.github, c));
+    content.push(<text size={13} weight={600} color="text" pt={6}>Other credentials</text>);
   }
   content.push(
     harnesses ? (
@@ -70,8 +78,8 @@ export function catalog(m: SettingsModel): Child[] {
     ),
   );
   if (c.error !== undefined) content.push(<text {...CAPTION} color="danger">{c.error}</text>);
-  const list = c.empty !== undefined ? [<Note text={c.empty} />] : rows(m, c);
-  if (list.length > 0) content.push(<Section rows={list} />);
+  const list = c.empty !== undefined ? [<Note variant="form">{c.empty}</Note>] : rows(m, c);
+  if (list.length > 0) content.push(<Section variant="grouped" rows={list} />);
   content.push(
     <row w="full">
       <box grow={1} />

@@ -34,3 +34,5 @@ secrets.json
 *.sqlite-shm
 /screenshots/
 /captures/
+__pycache__/
+*.pyc

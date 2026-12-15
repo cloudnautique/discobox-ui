@@ -21,6 +21,9 @@ impl ApiClient {
                 self.approval_call("GET", &format!("{project}/approval-requests?status=pending"), None).await
             }
             Operation::Secrets => self.approval_call("GET", &format!("{project}/secrets"), None).await,
+            Operation::SecretRejections => {
+                self.approval_call("GET", &format!("{project}/secret-rejections"), None).await
+            }
             Operation::CreateSecret => self.create_secret(&project, req).await,
             Operation::ApprovalContext => {
                 let id = valid_id(req.request_id.as_deref(), "request")?;
@@ -58,7 +61,23 @@ impl ApiClient {
             .filter(|text| !text.is_empty() && text.len() <= 65536 && !text.contains('\0'))
             .ok_or_else(|| ClientError::new("Enter a credential token."))?;
         let mut bytes = zeroize::Zeroizing::new(Vec::with_capacity(token.len() * 6 + 2048));
-        serde_json::to_writer(&mut *bytes, &Create { metadata, value: Token { token } }).map_err(decode_error)?;
+        if metadata["type"] == "oauth" {
+            // An `oauth` secret's value is an object (token, refresh token, token URL, client ID…),
+            // carried as the sensitive text, a JSON object.
+            let value: Value = serde_json::from_str(token)
+                .ok()
+                .filter(|v: &Value| v.is_object() && v["token"].is_string() && v["refreshToken"].is_string())
+                .ok_or_else(|| ClientError::new("A GitHub sign-in needs its token and refresh token."))?;
+            #[derive(Serialize)]
+            struct Oauth<'a> {
+                #[serde(flatten)]
+                metadata: &'a Value,
+                value: &'a Value,
+            }
+            serde_json::to_writer(&mut *bytes, &Oauth { metadata, value: &value }).map_err(decode_error)?;
+        } else {
+            serde_json::to_writer(&mut *bytes, &Create { metadata, value: Token { token } }).map_err(decode_error)?;
+        }
         let response = self
             .transport
             .request_bytes("POST", &format!("{project}/secrets"), Some(Bytes::from_owner(bytes)), DEADLINE)
@@ -121,11 +140,14 @@ impl ApiClient {
                     "The credential or its bindings changed; reload and review the effect before applying.",
                 ));
             }
-            if let Some(conflict) = crate::approvals::binding_conflict(&metadata, candidate) {
+            if let Some(conflict) = crate::features::approvals::binding_conflict(&metadata, candidate) {
                 return Err(ClientError::new(conflict));
             }
             Some(candidate)
         } else {
+            if kind == "credential" {
+                changed_since_shown(&request, req.shown.as_ref())?;
+            }
             Some(submitted)
         };
         self.approval_call("POST", &format!("{path}/{action}"), payload).await
@@ -212,6 +234,16 @@ fn scoped(request: &Value) -> bool {
 
 /// The approval context's hash, over canonical JSON (sorted keys), so the same context read twice
 /// hashes the same whatever order the server sent its fields in.
+/// A plain credential request is approved only if, read again just now, it is what the person
+/// was shown: the same policy, hosts and recipient. Nothing shown means nothing to compare with,
+/// which is refused too.
+fn changed_since_shown(live: &Value, shown: Option<&Value>) -> Result<()> {
+    match shown {
+        Some(shown) if crate::features::approvals::request_shape(live) == *shown => Ok(()),
+        _ => Err(ClientError::new("The request changed. Open Review.")),
+    }
+}
+
 fn context_fingerprint(snapshot: &Value) -> String {
     format!("{:x}", Sha256::digest(crate::client::canonical_json(snapshot)))
 }
@@ -233,5 +265,77 @@ mod tests {
             serde_json::from_str(r#"{"request":{"id":"r","sandboxId":"c"},"secrets":[],"held":[],"bindings":[]}"#)
                 .unwrap();
         assert_ne!(context_fingerprint(&a), context_fingerprint(&c));
+    }
+
+    // The real client against a loopback server that records what it is sent (cx4:t1, t14).
+
+    use crate::client::loopback::serve;
+    use crate::net::endpoint::Endpoint;
+    use std::sync::{Arc, Mutex};
+
+    /// The answer `action` for credential request `r1`, with `shown`, through the real client.
+    fn answer_through(endpoint: Endpoint, action: &str, shown: Option<Value>) -> (Result<Vec<u8>>, ()) {
+        let client = ApiClient::new(endpoint, Default::default());
+        let mut request = Request::new(Operation::Answer).project("p");
+        request.request_id = Some("r1".into());
+        request.kind = Some("credential".into());
+        request.action = Some(action.into());
+        request.payload = Some(json!({}));
+        request.shown = shown;
+        (crate::net::transport::runtime().block_on(client.approval(&request)), ())
+    }
+
+    fn plain() -> Value {
+        json!({"id":"r1","status":"pending","sandboxId":"b1","wellKnownId":"github","hosts":["api.github.com"],"reason":"why"})
+    }
+
+    fn delegating() -> Value {
+        let mut v = plain();
+        v["delegate"] = json!({"to":"b2"});
+        v
+    }
+
+    fn posts(seen: &Arc<Mutex<Vec<String>>>) -> usize {
+        seen.lock().unwrap().iter().filter(|l| l.starts_with("POST")).count()
+    }
+
+    /// cc3:F4, sec3:t13, cx4 item 9: through `answer`, not the helper. The inbox row and the by-id
+    /// body differ in order and extra fields; the same request is posted, a changed one is not.
+    #[test]
+    fn a_plain_answer_posts_when_unchanged_and_not_when_changed_or_unshown() {
+        let shown = crate::features::approvals::request_shape(&plain());
+        for action in ["approve", "deny"] {
+            let (endpoint, seen) = serve(plain());
+            let mut live = plain();
+            live["updatedAt"] = json!("t");
+            let (endpoint2, seen2) = serve(live);
+            assert!(answer_through(endpoint, action, Some(shown.clone())).0.is_ok(), "{action}");
+            assert_eq!(posts(&seen), 1);
+            assert!(answer_through(endpoint2, action, Some(shown.clone())).0.is_ok(), "{action}: extra fields");
+            assert_eq!(posts(&seen2), 1);
+            let mut moved = plain();
+            moved["hosts"] = json!(["api.github.com", "evil.example"]);
+            let (endpoint, seen) = serve(moved);
+            assert!(answer_through(endpoint, action, Some(shown.clone())).0.is_err(), "{action}: another host");
+            assert_eq!(posts(&seen), 0);
+            let (endpoint, seen) = serve(plain());
+            assert!(answer_through(endpoint, action, None).0.is_err(), "{action}: nothing shown");
+            assert_eq!(posts(&seen), 0);
+        }
+    }
+
+    /// cx4:t1, t14. A delegating or `use` request is denied with what the review showed: an
+    /// unchanged one is posted, a changed one is not.
+    #[test]
+    fn a_scoped_deny_posts_when_unchanged_and_not_when_changed() {
+        let shown = crate::features::approvals::request_shape(&delegating());
+        let (endpoint, seen) = serve(delegating());
+        assert!(answer_through(endpoint, "deny", Some(shown.clone())).0.is_ok());
+        assert_eq!(posts(&seen), 1);
+        let mut moved = delegating();
+        moved["delegate"] = json!({"to":"b3"});
+        let (endpoint, seen) = serve(moved);
+        assert!(answer_through(endpoint, "deny", Some(shown)).0.is_err());
+        assert_eq!(posts(&seen), 0);
     }
 }

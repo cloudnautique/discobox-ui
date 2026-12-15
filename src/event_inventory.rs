@@ -16,6 +16,12 @@ pub struct EventInventory {
 }
 
 impl EventInventory {
+    /// A fresh stream that still knows the last listing, so a reconnect's first snapshot keeps each
+    /// box's name and details instead of showing raw handles until the next listing lands.
+    pub fn seeded(metadata: Vec<Sandbox>) -> Self {
+        Self { metadata, ..Self::default() }
+    }
+
     pub fn listing_started(&mut self) {
         self.during_list = Some(BTreeSet::new());
     }
@@ -83,5 +89,32 @@ impl EventInventory {
                 .filter_map(|(_, event)| event.as_ref().map(|event| event.applying(None))),
         );
         rows
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn event(id: &str, name: &str) -> BoxEvent {
+        serde_json::from_value(serde_json::json!({
+            "projectId": "p", "sandboxId": id, "name": name,
+            "state": "running", "displayState": "Running",
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn a_reconnect_keeps_the_names_it_already_knew_until_the_next_listing() {
+        let known = Sandbox { id: "sbx_1".into(), display_name: "test-factory-triage".into(), ..Default::default() };
+        let mut events = EventInventory::seeded(vec![known]);
+        events.apply(Update::Replace(BTreeMap::from([("sbx_1".to_string(), event("sbx_1", "box-e22b"))])));
+        let rows = events.rows();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].title(), "test-factory-triage");
+
+        let mut cold = EventInventory::default();
+        cold.apply(Update::Replace(BTreeMap::from([("sbx_1".to_string(), event("sbx_1", "box-e22b"))])));
+        assert_eq!(cold.rows()[0].title(), "box-e22b", "with nothing known, the handle is all there is");
     }
 }

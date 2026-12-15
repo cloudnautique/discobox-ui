@@ -157,8 +157,8 @@ fn lead(s: &State, f: &Family) -> Lead {
         activity: source.activity.as_ref().map(|a| a.message.clone()).filter(|m| !m.is_empty()),
         light: indicator.state.into(),
         working: indicator.is_working,
-        reachable: s.host(&lead.host).is_some_and(|h| h.connection.is_connected()),
-        selected: s.selected.as_ref().is_some_and(|r| f.contains(&r.host, &r.id)),
+        reachable: s.host(&lead.host).is_some_and(|h| h.connection().is_connected()),
+        selected: s.selection.selected().is_some_and(|r| f.contains(&r.host, &r.id)),
         tasks: f.task_count() as u32,
     }
 }
@@ -172,7 +172,7 @@ pub fn model(s: &State, animate_lights: bool) -> InboxModel {
             (!leads.is_empty()).then(|| WorkSection {
                 state: Work::of(state),
                 title: state.title().to_owned(),
-                collapsed: s.inbox_collapsed.contains(&state),
+                collapsed: s.sidebar.inbox_collapsed().contains(&state),
                 leads,
             })
         })
@@ -180,8 +180,8 @@ pub fn model(s: &State, animate_lights: bool) -> InboxModel {
     InboxModel {
         loaded: s.loaded(),
         sections,
-        filter: s.inbox_filter.into(),
-        search: s.search.text.clone(),
+        filter: s.sidebar.inbox_filter().into(),
+        search: s.sidebar.search().text.clone(),
         show_computer: s.prefs.scope.is_none() && s.hosts.len() > 1,
         animate_lights,
     }
@@ -191,12 +191,12 @@ pub fn model(s: &State, animate_lights: bool) -> InboxModel {
 pub fn apply(s: &mut State, action: Action) {
     match action {
         Action::OpenLead { key } => {
-            if s.host(&key.host).is_some_and(|h| h.boxes.iter().any(|b| b.id == key.id)) {
+            if s.host(&key.host).is_some_and(|h| h.boxes().iter().any(|b| b.id == key.id)) {
                 s.open_lead(BoxRef::new(&key.host, &key.id));
             }
         }
         Action::ToggleInboxSection { state } => s.toggle_inbox_section(state.state()),
-        Action::SetInboxFilter { filter } => s.inbox_filter = filter.into(),
+        Action::SetInboxFilter { filter } => s.sidebar.set_inbox_filter(filter.into()),
         _ => {}
     }
 }

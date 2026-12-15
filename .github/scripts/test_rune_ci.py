@@ -6,8 +6,22 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from rune_matrix import ALL_TARGETS, LINUX, WINDOWS, git, should_package, test_targets
+from rune_matrix import ALL_TARGETS, LINUX, MACOS, WINDOWS, git, package_targets, should_package, test_targets
 from rune_snapshots import UNKNOWN_SCENE, capture
+
+
+REPO = Path(__file__).resolve().parents[2]
+
+
+class WorkflowTests(unittest.TestCase):
+    def test_a_manual_dispatch_on_a_release_tag_never_publishes(self):
+        text = (REPO / ".github/workflows/rune.yml").read_text()
+        release = text[text.index("\n  release:"):]
+        condition = next(line for line in release.splitlines() if line.strip().startswith("if:"))
+        self.assertIn("github.event_name == 'push'", condition)
+
+    def test_every_cargo_patch_is_used(self):
+        self.assertNotIn("[[patch.unused]]", (REPO / "Cargo.lock").read_text())
 
 
 class MatrixTests(unittest.TestCase):
@@ -62,11 +76,21 @@ class MatrixTests(unittest.TestCase):
         self.write("rust-toolchain.toml", '[toolchain]\nchannel = "1.100.1"')
         self.assertEqual(self.pr_targets(), ALL_TARGETS)
 
-    def test_tags_and_dispatch_test_and_package_all_platforms(self):
+    def test_tags_and_dispatch_for_all_platforms_test_and_package_all_platforms(self):
         for event, ref in [("push", "refs/tags/rune-v1"), ("workflow_dispatch", "refs/heads/topic")]:
             with self.subTest(event=event):
-                self.assertEqual(test_targets(event, ref, "", "HEAD"), ALL_TARGETS)
+                self.assertEqual(test_targets(event, ref, "", "HEAD", "all"), ALL_TARGETS)
+                self.assertEqual(package_targets(event, "all"), ALL_TARGETS)
                 self.assertTrue(should_package(event, ref))
+
+    def test_a_manual_run_tests_on_linux_and_packages_macos_alone_unless_asked_for_all(self):
+        for platforms in ["", "macos"]:
+            with self.subTest(platforms=platforms):
+                self.assertEqual(test_targets("workflow_dispatch", "refs/heads/topic", "", "HEAD", platforms), [LINUX])
+                self.assertEqual(package_targets("workflow_dispatch", platforms), [MACOS])
+        # Other events ignore the input.
+        self.assertEqual(package_targets("push"), ALL_TARGETS)
+        self.assertEqual(test_targets("push", "refs/tags/rune-v1", "", "HEAD", "macos"), ALL_TARGETS)
 
 
 class SnapshotTests(unittest.TestCase):

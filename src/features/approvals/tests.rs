@@ -1,0 +1,208 @@
+use super::*;
+use crate::app::State;
+
+#[test]
+fn requests_are_unread_until_the_computer_answers_either_way() {
+    use crate::app::Host;
+    use crate::client::DemoClient;
+    use std::sync::Arc;
+
+    let host = Host::new("demo", "Demo", "demo://", true, Arc::new(DemoClient::new(false)));
+    let mut state = State::new(vec![host], Default::default());
+    state.jobs.set_inline(true);
+    state.connect_all();
+    for _ in 0..5 {
+        state.tick(0.0);
+    }
+    state.approvals.queues.clear();
+    state.tick_approvals(0.0);
+    assert!(state.approvals.unread(), "asked, not answered: Nothing needs you would be a guess");
+    let generation = state.host("demo").unwrap().generation();
+    state.apply(ApprovalsMsg { host: "demo".into(), generation, update: Update::Inbox(Ok(vec![])) }.into(), 1.0);
+    assert!(!state.approvals.unread());
+    state.apply(
+        ApprovalsMsg { host: "demo".into(), generation, update: Update::Inbox(Err(ClientError::new("nope"))) }.into(),
+        2.0,
+    );
+    assert!(!state.approvals.unread(), "a refusal is an answer: it says it couldn't read");
+}
+
+#[test]
+fn inbox_poll_debounces_events_backs_off_and_reports_only_changes() {
+    use crate::app::Host;
+    use crate::client::DemoClient;
+    use std::sync::Arc;
+
+    let host = Host::new("demo", "Demo", "demo://", true, Arc::new(DemoClient::new(false)));
+    let mut state = State::new(vec![host], Default::default());
+    state.jobs.set_inline(true);
+    state.connect_all();
+    for _ in 0..5 {
+        state.tick(0.0);
+    }
+    let generation = state.host("demo").unwrap().generation();
+    let inbox = |state: &mut State, now, result| {
+        state.apply(ApprovalsMsg { host: "demo".into(), generation, update: Update::Inbox(result) }.into(), now)
+    };
+    state.set_window_visible(false);
+    assert_eq!(state.approvals_wake(), Some(30.0));
+    state.approval_inventory_changed("demo", 0.25);
+    state.approval_inventory_changed("demo", 0.5);
+    assert_eq!(state.approvals_wake(), Some(1.0));
+    state.tick_approvals(0.75);
+    assert!(state.jobs.drain().is_empty());
+    state.tick_approvals(1.0);
+    assert_eq!(state.jobs.drain().len(), 1);
+    state.approval_inventory_changed("demo", 1.125);
+    assert_eq!(state.approvals_wake(), None);
+    assert!(!inbox(&mut state, 1.25, Ok(vec![])));
+    assert_eq!(state.approvals_wake(), Some(1.625));
+    state.tick_approvals(1.625);
+    assert_eq!(state.jobs.drain().len(), 1);
+    let error = || Err(ClientError::new("temporary failure"));
+    assert!(inbox(&mut state, 2.0, error()));
+    assert_eq!(state.approvals_wake(), Some(22.0));
+    state.tick_approvals(22.0);
+    assert_eq!(state.jobs.drain().len(), 1);
+    assert!(!inbox(&mut state, 22.0, error()));
+    assert_eq!(state.approvals_wake(), Some(62.0));
+    state.set_window_visible(true);
+    assert_eq!(state.approvals_wake(), Some(52.0));
+    state.set_window_visible(false);
+
+    state.approval_inventory_changed("demo", 23.0);
+    assert_eq!(state.approvals.queues["demo"].failures, 0);
+    assert_eq!(state.approvals_wake(), Some(23.5));
+    state.tick_approvals(23.5);
+    assert_eq!(state.jobs.drain().len(), 1);
+    state.approval_inventory_changed("demo", 24.0);
+    assert!(!inbox(&mut state, 24.25, error()));
+    assert_eq!(state.approvals_wake(), Some(24.5));
+
+    let pending = Item {
+        key: Key { host: "demo".into(), kind: "apiAccess".into(), id: "pending".into() },
+        data: json!({"id":"pending","sandboxId":"demo-ui"}),
+    };
+    state.tick_approvals(24.5);
+    assert_eq!(state.jobs.drain().len(), 1);
+    assert!(inbox(&mut state, 25.0, Ok(vec![pending.clone()])));
+    assert_eq!(state.approvals.count_for_box("demo", "demo-ui"), 1);
+    assert_eq!(state.approvals_wake(), Some(35.0));
+    let revision = state.approvals.revision;
+    state.tick_approvals(35.0);
+    assert_eq!(state.jobs.drain().len(), 1);
+    assert!(!inbox(&mut state, 35.0, Ok(vec![pending])));
+    assert_eq!(state.approvals.revision, revision);
+}
+
+#[test]
+fn long_backoff_is_capped_only_for_the_focused_host() {
+    let q = Queue { failures: 5, read_at: Some(10.0), ..Queue::default() };
+    assert_eq!(q.wake(20.0, false, Presence::Focused, true), Some(40.0));
+    assert_eq!(q.wake(20.0, false, Presence::Focused, false), Some(330.0));
+    assert_eq!(q.wake(20.0, false, Presence::Hidden, true), Some(330.0));
+}
+
+#[test]
+fn durations_distinguish_automatic_zero_and_the_grant_limit() {
+    assert_eq!(seconds("automatic", false, Some(3600)).unwrap(), None);
+    assert_eq!(seconds("0", false, None).unwrap(), Some(0));
+    assert!(seconds("0", false, Some(3600)).is_err());
+    assert!(seconds("3601", false, Some(3600)).is_err());
+    assert!(seconds("0", true, None).is_err());
+    assert!(seconds("2592001", true, None).is_err());
+}
+
+#[test]
+fn reconnect_closes_an_approval_with_an_answer_in_flight() {
+    let mut state = State::new(vec![crate::hosts::demo()], Default::default());
+    state.jobs.set_inline(true);
+    state.connect_all();
+    for _ in 0..5 {
+        state.tick(0.0);
+    }
+    state.open_approvals();
+    let key = state.approvals.rows().find(|item| item.key.id == "demo-request").unwrap().key.clone();
+    state.review_approval(key.clone());
+    state.tick(0.0);
+    state.answer_approval(false);
+    assert!(state.approvals.review.as_ref().unwrap().busy);
+    state.connect(&key.host);
+    for _ in 0..5 {
+        state.tick(1.0);
+    }
+    assert!(state.approvals.open);
+    assert!(state.approvals.review.is_none());
+    assert!(state.approvals.interruption.unwrap().contains("could be confirmed"));
+    assert!(state.approvals.count() > 0);
+    assert!(!state.approvals.rows().any(|item| item.key == key));
+}
+
+#[test]
+fn demo_approval_records_a_receipt_and_keeps_other_requests() {
+    let mut state = State::new(vec![crate::hosts::demo()], Default::default());
+    state.jobs.set_inline(true);
+    state.connect_all();
+    for _ in 0..5 {
+        state.tick(0.0);
+    }
+    assert_eq!(state.approvals.count(), 4);
+    state.open_approvals();
+    let key = state.approvals.rows().find(|item| item.key.id == "demo-request").unwrap().key.clone();
+    state.review_approval(key);
+    state.tick(0.0);
+    let review = state.approvals.review.as_mut().unwrap();
+    assert_eq!(review.secret_id, "demo-token");
+    assert_eq!(review.payload().unwrap().1["secretId"], "demo-token");
+    review.secret_id = "already-deleted".into();
+    assert!(review.payload().is_err());
+    review.secret_id.clear();
+    assert!(review.selected_secret().is_none());
+    assert!(review.payload().unwrap().1.get("secretId").is_none());
+    review.secret_id = "demo-token".into();
+    let trust = state.approvals.rows().find(|item| item.kind() == "trust").unwrap().clone();
+    assert_eq!(Review::new(1, 0, trust).duration, "7200");
+    assert_eq!(duration_label(90061), "1 day, 1 hour, 1 minute, 1 second");
+    state.answer_approval(false);
+    state.tick(0.0);
+    assert_eq!(state.approvals.count(), 3);
+    assert_eq!(state.approvals.review.as_ref().unwrap().receipt.as_deref(), Some("Request approved"));
+}
+
+#[test]
+fn the_sheet_is_changed_only_by_named_edits_and_none_apply_without_one() {
+    let mut state = State::new(vec![crate::hosts::demo()], Default::default());
+    state.jobs.set_inline(true);
+    state.connect_all();
+    for _ in 0..5 {
+        state.tick(0.0);
+    }
+    // Nothing is open: an edit has nothing to change, and there's no text box to hand out.
+    state.approvals.edit(ReviewEdit::ToggleFull);
+    assert!(state.approvals.field(Field::Name).is_none());
+
+    state.open_approvals();
+    let key = state.approvals.rows().find(|item| item.key.id == "demo-request").unwrap().key.clone();
+    state.review_approval(key);
+    state.tick(0.0);
+    assert!(!state.approvals.review().as_ref().unwrap().full());
+    state.approvals.edit(ReviewEdit::ToggleFull);
+    assert!(state.approvals.review().as_ref().unwrap().full());
+    state.approvals.edit(ReviewEdit::KeepExisting);
+    let review = state.approvals.review().as_ref().unwrap();
+    assert_eq!((review.mode().as_str(), review.delivery().as_str()), ("add", "sentinel"));
+    // `+` picks a new credential and leaves the chosen id alone; anything else picks that one.
+    state.approvals.edit(ReviewEdit::PickSecret("+".into()));
+    assert!(state.approvals.review().as_ref().unwrap().creating());
+    state.approvals.edit(ReviewEdit::PickSecret("demo-token".into()));
+    let review = state.approvals.review().as_ref().unwrap();
+    assert!(!review.creating());
+    assert_eq!(review.selected_secret().map(|s| s["id"].clone()), Some(serde_json::json!("demo-token")));
+    // A certificate index that isn't one changes nothing; a real one clears the "I reviewed" box.
+    state.approvals.edit(ReviewEdit::ToggleChecked);
+    state.approvals.edit(ReviewEdit::PickCertificate("x".into()));
+    assert!(state.approvals.review().as_ref().unwrap().checked());
+    state.approvals.edit(ReviewEdit::PickCertificate("0".into()));
+    assert!(!state.approvals.review().as_ref().unwrap().checked());
+    assert!(state.approvals.field(Field::Token).is_some());
+}

@@ -228,14 +228,47 @@ pub fn resolve_url(url: &str, reference: Option<&str>) -> Result<Pinned, String>
         }
     })?;
     if !output.status.success() {
-        let why = String::from_utf8_lossy(&output.stderr);
-        let why = why.lines().map(str::trim).rfind(|l| !l.is_empty()).unwrap_or("it didn’t answer");
-        return Err(format!(
-            "Couldn’t read {url}: {}. If it’s private, Git on this computer must be able to sign in to it.",
-            redact(why)
-        ));
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(describe_failure(url, &stderr));
     }
     parse_ls_remote(&String::from_utf8_lossy(&output.stdout), reference, explicit)
+}
+
+/// What a failed `ls-remote` means for the person: a repository that isn't there, one that needs
+/// a sign-in, or something else. Git says "not found" outright for some hosts; GitHub answers a
+/// missing repository and a private one the same way (a refused sign-in), so for it the message
+/// names both, leading with the one a new repository usually is.
+fn describe_failure(url: &str, stderr: &str) -> String {
+    // The address comes from a proposal or a manifest: it may carry a token as userinfo or query.
+    let shown = crate::diag::redact_url(url);
+    let url = shown.as_str();
+    let lower = stderr.to_lowercase();
+    let github = url.contains("github.com");
+    let name = url
+        .trim_end_matches('/')
+        .trim_end_matches(".git")
+        .rsplit("github.com")
+        .next()
+        .map(|rest| rest.trim_start_matches(['/', ':']))
+        .filter(|rest| github && !rest.is_empty())
+        .unwrap_or(url);
+    let missing = lower.contains("not found") || lower.contains("does not exist") || lower.contains("error: 404");
+    // GitHub says "not found" for a private repository this computer can't see, too.
+    if missing && !github {
+        return format!("{name} doesn’t exist. Create it or drop it from the proposal.");
+    }
+    let needs_sign_in = lower.contains("could not read username")
+        || lower.contains("authentication failed")
+        || lower.contains("terminal prompts disabled");
+    if (needs_sign_in || missing) && github {
+        return format!(
+            "{name} doesn’t exist on GitHub, or it’s private and Git on this computer can’t sign in to it. \
+             Create it or drop it from the proposal."
+        );
+    }
+    let why = stderr.lines().map(str::trim).rfind(|l| !l.is_empty()).unwrap_or("it didn’t answer");
+    let tail = if needs_sign_in { " Git on this computer must be able to sign in to it." } else { "" };
+    format!("Couldn’t read {url}: {}.{tail}", redact(why))
 }
 
 /// Drop a password or token Git echoed from a URL.
@@ -292,16 +325,22 @@ mod tests {
     }
 
     #[test]
+    fn a_failure_never_shows_the_token_in_the_address() {
+        for url in ["https://user:tok3n@git.example/x.git", "https://git.example/x.git?access_token=tok3n"] {
+            let said = describe_failure(url, "fatal: unable to access: Could not resolve host");
+            assert!(!said.contains("tok3n"), "{said}");
+            assert!(said.contains("git.example/x.git"), "{said}");
+        }
+    }
+
+    #[test]
     fn reads_the_cli_source_forms() {
-        let gh = "https://github.com/cloudnautique/discobox-ui.git";
-        assert_eq!(parse("cloudnautique/discobox-ui"), Ok(repo(gh, None, None)));
-        assert_eq!(parse(" github.com/cloudnautique/discobox-ui "), Ok(repo(gh, None, None)));
-        assert_eq!(parse("cloudnautique/discobox-ui.git@v1.2"), Ok(repo(gh, Some("v1.2"), None)));
-        assert_eq!(
-            parse("cloudnautique/discobox-ui@feature/x//docs/ux"),
-            Ok(repo(gh, Some("feature/x"), Some("docs/ux")))
-        );
-        assert_eq!(parse("cloudnautique/discobox-ui//docs"), Ok(repo(gh, None, Some("docs"))));
+        let gh = "https://github.com/acme/discobox-ui.git";
+        assert_eq!(parse("acme/discobox-ui"), Ok(repo(gh, None, None)));
+        assert_eq!(parse(" github.com/acme/discobox-ui "), Ok(repo(gh, None, None)));
+        assert_eq!(parse("acme/discobox-ui.git@v1.2"), Ok(repo(gh, Some("v1.2"), None)));
+        assert_eq!(parse("acme/discobox-ui@feature/x//docs/ux"), Ok(repo(gh, Some("feature/x"), Some("docs/ux"))));
+        assert_eq!(parse("acme/discobox-ui//docs"), Ok(repo(gh, None, Some("docs"))));
         assert_eq!(
             parse("https://example.com/a/b.git@main"),
             Ok(repo("https://example.com/a/b.git", Some("main"), None))
@@ -362,6 +401,28 @@ mod tests {
                 "destination": {"directory": "/workspace/my-repo-x", "workingDirectory": "/workspace/my-repo-x/a/b"},
             })
         );
+    }
+
+    #[test]
+    fn a_missing_repository_is_told_apart_from_a_failed_sign_in() {
+        let gh = "fatal: could not read Username for 'https://github.com': terminal prompts disabled";
+        let url = "https://github.com/discobox-ai/test-manager-config.git";
+        assert_eq!(
+            describe_failure(url, gh),
+            "discobox-ai/test-manager-config doesn’t exist on GitHub, or it’s private and Git on this computer \
+             can’t sign in to it. Create it or drop it from the proposal."
+        );
+        // GitHub's "not found" is also what a private repository answers: never a flat "doesn't exist".
+        assert_eq!(
+            describe_failure(url, "remote: Repository not found.\nfatal: repository 'x' not found"),
+            describe_failure(url, gh)
+        );
+        assert_eq!(
+            describe_failure("https://git.example/x.git", "fatal: repository 'x' not found"),
+            "https://git.example/x.git doesn’t exist. Create it or drop it from the proposal."
+        );
+        let other = describe_failure("https://git.example/x.git", "fatal: unable to access: Could not resolve host");
+        assert!(other.starts_with("Couldn’t read https://git.example/x.git: fatal: unable to access"), "{other}");
     }
 
     #[test]

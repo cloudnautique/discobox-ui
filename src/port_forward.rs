@@ -1,8 +1,8 @@
 //! Loopback listeners and the sandbox-agent's direct byte-pipe protocol.
 
 use crate::client::{ClientError, Result, SharedClient};
+use crate::features::services::ReportedPort;
 use crate::net::transport::{WebSocket, runtime};
-use crate::services::ReportedPort;
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 use futures_util::{SinkExt, StreamExt};
 use std::collections::HashMap;

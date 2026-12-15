@@ -4,34 +4,27 @@
 // replaced. The rail's frame and the task and network panes stay in Rust (src/ui/task_rail.rs).
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
-import type { TaskCard, TaskLink, TaskListModel, TaskWork } from "../model";
-import { Button, CALLOUT_SEMIBOLD, CAPTION, CAPTION_SEMIBOLD, HEADLINE, Hairline } from "../widgets";
-
-function Link({ link }: { link: TaskLink }) {
-  return (
-    <text {...CAPTION_SEMIBOLD} color="accent" role="link" label={link.label} cursor="pointer" focusable
-      onPress={() => dispatch({ type: "openTaskLink", url: link.url })}>
-      {link.label}
-    </text>
-  );
-}
+import type { TaskCard, TaskListModel, TaskWork } from "../model";
+import { CALLOUT_SEMIBOLD, CAPTION, HEADLINE } from "../kit/text";
+import { Button, Link } from "../kit/buttons";
+import { Card } from "../kit/cards";
+import { Hairline } from "../kit/rows";
 
 function References({ work }: { work: TaskWork }) {
   return (
     <col gap={4}>
       <text {...CAPTION} wrap>{work.title ?? ""}</text>
       <row gap={10} w="full" align="center">
-        {work.links.map((link) => <Link link={link} />)}
+        {work.links.map((link) => <Link variant="caption" onPress={() => dispatch({ type: "openTaskLink", url: link.url })}>{link.label}</Link>)}
       </row>
     </col>
   );
 }
 
-function Card(p: { task: TaskCard; animate: boolean }) {
+function TaskEntry(p: { task: TaskCard; animate: boolean }) {
   const { task } = p;
   return (
-    <col key={`work.task.${task.key.box}`} w="full" pad={10} gap={4} radius={6} fill="chrome" hover="hover"
-      label={task.title} role="button" focusable={!task.current} disabled={task.current}
+    <Card variant="action" key={`work.task.${task.key.box}`} label={task.title} disabled={task.current}
       onPress={() => dispatch({ type: "openTask", key: task.key })}>
       <row w="full" gap={6} align="center">
         <statusLight light={task.light} working={task.working} animate={p.animate} />
@@ -40,7 +33,7 @@ function Card(p: { task: TaskCard; animate: boolean }) {
       </row>
       <text {...CAPTION} wrap>{task.note}</text>
       {task.activity !== undefined && <text {...CAPTION} color="text" maxLines={3}>{task.activity}</text>}
-    </col>
+    </Card>
   );
 }
 
@@ -48,7 +41,7 @@ export function taskList(_view: unknown, m: TaskListModel) {
   const items: Child[] = [];
   for (const work of m.work) {
     if (work.title !== undefined) items.push(<References work={work} />);
-    for (const task of work.tasks) items.push(<Card task={task} animate={m.animateLights} />);
+    for (const task of work.tasks) items.push(<TaskEntry task={task} animate={m.animateLights} />);
   }
   if (m.count === 0) items.push(<text {...CAPTION} wrap>No child boxes reported.</text>);
   return (
@@ -62,9 +55,9 @@ export function taskList(_view: unknown, m: TaskListModel) {
           <Button key="task-services" title="Services" onPress={() => dispatch({ type: "toggleTaskServices" })} />
         </row>
         <Hairline />
-        <box w="full" grow={1} minH={0} scrollY>
+        <col w="full" grow={1} minH={0} scrollY>
           <col w="full" pad={12} gap={10}>{items}</col>
-        </box>
+        </col>
       </col>
     </col>
   );

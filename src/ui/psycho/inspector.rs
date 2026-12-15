@@ -7,8 +7,8 @@
 
 use super::Action;
 use crate::app::{Host, State};
+use crate::features::services::{Forward, ReportedPort, Slot};
 use crate::model::Sandbox;
-use crate::services::{Forward, ReportedPort, Slot};
 use crate::theme::Palette;
 use rune::{El, Tx};
 use serde::{Deserialize, Serialize};
@@ -187,13 +187,13 @@ fn port(f: &Forward) -> Port {
 
 fn services(s: &State, h: &Host, b: &Sandbox, slot: Slot, embedded: bool) -> ServicesModel {
     let session = s.services_in(slot);
-    let target = crate::app::BoxRef::new(&h.id, &b.id);
+    let target = crate::app::BoxRef::new(h.id(), &b.id);
     let current = s.service_is_current(slot, &target);
     let running = b.has_running_runtime();
     let has_desktop = session.ports().any(|f| f.report.is_desktop());
-    let in_service = |f: &Forward| session.rows.iter().any(|r| Some(r.id.as_str()) == f.report.service_id.as_deref());
+    let in_service = |f: &Forward| session.rows().iter().any(|r| Some(r.id.as_str()) == f.report.service_id.as_deref());
     let rows = session
-        .rows
+        .rows()
         .iter()
         .filter(|row| !(row.is_desktop() && has_desktop))
         .map(|row| {
@@ -214,21 +214,24 @@ fn services(s: &State, h: &Host, b: &Sandbox, slot: Slot, embedded: bool) -> Ser
             }
         })
         .collect();
-    let live = running && h.connection.is_connected() && !s.is_pending(&target);
+    let live = running && h.connection().is_connected() && !s.is_pending(&target);
     ServicesModel {
         running,
         current,
         live,
         loading: live && (!current || session.awaiting_services()),
-        reading: session.reading,
-        finding: session.finding,
+        reading: session.reading(),
+        finding: session.finding(),
         can_open: !s.is_demo() && session.is_available(),
         desktop_opening: s.desktops.is_opening(),
-        errors: [session.read_error.as_deref(), session.error()].into_iter().flatten().map(str::to_owned).collect(),
+        errors: [session.read_error(), session.error()].into_iter().flatten().map(str::to_owned).collect(),
         desktop: session.ports().filter(|f| f.report.is_desktop()).map(port).collect(),
         rows,
         other: session.ports().filter(|f| !f.report.is_desktop() && !in_service(f)).map(port).collect(),
-        empty: session.rows.is_empty() && session.ports().next().is_none() && !session.finding && !session.reading,
+        empty: session.rows().is_empty()
+            && session.ports().next().is_none()
+            && !session.finding()
+            && !session.reading(),
         saved_ports: if embedded && !running {
             let mut ports: Vec<_> = ReportedPort::from_box(b).into_iter().map(|port| port.port).collect();
             ports.sort_unstable();
@@ -255,7 +258,7 @@ pub(super) fn apply_services(s: &mut State, slot: Slot, action: Action, tx: Opti
     let Some(target) = s.service_target(slot).cloned() else { return };
     let live = s
         .host(&target.host)
-        .is_some_and(|h| h.connection.is_connected() && h.find(&target.id).is_some_and(Sandbox::has_running_runtime))
+        .is_some_and(|h| h.connection().is_connected() && h.find(&target.id).is_some_and(Sandbox::has_running_runtime))
         && !s.is_pending(&target);
     if !live {
         return;
@@ -265,8 +268,8 @@ pub(super) fn apply_services(s: &mut State, slot: Slot, action: Action, tx: Opti
     let can_open = current && !s.is_demo() && session.is_available();
     let forward = |key| current.then(|| session.ports().find(|f| f.report.key() == key)).flatten();
     match action {
-        Action::RefreshServices {} if !(current && session.reading) => s.refresh_services_in(slot),
-        Action::ReconnectPorts {} if !(current && session.finding) => {
+        Action::RefreshServices {} if !(current && session.reading()) => s.refresh_services_in(slot),
+        Action::ReconnectPorts {} if !(current && session.finding()) => {
             s.desktops.close(&target);
             s.reconnect_ports_in(slot);
         }

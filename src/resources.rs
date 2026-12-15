@@ -81,6 +81,28 @@ impl Sort {
     }
 }
 
+/// What the box listing says a box uses, as the pill bar and the panel's Details both write it.
+/// CPU and memory are a running box's; disk counts while it is stopped too.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct BoxStats {
+    pub cpu: Option<String>,
+    pub memory: Option<String>,
+    pub disk: Option<String>,
+}
+
+pub fn box_stats(b: &Sandbox) -> BoxStats {
+    let shown = |sort: Sort, write: fn(Option<f64>) -> String| sort.reading(b).map(|n| write(Some(n)));
+    BoxStats { cpu: shown(Sort::Cpu, cpu), memory: shown(Sort::Memory, bytes), disk: shown(Sort::Disk, bytes) }
+}
+
+impl BoxStats {
+    /// The pill: *1.20 cores · 3.4 GiB · 12.0 GiB disk*; empty when the listing reported nothing.
+    pub fn pill(&self) -> String {
+        let disk = self.disk.as_ref().map(|d| format!("{d} disk"));
+        [self.cpu.clone(), self.memory.clone(), disk].into_iter().flatten().collect::<Vec<_>>().join(" \u{b7} ")
+    }
+}
+
 pub fn epoch() -> f64 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs_f64()
 }

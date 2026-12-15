@@ -3,12 +3,15 @@
 //! demo fixtures. Operations keep discobox-ui's companion names so the two stay comparable.
 
 mod api;
-pub use api::server_error_message;
+pub use api::{OWN_BOX, server_error_message};
 pub mod attach;
+pub(crate) mod candidate;
 mod demo;
 mod demo_files;
 pub(crate) mod events;
 pub mod files;
+#[cfg(test)]
+pub(crate) mod loopback;
 pub(crate) mod source;
 
 pub use api::ApiClient;
@@ -52,6 +55,7 @@ pub enum Operation {
     NewAgent,
     Approvals,
     Secrets,
+    SecretRejections,
     Answer,
     CreateSecret,
     DefaultProject,
@@ -110,7 +114,7 @@ impl Operation {
     /// Approval reads and writes run against a deadline so a dead computer can't hang a sheet.
     pub fn is_approval(self) -> bool {
         use Operation::*;
-        matches!(self, ApprovalContext | Approvals | Secrets | Answer | CreateSecret)
+        matches!(self, ApprovalContext | Approvals | Secrets | SecretRejections | Answer | CreateSecret)
     }
 }
 
@@ -135,6 +139,11 @@ pub struct Request {
     pub action: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub repository: Option<String>,
+    /// A public repository to start the box from when `repository` can't be read from here: a
+    /// configuration repository that doesn't exist yet, or a private one this computer's Git has
+    /// no sign-in for. Never sent to the server.
+    #[serde(skip)]
+    pub repository_fallback: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub remote_path: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -151,8 +160,16 @@ pub struct Request {
     pub payload: Option<serde_json::Value>,
     #[serde(skip)]
     pub sensitive_value: Option<zeroize::Zeroizing<String>>,
+    /// What the person was shown of the request an answer is for (`request_shape`), never sent:
+    /// the answer is refused when the request read again just before it is not that.
+    #[serde(skip)]
+    pub shown: Option<serde_json::Value>,
     #[serde(rename = "discoboxAPI", skip_serializing_if = "Option::is_none")]
     pub discobox_api: Option<bool>,
+    /// Tags for a box. The create body carries none: a connected computer's box is made first and
+    /// tagged by the `meta` box action; the demo honours them on create.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tags: Option<std::collections::BTreeMap<String, String>>,
 }
 
 impl fmt::Debug for Request {
@@ -173,6 +190,7 @@ impl Request {
             name: None,
             action: None,
             repository: None,
+            repository_fallback: None,
             remote_path: None,
             prompt: None,
             request_id: None,
@@ -181,7 +199,9 @@ impl Request {
             kind: None,
             payload: None,
             sensitive_value: None,
+            shown: None,
             discobox_api: None,
+            tags: None,
         }
     }
 
@@ -227,11 +247,24 @@ pub struct ClientError {
     pub message: String,
     pub kind: ErrorKind,
     pub http_status: Option<u16>,
+    /// The step of connecting that failed, when the error knows (the key store, enrollment).
+    pub step: Option<crate::net::diagnosis::Step>,
 }
 
 impl ClientError {
     pub fn new(message: impl Into<String>) -> ClientError {
-        ClientError { message: message.into(), kind: ErrorKind::Other, http_status: None }
+        ClientError { message: message.into(), kind: ErrorKind::Other, http_status: None, step: None }
+    }
+
+    /// The server said this sign-in may not do that: asking again won't change the answer for a
+    /// while, so callers wait minutes, not seconds.
+    pub fn refused(&self) -> bool {
+        self.kind == ErrorKind::Unauthorized || matches!(self.http_status, Some(401 | 403))
+    }
+
+    pub fn step(mut self, step: crate::net::diagnosis::Step) -> ClientError {
+        self.step = Some(step);
+        self
     }
 
     pub fn kind(mut self, kind: ErrorKind) -> ClientError {
@@ -273,7 +306,7 @@ pub trait Client: Send + Sync {
         &'a self,
         project: &'a str,
         sandbox: &'a str,
-        port: &'a crate::services::ReportedPort,
+        port: &'a crate::features::services::ReportedPort,
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<crate::net::transport::WebSocket>> + Send + 'a>>
     {
         let _ = (project, sandbox, port);
@@ -368,4 +401,11 @@ mod tests {
         assert_eq!(Operation::BoxAction.permission(), Permission::Manage);
         assert_eq!(Operation::NewShell.permission(), Permission::Shell);
     }
+}
+
+/// Tests: what the typed API puts on the wire, for the spec pins.
+#[cfg(test)]
+pub(crate) mod wire_for_test {
+    pub(crate) use super::api::create_box_body_for_test;
+    pub(crate) use super::api::harness::rejection_records;
 }

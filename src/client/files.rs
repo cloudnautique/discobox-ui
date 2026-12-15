@@ -24,6 +24,24 @@ pub struct Entry {
     pub size: u64,
     #[serde(default)]
     pub version: String,
+    /// When it last changed, in epoch seconds: the server's `modifiedAt`, an RFC 3339 date-time.
+    #[serde(
+        default,
+        rename = "modifiedAt",
+        deserialize_with = "epoch",
+        serialize_with = "rfc3339",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub modified: Option<f64>,
+}
+
+fn epoch<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Option<f64>, D::Error> {
+    Ok(Option::<String>::deserialize(d)?.and_then(|s| crate::activity::parse_server_date(&s)))
+}
+
+fn rfc3339<S: serde::Serializer>(at: &Option<f64>, s: S) -> std::result::Result<S::Ok, S::Error> {
+    let at = at.and_then(|at| chrono::DateTime::from_timestamp(at as i64, 0)).unwrap_or_default();
+    s.serialize_str(&at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true))
 }
 
 impl Entry {
@@ -242,7 +260,12 @@ fn api_error(status: u16, body: &[u8]) -> ClientError {
     } else {
         detail
     };
-    let mut error = ClientError::new(format!("HTTP {status}: {detail}"));
+    // A refusal is about who is asking, and says so in a sentence: no status prefix.
+    let refused = matches!(status, 401 | 403);
+    let mut error = ClientError::new(if refused { detail } else { format!("HTTP {status}: {detail}") });
+    if refused {
+        error.kind = super::ErrorKind::Unauthorized;
+    }
     error.http_status = Some(status);
     error
 }

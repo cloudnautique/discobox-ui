@@ -13,6 +13,11 @@ use tokio_tungstenite::tungstenite::Message;
 const OUTPUT_CHUNK: usize = 64 << 10;
 const INPUT_CHUNK: usize = 32 << 10;
 const OP_TIMEOUT: Duration = Duration::from_secs(15);
+/// How long the first attach waits for the pane to report its size. A pane that is never laid out
+/// (or laid out before its session existed) would otherwise leave the terminal on "Connecting…"
+/// for good; after this it attaches at 80×24 and takes the real size when it arrives.
+const UNMEASURED_WAIT: Duration = if cfg!(test) { Duration::from_millis(200) } else { Duration::from_secs(3) };
+const DEFAULT_SIZE: (u16, u16) = (80, 24);
 const PING_INTERVAL: Duration = Duration::from_secs(15);
 const PONG_TIMEOUT: Duration = Duration::from_secs(5);
 const OUTPUT_TIMEOUT: Duration = Duration::from_secs(5);
@@ -268,7 +273,7 @@ impl Pipe {
                 deliver_frame(frame, session, delivery).await?;
             }
         }
-        let size = controls.borrow_and_update().size.ok_or(Failure::Closed)?;
+        let size = controls.borrow_and_update().size.unwrap_or(DEFAULT_SIZE);
         self.resize(size).await?;
         self.binary(wire::encode(wire::READY, &[])).await?;
         Ok(size)
@@ -299,7 +304,7 @@ impl Pipe {
                 }
                 changed = controls.changed() => {
                     changed.map_err(|_| Failure::Closed)?;
-                    let current = controls.borrow_and_update().size.ok_or(Failure::Closed)?;
+                    let current = controls.borrow_and_update().size.unwrap_or(DEFAULT_SIZE);
                     if size != current {
                         self.resize(current).await?;
                         size = current;
@@ -356,12 +361,19 @@ async fn run(
     };
     // The first attach can be as fast as the next layout pass on a local socket.
     // Wait until the pane has measured itself so replay arrives at the right size.
+    let label = target.label();
+    crate::diag::log("attach", format!("{label} worker started, waiting up to {UNMEASURED_WAIT:?} for a pane size"));
     tokio::select! {
         _ = delivery.events.closed() => return,
         size = controls.wait_for(|current| current.size.is_some()) => {
-            if size.is_err() {
-                return;
-            }
+            let Ok(size) = size else { return };
+            crate::diag::log("attach", format!("{label} pane reported size {:?}", size.size));
+        }
+        () = sleep(UNMEASURED_WAIT) => {
+            crate::diag::log(
+                "attach",
+                format!("{label} no pane size within {UNMEASURED_WAIT:?}: attaching at {DEFAULT_SIZE:?} (default-size fallback)"),
+            );
         }
     }
     let mut session = Resume::new();
@@ -371,7 +383,13 @@ async fn run(
         let revision = controls.borrow().reconnect;
         let mut connected_since = None;
         let failing = async {
-            let mut pipe = Pipe::new(target.connect(transport).await?);
+            crate::diag::log("attach", format!("{label} opening the socket"));
+            let socket = timeout(OP_TIMEOUT, target.connect(transport)).await.map_err(|_| {
+                crate::diag::log("attach", format!("{label} connect timed out after {OP_TIMEOUT:?}"));
+                Failure::Retry("The terminal didn’t answer within 15 seconds".into())
+            })??;
+            crate::diag::log("attach", format!("{label} socket open"));
+            let mut pipe = Pipe::new(socket);
             let current = timeout(OP_TIMEOUT, pipe.handshake(&mut session, &mut controls, &delivery))
                 .await
                 .map_err(|_| Failure::Retry("The terminal resume handshake timed out".into()))??;
@@ -380,6 +398,7 @@ async fn run(
                 delivery.output(Bytes::from_static(b"\x18\x1b[0m")).await?;
             }
             while input.try_recv().is_ok() {}
+            crate::diag::log("attach", format!("{label} connected (resume handshake done at {current:?})"));
             delivery.status(Status::Connected).await?;
             had_stream = true;
             connected_since = Some(Instant::now());
@@ -390,6 +409,20 @@ async fn run(
             failure = failing => match failure { Ok(()) => break, Err(error) => error },
         };
         retry_budget.connection_ended(connected_since.map(|at| at.elapsed()));
+        crate::diag::log(
+            "attach",
+            format!(
+                "{label} ended after {:?}: {}",
+                connected_since.map(|at| at.elapsed()),
+                match &failure {
+                    Failure::Closed => "closed".to_owned(),
+                    Failure::Retry(m) => format!("will retry: {m}"),
+                    Failure::Rejected(m) => format!("rejected: {m}"),
+                    Failure::Ended(m) => format!("ended: {m}"),
+                    Failure::Stalled => "stalled".to_owned(),
+                }
+            ),
+        );
         let (status, retry_after) = match failure {
             Failure::Closed => break,
             Failure::Retry(message) => (
@@ -419,8 +452,11 @@ async fn run(
         };
         tokio::select! {
             _ = delivery.events.closed() => break,
-            _ = retry => {}
+            _ = retry => {
+                crate::diag::log("attach", format!("{label} retrying"));
+            }
             _ = manual => {
+                crate::diag::log("attach", format!("{label} reconnect requested"));
                 let status = if had_stream { Status::Reconnecting(String::new()) } else { Status::Connecting };
                 if delivery.status(status).await.is_err() {
                     break;

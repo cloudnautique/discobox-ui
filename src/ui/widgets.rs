@@ -40,28 +40,40 @@ pub fn button(key: &str, title: &str, prominent: bool, p: &Palette) -> El {
 }
 
 // 64% of a 14 pt circle, centered in the 18 pt icon to leave space for the stroke.
-static WORKING_ARC: Icon = Icon {
-    name: "box-working-arc",
-    view: 18.0,
-    body: r#"<path d="M16 9 A7 7 0 1 1 4.538 3.606" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/>"#,
-};
-
+/// A status light (Act 4, `docs/design/act4/DESIGN.md` §Status lights). Stopped is a ring, running
+/// a solid dot, working a dot with two halos that breathe (2.4 s, 1 to 1.35; still when `animate`
+/// is off, which is when the window is hidden, and under reduced motion), and needs-you a still dot
+/// with a glow: the disco gradient's solid stand-in, since Rune can't draw the gradient.
 pub fn status_light(indicator: Indicator, animate: bool, p: &Palette) -> El {
+    const DOT: f32 = 7.0;
     let color = match indicator.state {
         IndicatorState::On => p.success,
-        IndicatorState::Off | IndicatorState::Unavailable => p.text_secondary.alpha(0.55),
+        IndicatorState::Off | IndicatorState::Unavailable => p.text_tertiary,
         IndicatorState::Attention => p.activity_attention,
         IndicatorState::Error => p.activity_failure,
     };
-    let dot = el().size(6.0, 6.0).radius(3.0);
-    let dot = if indicator.state == IndicatorState::Unavailable { dot.border(1.0, color) } else { dot.fill(color) };
-    let light = el().size(18.0, 18.0).min_w(18.0).min_h(18.0).center().a11y_hidden().child(dot);
-    if !indicator.is_working {
-        return light;
+    let ring = matches!(indicator.state, IndicatorState::Off | IndicatorState::Unavailable);
+    let mut dot = el().size(DOT, DOT).radius(DOT / 2.0);
+    dot = if ring { dot.border(1.5, color) } else { dot.fill(color) };
+    if indicator.state == IndicatorState::Attention {
+        // Still, so it reads as waiting: the disco gradient and a glow, no motion.
+        dot = dot.linear_gradient(135.0_f32.to_radians(), Palette::disco_stops()).shadow(0.0, 10.0, color.alpha(0.55));
     }
-    let arc = icon(&WORKING_ARC, 18.0).key("working-arc").absolute(0.0, 0.0).color(color);
-    // Rune schedules paint-only icon frames while the arc is visible.
-    light.child(if animate { arc.looping(LoopSpec::rotation(1.35)) } else { arc })
+    let mut light = el().size(18.0, 18.0).min_w(18.0).min_h(18.0).center().a11y_hidden();
+    if indicator.is_working {
+        // Two halos, 3 px at 12% and 6 px at 7% outside the dot, breathing together.
+        let halo = |size: f32, alpha: f32| el().size(size, size).radius(size / 2.0).fill(color.alpha(alpha));
+        let outer = DOT + 12.0;
+        let halos = el()
+            .key("working-halo")
+            .size(outer, outer)
+            .center()
+            .absolute((18.0 - outer) / 2.0, (18.0 - outer) / 2.0)
+            .child(halo(outer, 0.07).absolute(0.0, 0.0))
+            .child(halo(DOT + 6.0, 0.12));
+        light = light.child(if animate { halos.looping(LoopSpec::scale(2.4, 0.0, 1.0, 1.35)) } else { halos });
+    }
+    light.child(dot)
 }
 
 /// A segmented control: one choice of a few, as macOS draws `.segmented` pickers.
@@ -349,7 +361,7 @@ mod status_light_tests {
     }
 
     #[test]
-    fn working_arcs_keep_turning_while_the_window_is_on_screen_focused_or_not() {
+    fn working_halos_keep_breathing_while_the_window_is_on_screen_focused_or_not() {
         const STEP: f64 = 1.0 / 60.0;
         let mut rt = Runtime::new(
             State::new(Vec::new(), Prefs::default()),
@@ -358,39 +370,22 @@ mod status_light_tests {
                 let indicator = Indicator { state: IndicatorState::On, is_working: true };
                 let animate = s.animates_lights(cx.is_reduced_motion());
                 row()
-                    .child(el().key("box-row-a").child(status_light(indicator, animate, &ink).mark(1)))
-                    .child(el().key("box-row-b").child(status_light(indicator, animate, &ink).mark(2)))
+                    .child(el().key("box-row-a").child(status_light(indicator, animate, &ink)))
+                    .child(el().key("box-row-b").child(status_light(indicator, animate, &ink)))
                     .child(text(s.now.to_string()))
             },
             (400.0, 80.0),
             Env::new(true, 1.0),
         );
-        rt.track_marks = true;
         rt.update(|s, tx| crate::on_focus(s, true, tx));
-        rt.frame(0.0);
-
-        let angle = |rt: &Runtime<State>, mark| {
-            rt.instances
-                .iter()
-                .zip(&rt.marks)
-                .find(|(instance, id)| **id == mark && instance.params[1] == rune::render::KIND_GLYPH)
-                .expect("working arc glyph")
-                .0
-                .params[0]
-        };
-        let check_rebuilds = |rt: &mut Runtime<State>, phase| {
+        assert!(rt.frame(0.0), "breathing while focused");
+        let breathing = |rt: &mut Runtime<State>, phase: &str| {
             for _ in 0..12 {
-                let before = [angle(rt, 1), angle(rt, 2)];
                 rt.update(|s, _| s.now += STEP);
-                rt.frame(STEP);
-                for (index, before) in before.into_iter().enumerate() {
-                    let delta = (angle(rt, index as u32 + 1) - before).rem_euclid(std::f32::consts::TAU);
-                    let expected = std::f32::consts::TAU * (STEP / 1.35) as f32;
-                    assert!((delta - expected).abs() < 0.001, "{phase}: arc {index} advanced {delta} radians");
-                }
+                assert!(rt.frame(STEP), "{phase}: the halos stopped");
             }
         };
-        check_rebuilds(&mut rt, "before occlusion");
+        breathing(&mut rt, "before occlusion");
 
         // The macOS host can suspend and resume drawing without a change of key window.
         rt.set_live_visible(false);
@@ -399,7 +394,7 @@ mod status_light_tests {
         rt.set_live_visible(true);
         rt.update(|s, tx| crate::on_visibility(s, true, tx));
         rt.frame(STEP);
-        check_rebuilds(&mut rt, "after uncovering the key window");
+        breathing(&mut rt, "after uncovering the key window");
 
         rt.set_live_visible(false);
         rt.update(|s, tx| {
@@ -410,14 +405,16 @@ mod status_light_tests {
         rt.set_live_visible(true);
         rt.update(|s, tx| crate::on_visibility(s, true, tx));
         rt.frame(STEP);
-        assert_eq!(rt.state.presence, Presence::Visible);
-        check_rebuilds(&mut rt, "on screen but not the key window");
+        assert_eq!(rt.state.window.presence(), Presence::Visible);
+        breathing(&mut rt, "on screen but not the key window");
 
-        // Minimised or hidden, the arcs stop.
+        // Minimised or hidden, they stop.
         rt.set_live_visible(false);
         rt.update(|s, tx| crate::on_visibility(s, false, tx));
         rt.frame(STEP);
-        assert_eq!(rt.state.presence, Presence::Hidden);
-        assert_eq!([angle(&rt, 1), angle(&rt, 2)], [0.0, 0.0]);
+        assert_eq!(rt.state.window.presence(), Presence::Hidden);
+        // It settles within a few frames (the lights cool to still), then nothing animates.
+        let settled = (0..120).any(|_| !rt.frame(STEP));
+        assert!(settled, "hidden: nothing animates");
     }
 }

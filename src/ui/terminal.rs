@@ -6,7 +6,7 @@ use alacritty_terminal::vte::ansi::{Color as AnsiColor, CursorShape};
 use rune::{Color, El, Phase, TextStyle, col, el, icon, row, text};
 
 use crate::app::State;
-use crate::app::terminal::Slot;
+use crate::features::terminals::Slot;
 use crate::terminal::{self, CELL_HEIGHT, CELL_WIDTH, Edit, Size, Terminal};
 use crate::theme::{Palette, font};
 
@@ -91,6 +91,11 @@ pub fn view(terminal: &Terminal, slot: Slot, p: &Palette) -> El {
             // In the task pane, keys the terminal can handle take precedence over app shortcuts.
             if slot == Slot::Workspace && crate::route_app_key(s, ev, tx) {
                 return true;
+            }
+            // Typing to the agent tucks the new shell's floating panel out of the way; the key
+            // still reaches the terminal.
+            if slot == Slot::Workspace && terminal::edit_key(ev).is_none() {
+                s.tuck_panel();
             }
             let Some(term) = s.terminal_mut_in(slot) else { return false };
             match terminal::edit_key(ev) {

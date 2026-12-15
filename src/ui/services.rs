@@ -9,17 +9,17 @@ use crate::theme::{Palette, font};
 use rune::{El, PopupAnchor, PopupItem, PopupMenu, ScrollSpec, Tx, col, el, icon, row, text};
 
 pub fn rail(s: &State, h: &Host, b: &Sandbox, p: &Palette) -> El {
-    if !s.prefs.inspector_compact_rail || !b.has_running_runtime() || !s.services.is_for(&h.id, &b.id) {
+    if !s.prefs.inspector_compact_rail || !b.has_running_runtime() || !s.services.workspace().is_for(h.id(), &b.id) {
         return el();
     }
     let mut list = col().w_full().gap(4.0).padding(4.0);
-    if s.services.finding {
+    if s.services.workspace().finding() {
         list = list.child(el().h(36.0).center().label("Finding ports…").child(spinner(14.0, p)));
     }
-    if let Some(error) = s.services.error() {
+    if let Some(error) = s.services.workspace().error() {
         list = list.child(icon_button("service-error", &icons::ALERT, error, p).on_press(State::open_services));
     }
-    let mut forwards: Vec<_> = s.services.ports().collect();
+    let mut forwards: Vec<_> = s.services.workspace().ports().collect();
     forwards.sort_by_key(|f| !f.report.is_desktop());
     for forward in forwards {
         let report = &forward.report;
@@ -87,12 +87,12 @@ pub fn rail(s: &State, h: &Host, b: &Sandbox, p: &Palette) -> El {
 }
 
 pub(crate) fn port_menu(s: &State, key: (u16, bool), address: String, anchor: impl Into<PopupAnchor>, tx: &mut Tx) {
-    port_menu_in(s, crate::services::Slot::Workspace, key, address, anchor, tx);
+    port_menu_in(s, crate::features::services::Slot::Workspace, key, address, anchor, tx);
 }
 
 pub(crate) fn port_menu_in(
     s: &State,
-    slot: crate::services::Slot,
+    slot: crate::features::services::Slot,
     key: (u16, bool),
     address: String,
     anchor: impl Into<PopupAnchor>,

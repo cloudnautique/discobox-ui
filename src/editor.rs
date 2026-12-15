@@ -374,6 +374,24 @@ fn output_tail(mut reader: File) -> std::io::Result<String> {
     Ok(String::from_utf8_lossy(&buffer).trim().to_string())
 }
 
+/// Spawns the CLI, waiting out `ETXTBSY` ("Text file busy"). Linux refuses to execute a file while any
+/// process holds it open for writing, and a process forked on another thread while a file is being
+/// written inherits that descriptor until it execs: so a CLI that was just installed or replaced
+/// (or, in tests, a script just written) can be refused for the few microseconds the stray child
+/// takes to exec. It is the file, not the CLI, that is briefly busy; a second try is the fix the
+/// kernel's own documentation gives. Bounded, so a file that stays open for writing still fails.
+fn spawn_when_not_busy(command: &mut Command) -> std::io::Result<std::process::Child> {
+    let deadline = Instant::now() + Duration::from_secs(1);
+    loop {
+        match command.spawn() {
+            Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy && Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            result => return result,
+        }
+    }
+}
+
 pub fn run_cli(path: &Path, args: &[OsString], relays: &str) -> Result<(bool, String), String> {
     run_cli_for(path, args, relays, Duration::from_secs(60))
 }
@@ -401,7 +419,7 @@ fn run_cli_for(path: &Path, args: &[OsString], relays: &str, timeout: Duration) 
     if !relays.is_empty() {
         command.env("DISCOBOX_IROH_RELAY_URLS", relays);
     }
-    let mut child = command.spawn().map_err(|e| e.to_string())?;
+    let mut child = spawn_when_not_busy(&mut command).map_err(|e| e.to_string())?;
     let deadline = Instant::now() + timeout;
     let status = loop {
         match child.try_wait() {

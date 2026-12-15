@@ -3,7 +3,7 @@
 import { dispatch } from "@app";
 import type { IconName } from "@rune/ui";
 import type { SettingsTab, SettingsTabsModel } from "../model";
-import { CAPTION } from "../widgets";
+import { CAPTION } from "../kit/text";
 
 const ICONS: Record<SettingsTab, IconName> = {
   appearance: "palette",

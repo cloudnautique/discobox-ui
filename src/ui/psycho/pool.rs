@@ -6,7 +6,8 @@
 //! menus, and the Network & Trust page (it edits text) stay in Rust.
 
 use super::Action;
-use crate::app::{State, pool_resources::Confirm};
+use crate::app::State;
+use crate::features::pool_resources::Confirm;
 use crate::model::Sandbox;
 use crate::resources::{self, Health, Sort};
 use rune::{PopupItem, PopupMenu, Tx};

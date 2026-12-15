@@ -5,19 +5,14 @@
 import { dispatch } from "@app";
 import type { Child, Color } from "@rune/ui";
 import type { PoolBox, PoolConfirmModel, PoolHealth, PoolModel, PoolSheetModel } from "../model";
-import { Button, CALLOUT, CALLOUT_SEMIBOLD, CAPTION, Hairline } from "../widgets";
+import { CALLOUT, CALLOUT_SEMIBOLD, CAPTION, Label } from "../kit/text";
+import { Button } from "../kit/buttons";
+import { Note } from "../kit/notes";
+import { Hairline } from "../kit/rows";
 
 const NOTE = { ...CAPTION, wrap: true } as const;
 const CACHE_NOTE =
   "Cache free space is unavailable. A separate cache disk can fill up while the data disk has space.";
-
-function Note({ children }: { children: string }) {
-  return <text {...NOTE}>{children}</text>;
-}
-
-function Label({ children }: { children: string }) {
-  return <text {...CALLOUT_SEMIBOLD}>{children}</text>;
-}
 
 function StatusLine({ name, value }: { name: string; value: string }) {
   return (
@@ -31,9 +26,9 @@ function StatusLine({ name, value }: { name: string; value: string }) {
 function Metric({ title, value, capacity }: { title: string; value: string; capacity: string }) {
   return (
     <col grow={1} pad={12} gap={3} fill="chrome" radius={6} border="border" borderWidth={1}>
-      <Note>{title}</Note>
+      <Note variant="caption">{title}</Note>
       <text size={15} weight="semibold" color="text">{value}</text>
-      <Note>{capacity === "—" ? "Capacity unavailable" : `of ${capacity}`}</Note>
+      <Note variant="caption">{capacity === "—" ? "Capacity unavailable" : `of ${capacity}`}</Note>
     </col>
   );
 }
@@ -61,8 +56,8 @@ function BoxRow({ b }: { b: PoolBox }) {
           <text {...NOTE} w={85}>{b.disk}</text>
         </row>
         {b.details !== undefined && [
-          b.details.age !== undefined && <Note>{`CPU and memory measured ${b.details.age} ago`}</Note>,
-          <Note>{`Sources ${b.details.sources}  ·  Workspace data ${b.details.data}  ·  Resident memory ${b.details.resident}`}</Note>,
+          b.details.age !== undefined && <Note variant="caption">{`CPU and memory measured ${b.details.age} ago`}</Note>,
+          <Note variant="caption">{`Sources ${b.details.sources}  ·  Workspace data ${b.details.data}  ·  Resident memory ${b.details.resident}`}</Note>,
           b.details.processes.map((p) => <StatusLine name={p.name} value={`${p.cpu}  ·  ${p.memory}`} />),
         ]}
       </col>
@@ -82,11 +77,11 @@ function Inventory({ m, pool, tail }: { m: PoolSheetModel; pool: PoolModel; tail
           onPress={() => dispatch({ type: "poolNetwork" })} />
         <spacer />
         <Button key="pool-sort" title={`Sort by ${m.sort}…`} onPress={() => dispatch({ type: "poolSortMenu" })} />
-        {pool.platform !== undefined && <Note>{pool.platform}</Note>}
+        {pool.platform !== undefined && <Note variant="caption">{pool.platform}</Note>}
       </row>
       <col gap={4}>
         <text {...CALLOUT_SEMIBOLD} color={tint}>{healthName}</text>
-        <Note>{pool.healthMessage}</Note>
+        <Note variant="caption">{pool.healthMessage}</Note>
       </col>
       <row gap={8}>
         <Metric title="CPU" value={pool.cpu} capacity={pool.cpuCapacity} />
@@ -94,12 +89,12 @@ function Inventory({ m, pool, tail }: { m: PoolSheetModel; pool: PoolModel; tail
         <Metric title="Data disk available" value={pool.diskFree} capacity={pool.diskCapacity} />
       </row>
       {pool.storage !== undefined &&
-        <Note>{`Workspace data ${pool.storage.data}  ·  Cache ${pool.storage.cache}  ·  Build storage ${pool.storage.build}`}</Note>}
+        <Note variant="caption">{`Workspace data ${pool.storage.data}  ·  Cache ${pool.storage.cache}  ·  Build storage ${pool.storage.build}`}</Note>}
       {pool.storage?.age !== undefined &&
-        <Note>{`Storage breakdown measured ${pool.storage.age} ago; updates less often than CPU and memory.`}</Note>}
-      <Note>{CACHE_NOTE}</Note>
-      <Label>{pool.boxes.length === 0 ? "Boxes in this pool" : `Boxes in this pool · ${pool.boxes.length}`}</Label>
-      {pool.boxes.length === 0 ? <Note>No boxes in this pool.</Note> : [
+        <Note variant="caption">{`Storage breakdown measured ${pool.storage.age} ago; updates less often than CPU and memory.`}</Note>}
+      <Note variant="caption">{CACHE_NOTE}</Note>
+      <Label variant="strong">{pool.boxes.length === 0 ? "Boxes in this pool" : `Boxes in this pool · ${pool.boxes.length}`}</Label>
+      {pool.boxes.length === 0 ? <Note variant="caption">No boxes in this pool.</Note> : [
         <row gap={8} px={10}>
           <text {...CALLOUT_SEMIBOLD} grow={1}>Box</text>
           <text {...NOTE} w={166}>Lead</text>
@@ -113,11 +108,11 @@ function Inventory({ m, pool, tail }: { m: PoolSheetModel; pool: PoolModel; tail
           {pool.boxes.map((b) => <BoxRow b={b} />)}
         </col>,
         pool.listMax !== undefined
-          ? <Note>{`Showing ${pool.rowsFit} of ${pool.boxes.length} boxes. Scroll the list to see the rest.`}</Note>
+          ? <Note variant="caption">{`Showing ${pool.rowsFit} of ${pool.boxes.length} boxes. Scroll the list to see the rest.`}</Note>
           : pool.rowsFit < pool.boxes.length &&
-            <Note>{`${pool.boxes.length} boxes in this pool. Scroll this window to see them all.`}</Note>,
+            <Note variant="caption">{`${pool.boxes.length} boxes in this pool. Scroll this window to see them all.`}</Note>,
       ]}
-      {pool.unplaced > 0 && <Note>{`${pool.unplaced} boxes have no reported pool.`}</Note>}
+      {pool.unplaced > 0 && <Note variant="caption">{`${pool.unplaced} boxes have no reported pool.`}</Note>}
       {m.demo && (
         <row gap={8}>
           <Button key="pool-stop" title="Stop Selected…" disabled={!ready || !pool.canStop}
@@ -134,13 +129,13 @@ function Inventory({ m, pool, tail }: { m: PoolSheetModel; pool: PoolModel; tail
 function Confirmation({ c, tail }: { c: PoolConfirmModel; tail: Child }) {
   return (
     <col w="full" gap={8}>
-      <Note>{c.clear
+      <Note variant="caption">{c.clear
         ? "Every running box on this pool will stop, including boxes started by another client while this window is open."
         : "Stop the selected demo boxes."}</Note>
-      {c.boxes.map((title) => <Label>{title}</Label>)}
+      {c.boxes.map((title) => <Label variant="strong">{title}</Label>)}
       {c.clear && [
-        <Note>Removes shared package and tool caches, Docker build caches, proxy downloads, and images pushed to the pool registry. Pushed images must be pushed again.</Note>,
-        <Label>Workspaces, source files, configuration, and secrets are kept. Boxes are not restarted automatically.</Label>,
+        <Note variant="caption">Removes shared package and tool caches, Docker build caches, proxy downloads, and images pushed to the pool registry. Pushed images must be pushed again.</Note>,
+        <Label variant="strong">Workspaces, source files, configuration, and secrets are kept. Boxes are not restarted automatically.</Label>,
       ]}
       {tail}
     </col>
@@ -156,14 +151,14 @@ export function poolResources(_view: unknown, m: PoolSheetModel) {
   const c = m.confirm;
   const [title, action] = c !== undefined ? confirmTitle(c) : ["Pool resources", ""];
   const reconnected = m.error === undefined && !m.current
-    ? <Note>The computer reconnected. Reopen this view to continue.</Note> : null;
+    ? <Note variant="caption">The computer reconnected. Reopen this view to continue.</Note> : null;
   // Rust's order: a notice goes above the page, the reconnect note at the end of the outermost
   // column, and an error above everything.
   const page = (tail: Child) => c !== undefined ? <Confirmation c={c} tail={tail} />
     : m.pool !== undefined ? <Inventory m={m} pool={m.pool} tail={tail} />
-    : <col w="full" gap={11}><Note>{m.busy ? "Reading stored pool reports…" : "No pools reported."}</Note>{tail}</col>;
+    : <col w="full" gap={11}><Note variant="caption">{m.busy ? "Reading stored pool reports…" : "No pools reported."}</Note>{tail}</col>;
   let content = m.notice !== undefined
-    ? <col w="full" gap={8}><Note>{m.notice}</Note>{page(null)}{reconnected}</col>
+    ? <col w="full" gap={8}><Note variant="caption">{m.notice}</Note>{page(null)}{reconnected}</col>
     : page(reconnected);
   if (m.error !== undefined) {
     content = <col w="full" gap={8}><text {...CALLOUT} color="warning" wrap selectable>{m.error}</text>{content}</col>;
@@ -196,7 +191,7 @@ export function poolResources(_view: unknown, m: PoolSheetModel) {
           <spacer />
           {m.busy && <spinner size={14} />}
           {c !== undefined
-            ? <Button prominent key="pool-confirm" title={action} disabled={!m.current}
+            ? <Button variant="prominent" key="pool-confirm" title={action} disabled={!m.current}
                 onPress={() => dispatch({ type: "commitPool" })} />
             : <Button key="pool-reload" title="Refresh" disabled={m.busy || !m.current}
                 onPress={() => dispatch({ type: "refreshPool" })} />}

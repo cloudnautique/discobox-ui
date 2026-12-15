@@ -6,27 +6,18 @@
 import { dispatch } from "@app";
 import type { Child, IconName } from "@rune/ui";
 import type { NewBoxModel, NewBoxPicker } from "../model";
-import { Button, CALLOUT, CALLOUT_MEDIUM, CAPTION, Hairline, MenuButton } from "../widgets";
+import { CALLOUT_MEDIUM, CAPTION, Caption, Label } from "../kit/text";
+import { Button } from "../kit/buttons";
+import { Warning } from "../kit/notes";
+import { Hairline } from "../kit/rows";
 
 const CACHE_NOTE =
   "Cache free space is unavailable. A separate cache disk can fill up while the data disk has space.";
 
-function Caption({ children }: { children: string }) {
-  return <text {...CAPTION} wrap>{children}</text>;
-}
-
-function Warning({ children }: { children: string }) {
-  return <text {...CALLOUT} color="warning" wrap>{children}</text>;
-}
-
-function Section({ children }: { children: string }) {
-  return <text {...CAPTION} weight="semibold">{children}</text>;
-}
-
 /** A menu button that opens one of Rust's popups, dimmed while it can't be pressed. */
 function Picker(p: { name: string; picker: NewBoxPicker; title: string; disabled: boolean }) {
   return (
-    <MenuButton key={p.name} title={p.title} disabled={p.disabled} opacity={p.disabled ? 0.5 : 1}
+    <Button variant="menu" key={p.name} title={p.title} disabled={p.disabled} opacity={p.disabled ? 0.5 : 1}
       onPress={() => dispatch({ type: "newBoxMenu", picker: p.picker })} />
   );
 }
@@ -42,21 +33,17 @@ function Destination(p: { label: string; glyph: IconName; control: Child }) {
   );
 }
 
-function Divider() {
-  return <box h={1} fill="border" ml={38} />;
-}
-
 function Destinations({ m }: { m: NewBoxModel }) {
   return (
     <col gap={8}>
-      <Section>DESTINATION & AGENT</Section>
+      <Label variant="caption">DESTINATION & AGENT</Label>
       <col radius={8} fill="chrome" border="border" borderWidth={1}>
         <Destination label="Computer" glyph="monitor"
           control={<Picker name="new-box-computer" picker="computer" title={m.computer.title} disabled={m.computer.disabled} />} />
-        <Divider />
+        <Hairline variant="indented" />
         <Destination label="Pool" glyph="layers"
           control={<Picker name="new-box-pool" picker="pool" title={m.pool.title} disabled={m.pool.disabled} />} />
-        <Divider />
+        <Hairline variant="indented" />
         <Destination label="Harness" glyph="terminal"
           control={<Picker name="new-box-harness" picker="harness" title={m.harness.title} disabled={m.harness.disabled} />} />
       </col>
@@ -67,7 +54,7 @@ function Destinations({ m }: { m: NewBoxModel }) {
 function Repository({ m }: { m: NewBoxModel }) {
   return (
     <col gap={8}>
-      <Section>Repository</Section>
+      <Label variant="caption">Repository</Label>
       <row align="center" gap={8}>
         <slot name="repository" />
         <Picker name="new-box-repositories" picker="repositories" title="Recent repositories"
@@ -80,7 +67,7 @@ function Repository({ m }: { m: NewBoxModel }) {
 function StartingPrompt({ m }: { m: NewBoxModel }) {
   return (
     <col gap={8}>
-      <Section>Starting prompt</Section>
+      <Label variant="caption">Starting prompt</Label>
       <col w="full" role="textbox" pad={10} fill="canvas" radius={8} border={m.promptFocused ? "accent" : "border"}
         borderWidth={1}>
         <slot name="prompt" />
@@ -93,15 +80,15 @@ function ManagerAccess({ m }: { m: NewBoxModel }) {
   const g = m.manager;
   return (
     <col gap={8} pad={12} radius={8} fill="chrome" border="border" borderWidth={1}>
-      <Section>MANAGER ACCESS</Section>
+      <Label variant="caption">MANAGER ACCESS</Label>
       <row align="center" gap={8}>
         <text {...CALLOUT_MEDIUM}>Discobox API access</text>
         <box grow={1} />
         <Picker name="new-box-manager" picker="manager" title={g.menu.title} disabled={g.menu.disabled} />
       </row>
-      <Caption>{g.legacy
+      <Caption text={g.legacy
         ? "This host uses the legacy harness API. Update Discobox to enable API access at launch."
-        : "API access lets this box act as a manager: discover boxes, create children and manage boxes it leads, within Discobox’s permissions. It grants no credential access."}</Caption>
+        : "API access lets this box act as a manager: discover boxes, create children and manage boxes it leads, within Discobox’s permissions. It grants no credential access."} />
       {g.enabled && <Warning>Creating this box also enables its Discobox API access on the selected computer.</Warning>}
     </col>
   );
@@ -111,14 +98,14 @@ function SecretCard({ id, creating }: { id: number; creating: boolean }) {
   return (
     <col gap={8} pad={12} radius={8} fill="canvas" border="border" borderWidth={1}>
       <row align="center">
-        <Section>Box secret</Section>
+        <Label variant="caption">Box secret</Label>
         <box grow={1} />
         <Button key={`new-box-remove-secret-${id}`} title="Remove secret" disabled={creating}
           onPress={() => dispatch({ type: "removeNewBoxSecret", id })} />
       </row>
-      <col gap={4}><Section>Environment variable</Section><slot name={`environment-${id}`} /></col>
-      <col gap={4}><Section>Allowed host</Section><slot name={`host-${id}`} /></col>
-      <col gap={4}><Section>Secret value</Section><slot name={`token-${id}`} /></col>
+      <col gap={4}><Label variant="caption">Environment variable</Label><slot name={`environment-${id}`} /></col>
+      <col gap={4}><Label variant="caption">Allowed host</Label><slot name={`host-${id}`} /></col>
+      <col gap={4}><Label variant="caption">Secret value</Label><slot name={`token-${id}`} /></col>
     </col>
   );
 }
@@ -132,10 +119,10 @@ function Secrets({ m }: { m: NewBoxModel }) {
         <Button key="new-box-secrets" title="Box secrets" disabled={m.creating}
           onPress={() => dispatch({ type: "toggleNewBoxSecrets" })} />
         <box grow={1} />
-        <Caption>{count}</Caption>
+        <Caption text={count} />
       </row>
       {s.open && [
-        <Caption>API keys and MCP tokens used by this box. Agent sign-in is managed separately in Settings → Harnesses.</Caption>,
+        <Caption text="API keys and MCP tokens used by this box. Agent sign-in is managed separately in Settings → Harnesses." />,
         s.ids.map((id) => <SecretCard id={id} creating={m.creating} />),
         s.canAdd && (
           <row>
@@ -143,8 +130,8 @@ function Secrets({ m }: { m: NewBoxModel }) {
               disabled={m.creating} onPress={() => dispatch({ type: "addNewBoxSecret" })} />
           </row>
         ),
-        <Caption>{"Use ${VARIABLE} in your MCP headers. Discobox supplies a placeholder and inserts the token for requests to its destination host. Older servers may ask you to approve its first use."}</Caption>,
-        s.ids.length > 0 && <Caption>Token drafts are cleared when you change computers or close this window.</Caption>,
+        <Caption text={"Use ${VARIABLE} in your MCP headers. Discobox supplies a placeholder and inserts the token for requests to its destination host. Older servers may ask you to approve its first use."} />,
+        s.ids.length > 0 && <Caption text="Token drafts are cleared when you change computers or close this window." />,
       ]}
     </col>
   );
@@ -155,17 +142,17 @@ function Resources({ m }: { m: NewBoxModel }) {
   return (
     <col gap={8}>
       <row gap={8} align="center">
-        {r.messages.length === 0 ? <Caption>{r.title}</Caption> : <Warning>{r.title}</Warning>}
+        {r.messages.length === 0 ? <Caption text={r.title} /> : <Warning>{r.title}</Warning>}
         <box grow={1} />
         <Button key="new-box-resources" title={r.open ? "Hide Details" : "Details"} disabled={m.creating}
           onPress={() => dispatch({ type: "toggleNewBoxResources" })} />
       </row>
       {r.messages.map((message) => <Warning>{message}</Warning>)}
-      {r.poolError !== undefined && <Caption>{r.poolError}</Caption>}
+      {r.poolError !== undefined && <Caption text={r.poolError} />}
       {r.open && [
         r.readings !== undefined &&
-          <Caption>{`Memory available ${r.readings.memory} · CPU ${r.readings.cpu} of ${r.readings.cpuCapacity}`}</Caption>,
-        <Caption>{CACHE_NOTE}</Caption>,
+          <Caption text={`Memory available ${r.readings.memory} · CPU ${r.readings.cpu} of ${r.readings.cpuCapacity}`} />,
+        <Caption text={CACHE_NOTE} />,
         <Button key="new-box-manage-resources" title="Manage Resources…" disabled={r.manageDisabled}
           onPress={() => dispatch({ type: "manageNewBoxResources" })} />,
       ]}
@@ -191,7 +178,7 @@ export function newBox(_view: unknown, m: NewBoxModel) {
         </row>
         <col gap={4}>
           <text size={15} weight="semibold" color="text">New box</text>
-          <Caption>Create a workspace for your agent.</Caption>
+          <Caption text="Create a workspace for your agent." />
         </col>
         <box grow={1} />
         {m.shortcut !== undefined && (
@@ -215,8 +202,8 @@ export function newBox(_view: unknown, m: NewBoxModel) {
         <Resources m={m} />
         {m.error !== undefined && <Warning>{m.error}</Warning>}
         {m.status !== undefined && (m.status.busy
-          ? <row gap={8} align="center"><spinner size={14} /><Caption>{m.status.reason}</Caption></row>
-          : <Caption>{m.status.reason}</Caption>)}
+          ? <row gap={8} align="center"><spinner size={14} /><Caption text={m.status.reason} /></row>
+          : <Caption text={m.status.reason} />)}
         <row align="center" gap={12}>
           <Button key="new-box-cancel" title="Cancel" disabled={m.creating}
             onPress={() => dispatch({ type: "closeNewBox" })} />
