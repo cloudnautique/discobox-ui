@@ -155,15 +155,17 @@ impl Proposal {
     }
 
     /// The fields, for the diagnostics log.
+    /// What was read, for the diagnostics log: which parts are there and how big, never their text
+    /// (the agent wrote it, and the log is meant to be shared).
     pub fn describe(&self) -> String {
         format!(
-            "name={:?} repo={:?} watch={:?} fork={:?} self={:?} source={:?} job_len={} ready={} can_create={}",
-            self.name,
-            self.repo,
-            self.watch,
-            self.fork,
-            self.config_repo,
-            self.factory,
+            "name={} repo={} watch={} fork={} self={} source={} job_len={} ready={} can_create={}",
+            !self.name.is_empty(),
+            !self.repo.is_empty(),
+            self.watch.len(),
+            !self.fork.is_empty(),
+            !self.config_repo.is_empty(),
+            !self.factory.is_empty(),
             self.job.len(),
             self.ready,
             self.can_create()
@@ -1529,8 +1531,8 @@ async fn read_proposal(access: Access) -> Result<(Option<Proposal>, String, Draf
             trail.push_str(&format!("; {} parsed: {}", file.name, found.describe()));
             return Ok((Some(found), trail, drafts));
         }
-        let head: String = text.chars().take(100).collect();
-        trail.push_str(&format!("; {} did not parse ({} bytes, starts {head:?})", file.name, text.len()));
+        // Only that it didn't parse and how big it was: what it says is the agent's, not the log's.
+        trail.push_str(&format!("; {} did not parse ({} bytes)", file.name, text.len()));
     }
     Ok((None, trail, drafts))
 }
@@ -1713,6 +1715,32 @@ mod tests {
 
     fn ready() -> Proposal {
         Proposal::parse(r#"{"name":"m","repo":"a/b","job":"j","ready":true}"#).unwrap()
+    }
+
+    /// A proposal file that doesn't parse can start with anything, a credential included: the log
+    /// says it didn't parse and how big it was, not how it starts.
+    #[test]
+    fn an_unreadable_proposal_is_logged_by_size_not_by_its_words() {
+        use crate::client::files::FileOp;
+        let client: crate::client::SharedClient = Arc::new(crate::client::DemoClient::new(false));
+        let access = || crate::files::transfer::Access {
+            client: client.clone(),
+            project: "demo".into(),
+            sandbox: "demo-manager".into(),
+            progress: Arc::new(|_| {}),
+        };
+        let rt = crate::net::transport::runtime();
+        let local = tempfile::tempdir().unwrap();
+        std::fs::write(local.path().join("draft.json"), "hunter2-correct-horse is not json").unwrap();
+        let trail = rt.block_on(async {
+            for dir in ["~/.discobox", super::PROPOSALS] {
+                let _ = access().request(dir, FileOp::Mkdir).await;
+            }
+            access().upload(vec![local.path().join("draft.json")], super::PROPOSALS, true).await.unwrap();
+            super::read_proposal(access()).await.unwrap()
+        });
+        assert!(trail.0.is_none() && trail.1.contains("draft.json did not parse (33 bytes)"), "{}", trail.1);
+        assert!(!trail.1.contains("hunter2"), "{}", trail.1);
     }
 
     /// A reconnect while a proposal read is in flight drops that read's reply; the marker for it

@@ -32,13 +32,15 @@ pub fn log(area: &str, message: impl AsRef<str>) {
 /// Like [`log`], but only when `message` differs from the last one under `key`: for decisions made
 /// again on every tick, so the log records each change, not each look.
 pub fn log_changed(key: &str, area: &str, message: impl AsRef<str>) {
-    let message = message.as_ref();
+    // What is remembered is the redacted message, so a credential is never held in memory for
+    // comparison any longer than it takes to look at it.
+    let message = redact(message.as_ref());
     let changed = LAST.with(|last| {
         let mut last = last.borrow_mut();
-        if last.get(key).is_some_and(|m| m == message) {
+        if last.get(key).is_some_and(|m| *m == message) {
             false
         } else {
-            last.insert(key.to_owned(), message.to_owned());
+            last.insert(key.to_owned(), message.clone());
             true
         }
     });
@@ -49,23 +51,6 @@ pub fn log_changed(key: &str, area: &str, message: impl AsRef<str>) {
 
 thread_local! {
     static LAST: std::cell::RefCell<HashMap<String, String>> = std::cell::RefCell::new(HashMap::new());
-}
-
-/// The last `max_lines` non-empty lines, each cut to `max_chars`, joined with ` | `.
-pub fn excerpt(lines: &[String], max_lines: usize, max_chars: usize) -> String {
-    let lines: Vec<&String> = lines.iter().filter(|l| !l.trim().is_empty()).collect();
-    let from = lines.len().saturating_sub(max_lines);
-    lines[from..]
-        .iter()
-        .map(|l| {
-            let mut s: String = l.trim().chars().take(max_chars).collect();
-            if l.trim().chars().count() > max_chars {
-                s.push('…');
-            }
-            s
-        })
-        .collect::<Vec<_>>()
-        .join(" | ")
 }
 
 /// Ids this app and the server name things with: long, but not secrets.
@@ -112,10 +97,29 @@ fn looks_secret(word: &str) -> bool {
         && !word.contains('.')
 }
 
+/// Open options that create the log readable by this user only: it is shared on purpose, by the
+/// person, not by default.
+#[cfg_attr(test, allow(dead_code))]
+fn private_options() -> std::fs::OpenOptions {
+    let mut options = std::fs::OpenOptions::new();
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options
+}
+
+/// A log an earlier build made with the default permissions becomes private too.
+#[cfg_attr(test, allow(dead_code))]
+fn make_private(path: &std::path::Path) {
+    #[cfg(unix)]
+    let _ = std::fs::set_permissions(path, std::os::unix::fs::PermissionsExt::from_mode(0o600));
+    #[cfg(not(unix))]
+    let _ = path;
+}
+
 #[cfg(not(test))]
 mod sink {
-    use super::{ROTATE_AT, path};
-    use std::fs::{File, OpenOptions};
+    use super::{ROTATE_AT, make_private, path, private_options};
+    use std::fs::File;
     use std::io::Write;
     use std::sync::Mutex;
 
@@ -128,8 +132,10 @@ mod sink {
 
     fn open() -> Option<Open> {
         let path = path();
-        std::fs::create_dir_all(path.parent()?).ok()?;
-        let file = OpenOptions::new().create(true).append(true).open(&path).ok()?;
+        let dir = path.parent()?;
+        std::fs::create_dir_all(dir).ok()?;
+        let file = private_options().create(true).append(true).open(&path).ok()?;
+        make_private(&path);
         let size = file.metadata().map(|m| m.len()).unwrap_or(0);
         Some(Open { file, size })
     }
@@ -177,7 +183,7 @@ pub fn reveal() {
     let path = path();
     let _ = std::fs::create_dir_all(path.parent().unwrap_or(&path));
     if !path.exists() {
-        let _ = std::fs::File::create(&path);
+        let _ = private_options().create(true).append(true).open(&path);
     }
     #[cfg(target_os = "macos")]
     let _ = std::process::Command::new("open").arg("-R").arg(&path).status();
@@ -190,6 +196,29 @@ pub fn reveal() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_log_is_private_and_changed_lines_are_remembered_redacted() {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let dir = tempfile::tempdir().unwrap();
+            let new = dir.path().join("new.log");
+            private_options().create(true).append(true).open(&new).unwrap();
+            assert_eq!(std::fs::metadata(&new).unwrap().permissions().mode() & 0o777, 0o600);
+            let old = dir.path().join("old.log");
+            std::fs::write(&old, "x").unwrap();
+            std::fs::set_permissions(&old, std::fs::Permissions::from_mode(0o644)).unwrap();
+            make_private(&old);
+            assert_eq!(std::fs::metadata(&old).unwrap().permissions().mode() & 0o777, 0o600);
+        }
+        // The comparison cache holds the redacted text, never the credential.
+        log_changed("k", "t", "reads ghp_abcdefghijklmnopqrstuvwxyz0123456789 now");
+        LAST.with(|last| {
+            let held = last.borrow().get("k").cloned().unwrap();
+            assert!(!held.contains("ghp_abc") && held.contains("[redacted]"), "{held}");
+        });
+    }
 
     #[test]
     fn credentials_never_reach_the_log_but_ids_do() {
@@ -211,13 +240,6 @@ mod tests {
         log_changed("k", "onboarding", "found a");
         log_changed("k", "onboarding", "found b");
         assert_eq!(lines().iter().filter(|l| l.contains("found")).count(), 2);
-    }
-
-    #[test]
-    fn a_screen_is_cut_to_its_last_lines() {
-        let lines: Vec<String> = (0..40).map(|i| format!("line {i}")).collect();
-        let e = excerpt(&lines, 3, 5);
-        assert_eq!(e, "line …|line …|line …".replace('|', " | "));
     }
 
     #[test]

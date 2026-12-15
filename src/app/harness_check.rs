@@ -174,7 +174,8 @@ fn clip(line: &str) -> String {
 fn step(client: &SharedClient, project: &str, harness: &str, index: usize, box_id: &str) -> Result<Seen> {
     let result = run_step(client, project, harness, index, box_id);
     match &result {
-        Ok(seen) => crate::diag::log("check", format!("{harness} step {index} passed: {:?}", clip(&seen.text))),
+        // What the harness showed is never logged: its screen can hold anything that was typed.
+        Ok(_) => crate::diag::log("check", format!("{harness} step {index} passed")),
         Err(e) => crate::diag::log("check", format!("{harness} step {index} FAILED: {}", e.message)),
     }
     result
@@ -216,10 +217,10 @@ fn run_step(client: &SharedClient, project: &str, harness: &str, index: usize, b
                     &format!("check.hello.{box_id}"),
                     "check",
                     format!(
-                        "{harness} step 2 (hello on screen): {} -> {}; screen: {}",
+                        "{harness} step 2 (hello on screen): {} -> {}; {}",
                         box_id,
                         if found.is_some() { "pass" } else { "not yet" },
-                        crate::diag::excerpt(&lines, 12, 120)
+                        screen_shape(&lines)
                     ),
                 );
                 Ok(found)
@@ -236,12 +237,12 @@ fn run_step(client: &SharedClient, project: &str, harness: &str, index: usize, b
                     &format!("check.answer.{box_id}"),
                     "check",
                     format!(
-                        "{harness} step 3 (its answer): {box_id} -> {}; screen: {}",
+                        "{harness} step 3 (its answer): {box_id} -> {}; {}",
                         match &answer {
-                            Some(a) => format!("pass: {a:?}"),
+                            Some(_) => "pass".to_owned(),
                             None => format!("not yet: {}", why_no_reply(&lines)),
                         },
-                        crate::diag::excerpt(&lines, 12, 120)
+                        screen_shape(&lines)
                     ),
                 );
                 Ok(answer)
@@ -306,6 +307,13 @@ fn is_spinner(line: &str) -> bool {
 fn is_sentence(line: &str) -> bool {
     let words = line.split_whitespace().filter(|w| w.chars().any(char::is_alphabetic)).count();
     (words >= 2 || (words == 1 && line.ends_with(['!', '.', '?']))) && !line.ends_with('\u{2026}')
+}
+
+/// How much the screen shows, for the diagnostics log: counts only, never its text, which can
+/// hold anything the person or the harness typed.
+fn screen_shape(lines: &[String]) -> String {
+    let shown = lines.iter().filter(|l| !l.trim().is_empty()).count();
+    format!("screen: {shown} non-empty of {} lines", lines.len())
 }
 
 /// Why [`reply`] found nothing, for the diagnostics log.
@@ -593,6 +601,13 @@ mod tests {
             let body = self.inner.perform(request)?;
             let quiet = *self.quiet.lock().unwrap();
             match (request.operation, quiet) {
+                // The screen echoes something that is no credential to the redactor's eyes.
+                (Operation::Screen, Some("echo")) => {
+                    let mut screen: serde_json::Value = serde_json::from_slice(&body).unwrap();
+                    screen["lines"] =
+                        serde_json::json!([format!("❯ {HELLO}"), "● hunter2-correct-horse is the password".to_owned()]);
+                    Ok(serde_json::to_vec(&screen).unwrap())
+                }
                 // The harness shows the prompt and never answers.
                 (Operation::Screen, Some("silent")) => {
                     let mut screen: serde_json::Value = serde_json::from_slice(&body).unwrap();
@@ -767,6 +782,19 @@ mod tests {
         let made = creates(&client);
         s.run_harness_check("demo", "demo-harness");
         assert_eq!(creates(&client), made + 1, "a new check starts");
+    }
+
+    /// What the harness shows (or echoes) is the person's, and the log is made to be shared: the
+    /// check's lines record that a step passed or why not, never the screen's words.
+    #[test]
+    fn the_check_log_never_holds_what_the_screen_said() {
+        let (mut s, client) = state();
+        *client.quiet.lock().unwrap() = Some("echo");
+        run(&mut s);
+        let log = crate::diag::lines().join("\n");
+        assert!(log.contains("step 3"), "the check did log: {log}");
+        assert!(!log.contains("hunter2"), "a screen's words reach the log: {log}");
+        assert!(!log.contains("password"), "{log}");
     }
 
     #[test]
