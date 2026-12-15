@@ -4,8 +4,9 @@
 import { dispatch } from "@app";
 import type { IconName, UiEvent } from "@rune/ui";
 import type { BoxItem, BoxListModel, BoxRow, GroupKind } from "../model";
-import { CALLOUT, CALLOUT_MEDIUM, CAPTION, Label } from "../kit/text";
+import { CALLOUT_MEDIUM, CAPTION, Label } from "../kit/text";
 import { Button } from "../kit/buttons";
+import { Empty } from "../kit/empty";
 
 const GROUP_ICONS: Record<GroupKind, IconName> = {
   repository: "folder",
@@ -108,23 +109,20 @@ function BoxRowView(p: { item: BoxItem; depth: number; showComputer: boolean; an
   );
 }
 
-function Empty({ m }: { m: BoxListModel }) {
+function BoxListEmpty({ m }: { m: BoxListModel }) {
   const { boxes, connections } = m;
   if (!boxes.loaded) {
     return (
-      <col w="full" pad={16} gap={8} center>
-        <text {...CALLOUT} color="text-secondary" maxLines={4}>{connections.scopeError ?? "Loading boxes…"}</text>
-      </col>
+      <Empty variant="centered" title={connections.scopeError ?? "Loading boxes…"} />
     );
   }
   const filtered = boxes.filter !== "all" || boxes.tagFilters.length > 0;
   const scoped = connections.scope !== undefined && connections.computers.length > 1;
   return (
-    <col w="full" pad={16} gap={8} center>
-      <text {...CALLOUT} color="text-secondary" maxLines={4}>No matching boxes</text>
+    <Empty variant="centered" title="No matching boxes">
       {filtered && <Button key="clear-filters" title="Clear filters" onPress={() => dispatch({ type: "clearFilters" })} />}
       {scoped && <Button key="show-all" title="Show all computers" onPress={() => dispatch({ type: "setScope" })} />}
-    </col>
+    </Empty>
   );
 }
 
@@ -159,7 +157,7 @@ export function boxList(_view: unknown, m: BoxListModel) {
   renders += 1;
   return (
     <col w="full" grow={1} minH={0}>
-      {(!m.boxes.loaded || rows.length === 0) && <Empty m={m} />}
+      {(!m.boxes.loaded || rows.length === 0) && <BoxListEmpty m={m} />}
       <virtualList key="box-list" px={7} pb={8} gap={1} role="list" label="Boxes" grow={1} minH={0}
         count={m.boxes.loaded ? rows.length : 0} estimatedRowHeight={44} version={renders}
         rowKey={(i) => rowKey(rows[i]!, i)} renderRow={(i) => <Row row={rows[i]!} m={m} />} />

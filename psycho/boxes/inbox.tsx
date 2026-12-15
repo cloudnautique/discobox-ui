@@ -4,8 +4,9 @@
 import { dispatch } from "@app";
 import type { IconName } from "@rune/ui";
 import type { InboxModel, Lead, WorkSection } from "../model";
-import { CALLOUT, CALLOUT_MEDIUM, CAPTION } from "../kit/text";
+import { CALLOUT_MEDIUM, CAPTION } from "../kit/text";
 import { Button } from "../kit/buttons";
+import { Empty } from "../kit/empty";
 
 function SectionHeader({ section }: { section: WorkSection }) {
   const chevron: IconName = section.collapsed ? "chevron-right" : "chevron-down";
@@ -59,20 +60,19 @@ function LeadRow(p: { lead: Lead; needsYou: boolean; showComputer: boolean; anim
   );
 }
 
-function Empty({ m }: { m: InboxModel }) {
+function InboxEmpty({ m }: { m: InboxModel }) {
   const message = !m.loaded
     ? "Loading work…"
     : m.filter === "all" && m.search === ""
       ? "No work yet"
       : "No matching work";
   return (
-    <col w="full" pad={16} gap={8} center>
-      <text {...CALLOUT} color="text-secondary" maxLines={4}>{message}</text>
+    <Empty variant="centered" title={message}>
       {m.loaded && m.filter !== "all" && (
         <Button key="clear-inbox-filter" title="Show all work"
           onPress={() => dispatch({ type: "setInboxFilter", filter: "all" })} />
       )}
-    </col>
+    </Empty>
   );
 }
 
@@ -105,7 +105,7 @@ export function inbox(_view: unknown, m: InboxModel) {
     "section" in row ? `work-section-${row.section.state}` : `lead-${row.lead.key.host}-${row.lead.key.box}`;
   return (
     <col w="full" grow={1} minH={0}>
-      {(!m.loaded || m.sections.length === 0) && <Empty m={m} />}
+      {(!m.loaded || m.sections.length === 0) && <InboxEmpty m={m} />}
       <virtualList key="work-list" px={7} pb={8} gap={1} role="list" label="Work inbox" grow={1} minH={0}
         count={list.length} estimatedRowHeight={52} version={renders}
         rowKey={(i) => key(list[i]!)} renderRow={(i) => render(list[i]!)} />

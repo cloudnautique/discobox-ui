@@ -8,6 +8,7 @@ import { T } from "../kit/text";
 import { Button, Link } from "../kit/buttons";
 import { Card } from "../kit/cards";
 import { Dot, Light, Pill, boxAttention, boxRunning } from "../kit/indicators";
+import { Empty } from "../kit/empty";
 
 const JOBS_HELP = "Jobs are the manager’s own. It wakes itself in its box, does the job, writes a report there, and sets its next wake.";
 
@@ -46,15 +47,6 @@ function Worker({ w, animate }: { w: WorkerRow; animate: boolean }) {
   );
 }
 
-function Empty(p: { title: string; children?: string }) {
-  return (
-    <Card variant="outlined" pad={20}>
-      <text size={13} weight={600} color="text">{p.title}</text>
-      {p.children !== undefined && <text {...T.caption} wrap>{p.children}</text>}
-    </Card>
-  );
-}
-
 function Overview({ m }: { m: ManagerPageModel }) {
   return (
     <col w="full" gap={18}>
@@ -72,7 +64,7 @@ function Overview({ m }: { m: ManagerPageModel }) {
           {m.latest !== undefined && <Link k="all-reports" onPress={() => dispatch({ type: "shell", action: { what: "managerTab", tab: "reports" } })}>Open report</Link>}
         </row>
         {m.latest === undefined
-          ? <Empty title="No reports yet" />
+          ? <Empty variant="card" title="No reports yet" />
           : (
             <Card variant="outlined" pad={14} gap={6}>
               <row w="full" gap={8} align="center">
@@ -118,7 +110,7 @@ function Reports({ m }: { m: ManagerPageModel }) {
     return (
       <col w="full" gap={8}>
         <Reading m={m} />
-        {m.filesLoaded && m.filesError === undefined && <Empty title="No reports yet">The first assessment is still running.</Empty>}
+        {m.filesLoaded && m.filesError === undefined && <Empty variant="card" title="No reports yet">The first assessment is still running.</Empty>}
       </col>
     );
   }
@@ -170,7 +162,7 @@ function JobList({ m }: { m: ManagerPageModel }) {
       <text size={13} weight={600} color="text">Jobs</text>
       <text {...T.caption} wrap>{JOBS_HELP}</text>
       <Reading m={m} />
-      {m.jobs.length === 0 && m.filesLoaded && m.filesError === undefined && <Empty title="No jobs yet." />}
+      {m.jobs.length === 0 && m.filesLoaded && m.filesError === undefined && <Empty variant="card" title="No jobs yet." />}
       {m.jobs.length > 0 && (
         <col w="full" radius={10} fill="surface" border="border" borderWidth={1}>
           {m.jobs.map((j, i) => <JobItem j={j} first={i === 0} />)}

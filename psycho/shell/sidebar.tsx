@@ -11,6 +11,7 @@ import { Avatar, Hairline, NavRow } from "./kit";
 import { Label, T } from "../kit/text";
 import { Link } from "../kit/buttons";
 import { Badge, Dot, Light, boxAttention, boxRunning } from "../kit/indicators";
+import { Empty } from "../kit/empty";
 
 type LightState = "attention" | "working" | "done" | "idle";
 
@@ -170,10 +171,6 @@ function Archived(p: { a: ArchivedSection }) {
   );
 }
 
-function Empty(p: { children: string }) {
-  return <row px={8} py={4} w="full"><text {...T.caption} color="text-tertiary" grow={1} wrap>{p.children}</text></row>;
-}
-
 function NeedRow({ n }: { n: Need }) {
   return (
     <row key={`side-needs-${n.host}-${n.kind}-${n.id}`} w="full" px={8} py={6} gap={9} align="center" radius={8}
@@ -256,21 +253,21 @@ export function shellSidebar(_view: unknown, m: ShellSidebarModel) {
             <box grow={1} />
             <Link k="side-inbox-open" onPress={() => dispatch({ type: "approvals", action: { op: "inbox" } })}>All</Link>
           </row>
-          {m.loaded && m.needs.length === 0 && !m.needsUnreadable && !m.needsUnread && <Empty>Nothing needs you.</Empty>}
-          {m.needs.length === 0 && m.needsUnreadable && <Empty>Couldn’t read requests.</Empty>}
+          {m.loaded && m.needs.length === 0 && !m.needsUnreadable && !m.needsUnread && <Empty variant="inline">Nothing needs you.</Empty>}
+          {m.needs.length === 0 && m.needsUnreadable && <Empty variant="inline">Couldn’t read requests.</Empty>}
           {m.needs.map((n) => <NeedRow n={n} />)}
         </col>
         <Fold k="managers" title="Managers" count={m.managers.length} open={m.managersOpen} needs={m.managersNeeds}
           action={<Add k="side-manager-add" label="New manager" onPress={() => dispatch({ type: "shell", action: { what: "newManager" } })} />}>
           {m.loaded && !anyManager && (
-            <Empty>{ready
+            <Empty variant="inline">{ready
               ? "A manager follows a factory repo and runs its jobs. Ask your harness for one with +."
               : "A manager runs on a harness. Set one up first, then ask it for a manager with +."}</Empty>
           )}
           {m.managers.map((g) => <ManagerGroup g={g} animate={m.animate} computer={m.showComputer} />)}
         </Fold>
         <Fold k="boxes" title="Boxes" count={m.boxes.length} open={m.boxesOpen} needs={m.boxesNeeds}>
-          {m.loaded && m.boxes.length === 0 && <Empty>Boxes you start yourself show up here.</Empty>}
+          {m.loaded && m.boxes.length === 0 && <Empty variant="inline">Boxes you start yourself show up here.</Empty>}
           {m.boxes.map((b: TreeBox) => <Row box={b.item} depth={b.depth} animate={m.animate} computer={m.showComputer} />)}
         </Fold>
         <Archived a={m.archived} />
