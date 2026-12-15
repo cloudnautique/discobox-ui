@@ -23,12 +23,16 @@ pub fn own_box_id() -> Option<&'static str> {
 /// `api.discobox.internal`, which means nothing to a person.
 pub const INTERNAL_NAME: &str = "This computer";
 
-/// `host` is a name only a box's own network resolves.
+/// The box's own API address, the one name that means "the computer this app is running on".
+/// Any other `.internal` host is some other machine and keeps its own name.
+const OWN_API: &str = "api.discobox.internal";
+
+/// `host` is the box's own API address.
 fn is_internal(host: &str) -> bool {
     let host = host.trim().trim_end_matches('/');
     let host = host.split("://").last().unwrap_or(host);
     let host = host.split(['/', ':']).next().unwrap_or(host);
-    host.ends_with(".internal") && !host.contains(' ')
+    host.eq_ignore_ascii_case(OWN_API)
 }
 
 /// A name for an address no one named: the host of a URL, a peer's short ID.
@@ -141,6 +145,13 @@ mod tests {
             IrohOptions::default(),
         );
         assert_eq!(named.name, "Studio", "a saved or CLI name wins");
+        for other in ["https://db.corp.internal", "https://build.internal:8443/"] {
+            let endpoint = Endpoint::parse(other).unwrap();
+            let name = label(&endpoint);
+            assert_ne!(name, "This computer", "{other} is another machine");
+            assert!(name.contains(".internal"), "{name}");
+            assert_ne!(api_host(endpoint, None, name.clone(), IrohOptions::default()).name, "This computer");
+        }
         let lab = Endpoint::parse("https://lab.example.com:8443/").unwrap();
         assert_eq!(label(&lab), "lab.example.com:8443");
     }
