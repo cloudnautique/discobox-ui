@@ -159,7 +159,7 @@ pub fn harness_step(s: &State, animate: bool) -> HarnessStepModel {
     let check = picked.as_ref().and_then(|(h, i)| s.harness_check(h, i));
     let ready = check.is_some_and(|c| c.outcome == Outcome::Passed);
     let (start, start_note) = start_button(s, &name, ready, computer.as_deref());
-    let start_note = start_note.or_else(|| s.onboarding.note.clone());
+    let start_note = start_note.or_else(|| s.onboarding.note().clone());
     HarnessStepModel {
         computers,
         computer,
@@ -180,8 +180,8 @@ pub fn harness_step(s: &State, animate: bool) -> HarnessStepModel {
         can_cancel: !crate::app::managers::derive(s.scoped_hosts()).managers.is_empty(),
         start,
         start_note,
-        starting: s.onboarding.starting,
-        error: s.onboarding.error.clone(),
+        starting: s.onboarding.starting(),
+        error: s.onboarding.error().clone(),
         animate,
     }
 }
@@ -354,7 +354,7 @@ pub fn agent_step(s: &State, h: &crate::app::Host, b: &crate::model::Sandbox, an
         .collect();
     let read = if !needs.is_empty() {
         ("waiting", "Waiting for you")
-    } else if s.onboarding.seen_request {
+    } else if s.onboarding.seen_request() {
         ("done", "Answered")
     } else {
         ("todo", "")
@@ -366,13 +366,13 @@ pub fn agent_step(s: &State, h: &crate::app::Host, b: &crate::model::Sandbox, an
         Some(v) => row(label, "done", v),
         None => row(label, "todo", ""),
     };
-    let p = o.proposal.as_ref();
-    let created = o.created.is_some();
+    let p = o.proposal().as_ref();
+    let created = o.created().is_some();
     let hand_over = s.agent_creates().then(|| HandOver {
         name: p.map(|p| p.name.clone()).unwrap_or_default(),
         repo: p.map(|p| p.config_repo.clone()).unwrap_or_default(),
-        draft: o.drafts.yaml.clone().unwrap_or_default(),
-        diff: o.drafts.diff.clone().unwrap_or_default(),
+        draft: o.drafts().yaml.clone().unwrap_or_default(),
+        diff: o.drafts().diff.clone().unwrap_or_default(),
         files: p.map(|p| p.files.clone()).unwrap_or_default(),
         created,
     });
@@ -387,7 +387,7 @@ pub fn agent_step(s: &State, h: &crate::app::Host, b: &crate::model::Sandbox, an
         known("What to work on", p.map(|p| p.job.as_str()).filter(|j| !j.is_empty())),
         match p {
             Some(p) if created => row("Manager", "done", &p.name),
-            Some(p) if o.creating => row("Manager", "waiting", &format!("Creating {}", p.name)),
+            Some(p) if o.creating() => row("Manager", "waiting", &format!("Creating {}", p.name)),
             Some(p) if p.can_create() => row("Manager", "waiting", &format!("{} is ready to create", p.name)),
             Some(p) if !p.name.is_empty() => row("Manager", "waiting", &format!("Planning {}", p.name)),
             _ => row("Manager", "todo", ""),
@@ -476,14 +476,14 @@ pub fn agent_step(s: &State, h: &crate::app::Host, b: &crate::model::Sandbox, an
         config_repo: p.config_repo.clone(),
         state: if created {
             "created"
-        } else if o.creating {
+        } else if o.creating() {
             "creating"
         } else {
             "ready"
         }
         .into(),
-        note: o.create_error.clone(),
-        files_note: o.files_note.clone(),
+        note: o.create_error().clone(),
+        files_note: o.files_note().clone(),
     });
     let target = crate::app::BoxRef::new(&h.id, &b.id);
     let (resting, can_start) = if b.has_running_runtime() {

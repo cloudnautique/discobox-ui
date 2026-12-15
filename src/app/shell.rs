@@ -498,10 +498,7 @@ impl State {
             return;
         }
         // From the default harness, whatever was picked the last time.
-        self.onboarding.chosen = None;
-        self.onboarding.picks += 1;
-        self.onboarding.error = None;
-        self.onboarding.note = None;
+        self.onboarding.forget_choice();
         self.open_onboarding(crate::features::onboarding::Step::Harness);
     }
 

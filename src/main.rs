@@ -1217,13 +1217,13 @@ fn main() {
                 }
                 s.jobs.set_inline(false);
                 // What the agent wrote, as the app reads it (set after the last read).
-                s.onboarding.proposal = features::onboarding::Proposal::parse(
+                s.onboarding.set_proposal(features::onboarding::Proposal::parse(
                     r#"{"name":"terraform-manager","repo":"acme/terraform-provider-acme","watch":["acme/terraform-provider-acme","acme/terraform-docs"],"self":"you/terraform-manager","policies":26,"files":["manager.yaml","roles/manager-request.json","roles/github-create-repo.json","roles/github-push.json","README.md",".agents/skills/github/SKILL.md"],"ready":false}"#,
-                );
-                s.onboarding.drafts = features::onboarding::Drafts {
+                ));
+                s.onboarding.set_drafts(features::onboarding::Drafts {
                     yaml: Some("owner: acme\ncoOwners: []\nrepos:\n  - name: acme/terraform-provider-acme\n    defaultBranch: main\n  - name: acme/terraform-docs\n    defaultBranch: main\n  - name: you/terraform-manager\n    defaultBranch: main\n    private: true\ngithub:\n  forkOwner: acme-bot\n".into()),
                     diff: Some("-owner: you\n+owner: acme\n-  forkOwner: you-bot\n+  forkOwner: acme-bot\n".into()),
-                };
+                });
             }),
             ("shell-pool-resources", |s| {
                 managers_scene(s, None);
@@ -1254,7 +1254,7 @@ fn main() {
                     s.tick(60.0 + f64::from(t) * 5.0);
                 }
                 s.jobs.set_inline(false);
-                if let Some(agent) = s.onboarding.agent.clone() {
+                if let Some(agent) = s.onboarding.agent().clone() {
                     for h in s.hosts.iter_mut() {
                         for b in h.boxes.iter_mut().filter(|b| b.id == agent.id) {
                             b.runtime.display_state = Some("stopped".into());

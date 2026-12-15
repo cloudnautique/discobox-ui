@@ -89,7 +89,7 @@ fn api_step_two() -> State {
 #[test]
 fn getting_started_can_create_boxes_and_the_agent_makes_the_manager() {
     let mut s = api_step_two();
-    let agent = s.onboarding.agent.clone().unwrap();
+    let agent = s.onboarding.agent().clone().unwrap();
     assert!(s.find_box(&agent).unwrap().discobox_api == Some(true), "made with the Discobox API");
     assert!(s.agent_creates());
     let a11y = scene_of(&mut s);
@@ -98,14 +98,14 @@ fn getting_started_can_create_boxes_and_the_agent_makes_the_manager() {
     never_says(&a11y, &["Create it", "Read access", "Access request"]);
     assert!(s.approvals.rows().all(|r| r.key.id != "demo-onboarding-read"));
     // The agent drafts: the app shows it, read-only, and the budget as repositories are added.
-    s.onboarding.proposal = crate::features::onboarding::Proposal::parse(
+    s.onboarding.set_proposal(crate::features::onboarding::Proposal::parse(
         r#"{"name":"triage","repo":"acme/web","watch":["acme/web","acme/api"],"self":"acme/manager-triage","policies":28,"files":["manager.yaml","roles/manager-request.json"],"ready":true}"#,
-    );
-    s.onboarding.drafts = crate::features::onboarding::Drafts {
+    ));
+    s.onboarding.set_drafts(crate::features::onboarding::Drafts {
         yaml: Some("owner: acme\nrepos:\n  - name: acme/web\n".into()),
         diff: Some("-owner: you\n+owner: acme\n".into()),
-    };
-    assert!(s.proposal_waiting().is_none() && !s.onboarding.sheet, "no confirmation sheet");
+    });
+    assert!(s.proposal_waiting().is_none() && !s.onboarding.sheet(), "no confirmation sheet");
     let a11y = scene_of(&mut s);
     says(
         &a11y,
@@ -119,7 +119,7 @@ fn getting_started_can_create_boxes_and_the_agent_makes_the_manager() {
         ],
     );
     says(&a11y, &["Claude Code, fixed", "28 of 31 policies: close to the limit", "must hold no personal data"]);
-    s.onboarding.proposal.as_mut().unwrap().policies = Some(33);
+    s.onboarding.proposal_mut().as_mut().unwrap().policies = Some(33);
     says(&scene_of(&mut s), &["33 of 31 policies: over the limit"]);
     // The agent made the manager and let go of it: the app finds it by who created it.
     let host = s.hosts[0].id.clone();
@@ -134,7 +134,7 @@ fn getting_started_can_create_boxes_and_the_agent_makes_the_manager() {
     s.hosts[0].boxes.iter_mut().find(|b| b.id == "sbx_m").unwrap().parent_sandbox_id = None;
     assert!(s.find_handed_manager().is_some(), "handed over once it is released");
     s.tick(210.0);
-    assert_eq!(s.onboarding.created, Some(BoxRef::new(&host, "sbx_m")));
+    assert_eq!(s.onboarding.created().clone(), Some(BoxRef::new(&host, "sbx_m")));
     says(&scene_of(&mut s), &["Manager created", "Open terraform-manager", "approve it once in Needs you"]);
 }
 
@@ -145,19 +145,19 @@ fn the_sheet_made_manager_gets_the_agents_edited_files() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path().to_path_buf();
     std::fs::write(dir.join("MANAGER-NOTES.md"), "owner: acme\n").unwrap();
-    s.onboarding.agent = Some(BoxRef::new("demo", "demo-api"));
-    s.onboarding.created = Some(BoxRef::new("demo", "demo-manager"));
-    s.onboarding.staged = Some(crate::features::onboarding::Staged::new(tmp, vec!["MANAGER-NOTES.md".into()]));
+    s.onboarding.set_agent(Some(BoxRef::new("demo", "demo-api")));
+    s.onboarding.set_created(Some(BoxRef::new("demo", "demo-manager")));
+    s.onboarding.set_staged(Some(crate::features::onboarding::Staged::new(tmp, vec!["MANAGER-NOTES.md".into()])));
     s.jobs.set_inline(true);
     s.tick(10.0);
     s.tick(11.0);
     // The offline demo has no file transfer, so the copy is tried once and the person told;
     // a real server takes it ("Copied 1 edited file into the manager.").
-    assert!(s.onboarding.staged.is_none(), "tried once, so nothing keeps retrying");
-    let note = s.onboarding.files_note.clone().expect("the person is told");
+    assert!(s.onboarding.staged().is_none(), "tried once, so nothing keeps retrying");
+    let note = s.onboarding.files_note().clone().expect("the person is told");
     assert!(note.starts_with("Couldn’t copy the edited files into the manager."), "{note}");
     s.tick(12.0);
-    assert_eq!(s.onboarding.files_note.as_deref(), Some(note.as_str()), "and it is not tried again");
+    assert_eq!(s.onboarding.files_note().as_deref(), Some(note.as_str()), "and it is not tried again");
     // A failed copy keeps the files, and says where, rather than deleting what the agent edited.
     assert!(dir.exists(), "the local copy is kept after a failed copy");
     assert!(note.contains(&dir.display().to_string()), "and the note says where: {note}");
@@ -167,7 +167,7 @@ fn the_sheet_made_manager_gets_the_agents_edited_files() {
 #[test]
 fn scene_onboarding_terminal_with_the_agents_request_pinned_under_it() {
     let mut s = checked_step();
-    s.onboarding.api_unavailable = true; // the confirmation sheet's way
+    s.onboarding.set_api_unavailable(true); // the confirmation sheet's way
     s.start_onboarding();
     for t in 0..8 {
         s.tick(60.0 + f64::from(t) * 5.0);
@@ -199,7 +199,7 @@ fn scene_onboarding_terminal_with_the_agents_request_pinned_under_it() {
 #[test]
 fn answering_the_agents_request_settles_read_access() {
     let mut s = checked_step();
-    s.onboarding.api_unavailable = true; // the confirmation sheet's way
+    s.onboarding.set_api_unavailable(true); // the confirmation sheet's way
     s.start_onboarding();
     for t in 0..8 {
         s.tick(60.0 + f64::from(t) * 5.0);
@@ -223,7 +223,7 @@ fn answering_the_agents_request_settles_read_access() {
 #[test]
 fn scene_the_agents_proposal_shows_a_card_with_create_it() {
     let mut s = proposed_step();
-    assert!(s.onboarding.proposal.is_some(), "the proposal was read");
+    assert!(s.onboarding.proposal().is_some(), "the proposal was read");
     s.dismiss_proposal_sheet();
     let a11y = scene(s);
     says(&a11y, &["New manager", "terraform-manager", "Works on", "acme/terraform-provider-acme"]);
@@ -242,7 +242,7 @@ fn create_it_makes_one_manager_box_tagged_and_not_a_child_of_the_onboarding_box(
         s.tick(300.0 + f64::from(t) * 6.0);
     }
     assert_eq!(manager_count(&s), before + 1, "pressing it twice made one");
-    let target = s.onboarding.created.clone().expect("created");
+    let target = s.onboarding.created().clone().expect("created");
     let h = s.host(&target.host).unwrap();
     let b = h.find(&target.id).unwrap();
     assert_eq!(b.tag("manager"), Some(""));
@@ -253,8 +253,8 @@ fn create_it_makes_one_manager_box_tagged_and_not_a_child_of_the_onboarding_box(
     // archived (after the create, never before).
     assert_eq!(s.selected, Some(target.clone()));
     assert_eq!(s.shell.page, crate::app::shell::Page::Box);
-    assert!(!s.onboarding.sheet);
-    let agent = s.onboarding.agent.clone().unwrap();
+    assert!(!s.onboarding.sheet());
+    let agent = s.onboarding.agent().clone().unwrap();
     for t in 0..4 {
         s.tick(400.0 + f64::from(t) * 6.0);
     }

@@ -10,7 +10,7 @@ fn the_confirmation_opens_over_whatever_page_shows_when_the_proposal_becomes_rea
         ("Home", |s| s.open_home()),
         ("Harnesses", |s| s.open_harnesses(HarnessTab::Harnesses)),
         ("another box", |s| {
-            let agent = s.onboarding.agent.clone().unwrap();
+            let agent = s.onboarding.agent().clone().unwrap();
             let other = s.hosts[0]
                 .boxes
                 .iter()
@@ -23,10 +23,10 @@ fn the_confirmation_opens_over_whatever_page_shows_when_the_proposal_becomes_rea
     for (page, go) in pages {
         let mut s = on_step_two();
         go(&mut s);
-        assert!(!s.onboarding.sheet, "{page}: not before it is ready");
-        s.onboarding.proposal = Some(ready("home-lab manager"));
+        assert!(!s.onboarding.sheet(), "{page}: not before it is ready");
+        s.onboarding.set_proposal(Some(ready("home-lab manager")));
         s.tick(500.0);
-        assert!(s.onboarding.sheet, "{page}: the sheet opened");
+        assert!(s.onboarding.sheet(), "{page}: the sheet opened");
         let a11y = scene(s);
         says(&a11y, &["Create home-lab manager?", "Create it", "Not now"]);
     }
@@ -39,16 +39,12 @@ fn a_proposal_marked_ready_while_the_app_was_closed_opens_the_sheet_on_startup()
     let mut s = proposed_step();
     s.dismiss_proposal_sheet();
     // A restart: nothing in memory, Home showing.
-    let o = &mut s.onboarding;
-    o.proposal = None;
-    o.agent = None;
-    o.sheet = false;
-    o.sheet_seen = None;
+    s.onboarding.forget_proposal();
     s.open_home();
     for t in 0..6 {
         s.tick(700.0 + f64::from(t) * 7.0);
     }
-    assert!(s.onboarding.sheet, "opened from the proposal file on the box");
+    assert!(s.onboarding.sheet(), "opened from the proposal file on the box");
     assert_eq!(s.shell.page, crate::app::shell::Page::Home, "over Home, not instead of it");
     says(&scene(s), &["Create terraform-manager?", "Not now"]);
 }
@@ -58,13 +54,13 @@ fn a_proposal_marked_ready_while_the_app_was_closed_opens_the_sheet_on_startup()
 #[test]
 fn not_now_leaves_a_needs_you_item_that_reopens_the_sheet() {
     let mut s = proposed_step();
-    assert!(s.onboarding.sheet);
+    assert!(s.onboarding.sheet());
     s.dismiss_proposal_sheet();
-    assert!(!s.onboarding.sheet);
+    assert!(!s.onboarding.sheet());
     for t in 0..4 {
         s.tick(800.0 + f64::from(t) * 7.0);
     }
-    assert!(!s.onboarding.sheet, "a later read doesn’t reopen what was put off");
+    assert!(!s.onboarding.sheet(), "a later read doesn’t reopen what was put off");
     let need = crate::ui::psycho::shell::proposal_need(&s).expect("a Needs you item");
     assert_eq!((need.kind.as_str(), need.short.as_str()), ("proposal", "Manager proposal ready: terraform-manager"));
     // On Home and in the sidebar.
@@ -79,11 +75,11 @@ fn not_now_leaves_a_needs_you_item_that_reopens_the_sheet() {
     s2.open_home();
     let key = crate::approvals::Key { host: need.host.clone(), kind: need.kind.clone(), id: need.id.clone() };
     s2.review_approval_row(key);
-    assert!(s2.onboarding.sheet);
+    assert!(s2.onboarding.sheet());
     // The Getting started row: step 2 with the proposal card.
     let mut s3 = proposed_step();
     s3.dismiss_proposal_sheet();
-    let agent = s3.onboarding.agent.clone().unwrap();
+    let agent = s3.onboarding.agent().clone().unwrap();
     s3.open_home();
     s3.select(agent);
     for t in 0..3 {
@@ -99,7 +95,7 @@ fn create_it_archives_the_onboarding_box_only_after_the_manager_exists() {
     use crate::client::Operation;
     let mut s = proposed_step();
     let agent_box = agent_of(&s);
-    let agent = s.onboarding.agent.clone().unwrap();
+    let agent = s.onboarding.agent().clone().unwrap();
     let server = on_a_connected_computer(&mut s, false);
     server.fail_once.lock().unwrap().push(Operation::CreateBox);
     create_and_settle(&mut s);
@@ -112,16 +108,16 @@ fn create_it_archives_the_onboarding_box_only_after_the_manager_exists() {
             .filter(|r| r.action.as_deref() == Some("archive") && r.sandbox_id.as_deref() == Some(agent.id.as_str()))
             .count()
     };
-    assert!(s.onboarding.created.is_none());
+    assert!(s.onboarding.created().is_none());
     assert_eq!(archives(&server), 0, "a failed create keeps the Getting started box");
-    assert!(s.onboarding.sheet, "the sheet stays, with the error");
-    let said = s.onboarding.create_error.clone().unwrap();
+    assert!(s.onboarding.sheet(), "the sheet stays, with the error");
+    let said = s.onboarding.create_error().clone().unwrap();
     assert!(said.contains("Couldn’t create the manager") && said.contains("the pool is busy"), "{said}");
     let a11y = scene_of_sheet(&s);
     says(&a11y, &["Couldn’t create the manager.", "Try again"]);
     restore_agent(&mut s, &agent_box);
     create_and_settle(&mut s);
-    let manager = s.onboarding.created.clone().expect("the retry made it");
+    let manager = s.onboarding.created().clone().expect("the retry made it");
     assert_eq!(s.selected, Some(manager), "the new manager is open");
     assert_eq!(archives(&server), 1, "then the Getting started box is archived, once");
     let order: Vec<_> = server.asked.lock().unwrap().iter().map(|r| (r.operation, r.action.clone())).collect();
@@ -133,7 +129,7 @@ fn create_it_archives_the_onboarding_box_only_after_the_manager_exists() {
 /// The sheet's text, from a copy of the state's page.
 fn scene_of_sheet(s: &State) -> String {
     let mut copy = proposed_step();
-    copy.onboarding.create_error = s.onboarding.create_error.clone();
+    copy.onboarding.set_create_error(s.onboarding.create_error().clone());
     scene(copy)
 }
 
@@ -200,14 +196,14 @@ fn when_tagging_the_manager_fails_try_again_finishes_it_without_a_second_box() {
     for t in 0..6 {
         s.tick(300.0 + f64::from(t) * 6.0);
     }
-    assert!(s.onboarding.created.is_none());
-    let said = s.onboarding.create_error.clone().expect("the card says why");
+    assert!(s.onboarding.created().is_none());
+    let said = s.onboarding.create_error().clone().expect("the card says why");
     assert!(said.contains("the pool is busy") && said.contains("won’t make a second box"), "{said}");
     s.create_proposed_manager();
     for t in 0..6 {
         s.tick(400.0 + f64::from(t) * 6.0);
     }
-    assert!(s.onboarding.created.is_some(), "the retry finished it");
+    assert!(s.onboarding.created().is_some(), "the retry finished it");
     let asked = server.asked.lock().unwrap().clone();
     assert_eq!(asked.iter().filter(|r| r.operation == Operation::CreateBox).count(), 1);
 }
@@ -226,22 +222,22 @@ fn a_failed_create_says_why_in_plain_words_and_can_be_tried_again() {
     for t in 0..4 {
         s.tick(60.0 + f64::from(t));
     }
-    let said = s.onboarding.error.clone().expect("the card says why");
+    let said = s.onboarding.error().clone().expect("the card says why");
     assert!(said.starts_with("Couldn’t start onboarding.") && said.contains("no pool is accepting boxes"), "{said}");
-    assert!(!s.onboarding.starting, "and it can be pressed again");
+    assert!(!s.onboarding.starting(), "and it can be pressed again");
 }
 
 #[test]
 fn onboarding_goes_live_with_the_keyboard_once_the_box_runs() {
     let mut s = checked_step();
-    s.onboarding.api_unavailable = true; // the confirmation sheet's way
+    s.onboarding.set_api_unavailable(true); // the confirmation sheet's way
     s.start_onboarding();
     for t in 0..8 {
         s.tick(60.0 + f64::from(t) * 5.0);
     }
-    let agent = s.onboarding.agent.clone().unwrap();
+    let agent = s.onboarding.agent().clone().unwrap();
     assert!(s.find_box(&agent).unwrap().has_running_runtime());
-    assert!(!s.onboarding.go_live, "it went live");
+    assert!(!s.onboarding.go_live(), "it went live");
     assert_eq!(s.live_selection.as_ref(), Some(&agent), "not a saved screen");
 }
 
@@ -254,7 +250,7 @@ fn the_sheet_lists_the_files_and_keeps_its_buttons_in_view() {
     p.files = (0..60).map(|i| format!("roles/role-{i}.json")).collect();
     p.files.push(".github/workflows/ci.yml".into());
     p.job = "y".repeat(400);
-    s.onboarding.proposal = Some(p);
+    s.onboarding.set_proposal(Some(p));
     let mut rt = runtime(s);
     rt.frame(0.5);
     let a11y = rt.a11y_json();

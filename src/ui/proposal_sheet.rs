@@ -19,9 +19,9 @@ fn fact(label: &str, value: &str, p: &Palette) -> El {
 
 pub fn view(s: &State, p: &Palette) -> El {
     let o = &s.onboarding;
-    let Some(proposal) = o.proposal.as_ref() else { return el() };
+    let Some(proposal) = o.proposal().as_ref() else { return el() };
     let harness = o
-        .agent
+        .agent()
         .as_ref()
         .and_then(|a| s.host(&a.host).map(|h| (h, a)))
         .and_then(|(h, a)| h.find(&a.id).map(|b| (h, b)))
@@ -56,7 +56,7 @@ pub fn view(s: &State, p: &Palette) -> El {
     }
     body = body.child(fact("Harness", &harness, p));
     if s.hosts.len() > 1
-        && let Some(h) = o.agent.as_ref().and_then(|a| s.host(&a.host))
+        && let Some(h) = o.agent().as_ref().and_then(|a| s.host(&a.host))
     {
         body = body.child(fact("Computer", &h.name, p));
     }
@@ -79,7 +79,7 @@ pub fn view(s: &State, p: &Palette) -> El {
             .child(fact("Files", &format!("{n} {} copied into it", if n == 1 { "file is" } else { "files are" }), p))
             .child(el().key("proposal-files").w_full().max_h(96.0).scroll(ScrollSpec::default()).child(files));
     }
-    let busy = o.creating;
+    let busy = o.creating();
     // GitHub: pick a secret the server holds, or paste a token.
     let mut choices = row().gap(6.0).wrap();
     let mut add = |id: String, label: String, selected: bool| {
@@ -114,7 +114,7 @@ pub fn view(s: &State, p: &Palette) -> El {
             .color(p.text_secondary)
             .wrap_anywhere(),
     );
-    if let Some((_, name)) = g.made().filter(|_| o.create_error.is_some()) {
+    if let Some((_, name)) = g.made().filter(|_| o.create_error().is_some()) {
         body = body.child(
             text(format!("Your token is saved as {name}. Try again uses it."))
                 .font(font::CAPTION)
@@ -131,12 +131,12 @@ pub fn view(s: &State, p: &Palette) -> El {
             .on_press(|s: &mut State| s.act_github(GithubAction::Discard {})),
         );
     }
-    if let Some(error) = &o.create_error {
+    if let Some(error) = &o.create_error() {
         body = body.child(text(error.clone()).font(font::CALLOUT).color(p.accent).wrap_anywhere());
     }
     let label = if busy {
         "Creating…"
-    } else if o.create_error.is_some() {
+    } else if o.create_error().is_some() {
         "Try again"
     } else {
         "Create it"
@@ -147,7 +147,7 @@ pub fn view(s: &State, p: &Palette) -> El {
         .child(el().grow(1.0))
         .child(button("proposal-not-now", "Not now", false, p).on_press(|s: &mut State| s.dismiss_proposal_sheet()))
         .child(button("proposal-create", label, true, p).default_button().on_press(|s: &mut State| {
-            if !s.onboarding.creating {
+            if !s.onboarding.creating() {
                 s.create_proposed_manager();
             }
         }));

@@ -106,7 +106,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if let Some(dialog) = &s.shell_dialog {
         root = root.child(shells::dialog(dialog, &p));
     }
-    if s.onboarding.sheet && s.managers_shell() {
+    if s.onboarding.sheet() && s.managers_shell() {
         root = root.child(proposal_sheet::view(s, &p));
     }
     if s.approvals.open {

@@ -60,7 +60,7 @@ fn ready(name: &str) -> crate::features::onboarding::Proposal {
 /// The onboarding step after the agent's request was answered and it wrote its proposal.
 fn proposed_step() -> State {
     let mut s = checked_step();
-    s.onboarding.api_unavailable = true; // the confirmation sheet's way
+    s.onboarding.set_api_unavailable(true); // the confirmation sheet's way
     s.start_onboarding();
     for t in 0..8 {
         s.tick(60.0 + f64::from(t) * 5.0);
@@ -81,7 +81,7 @@ fn proposed_step() -> State {
 /// Step 2 as the app left it with a Getting started box, for the restart and navigation tests.
 fn on_step_two() -> State {
     let mut s = checked_step();
-    s.onboarding.api_unavailable = true; // the confirmation sheet's way
+    s.onboarding.set_api_unavailable(true); // the confirmation sheet's way
     s.start_onboarding();
     for t in 0..8 {
         s.tick(60.0 + f64::from(t) * 5.0);
@@ -98,12 +98,12 @@ fn settle(s: &mut State, from: f64) {
 
 /// The onboarding box, as the app had it before the test's own computer replaced the inventory.
 fn agent_of(s: &State) -> crate::model::Sandbox {
-    let agent = s.onboarding.agent.clone().unwrap();
+    let agent = s.onboarding.agent().clone().unwrap();
     s.host(&agent.host).unwrap().find(&agent.id).unwrap().clone()
 }
 
 fn on_a_connected_computer(s: &mut State, fail_meta: bool) -> std::sync::Arc<Server> {
-    let agent = s.onboarding.agent.clone().unwrap();
+    let agent = s.onboarding.agent().clone().unwrap();
     let host = agent.host.clone();
     let project = s.host(&host).unwrap().project_id.clone().unwrap_or_default();
     let old = s.host(&host).unwrap().client.clone();
@@ -202,7 +202,7 @@ impl crate::client::Client for Server {
 /// The test's computer doesn't list the onboarding box, so a re-read drops it: put it back, as
 /// a real server would still list it.
 fn restore_agent(s: &mut State, b: &crate::model::Sandbox) {
-    let agent = s.onboarding.agent.clone().unwrap();
+    let agent = s.onboarding.agent().clone().unwrap();
     let h = s.hosts.iter_mut().find(|h| h.id == agent.host).unwrap();
     if !h.boxes.iter().any(|x| x.id == b.id) {
         h.boxes.push(b.clone());
