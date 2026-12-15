@@ -195,10 +195,17 @@ pub(super) fn options(
                             super::super::settings::row_menu(w, &id, press, tx);
                         }))
                     }
+                    // A port of the services rail.
+                    Some("port") => {
+                        let port = args.number("port").ok_or("a port menu needs port")? as u16;
+                        let key = (port, args.flag("udp"));
+                        Ok(el
+                            .on_secondary_press(move |s: &mut State, press, tx: &mut Tx| rail::menu(s, key, press, tx)))
+                    }
                     other => Err(format!("no menu {other:?}")),
                 }
             })
-            .props(|name| matches!(name, "menu" | "host" | "box" | "computer")),
+            .props(|name| matches!(name, "menu" | "host" | "box" | "computer" | "port" | "udp")),
         )
         .node(
             // The floating panel's grip: a drag, which stays in Rust.

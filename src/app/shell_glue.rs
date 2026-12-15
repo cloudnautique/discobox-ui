@@ -110,6 +110,15 @@ impl State {
         self.shelling(|sh, cx| sh.open_panel(cx, tab));
     }
 
+    pub fn toggle_inspector(&mut self) {
+        self.shelling(|sh, cx| sh.toggle_inspector(cx));
+    }
+
+    /// The services rail shows; focus mode hides it with the sidebar.
+    pub fn services_rail_showing(&self) -> bool {
+        !self.in_focus_mode() && self.shell.rail_showing(&self.view())
+    }
+
     pub fn toggle_panel(&mut self) {
         self.shelling(|sh, cx| sh.toggle_panel(cx));
     }

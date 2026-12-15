@@ -42,6 +42,19 @@ fn sign_in_makes_a_box_on_the_harness_and_opens_its_terminal_live() {
     never_says(&a11y, &["Save this sign-in"]);
 }
 
+/// The sign-in's box is selected, but its page draws no panel: the chord must not dock one for
+/// every box opened later.
+#[test]
+fn toggle_inspector_does_nothing_while_signing_in() {
+    let (mut s, _) = start_sign_in();
+    assert!(s.on_signin() && s.selection.selected().is_some());
+    s.toggle_inspector();
+    assert!(!s.prefs.panel_docked);
+    s.prefs.panel_docked = true;
+    s.toggle_inspector();
+    assert!(s.prefs.panel_docked, "nor undock it");
+}
+
 #[test]
 fn a_pending_change_offers_save_and_saving_signs_the_harness_in_and_removes_the_box() {
     let (mut s, mut t) = start_sign_in();

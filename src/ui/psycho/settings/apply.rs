@@ -36,6 +36,11 @@ pub fn apply(w: &mut Settings, action: Action, tx: Option<&mut Tx>) {
         Action::SetPref { pref, on } => set(w, pref, on),
         Action::TestNotification {} => w.test_notification(),
         Action::RestoreNormalRefresh {} => w.restore_normal_refresh(),
+        Action::CompactRailMenu {} => {
+            if let Some(tx) = tx {
+                compact_rail_menu(w.prefs.inspector_compact_rail, tx);
+            }
+        }
         // `save_keybindings` refuses drafts that are invalid or unchanged.
         Action::SaveKeybindings {} => w.save_keybindings(),
         Action::RestoreKeybindings {} => w.restore_default_keybindings(),
@@ -190,6 +195,19 @@ fn set(w: &mut Settings, pref: Pref, on: bool) {
         }
         Pref::PauseDetails | Pref::PauseUsage | Pref::GuestReadsOverride => {}
     }
+}
+
+/// "When inspector is collapsed": a Rust popup, anchored to the script's menu button.
+fn compact_rail_menu(rail: bool, tx: &mut Tx) {
+    let menu = PopupMenu::new()
+        .item(PopupItem::new("rail", "Show compact rail").checked(rail))
+        .item(PopupItem::new("hidden", "Hide completely").checked(!rail));
+    tx.popup_menu(menu, "inspector-collapsed", |w: &mut Settings, picked, _| {
+        if let Some(id) = picked {
+            let on = id == "rail";
+            w.patch(move |prefs| prefs.inspector_compact_rail = on);
+        }
+    });
 }
 
 /// The computer whose catalog Harnesses and Credentials show.

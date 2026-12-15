@@ -43,7 +43,7 @@ bind: string, };
  * A script's `disabled` is presentation, not permission: each view's `apply` checks again what
  * the Rust view would have disabled.
  */
-export type Action = { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, } | { "type": "selectBox", key: BoxKey, shift: boolean, add: boolean, } | { "type": "toggleSidebar", key: string, } | { "type": "openPoolResources", host: string, } | { "type": "toggleFiles", } | { "type": "toggleDetails", } | { "type": "showEarlierSteps", } | { "type": "managerReport", path: string, } | { "type": "managerReportInFiles", } | { "type": "openWorker", key: BoxKey, } | { "type": "openDesktopWindow", } | { "type": "boxMenu", key: BoxKey, } | { "type": "closePool", } | { "type": "refreshPool", } | { "type": "poolMenu", } | { "type": "poolSortMenu", } | { "type": "poolNetwork", } | { "type": "togglePoolBox", id: string, } | { "type": "reviewPoolStop", } | { "type": "reviewPoolClear", } | { "type": "commitPool", } | { "type": "closeNewBox", } | { "type": "newBoxMenu", picker: NewBoxPicker, } | { "type": "toggleNewBoxSecrets", } | { "type": "addNewBoxSecret", } | { "type": "removeNewBoxSecret", id: number, } | { "type": "toggleNewBoxResources", } | { "type": "manageNewBoxResources", } | { "type": "catalogComputerMenu", } | { "type": "makeDefaultHarness", id: string, } | { "type": "manageHarness", id: string, } | { "type": "openCredential", id: string, mode: CredentialMode, } | { "type": "refreshCatalog", } | { "type": "kindMenu", } | { "type": "toggleEnrollment", } | { "type": "toggleAdvanced", } | { "type": "setDirectOnly", on: boolean, } | { "type": "showPeerId", } | { "type": "copyPeerId", } | { "type": "copyDiagnostics", } | { "type": "revealDiagnosticsLog", } | { "type": "copyEnrollment", } | { "type": "editCredentialRoutes", } | { "type": "toggleCredentialExpiry", } | { "type": "toggleHarnessSection", key: string, } | { "type": "toggleHarnessManagerDefault", } | { "type": "makeHarnessDefault", } | { "type": "harnessSourceMenu", } | { "type": "openHarnessSource", } | { "type": "reviewHarness", } | { "type": "newBoxForHarness", } | { "type": "toggleHarnessReviewed", } | { "type": "setSettingsTab", tab: SettingsTab, } | { "type": "setTheme", theme: Theme, } | { "type": "setPref", pref: Pref, on: boolean, } | { "type": "testNotification", } | { "type": "restoreNormalRefresh", } | { "type": "saveKeybindings", } | { "type": "restoreKeybindings", } | { "type": "leaderMenu", } | { "type": "selectConnection", id: string, } | { "type": "addConnection", } | { "type": "editConnection", } | { "type": "removeConnection", } | { "type": "connectComputer", id: string, } | { "type": "disconnectComputer", id: string, } | { "type": "homeReview", host: string, } | { "type": "homeRecognise", ids: Array<BoxKey>, } | { "type": "homeRecogniseToggle", key: BoxKey, } | { "type": "approvals", action: ApprovalsAction, } | { "type": "identityConnect", bot: boolean, } | { "type": "identityOpenDevice", } | { "type": "identityApprove", } | { "type": "identityCancel", } | { "type": "identityAddToken", } | { "type": "identitySaveToken", } | { "type": "identityBreak", } | { "type": "identityAppStep", } | { "type": "identityAppReset", } | { "type": "identityAddApp", } | { "type": "identityUseExisting", } | { "type": "identityAddExisting", } | { "type": "identityToggleExistingOrg", } | { "type": "identityCloseCard", } | { "type": "identityTogglePublic", } | { "type": "identityToggleAdmin", } | { "type": "identityContinueApp", clientId: string, } | { "type": "identityRemoveApp", clientId: string, } | { "type": "identitySetUpAgain", clientId: string, } | { "type": "identityCheckAgain", clientId: string, } | { "type": "identityConnectWith", clientId: string, bot: boolean, again: string | null, scope: string, login: string, question: number, } | { "type": "identityReconnect", id: string, scope: string, } | { "type": "identityRemove", id: string, scope: string, } | { "type": "identityOpenSettings", } | { "type": "identityOpenInstall", } | { "type": "onboardingCancel", } | { "type": "boxes", action: BoxesAction, } | { "type": "shell", action: ShellAction, } | { "type": "onboarding", action: OnboardingAction, } | { "type": "github", action: GithubAction, } | { "type": "harnessMakeDefault", host: string, id: string, } | { "type": "harness", action: HarnessAction, } | { "type": "harnessManage", } | { "type": "harnessSettings", host: string, id: string, } | { "type": "runCommand", command: Command, };
+export type Action = { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, } | { "type": "railPort", port: number, udp: boolean, } | { "type": "railServices", } | { "type": "selectBox", key: BoxKey, shift: boolean, add: boolean, } | { "type": "toggleSidebar", key: string, } | { "type": "openPoolResources", host: string, } | { "type": "toggleFiles", } | { "type": "toggleDetails", } | { "type": "showEarlierSteps", } | { "type": "managerReport", path: string, } | { "type": "managerReportInFiles", } | { "type": "openWorker", key: BoxKey, } | { "type": "openDesktopWindow", } | { "type": "boxMenu", key: BoxKey, } | { "type": "closePool", } | { "type": "refreshPool", } | { "type": "poolMenu", } | { "type": "poolSortMenu", } | { "type": "poolNetwork", } | { "type": "togglePoolBox", id: string, } | { "type": "reviewPoolStop", } | { "type": "reviewPoolClear", } | { "type": "commitPool", } | { "type": "closeNewBox", } | { "type": "newBoxMenu", picker: NewBoxPicker, } | { "type": "toggleNewBoxSecrets", } | { "type": "addNewBoxSecret", } | { "type": "removeNewBoxSecret", id: number, } | { "type": "toggleNewBoxResources", } | { "type": "manageNewBoxResources", } | { "type": "catalogComputerMenu", } | { "type": "makeDefaultHarness", id: string, } | { "type": "manageHarness", id: string, } | { "type": "openCredential", id: string, mode: CredentialMode, } | { "type": "refreshCatalog", } | { "type": "kindMenu", } | { "type": "toggleEnrollment", } | { "type": "toggleAdvanced", } | { "type": "setDirectOnly", on: boolean, } | { "type": "showPeerId", } | { "type": "copyPeerId", } | { "type": "copyDiagnostics", } | { "type": "revealDiagnosticsLog", } | { "type": "copyEnrollment", } | { "type": "editCredentialRoutes", } | { "type": "toggleCredentialExpiry", } | { "type": "toggleHarnessSection", key: string, } | { "type": "toggleHarnessManagerDefault", } | { "type": "makeHarnessDefault", } | { "type": "harnessSourceMenu", } | { "type": "openHarnessSource", } | { "type": "reviewHarness", } | { "type": "newBoxForHarness", } | { "type": "toggleHarnessReviewed", } | { "type": "setSettingsTab", tab: SettingsTab, } | { "type": "setTheme", theme: Theme, } | { "type": "setPref", pref: Pref, on: boolean, } | { "type": "compactRailMenu", } | { "type": "testNotification", } | { "type": "restoreNormalRefresh", } | { "type": "saveKeybindings", } | { "type": "restoreKeybindings", } | { "type": "leaderMenu", } | { "type": "selectConnection", id: string, } | { "type": "addConnection", } | { "type": "editConnection", } | { "type": "removeConnection", } | { "type": "connectComputer", id: string, } | { "type": "disconnectComputer", id: string, } | { "type": "homeReview", host: string, } | { "type": "homeRecognise", ids: Array<BoxKey>, } | { "type": "homeRecogniseToggle", key: BoxKey, } | { "type": "approvals", action: ApprovalsAction, } | { "type": "identityConnect", bot: boolean, } | { "type": "identityOpenDevice", } | { "type": "identityApprove", } | { "type": "identityCancel", } | { "type": "identityAddToken", } | { "type": "identitySaveToken", } | { "type": "identityBreak", } | { "type": "identityAppStep", } | { "type": "identityAppReset", } | { "type": "identityAddApp", } | { "type": "identityUseExisting", } | { "type": "identityAddExisting", } | { "type": "identityToggleExistingOrg", } | { "type": "identityCloseCard", } | { "type": "identityTogglePublic", } | { "type": "identityToggleAdmin", } | { "type": "identityContinueApp", clientId: string, } | { "type": "identityRemoveApp", clientId: string, } | { "type": "identitySetUpAgain", clientId: string, } | { "type": "identityCheckAgain", clientId: string, } | { "type": "identityConnectWith", clientId: string, bot: boolean, again: string | null, scope: string, login: string, question: number, } | { "type": "identityReconnect", id: string, scope: string, } | { "type": "identityRemove", id: string, scope: string, } | { "type": "identityOpenSettings", } | { "type": "identityOpenInstall", } | { "type": "onboardingCancel", } | { "type": "boxes", action: BoxesAction, } | { "type": "shell", action: ShellAction, } | { "type": "onboarding", action: OnboardingAction, } | { "type": "github", action: GithubAction, } | { "type": "harnessMakeDefault", host: string, id: string, } | { "type": "harness", action: HarnessAction, } | { "type": "harnessManage", } | { "type": "harnessSettings", host: string, id: string, } | { "type": "runCommand", command: Command, };
 
 /**
  * One line of the panel's Activity: what the manager wrote, when.
@@ -1720,7 +1720,11 @@ proto: string,
 /**
  * The local address the forward listens on.
  */
-address: string, name?: string, desktop: boolean, };
+address: string, name?: string, desktop: boolean, 
+/**
+ * Key suffix of the port's controls (`port_bind`).
+ */
+bind: string, };
 
 /**
  * A switch on these pages, by what it sets.
@@ -1784,6 +1788,30 @@ signature: string,
 bind: string, };
 
 export type RailFact = { key: string, value: string, };
+
+export type RailModel = { finding: boolean, error?: string, 
+/**
+ * Desktop first, then by port.
+ */
+ports: Array<RailPort>, 
+/**
+ * *Toggle Inspector*'s shortcut; empty when the person cleared it.
+ */
+shortcut: string, };
+
+export type RailPort = { port: number, udp: boolean, desktop: boolean, 
+/**
+ * HTTP or HTTPS: a globe; anything else is a network port.
+ */
+web: boolean, 
+/**
+ * The port on this computer, written under the icon.
+ */
+local: number, label: string, help: string, 
+/**
+ * Key suffix of its button (`inspector::port_bind`).
+ */
+bind: string, };
 
 /**
  * What the last save or discard came back as.
@@ -1868,7 +1896,7 @@ export type SettingsModel = { page: SettingsPage,
 /**
  * Copy says "your Mac" there and "your computer" elsewhere.
  */
-mac: boolean, theme: Theme, confirmShellClose: boolean, approvalNotifications: boolean, boxAttentionNotifications: boolean, 
+mac: boolean, theme: Theme, confirmShellClose: boolean, compactRail: boolean, approvalNotifications: boolean, boxAttentionNotifications: boolean, 
 /**
  * A test notification is on its way.
  */
@@ -1925,7 +1953,7 @@ export type SetupTarget = "harnesses" | "credentials" | "settings";
 /**
  * What a script may ask of the shell (`Action::Shell`).
  */
-export type ShellAction = { "what": "home", } | { "what": "newManager", } | { "what": "review", host: string, kind: string, id: string, } | { "what": "menu", } | { "what": "computerMenu", } | { "what": "setup", target: SetupTarget, } | { "what": "managerTab", tab: ManagerTab, } | { "what": "workerTab", tab: WorkerTab, } | { "what": "openPanel", tab: PanelTab, } | { "what": "togglePanel", } | { "what": "dockPanel", docked: boolean, } | { "what": "panelBoxMenu", } | { "what": "harnessesTab", tab: HarnessTab, };
+export type ShellAction = { "what": "home", } | { "what": "newManager", } | { "what": "review", host: string, kind: string, id: string, } | { "what": "menu", } | { "what": "computerMenu", } | { "what": "setup", target: SetupTarget, } | { "what": "managerTab", tab: ManagerTab, } | { "what": "workerTab", tab: WorkerTab, } | { "what": "openPanel", tab: PanelTab, } | { "what": "togglePanel", } | { "what": "toggleInspector", } | { "what": "dockPanel", docked: boolean, } | { "what": "panelBoxMenu", } | { "what": "harnessesTab", tab: HarnessTab, };
 
 export type ShellSidebarModel = { 
 /**

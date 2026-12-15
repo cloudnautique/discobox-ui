@@ -208,6 +208,7 @@ pub struct SettingsModel {
     // Appearance.
     pub theme: Theme,
     pub confirm_shell_close: bool,
+    pub compact_rail: bool,
     // Notifications.
     pub approval_notifications: bool,
     pub box_attention_notifications: bool,

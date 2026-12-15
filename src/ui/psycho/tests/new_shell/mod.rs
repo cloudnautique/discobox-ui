@@ -37,6 +37,24 @@ fn rect_of(rt: &Runtime<State>, key: &str) -> [f32; 4] {
         .rect
 }
 
+/// The path of the agent terminal's region: the same node means the terminal wasn't remounted.
+fn terminal_path(a11y: &str) -> String {
+    let nodes: serde_json::Value = serde_json::from_str(a11y).unwrap();
+    nodes
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["t"] == "Agent terminal")
+        .map(|n| n["p"].as_str().unwrap().to_owned())
+        .expect("an agent terminal")
+}
+
+/// Where the control `part` of the port keyed `prefix…` is (its key ends in `inspector::port_bind`).
+fn find_port(rt: &Runtime<State>, prefix: &str, part: &str) -> Option<(f32, f32)> {
+    let key = rt.elements().into_iter().filter(|e| !e.exiting).filter_map(|e| e.key).find(|k| k.starts_with(prefix))?;
+    rt.find(&format!("{key}{part}"))
+}
+
 fn scene_of(s: &mut State) -> String {
     let taken = std::mem::replace(s, State::new(Vec::new(), Prefs::default()));
     let mut rt = Runtime::new(taken, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
@@ -261,6 +279,7 @@ mod onboarding_tests;
 mod panel_services_tests;
 mod panel_tests;
 mod purge;
+mod rail;
 mod recognise;
 mod sidebar;
 mod sidebar_resize;

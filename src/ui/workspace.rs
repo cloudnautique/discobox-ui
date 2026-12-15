@@ -120,7 +120,9 @@ pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El
         )
     } else {
         if s.files.visible() {
-            files_split(s, b, width, p)
+            // The room the split has: the rail's column is beside it.
+            let rail = if s.services_rail_showing() { super::psycho::rail::WIDTH + 1.0 } else { 0.0 };
+            files_split(s, b, width - rail, p)
         } else {
             super::audit_tools::companion(s, super::shells::panes(s, b, p), p)
         }
@@ -163,6 +165,12 @@ pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El
         body = body
             .child(hairline_v(p).key("panel-docked-line"))
             .child(col().key("panel-docked").w(super::psycho::panel::WIDTH).h_full().child(panel));
+    }
+    if s.services_rail_showing() {
+        let rail = s.psycho.render("servicesRail", &super::psycho::rail::model(s, h, b), p);
+        body = body
+            .child(hairline_v(p).key("services-rail-line"))
+            .child(col().key("services-rail").w(super::psycho::rail::WIDTH).h_full().child(rail));
     }
     let header = rune::memo(
         "js:ui:boxHeader",

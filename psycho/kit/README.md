@@ -8,7 +8,7 @@ stay in the view. Put styled reusable pieces and their named variants here.
 | File | Components |
 | --- | --- |
 | `text.tsx` | `Label`, `Caption`, `Heading`, `Muted`, and shared text styles |
-| `buttons.tsx` | `Button` (compact, prominent, menu, icon, primary, secondary, ghost; every text variant is labelled by `title`), `Link` |
+| `buttons.tsx` | `Button` (compact, prominent, menu, icon, rail, primary, secondary, ghost; every text variant is labelled by `title`), `Link` |
 | `cards.tsx` | `Card`, `Section` |
 | `notes.tsx` | `Note`, `Warning` |
 | `indicators.tsx` | `Pill`, `Dot`, `Light`, `ActivityMarker`, `Badge`, `StatusBadge` |

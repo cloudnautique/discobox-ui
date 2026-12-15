@@ -29,7 +29,7 @@ function PortRow({ m, port, showName, send }: { m: ServicesModel; port: Port; sh
     open = <Button variant="menu" key="open" title="Open" disabled={!m.canOpen} onPress={() => send({ type: "portMenu", ...target })} />;
   }
   return (
-    <col key={`port-${port.port}-${port.udp}`} w="full" gap={5} pad={10} fill="canvas" border="border" borderWidth={1} radius={7}>
+    <col key={`port-${port.port}-${port.udp}${port.bind}`} w="full" gap={5} pad={10} fill="canvas" border="border" borderWidth={1} radius={7}>
       {showName && port.name !== undefined && <text {...CALLOUT_MEDIUM}>{port.name}</text>}
       <row gap={6} align="center">
         <text {...CALLOUT} grow={1}>{`Box ${port.port} · ${port.proto.toUpperCase()}`}</text>

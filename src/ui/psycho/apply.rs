@@ -14,6 +14,9 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::OpenPort { .. }
         | Action::PortMenu { .. }
         | Action::CopyAddress { .. } => inspector::apply(s, action, tx),
+        Action::RailPort { .. }
+        | Action::RailServices {}
+        | Action::Shell { action: ShellAction::ToggleInspector {} } => rail::apply(s, action, tx),
         Action::SelectBox { .. }
         | Action::Boxes { action: BoxesAction::Confirm { .. } }
         | Action::Boxes { action: BoxesAction::ToggleArchived {} }
@@ -69,6 +72,7 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::ToggleHarnessReviewed {}
         | Action::SetTheme { .. }
         | Action::SetPref { .. }
+        | Action::CompactRailMenu {}
         | Action::TestNotification {}
         | Action::RestoreNormalRefresh {}
         | Action::SaveKeybindings {}

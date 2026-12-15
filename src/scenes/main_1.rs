@@ -19,6 +19,15 @@ pub(super) const SCENES: Scenes<State> = &[
         managers_scene(s, Some("demo-manager"));
         s.dock_panel(true);
     }),
+    ("shell-services-rail", |s| managers_scene(s, Some("demo-ui"))),
+    ("shell-inspector", |s| {
+        managers_scene(s, Some("demo-ui"));
+        s.toggle_inspector();
+    }),
+    ("shell-rail-hidden", |s| {
+        managers_scene(s, Some("demo-ui"));
+        s.prefs.inspector_compact_rail = false;
+    }),
     ("shell-files-split", |s| {
         managers_scene(s, Some("demo-ui"));
         s.jobs.set_inline(true);
