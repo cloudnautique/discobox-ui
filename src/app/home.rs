@@ -38,25 +38,6 @@ struct Seen {
     transient: bool,
 }
 
-/// A request being answered from Home's card (Allow once or Deny), until the server replies.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct InlineAnswer {
-    pub key: crate::approvals::Key,
-    pub deny: bool,
-    /// What the request asked, for the result line.
-    pub title: String,
-}
-
-/// The result of an inline answer, shown in the card's place for a moment before it leaves.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Answered {
-    pub title: String,
-    /// *Allowed once* or *Denied*.
-    pub result: String,
-    /// Wall time at which the card goes.
-    pub until: f64,
-}
-
 /// A GitHub credential the server holds, as far as naming one on a request needs.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Credential {
@@ -66,19 +47,12 @@ pub struct Credential {
     pub hosts: Vec<String>,
 }
 
-/// How long an answered card stays, in seconds.
-pub const ANSWERED_FOR: f64 = 2.0;
-
 #[derive(Default)]
 pub struct HomeState {
     /// The GitHub credentials each computer holds, read once per connection while a request that
     /// Home answers is showing.
     pub credentials: HashMap<String, Vec<Credential>>,
     asked_credentials: HashMap<String, u64>,
-    pub inline: Option<InlineAnswer>,
-    pub answered: Option<Answered>,
-    /// Why the last inline answer didn't go through: *Open Review to choose a credential.*
-    pub inline_error: Option<(crate::approvals::Key, String)>,
     /// Newest first, at most `FEED_LIMIT`.
     pub feed: VecDeque<FeedEntry>,
     /// Each computer's boxes at its last listing, by id.
@@ -295,7 +269,7 @@ impl State {
                             .map(|s| Credential {
                                 name: s.name().to_owned(),
                                 well_known: s.well_known().to_owned(),
-                                hosts: crate::approvals::secret_hosts(s.json()),
+                                hosts: crate::features::approvals::secret_hosts(s.json()),
                             })
                             .collect()
                     })
@@ -313,8 +287,7 @@ impl State {
     /// records when it was last seen.
     pub(crate) fn tick_home(&mut self, wall: f64) -> bool {
         self.read_home_credentials();
-        if self.shell.home.answered.as_ref().is_some_and(|a| wall >= a.until) {
-            self.shell.home.answered = None;
+        if self.approvals.expire_answered(wall) {
             return true;
         }
         let showing = self.home_showing();

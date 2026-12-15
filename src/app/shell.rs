@@ -5,8 +5,8 @@
 //! the server or changes what the window shows.
 
 use super::{Msg, State};
-use crate::approvals::Key as ApprovalKey;
 use crate::client::{Operation, Request, Result, decode};
+use crate::features::approvals::Key as ApprovalKey;
 use crate::prefs::ShellLayout;
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -1183,10 +1183,10 @@ mod tests {
         let mut s = shell_state();
         let key = s.approvals.rows().next().expect("the demo has requests").key.clone();
         s.review_approval_row(ApprovalKey { host: "demo".into(), kind: "credential".into(), id: "nope".into() });
-        assert!(!s.approvals.open, "a request that is gone opens nothing");
+        assert!(!s.approvals.open(), "a request that is gone opens nothing");
         s.review_approval_row(key.clone());
-        assert!(s.approvals.open);
-        assert_eq!(s.approvals.review.as_ref().map(|r| r.item.key.clone()), Some(key));
+        assert!(s.approvals.open());
+        assert_eq!(s.approvals.review().as_ref().map(|r| r.item().key.clone()), Some(key));
     }
 
     fn details(secret: serde_json::Value, rejections: serde_json::Value) -> serde_json::Value {

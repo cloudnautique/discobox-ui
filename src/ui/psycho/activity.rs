@@ -121,14 +121,14 @@ pub fn model(s: &State, h: &Host, b: &Sandbox, animate: bool) -> ActivityModel {
         let key = item.key.clone();
         let mut waiting = step("waiting", format!("Wants to {}", super::home::action_phrase(item)), String::new());
         let repo = item.github_repo();
-        let credential = crate::approvals::string(
+        let credential = crate::features::approvals::string(
             &item.data,
             "name",
-            crate::approvals::string(&item.data, "wellKnownId", "credential"),
+            crate::features::approvals::string(&item.data, "wellKnownId", "credential"),
         );
         let text = match repo {
             Some(repo) => format!("to {repo} with your {credential}"),
-            None => crate::approvals::string(&item.data, "justification", "").to_owned(),
+            None => crate::features::approvals::string(&item.data, "justification", "").to_owned(),
         };
         waiting.request = Some(StepRequest {
             host: key.host.clone(),
@@ -137,13 +137,12 @@ pub fn model(s: &State, h: &Host, b: &Sandbox, animate: bool) -> ActivityModel {
             text,
             inline: item.answerable_inline(),
             busy: s
-                .shell
-                .home
-                .inline
+                .approvals
+                .inline()
                 .as_ref()
                 .filter(|i| i.key == key)
                 .map(|i| if i.deny { "deny" } else { "allow" }.to_owned()),
-            error: s.shell.home.inline_error.as_ref().filter(|(k, _)| *k == key).map(|(_, m)| m.clone()),
+            error: s.approvals.inline_error().as_ref().filter(|(k, _)| *k == key).map(|(_, m)| m.clone()),
         });
         steps.push(waiting);
     }

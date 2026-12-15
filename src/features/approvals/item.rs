@@ -1,0 +1,327 @@
+use serde_json::Value;
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Key {
+    pub host: String,
+    pub kind: String,
+    pub id: String,
+}
+
+#[derive(Clone, PartialEq)]
+pub struct Item {
+    pub key: Key,
+    pub data: Value,
+}
+
+impl Item {
+    pub fn kind(&self) -> &str {
+        &self.key.kind
+    }
+
+    pub fn supported(&self) -> bool {
+        matches!(self.kind(), "credential" | "trust" | "refresh" | "adoption" | "apiAccess")
+            && self.data["id"].as_str().is_some_and(|id| !id.is_empty())
+    }
+
+    pub fn scoped(&self) -> bool {
+        self.kind() == "credential" && (!self.data["use"].is_null() || !self.data["delegate"].is_null())
+    }
+
+    pub fn consent(&self) -> bool {
+        matches!(self.kind(), "refresh" | "adoption" | "apiAccess")
+            || self.kind() == "credential" && self.data["reason"] == "refresh"
+    }
+
+    pub fn refresh(&self) -> bool {
+        self.kind() == "refresh" || self.kind() == "credential" && self.data["reason"] == "refresh"
+    }
+
+    pub fn sandbox(&self) -> &str {
+        string(&self.data, "requesterSandboxId", string(&self.data, "sandboxId", ""))
+    }
+
+    /// `owner/repo`, when this is a request for GitHub that reaches exactly one repository: a
+    /// policy that resolves to one, or routes that all name the same one on `github.com` or
+    /// `api.github.com`. Anything wider (GraphQL, other hosts, wildcards in the repository) is
+    /// `None`: those are answered in the sheet.
+    pub fn github_repo(&self) -> Option<String> {
+        if self.kind() != "credential" || self.consent() {
+            return None;
+        }
+        let mut repos: Vec<String> = Vec::new();
+        if !self.scoped() {
+            if self.data["wellKnownId"] != "github" {
+                return None;
+            }
+            let hosts = self.data["hosts"].as_array()?;
+            if hosts.is_empty() || !hosts.iter().all(|h| matches!(h.as_str(), Some("api.github.com" | "github.com"))) {
+                return None;
+            }
+            for (key, value) in self.data["policy"]["resolved"].as_object()? {
+                if key.ends_with(".repo") {
+                    repos.push(value.as_str()?.to_owned());
+                }
+            }
+        } else {
+            for part in ["use", "delegate"] {
+                for route in self.data[part]["routes"].as_array().into_iter().flatten() {
+                    repos.extend(route_repo(route.as_str()?)?);
+                }
+            }
+        }
+        repos.sort();
+        repos.dedup();
+        match repos.as_slice() {
+            [one]
+                if one.split_once('/').is_some_and(|(o, r)| !o.is_empty() && !r.is_empty() && !one.contains('*'))
+                    && crate::features::onboarding::slug(one).as_deref() == Some(one.as_str()) =>
+            {
+                repos.pop()
+            }
+            _ => None,
+        }
+    }
+
+    /// Allow once and Deny can answer this on Home: a repository-scoped GitHub request.
+    ///
+    /// Only when the card can say all of it: nothing to share on (no delegation), and the access
+    /// is one kind of action, not a mix such as *open a pull request* with a *push* beside it.
+    /// Anything else is answered in the sheet, which shows use and sharing apart.
+    pub fn answerable_inline(&self) -> bool {
+        self.supported() && self.github_repo().is_some() && self.data["delegate"].is_null() && self.one_action()
+    }
+
+    /// The access asked for is a single kind of thing, which `home::action_phrase` names whole.
+    fn one_action(&self) -> bool {
+        let routes = self.use_routes();
+        if routes.is_empty() {
+            // A policy: one plain statement says what it does; anything else is for Review.
+            return self.policy_action().is_some();
+        }
+        let mut kinds: Vec<Option<RouteKind>> = routes.iter().map(|r| RouteKind::of(r)).collect();
+        kinds.sort_unstable();
+        kinds.dedup();
+        matches!(kinds.as_slice(), [Some(_)])
+    }
+
+    /// What a policy request lets its holder do, when it is exactly one `allow` statement with one
+    /// action on one resource type that Home knows how to say (`read`, `issues`). Anything else (two
+    /// statements, a `deny`, several actions, an action or type not listed, extra conditions) is
+    /// `None`, so it is read in Review.
+    pub fn policy_action(&self) -> Option<(&'static str, &'static str)> {
+        let [statement] = self.data["policy"]["statements"].as_array()?.as_slice() else { return None };
+        let statement_keys = statement.as_object()?;
+        if statement_keys.keys().any(|k| !matches!(k.as_str(), "effect" | "actions" | "resource"))
+            || statement["effect"] != "allow"
+        {
+            return None;
+        }
+        let [action] = statement["actions"].as_array()?.as_slice() else { return None };
+        let resource = statement["resource"].as_object()?;
+        if resource.len() != 1 {
+            return None;
+        }
+        let verb = match action.as_str()? {
+            "read" => "read",
+            _ => return None,
+        };
+        let noun = match resource.get("type")?.as_str()? {
+            "issue" => "issues",
+            "pull_request" => "pull requests",
+            "repository" => "repository content",
+            _ => return None,
+        };
+        Some((verb, noun))
+    }
+
+    /// The parts of a request a person approves on the card, as one string to compare: what it
+    /// asks to use and to share, the repository, the hosts and the credential kind.
+    pub fn as_shown(&self) -> String {
+        let routes = |part: &str| -> Vec<String> {
+            let mut r: Vec<String> = self.data[part]["routes"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect();
+            r.sort();
+            r
+        };
+        format!(
+            "{}|use={:?}|delegate={:?}|policy={:?}|repo={:?}|hosts={:?}|wellKnown={:?}",
+            self.key.id,
+            routes("use"),
+            routes("delegate"),
+            self.data["policy"]["statements"],
+            self.github_repo(),
+            self.requested_hosts(),
+            self.data["wellKnownId"]
+        )
+    }
+
+    /// The hosts a request asks to reach: those of the routes it asks to use, or its own `hosts`.
+    pub fn requested_hosts(&self) -> Vec<String> {
+        let mut hosts: Vec<String> = if self.scoped() {
+            self.use_routes()
+                .iter()
+                .filter_map(|route| {
+                    let mut parts = route.split(' ');
+                    let mut first = parts.next()?;
+                    if first.chars().all(|c| c.is_ascii_uppercase() || c == ',') {
+                        first = parts.next()?;
+                    }
+                    Some(first.split('/').next()?.split(',').map(str::to_owned).collect::<Vec<_>>())
+                })
+                .flatten()
+                .collect()
+        } else {
+            self.data["hosts"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect()
+        };
+        hosts.sort();
+        hosts.dedup();
+        hosts
+    }
+
+    /// Whether a server secret is one Allow once may bind for this request: GitHub's own
+    /// (`wellKnownId` is `github`), whose routes cover every host the request reaches. The name
+    /// the box gave the request, or a secret that merely looks right, never decides it.
+    pub fn secret_fits(&self, secret: &Value) -> bool {
+        let wanted = self.requested_hosts();
+        !wanted.is_empty() && secret_fits_hosts(secret, &wanted)
+    }
+
+    /// The routes a request asks to use.
+    pub fn use_routes(&self) -> Vec<&str> {
+        self.data["use"]["routes"].as_array().into_iter().flatten().filter_map(Value::as_str).collect()
+    }
+
+    pub fn title(&self) -> String {
+        match self.kind() {
+            "trust" => format!("Trust {}", string(&self.data, "host", "certificate")),
+            "adoption" => "Allow this box to lead another box?".into(),
+            "apiAccess" => "Allow Discobox API access?".into(),
+            "refresh" => format!("Refresh {}", string(&self.data, "secretName", "credential")),
+            "credential" => {
+                let action = if self.refresh() { "Refresh" } else { "Approve" };
+                let name = string(&self.data, "name", string(&self.data, "wellKnownId", "credential"));
+                format!("{action} {name}")
+            }
+            other => format!("Review {other} request"),
+        }
+    }
+}
+
+/// What a GitHub route lets its holder do, for the few things Home can say in full. Everything
+/// else (any other method, a wildcard path, a bare all-method route, merges) is `None` and is
+/// answered in the sheet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum RouteKind {
+    /// `GET` / `HEAD` only, on `api.github.com` or on `github.com` itself.
+    Read,
+    /// Git over HTTPS (`github.com/<owner>/<repo>.git/…`).
+    Push,
+    /// `POST api.github.com/repos/<owner>/<repo>/pulls`, exactly.
+    PullRequest,
+}
+
+impl RouteKind {
+    pub fn of(route: &str) -> Option<Self> {
+        let mut parts = route.split(' ');
+        let first = parts.next()?;
+        let (methods, target) = if first.chars().all(|c| c.is_ascii_uppercase() || c == ',') {
+            (Some(first), parts.next()?)
+        } else {
+            (None, first)
+        };
+        if parts.next().is_some() || target.ends_with("=blocked") {
+            return None;
+        }
+        let (host, paths) = target.split_once('/')?;
+        let methods: Option<Vec<&str>> = methods.map(|m| m.split(',').collect());
+        match host {
+            "github.com" if methods.is_none() && paths.contains(".git/") => Some(Self::Push),
+            // The web side (pages, raw files, archives, a git fetch's GETs): reading, as on the API.
+            "github.com" if methods.as_ref().is_some_and(|m| m.iter().all(|m| matches!(*m, "GET" | "HEAD"))) => {
+                Some(Self::Read)
+            }
+            "api.github.com" => {
+                let methods = methods?;
+                if methods.iter().all(|m| matches!(*m, "GET" | "HEAD")) {
+                    return Some(Self::Read);
+                }
+                let single = !paths.contains(",/") && !paths.contains('*');
+                let segs: Vec<&str> = paths.split('/').collect();
+                (methods == ["POST"] && single && segs.len() == 4 && segs[0] == "repos" && segs[3] == "pulls")
+                    .then_some(Self::PullRequest)
+            }
+            _ => None,
+        }
+    }
+}
+
+/// The repositories one route names, or `None` when it reaches beyond a repository (another
+/// host, GraphQL or other extras, a blocked route).
+fn route_repo(route: &str) -> Option<Vec<String>> {
+    let mut parts = route.split(' ');
+    let mut first = parts.next()?;
+    if first.chars().all(|c| c.is_ascii_uppercase() || c == ',') {
+        first = parts.next()?;
+    }
+    if parts.next().is_some() || first.ends_with("=blocked") {
+        return None;
+    }
+    let (host, paths) = first.split_once('/')?;
+    let api = match host {
+        "api.github.com" => true,
+        "github.com" => false,
+        _ => return None,
+    };
+    let mut out = Vec::new();
+    for path in format!("/{paths}").split(",/") {
+        let mut seg = path.trim_start_matches('/').split('/');
+        if api && seg.next()? != "repos" {
+            return None;
+        }
+        let owner = seg.next()?;
+        let repo = seg.next()?.trim_end_matches(".git");
+        if owner.contains('*') || repo.contains('*') || owner.is_empty() || repo.is_empty() {
+            return None;
+        }
+        // GitHub's own characters only: nothing a box writes into a route reaches a card or a
+        // secret's routes as anything else.
+        let slug = format!("{owner}/{repo}");
+        if crate::features::onboarding::slug(&slug).as_deref() != Some(slug.as_str()) {
+            return None;
+        }
+        out.push(slug);
+    }
+    Some(out)
+}
+
+/// Whether a secret is GitHub's and its routes cover all of `wanted` (exact hosts).
+pub fn secret_fits_hosts(secret: &Value, wanted: &[String]) -> bool {
+    secret["wellKnownId"] == "github" && covers(&secret_hosts(secret), wanted)
+}
+
+/// Every host in `wanted` is one of `held`.
+pub fn covers(held: &[String], wanted: &[String]) -> bool {
+    wanted.iter().all(|w| held.iter().any(|h| h.eq_ignore_ascii_case(w)))
+}
+
+/// The hosts a secret's routes (and its own `host`) reach.
+pub fn secret_hosts(secret: &Value) -> Vec<String> {
+    secret["routes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|r| r["hosts"].as_array().into_iter().flatten())
+        .filter_map(Value::as_str)
+        .chain(secret["host"].as_str())
+        .map(str::to_ascii_lowercase)
+        .collect()
+}
+
+pub fn string<'a>(value: &'a Value, key: &str, fallback: &'a str) -> &'a str {
+    value[key].as_str().filter(|s| !s.is_empty()).unwrap_or(fallback)
+}

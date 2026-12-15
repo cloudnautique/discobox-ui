@@ -443,8 +443,8 @@ fn needs(s: &State, state: &str, wall: f64) -> Vec<HomeNeed> {
 }
 
 /// What the request would let the box do, as a verb phrase: *open a pull request*.
-pub fn action_phrase(item: &crate::approvals::Item) -> String {
-    use crate::approvals::RouteKind;
+pub fn action_phrase(item: &crate::features::approvals::Item) -> String {
+    use crate::features::approvals::RouteKind;
     let routes: Vec<&str> = ["use", "delegate"]
         .iter()
         .flat_map(|part| item.data[*part]["routes"].as_array().into_iter().flatten())
@@ -460,13 +460,13 @@ pub fn action_phrase(item: &crate::approvals::Item) -> String {
         [Some(kind)] if item.github_repo().is_some() => Some(*kind),
         _ => None,
     };
-    let name = crate::approvals::string(
+    let name = crate::features::approvals::string(
         &item.data,
         "name",
-        crate::approvals::string(&item.data, "wellKnownId", "a credential"),
+        crate::features::approvals::string(&item.data, "wellKnownId", "a credential"),
     );
     match item.kind() {
-        "trust" => format!("trust {}", crate::approvals::string(&item.data, "host", "a host")),
+        "trust" => format!("trust {}", crate::features::approvals::string(&item.data, "host", "a host")),
         "apiAccess" => "use the Discobox API".into(),
         "adoption" => "lead another box".into(),
         "credential" if kind == Some(RouteKind::PullRequest) => "open a pull request".into(),
@@ -482,12 +482,12 @@ pub fn action_phrase(item: &crate::approvals::Item) -> String {
 
 /// The name of the one credential the computer holds that is GitHub's and reaches every host the
 /// request does: what Allow once would bind. `None` when none or several do.
-pub fn credential_name(s: &State, item: &crate::approvals::Item) -> Option<String> {
+pub fn credential_name(s: &crate::cx::View, item: &crate::features::approvals::Item) -> Option<String> {
     let known = s.shell.home.credentials.get(&item.key.host).map(Vec::as_slice).unwrap_or_default();
     let wanted = item.requested_hosts();
-    let mut fitting = known
-        .iter()
-        .filter(|c| c.well_known == "github" && !wanted.is_empty() && crate::approvals::covers(&c.hosts, &wanted));
+    let mut fitting = known.iter().filter(|c| {
+        c.well_known == "github" && !wanted.is_empty() && crate::features::approvals::covers(&c.hosts, &wanted)
+    });
     match (fitting.next(), fitting.next()) {
         (Some(only), None) => Some(only.name.clone()),
         _ => None,
@@ -497,7 +497,7 @@ pub fn credential_name(s: &State, item: &crate::approvals::Item) -> Option<Strin
 /// The credential a request would use, as a phrase after *with your*: *GitHub token github-acme*
 /// when exactly one of the computer's own credentials is GitHub's and reaches every host the
 /// request does, else just *GitHub*. The name the box gave the request never chooses or names it.
-pub fn credential_phrase(s: &State, item: &crate::approvals::Item) -> String {
+pub fn credential_phrase(s: &crate::cx::View, item: &crate::features::approvals::Item) -> String {
     match credential_name(s, item) {
         Some(name) if name.to_lowercase().contains("token") => name,
         Some(name) => format!("GitHub token {name}"),
@@ -520,7 +520,7 @@ fn clip(text: &str, limit: usize) -> String {
 }
 
 /// *Triage 4 new issues wants to open a pull request*.
-pub fn request_title(s: &State, item: &crate::approvals::Item) -> String {
+pub fn request_title(s: &crate::cx::View, item: &crate::features::approvals::Item) -> String {
     let asking = s.host(&item.key.host).and_then(|h| h.find(item.sandbox()));
     // The box's name is its own words: cleaned and cut short so it can never push out or imitate
     // what the request is for, which is ours.
@@ -534,7 +534,7 @@ fn card(s: &State, needs: &[HomeNeed], wall: f64) -> (Option<NeedCard>, usize) {
     let Some(newest) = requests.last().copied() else { return (None, 0) };
     let more = requests.len() - 1;
     let HomeGo::Request { host, kind, id } = &newest.go else { return (None, 0) };
-    let key = crate::approvals::Key { host: host.clone(), kind: kind.clone(), id: id.clone() };
+    let key = crate::features::approvals::Key { host: host.clone(), kind: kind.clone(), id: id.clone() };
     let item = s.approvals.rows().find(|row| row.key == key);
     let Some(item) = item else {
         // The agent's proposal: a request with only its sheet.
@@ -553,16 +553,16 @@ fn card(s: &State, needs: &[HomeNeed], wall: f64) -> (Option<NeedCard>, usize) {
     };
     let h = s.host(host);
     let asking = h.and_then(|h| h.find(item.sandbox()));
-    let title = request_title(s, item);
+    let title = request_title(&s.view(), item);
     let action = action_phrase(item);
-    let credential = credential_phrase(s, item);
+    let credential = credential_phrase(&s.view(), item);
     let repo = item.github_repo();
     let mut detail = match &repo {
         Some(repo) => {
             let prep = if action.starts_with("push") || action.starts_with("open") { "to" } else { "in" };
             format!("{prep} {repo} with your {credential}")
         }
-        None => clip(crate::approvals::string(&item.data, "justification", ""), WORDS_LIMIT),
+        None => clip(crate::features::approvals::string(&item.data, "justification", ""), WORDS_LIMIT),
     };
     let when = item.data["createdAt"]
         .as_str()
@@ -579,8 +579,8 @@ fn card(s: &State, needs: &[HomeNeed], wall: f64) -> (Option<NeedCard>, usize) {
         detail = if detail.is_empty() { by } else { format!("{detail} \u{b7} {by}") };
     }
     let inline = item.answerable_inline();
-    let pending = s.shell.home.inline.as_ref().filter(|i| i.key == key).map(|i| if i.deny { "deny" } else { "allow" });
-    let error = s.shell.home.inline_error.as_ref().filter(|(k, _)| *k == key).map(|(_, m)| m.clone());
+    let pending = s.approvals.inline().as_ref().filter(|i| i.key == key).map(|i| if i.deny { "deny" } else { "allow" });
+    let error = s.approvals.inline_error().as_ref().filter(|(k, _)| *k == key).map(|(_, m)| m.clone());
     let card = NeedCard {
         id: newest.id.clone(),
         avatar: asking.and_then(|b| h.map(|h| boxes::item(s, h, b).avatar)),
@@ -702,9 +702,8 @@ pub fn model(s: &State, width: f32, animate: bool) -> HomeModel {
     let needs = needs(s, state, wall);
     let (card, more) = card(s, &needs, wall);
     let answered = s
-        .shell
-        .home
-        .answered
+        .approvals
+        .answered()
         .as_ref()
         .filter(|a| a.until > wall)
         .map(|a| AnsweredCard { title: a.title.clone(), result: a.result.clone() });
@@ -746,10 +745,8 @@ pub fn model(s: &State, width: f32, animate: bool) -> HomeModel {
 
 /// Home's own buttons.
 pub fn apply(s: &mut State, action: Action) {
-    match action {
-        Action::HomeReview { host } => s.review_held_boxes(&host),
-        Action::HomeAnswer { host, kind, id, deny } => s.answer_inline(crate::approvals::Key { host, kind, id }, deny),
-        _ => {}
+    if let Action::HomeReview { host } = action {
+        s.review_held_boxes(&host)
     }
 }
 

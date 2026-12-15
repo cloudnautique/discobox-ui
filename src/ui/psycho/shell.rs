@@ -6,7 +6,7 @@ use super::boxes::{self, BoxItem};
 use crate::app::State;
 use crate::app::managers::{self, Node};
 use crate::app::shell::{HarnessTab, Health};
-use crate::approvals::{Item, Key};
+use crate::features::approvals::{Item, Key};
 use rune::Tx;
 use serde::Serialize;
 
@@ -208,10 +208,10 @@ pub fn approval_short(item: &Item) -> String {
     match item.kind() {
         "apiAccess" => "Turn on Discobox API".into(),
         "credential" if !item.consent() => {
-            let name = crate::approvals::string(
+            let name = crate::features::approvals::string(
                 &item.data,
                 "name",
-                crate::approvals::string(&item.data, "wellKnownId", "credential"),
+                crate::features::approvals::string(&item.data, "wellKnownId", "credential"),
             );
             if item.data["delegate"].is_null() {
                 format!("Approve {name} access")
@@ -352,7 +352,6 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         Action::ShellHome {} => s.open_home(),
         Action::ShellNewManager {} => s.new_manager(),
         Action::ShellReview { host, kind, id } => s.review_approval_row(Key { host, kind, id }),
-        Action::ShellInbox {} => s.open_approvals(),
         Action::ShellSetup { target: SetupTarget::Harnesses } => s.open_harnesses(HarnessTab::Harnesses),
         Action::ShellSetup { target } => crate::settings::open(
             s,

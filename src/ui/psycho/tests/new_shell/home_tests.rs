@@ -219,8 +219,8 @@ fn home_is_what_the_window_opens_on_and_its_buttons_lead_where_the_sidebars_do()
     let mut rt = runtime(shell());
     let newest = rt.state.approvals.rows().last().unwrap().key.clone();
     press(&mut rt, "home-card-review");
-    assert!(rt.state.approvals.open);
-    assert_eq!(rt.state.approvals.review.as_ref().map(|r| r.item.key.clone()), Some(newest));
+    assert!(rt.state.approvals.open());
+    assert_eq!(rt.state.approvals.review().as_ref().map(|r| r.item().key.clone()), Some(newest));
     // The box in error opens.
     let mut rt = runtime(shell());
     press(&mut rt, "home-need-go-error-demo-demo-tests");

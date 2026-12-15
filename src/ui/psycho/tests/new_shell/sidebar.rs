@@ -109,8 +109,8 @@ fn pressing_a_row_opens_it_and_review_opens_the_sheet() {
     press(&mut rt, "side-box-demo-demo-manager");
     assert_eq!(rt.state.selected.as_ref().map(|b| b.id.as_str()), Some("demo-manager"), "a manager opens its box");
     press(&mut rt, "side-needs-demo-credential-demo-request");
-    assert!(rt.state.approvals.open);
-    assert_eq!(rt.state.approvals.review.as_ref().map(|r| r.item.key.id.clone()).as_deref(), Some("demo-request"));
+    assert!(rt.state.approvals.open());
+    assert_eq!(rt.state.approvals.review().as_ref().map(|r| r.item().key.id.clone()).as_deref(), Some("demo-request"));
 }
 
 /// The approval sheet names the box the way the sidebar does, not by its id.
@@ -162,17 +162,21 @@ fn home_all_and_plus_do_what_the_sidebar_says() {
     assert_eq!(rt.state.shell.page, crate::app::shell::Page::Home);
     let mut rt = runtime(shell());
     press(&mut rt, "side-inbox-open");
-    assert!(rt.state.approvals.open && rt.state.approvals.review.is_none(), "All opens the inbox");
+    assert!(rt.state.approvals.open() && rt.state.approvals.review().is_none(), "All opens the inbox");
 }
 
 #[test]
 fn an_answered_approval_leaves_the_sidebar_without_a_refresh() {
-    use crate::approvals::Update;
+    use crate::features::approvals::Update;
     let mut s = shell();
     assert_eq!(crate::ui::psycho::shell::model(&s, false).needs.len(), 4);
     let generation = s.hosts[0].generation;
     let left: Vec<_> = s.approvals.host_items("demo").filter(|i| i.key.id != "demo-request").cloned().collect();
-    s.apply(crate::app::Msg::Approvals { host: "demo".into(), generation, update: Update::Inbox(Ok(left)) }, 1.0);
+    s.apply(
+        crate::features::approvals::ApprovalsMsg { host: "demo".into(), generation, update: Update::Inbox(Ok(left)) }
+            .into(),
+        1.0,
+    );
     assert_eq!(crate::ui::psycho::shell::model(&s, false).needs.len(), 3);
     says(&scene(s), &["Needs you"]);
 }

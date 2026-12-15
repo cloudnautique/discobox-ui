@@ -353,7 +353,6 @@ pub fn apply(s: &mut State, action: Action) {
                 s.select(key.as_ref());
             }
         }
-        Action::ReviewWorker { key } => s.open_box_approvals(key.host, key.id),
         Action::ManagerReport { path } => s.select_manager_report(&path),
         Action::ManagerReportInFiles {} => {
             s.set_manager_tab(ManagerTab::Files);

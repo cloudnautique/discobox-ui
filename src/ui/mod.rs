@@ -109,7 +109,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if s.onboarding.sheet() && s.managers_shell() {
         root = root.child(proposal_sheet::view(s, &p));
     }
-    if s.approvals.open {
+    if s.approvals.open() {
         root = root.child(approvals::sheet(s, &p));
     }
     if let Some(preview) = &s.files.preview {

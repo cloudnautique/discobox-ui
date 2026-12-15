@@ -140,7 +140,7 @@ impl ApiClient {
                     "The credential or its bindings changed; reload and review the effect before applying.",
                 ));
             }
-            if let Some(conflict) = crate::approvals::binding_conflict(&metadata, candidate) {
+            if let Some(conflict) = crate::features::approvals::binding_conflict(&metadata, candidate) {
                 return Err(ClientError::new(conflict));
             }
             Some(candidate)

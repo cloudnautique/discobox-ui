@@ -384,7 +384,7 @@ impl Onboarding {
     pub fn tick(&mut self, cx: &mut Cx) {
         let Some(agent) = self.agent.clone() else { return };
         let now = cx.now;
-        if cx.view().approvals.count_for_box(&agent.host, &agent.id) > 0 {
+        if cx.view().approvals_for_box(&agent.host, &agent.id) > 0 {
             self.seen_request = true;
         }
         self.copy_staged_files(cx);

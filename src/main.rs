@@ -8,7 +8,6 @@ mod activity;
 mod api;
 mod app;
 mod app_icon;
-mod approvals;
 mod client;
 mod credentials;
 mod cx;
@@ -613,7 +612,7 @@ fn home_card_scene(s: &mut State) {
         for _ in 0..4 {
             s.tick(1.0);
         }
-        s.approvals.review = None;
+        s.approvals.leave_review();
     }
     s.jobs.set_inline(false);
 }

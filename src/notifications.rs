@@ -2,7 +2,7 @@
 
 use crate::activity::{self, ActivityState, Power};
 use crate::app::{Host, Msg, State};
-use crate::approvals::{Approvals, Item as PendingApproval};
+use crate::features::approvals::{Approvals, Item as PendingApproval};
 use crate::model::Sandbox;
 use crate::work::{self, WorkState};
 use std::collections::{HashMap, HashSet};
@@ -424,7 +424,11 @@ mod tests {
     #[test]
     fn approval_banners_exclude_payloads_and_do_not_repeat_while_pending() {
         let approval = PendingApproval {
-            key: crate::approvals::Key { host: "local".into(), kind: "credential".into(), id: "request-1".into() },
+            key: crate::features::approvals::Key {
+                host: "local".into(),
+                kind: "credential".into(),
+                id: "request-1".into(),
+            },
             data: json!({
                 "id": "request-1", "status": "pending", "sandboxId": "box-1", "name": "GitHub",
                 "value": "never show this", "justification": "private details"

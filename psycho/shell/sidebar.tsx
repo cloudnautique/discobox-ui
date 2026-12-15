@@ -251,7 +251,7 @@ export function shellSidebar(_view: unknown, m: ShellSidebarModel) {
             <Label>Needs you</Label>
             <Badge count={m.needs.length} />
             <box grow={1} />
-            <Link k="side-inbox-open" onPress={() => dispatch({ type: "shellInbox" })}>All</Link>
+            <Link k="side-inbox-open" onPress={() => dispatch({ type: "approvals", action: { op: "inbox" } })}>All</Link>
           </row>
           {m.loaded && m.needs.length === 0 && !m.needsUnreadable && !m.needsUnread && <Empty>Nothing needs you.</Empty>}
           {m.needs.length === 0 && m.needsUnreadable && <Empty>Couldn’t read requests.</Empty>}

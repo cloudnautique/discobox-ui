@@ -9,8 +9,8 @@
 
 use crate::api::Api;
 use crate::app::shell::{Page, Shell};
-use crate::app::{BoxRef, Host, Msg};
-use crate::approvals::Approvals;
+use crate::app::{BoxRef, Host, Msg, Presence};
+use crate::features::approvals::Approvals;
 use crate::features::harness::Harness;
 use crate::jobs::{Jobs, Scope, Scoped};
 use crate::ledger::Ledger;
@@ -55,6 +55,8 @@ pub enum Effect {
     RereadHarness { host: String, harness: String },
     /// Something the GitHub access flow does.
     Github(crate::features::github::Command),
+    /// The computer's approval queue changed (or was confirmed unchanged): box notifications follow.
+    ApprovalNotices { host: String, now: f64 },
     /// Asks for itself again: only for the test of the depth limit.
     #[cfg(test)]
     Cycle,
@@ -96,8 +98,11 @@ pub struct View<'a> {
     pub hosts: &'a [Host],
     pub prefs: &'a Prefs,
     pub shell: &'a Shell,
-    pub approvals: &'a Approvals,
+    /// The approval queue. Absent while the approvals feature itself is being called (it reads its
+    /// own state directly).
+    pub approvals: Option<&'a Approvals>,
     pub selected: Option<&'a BoxRef>,
+    pub presence: Presence,
     /// What this desktop recorded making.
     pub ledger: &'a Ledger,
     /// The harness checks and sign-in. Absent while the harness feature itself is being called
@@ -124,6 +129,19 @@ impl<'a> View<'a> {
         self.host(&r.host)?.find(&r.id)
     }
 
+    /// How many requests wait on a box.
+    pub fn approvals_for_box(&self, host: &str, box_id: &str) -> usize {
+        self.approvals.map_or(0, |a| a.count_for_box(host, box_id))
+    }
+
+    /// The computer the person is working with: the selected box's, else the one in scope, else the first.
+    pub fn active_host(&self) -> Option<&'a Host> {
+        self.selected
+            .and_then(|r| self.host(&r.host))
+            .or_else(|| self.prefs.scope.as_ref().and_then(|s| self.host(s)))
+            .or_else(|| self.hosts.first())
+    }
+
     pub fn page(&self) -> Page {
         self.shell.page
     }
@@ -142,8 +160,9 @@ pub struct Cx<'a> {
     pub now: f64,
     hosts: &'a [Host],
     shell: &'a Shell,
-    approvals: &'a Approvals,
+    approvals: Option<&'a Approvals>,
     selected: Option<&'a BoxRef>,
+    presence: Presence,
     ledger: &'a Ledger,
     harness: Option<&'a Harness>,
     prefs: &'a mut Prefs,
@@ -161,8 +180,9 @@ impl<'a> Cx<'a> {
         now: f64,
         hosts: &'a [Host],
         shell: &'a Shell,
-        approvals: &'a Approvals,
+        approvals: Option<&'a Approvals>,
         selected: Option<&'a BoxRef>,
+        presence: Presence,
         ledger: &'a Ledger,
         harness: Option<&'a Harness>,
         prefs: &'a mut Prefs,
@@ -178,6 +198,7 @@ impl<'a> Cx<'a> {
             shell,
             approvals,
             selected,
+            presence,
             ledger,
             harness,
             prefs,
@@ -198,6 +219,7 @@ impl<'a> Cx<'a> {
             shell: self.shell,
             approvals: self.approvals,
             selected: self.selected,
+            presence: self.presence,
             ledger: self.ledger,
             harness: self.harness,
         }
@@ -261,19 +283,24 @@ impl<'a> Cx<'a> {
 #[macro_export]
 macro_rules! cx {
     ($state:expr) => {
-        $crate::cx!($state, Some(&$state.harness))
+        $crate::cx!(@build $state, Some(&$state.harness), Some(&$state.approvals))
     };
     // For the harness feature's own calls, which hold `&mut` to it: it isn't lent to itself.
     ($state:expr, without_harness) => {
-        $crate::cx!($state, None)
+        $crate::cx!(@build $state, None, Some(&$state.approvals))
     };
-    ($state:expr, $harness:expr) => {
+    // Likewise for the approvals feature.
+    ($state:expr, without_approvals) => {
+        $crate::cx!(@build $state, Some(&$state.harness), None)
+    };
+    (@build $state:expr, $harness:expr, $approvals:expr) => {
         $crate::cx::Cx::new(
             $state.now,
             &$state.hosts,
             &$state.shell,
-            &$state.approvals,
+            $approvals,
             $state.selected.as_ref(),
+            $state.presence,
             &$state.ledger,
             $harness,
             &mut $state.prefs,
@@ -296,8 +323,9 @@ macro_rules! view {
             hosts: &$state.hosts,
             prefs: &$state.prefs,
             shell: &$state.shell,
-            approvals: &$state.approvals,
+            approvals: Some(&$state.approvals),
             selected: $state.selected.as_ref(),
+            presence: $state.presence,
             ledger: &$state.ledger,
             harness: Some(&$state.harness),
         }
@@ -320,7 +348,22 @@ mod tests {
         notice: &'a mut Option<(String, bool)>,
         effects: &'a mut Effects,
     ) -> Cx<'a> {
-        Cx::new(1.0, hosts, shell, approvals, None, ledger, None, prefs, patched, jobs, notice, effects, 0)
+        Cx::new(
+            1.0,
+            hosts,
+            shell,
+            Some(approvals),
+            None,
+            Presence::Focused,
+            ledger,
+            None,
+            prefs,
+            patched,
+            jobs,
+            notice,
+            effects,
+            0,
+        )
     }
 
     #[test]

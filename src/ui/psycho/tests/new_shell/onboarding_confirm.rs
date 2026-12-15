@@ -73,7 +73,7 @@ fn not_now_leaves_a_needs_you_item_that_reopens_the_sheet() {
     let mut s2 = proposed_step();
     s2.dismiss_proposal_sheet();
     s2.open_home();
-    let key = crate::approvals::Key { host: need.host.clone(), kind: need.kind.clone(), id: need.id.clone() };
+    let key = crate::features::approvals::Key { host: need.host.clone(), kind: need.kind.clone(), id: need.id.clone() };
     s2.review_approval_row(key);
     assert!(s2.onboarding.sheet());
     // The Getting started row: step 2 with the proposal card.

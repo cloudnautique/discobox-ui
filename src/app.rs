@@ -6,6 +6,7 @@
 //! own; the sidebar shows one of them or all of them (the scope).
 
 pub mod actions;
+mod approvals_glue;
 pub mod audit_tools;
 pub mod editor;
 mod harness_glue;
@@ -398,11 +399,7 @@ pub enum Msg {
         epoch: u64,
         update: crate::services::Update,
     },
-    Approvals {
-        host: String,
-        generation: u64,
-        update: crate::approvals::Update,
-    },
+    Approvals(Box<crate::features::approvals::ApprovalsMsg>),
     Files {
         identity: crate::files::Identity,
         sequence: u64,
@@ -528,7 +525,7 @@ pub struct State {
     pub shell_dialog: Option<shells::ShellDialog>,
     shell_layouts: std::collections::HashMap<BoxRef, shells::ShellLayout>,
     shell_operations: std::collections::HashMap<BoxRef, u64>,
-    pub approvals: crate::approvals::Approvals,
+    pub approvals: crate::features::approvals::Approvals,
     pub files: crate::files::Browser,
     pub usage: crate::usage::Usage,
     pub desktops: crate::desktop::workspace::Desktops,
@@ -615,7 +612,7 @@ impl State {
             task_rail: Default::default(),
             editor: Default::default(),
             extras: Default::default(),
-            approvals: crate::approvals::Approvals::default(),
+            approvals: crate::features::approvals::Approvals::default(),
             usage: crate::usage::Usage::default(),
             terminal: None,
             terminal_cache: Vec::new(),
@@ -706,15 +703,16 @@ impl State {
             hosts: &self.hosts,
             prefs: &self.prefs,
             shell: &self.shell,
-            approvals: &self.approvals,
+            approvals: Some(&self.approvals),
             selected: self.selected.as_ref(),
+            presence: self.presence,
             ledger: &self.ledger,
             harness: Some(&self.harness),
         }
     }
 
     pub fn inventory_view_revision(&self) -> (u64, u64, u64) {
-        (self.inventory_revision, self.approvals.revision, self.activity_revision)
+        (self.inventory_revision, self.approvals.revision(), self.activity_revision)
     }
 
     pub fn work_families(&self) -> Rc<[Rc<work::Family>]> {
@@ -866,6 +864,7 @@ impl State {
                     h.boxes.push(*sandbox);
                 }
             }
+            Effect::ApprovalNotices { host, now } => self.approval_notices_changed(&host, now),
             Effect::OpenOnboarding(step) => self.open_onboarding(step),
             Effect::LedgerRecord { address, id, purpose } => self.ledger.record(&address, &id, purpose),
             Effect::LedgerForget { address, id } => self.ledger.forget(&address, &id),
@@ -1418,7 +1417,7 @@ impl State {
         match msg {
             Msg::Services { slot, epoch, update } => self.apply_services(slot, epoch, update, now),
             Msg::Terminal { scope, event } => self.apply_terminal(&scope, event),
-            Msg::Approvals { host, generation, update } => self.apply_approvals(host, generation, update, now),
+            Msg::Approvals(message) => self.update_approvals(*message, now),
             Msg::Editor(update) => match *update {
                 editor::Update::Discovered { id, launchers, cli } => self.apply_editor_discovery(id, launchers, cli),
                 update => {
@@ -1443,7 +1442,7 @@ impl State {
     fn apply_other(&mut self, msg: Msg, now: f64) {
         match msg {
             Msg::Services { .. }
-            | Msg::Approvals { .. }
+            | Msg::Approvals(_)
             | Msg::ReadFinished { .. }
             | Msg::Editor(_)
             | Msg::Terminal { .. } => unreachable!(),
@@ -3002,7 +3001,7 @@ mod tests {
         assert!(runtime.accessibility_action(key, rune::accesskit::Action::Click, None));
         runtime.frame(0.0);
         let s = &runtime.state;
-        assert_eq!(s.approvals.box_scope.as_ref(), Some(&(worker.host, worker.id)));
+        assert_eq!(s.approvals.box_scope().as_ref(), Some(&(worker.host, worker.id)));
         assert_eq!(s.approvals.rows().next().unwrap().key.id, "demo-worker-consent");
 
         runtime.state.close_approvals();
@@ -4808,7 +4807,7 @@ mod tests {
         assert!(!Rc::ptr_eq(&initial, &s.work_families()));
         let inventory_changed = s.work_families();
 
-        s.approvals.revision += 1;
+        s.approvals.bump_revision();
         assert!(!Rc::ptr_eq(&inventory_changed, &s.work_families()));
         let approvals_changed = s.work_families();
         s.prefs.scope = Some("local".into());

@@ -131,10 +131,6 @@ pub enum Action {
     OpenWorker {
         key: BoxKey,
     },
-    /// *Review approvals* on a worker: its pending requests.
-    ReviewWorker {
-        key: BoxKey,
-    },
     /// A pill: opens the panel at a section.
     OpenPanel {
         tab: crate::app::shell::PanelTab,
@@ -299,19 +295,14 @@ pub enum Action {
         kind: String,
         id: String,
     },
-    /// *All* beside Needs you: every pending request.
-    ShellInbox {},
     // Home (`home.rs`).
     /// *Review* under a computer: selects its stopped boxes that hold a lot of disk.
     HomeReview {
         host: String,
     },
-    /// *Allow once* (`deny` false) or *Deny* on Home's card, for a repository-scoped GitHub request.
-    HomeAnswer {
-        host: String,
-        kind: String,
-        id: String,
-        deny: bool,
+    /// What a person does to the approval queue (`features/approvals`).
+    Approvals {
+        action: crate::features::approvals::ApprovalsAction,
     },
     /// The brand row, where the window has no toolbar menu of its own (not macOS).
     ShellMenu {},

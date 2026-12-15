@@ -51,7 +51,7 @@ function Worker({ w, animate }: { w: WorkerRow; animate: boolean }) {
       <row gap={10} align="center">
         <Link k={`worker-open-${b.key.box}`} onPress={() => dispatch({ type: "openWorker", key: b.key })}>Open box →</Link>
         {w.needs > 0 && (
-          <Btn k={`worker-review-${b.key.box}`} kind="primary" onPress={() => dispatch({ type: "reviewWorker", key: b.key })}>
+          <Btn k={`worker-review-${b.key.box}`} kind="primary" onPress={() => dispatch({ type: "approvals", action: { op: "reviewBox", host: b.key.host, id: b.key.box } })}>
             {`Review approvals (${w.needs})`}
           </Btn>
         )}

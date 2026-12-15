@@ -1,6 +1,6 @@
 use super::*;
 
-fn key_of(s: &State, id: &str) -> crate::approvals::Key {
+fn key_of(s: &State, id: &str) -> crate::features::approvals::Key {
     s.approvals.rows().find(|r| r.key.id == id).unwrap().key.clone()
 }
 
@@ -187,15 +187,15 @@ fn allow_once_approves_only_what_the_card_showed() {
             s.tick(f64::from(t));
         }
         if !request && !secret {
-            assert!(s.shell.home.inline_error.is_none(), "{:?}", s.shell.home.inline_error);
-            assert_eq!(s.shell.home.answered.as_ref().map(|a| a.result.as_str()), Some("Allowed once"), "control");
+            assert!(s.approvals.inline_error().is_none(), "{:?}", s.approvals.inline_error());
+            assert_eq!(s.approvals.answered().as_ref().map(|a| a.result.as_str()), Some("Allowed once"), "control");
             continue;
         }
         let (k, message) =
-            s.shell.home.inline_error.clone().unwrap_or_else(|| panic!("{request} {secret}: it went through"));
+            s.approvals.inline_error().clone().unwrap_or_else(|| panic!("{request} {secret}: it went through"));
         assert_eq!((k, message.as_str()), (key.clone(), "The request changed. Open Review."));
         assert!(s.approvals.rows().any(|r| r.key == key), "{request} {secret}: the request is still waiting");
-        assert!(s.shell.home.answered.is_none());
+        assert!(s.approvals.answered().is_none());
     }
 }
 
@@ -209,7 +209,7 @@ fn a_box_cannot_dress_up_a_request_with_its_own_words() {
     let long_name = format!("\u{202E}evil\u{0007}\n{}", "x".repeat(500));
     s.edit_host_inventory("demo").unwrap().boxes.iter_mut().find(|b| b.id == asking).unwrap().meta =
         Some(crate::model::Metadata { name: Some(long_name), ..Default::default() });
-    let title = home::request_title(&s, &item);
+    let title = home::request_title(&s.view(), &item);
     assert!(title.ends_with(" wants to read the repository"), "the action is never cut off: {title}");
     assert!(title.chars().count() < 100, "{}", title.chars().count());
     assert!(!title.chars().any(|c| c.is_control() || c == '\u{202E}'), "{title:?}");
@@ -287,11 +287,11 @@ fn allow_once_answers_a_scoped_request_without_opening_the_sheet_and_the_result_
     for t in 6..12 {
         s.tick(f64::from(t));
     }
-    assert!(!s.approvals.open && s.approvals.review.is_none(), "the sheet never opened");
+    assert!(!s.approvals.open() && s.approvals.review().is_none(), "the sheet never opened");
     assert!(s.approvals.rows().all(|r| r.key != key), "the request is answered");
-    let answered = s.shell.home.answered.clone().expect("the result shows in place");
+    let answered = s.approvals.answered().clone().expect("the result shows in place");
     assert_eq!(answered.result, "Allowed once");
-    assert!(s.shell.home.inline.is_none());
+    assert!(s.approvals.inline().is_none());
     let m = home::model(&s, 1200.0, false);
     assert_eq!(m.answered.map(|a| a.result).as_deref(), Some("Allowed once"));
     // After two seconds the card is gone.
@@ -308,10 +308,10 @@ fn deny_answers_inline_and_a_request_that_needs_the_sheet_is_left_alone() {
         s.tick(f64::from(t));
     }
     assert!(s.approvals.rows().all(|r| r.key != key));
-    assert_eq!(s.shell.home.answered.as_ref().map(|a| a.result.as_str()), Some("Denied"));
+    assert_eq!(s.approvals.answered().as_ref().map(|a| a.result.as_str()), Some("Denied"));
     // A trust request has no inline answer: asking changes nothing.
     let trust = s.approvals.rows().find(|r| r.key.kind == "trust").unwrap().key.clone();
     s.answer_inline(trust.clone(), false);
-    assert!(s.approvals.review.is_none() && s.shell.home.inline.is_none());
+    assert!(s.approvals.review().is_none() && s.approvals.inline().is_none());
     assert!(s.approvals.rows().any(|r| r.key == trust));
 }

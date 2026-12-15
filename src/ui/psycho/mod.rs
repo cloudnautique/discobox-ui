@@ -269,8 +269,8 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         Action::SetManagerTab { .. }
         | Action::ManagerReport { .. }
         | Action::ManagerReportInFiles {}
-        | Action::OpenWorker { .. }
-        | Action::ReviewWorker { .. } => managers::apply(s, action),
+        | Action::OpenWorker { .. } => managers::apply(s, action),
+        Action::Approvals { action } => s.act_approvals(action),
         Action::OpenPanel { .. } | Action::TogglePanel {} | Action::DockPanel { .. } => panel::apply(s, action),
         Action::PanelBoxMenu {} => {
             if let Some(tx) = tx {
@@ -350,13 +350,12 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         Action::ShellHome {}
         | Action::ShellNewManager {}
         | Action::ShellReview { .. }
-        | Action::ShellInbox {}
         | Action::ShellMenu {}
         | Action::ToggleSidebar { .. }
         | Action::OpenPoolResources { .. }
         | Action::ComputerMenu {}
         | Action::ShellSetup { .. } => shell::apply(s, action, tx),
-        Action::HomeReview { .. } | Action::HomeAnswer { .. } => home::apply(s, action),
+        Action::HomeReview { .. } => home::apply(s, action),
         Action::OnboardingCancel {} | Action::Onboarding { .. } | Action::Github { .. } => onboarding::apply(s, action),
         Action::HarnessesTab { .. }
         | Action::HarnessMakeDefault { .. }

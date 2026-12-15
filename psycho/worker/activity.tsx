@@ -17,7 +17,7 @@ function Marker({ state, animate }: { state: string; animate: boolean }) {
 function StepRow({ st, last, animate }: { st: Step; last: boolean; animate: boolean }) {
   const r = st.request;
   const answer = (deny: boolean) => () =>
-    r !== undefined && dispatch({ type: "homeAnswer", host: r.host, kind: r.kind, id: r.id, deny });
+    r !== undefined && dispatch({ type: "approvals", action: { op: "answerInline", host: r.host, kind: r.kind, id: r.id, deny } });
   const busy = r?.busy !== undefined;
   return (
     <row key={`step-${st.title}-${st.when}`} w="full" gap={14} align="stretch">

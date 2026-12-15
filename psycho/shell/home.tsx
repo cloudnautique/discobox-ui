@@ -137,7 +137,7 @@ function Needs({ needs, heading }: { needs: HomeNeed[]; heading: boolean }) {
 function NeedCardView({ c }: { c: NeedCard }) {
   const busy = c.busy !== undefined;
   const g = c.go;
-  const answer = (deny: boolean) => () => g.to === "request" && dispatch({ type: "homeAnswer", host: g.host, kind: g.kind, id: g.id, deny });
+  const answer = (deny: boolean) => () => g.to === "request" && dispatch({ type: "approvals", action: { op: "answerInline", host: g.host, kind: g.kind, id: g.id, deny } });
   const review = go(g);
   return (
     <col key="home-needs-card" w="full" px={18} py={16} gap={10} radius={16} fill="surface" border="activity-attention" borderWidth={1.5}
@@ -365,7 +365,7 @@ export function home(_view: unknown, m: HomeModel) {
         {m.answered === undefined && m.card !== undefined && <NeedCardView c={m.card} />}
         {m.more > 0 && (
           <row key="home-more" w="full" px={4} gap={6} align="center">
-            <Link k="home-more-needs" onPress={() => dispatch({ type: "shellInbox" })}>{`${m.more} more need you`}</Link>
+            <Link k="home-more-needs" onPress={() => dispatch({ type: "approvals", action: { op: "inbox" } })}>{`${m.more} more need you`}</Link>
           </row>
         )}
         <Needs needs={m.needs.filter((n) => n.go.to !== "request")} heading={m.card === undefined && m.answered === undefined} />
