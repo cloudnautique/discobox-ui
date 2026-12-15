@@ -20,6 +20,10 @@ const VERBS: [&str; 3] = ["Running ", "Writing ", "Reading "];
 pub fn shown(stored: &str) -> Shown {
     // A spinner frame in front: Braille patterns, U+2800–U+28FF, and the spaces after them.
     let name = stored.trim_start_matches(|c: char| ('\u{2800}'..='\u{28FF}').contains(&c)).trim_start();
+    // A name that is only a spinner keeps what was stored: never an empty name.
+    if name.is_empty() {
+        return Shown { name: stored.to_owned(), doing: None };
+    }
     // The first known ending wins: a status can itself hold a colon (*Running cd /work: …*).
     let mut at = 0;
     while let Some(found) = name[at..].find(": ") {
@@ -49,6 +53,12 @@ fn is_status(tail: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_name_that_is_only_a_spinner_is_never_empty() {
+        assert_eq!(shown("\u{280b}").name, "\u{280b}");
+        assert_eq!(shown("\u{280b}  ").name, "\u{280b}  ");
+    }
 
     fn split(s: &str) -> (String, Option<String>) {
         let s = shown(s);

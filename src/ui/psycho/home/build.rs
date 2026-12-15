@@ -281,7 +281,8 @@ pub(super) fn worker(s: &State, h: &Host, b: &Sandbox, wall: f64) -> HomeWorker 
     HomeWorker {
         key: BoxKey::of(h, b),
         name: crate::features::boxes::names::shown(b.title()).name,
-        doing: crate::features::boxes::names::shown(b.title()).doing,
+        // A stopped worker is doing nothing, whatever its name last said.
+        doing: crate::features::boxes::names::shown(b.title()).doing.filter(|_| b.has_running_runtime()),
         item: boxes::item(s, h, b),
         state: agent_state(b, wall).into(),
         diff: if b.tag("ready").is_some() { "ready".into() } else { "\u{2014}".into() },
