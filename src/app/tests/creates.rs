@@ -163,3 +163,21 @@ fn an_old_success_does_not_change_the_scope_of_a_draft_that_is_not_its_own() {
     assert_eq!(s.prefs.scope.as_deref(), Some("other"), "scope untouched");
     assert!(s.host("lab").unwrap().boxes().iter().any(|b| b.id == "demo-new-1"), "but the box is listed");
 }
+
+/// cx3:t18. The same peer key now answers for another project: a creation from the earlier one is
+/// not listed or selected there.
+#[test]
+fn a_creation_from_another_project_is_not_listed_in_this_one() {
+    let (mut s, _server) = lab();
+    s.open_new_box();
+    s.tick(0.0);
+    s.new_box.as_mut().unwrap().repository = TextEdit::new("example/project");
+    s.create_new_box();
+    *s.hosts.find_mut("lab").unwrap().project_id_mut() = Some("another-project".into());
+    for _ in 0..4 {
+        s.tick(0.0);
+    }
+    assert!(!s.host("lab").unwrap().boxes().iter().any(|b| b.id == "demo-new-1"), "not listed in B");
+    assert!(s.selected_box().is_none_or(|(_, b)| b.id != "demo-new-1"), "not selected");
+    assert!(s.notice.as_ref().is_some_and(|(m, _)| m.contains("demo-new-1")), "and the person is told");
+}

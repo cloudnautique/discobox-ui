@@ -166,7 +166,12 @@ impl State {
         let target = BoxRef::new(&host, &box_.id);
         // On the same server the box is listed, whichever connection made it; on a replaced one
         // (another server answering to the name) it isn't ours to show.
-        let same = self.host(&host).is_some_and(|h| created_on.as_deref() == Some(h.server_key().as_str()));
+        // And only in the project it was made in: a peer can switch its default project without
+        // changing its key (cx3:t18).
+        let same = self.host(&host).is_some_and(|h| {
+            created_on.as_deref() == Some(h.server_key().as_str())
+                && h.project_id().is_none_or(|p| p == box_.project_id)
+        });
         if !same {
             self.notice = Some((
                 format!("The box {} was made, but its computer has changed. Refresh to find it.", box_.id),
