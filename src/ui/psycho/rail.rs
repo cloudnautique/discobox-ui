@@ -2,7 +2,7 @@
 //! collapsed. Drawn by `psycho/inspector/rail.tsx`; `ui::workspace` places it.
 
 use super::{Action, ShellAction, inspector};
-use crate::app::{Host, State};
+use crate::app::{BoxRef, Host, State};
 use crate::features::services::{Forward, Slot};
 use crate::keys::{AppAction, display};
 use crate::model::Sandbox;
@@ -22,6 +22,8 @@ pub struct RailPort {
     pub local: u16,
     pub label: String,
     pub help: String,
+    /// Key suffix of its button (`inspector::port_bind`).
+    pub bind: String,
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
@@ -38,7 +40,7 @@ pub struct RailModel {
     pub shortcut: String,
 }
 
-fn port(f: &Forward) -> RailPort {
+fn port(target: &BoxRef, f: &Forward) -> RailPort {
     let r = &f.report;
     let name = r.service_name.clone().filter(|n| !n.is_empty()).unwrap_or_else(|| format!("Port {}", r.port));
     RailPort {
@@ -57,6 +59,7 @@ fn port(f: &Forward) -> RailPort {
             r.protocol().to_uppercase(),
             f.address()
         ),
+        bind: inspector::port_bind(target, r.key()),
     }
 }
 
@@ -65,7 +68,9 @@ fn port(f: &Forward) -> RailPort {
 pub fn model(s: &State, h: &Host, b: &Sandbox) -> RailModel {
     let session = s.services.workspace();
     let current = session.is_for(h.id(), &b.id);
-    let mut ports: Vec<RailPort> = if current { session.ports().map(port).collect() } else { Vec::new() };
+    let target = BoxRef::new(h.id(), &b.id);
+    let mut ports: Vec<RailPort> =
+        if current { session.ports().map(|f| port(&target, f)).collect() } else { Vec::new() };
     ports.sort_by_key(|p| !p.desktop);
     RailModel {
         finding: current && session.finding(),
@@ -99,8 +104,9 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
                 _ if udp => inspector::apply(s, Action::CopyAddress { port, udp }, tx),
                 // Anchored to the port, not the pointer: a key press has no pointer.
                 _ => {
-                    if let Some(tx) = tx {
-                        menu(s, (port, udp), format!("rail-{port}-{udp}"), tx);
+                    if let (Some(tx), Some(target)) = (tx, s.service_target(Slot::Workspace)) {
+                        let bind = inspector::port_bind(target, (port, udp));
+                        menu(s, (port, udp), format!("rail-{port}-{udp}{bind}"), tx);
                     }
                 }
             }

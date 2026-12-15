@@ -40,7 +40,7 @@ fn open_port_derives_the_scheme_from_the_forward() {
 fn the_tcp_port_menu_opens_the_rust_popup() {
     let mut rt = runtime(lab_services("demo-ui"));
     rt.frame(0.0);
-    let (x, y) = rt.find("port-5432-false/open").expect("the TCP port's Open menu");
+    let (x, y) = find_port(&rt, "port-5432-false~", "/open").expect("the TCP port's Open menu");
     rt.pointer_down(x, y);
     rt.pointer_up(x, y);
     rt.frame(0.01);
@@ -90,4 +90,41 @@ fn apply_refuses_what_the_view_disables() {
     assert_eq!(s.services.workspace().revision(), before, "a stopped box's services were touched");
     let (h, b) = s.selected_box().unwrap();
     assert!(!inspector::model(&s, h, b).services.can_open);
+}
+
+/// P3: a press held on a port while another box opens doesn't act on that box's port of the same
+/// number, in the rail or in the Services list. Each box has the one UDP port, and the press is
+/// released on the port that shows by then.
+#[test]
+fn a_held_press_does_not_land_on_another_boxs_port() {
+    let only_udp = |s: &mut State| {
+        let session = s.services.workspace_mut();
+        session.clear_ports_for_test();
+        session.rows_for_test().clear();
+        session.forward_for_test(serde_json::json!({"port": 5353, "protocol": "udp"}));
+    };
+    for (docked, prefix, part) in [(false, "rail-5353-true~", ""), (true, "port-5353-true~", "/copy")] {
+        for switch in [false, true] {
+            let mut s = open_box("demo-ui");
+            s.prefs.panel_docked = docked;
+            s.shell.set_panel_tab(PanelTab::Services);
+            only_udp(&mut s);
+            let mut rt = runtime(s);
+            let (x, y) = find_port(&rt, prefix, part).expect("the first box's port");
+            rt.pointer_down(x, y);
+            if switch {
+                rt.state.select(BoxRef::new("demo", "demo-manager"));
+                for _ in 0..4 {
+                    rt.state.tick(0.0);
+                }
+                only_udp(&mut rt.state);
+            }
+            rt.frame(0.1);
+            let (x, y) = find_port(&rt, prefix, part).expect("a port to release on");
+            rt.pointer_move(x, y);
+            rt.pointer_up(x, y);
+            rt.frame(0.2);
+            assert_eq!(rt.take_copy_request().is_some(), !switch, "{prefix}: switched {switch}");
+        }
+    }
 }

@@ -41,6 +41,14 @@ pub struct Port {
     #[cfg_attr(test, ts(optional))]
     pub name: Option<String>,
     pub desktop: bool,
+    /// Key suffix of the port's controls (`port_bind`).
+    pub bind: String,
+}
+
+/// The key suffix of a port's controls: the box and the port they were drawn for, so a press held
+/// while another box opens can't land on that box's port of the same number (P3).
+pub(super) fn port_bind(target: &crate::app::BoxRef, (port, udp): (u16, bool)) -> String {
+    crate::ui::bound::suffix(&[&target.host, &target.id, &port.to_string(), if udp { "udp" } else { "tcp" }])
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
@@ -121,7 +129,7 @@ pub fn model(s: &State, h: &Host, b: &Sandbox) -> InspectorModel {
     }
 }
 
-fn port(f: &Forward) -> Port {
+fn port(target: &crate::app::BoxRef, f: &Forward) -> Port {
     let r = &f.report;
     Port {
         port: r.port,
@@ -130,6 +138,7 @@ fn port(f: &Forward) -> Port {
         address: f.address(),
         name: r.service_name.clone(),
         desktop: r.is_desktop(),
+        bind: port_bind(target, r.key()),
     }
 }
 
@@ -137,6 +146,7 @@ fn services(s: &State, h: &Host, b: &Sandbox, slot: Slot) -> ServicesModel {
     let session = s.services_in(slot);
     let target = crate::app::BoxRef::new(h.id(), &b.id);
     let current = s.service_is_current(slot, &target);
+    let port = |f: &Forward| port(&target, f);
     let running = b.has_running_runtime();
     let has_desktop = session.ports().any(|f| f.report.is_desktop());
     let in_service = |f: &Forward| session.rows().iter().any(|r| Some(r.id.as_str()) == f.report.service_id.as_deref());
@@ -155,7 +165,7 @@ fn services(s: &State, h: &Host, b: &Sandbox, slot: Slot) -> ServicesModel {
                 ports: session
                     .ports()
                     .filter(|f| Some(row.id.as_str()) == f.report.service_id.as_deref())
-                    .map(port)
+                    .map(&port)
                     .collect(),
                 missing: (!missing.is_empty())
                     .then(|| missing.iter().map(u16::to_string).collect::<Vec<_>>().join(", ")),
@@ -173,9 +183,9 @@ fn services(s: &State, h: &Host, b: &Sandbox, slot: Slot) -> ServicesModel {
         can_open: !s.is_demo() && session.is_available(),
         desktop_opening: s.desktops.is_opening(),
         errors: [session.read_error(), session.error()].into_iter().flatten().map(str::to_owned).collect(),
-        desktop: session.ports().filter(|f| f.report.is_desktop()).map(port).collect(),
+        desktop: session.ports().filter(|f| f.report.is_desktop()).map(&port).collect(),
         rows,
-        other: session.ports().filter(|f| !f.report.is_desktop() && !in_service(f)).map(port).collect(),
+        other: session.ports().filter(|f| !f.report.is_desktop() && !in_service(f)).map(&port).collect(),
         empty: session.rows().is_empty()
             && session.ports().next().is_none()
             && !session.finding()

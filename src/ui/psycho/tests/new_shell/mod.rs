@@ -49,6 +49,12 @@ fn terminal_path(a11y: &str) -> String {
         .expect("an agent terminal")
 }
 
+/// Where the control `part` of the port keyed `prefix…` is (its key ends in `inspector::port_bind`).
+fn find_port(rt: &Runtime<State>, prefix: &str, part: &str) -> Option<(f32, f32)> {
+    let key = rt.elements().into_iter().filter(|e| !e.exiting).filter_map(|e| e.key).find(|k| k.starts_with(prefix))?;
+    rt.find(&format!("{key}{part}"))
+}
+
 fn scene_of(s: &mut State) -> String {
     let taken = std::mem::replace(s, State::new(Vec::new(), Prefs::default()));
     let mut rt = Runtime::new(taken, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));

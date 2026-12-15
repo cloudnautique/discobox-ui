@@ -1720,7 +1720,11 @@ proto: string,
 /**
  * The local address the forward listens on.
  */
-address: string, name?: string, desktop: boolean, };
+address: string, name?: string, desktop: boolean, 
+/**
+ * Key suffix of the port's controls (`port_bind`).
+ */
+bind: string, };
 
 /**
  * A switch on these pages, by what it sets.
@@ -1799,7 +1803,11 @@ export type RailPort = { port: number, udp: boolean, desktop: boolean,
 /**
  * The port on this computer, written under the icon.
  */
-local: number, label: string, help: string, };
+local: number, label: string, help: string, 
+/**
+ * Key suffix of its button (`inspector::port_bind`).
+ */
+bind: string, };
 
 /**
  * What the last save or discard came back as.

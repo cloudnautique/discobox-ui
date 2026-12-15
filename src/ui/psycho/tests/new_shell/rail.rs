@@ -3,10 +3,15 @@
 use super::*;
 use crate::prefs::InspectorSection;
 
-const WEB: &str = "rail-5173-false";
-const DATABASE: &str = "rail-5432-false";
-const DESKTOP: &str = "rail-6900-false";
-const UDP: &str = "rail-5353-true";
+const WEB: &str = "rail-5173-false~";
+const DATABASE: &str = "rail-5432-false~";
+const DESKTOP: &str = "rail-6900-false~";
+const UDP: &str = "rail-5353-true~";
+
+fn press_port(rt: &mut Runtime<State>, prefix: &str) {
+    let key = key_starting(rt, prefix).expect("the port");
+    press(rt, &key);
+}
 
 fn udp_port() -> serde_json::Value {
     serde_json::json!({"port": 5353, "protocol": "udp"})
@@ -106,9 +111,9 @@ fn toggle_inspector_does_nothing_on_the_onboarding_agents_step() {
 #[test]
 fn a_web_port_opens_in_the_browser_and_a_tcp_port_asks_how() {
     let mut rt = runtime(lab("demo-ui"));
-    press(&mut rt, WEB);
+    press_port(&mut rt, WEB);
     assert_eq!(rt.take_url_requests(), ["http://127.0.0.1:5173"]);
-    press(&mut rt, DATABASE);
+    press_port(&mut rt, DATABASE);
     let menu = rt.popup_menu().expect("the port menu");
     for id in ["http", "https", "copy"] {
         assert!(menu.find(id).is_some_and(|item| item.is_enabled()), "{id} missing or disabled");
@@ -122,7 +127,7 @@ fn a_web_port_opens_in_the_browser_and_a_tcp_port_asks_how() {
 fn a_secondary_press_on_a_port_opens_its_menu() {
     let mut rt = runtime(lab("demo-ui"));
     rt.frame(0.1);
-    let (x, y) = rt.find(WEB).expect("the web port");
+    let (x, y) = find_port(&rt, WEB, "").expect("the web port");
     rt.secondary_down(x, y);
     rt.secondary_up(x, y);
     rt.frame(0.2);
@@ -132,9 +137,9 @@ fn a_secondary_press_on_a_port_opens_its_menu() {
 #[test]
 fn the_demo_opens_no_port() {
     let mut rt = runtime(open_box("demo-ui"));
-    press(&mut rt, WEB);
+    press_port(&mut rt, WEB);
     assert!(rt.take_url_requests().is_empty());
-    press(&mut rt, DATABASE);
+    press_port(&mut rt, DATABASE);
     let menu = rt.popup_menu().expect("the port menu");
     assert!(!menu.find("http").unwrap().is_enabled() && menu.find("copy").unwrap().is_enabled());
 }
@@ -163,7 +168,7 @@ fn a_port_that_is_gone_does_nothing() {
 #[test]
 fn the_desktop_port_opens_the_desktop() {
     let mut rt = runtime(lab("demo-ui"));
-    press(&mut rt, DESKTOP);
+    press_port(&mut rt, DESKTOP);
     assert!(rt.state.desktops.is_opening());
     assert!(rt.take_url_requests().is_empty(), "in the app, not the browser");
 }
@@ -173,10 +178,10 @@ fn a_udp_port_copies_its_address_and_its_menu_only_copies() {
     let mut s = lab("demo-ui");
     s.services.workspace_mut().forward_for_test(udp_port());
     let mut rt = runtime(s);
-    press(&mut rt, UDP);
+    press_port(&mut rt, UDP);
     assert_eq!(rt.take_copy_request().as_deref(), Some("127.0.0.1:5353"));
     assert!(rt.take_url_requests().is_empty() && rt.popup_menu().is_none());
-    let (x, y) = rt.find(UDP).expect("the UDP port");
+    let (x, y) = find_port(&rt, UDP, "").expect("the UDP port");
     rt.secondary_down(x, y);
     rt.secondary_up(x, y);
     rt.frame(1.0);
@@ -194,7 +199,7 @@ fn desktop_comes_first_and_the_rail_says_what_failed() {
     let (h, b) = s.selected_box().unwrap();
     let m = crate::ui::psycho::rail::model(&s, h, b);
     assert!(m.ports[0].desktop && m.ports[1..].iter().all(|p| !p.desktop));
-    assert_eq!(format!("rail-{}-{}", m.ports[0].port, m.ports[0].udp), DESKTOP);
+    assert_eq!(m.ports[0].port, 6900);
     let mut s = open_box("demo-ui");
     s.services.workspace_mut().finding_for_test(true);
     s.services.workspace_mut().forward_error_for_test(Some("Couldn’t forward ports: refused".into()));
