@@ -464,20 +464,35 @@ pub async fn user(endpoints: &Endpoints, token: &str) -> Result<Login, String> {
     }
 }
 
-/// The accounts the app is installed on that this login can reach.
+/// Installations GitHub lists per page, and the most pages read (2,000 accounts): a login with
+/// more than a page of them must not be given routes for the first page only (cx:t51).
+const INSTALLATIONS_PER_PAGE: usize = 100;
+const INSTALLATIONS_MAX_PAGES: usize = 20;
+
+/// The accounts the app is installed on that this login can reach, every page of them.
 pub async fn installations(endpoints: &Endpoints, token: &str) -> Result<Vec<String>, String> {
-    let request = client()?
-        .get(format!("{}/user/installations?per_page=100", endpoints.api))
-        .header("Accept", "application/vnd.github+json")
-        .header("Authorization", format!("Bearer {token}"));
-    let (status, body) = send(request).await?;
-    if !(200..300).contains(&status) {
-        return Err(format!("GitHub wouldn’t list where the app is installed (HTTP {status})."));
+    let mut logins = Vec::new();
+    for page in 1..=INSTALLATIONS_MAX_PAGES {
+        let request = client()?
+            .get(format!("{}/user/installations?per_page={INSTALLATIONS_PER_PAGE}&page={page}", endpoints.api))
+            .header("Accept", "application/vnd.github+json")
+            .header("Authorization", format!("Bearer {token}"));
+        let (status, body) = send(request).await?;
+        if !(200..300).contains(&status) {
+            return Err(format!("GitHub wouldn’t list where the app is installed (HTTP {status})."));
+        }
+        let listed = body["installations"].as_array().map_or(0, Vec::len);
+        logins.extend(
+            body["installations"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|i| i["account"]["login"].as_str().map(str::to_owned)),
+        );
+        let total = body["total_count"].as_u64().map_or(usize::MAX, |t| t as usize);
+        if listed < INSTALLATIONS_PER_PAGE || logins.len() >= total {
+            return Ok(logins);
+        }
     }
-    Ok(body["installations"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|i| i["account"]["login"].as_str().map(str::to_owned))
-        .collect())
+    Err("GitHub lists more places this app is installed than Discobox reads.".into())
 }

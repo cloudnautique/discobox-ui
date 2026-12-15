@@ -415,3 +415,21 @@ async fn the_start_key_is_in_a_private_page_and_never_in_what_the_browser_is_lau
     drop(launcher);
     assert!(!dir.exists(), "the page goes away with the attempt");
 }
+
+/// cx:t51: a login installed on more than one page of accounts gets all of them.
+#[tokio::test]
+async fn every_page_of_installations_is_read() {
+    let page = |from: usize, n: usize| {
+        let items: Vec<String> =
+            (from..from + n).map(|i| format!(r#"{{"id":{i},"account":{{"login":"org{i}"}}}}"#)).collect();
+        format!(r#"{{"total_count":130,"installations":[{}]}}"#, items.join(","))
+    };
+    let fake = fake(vec![
+        ("/user/installations?per_page=100&page=2", 200, page(100, 30)),
+        ("/user/installations?per_page=100&page=1", 200, page(0, 100)),
+    ])
+    .await;
+    let all = installations(&fake.endpoints, "ghu_x").await.unwrap();
+    assert_eq!(all.len(), 130);
+    assert_eq!(all.last().map(String::as_str), Some("org129"));
+}
