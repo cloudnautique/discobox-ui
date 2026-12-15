@@ -189,13 +189,13 @@ pub fn grants(repo: &str, reach: &Reach, choice: &Choice, name: Option<&str>) ->
     }
 }
 
-/// Is this server secret a GitHub one: named so, or sent to GitHub.
+/// Is this server secret a GitHub one: sent to GitHub's own hosts, or (with no routes to say
+/// otherwise) named `github-…`. A name that only contains "github", or a host that only ends in
+/// it, is not enough: such a secret could be sent anywhere.
 pub(crate) fn is_github(secret: &Value) -> bool {
-    let named = secret["name"].as_str().is_some_and(|n| n.to_ascii_lowercase().contains("github"));
-    let routed = secret["routes"].as_array().into_iter().flatten().any(|r| {
-        r["hosts"].as_array().into_iter().flatten().filter_map(Value::as_str).any(|h| h.ends_with("github.com"))
-    });
-    secret["id"].as_str().is_some() && (named || routed)
+    let has_routes = secret["routes"].as_array().is_some_and(|r| !r.is_empty());
+    let named = secret["name"].as_str().is_some_and(|n| n.to_ascii_lowercase().starts_with("github-"));
+    secret["id"].as_str().is_some() && (crate::github_accounts::reaches_github(secret) || (named && !has_routes))
 }
 
 impl State {
@@ -601,5 +601,19 @@ mod spec_pins {
         assert_eq!(login_of(&details(&rejections), now), Login::Refused);
         // The same secret, an hour later than its access token: refreshable, so unknown, not expired.
         assert_eq!(login_of(&details(&json!({"secretRejections": []})), now + 7200.0), Login::Unknown);
+    }
+    /// Only a secret sent to GitHub's own hosts can be bound as the manager's GitHub token.
+    #[test]
+    fn a_lookalike_secret_is_not_offered_as_github_access() {
+        let secret = |name: &str, host: Option<&str>| {
+            let routes = host.map(|h| json!([{"hosts": [h]}])).unwrap_or_else(|| json!([]));
+            json!({"id": "s1", "name": name, "routes": routes})
+        };
+        assert!(is_github(&secret("anything", Some("api.github.com"))));
+        assert!(is_github(&secret("github-acme-web", None)));
+        assert!(!is_github(&secret("my-github-token", Some("evilgithub.com"))));
+        assert!(!is_github(&secret("github-acme-web", Some("evil.example"))));
+        assert!(!is_github(&secret("my-github-token", None)));
+        assert!(!is_github(&secret("t", Some("github.com.evil.net"))));
     }
 }

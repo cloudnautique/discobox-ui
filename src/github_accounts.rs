@@ -205,18 +205,15 @@ impl Accounts {
 /// routes reach github.com.
 fn accounts_of(secrets: &[Value], rejections: &[Value]) -> Vec<Account> {
     let rejected = |id: &str| rejections.iter().any(|r| r["secretId"].as_str() == Some(id));
-    let reaches = |s: &Value| {
-        s["routes"].as_array().into_iter().flatten().any(|r| {
-            r["hosts"].as_array().into_iter().flatten().filter_map(Value::as_str).any(|h| h.ends_with("github.com"))
-        })
-    };
     secrets
         .iter()
         .filter_map(|s| {
             let id = s["id"].as_str()?.to_owned();
             let name = s["name"].as_str().unwrap_or("").to_owned();
             let oauth = s["type"] == "oauth";
-            if !(reaches(s) || name.starts_with("github-")) {
+            // Named `github-…` counts only while nothing says it goes elsewhere.
+            let routed_elsewhere = s["routes"].as_array().is_some_and(|r| !r.is_empty()) && !reaches_github(s);
+            if !(reaches_github(s) || (name.starts_with("github-") && !routed_elsewhere)) {
                 return None;
             }
             let (kind, login) = match name.strip_prefix("github-bot-") {
@@ -327,9 +324,30 @@ async fn sign_in(
     Ok(Signed { project, client_id: client_id.to_owned(), tokens, login, installs, bot, again })
 }
 
-/// A secret the GitHub section owns: named `github-…`, or sent to github.com.
+/// Whether a route's host is GitHub's: `github.com`, `api.github.com` or any other `*.github.com`
+/// (a dot before the suffix, so `evilgithub.com` and `github.com.evil.net` are not), with or
+/// without a port or a leading `*.`.
+pub fn is_github_host(host: &str) -> bool {
+    let host = host.trim().to_ascii_lowercase();
+    let host = host
+        .rsplit_once(':')
+        .filter(|(_, port)| port.chars().all(|c| c.is_ascii_digit()))
+        .map_or(host.as_str(), |(h, _)| h);
+    host == "github.com" || host.ends_with(".github.com")
+}
+
+/// Whether a server secret is sent to GitHub: one of its routes names a GitHub host exactly.
+pub fn reaches_github(secret: &Value) -> bool {
+    secret["routes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|r| r["hosts"].as_array().into_iter().flatten().filter_map(Value::as_str).any(is_github_host))
+}
+
+/// A secret the GitHub section owns: named `github-…`, or sent to GitHub.
 pub fn is_github_secret(name: &str, host: &str) -> bool {
-    name.starts_with("github-") || host.ends_with("github.com")
+    name.starts_with("github-") || is_github_host(host)
 }
 
 /// What the accounts need from the window that shows them.
@@ -1399,6 +1417,28 @@ mod tests {
         assert_eq!(a.app_of("github-bot-x").map(|x| x.client_id.as_str()), Some("A"));
         a.remove_app("A");
         assert!(a.apps.is_empty() && a.card && a.setup == Setup::Start);
+    }
+
+    /// A GitHub host is GitHub's own, not one that merely ends in the same letters.
+    #[test]
+    fn only_githubs_own_hosts_count_as_github() {
+        for yes in
+            ["github.com", "api.github.com", "*.github.com", "GitHub.com", "github.com:443", "uploads.github.com"]
+        {
+            assert!(is_github_host(yes), "{yes}");
+        }
+        for no in ["evilgithub.com", "notgithub.com", "github.com.evil.net", "github.community", "xgithub.com:443", ""]
+        {
+            assert!(!is_github_host(no), "{no}");
+        }
+        let secret = |name: &str, host: &str| json!({"id": "s", "name": name, "type": "token", "routes": [{"hosts": [host], "paths": ["/**"]}]});
+        assert!(reaches_github(&secret("t", "api.github.com")));
+        assert!(!reaches_github(&secret("t", "evilgithub.com")));
+        // A secret that only ends up in the list for sounding like GitHub is not one.
+        assert!(accounts_of(&[secret("my-token", "evilgithub.com")], &[]).is_empty());
+        assert!(accounts_of(&[secret("github-x", "evil.example")], &[]).is_empty());
+        assert_eq!(accounts_of(&[secret("my-token", "api.github.com")], &[]).len(), 1);
+        assert!(!is_github_secret("my-token", "evilgithub.com") && is_github_secret("my-token", "github.com"));
     }
 
     /// A login is linked to its App only once it has been saved, and only on the computer it was
