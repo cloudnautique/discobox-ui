@@ -5,11 +5,11 @@ import { dispatch } from "@app";
 import type { PanelModel, PanelTab, UsageLine, WorkerRow } from "../model";
 import { BoxFacts, Tags } from "../inspector/facts";
 import { Services } from "../inspector/services";
-import { Hairline } from "../shell/kit";
 import { Muted, T } from "../kit/text";
 import { Button, Link } from "../kit/buttons";
 import { Section } from "../kit/cards";
 import { Dot, Light, boxAttention, boxRunning } from "../kit/indicators";
+import { Hairline } from "../kit/rows";
 
 const TABS: [string, PanelTab][] = [["Overview", "overview"], ["Details", "details"], ["Services", "services"], ["Workers", "workers"], ["Activity", "activity"]];
 
@@ -127,7 +127,7 @@ function Usage({ u }: { u: UsageLine }) {
   );
 }
 
-function Body({ m }: { m: PanelModel }) {
+function PanelContent({ m }: { m: PanelModel }) {
   if (m.tab === "details") {
     return (
       <col w="full" gap={13}>
@@ -192,7 +192,7 @@ export function panel(_view: unknown, m: PanelModel) {
         ))}
       </row>
       <Hairline />
-      {docked ? <Body m={m} /> : <col w="full" maxH={520} scrollY><Body m={m} /></col>}
+      {docked ? <PanelContent m={m} /> : <col w="full" maxH={520} scrollY><PanelContent m={m} /></col>}
       <Hairline />
       <row w="full" gap={8} align="center">
         <text {...T.caption} color="text-tertiary" wrap grow={1} minW={0}>{foot}</text>

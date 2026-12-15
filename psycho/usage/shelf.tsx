@@ -3,24 +3,11 @@
 // node, because drags stay in Rust. Copy is verbatim from the Rust view this replaced.
 import { dispatch } from "@app";
 import type { IconName } from "@rune/ui";
-import type { ComputerCard, QuotaBar, UsageShelfModel } from "../model";
-import { Hairline } from "../widgets";
-import { CAPTION, CAPTION_SEMIBOLD, MONO_CAPTION } from "../kit/text";
+import type { ComputerCard, UsageShelfModel } from "../model";
+import { CAPTION, CAPTION_SEMIBOLD } from "../kit/text";
 import { Button } from "../kit/buttons";
 import { Card } from "../kit/cards";
-
-function Bar({ bar }: { bar: QuotaBar }) {
-  return (
-    <row gap={8} align="center">
-      <text {...CAPTION} w={44} truncate>{bar.title}</text>
-      <row grow={1} minW={36} h={4} radius={2} fill="border">
-        <box grow={bar.used} h="full" radius={2} fill={bar.warning ? "warning" : "accent"} />
-        <box grow={bar.rest} />
-      </row>
-      <text {...MONO_CAPTION} w={38}>{bar.percent}</text>
-    </row>
-  );
-}
+import { Hairline, UsageMeter } from "../kit/rows";
 
 function ComputerQuota({ card }: { card: ComputerCard }) {
   return (
@@ -33,7 +20,7 @@ function ComputerQuota({ card }: { card: ComputerCard }) {
           <spacer />
           <text {...CAPTION}>{reading.age}</text>
         </row>,
-        reading.bars.map((bar) => <Bar bar={bar} />),
+        reading.bars.map((bar) => <UsageMeter variant="shelf" {...bar} />),
       ])}
       {card.empty !== undefined && <text {...CAPTION}>{card.empty}</text>}
     </Card>

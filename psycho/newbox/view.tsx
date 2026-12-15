@@ -6,10 +6,10 @@
 import { dispatch } from "@app";
 import type { Child, IconName } from "@rune/ui";
 import type { NewBoxModel, NewBoxPicker } from "../model";
-import { Hairline } from "../widgets";
 import { CALLOUT_MEDIUM, CAPTION, Caption, Label } from "../kit/text";
 import { Button } from "../kit/buttons";
 import { Warning } from "../kit/notes";
+import { Hairline } from "../kit/rows";
 
 const CACHE_NOTE =
   "Cache free space is unavailable. A separate cache disk can fill up while the data disk has space.";
@@ -33,10 +33,6 @@ function Destination(p: { label: string; glyph: IconName; control: Child }) {
   );
 }
 
-function Divider() {
-  return <box h={1} fill="border" ml={38} />;
-}
-
 function Destinations({ m }: { m: NewBoxModel }) {
   return (
     <col gap={8}>
@@ -44,10 +40,10 @@ function Destinations({ m }: { m: NewBoxModel }) {
       <col radius={8} fill="chrome" border="border" borderWidth={1}>
         <Destination label="Computer" glyph="monitor"
           control={<Picker name="new-box-computer" picker="computer" title={m.computer.title} disabled={m.computer.disabled} />} />
-        <Divider />
+        <Hairline variant="indented" />
         <Destination label="Pool" glyph="layers"
           control={<Picker name="new-box-pool" picker="pool" title={m.pool.title} disabled={m.pool.disabled} />} />
-        <Divider />
+        <Hairline variant="indented" />
         <Destination label="Harness" glyph="terminal"
           control={<Picker name="new-box-harness" picker="harness" title={m.harness.title} disabled={m.harness.disabled} />} />
       </col>

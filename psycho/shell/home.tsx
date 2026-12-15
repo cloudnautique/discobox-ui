@@ -5,12 +5,14 @@
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
 import type { BoxItem, BriefingRun, HomeComputer, HomeFeedRow, HomeGo, HomeManager, HomeModel, HomeNeed, HomeWorker, NeedCard, AnsweredCard } from "../model";
-import { Avatar, Hairline } from "./kit";
+import { Avatar } from "./kit";
 import { Heading, T } from "../kit/text";
 import { Button, Link } from "../kit/buttons";
 import { Card } from "../kit/cards";
 import { Note } from "../kit/notes";
 import { Dot, Light, boxAttention, boxRunning } from "../kit/indicators";
+import { FirstRunStep, Hairline, Header } from "../kit/rows";
+import { Avatar } from "../shell/kit";
 
 /** A box's light, as the sidebar draws it (`lightOf` in sidebar.tsx). */
 function lightOf(b: BoxItem): "attention" | "working" | "done" | "idle" {
@@ -23,28 +25,11 @@ const FIRST_INTRO = "Every box runs a harness: the coding agent that works in it
 const harnesses = () => dispatch({ type: "shell", action: { what: "harnessesTab", tab: "harnesses" } });
 const newManager = () => dispatch({ type: "shell", action: { what: "newManager" } });
 
-function Body(p: { children?: Child }) {
+function HomeScroll(p: { children?: Child }) {
   return (
     <col key="home" w="full" grow={1} minH={0} px={44} pt={30} pb={32} scrollY fill="canvas" align="center">
       {p.children}
     </col>
-  );
-}
-
-/** One step of the first run. */
-function Step(p: { n: string; title: string; body: string; done?: boolean; on: boolean; action?: Child }) {
-  const done = p.done === true;
-  return (
-    <row w="full" gap={14} align="start" opacity={p.on || done ? 1 : 0.55}>
-      <row w={26} h={26} radius={13} center fill={done ? "text" : p.on ? "accent" : "canvas"} border={done ? "text" : p.on ? "accent" : "border"} borderWidth={1}>
-        <text size={11} weight={700} color={done || p.on ? "on-accent" : "text-secondary"}>{done ? "✓" : p.n}</text>
-      </row>
-      <col grow={1} minW={0} gap={4}>
-        <text size={13} weight={600} color="text">{p.title}</text>
-        <Note variant="paragraph">{p.body}</Note>
-        {p.action}
-      </col>
-    </row>
   );
 }
 
@@ -53,26 +38,26 @@ function FirstRun({ m }: { m: HomeModel }) {
   const ready = m.harness !== undefined || resume;
   const name = m.harness?.name ?? "it";
   return (
-    <Body>
+    <HomeScroll>
       <col w="full" maxW={580} gap={22} pt={10}>
-        <Header m={m} />
+        <Header variant="greeting" title={m.greeting} date={m.date}><Briefing runs={m.briefing} /></Header>
         <col gap={6}>
           <text size={26} weight={600} color="text" role="heading" label="First, a harness">First, a harness</text>
           <Note variant="paragraph">{FIRST_INTRO}</Note>
         </col>
         <Card variant="raised" pad={20} gap={18}>
-          <Step n="1" title={ready ? (m.harness !== undefined ? `${name} is ready` : "Your harness is set up") : "Set up a harness"}
+          <FirstRunStep number="1" title={ready ? (m.harness !== undefined ? `${name} is ready` : "Your harness is set up") : "Set up a harness"}
             body={ready ? "Signed in and checked. Signing in set it up for every box that runs it." : "Pick one, sign it in, and let Discobox check that it runs."}
             done={ready} on={!ready}
             action={ready ? undefined : <row pt={4}><Button key="begin-agent" variant="primary" onPress={newManager}>Set up a harness</Button></row>} />
           <Hairline />
-          <Step n="2" title="Set up your first manager with it"
+          <FirstRunStep number="2" title="Set up your first manager with it"
             body="A conversation with the harness, in a box of its own. It looks at a repository with you and proposes a manager; Discobox creates it, as you, when you confirm."
             on={ready}
             action={ready ? <row pt={4}><Button key="begin-manager" variant="primary" onPress={newManager}>{resume ? "Continue in Getting started" : `Start with ${name}`}</Button></row> : undefined} />
         </Card>
       </col>
-    </Body>
+    </HomeScroll>
   );
 }
 
@@ -296,21 +281,11 @@ function Briefing({ runs }: { runs: BriefingRun[] }) {
   );
 }
 
-function Header({ m }: { m: HomeModel }) {
-  return (
-    <col key="home-header" w="full" gap={6}>
-      <text size={13} weight={600} color="text-secondary">{m.date}</text>
-      <text size={30} weight={650} tracking={-0.75} color="text" role="heading" label={m.greeting}>{m.greeting}</text>
-      <Briefing runs={m.briefing} />
-    </col>
-  );
-}
-
 function Loading({ m }: { m: HomeModel }) {
   return (
-    <Body>
+    <HomeScroll>
       <col w="full" maxW={1500} gap={22}>
-        <Header m={m} />
+        <Header variant="greeting" title={m.greeting} date={m.date}><Briefing runs={m.briefing} /></Header>
         <box key="home-loading-briefing" w={640} shrink h={48} radius={10} fill="selection" />
         <row w="full" gap={20}>
           <box key="home-loading-managers" grow={5} h={220} radius={14} fill="selection" />
@@ -318,7 +293,7 @@ function Loading({ m }: { m: HomeModel }) {
         </row>
         <text {...T.caption}>Connecting to Discobox…</text>
       </col>
-    </Body>
+    </HomeScroll>
   );
 }
 
@@ -343,9 +318,9 @@ export function home(_view: unknown, m: HomeModel) {
     </col>
   );
   return (
-    <Body>
+    <HomeScroll>
       <col w="full" maxW={1500} gap={22}>
-        <Header m={m} />
+        <Header variant="greeting" title={m.greeting} date={m.date}><Briefing runs={m.briefing} /></Header>
         {m.answered !== undefined && <AnsweredView a={m.answered} />}
         {m.answered === undefined && m.card !== undefined && <NeedCardView c={m.card} />}
         {m.more > 0 && (
@@ -363,6 +338,6 @@ export function home(_view: unknown, m: HomeModel) {
           <col key="home-columns" w="full" gap={22}>{managers}{side}</col>
         )}
       </col>
-    </Body>
+    </HomeScroll>
   );
 }

@@ -5,10 +5,10 @@
 // view this replaced.
 import { dispatch } from "@app";
 import type { InspectorModel, Section } from "../model";
-import { Hairline } from "../widgets";
 import { BoxFacts, Tags } from "./facts";
 import { Services } from "./services";
 import { Button } from "../kit/buttons";
+import { Hairline } from "../kit/rows";
 
 const SECTIONS: readonly Section[] = ["services", "box", "tags"];
 const TITLES = ["Services", "Box", "Tags"];

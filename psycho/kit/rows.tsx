@@ -1,0 +1,197 @@
+import type { Child, UiEvent } from "@rune/ui";
+import { Dot, Light } from "./indicators";
+import { Note } from "./notes";
+import { CALLOUT_SEMIBOLD, CAPTION, MONO_CAPTION, T } from "./text";
+
+/** A full-width, indented, or pinned divider. */
+export function Hairline({ variant = "full", indent = 38 }: { variant?: "full" | "indented" | "bottom"; indent?: number }) {
+  if (variant === "bottom") return <box pin={{ left: 0, right: 0, bottom: 0 }} h={1} fill="border" />;
+  if (variant === "indented") return <box h={1} fill="border" ml={indent} />;
+  return <box w="full" h={1} fill="border" />;
+}
+
+/** A shell navigation row with an icon, label, and optional note. */
+export function NavRow(p: { k: string; icon: "home" | "inbox" | "sparkles" | "gear" | "key"; label: string; selected?: boolean; note?: string; hot?: boolean; onPress: () => void }) {
+  const on = p.selected === true;
+  return (
+    <row key={p.k} h={30} px={8} gap={10} align="center" radius={8} {...(on ? { fill: "selection" as const } : {})}
+      role="button" label={p.note !== undefined ? `${p.label}: ${p.note}` : p.label} selected={on} cursor="pointer" focusable
+      hover={on ? "selection" : "hover"} onPress={p.onPress}>
+      <icon size={16} color="text-secondary">{p.icon}</icon>
+      <text size={13} weight={500} color="text" grow={1} noWrap>{p.label}</text>
+      {p.note !== undefined && <text size={11.5} weight={p.hot === true ? 600 : 400} color={p.hot === true ? "accent" : "text-tertiary"} noWrap>{p.note}</text>}
+    </row>
+  );
+}
+
+type SelectableRowProps = {
+  key: string;
+  label: string;
+  selected: boolean;
+  onPress: (event: UiEvent) => void;
+  children?: Child;
+} & (
+  | { variant: "connection" }
+  | { variant: "sidebar"; depth: number; manager: boolean; reachable: boolean }
+);
+
+/** A selectable list option laid out as a connection or a sidebar tree row. */
+export function SelectableRow(p: SelectableRowProps) {
+  const hover = p.selected ? "selection" : "hover";
+  return (
+    <semantics role="option" checked={p.selected}>
+      {p.variant === "connection"
+        ? <row key={p.key} w="full" px={12} py={9} gap={12} align="center" cursor="pointer"
+            label={p.label} fill={p.selected ? "selection" : undefined} hover={hover} onPress={p.onPress}>{p.children}</row>
+        : <row key={p.key} w="full" pl={8 + p.depth * 14} pr={8} py={p.manager ? 5 : 6} gap={p.manager ? 10 : 9}
+            align="center" radius={8} opacity={p.reachable ? 1 : 0.6} {...(p.selected ? { fill: "selection" as const } : {})}
+            label={p.label} cursor="pointer" focusable hover={hover} onPress={p.onPress}>{p.children}</row>}
+    </semantics>
+  );
+}
+
+/** A label and value in a stacked detail list or on a single fact row. */
+export function Fact(p: { label: string; value: string; variant: "row" | "stacked"; key?: string }) {
+  if (p.variant === "stacked") {
+    return (
+      <col gap={2}>
+        <text size={10.5} color="text-tertiary">{p.label}</text>
+        <text size={12} color="text" maxLines={2}>{p.value}</text>
+      </col>
+    );
+  }
+  return (
+    <row key={p.key} w="full" gap={8} align="start">
+      <text {...T.caption} color="text-secondary" w={90}>{p.label}</text>
+      <text size={12} color="text" grow={1} minW={0} wrap>{p.value}</text>
+    </row>
+  );
+}
+
+/** A progress entry with a leading marker and optional secondary text. */
+export function ProgressRow({ label, value, state }: { label: string; value: string; state: string }) {
+  return (
+    <row key={`onboarding-sofar-${label}`} w="full" gap={8} align="start">
+      <box h={16} center>{state === "done" ? <Dot color="text" size={7} /> : state === "waiting" ? <Dot color="accent" size={7} /> : <Dot ring size={7} />}</box>
+      <col grow={1} minW={0} gap={1}>
+        <text size={12} color={state === "todo" ? "text-tertiary" : "text"} wrap>{label}</text>
+        {value !== "" && <text {...T.caption} color={state === "waiting" ? "accent" : "text-secondary"} wrap>{value}</text>}
+      </col>
+    </row>
+  );
+}
+
+type HeaderProps =
+  | { variant: "session"; title: string; subtitle: string; children?: Child }
+  | { variant: "greeting"; title: string; date: string; children?: Child };
+
+/** A session toolbar or a greeting with a date and supporting content. */
+export function Header(p: HeaderProps) {
+  if (p.variant === "greeting") {
+    return (
+      <col key="home-header" w="full" gap={6}>
+        <text size={13} weight={600} color="text-secondary">{p.date}</text>
+        <text size={30} weight={650} tracking={-0.75} color="text" role="heading" label={p.title}>{p.title}</text>
+        {p.children}
+      </col>
+    );
+  }
+  return (
+    <col w="full">
+      <row w="full" h={52} px={18} gap={12} align="center">
+        <col grow={1} minW={0} gap={0}>
+          <text size={13} weight={600} color="text" noWrap truncate>{p.title}</text>
+          <text {...T.caption} noWrap truncate>{p.subtitle}</text>
+        </col>
+        {p.children}
+      </row>
+      <Hairline />
+    </col>
+  );
+}
+
+/** A first-run step with a numbered marker, description, and optional action. */
+export function FirstRunStep(p: { number: string; title: string; body: string; done?: boolean; on: boolean; action?: Child }) {
+  const done = p.done === true;
+  return (
+    <row w="full" gap={14} align="start" opacity={p.on || done ? 1 : 0.55}>
+      <row w={26} h={26} radius={13} center fill={done ? "text" : p.on ? "accent" : "canvas"} border={done ? "text" : p.on ? "accent" : "border"} borderWidth={1}>
+        <text size={11} weight={700} color={done || p.on ? "on-accent" : "text-secondary"}>{done ? "✓" : p.number}</text>
+      </row>
+      <col grow={1} minW={0} gap={4}>
+        <text size={13} weight={600} color="text">{p.title}</text>
+        <Note variant="paragraph">{p.body}</Note>
+        {p.action}
+      </col>
+    </row>
+  );
+}
+
+/** A numbered setup step with dimmed future steps and content on the current step. */
+export function SetupStep(p: { number: number; current: number; title: string; children?: Child }) {
+  const state = p.number < p.current ? "done" : p.number === p.current ? "now" : "next";
+  return (
+    <row w="full" gap={10} align="start" opacity={state === "next" ? 0.5 : 1}>
+      <row w={20} h={20} radius={10} center fill={state === "done" ? "text" : "canvas"} border={state === "now" ? "accent" : "border"} borderWidth={1}>
+        <text size={10.5} weight={700} color={state === "done" ? "canvas" : "text"}>{state === "done" ? "✓" : String(p.number)}</text>
+      </row>
+      <col grow={1} minW={0} gap={6}>
+        <text {...CALLOUT_SEMIBOLD}>{p.title}</text>
+        {state === "now" && p.children}
+      </col>
+    </row>
+  );
+}
+
+/** A harness check result at shelf or onboarding density. */
+export function CheckRow({ key, state, title, result, animate, density }: {
+  key: string;
+  state: string;
+  title: string;
+  result?: string;
+  animate: boolean;
+  density: "compact" | "comfortable";
+}) {
+  const compact = density === "compact";
+  const size = compact ? 14 : 16;
+  const glyphSize = compact ? 8 : 9;
+  return (
+    <row key={key} w="full" h={compact ? 24 : 28} gap={10} align="center">
+      <row w={18} center>
+        {state === "done" ? <row w={size} h={size} radius={size / 2} center fill="text"><text size={glyphSize} weight={700} color="canvas">✓</text></row>
+          : state === "failed" ? <row w={size} h={size} radius={size / 2} center fill="accent"><text size={glyphSize} weight={700} color="on-accent">!</text></row>
+          : state === "now" ? <Light state="working" animate={animate} />
+          : <Dot ring size={compact ? 9 : 10} />}
+      </row>
+      <text size={12} color={state === "next" ? "text-tertiary" : "text"} grow={1} minW={0} noWrap truncate>{title}</text>
+      {result !== undefined && <text size={11} mono color="text-secondary" noWrap truncate>{result}</text>}
+    </row>
+  );
+}
+
+type UsageMeterProps =
+  | { variant: "shelf"; title: string; used: number; rest: number; warning: boolean; percent: string }
+  | { variant: "limits"; used: number; hot: boolean };
+
+/** A compact labelled quota meter or a wider bar for a usage limit. */
+export function UsageMeter(p: UsageMeterProps) {
+  if (p.variant === "shelf") {
+    return (
+      <row gap={8} align="center">
+        <text {...CAPTION} w={44} truncate>{p.title}</text>
+        <row grow={1} minW={36} h={4} radius={2} fill="border">
+          <box grow={p.used} h="full" radius={2} fill={p.warning ? "warning" : "accent"} />
+          <box grow={p.rest} />
+        </row>
+        <text {...MONO_CAPTION} w={38}>{p.percent}</text>
+      </row>
+    );
+  }
+  const used = Math.min(Math.max(p.used, 0), 1);
+  return (
+    <row grow={1} minW={40} h={8} radius={4} fill="hover">
+      <box grow={Math.max(used, 0.02)} h={8} radius={4} fill={p.hot ? "accent" : "text-secondary"} />
+      <box grow={Math.max(1 - used, 0.0001)} h={8} />
+    </row>
+  );
+}

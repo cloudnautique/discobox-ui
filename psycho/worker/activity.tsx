@@ -8,7 +8,7 @@ import { Button, Link } from "../kit/buttons";
 import { Card } from "../kit/cards";
 import { ActivityMarker, Pill } from "../kit/indicators";
 
-function StepRow({ st, last, animate }: { st: Step; last: boolean; animate: boolean }) {
+function TimelineEntry({ st, last, animate }: { st: Step; last: boolean; animate: boolean }) {
   const r = st.request;
   const answer = (deny: boolean) => () =>
     r !== undefined && dispatch({ type: "approvals", action: { op: "answerInline", host: r.host, kind: r.kind, id: r.id, deny } });
@@ -71,7 +71,7 @@ export function workerActivity(_view: unknown, m: ActivityModel) {
         <Label>What it did</Label>
         {m.steps.length === 0 && <text size={13} color="text-secondary">Nothing yet. Steps show here as it works.</text>}
         <col w="full" gap={0}>
-          {m.steps.map((st, i) => <StepRow st={st} last={i === m.steps.length - 1 && m.earlier === 0} animate={m.animate} />)}
+          {m.steps.map((st, i) => <TimelineEntry st={st} last={i === m.steps.length - 1 && m.earlier === 0} animate={m.animate} />)}
         </col>
         {m.earlier > 0 && (
           <row><Link k="steps-earlier" onPress={() => dispatch({ type: "showEarlierSteps" })}>{`Show ${m.earlier} earlier ${m.earlier === 1 ? "step" : "steps"}`}</Link></row>

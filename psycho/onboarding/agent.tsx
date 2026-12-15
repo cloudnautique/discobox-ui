@@ -3,35 +3,15 @@
 // its agent raised pinned under it, and what is settled so far beside it. The Chat tab comes with
 // the hook-event parsing (slice 12), so only Terminal shows. Copy is verbatim from agent.tsx.
 import { dispatch } from "@app";
-import type { AgentStepModel, GithubCard, HandOver, Need, ProposalCard, SoFar } from "../model";
-import { Hairline } from "../shell/kit";
+import type { AgentStepModel, GithubCard, HandOver, Need, ProposalCard } from "../model";
 import { Label, T } from "../kit/text";
 import { Button, Link } from "../kit/buttons";
 import { Card } from "../kit/cards";
 import { Dot } from "../kit/indicators";
+import { Fact, Header, ProgressRow } from "../kit/rows";
 
 const MAY = "Read what you let it read, ask you questions, and propose. It can’t grant access or create boxes: Discobox creates what you confirm, as you, and only you turn on Discobox API access.";
 const MAY_CREATE = "Read what you let it read, ask you questions, and draft. It can create boxes for you: the manager, once you say yes in the chat, then hand it over to you. Only you can approve access: that stays with you in Needs you.";
-
-function Header({ m }: { m: AgentStepModel }) {
-  return (
-    <col w="full">
-      <row w="full" h={52} px={18} gap={12} align="center">
-        <col grow={1} minW={0} gap={0}>
-          <text size={13} weight={600} color="text" noWrap truncate>{`Getting started with ${m.agent}`}</text>
-          <text {...T.caption} noWrap truncate>{`Step 2 of 2 · its live session in the onboarding box${m.computer !== undefined ? ` on ${m.computer}` : ""}`}</text>
-        </col>
-        <row gap={2} pad={2} radius={8} fill="hover">
-          <row h={26} px={8} center radius={6} fill="surface" border="border" borderWidth={1} role="tab" label="Terminal" selected>
-            <text size={12} weight={600} color="text" noWrap>Terminal</text>
-          </row>
-        </row>
-        <Button key="onboarding-harness-settings" variant="ghost" onPress={() => dispatch({ type: "harnessManage" })}>Harness settings</Button>
-      </row>
-      <Hairline />
-    </col>
-  );
-}
 
 /** An access request the agent raised. Answered in the approval sheet, with Details…. */
 function AccessRequest({ n }: { n: Need }) {
@@ -48,15 +28,6 @@ function AccessRequest({ n }: { n: Need }) {
         <Button key={`onboarding-details-${n.id}`} variant="primary" onPress={() => dispatch({ type: "shell", action: { what: "review", host: n.host, kind: n.kind, id: n.id } })}>Details…</Button>
       </row>
     </Card>
-  );
-}
-
-function Fact({ k, v }: { k: string; v: string }) {
-  return (
-    <row key={`onboarding-fact-${k}`} w="full" gap={8} align="start">
-      <text {...T.caption} color="text-secondary" w={90}>{k}</text>
-      <text size={12} color="text" grow={1} minW={0} wrap>{v}</text>
-    </row>
   );
 }
 
@@ -93,13 +64,13 @@ function Proposal({ p, agent, computer }: { p: ProposalCard; agent: string; comp
     <col key="onboarding-proposal" w="full" pad={14} gap={8} radius={10} fill="selection" border="border" borderWidth={1}>
       <Label>New manager</Label>
       <text size={13} weight={600} color="text" wrap>{p.name}</text>
-      <Fact k="Works on" v={p.repo} />
-      {p.watch.some((w) => w !== p.repo) && <Fact k="Watches" v={p.watch.join(", ")} />}
-      <Fact k="Fork" v={p.fork} />
-      <Fact k="Its own repo" v={p.configRepo !== "" ? p.configRepo : "None yet"} />
-      {p.factory !== "" && <Fact k="Source" v={p.factory} />}
-      {p.job !== "" && <Fact k="Standing job" v={p.job} />}
-      <Fact k="Created by" v="You, in a box of its own" />
+      <Fact variant="row" label="Works on" key="onboarding-fact-Works on" value={p.repo} />
+      {p.watch.some((w) => w !== p.repo) && <Fact variant="row" label="Watches" key="onboarding-fact-Watches" value={p.watch.join(", ")} />}
+      <Fact variant="row" label="Fork" key="onboarding-fact-Fork" value={p.fork} />
+      <Fact variant="row" label="Its own repo" key="onboarding-fact-Its own repo" value={p.configRepo !== "" ? p.configRepo : "None yet"} />
+      {p.factory !== "" && <Fact variant="row" label="Source" key="onboarding-fact-Source" value={p.factory} />}
+      {p.job !== "" && <Fact variant="row" label="Standing job" key="onboarding-fact-Standing job" value={p.job} />}
+      <Fact variant="row" label="Created by" key="onboarding-fact-Created by" value="You, in a box of its own" />
       {!created && p.files.length > 0 && (
         <col w="full" gap={4} key="onboarding-files">
           <text {...T.caption} color="text-secondary">{`${p.files.length} edited ${p.files.length === 1 ? "file is" : "files are"} copied into it`}</text>
@@ -136,8 +107,8 @@ function HandOverCard({ h }: { h: HandOver }) {
     <col key="onboarding-handover" w="full" pad={14} gap={8} radius={10} fill="selection" border="border" borderWidth={1}>
       <Label>{h.created ? "Manager created" : "New manager"}</Label>
       {h.name !== "" && <text size={13} weight={600} color="text" wrap>{h.name}</text>}
-      {h.repo !== "" && <Fact k="Its own copy" v={h.repo} />}
-      <Fact k="Harness" v="Claude Code, fixed: the manager’s start skill runs claude --bg." />
+      {h.repo !== "" && <Fact variant="row" label="Its own copy" key="onboarding-fact-Its own copy" value={h.repo} />}
+      <Fact variant="row" label="Harness" key="onboarding-fact-Harness" value="Claude Code, fixed: the manager’s start skill runs claude --bg." />
       {h.draft !== "" && (
         <col w="full" gap={4}>
           <text {...T.caption} color="text-secondary">manager.yaml, as drafted (read-only; the agent edits it)</text>
@@ -172,22 +143,18 @@ function HandOverCard({ h }: { h: HandOver }) {
   );
 }
 
-function Row({ r }: { r: SoFar }) {
-  return (
-    <row key={`onboarding-sofar-${r.label}`} w="full" gap={8} align="start">
-      <box h={16} center>{r.state === "done" ? <Dot color="text" size={7} /> : r.state === "waiting" ? <Dot color="accent" size={7} /> : <Dot ring size={7} />}</box>
-      <col grow={1} minW={0} gap={1}>
-        <text size={12} color={r.state === "todo" ? "text-tertiary" : "text"} wrap>{r.label}</text>
-        {r.value !== "" && <text {...T.caption} color={r.state === "waiting" ? "accent" : "text-secondary"} wrap>{r.value}</text>}
-      </col>
-    </row>
-  );
-}
-
 export function onboardingAgent(_view: unknown, m: AgentStepModel) {
   return (
     <col key="onboarding-agent" w="full" grow={1} minH={0} fill="canvas">
-      <Header m={m} />
+      <Header variant="session" title={`Getting started with ${m.agent}`}
+        subtitle={`Step 2 of 2 · its live session in the onboarding box${m.computer !== undefined ? ` on ${m.computer}` : ""}`}>
+      <row gap={2} pad={2} radius={8} fill="hover">
+        <row h={26} px={8} center radius={6} fill="surface" border="border" borderWidth={1} role="tab" label="Terminal" selected>
+          <text size={12} weight={600} color="text" noWrap>Terminal</text>
+        </row>
+      </row>
+      <Button key="onboarding-harness-settings" variant="ghost" onPress={() => dispatch({ type: "harnessManage" })}>Harness settings</Button>
+      </Header>
       {m.resting !== "" && (
         <row key="onboarding-resting" w="full" px={18} py={8} gap={10} align="center" fill="surface">
           <text size={12} color="text" grow={1} minW={0} wrap>
@@ -217,7 +184,7 @@ export function onboardingAgent(_view: unknown, m: AgentStepModel) {
         <col w={290} h="full" pad={16} gap={14} scrollY>
           <col w="full" gap={8}>
             <Label>So far</Label>
-            {m.soFar.map((r) => <Row r={r} />)}
+            {m.soFar.map((r) => <ProgressRow label={r.label} value={r.value} state={r.state} />)}
           </col>
           <col w="full" gap={6}>
             <Label>What it may do</Label>

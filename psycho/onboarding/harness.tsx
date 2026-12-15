@@ -3,12 +3,12 @@
 // harness.tsx. Signing in is harness management's (Set up); pasting a key isn't drawn yet.
 import { dispatch } from "@app";
 import type { Choice, ComputerChoice, Elsewhere, HarnessStepModel } from "../model";
-import type { CheckStep } from "../model";
-import { Hairline, Tile } from "../shell/kit";
 import { Label, T } from "../kit/text";
 import { Button, Link } from "../kit/buttons";
 import { Section } from "../kit/cards";
 import { Dot } from "../kit/indicators";
+import { CheckRow, Hairline } from "../kit/rows";
+import { Tile } from "../shell/kit";
 
 const INTRO = "Every box runs a harness: the coding agent that works in it. Nothing runs without one, so it comes first. Pick one, sign it in, and check that it runs. It then sets you up in a conversation, running in a box of its own, and your managers run it too.";
 const CHECK_HELP = "The check starts a short-lived box on this harness, asks it to say hello, then removes the box. A pass means the harness started, signed in and answered; a failure names the step that failed and why. Fix it and run the check again, or pick another harness.";
@@ -78,21 +78,6 @@ function Rows({ cs, locked }: { cs: Choice[]; locked: boolean }) {
   );
 }
 
-function Step({ s, i, animate }: { s: CheckStep; i: number; animate: boolean }) {
-  return (
-    <row key={`onboarding-check-${i}`} w="full" h={28} gap={10} align="center">
-      <row w={18} center>
-        {s.state === "done" ? <row w={16} h={16} radius={8} center fill="text"><text size={9} weight={700} color="canvas">✓</text></row>
-          : s.state === "failed" ? <row w={16} h={16} radius={8} center fill="accent"><text size={9} weight={700} color="on-accent">!</text></row>
-          : s.state === "now" ? <statusLight light="on" working animate={animate} />
-          : <Dot ring size={10} />}
-      </row>
-      <text size={12} color={s.state === "next" ? "text-tertiary" : "text"} grow={1} minW={0} noWrap truncate>{s.title}</text>
-      {s.result !== undefined && <text size={11} mono color="text-secondary" noWrap truncate>{s.result}</text>}
-    </row>
-  );
-}
-
 export function onboardingHarness(_view: unknown, m: HarnessStepModel) {
   const picked = m.host !== undefined && m.id !== undefined;
   return (
@@ -132,7 +117,7 @@ export function onboardingHarness(_view: unknown, m: HarnessStepModel) {
           </Section>
           <Section variant="step" number="3" title="Check it runs" done={m.ready}>
             <col w="full" gap={4}>
-              {m.steps.map((s, i) => <Step s={s} i={i} animate={m.animate} />)}
+              {m.steps.map((s, i) => <CheckRow key={`onboarding-check-${i}`} density="comfortable" state={s.state} title={s.title} result={s.result} animate={m.animate} />)}
               {m.steps.length === 0 && (
                 <row pt={2}>
                   <Button key="onboarding-check" variant="secondary" help={CHECK_HELP} disabled={!m.signedIn || m.checking}

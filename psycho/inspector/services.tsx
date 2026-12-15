@@ -3,9 +3,9 @@
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
 import type { Action, Port, ServiceRow, ServicesModel, TaskServicesModel } from "../model";
-import { Hairline } from "../widgets";
 import { CALLOUT, CALLOUT_MEDIUM, CALLOUT_SECONDARY, CAPTION, HEADLINE, Heading } from "../kit/text";
 import { Button } from "../kit/buttons";
+import { Hairline } from "../kit/rows";
 
 const capitalized = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 

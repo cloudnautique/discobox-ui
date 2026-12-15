@@ -3,12 +3,12 @@
 // slice 8: until then they say they are empty. Copy is verbatim from the prototype's manager.tsx.
 import { dispatch } from "@app";
 import type { JobRow, ManagerPageModel, Need, ReportRow, WorkerRow } from "../model";
-import { Hairline } from "../shell/kit";
 import { T } from "../kit/text";
 import { Button, Link } from "../kit/buttons";
 import { Card } from "../kit/cards";
 import { Dot, Light, Pill, boxAttention, boxRunning } from "../kit/indicators";
 import { Empty } from "../kit/empty";
+import { Hairline } from "../kit/rows";
 
 const JOBS_HELP = "Jobs are the manager’s own. It wakes itself in its box, does the job, writes a report there, and sets its next wake.";
 

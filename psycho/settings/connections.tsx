@@ -6,6 +6,7 @@ import type { ConnectionRow, RowTone, SettingsModel } from "../model";
 import { CALLOUT_MEDIUM, CAPTION, Caption } from "../kit/text";
 import { Button } from "../kit/buttons";
 import { StatusBadge } from "../kit/indicators";
+import { SelectableRow } from "../kit/rows";
 
 const TONES: Record<RowTone, Color> = {
   connected: "success",
@@ -14,24 +15,21 @@ const TONES: Record<RowTone, Color> = {
   saved: "text-tertiary",
 };
 
-function Row({ row, index }: { row: ConnectionRow; index: number }) {
+function ConnectionOption({ row, index }: { row: ConnectionRow; index: number }) {
   const glyph: IconName = row.local ? "monitor" : "network";
   return (
     <contextMenu menu="connection" computer={row.id}>
-      <semantics role="option" checked={row.selected}>
-        <row key={`connection-${index}`} w="full" px={12} py={9} gap={12} align="center" cursor="pointer"
-          label={row.name} fill={row.selected ? "selection" : undefined} hover={row.selected ? "selection" : "hover"}
-          onPress={() => dispatch({ type: "selectConnection", id: row.id })}>
-          <box w={26} center>
-            <icon size={18} color="text-secondary">{glyph}</icon>
-          </box>
-          <col grow={1} minW={0} gap={3}>
-            <text size={13} weight="medium" color="text" truncate>{row.name}</text>
-            <text {...CAPTION} truncate>{row.subtitle}</text>
-          </col>
-          <StatusBadge text={row.status} color={TONES[row.tone]} showDot={row.tone !== "saved"} />
-        </row>
-      </semantics>
+      <SelectableRow variant="connection" key={`connection-${index}`} selected={row.selected}
+        label={row.name} onPress={() => dispatch({ type: "selectConnection", id: row.id })}>
+        <box w={26} center>
+          <icon size={18} color="text-secondary">{glyph}</icon>
+        </box>
+        <col grow={1} minW={0} gap={3}>
+          <text size={13} weight="medium" color="text" truncate>{row.name}</text>
+          <text {...CAPTION} truncate>{row.subtitle}</text>
+        </col>
+        <StatusBadge text={row.status} color={TONES[row.tone]} showDot={row.tone !== "saved"} />
+      </SelectableRow>
     </contextMenu>
   );
 }
@@ -41,7 +39,7 @@ export function connections(m: SettingsModel) {
   const list: Child[] = [];
   c.rows.forEach((row, i) => {
     if (i > 0) list.push(<box w="full" h={1} fill="border" />);
-    list.push(<Row row={row} index={i} />);
+    list.push(<ConnectionOption row={row} index={i} />);
   });
   const dim = (on: boolean) => (on ? {} : { opacity: 0.45 });
   return (

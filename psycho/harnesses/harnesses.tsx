@@ -4,33 +4,19 @@
 // from the prototype's usage.tsx.
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
-import type { CheckStep, HarnessCard, HarnessTab, HarnessesPageModel, LimitCard, LimitWindow, NoUsage, UsagePageModel } from "../model";
-import { Tile } from "../shell/kit";
+import type { HarnessCard, HarnessTab, HarnessesPageModel, LimitCard, LimitWindow, NoUsage, UsagePageModel } from "../model";
 import { Heading, T } from "../kit/text";
 import { Button, Link } from "../kit/buttons";
 import { Card } from "../kit/cards";
 import { Dot, Pill } from "../kit/indicators";
+import { Tile } from "../shell/kit";
+import { CheckRow, UsageMeter } from "../kit/rows";
 
 const INTRO = "Every box runs a harness: the coding agent that works in it. Here is each one Discobox has, how it signs in, and which one new managers run. Signing one in sets it up for every box that runs it.";
 const CHECK_HELP = "The check starts a short-lived box on this harness, asks it to say hello, then removes the box. A pass means the harness started, signed in and answered; a failure names the step that failed and why.";
 const USAGE_INTRO = "Each harness’s limits and when they reset. Each harness runs on its own plan; Discobox doesn’t bill for it.";
 const WHERE = "Limits and resets: the latest quota reading the proxy recorded, from a Claude or ChatGPT sign-in. Discobox doesn’t keep the history yet, and no harness reports dollars or tokens.";
 const DEFAULT_HELP = "The default can’t be signed out. Make another harness the default first.";
-
-function Step({ card, step, i, animate }: { card: HarnessCard; step: CheckStep; i: number; animate: boolean }) {
-  return (
-    <row key={`harness-check-${card.id}-${i}`} w="full" h={24} gap={10} align="center">
-      <row w={18} center>
-        {step.state === "done" ? <row w={14} h={14} radius={7} center fill="text"><text size={8} weight={700} color="canvas">✓</text></row>
-          : step.state === "failed" ? <row w={14} h={14} radius={7} center fill="accent"><text size={8} weight={700} color="on-accent">!</text></row>
-          : step.state === "now" ? <statusLight light="on" working animate={animate} />
-          : <Dot ring size={9} />}
-      </row>
-      <text size={12} color={step.state === "next" ? "text-tertiary" : "text"} grow={1} minW={0} noWrap truncate>{step.title}</text>
-      {step.result !== undefined && <text size={11} mono color="text-secondary" noWrap truncate>{step.result}</text>}
-    </row>
-  );
-}
 
 /** One harness. Every card is the same size, so a row of them is even whatever each one holds: how it
  * stands and what it can do. The check's results are below the row, full width, never inside. */
@@ -70,7 +56,7 @@ function CheckResults({ c, animate }: { c: HarnessCard; animate: boolean }) {
   return (
     <col key={`harness-results-${c.host}-${c.id}`} w="full" px={16} py={12} gap={8} radius={10} fill="surface" border="border" borderWidth={1}>
       <text size={12} weight={600} color="text">{`${c.name}: the check`}</text>
-      <col w="full" gap={2}>{c.steps.map((s, i) => <Step card={c} step={s} i={i} animate={animate} />)}</col>
+      <col w="full" gap={2}>{c.steps.map((s, i) => <CheckRow key={`harness-check-${c.id}-${i}`} density="compact" state={s.state} title={s.title} result={s.result} animate={animate} />)}</col>
       {c.problem !== undefined && <text {...T.caption} color="accent" wrap>{c.problem}</text>}
       <text {...T.caption} color="text-tertiary" wrap>{CHECK_HELP}</text>
     </col>
@@ -153,22 +139,11 @@ function Page(p: { tab: HarnessTab; intro: string; children?: Child }) {
   );
 }
 
-/** A bar that takes the room it is given: the used share, then the rest, as flex weights. */
-function Bar({ used, hot }: { used: number; hot: boolean }) {
-  const u = Math.min(Math.max(used, 0), 1);
-  return (
-    <row grow={1} minW={40} h={8} radius={4} fill="hover">
-      <box grow={Math.max(u, 0.02)} h={8} radius={4} fill={hot ? "accent" : "text-secondary"} />
-      <box grow={Math.max(1 - u, 0.0001)} h={8} />
-    </row>
-  );
-}
-
 function Window({ c, w, i }: { c: LimitCard; w: LimitWindow; i: number }) {
   return (
     <row key={`usage-win-${c.name}-${i}`} w="full" gap={10} align="center">
       <text size={12} color="text" w={104} noWrap>{w.title}</text>
-      <Bar used={w.used} hot={w.hot} />
+      <UsageMeter variant="limits" used={w.used} hot={w.hot} />
       <text size={12} weight={600} color={w.hot ? "accent" : "text"} w={38}>{w.percent}</text>
       <text {...T.caption} w={104} noWrap truncate>{w.reset}</text>
     </row>

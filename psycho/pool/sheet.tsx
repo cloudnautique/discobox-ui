@@ -5,10 +5,10 @@
 import { dispatch } from "@app";
 import type { Child, Color } from "@rune/ui";
 import type { PoolBox, PoolConfirmModel, PoolHealth, PoolModel, PoolSheetModel } from "../model";
-import { Hairline } from "../widgets";
 import { CALLOUT, CALLOUT_SEMIBOLD, CAPTION, Label } from "../kit/text";
 import { Button } from "../kit/buttons";
 import { Note } from "../kit/notes";
+import { Hairline } from "../kit/rows";
 
 const NOTE = { ...CAPTION, wrap: true } as const;
 const CACHE_NOTE =

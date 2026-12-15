@@ -3,27 +3,12 @@
 // with what to do beside it. Nothing is saved until the person presses Save this sign-in.
 import { dispatch } from "@app";
 import type { SignInModel } from "../model";
-import { Hairline } from "../shell/kit";
 import { Label, T } from "../kit/text";
 import { Button } from "../kit/buttons";
 import { Dot } from "../kit/indicators";
+import { Header } from "../kit/rows";
 
 const WHY = "Signing in happens in a box of its own, the way the command line does it. When the sign-in is done, you save it once and every box that runs this harness has it. The box is removed afterwards.";
-
-function Header({ m }: { m: SignInModel }) {
-  return (
-    <col w="full">
-      <row w="full" h={52} px={18} gap={12} align="center">
-        <col grow={1} minW={0} gap={0}>
-          <text size={13} weight={600} color="text" noWrap truncate>{`Sign ${m.harness} in`}</text>
-          <text {...T.caption} noWrap truncate>In a box of its own · nothing is saved until you say so</text>
-        </col>
-        {m.canCancel && <Button key="signin-cancel" variant="ghost" onPress={() => dispatch({ type: "harness", action: { kind: "signInCancel" } })}>Cancel</Button>}
-      </row>
-      <Hairline />
-    </col>
-  );
-}
 
 function Status({ m }: { m: SignInModel }) {
   return (
@@ -55,7 +40,9 @@ function Status({ m }: { m: SignInModel }) {
 export function signIn(_view: unknown, m: SignInModel) {
   return (
     <col key="signin" w="full" grow={1} minH={0} fill="canvas">
-      <Header m={m} />
+      <Header variant="session" title={`Sign ${m.harness} in`} subtitle="In a box of its own · nothing is saved until you say so">
+      {m.canCancel && <Button key="signin-cancel" variant="ghost" onPress={() => dispatch({ type: "harness", action: { kind: "signInCancel" } })}>Cancel</Button>}
+      </Header>
       <row w="full" grow={1} minH={0}>
         <col grow={1} minW={0} h="full">
           <col grow={1} minH={0} w="full"><slot name="signin-terminal" /></col>

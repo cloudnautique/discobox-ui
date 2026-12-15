@@ -9,25 +9,11 @@ import { Button } from "../kit/buttons";
 import { Section } from "../kit/cards";
 import { Note } from "../kit/notes";
 import { Dot, Pill } from "../kit/indicators";
+import { SetupStep } from "../kit/rows";
 
 const INTRO =
   "The GitHub logins Discobox can act as. Connect one by signing in on github.com; the computer keeps it signed in, so boxes keep working with this app closed.";
 const FORGETS = "This forgets the app here. If it still exists on GitHub, delete it there too.";
-
-function StepRow(p: { n: number; at: number; title: string; children?: Child }) {
-  const state = p.n < p.at ? "done" : p.n === p.at ? "now" : "next";
-  return (
-    <row w="full" gap={10} align="start" opacity={state === "next" ? 0.5 : 1}>
-      <row w={20} h={20} radius={10} center fill={state === "done" ? "text" : "canvas"} border={state === "now" ? "accent" : "border"} borderWidth={1}>
-        <text size={10.5} weight={700} color={state === "done" ? "canvas" : "text"}>{state === "done" ? "✓" : String(p.n)}</text>
-      </row>
-      <col grow={1} minW={0} gap={6}>
-        <text {...CALLOUT_SEMIBOLD}>{p.title}</text>
-        {state === "now" && p.children}
-      </col>
-    </row>
-  );
-}
 
 function AppSetup({ m }: { m: GithubModel }) {
   const at = m.app === "start" ? 1 : m.app === "device" ? 2 : 3;
@@ -38,7 +24,7 @@ function AppSetup({ m }: { m: GithubModel }) {
         <text {...HEADLINE}>{m.cardName === "" ? "Set up a GitHub app" : `Set up ${m.cardName}`}</text>
         <text {...CAPTION} wrap>Discobox signs in to GitHub through an app that you own, so nothing is shared and there is no secret to keep. Three steps, once for each app.</text>
       </col>
-      <StepRow n={1} at={at} title={m.existing ? "Use an app you already have" : "Create the app on GitHub"}>
+      <SetupStep number={1} current={at} title={m.existing ? "Use an app you already have" : "Create the app on GitHub"}>
         {m.existing ? (
           <col gap={6}>
             <text {...CAPTION} wrap>Already have an app, for example from another Mac, an earlier try, or one you built by hand on GitHub? Tell Discobox which it is. Nothing is assumed about it, and no client secret is needed. After you add it, Discobox asks GitHub for a sign-in code to check it.</text>
@@ -100,8 +86,8 @@ function AppSetup({ m }: { m: GithubModel }) {
             {at === 1 && <Button key="app-use-existing" title="Use an existing app" onPress={() => dispatch({ type: "identityUseExisting" })} />}
           </col>
         )}
-      </StepRow>
-      <StepRow n={2} at={at} title="Turn on Device Flow, and expiring tokens">
+      </SetupStep>
+      <SetupStep number={2} current={at} title="Turn on Device Flow, and expiring tokens">
         <text {...CAPTION} wrap>On the app’s settings page on GitHub, tick “Enable Device Flow” and make sure “Expire user authorization tokens” is ticked, then save. GitHub can’t switch these on for us.</text>
         <row gap={8} align="center">
           <Button key="app-open-settings" title="Open the app’s settings" variant="prominent" onPress={() => dispatch({ type: "identityOpenSettings" })} />
@@ -109,15 +95,15 @@ function AppSetup({ m }: { m: GithubModel }) {
           {busy && at === 2 && <text {...CAPTION}>{m.busy}</text>}
         </row>
         <text {...CAPTION} color="text-tertiary" wrap>Check it asks GitHub for a sign-in code. If Device Flow is still off, it says so here. If the app is gone from GitHub, it says that too.</text>
-      </StepRow>
-      <StepRow n={3} at={at} title="Install it where you work">
+      </SetupStep>
+      <SetupStep number={3} current={at} title="Install it where you work">
         <text {...CAPTION} wrap>{m.cardPublic ? "Install the app on your own account and on each org whose repositories it should reach. An org owner has to approve it." : `${m.cardInstall} Install it there, and nowhere else: an app that isn’t public can’t be installed on another account.`}</text>
         {m.cardWarn && <text {...CAPTION} color="accent" wrap>A private app can only be installed on its owner. Create one owned by the org.</text>}
         <row gap={8}>
           <Button key="app-install" title="Open the install page" variant="prominent" onPress={() => dispatch({ type: "identityOpenInstall" })} />
           <Button key="app-installed" title="I’ve installed it" onPress={() => dispatch({ type: "identityAppStep" })} />
         </row>
-      </StepRow>
+      </SetupStep>
       {at > 1 && (
         <row w="full" gap={10} align="center">
           <Button key="app-start-over" title="Start over" onPress={() => dispatch({ type: "identityAppReset" })} />

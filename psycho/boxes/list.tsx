@@ -126,7 +126,7 @@ function BoxListEmpty({ m }: { m: BoxListModel }) {
   );
 }
 
-function Row(p: { row: BoxRow; m: BoxListModel }) {
+function renderBoxRow(p: { row: BoxRow; m: BoxListModel }) {
   const { row } = p;
   switch (row.row) {
     case "section":
@@ -160,7 +160,7 @@ export function boxList(_view: unknown, m: BoxListModel) {
       {(!m.boxes.loaded || rows.length === 0) && <BoxListEmpty m={m} />}
       <virtualList key="box-list" px={7} pb={8} gap={1} role="list" label="Boxes" grow={1} minH={0}
         count={m.boxes.loaded ? rows.length : 0} estimatedRowHeight={44} version={renders}
-        rowKey={(i) => rowKey(rows[i]!, i)} renderRow={(i) => <Row row={rows[i]!} m={m} />} />
+        rowKey={(i) => rowKey(rows[i]!, i)} renderRow={(i) => renderBoxRow({ row: rows[i]!, m })} />
     </col>
   );
 }

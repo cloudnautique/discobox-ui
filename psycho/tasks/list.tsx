@@ -5,10 +5,10 @@
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
 import type { TaskCard, TaskListModel, TaskWork } from "../model";
-import { Hairline } from "../widgets";
 import { CALLOUT_SEMIBOLD, CAPTION, HEADLINE } from "../kit/text";
 import { Button, Link } from "../kit/buttons";
 import { Card } from "../kit/cards";
+import { Hairline } from "../kit/rows";
 
 function References({ work }: { work: TaskWork }) {
   return (

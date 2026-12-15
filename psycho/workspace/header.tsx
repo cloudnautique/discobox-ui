@@ -7,11 +7,7 @@ import { Avatar } from "../shell/kit";
 import { CALLOUT, CALLOUT_MEDIUM, CAPTION, T } from "../kit/text";
 import { Button } from "../kit/buttons";
 import { Dot, Pill, boxAttention, boxRunning } from "../kit/indicators";
-
-/** A 1 pt border along the bottom edge, inside the padding (`border_sides`). */
-function BottomBorder() {
-  return <box pin={{ left: 0, right: 0, bottom: 0 }} h={1} fill="border" />;
-}
+import { Hairline } from "../kit/rows";
 
 function EditorPicker({ m }: { m: WorkspaceHeaderModel }) {
   const { editor } = m;
@@ -37,7 +33,7 @@ export function workspaceHeader(_view: unknown, m: WorkspaceHeaderModel) {
   const primary = m.primary;
   return (
     <row w="full" px={16} py={10} gap={10} align="center" fill="chrome">
-      <BottomBorder />
+      <Hairline variant="bottom" />
         <col grow={1} minW={0} gap={3}>
           <row gap={4} align="center">
             <statusLight light={item.light} working={item.working} animate={m.animateLights} />
@@ -88,7 +84,7 @@ export function stoppedBar(_view: unknown, m: WorkspaceHeaderModel) {
   const enabled = !stopped.starting && m.box.actions.includes("start");
   return (
     <row key="stopped-bar" w="full" px={16} py={12} gap={10} align="center" fill="chrome">
-      <BottomBorder />
+      <Hairline variant="bottom" />
         {stopped.starting ? <spinner size={14} /> : <icon size={16} color="text-secondary">{"pause-circle" as const}</icon>}
         <col grow={1} minW={0} gap={3}>
           <text size={12} weight="semibold" color="text">{title}</text>

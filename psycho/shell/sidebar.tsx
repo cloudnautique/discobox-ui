@@ -7,11 +7,12 @@ import { dispatch } from "@app";
 import type { UiEvent } from "@rune/ui";
 import type { Child } from "@rune/ui";
 import type { ArchivedRow, ArchivedSection, BoxItem, FootCard, ManagerRow, Need, ShellSidebarModel, TreeBox } from "../model";
-import { Avatar, Hairline, NavRow } from "./kit";
+import { Avatar } from "./kit";
 import { Label, T } from "../kit/text";
 import { Link } from "../kit/buttons";
 import { Badge, Dot, Light, boxAttention, boxRunning } from "../kit/indicators";
 import { Empty } from "../kit/empty";
+import { Hairline, NavRow, SelectableRow } from "../kit/rows";
 
 type LightState = "attention" | "working" | "done" | "idle";
 
@@ -35,24 +36,21 @@ function Home(p: { selected: boolean }) {
 
 /** One row of the trees. A manager has its avatar and a status line; a worker or a box has its
  * 7 px light, its name and the line under it. */
-function Row(p: { box: BoxItem; depth: number; animate: boolean; computer: boolean }) {
+function SidebarBox(p: { box: BoxItem; depth: number; animate: boolean; computer: boolean }) {
   const b = p.box;
   const manager = b.avatar.kind === "manager";
   const select = (e: UiEvent) => dispatch({ type: "selectBox", key: b.key, shift: e.shift === true, add: e.mod === true });
   return (
     <contextMenu menu="box" host={b.key.host} box={b.key.box}>
-      <semantics role="option" checked={b.selected}>
-        <row key={`side-box-${b.key.host}-${b.key.box}`} w="full" pl={8 + p.depth * 14} pr={8} py={manager ? 5 : 6} gap={manager ? 10 : 9}
-          align="center" radius={8} opacity={b.reachable ? 1 : 0.6} {...(b.selected ? { fill: "selection" as const } : {})}
-          label={`${b.title}, ${b.lifecycleTitle}`} cursor="pointer" focusable hover={b.selected ? "selection" : "hover"} onPress={select}>
-          {manager ? <Avatar avatar={b.avatar} size={26} /> : <row w={12} center><Light state={lightOf(b)} animate={p.animate} /></row>}
-          <col gap={1} grow={1} minW={0}>
-            <text size={manager ? 13 : 12.5} weight={500} color="text" noWrap truncate>{b.title}</text>
-            <text {...T.caption} noWrap truncate>{sub(b, p.computer)}</text>
-          </col>
-          {manager && lightOf(b) !== "idle" && <Light state={lightOf(b)} animate={p.animate} />}
-        </row>
-      </semantics>
+      <SelectableRow variant="sidebar" key={`side-box-${b.key.host}-${b.key.box}`} selected={b.selected}
+        depth={p.depth} manager={manager} reachable={b.reachable} label={`${b.title}, ${b.lifecycleTitle}`} onPress={select}>
+        {manager ? <Avatar avatar={b.avatar} size={26} /> : <row w={12} center><Light state={lightOf(b)} animate={p.animate} /></row>}
+        <col gap={1} grow={1} minW={0}>
+          <text size={manager ? 13 : 12.5} weight={500} color="text" noWrap truncate>{b.title}</text>
+          <text {...T.caption} noWrap truncate>{sub(b, p.computer)}</text>
+        </col>
+        {manager && lightOf(b) !== "idle" && <Light state={lightOf(b)} animate={p.animate} />}
+      </SelectableRow>
     </contextMenu>
   );
 }
@@ -96,9 +94,9 @@ function ManagerGroup(p: { g: ManagerRow; animate: boolean; computer: boolean })
             </row>
           )
           : <box w={16} />}
-        <col grow={1} minW={0}><Row box={g.item} depth={0} animate={p.animate} computer={p.computer} /></col>
+        <col grow={1} minW={0}><SidebarBox box={g.item} depth={0} animate={p.animate} computer={p.computer} /></col>
       </row>
-      {g.workersOpen && g.workers.map((w: TreeBox) => <Row box={w.item} depth={Math.max(1, w.depth)} animate={p.animate} computer={p.computer} />)}
+      {g.workersOpen && g.workers.map((w: TreeBox) => <SidebarBox box={w.item} depth={Math.max(1, w.depth)} animate={p.animate} computer={p.computer} />)}
       {!g.workersOpen && n > 0 && (
         <row key={`side-workers-folded-${k}`} w="full" pl={40} pr={8} py={2} gap={6} align="center" role="button"
           label={`${words}, collapsed${g.workersNeeds ? ", needs you" : ""}`} cursor="pointer" focusable onPress={toggle}>
@@ -268,7 +266,7 @@ export function shellSidebar(_view: unknown, m: ShellSidebarModel) {
         </Fold>
         <Fold k="boxes" title="Boxes" count={m.boxes.length} open={m.boxesOpen} needs={m.boxesNeeds}>
           {m.loaded && m.boxes.length === 0 && <Empty variant="inline">Boxes you start yourself show up here.</Empty>}
-          {m.boxes.map((b: TreeBox) => <Row box={b.item} depth={b.depth} animate={m.animate} computer={m.showComputer} />)}
+          {m.boxes.map((b: TreeBox) => <SidebarBox box={b.item} depth={b.depth} animate={m.animate} computer={m.showComputer} />)}
         </Fold>
         <Archived a={m.archived} />
       </col>
