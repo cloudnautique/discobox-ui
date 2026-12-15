@@ -51,9 +51,9 @@ pub struct GithubAccess {
     pub made: Option<(String, String)>,
     /// What `made` was routed for. A proposal that has changed since needs its own secret.
     pub made_for: Option<Reach>,
-    /// A `made` secret the proposal has outgrown: replaced (deleted, then made again) when the
+    /// `made` secrets the proposal has outgrown, or that could not be deleted: replaced (deleted, then made again) when the
     /// manager is next created.
-    pub stale: Option<(String, String)>,
+    pub stale: Vec<(String, String)>,
     /// Deleting `made` is under way.
     pub discarding: bool,
     pub discard_error: Option<String>,
@@ -67,8 +67,8 @@ pub enum Plan {
     Secret(String, String),
     /// A token to make into a secret first.
     Token(Zeroizing<String>),
-    /// The same, after deleting the secret an earlier proposal made (by id).
-    Replace(String, Zeroizing<String>),
+    /// The same, after deleting the secrets earlier proposals made (by id).
+    Replace(Vec<String>, Zeroizing<String>),
 }
 
 /// What the manager needs of GitHub, by repository: read the upstreams it only watches, push to
@@ -279,7 +279,7 @@ impl State {
         let Some(proposal) = self.shell.onboarding.proposal.clone() else { return };
         let g = &mut self.shell.onboarding.github;
         if g.made.is_some() && g.made_for.as_ref() != Some(&Reach::of(&proposal)) {
-            g.stale = g.made.take();
+            g.stale.extend(g.made.take());
             g.made_for = None;
         }
     }
@@ -305,10 +305,12 @@ impl State {
             }
             Choice::Paste => match g.made.as_ref().filter(|_| self.made_secret_fits()) {
                 Some((id, name)) => Some(Plan::Secret(id.clone(), name.clone())),
-                None => Some(g.token.text.trim().to_owned()).filter(|t| !t.is_empty()).map(|t| match &g.stale {
-                    Some((old, _)) => Plan::Replace(old.clone(), Zeroizing::new(t)),
-                    None => Plan::Token(Zeroizing::new(t)),
-                }),
+                None => {
+                    Some(g.token.text.trim().to_owned()).filter(|t| !t.is_empty()).map(|t| match g.stale.is_empty() {
+                        false => Plan::Replace(g.stale.iter().map(|(id, _)| id.clone()).collect(), Zeroizing::new(t)),
+                        true => Plan::Token(Zeroizing::new(t)),
+                    })
+                }
             },
         }
     }
@@ -358,9 +360,9 @@ impl State {
     }
 }
 
-/// What `create_with_access` made: the secret from a pasted token (id, name), why the secret it
-/// replaced could not be deleted, and the create's answer.
-pub type CreateOutcome = (Option<(String, String)>, Option<String>, Result<Vec<u8>>);
+/// What `create_with_access` made: the secret from a pasted token (id, name), which secrets it
+/// replaced could not be deleted (id, why), and the create's answer.
+pub type CreateOutcome = (Option<(String, String)>, Vec<(String, String)>, Result<Vec<u8>>);
 
 /// Makes the manager's box, with the GitHub secret bound in the same transaction
 /// (`CreateSandboxBody.bindings`), after making the secret from a pasted token. Returns the secret
@@ -375,21 +377,23 @@ pub fn create_with_access(
 ) -> CreateOutcome {
     let mut made = None;
     // Set when the earlier secret could not be deleted, so the caller keeps it to retry.
-    let mut left_behind = None;
+    let mut left_behind = Vec::new();
     let secret = match plan {
         Plan::Nothing => None,
         Plan::Secret(id, _) => Some(id),
         plan @ (Plan::Token(_) | Plan::Replace(..)) => {
             let token = match plan {
                 Plan::Replace(old, token) => {
-                    // What the earlier proposal made goes first; one that is already gone is no
+                    // What the earlier proposals made goes first; one that is already gone is no
                     // reason to stop.
-                    let mut delete = Request::new(Operation::DeleteSecret).project(project);
-                    delete.secret_id = Some(old);
-                    if let Err(e) = client.perform(&delete)
-                        && e.http_status != Some(404)
-                    {
-                        left_behind = Some(e.message);
+                    for old in old {
+                        let mut delete = Request::new(Operation::DeleteSecret).project(project);
+                        delete.secret_id = Some(old.clone());
+                        if let Err(e) = client.perform(&delete)
+                            && e.http_status != Some(404)
+                        {
+                            left_behind.push((old, e.message));
+                        }
                     }
                     token
                 }

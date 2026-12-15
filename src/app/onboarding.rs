@@ -287,7 +287,7 @@ pub struct CreatedReply {
     /// The GitHub secret made from a pasted token, id and name.
     made: Option<(String, String)>,
     /// Why the secret this one replaced could not be deleted, when it couldn't.
-    left_behind: Option<String>,
+    left_behind: Vec<(String, String)>,
     result: Result<Sandbox>,
 }
 
@@ -1358,7 +1358,7 @@ impl State {
                 None => Ok(None),
             };
             let (staged, made, left_behind, result) = match staged {
-                Err(e) => (None, None, None, Err(e)),
+                Err(e) => (None, None, Vec::new(), Err(e)),
                 Ok(staged) => {
                     // The secret (from a pasted token) is made first; the box then carries its binding.
                     let (made, left_behind, created) =
@@ -1481,24 +1481,30 @@ impl State {
                 let reach = super::github_access::Reach::of(&reply.proposal);
                 let wanted = self.shell.onboarding.proposal.as_ref().map(super::github_access::Reach::of);
                 let g = &mut self.shell.onboarding.github;
+                // The secrets it replaced are gone, except those that could not be deleted: they
+                // stay on record to be retried, whatever is retired after them.
+                g.stale.retain(|(id, _)| reply.left_behind.iter().any(|(left, _)| left == id));
                 if wanted.is_none_or(|w| w == reach) {
                     g.made = Some(made);
                     g.made_for = Some(reach);
-                    // The secret it replaced stays on record when it could not be deleted.
-                    if reply.left_behind.is_none() {
-                        g.stale = None;
-                    }
                 } else {
                     g.made = None;
                     g.made_for = None;
-                    g.stale = Some(made);
+                    g.stale.push(made);
                 }
                 g.token.replace_text("");
             }
-            if let (Some(why), Some((_, name))) = (&reply.left_behind, self.shell.onboarding.github.stale.clone()) {
-                let g = &mut self.shell.onboarding.github;
+            let g = &mut self.shell.onboarding.github;
+            let kept: Vec<String> = g
+                .stale
+                .iter()
+                .filter_map(|(id, name)| {
+                    reply.left_behind.iter().find(|(l, _)| l == id).map(|(_, why)| format!("{name}. {why}"))
+                })
+                .collect();
+            if let Some(first) = kept.first() {
                 g.discard_error =
-                    Some(format!("Couldn’t delete the earlier GitHub secret {name}. {why} It is still on the server."));
+                    Some(format!("Couldn’t delete the earlier GitHub secret {first} It is still on the server."));
             }
         }
         let Some(h) = self.hosts.iter_mut().find(|h| h.id == reply.host && h.generation == reply.generation) else {
@@ -2010,7 +2016,7 @@ mod tests {
         assert!(s.shell.onboarding.github.made.is_none(), "not reused");
         assert!(s.github_needs_token(), "a token is asked for again");
         s.shell.onboarding.github.token.replace_text("ghp_new");
-        assert!(matches!(s.github_plan(), Some(Plan::Replace(old, _)) if old == "sec_1"));
+        assert!(matches!(s.github_plan(), Some(Plan::Replace(old, _)) if old == ["sec_1"]));
     }
 
     /// Replacing a retired token's secret deletes the old one first. When that delete fails the old
@@ -2028,7 +2034,7 @@ mod tests {
         let p = Proposal::parse(r#"{"name":"m","repo":"a/b","job":"j","ready":true}"#).unwrap();
         s.apply_proposal(reply_for(&s, a.clone(), s.shell.onboarding.attempt, Some(p.clone())));
         s.shell.onboarding.github.choice = Choice::Paste;
-        s.shell.onboarding.github.stale = Some(("sec_old".into(), "github-a-b".into()));
+        s.shell.onboarding.github.stale = vec![("sec_old".into(), "github-a-b".into())];
         let source = s.onboarding_source().unwrap();
         s.shell.onboarding.creating = true;
         s.apply_manager_created(super::CreatedReply {
@@ -2038,13 +2044,23 @@ mod tests {
             proposal: p,
             staged: None,
             made: Some(("sec_new".into(), "github-a-b-2".into())),
-            left_behind: Some("The server is busy.".into()),
+            left_behind: vec![("sec_old".into(), "The server is busy.".into())],
             result: Err(crate::client::ClientError::new("the pool is busy")),
         });
         let g = &s.shell.onboarding.github;
-        assert_eq!(g.stale.as_ref().map(|(id, _)| id.as_str()), Some("sec_old"), "still on record for a retry");
+        assert_eq!(
+            g.stale.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(),
+            ["sec_old"],
+            "still on record for a retry"
+        );
         let why = g.discard_error.clone().expect("and it says so");
         assert!(why.contains("github-a-b") && why.contains("still on the server"), "{why}");
+        // Retiring the new secret later (the proposal changes) must not drop the earlier one.
+        let narrow =
+            Proposal::parse(r#"{"name":"m","repo":"a/b","watch":["a/b","a/c"],"job":"j","ready":true}"#).unwrap();
+        s.apply_proposal(reply_for(&s, a.clone(), s.shell.onboarding.attempt, Some(narrow)));
+        let ids: Vec<_> = s.shell.onboarding.github.stale.iter().map(|(id, _)| id.as_str()).collect();
+        assert_eq!(ids, ["sec_old", "sec_new"], "both are kept for replacement");
     }
 
     /// A create that fails after saving its secret, answered after a narrower proposal was read,
@@ -2075,15 +2091,15 @@ mod tests {
             proposal: wide,
             staged: None,
             made: Some(("sec_wide".into(), "github-a-b".into())),
-            left_behind: None,
+            left_behind: Vec::new(),
             result: Err(crate::client::ClientError::new("the pool is busy")),
         });
         let g = &s.shell.onboarding.github;
         assert!(g.made.is_none(), "the wide secret is not installed for reuse");
-        assert_eq!(g.stale.as_ref().map(|(id, _)| id.as_str()), Some("sec_wide"), "it is set aside for replacement");
+        assert_eq!(g.stale.first().map(|(id, _)| id.as_str()), Some("sec_wide"), "it is set aside for replacement");
         assert!(s.github_needs_token(), "a token is asked for again");
         s.shell.onboarding.github.token.replace_text("ghp_new");
-        assert!(matches!(s.github_plan(), Some(Plan::Replace(old, _)) if old == "sec_wide"));
+        assert!(matches!(s.github_plan(), Some(Plan::Replace(old, _)) if old == ["sec_wide"]));
         // And a secret that did get in with another reach is not bound either.
         let g = &mut s.shell.onboarding.github;
         g.made = Some(("sec_x".into(), "github-a-b".into()));
@@ -2304,7 +2320,7 @@ mod tests {
             proposal: p,
             staged: Some(staged),
             made: Some(("sec_x".into(), "github-a-b".into())),
-            left_behind: None,
+            left_behind: Vec::new(),
             result: Ok(made),
         });
 
@@ -2479,7 +2495,7 @@ mod tests {
             proposal: p,
             staged: Some(staged.clone()),
             made: None,
-            left_behind: None,
+            left_behind: Vec::new(),
             result: Ok(made),
         });
         assert!(!s.pending_actions.iter().any(|(_, a)| a == "archive"), "not archived before the upload");
