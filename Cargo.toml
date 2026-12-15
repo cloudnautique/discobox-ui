@@ -22,12 +22,13 @@ dev-app = ["psycho-dev"]
 
 [dependencies]
 # Rune is pre-release: pin a rev of `dev` (never rewritten). Bump every line below together, and the
-# [patch.crates-io] lines at the foot, which must be upstream's own list at that rev. Now 7cf13214
-# (2026-12-15); built and tested on Linux, not yet on macOS or Windows.
-rune = { git = "https://github.com/anomalyco/rune", rev = "7cf132147ae6b73268d59ac75fa122462cfd22d6", features = ["native-file-dialog"] }
-rune-kit = { git = "https://github.com/anomalyco/rune", rev = "7cf132147ae6b73268d59ac75fa122462cfd22d6", features = ["markdown"] }
+# [patch.crates-io] lines at the foot, which must be upstream's own list at that rev. Now 5125b7bc
+# (2026-12-15); built, tested and run on Linux, not yet on macOS or Windows. Only wgpu, wgpu-hal and
+# naga are still patched: Rune replaced winit, sctk-adwaita and parley with crates of its own.
+rune = { git = "https://github.com/anomalyco/rune", rev = "5125b7bcda95774db0adf73a943cad57edad064c", features = ["native-file-dialog"] }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "5125b7bcda95774db0adf73a943cad57edad064c", features = ["markdown"] }
 # Views written in TSX (psycho/), lowered at start-up; `serde` carries the typed models across.
-rune-psychoscript = { git = "https://github.com/anomalyco/rune", rev = "7cf132147ae6b73268d59ac75fa122462cfd22d6", features = ["serde"] }
+rune-psychoscript = { git = "https://github.com/anomalyco/rune", rev = "5125b7bcda95774db0adf73a943cad57edad064c", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 # Script models keep their key order (Rune no longer turns this on for us).
 serde_json = { version = "1", features = ["preserve_order"] }
@@ -98,12 +99,9 @@ gtk = "0.19"
 
 # Cargo does not inherit Rune's patches; they must sit here at the same rev.
 [patch.crates-io]
-winit = { git = "https://github.com/anomalyco/rune", rev = "7cf132147ae6b73268d59ac75fa122462cfd22d6" }
-sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "7cf132147ae6b73268d59ac75fa122462cfd22d6" }
-parley_engine = { git = "https://github.com/anomalyco/rune", rev = "7cf132147ae6b73268d59ac75fa122462cfd22d6" }
-wgpu = { git = "https://github.com/anomalyco/rune", rev = "7cf132147ae6b73268d59ac75fa122462cfd22d6" }
-wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "7cf132147ae6b73268d59ac75fa122462cfd22d6" }
-naga = { git = "https://github.com/anomalyco/rune", rev = "7cf132147ae6b73268d59ac75fa122462cfd22d6" }
+wgpu = { git = "https://github.com/anomalyco/rune", rev = "5125b7bcda95774db0adf73a943cad57edad064c" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "5125b7bcda95774db0adf73a943cad57edad064c" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "5125b7bcda95774db0adf73a943cad57edad064c" }
 
 [profile.dev]
 debug = 0
@@ -178,10 +176,13 @@ opt-level = 2
 [profile.ci.package.rune-staging]
 opt-level = 2
 
+[profile.ci.package.rune-svg]
+opt-level = 2
+
 [profile.ci.package.rune-taffy]
 opt-level = 2
 
-[profile.ci.package.rune-tiny-skia-path]
+[profile.ci.package.rune-text]
 opt-level = 2
 
 [profile.ci.package.rune-transfer]
@@ -208,21 +209,6 @@ opt-level = 2
 [profile.ci.package.naga-types]
 opt-level = 2
 
-[profile.ci.package.parley]
-opt-level = 2
-
-[profile.ci.package.parley_data]
-opt-level = 2
-
-[profile.ci.package.parley_emoji]
-opt-level = 2
-
-[profile.ci.package.parley_engine]
-opt-level = 2
-
-[profile.ci.package.fontique]
-opt-level = 2
-
 [profile.ci.package.harfrust]
 opt-level = 2
 
@@ -230,18 +216,6 @@ opt-level = 2
 opt-level = 2
 
 [profile.ci.package.read-fonts]
-opt-level = 2
-
-[profile.ci.package.ttf-parser]
-opt-level = 2
-
-[profile.ci.package.tiny-skia]
-opt-level = 2
-
-[profile.ci.package.tiny-skia-path]
-opt-level = 2
-
-[profile.ci.package.kurbo]
 opt-level = 2
 
 [profile.ci.package.png]
@@ -275,9 +249,6 @@ opt-level = 2
 opt-level = 2
 
 [profile.ci.package.bytemuck]
-opt-level = 2
-
-[profile.ci.package.euclid]
 opt-level = 2
 
 [profile.ci.package.unicode-segmentation]
