@@ -250,7 +250,11 @@ fn a_stopped_box_says_so_and_what_to_do() {
 
 #[test]
 fn a_starting_box_says_what_it_waits_for() {
-    let said = |runtime: &str| state_of(&box_with("demo-api", runtime)).expect("not running");
+    let said = |runtime: &str| {
+        let mut s = box_with("demo-api", runtime);
+        s.source_deliveries.insert(BoxRef::new("demo", "demo-api"), SourceDelivery::Delivering);
+        state_of(&s).expect("not running")
+    };
     assert_eq!(said(r#"{"state":"awaiting_source"}"#), ("Starting box…".into(), "waiting for source delivery".into()));
     let waiting = "Waiting for Discobox to finish preparing this box.";
     assert_eq!(said(r#"{"state":"provisioning"}"#), ("Starting box…".into(), waiting.into()));
@@ -266,9 +270,11 @@ fn a_starting_box_says_what_it_waits_for() {
 /// with its own box.
 #[test]
 fn a_failed_source_delivery_is_shown_with_its_warning() {
-    let mut rt = runtime(box_with("demo-api", r#"{"state":"awaiting_source"}"#));
+    let mut s = box_with("demo-api", r#"{"state":"awaiting_source"}"#);
+    let target = s.selection.selected().cloned().unwrap();
+    s.source_deliveries.insert(target.clone(), SourceDelivery::Delivering);
+    let mut rt = runtime(s);
     says(&rt.a11y_json(), &["Starting box…"]);
-    let target = rt.state.selection.selected().cloned().unwrap();
     let why = "box demo-api was created but source delivery failed; do not create again: no access";
     rt.state.source_deliveries.insert(target.clone(), SourceDelivery::Failed(why.into()));
     rt.invalidate();
@@ -281,6 +287,42 @@ fn a_failed_source_delivery_is_shown_with_its_warning() {
     let mut s = open_box("demo-api");
     s.source_deliveries.insert(target, SourceDelivery::Failed(why.into()));
     assert_eq!(state_of(&s).unwrap().0, "Box stopped");
+}
+
+/// After a restart the app knows of no delivery, so a box still waiting for its source says it
+/// needs attention, not that it is starting, in the row and beside its name.
+#[test]
+fn a_box_waiting_for_a_source_nobody_here_delivers_needs_attention() {
+    let mut s = box_with("demo-api", r#"{"state":"awaiting_source"}"#);
+    let target = s.selection.selected().cloned().unwrap();
+    let beside = |s: &State| {
+        let (h, b) = s.selected_box().unwrap();
+        crate::ui::psycho::boxes::item(s, h, b).lifecycle_title
+    };
+    let (title, detail) = state_of(&s).unwrap();
+    assert_eq!((title.as_str(), beside(&s).as_str()), ("Box \u{b7} Needs attention", "Needs attention"));
+    assert!(detail.ends_with("Do not create it again."), "{detail}");
+    let mut rt = runtime(s);
+    let a11y = rt.a11y_json();
+    says(&a11y, &["Box \u{b7} Needs attention", &detail]);
+    never_says(&a11y, &["Starting box…", "Unknown"]);
+    // The header and the sidebar follow the delivery, without the inventory changing.
+    rt.state.source_deliveries.insert(target.clone(), SourceDelivery::Delivering);
+    rt.invalidate();
+    rt.frame(1.0);
+    rt.frame(1.3);
+    let a11y = rt.a11y_json();
+    says(&a11y, &["Starting box…"]);
+    never_says(&a11y, &["Box \u{b7} Needs attention", "Unknown"]);
+    s = rt.state;
+    for (delivery, title) in [
+        (SourceDelivery::Delivering, "Starting"),
+        (SourceDelivery::Delivered, "Starting"),
+        (SourceDelivery::Failed("no".into()), "Needs attention"),
+    ] {
+        s.source_deliveries.insert(target.clone(), delivery);
+        assert_eq!(beside(&s), title);
+    }
 }
 
 /// A delivery that failed here (a dropped poll, a stall) while the box got its source anyway: it

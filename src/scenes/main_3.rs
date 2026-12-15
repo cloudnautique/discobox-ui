@@ -106,7 +106,11 @@ pub(super) const SCENES: Scenes<State> = &[
     ("pool-clear", |s| pool_scene(s, false, true)),
     ("stopped", |s| demo_box_scene(s, "demo-api")),
     ("stopped-archived", |s| box_state_scene(s, r#"{"state":"archived"}"#)),
-    ("box-starting", |s| box_state_scene(s, r#"{"state":"awaiting_source"}"#)),
+    ("box-starting", |s| {
+        box_state_scene(s, r#"{"state":"awaiting_source"}"#);
+        s.source_deliveries.insert(app::BoxRef::new("demo", "demo-api"), features::new_box::SourceDelivery::Delivering);
+    }),
+    ("box-source-unknown", |s| box_state_scene(s, r#"{"state":"awaiting_source"}"#)),
     ("box-delivery-failed", |s| {
         box_state_scene(s, r#"{"state":"awaiting_source"}"#);
         s.source_deliveries.insert(

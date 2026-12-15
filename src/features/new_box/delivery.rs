@@ -12,6 +12,8 @@ use std::collections::HashMap;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SourceDelivery {
     Delivering,
+    /// The server took it; the box is about to move on.
+    Delivered,
     Failed(String),
 }
 
@@ -98,7 +100,7 @@ pub fn delivered(
     let connected = cx.host(&target.host).is_some_and(|h| h.connection().is_connected());
     match result {
         Ok(()) => {
-            deliveries.remove(&target);
+            deliveries.insert(target, SourceDelivery::Delivered);
             connected
         }
         Err(e) => {
@@ -108,8 +110,8 @@ pub fn delivered(
     }
 }
 
-/// A computer's boxes were read: a failure is dropped once its box is past waiting for its source.
-/// The box got it some other way, or never needed this delivery, and a later start must not say so.
+/// A computer's boxes were read: what a delivery came to is dropped once its box is past waiting
+/// for its source. After a failure the box got it some other way, and a later start must not say so.
 pub fn forget_settled(deliveries: &mut HashMap<BoxRef, SourceDelivery>, host: &str, boxes: &[Sandbox]) {
     deliveries.retain(|target, delivery| {
         target.host != host

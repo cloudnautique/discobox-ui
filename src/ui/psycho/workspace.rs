@@ -243,6 +243,12 @@ pub fn box_state(s: &State, h: &Host, b: &Sandbox) -> Option<BoxState> {
         return say(BoxStateKind::Failed, "Source delivery failed", message.clone());
     }
     let pending = s.boxes.pending().iter().find(|(t, _)| *t == target).map(|(_, a)| a.as_str());
+    if b.is_awaiting_source() && pending != Some("start") && !s.is_delivering_source(&target) {
+        // Nothing here will end this wait (the app was restarted, or another program made the box),
+        // so no spinner promises that it ends.
+        let detail = "This box waits for its source, and this window isn\u{2019}t delivering it, so it may never start. Do not create it again.";
+        return say(BoxStateKind::Stopped, "Box \u{b7} Needs attention", detail.to_owned());
+    }
     if pending.is_some_and(|a| a != "start") {
         return None; // *Working on it…* says it.
     }

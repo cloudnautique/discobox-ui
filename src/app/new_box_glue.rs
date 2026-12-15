@@ -4,7 +4,7 @@
 use super::{BoxRef, State};
 use crate::client::Result;
 use crate::features::new_box::{
-    Delivery, NewBox, Receipt, Update, deliver_source, delivered, forget_settled, preparation_status,
+    Delivery, NewBox, Receipt, SourceDelivery, Update, deliver_source, delivered, forget_settled, preparation_status,
 };
 use crate::model::Sandbox;
 
@@ -146,6 +146,16 @@ impl State {
         if delivered(&cx, &mut self.source_deliveries, target, result) {
             self.refresh_host(&host);
         }
+    }
+
+    /// This window is getting `target` its repository, will once its computer is back, or did. It
+    /// doesn't know of a delivery from before it was opened, or another program's.
+    pub fn is_delivering_source(&self, target: &BoxRef) -> bool {
+        self.pending_deliveries.iter().any(|r| r.target == *target)
+            || matches!(
+                self.source_deliveries.get(target),
+                Some(SourceDelivery::Delivering | SourceDelivery::Delivered)
+            )
     }
 
     /// Why a box that is not running yet is not: delivery trouble first, else what it waits on.

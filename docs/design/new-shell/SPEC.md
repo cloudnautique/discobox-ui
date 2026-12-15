@@ -168,7 +168,8 @@ terminal.*
 - **The state row.** While the box isn't running, header B has a row under it, as the classic
   stopped bar did: *Starting box…* with what it waits for (the server's preparation status,
   *waiting for source delivery*, or *Waiting for Discobox to finish preparing this box.*);
-  *Source delivery failed* with the error and its *do not create again*; or, with the terminal
+  *Source delivery failed* with the error and its *do not create again*; *Box · Needs attention* when
+  the box waits for a source this window isn't delivering (the app was restarted since); or, with the terminal
   showing, *Box stopped* (*Box · Archived*, …) and *Saved terminal output is read-only. Start the
   box to continue working.* / *Restore the box to continue working. Saved terminal output is
   read-only.* The button is the header's own. A delivery that fails while its box isn't on screen
