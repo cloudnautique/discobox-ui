@@ -644,6 +644,7 @@ fn rows_of_another_computer_go_and_failed_reads_are_said() {
     let read = |secrets, rejections, removal_error| Update::Read {
         scope: scope.clone(),
         seq: 0,
+        removed: None,
         secrets,
         rejections,
         removal_error,

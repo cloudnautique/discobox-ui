@@ -139,8 +139,20 @@ impl Accounts {
                     }
                 }
             }
-            Update::Read { scope, seq, secrets, rejections, removal_error } => {
-                if env.scope() != Some(&scope) || seq < self.read_seen {
+            Update::Read { scope, seq, removed, secrets, rejections, removal_error } => {
+                if env.scope() != Some(&scope) {
+                    return;
+                }
+                // What a delete said is true whichever read it came with, so it is applied apart
+                // from the read's number: a refusal is always said, an accepted delete always
+                // takes the row away.
+                if let Some(id) = &removed {
+                    self.accounts.retain(|a| &a.id != id);
+                }
+                if let Some(e) = &removal_error {
+                    self.error = Some(format!("Couldn’t remove it: {e}"));
+                }
+                if seq < self.read_seen {
                     return;
                 }
                 self.read_seen = seq;

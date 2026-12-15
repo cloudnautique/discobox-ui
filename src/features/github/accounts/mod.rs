@@ -190,7 +190,7 @@ pub struct Accounts {
     attempt: u64,
     /// Every read of the computer's logins has a number, and one older than a read already
     /// applied is dropped: a read begun before a removal can't bring the login back.
-    reads: u64,
+    reads: std::sync::Arc<std::sync::atomic::AtomicU64>,
     read_seen: u64,
     /// Add a token: the form is open.
     token_form: bool,
@@ -256,8 +256,11 @@ pub enum Update {
     /// the removal that came before this read was refused, if it was.
     Read {
         scope: crate::settings_catalog::Scope,
-        /// Which read this is (`Accounts::next_read`).
+        /// Which read this is, numbered when it was dispatched (`Accounts::next_read`).
         seq: u64,
+        /// The login whose delete the server accepted just before this read: gone whatever
+        /// else this read says (it is applied apart from the read's number).
+        removed: Option<String>,
         secrets: Result<Vec<Value>, String>,
         rejections: Result<Vec<Value>, String>,
         removal_error: Option<String>,

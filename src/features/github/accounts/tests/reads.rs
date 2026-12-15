@@ -16,6 +16,7 @@ fn an_older_read_cannot_restore_a_removed_login() {
     let read = |seq, secrets| Update::Read {
         scope: scope.clone(),
         seq,
+        removed: None,
         secrets: Ok(secrets),
         rejections: Ok(vec![]),
         removal_error: None,
@@ -46,4 +47,40 @@ fn the_app_chooser_is_answered_only_for_the_question_it_asked() {
     assert!(!a.choosing(false, Some("s1"), "lab\u{1}1\u{1}p", &login), "the login is gone");
     a.flow = Flow::Idle;
     assert!(!a.choosing(false, None, "lab\u{1}1\u{1}p", ""), "no question is open");
+}
+
+/// cx3:t13, t14 / sec3:t4. Remove A, then remove B, and B's answer lands first: A's own result
+/// (the row going, or a refusal) still counts, though its read is older than B's.
+#[test]
+fn a_removal_is_applied_whatever_order_the_reads_land_in() {
+    let mut jobs = Jobs::<Update>::new();
+    let on = env(project("A", 1));
+    let scope = on.scope().unwrap().clone();
+    let (a_row, b_row) = (
+        json!({"id":"sa","name":"github-a","type":"oauth","routes":[]}),
+        json!({"id":"sb","name":"github-b","type":"oauth","routes":[]}),
+    );
+    let mut a = Accounts::default();
+    let first = a.next_read();
+    let second = a.next_read();
+    let read = |seq, removed: Option<&str>, secrets, removal_error: Option<&str>| Update::Read {
+        scope: scope.clone(),
+        seq,
+        removed: removed.map(str::to_owned),
+        secrets: Ok(secrets),
+        rejections: Ok(vec![]),
+        removal_error: removal_error.map(str::to_owned),
+    };
+    // B's removal read (it saw A still there) lands first.
+    a.apply(&mut Ax::new(&on, &mut jobs, |u| u), read(second, Some("sb"), vec![a_row.clone()], None));
+    assert_eq!(a.accounts.len(), 1);
+    // Then A's: older, but the server accepted the delete, so the row goes.
+    a.apply(&mut Ax::new(&on, &mut jobs, |u| u), read(first, Some("sa"), vec![b_row.clone()], None));
+    assert!(a.accounts.is_empty(), "A is gone though its read was older");
+    // And a refusal is said even when its read is dropped as older.
+    a.accounts = vec![account("sa", "github-a", Status::Refreshes)];
+    let third = a.next_read();
+    a.apply(&mut Ax::new(&on, &mut jobs, |u| u), read(third, None, vec![a_row.clone()], None));
+    a.apply(&mut Ax::new(&on, &mut jobs, |u| u), read(first, None, vec![a_row], Some("not yours")));
+    assert!(a.error.as_deref().is_some_and(|e| e.contains("not yours")), "{:?}", a.error);
 }

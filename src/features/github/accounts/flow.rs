@@ -296,10 +296,14 @@ impl Accounts {
             return;
         }
         let id = id.to_owned();
-        let seq = self.next_read();
+        let counter = self.read_counter();
         jobs.spawn(move || {
             let refused = project.api().secrets().delete(&id).err().map(|e| e.message().to_owned());
-            wrap(read_job(&project, seq, refused))
+            // Numbered when it starts, after the delete: a slower delete reads later than a quick
+            // one that began after it, and keeps its result either way.
+            let seq = counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+            let removed = refused.is_none().then(|| id.clone());
+            wrap(read_job(&project, seq, removed, refused))
         });
     }
 }

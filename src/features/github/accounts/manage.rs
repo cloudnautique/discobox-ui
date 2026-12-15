@@ -64,16 +64,20 @@ impl Accounts {
     }
 
     /// The number of the read about to start.
-    pub(super) fn next_read(&mut self) -> u64 {
-        self.reads += 1;
-        self.reads
+    pub(super) fn next_read(&self) -> u64 {
+        self.reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1
+    }
+
+    /// The counter itself, for a job that numbers its read when it starts it.
+    pub(super) fn read_counter(&self) -> std::sync::Arc<std::sync::atomic::AtomicU64> {
+        self.reads.clone()
     }
 
     pub fn read<M: Send + 'static>(&mut self, ax: &mut Ax<M>) {
         let (env, jobs, wrap) = ax.parts();
         let Some(project) = env.project.clone() else { return };
         let seq = self.next_read();
-        jobs.spawn(move || wrap(read_job(&project, seq, None)));
+        jobs.spawn(move || wrap(read_job(&project, seq, None, None)));
     }
 
     /// The Apps a login can be made through: set up, and still on GitHub.
