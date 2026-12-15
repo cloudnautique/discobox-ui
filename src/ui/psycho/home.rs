@@ -11,8 +11,8 @@ use crate::activity::Activity;
 use crate::app::State;
 use crate::app::home::{agent_state, totals};
 use crate::app::managers;
-use crate::app::shell::Health;
 use crate::app::{BoxRef, Host};
+use crate::features::harness::Health;
 use crate::features::harness::Outcome;
 use crate::model::Sandbox;
 use crate::resources::{Sort, bytes};
@@ -323,9 +323,9 @@ pub fn shown(s: &State) -> bool {
 fn harness(s: &State) -> Option<HomeHarness> {
     let mut first = None;
     for h in s.scoped_hosts().filter(|h| h.connection.is_connected()) {
-        let Some(state) = s.shell.configs(&h.id) else { continue };
-        for c in state.configs.iter().flatten().filter(|c| c.configured != Some(false)) {
-            let is_default = state.default.as_deref() == Some(&c.id);
+        let Some(state) = s.harness.configs(&h.id) else { continue };
+        for c in state.configs().iter().flatten().filter(|c| c.configured != Some(false)) {
+            let is_default = state.default().as_deref() == Some(&c.id);
             let checked = s.harness_check(&h.id, &c.id).is_some_and(|c| c.outcome() == Outcome::Passed);
             let note = format!(
                 "{}{}",

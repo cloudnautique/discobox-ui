@@ -52,10 +52,10 @@ fn a_pending_change_offers_save_and_saving_signs_the_harness_in_and_removes_the_
     says(&a11y, &["Save this sign-in", "This saves", "Demo subscription sign-in", "Cancel"]);
     // Nothing has been saved yet.
     assert!(
-        s.shell
+        s.harness
             .configs("demo")
             .unwrap()
-            .configs
+            .configs()
             .as_ref()
             .unwrap()
             .iter()
@@ -67,10 +67,10 @@ fn a_pending_change_offers_save_and_saving_signs_the_harness_in_and_removes_the_
     assert!(s.host("demo").unwrap().find(&id).is_none(), "the sign-in box is removed");
     assert_eq!(s.shell.page, crate::app::shell::Page::Harnesses(crate::app::shell::HarnessTab::Harnesses));
     let config = s
-        .shell
+        .harness
         .configs("demo")
         .unwrap()
-        .configs
+        .configs()
         .as_ref()
         .unwrap()
         .iter()
@@ -179,10 +179,10 @@ fn cancel_discards_and_removes_the_box_and_saves_nothing() {
     assert!(s.signin().is_none());
     assert!(s.host("demo").unwrap().find(&id).is_none(), "the box is gone");
     assert!(
-        s.shell
+        s.harness
             .configs("demo")
             .unwrap()
-            .configs
+            .configs()
             .as_ref()
             .unwrap()
             .iter()

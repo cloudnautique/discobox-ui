@@ -176,7 +176,7 @@ pub(super) fn usage_page(s: &State) -> UsagePageModel {
     for h in hosts {
         let computer = s.usage.computers.get(&h.id);
         delayed = delayed.or_else(|| computer.and_then(|c| c.error.clone()));
-        let Some(configs) = s.shell.configs(&h.id).and_then(|c| c.configs.as_ref()) else { continue };
+        let Some(configs) = s.harness.configs(&h.id).and_then(|c| c.configs().as_ref()) else { continue };
         for c in configs {
             let reading =
                 computer.and_then(|computer| computer.snapshot.readings.get(&c.id)).filter(|r| !r.windows.is_empty());
@@ -258,10 +258,10 @@ pub fn model(s: &State, tab: HarnessTab, animate: bool, width: f32) -> Harnesses
     let mut default_error = None;
     let mut cards = Vec::new();
     for h in hosts {
-        let Some(state) = s.shell.configs(&h.id) else { continue };
-        error = error.or_else(|| state.error.clone());
-        default_error = default_error.or_else(|| state.default_error.clone());
-        let Some(configs) = &state.configs else { continue };
+        let Some(state) = s.harness.configs(&h.id) else { continue };
+        error = error.or_else(|| state.error().clone());
+        default_error = default_error.or_else(|| state.default_error().clone());
+        let Some(configs) = &state.configs() else { continue };
         loaded = true;
         for c in configs {
             let check = s.harness_check(&h.id, &c.id);
@@ -286,12 +286,12 @@ pub fn model(s: &State, tab: HarnessTab, animate: bool, width: f32) -> Harnesses
                 can_sign_in: !set_up || login.needs_sign_in(),
                 sign_in_again: set_up && login.again(),
                 signing_in: s.signing_in(&h.id, &c.id),
-                is_default: state.default.as_deref() == Some(&c.id),
+                is_default: state.default().as_deref() == Some(&c.id),
                 set_up,
                 steps: check.map(steps).unwrap_or_default(),
                 checking: check.is_some_and(|c| c.outcome() == Outcome::Running),
                 problem,
-                making_default: state.making_default.as_deref() == Some(&c.id),
+                making_default: state.making_default().as_deref() == Some(&c.id),
             });
         }
     }

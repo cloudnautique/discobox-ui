@@ -30,7 +30,10 @@ pub fn view(s: &State, p: &Palette) -> El {
                 .harness_config_id
                 .as_ref()
                 .and_then(|id| {
-                    s.shell.configs(&h.id).and_then(|c| c.configs.as_ref()).and_then(|c| c.iter().find(|c| c.id == *id))
+                    s.harness
+                        .configs(&h.id)
+                        .and_then(|c| c.configs().as_ref())
+                        .and_then(|c| c.iter().find(|c| c.id == *id))
                 })
                 .map(|c| c.name.clone())
                 .or_else(|| b.harness_name())

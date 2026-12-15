@@ -9,7 +9,7 @@ fn homes_harness_line_uses_the_same_sign_in_words_as_the_harnesses_page() {
         s.tick(500.0 + f64::from(t) * 70.0);
     }
     let config =
-        s.shell.configs("demo").unwrap().configs.as_ref().unwrap().iter().find(|c| c.id == "demo-harness").unwrap();
+        s.harness.configs("demo").unwrap().configs().as_ref().unwrap().iter().find(|c| c.id == "demo-harness").unwrap();
     let title = s.harness_login("demo", config).title().to_owned();
     assert_eq!(title, "Signed in (saved login)");
     let home = crate::ui::psycho::home::model(&s, 1300.0, false);
@@ -113,7 +113,7 @@ fn scene_harnesses() {
 /// key or a login. Only a harness that declares no credential at all needs none.
 #[test]
 fn a_harness_needs_a_sign_in_when_its_config_declares_a_credential() {
-    use crate::app::shell::{HarnessConfig, needs_no_sign_in};
+    use crate::features::harness::{HarnessConfig, needs_no_sign_in};
     let config = |json: serde_json::Value| serde_json::from_value::<HarnessConfig>(json).unwrap();
     for (id, name, key) in [
         ("opencode", "OpenCode", "OPENCODE_API_KEY"),
@@ -143,7 +143,7 @@ fn a_harness_needs_a_sign_in_when_its_config_declares_a_credential() {
 /// in, a harness with no sign-in says so, and an unread or refused one says it is unknown.
 #[test]
 fn a_harness_is_only_signed_in_when_the_server_says_it_has_a_login() {
-    use crate::app::shell::{HarnessConfig, Login, login_of, needs_no_sign_in};
+    use crate::features::harness::{HarnessConfig, Login, login_of, needs_no_sign_in};
     use serde_json::json;
     let now = crate::usage::unix_now() as f64;
     let secrets = json!([{"id":"o","type":"oauth","oauth":{"accessTokenExpiresAt": ((now + 3600.0) * 1000.0) as i64}},{"id":"t","type":"token"}]);
@@ -158,7 +158,7 @@ fn a_harness_is_only_signed_in_when_the_server_says_it_has_a_login() {
     let config = |id: &str, name: &str| HarnessConfig {
         id: id.into(),
         name: name.into(),
-        secrets: (id != "shell").then(|| vec![crate::app::shell::DeclaredSecret { name: "KEY".into() }]),
+        secrets: (id != "shell").then(|| vec![crate::features::harness::DeclaredSecret { name: "KEY".into() }]),
         ..Default::default()
     };
     assert!(needs_no_sign_in(&config("shell", "Shell")));

@@ -153,7 +153,7 @@ pub fn harness_step(s: &State, animate: bool) -> HarnessStepModel {
     let name = chosen.map_or_else(String::new, |o| o.config.name.clone());
     let login = chosen.map(|o| s.harness_login(o.host, o.config));
     let signed_in = chosen.is_some_and(|o| o.config.configured != Some(false))
-        && !login.is_some_and(crate::app::shell::Login::needs_sign_in);
+        && !login.is_some_and(crate::features::harness::Login::needs_sign_in);
     let sign_in = login.map_or_else(String::new, |l| l.title().to_owned());
     let signing_in = picked.as_ref().is_some_and(|(h, i)| s.signing_in(h, i));
     let check = picked.as_ref().and_then(|(h, i)| s.harness_check(h, i));
@@ -165,7 +165,7 @@ pub fn harness_step(s: &State, animate: bool) -> HarnessStepModel {
         computer,
         elsewhere,
         name_only: s.onboarding_name_only().map(|(_, title)| title),
-        loaded: s.harness_health() != crate::app::shell::Health::Loading,
+        loaded: s.harness_health() != crate::features::harness::Health::Loading,
         choices,
         host: picked.as_ref().map(|(h, _)| h.clone()),
         id: picked.as_ref().map(|(_, i)| i.clone()),
@@ -341,7 +341,7 @@ pub fn agent_step(s: &State, h: &crate::app::Host, b: &crate::model::Sandbox, an
         .harness_config_id
         .as_ref()
         .and_then(|id| {
-            s.shell.configs(&h.id).and_then(|c| c.configs.as_ref()).and_then(|c| c.iter().find(|c| c.id == *id))
+            s.harness.configs(&h.id).and_then(|c| c.configs().as_ref()).and_then(|c| c.iter().find(|c| c.id == *id))
         })
         .map(|c| c.name.clone())
         .or_else(|| b.harness_name())

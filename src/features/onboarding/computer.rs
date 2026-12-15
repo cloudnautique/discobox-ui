@@ -20,9 +20,9 @@ impl Onboarding {
     pub fn offered_harnesses<'a>(&self, v: &View<'a>) -> Vec<Offered<'a>> {
         let mut out = Vec::new();
         for h in v.scoped_hosts().filter(|h| h.connection.is_connected()) {
-            let Some(state) = v.shell.configs(&h.id) else { continue };
-            for config in state.configs.iter().flatten() {
-                out.push(Offered { host: &h.id, config, is_default: state.default.as_deref() == Some(&config.id) });
+            let Some(state) = v.configs(&h.id) else { continue };
+            for config in state.configs().iter().flatten() {
+                out.push(Offered { host: &h.id, config, is_default: state.default().as_deref() == Some(&config.id) });
             }
         }
         out

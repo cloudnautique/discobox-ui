@@ -26,7 +26,7 @@ fn start_keeps_the_computer_that_was_confirmed() {
     let mut s = two_computers();
     s.mark_check_passed("demo", "demo-harness");
     s.choose_onboarding_computer("lab");
-    s.shell.forget_configs("lab");
+    s.harness.forget_configs("lab");
     assert!(s.onboarding_harness().is_none(), "lab's harnesses aren't read yet: nothing from demo is offered");
 }
 

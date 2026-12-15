@@ -182,10 +182,9 @@ impl Harness {
             if h.project_id.is_none() {
                 return;
             }
-            let ready = v
-                .shell
+            let ready = self
                 .configs(host)
-                .and_then(|c| c.configs.as_ref())
+                .and_then(|c| c.configs().as_ref())
                 .is_some_and(|c| c.iter().any(|c| c.id == harness && c.configured != Some(false)));
             (h.generation, ready)
         };

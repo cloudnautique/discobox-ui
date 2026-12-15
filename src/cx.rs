@@ -161,6 +161,11 @@ impl<'a> View<'a> {
         self.find_box(r).map(|b| b.title().to_string()).unwrap_or_else(|| r.id.clone())
     }
 
+    /// One computer's harnesses, as last read.
+    pub fn configs(&self, host: &str) -> Option<&'a crate::features::harness::Harnesses> {
+        self.harness?.configs(host)
+    }
+
     pub fn harness_check(&self, host: &str, harness: &str) -> Option<&'a crate::features::harness::Check> {
         self.harness?.check(host, harness)
     }

@@ -3,11 +3,12 @@
 //! is a form: the harness is the first thing, and everything after it is the agent's.
 
 use crate::api::{Api, NewBox};
-use crate::app::shell::{HarnessConfig, Page};
+use crate::app::shell::Page;
 use crate::app::{BoxRef, Host, Msg};
 use crate::client::{Operation, Request, Result};
 use crate::cx::{Cx, Effect, View};
 use crate::features::github::{Command, Github};
+use crate::features::harness::HarnessConfig;
 use crate::files::transfer::Access;
 use crate::model::Sandbox;
 use serde::{Deserialize, Serialize};

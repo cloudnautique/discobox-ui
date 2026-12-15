@@ -10,9 +10,15 @@ use crate::cx::Cx;
 use serde::{Deserialize, Serialize};
 
 mod check;
+mod configs;
+#[cfg(test)]
+mod configs_tests;
 mod signin;
 use check::Checks;
 pub use check::{Check, Outcome, STEPS, TAG as CHECK_TAG, Update as CheckUpdate};
+#[cfg(test)]
+pub use configs::{DeclaredSecret, login_of, needs_no_sign_in};
+pub use configs::{DefaultReply, HarnessConfig, Harnesses, Health, Login, LoginReply, Reply as ConfigsReply};
 use signin::Flow;
 pub use signin::{Phase, Retry, SignIn, TAG as SIGNIN_TAG, Update as SignInUpdate};
 
@@ -38,6 +44,12 @@ pub enum HarnessAction {
 pub enum HarnessMsg {
     Check(CheckUpdate),
     SignIn(Box<SignInUpdate>),
+    /// A computer's harness configurations were read.
+    Configs(ConfigsReply),
+    /// A harness's sign-in was read.
+    Login(Box<LoginReply>),
+    /// *Make default* answered.
+    Default(DefaultReply),
 }
 
 impl From<HarnessMsg> for Msg {
@@ -61,6 +73,8 @@ pub struct Harness {
     leftovers_listed: std::collections::HashSet<(String, String)>,
     /// Signing a harness in, from a box of its own.
     signin: Flow,
+    /// What each computer lists as harnesses, its default, and each one's sign-in.
+    harnesses: std::collections::BTreeMap<String, Harnesses>,
 }
 
 impl Harness {
@@ -86,6 +100,9 @@ impl Harness {
         match msg {
             HarnessMsg::Check(update) => self.apply_check(cx, update),
             HarnessMsg::SignIn(update) => self.apply_signin(cx, *update),
+            HarnessMsg::Configs(reply) => self.apply_configs(reply, cx.now),
+            HarnessMsg::Login(reply) => self.apply_login(*reply, cx.now),
+            HarnessMsg::Default(reply) => self.apply_default(reply),
         }
     }
 

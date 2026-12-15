@@ -30,6 +30,38 @@ impl State {
         self.harnessed(|h, cx| h.tick(cx));
     }
 
+    /// Where harnesses stand across the computers in scope.
+    pub fn harness_health(&self) -> crate::features::harness::Health {
+        self.harness.health(&self.view())
+    }
+
+    /// A harness's sign-in, with the evidence.
+    pub fn harness_login(
+        &self,
+        host: &str,
+        config: &crate::features::harness::HarnessConfig,
+    ) -> crate::features::harness::Login {
+        self.harness.login(host, config)
+    }
+
+    pub fn make_default_harness(&mut self, host: &str, harness: &str) {
+        self.harnessed(|h, cx| h.make_default(cx, host, harness));
+    }
+
+    /// Reads each computer's harness configurations and sign-ins (every tick while the new shell shows).
+    pub(super) fn tick_harness_configs(&mut self) -> bool {
+        self.harnessed(|h, cx| h.tick_configs(cx))
+    }
+
+    pub(super) fn reread_harness(&mut self, host: &str, harness: &str) {
+        self.harness.reread(host, harness);
+    }
+
+    /// Sets what a computer's harnesses read as, for tests and snap scenes.
+    pub fn set_harness_configs_for_test(&mut self, host: &str, configs: Vec<crate::features::harness::HarnessConfig>) {
+        self.harness.set_configs(host, configs);
+    }
+
     pub fn harness_check(&self, host: &str, harness: &str) -> Option<&Check> {
         self.harness.check(host, harness)
     }

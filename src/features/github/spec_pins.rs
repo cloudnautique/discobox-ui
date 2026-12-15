@@ -5,8 +5,8 @@
 
 use super::access::{binding_input, routes, secret_name, secret_payload};
 use super::*;
-use crate::app::shell::{Login, login_of};
 use crate::client::{Operation, Request};
+use crate::features::harness::{Login, login_of};
 use serde_json::Value;
 use serde_json::json;
 

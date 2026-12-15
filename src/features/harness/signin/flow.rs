@@ -34,7 +34,7 @@ impl Harness {
             let v = cx.view();
             let Some(h) = v.host(host).filter(|h| h.connection.is_connected()) else { return };
             let Some(config) =
-                v.shell.configs(host).and_then(|c| c.configs.as_ref()).and_then(|c| c.iter().find(|c| c.id == harness))
+                self.configs(host).and_then(|c| c.configs().as_ref()).and_then(|c| c.iter().find(|c| c.id == harness))
             else {
                 return;
             };

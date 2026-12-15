@@ -5,8 +5,9 @@ use super::Action;
 use super::boxes::{self, BoxItem};
 use crate::app::State;
 use crate::app::managers::{self, Node};
-use crate::app::shell::{HarnessTab, Health};
+use crate::app::shell::HarnessTab;
 use crate::features::approvals::{Item, Key};
+use crate::features::harness::Health;
 use rune::Tx;
 use serde::Serialize;
 
