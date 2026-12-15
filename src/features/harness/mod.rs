@@ -84,6 +84,12 @@ impl Harness {
         self.signin.current.as_mut()
     }
 
+    /// The flow is forgotten without removing its box, as a restart would leave it.
+    #[cfg(test)]
+    pub(crate) fn abandon_signin(&mut self) {
+        self.signin.current = None;
+    }
+
     /// What a person asked for.
     pub fn act(&mut self, cx: &mut Cx, action: HarnessAction) {
         match action {

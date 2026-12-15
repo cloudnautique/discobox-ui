@@ -431,3 +431,28 @@ fn an_orphaned_sign_in_box_is_removed_and_leaves_the_ledger() {
     let held = s.ledger.ids(&address, crate::ledger::Purpose::Signin);
     assert!(held.is_empty(), "and nothing of it is left in the ledger: {held:?}");
 }
+
+/// Try again after a lost answer never adopts the unfinished sign-in box an earlier flow left on
+/// this computer (live, tagged, recorded, same name), so Cancel never purges it (cx:t5).
+#[test]
+fn an_earlier_unfinished_sign_in_box_is_neither_adopted_by_try_again_nor_purged_by_cancel() {
+    let (mut s, t) = start_sign_in();
+    let left = s.signin().unwrap().box_id().clone().unwrap();
+    let address = s.host("demo").unwrap().server_key();
+    // That flow ended without removing its box (the app quit); a new one begins.
+    s.harness.abandon_signin();
+    apply(&mut s, Action::Harness { action: HarnessAction::SignIn { host: UNSET.0.into(), id: UNSET.1.into() } }, None);
+    let t = wait(&mut s, t, 2);
+    let mine = s.signin().unwrap().box_id().clone().expect("it made its own");
+    assert_ne!(mine, left);
+    // Its own answer is lost; Try again must not take the earlier flow's box instead.
+    s.harness.signin_mut().unwrap().lose_the_box();
+    s.ledger.forget(&address, &mine);
+    apply(&mut s, Action::Harness { action: HarnessAction::SignInRetry {} }, None);
+    let t = wait(&mut s, t, 2);
+    let now = s.signin().unwrap().box_id().clone().expect("a box");
+    assert_ne!(now, left, "the earlier flow's box was not adopted");
+    apply(&mut s, Action::Harness { action: HarnessAction::SignInCancel {} }, None);
+    wait(&mut s, t, 4);
+    assert!(s.host("demo").unwrap().find(&left).is_some_and(|b| !b.is_archived()), "and Cancel left it alone");
+}

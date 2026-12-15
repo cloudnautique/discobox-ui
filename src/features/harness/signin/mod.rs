@@ -82,6 +82,9 @@ pub struct SignIn {
     ending: Option<Ending>,
     /// The page *Cancel* and a finished sign-in return to.
     from: Page,
+    /// The sign-in boxes this desktop had recorded on this computer when the flow began: left by
+    /// earlier flows, so never this flow's own, whatever their name and tag say.
+    earlier: Vec<String>,
 }
 
 #[derive(Default)]

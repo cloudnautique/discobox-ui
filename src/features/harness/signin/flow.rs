@@ -30,7 +30,7 @@ impl Harness {
         if self.signin().is_some() {
             return;
         }
-        let (name, generation, from, now) = {
+        let (name, generation, from, now, earlier) = {
             let v = cx.view();
             let Some(h) = v.host(host).filter(|h| h.connection.is_connected()) else { return };
             let Some(config) =
@@ -41,7 +41,8 @@ impl Harness {
             if h.project_id.is_none() {
                 return;
             }
-            (config.name.clone(), h.generation, v.page(), v.now)
+            let earlier = v.ledger.ids(&h.server_key(), crate::ledger::Purpose::Signin);
+            (config.name.clone(), h.generation, v.page(), v.now, earlier)
         };
         self.signin.runs += 1;
         let run = self.signin.runs;
@@ -63,6 +64,7 @@ impl Harness {
             started: now,
             ending: None,
             from: if from == Page::SignIn { Page::Home } else { from },
+            earlier,
         });
         cx.emit(Effect::Deselect);
         cx.emit(Effect::OpenPage(Page::SignIn));
@@ -371,6 +373,8 @@ impl Harness {
             .find(|b| {
                 // Only a box this desktop recorded making: another desktop's live sign-in is not ours.
                 v.ledger.has(&h.server_key(), &b.id, crate::ledger::Purpose::Signin)
+                    // And one an earlier flow left is that flow's, not this one's (cx:t5).
+                    && !flow.earlier.contains(&b.id)
                     && b.tag(TAG).is_some()
                     && b.title() == name
                     && b.config.harness_config_id.as_deref() == Some(flow.harness.as_str())
