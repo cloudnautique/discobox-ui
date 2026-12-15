@@ -136,7 +136,7 @@ impl Item {
 /// answered in the sheet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum RouteKind {
-    /// `GET` / `HEAD` only.
+    /// `GET` / `HEAD` only, on `api.github.com` or on `github.com` itself.
     Read,
     /// Git over HTTPS (`github.com/<owner>/<repo>.git/…`).
     Push,
@@ -160,6 +160,10 @@ impl RouteKind {
         let methods: Option<Vec<&str>> = methods.map(|m| m.split(',').collect());
         match host {
             "github.com" if methods.is_none() && paths.contains(".git/") => Some(Self::Push),
+            // The web side (pages, raw files, archives, a git fetch's GETs): reading, as on the API.
+            "github.com" if methods.as_ref().is_some_and(|m| m.iter().all(|m| matches!(*m, "GET" | "HEAD"))) => {
+                Some(Self::Read)
+            }
             "api.github.com" => {
                 let methods = methods?;
                 if methods.iter().all(|m| matches!(*m, "GET" | "HEAD")) {

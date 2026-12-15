@@ -50,6 +50,15 @@ fn allow_once_is_offered_only_when_the_card_can_say_all_of_it() {
     assert!(with(serde_json::json!([pr]), serde_json::Value::Null), "one action, no sharing");
     assert!(with(serde_json::json!([push]), serde_json::Value::Null));
     assert!(with(serde_json::json!([read]), serde_json::Value::Null));
+    // A GET-only route on github.com's web side for the one repository reads it the same way.
+    assert!(with(serde_json::json!(["GET github.com/acme/web/**"]), serde_json::Value::Null));
+    assert!(with(serde_json::json!(["GET,HEAD github.com/acme/web.git/**,/acme/web/**"]), serde_json::Value::Null));
+    assert!(!with(serde_json::json!(["GET github.com/**"]), serde_json::Value::Null), "any repository is Review only");
+    assert!(!with(serde_json::json!(["POST github.com/acme/web/**"]), serde_json::Value::Null));
+    assert!(
+        with(serde_json::json!(["GET github.com/acme/web/**", read]), serde_json::Value::Null),
+        "both are reads of it"
+    );
     assert!(
         !with(serde_json::json!([pr, push]), serde_json::Value::Null),
         "a pull request with a push beside it is Review only"
