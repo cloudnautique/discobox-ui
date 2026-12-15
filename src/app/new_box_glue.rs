@@ -3,7 +3,7 @@
 
 use super::{BoxRef, State};
 use crate::client::Result;
-use crate::features::new_box::{NewBox, Update, deliver_source, delivered, preparation_status};
+use crate::features::new_box::{Delivery, NewBox, Receipt, Update, deliver_source, delivered, preparation_status};
 use crate::model::Sandbox;
 
 impl State {
@@ -83,10 +83,41 @@ impl State {
         self.settle();
     }
 
-    pub(super) fn deliver_source(&mut self, target: &BoxRef) {
+    /// Delivers a made box's repository now, or once its computer and project are connected again
+    /// (the receipt waits in `pending_deliveries`), or says it can't be.
+    pub(super) fn deliver_source(&mut self, receipt: Receipt) {
         let mut cx = crate::cx!(self);
-        deliver_source(&mut cx, &mut self.source_deliveries, target);
+        let outcome = deliver_source(&mut cx, &mut self.source_deliveries, &receipt);
         self.settle();
+        match outcome {
+            Delivery::Started => {}
+            Delivery::Later => {
+                if !self.pending_deliveries.iter().any(|p| p.target == receipt.target) {
+                    self.pending_deliveries.push(receipt);
+                }
+            }
+            Delivery::Dropped { changed } => {
+                self.pending_deliveries.retain(|p| p.target != receipt.target);
+                if changed && receipt.cache {
+                    self.notice = Some((
+                        format!(
+                            "The box {} was made, but its computer or project has changed, so its repository wasn’t delivered. Refresh to find it.",
+                            receipt.target.id
+                        ),
+                        true,
+                    ));
+                }
+            }
+        }
+    }
+
+    /// A computer's inventory landed: receipts that waited for it are delivered.
+    pub(super) fn flush_deliveries(&mut self, host: &str) {
+        let waiting: Vec<Receipt> = self.pending_deliveries.iter().filter(|r| r.target.host == host).cloned().collect();
+        for r in waiting {
+            self.pending_deliveries.retain(|p| p.target != r.target);
+            self.deliver_source(r);
+        }
     }
 
     pub(super) fn apply_source_delivery(&mut self, target: BoxRef, result: Result<()>) {
@@ -143,17 +174,21 @@ impl State {
             ));
             return;
         }
+        let receipt = Receipt::of(&host, created_on.as_deref().unwrap_or_default(), &box_);
         self.hosts.box_created(&host, *box_);
-        if !self.host(&host).is_some_and(|h| h.connection().is_connected()) {
-            return;
-        }
-        if self.prefs.scope.as_ref().is_some_and(|scope| scope != &host) {
-            self.set_scope(Some(host.clone()));
-        }
-        if ours {
+        // Not connected (or still Connecting): the box is listed, and its repository is delivered
+        // when the computer and project are connected again (cc3:F2).
+        let connected = self.host(&host).is_some_and(|h| h.connection().is_connected());
+        if ours && connected {
+            // Only the draft that made the box may move the window to its computer (cx3:t19).
+            if self.prefs.scope.as_ref().is_some_and(|scope| scope != &host) {
+                self.set_scope(Some(host.clone()));
+            }
             self.select_preview(target.clone());
         }
-        self.deliver_source(&target);
-        self.refresh_host(&host);
+        self.deliver_source(receipt);
+        if connected {
+            self.refresh_host(&host);
+        }
     }
 }

@@ -122,3 +122,44 @@ fn a_reconnect_before_the_reply_does_not_enable_a_second_create() {
     let made = server.seen.lock().unwrap().iter().filter(|(op, _)| *op == Operation::CreateBox).count();
     assert_eq!(made, 1, "one box was asked for");
 }
+
+/// cc3:F2, cx3:t16. The Created reply lands while the computer is Connecting: the box is recorded
+/// and listed, its delivery waits, and it is sent once that computer and project are connected.
+#[test]
+fn a_cache_box_made_during_connecting_is_delivered_when_the_computer_is_back() {
+    use crate::features::hosts::Connection;
+    let (mut s, server) = lab();
+    s.open_new_box();
+    s.tick(0.0);
+    s.new_box.as_mut().unwrap().repository = TextEdit::new("example/project");
+    s.create_new_box();
+    *s.hosts.find_mut("lab").unwrap().connection_mut() = Connection::Connecting;
+    s.tick(0.0);
+    assert!(s.host("lab").unwrap().boxes().iter().any(|b| b.id == "demo-new-1"), "listed");
+    assert_eq!(delivered(&server), 0, "not sent while connecting");
+    assert_eq!(s.pending_deliveries.len(), 1, "waiting");
+    *s.hosts.find_mut("lab").unwrap().connection_mut() = Connection::Connected;
+    s.refresh();
+    for _ in 0..4 {
+        s.tick(1.0);
+    }
+    assert_eq!(delivered(&server), 1, "sent once the computer is connected");
+    assert!(s.pending_deliveries.is_empty());
+}
+
+/// cx3:t19. A success from a draft that was replaced doesn't move the window to its computer.
+#[test]
+fn an_old_success_does_not_change_the_scope_of_a_draft_that_is_not_its_own() {
+    let (mut s, _server) = lab();
+    s.open_new_box();
+    s.tick(0.0);
+    s.new_box.as_mut().unwrap().repository = TextEdit::new("example/project");
+    s.create_new_box();
+    s.new_box = None;
+    s.prefs.scope = Some("other".into());
+    for _ in 0..4 {
+        s.tick(0.0);
+    }
+    assert_eq!(s.prefs.scope.as_deref(), Some("other"), "scope untouched");
+    assert!(s.host("lab").unwrap().boxes().iter().any(|b| b.id == "demo-new-1"), "but the box is listed");
+}

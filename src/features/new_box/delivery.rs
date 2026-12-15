@@ -18,18 +18,64 @@ pub enum SourceDelivery {
 /// What the workspace says while a box waits for its source (`ProvisionStatus`, awaiting_source).
 pub const WAITING_FOR_SOURCE: &str = "waiting for source delivery";
 
+/// What the server said when it made a box, as far as getting its repository to it goes: which
+/// box, on which server and project, and whether the repository waits in the server's cache. It
+/// travels with the box (not read back from the inventory, which an event may have filled in
+/// sparsely), and it outlives a connection (cc3:F2, cx3:t16, t20).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Receipt {
+    pub target: BoxRef,
+    pub server: String,
+    pub project: String,
+    pub cache: bool,
+}
+
+impl Receipt {
+    /// The receipt for `made`, answered on `host` by the server `server`.
+    pub fn of(host: &str, server: &str, made: &Sandbox) -> Receipt {
+        let cache = made.config.source.as_ref().and_then(|s| s["delivery"].as_str()) == Some("cache");
+        Receipt {
+            target: BoxRef::new(host, &made.id),
+            server: server.to_owned(),
+            project: made.project_id.clone(),
+            cache,
+        }
+    }
+}
+
+/// Where a receipt stands.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Delivery {
+    /// Asked of the server now.
+    Started,
+    /// That computer and project aren't connected right now: keep the receipt.
+    Later,
+    /// Nothing to deliver, or the computer now is not the server or project that made the box.
+    Dropped { changed: bool },
+}
+
 /// A box created with a repository waits in `awaiting_source`; see it through to the server taking it.
-pub fn deliver_source(cx: &mut Cx, deliveries: &mut HashMap<BoxRef, SourceDelivery>, target: &BoxRef) {
-    let Some(h) = cx.host(&target.host) else { return };
-    let Some(b) = h.boxes().iter().find(|b| b.id == target.id) else { return };
-    let source = b.config.source.as_ref();
-    if source.and_then(|s| s["delivery"].as_str()) != Some("cache") {
-        return;
+pub fn deliver_source(cx: &mut Cx, deliveries: &mut HashMap<BoxRef, SourceDelivery>, r: &Receipt) -> Delivery {
+    if !r.cache {
+        return Delivery::Dropped { changed: false };
+    }
+    let Some(h) = cx.host(&r.target.host) else { return Delivery::Dropped { changed: true } };
+    if h.server_key() != r.server {
+        return Delivery::Dropped { changed: true };
+    }
+    if !h.connection().is_connected() {
+        return Delivery::Later;
+    }
+    match h.project_id() {
+        Some(p) if p == r.project => {}
+        // Resolved to another project: this box is not in it.
+        Some(_) => return Delivery::Dropped { changed: true },
+        None => return Delivery::Later,
     }
     let (generation, client) = (h.generation(), h.transport().clone());
-    let (api, box_id) = (Api::new(client, b.project_id.clone()), b.id.clone());
-    deliveries.insert(target.clone(), SourceDelivery::Delivering);
-    let target = target.clone();
+    let (api, box_id) = (Api::new(client, r.project.clone()), r.target.id.clone());
+    deliveries.insert(r.target.clone(), SourceDelivery::Delivering);
+    let target = r.target.clone();
     cx.spawn(move || {
         let result = api.deliver_source(&box_id).map_err(ClientError::from).map_err(|mut e| {
             e.message =
@@ -38,6 +84,7 @@ pub fn deliver_source(cx: &mut Cx, deliveries: &mut HashMap<BoxRef, SourceDelive
         });
         Msg::SourceDelivered { target, generation, result }
     });
+    Delivery::Started
 }
 
 /// The answer to a delivery: true when the computer's inventory should be read again. The

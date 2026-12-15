@@ -225,6 +225,8 @@ pub struct State {
     managers: crate::features::managers::Managers,
     /// Boxes created with a repository, while the server takes their source, and why one failed.
     pub source_deliveries: std::collections::HashMap<BoxRef, crate::features::new_box::SourceDelivery>,
+    /// Receipts of boxes made while their computer wasn't connected: delivered once it is.
+    pub(crate) pending_deliveries: Vec<crate::features::new_box::Receipt>,
     pub(crate) selection: crate::features::selection::Selection,
     pub jobs: Jobs<Msg>,
     pub reachability: Option<crate::net::reachability::Reachability>,
@@ -297,6 +299,7 @@ impl State {
             home: Default::default(),
             managers: Default::default(),
             source_deliveries: std::collections::HashMap::new(),
+            pending_deliveries: Vec::new(),
             selection: Default::default(),
             jobs: Jobs::new(),
             reachability: None,

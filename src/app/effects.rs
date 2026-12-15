@@ -63,7 +63,7 @@ impl State {
             Effect::BoxAction(target, action) => self.box_action(&target, action, None),
             Effect::Destroy(destruction) => self.boxing(|b, cx| b.destroy(cx, destruction)),
             Effect::BoxMade { host, generation, sandbox } => self.hosts.box_made(&host, generation, *sandbox),
-            Effect::DeliverSource(target) => self.deliver_source(&target),
+            Effect::DeliverSource(receipt) => self.deliver_source(receipt),
             Effect::OpenChosen(target) => {
                 if self.prefs.scope.as_ref().is_some_and(|s| *s != target.host) {
                     self.set_scope(None);
@@ -93,6 +93,7 @@ impl State {
             }
             Effect::HostLink { host, disconnected } => self.host_link(&host, disconnected),
             Effect::InventoryRead { host, now } => {
+                self.flush_deliveries(&host);
                 self.reconcile_inventory_selection(&host);
                 self.notify_about_boxes(&host, now);
                 self.observe_home_boxes(&host, crate::activity::now());

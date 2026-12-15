@@ -13,7 +13,7 @@ mod health;
 mod launch;
 mod secrets;
 
-pub use delivery::{SourceDelivery, deliver_source, delivered, preparation_status};
+pub use delivery::{Delivery, Receipt, SourceDelivery, deliver_source, delivered, preparation_status};
 pub use health::{Health, recent_repositories, repository_choice};
 pub use secrets::SecretDraft;
 

@@ -186,9 +186,10 @@ impl Onboarding {
                 let name = reply.proposal.name.clone();
                 let tags = reply.tags.clone();
                 let named = !meta_missing(&b, &name, &tags);
+                let receipt = crate::features::new_box::Receipt::of(&reply.host, &reply.server, &b);
                 cx.emit(Effect::BoxMade { host: reply.host.clone(), generation: live, sandbox: Box::new(b) });
                 // A manager made from a repository waits for the server to take it (cx2:t14).
-                cx.emit(Effect::DeliverSource(target.clone()));
+                cx.emit(Effect::DeliverSource(receipt));
                 if !current {
                     self.note_orphaned(cx, true, &reply.proposal.name, &reply.made, &reply.staged);
                 }
