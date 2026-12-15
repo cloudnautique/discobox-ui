@@ -19,9 +19,9 @@ pub(crate) fn item(
 }
 
 /// The menu bar (UX-SPEC §3.5): native on macOS. Elsewhere the same menus open from the
-/// toolbar's menu button ([`app_menu`]).
+/// brand row's menu button ([`app_menu`]).
 pub(crate) fn menu_bar(mut app: App<State>) -> App<State> {
-    // Native menu bars are macOS-only; elsewhere the toolbar's menu button (`app_menu`) has them.
+    // Native menu bars are macOS-only; elsewhere the brand row's menu button (`app_menu`) has them.
     if !cfg!(target_os = "macos") {
         return app;
     }
@@ -51,18 +51,7 @@ pub(crate) fn menu_bar(mut app: App<State>) -> App<State> {
                 .menu("Workspace"),
         );
     }
-    app = app
-        .menu_item(
-            item("New Shell", None, |s, _| s.set_shell_layout(prefs::ShellLayout::Managers))
-                .id("new-shell")
-                .menu("View"),
-        )
-        .menu_item(
-            item("Classic View", None, |s, _| s.set_shell_layout(prefs::ShellLayout::Classic))
-                .id("classic-view")
-                .menu("View"),
-        )
-        .menu_item(item("Pool Resources…", None, |s, _| open_pool_resources(s)).id("pool-resources").menu("View"));
+    app = app.menu_item(item("Pool Resources…", None, |s, _| open_pool_resources(s)).id("pool-resources").menu("View"));
     let help = keys(AppAction::Help);
     app.menu_item(
         item("Workspace Help", Some(help), |s, tx| run_action(s, AppAction::Help, tx)).id("help").menu("Help"),
@@ -76,7 +65,7 @@ pub(crate) fn open_pool_resources(s: &mut State) {
     }
 }
 
-/// The in-window menu for Windows and Linux: the menu bar's menus from one toolbar button.
+/// The in-window menu for Windows and Linux: the menu bar's menus from the brand row's button.
 pub(crate) fn app_menu(s: &State, tx: &mut Tx) {
     use rune::{PopupItem, PopupMenu};
     let entry = |id: String, title: &str, spec: &str| {
@@ -101,10 +90,7 @@ pub(crate) fn app_menu(s: &State, tx: &mut Tx) {
     for c in Command::ALL {
         workspace = workspace.item(PopupItem::new(format!("leader:{c:?}"), c.title()));
     }
-    let view = PopupMenu::new()
-        .item(PopupItem::new("new-shell", "New Shell"))
-        .item(PopupItem::new("classic-view", "Classic View"))
-        .item(PopupItem::new("pool-resources", "Pool Resources\u{2026}"));
+    let view = PopupMenu::new().item(PopupItem::new("pool-resources", "Pool Resources\u{2026}"));
     let menu = PopupMenu::new()
         .submenu("File", file)
         .submenu("View", view)
@@ -114,7 +100,7 @@ pub(crate) fn app_menu(s: &State, tx: &mut Tx) {
         .item(action(AppAction::Help))
         .separator()
         .item(PopupItem::new("quit", "Quit Discobox"));
-    tx.popup_menu(menu, if s.managers_shell() { "side-brand" } else { "app-menu" }, |s: &mut State, picked, tx| {
+    tx.popup_menu(menu, "side-brand", |s: &mut State, picked, tx| {
         let Some(id) = picked else { return };
         match id {
             "open-box-link" => ui::editor::open_link_entry(s),
@@ -122,8 +108,6 @@ pub(crate) fn app_menu(s: &State, tx: &mut Tx) {
             "refresh" => s.refresh(),
             "disconnect" => run_command(s, Command::Disconnect, tx),
             "settings" => settings::open(s, None),
-            "new-shell" => s.set_shell_layout(prefs::ShellLayout::Managers),
-            "classic-view" => s.set_shell_layout(prefs::ShellLayout::Classic),
             "pool-resources" => open_pool_resources(s),
             "quit" => {
                 flush_prefs_on_exit(s, tx);
