@@ -156,6 +156,11 @@ impl State {
             self.onboarding.refuse_create("The proposal or its GitHub choice changed. Look at it again.");
             return;
         }
+        // The second counts for this confirmation, not for whatever was shown before the last tick.
+        if self.onboarding.armed_for() != Some(confirmation.as_str()) {
+            self.onboarding.arm_for(Some(confirmation), self.now);
+            return;
+        }
         if self.onboarding.sheet_armed(self.now) {
             self.act_onboarding(OnboardingAction::Create { shown: Some(confirmation) });
         }
@@ -179,6 +184,8 @@ impl State {
     pub fn review_proposal(&mut self) {
         let v = crate::view!(self);
         self.onboarding.review(&v);
+        let confirmation = self.confirmation();
+        self.onboarding.arm_for(confirmation, self.now);
     }
 
     pub fn dismiss_proposal_sheet(&mut self) {

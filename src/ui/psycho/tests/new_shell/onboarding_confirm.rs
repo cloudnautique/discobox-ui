@@ -534,3 +534,26 @@ fn the_effective_harness_is_part_of_the_confirmation() {
         Some("another-harness".into());
     assert_ne!(before, s.confirmation().unwrap());
 }
+
+/// cx5:t4. The sheet's second is counted for the confirmation it was shown: after the token is
+/// edited, a press for the new confirmation that arrives before the next tick still has to wait.
+#[test]
+fn a_confirmation_that_changed_since_the_last_tick_gets_its_own_second() {
+    use crate::features::github::GithubAction;
+    let mut s = proposed_step();
+    s.act_github(GithubAction::Choose { choice: "paste".into() });
+    s.github.set_token("ghp_first_secret_value");
+    s.tick(3000.0);
+    assert!(s.onboarding.sheet_armed(3005.0));
+    s.github.set_token("ghp_second_secret_value");
+    let new = s.confirmation().unwrap();
+    s.now = 3010.0;
+    s.confirm_proposal_sheet(new.clone());
+    assert!(!s.onboarding.creating(), "no tick has seen the edit: the press starts its second, not a create");
+    s.now = 3010.5;
+    s.confirm_proposal_sheet(new.clone());
+    assert!(!s.onboarding.creating(), "half a second later still waits");
+    s.now = 3011.1;
+    s.confirm_proposal_sheet(new);
+    assert!(s.onboarding.creating(), "after its own second it counts");
+}

@@ -430,8 +430,9 @@ impl Onboarding {
         if let Some(sig) = self.confirmation(&cx.view(), github)
             && self.sheet_seen.as_ref() != Some(&sig)
         {
-            self.sheet_seen = Some(sig);
+            self.sheet_seen = Some(sig.clone());
             self.open_sheet(now);
+            self.armed_for = Some(sig);
         } else if self.ready_signature(&cx.view()).is_none() && !self.creating {
             // No longer ready: the sheet closes, and a proposal that is ready again is a new ask
             // that opens it with its guard started over (sec3:t11).

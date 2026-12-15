@@ -163,6 +163,9 @@ pub struct Onboarding {
     sheet: bool,
     /// When the sheet last opened (the app's clock): Enter pressed as it appears confirms nothing.
     sheet_opened_at: Option<f64>,
+    /// The confirmation the guard's second was counted for. A press for another one (the token or
+    /// choice changed since the last tick) starts the second over instead of borrowing this one.
+    armed_for: Option<String>,
     /// The ready proposal the sheet last opened for, so *Not now* isn't undone by the next read.
     sheet_seen: Option<String>,
     /// The manager's box exists and only its name and tags are left (retried by *Try again*).
@@ -288,6 +291,18 @@ impl Onboarding {
     /// What the card for the proposal on screen shows, as one string, for *Create it* to send back.
     pub fn signature(&self, v: &View) -> Option<String> {
         self.ready_signature(v)
+    }
+
+    /// The guard counts for `confirmation` from now (the sheet showed it, or a press arrived for one it
+    /// hadn't counted).
+    pub(crate) fn arm_for(&mut self, confirmation: Option<String>, now: f64) {
+        self.sheet_opened_at = Some(now);
+        self.armed_for = confirmation;
+    }
+
+    /// The confirmation the guard's second belongs to.
+    pub(crate) fn armed_for(&self) -> Option<&str> {
+        self.armed_for.as_deref()
     }
 
     /// What the card and the sheet confirm, as one string, for the key, the second the sheet
