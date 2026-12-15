@@ -137,6 +137,17 @@ fn a_naming_answered_over_a_new_connection_ends_creating() {
 /// it: the onboarding create asks, as the New box sheet does (cx2:t14, t88).
 #[test]
 fn a_manager_made_from_a_cached_repository_has_its_source_delivered() {
+    cached_delivery(false);
+}
+
+/// cx3:t20, t21. A sparse inventory event lists the box before the create's reply: the delivery
+/// still goes out, because the receipt (not the sparse row) says it is cache-backed.
+#[test]
+fn a_cache_delivery_is_sent_when_an_inventory_event_listed_the_box_first() {
+    cached_delivery(true);
+}
+
+fn cached_delivery(event_first: bool) {
     use crate::client::{Client, Operation, Request};
     use std::sync::Mutex;
 
@@ -167,6 +178,12 @@ fn a_manager_made_from_a_cached_repository_has_its_source_delivered() {
             Some(serde_json::json!({"kind": "git", "delivery": "cache", "url": "https://example.test/o/p.git"}));
         b
     });
+    if event_first {
+        let mut sparse = s.hosts[0].boxes()[0].clone();
+        sparse.id = "demo-new-manager".into();
+        sparse.config.source = None;
+        s.hosts[0].boxes_mut().push(sparse);
+    }
     // After a reconnect too: the delivery is asked of the connection that stands.
     *s.hosts[0].generation_mut() += 1;
     s.apply_manager_created(reply);
