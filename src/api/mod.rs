@@ -105,7 +105,10 @@ enum Class {
 
 impl ApiError {
     fn of(error: ClientError) -> ApiError {
-        let class = if error.http_status.is_some() { Class::Refused } else { Class::Unconfirmed };
+        let class = match error.http_status {
+            Some(status) if definite_refusal(status) => Class::Refused,
+            _ => Class::Unconfirmed,
+        };
         ApiError { error, class }
     }
 
@@ -137,7 +140,8 @@ impl ApiError {
         self.error.http_status
     }
 
-    /// The server answered with an error status, so what was asked was not done.
+    /// The server refused what was asked, so it was not done: a client error. A 5xx (the server
+    /// may have done it and then failed), a 408 and a 429 are not that (sec:t43, cc:t42).
     pub fn is_refused(&self) -> bool {
         self.class == Class::Refused
     }
@@ -146,6 +150,11 @@ impl ApiError {
     pub fn is_unconfirmed(&self) -> bool {
         self.class == Class::Unconfirmed
     }
+}
+
+/// A 4xx answer says the request was understood and not acted on; 408 and 429 say to try again.
+fn definite_refusal(status: u16) -> bool {
+    (400..500).contains(&status) && !matches!(status, 408 | 429)
 }
 
 impl std::fmt::Display for ApiError {
@@ -161,3 +170,26 @@ impl From<ApiError> for ClientError {
 }
 
 pub type Result<T> = std::result::Result<T, ApiError>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn failed(status: Option<u16>) -> ApiError {
+        let mut error = ClientError::new("x");
+        error.http_status = status;
+        ApiError::of(error)
+    }
+
+    #[test]
+    fn only_a_client_error_is_a_definite_refusal() {
+        for status in [400, 401, 403, 404, 405, 409, 422] {
+            assert!(failed(Some(status)).is_refused(), "{status}");
+        }
+        for status in [408, 429, 500, 502, 503, 504] {
+            let error = failed(Some(status));
+            assert!(error.is_unconfirmed() && !error.is_refused(), "{status}: it may have been done");
+        }
+        assert!(failed(None).is_unconfirmed());
+    }
+}
