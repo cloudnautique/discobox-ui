@@ -447,3 +447,27 @@ fn a_changed_github_choice_refuses_the_drawn_create() {
     assert!(!s.onboarding.creating());
     assert!(s.onboarding.create_error().as_deref().is_some_and(|e| e.contains("GitHub choice changed")));
 }
+
+/// sec3:t11. The agent flips the proposal not ready and ready again: the sheet closed in between
+/// and opens as a new ask, so an Enter in flight confirms nothing.
+#[test]
+fn a_proposal_that_hides_and_shows_again_opens_an_unarmed_sheet() {
+    let mut s = proposed_step();
+    s.tick(3000.0);
+    assert!(s.onboarding.sheet() && s.onboarding.sheet_armed(3005.0));
+    s.onboarding.set_proposal(None);
+    s.now = 3010.0;
+    s.tick_onboarding();
+    assert!(!s.onboarding.sheet(), "the sheet closes when the proposal stops being ready");
+    s.onboarding.set_proposal(Some(ready("lab-manager")));
+    s.now = 3020.0;
+    s.tick_onboarding();
+    assert!(s.onboarding.sheet(), "ready again opens it");
+    let drawn = s.onboarding.signature(&s.view()).unwrap();
+    s.now = 3020.3;
+    s.confirm_proposal_sheet(drawn.clone(), credential(&s));
+    assert!(!s.onboarding.creating(), "Enter right after it reopened confirms nothing");
+    s.now = 3021.0;
+    s.confirm_proposal_sheet(drawn, credential(&s));
+    assert!(s.onboarding.creating());
+}
