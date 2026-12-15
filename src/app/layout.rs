@@ -53,11 +53,6 @@ impl State {
         self.prefs_changed();
     }
 
-    /// *Details* is the panel at its Details section; there is no separate inspector.
-    pub fn show_inspector(&mut self) {
-        self.open_panel(crate::features::shell::PanelTab::Details);
-    }
-
     pub fn toggle_inspector(&mut self) {
         self.toggle_details();
     }

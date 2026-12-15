@@ -466,15 +466,33 @@ mod tests {
     /// the keys are ignored (and not written back) while everything else in the file is kept.
     #[test]
     fn an_old_file_with_the_retired_layout_keys_still_loads_and_drops_them() {
+        // What the classic window wrote: the layout pair, and the nine keys only it used, each with
+        // a value of the right type.
+        let retired = r#""shellLayoutChosen":true,"inspectorOpen":false,"inspectorSection":"box",
+            "inspectorCompactRail":false,"boxGrouping":"tag","boxGroupingTagKey":"team",
+            "sidebarComputersExpanded":false,"collapsedComputerRepositoryGroups":["all\nrepository\n\nacme/web"],
+            "harnessUsageExpanded":false,"harnessUsageShelfHeight":220.5"#;
         for layout in [r#""classic""#, r#""managers""#, r#""sideways""#, "7"] {
-            let file = format!(
-                r#"{{"shellLayout":{layout},"shellLayoutChosen":true,"sidebarVisible":false,"panelDocked":true}}"#
-            );
+            let file = format!(r#"{{"shellLayout":{layout},{retired},"sidebarVisible":false,"panelDocked":true}}"#);
             let prefs = Prefs::parse(file.as_bytes()).unwrap();
             assert!(!prefs.sidebar_visible, "{layout}: the rest of the file is kept");
             assert!(prefs.panel_docked, "{layout}: the rest of the file is kept");
             let saved = String::from_utf8(serde_json::to_vec(&prefs).unwrap()).unwrap();
-            assert!(!saved.contains("shellLayout"), "{layout}: the retired keys are not written back");
+            for key in [
+                "shellLayout",
+                "shellLayoutChosen",
+                "inspectorOpen",
+                "inspectorSection",
+                "inspectorCompactRail",
+                "boxGrouping",
+                "boxGroupingTagKey",
+                "sidebarComputersExpanded",
+                "collapsedComputerRepositoryGroups",
+                "harnessUsageExpanded",
+                "harnessUsageShelfHeight",
+            ] {
+                assert!(!saved.contains(key), "{layout}: {key} is not written back");
+            }
             assert!(Prefs::parse(saved.as_bytes()).unwrap().panel_docked);
         }
     }

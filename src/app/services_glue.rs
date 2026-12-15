@@ -46,7 +46,7 @@ impl State {
     }
 
     pub fn open_services(&mut self) {
-        self.show_inspector();
+        self.open_panel(crate::features::shell::PanelTab::Services);
     }
 
     pub fn refresh_services_in(&mut self, slot: Slot) {

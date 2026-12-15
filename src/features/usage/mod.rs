@@ -162,4 +162,28 @@ mod tests {
         let reading = &c.snapshot.readings["demo-harness"];
         assert_eq!(reading.windows.iter().map(|w| w.used).collect::<Vec<_>>(), vec![38.0, 62.0]);
     }
+
+    /// The only gate on usage reads: the window is shown (not hidden) and reads are neither manual
+    /// nor paused for usage. A closed sidebar or a tucked panel doesn't stop them.
+    #[test]
+    fn usage_is_read_whenever_the_window_shows_unless_reads_are_manual_or_paused() {
+        let mut state = State::new(vec![crate::hosts::demo()], Default::default());
+        state.jobs.set_inline(true);
+        state.connect_all();
+        for _ in 0..6 {
+            state.tick(0.0);
+        }
+        assert!(state.usage_wake().is_some(), "a normal window reads usage");
+        state.prefs.sidebar_visible = false;
+        assert!(state.usage_wake().is_some(), "a hidden sidebar doesn't pause it");
+        state.prefs.discobox_refresh_policy.pause_usage = true;
+        assert!(state.usage_wake().is_none(), "pause usage stops the reads");
+        state.prefs.discobox_refresh_policy.pause_usage = false;
+        state.prefs.discobox_refresh_policy.manual = true;
+        assert!(state.usage_wake().is_none(), "manual refresh stops the scheduled reads");
+        state.prefs.discobox_refresh_policy.manual = false;
+        assert!(state.usage_wake().is_some());
+        state.prefs.discobox_refresh_policy.pause_details = true;
+        assert!(state.usage_wake().is_some(), "pausing details leaves usage alone");
+    }
 }

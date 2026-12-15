@@ -36,10 +36,10 @@ fn lab(box_id: &str) -> State {
     s
 }
 
-/// Presses a probe the script draws in place of the inspector, which dispatches `action` (JSON),
+/// Presses a probe the script draws in place of the panel (open at Services), which dispatches `action` (JSON),
 /// and returns the runtime after the press.
 fn press_probe_runtime(s: State, action: &str) -> Runtime<State> {
-    press_probe_view(s, "inspector", action)
+    press_probe_view(s, "panel", action)
 }
 
 /// [`press_probe_runtime`] with the probe standing in for the view `view`.
