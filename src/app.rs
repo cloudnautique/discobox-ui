@@ -698,8 +698,19 @@ impl State {
 
     /// The hosts the sidebar shows: the scoped one, or all.
     pub fn scoped_hosts(&self) -> impl Iterator<Item = &Host> {
-        let scope = self.prefs.scope.clone();
-        self.hosts.iter().filter(move |h| scope.as_ref().is_none_or(|s| *s == h.id))
+        crate::cx::scoped_hosts(&self.hosts, &self.prefs)
+    }
+
+    /// What a feature may read of the app.
+    pub fn view(&self) -> crate::cx::View<'_> {
+        crate::cx::View {
+            now: self.now,
+            hosts: &self.hosts,
+            prefs: &self.prefs,
+            shell: &self.shell,
+            approvals: &self.approvals,
+            selected: self.selected.as_ref(),
+        }
     }
 
     pub fn inventory_view_revision(&self) -> (u64, u64, u64) {
@@ -838,6 +849,16 @@ impl State {
         match effect {
             Effect::RefreshHost(id) => self.refresh_host(&id),
             Effect::SelectBox(target) => self.select(target),
+            Effect::OpenPage(page) => self.shell.page = page,
+            Effect::Deselect => {
+                self.selected = None;
+                self.live_selection = None;
+            }
+            Effect::AttachTerminal(target) => {
+                self.live_selection = Some(target);
+                self.task_rail.focus_terminal = true;
+            }
+            Effect::BoxAction(target, action) => self.box_action(&target, action, None),
             #[cfg(test)]
             Effect::Cycle => {
                 self.cycles_applied += 1;
@@ -2744,6 +2765,29 @@ mod tests {
         assert_eq!(s.prefs.confirm_shell_close, !before);
         assert!(s.save_at.is_some(), "the change is scheduled to be saved");
         assert_eq!(s.selected, Some(BoxRef::new("local", "demo-api")), "the later request was applied last");
+    }
+
+    #[test]
+    fn effects_open_pages_attach_and_clear_the_selection_in_order() {
+        use crate::cx::Effect;
+        let mut s = demo();
+        let target = BoxRef::new("local", "demo-ui");
+        {
+            let mut cx = crate::cx!(s);
+            cx.emit(Effect::SelectBox(target.clone()));
+            cx.emit(Effect::OpenPage(shell::Page::Box));
+            cx.emit(Effect::AttachTerminal(target.clone()));
+        }
+        s.settle();
+        assert_eq!((s.selected.clone(), s.shell.page), (Some(target.clone()), shell::Page::Box));
+        assert_eq!(s.live_selection, Some(target));
+        assert!(s.view().page() == shell::Page::Box && s.view().selected.is_some());
+        {
+            let mut cx = crate::cx!(s);
+            cx.emit(Effect::Deselect);
+        }
+        s.settle();
+        assert!(s.selected.is_none() && s.live_selection.is_none());
     }
 
     /// One place drops every answer for a connection that has been replaced, whichever feature

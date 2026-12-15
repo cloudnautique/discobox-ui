@@ -8,7 +8,9 @@
 //! the order they were asked for.
 
 use crate::api::Api;
+use crate::app::shell::{Page, Shell};
 use crate::app::{BoxRef, Host, Msg};
+use crate::approvals::Approvals;
 use crate::jobs::{Jobs, Scope, Scoped};
 use crate::prefs::Prefs;
 use std::collections::VecDeque;
@@ -24,6 +26,14 @@ pub enum Effect {
     RefreshHost(String),
     /// Select a box, as a click on it would.
     SelectBox(BoxRef),
+    /// Show a page.
+    OpenPage(Page),
+    /// Nothing is selected, and nothing is attached.
+    Deselect,
+    /// The box the terminal is attached to, and the terminal takes the keyboard.
+    AttachTerminal(BoxRef),
+    /// What the box's menu would do (`start`, `archive`, …), as a person asking for it.
+    BoxAction(BoxRef, &'static str),
     /// Asks for itself again: only for the test of the depth limit.
     #[cfg(test)]
     Cycle,
@@ -57,9 +67,52 @@ impl Effects {
     }
 }
 
+/// What a feature may read of the app, and nothing it may change: the computers in scope, the
+/// preferences, and the state of the features it depends on (`shell`, `approvals`, the selection).
+#[derive(Clone, Copy)]
+pub struct View<'a> {
+    pub now: f64,
+    pub hosts: &'a [Host],
+    pub prefs: &'a Prefs,
+    pub shell: &'a Shell,
+    pub approvals: &'a Approvals,
+    pub selected: Option<&'a BoxRef>,
+}
+
+/// The computers the person is looking at: the one in scope, or all.
+pub fn scoped_hosts<'a>(hosts: &'a [Host], prefs: &Prefs) -> impl Iterator<Item = &'a Host> + use<'a> {
+    let scope = prefs.scope.clone();
+    hosts.iter().filter(move |h| scope.as_ref().is_none_or(|s| *s == h.id))
+}
+
+impl<'a> View<'a> {
+    pub fn host(&self, id: &str) -> Option<&'a Host> {
+        self.hosts.iter().find(|h| h.id == id)
+    }
+
+    pub fn scoped_hosts(&self) -> impl Iterator<Item = &'a Host> + use<'a> {
+        scoped_hosts(self.hosts, self.prefs)
+    }
+
+    pub fn find_box(&self, r: &BoxRef) -> Option<&'a crate::model::Sandbox> {
+        self.host(&r.host)?.find(&r.id)
+    }
+
+    pub fn page(&self) -> Page {
+        self.shell.page
+    }
+
+    pub fn harness_check(&self, host: &str, harness: &str) -> Option<&'a crate::app::harness_check::Check> {
+        self.shell.checks.get(host, harness)
+    }
+}
+
 pub struct Cx<'a> {
     pub now: f64,
     hosts: &'a [Host],
+    shell: &'a Shell,
+    approvals: &'a Approvals,
+    selected: Option<&'a BoxRef>,
     prefs: &'a mut Prefs,
     prefs_patched: &'a mut bool,
     jobs: &'a mut Jobs<Msg>,
@@ -74,6 +127,9 @@ impl<'a> Cx<'a> {
     pub fn new(
         now: f64,
         hosts: &'a [Host],
+        shell: &'a Shell,
+        approvals: &'a Approvals,
+        selected: Option<&'a BoxRef>,
         prefs: &'a mut Prefs,
         prefs_patched: &'a mut bool,
         jobs: &'a mut Jobs<Msg>,
@@ -81,7 +137,19 @@ impl<'a> Cx<'a> {
         effects: &'a mut Effects,
         depth: usize,
     ) -> Cx<'a> {
-        Cx { now, hosts, prefs, prefs_patched, jobs, notice, effects, depth }
+        Cx { now, hosts, shell, approvals, selected, prefs, prefs_patched, jobs, notice, effects, depth }
+    }
+
+    /// Everything this call may read, for the code that only reads.
+    pub fn view(&self) -> View<'_> {
+        View {
+            now: self.now,
+            hosts: self.hosts,
+            prefs: self.prefs,
+            shell: self.shell,
+            approvals: self.approvals,
+            selected: self.selected,
+        }
     }
 
     pub fn hosts(&self) -> &[Host] {
@@ -140,6 +208,9 @@ macro_rules! cx {
         $crate::cx::Cx::new(
             $state.now,
             &$state.hosts,
+            &$state.shell,
+            &$state.approvals,
+            $state.selected.as_ref(),
             &mut $state.prefs,
             &mut $state.prefs_patched,
             &mut $state.jobs,
@@ -154,7 +225,10 @@ macro_rules! cx {
 mod tests {
     use super::*;
 
+    #[allow(clippy::too_many_arguments)]
     fn cx<'a>(
+        shell: &'a Shell,
+        approvals: &'a Approvals,
         hosts: &'a [Host],
         prefs: &'a mut Prefs,
         patched: &'a mut bool,
@@ -162,14 +236,15 @@ mod tests {
         notice: &'a mut Option<(String, bool)>,
         effects: &'a mut Effects,
     ) -> Cx<'a> {
-        Cx::new(1.0, hosts, prefs, patched, jobs, notice, effects, 0)
+        Cx::new(1.0, hosts, shell, approvals, None, prefs, patched, jobs, notice, effects, 0)
     }
 
     #[test]
     fn effects_come_out_in_the_order_they_were_asked_for() {
         let (mut prefs, mut patched, mut jobs, mut notice, mut effects) =
             (Prefs::default(), false, Jobs::<Msg>::new(), None, Effects::default());
-        let mut cx = cx(&[], &mut prefs, &mut patched, &mut jobs, &mut notice, &mut effects);
+        let (shell, approvals) = (Shell::default(), Approvals::default());
+        let mut cx = cx(&shell, &approvals, &[], &mut prefs, &mut patched, &mut jobs, &mut notice, &mut effects);
         cx.emit(Effect::RefreshHost("a".into()));
         cx.emit(Effect::SelectBox(BoxRef::new("a", "x")));
         cx.emit(Effect::RefreshHost("b".into()));
@@ -188,7 +263,8 @@ mod tests {
     fn prefs_change_only_through_patch_and_say_so() {
         let (mut prefs, mut patched, mut jobs, mut notice, mut effects) =
             (Prefs::default(), false, Jobs::<Msg>::new(), None, Effects::default());
-        let mut cx = cx(&[], &mut prefs, &mut patched, &mut jobs, &mut notice, &mut effects);
+        let (shell, approvals) = (Shell::default(), Approvals::default());
+        let mut cx = cx(&shell, &approvals, &[], &mut prefs, &mut patched, &mut jobs, &mut notice, &mut effects);
         assert!(cx.host("a").is_none() && cx.api("a").is_none());
         let before = cx.prefs().confirm_shell_close;
         cx.patch_prefs(|p| p.confirm_shell_close = !before);
