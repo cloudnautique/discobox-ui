@@ -58,6 +58,9 @@ impl Accounts {
         let attempt = self.attempt;
         match self.setup {
             Setup::Start => {
+                if !self.lease_for(env, &format!("manifest:{}", env.app_name.trim().to_lowercase())) {
+                    return;
+                }
                 self.making_app = true;
                 self.busy = Some("Waiting for you to finish creating the app in your browser…".into());
                 let name = env.app_name.trim().to_owned();
@@ -81,6 +84,9 @@ impl Accounts {
             }
             Setup::DeviceFlow => {
                 let Some(client_id) = self.app.as_ref().map(|a| a.client_id.clone()) else { return };
+                if !self.lease_for(env, &client_id) {
+                    return;
+                }
                 self.busy = Some("Asking GitHub for a sign-in code…".into());
                 self.task = jobs.spawn_cancellable(async move {
                     let result = gh::probe(&endpoints, &client_id).await;
@@ -154,6 +160,9 @@ impl Accounts {
             };
             return;
         }
+        if !self.lease_for(env, &client_id) {
+            return;
+        }
         let expect = old.as_ref().map(|a| a.login.clone());
         self.attempt += 1;
         let attempt = self.attempt;
@@ -214,10 +223,32 @@ impl Accounts {
         );
     }
 
+    /// The flow is over (finished, failed, cancelled or replaced): its task and lease go.
+    pub(super) fn end_flow(&mut self) {
+        self.task = None;
+        self.lease = None;
+    }
+
+    /// Takes the lease to run a flow for `what` on this window's computer, or says why not.
+    fn lease_for(&mut self, env: &Env, what: &str) -> bool {
+        self.lease = None;
+        let server = env.project.as_ref().map(|p| p.scope.host.as_str()).unwrap_or_default();
+        match crate::features::github::flows::FlowLease::take(server, what) {
+            Ok(lease) => {
+                self.lease = Some(lease);
+                true
+            }
+            Err(busy) => {
+                self.error = Some(busy.into());
+                false
+            }
+        }
+    }
+
     pub fn cancel(&mut self) {
         self.attempt += 1;
         self.flow = Flow::Idle;
-        self.task = None;
+        self.end_flow();
         self.making_app = false;
         self.busy = None;
         self.token_form = false;

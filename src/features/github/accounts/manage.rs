@@ -43,7 +43,7 @@ impl Accounts {
         // Waiting for GitHub to make the App needs no computer: it goes on, and what it brings
         // back is saved (otherwise the App exists on GitHub and is never recorded).
         if !self.making_app {
-            self.task = None;
+            self.end_flow();
             self.busy = None;
             self.attempt += 1;
         }
@@ -130,7 +130,7 @@ impl Accounts {
         self.card = true;
         self.error = None;
         self.busy = None;
-        self.task = None;
+        self.end_flow();
         self.making_app = false;
     }
 
@@ -142,7 +142,7 @@ impl Accounts {
         self.setup = Setup::Start;
         self.error = None;
         self.busy = None;
-        self.task = None;
+        self.end_flow();
         self.making_app = false;
     }
 
@@ -158,7 +158,7 @@ impl Accounts {
         self.card = true;
         self.error = None;
         self.busy = None;
-        self.task = None;
+        self.end_flow();
         self.making_app = false;
         self.attempt += 1;
     }

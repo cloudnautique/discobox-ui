@@ -750,3 +750,47 @@ fn an_app_made_while_the_computer_changed_is_still_saved() {
     assert!(a.take_apps_changed(), "and saved");
     assert!(!a.making_app && a.busy.is_none());
 }
+
+/// Two windows on one computer's accounts page cannot both run a sign-in with the same App, and
+/// the lease is let go when the flow is cancelled, fails, or its window goes.
+#[test]
+fn a_second_window_cannot_start_the_sign_in_the_first_is_running() {
+    use crate::features::github::flows::{BUSY, FlowLease};
+    let mut jobs = Jobs::<Update>::new();
+    jobs.set_inline(true);
+    let demo = env(project("lease-window", 1));
+    let real = Env { demo: false, ..env(project("lease-window", 1)) };
+    let window = |jobs: &mut Jobs<Update>| {
+        let mut a = Accounts::default();
+        a.show(&mut Ax::new(&demo, jobs, |u| u), &[app("A", "", "ready", false)]);
+        a
+    };
+    let mut first = window(&mut jobs);
+    let mut second = window(&mut jobs);
+
+    // The first window is mid-flow with App A on this computer.
+    first.lease = Some(FlowLease::take("lease-window", "A").unwrap());
+    second.connect(&mut Ax::new(&real, &mut jobs, |u| u), false, None, None);
+    assert_eq!(second.error.as_deref(), Some(BUSY));
+    assert!(second.task.is_none() && second.lease.is_none() && matches!(second.flow, Flow::Idle));
+
+    // Cancelling lets another window start.
+    first.cancel();
+    assert!(first.lease.is_none());
+    assert!(FlowLease::take("lease-window", "A").is_ok());
+
+    // A flow that fails lets go too.
+    first.lease = Some(FlowLease::take("lease-window", "A").unwrap());
+    let attempt = first.attempt;
+    first.apply(
+        &mut Ax::new(&real, &mut jobs, |u| u),
+        Update::Signed(attempt, "A".into(), Err(String::from("denied").into())),
+    );
+    assert!(first.lease.is_none());
+    assert!(FlowLease::take("lease-window", "A").is_ok());
+
+    // And so does a window that goes away.
+    first.lease = Some(FlowLease::take("lease-window", "A").unwrap());
+    drop(first);
+    assert!(FlowLease::take("lease-window", "A").is_ok());
+}

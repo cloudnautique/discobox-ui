@@ -189,6 +189,8 @@ pub struct Accounts {
     token_form: bool,
     /// The running browser or sign-in wait; dropping it stops it.
     task: Option<crate::jobs::Task>,
+    /// The right to run the flow `task` is running (see `github::flows`).
+    lease: Option<crate::features::github::flows::FlowLease>,
     /// The manifest flow is waiting on the browser. GitHub makes the App whichever computer is
     /// showing, so a change of computer doesn't end the wait: the App it brings back is saved.
     making_app: bool,

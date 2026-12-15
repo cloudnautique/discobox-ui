@@ -20,7 +20,7 @@ impl Accounts {
             }
             Update::AppMade(_, result) => {
                 self.making_app = false;
-                self.task = None;
+                self.end_flow();
                 self.busy = None;
                 match result {
                     Ok(app) => {
@@ -31,7 +31,7 @@ impl Accounts {
                 }
             }
             Update::DeviceChecked(_, client_id, result) => {
-                self.task = None;
+                self.end_flow();
                 self.busy = None;
                 match result {
                     Ok(()) => {
@@ -55,7 +55,7 @@ impl Accounts {
                 }
             }
             Update::Signed(_, client_id, result) => {
-                self.task = None;
+                self.end_flow();
                 self.busy = None;
                 match result {
                     Err(failure) => {
