@@ -20,6 +20,8 @@ fn fact(label: &str, value: &str, p: &Palette) -> El {
 pub fn view(s: &State, p: &Palette) -> El {
     let o = &s.onboarding;
     let Some(proposal) = o.proposal().as_ref() else { return el() };
+    // What this sheet shows, sent back with *Create it*: a proposal that changed is not created.
+    let Some(shown) = o.signature(&s.view()) else { return el() };
     let harness = o
         .agent()
         .as_ref()
@@ -151,9 +153,9 @@ pub fn view(s: &State, p: &Palette) -> El {
         .gap(8.0)
         .child(el().grow(1.0))
         .child(button("proposal-not-now", "Not now", false, p).on_press(|s: &mut State| s.dismiss_proposal_sheet()))
-        .child(button("proposal-create", label, true, p).default_button().on_press(|s: &mut State| {
+        .child(button("proposal-create", label, true, p).default_button().on_press(move |s: &mut State| {
             if !s.onboarding.creating() {
-                s.create_proposed_manager();
+                s.confirm_proposal_sheet(shown.clone());
             }
         }));
     let content = confirmation(

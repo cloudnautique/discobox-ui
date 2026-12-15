@@ -324,3 +324,49 @@ fn a_repository_or_source_that_is_not_github_s_is_cleaned_and_refused() {
     assert!(!parse("acme/web", "not a source at all").can_create(), "a source nobody can start from");
     assert!(parse("acme/web", "").can_create());
 }
+
+/// sec2:t46/t8: a Create that says nothing of what it showed can't have agreed to it.
+#[test]
+fn a_create_that_carries_no_signature_is_refused() {
+    let mut s = proposed_step();
+    s.act_onboarding(crate::features::onboarding::OnboardingAction::Create { shown: None });
+    assert!(!s.onboarding.creating() && s.onboarding.created().is_none());
+    assert!(s.onboarding.create_error().is_some(), "it says to look again");
+    // The sheet's own button sends what it drew, so the proposal still goes through.
+    let mut s = proposed_step();
+    let shown = s.onboarding.signature(&s.view()).expect("a ready proposal has one");
+    s.now = 1000.0;
+    s.confirm_proposal_sheet(shown);
+    assert!(s.onboarding.creating());
+}
+
+/// sec2:t46/t8: an Enter that lands as the sheet appears confirms nothing; it counts a second
+/// later. The clock is the app's own, so nothing here waits.
+#[test]
+fn the_sheet_ignores_create_for_a_second_after_it_opens() {
+    let mut s = proposed_step();
+    let shown = s.onboarding.signature(&s.view()).unwrap();
+    s.dismiss_proposal_sheet();
+    s.tick(2000.0);
+    s.review_proposal();
+    assert!(s.onboarding.sheet());
+    for (at, creates) in [(2000.0, false), (2000.5, false), (2000.999, false), (2001.0, true)] {
+        s.now = at;
+        s.confirm_proposal_sheet(shown.clone());
+        assert_eq!(s.onboarding.creating(), creates, "at {at}");
+    }
+}
+
+/// The sheet is drawn for one proposal and sends its signature: another one is not created.
+#[test]
+fn the_sheet_creates_only_the_proposal_it_drew() {
+    let mut s = proposed_step();
+    let shown = s.onboarding.signature(&s.view()).unwrap();
+    let mut changed = ready("lab-manager");
+    changed.job = "something else entirely".into();
+    s.onboarding.set_proposal(Some(changed));
+    s.now = 5000.0;
+    s.confirm_proposal_sheet(shown);
+    assert!(!s.onboarding.creating());
+    assert!(s.onboarding.create_error().as_deref().is_some_and(|e| e.contains("changed")));
+}

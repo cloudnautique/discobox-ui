@@ -66,8 +66,8 @@ pub enum OnboardingAction {
     Start {},
     /// *Start it*: the Getting started box has stopped.
     Resume {},
-    /// *Create it*. The card sends the proposal it showed (its `signature`), and a proposal that
-    /// changed since is not created: the sheet sends none and creates what it shows.
+    /// *Create it*. The card and the sheet send the proposal they showed (its `signature`), and a
+    /// proposal that changed since is not created. One that sends none is refused.
     Create {
         #[serde(default)]
         #[cfg_attr(test, ts(optional))]
@@ -161,6 +161,8 @@ pub struct Onboarding {
     note: Option<String>,
     /// The confirmation sheet for a ready proposal is open, over whatever page shows.
     sheet: bool,
+    /// When the sheet last opened (the app's clock): Enter pressed as it appears confirms nothing.
+    sheet_opened_at: Option<f64>,
     /// The ready proposal the sheet last opened for, so *Not now* isn't undone by the next read.
     sheet_seen: Option<String>,
     /// The manager's box exists and only its name and tags are left (retried by *Try again*).
@@ -264,6 +266,22 @@ impl Onboarding {
     /// The confirmation sheet for a ready proposal is open.
     pub fn sheet(&self) -> bool {
         self.sheet
+    }
+
+    /// How long the sheet ignores its *Create it* after it opens, in seconds: time to read what
+    /// it asks before an Enter that was meant for something else can confirm it.
+    pub const SHEET_ARMS_AFTER: f64 = 1.0;
+
+    /// The sheet has been open long enough for *Create it* to count (`now` is the app's clock).
+    pub fn sheet_armed(&self, now: f64) -> bool {
+        self.sheet_opened_at.is_none_or(|at| now >= at + Self::SHEET_ARMS_AFTER)
+    }
+
+    pub(super) fn open_sheet(&mut self, now: f64) {
+        if !self.sheet {
+            self.sheet_opened_at = Some(now);
+        }
+        self.sheet = true;
     }
 
     /// What the card for the proposal on screen shows, as one string, for *Create it* to send back.

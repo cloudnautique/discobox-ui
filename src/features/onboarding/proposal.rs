@@ -299,7 +299,7 @@ impl Onboarding {
     /// *Review* on the *Manager proposal ready* item reopens the sheet.
     pub fn review(&mut self, v: &View) {
         if self.ready_signature(v).is_some() {
-            self.sheet = true;
+            self.open_sheet(v.now);
         }
     }
 

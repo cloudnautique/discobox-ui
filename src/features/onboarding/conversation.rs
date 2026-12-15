@@ -431,7 +431,7 @@ impl Onboarding {
             && self.sheet_seen.as_ref() != Some(&sig)
         {
             self.sheet_seen = Some(sig);
-            self.sheet = true;
+            self.open_sheet(now);
         }
         // A box made a moment ago is still starting. Once it runs, its terminal goes live with the
         // keyboard in it, so the person can type to the agent.

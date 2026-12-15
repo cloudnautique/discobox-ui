@@ -70,9 +70,8 @@ impl Onboarding {
             return;
         }
         // What was on screen is what is created: a proposal the agent rewrote since is shown again.
-        if let Some(shown) = shown
-            && self.ready_signature(&cx.view()).as_deref() != Some(shown)
-        {
+        // A press that carries nothing it showed can't say what it agreed to: it is refused.
+        if shown.is_none_or(|shown| self.ready_signature(&cx.view()).as_deref() != Some(shown)) {
             self.create_error =
                 Some("The proposal changed while you were looking. Check it again, then create it.".into());
             return;

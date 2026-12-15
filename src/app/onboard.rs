@@ -135,8 +135,18 @@ impl State {
         self.onboard(|o, cx| o.resume(cx));
     }
 
+    /// *Create it* for the proposal on screen, as its card sends it (tests, scenes).
     pub fn create_proposed_manager(&mut self) {
-        self.act_onboarding(OnboardingAction::Create { shown: None });
+        let shown = self.onboarding.signature(&self.view());
+        self.act_onboarding(OnboardingAction::Create { shown });
+    }
+
+    /// *Create it* on the sheet, which was drawn for the proposal `shown`. The sheet ignores it
+    /// for a second after it opens, so an Enter meant for something else confirms nothing.
+    pub fn confirm_proposal_sheet(&mut self, shown: String) {
+        if self.onboarding.sheet_armed(self.now) {
+            self.act_onboarding(OnboardingAction::Create { shown: Some(shown) });
+        }
     }
 
     /// Names and tags a box the server made (the sign-in box, too).
