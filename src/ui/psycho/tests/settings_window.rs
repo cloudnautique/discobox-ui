@@ -564,6 +564,10 @@ fn scene_settings_pages() {
     w.hosts[0].diagnosis = Some("Step that failed: Route: reaching the server".into());
     let text = crate::settings::diagnostics_text(&w);
     assert!(text.starts_with("Discobox ") && text.contains("Route: ") && text.contains("Step that failed: Route"));
+    // What is copied out is scrubbed: a short secret and a password in an address don't go with it.
+    w.hosts[0].diagnosis = Some("Error: refused password=hunter2 at https://bob:pw@lab.example.com/".into());
+    let text = crate::settings::diagnostics_text(&w);
+    assert!(!text.contains("hunter2") && !text.contains("bob:pw") && text.contains("lab.example.com"), "{text}");
     let a11y = scene(window(Tab::Keybindings));
     says(&a11y, &["App Shortcuts · No Leader Required", "Start a command with", "Control–A", "Save Keybindings"]);
     says(&a11y, &["\"o\":\"textbox\"", "Restore Defaults"]);

@@ -57,9 +57,142 @@ thread_local! {
 const ID_PREFIXES: [&str; 9] = ["sbx_", "ex_", "harness_", "proj_", "pool_", "secret_", "sec_", "user_", "req_"];
 const TOKEN_PREFIXES: [&str; 9] = ["ghp_", "gho_", "ghs_", "ghu_", "github_pat_", "sk-", "xox", "eyJ", "Bearer"];
 
-/// Anything that looks like a credential becomes `[redacted]`: a known token prefix, or a long
-/// unbroken run of letters and digits that isn't one of our ids.
+/// Anything that looks like a credential becomes `[redacted]`: a PEM block, the userinfo of a URL,
+/// the value of a `password=`/`token:`-style pair whatever its length, a known token prefix, or a
+/// long unbroken run of letters and digits that isn't one of our ids. Control characters (an
+/// escape sequence in an error body) become `�` so a line can't repaint a terminal.
 pub fn redact(text: &str) -> String {
+    let text = redact_pem(text);
+    let text = redact_url_userinfo(&text);
+    let text = redact_pairs(&text);
+    redact_words(&text)
+        .chars()
+        .map(|c| if c.is_control() && !matches!(c, '\n' | '\r' | '\t') { '\u{fffd}' } else { c })
+        .collect()
+}
+
+/// `-----BEGIN … -----` through its `-----END … -----` (or to the end, if it never closes).
+fn redact_pem(text: &str) -> String {
+    const BEGIN: &str = "-----BEGIN ";
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find(BEGIN) {
+        out.push_str(&rest[..start]);
+        out.push_str("[redacted PEM block]");
+        let after = &rest[start + BEGIN.len()..];
+        rest = match after.find("-----END ") {
+            Some(end) => {
+                let tail = &after[end + "-----END ".len()..];
+                tail.find("-----").map_or("", |close| &tail[close + 5..])
+            }
+            None => "",
+        };
+    }
+    out.push_str(rest);
+    out
+}
+
+/// `https://user:password@host/` keeps the host and loses who it was for.
+fn redact_url_userinfo(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find("://") {
+        let (head, after) = rest.split_at(at + 3);
+        out.push_str(head);
+        let authority = after.find(|c: char| matches!(c, '/' | '?' | '#') || c.is_whitespace()).unwrap_or(after.len());
+        match after[..authority].rfind('@') {
+            Some(userinfo) => {
+                out.push_str("[redacted]");
+                rest = &after[userinfo..];
+            }
+            None => rest = after,
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// What may follow a name for its value to be a secret: names that say so, `=` always, `:` only
+/// for the names that are never plain words (`token: expired` is a sentence), or any name a JSON
+/// key quotes.
+fn secret_name(name: &str, separator: char, quoted: bool) -> bool {
+    const STRONG: [&str; 8] =
+        ["password", "passwd", "secret", "authorization", "cookie", "apikey", "api_key", "api-key"];
+    const WEAK: [&str; 3] = ["token", "credential", "pwd"];
+    let strong = STRONG.iter().any(|n| name.contains(n));
+    let weak = name == "auth"
+        || name == "key"
+        || name.ends_with("_key")
+        || name.ends_with("-key")
+        || WEAK.iter().any(|n| name.contains(n));
+    strong || ((separator == '=' || quoted) && weak)
+}
+
+/// The value after the `=` or `:` at `i`, as a span, when the name before it says secret.
+fn secret_value_after(c: &[char], i: usize) -> Option<(usize, usize)> {
+    let mut j = i;
+    while j > 0 && c[j - 1] == ' ' {
+        j -= 1;
+    }
+    let quoted = j > 0 && matches!(c[j - 1], '"' | '\'');
+    if quoted {
+        j -= 1;
+    }
+    let end = j;
+    while j > 0 && (c[j - 1].is_ascii_alphanumeric() || matches!(c[j - 1], '_' | '-')) {
+        j -= 1;
+    }
+    let name: String = c[j..end].iter().collect::<String>().to_lowercase();
+    if name.is_empty() || !secret_name(&name, c[i], quoted) {
+        return None;
+    }
+    let mut k = i + 1;
+    while k < c.len() && c[k] == ' ' {
+        k += 1;
+    }
+    let stops = |ch: char| ch.is_whitespace() || ",;&\"')}]".contains(ch);
+    match c.get(k)? {
+        &q @ ('"' | '\'') => {
+            let start = k + 1;
+            let end = (start..c.len()).find(|&e| c[e] == q || c[e] == '\n').unwrap_or(c.len());
+            (end > start).then_some((start, end))
+        }
+        // A list or object (`secrets=[…]`) is structure, not a value; what is inside is checked by itself.
+        '[' | '{' | '(' => None,
+        _ => {
+            let mut end = (k..c.len()).find(|&e| stops(c[e])).unwrap_or(c.len());
+            // `Authorization: Bearer abc`: the scheme word and the credential after it.
+            let scheme: String = c[k..end].iter().collect::<String>().to_lowercase();
+            if matches!(scheme.as_str(), "bearer" | "basic" | "token") && c.get(end) == Some(&' ') {
+                let next = (end + 1..c.len()).find(|&e| stops(c[e])).unwrap_or(c.len());
+                if next > end + 1 {
+                    end = next;
+                }
+            }
+            (end > k).then_some((k, end))
+        }
+    }
+}
+
+fn redact_pairs(text: &str) -> String {
+    let c: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    let (mut i, mut copied) = (0, 0);
+    while i < c.len() {
+        let pair = matches!(c[i], '=' | ':') && !(c[i] == ':' && c.get(i + 1) == Some(&'/'));
+        if pair && let Some((start, end)) = secret_value_after(&c, i) {
+            out.extend(&c[copied..start]);
+            out.push_str("[redacted]");
+            (i, copied) = (end, end);
+            continue;
+        }
+        i += 1;
+    }
+    out.extend(&c[copied..]);
+    out
+}
+
+fn redact_words(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut word = String::new();
     let flush = |word: &mut String, out: &mut String| {
@@ -111,6 +244,20 @@ fn private_options() -> std::fs::OpenOptions {
     std::fs::OpenOptions::new()
 }
 
+/// The log's directory, created readable by this user only (and made so if an earlier build made
+/// it with the default permissions).
+#[cfg_attr(test, allow(dead_code))]
+fn private_dir(dir: &std::path::Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+        std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
+    }
+    #[cfg(not(unix))]
+    std::fs::create_dir_all(dir)
+}
+
 /// A log an earlier build made with the default permissions becomes private too.
 #[cfg_attr(test, allow(dead_code))]
 fn make_private(path: &std::path::Path) {
@@ -122,7 +269,7 @@ fn make_private(path: &std::path::Path) {
 
 #[cfg(not(test))]
 mod sink {
-    use super::{ROTATE_AT, make_private, path, private_options};
+    use super::{ROTATE_AT, make_private, path, private_dir, private_options};
     use std::fs::File;
     use std::io::Write;
     use std::sync::Mutex;
@@ -137,7 +284,7 @@ mod sink {
     fn open() -> Option<Open> {
         let path = path();
         let dir = path.parent()?;
-        std::fs::create_dir_all(dir).ok()?;
+        private_dir(dir).ok()?;
         let file = private_options().create(true).append(true).open(&path).ok()?;
         make_private(&path);
         let size = file.metadata().map(|m| m.len()).unwrap_or(0);
@@ -185,7 +332,7 @@ pub fn lines() -> Vec<String> {
 /// Opens the folder holding the log, with the file selected where the platform can.
 pub fn reveal() {
     let path = path();
-    let _ = std::fs::create_dir_all(path.parent().unwrap_or(&path));
+    let _ = private_dir(path.parent().unwrap_or(&path));
     if !path.exists() {
         let _ = private_options().create(true).append(true).open(&path);
     }
@@ -215,6 +362,13 @@ mod tests {
             std::fs::set_permissions(&old, std::fs::Permissions::from_mode(0o644)).unwrap();
             make_private(&old);
             assert_eq!(std::fs::metadata(&old).unwrap().permissions().mode() & 0o777, 0o600);
+            // Its directory too, new or already there with the default permissions.
+            let logs = dir.path().join("a").join("Logs");
+            private_dir(&logs).unwrap();
+            assert_eq!(std::fs::metadata(&logs).unwrap().permissions().mode() & 0o777, 0o700);
+            std::fs::set_permissions(&logs, std::fs::Permissions::from_mode(0o755)).unwrap();
+            private_dir(&logs).unwrap();
+            assert_eq!(std::fs::metadata(&logs).unwrap().permissions().mode() & 0o777, 0o700);
         }
         // The comparison cache holds the redacted text, never the credential.
         log_changed("k", "t", "reads ghp_abcdefghijklmnopqrstuvwxyz0123456789 now");
@@ -236,6 +390,28 @@ mod tests {
         for kept in ["sbx_w230538r39g35phe", "ex_njz4dryzqfpq9dms", "/home/me/projects/a-long-directory-name"] {
             assert!(out.contains(kept), "{kept} lost: {out}");
         }
+    }
+
+    /// L4, CC8: secrets that the word heuristic misses (short values, pairs, URLs, keys in PEM,
+    /// escape sequences) are scrubbed, and ordinary words around them are kept.
+    #[test]
+    fn short_pairs_urls_pem_and_control_characters_are_scrubbed() {
+        let text = "password=hunter2 and token=abc, api_key: xyz9 got \"secret\": \"s3\" \
+                    Authorization: Bearer abc123 from https://bob:pw@lab.example.com/x?y=1 \
+                    -----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBg\n-----END PRIVATE KEY----- then \x1b[2Jdone";
+        let out = redact(text);
+        for secret in ["hunter2", "abc,", "xyz9", "s3", "abc123", "bob", "pw@", "MIIEv", "\x1b"] {
+            assert!(!out.contains(secret), "{secret} leaked: {out}");
+        }
+        for kept in ["password=[redacted]", "lab.example.com/x?y=1", "[redacted PEM block]", "then", "done"] {
+            assert!(out.contains(kept), "{kept} lost: {out}");
+        }
+        // Sentences and labels that only look like pairs stay readable.
+        let plain =
+            "token: expired. Key: kept in /state/discobox/desktop-identity.pem. Route: HTTPS https://lab.example.com";
+        assert_eq!(redact(plain), plain);
+        // An unclosed block loses everything after its start.
+        assert_eq!(redact("x -----BEGIN RSA PRIVATE KEY-----\nAAAA"), "x [redacted PEM block]");
     }
 
     #[test]

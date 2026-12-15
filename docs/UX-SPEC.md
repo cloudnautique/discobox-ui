@@ -1120,6 +1120,7 @@ Diagnostics pane (`RefreshDiagnosticsSettings.swift`):
 - "Restore normal refresh".
 
 Diagnostics log: `~/Library/Logs/Discobox/diagnostics/transport.jsonl` (JSON lines from the companion's `--diagnostic-connection` id).
+- The Rust desktop's own log (`discobox.log`) and the text *Copy Diagnostics* puts on the clipboard are scrubbed before they are written or copied: PEM blocks, the user and password in a URL, the value of `password=`, `secret=`, `token=`, `…_key=` and `Authorization:` style pairs whatever its length, token-like runs, and control characters (shown as �). The log’s folder is private to the user (0700) and so is the file (0600).
 
 ---
 

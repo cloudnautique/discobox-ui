@@ -93,7 +93,8 @@ pub fn diagnostics_text(w: &Settings) -> String {
             out.push('\n');
         }
     }
-    out
+    // The text is copied out to be sent to someone: nothing in it may be a credential.
+    crate::diag::redact(&out)
 }
 
 /// One computer in Settings › Connections, as the main window sees it.
