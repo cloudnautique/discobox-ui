@@ -316,10 +316,10 @@ pub fn model(s: &State) -> BoxesModel {
     BoxesModel {
         loaded: s.loaded(),
         rows,
-        search: s.search.text.clone(),
-        filter: s.filter.into(),
-        tag_filters: s.tag_filters.clone(),
-        tag_match_all: s.tag_match_all,
+        search: s.sidebar.search().text.clone(),
+        filter: s.sidebar.filter().into(),
+        tag_filters: s.sidebar.tag_filters().to_vec(),
+        tag_match_all: s.sidebar.tag_match_all(),
         grouping: s.prefs.box_grouping.into(),
         show_computer: s.prefs.scope.is_none() && s.hosts.len() > 1,
         total: total as u32,
@@ -351,10 +351,10 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         Action::PickArchived { key } => s.pick_archived(key.as_ref()),
         Action::PickAllArchived {} => s.pick_all_archived(),
         Action::PurgePicked {} => purge_picked(s),
-        Action::SetFilter { filter } => s.filter = filter.into(),
+        Action::SetFilter { filter } => s.sidebar.set_filter(filter.into()),
         Action::ClearFilters {} => {
-            s.filter = ActivityFilter::All;
-            s.tag_filters.clear();
+            s.sidebar.set_filter(ActivityFilter::All);
+            s.sidebar.clear_tag_filters();
         }
         _ => {}
     }

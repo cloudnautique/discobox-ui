@@ -4,7 +4,7 @@ use super::*;
 
 fn boxes_mode(box_id: &str) -> State {
     let mut s = demo(box_id, "services");
-    s.sidebar_mode = crate::app::SidebarMode::Boxes;
+    s.sidebar.set_mode(crate::app::SidebarMode::Boxes);
     s
 }
 
@@ -40,19 +40,19 @@ fn an_empty_box_list_offers_to_clear_filters() {
     // With nothing selected: a selected box stays listed as the current box.
     let mut s = boxes_mode("demo-ui");
     s.selected = None;
-    s.search.text = "zzzz-no-such-box".into();
+    s.sidebar.search_mut().text = "zzzz-no-such-box".into();
     let a11y = scene(s);
     says(&a11y, &["No matching boxes"]);
     never_says(&a11y, &["Clear filters"]);
     let mut s = boxes_mode("demo-ui");
     s.selected = None;
-    s.search.text = "zzzz-no-such-box".into();
-    s.filter = crate::app::ActivityFilter::Running;
-    s.tag_filters.push("team".into());
+    s.sidebar.search_mut().text = "zzzz-no-such-box".into();
+    s.sidebar.set_filter(crate::app::ActivityFilter::Running);
+    s.sidebar.add_tag_filter("team");
     let mut rt = runtime(s);
     press(&mut rt, "clear-filters");
-    assert_eq!(rt.state.filter, crate::app::ActivityFilter::All);
-    assert!(rt.state.tag_filters.is_empty());
+    assert_eq!(rt.state.sidebar.filter(), crate::app::ActivityFilter::All);
+    assert!(rt.state.sidebar.tag_filters().is_empty());
 }
 
 #[test]

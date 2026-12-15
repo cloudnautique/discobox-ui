@@ -9,7 +9,7 @@ use rune::{El, PopupItem, PopupMenu, ScrollSpec, Tx, col, el, row, text};
 
 pub fn bulk_bar(s: &State, p: &Palette) -> El {
     let selected = s.visible_box_selection();
-    if selected.len() < 2 && s.filter != ActivityFilter::Archived {
+    if selected.len() < 2 && s.sidebar.filter() != ActivityFilter::Archived {
         return el();
     }
     let may_purge = !selected.is_empty() && selected.iter().all(|id| s.can_box_action(id, Action::Purge));
@@ -34,7 +34,7 @@ pub fn bulk_bar(s: &State, p: &Palette) -> El {
             });
         });
     let mut controls = row().w_full().gap(6.0).center_y().child(actions).child(el().grow(1.0));
-    if s.filter == ActivityFilter::Archived {
+    if s.sidebar.filter() == ActivityFilter::Archived {
         controls = controls.child(
             button("purge-selected", "Purge Selected…", false, p)
                 .disabled(!may_purge)
@@ -77,14 +77,14 @@ pub fn bulk_bar(s: &State, p: &Palette) -> El {
 }
 
 pub fn open_purge_for_selection(s: &mut State) -> bool {
-    let selected = if s.sidebar_mode == SidebarMode::Boxes { s.visible_box_selection() } else { Vec::new() };
+    let selected = if s.sidebar.mode() == SidebarMode::Boxes { s.visible_box_selection() } else { Vec::new() };
     let targets = if selected.is_empty() { s.selected.iter().cloned().collect() } else { selected };
     s.open_box_action(Action::Purge, targets);
     s.action_sheet().is_some()
 }
 
 pub fn menu_targets(s: &State, target: &BoxRef) -> Vec<BoxRef> {
-    if s.sidebar_mode == SidebarMode::Boxes {
+    if s.sidebar.mode() == SidebarMode::Boxes {
         let selected = s.visible_box_selection();
         if selected.len() > 1 && selected.contains(target) {
             return selected;

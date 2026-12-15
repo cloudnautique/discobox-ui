@@ -124,6 +124,8 @@ impl Effects {
 pub struct View<'a> {
     pub now: f64,
     pub hosts: &'a [Host],
+    /// Changes whenever what a computer lists does.
+    pub hosts_revision: u64,
     pub prefs: &'a Prefs,
     /// The window's navigation. Absent while the shell itself is being called (it reads its own
     /// state directly).
@@ -208,6 +210,7 @@ impl<'a> View<'a> {
 pub struct Cx<'a> {
     pub now: f64,
     hosts: &'a [Host],
+    hosts_revision: u64,
     shell: Option<&'a Shell>,
     files_visible: bool,
     approvals: Option<&'a Approvals>,
@@ -229,6 +232,7 @@ impl<'a> Cx<'a> {
     pub fn new(
         now: f64,
         hosts: &'a [Host],
+        hosts_revision: u64,
         shell: Option<&'a Shell>,
         files_visible: bool,
         approvals: Option<&'a Approvals>,
@@ -246,6 +250,7 @@ impl<'a> Cx<'a> {
         Cx {
             now,
             hosts,
+            hosts_revision,
             shell,
             files_visible,
             approvals,
@@ -267,6 +272,7 @@ impl<'a> Cx<'a> {
         View {
             now: self.now,
             hosts: self.hosts,
+            hosts_revision: self.hosts_revision,
             prefs: self.prefs,
             shell: self.shell,
             files_visible: self.files_visible,
@@ -389,6 +395,7 @@ macro_rules! cx {
         $crate::cx::Cx::new(
             $state.now,
             $hosts,
+            $state.hosts.revision(),
             $shell,
             $state.files.visible,
             $approvals,
@@ -421,6 +428,7 @@ macro_rules! view {
         $crate::cx::View {
             now: $state.now,
             hosts: &$state.hosts,
+            hosts_revision: $state.hosts.revision(),
             prefs: &$state.prefs,
             shell: $shell,
             files_visible: $state.files.visible,
@@ -452,6 +460,7 @@ mod tests {
         Cx::new(
             1.0,
             hosts,
+            0,
             Some(shell),
             false,
             Some(approvals),

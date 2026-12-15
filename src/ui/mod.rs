@@ -43,7 +43,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
     let mut body = row().key("body").grow(1.0).min_h(0.0).w_full();
     let sidebar = s.prefs.sidebar_visible && !s.in_focus_mode();
-    let sidebar_width = if s.managers_shell() { shell_sidebar::WIDTH } else { s.sidebar_width };
+    let sidebar_width = if s.managers_shell() { shell_sidebar::WIDTH } else { s.sidebar.width() };
     let width = cx.window_size().0 - if sidebar { sidebar_width } else { 0.0 };
     if sidebar {
         let bar = if s.managers_shell() {

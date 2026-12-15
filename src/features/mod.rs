@@ -9,3 +9,4 @@ pub mod hosts;
 pub mod managers;
 pub mod onboarding;
 pub mod shell;
+pub mod sidebar;

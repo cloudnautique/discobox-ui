@@ -10,22 +10,23 @@ use rune::{Color, Cursor, El, PopupItem, PopupMenu, Tx, col, el, icon, row, text
 
 pub fn sidebar(s: &State, animate_lights: bool, p: &Palette) -> El {
     let modes = [(SidebarMode::Inbox, "Work inbox"), (SidebarMode::Boxes, "Boxes")];
-    let bar = col().key("sidebar").w(s.sidebar_width).h_full().min_h(0.0).fill(p.sidebar).child(
+    let bar = col().key("sidebar").w(s.sidebar.width()).h_full().min_h(0.0).fill(p.sidebar).child(
         row().px(10.0).pt(8.0).child(
-            segmented("sidebar-mode", &modes, s.sidebar_mode, p, |s: &mut State, m| s.sidebar_mode = m).w_full(),
+            segmented("sidebar-mode", &modes, s.sidebar.mode(), p, |s: &mut State, m| s.sidebar.set_mode(m)).w_full(),
         ),
     );
     let revision = s.inventory_view_revision();
     let scope = &s.prefs.scope;
-    let heading = rune::memo("sidebar-heading", (revision, scope, s.sidebar_mode, p.dark), || match s.sidebar_mode {
-        SidebarMode::Inbox => inbox_header(s, p),
-        SidebarMode::Boxes => header(s, p),
-    });
+    let heading =
+        rune::memo("sidebar-heading", (revision, scope, s.sidebar.mode(), p.dark), || match s.sidebar.mode() {
+            SidebarMode::Inbox => inbox_header(s, p),
+            SidebarMode::Boxes => header(s, p),
+        });
     let computers =
         rune::memo("computers", (revision, scope, s.prefs.sidebar_computers_expanded, p.dark), || computers(s, p));
     let footer = rune::memo("sidebar-footer", (revision, scope, p.dark), || footer(s, p));
     let bar = bar.child(heading).child(search(s, p));
-    match s.sidebar_mode {
+    match s.sidebar.mode() {
         SidebarMode::Inbox => {
             bar.child(inbox_filters(s, p)).child(computers).child(super::inbox::list(s, animate_lights, p))
         }
@@ -36,7 +37,14 @@ pub fn sidebar(s: &State, animate_lights: bool, p: &Palette) -> El {
             .child(rune::memo(
                 "sidebar-box-rows",
                 (
-                    (revision, scope, &s.search.text, s.filter, &s.tag_filters, s.tag_match_all),
+                    (
+                        revision,
+                        scope,
+                        &s.sidebar.search().text,
+                        s.sidebar.filter(),
+                        &s.sidebar.tag_filters(),
+                        s.sidebar.tag_match_all(),
+                    ),
                     (
                         s.prefs.box_grouping.key(),
                         &s.prefs.box_grouping_tag_key,
@@ -78,10 +86,12 @@ fn inbox_header(s: &State, p: &Palette) -> El {
 
 fn inbox_filters(s: &State, p: &Palette) -> El {
     let options: Vec<(InboxFilter, &str)> = InboxFilter::ALL.iter().map(|f| (*f, f.title())).collect();
-    row()
-        .px(10.0)
-        .pb(6.0)
-        .child(segmented("inbox-filter", &options, s.inbox_filter, p, |s: &mut State, f| s.inbox_filter = f).w_full())
+    row().px(10.0).pb(6.0).child(
+        segmented("inbox-filter", &options, s.sidebar.inbox_filter(), p, |s: &mut State, f| {
+            s.sidebar.set_inbox_filter(f)
+        })
+        .w_full(),
+    )
 }
 
 fn header(s: &State, p: &Palette) -> El {
@@ -111,7 +121,7 @@ fn filter_menu(s: &State, tx: &mut Tx) {
         (ActivityFilter::NeedsAttention, "Needs attention"),
         (ActivityFilter::Archived, "Archived"),
     ] {
-        menu = menu.item(PopupItem::new(format!("filter:{}", f.title()), title).checked(s.filter == f));
+        menu = menu.item(PopupItem::new(format!("filter:{}", f.title()), title).checked(s.sidebar.filter() == f));
     }
     let mut group = PopupMenu::new();
     for g in Grouping::ALL {
@@ -130,20 +140,21 @@ fn filter_menu(s: &State, tx: &mut Tx) {
     menu = menu.separator().submenu("Group by", group);
     let selectors = s.tag_selectors();
     let mut tags = PopupMenu::new()
-        .item(PopupItem::new("tagmode:all", "Match all").checked(s.tag_match_all))
-        .item(PopupItem::new("tagmode:any", "Match any").checked(!s.tag_match_all))
+        .item(PopupItem::new("tagmode:all", "Match all").checked(s.sidebar.tag_match_all()))
+        .item(PopupItem::new("tagmode:any", "Match any").checked(!s.sidebar.tag_match_all()))
         .separator();
     for sel in &selectors {
-        tags = tags.item(PopupItem::new(format!("tag:{sel}"), sel.clone()).checked(s.tag_filters.contains(sel)));
+        tags =
+            tags.item(PopupItem::new(format!("tag:{sel}"), sel.clone()).checked(s.sidebar.tag_filters().contains(sel)));
     }
     menu = menu
         .separator()
         .submenu_enabled("Filter by tag…", tags, !selectors.is_empty())
-        .item(PopupItem::new("tags:clear", "Clear tag filters").enabled(!s.tag_filters.is_empty()));
+        .item(PopupItem::new("tags:clear", "Clear tag filters").enabled(!s.sidebar.tag_filters().is_empty()));
     tx.popup_menu(menu, "filter-menu", |s: &mut State, picked, _| {
         let Some(id) = picked else { return };
         if let Some(f) = id.strip_prefix("filter:") {
-            s.filter = ActivityFilter::ALL.into_iter().find(|a| a.title() == f).unwrap_or_default();
+            s.sidebar.set_filter(ActivityFilter::ALL.into_iter().find(|a| a.title() == f).unwrap_or_default());
         } else if let Some(g) = id.strip_prefix("group:") {
             if let Some(g) = Grouping::ALL.into_iter().find(|x| x.key() == g) {
                 s.set_grouping(g);
@@ -154,17 +165,17 @@ fn filter_menu(s: &State, tx: &mut Tx) {
         } else if let Some(t) = id.strip_prefix("tag:") {
             s.toggle_tag_filter(t);
         } else if id == "tagmode:all" {
-            s.tag_match_all = true;
+            s.sidebar.set_tag_match_all(true);
         } else if id == "tagmode:any" {
-            s.tag_match_all = false;
+            s.sidebar.set_tag_match_all(false);
         } else if id == "tags:clear" {
-            s.tag_filters.clear();
+            s.sidebar.clear_tag_filters();
         }
     });
 }
 
 fn search(s: &State, p: &Palette) -> El {
-    let field = text_input(&s.search, font::CALLOUT)
+    let field = text_input(s.sidebar.search(), font::CALLOUT)
         .single_line()
         .key("search")
         .color(p.text)
@@ -172,7 +183,7 @@ fn search(s: &State, p: &Palette) -> El {
         .caret(p.accent, p.accent.alpha(0.3))
         .grow(1.0)
         .label("Find a box")
-        .on_edit(|s: &mut State| &mut s.search);
+        .on_edit(|s: &mut State| s.sidebar.search_mut());
     row()
         .key("search-row")
         .mx(10.0)
@@ -189,21 +200,23 @@ fn search(s: &State, p: &Palette) -> El {
 
 fn filters(s: &State, p: &Palette) -> El {
     let options: Vec<(ActivityFilter, &str)> = ActivityFilter::ALL.iter().map(|f| (*f, f.title())).collect();
-    row()
-        .px(10.0)
-        .pb(6.0)
-        .child(segmented("activity-filter", &options, s.filter, p, |s: &mut State, f| s.filter = f).w_full())
+    row().px(10.0).pb(6.0).child(
+        segmented("activity-filter", &options, s.sidebar.filter(), p, |s: &mut State, f| s.sidebar.set_filter(f))
+            .w_full(),
+    )
 }
 
 /// "All:" or "Any:" and a capsule per tag selector, each with ×.
 fn tag_capsules(s: &State, p: &Palette) -> El {
-    if s.tag_filters.is_empty() {
+    if s.sidebar.tag_filters().is_empty() {
         return el();
     }
     let mut capsules = row().key("tag-filters").px(10.0).pb(6.0).gap(4.0).flex_wrap().center_y().child(
-        text(if s.tag_match_all { "All:" } else { "Any:" }).font(font::CAPTION_SEMIBOLD).color(p.text_secondary),
+        text(if s.sidebar.tag_match_all() { "All:" } else { "Any:" })
+            .font(font::CAPTION_SEMIBOLD)
+            .color(p.text_secondary),
     );
-    for sel in &s.tag_filters {
+    for sel in s.sidebar.tag_filters() {
         let remove = sel.clone();
         capsules = capsules.child(
             row()

@@ -18,6 +18,7 @@ pub mod new_box;
 mod onboard;
 mod shell_glue;
 pub mod shells;
+mod sidebar_glue;
 pub mod task_rail;
 pub(crate) mod terminal;
 
@@ -26,10 +27,11 @@ use crate::features::onboarding;
 use crate::jobs::{Jobs, Scope};
 pub mod pool_resources;
 pub use crate::features::hosts::{Connection, Host, HostMsg};
+pub use crate::features::sidebar::{ActivityFilter, InboxFilter, SidebarMode, SidebarRow, natural_cmp};
 use crate::keys::{AppShortcuts, CommandBindings, Leader};
 use crate::model::{Exec, ExecList, Lifecycle, Sandbox, Screen};
 use crate::prefs::{Grouping, Prefs};
-use crate::work::{self, WorkState};
+use crate::work::{self};
 use rune::TextEdit;
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
@@ -54,84 +56,6 @@ pub enum Presence {
     Focused,
     Visible,
     Hidden,
-}
-
-/// The sidebar's two views.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum SidebarMode {
-    /// Work grouped by orchestrator and issue (the work inbox).
-    #[default]
-    Inbox,
-    Boxes,
-}
-
-/// The inbox's state filter.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum InboxFilter {
-    #[default]
-    All,
-    NeedsYou,
-    Working,
-    Running,
-    Stopped,
-}
-
-impl InboxFilter {
-    pub const ALL: [InboxFilter; 5] =
-        [InboxFilter::All, InboxFilter::NeedsYou, InboxFilter::Working, InboxFilter::Running, InboxFilter::Stopped];
-
-    pub fn title(self) -> &'static str {
-        match self {
-            InboxFilter::All => "All",
-            InboxFilter::NeedsYou => "Needs you",
-            InboxFilter::Working => "Working",
-            InboxFilter::Running => "Running",
-            InboxFilter::Stopped => "Stopped",
-        }
-    }
-
-    pub fn admits(self, state: WorkState) -> bool {
-        match self {
-            InboxFilter::All => true,
-            InboxFilter::NeedsYou => state == WorkState::NeedsYou,
-            InboxFilter::Working => state == WorkState::Working,
-            InboxFilter::Running => matches!(state, WorkState::Working | WorkState::Ready | WorkState::Running),
-            InboxFilter::Stopped => state == WorkState::Stopped,
-        }
-    }
-}
-
-/// Which boxes the Boxes view lists.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum ActivityFilter {
-    #[default]
-    All,
-    Running,
-    NeedsAttention,
-    Archived,
-}
-
-impl ActivityFilter {
-    pub const ALL: [ActivityFilter; 4] =
-        [ActivityFilter::All, ActivityFilter::Running, ActivityFilter::NeedsAttention, ActivityFilter::Archived];
-
-    pub fn title(self) -> &'static str {
-        match self {
-            ActivityFilter::All => "All",
-            ActivityFilter::Running => "Running",
-            ActivityFilter::NeedsAttention => "Attention",
-            ActivityFilter::Archived => "Archived",
-        }
-    }
-
-    pub fn admits(self, b: &Sandbox) -> bool {
-        match self {
-            ActivityFilter::All => !b.is_archived(),
-            ActivityFilter::Running => b.is_running(),
-            ActivityFilter::NeedsAttention => !b.is_archived() && b.needs_attention(),
-            ActivityFilter::Archived => b.is_archived(),
-        }
-    }
 }
 
 /// A box on a computer: box ids are only unique per server.
@@ -305,18 +229,6 @@ pub struct ChooserRow<'a> {
     pub b: &'a Sandbox,
 }
 
-struct SearchIndex {
-    revision: u64,
-    entries: Vec<IndexedBox>,
-}
-
-struct IndexedBox {
-    target: BoxRef,
-    host: usize,
-    sandbox: usize,
-    fields: Vec<String>,
-}
-
 struct WorkCache {
     revision: (u64, u64, u64),
     scope: Option<String>,
@@ -340,7 +252,6 @@ pub struct State {
     activity_revision: u64,
     report_deadline: Cell<Option<(u64, f64)>>,
     work_cache: RefCell<Option<WorkCache>>,
-    search_index: RefCell<Option<SearchIndex>>,
     pub prefs: Prefs,
     /// Where preferences are saved; None keeps them in memory.
     pub prefs_path: Option<PathBuf>,
@@ -374,16 +285,6 @@ pub struct State {
     pub files: crate::files::Browser,
     pub usage: crate::usage::Usage,
     pub desktops: crate::desktop::workspace::Desktops,
-    pub search: TextEdit,
-    pub filter: ActivityFilter,
-    pub sidebar_mode: SidebarMode,
-    pub inbox_filter: InboxFilter,
-    /// Inbox sections folded shut; Stopped starts folded.
-    pub inbox_collapsed: Vec<WorkState>,
-    /// Tag selectors (`key` or `key=value`) and whether a box must match all of them.
-    pub tag_filters: Vec<String>,
-    pub tag_match_all: bool,
-    pub sidebar_width: f32,
     /// A one-line notice under the toolbar: what the last command did or why it failed.
     pub notice: Option<(String, bool)>,
     /// Where the notice was first seen: moving to another page or box lets it go.
@@ -404,6 +305,7 @@ pub struct State {
     pub title: String,
     /// What the Settings window was last sent, so it's sent only what changed.
     pub settings_sent: Option<crate::settings::Snapshot>,
+    pub sidebar: crate::features::sidebar::Sidebar,
     pub chooser: Option<Chooser>,
     /// The Commands sheet (Workspace Help, §3.4) is showing.
     pub commands_open: bool,
@@ -438,7 +340,6 @@ impl State {
             activity_revision: 0,
             report_deadline: Cell::new(None),
             work_cache: Default::default(),
-            search_index: Default::default(),
             prefs,
             prefs_path: None,
             ledger: crate::ledger::Ledger::default(),
@@ -468,14 +369,6 @@ impl State {
             shell_operations: Default::default(),
             files: crate::files::Browser::default(),
             desktops: crate::desktop::workspace::Desktops::default(),
-            search: TextEdit::new(""),
-            filter: ActivityFilter::All,
-            sidebar_mode: SidebarMode::Inbox,
-            inbox_filter: InboxFilter::All,
-            inbox_collapsed: vec![WorkState::Stopped],
-            tag_filters: Vec::new(),
-            tag_match_all: true,
-            sidebar_width: 282.0,
             notice: None,
             notice_seen: None,
             boxes: Default::default(),
@@ -491,6 +384,7 @@ impl State {
             now: 0.0,
             title: String::new(),
             settings_sent: None,
+            sidebar: Default::default(),
             chooser: None,
             commands_open: false,
             snap_kit: false,
@@ -530,6 +424,7 @@ impl State {
         crate::cx::View {
             now: self.now,
             hosts: &self.hosts,
+            hosts_revision: self.hosts.revision(),
             prefs: &self.prefs,
             shell: Some(&self.shell),
             files_visible: self.files.visible,
@@ -600,29 +495,10 @@ impl State {
         crate::model::Indicator::of(b, &activity, reachable, &power)
     }
 
-    /// The families the inbox lists, after search and the state filter.
-    pub fn inbox_families(&self) -> Vec<Rc<work::Family>> {
-        let query = &self.search.text;
-        self.work_families()
-            .iter()
-            .filter(|f| self.inbox_filter.admits(f.state()))
-            .filter(|f| f.work.iter().any(|w| w.boxes.iter().any(|b| b.b.matches_search(query))))
-            .cloned()
-            .collect()
-    }
-
     /// The family the selected box belongs to, if any.
     pub fn selected_family(&self) -> Option<Rc<work::Family>> {
         let r = self.selected.as_ref()?;
         self.work_families().iter().find(|f| f.contains(&r.host, &r.id)).cloned()
-    }
-
-    pub fn toggle_inbox_section(&mut self, state: WorkState) {
-        if let Some(i) = self.inbox_collapsed.iter().position(|s| *s == state) {
-            self.inbox_collapsed.remove(i);
-        } else {
-            self.inbox_collapsed.push(state);
-        }
     }
 
     /// Open a lead from the inbox: its agent, with the inspector closed (`OrchestratorInboxView.open`).
@@ -1499,239 +1375,6 @@ impl State {
 
     // ---- the sidebar ---------------------------------------------------------------------
 
-    fn admits_sidebar_filters(&self, b: &Sandbox) -> bool {
-        if !self.filter.admits(b) {
-            return false;
-        }
-        if !self.tag_filters.is_empty() {
-            let hit = |sel: &String| match sel.split_once('=') {
-                Some((k, v)) => b.tag(k) == Some(v),
-                None => b.tag(sel).is_some(),
-            };
-            let ok =
-                if self.tag_match_all { self.tag_filters.iter().all(hit) } else { self.tag_filters.iter().any(hit) };
-            if !ok {
-                return false;
-            }
-        }
-        true
-    }
-
-    /// The boxes the sidebar shows, in its order: filtered, searched, then by name.
-    pub fn visible_boxes(&self) -> Vec<(&Host, &Sandbox)> {
-        let mut cache = self.search_index.borrow_mut();
-        let index = match cache.as_ref() {
-            Some(index) if index.revision == self.hosts.revision() => index,
-            _ => {
-                let mut entries = Vec::new();
-                for (host, h) in self.hosts.iter().enumerate() {
-                    let computer = h.name.to_lowercase();
-                    for (sandbox, b) in h.boxes.iter().enumerate() {
-                        let mut fields = b.search_fields();
-                        fields.push(computer.clone());
-                        entries.push(IndexedBox { target: BoxRef::new(&h.id, &b.id), host, sandbox, fields });
-                    }
-                }
-                entries.sort_by(|a, b| {
-                    natural_cmp(
-                        self.hosts[a.host].boxes[a.sandbox].title(),
-                        self.hosts[b.host].boxes[b.sandbox].title(),
-                    )
-                });
-                cache.insert(SearchIndex { revision: self.hosts.revision(), entries })
-            }
-        };
-        let query = self.search.text.to_lowercase();
-        index
-            .entries
-            .iter()
-            .filter_map(|entry| {
-                // Positions are hints. Resolve by identity if the inventory moved.
-                let h = self
-                    .hosts
-                    .get(entry.host)
-                    .filter(|h| h.id == entry.target.host)
-                    .or_else(|| self.host(&entry.target.host))?;
-                let b = h
-                    .boxes
-                    .get(entry.sandbox)
-                    .filter(|b| b.id == entry.target.id)
-                    .or_else(|| h.find(&entry.target.id))?;
-                (self.prefs.scope.as_ref().is_none_or(|id| *id == h.id)
-                    && self.admits_sidebar_filters(b)
-                    && query.split_whitespace().all(|term| entry.fields.iter().any(|field| field.contains(term))))
-                .then_some((h, b))
-            })
-            .collect()
-    }
-
-    fn group_name(&self, b: &Sandbox) -> String {
-        match self.prefs.box_grouping {
-            Grouping::Repository => b.repository().unwrap_or_else(|| "No repository".to_string()),
-            Grouping::Harness => {
-                b.harness_name().or_else(|| b.config.name.clone()).unwrap_or_else(|| "Unknown harness".to_string())
-            }
-            Grouping::State => b.lifecycle().title().to_string(),
-            Grouping::Tag => {
-                let key = self.prefs.box_grouping_tag_key.clone().unwrap_or_default();
-                b.tag(&key)
-                    .map(|v| if v.is_empty() { key.clone() } else { v.to_string() })
-                    .unwrap_or_else(|| format!("No {key}"))
-            }
-            Grouping::Parent | Grouping::None => String::new(),
-        }
-    }
-
-    /// The persisted key of a collapsed group: `<computer|all>\n<grouping>\n<tagKey>\n<group>`.
-    pub fn group_key(&self, group: &str) -> String {
-        format!(
-            "{}\n{}\n{}\n{}",
-            self.prefs.scope.as_deref().unwrap_or("all"),
-            self.prefs.box_grouping.key(),
-            self.prefs.box_grouping_tag_key.as_deref().unwrap_or(""),
-            group
-        )
-    }
-
-    /// The sidebar's rows: the selected box pinned when the filters hide it, then groups (by
-    /// the chosen grouping) of boxes, each with its depth.
-    pub fn sidebar_rows(&self) -> Vec<SidebarRow<'_>> {
-        let boxes = self.visible_boxes();
-        let mut rows = Vec::new();
-        if let Some((h, b)) = self.selected_box()
-            && !boxes.iter().any(|(vh, vb)| vh.id == h.id && vb.id == b.id)
-        {
-            rows.push(SidebarRow::Section("Current box"));
-            rows.push(SidebarRow::Box { host: h, b, depth: 0, has_children: false });
-            if !boxes.is_empty() {
-                rows.push(SidebarRow::Section("Boxes"));
-            }
-        }
-        match self.prefs.box_grouping {
-            Grouping::None => rows.extend(boxes.into_iter().map(|(host, b)| SidebarRow::Box {
-                host,
-                b,
-                depth: 0,
-                has_children: false,
-            })),
-            Grouping::Parent => {
-                use std::collections::{HashMap, HashSet};
-                let ids: HashSet<_> = boxes.iter().map(|(h, b)| (h.id.as_str(), b.id.as_str())).collect();
-                let mut children: HashMap<_, Vec<_>> = HashMap::new();
-                let mut pending = Vec::new();
-                for (h, b) in boxes {
-                    if let Some(parent) = b.parent_sandbox_id.as_deref().filter(|p| ids.contains(&(h.id.as_str(), *p)))
-                    {
-                        children.entry((h.id.as_str(), parent)).or_default().push((h, b));
-                    } else {
-                        pending.push((h, b, 0));
-                    }
-                }
-                pending.reverse();
-                while let Some((host, b, depth)) = pending.pop() {
-                    let nested = children.get(&(host.id.as_str(), b.id.as_str()));
-                    rows.push(SidebarRow::Box { host, b, depth, has_children: nested.is_some() });
-                    if let Some(nested) = nested {
-                        pending.extend(nested.iter().rev().map(|&(h, b)| (h, b, depth + 1)));
-                    }
-                }
-            }
-            grouping => {
-                let mut groups: Vec<(String, Vec<(&Host, &Sandbox)>)> = Vec::new();
-                for (h, b) in boxes {
-                    let name = self.group_name(b);
-                    match groups.iter_mut().find(|(g, _)| *g == name) {
-                        Some((_, list)) => list.push((h, b)),
-                        None => groups.push((name, vec![(h, b)])),
-                    }
-                }
-                if grouping == Grouping::State {
-                    groups.sort_by_key(|(_, l)| state_order(l[0].1.lifecycle()));
-                } else {
-                    // "No …" groups go last.
-                    groups.sort_by(|a, b| {
-                        a.0.starts_with("No ").cmp(&b.0.starts_with("No ")).then(natural_cmp(&a.0, &b.0))
-                    });
-                }
-                for (name, list) in groups {
-                    let collapsed = self.prefs.collapsed_computer_repository_groups.contains(&self.group_key(&name));
-                    rows.push(SidebarRow::Group { name: name.clone(), kind: grouping, count: list.len(), collapsed });
-                    if !collapsed {
-                        rows.extend(list.into_iter().map(|(host, b)| SidebarRow::Box {
-                            host,
-                            b,
-                            depth: 0,
-                            has_children: false,
-                        }));
-                    }
-                }
-            }
-        }
-        rows
-    }
-
-    pub fn toggle_group(&mut self, name: &str) {
-        let key = self.group_key(name);
-        let groups = &mut self.prefs.collapsed_computer_repository_groups;
-        if let Some(i) = groups.iter().position(|g| *g == key) {
-            groups.remove(i);
-        } else {
-            groups.push(key);
-        }
-        self.prefs_changed();
-    }
-
-    /// Every tag in scope, as `key` and `key=value` selectors, for the tag filter.
-    pub fn tag_selectors(&self) -> Vec<String> {
-        let mut out: Vec<String> = Vec::new();
-        for h in self.scoped_hosts() {
-            for b in &h.boxes {
-                if let Some(tags) = b.meta.as_ref().and_then(|m| m.tags.as_ref()) {
-                    for (k, v) in tags {
-                        out.push(k.clone());
-                        if !v.is_empty() {
-                            out.push(format!("{k}={v}"));
-                        }
-                    }
-                }
-            }
-        }
-        out.sort_by(|a, b| natural_cmp(a, b));
-        out.dedup();
-        out
-    }
-
-    /// The tag keys in scope, for "Group by tag".
-    pub fn tag_keys(&self) -> Vec<String> {
-        let mut keys: Vec<String> = self.tag_selectors().into_iter().filter(|s| !s.contains('=')).collect();
-        keys.dedup();
-        keys
-    }
-
-    pub fn toggle_tag_filter(&mut self, selector: &str) {
-        if let Some(i) = self.tag_filters.iter().position(|t| t == selector) {
-            self.tag_filters.remove(i);
-        } else {
-            self.tag_filters.push(selector.to_string());
-        }
-    }
-
-    /// The boxes in sidebar order, as the arrows and the previous/next commands walk them.
-    pub fn box_order(&self) -> Vec<BoxRef> {
-        let mut ids: Vec<BoxRef> = self
-            .sidebar_rows()
-            .iter()
-            .filter_map(|r| match r {
-                SidebarRow::Box { host, b, .. } => Some(BoxRef::new(&host.id, &b.id)),
-                _ => None,
-            })
-            .collect();
-        // The pinned box appears once.
-        let mut seen = std::collections::HashSet::new();
-        ids.retain(|r| seen.insert(r.clone()));
-        ids
-    }
-
     /// Move the selection by `delta` rows among the visible boxes (↑/↓ in the sidebar).
     pub fn select_relative(&mut self, delta: isize) {
         let ids = self.box_order();
@@ -1747,28 +1390,6 @@ impl State {
     }
 
     // ---- box actions ---------------------------------------------------------------------
-
-    /// Boxes, running boxes and boxes needing attention, across the scope.
-    pub fn counts(&self) -> (usize, usize, usize) {
-        let live: Vec<&Sandbox> =
-            self.scoped_hosts().flat_map(|h| h.boxes.iter()).filter(|b| !b.is_archived()).collect();
-        let running = live.iter().filter(|b| b.lifecycle() == Lifecycle::Running).count();
-        let attention = live.iter().filter(|b| b.needs_attention()).count();
-        (live.len(), running, attention)
-    }
-
-    /// Hosts in scope that need the recovery banner: recovering or needing action.
-    pub fn troubled_hosts(&self) -> Vec<&Host> {
-        self.scoped_hosts()
-            .filter(|h| matches!(h.connection, Connection::Recovering { .. } | Connection::NeedsAction(_)))
-            .collect()
-    }
-}
-
-pub enum SidebarRow<'a> {
-    Section(&'static str),
-    Group { name: String, kind: Grouping, count: usize, collapsed: bool },
-    Box { host: &'a Host, b: &'a Sandbox, depth: usize, has_children: bool },
 }
 
 fn presence_rank(p: Presence) -> u8 {
@@ -1777,40 +1398,6 @@ fn presence_rank(p: Presence) -> u8 {
         Presence::Visible => 1,
         Presence::Hidden => 2,
     }
-}
-
-fn state_order(l: Lifecycle) -> u8 {
-    match l {
-        Lifecycle::Failed => 0,
-        Lifecycle::Running => 1,
-        Lifecycle::Starting | Lifecycle::Provisioning => 2,
-        Lifecycle::Stopping => 3,
-        Lifecycle::Paused => 4,
-        Lifecycle::Stopped => 5,
-        Lifecycle::Unknown => 6,
-        Lifecycle::Archived => 7,
-    }
-}
-
-/// Finder-style ordering: case-insensitive, with runs of digits compared by value.
-pub fn natural_cmp(mut a: &str, mut b: &str) -> std::cmp::Ordering {
-    use std::cmp::Ordering;
-    while let (Some(x), Some(y)) = (a.chars().next(), b.chars().next()) {
-        let order = if x.is_ascii_digit() && y.is_ascii_digit() {
-            let (n, rest_a) = a.split_at(a.bytes().take_while(u8::is_ascii_digit).count());
-            let (m, rest_b) = b.split_at(b.bytes().take_while(u8::is_ascii_digit).count());
-            (a, b) = (rest_a, rest_b);
-            n.trim_start_matches('0').len().cmp(&m.trim_start_matches('0').len()).then(n.cmp(m))
-        } else {
-            a = &a[x.len_utf8()..];
-            b = &b[y.len_utf8()..];
-            x.to_lowercase().cmp(y.to_lowercase())
-        };
-        if order != Ordering::Equal {
-            return order;
-        }
-    }
-    a.is_empty().cmp(&b.is_empty()).reverse()
 }
 
 #[cfg(test)]

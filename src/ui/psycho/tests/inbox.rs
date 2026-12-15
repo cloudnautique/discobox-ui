@@ -14,7 +14,7 @@ fn scene_inbox() {
     s.hosts[0].loaded = false;
     says(&scene(s), &["Loading work…"]);
     let mut s = demo("demo-ui", "services");
-    s.search.text = "zzzz-no-such-work".into();
+    s.sidebar.search_mut().text = "zzzz-no-such-work".into();
     let a11y = scene(s);
     says(&a11y, &["No matching work"]);
     never_says(&a11y, &["Show all work"]);
@@ -24,14 +24,14 @@ fn scene_inbox() {
 fn inbox_sections_collapse_and_filters_clear() {
     let mut rt = runtime(demo("demo-ui", "services"));
     press(&mut rt, "work-section-needsYou");
-    assert!(rt.state.inbox_collapsed.contains(&crate::work::WorkState::NeedsYou));
+    assert!(rt.state.sidebar.inbox_collapsed().contains(&crate::work::WorkState::NeedsYou));
     rt.frame(1.0);
     assert!(rt.find("lead-demo-demo-ui").is_none(), "a collapsed section hides its leads");
     let mut s = demo("demo-ui", "services");
-    s.inbox_filter = crate::app::InboxFilter::Stopped;
+    s.sidebar.set_inbox_filter(crate::app::InboxFilter::Stopped);
     let mut rt = runtime(s);
     press(&mut rt, "clear-inbox-filter");
-    assert_eq!(rt.state.inbox_filter, crate::app::InboxFilter::All);
+    assert_eq!(rt.state.sidebar.inbox_filter(), crate::app::InboxFilter::All);
 }
 
 #[test]

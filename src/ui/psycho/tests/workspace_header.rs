@@ -62,7 +62,7 @@ fn typed_text_shows_in_the_light_theme() {
     use crate::ui::parity;
     let Some(gpu) = parity::gpu() else { return };
     let mut s = demo("demo-ui", "services");
-    s.search = rune::TextEdit::new("demo");
+    *s.sidebar.search_mut() = rune::TextEdit::new("demo");
     let frame = parity::render(&gpu, s, parity::SIZE, false);
     parity::keep("light-typed-search", &frame);
     let darkest = parity::darkest_in(&frame, "Find a box").expect("the sidebar search");

@@ -101,7 +101,7 @@ enum PaneUpdate {
 
 impl State {
     pub fn task_rail_visible(&self) -> bool {
-        self.sidebar_mode == SidebarMode::Inbox
+        self.sidebar.mode() == SidebarMode::Inbox
             && !self.inspector_shown()
             && !self.in_focus_mode()
             && self.task_rail.maximized.is_none()
@@ -439,7 +439,7 @@ impl State {
     }
 
     pub(super) fn reconcile_task_rail(&mut self) -> bool {
-        if self.sidebar_mode != SidebarMode::Inbox && !matches!(self.task_rail.surface, Surface::Tasks) {
+        if self.sidebar.mode() != SidebarMode::Inbox && !matches!(self.task_rail.surface, Surface::Tasks) {
             self.task_rail.surface = Surface::Tasks;
             return true;
         }

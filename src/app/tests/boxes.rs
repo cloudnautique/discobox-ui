@@ -448,7 +448,7 @@ fn archive_moves_a_box_to_the_archived_filter_and_pins_the_selection() {
     assert!(!s.visible_boxes().iter().any(|(_, b)| b.id == "demo-api"));
     // Still selected, so it's pinned above the list.
     assert!(matches!(s.sidebar_rows()[0], SidebarRow::Section("Current box")));
-    s.filter = ActivityFilter::Archived;
+    s.sidebar.set_filter(ActivityFilter::Archived);
     assert!(s.visible_boxes().iter().any(|(_, b)| b.id == "demo-api"));
     assert_eq!(s.notice.as_ref().unwrap().0, "Archived Review API pagination.");
 }

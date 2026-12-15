@@ -172,7 +172,7 @@ pub fn model(s: &State, animate_lights: bool) -> InboxModel {
             (!leads.is_empty()).then(|| WorkSection {
                 state: Work::of(state),
                 title: state.title().to_owned(),
-                collapsed: s.inbox_collapsed.contains(&state),
+                collapsed: s.sidebar.inbox_collapsed().contains(&state),
                 leads,
             })
         })
@@ -180,8 +180,8 @@ pub fn model(s: &State, animate_lights: bool) -> InboxModel {
     InboxModel {
         loaded: s.loaded(),
         sections,
-        filter: s.inbox_filter.into(),
-        search: s.search.text.clone(),
+        filter: s.sidebar.inbox_filter().into(),
+        search: s.sidebar.search().text.clone(),
         show_computer: s.prefs.scope.is_none() && s.hosts.len() > 1,
         animate_lights,
     }
@@ -196,7 +196,7 @@ pub fn apply(s: &mut State, action: Action) {
             }
         }
         Action::ToggleInboxSection { state } => s.toggle_inbox_section(state.state()),
-        Action::SetInboxFilter { filter } => s.inbox_filter = filter.into(),
+        Action::SetInboxFilter { filter } => s.sidebar.set_inbox_filter(filter.into()),
         _ => {}
     }
 }

@@ -698,7 +698,7 @@ fn indicators_scene(s: &mut State) {
     demo_scene(s);
     s.prefs.discobox_refresh_policy.manual = true;
     s.prefs.inspector_open = false;
-    s.sidebar_mode = app::SidebarMode::Boxes;
+    s.sidebar.set_mode(app::SidebarMode::Boxes);
     s.edit_host_inventory("demo").unwrap().boxes = serde_json::from_str(
         r#"[
             {"id":"indicator-working","displayName":"Working","runtime":{"state":"ready","runtimeState":"running",
@@ -1473,7 +1473,7 @@ fn main() {
             }),
             ("indicators-tasks", |s| {
                 indicators_scene(s);
-                s.sidebar_mode = app::SidebarMode::Inbox;
+                s.sidebar.set_mode(app::SidebarMode::Inbox);
                 s.open_lead(app::BoxRef::new("demo", "indicator-working"));
             }),
             ("services", |s| service_scene(s, true)),
@@ -1566,14 +1566,14 @@ fn main() {
             }),
             ("bulk-archive", |s| {
                 demo_scene(s);
-                s.sidebar_mode = app::SidebarMode::Boxes;
+                s.sidebar.set_mode(app::SidebarMode::Boxes);
                 let targets = vec![app::BoxRef::new("demo", "demo-ui"), app::BoxRef::new("demo", "demo-api")];
                 s.box_selection = targets.clone();
                 s.open_box_action(features::boxes::Action::Archive, targets);
             }),
             ("bulk-purge", |s| {
                 demo_scene(s);
-                s.sidebar_mode = app::SidebarMode::Boxes;
+                s.sidebar.set_mode(app::SidebarMode::Boxes);
                 s.jobs.set_inline(true);
                 let targets = vec![app::BoxRef::new("demo", "demo-ui"), app::BoxRef::new("demo", "demo-api")];
                 for target in &targets {
@@ -1582,7 +1582,7 @@ fn main() {
                 for _ in 0..4 {
                     s.tick(1.0);
                 }
-                s.filter = app::ActivityFilter::Archived;
+                s.sidebar.set_filter(app::ActivityFilter::Archived);
                 s.box_selection = targets.clone();
                 s.open_box_action(features::boxes::Action::Purge, targets);
                 s.jobs.set_inline(false);
@@ -1802,7 +1802,7 @@ fn main() {
             }),
             ("archived", |s| {
                 demo_scene(s);
-                s.filter = app::ActivityFilter::Archived;
+                s.sidebar.set_filter(app::ActivityFilter::Archived);
             }),
             ("parents", |s| {
                 demo_scene(s);

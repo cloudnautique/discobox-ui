@@ -1,4 +1,5 @@
 use super::*;
+use crate::work::WorkState;
 
 #[test]
 fn worker_approval_rolls_up_to_its_lead_and_opens_the_task_review() {
@@ -266,7 +267,7 @@ fn tag_filters_match_all_or_any() {
     assert_eq!(s.visible_boxes().len(), 1);
     s.toggle_tag_filter("no-such-tag");
     assert_eq!(s.visible_boxes().len(), 0);
-    s.tag_match_all = false;
+    s.sidebar.set_tag_match_all(false);
     assert_eq!(s.visible_boxes().len(), 1);
 }
 
@@ -311,7 +312,7 @@ fn work_families_are_shared_until_their_inputs_change() {
     s.select(r("demo-ui"));
     let initial = s.work_families();
     assert!(Rc::ptr_eq(&initial, &s.work_families()));
-    s.search.replace_text("pagination");
+    s.sidebar.search_mut().replace_text("pagination");
     assert_eq!(s.inbox_families().len(), 1);
     assert!(Rc::ptr_eq(&initial, &s.work_families()));
 
@@ -336,7 +337,7 @@ fn work_families_are_shared_until_their_inputs_change() {
 #[test]
 fn sidebar_search_index_resolves_stale_positions_by_identity() {
     let mut s = demo();
-    s.search.replace_text("pagination");
+    s.sidebar.search_mut().replace_text("pagination");
     assert_eq!(s.visible_boxes()[0].1.id, "demo-api");
     s.hosts[0].boxes.reverse();
     assert_eq!(s.visible_boxes()[0].1.id, "demo-api");
@@ -347,18 +348,18 @@ fn sidebar_search_index_resolves_stale_positions_by_identity() {
 #[test]
 fn sidebar_search_index_reuses_order_and_invalidates_on_inventory_edits() {
     let mut s = demo();
-    s.search.replace_text("THIS COMPUTER pagINATion");
+    s.sidebar.search_mut().replace_text("THIS COMPUTER pagINATion");
     let ids = |s: &State| s.visible_boxes().into_iter().map(|(_, b)| b.id.clone()).collect::<Vec<_>>();
     assert_eq!(ids(&s), ["demo-api"]);
-    let revision = s.search_index.borrow().as_ref().unwrap().revision;
-    s.search.replace_text("this computer");
+    let revision = s.sidebar.index_revision().unwrap();
+    s.sidebar.search_mut().replace_text("this computer");
     assert!(ids(&s).len() > 1);
-    assert_eq!(s.search_index.borrow().as_ref().unwrap().revision, revision);
+    assert_eq!(s.sidebar.index_revision().unwrap(), revision);
 
     let host = s.edit_host_inventory("local").unwrap();
     host.name = "Renamed computer".into();
     assert!(ids(&s).is_empty());
-    s.search.replace_text("RENAMED pagination");
+    s.sidebar.search_mut().replace_text("RENAMED pagination");
     assert_eq!(ids(&s), ["demo-api"]);
 }
 
@@ -373,7 +374,7 @@ fn memoized_views_update_for_selection_filters_and_inspector_tabs() {
     rt.frame(0.0);
     assert!(rt.find("workspace-header").is_some());
     assert!(rt.find("lead-local-demo-ui").is_some());
-    rt.state.search.replace_text("no matching box");
+    rt.state.sidebar.search_mut().replace_text("no matching box");
     rt.state.toggle_files();
     rt.state.set_inspector_section("box");
     rt.invalidate();
@@ -469,10 +470,10 @@ fn the_inbox_groups_leads_and_filters_by_state_and_search() {
     assert_eq!((ui.state(), ui.task_count()), (WorkState::Working, 1));
     assert_eq!(ui.work.iter().find(|w| w.id.issue == Some(12)).unwrap().title(), "acme/discobox #12");
     drop(all);
-    s.inbox_filter = InboxFilter::NeedsYou;
+    s.sidebar.set_inbox_filter(InboxFilter::NeedsYou);
     assert_eq!(s.inbox_families().len(), 1);
-    s.inbox_filter = InboxFilter::All;
-    s.search = TextEdit::new("pagination");
+    s.sidebar.set_inbox_filter(InboxFilter::All);
+    *s.sidebar.search_mut() = TextEdit::new("pagination");
     let found = s.inbox_families();
     assert_eq!(found.len(), 1, "a child's match keeps its lead");
     assert_eq!(found[0].lead.b.id, "demo-ui");

@@ -299,10 +299,10 @@ fn two_hosts_list_together_and_scope_narrows() {
     assert_eq!(s.selected.as_ref().unwrap().host, "b");
     // The computer's name narrows a search across all computers.
     s.set_scope(None);
-    s.search = TextEdit::new("lab");
+    *s.sidebar.search_mut() = TextEdit::new("lab");
     assert_eq!(s.visible_boxes().len(), 6);
     assert!(s.visible_boxes().iter().all(|(h, _)| h.id == "b"));
-    s.search = TextEdit::new("lab pagination");
+    *s.sidebar.search_mut() = TextEdit::new("lab pagination");
     assert_eq!(s.visible_boxes().len(), 1);
 }
 
