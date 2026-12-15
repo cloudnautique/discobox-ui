@@ -168,8 +168,10 @@ the only one), the editor menu (the `code` icon, *Editor*, or *Looking for edito
 first discovery), and the workspace tools menu (the `layers` icon: *Audit*, *Tools*). The editor
 menu lists the preferred editor first, as *<Editor>* or *Start & Open in <Editor>…*, then
 *Locate Editor…* (UX-SPEC §2.19). As the header narrows the name goes first, then the tools
-button, then the editor button. They are actions, so they keep their place before the usage
-pill's words. The box menu (⋯ and a box's context menu) always has *Open in Editor*, and for the
+button, then the editor button. They are actions, so they come before parts of the pill bar: the
+name shortens the usage pill to its numbers, the tools button can take the whole usage pill (its
+warning colour with it), and the editor button alone can take *Workers* and *Ports* too. The
+panel still has all of them, and *Needs you* always stays. The box menu (⋯ and a box's context menu) always has *Open in Editor*, and for the
 open box *Audit* and *Tools*. The editor button is off while the box can't open (offline, the
 demo, archived, changing state). *Audit*, and a session opened from *Tools*, draw beside the
 terminals, so opening one leaves a page (Activity, Overview, Reports, Jobs) for Terminal and
