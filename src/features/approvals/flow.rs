@@ -178,9 +178,11 @@ impl Approvals {
             }
         };
         let subject = subject(&key);
-        // A plain request is read again at the answer and must still be what this review showed.
-        let shown = (!deny && review.item.kind() == "credential" && !review.item.scoped())
-            .then(|| request_shape(&review.item.data));
+        // A credential request is read again at the answer, Deny as well as Allow, and must still
+        // be what this review showed (cx3:t3, t4).
+        // (A delegating or `use` request is held to its context fingerprint instead.)
+        let shown =
+            (review.item.kind() == "credential" && !review.item.scoped()).then(|| request_shape(&review.item.data));
         self.job(
             cx,
             false,

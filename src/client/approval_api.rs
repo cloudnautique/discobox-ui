@@ -145,7 +145,7 @@ impl ApiClient {
             }
             Some(candidate)
         } else {
-            if kind == "credential" && action == "approve" {
+            if kind == "credential" {
                 changed_since_shown(&request, req.shown.as_ref())?;
             }
             Some(submitted)

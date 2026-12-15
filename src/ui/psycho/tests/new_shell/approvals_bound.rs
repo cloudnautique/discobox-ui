@@ -326,3 +326,30 @@ fn the_activity_steps_controls_change_key_when_the_request_changes() {
         assert_ne!(b, a, "the step's control keeps its key across a changed request");
     }
 }
+
+/// cx3:t3, t4: Deny binds what was shown too, so a request that changed under the card is not
+/// denied as if it were the one the person read.
+#[test]
+fn a_deny_for_a_request_that_changed_is_refused_and_an_unchanged_one_goes_through() {
+    let mut s = skewed(|op, v| {
+        if op == Operation::Approvals {
+            for row in v["approvalRequests"].as_array_mut().into_iter().flatten() {
+                if row["credential"]["id"] == "demo-request" {
+                    row["credential"]["policy"]["resolved"]["primary.repo"] = "other/place".into();
+                }
+            }
+        }
+    });
+    let key = key_of(&s, "demo-request");
+    s.answer_inline(key.clone(), true);
+    settle(&mut s);
+    assert_eq!(inline_error(&s, &key).as_deref(), Some("The request changed. Open Review."));
+    assert!(s.approvals.answered().is_none());
+    assert!(s.approvals.rows().any(|r| r.key == key), "nothing was denied");
+
+    let mut s = inline_state();
+    let key = key_of(&s, "demo-request");
+    s.answer_inline(key, true);
+    settle(&mut s);
+    assert_eq!(s.approvals.answered().as_ref().map(|a| a.result.as_str()), Some("Denied"));
+}
