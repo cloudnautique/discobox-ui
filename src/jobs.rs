@@ -20,6 +20,43 @@ impl Scope {
     }
 }
 
+/// An answer with what it was asked for: the connection it belongs to and the attempt (the
+/// feature's own counter) that started it.
+#[derive(Debug)]
+pub struct Scoped<T> {
+    pub scope: Scope,
+    pub attempt: u64,
+    pub value: T,
+}
+
+/// A feature's own count of attempts: starting one makes the earlier ones stale. Whatever a
+/// feature starts carries the number it was given, and `accept` is the one place an answer is
+/// checked against it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Attempts(u64);
+
+impl Attempts {
+    /// Starts an attempt: every earlier one is now stale.
+    pub fn begin(&mut self) -> u64 {
+        self.0 += 1;
+        self.0
+    }
+
+    /// Makes the running attempt stale without starting another (the person left).
+    pub fn cancel(&mut self) {
+        self.0 += 1;
+    }
+
+    pub fn current(&self) -> u64 {
+        self.0
+    }
+
+    /// The answer's value, if its attempt is still the current one.
+    pub fn accept<T>(&self, answer: Scoped<T>) -> Option<(Scope, T)> {
+        (answer.attempt == self.0).then_some((answer.scope, answer.value))
+    }
+}
+
 pub struct Jobs<M> {
     tx: Sender<M>,
     rx: Receiver<M>,
@@ -61,6 +98,18 @@ impl<M: Send + 'static> Jobs<M> {
         }
         let publish = self.publisher();
         std::thread::spawn(move || publish(work()));
+    }
+
+    /// Runs `work` and delivers its answer as a `Scoped`, which the dispatcher drops once the
+    /// connection in `scope` is replaced and the feature drops once `attempt` is stale.
+    pub fn spawn_scoped<T: Send + 'static>(
+        &mut self,
+        scope: Scope,
+        attempt: u64,
+        work: impl FnOnce() -> T + Send + 'static,
+        wrap: fn(Scoped<T>) -> M,
+    ) {
+        self.spawn(move || wrap(Scoped { scope, attempt, value: work() }));
     }
 
     pub fn publisher(&self) -> impl Fn(M) + Send + Sync + use<M> {
@@ -105,5 +154,29 @@ impl<M: Send + 'static> Jobs<M> {
         let mut out: Vec<M> = std::mem::take(&mut self.inline_queue);
         out.extend(self.rx.try_iter());
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_scoped_answer_carries_its_scope_and_only_the_current_attempt_is_accepted() {
+        let mut jobs = Jobs::<Scoped<u32>>::new();
+        jobs.set_inline(true);
+        let mut attempts = Attempts::default();
+        let first = attempts.begin();
+        jobs.spawn_scoped(Scope::new("a", 3), first, || 1, |s| s);
+        let second = attempts.begin();
+        jobs.spawn_scoped(Scope::new("a", 3), second, || 2, |s| s);
+        let mut answers = jobs.drain().into_iter();
+        let (stale, current) = (answers.next().unwrap(), answers.next().unwrap());
+        assert!(attempts.accept(stale).is_none(), "an earlier attempt's answer is stale");
+        assert_eq!(attempts.accept(current), Some((Scope::new("a", 3), 2)));
+        let third = attempts.begin();
+        attempts.cancel();
+        jobs.spawn_scoped(Scope::new("a", 3), third, || 3, |s| s);
+        assert!(attempts.accept(jobs.drain().pop().unwrap()).is_none(), "leaving makes the running one stale");
     }
 }

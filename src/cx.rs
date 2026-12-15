@@ -1,0 +1,211 @@
+//! What a feature is given to work with: a narrow context instead of the whole `State`.
+//!
+//! A feature owns its state in a private field of its own and is called as
+//! `feature.update(&mut cx, msg)` / `feature.act(&mut cx, action)`. The `Cx` lends it what it may
+//! use: the computers (read-only), the job spawner, the preferences (changed only through
+//! `patch_prefs`), the notice line and the clock. It can't reach another feature's state. What
+//! it needs another feature to do, it asks for with an `Effect`, which `State` applies later, in
+//! the order they were asked for.
+
+use crate::api::Api;
+use crate::app::{BoxRef, Host, Msg};
+use crate::jobs::{Jobs, Scope, Scoped};
+use crate::prefs::Prefs;
+use std::collections::VecDeque;
+
+/// How many rounds of effects asking for further effects are followed before the rest are
+/// dropped (a cycle, rather than a loop that never returns).
+pub const DEPTH_LIMIT: usize = 8;
+
+/// A request from one feature that another part of the app carries out.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Effect {
+    /// Read the computer's inventory again.
+    RefreshHost(String),
+    /// Select a box, as a click on it would.
+    SelectBox(BoxRef),
+    /// Asks for itself again: only for the test of the depth limit.
+    #[cfg(test)]
+    Cycle,
+}
+
+/// Effects waiting to be applied, oldest first, each with how many rounds of effects led to it.
+#[derive(Debug, Default)]
+pub struct Effects {
+    queue: VecDeque<(usize, Effect)>,
+    /// Effects dropped for being past the depth limit since `State` last looked.
+    dropped: usize,
+}
+
+impl Effects {
+    fn push(&mut self, depth: usize, effect: Effect) {
+        if depth > DEPTH_LIMIT {
+            self.dropped += 1;
+        } else {
+            self.queue.push_back((depth, effect));
+        }
+    }
+
+    /// The oldest waiting effect and its depth.
+    pub fn next(&mut self) -> Option<(usize, Effect)> {
+        self.queue.pop_front()
+    }
+
+    /// How many were dropped for depth since the last call.
+    pub fn take_dropped(&mut self) -> usize {
+        std::mem::take(&mut self.dropped)
+    }
+}
+
+pub struct Cx<'a> {
+    pub now: f64,
+    hosts: &'a [Host],
+    prefs: &'a mut Prefs,
+    prefs_patched: &'a mut bool,
+    jobs: &'a mut Jobs<Msg>,
+    notice: &'a mut Option<(String, bool)>,
+    effects: &'a mut Effects,
+    /// The round of effects this call belongs to (0 for a person's own action).
+    depth: usize,
+}
+
+impl<'a> Cx<'a> {
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        now: f64,
+        hosts: &'a [Host],
+        prefs: &'a mut Prefs,
+        prefs_patched: &'a mut bool,
+        jobs: &'a mut Jobs<Msg>,
+        notice: &'a mut Option<(String, bool)>,
+        effects: &'a mut Effects,
+        depth: usize,
+    ) -> Cx<'a> {
+        Cx { now, hosts, prefs, prefs_patched, jobs, notice, effects, depth }
+    }
+
+    pub fn hosts(&self) -> &[Host] {
+        self.hosts
+    }
+
+    pub fn host(&self, id: &str) -> Option<&Host> {
+        self.hosts.iter().find(|h| h.id == id)
+    }
+
+    /// What to ask the computer `id` and the connection an answer will belong to: only while it is
+    /// connected and its project is known.
+    pub fn api(&self, id: &str) -> Option<(Api, Scope)> {
+        let h = self.host(id).filter(|h| h.connection.is_connected())?;
+        let project = h.project_id.clone()?;
+        Some((Api::new(h.client.clone(), project), Scope::new(h.id.clone(), h.generation)))
+    }
+
+    pub fn prefs(&self) -> &Prefs {
+        self.prefs
+    }
+
+    /// Changes the preferences; they are saved shortly after.
+    pub fn patch_prefs(&mut self, change: impl FnOnce(&mut Prefs)) {
+        change(self.prefs);
+        *self.prefs_patched = true;
+    }
+
+    /// The one-line notice under the toolbar.
+    pub fn notice(&mut self, text: impl Into<String>, is_error: bool) {
+        *self.notice = Some((text.into(), is_error));
+    }
+
+    /// Runs `work` off the UI thread; see `Jobs::spawn_scoped`.
+    pub fn spawn_scoped<T: Send + 'static>(
+        &mut self,
+        scope: Scope,
+        attempt: u64,
+        work: impl FnOnce() -> T + Send + 'static,
+        wrap: fn(Scoped<T>) -> Msg,
+    ) {
+        self.jobs.spawn_scoped(scope, attempt, work, wrap);
+    }
+
+    /// Asks for something another part of the app does. Applied after this call, in order.
+    pub fn emit(&mut self, effect: Effect) {
+        self.effects.push(self.depth + 1, effect);
+    }
+}
+
+/// A `Cx` over the parts of a `State` it lends, borrowing only those fields so the caller can
+/// still hold `&mut` to a feature's own field beside it.
+#[macro_export]
+macro_rules! cx {
+    ($state:expr) => {
+        $crate::cx::Cx::new(
+            $state.now,
+            &$state.hosts,
+            &mut $state.prefs,
+            &mut $state.prefs_patched,
+            &mut $state.jobs,
+            &mut $state.notice,
+            &mut $state.effects,
+            $state.effect_depth,
+        )
+    };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cx<'a>(
+        hosts: &'a [Host],
+        prefs: &'a mut Prefs,
+        patched: &'a mut bool,
+        jobs: &'a mut Jobs<Msg>,
+        notice: &'a mut Option<(String, bool)>,
+        effects: &'a mut Effects,
+    ) -> Cx<'a> {
+        Cx::new(1.0, hosts, prefs, patched, jobs, notice, effects, 0)
+    }
+
+    #[test]
+    fn effects_come_out_in_the_order_they_were_asked_for() {
+        let (mut prefs, mut patched, mut jobs, mut notice, mut effects) =
+            (Prefs::default(), false, Jobs::<Msg>::new(), None, Effects::default());
+        let mut cx = cx(&[], &mut prefs, &mut patched, &mut jobs, &mut notice, &mut effects);
+        cx.emit(Effect::RefreshHost("a".into()));
+        cx.emit(Effect::SelectBox(BoxRef::new("a", "x")));
+        cx.emit(Effect::RefreshHost("b".into()));
+        let order: Vec<_> = std::iter::from_fn(|| effects.next().map(|(_, e)| e)).collect();
+        assert_eq!(
+            order,
+            [
+                Effect::RefreshHost("a".into()),
+                Effect::SelectBox(BoxRef::new("a", "x")),
+                Effect::RefreshHost("b".into())
+            ]
+        );
+    }
+
+    #[test]
+    fn prefs_change_only_through_patch_and_say_so() {
+        let (mut prefs, mut patched, mut jobs, mut notice, mut effects) =
+            (Prefs::default(), false, Jobs::<Msg>::new(), None, Effects::default());
+        let mut cx = cx(&[], &mut prefs, &mut patched, &mut jobs, &mut notice, &mut effects);
+        assert!(cx.host("a").is_none() && cx.api("a").is_none());
+        let before = cx.prefs().confirm_shell_close;
+        cx.patch_prefs(|p| p.confirm_shell_close = !before);
+        cx.notice("saved", false);
+        assert_eq!(prefs.confirm_shell_close, !before);
+        assert!(patched);
+        assert_eq!(notice, Some(("saved".to_owned(), false)));
+    }
+
+    #[test]
+    fn an_effect_past_the_depth_limit_is_dropped_and_counted() {
+        let mut effects = Effects::default();
+        effects.push(DEPTH_LIMIT, Effect::RefreshHost("ok".into()));
+        effects.push(DEPTH_LIMIT + 1, Effect::RefreshHost("too deep".into()));
+        assert_eq!(effects.next().map(|(d, _)| d), Some(DEPTH_LIMIT));
+        assert!(effects.next().is_none());
+        assert_eq!(effects.take_dropped(), 1);
+        assert_eq!(effects.take_dropped(), 0);
+    }
+}

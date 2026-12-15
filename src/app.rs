@@ -580,6 +580,14 @@ pub struct State {
     pub new_box: Option<new_box::NewBox>,
     new_box_ticket: u64,
     pub(crate) save_at: Option<f64>,
+    /// What features asked others to do (`cx::Effect`), applied in order by `drain_effects`.
+    effects: crate::cx::Effects,
+    /// The round of effects being applied: effects asked for meanwhile are one deeper.
+    effect_depth: usize,
+    /// A feature changed the preferences through its `Cx`; they are saved after the call.
+    prefs_patched: bool,
+    #[cfg(test)]
+    cycles_applied: usize,
 }
 
 impl State {
@@ -658,6 +666,11 @@ impl State {
             new_box: None,
             new_box_ticket: 0,
             save_at: None,
+            effects: Default::default(),
+            effect_depth: 0,
+            prefs_patched: false,
+            #[cfg(test)]
+            cycles_applied: 0,
         };
         // A scope naming a computer that is gone shows them all.
         if s.prefs.scope.as_ref().is_some_and(|id| s.host(id).is_none()) {
@@ -803,6 +816,37 @@ impl State {
     }
 
     // ---- preferences ---------------------------------------------------------------------
+
+    /// Settles what a feature asked of its `Cx`: saves patched preferences, then applies the
+    /// effects it (and any it caused) asked for, oldest first, to a depth of `cx::DEPTH_LIMIT`.
+    pub(crate) fn settle(&mut self) {
+        if std::mem::take(&mut self.prefs_patched) {
+            self.prefs_changed();
+        }
+        while let Some((depth, effect)) = self.effects.next() {
+            self.effect_depth = depth;
+            self.apply_effect(effect);
+        }
+        self.effect_depth = 0;
+        let dropped = self.effects.take_dropped();
+        if dropped > 0 {
+            crate::diag::log("effects", format!("{dropped} effects dropped past the depth limit"));
+        }
+    }
+
+    fn apply_effect(&mut self, effect: crate::cx::Effect) {
+        use crate::cx::Effect;
+        match effect {
+            Effect::RefreshHost(id) => self.refresh_host(&id),
+            Effect::SelectBox(target) => self.select(target),
+            #[cfg(test)]
+            Effect::Cycle => {
+                self.cycles_applied += 1;
+                let mut cx = crate::cx!(self);
+                cx.emit(Effect::Cycle);
+            }
+        }
+    }
 
     /// Note a preference change; it's written shortly after the last one.
     pub fn prefs_changed(&mut self) {
@@ -2665,6 +2709,37 @@ mod tests {
         assert!(s.host("local").unwrap().connection.is_connected());
         assert_eq!(s.prefs.scope.as_deref(), Some("local"));
         assert!(s.take_settings_boxes_ready());
+    }
+
+    /// Features asking for each other forever stop at the depth limit, in order, and the app goes on.
+    #[test]
+    fn effects_that_ask_for_themselves_stop_at_the_depth_limit() {
+        let mut s = demo();
+        {
+            let mut cx = crate::cx!(s);
+            cx.emit(crate::cx::Effect::Cycle);
+        }
+        s.settle();
+        assert_eq!(s.cycles_applied, crate::cx::DEPTH_LIMIT);
+        assert_eq!(s.effect_depth, 0);
+        assert!(s.effects.next().is_none());
+    }
+
+    #[test]
+    fn a_feature_changing_prefs_through_its_cx_gets_them_saved_and_effects_run_in_order() {
+        let mut s = demo();
+        s.selected = None;
+        let before = s.prefs.confirm_shell_close;
+        {
+            let mut cx = crate::cx!(s);
+            cx.patch_prefs(|p| p.confirm_shell_close = !before);
+            cx.emit(crate::cx::Effect::SelectBox(BoxRef::new("local", "demo-ui")));
+            cx.emit(crate::cx::Effect::SelectBox(BoxRef::new("local", "demo-api")));
+        }
+        s.settle();
+        assert_eq!(s.prefs.confirm_shell_close, !before);
+        assert!(s.save_at.is_some(), "the change is scheduled to be saved");
+        assert_eq!(s.selected, Some(BoxRef::new("local", "demo-api")), "the later request was applied last");
     }
 
     /// One place drops every answer for a connection that has been replaced, whichever feature
