@@ -32,7 +32,9 @@ function Status({ m }: { m: SignInModel }) {
       {m.saves.length > 0 && m.phase === "ready" && (
         <col w="full" gap={2}>
           <Label>This saves</Label>
-          {m.saves.map((line) => <text key={`signin-saves-${line}`} size={12} color="text" wrap>{line}</text>)}
+          <col key="signin-saves" w="full" gap={2} maxH={200} scrollY>
+            {m.saves.map((line, i) => <text key={`signin-saves-${i}`} size={12} color="text" wrap>{line}</text>)}
+          </col>
         </col>
       )}
       {m.cannotWatch && m.phase === "signing" && (

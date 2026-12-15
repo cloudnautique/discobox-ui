@@ -274,6 +274,41 @@ fn a_late_read_never_reopens_a_save_under_way() {
     }
 }
 
+/// The page lists every file path and each credential's hosts and type before anything is saved;
+/// what the box wrote is cleaned and cut short.
+#[test]
+fn the_sign_in_lists_every_file_and_each_credentials_hosts_and_type() {
+    let (mut s, mut t) = start_sign_in();
+    t = wait(&mut s, t, 3);
+    assert_eq!(signin_phase(&s), Some(crate::app::signin::Phase::Ready));
+    let _ = t;
+    let files: Vec<_> = (0..25).map(|i| serde_json::json!({"path": format!("~/.config/agent/f{i}.json")})).collect();
+    let preview = serde_json::json!({"state":"pending","candidateId":"c","files":files,
+        "credentials":[{"account":format!("\u{202E}Evil\u{7}{}", "x".repeat(200)),"type":"oauth",
+            "hosts":["api.agent.example","other.example"]},
+            {"envName":"TOKEN","type":"token","routes":[{"hosts":["svc.example"]}]},
+            {"envName":"BARE","type":"token"}]});
+    s.shell.signin.current.as_mut().unwrap().preview = Some(("fp".into(), preview));
+    let lines = s.signin().unwrap().summary();
+    assert_eq!(lines.len(), 3 + 25, "{lines:?}");
+    assert!(
+        lines[0].contains("type oauth") && lines[0].contains("for api.agent.example, other.example"),
+        "{}",
+        lines[0]
+    );
+    assert!(
+        lines[0].chars().count() < 160 && !lines[0].chars().any(|c| c.is_control() || c == '\u{202E}'),
+        "{}",
+        lines[0]
+    );
+    assert!(lines[1].contains("type token") && lines[1].contains("for svc.example"), "{}", lines[1]);
+    assert!(lines[2].contains("hosts not stated"), "{}", lines[2]);
+    assert!(
+        lines[3].contains("File ~/.config/agent/f0.json") && lines[27].contains("f24.json"),
+        "every path is listed"
+    );
+}
+
 /// An answer lost to a reconnect keeps the sign-in box it was about: no second box is made.
 #[test]
 fn a_reconnect_keeps_the_sign_in_box_and_try_again_does_not_make_a_second() {

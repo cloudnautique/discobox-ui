@@ -106,18 +106,49 @@ impl SignIn {
         self.box_id.as_ref().map(|id| BoxRef::new(&self.host, id))
     }
 
-    /// What is about to be saved, as short lines: names and kinds, never a value.
+    /// What is about to be saved, as lines: each credential with what kind it is and the hosts it
+    /// goes to, then every settings file by path. Never a value. The box wrote all of it, so each
+    /// part is cleaned and cut short.
     pub fn summary(&self) -> Vec<String> {
         let Some((_, changes)) = &self.preview else { return Vec::new() };
+        let clean = |v: &Value, limit| crate::activity::clean_text(v.as_str().unwrap_or_default(), limit);
         let mut lines = Vec::new();
         for c in changes["credentials"].as_array().into_iter().flatten() {
-            let who = ["account", "provider", "envName"].iter().find_map(|k| c[*k].as_str().filter(|v| !v.is_empty()));
+            let who = ["account", "provider", "envName"]
+                .iter()
+                .map(|k| clean(&c[*k], 60))
+                .find(|v| !v.is_empty())
+                .unwrap_or_else(|| "A".to_owned());
             let kind = if c["type"] == "oauth" { "sign-in" } else { "credential" };
-            lines.push(format!("{} {kind}", who.unwrap_or("A")));
+            let ty =
+                Some(clean(&c["type"], 24)).filter(|t| !t.is_empty()).map_or(String::new(), |t| format!(" · type {t}"));
+            let mut hosts: Vec<String> = c["hosts"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .chain(
+                    c["routes"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .flat_map(|r| r["hosts"].as_array().into_iter().flatten()),
+                )
+                .map(|h| clean(h, 80))
+                .chain(Some(clean(&c["host"], 80)))
+                .filter(|h| !h.is_empty())
+                .collect();
+            hosts.sort();
+            hosts.dedup();
+            let to = if hosts.is_empty() { "hosts not stated".to_owned() } else { format!("for {}", hosts.join(", ")) };
+            lines.push(format!("{who} {kind}{ty} · {to}"));
         }
-        let files = changes["files"].as_array().map_or(0, Vec::len);
-        if files > 0 {
-            lines.push(format!("{files} settings {}", if files == 1 { "file" } else { "files" }));
+        for f in changes["files"].as_array().into_iter().flatten() {
+            let path = clean(&f["path"], 120);
+            lines.push(if path.is_empty() {
+                "A settings file (no path given)".to_owned()
+            } else {
+                format!("File {path}")
+            });
         }
         lines
     }

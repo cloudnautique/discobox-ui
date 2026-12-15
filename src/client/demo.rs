@@ -699,7 +699,7 @@ impl Client for DemoClient {
                     json!({"candidateId":"demo-candidate","harnessConfigId":request.harness_id,"state":"pending",
                         "configRevision":if inner.harness_saved { 3 } else { 2 },
                         "files":[{"path":"~/.config/agent/settings.json","previous":{"content":"{}"},"file":{"content":"{\"theme\":\"dark\"}"}}],
-                        "credentials":[{"provider":"claude-code","envName":"AGENT_TOKEN","type":"oauth","account":"Demo subscription"}],"diagnostics":[]})
+                        "credentials":[{"provider":"claude-code","envName":"AGENT_TOKEN","type":"oauth","account":"Demo subscription","hosts":["api.agent.example"]}],"diagnostics":[]})
                 } else {
                     json!({"state":"idle","harnessConfigId":request.harness_id})
                 };
