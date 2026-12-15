@@ -1619,3 +1619,14 @@ The strings the Act 4 visual direction (`docs/design/act4/DESIGN.md`) added or c
 - *Save this sign-in* lists everything it will save under *This saves*, in a list that scrolls: each credential as *{who} sign-in · type {type} · for {hosts}* (or *hosts not stated*), then every settings file as *File {path}*. Values are never shown. What the box wrote there is cleaned of control and invisible characters and cut short (labels at 60 characters, hosts at 80, paths at 120).
 - Step 1 of the GitHub app setup (*Create the app on GitHub*) says exactly what the app asks GitHub for: *Contents, pull requests and issues (read and write), metadata (read-only).* and, only with the switch **Let it create repositories and forks** on (off by default), *, and administration (read and write: to create repositories and forks).* It never asks for workflows. Turning the switch on later means setting the app up again; the app GitHub already made keeps the permissions it was made with.
 - *Allow once* approves only what the card showed when it was pressed: the request is read again just before the answer, and if what it asks to use or share, its repository, hosts or policy differ, or the one credential that would be bound isn’t the one the card named, nothing is approved and the card says *The request changed. Open Review.*
+
+## 10. New shell: Act 5 copy
+
+The strings and rules Act 5 (`docs/design/act5/SPEC.md`) adds, verbatim.
+
+### 10.3 Agent icons
+
+- Each harness shows its agent’s tile: a white glyph at 64% of the tile on the agent’s colour, radius 30% of its size, the same in light and dark. *Claude Code* (`#b0532f`), *Codex* (`#2f62c9`), *OpenCode* (`#57505f`), *GitHub Copilot* (`#a63d6f`), *Gemini* (`#0f7796`); anything else keeps its initials in `text-secondary` on `selection`.
+- The agent is decided from the harness config: its id, then its name, lowercased and matched on whole words (*claude*, *codex*, *opencode*, *copilot*, *gemini*). *Codex (team)* is Codex; a usage reading’s provider is never used.
+- Sizes: 22 on the sidebar’s usage card, 28 on Harnesses, Usage and setup.
+- The tile is decorative: the name is always beside it, and *Default for new managers*, the verdict and the radio still say what the dark letter tile used to.

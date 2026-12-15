@@ -30,6 +30,8 @@ pub struct HarnessCard {
     pub host: String,
     pub id: String,
     pub name: String,
+    /// Which agent it runs, for its icon.
+    pub agent: crate::features::harness::AgentKind,
     /// The computer it is on, when more than one is in scope.
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -109,6 +111,8 @@ pub struct LimitWindow {
 #[serde(rename_all = "camelCase")]
 pub struct LimitCard {
     pub name: String,
+    /// Which agent it runs, for its icon.
+    pub agent: crate::features::harness::AgentKind,
     /// The computer, when more than one is in scope, and how old the reading is.
     pub by: String,
     pub windows: Vec<LimitWindow>,
@@ -192,6 +196,7 @@ pub(super) fn usage_page(s: &State) -> UsagePageModel {
             let (verdict, close) = verdict(&reading.windows);
             cards.push(LimitCard {
                 name: c.name.clone(),
+                agent: crate::features::harness::AgentKind::of(c),
                 by: if many { format!("{} · {age}", h.name()) } else { age },
                 windows: reading
                     .windows
@@ -280,6 +285,7 @@ pub fn model(s: &State, tab: HarnessTab, animate: bool, width: f32) -> Harnesses
                 host: h.id().to_owned(),
                 id: c.id.clone(),
                 name: c.name.clone(),
+                agent: crate::features::harness::AgentKind::of(c),
                 computer: many.then(|| h.name().to_owned()),
                 status,
                 can_sign_out: set_up && login.has_saved_login(),

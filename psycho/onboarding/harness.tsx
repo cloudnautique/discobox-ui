@@ -8,7 +8,7 @@ import { Button, Link } from "../kit/buttons";
 import { Section } from "../kit/cards";
 import { Dot } from "../kit/indicators";
 import { CheckRow, Hairline } from "../kit/rows";
-import { Tile } from "../kit/avatar";
+import { Avatar } from "../kit/avatar";
 import { Radio } from "../kit/form";
 
 const INTRO = "Every box runs a harness: the coding agent that works in it. Nothing runs without one, so it comes first. Pick one, sign it in, and check that it runs. It then sets you up in a conversation, running in a box of its own, and your managers run it too.";
@@ -21,7 +21,7 @@ function Pick({ c, locked }: { c: Choice; locked: boolean }) {
       role="radio" label={c.name} selected={c.selected} opacity={locked && !c.selected ? 0.5 : 1}
       {...(locked ? {} : { cursor: "pointer" as const, focusable: true, hover: c.selected ? "selection" as const : "hover" as const, onPress: () => dispatch({ type: "onboarding", action: { kind: "choose", host: c.host, id: c.id } }) })}>
       <row w="full" gap={10} align="center">
-        <Tile dark={c.selected}>{c.name.slice(0, 1).toUpperCase()}</Tile>
+        <Avatar agent={c.agent} name={c.name} size={28} />
         <col grow={1} minW={0} gap={1}>
           <text size={13} weight={600} color="text" noWrap truncate>{c.name}</text>
           <text {...T.caption} noWrap truncate>{c.by}</text>

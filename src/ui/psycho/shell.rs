@@ -65,6 +65,8 @@ pub enum HarnessState {
 #[serde(rename_all = "camelCase")]
 pub struct FootCard {
     pub name: String,
+    /// Which agent it runs, for its icon.
+    pub agent: crate::features::harness::AgentKind,
     /// `38%`.
     pub percent: String,
     /// *of its 5-hour window*, or the window's own title.
@@ -336,6 +338,7 @@ fn harness_card(s: &State) -> Option<FootCard> {
     let w = card.windows.iter().find(|w| w.title == "5-hour window")?;
     Some(FootCard {
         name: card.name.clone(),
+        agent: card.agent,
         percent: w.percent.clone(),
         window: "of its 5-hour window".into(),
         used: super::usage::Number(w.used.0),

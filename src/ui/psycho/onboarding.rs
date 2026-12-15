@@ -17,6 +17,8 @@ pub struct Choice {
     pub host: String,
     pub id: String,
     pub name: String,
+    /// Which agent it runs, for its icon.
+    pub agent: crate::features::harness::AgentKind,
     /// *Own sign-in*, or *Not set up*; with the computer's name when there are several.
     pub by: String,
     pub selected: bool,
@@ -147,6 +149,7 @@ pub fn harness_step(s: &State, animate: bool) -> HarnessStepModel {
                 host: o.host.to_owned(),
                 id: o.config.id.clone(),
                 name: o.config.name.clone(),
+                agent: crate::features::harness::AgentKind::of(o.config),
                 by: computer.map_or_else(|| by.to_owned(), |c| format!("{by} \u{b7} {c}")),
                 selected: picked.as_ref().is_some_and(|(h, i)| h == o.host && *i == o.config.id),
             }

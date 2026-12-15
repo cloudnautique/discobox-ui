@@ -9,7 +9,7 @@ import { Heading, T } from "../kit/text";
 import { Button, Link } from "../kit/buttons";
 import { Card } from "../kit/cards";
 import { Dot, Pill } from "../kit/indicators";
-import { Tile } from "../kit/avatar";
+import { Avatar } from "../kit/avatar";
 import { CheckRow, UsageMeter } from "../kit/rows";
 
 const INTRO = "Every box runs a harness: the coding agent that works in it. Here is each one Discobox has, how it signs in, and which one new managers run. Signing one in sets it up for every box that runs it.";
@@ -25,7 +25,7 @@ function HarnessOverview({ c }: { c: HarnessCard }) {
   return (
     <Card variant="harness" key={`harness-card-${c.host}-${c.id}`} selected={c.isDefault}>
       <row w="full" gap={12} align="center">
-        <Tile dark={c.isDefault}>{c.name.slice(0, 1).toUpperCase()}</Tile>
+        <Avatar agent={c.agent} name={c.name} size={28} />
         <col grow={1} minW={0} gap={2}>
           <row gap={8} align="center">
             <text size={13} weight={600} color="text" noWrap truncate>{c.name}</text>
@@ -156,7 +156,7 @@ function Limits({ c }: { c: LimitCard }) {
     <col key={`usage-limits-${c.name}`} grow={1} w={420} pad={16} gap={12} radius={12} fill="surface"
       border={c.close ? "accent" : "border"} borderWidth={1}>
       <row w="full" gap={10} align="center">
-        <Tile dark={c.close}>{c.name.slice(0, 1).toUpperCase()}</Tile>
+        <Avatar agent={c.agent} name={c.name} size={28} />
         <col grow={1} minW={0} gap={1}>
           <text size={13} weight={600} color="text" noWrap truncate>{c.name}</text>
           <text {...T.caption} noWrap truncate>{c.by}</text>

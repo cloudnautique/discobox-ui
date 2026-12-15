@@ -197,13 +197,11 @@ function Add(p: { k: string; label: string; onPress: () => void }) {
 
 /** The harness at the foot: its avatar, how much of its 5-hour window is used, and a 4 px meter. */
 function HarnessCardView({ c }: { c: FootCard }) {
-  const words = c.name.split(/[^A-Za-z0-9]+/).filter((w) => w !== "");
-  const initials = (words.length > 1 ? `${words[0]!.slice(0, 1)}${words[1]!.slice(0, 1)}` : words.join("").slice(0, 2)).toUpperCase();
   return (
     <col key="side-harness-card" w="full" pad={10} gap={8} radius={10} fill="surface" shadow="card"
       role="group" label={`${c.name}: ${c.percent} ${c.window}`}>
       <row w="full" gap={9} align="center">
-        <Avatar harness initials={initials} size={26} />
+        <Avatar agent={c.agent} name={c.name} size={22} />
         <col grow={1} minW={0} gap={1}>
           <text size={12.5} weight={600} color="text" noWrap truncate>{c.name}</text>
           <text {...T.caption} noWrap truncate>{`${c.percent} ${c.window}`}</text>
