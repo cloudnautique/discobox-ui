@@ -1,7 +1,7 @@
 import type { Child, IconName, UiEvent } from "@rune/ui";
 import { Dot, Light, Pill } from "./indicators";
 import { Note } from "./notes";
-import { CALLOUT_SEMIBOLD, CAPTION, MONO_CAPTION, T } from "./text";
+import { CALLOUT_SEMIBOLD, CAPTION, Label, MONO_CAPTION, T } from "./text";
 
 /** A full-width, indented, or pinned divider. */
 export function Hairline({ variant = "full", indent = 38 }: { variant?: "full" | "indented" | "bottom"; indent?: number }) {
@@ -20,6 +20,26 @@ export function NavRow(p: { k: string; icon: "home" | "inbox" | "sparkles" | "ge
       <icon size={16} color="text-secondary">{p.icon}</icon>
       <text size={13} weight={500} color="text" grow={1} noWrap>{p.label}</text>
       {p.note !== undefined && <text size={11.5} weight={p.hot === true ? 600 : 400} color={p.hot === true ? "accent" : "text-tertiary"} noWrap>{p.note}</text>}
+    </row>
+  );
+}
+
+/** The header of a section of a list: its title, then what sits at the right (`children`). With
+ * `fold` the title is a button that opens and shuts the section, with a dot when `needs`. */
+export function SectionHeader(p: { title: string; fold?: { k: string; label: string; open: boolean; needs?: boolean; onPress: () => void }; children?: Child }) {
+  const f = p.fold;
+  return (
+    <row w="full" px={8} pt={10} pb={2} gap={6} align="center">
+      {f === undefined
+        ? <row grow={1}><Label>{p.title}</Label></row>
+        : (
+          <row key={f.k} gap={6} align="center" grow={1} role="button" label={f.label} cursor="pointer" focusable onPress={f.onPress}>
+            <icon size={10} color="text-tertiary">{f.open ? ("chevron-down" as const) : ("chevron-right" as const)}</icon>
+            <Label>{p.title}</Label>
+            {f.needs === true && <Dot color="accent" size={6} />}
+          </row>
+        )}
+      {p.children}
     </row>
   );
 }

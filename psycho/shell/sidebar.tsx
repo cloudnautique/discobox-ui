@@ -11,7 +11,7 @@ import { Label, T } from "../kit/text";
 import { Link } from "../kit/buttons";
 import { Badge, Dot, Light, boxAttention, boxRunning } from "../kit/indicators";
 import { Empty } from "../kit/empty";
-import { Hairline, NavRow, SelectableRow } from "../kit/rows";
+import { Hairline, NavRow, SectionHeader, SelectableRow } from "../kit/rows";
 import { Avatar } from "../kit/avatar";
 import { UsageAgentRow, UsageRestLine } from "../kit/usage";
 import { Find, Group, NoMatch } from "./find";
@@ -64,7 +64,7 @@ function Fold(p: { k: string; title: string; count: number; open: boolean; needs
   if (p.fixed) {
     return (
       <col gap={2} w="full">
-        <row px={8} pt={10} pb={2}><Label>{`${p.title} · ${p.count}`}</Label></row>
+        <SectionHeader title={`${p.title} · ${p.count}`} />
         {p.children}
       </col>
     );
@@ -73,15 +73,10 @@ function Fold(p: { k: string; title: string; count: number; open: boolean; needs
   const label = `${p.title}, ${p.count}, ${state}${!p.open && p.needs ? ", needs you" : ""}`;
   return (
     <col gap={2} w="full">
-      <row px={8} pt={10} pb={2} gap={6} align="center">
-        <row key={`side-section-${p.k}`} gap={6} align="center" grow={1} role="button" label={label}
-          cursor="pointer" focusable onPress={() => dispatch({ type: "toggleSidebar", key: p.k })}>
-          <icon size={10} color="text-tertiary">{p.open ? ("chevron-down" as const) : ("chevron-right" as const)}</icon>
-          <Label>{p.open && p.k !== "boxes" ? p.title : `${p.title} · ${p.count}`}</Label>
-          {!p.open && p.needs && <Dot color="accent" size={6} />}
-        </row>
+      <SectionHeader title={p.open && p.k !== "boxes" ? p.title : `${p.title} · ${p.count}`}
+        fold={{ k: `side-section-${p.k}`, label, open: p.open, needs: !p.open && p.needs, onPress: () => dispatch({ type: "toggleSidebar", key: p.k }) }}>
         {p.action}
-      </row>
+      </SectionHeader>
       {p.open && p.children}
     </col>
   );
@@ -155,25 +150,17 @@ function ArchivedBox(p: { r: ArchivedRow }) {
 function Archived(p: { a: ArchivedSection; fixed: boolean }) {
   const a = p.a;
   if (a.rows.length === 0) return <col key="side-archived" />;
+  const toggle = { k: "archived-toggle", label: `Archived, ${a.rows.length}`, open: a.open, onPress: () => dispatch({ type: "boxes", action: { kind: "toggleArchived" } }) };
   return (
     <col key="side-archived" gap={2} w="full">
-      <row px={8} pt={10} pb={2} gap={6} align="center">
-        {p.fixed
-          ? <row grow={1}><Label>{`Archived · ${a.rows.length}`}</Label></row>
-          : (
-            <row key="archived-toggle" gap={6} align="center" grow={1} role="button"
-              label={`Archived, ${a.rows.length}`} cursor="pointer" focusable onPress={() => dispatch({ type: "boxes", action: { kind: "toggleArchived" } })}>
-              <icon size={10} color="text-tertiary">{a.open ? ("chevron-down" as const) : ("chevron-right" as const)}</icon>
-              <Label>{`Archived · ${a.rows.length}`}</Label>
-            </row>
-          )}
+      <SectionHeader title={`Archived · ${a.rows.length}`} {...(p.fixed ? {} : { fold: toggle })}>
         {a.open && a.picked > 0 && a.purgeLabel.length <= 9 && (
           <Link k="archived-purge-picked" onPress={() => dispatch({ type: "boxes", action: { kind: "purgePicked" } })}>{a.purgeLabel}</Link>
         )}
         {a.open && a.picked === 0 && a.rows.length > 1 && (
           <Link k="archived-pick-all" onPress={() => dispatch({ type: "boxes", action: { kind: "pickAllArchived" } })}>Select all</Link>
         )}
-      </row>
+      </SectionHeader>
       {a.open && a.picked > 0 && a.purgeLabel.length > 9 && (
         <row px={8} pb={2}>
           <Link k="archived-purge-picked" onPress={() => dispatch({ type: "boxes", action: { kind: "purgePicked" } })}>{a.purgeLabel}</Link>
@@ -273,7 +260,7 @@ export function shellSidebar(_view: unknown, m: ShellSidebarModel) {
         </col>
         {m.current !== undefined && (
           <col key="side-current" gap={2} w="full">
-            <row px={8} pt={10} pb={2}><Label>Current box</Label></row>
+            <SectionHeader title="Current box" />
             <SidebarBox box={m.current} depth={0} animate={m.animate} computer={m.showComputer} />
           </col>
         )}
