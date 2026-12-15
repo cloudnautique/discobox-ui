@@ -208,11 +208,49 @@ pub struct App {
     pub html_url: String,
 }
 
+/// The page that carries the browser to `/start`. The key is in the page, which only this user can
+/// read, and never in the command line that opens the browser, which any user can read in `ps`.
+pub struct Launcher {
+    /// The folder (0700) holding the page, removed when this is dropped.
+    _dir: tempfile::TempDir,
+    path: std::path::PathBuf,
+}
+
+impl Launcher {
+    pub fn path(&self) -> &std::path::Path {
+        &self.path
+    }
+}
+
 impl Listener {
-    /// The address this app opens in the browser.
-    pub fn start_url(&self) -> String {
+    /// The address the launcher page sends the browser to.
+    pub(super) fn start_url(&self) -> String {
         format!("http://127.0.0.1:{}/start?key={}", self.port, self.start_key)
     }
+
+    /// Writes the launcher page (0600, in a 0700 folder of its own) and returns it; open its path.
+    pub fn launcher(&self) -> Result<Launcher, String> {
+        use std::io::Write;
+        let fail = |e: std::io::Error| format!("Couldn’t prepare the page for your browser: {e}");
+        let dir = tempfile::Builder::new().prefix("discobox-app-").tempdir().map_err(fail)?;
+        #[cfg(unix)]
+        std::fs::set_permissions(dir.path(), std::os::unix::fs::PermissionsExt::from_mode(0o700)).map_err(fail)?;
+        let path = dir.path().join("start.html");
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        let page = launcher_page(&self.start_url());
+        options.open(&path).and_then(|mut f| f.write_all(page.as_bytes())).map_err(fail)?;
+        Ok(Launcher { _dir: dir, path })
+    }
+}
+
+/// A page that goes straight to `url` (the URL holds only hex and digits, so it is safe in markup).
+fn launcher_page(url: &str) -> String {
+    format!(
+        "<!doctype html><meta charset=\"utf-8\"><meta http-equiv=\"refresh\" content=\"0;url={url}\"><title>Discobox</title><p><a href=\"{url}\">Continue to GitHub</a>"
+    )
 }
 
 /// Finishes the manifest flow: GitHub trades the code for the app, which must be the one asked

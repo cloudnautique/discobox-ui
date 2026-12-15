@@ -67,7 +67,8 @@ impl Accounts {
                 self.task = jobs.spawn_cancellable(async move {
                     let result = async {
                         let listener = gh::listen(endpoints.clone(), name.clone(), owner, public, admin).await?;
-                        gh::open_url(&listener.start_url())?;
+                        let launcher = listener.launcher()?;
+                        gh::open_file(launcher.path())?;
                         let code = tokio::time::timeout(BROWSER_WAIT, listener.code)
                             .await
                             .map_err(|_| "GitHub didn’t come back within ten minutes. Try again.".to_owned())?

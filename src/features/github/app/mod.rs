@@ -199,6 +199,15 @@ pub fn open_url(url: &str) -> Result<(), String> {
     if !(url.starts_with("https://") || url.starts_with("http://")) {
         return Err("That isn’t a web address.".to_owned());
     }
+    launch(url)
+}
+
+/// Opens a page this app wrote in the person's browser (the path, never a secret, is the argument).
+pub fn open_file(path: &std::path::Path) -> Result<(), String> {
+    launch(&path.to_string_lossy())
+}
+
+fn launch(target: &str) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     let mut command = std::process::Command::new("open");
     #[cfg(target_os = "windows")]
@@ -209,7 +218,7 @@ pub fn open_url(url: &str) -> Result<(), String> {
     };
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     let mut command = std::process::Command::new("xdg-open");
-    command.arg(url).spawn().map(drop).map_err(|e| format!("Couldn’t open your browser: {e}"))
+    command.arg(target).spawn().map(drop).map_err(|e| format!("Couldn’t open your browser: {e}"))
 }
 
 // ---- the manifest flow -------------------------------------------------------------------------

@@ -394,3 +394,24 @@ fn a_code_is_the_forty_hex_characters_github_sends_and_nothing_that_could_leave_
         assert!(!is_code(bad), "{bad:?}");
     }
 }
+
+#[tokio::test]
+async fn the_start_key_is_in_a_private_page_and_never_in_what_the_browser_is_launched_with() {
+    let fake = fake(vec![]).await;
+    let listener = listen(fake.endpoints.clone(), "discobox-me".into(), String::new(), false, false).await.unwrap();
+    let launcher = listener.launcher().unwrap();
+    let argument = launcher.path().to_string_lossy().into_owned();
+    assert!(!argument.contains(&listener.start_key), "the argv would show the key: {argument}");
+    let page = std::fs::read_to_string(launcher.path()).unwrap();
+    assert!(page.contains(&listener.start_url()), "the page goes to /start");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(launcher.path()), 0o600);
+        assert_eq!(mode(launcher.path().parent().unwrap()), 0o700);
+    }
+    let dir = launcher.path().parent().unwrap().to_owned();
+    drop(launcher);
+    assert!(!dir.exists(), "the page goes away with the attempt");
+}
