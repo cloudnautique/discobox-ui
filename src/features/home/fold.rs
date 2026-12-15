@@ -69,7 +69,7 @@ pub fn fold<'a>(
         }
     }
     let mut rows = Vec::new();
-    let mut quiet: Vec<f64> = Vec::new();
+    let mut quiet: Vec<(Key, f64)> = Vec::new();
     for key in order {
         let group = &groups[&key];
         let id = group[0].box_id.as_deref();
@@ -86,7 +86,12 @@ pub fn fold<'a>(
                     FeedOutcome::Deleted => None,
                     _ => {
                         let by = now.as_ref().and_then(|k| k.agent.as_deref()).map(|a| format!("by {a}"));
-                        let archived = group.iter().any(|e| e.kind == FeedKind::Archived && e.at >= entry.at);
+                        // Archived after the outcome, and not brought back since: a state change
+                        // after the archive means it was restored.
+                        let archived = group
+                            .iter()
+                            .find(|e| e.kind != FeedKind::Report)
+                            .is_some_and(|newest| newest.kind == FeedKind::Archived && newest.at >= entry.at);
                         match (by, archived) {
                             (Some(by), true) => Some(format!("{by}, then archived")),
                             (Some(by), false) => Some(by),
@@ -105,9 +110,16 @@ pub fn fold<'a>(
                     at,
                 });
             }
-            None => quiet.push(group[0].at),
+            None => quiet.push((key.clone(), group[0].at)),
         }
     }
+    // A manager whose report has a row is not another box that started or stopped.
+    quiet.retain(|(k, _)| {
+        !rows.iter().any(|r: &Folded| {
+            r.outcome == FeedOutcome::Report && r.host == k.host && r.box_id.as_deref() == Some(k.id.as_str())
+        })
+    });
+    let quiet: Vec<f64> = quiet.into_iter().map(|(_, at)| at).collect();
     rows.sort_by(|a, b| b.at.total_cmp(&a.at));
     if let Some(at) = quiet.iter().copied().max_by(f64::total_cmp) {
         rows.push(Folded {
@@ -138,7 +150,9 @@ fn outcome<'a>(group: &[&'a FeedEntry]) -> Option<(FeedOutcome, f64, &'a FeedEnt
             "working" => Some(FeedOutcome::Working),
             _ => None,
         };
-        if let Some(o) = found {
+        // A box archived or deleted since is no longer working or waiting (a failure stays news).
+        let gone_since = group.iter().any(|g| matches!(g.kind, FeedKind::Archived | FeedKind::Deleted) && g.at >= e.at);
+        if let Some(o) = found.filter(|o| *o == FeedOutcome::Failed || !gone_since) {
             return Some((o, e.at, e));
         }
     }

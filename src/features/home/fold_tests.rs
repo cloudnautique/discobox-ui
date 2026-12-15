@@ -111,3 +111,51 @@ fn rows_are_newest_first_with_the_roll_up_last() {
     let names: Vec<_> = rows.iter().map(|r| (r.name.as_str(), r.outcome)).collect();
     assert_eq!(names, [("B", FeedOutcome::Working), ("A", FeedOutcome::Finished), ("", FeedOutcome::Rollup(1))]);
 }
+
+/// Deleted or archived while working or waiting: no longer *is working* or *is waiting for you*.
+#[test]
+fn a_box_gone_while_working_or_waiting_is_not_still_live() {
+    let feed = newest_first(vec![
+        state(1.0, "w", "Worker", "working"),
+        entry(2.0, "w", "Worker", FeedKind::Deleted),
+        state(1.0, "q", "Asker", "waiting"),
+        entry(2.0, "q", "Asker", FeedKind::Archived),
+        state(1.0, "f", "Breaker", "failed"),
+        entry(2.0, "f", "Breaker", FeedKind::Archived),
+    ]);
+    let rows = fold(&feed, &codex);
+    let of = |name: &str| rows.iter().find(|r| r.name == name).map(|r| r.outcome);
+    assert_eq!(of("Worker"), Some(FeedOutcome::Deleted));
+    assert_eq!(of("Asker"), None, "archived with nothing to report: {rows:?}");
+    assert_eq!(rows.last().map(|r| r.outcome), Some(FeedOutcome::Rollup(1)));
+    assert_eq!(of("Breaker"), Some(FeedOutcome::Failed), "a failure is still news");
+    // Working again after a restore is live again.
+    let restored = newest_first(vec![
+        state(1.0, "w", "Worker", "working"),
+        entry(2.0, "w", "Worker", FeedKind::Archived),
+        state(3.0, "w", "Worker", "working"),
+    ]);
+    assert_eq!(fold(&restored, &codex)[0].outcome, FeedOutcome::Working);
+}
+
+/// *then archived* only while the box stays archived: a state change after it is a restore.
+#[test]
+fn then_archived_goes_once_the_box_is_restored() {
+    let feed = newest_first(vec![
+        state(1.0, "v", "Verify", "done"),
+        entry(2.0, "v", "Verify", FeedKind::Archived),
+        state(3.0, "v", "Verify", "stopped"),
+    ]);
+    let rows = fold(&feed, &codex);
+    assert_eq!(rows[0].outcome, FeedOutcome::Finished);
+    assert_eq!(rows[0].sub.as_deref(), Some("by Codex"));
+}
+
+/// A manager that wrote a report and went idle is its report's row, not also an *other box*.
+#[test]
+fn a_manager_with_a_report_is_not_counted_again_in_the_roll_up() {
+    let feed = newest_first(vec![entry(1.0, "m", "Hourly", FeedKind::Report), state(2.0, "m", "web-manager", "idle")]);
+    let rows = fold(&feed, &codex);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(rows[0].outcome, FeedOutcome::Report);
+}
