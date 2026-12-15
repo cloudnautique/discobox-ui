@@ -138,7 +138,7 @@ fn secret(s: &mut State, environment: &str, host: &str, token: &str) {
     item.token = rune::TextEdit::new(token);
 }
 
-fn draft(s: &mut State) -> &mut crate::app::new_box::NewBox {
+fn draft(s: &mut State) -> &mut crate::features::new_box::NewBox {
     s.new_box.as_mut().unwrap()
 }
 

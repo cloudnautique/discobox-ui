@@ -4,7 +4,7 @@
 use super::psycho::{self, new_box::NewBoxModel};
 use super::widgets::{button, field, sheet};
 use crate::app::State;
-use crate::app::new_box::NewBox;
+use crate::features::new_box::NewBox;
 use crate::theme::{Palette, font};
 use rune::{El, Tx, auto_grow, text_input};
 
@@ -25,7 +25,7 @@ pub fn open(s: &mut State, tx: &mut Tx) {
     tx.focus(initial_field(s), false);
 }
 
-fn secret(s: &mut State, id: u64) -> &mut crate::app::new_box::SecretDraft {
+fn secret(s: &mut State, id: u64) -> &mut crate::features::new_box::SecretDraft {
     draft(s).secrets.iter_mut().find(|secret| secret.id == id).expect("secret draft is open")
 }
 

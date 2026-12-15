@@ -17,7 +17,8 @@ mod harness_glue;
 mod home_glue;
 mod hosts_glue;
 mod managers_glue;
-pub mod new_box;
+
+mod new_box_glue;
 mod notifications_glue;
 mod onboard;
 mod pool_glue;
@@ -78,7 +79,7 @@ impl BoxRef {
 pub enum Msg {
     /// An answer for the GitHub feature; the dispatcher drops it once its connection is replaced.
     Github(crate::features::github::GithubMsg),
-    NewBox(new_box::Update),
+    NewBox(crate::features::new_box::Update),
     SourceDelivered {
         target: BoxRef,
         generation: u64,
@@ -209,7 +210,7 @@ pub struct State {
     /// What each manager left in its own box (reports and wakes), by computer and box.
     managers: crate::features::managers::Managers,
     /// Boxes created with a repository, while the server takes their source, and why one failed.
-    pub source_deliveries: std::collections::HashMap<BoxRef, new_box::SourceDelivery>,
+    pub source_deliveries: std::collections::HashMap<BoxRef, crate::features::new_box::SourceDelivery>,
     pub(crate) selection: crate::features::selection::Selection,
     pub jobs: Jobs<Msg>,
     pub reachability: Option<crate::net::reachability::Reachability>,
@@ -227,7 +228,7 @@ pub struct State {
     pub snap_kit: bool,
     /// An open pop-up menu drawn in the window where the platform has no native ones (Linux).
     pub popup: Option<rune::PopupMenuRequest>,
-    pub new_box: Option<new_box::NewBox>,
+    pub new_box: Option<crate::features::new_box::NewBox>,
     new_box_ticket: u64,
     pub(crate) save_at: Option<f64>,
     /// What features asked others to do (`cx::Effect`), applied in order by `drain_effects`.

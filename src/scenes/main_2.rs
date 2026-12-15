@@ -279,7 +279,7 @@ pub(super) const SCENES: Scenes<State> = &[
         new_box_scene(s);
         let d = s.new_box.as_mut().unwrap();
         d.show_resources = true;
-        d.manager = app::new_box::ManagerAccess::On;
+        d.manager = crate::features::new_box::ManagerAccess::On;
         d.error = Some("The selected pool is no longer accepting boxes.".into());
     }),
     ("new-box-creating", |s| {

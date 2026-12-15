@@ -8,7 +8,7 @@
 
 use super::Action;
 use crate::app::State;
-use crate::app::new_box::{ManagerAccess, NewBox, SecretDraft, recent_repositories, repository_choice};
+use crate::features::new_box::{ManagerAccess, NewBox, SecretDraft, recent_repositories, repository_choice};
 use crate::keys::{AppAction, display};
 use rune::{PopupItem, PopupMenu, TextEdit, Tx};
 use serde::{Deserialize, Serialize};
@@ -169,16 +169,16 @@ fn disabled(s: &State, d: &NewBox, picker: NewBoxPicker) -> bool {
 const MANAGER: [(&str, ManagerAccess); 3] =
     [("default", ManagerAccess::Default), ("off", ManagerAccess::Off), ("on", ManagerAccess::On)];
 
-fn manager_title(s: &State, d: &NewBox, choice: &str) -> String {
+fn manager_title(s: &State, choice: &str) -> String {
     match choice {
         "off" => "Off for this box".into(),
         "on" => "Enable for this box".into(),
-        _ if d.default_manager(s) => "Harness default · Enabled".into(),
+        _ if s.new_box_default_manager() => "Harness default · Enabled".into(),
         _ => "Harness default · Off".into(),
     }
 }
 
-fn harness_title(d: &NewBox, h: &crate::app::new_box::Harness) -> String {
+fn harness_title(d: &NewBox, h: &crate::features::new_box::Harness) -> String {
     if Some(&h.id) == d.catalog.default_harness_id.as_ref() { format!("{} · Default", h.name) } else { h.name.clone() }
 }
 
@@ -238,7 +238,7 @@ fn choices(s: &State, d: &NewBox, picker: NewBoxPicker) -> Vec<PopupItem> {
         }
         NewBoxPicker::Manager => MANAGER
             .iter()
-            .map(|(id, choice)| PopupItem::new(*id, manager_title(s, d, id)).checked(*choice == d.manager))
+            .map(|(id, choice)| PopupItem::new(*id, manager_title(s, id)).checked(*choice == d.manager))
             .collect(),
     }
 }
@@ -290,10 +290,10 @@ fn hash_secret(h: &mut impl Hasher, secret: &SecretDraft) {
 }
 
 pub fn model(s: &State, d: &NewBox, window_height: f32) -> NewBoxModel {
-    let blocker = d.create_blocker(s);
+    let blocker = s.new_box_blocker();
     let health = d.health();
     let legacy = d.harness().is_some_and(|h| h.legacy());
-    let create_title = if d.manager(s) { "Create Manager Box" } else { "Create Box" };
+    let create_title = if s.new_box_manager() { "Create Manager Box" } else { "Create Box" };
     let can_create = blocker.is_none();
     let status = blocker
         .filter(|reason| !health.blocked || *reason != health.title)
@@ -308,7 +308,7 @@ pub fn model(s: &State, d: &NewBox, window_height: f32) -> NewBoxModel {
     hash_edit(&mut fields, &d.prompt);
     d.secrets.iter().for_each(|secret| hash_secret(&mut fields, secret));
     let button = |picker, title: String| NewBoxMenuButton { title, disabled: disabled(s, d, picker) };
-    let default = manager_title(s, d, "default");
+    let default = manager_title(s, "default");
     NewBoxModel {
         window_height: window_height.max(0.0) as u32,
         shortcut: s.shortcuts.0.get(&AppAction::NewBox).filter(|v| !v.is_empty()).map(|spec| display(spec)),
@@ -329,10 +329,10 @@ pub fn model(s: &State, d: &NewBox, window_height: f32) -> NewBoxModel {
                 MANAGER
                     .iter()
                     .find(|(_, choice)| *choice == d.manager)
-                    .map_or(default.clone(), |(id, _)| manager_title(s, d, id)),
+                    .map_or(default.clone(), |(id, _)| manager_title(s, id)),
             ),
             legacy,
-            enabled: d.manager(s),
+            enabled: s.new_box_manager(),
         },
         secrets: NewBoxSecrets {
             open: d.show_secrets,

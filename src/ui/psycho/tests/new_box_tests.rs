@@ -215,7 +215,7 @@ fn the_new_box_menus_are_rust_popups() {
     says(&rt.a11y_json(), &["Experiments", "Pool cannot accept a new box"]);
     // Harness: a harness that isn't configured is listed, but can't be chosen. Choosing one
     // resets the manager access.
-    rt.state.new_box.as_mut().unwrap().manager = crate::app::new_box::ManagerAccess::On;
+    rt.state.new_box.as_mut().unwrap().manager = crate::features::new_box::ManagerAccess::On;
     press(&mut rt, "new-box-harness");
     let menu = rt.popup_menu().unwrap();
     assert!(menu.find("demo-unconfigured").is_some_and(|item| !item.is_enabled()));
@@ -223,13 +223,13 @@ fn the_new_box_menus_are_rust_popups() {
     rt.resolve_popup(Some("demo-review")).unwrap();
     rt.frame(rt.state.now + 0.03);
     let d = rt.state.new_box.as_ref().unwrap();
-    assert!(d.harness == "demo-review" && d.manager == crate::app::new_box::ManagerAccess::Default);
+    assert!(d.harness == "demo-review" && d.manager == crate::features::new_box::ManagerAccess::Default);
     // Manager access.
     press(&mut rt, "new-box-manager");
     items(&rt, &["default", "off", "on"]);
     rt.resolve_popup(Some("on")).unwrap();
     rt.frame(rt.state.now + 0.03);
-    assert!(rt.state.new_box.as_ref().unwrap().manager == crate::app::new_box::ManagerAccess::On);
+    assert!(rt.state.new_box.as_ref().unwrap().manager == crate::features::new_box::ManagerAccess::On);
     says(&rt.a11y_json(), &["Create Manager Box", "Enable for this box"]);
     // Recent repositories: the selected box's repository, then the field has it.
     press(&mut rt, "new-box-repositories");

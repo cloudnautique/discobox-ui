@@ -11,9 +11,9 @@ fn new_box_creates_and_opens_a_demo_manager_with_the_selected_repository() {
     assert_eq!(d.harness, "demo-harness");
     d.repository = TextEdit::new(" example/project ");
     d.prompt = TextEdit::new("Review the new layout.");
-    d.manager = new_box::ManagerAccess::On;
+    d.manager = crate::features::new_box::ManagerAccess::On;
     d.pool = "remote".into();
-    assert!(s.new_box.as_ref().unwrap().create_blocker(&s).is_some());
+    assert!(s.new_box_blocker().is_some());
     s.create_new_box();
     assert!(!s.new_box.as_ref().unwrap().creating);
 
@@ -23,7 +23,7 @@ fn new_box_creates_and_opens_a_demo_manager_with_the_selected_repository() {
     d.secrets[0].environment = TextEdit::new("OBOT_MCP_TOKEN");
     d.secrets[0].host = TextEdit::new("HTTPS://mcp.example.com");
     d.secrets[0].token = TextEdit::new("fixture-token");
-    assert!(s.new_box.as_ref().unwrap().create_blocker(&s).is_some());
+    assert!(s.new_box_blocker().is_some());
 
     let d = s.new_box.as_mut().unwrap();
     d.secrets[0].host = TextEdit::new("MCP.EXAMPLE.COM");
@@ -174,7 +174,7 @@ fn new_box_with_a_repository_delivers_its_source_and_says_why_it_could_not() {
         s.open_new_box();
         s.tick(0.0);
         s.new_box.as_mut().unwrap().repository = TextEdit::new(" example/project@main ");
-        assert_eq!(s.new_box.as_ref().unwrap().create_blocker(&s), None);
+        assert_eq!(s.new_box_blocker(), None);
         s.create_new_box();
         for _ in 0..4 {
             s.tick(1.0);

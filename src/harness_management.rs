@@ -357,8 +357,8 @@ mod tests {
         app.tick(0.0);
         let draft = app.new_box.as_mut().unwrap();
         draft.harness = "demo-harness".into();
-        assert!(app.new_box.as_ref().unwrap().manager(&app));
+        assert!(app.new_box_manager());
         app.new_box.as_mut().unwrap().harness = "demo-review".into();
-        assert!(!app.new_box.as_ref().unwrap().manager(&app));
+        assert!(!app.new_box_manager());
     }
 }

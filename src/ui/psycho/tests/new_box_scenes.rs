@@ -211,7 +211,7 @@ pub(super) fn new_box_scenes() -> Vec<NewBoxScene> {
             "new-box-manager-on",
             Box::new(|| {
                 let mut s = new_box();
-                draft(&mut s).manager = crate::app::new_box::ManagerAccess::On;
+                draft(&mut s).manager = crate::features::new_box::ManagerAccess::On;
                 s
             }),
         ),
@@ -219,7 +219,7 @@ pub(super) fn new_box_scenes() -> Vec<NewBoxScene> {
             "new-box-manager-on-light",
             Box::new(move || {
                 let mut s = new_box();
-                draft(&mut s).manager = crate::app::new_box::ManagerAccess::On;
+                draft(&mut s).manager = crate::features::new_box::ManagerAccess::On;
                 light(s)
             }),
         ),
@@ -227,7 +227,7 @@ pub(super) fn new_box_scenes() -> Vec<NewBoxScene> {
             "new-box-manager-off",
             Box::new(|| {
                 let mut s = new_box();
-                draft(&mut s).manager = crate::app::new_box::ManagerAccess::Off;
+                draft(&mut s).manager = crate::features::new_box::ManagerAccess::Off;
                 s
             }),
         ),
@@ -320,7 +320,7 @@ pub(super) fn new_box_scenes() -> Vec<NewBoxScene> {
                 let mut s = with_pool(reported(1.0, 0.1, 7.5, 1.0))();
                 let d = draft(&mut s);
                 d.show_resources = true;
-                d.manager = crate::app::new_box::ManagerAccess::On;
+                d.manager = crate::features::new_box::ManagerAccess::On;
                 d.repository = rune::TextEdit::new("acme/discobox-ui");
                 d.prompt = rune::TextEdit::new("Review the new layout.\nThen the next one.");
                 d.error = Some("The selected pool is no longer accepting boxes.".into());
