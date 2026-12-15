@@ -569,6 +569,9 @@ pub struct Onboarding {
     /// Files to copy into the sheet-made manager once it runs.
     pub staged: Option<Staged>,
     copying: bool,
+    /// The Getting started box to archive once its edited files are in the manager: it holds the
+    /// only copy until then.
+    pending_archive: Option<Source>,
     /// How the copy went, for the card.
     pub files_note: Option<String>,
     /// The proposal read in flight, by box, connection generation and attempt: only its own reply
@@ -971,7 +974,13 @@ impl State {
         self.shell.page = Page::Box;
         // A box the person only said to continue, which onboarding didn't make, is theirs to keep.
         if source.agent != *manager && !source.adopted {
-            self.box_action(&source.agent, "archive", None);
+            if self.shell.onboarding.staged.is_some() {
+                // The edited files are still to be copied in; the box holds the only copy until
+                // they are, so it is archived when that has worked, and kept if it hasn't.
+                self.shell.onboarding.pending_archive = Some(source.clone());
+            } else {
+                self.box_action(&source.agent, "archive", None);
+            }
         }
     }
 
@@ -1015,8 +1024,22 @@ impl State {
         o.proposal_next = 0.0;
         o.files_note = None;
         o.seen_request = false;
-        // Dropping the files removes their folder, once a copy in flight has finished with it.
-        o.staged = None;
+        o.pending_archive = None;
+        // Dropping the files removes their folder, once a copy in flight has finished with it. If a
+        // manager was made (or is being made) they are the only copy of what the agent edited, so
+        // the folder is kept and the person is told where it is.
+        if let Some(staged) = o.staged.take()
+            && (o.created.is_some() || o.creating)
+        {
+            self.notice = Some((
+                format!(
+                    "The files the agent edited weren’t copied into the manager before you left its setup. They are saved in {} on this computer.",
+                    staged.keep().display()
+                ),
+                true,
+            ));
+        }
+        let o = &mut self.shell.onboarding;
         o.proposal = None;
         o.created = None;
         o.creating = false;
@@ -1371,7 +1394,10 @@ impl State {
     }
 
     pub(super) fn apply_onboarding_files(&mut self, reply: FilesReply) {
-        if self.host(&reply.host).map(|h| h.generation) != Some(reply.generation) {
+        // The answer to an upload is about the manager's box, which a reconnect doesn't change, so
+        // it is taken whichever connection it came over: dropping it would leave `copying` set and
+        // lose the outcome (and, if it failed, the pointer to the saved files).
+        if self.host(&reply.host).is_none() {
             return;
         }
         // An upload for a conversation that was left says nothing to this one and frees nothing of
@@ -1398,10 +1424,16 @@ impl State {
                 o.staged = None;
                 o.files_note =
                     Some(format!("Copied {n} edited file{} into the manager.", if n == 1 { "" } else { "s" }));
+                // The files are safe in the manager: now the Getting started box can go.
+                if let Some(source) = o.pending_archive.take() {
+                    self.box_action(&source.agent, "archive", None);
+                }
             }
             // One try: the person is told, and the files stay in the Getting started box's folder.
             Err(e) => {
                 // The folder stays, so nothing the agent edited is lost with a failed copy.
+                // And the Getting started box is kept too: it still holds them.
+                o.pending_archive = None;
                 let saved = o.staged.take().map(|s| s.keep());
                 o.files_note = Some(match saved {
                     Some(path) => format!(
@@ -2322,5 +2354,84 @@ mod tests {
             (Some("acme/fork".to_owned()), Some("acme/fork".to_owned()))
         );
         assert_eq!(crate::app::onboarding::source_choice(&proposal("", "")), (None, None));
+    }
+    /// The Getting started box holds the only copy of the agent's edits until they are in the
+    /// manager: a current create archives it only once the upload is confirmed, never before, and
+    /// a failed or abandoned upload keeps both the box and the folder.
+    #[test]
+    fn the_source_is_archived_only_after_its_edited_files_are_in_the_manager() {
+        let mut s = State::new(vec![crate::hosts::demo()], Prefs::default());
+        s.jobs.set_inline(true);
+        s.connect_all();
+        s.tick(0.0);
+        s.tick(0.0);
+        let live: Vec<_> = s.hosts[0].boxes.iter().filter(|b| !b.is_archived()).map(|b| b.id.clone()).collect();
+        let (agent, other) = (BoxRef::new("demo", &live[0]), BoxRef::new("demo", &live[1]));
+        s.set_onboarding_agent(&agent);
+        s.apply_proposal(reply_for(&s, agent.clone(), s.shell.onboarding.attempt, Some(ready())));
+        let source = s.onboarding_source().unwrap();
+        s.shell.onboarding.creating = true;
+        let p = ready();
+        let dir = super::stage_dir().unwrap();
+        std::fs::write(dir.path().join("x.md"), "edited").unwrap();
+        let staged = super::Staged::new(dir, vec!["x.md".into()]);
+        let folder = staged.path().to_path_buf();
+        let mut made = s.hosts[0].boxes[0].clone();
+        made.id = other.id.clone();
+        made.meta = Some(crate::model::Metadata {
+            name: Some(p.name.clone()),
+            tags: Some(super::manager_tags(&p)),
+            ..Default::default()
+        });
+        s.apply_manager_created(super::CreatedReply {
+            host: "demo".into(),
+            generation: s.hosts[0].generation,
+            source,
+            proposal: p,
+            staged: Some(staged.clone()),
+            made: None,
+            result: Ok(made),
+        });
+        assert!(!s.pending_actions.iter().any(|(_, a)| a == "archive"), "not archived before the upload");
+        assert!(s.shell.onboarding.pending_archive.is_some());
+        // The upload's answer comes over a connection that has since been replaced: still taken.
+        s.shell.onboarding.copying = true;
+        let attempt = s.shell.onboarding.attempt;
+        s.apply_onboarding_files(super::FilesReply {
+            host: "demo".into(),
+            generation: s.hosts[0].generation + 7,
+            manager: other.clone(),
+            attempt,
+            staged: staged.clone(),
+            result: Ok(1),
+        });
+        assert!(!s.shell.onboarding.copying, "settled");
+        assert!(s.pending_actions.iter().any(|(b, a)| a == "archive" && *b == agent), "now it is archived");
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    /// Leaving a conversation while its manager is still being made must not delete the folder of
+    /// the agent's edited files.
+    #[test]
+    fn leaving_while_the_manager_starts_keeps_the_edited_files() {
+        let mut s = State::new(vec![crate::hosts::demo()], Prefs::default());
+        s.jobs.set_inline(true);
+        s.connect_all();
+        s.tick(0.0);
+        s.tick(0.0);
+        let live: Vec<_> = s.hosts[0].boxes.iter().filter(|b| !b.is_archived()).map(|b| b.id.clone()).collect();
+        let (a, b) = (BoxRef::new("demo", &live[0]), BoxRef::new("demo", &live[1]));
+        s.set_onboarding_agent(&a);
+        let dir = super::stage_dir().unwrap();
+        std::fs::write(dir.path().join("x.md"), "edited").unwrap();
+        let staged = super::Staged::new(dir, vec!["x.md".into()]);
+        let folder = staged.path().to_path_buf();
+        s.shell.onboarding.staged = Some(staged);
+        s.shell.onboarding.creating = true; // the manager's box exists and is being named
+        s.set_onboarding_agent(&b);
+        assert!(folder.join("x.md").exists(), "the folder survives the switch");
+        let note = s.notice.as_ref().map(|n| n.0.clone()).unwrap_or_default();
+        assert!(note.contains(&folder.display().to_string()), "and the person is told where: {note}");
+        let _ = std::fs::remove_dir_all(&folder);
     }
 }
