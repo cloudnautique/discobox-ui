@@ -64,6 +64,7 @@ const TOKEN_PREFIXES: [&str; 9] = ["ghp_", "gho_", "ghs_", "ghu_", "github_pat_"
 pub fn redact(text: &str) -> String {
     let text = redact_pem(text);
     let text = redact_url_userinfo(&text);
+    let text = redact_schemes(&text);
     let text = redact_pairs(&text);
     redact_words(&text)
         .chars()
@@ -135,18 +136,75 @@ fn secret_name(name: &str, separator: char, quoted: bool) -> bool {
         || name.ends_with("_key")
         || name.ends_with("-key")
         || WEAK.iter().any(|n| name.contains(n));
-    strong || ((separator == '=' || quoted) && weak)
+    // A header (`X-Auth-Token: …`, `X-GitHub-Token: …`) is a name whose colon is a separator.
+    let header = name.starts_with("x-");
+    strong || ((separator == '=' || quoted || header) && weak)
+}
+
+/// `Bearer <credential>` and `Basic <credential>` wherever they appear, not only after
+/// `Authorization:`. The credential must look like one (long, with a digit or a symbol), so the
+/// sentence "basic usage" is left alone.
+fn redact_schemes(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some((at, scheme)) = next_scheme(rest) {
+        let after = at + scheme.len();
+        let tail = &rest[after..];
+        let spaces = tail.len() - tail.trim_start_matches([' ', '\t']).len();
+        let word_end = tail[spaces..]
+            .find(|c: char| !(c.is_ascii_alphanumeric() || "._~+/=-".contains(c)))
+            .unwrap_or(tail.len() - spaces);
+        let word = &tail[spaces..spaces + word_end];
+        let credential = spaces > 0
+            && word.len() >= if scheme == "bearer" { 8 } else { 12 }
+            && word.chars().any(|c| c.is_ascii_digit() || "._~+/=-".contains(c));
+        out.push_str(&rest[..after]);
+        if credential {
+            out.push_str(&tail[..spaces]);
+            out.push_str("[redacted]");
+            rest = &tail[spaces + word_end..];
+        } else {
+            rest = tail;
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// The next whole-word `bearer` or `basic` (any case): its offset, and which, lower-cased.
+fn next_scheme(text: &str) -> Option<(usize, &'static str)> {
+    let lower = text.to_ascii_lowercase();
+    ["bearer", "basic"]
+        .into_iter()
+        .filter_map(|s| {
+            let mut from = 0;
+            while let Some(i) = lower[from..].find(s).map(|i| i + from) {
+                let before = lower[..i].chars().next_back().is_none_or(|c| !c.is_ascii_alphanumeric());
+                let after = lower[i + s.len()..].chars().next().is_none_or(|c| !c.is_ascii_alphanumeric());
+                if before && after {
+                    return Some((i, s));
+                }
+                from = i + s.len();
+            }
+            None
+        })
+        .min_by_key(|(i, _)| *i)
 }
 
 /// The value after the `=` or `:` at `i`, as a span, when the name before it says secret.
 fn secret_value_after(c: &[char], i: usize) -> Option<(usize, usize)> {
+    let blank = |ch: char| matches!(ch, ' ' | '\t');
     let mut j = i;
-    while j > 0 && c[j - 1] == ' ' {
+    while j > 0 && blank(c[j - 1]) {
         j -= 1;
     }
     let quoted = j > 0 && matches!(c[j - 1], '"' | '\'');
     if quoted {
         j -= 1;
+        // JSON inside a JSON string: `\"token\":\"…\"`.
+        if j > 0 && c[j - 1] == '\\' {
+            j -= 1;
+        }
     }
     let end = j;
     while j > 0 && (c[j - 1].is_ascii_alphanumeric() || matches!(c[j - 1], '_' | '-')) {
@@ -157,8 +215,16 @@ fn secret_value_after(c: &[char], i: usize) -> Option<(usize, usize)> {
         return None;
     }
     let mut k = i + 1;
-    while k < c.len() && c[k] == ' ' {
+    while k < c.len() && blank(c[k]) {
         k += 1;
+    }
+    let escaped = c.get(k) == Some(&'\\') && matches!(c.get(k + 1), Some('"' | '\''));
+    if escaped {
+        let (q, start) = (c[k + 1], k + 2);
+        let end = (start..c.len()).find(|&e| c[e] == q || c[e] == '\n').unwrap_or(c.len());
+        // The value ends at its closing quote, and the backslash before it goes with the quote.
+        let end = if end > start && c[end - 1] == '\\' { end - 1 } else { end };
+        return (end > start).then_some((start, end));
     }
     let stops = |ch: char| ch.is_whitespace() || ",;&\"')}]".contains(ch);
     match c.get(k)? {
@@ -356,6 +422,25 @@ pub fn reveal() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn quoted_tabbed_escaped_header_and_bare_bearer_secrets_are_redacted() {
+        for (input, secret) in [
+            ("got Bearer s3cr3tvalue back", "s3cr3tvalue"),
+            ("password:\ts3cr3tvalue", "s3cr3tvalue"),
+            ("secret =\ts3cr3tvalue", "s3cr3tvalue"),
+            (r#"{\"token\":\"s3cr3tvalue\"}"#, "s3cr3tvalue"),
+            ("X-Auth-Token: s3cr3tvalue", "s3cr3tvalue"),
+            ("X-GitHub-Token: s3cr3tvalue", "s3cr3tvalue"),
+            ("Basic dXNlcjpwYXNzd29yZA==", "dXNlcjpwYXNzd29yZA"),
+        ] {
+            let out = redact(input);
+            assert!(!out.contains(secret), "{input:?} -> {out:?}");
+        }
+        let sentence = redact("basic usage of Bearer authentication");
+        assert!(sentence.contains("basic usage") && sentence.contains("authentication"), "{sentence}");
+        assert_eq!(redact("token: expired"), "token: expired", "a sentence is not a secret");
+    }
+
     use super::*;
 
     #[test]
