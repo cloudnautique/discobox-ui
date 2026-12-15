@@ -184,7 +184,7 @@ pub(super) const SCENES: Scenes<State> = &[
         extras_scene(s);
         s.open_audit();
         s.tick(0.0);
-        s.read_audit_body(app::audit_tools::Part::Response);
+        s.read_audit_body(features::audit_tools::Part::Response);
         s.tick(0.0);
         s.jobs.set_inline(false);
     }),

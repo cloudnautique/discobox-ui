@@ -1,6 +1,7 @@
 //! The app's features: each owns its state behind private fields and works through a `Cx`.
 
 pub mod approvals;
+pub mod audit_tools;
 pub mod boxes;
 pub mod chooser;
 pub mod details;

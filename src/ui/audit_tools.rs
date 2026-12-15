@@ -3,8 +3,8 @@
 use super::icons;
 use super::widgets::{button, confirmation, field, icon_button, menu_button, sheet, spinner};
 use crate::app::State;
-use crate::app::audit_tools::{Audit, Part, Session, Tools};
 use crate::client::{AUDIT_SOURCES, AuditRecord};
+use crate::features::audit_tools::{Audit, Part, Session, Tools};
 use crate::theme::{Palette, font};
 use rune::{El, FileDialogOptions, PopupItem, PopupMenu, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Kit, SplitPane};

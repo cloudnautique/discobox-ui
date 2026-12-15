@@ -1,9 +1,9 @@
 //! Independent task reads and the lead's focus and maximization state.
 
-use super::audit_tools::{Session, checked_session, session_screen};
 use super::{BoxRef, Msg, SidebarMode, State};
 use crate::api::Api;
 use crate::client::{ClientError, Result};
+use crate::features::audit_tools::{Session, checked_session, session_screen};
 use crate::model::{Exec, Screen};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

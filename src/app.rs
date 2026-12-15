@@ -6,12 +6,13 @@
 //! own; the sidebar shows one of them or all of them (the scope).
 
 mod approvals_glue;
-pub mod audit_tools;
+
 mod boxes_glue;
 mod chooser_glue;
 mod desktop_glue;
 mod details_glue;
 pub mod editor;
+mod extras_glue;
 mod harness_glue;
 mod home_glue;
 mod hosts_glue;
@@ -93,7 +94,7 @@ pub enum Msg {
     },
     Task(Box<task_rail::Update>),
     Editor(Box<editor::Update>),
-    Extra(audit_tools::Update),
+    Extra(crate::features::audit_tools::Update),
     Services {
         slot: crate::features::services::Slot,
         epoch: u64,
@@ -192,7 +193,7 @@ pub struct State {
     /// The id of the box this app runs in, if it runs in one: the server won't let a box open itself.
     pub own_box: Option<String>,
     pub editor: editor::EditorState,
-    pub extras: audit_tools::WorkspaceExtras,
+    pub extras: crate::features::audit_tools::WorkspaceExtras,
     pub services: crate::features::services::Services,
     pub shells: crate::features::shells::Shells,
     pub approvals: crate::features::approvals::Approvals,

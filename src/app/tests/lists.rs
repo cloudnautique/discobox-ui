@@ -71,7 +71,7 @@ fn worker_approval_rolls_up_to_its_lead_and_opens_the_task_review() {
 
 #[test]
 fn audit_follows_deduplicates_filters_and_exports_a_demo_recording() {
-    use audit_tools::Part;
+    use crate::features::audit_tools::Part;
     let mut s = demo();
     s.select(r("demo-ui"));
     s.open_audit();
