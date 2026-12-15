@@ -411,6 +411,7 @@ pub enum Msg {
     GithubSecrets {
         host: String,
         generation: u64,
+        attempt: u64,
         secrets: Vec<(String, String)>,
     },
     /// The server's GitHub credentials, for naming the one a request would use on Home.
@@ -422,6 +423,7 @@ pub enum Msg {
     GithubDiscarded {
         host: String,
         generation: u64,
+        attempt: u64,
         result: Result<(), ClientError>,
     },
     BoxMeta(Box<onboarding::MetaReply>),
@@ -1391,9 +1393,13 @@ impl State {
             Msg::Proposal(reply) => self.apply_proposal(*reply),
             Msg::ManagerCreated(reply) => self.apply_manager_created(*reply),
             Msg::OnboardingFiles(reply) => self.apply_onboarding_files(*reply),
-            Msg::GithubSecrets { host, generation, secrets } => self.apply_github_secrets(&host, generation, secrets),
+            Msg::GithubSecrets { host, generation, attempt, secrets } => {
+                self.apply_github_secrets(&host, generation, attempt, secrets)
+            }
             Msg::HomeSecrets { host, generation, secrets } => self.apply_home_secrets(&host, generation, secrets),
-            Msg::GithubDiscarded { host, generation, result } => self.apply_github_discarded(&host, generation, result),
+            Msg::GithubDiscarded { host, generation, attempt, result } => {
+                self.apply_github_discarded(&host, generation, attempt, result)
+            }
             Msg::BoxMeta(reply) => self.apply_box_meta(*reply),
             Msg::SignIn(update) => self.apply_signin(*update),
             Msg::PoolResources(target, reply) => self.apply_pool_reply(target, reply),

@@ -49,6 +49,11 @@ pub struct GithubAccess {
     /// The secret made from the pasted token, id and name. It exists before the manager does, so
     /// when the create fails it is kept for *Try again*, or deleted on request.
     pub made: Option<(String, String)>,
+    /// What `made` was routed for. A proposal that has changed since needs its own secret.
+    pub made_for: Option<Reach>,
+    /// A `made` secret the proposal has outgrown: replaced (deleted, then made again) when the
+    /// manager is next created.
+    pub stale: Option<(String, String)>,
     /// Deleting `made` is under way.
     pub discarding: bool,
     pub discard_error: Option<String>,
@@ -62,6 +67,8 @@ pub enum Plan {
     Secret(String, String),
     /// A token to make into a secret first.
     Token(Zeroizing<String>),
+    /// The same, after deleting the secret an earlier proposal made (by id).
+    Replace(String, Zeroizing<String>),
 }
 
 /// What the manager needs of GitHub, by repository: read the upstreams it only watches, push to
@@ -201,6 +208,7 @@ impl State {
         let Some(h) = self.host(&agent.host).filter(|h| h.connection.is_connected()) else { return };
         let Some(project) = h.project_id.clone() else { return };
         let (client, host, generation) = (h.client.clone(), h.id.clone(), h.generation);
+        let attempt = self.shell.onboarding.attempt;
         self.shell.onboarding.github.secrets_read = true;
         self.jobs.spawn(move || {
             let secrets = client
@@ -219,12 +227,27 @@ impl State {
                         .collect()
                 })
                 .unwrap_or_default();
-            Msg::GithubSecrets { host, generation, secrets }
+            Msg::GithubSecrets { host, generation, attempt, secrets }
         });
     }
 
-    pub(super) fn apply_github_secrets(&mut self, host: &str, generation: u64, secrets: Vec<(String, String)>) {
-        if self.host(host).is_some_and(|h| h.generation == generation) {
+    /// Whether an answer for `host` in `attempt` is still for the conversation on screen: the same
+    /// computer's connection, the same onboarding box's computer, and the same attempt.
+    fn is_onboarding_target(&self, host: &str, generation: u64, attempt: u64) -> bool {
+        let o = &self.shell.onboarding;
+        self.host(host).is_some_and(|h| h.generation == generation)
+            && o.attempt == attempt
+            && o.owner_host() == Some(host)
+    }
+
+    pub(super) fn apply_github_secrets(
+        &mut self,
+        host: &str,
+        generation: u64,
+        attempt: u64,
+        secrets: Vec<(String, String)>,
+    ) {
+        if self.is_onboarding_target(host, generation, attempt) {
             self.shell.onboarding.github.secrets = secrets;
         }
     }
@@ -250,6 +273,17 @@ impl State {
         g.choice == Choice::Paste && g.made.is_none() && g.token.text.trim().is_empty()
     }
 
+    /// The proposal changed since a secret was made for it: that secret's routes no longer match
+    /// what the card says, so it is set aside rather than reused.
+    pub(super) fn retire_stale_github_secret(&mut self) {
+        let Some(proposal) = self.shell.onboarding.proposal.clone() else { return };
+        let g = &mut self.shell.onboarding.github;
+        if g.made.is_some() && g.made_for.as_ref() != Some(&Reach::of(&proposal)) {
+            g.stale = g.made.take();
+            g.made_for = None;
+        }
+    }
+
     /// What *Create it* will bind, read from the choice. `None`: a token is wanted and not there.
     pub fn github_plan(&self) -> Option<Plan> {
         let g = &self.shell.onboarding.github;
@@ -260,9 +294,10 @@ impl State {
             }
             Choice::Paste => match &g.made {
                 Some((id, name)) => Some(Plan::Secret(id.clone(), name.clone())),
-                None => Some(g.token.text.trim().to_owned())
-                    .filter(|t| !t.is_empty())
-                    .map(|t| Plan::Token(Zeroizing::new(t))),
+                None => Some(g.token.text.trim().to_owned()).filter(|t| !t.is_empty()).map(|t| match &g.stale {
+                    Some((old, _)) => Plan::Replace(old.clone(), Zeroizing::new(t)),
+                    None => Plan::Token(Zeroizing::new(t)),
+                }),
             },
         }
     }
@@ -287,6 +322,7 @@ impl State {
         let Some(h) = self.host(&agent.host).filter(|h| h.connection.is_connected()) else { return };
         let Some(project) = h.project_id.clone() else { return };
         let (client, host, generation) = (h.client.clone(), h.id.clone(), h.generation);
+        let attempt = self.shell.onboarding.attempt;
         let g = &mut self.shell.onboarding.github;
         g.discarding = true;
         g.discard_error = None;
@@ -294,12 +330,12 @@ impl State {
             let mut request = Request::new(Operation::DeleteSecret).project(project);
             request.secret_id = Some(secret);
             let result = client.perform(&request).map(drop);
-            Msg::GithubDiscarded { host, generation, result }
+            Msg::GithubDiscarded { host, generation, attempt, result }
         });
     }
 
-    pub(super) fn apply_github_discarded(&mut self, host: &str, generation: u64, result: Result<()>) {
-        if self.host(host).is_none_or(|h| h.generation != generation) {
+    pub(super) fn apply_github_discarded(&mut self, host: &str, generation: u64, attempt: u64, result: Result<()>) {
+        if !self.is_onboarding_target(host, generation, attempt) {
             return;
         }
         let g = &mut self.shell.onboarding.github;
@@ -326,7 +362,19 @@ pub fn create_with_access(
     let secret = match plan {
         Plan::Nothing => None,
         Plan::Secret(id, _) => Some(id),
-        Plan::Token(token) => {
+        plan @ (Plan::Token(_) | Plan::Replace(..)) => {
+            let token = match plan {
+                Plan::Replace(old, token) => {
+                    // What the earlier proposal made goes first; one that is already gone is no
+                    // reason to stop.
+                    let mut delete = Request::new(Operation::DeleteSecret).project(project);
+                    delete.secret_id = Some(old);
+                    let _ = client.perform(&delete);
+                    token
+                }
+                Plan::Token(token) => token,
+                _ => unreachable!("matched above"),
+            };
             let name = secret_name(repo);
             let mut create = Request::new(Operation::CreateSecret).project(project);
             create.payload = Some(secret_payload(reach, &name));

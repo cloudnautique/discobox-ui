@@ -558,6 +558,13 @@ pub struct Onboarding {
     pub manager_meta: Option<MetaPending>,
 }
 
+impl Onboarding {
+    /// The computer the conversation's box is on.
+    pub(crate) fn owner_host(&self) -> Option<&str> {
+        self.owner.as_ref().map(|o| o.host.as_str())
+    }
+}
+
 pub struct Reply {
     host: String,
     generation: u64,
@@ -1174,6 +1181,7 @@ impl State {
                     o.create_error = None;
                 }
                 o.proposal = next;
+                self.retire_stale_github_secret();
             }
             Err(e) => crate::diag::log_changed(
                 "proposal.read",
@@ -1336,6 +1344,8 @@ impl State {
                 // The secret exists now: the token has done its work, and a retry reuses the secret.
                 let g = &mut self.shell.onboarding.github;
                 g.made = Some(made);
+                g.made_for = Some(super::github_access::Reach::of(&reply.proposal));
+                g.stale = None;
                 g.token.replace_text("");
             }
         }
@@ -1741,6 +1751,81 @@ mod tests {
         });
         assert!(trail.0.is_none() && trail.1.contains("draft.json did not parse (33 bytes)"), "{}", trail.1);
         assert!(!trail.1.contains("hunter2"), "{}", trail.1);
+    }
+
+    fn two_computers() -> State {
+        let lab = crate::app::Host::new(
+            "lab",
+            "Lab",
+            "demo://",
+            true,
+            std::sync::Arc::new(crate::client::DemoClient::new(false)),
+        );
+        let mut s = State::new(vec![crate::hosts::demo(), lab], Prefs::default());
+        s.jobs.set_inline(true);
+        s.connect_all();
+        s.tick(0.0);
+        s.tick(0.0);
+        s
+    }
+
+    /// A secrets read or a discard that finishes after the conversation moved to another computer
+    /// (or another attempt) must not change what is on screen now.
+    #[test]
+    fn a_late_github_secret_answer_from_another_computer_is_dropped() {
+        let mut s = two_computers();
+        let on_demo = BoxRef::new("demo", "demo-ui");
+        let on_lab = BoxRef::new("lab", "demo-ui");
+        s.set_onboarding_agent(&on_demo);
+        let (demo_gen, first) = (s.hosts[0].generation, s.shell.onboarding.attempt);
+        s.set_onboarding_agent(&on_lab);
+        let now = s.shell.onboarding.attempt;
+        let lab_gen = s.hosts[1].generation;
+        let mine = vec![("lab-secret".to_owned(), "github-lab".to_owned())];
+
+        // Demo's read lands after the switch: right connection for demo, wrong conversation.
+        s.apply_github_secrets("demo", demo_gen, first, vec![("demo-secret".into(), "github-demo".into())]);
+        assert!(s.shell.onboarding.github.secrets.is_empty(), "the other computer's credentials are not offered");
+        // Even stamped with the current attempt, a reply from a computer that isn't the target is dropped.
+        s.apply_github_secrets("demo", demo_gen, now, vec![("demo-secret".into(), "github-demo".into())]);
+        assert!(s.shell.onboarding.github.secrets.is_empty());
+        s.apply_github_secrets("lab", lab_gen, now, mine.clone());
+        assert_eq!(s.shell.onboarding.github.secrets, mine, "the target's own answer lands");
+
+        // A discard for the old conversation doesn't clear this one's saved-token state.
+        s.shell.onboarding.github.made = Some(("m".into(), "github-x".into()));
+        s.shell.onboarding.github.discarding = true;
+        s.apply_github_discarded("demo", demo_gen, first, Ok(()));
+        assert!(s.shell.onboarding.github.made.is_some() && s.shell.onboarding.github.discarding);
+        s.apply_github_discarded("lab", lab_gen, now, Ok(()));
+        assert!(s.shell.onboarding.github.made.is_none());
+    }
+
+    /// A saved secret was routed for the first proposal; a changed one needs its own, so a retry
+    /// doesn't bind a secret whose reach differs from what the card says.
+    #[test]
+    fn a_secret_made_for_an_earlier_proposal_is_replaced_not_reused() {
+        use crate::app::github_access::{Choice, Plan, Reach};
+        let mut s = State::new(vec![crate::hosts::demo()], Prefs::default());
+        s.set_onboarding_agent(&BoxRef::new("demo", "demo-api"));
+        let first = Proposal::parse(r#"{"name":"m","repo":"a/b","job":"j","ready":true}"#).unwrap();
+        let wider =
+            Proposal::parse(r#"{"name":"m","repo":"a/b","watch":["a/b","a/c"],"job":"j","ready":true}"#).unwrap();
+        s.apply_proposal(reply(&s, Some(first.clone())));
+        let g = &mut s.shell.onboarding.github;
+        g.choice = Choice::Paste;
+        g.made = Some(("sec_1".into(), "github-a-b".into()));
+        g.made_for = Some(Reach::of(&first));
+        assert!(matches!(s.github_plan(), Some(Plan::Secret(id, _)) if id == "sec_1"), "unchanged: reused");
+        // The same proposal read again changes nothing.
+        s.apply_proposal(reply(&s, Some(first)));
+        assert!(s.shell.onboarding.github.made.is_some());
+        // A changed one retires it: a token is wanted again, and it replaces the old secret.
+        s.apply_proposal(reply(&s, Some(wider)));
+        assert!(s.shell.onboarding.github.made.is_none(), "not reused");
+        assert!(s.github_needs_token(), "a token is asked for again");
+        s.shell.onboarding.github.token.replace_text("ghp_new");
+        assert!(matches!(s.github_plan(), Some(Plan::Replace(old, _)) if old == "sec_1"));
     }
 
     /// A reconnect while a proposal read is in flight drops that read's reply; the marker for it
