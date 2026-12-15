@@ -34,9 +34,6 @@ pub struct Computer {
 #[derive(Default)]
 pub struct Usage {
     computers: BTreeMap<String, Computer>,
-    show_details: bool,
-    show_about: bool,
-    resize_origin: Option<f64>,
 }
 
 impl Usage {
@@ -50,33 +47,6 @@ impl Usage {
         &mut self.computers
     }
 
-    /// The details sheet is open.
-    pub fn show_details(&self) -> bool {
-        self.show_details
-    }
-
-    pub fn set_details(&mut self, open: bool) {
-        self.show_details = open;
-    }
-
-    /// The "About usage" text is open.
-    pub fn show_about(&self) -> bool {
-        self.show_about
-    }
-
-    pub fn toggle_about(&mut self) {
-        self.show_about = !self.show_about;
-    }
-
-    /// Where the shelf's height was when a drag on its handle began.
-    pub fn resize_origin(&self) -> Option<f64> {
-        self.resize_origin
-    }
-
-    pub fn set_resize_origin(&mut self, origin: Option<f64>) {
-        self.resize_origin = origin;
-    }
-
     /// Any computer is being read.
     pub fn reading(&self) -> bool {
         self.computers.values().any(|c| c.reading)
@@ -86,30 +56,10 @@ impl Usage {
         self.computers.values().filter(|h| !h.reading && h.next.is_finite()).map(|h| h.next).reduce(f64::min)
     }
 
-    /// The shelf's chevron: shows or hides it, and reads when it opens.
-    pub fn toggle(&mut self, cx: &mut Cx) {
-        cx.patch_prefs(|p| p.harness_usage_expanded = !p.harness_usage_expanded);
-        if cx.prefs().harness_usage_expanded {
-            self.refresh(cx);
-        }
-    }
-
-    /// Reads every computer now.
-    pub fn refresh(&mut self, cx: &mut Cx) {
-        for computer in self.computers.values_mut() {
-            computer.next = cx.now;
-        }
-        let now = cx.now;
-        self.tick(cx, now, true);
-    }
-
     fn interval(&self, v: &View) -> Option<f64> {
         let policy = v.prefs.discobox_refresh_policy;
-        // The new shell's pill bar and panel show the reading on every box, so it is read always.
-        if !v.managers_shell() && !self.show_details && (!v.prefs.harness_usage_expanded || !v.prefs.sidebar_visible)
-            || policy.manual
-            || policy.pause_usage
-        {
+        // The pill bar and panel show the reading on every box, so it is read always.
+        if policy.manual || policy.pause_usage {
             return None;
         }
         match v.presence {
@@ -211,5 +161,29 @@ mod tests {
         let c = &state.usage.computers["demo"];
         let reading = &c.snapshot.readings["demo-harness"];
         assert_eq!(reading.windows.iter().map(|w| w.used).collect::<Vec<_>>(), vec![38.0, 62.0]);
+    }
+
+    /// The only gate on usage reads: the window is shown (not hidden) and reads are neither manual
+    /// nor paused for usage. A closed sidebar or a tucked panel doesn't stop them.
+    #[test]
+    fn usage_is_read_whenever_the_window_shows_unless_reads_are_manual_or_paused() {
+        let mut state = State::new(vec![crate::hosts::demo()], Default::default());
+        state.jobs.set_inline(true);
+        state.connect_all();
+        for _ in 0..6 {
+            state.tick(0.0);
+        }
+        assert!(state.usage_wake().is_some(), "a normal window reads usage");
+        state.prefs.sidebar_visible = false;
+        assert!(state.usage_wake().is_some(), "a hidden sidebar doesn't pause it");
+        state.prefs.discobox_refresh_policy.pause_usage = true;
+        assert!(state.usage_wake().is_none(), "pause usage stops the reads");
+        state.prefs.discobox_refresh_policy.pause_usage = false;
+        state.prefs.discobox_refresh_policy.manual = true;
+        assert!(state.usage_wake().is_none(), "manual refresh stops the scheduled reads");
+        state.prefs.discobox_refresh_policy.manual = false;
+        assert!(state.usage_wake().is_some());
+        state.prefs.discobox_refresh_policy.pause_details = true;
+        assert!(state.usage_wake().is_some(), "pausing details leaves usage alone");
     }
 }

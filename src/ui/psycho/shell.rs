@@ -197,7 +197,7 @@ pub struct ShellSidebarModel {
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub harness_card: Option<FootCard>,
-    /// The brand row opens the app menu (View › Classic View, Settings): no menu bar here.
+    /// The brand row opens the app menu (Settings and the rest of the app menu): no menu bar here.
     pub menu: bool,
     /// Status lights may spin.
     pub animate: bool,

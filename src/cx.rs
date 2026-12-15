@@ -244,10 +244,6 @@ impl<'a> View<'a> {
         }
     }
 
-    pub fn managers_shell(&self) -> bool {
-        self.shell.is_some_and(|s| s.managers_shell(self.prefs))
-    }
-
     pub fn page(&self) -> Page {
         self.shell.map(Shell::page).unwrap_or_default()
     }

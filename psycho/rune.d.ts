@@ -137,7 +137,6 @@ declare module "@rune/ui" {
   export interface IconProps { key?: string; size?: number; color?: Color }
   export interface SpinnerProps { key?: string; size?: number }
   export interface WrapAnywhereProps { key?: string; font?: FontName; color?: Color; selectable?: boolean }
-  export interface UsageResizeProps { key?: string }
   export interface PanelGripProps { key?: string }
   export interface StatusLightProps {
     key?: string;
@@ -210,8 +209,6 @@ declare namespace JSX {
     spinner: import("@rune/ui").SpinnerProps;
     /** Text that may break inside a word (addresses, errors): `El::wrap_anywhere`. */
     wrapAnywhere: import("@rune/ui").WrapAnywhereProps & { children: string };
-    /** The usage shelf's resize handle (a drag, kept in Rust). */
-    usageResize: import("@rune/ui").UsageResizeProps;
     panelGrip: import("@rune/ui").PanelGripProps;
     /** One choice of a few, as a radio group (`widgets::segmented`). */
     segmented: import("@rune/ui").SegmentedProps;

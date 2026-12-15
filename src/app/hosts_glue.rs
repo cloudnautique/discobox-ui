@@ -74,14 +74,23 @@ impl State {
         self.hosting(|h, cx| h.refresh_host(cx, host_id));
     }
 
+    /// Hosts in scope that need the recovery banner: recovering or needing action.
+    pub fn troubled_hosts(&self) -> Vec<&super::Host> {
+        self.scoped_hosts()
+            .filter(|h| {
+                matches!(h.connection(), super::Connection::Recovering { .. } | super::Connection::NeedsAction(_))
+            })
+            .collect()
+    }
+
     /// Bring the hosts in line with the configured ones.
     pub fn sync_hosts(&mut self, configured: Vec<Host>, show_boxes_for: Option<&str>) {
         self.hosting(|h, cx| h.sync(cx, configured, show_boxes_for));
     }
 
     /// Settings › Connections changed while the first-run fallback demo runs. The connections are
-    /// saved to the real preferences file, with the look the person picked in the demo (View >
-    /// Classic View) and nothing else of it (its selection, scope and panes never are), and once they yield a real computer the demo ends. True when it did.
+    /// saved to the real preferences file and nothing else of the demo's (its selection, scope and
+    /// panes never are), and once they yield a real computer the demo ends. True when it did.
     pub(crate) fn leave_fallback_demo(&mut self) -> bool {
         let Some(path) = self.fallback_prefs.clone() else { return false };
         let mut real = match crate::prefs::Prefs::load_from(&path) {
@@ -92,9 +101,6 @@ impl State {
             }
         };
         real.saved_connections = self.prefs.saved_connections.clone();
-        // The look the person picked in the demo (View > Classic View) is theirs to keep.
-        real.shell_layout = self.prefs.shell_layout;
-        real.shell_layout_chosen = self.prefs.shell_layout_chosen;
         if let Err(e) = real.save_to(&path) {
             self.notice = Some((format!("Couldn’t save the computer: {e}"), true));
             return false;

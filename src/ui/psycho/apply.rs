@@ -8,36 +8,18 @@ use rune::Tx;
 /// Runs one action from a script against `State`.
 pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
     match action {
-        Action::SetSection { .. }
-        | Action::CloseInspector {}
-        | Action::RefreshServices {}
+        Action::RefreshServices {}
         | Action::ReconnectPorts {}
         | Action::OpenDesktop {}
         | Action::OpenPort { .. }
         | Action::PortMenu { .. }
         | Action::CopyAddress { .. } => inspector::apply(s, action, tx),
-        Action::TaskServices { pane, action } => {
-            if s.task_services_key().as_deref() == Some(pane.as_str()) {
-                inspector::apply_services(s, s.task_service_slot(), *action, tx);
-            }
-        }
-        Action::ToggleUsage {} | Action::UsageDetails {} => usage::apply(s, action),
         Action::SelectBox { .. }
         | Action::Boxes { action: BoxesAction::Confirm { .. } }
-        | Action::ToggleGroup { .. }
         | Action::Boxes { action: BoxesAction::ToggleArchived {} }
         | Action::Boxes { action: BoxesAction::PickArchived { .. } }
         | Action::Boxes { action: BoxesAction::PickAllArchived {} }
-        | Action::Boxes { action: BoxesAction::PurgePicked {} }
-        | Action::SetFilter { .. }
-        | Action::ClearFilters {} => boxes::apply(s, action, tx),
-        Action::SetScope { .. } => connections::apply(s, action),
-        Action::OpenLead { .. } | Action::ToggleInboxSection { .. } | Action::SetInboxFilter { .. } => {
-            work::apply(s, action)
-        }
-        Action::OpenTask { .. } | Action::ToggleTaskServices {} | Action::OpenTaskLink { .. } => {
-            tasks::apply(s, action, tx)
-        }
+        | Action::Boxes { action: BoxesAction::PurgePicked {} } => boxes::apply(s, action, tx),
         Action::Shell { action: ShellAction::WorkerTab { .. } } | Action::ShowEarlierSteps {} => {
             activity::apply(s, action)
         }
@@ -58,9 +40,6 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::ToggleFiles {}
         | Action::ToggleDetails {}
         | Action::OpenDesktopWindow {}
-        | Action::OpenEditor { .. }
-        | Action::EditorMenu {}
-        | Action::ToolsMenu {}
         | Action::BoxMenu { .. } => workspace::apply(s, action, tx),
         // The Settings window's (`settings::apply`).
         Action::SetSettingsTab { .. }
@@ -92,7 +71,6 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::SetPref { .. }
         | Action::TestNotification {}
         | Action::RestoreNormalRefresh {}
-        | Action::CompactRailMenu {}
         | Action::SaveKeybindings {}
         | Action::RestoreKeybindings {}
         | Action::LeaderMenu {}

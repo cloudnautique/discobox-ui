@@ -47,7 +47,7 @@ fn editor_fixture() -> State {
         }))
         .unwrap(),
     );
-    let mut state = State::new(vec![host], crate::prefs::Prefs::classic());
+    let mut state = State::new(vec![host], crate::prefs::Prefs::default());
     state.jobs.set_inline(true);
     state.selection.set_for_test(Some(BoxRef::new("fixture", "box")));
     state
@@ -55,25 +55,19 @@ fn editor_fixture() -> State {
 
 #[test]
 fn editor_open_waits_for_the_first_snapshot() {
-    use rune::{Env, Runtime};
-
-    let mut rt = Runtime::new(editor_fixture(), crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
-    rt.frame(0.0);
-    assert!(rt.accessibility_json().to_string().contains("Looking for editors…"));
-
-    rt.state.begin_editor(Editor::Zed);
-    assert!(rt.state.editor.intent.is_none());
-    let id = rt.state.editor.discovery_id;
+    let mut state = editor_fixture();
+    state.begin_editor(Editor::Zed);
+    assert!(state.editor.looking_for_editors());
+    assert!(state.editor.intent.is_none());
+    let id = state.editor.discovery_id;
     let launcher = PathBuf::from("/fixture/zed");
-    assert!(!discover(&mut rt.state, id.wrapping_sub(1), Vec::new(), None));
-    assert!(discover(&mut rt.state, id, vec![(Editor::Zed, launcher.clone())], None));
-    let intent = rt.state.editor.intent.as_ref().unwrap();
+    assert!(!discover(&mut state, id.wrapping_sub(1), Vec::new(), None));
+    assert!(discover(&mut state, id, vec![(Editor::Zed, launcher.clone())], None));
+    let intent = state.editor.intent.as_ref().unwrap();
     assert_eq!(intent.target, BoxRef::new("fixture", "box"));
     assert_eq!(intent.launcher, launcher);
     assert!(matches!(intent.stage, Stage::Locate));
-    rt.invalidate();
-    rt.frame(0.0);
-    assert!(!rt.accessibility_json().to_string().contains("Looking for editors…"));
+    assert!(!state.editor.looking_for_editors());
 }
 
 #[test]
@@ -101,7 +95,7 @@ fn queued_open_is_discarded_if_the_selected_box_changes() {
 
 #[test]
 fn editor_discovery_uses_the_latest_worker_snapshot() {
-    let mut state = State::new(Vec::new(), crate::prefs::Prefs::classic());
+    let mut state = State::new(Vec::new(), crate::prefs::Prefs::default());
     state.jobs.set_inline(true);
     state.discover_editors(true);
     let first = state.editor.discovery_id;

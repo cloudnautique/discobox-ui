@@ -62,10 +62,9 @@ fn the_ports_pill_counts_every_forward_the_services_tab_lists() {
     says(&scene(open_box("demo-ui")), &[&format!("{listed} ports")]);
 }
 
-/// One place shows a box's facts: the panel. Its sections are built from the same models the
-/// separate Details view used, so the pill, the panel and the classic inspector can't disagree.
+/// One place shows a box's facts: the panel, whose pill and sections read the same models.
 #[test]
-fn the_panel_shows_the_desktop_ports_and_facts_the_details_view_showed() {
+fn the_panel_shows_the_desktop_ports_and_facts() {
     let mut s = open_box("demo-ui");
     s.open_panel(PanelTab::Services);
     let a11y = scene(s);
@@ -81,8 +80,6 @@ fn the_panel_shows_the_desktop_ports_and_facts_the_details_view_showed() {
     let a11y = scene(s);
     says(&a11y, &["Open Desktop"]);
     never_says(&a11y, &["No services yet"]);
-    // The inspector (classic) says the same of the same box.
-    says(&scene(demo("demo-ui", "services")), &["Open Desktop", "Box 6900 \u{b7} HTTP"]);
     // Details: the facts and tags, identical to the inspector's model.
     let s = open_box("demo-ui");
     let (h, b) = s.selected_box().unwrap();

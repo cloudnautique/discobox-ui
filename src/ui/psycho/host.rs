@@ -201,11 +201,6 @@ pub(super) fn options(
             .props(|name| matches!(name, "menu" | "host" | "box" | "computer")),
         )
         .node(
-            // The usage shelf's resize handle: a drag, which stays in Rust.
-            HostNode::new("usageResize", |args| Ok(super::super::usage::resize_handle(&Palette::new(args.dark()))))
-                .props(|_| false),
-        )
-        .node(
             // The floating panel's grip: a drag, which stays in Rust.
             HostNode::new("panelGrip", |args| Ok(panel::grip(&Palette::new(args.dark())))).props(|_| false),
         )

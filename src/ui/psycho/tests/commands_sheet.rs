@@ -2,7 +2,7 @@ use super::*;
 use crate::keys::{AppAction, Command};
 
 fn open() -> State {
-    let mut s = demo("demo-ui", "services");
+    let mut s = demo("demo-ui");
     s.commands_open = true;
     s
 }
@@ -29,7 +29,7 @@ fn a_leader_command_closes_the_sheet_and_runs() {
     rt.frame(0.5);
     assert!(!rt.state.commands_open, "Tools left the sheet open");
     // Refused once the sheet is closed.
-    let mut s = demo("demo-ui", "services");
+    let mut s = demo("demo-ui");
     super::commands::apply(&mut s, Action::RunCommand { command: Command::Help }, None);
     assert!(!s.commands_open);
 }

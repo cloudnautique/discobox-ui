@@ -40,7 +40,7 @@ pub struct SignInModel {
 
 /// The sign-in page is the page showing.
 pub fn shown(s: &State) -> bool {
-    s.managers_shell() && s.shell.page() == Page::SignIn && s.signin().is_some()
+    s.shell.page() == Page::SignIn && s.signin().is_some()
 }
 
 pub fn model(s: &State, animate: bool) -> SignInModel {

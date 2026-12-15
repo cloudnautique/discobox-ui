@@ -15,9 +15,6 @@ pub enum SourceDelivery {
     Failed(String),
 }
 
-/// What the workspace says while a box waits for its source (`ProvisionStatus`, awaiting_source).
-pub const WAITING_FOR_SOURCE: &str = "waiting for source delivery";
-
 /// What the server said when it made a box, as far as getting its repository to it goes: which
 /// box, on which server and project, and whether the repository waits in the server's cache. It
 /// travels with the box (not read back from the inventory, which an event may have filled in
@@ -106,19 +103,4 @@ pub fn delivered(
             false
         }
     }
-}
-
-/// Why a box that is not running yet is not: delivery trouble first, else what it waits on.
-pub fn preparation_status(
-    deliveries: &HashMap<BoxRef, SourceDelivery>,
-    target: &BoxRef,
-    b: &Sandbox,
-) -> Option<String> {
-    if let Some(SourceDelivery::Failed(message)) = deliveries.get(target) {
-        return Some(message.clone());
-    }
-    b.preparation_status
-        .clone()
-        .filter(|p| !p.is_empty())
-        .or_else(|| b.is_awaiting_source().then(|| WAITING_FOR_SOURCE.to_string()))
 }

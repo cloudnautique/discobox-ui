@@ -13,7 +13,6 @@ pub fn model(w: &Settings) -> Option<SettingsModel> {
         mac: cfg!(target_os = "macos"),
         theme: p.app_appearance.into(),
         confirm_shell_close: p.confirm_shell_close,
-        compact_rail: p.inspector_compact_rail,
         approval_notifications: p.approval_notifications_enabled,
         box_attention_notifications: p.box_attention_notifications_enabled,
         testing_notification: w.testing_notifications,

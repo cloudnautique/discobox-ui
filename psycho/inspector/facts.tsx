@@ -1,5 +1,4 @@
-// A box's facts and tags: what the separate Details view listed, now shown in the panel's Details
-// section (and in the classic inspector's Box and Tags sections, so both say the same).
+// A box's facts and tags, shown in the panel's Details section.
 import type { Fact as BoxFact, Tag } from "../model";
 import { CALLOUT_MEDIUM, CALLOUT_SECONDARY, HEADLINE } from "../kit/text";
 import { Fact } from "../kit/rows";

@@ -77,7 +77,7 @@ impl Home {
     /// Home is the page showing: chosen from the sidebar, or what is left when no box is open.
     pub fn showing(&self, v: &View) -> bool {
         use crate::features::shell::Page;
-        v.managers_shell() && matches!(v.page(), Page::Home | Page::Box) && v.selected_box().is_none()
+        matches!(v.page(), Page::Home | Page::Box) && v.selected_box().is_none()
     }
 
     /// Compares a computer's new listing with the last one and adds what changed to the feed.

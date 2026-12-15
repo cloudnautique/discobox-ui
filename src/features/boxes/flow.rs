@@ -225,7 +225,7 @@ impl Boxes {
             cx.emit(Effect::GoLiveIfSelected(target.clone()));
         }
         if result.is_ok() && action == "archive" {
-            self.archived(&cx.view(), &target);
+            self.archived(&target);
         }
         if let Some(sheet) = sheet {
             if result.is_ok() && action == "purge" {

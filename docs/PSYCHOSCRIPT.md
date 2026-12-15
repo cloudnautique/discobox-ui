@@ -90,7 +90,7 @@ Privacy & Security › Open Anyway). The zip's `README.txt` says the same.
 
 Edit `psycho/**/*.tsx` and save: the window redraws in a few milliseconds and keeps its state.
 A save that doesn't compile keeps the last working view and logs the error to the terminal.
-Started without `--psycho-dir`, it runs its built-in scripts and says so under the toolbar.
+Started without `--psycho-dir`, it runs its built-in scripts and says so under the sidebar.
 
 **Type-check with only Node.** `psycho/model.ts` (the Rust types) and `psycho/rune.d.ts` are
 committed, so your editor gets types and completion from them, and:
@@ -101,7 +101,7 @@ npx -p typescript@5.9.3 tsc -p psycho
 
 **Keep the build and your checkout together.** The build compares your folder's
 `psycho/model.ts` with the one it was built from, at start and after every reload. When they
-differ it says "This build doesn’t match your scripts…" under the toolbar, with both hashes.
+differ it says "This build doesn’t match your scripts…" under the sidebar, with both hashes.
 Your scripts may then use fields this build doesn't send. Build Discobox Dev for your commit.
 
 **What still needs Rust.** A script sees only the model Rust sends and can only ask for the
@@ -175,10 +175,8 @@ model type and its actions:
   action, the demo), and `scene_*` tests per view.
 
 **Order.** One PR for the `boxes` and `connections` areas with the sidebar rows on them (a
-`virtualList`), then the inbox rows and the workspace header on the same areas, then
-`services` and `usage` folded into the area layout (the inspector and shelf keep working
-throughout), then `settings` with its pages, then the New box sheet (its text inputs as host
-nodes). Task rail cards wait for the task pane work (#64, `feat/task-pane-tabs`) to land.
+`virtualList`), then `services` and `usage` folded into the area layout, then `settings` with its pages, then the New box sheet (its text inputs as host
+nodes).
 
 ## Porting a view
 
@@ -204,16 +202,11 @@ Order from the spike report: read-mostly views first.
 
 | View | Script | Status |
 | --- | --- | --- |
-| Inspector (Services, Box, Tags) | `psycho/inspector/` | ✅ Scripted. Moved at pixel and accessibility parity in 14 scenes; the Rust view is removed, and `scene_inspector_*` plus behaviour tests cover it. |
-| Usage shelf | `psycho/usage/` | ✅ Scripted. Moved at pixel and accessibility parity in 7 scenes; the Rust shelf is removed. The resize handle stays a Rust host node (`usageResize`), and the Details sheet stays Rust. |
-| Sidebar box list (`virtualList`) | `psycho/boxes/list.tsx` | ✅ Scripted on the `boxes` and `connections` areas. Moved at pixel and accessibility parity in 15 scenes (groupings, collapsed group, multiple selection, pending, empty, filtered, archived, loading, light); the Rust list is removed. Then switched to `virtualList`. |
-| Workspace header and stopped bar | `psycho/workspace/header.tsx` | ✅ Scripted on the `boxes` area plus the workspace's state. Moved at pixel and accessibility parity in 13 scenes (running, stopped, failed, Files, desktop opening, pending, starting, preparing, editors, light); the Rust views are removed. Menus stay Rust popups (`editorMenu`, `toolsMenu`, `boxMenu`). |
+| Details and Services (the panel's sections) | `psycho/inspector/`, `psycho/panel/` | ✅ Scripted. The classic inspector view is removed; its models feed the panel. |
 | Commands sheet | `psycho/commands/sheet.tsx` | ✅ Scripted (`commands.rs`). Moved at pixel and accessibility parity in 3 scenes; the Rust lists are removed. The sheet frame and its Done button (the default button) stay Rust. |
 | Pool resources sheet | `psycho/pool/sheet.tsx` | ✅ Scripted. Moved at pixel and accessibility parity in 15 scenes (running and stopped boxes, a selected box, sorted, Stop and Clear Caches confirmations, busy, reading, no pools, error and notice, reconnected, outside the demo with an unplaced box; light and dark); the Rust view is removed. The modal sheet, the pool and sort menus, and the Network & Trust page (it edits text) stay Rust. |
-| Work inbox rows (`virtualList`) | `psycho/boxes/inbox.tsx` | ✅ Scripted on the `boxes` area's inbox model (`work.rs`). Moved at pixel and accessibility parity in 17 scenes; the Rust rows are removed. |
 | Settings window (all tabs, the tab bar, the connection editor, remove dialog and credential sheet) and harness window | `psycho/settings/` | ✅ Scripted on the `settings` area, in the Settings window's own script (`PsychoUi::start_settings`, `render_in::<Settings>`). Moved at pixel and accessibility parity in 15 scenes, dark and light; the Rust pages are removed. Switches are a Rust host node (`switch`). Text fields (Keybindings, the computer name) are Rust elements handed to the script for each render (`slot`, `psycho::with_slots`), with their text, caret and focus in the model hash. A connection's menu is a Rust popup (`contextMenu menu="connection"`). The tab bar is scripted too (`psycho/settings/tabs.tsx`, 3 more scenes); its window drag stays Rust. The connection editor and the remove dialog are scripted (`psycho/settings/sheets.tsx`, 6 more scenes) inside Rust sheet frames, whose footers keep the default buttons (Save, Remove). Harnesses and Credentials are scripted too (`psycho/settings/catalog.tsx`, 5 more scenes): every tab is a TSX page. The credential sheet's body (details, route editor, save review, rotation, deletion) is scripted too (`psycho/settings/credential.tsx`, 13 more scenes, and the Rust body is removed); its title, every footer button and the token's secure field stay Rust, and the token is never in the model or its hash. The harness window's body (saved login, configuration, new box defaults, saving from a box, the review with its file comparison, and the discard confirmation) is scripted too (`psycho/settings/harness.tsx` on `harness.rs`, 15 more scenes, and the Rust body is removed); its title, subtitle and footer (Save changes, Discard changes, Check again, Refresh saved state, Done) stay Rust, and the source box menu is a Rust popup. |
 | New box sheet | `psycho/newbox/view.tsx` | ✅ Scripted (`new_box.rs`). Moved at pixel and accessibility parity in 48 scenes plus three window sizes (light and dark, every pool health level, harness choices, repository, a long prompt, manager access, secrets, validation errors, loading and creating); the Rust view is removed. The modal frame, the text fields (repository, prompt, each secret's three, as `slot`s with their text, caret and focus in the model hash) and the Create button (the default button) stay Rust. The five menus are Rust popups opened by `newBoxMenu`. A secret's token is never in the model or its hash. Creating a box is demo-only. |
-| Task rail cards | `psycho/tasks/list.tsx` | ✅ Scripted on the workspace's task list model (`ui::psycho::tasks`). Moved at pixel and accessibility parity in 14 scenes (the demo's stopped task, the selected task's disabled card, a worker needing approval, working, idle and failed tasks, issue and PR links, a repository that isn't `owner/name`, no task boxes, the narrow stacked layout; dark and light); the Rust cards are removed, and `scene_task_rail*` plus behaviour tests cover them. The Rust cards had no tooltip or description, so none was lost. The rail's frame (side by side, or stacked under 760 points), the task pane and its header, and the network pane header stay Rust in `ui::task_rail`. |
 
 ## Rune gaps we work around
 

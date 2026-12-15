@@ -59,15 +59,6 @@ impl Selection {
         }
     }
 
-    /// Pick these boxes (select-all) and look at the first.
-    pub fn pick_all(&mut self, cx: &mut Cx, targets: Vec<BoxRef>) {
-        self.picks = targets;
-        if let Some(first) = self.picks.first().cloned() {
-            self.anchor = Some(first.clone());
-            self.select(cx, first, false);
-        }
-    }
-
     /// Pick these boxes without looking at any (a scene).
     pub fn set_picks(&mut self, targets: Vec<BoxRef>) {
         self.picks = targets;

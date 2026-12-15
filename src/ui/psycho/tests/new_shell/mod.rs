@@ -1,13 +1,10 @@
 use super::*;
 use crate::features::shell::{ManagerTab, PanelTab};
-use crate::prefs::ShellLayout;
 use crate::ui::parity;
 
 /// The demo in the new shell: boxes listed, harnesses and approvals read.
 pub(super) fn shell() -> State {
     let mut s = State::new(vec![crate::hosts::demo()], Prefs::default());
-    s.prefs.shell_layout = ShellLayout::Managers;
-    s.prefs.inspector_open = false;
     s.jobs.set_inline(true);
     s.connect_all();
     for _ in 0..8 {
@@ -253,6 +250,7 @@ mod approvals;
 mod approvals_bound;
 mod harnesses_tests;
 mod header;
+mod header_guard_tests;
 mod home_tests;
 mod managers_tests;
 mod onboarding_computers;
@@ -260,6 +258,7 @@ mod onboarding_confirm;
 mod onboarding_create;
 mod onboarding_resume;
 mod onboarding_tests;
+mod panel_services_tests;
 mod panel_tests;
 mod purge;
 mod recognise;

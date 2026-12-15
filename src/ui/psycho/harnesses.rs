@@ -214,7 +214,7 @@ pub(super) fn usage_page(s: &State) -> UsagePageModel {
 
 pub fn shown(s: &State) -> Option<HarnessTab> {
     match s.shell.page() {
-        Page::Harnesses(tab) if s.managers_shell() => Some(tab),
+        Page::Harnesses(tab) => Some(tab),
         _ => None,
     }
 }
@@ -311,9 +311,7 @@ pub fn model(s: &State, tab: HarnessTab, animate: bool, width: f32) -> Harnesses
 pub fn apply(s: &mut State, action: Action) {
     match action {
         Action::Shell { action: ShellAction::HarnessesTab { tab } } => {
-            if s.managers_shell() {
-                s.open_harnesses(tab);
-            }
+            s.open_harnesses(tab);
         }
         Action::HarnessMakeDefault { host, id } => s.make_default_harness(&host, &id),
         Action::Harness { action } => s.act_harness(action),

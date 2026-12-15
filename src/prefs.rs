@@ -51,56 +51,6 @@ impl RefreshPolicy {
     }
 }
 
-/// The sidebar's grouping, stored by name (`boxGrouping`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Grouping {
-    #[default]
-    Repository,
-    Parent,
-    Harness,
-    State,
-    Tag,
-    None,
-}
-
-impl Grouping {
-    pub const ALL: [Grouping; 6] =
-        [Grouping::Repository, Grouping::Parent, Grouping::Harness, Grouping::State, Grouping::Tag, Grouping::None];
-
-    pub fn title(self) -> &'static str {
-        match self {
-            Grouping::Repository => "Repository",
-            Grouping::Parent => "Parent box",
-            Grouping::Harness => "Harness",
-            Grouping::State => "State",
-            Grouping::Tag => "Tag…",
-            Grouping::None => "None",
-        }
-    }
-
-    pub fn key(self) -> &'static str {
-        match self {
-            Grouping::Repository => "repository",
-            Grouping::Parent => "parent",
-            Grouping::Harness => "harness",
-            Grouping::State => "state",
-            Grouping::Tag => "tag",
-            Grouping::None => "none",
-        }
-    }
-}
-
-/// Which window the app shows (`shellLayout`): the managers shell (the default) or the classic
-/// one (docs/design/new-shell/SPEC.md §12). discobox-ui has no equivalent key.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum ShellLayout {
-    Classic,
-    #[default]
-    Managers,
-}
-
 /// Where a dropped floating panel sits (`panelPosition`): each axis is a fraction, 0 to 1, of the
 /// room the panel has in the window, so it survives resizes and always stays inside.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -131,9 +81,6 @@ impl PanelCorner {
 fn yes() -> bool {
     true
 }
-fn shelf_height() -> f64 {
-    150.0
-}
 
 /// Read a field leniently: a value of the wrong shape is its default, not a failed load.
 fn lenient<'de, D: Deserializer<'de>, T: Default + Deserialize<'de>>(d: D) -> Result<T, D::Error> {
@@ -152,18 +99,6 @@ fn lenient_yes<'de, D: Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
     deserialize_or(d, yes)
 }
 
-fn inspector_section() -> String {
-    "services".into()
-}
-
-fn lenient_inspector_section<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
-    deserialize_or(d, inspector_section)
-}
-
-fn lenient_shelf_height<'de, D: Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
-    deserialize_or(d, shelf_height)
-}
-
 fn saved_connections<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<ConnectionProfile>, D::Error> {
     let entries: Vec<Value> = lenient(d)?;
     Ok(entries.into_iter().filter(Value::is_object).filter_map(|entry| serde_json::from_value(entry).ok()).collect())
@@ -176,12 +111,6 @@ pub struct Prefs {
     pub app_appearance: Appearance,
     #[serde(deserialize_with = "lenient_yes")]
     pub confirm_shell_close: bool,
-    #[serde(deserialize_with = "lenient_yes")]
-    pub inspector_compact_rail: bool,
-    #[serde(deserialize_with = "lenient_inspector_section")]
-    pub inspector_section: String,
-    #[serde(deserialize_with = "lenient_yes")]
-    pub inspector_open: bool,
     #[serde(deserialize_with = "lenient_yes")]
     pub sidebar_visible: bool,
     #[serde(deserialize_with = "lenient_yes")]
@@ -203,19 +132,6 @@ pub struct Prefs {
     pub command_bindings: Option<CommandBindings>,
     #[serde(rename = "appShortcuts.v1", deserialize_with = "lenient")]
     pub app_shortcuts: Option<AppShortcuts>,
-    #[serde(deserialize_with = "lenient")]
-    pub box_grouping: Grouping,
-    #[serde(deserialize_with = "lenient")]
-    pub box_grouping_tag_key: Option<String>,
-    #[serde(deserialize_with = "lenient_yes")]
-    pub sidebar_computers_expanded: bool,
-    /// Keys `<computer|all>\n<grouping>\n<tagKey>\n<group>` of collapsed groups.
-    #[serde(deserialize_with = "lenient")]
-    pub collapsed_computer_repository_groups: Vec<String>,
-    #[serde(deserialize_with = "lenient_yes")]
-    pub harness_usage_expanded: bool,
-    #[serde(deserialize_with = "lenient_shelf_height")]
-    pub harness_usage_shelf_height: f64,
     /// The new shell's sidebar width as the person dragged it; None is its default. Read through
     /// `ui::shell_sidebar::width`, which keeps it between the bounds the window allows.
     #[serde(deserialize_with = "lenient")]
@@ -255,13 +171,6 @@ pub struct Prefs {
     pub shell_archived_open: bool,
     #[serde(rename = "harnessLaunchDefaults.v1", deserialize_with = "lenient")]
     pub harness_launch_defaults: HarnessLaunchDefaults,
-    #[serde(deserialize_with = "lenient")]
-    pub shell_layout: ShellLayout,
-    /// The person chose the layout themselves (View › Classic view or New shell). Until then the
-    /// managers shell shows whatever an older file saved, because `shellLayout` was written by
-    /// versions that made classic the default: only a choice made since keeps classic.
-    #[serde(deserialize_with = "lenient")]
-    pub shell_layout_chosen: bool,
     /// The panel is docked beside the terminal, window-wide (`panelDocked`).
     #[serde(deserialize_with = "lenient")]
     pub panel_docked: bool,
@@ -334,9 +243,6 @@ impl Default for Prefs {
         Prefs {
             app_appearance: Appearance::System,
             confirm_shell_close: yes(),
-            inspector_compact_rail: yes(),
-            inspector_section: inspector_section(),
-            inspector_open: yes(),
             sidebar_visible: yes(),
             approval_notifications_enabled: yes(),
             box_attention_notifications_enabled: yes(),
@@ -347,12 +253,6 @@ impl Default for Prefs {
             disable_automatic_guest_reads: false,
             command_bindings: None,
             app_shortcuts: None,
-            box_grouping: Grouping::Repository,
-            box_grouping_tag_key: None,
-            sidebar_computers_expanded: yes(),
-            collapsed_computer_repository_groups: Vec::new(),
-            harness_usage_expanded: yes(),
-            harness_usage_shelf_height: shelf_height(),
             shell_sidebar_width: None,
             pane_fractions: BTreeMap::new(),
             last_box_editor: None,
@@ -367,8 +267,6 @@ impl Default for Prefs {
             sidebar_collapsed: Vec::new(),
             shell_archived_open: false,
             harness_launch_defaults: HarnessLaunchDefaults::default(),
-            shell_layout: ShellLayout::Managers,
-            shell_layout_chosen: false,
             panel_docked: false,
             panel_corner: PanelCorner::TopRight,
             panel_position: None,
@@ -393,12 +291,6 @@ pub fn path() -> PathBuf {
 }
 
 impl Prefs {
-    /// The classic window, as a person who chose it has (the escape hatch, and what the
-    /// classic views' tests and scenes run in).
-    pub fn classic() -> Prefs {
-        Prefs { shell_layout: ShellLayout::Classic, shell_layout_chosen: true, ..Prefs::default() }
-    }
-
     pub fn load() -> Prefs {
         if cfg!(test) {
             panic!("a test reached the real preferences file; give it a file of its own");
@@ -421,10 +313,6 @@ impl Prefs {
         {
             // The one App older versions made was always created public.
             prefs.github_apps.insert(0, GithubApp { public: true, ..app });
-        }
-        // One-time migration: a layout nobody chose is the default, not a saved preference.
-        if !prefs.shell_layout_chosen {
-            prefs.shell_layout = ShellLayout::Managers;
         }
         Ok(prefs)
     }
@@ -560,47 +448,53 @@ mod tests {
     fn defaults_survive_a_partial_or_broken_file() {
         let p = Prefs::parse(
             br#"{
-                "appAppearance":"dark", "boxGrouping":"sideways", "savedConnections":7,
+                "appAppearance":"dark", "boxGrouping":"sideways", "inspectorCompactRail":"no", "savedConnections":7,
                 "confirmShellClose":false, "sidebarVisible":"true", "inspectorSection":42,
                 "harnessUsageShelfHeight":null, "computerName":[], "disableTerminalRecovery":{}
             }"#,
         )
         .unwrap();
         assert_eq!(p.app_appearance, Appearance::Dark);
-        assert_eq!(p.box_grouping, Grouping::Repository);
         assert!(p.saved_connections.is_empty());
         assert!(!p.confirm_shell_close);
-        assert!(p.inspector_compact_rail);
         assert!(p.sidebar_visible);
-        assert_eq!(p.inspector_section, "services");
-        assert_eq!(p.harness_usage_shelf_height, 150.0);
         assert_eq!(p.computer_name, None);
         assert!(!p.disable_terminal_recovery);
     }
 
+    /// The classic window is gone: files written while it existed still say `shellLayout`, and
+    /// the keys are ignored (and not written back) while everything else in the file is kept.
     #[test]
-    fn the_shell_layout_is_managers_by_default_and_for_bad_values() {
-        assert_eq!(Prefs::default().shell_layout, ShellLayout::Managers);
-        assert!(!Prefs::default().shell_layout_chosen);
-        assert_eq!(Prefs::parse(br#"{"shellLayout":"managers"}"#).unwrap().shell_layout, ShellLayout::Managers);
-        assert_eq!(Prefs::parse(br#"{"shellLayout":"sideways"}"#).unwrap().shell_layout, ShellLayout::Managers);
-        assert_eq!(Prefs::parse(br#"{"shellLayout":7}"#).unwrap().shell_layout, ShellLayout::Managers);
-        assert_eq!(Prefs::parse(b"{}").unwrap().shell_layout, ShellLayout::Managers);
-    }
-
-    /// A `classic` saved before the managers shell was the default is not a choice: it migrates
-    /// once. A classic chosen since (`shellLayoutChosen`) stays.
-    #[test]
-    fn an_old_classic_file_migrates_once_and_a_later_choice_sticks() {
-        let old = Prefs::parse(br#"{"shellLayout":"classic"}"#).unwrap();
-        assert_eq!(old.shell_layout, ShellLayout::Managers, "an unchosen classic is migrated");
-        let chosen = Prefs::parse(br#"{"shellLayout":"classic","shellLayoutChosen":true}"#).unwrap();
-        assert_eq!(chosen.shell_layout, ShellLayout::Classic);
-        // Saved and read again, the migrated file stays on the managers shell and the choice stays.
-        let again = Prefs::parse(&serde_json::to_vec(&old).unwrap()).unwrap();
-        assert_eq!(again.shell_layout, ShellLayout::Managers);
-        let again = Prefs::parse(&serde_json::to_vec(&chosen).unwrap()).unwrap();
-        assert_eq!(again.shell_layout, ShellLayout::Classic);
+    fn an_old_file_with_the_retired_layout_keys_still_loads_and_drops_them() {
+        // What the classic window wrote: the layout pair, and the nine keys only it used, each with
+        // a value of the right type.
+        let retired = r#""shellLayoutChosen":true,"inspectorOpen":false,"inspectorSection":"box",
+            "inspectorCompactRail":false,"boxGrouping":"tag","boxGroupingTagKey":"team",
+            "sidebarComputersExpanded":false,"collapsedComputerRepositoryGroups":["all\nrepository\n\nacme/web"],
+            "harnessUsageExpanded":false,"harnessUsageShelfHeight":220.5"#;
+        for layout in [r#""classic""#, r#""managers""#, r#""sideways""#, "7"] {
+            let file = format!(r#"{{"shellLayout":{layout},{retired},"sidebarVisible":false,"panelDocked":true}}"#);
+            let prefs = Prefs::parse(file.as_bytes()).unwrap();
+            assert!(!prefs.sidebar_visible, "{layout}: the rest of the file is kept");
+            assert!(prefs.panel_docked, "{layout}: the rest of the file is kept");
+            let saved = String::from_utf8(serde_json::to_vec(&prefs).unwrap()).unwrap();
+            for key in [
+                "shellLayout",
+                "shellLayoutChosen",
+                "inspectorOpen",
+                "inspectorSection",
+                "inspectorCompactRail",
+                "boxGrouping",
+                "boxGroupingTagKey",
+                "sidebarComputersExpanded",
+                "collapsedComputerRepositoryGroups",
+                "harnessUsageExpanded",
+                "harnessUsageShelfHeight",
+            ] {
+                assert!(!saved.contains(key), "{layout}: {key} is not written back");
+            }
+            assert!(Prefs::parse(saved.as_bytes()).unwrap().panel_docked);
+        }
     }
 
     #[test]

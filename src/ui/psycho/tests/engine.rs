@@ -1,30 +1,6 @@
 use super::*;
 
 #[test]
-fn actions_are_a_fixed_list() {
-    assert_eq!(
-        Action::decode(&json(r#"{"type":"setSection","section":"tags"}"#)),
-        Ok(Action::SetSection { section: Section::Tags })
-    );
-    assert_eq!(
-        Action::decode(&json(r#"{"type":"openPort","port":8080,"udp":false}"#)),
-        Ok(Action::OpenPort { port: 8080, udp: false })
-    );
-    for refused in [
-        r#"{"type":"setSection","section":"settings"}"#,
-        r#"{"type":"archiveBox"}"#,
-        r#"{"type":"openPort","port":8080,"udp":false,"scheme":"https"}"#,
-        r#"{"type":"copyAddress","port":70000,"udp":false}"#,
-        r#"{"type":"copyAddress","port":80}"#,
-        // A unit variant would accept this; the empty-struct variants refuse it.
-        r#"{"type":"closeInspector","box":"demo-ui"}"#,
-        r#""closeInspector""#,
-    ] {
-        assert!(Action::decode(&json(refused)).is_err(), "{refused} decoded");
-    }
-}
-
-#[test]
 fn built_in_scripts_start_with_every_view() {
     let psycho = PsychoUi::start();
     assert!(psycho.script.error().is_none(), "{:?}", psycho.script.error());
@@ -49,9 +25,7 @@ fn embedded_scripts_are_the_tree() {
     for path in [
         "init.tsx",
         "model.ts",
-        "inspector/view.tsx",
         "inspector/services.tsx",
-        "usage/shelf.tsx",
         "kit/avatar.tsx",
         "kit/buttons.tsx",
         "kit/cards.tsx",
@@ -78,13 +52,12 @@ fn a_broken_save_keeps_the_running_views() {
 
 #[test]
 fn a_reload_without_a_view_says_so_in_its_place() {
-    let s = demo("demo-ui", "services");
+    let s = demo("demo-ui");
     let without = embedded().with("init.tsx", "export const nothing = 1;");
     s.psycho.script.reload(without).unwrap();
     let mut rt = Runtime::new(s, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
     rt.frame(0.0);
-    assert!(rt.find("reconnect-ports").is_none());
-    assert!(rt.a11y_json().contains("The inspector view isn’t running"), "no error in the inspector's place");
+    assert!(rt.a11y_json().contains("The shellSidebar view isn’t running"), "no error in the sidebar's place");
 }
 
 /// Every name `IconName` declares is an icon the `icon` host node draws, and the twelve Act 4
@@ -141,7 +114,6 @@ fn rune_types_match_the_engine() {
         ("SpinnerProps", "spinner"),
         ("WrapAnywhereProps", "wrapAnywhere"),
         ("SegmentedProps", "segmented"),
-        ("UsageResizeProps", "usageResize"),
         ("StatusLightProps", "statusLight"),
         ("SemanticsProps", "semantics"),
         ("ContextMenuProps", "contextMenu"),
@@ -173,74 +145,18 @@ fn rune_types_match_the_engine() {
         } else {
             "words"
         };
-        let source = format!("export function inspector() {{ return <{node}{attrs}>{child}</{node}>; }}");
+        let source = format!("export function settingsPage() {{ return <{node}{attrs}>{child}</{node}>; }}");
         let psycho = PsychoUi::start();
         psycho.script.reload(embedded().with("init.tsx", source.as_str())).unwrap();
         let f = psycho.views.borrow()[0].clone().unwrap();
         let result = psycho.script.try_render_fn::<State>(true, &f, &[]);
         assert!(result.is_ok(), "<{node}> with {props:?}: {:?}", result.err());
         // ... and an undeclared one is refused, so the node's prop list isn't wider than the types.
-        let source = format!("export function inspector() {{ return <{node} bogus={{1}}>{child}</{node}>; }}");
+        let source = format!("export function settingsPage() {{ return <{node} bogus={{1}}>{child}</{node}>; }}");
         psycho.script.reload(embedded().with("init.tsx", source.as_str())).unwrap();
         let f = psycho.views.borrow()[0].clone().unwrap();
         assert!(psycho.script.try_render_fn::<State>(true, &f, &[]).is_err(), "<{node} bogus> rendered");
     }
-}
-
-// Measurements: cargo test --release psycho_bench -- --ignored --nocapture
-
-fn stats(mut us: Vec<f64>) -> String {
-    us.sort_by(f64::total_cmp);
-    let n = us.len();
-    let mean = us.iter().sum::<f64>() / n as f64;
-    format!("mean {mean:8.1} µs  p50 {:8.1}  p99 {:8.1}", us[n / 2], us[(n - 1) * 99 / 100])
-}
-
-#[test]
-#[ignore]
-fn psycho_bench() {
-    use std::time::Instant;
-    let n = 2000;
-    let s = demo("demo-ui", "services");
-    let (h, b) = s.selected_box().unwrap();
-    let p = Palette::new(true);
-    let mut rt = Runtime::new(
-        demo("demo-ui", "services"),
-        |s: &State, _: &mut rune::Cx<State>| {
-            let (h, b) = s.selected_box().unwrap();
-            s.psycho.render("inspector", &inspector::model(s, h, b), &Palette::new(true))
-        },
-        (420.0, 900.0),
-        Env::new(true, 1.0),
-    );
-    let mut frames = Vec::new();
-    for i in 0..n {
-        let start = Instant::now();
-        rt.frame(i as f64 / 120.0);
-        frames.push(start.elapsed().as_secs_f64() * 1e6);
-    }
-    println!("inspector frame, memo hit   {}", stats(frames));
-    let mut builds = Vec::new();
-    for _ in 0..n {
-        let start = Instant::now();
-        std::hint::black_box(rune_psychoscript::Script::try_render_fn::<State>(
-            &s.psycho.script,
-            true,
-            &s.psycho.views.borrow()[0].clone().unwrap(),
-            &[Data::from_json(&serde_json::to_value(inspector::model(&s, h, b)).unwrap())],
-        ))
-        .ok();
-        builds.push(start.elapsed().as_secs_f64() * 1e6);
-    }
-    println!("inspector build, uncached   {}", stats(builds));
-    let mut snaps = Vec::new();
-    for _ in 0..n {
-        let start = Instant::now();
-        std::hint::black_box(inspector::model(&s, h, b));
-        snaps.push(start.elapsed().as_secs_f64() * 1e6);
-    }
-    println!("model snapshot              {}", stats(snaps));
-    let _ = p;
 }
 
 /// Discobox Dev compares the scripts folder's `model.ts` with the one built in.
@@ -291,4 +207,25 @@ fn psycho_views_use_kit_components() {
         }
     }
     assert!(offenders.is_empty(), "import these components from psycho/kit: {offenders:#?}");
+}
+
+#[test]
+fn actions_are_a_fixed_list() {
+    assert_eq!(Action::decode(&json(r#"{"type":"toggleDetails"}"#)), Ok(Action::ToggleDetails {}));
+    assert_eq!(
+        Action::decode(&json(r#"{"type":"openPort","port":8080,"udp":false}"#)),
+        Ok(Action::OpenPort { port: 8080, udp: false })
+    );
+    for refused in [
+        r#"{"type":"toggleDetails","section":"settings"}"#,
+        r#"{"type":"archiveBox"}"#,
+        r#"{"type":"openPort","port":8080,"udp":false,"scheme":"https"}"#,
+        r#"{"type":"copyAddress","port":70000,"udp":false}"#,
+        r#"{"type":"copyAddress","port":80}"#,
+        // A unit variant would accept this; the empty-struct variants refuse it.
+        r#"{"type":"toggleDetails","box":"demo-ui"}"#,
+        r#""toggleDetails""#,
+    ] {
+        assert!(Action::decode(&json(refused)).is_err(), "{refused} decoded");
+    }
 }

@@ -1,73 +1,4 @@
 use super::*;
-use crate::work::WorkState;
-
-#[test]
-fn worker_approval_rolls_up_to_its_lead_and_opens_the_task_review() {
-    use crate::client::events::{BoxEvent, Update};
-
-    let client = Arc::new(DemoClient::new(false));
-    let studio = Host::new("studio", "Studio", "demo://", true, client.clone());
-    let mut s = connected(vec![demo_host("local", "This Computer"), studio], Prefs::classic());
-    s.prefs.approval_notifications_enabled = false;
-    s.prefs.scope = Some("local".into());
-    s.select(r("demo-ui"));
-
-    let worker = BoxRef::new("studio", "demo-api");
-    let lead = BoxRef::new("studio", "demo-ui");
-    let generation = s.host("studio").unwrap().generation();
-    let send = |s: &mut State, now| {
-        let event: BoxEvent = serde_json::from_value(serde_json::json!({
-            "projectId":"demo", "sandboxId":"demo-api", "parentSandboxId":"demo-ui",
-            "name":"Review API pagination", "state":"ready", "displayState":"stopped", "runtimeState":"stopped"
-        }))
-        .unwrap();
-        let update = Update::Upsert(Box::new(event));
-        s.apply(Msg::Host(Scope::new("studio", generation), HostMsg::Events(update)), now);
-        s.tick(now + 0.5);
-        s.tick(now + 0.5);
-    };
-    assert_eq!(s.approvals.count(), 0);
-
-    client.set_worker_approval_pending(true);
-    send(&mut s, 0.1);
-    assert_eq!(s.active_host().unwrap().id(), "local");
-    assert_eq!(s.approvals.count(), 1);
-    assert_eq!(s.approvals.count_for_box("local", &worker.id), 0);
-    assert_eq!(s.approvals.count_for_box(&lead.host, &lead.id), 0);
-
-    s.prefs.scope = None;
-    let family = s.inbox_families().into_iter().find(|f| f.lead.key() == ("studio", "demo-ui")).unwrap();
-    assert_eq!(family.state(), work::WorkState::NeedsYou);
-    let source = family.status_source();
-    assert_eq!(source.key(), ("studio", "demo-api"));
-    assert_eq!(source.activity.as_ref().unwrap().approvals, 1);
-    assert_eq!(work::status_label(source), "Needs approval");
-
-    s.open_lead(lead);
-    s.open_task(worker.clone());
-    s.tick(0.6);
-    let mut runtime = rune::Runtime::new(s, crate::ui::view, (1350.0, 900.0), rune::Env::new(true, 1.0));
-    runtime.frame(0.0);
-    let tree = runtime.accessibility_json();
-    fn find_button(node: &serde_json::Value) -> Option<&serde_json::Value> {
-        if node["name"] == "Review approvals (1)" && node["role"] == "button" {
-            return Some(node);
-        }
-        node["children"].as_array()?.iter().find_map(find_button)
-    }
-    let button = find_button(&tree).expect("worker approval review button in the task pane");
-    let key = button["key"].as_str().unwrap();
-    assert!(runtime.accessibility_action(key, rune::accesskit::Action::Click, None));
-    runtime.frame(0.0);
-    let s = &runtime.state;
-    assert_eq!(s.approvals.box_scope().as_ref(), Some(&(worker.host, worker.id)));
-    assert_eq!(s.approvals.rows().next().unwrap().key.id, "demo-worker-consent");
-
-    runtime.state.close_approvals();
-    client.set_worker_approval_pending(false);
-    send(&mut runtime.state, 0.7);
-    assert_eq!(runtime.state.approvals.count(), 0);
-}
 
 #[test]
 fn audit_follows_deduplicates_filters_and_exports_a_demo_recording() {
@@ -231,47 +162,6 @@ fn pool_resources_include_children_missing_from_the_event_inventory() {
 }
 
 #[test]
-fn parent_grouping_nests_children() {
-    let mut s = demo();
-    s.prefs.box_grouping = Grouping::Parent;
-    let depths: Vec<(String, usize)> = s
-        .sidebar_rows()
-        .iter()
-        .filter_map(|r| match r {
-            SidebarRow::Box { b, depth, .. } => Some((b.id.clone(), *depth)),
-            _ => None,
-        })
-        .collect();
-    let ui = depths.iter().position(|(id, _)| id == "demo-ui").unwrap();
-    assert_eq!(depths[ui + 1], ("demo-api".to_string(), 1));
-}
-
-#[test]
-fn collapsed_groups_are_keyed_by_scope_and_grouping() {
-    let mut s = demo();
-    let group = match &s.sidebar_rows()[0] {
-        SidebarRow::Group { name, .. } => name.clone(),
-        _ => panic!("expected a group"),
-    };
-    s.toggle_group(&group);
-    assert_eq!(s.prefs.collapsed_computer_repository_groups, vec![format!("all\nrepository\n\n{group}")]);
-    assert!(matches!(&s.sidebar_rows()[0], SidebarRow::Group { collapsed: true, .. }));
-    s.set_grouping(Grouping::State);
-    assert!(s.sidebar_rows().iter().all(|r| !matches!(r, SidebarRow::Group { collapsed: true, .. })));
-}
-
-#[test]
-fn tag_filters_match_all_or_any() {
-    let mut s = demo();
-    s.toggle_tag_filter("branch");
-    assert_eq!(s.visible_boxes().len(), 1);
-    s.toggle_tag_filter("no-such-tag");
-    assert_eq!(s.visible_boxes().len(), 0);
-    s.sidebar.set_tag_match_all(false);
-    assert_eq!(s.visible_boxes().len(), 1);
-}
-
-#[test]
 fn natural_order() {
     let mut v = vec!["box 10", "Box 2", "box 1"];
     v.sort_by(|a, b| natural_cmp(a, b));
@@ -302,90 +192,6 @@ fn the_chooser_ranks_filters_and_opens() {
     s.chooser_choose();
     assert!(!s.chooser.is_open());
     assert_eq!(s.selection.selected(), Some(&first));
-}
-
-#[test]
-fn work_families_are_shared_until_their_inputs_change() {
-    use std::rc::Rc;
-
-    let mut s = demo();
-    s.select(r("demo-ui"));
-    let initial = s.work_families();
-    assert!(Rc::ptr_eq(&initial, &s.work_families()));
-    s.sidebar.search_mut().replace_text("pagination");
-    assert_eq!(s.inbox_families().len(), 1);
-    assert!(Rc::ptr_eq(&initial, &s.work_families()));
-
-    let mut host = s.edit_host_inventory("local").unwrap();
-    host.boxes_mut().iter_mut().find(|b| b.id == "demo-ui").unwrap().display_name = "Renamed lead".into();
-    assert_eq!(s.selected_family().unwrap().lead.title(), "Renamed lead");
-    assert!(!Rc::ptr_eq(&initial, &s.work_families()));
-    let inventory_changed = s.work_families();
-
-    s.approvals.bump_revision();
-    assert!(!Rc::ptr_eq(&inventory_changed, &s.work_families()));
-    let approvals_changed = s.work_families();
-    s.prefs.scope = Some("local".into());
-    assert!(!Rc::ptr_eq(&approvals_changed, &s.work_families()));
-
-    let scoped = s.work_families();
-    s.report_deadline.set(Some((s.hosts.revision(), crate::activity::now() - 1.0)));
-    assert!(s.tick(s.now));
-    assert!(!Rc::ptr_eq(&scoped, &s.work_families()));
-}
-
-#[test]
-fn sidebar_search_index_resolves_stale_positions_by_identity() {
-    let mut s = demo();
-    s.sidebar.search_mut().replace_text("pagination");
-    assert_eq!(s.visible_boxes()[0].1.id, "demo-api");
-    s.hosts[0].boxes_mut().reverse();
-    assert_eq!(s.visible_boxes()[0].1.id, "demo-api");
-    s.hosts[0].boxes_mut().retain(|b| b.id != "demo-api");
-    assert!(s.visible_boxes().is_empty());
-}
-
-#[test]
-fn sidebar_search_index_reuses_order_and_invalidates_on_inventory_edits() {
-    let mut s = demo();
-    s.sidebar.search_mut().replace_text("THIS COMPUTER pagINATion");
-    let ids = |s: &State| s.visible_boxes().into_iter().map(|(_, b)| b.id.clone()).collect::<Vec<_>>();
-    assert_eq!(ids(&s), ["demo-api"]);
-    let revision = s.sidebar.index_revision().unwrap();
-    s.sidebar.search_mut().replace_text("this computer");
-    assert!(ids(&s).len() > 1);
-    assert_eq!(s.sidebar.index_revision().unwrap(), revision);
-
-    let mut host = s.edit_host_inventory("local").unwrap();
-    *host.name_mut() = "Renamed computer".into();
-    assert!(ids(&s).is_empty());
-    s.sidebar.search_mut().replace_text("RENAMED pagination");
-    assert_eq!(ids(&s), ["demo-api"]);
-}
-
-#[test]
-fn memoized_views_update_for_selection_filters_and_inspector_tabs() {
-    use rune::{Env, Runtime};
-
-    let mut s = demo();
-    s.select(r("demo-ui"));
-    s.prefs.inspector_open = true;
-    let mut rt = Runtime::new(s, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
-    rt.frame(0.0);
-    assert!(rt.find("workspace-header").is_some());
-    assert!(rt.find("lead-local-demo-ui").is_some());
-    rt.state.sidebar.search_mut().replace_text("no matching box");
-    rt.state.toggle_files();
-    rt.state.set_inspector_section("box");
-    rt.invalidate();
-    rt.frame(0.0);
-    assert!(rt.find("lead-local-demo-ui").is_none());
-    assert!(rt.find("inspector-body").is_some());
-    assert!(
-        rt.elements()
-            .iter()
-            .any(|e| { e.key.as_deref() == Some("workspace-files") && e.label.as_deref() == Some("Terminal") })
-    );
 }
 
 #[test]
@@ -461,25 +267,6 @@ fn long_new_box_prompt_grows_clips_and_scrolls_inside_the_sheet() {
 }
 
 #[test]
-fn the_inbox_groups_leads_and_filters_by_state_and_search() {
-    let mut s = demo();
-    let all = s.inbox_families();
-    let leads: Vec<&str> = all.iter().map(|f| f.lead.b.id.as_str()).collect();
-    assert_eq!(leads, ["demo-tests", "demo-ui", "demo-manager"], "needs you first, then working");
-    let ui = &all[1];
-    assert_eq!((ui.state(), ui.task_count()), (WorkState::Working, 1));
-    assert_eq!(ui.work.iter().find(|w| w.id.issue == Some(12)).unwrap().title(), "acme/discobox #12");
-    drop(all);
-    s.sidebar.set_inbox_filter(InboxFilter::NeedsYou);
-    assert_eq!(s.inbox_families().len(), 1);
-    s.sidebar.set_inbox_filter(InboxFilter::All);
-    *s.sidebar.search_mut() = TextEdit::new("pagination");
-    let found = s.inbox_families();
-    assert_eq!(found.len(), 1, "a child's match keeps its lead");
-    assert_eq!(found[0].lead.b.id, "demo-ui");
-}
-
-#[test]
 fn the_chooser_opens_a_stopped_box_on_its_saved_screen() {
     let mut s = demo();
     s.select(r("demo-ui"));
@@ -498,7 +285,7 @@ fn the_chooser_opens_a_stopped_box_on_its_saved_screen() {
 #[test]
 fn a_report_read_from_a_replaced_connection_does_not_land_in_the_fresh_cache() {
     use crate::features::managers::Managers;
-    let mut s = State::new(vec![demo_host("local", "This Computer")], Prefs::classic());
+    let mut s = State::new(vec![demo_host("local", "This Computer")], Prefs::default());
     let target = r("demo-api");
     let generation = s.host("local").unwrap().generation();
     s.managers.set_empty_for_test(&target, generation);

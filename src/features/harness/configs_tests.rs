@@ -2,11 +2,10 @@ use super::configs::Reply;
 use super::*;
 use crate::app::State;
 use crate::hosts;
-use crate::prefs::{Prefs, ShellLayout};
+use crate::prefs::Prefs;
 
 fn shell_state() -> State {
     let mut s = State::new(vec![hosts::demo()], Prefs::default());
-    s.prefs.shell_layout = ShellLayout::Managers;
     s.jobs.set_inline(true);
     s.connect_all();
     for t in 0..4 {

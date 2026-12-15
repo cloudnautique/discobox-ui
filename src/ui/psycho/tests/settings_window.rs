@@ -533,38 +533,6 @@ fn keybindings_save_only_valid_changed_drafts() {
 }
 
 #[test]
-fn settings_apply_rechecks_what_the_page_disables() {
-    let mut w = window(Tab::Diagnostics);
-    area::apply(&mut w, Action::SetPref { pref: Pref::ConfirmShellClose, on: false }, None);
-    assert!(!w.prefs.confirm_shell_close);
-    area::apply(&mut w, Action::SetTheme { theme: Theme::Light }, None);
-    assert_eq!(w.prefs.app_appearance, crate::theme::Appearance::Light);
-    // Manual refresh fixes the finer pauses on.
-    area::apply(&mut w, Action::SetPref { pref: Pref::ManualRefresh, on: true }, None);
-    area::apply(&mut w, Action::SetPref { pref: Pref::PauseUsage, on: true }, None);
-    assert!(!w.prefs.discobox_refresh_policy.pause_usage, "a disabled switch changed");
-    area::apply(&mut w, Action::SetPref { pref: Pref::ManualRefresh, on: false }, None);
-    area::apply(&mut w, Action::SetPref { pref: Pref::PauseUsage, on: true }, None);
-    assert!(w.prefs.discobox_refresh_policy.pause_usage);
-    // The launch override is only ever cleared, and only while this launch has it.
-    area::apply(&mut w, Action::SetPref { pref: Pref::GuestReadsOverride, on: true }, None);
-    assert!(!w.prefs.disable_automatic_guest_reads);
-    w.prefs.disable_automatic_guest_reads = true;
-    area::apply(&mut w, Action::SetPref { pref: Pref::GuestReadsOverride, on: false }, None);
-    assert!(w.prefs.disable_automatic_guest_reads, "cleared without a launch override");
-    w.launch_guest_reads_disabled = true;
-    area::apply(&mut w, Action::SetPref { pref: Pref::GuestReadsOverride, on: false }, None);
-    assert!(!w.prefs.disable_automatic_guest_reads);
-    // Actions for the main window do nothing here.
-    area::apply(&mut w, Action::ToggleUsage {}, None);
-    assert!(area::model(&w).is_some());
-    for tab in Tab::ALL {
-        w.tab = tab;
-        assert!(area::model(&w).is_some(), "{tab:?} has no scripted model");
-    }
-}
-
-#[test]
 fn settings_switches_and_buttons_act_through_the_script() {
     let mut rt = runtime(window(Tab::Appearance), true);
     let before = rt.state.prefs.confirm_shell_close;
@@ -587,7 +555,7 @@ fn settings_switches_and_buttons_act_through_the_script() {
 #[test]
 fn scene_settings_pages() {
     let a11y = scene(window(Tab::Appearance));
-    says(&a11y, &["Theme", "Confirm before closing a shell", "Show compact rail", "confirm-shell-close"]);
+    says(&a11y, &["Theme", "Confirm before closing a shell", "confirm-shell-close"]);
     let mut w = window(Tab::Notifications);
     w.notification_test = Some(Err("blocked".into()));
     says(&scene(w), &["Approval notifications", "Test Notification", "Couldn’t send the test notification: blocked"]);
@@ -791,3 +759,35 @@ fn typed_text_shows_in_light_connections() {
 
 mod github_binds;
 mod github_scope;
+
+#[test]
+fn settings_apply_rechecks_what_the_page_disables() {
+    let mut w = window(Tab::Diagnostics);
+    area::apply(&mut w, Action::SetPref { pref: Pref::ConfirmShellClose, on: false }, None);
+    assert!(!w.prefs.confirm_shell_close);
+    area::apply(&mut w, Action::SetTheme { theme: Theme::Light }, None);
+    assert_eq!(w.prefs.app_appearance, crate::theme::Appearance::Light);
+    // Manual refresh fixes the finer pauses on.
+    area::apply(&mut w, Action::SetPref { pref: Pref::ManualRefresh, on: true }, None);
+    area::apply(&mut w, Action::SetPref { pref: Pref::PauseUsage, on: true }, None);
+    assert!(!w.prefs.discobox_refresh_policy.pause_usage, "a disabled switch changed");
+    area::apply(&mut w, Action::SetPref { pref: Pref::ManualRefresh, on: false }, None);
+    area::apply(&mut w, Action::SetPref { pref: Pref::PauseUsage, on: true }, None);
+    assert!(w.prefs.discobox_refresh_policy.pause_usage);
+    // The launch override is only ever cleared, and only while this launch has it.
+    area::apply(&mut w, Action::SetPref { pref: Pref::GuestReadsOverride, on: true }, None);
+    assert!(!w.prefs.disable_automatic_guest_reads);
+    w.prefs.disable_automatic_guest_reads = true;
+    area::apply(&mut w, Action::SetPref { pref: Pref::GuestReadsOverride, on: false }, None);
+    assert!(w.prefs.disable_automatic_guest_reads, "cleared without a launch override");
+    w.launch_guest_reads_disabled = true;
+    area::apply(&mut w, Action::SetPref { pref: Pref::GuestReadsOverride, on: false }, None);
+    assert!(!w.prefs.disable_automatic_guest_reads);
+    // Actions for the main window do nothing here.
+    area::apply(&mut w, Action::ToggleDetails {}, None);
+    assert!(area::model(&w).is_some());
+    for tab in Tab::ALL {
+        w.tab = tab;
+        assert!(area::model(&w).is_some(), "{tab:?} has no scripted model");
+    }
+}

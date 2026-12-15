@@ -74,11 +74,9 @@ impl Boxes {
     /// A box was archived: the section opens so it is easy to find, but it isn't ticked. A purge
     /// is permanent, and only a deliberate tick (or Purge on a row) starts one. Ticks made on other
     /// boxes, here or on another computer, are theirs and stay.
-    pub(super) fn archived(&mut self, v: &View, target: &BoxRef) {
-        if v.managers_shell() {
-            self.archived_open = true;
-            self.picks.retain(|t| t != target);
-        }
+    pub(super) fn archived(&mut self, target: &BoxRef) {
+        self.archived_open = true;
+        self.picks.retain(|t| t != target);
     }
 
     /// Replaces the ticks (scenes and tests).

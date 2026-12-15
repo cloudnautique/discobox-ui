@@ -120,7 +120,7 @@ pub(crate) fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
     match ev.key {
         // Files beside the terminal: Esc, outside the terminal, goes back to the terminal alone.
-        rune::Key::Escape if s.managers_shell() && s.files.visible() && !s.chooser.is_open() && !s.commands_open => {
+        rune::Key::Escape if s.files.visible() && !s.chooser.is_open() && !s.commands_open => {
             s.close_files();
             true
         }
@@ -172,7 +172,7 @@ pub(crate) fn run_command(s: &mut State, command: Command, tx: &mut Tx) {
         Command::NextTerminal => s.move_shell_pane(1),
         Command::Agent => s.request_agent_focus(),
         Command::Focus => s.toggle_focus_mode(),
-        Command::Services => s.toggle_task_services(),
+        Command::Services => s.open_services(),
         Command::NewShell => s.new_shell(false),
         Command::Disconnect => {
             if let Some(id) = s.active_host().map(|h| h.id().to_owned()) {

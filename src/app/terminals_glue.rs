@@ -1,15 +1,14 @@
-//! `State`'s side of the terminals (`features/terminals`): what the selection, the details and
-//! the task rail want shown in each slot, handed over as `Inputs`, and the entry points the views
+//! `State`'s side of the terminals (`features/terminals`): what the selection and the details
+//! want shown in each slot, handed over as `Inputs`, and the entry points the views
 //! and the tick call.
 
 use super::State;
 use crate::client::attach::Status;
-use crate::features::task_rail::{Surface, Tab};
 use crate::features::terminals::{Env, Inputs, Loaded, Scope, Slot, TerminalsMsg, Want};
 use crate::terminal::{Size, Terminal};
 
 impl State {
-    /// The running terminal a slot wants: the selected box's shown exec, or the task rail's.
+    /// The running terminal a slot wants: the selected box's shown exec.
     fn terminal_want(&self, slot: Slot) -> Option<Want> {
         if self.files_cover_terminal() {
             return None;
@@ -20,20 +19,6 @@ impl State {
                     Some(d.target()) == self.selection.selected() && Some(d.target()) == self.selection.live()
                 })?;
                 (details.target(), details.shown()?)
-            }
-            Slot::Task => {
-                let Surface::Task(pane) = &self.task_rail.surface() else { return None };
-                if !self.task_rail_visible()
-                    || pane.tab() != Tab::Terminal
-                    || Some(pane.target()) == self.selection.selected()
-                {
-                    return None;
-                }
-                let exec = &pane.terminal().as_ref()?.as_ref().ok()?.exec;
-                if !exec.is_harness() {
-                    return None;
-                }
-                (pane.target(), exec.as_ref())
             }
         };
         let host = self.host(&target.host)?;
@@ -63,18 +48,6 @@ impl State {
                             .is_none_or(|d| d.target() != *target || !d.loaded() && d.error().is_none())
                 })
                 .cloned(),
-            Slot::Task => match &self.task_rail.surface() {
-                Surface::Task(pane)
-                    if self.task_rail_visible()
-                        && pane.running()
-                        && Some(pane.target()) != self.selection.selected()
-                        && pane.tab() == Tab::Terminal
-                        && pane.terminal().is_none() =>
-                {
-                    Some(pane.target().clone())
-                }
-                _ => None,
-            },
         }
     }
 

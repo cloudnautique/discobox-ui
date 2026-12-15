@@ -3,7 +3,7 @@ use crate::app::State;
 use crate::model::Sandbox;
 
 fn demo_with_inline_jobs() -> State {
-    let mut s = State::new(vec![crate::hosts::demo()], crate::prefs::Prefs::classic());
+    let mut s = State::new(vec![crate::hosts::demo()], crate::prefs::Prefs::default());
     s.jobs.set_inline(true);
     s.connect_all();
     for _ in 0..4 {
@@ -105,7 +105,7 @@ fn an_agent_going_to_work_is_in_the_feed() {
 /// hours (20 hr … 2 min, then 6, 12 and 30 min was the symptom).
 #[test]
 fn the_feed_is_newest_first_whatever_order_entries_arrive_in() {
-    let mut s = State::new(vec![crate::hosts::demo()], crate::prefs::Prefs::classic());
+    let mut s = State::new(vec![crate::hosts::demo()], crate::prefs::Prefs::default());
     for (text, ago) in
         [("2 min", 2.0), ("6 min", 6.0), ("12 min", 12.0), ("30 min", 30.0), ("20 hr", 1200.0), ("3 hr", 180.0)]
     {
@@ -202,7 +202,9 @@ fn review_selects_the_held_boxes_and_starts_none_of_them() {
 #[test]
 fn home_last_viewed_at_is_kept_when_home_is_left_and_read_when_it_opens() {
     let mut s = demo_with_inline_jobs();
-    s.prefs.shell_layout = crate::prefs::ShellLayout::Managers;
+    // The window opens on Home: leave it first, so opening it is a new visit.
+    s.select(BoxRef::new("demo", "demo-ui"));
+    s.tick_home(10.0);
     s.prefs.home_last_viewed_at = Some(50.0);
     s.open_home();
     assert!(s.tick_home(100.0));

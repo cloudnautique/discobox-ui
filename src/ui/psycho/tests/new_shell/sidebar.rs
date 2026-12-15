@@ -1,6 +1,6 @@
 use super::*;
 
-/// Running is green in the sidebar, as it is in Classic: not the ink that stopped rows and
+/// Running is green in the sidebar, not the ink that stopped rows and
 /// text use. (Pixels: the box list is the only thing in the sidebar column that can be green.)
 #[test]
 fn running_boxes_are_green_in_the_sidebar() {
@@ -77,7 +77,6 @@ fn nothing_needing_you_no_manager_and_no_harness_say_so() {
         std::sync::Arc::new(crate::client::DemoClient::new(false)),
     );
     let mut s = State::new(vec![host], Prefs::default());
-    s.prefs.shell_layout = ShellLayout::Managers;
     s.jobs.set_inline(true);
     s.connect_all();
     for _ in 0..8 {

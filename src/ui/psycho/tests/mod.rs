@@ -1,20 +1,17 @@
-use super::inspector::{self, Section};
 use super::*;
 use crate::app::BoxRef;
 use crate::prefs::Prefs;
 use rune::{Env, Runtime};
 
-/// The demo with `box_id` selected, the inspector open on `section`, and services read.
-fn demo(box_id: &str, section: &str) -> State {
-    let mut s = State::new(vec![crate::hosts::demo()], Prefs::classic());
+/// The demo with `box_id` selected and its services read.
+fn demo(box_id: &str) -> State {
+    let mut s = State::new(vec![crate::hosts::demo()], Prefs::default());
     s.jobs.set_inline(true);
     s.connect_all();
     for _ in 0..4 {
         s.tick(0.0);
     }
     s.select(BoxRef::new("demo", box_id));
-    s.prefs.inspector_open = true;
-    s.prefs.inspector_section = section.into();
     for _ in 0..4 {
         s.tick(0.0);
     }
@@ -32,17 +29,17 @@ impl crate::client::Client for LabClient {
     }
 }
 
-fn lab(box_id: &str, section: &str) -> State {
-    let mut s = demo(box_id, section);
+fn lab(box_id: &str) -> State {
+    let mut s = demo(box_id);
     *s.hosts[0].client_mut() = std::sync::Arc::new(LabClient(crate::client::DemoClient::new(true)));
     assert!(!s.is_demo() && s.services.workspace().is_available());
     s
 }
 
-/// Presses a probe the script draws in place of the inspector, which dispatches `action` (JSON),
+/// Presses a probe the script draws in place of the panel (open at Services), which dispatches `action` (JSON),
 /// and returns the runtime after the press.
 fn press_probe_runtime(s: State, action: &str) -> Runtime<State> {
-    press_probe_view(s, "inspector", action)
+    press_probe_view(s, "panel", action)
 }
 
 /// [`press_probe_runtime`] with the probe standing in for the view `view`.
@@ -178,7 +175,7 @@ fn reported(disk_free_gib: f64, memory_free_gib: f64, cpu: f64, age_seconds: f64
 
 /// The demo with the New box sheet open and its catalog loaded.
 fn new_box() -> State {
-    let mut s = demo("demo-ui", "services");
+    let mut s = demo("demo-ui");
     s.open_new_box();
     s.tick(0.0);
     s
@@ -188,7 +185,7 @@ fn new_box() -> State {
 
 /// The demo with the Pool resources sheet open; `start` wakes the stopped demo box first.
 fn pool_sheet(start: bool) -> State {
-    let mut s = demo("demo-ui", "services");
+    let mut s = demo("demo-ui");
     if start {
         s.box_action(&BoxRef::new("demo", "demo-api"), "start", None);
         s.tick(0.0);
@@ -199,11 +196,8 @@ fn pool_sheet(start: bool) -> State {
     s
 }
 
-mod box_list;
 mod commands_sheet;
 mod engine;
-mod inbox;
-mod inspector_tests;
 mod new_box_scenes;
 use new_box_scenes::new_box_scenes;
 mod new_box_tests;
@@ -212,5 +206,3 @@ mod pool_list;
 mod pool_sheet;
 mod scoped_controls;
 mod settings_window;
-mod task_rail;
-mod workspace_header;

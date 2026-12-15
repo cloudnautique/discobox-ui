@@ -259,36 +259,4 @@ mod tests {
         }
         assert!(MOST.load(SeqCst) <= 1, "{} leases at once", MOST.load(SeqCst));
     }
-
-    use super::*;
-    use crate::app::BoxRef;
-    use crate::prefs::Prefs;
-
-    fn inspector_demo() -> State {
-        let mut s = State::new(vec![crate::hosts::demo()], Prefs::classic());
-        s.jobs.set_inline(true);
-        s.connect_all();
-        for _ in 0..4 {
-            s.tick(0.0);
-        }
-        s.select(BoxRef::new("demo", "demo-ui"));
-        s.prefs.inspector_open = true;
-        for _ in 0..4 {
-            s.tick(0.0);
-        }
-        s
-    }
-
-    /// The harness itself: two renders of one state match, and a one-field change is caught.
-    #[test]
-    fn parity_harness_is_deterministic_and_sensitive() {
-        let Some(gpu) = gpu() else { return };
-        let a = render(&gpu, inspector_demo(), SIZE, true);
-        let b = render(&gpu, inspector_demo(), SIZE, true);
-        assert_same("harness-self", &a, &b);
-        let mut changed = inspector_demo();
-        changed.prefs.inspector_section = "box".into();
-        let c = render(&gpu, changed, SIZE, true);
-        assert!(difference(&a, &c).is_some(), "switching the inspector section changed no pixels");
-    }
 }

@@ -28,7 +28,7 @@ pub(super) fn connected(hosts: Vec<Host>, prefs: Prefs) -> State {
 }
 
 pub(super) fn demo() -> State {
-    connected(vec![demo_host("local", "This Computer")], Prefs::classic())
+    connected(vec![demo_host("local", "This Computer")], Prefs::default())
 }
 
 pub(super) fn r(id: &str) -> BoxRef {
@@ -49,7 +49,7 @@ pub(super) fn files_demo() -> State {
 }
 
 pub(super) fn live_terminal_fixture() -> State {
-    live_terminal_fixture_with_prefs(Prefs::classic()).0
+    live_terminal_fixture_with_prefs(Prefs::default()).0
 }
 
 pub(super) fn live_terminal_fixture_with_prefs(

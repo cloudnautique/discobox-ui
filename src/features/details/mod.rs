@@ -200,14 +200,6 @@ impl Following {
         }
     }
 
-    /// The followed box's saved screen is missing (a scene).
-    pub fn without_saved_screen(&mut self, why: &str) {
-        if let Some(d) = &mut self.current {
-            d.screen = None;
-            d.screen_error = Some(why.into());
-        }
-    }
-
     /// A passive terminal's screen came back.
     pub fn preview_arrived(&mut self, exec: &str, result: Result<Screen, ClientError>, now: f64, interval: f64) {
         let Some(d) = &mut self.current else { return };

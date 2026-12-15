@@ -50,8 +50,6 @@ fn manager_on(tab: ManagerTab) -> State {
 /// requests and files are all refused (shapes copied from the real server, ids scrubbed).
 fn refused() -> State {
     let mut s = State::new(vec![crate::hosts::demo_refused()], Prefs::default());
-    s.prefs.shell_layout = ShellLayout::Managers;
-    s.prefs.inspector_open = false;
     s.jobs.set_inline(true);
     s.connect_all();
     for t in 0..8 {
@@ -304,6 +302,36 @@ fn a_stopped_manager_offers_start_and_says_so_on_its_pages() {
     says(&a11y, &["Start", "Stopped", "terraform-manager is stopped."]);
 }
 
+/// In a narrow window the split stacks (terminal above, files below) rather than squeezing the
+/// terminal.
+#[test]
+fn a_narrow_window_stacks_the_files_split() {
+    let mut s = open_box("demo-ui");
+    s.toggle_files();
+    let find = |width: f32, key: &str| {
+        let mut rt = Runtime::new(s_clone(&s), crate::ui::view, (width, 860.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        rt.frame(0.25);
+        rt.find(key)
+    };
+    fn s_clone(_s: &State) -> State {
+        let mut s = open_box("demo-ui");
+        s.toggle_files();
+        s
+    }
+    assert!(find(1100.0, "files-split-v").is_some(), "stacked at 1100 wide");
+    assert!(find(1100.0, "files-split-h").is_none());
+    assert!(find(1500.0, "files-split-h").is_some(), "side by side at 1500 wide");
+}
+
+#[test]
+fn a_manager_has_no_details_button_but_its_panel_has_the_details_section() {
+    never_says(&scene(open_box("demo-manager")), &["box-details"]);
+    let mut s = open_box("demo-manager");
+    s.open_panel(PanelTab::Details);
+    says(&scene(s), &["Details", "Tags"]);
+}
+
 /// Files splits the workspace: the terminal stays live beside it, with a draggable divider
 /// whose ratio is remembered. *Maximize* is the old full view; *Close* returns to the terminal.
 #[test]
@@ -338,7 +366,7 @@ fn files_split_the_workspace_and_maximize_and_close_go_back() {
     press(&mut rt, "files-close");
     assert!(!rt.state.files.visible() && !rt.state.shell.files_max());
     assert_eq!(
-        rt.state.task_rail.agent_focus().cloned(),
+        rt.state.focus.agent().cloned(),
         rt.state.selection.selected().cloned(),
         "the keyboard goes back to the terminal"
     );
@@ -349,34 +377,4 @@ fn files_split_the_workspace_and_maximize_and_close_go_back() {
     press(&mut rt, "files-close");
     press(&mut rt, "box-tab-Files");
     assert!(!rt.state.shell.files_max());
-}
-
-/// In a narrow window the split stacks (terminal above, files below) rather than squeezing the
-/// terminal.
-#[test]
-fn a_narrow_window_stacks_the_files_split() {
-    let mut s = open_box("demo-ui");
-    s.toggle_files();
-    let find = |width: f32, key: &str| {
-        let mut rt = Runtime::new(s_clone(&s), crate::ui::view, (width, 860.0), Env::new(true, 1.0));
-        rt.frame(0.0);
-        rt.frame(0.25);
-        rt.find(key)
-    };
-    fn s_clone(_s: &State) -> State {
-        let mut s = open_box("demo-ui");
-        s.toggle_files();
-        s
-    }
-    assert!(find(1100.0, "files-split-v").is_some(), "stacked at 1100 wide");
-    assert!(find(1100.0, "files-split-h").is_none());
-    assert!(find(1500.0, "files-split-h").is_some(), "side by side at 1500 wide");
-}
-
-#[test]
-fn a_manager_has_no_details_button_but_its_panel_has_the_details_section() {
-    never_says(&scene(open_box("demo-manager")), &["box-details"]);
-    let mut s = open_box("demo-manager");
-    s.open_panel(PanelTab::Details);
-    says(&scene(s), &["Details", "Tags"]);
 }

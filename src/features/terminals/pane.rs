@@ -69,10 +69,10 @@ impl Pane {
 
 impl super::Terminals {
     pub(super) fn all_panes(&self) -> impl Iterator<Item = &Pane> {
-        self.workspace.iter().chain(&self.task).chain(&self.cache)
+        self.workspace.iter().chain(&self.cache)
     }
 
-    pub(super) fn slots() -> [Slot; 2] {
+    pub(super) fn slots() -> [Slot; 1] {
         Slot::ALL
     }
 }

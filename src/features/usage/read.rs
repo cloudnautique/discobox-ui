@@ -39,7 +39,6 @@ pub struct Window {
 
 #[derive(Clone)]
 pub struct Reading {
-    pub(crate) name: String,
     pub(crate) timestamp: i64,
     pub(crate) windows: Vec<Window>,
     sequence: (String, u64),
@@ -123,7 +122,7 @@ pub(super) fn collect(
     let mut remaining = Vec::new();
     for (record, retry) in state.pending.drain(..) {
         let Some((harness, _)) = boxes.get(&record.sandbox_id) else { continue };
-        let (Some(at), Some(name)) = (timestamp(&record.created_at), names.get(harness)) else { continue };
+        let Some(at) = timestamp(&record.created_at).filter(|_| names.contains_key(harness)) else { continue };
         let order = sequence(&record);
         if state.readings.get(harness).is_some_and(|last| (last.timestamp, &last.sequence) >= (at, &order)) {
             continue;
@@ -135,9 +134,7 @@ pub(super) fn collect(
         reads += 1;
         match recording(api, &record) {
             Ok(windows) if !windows.is_empty() => {
-                state
-                    .readings
-                    .insert(harness.clone(), Reading { name: name.clone(), timestamp: at, sequence: order, windows });
+                state.readings.insert(harness.clone(), Reading { timestamp: at, sequence: order, windows });
             }
             Ok(_) => {
                 notices.insert("An observed quota recording had no usable windows.".into());

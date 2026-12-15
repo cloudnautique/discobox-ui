@@ -37,12 +37,12 @@ it is. Placeholders are in angle brackets: `<Agent>` is a harness's name (*Claud
 9. [Credentials](#9-credentials)
 10. [Harness setup (step 1 of 2)](#10-harness-setup-step-1-of-2)
 11. [Onboarding conversation (step 2 of 2)](#11-onboarding-conversation-step-2-of-2)
-12. [Preferences and switching shells](#12-preferences-and-switching-shells)
+12. [Preferences](#12-preferences)
 13. [Slices](#13-slices)
 
 ## 1. Sidebar (nav B)
 
-Prototype: `shell.tsx`. Width 232. Replaces the classic sidebar when the new shell is on.
+Prototype: `shell.tsx`. Width 232. The window's only sidebar (the classic one is gone).
 
 **Layout, top to bottom**
 
@@ -73,7 +73,7 @@ Prototype: `shell.tsx`. Width 232. Replaces the classic sidebar when the new she
    first).
 
 The prototype's footer (*Prototype on sample data…*, *Classic view*, *Start over*, *Simulate a
-refused sign-in*) is not ported; *Classic view* moves to the View menu and the chooser (§12).
+refused sign-in*) is not ported; there is no *Classic view*: the classic window was removed (§12).
 
 **Behaviour**
 
@@ -155,13 +155,13 @@ terminal.*
 
 - The window has no toolbar and no status bar in the new shell: header B is the only header
   row, the sidebar's brand row opens the app menu where there is no menu bar (Linux, Windows;
-  View › Classic View lives there), approvals are *Needs you*, and the computer isn't shown
+  the app menu lives there), approvals are *Needs you*, and the computer isn't shown
   (decision 9). The sidebar and refresh keep their chords (§1). The status bar returns only
   while a chord waits for its second key or reads are paused or manual. On macOS a 28-high
   strip under the traffic lights drags the window.
 - The agent's terminal has no row of its own (no *Agent* tab, maximize or reload): the
   *Terminal* tab is the agent's terminal. Extra shells keep the classic shell tab bar, which
-  shows once one is open (the classic new-shell chord opens the first); a shells control in
+  shows once one is open (the new-shell chord opens the first); a shells control in
   header B or the panel is open until the panel's Services tab (slice 4).
 
 **Keys**: ⌘⌥I (Ctrl+Alt+I elsewhere) toggles *Details* (ToggleInspector, which in the new shell opens or tucks the panel's Details section). The panel's chord
@@ -199,9 +199,8 @@ Services, and (a manager's) Workers and Activity. *Details* lists the box's fact
 pool, platform, model, harness, and what the server reports of its git, disk, created and source)
 with its description, then its *Tags*. *Services* is the full services-and-ports list (desktop with
 *Open Desktop*, each service with its forwards, other ports, *Reconnect ports*); the Overview shows
-the same model in short, with a link to the section. Each is built from the models the classic
-inspector uses, so the pill bar, the panel and the classic inspector (which stays in the classic
-window) can't disagree. The header's *Details* button opens the panel at Details; a manager's
+the same model in short, with a link to the section. Each is built from the models the Details view
+used, so the pill bar and the panel can't disagree. The header's *Details* button opens the panel at Details; a manager's
 panel has the section too.
 
 Prototype: `panel.tsx`; placement in `src/ui/psycho/prototype.rs` (`with_panel`,
@@ -683,22 +682,26 @@ server carries it (DESIGN).
 parent is unset; *Create it* twice creates one box; with hook parsing off, only the Terminal
 tab shows and its cards still answer.
 
-## 12. Preferences and switching shells
+## 12. Preferences
 
 | Key | Values | Default | Notes |
 | --- | --- | --- | --- |
-| `shellLayout` | `classic`, `managers` | `managers` (a file saved before this default that says `classic` migrates once, see `shellLayoutChosen`) | New key, set from View › New Shell / Classic View; `--new-shell` shows it for one run, `--classic` forces classic for one run; discobox-ui has no equivalent (CLAUDE.md asks for its key names where one exists) |
-| `shellLayoutChosen` | bool | false | Set by a pick from View › New Shell / Classic View. Until it is set, whatever `shellLayout` a file holds is read as `managers`: older versions wrote `classic` as their default, so only a choice made since keeps classic |
 | `panelDocked` | bool | false | Window-wide dock (§3) |
 | `panelCorner` | `topLeft`, `topRight`, `bottomLeft`, `bottomRight` | `topRight` | |
 
-The open/tucked state isn't persisted. *Classic view* (View menu and the chooser) and *New
-shell* switch `shellLayout`; `--classic` forces classic for a run. The prototype lives on its own branch, not on this base, so there is no `--prototype` flag to
-move it behind; slice 12 has nothing to delete.
+The open/tucked state isn't persisted.
+
+**Retired keys.** `shellLayout` and `shellLayoutChosen` belonged to the classic window, which is
+removed. A file that still has them loads (they are ignored and dropped on the next save), and
+`--classic` and `--new-shell` are accepted and ignored, so launchers that pass them still start
+the one window. `inspectorOpen`, `inspectorSection`, `inspectorCompactRail`, `boxGrouping`,
+`boxGroupingTagKey`, `sidebarComputersExpanded`, `collapsedComputerRepositoryGroups`,
+`harnessUsageExpanded` and `harnessUsageShelfHeight` went with it, and are ignored the same way.
 
 ## 13. Slices
 
-Each slice is one commit (or one PR), usable on its own behind `shellLayout = managers`, and
+*History: slices 1 to 12 landed behind a `shellLayout` switch that is gone; read them as the
+order the window was built in.* Each slice was one commit (or one PR), and
 passes `cargo fmt`, both clippy runs, `cargo test` and `tsc -p psycho`. Slices 1 to 8 need no
 new server work. Every slice adds its row to [PARITY.md](../../PARITY.md).
 

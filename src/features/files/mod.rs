@@ -82,7 +82,6 @@ pub struct Browser {
     pub(crate) progress: u64,
     pub(crate) drag: drag::DragCache,
     pub(crate) preview: Option<preview::Preview>,
-    saved_task: Option<(BoxRef, u64)>,
     preview_ticket: u64,
     task: Option<Task>,
     sequence: u64,
@@ -132,10 +131,6 @@ impl Browser {
         self.error = Some(message);
     }
 
-    pub fn is_saved(&self) -> bool {
-        self.saved_task.is_some()
-    }
-
     pub fn selected_entries(&self) -> Vec<Entry> {
         self.entries.iter().filter(|e| self.selected.contains(&e.path)).cloned().collect()
     }
@@ -156,46 +151,27 @@ pub enum FilesUpdate {
 pub type Bound = Option<(BoxRef, u64)>;
 
 impl Browser {
-    /// Binds the pane to `current`, forgetting what belonged to another box. `task_files` is the
-    /// box a task pane's Files tab shows, whose listing is kept while the pane is hidden;
-    /// `execs_of` gives a box's terminals once they are known, which say where its files start.
+    /// Binds the pane to `current`, forgetting what belonged to another box. `execs_of` gives a
+    /// box's terminals once they are known, which say where its files start.
     pub fn sync<'e>(
         &mut self,
         cx: &mut Cx,
         current: Bound,
-        task_files: Option<&BoxRef>,
         execs_of: &dyn Fn(&Identity) -> Option<&'e [Exec]>,
     ) -> bool {
         let bound = self.identity.as_ref().map(|i| (&i.target, i.generation));
-        let saved = task_files.and_then(|target| {
-            let generation = cx.host(&target.host)?.generation();
-            (current.is_none() && self.loaded && bound == Some((target, generation)))
-                .then(|| (target.clone(), generation))
-        });
-        let saved_left = self.saved_task.as_ref().is_some_and(|(target, generation)| {
-            task_files != Some(target) || cx.host(&target.host).is_none_or(|host| host.generation() != *generation)
-        });
-        let changed = current.as_ref().map(|(target, generation)| (target, *generation)) != bound || saved_left;
+        let changed = current.as_ref().map(|(target, generation)| (target, *generation)) != bound;
         if changed {
             let mut drag = std::mem::take(&mut self.drag);
             drag.clear();
             let counter = self.counter.wrapping_add(1);
             let identity =
                 current.clone().map(|(target, generation)| Identity { target, generation, session: counter });
-            let (directory, entries) = if saved.is_some() {
-                (std::mem::take(&mut self.directory), std::mem::take(&mut self.entries))
-            } else {
-                (String::new(), Vec::new())
-            };
             *self = Browser {
                 visible: self.visible,
                 loading: identity.is_some(),
                 identity,
-                path: TextEdit::new(&directory),
-                directory,
-                entries,
-                loaded: saved.is_some(),
-                saved_task: saved,
+                path: TextEdit::new(""),
                 counter,
                 drag,
                 ..Browser::default()

@@ -282,7 +282,7 @@ fn new_box_actions_are_checked_again() {
         assert!(Action::decode(&json(refused)).is_err(), "{refused} decoded");
     }
     // Nothing runs without an open sheet.
-    let mut s = demo("demo-ui", "services");
+    let mut s = demo("demo-ui");
     for action in [Action::CloseNewBox {}, Action::ToggleNewBoxSecrets {}, Action::AddNewBoxSecret {}] {
         apply(&mut s, action, None);
     }

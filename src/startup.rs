@@ -14,13 +14,9 @@ pub(crate) fn flag(name: &str) -> Option<String> {
     })
 }
 
-/// `--classic` shows the classic window for this run, `--new-shell` the managers shell, whatever
-/// `shellLayout` says.
-pub(crate) fn shell_flags(s: &mut State) {
-    let has = |name: &str| std::env::args().any(|a| a == name);
-    s.shell.force_layout(has("--classic"), has("--new-shell"));
-}
-
+// `--classic` and `--new-shell` once picked a window. They are not read now, and the argument
+// parser ignores what it doesn't know, so launchers that still pass them start the one window
+// (`tests/retired_flags.rs`).
 pub(crate) fn init() -> State {
     if demo_requested() {
         let host = if std::env::args().any(|a| a == "--first-run") {
@@ -31,7 +27,6 @@ pub(crate) fn init() -> State {
             hosts::demo()
         };
         let mut s = State::new(vec![host], Prefs::load());
-        shell_flags(&mut s);
         s.connect_all();
         return s;
     }
@@ -49,7 +44,6 @@ pub(crate) fn init() -> State {
     s.fallback_prefs = if fallback { prefs_path.clone() } else { None };
     s.prefs_path = persisted_prefs(fallback, prefs_path);
     s.ledger = if fallback { ledger::Ledger::default() } else { ledger::Ledger::open() };
-    shell_flags(&mut s);
     s.terminals.set_live(!std::env::args().any(|arg| arg == "--snap" || arg.starts_with("--snap=")));
     if !problems.is_empty() {
         s.notice = Some((problems.join(" · "), true));

@@ -23,6 +23,7 @@ mod managers_glue;
 
 mod editor_glue;
 mod files_glue;
+mod focus_glue;
 mod new_box_glue;
 mod notifications_glue;
 mod onboard;
@@ -32,10 +33,6 @@ mod services_glue;
 mod settings_glue;
 mod shell_glue;
 mod shells_glue;
-mod task_rail_glue;
-
-mod sidebar_glue;
-
 mod terminals_glue;
 mod usage_glue;
 mod window_glue;
@@ -47,15 +44,13 @@ use crate::jobs::{Jobs, Scope};
 pub use crate::features::chooser::ChooserRow;
 pub use crate::features::details::Details;
 pub use crate::features::hosts::{Connection, Host, HostMsg};
-pub use crate::features::sidebar::{ActivityFilter, InboxFilter, SidebarMode, SidebarRow, natural_cmp};
+pub use crate::features::sidebar::natural_cmp;
 pub use crate::features::window::Presence;
 use crate::keys::{AppShortcuts, CommandBindings, Leader};
 use crate::model::Sandbox;
-use crate::prefs::{Grouping, Prefs};
-use crate::work::{self};
-use std::cell::{Cell, RefCell};
+use crate::prefs::Prefs;
+use std::cell::Cell;
 use std::path::PathBuf;
-use std::rc::Rc;
 
 /// A selected scope re-reads an inventory older than this.
 const STALE_SECONDS: f64 = 5.0;
@@ -99,7 +94,6 @@ pub enum Msg {
         scheduled: bool,
         message: Box<Msg>,
     },
-    Task(Box<crate::features::task_rail::Update>),
     Editor(Box<crate::features::box_editor::Update>),
     Extra(crate::features::audit_tools::Update),
     Services {
@@ -139,7 +133,6 @@ impl Msg {
             Msg::Host(scope, _) => Some((&scope.host, scope.generation)),
             Msg::NewBox(u) => u.asked_of(),
             Msg::Notifications(r) => Some(r.asked_of()),
-            Msg::Task(u) => Some(u.asked_of()),
             Msg::Extra(u) => u.asked_of(),
             Msg::Usage(r) => Some(r.asked_of()),
             Msg::Harness(m) => m.asked_of(),
@@ -166,16 +159,10 @@ impl Msg {
     }
 }
 
-struct WorkCache {
-    revision: (u64, u64, u64),
-    scope: Option<String>,
-    families: Rc<[Rc<work::Family>]>,
-}
-
 pub struct State {
     /// The views written in TSX (`psycho/`) and the script that draws them.
     pub psycho: crate::ui::psycho::PsychoUi,
-    /// The managers shell (docs/design/new-shell), behind `shellLayout`.
+    /// The window: sidebar, pages, header and panel (docs/design/new-shell).
     pub shell: crate::features::shell::Shell,
     /// How a new manager gets GitHub (the onboarding choice).
     pub github: crate::features::github::Github,
@@ -188,7 +175,6 @@ pub struct State {
     pub hosts: crate::features::hosts::Hosts,
     activity_revision: u64,
     report_deadline: Cell<Option<(u64, f64)>>,
-    work_cache: RefCell<Option<WorkCache>>,
     pub prefs: Prefs,
     /// Where preferences are saved; None keeps them in memory.
     pub prefs_path: Option<PathBuf>,
@@ -203,7 +189,7 @@ pub struct State {
     pub(crate) window: crate::features::window::Window,
     /// The selection allowed to attach after a direct pick or a successful Start.
     pub(crate) details: crate::features::details::Following,
-    pub task_rail: crate::features::task_rail::TaskRail,
+    pub focus: crate::features::focus::Focus,
     pub(crate) terminals: crate::features::terminals::Terminals,
     /// The id of the box this app runs in, if it runs in one: the server won't let a box open itself.
     pub own_box: Option<String>,
@@ -272,7 +258,6 @@ impl State {
             hosts: crate::features::hosts::Hosts::new(hosts),
             activity_revision: 0,
             report_deadline: Cell::new(None),
-            work_cache: Default::default(),
             prefs,
             prefs_path: None,
             fallback_prefs: None,
@@ -282,7 +267,7 @@ impl State {
             leader: Leader::default(),
             window: Default::default(),
             details: Default::default(),
-            task_rail: Default::default(),
+            focus: Default::default(),
             editor: Default::default(),
             extras: Default::default(),
             approvals: crate::features::approvals::Approvals::default(),
@@ -365,33 +350,6 @@ impl State {
         (self.hosts.revision(), self.approvals.revision(), self.activity_revision)
     }
 
-    pub fn work_families(&self) -> Rc<[Rc<work::Family>]> {
-        let revision = self.inventory_view_revision();
-        let mut cache = self.work_cache.borrow_mut();
-        if let Some(cached) = cache.as_ref().filter(|c| c.revision == revision && c.scope == self.prefs.scope) {
-            return cached.families.clone();
-        }
-        let now = crate::activity::now();
-        let mut items = Vec::new();
-        for h in self.scoped_hosts() {
-            let reachable = h.connection().is_connected();
-            let host: Rc<str> = h.id().into();
-            let computer: Rc<str> = h.name().into();
-            for b in h.boxes() {
-                items.push(Rc::new(work::Item {
-                    host: host.clone(),
-                    computer: computer.clone(),
-                    b: b.clone(),
-                    activity: Some(self.approvals.box_activity(h.id(), b, reachable, now)),
-                    power: crate::activity::Power::of(b, reachable, now),
-                }));
-            }
-        }
-        let families: Rc<[_]> = work::families(&items).into_iter().map(Rc::new).collect();
-        *cache = Some(WorkCache { revision, scope: self.prefs.scope.clone(), families: families.clone() });
-        families
-    }
-
     /// Activity indicators age out even when the inventory itself stays unchanged.
     fn report_wake(&self) -> Option<f64> {
         let expires = match self.report_deadline.get() {
@@ -420,23 +378,9 @@ impl State {
         crate::model::Indicator::of(b, &activity, reachable, &power)
     }
 
-    /// The family the selected box belongs to, if any.
-    pub fn selected_family(&self) -> Option<Rc<work::Family>> {
-        let r = self.selection.selected()?;
-        self.work_families().iter().find(|f| f.contains(&r.host, &r.id)).cloned()
-    }
-
-    /// Open a lead from the inbox: its agent, with the inspector closed (`OrchestratorInboxView.open`).
-    pub fn open_lead(&mut self, target: BoxRef) {
-        self.show_lead(target, true);
-    }
-
+    /// Opens a box from a link: its agent, out of focus mode, with the keyboard there.
     fn show_lead(&mut self, target: BoxRef, interactive: bool) {
-        self.restore_agent_layout();
-        if self.inspector_shown() {
-            self.toggle_inspector();
-        }
-        self.task_rail.close_pane();
+        self.focus.leave_mode();
         self.selecting(|s, cx| s.select(cx, target, interactive));
         self.request_agent_focus();
     }
@@ -476,9 +420,9 @@ impl State {
 
     // ---- the sidebar ---------------------------------------------------------------------
 
-    /// Move the selection by `delta` rows among the visible boxes (↑/↓ in the sidebar).
+    /// Move the selection by `delta` rows among the boxes the sidebar draws (↑/↓ in the sidebar).
     pub fn select_relative(&mut self, delta: isize) {
-        let ids = self.box_order();
+        let ids = self.shell_rows();
         if ids.is_empty() {
             return;
         }
