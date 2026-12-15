@@ -143,6 +143,32 @@ impl Item {
         Some((verb, noun))
     }
 
+    /// The parts of a request a person approves on the card, as one string to compare: what it
+    /// asks to use and to share, the repository, the hosts and the credential kind.
+    pub fn as_shown(&self) -> String {
+        let routes = |part: &str| -> Vec<String> {
+            let mut r: Vec<String> = self.data[part]["routes"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect();
+            r.sort();
+            r
+        };
+        format!(
+            "{}|use={:?}|delegate={:?}|policy={:?}|repo={:?}|hosts={:?}|wellKnown={:?}",
+            self.key.id,
+            routes("use"),
+            routes("delegate"),
+            self.data["policy"]["statements"],
+            self.github_repo(),
+            self.requested_hosts(),
+            self.data["wellKnownId"]
+        )
+    }
+
     /// The hosts a request asks to reach: those of the routes it asks to use, or its own `hosts`.
     pub fn requested_hosts(&self) -> Vec<String> {
         let mut hosts: Vec<String> = if self.scoped() {
@@ -413,6 +439,10 @@ pub struct Review {
     pub consent_bottom: f32,
     /// Allow once from Home: answer as soon as the context has loaded.
     pub auto: bool,
+    /// What the card showed when *Allow once* was pressed: the request (see `Item::as_shown`) and
+    /// the name of the credential it said it would use, when it named one. The answer is made
+    /// only if the request as read again, and the credential chosen, are still exactly these.
+    pub shown: Option<(String, Option<String>)>,
 }
 
 impl Review {
@@ -446,6 +476,7 @@ impl Review {
             consent_end: f32::INFINITY,
             consent_bottom: f32::NEG_INFINITY,
             auto: false,
+            shown: None,
             item,
         }
     }
@@ -855,7 +886,9 @@ impl State {
         self.shell.home.inline =
             Some(InlineAnswer { key: key.clone(), deny, title: crate::ui::psycho::home::request_title(self, &item) });
         self.approvals.review_id = self.approvals.review_id.wrapping_add(1);
+        let credential = crate::ui::psycho::home::credential_name(self, &item);
         let mut review = Review::new(self.approvals.review_id, generation, item);
+        review.shown = Some((review.item.as_shown(), credential));
         review.auto = !deny;
         self.approvals.review = Some(review);
         if deny {
@@ -870,19 +903,41 @@ impl State {
     fn continue_inline(&mut self) {
         let Some(review) = self.approvals.review.as_mut().filter(|r| r.auto && !r.loading) else { return };
         review.auto = false;
-        if review.error.is_none() && review.secret_id.is_empty() {
+        const CHANGED: &str = "The request changed. Open Review.";
+        // The request has been read again: it must be what the card showed.
+        if review.error.is_none()
+            && review.shown.as_ref().is_some_and(|(request, _)| *request != review.item.as_shown())
+        {
+            review.error = Some(CHANGED.into());
+        }
+        if review.error.is_none() {
+            // The one secret that is GitHub's and reaches every host asked for, whether the
+            // sheet's own default picked it or not.
+            let item = review.item.clone();
             let only = {
-                let item = review.item.clone();
-                let mut secrets = review.secrets().filter(|s| item.secret_fits(s));
-                match (secrets.next(), secrets.next()) {
-                    (Some(only), None) => only["id"].as_str().map(str::to_owned),
+                let mut fitting = review.secrets().filter(|s| item.secret_fits(s));
+                match (fitting.next(), fitting.next()) {
+                    (Some(only), None) => {
+                        Some((only["id"].as_str().map(str::to_owned), only["name"].as_str().map(str::to_owned)))
+                    }
                     _ => None,
                 }
             };
-            review.secret_id = only.unwrap_or_default();
-        }
-        if review.error.is_none() && review.secret_id.is_empty() {
-            review.error = Some("No single GitHub credential fits this request. Open Review to choose.".into());
+            match only {
+                Some((Some(id), name)) => {
+                    review.secret_id = id;
+                    // And, when the card named the credential, that very one.
+                    if let Some((_, Some(shown))) = &review.shown
+                        && name.as_deref() != Some(shown.as_str())
+                    {
+                        review.error = Some(CHANGED.into());
+                    }
+                }
+                _ => {
+                    review.secret_id.clear();
+                    review.error = Some("No single GitHub credential fits this request. Open Review to choose.".into());
+                }
+            }
         }
         if review.error.is_some() {
             return;

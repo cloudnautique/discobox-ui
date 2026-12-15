@@ -130,6 +130,75 @@ fn allow_once_binds_only_a_github_secret_that_reaches_the_requested_hosts() {
     assert!(!item.secret_fits(&secret("d", "stripe".into(), &["api.github.com"])));
 }
 
+/// A client that answers the approval's context with a request that has changed since the card
+/// was drawn (the box asked for another repository), or whose only fitting secret has another name.
+struct Changing {
+    inner: std::sync::Arc<dyn crate::client::Client>,
+    request: bool,
+    secret: bool,
+}
+
+impl crate::client::Client for Changing {
+    fn perform(&self, request: &crate::client::Request) -> crate::client::Result<Vec<u8>> {
+        use crate::client::Operation;
+        let body = self.inner.perform(request)?;
+        if !matches!(request.operation, Operation::ApprovalContext | Operation::Approvals) {
+            return Ok(body);
+        }
+        let mut v: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        // The card's request asks to use one repository and share nothing, so Home answers it.
+        let solo = |r: &mut serde_json::Value| r["delegate"] = serde_json::Value::Null;
+        if request.operation == Operation::Approvals {
+            for row in v["approvalRequests"].as_array_mut().into_iter().flatten() {
+                if row["credential"]["id"] == "demo-scoped" {
+                    solo(&mut row["credential"]);
+                }
+            }
+            return Ok(serde_json::to_vec(&v).unwrap());
+        }
+        solo(&mut v["request"]);
+        if self.request {
+            v["request"]["use"] = serde_json::json!({"routes": ["GET api.github.com/repos/other/place/**"]});
+        }
+        if self.secret {
+            v["secrets"][0]["name"] = serde_json::json!("another-secret");
+        }
+        Ok(serde_json::to_vec(&v).unwrap())
+    }
+}
+
+/// Allow once approves only what the card showed: if the request, read again just before the
+/// answer, asks for something else, or the credential it would bind has changed, nothing is
+/// approved and the card says to open Review.
+#[test]
+fn allow_once_approves_only_what_the_card_showed() {
+    for (request, secret) in [(true, false), (false, true), (false, false)] {
+        let mut s = shell();
+        s.jobs.set_inline(true);
+        let inner = s.hosts[0].client.clone();
+        s.hosts[0].client = std::sync::Arc::new(Changing { inner, request, secret });
+        for t in 0..6 {
+            s.tick(f64::from(t));
+        }
+        let key = key_of(&s, "demo-scoped");
+        assert!(s.approvals.rows().find(|r| r.key == key).unwrap().answerable_inline(), "Home answers it");
+        s.answer_inline(key.clone(), false);
+        for t in 6..12 {
+            s.tick(f64::from(t));
+        }
+        if !request && !secret {
+            assert!(s.shell.home.inline_error.is_none(), "{:?}", s.shell.home.inline_error);
+            assert_eq!(s.shell.home.answered.as_ref().map(|a| a.result.as_str()), Some("Allowed once"), "control");
+            continue;
+        }
+        let (k, message) =
+            s.shell.home.inline_error.clone().unwrap_or_else(|| panic!("{request} {secret}: it went through"));
+        assert_eq!((k, message.as_str()), (key.clone(), "The request changed. Open Review."));
+        assert!(s.approvals.rows().any(|r| r.key == key), "{request} {secret}: the request is still waiting");
+        assert!(s.shell.home.answered.is_none());
+    }
+}
+
 /// What a box wrote (its name, a repository in a route) reaches a card only as GitHub's own
 /// characters or cleaned and cut short; it can't push out, hide or imitate the action phrase.
 #[test]

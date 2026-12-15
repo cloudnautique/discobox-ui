@@ -480,19 +480,28 @@ pub fn action_phrase(item: &crate::approvals::Item) -> String {
     }
 }
 
-/// The credential a request would use, as a phrase after *with your*: *GitHub token github-acme*
-/// when exactly one of the computer's own credentials is GitHub's and reaches every host the
-/// request does, else just *GitHub*. The name the box gave the request never chooses or names it.
-pub fn credential_phrase(s: &State, item: &crate::approvals::Item) -> String {
+/// The name of the one credential the computer holds that is GitHub's and reaches every host the
+/// request does: what Allow once would bind. `None` when none or several do.
+pub fn credential_name(s: &State, item: &crate::approvals::Item) -> Option<String> {
     let known = s.shell.home.credentials.get(&item.key.host).map(Vec::as_slice).unwrap_or_default();
     let wanted = item.requested_hosts();
     let mut fitting = known
         .iter()
         .filter(|c| c.well_known == "github" && !wanted.is_empty() && crate::approvals::covers(&c.hosts, &wanted));
     match (fitting.next(), fitting.next()) {
-        (Some(only), None) if only.name.to_lowercase().contains("token") => only.name.clone(),
-        (Some(only), None) => format!("GitHub token {}", only.name),
-        _ => "GitHub".to_owned(),
+        (Some(only), None) => Some(only.name.clone()),
+        _ => None,
+    }
+}
+
+/// The credential a request would use, as a phrase after *with your*: *GitHub token github-acme*
+/// when exactly one of the computer's own credentials is GitHub's and reaches every host the
+/// request does, else just *GitHub*. The name the box gave the request never chooses or names it.
+pub fn credential_phrase(s: &State, item: &crate::approvals::Item) -> String {
+    match credential_name(s, item) {
+        Some(name) if name.to_lowercase().contains("token") => name,
+        Some(name) => format!("GitHub token {name}"),
+        None => "GitHub".to_owned(),
     }
 }
 
