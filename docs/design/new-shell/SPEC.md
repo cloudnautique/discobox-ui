@@ -241,7 +241,7 @@ reported.* when there are none. *Maximize agent* and *Hide tasks* sit at the end
 | Services | Its services, drawn as the panel's are (§3) |
 
 *Start Box* and *Review approvals* carry and are keyed by the box and what they show
-(docs/REVIEW.md, P1), so a press drawn for one task never reaches another.
+(docs/REVIEW.md, P3), so a press drawn for one task never reaches another.
 
 **Maximize agent** is focus mode (leader `z`, *Maximize Agent* in the commands): the sidebar, the
 rail, Files and extra shells hide until *Restore agent layout*, which brings back the terminal
@@ -250,8 +250,8 @@ terminal (a worker's Activity, a manager's Overview, Reports or Jobs) it shows t
 *Restore* goes back to the page. Where no box is open it does nothing. A page without a box header
 reached meanwhile (Harnesses, from the panel's *Usage*) has *Restore agent layout* at its top.
 
-**Keys**: Esc outside the terminal goes from a task to the list, then closes the rail with the
-keyboard in the terminal. Opening a task puts the keyboard on *Tasks*, not in a terminal.
+**Keys**: Esc outside the terminal goes from a task to the list, with the keyboard on its card, then
+closes the rail with the keyboard in the terminal. Opening a task puts the keyboard on *Tasks*, not in a terminal.
 
 **Data**: families from the inventory (`src/work.rs`); the task's execs, screen, files, review
 and services by the same routes as the open box's.
