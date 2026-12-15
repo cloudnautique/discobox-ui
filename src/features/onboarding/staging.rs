@@ -103,6 +103,16 @@ pub(super) async fn stage_files(access: Access, files: &[String]) -> Result<Opti
         })?;
         let fail = |why: &str| ClientError::new(format!("Couldn’t read {name} from the Getting started box: {why}"));
         let remote = format!("{FILES_DIR}/{name}");
+        // Every folder on the way is checked to be one: a link there could carry the file into a
+        // place the path says it isn't, `.git` among them (sec:t28).
+        let mut folder = String::new();
+        for part in name.split('/').take(name.split('/').count() - 1) {
+            folder = if folder.is_empty() { part.to_owned() } else { format!("{folder}/{part}") };
+            match access.stat(&format!("{FILES_DIR}/{folder}")).await.map_err(|e| fail(&e.message))? {
+                Some(entry) if entry.kind == "directory" => {}
+                _ => return Err(fail(&format!("{folder} isn’t a plain folder."))),
+            }
+        }
         let Some(before) = access.stat(&remote).await.map_err(|e| fail(&e.message))? else {
             return Err(fail("it isn’t there."));
         };

@@ -159,3 +159,34 @@ fn edited_files_go_to_the_checkout_the_source_layer_made() {
     assert_eq!(crate::features::onboarding::checkout_dir(Some(&wild), Some(url)), "/workspace/manager-config");
     assert_eq!(crate::features::onboarding::checkout_dir(None, None), "/workspace/manager");
 }
+
+/// sec:t28: a folder on the way to a listed file that isn't a plain folder (a link, here a file
+/// standing where the folder should be) refuses the whole staging; a real folder is fine.
+#[test]
+fn a_listed_file_under_something_that_is_not_a_plain_folder_is_refused() {
+    use crate::client::DemoClient;
+    use std::sync::Arc;
+    let client: crate::client::SharedClient = Arc::new(DemoClient::new(false));
+    let access = || crate::features::files::transfer::Access {
+        client: client.clone(),
+        project: "demo".into(),
+        sandbox: "demo-manager".into(),
+        progress: Arc::new(|_| {}),
+    };
+    let rt = crate::net::transport::runtime();
+    let local = tempfile::tempdir().unwrap();
+    std::fs::write(local.path().join("sub"), b"x").unwrap();
+    std::fs::write(local.path().join("a.md"), b"a").unwrap();
+    let files_dir = crate::features::onboarding::FILES_DIR;
+    rt.block_on(async {
+        for dir in ["~/.discobox", "~/.discobox/proposals", files_dir, &format!("{files_dir}/notes")] {
+            access().mkdir_for_test(dir).await.unwrap();
+        }
+        access().upload(vec![local.path().join("sub")], files_dir, false).await.unwrap();
+        access().upload(vec![local.path().join("a.md")], &format!("{files_dir}/notes"), false).await.unwrap();
+    });
+    let refused = rt.block_on(crate::features::onboarding::stage_files(access(), &["sub/x.md".into()])).unwrap_err();
+    assert!(refused.message.contains("sub isn’t a plain folder"), "{}", refused.message);
+    let fine = rt.block_on(crate::features::onboarding::stage_files(access(), &["notes/a.md".into()]));
+    assert!(fine.unwrap().is_some(), "a real folder is fine");
+}
