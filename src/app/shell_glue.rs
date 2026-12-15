@@ -286,6 +286,25 @@ mod tests {
         assert!(requests >= 300.0, "requests wait minutes after a refusal: {requests}");
     }
 
+    /// sec3:t7. Home reads each running manager's reports and wakes only while refreshing is on.
+    #[test]
+    fn home_reads_no_manager_folders_under_manual_refresh_or_paused_details() {
+        for (manual, pause_details) in [(false, false), (true, false), (false, true)] {
+            let mut s = State::new(vec![hosts::demo()], Prefs::default());
+            s.prefs.discobox_refresh_policy.manual = manual;
+            s.prefs.discobox_refresh_policy.pause_details = pause_details;
+            s.set_shell_layout(ShellLayout::Managers);
+            s.jobs.set_inline(true);
+            s.connect_all();
+            for t in 0..6 {
+                s.tick(f64::from(t));
+            }
+            assert!(s.home_showing());
+            let reads = s.manager_files_wake().is_some();
+            assert_eq!(reads, !manual && !pause_details, "manual {manual}, paused details {pause_details}");
+        }
+    }
+
     #[test]
     fn a_refused_box_details_read_is_not_repeated_every_thirty_seconds() {
         let mut s = State::new(vec![hosts::demo_refused()], Prefs::default());

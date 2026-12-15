@@ -21,7 +21,10 @@ impl State {
     fn manager_files_targets(&self) -> Vec<BoxRef> {
         let mut out: Vec<BoxRef> =
             self.selection.selected().cloned().filter(|_| self.manager_files_wanted()).into_iter().collect();
-        if self.home_showing() {
+        // Home's reads of every running manager are scheduled ones: Manual refresh and Pause
+        // details switch them off (sec3:t7). The open manager's own page is the person looking.
+        let policy = self.prefs.discobox_refresh_policy;
+        if self.home_showing() && !policy.manual && !policy.pause_details {
             let tree = crate::features::managers::derive(self.scoped_hosts().filter(|h| h.connection().is_connected()));
             for m in tree.managers.iter().filter(|m| m.b.has_running_runtime()) {
                 let target = BoxRef::new(m.host.id(), &m.b.id);
