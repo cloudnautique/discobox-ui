@@ -232,14 +232,17 @@ fn sidebar_section_headers_are_buttons() {
     }
 }
 
-/// Pool resources is reachable from the new shell: a button on each computer's Home card, the
+/// Pool resources is reachable from the new shell: each computer's row on Home, the
 /// brand row's computer menu, and View.
 #[test]
 fn pool_resources_has_entry_points_in_the_new_shell() {
     let mut s = home_ready();
     let a11y = scene(home_ready());
-    says(&a11y, &["Your computers", "Pool resources"]);
-    // The card's button opens the sheet for that computer.
+    says(&a11y, &["Your computers", "Demo computer"]);
+    // The computer's row opens the sheet for that computer.
+    let mut rt = runtime(home_ready());
+    press(&mut rt, "home-pool-demo");
+    assert!(rt.state.pool_resources.is_some(), "the sheet opened");
     apply(&mut s, Action::OpenPoolResources { host: "demo".into() }, None);
     assert!(s.pool_resources.is_some(), "the sheet opened");
     // One computer: the brand row offers it directly; the menu lists it; so does View.

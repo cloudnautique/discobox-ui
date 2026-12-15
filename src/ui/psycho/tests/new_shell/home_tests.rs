@@ -7,14 +7,14 @@ fn scene_home_with_a_harness_and_managers() {
     let waiting = shell().approvals.rows().count();
     assert!(waiting > 0, "the demo has requests");
     says(&a11y, &["Needs you", "Review", "Investigate integration tests has a problem", "Open"]);
-    // The manager's card: its next job, its latest report and its workers.
-    says(&a11y, &["Managers", "terraform-manager", "Next: tomorrow \u{b7} 09:00 \u{b7} Triage new issues"]);
+    // The manager's card: what its workers are doing, its latest report and its workers.
+    says(&a11y, &["Managers", "terraform-manager", "Running \u{b7} 1 worker working"]);
     says(&a11y, &["Report \u{b7} 1 hr ago", "Triage 4 new issues, working", "Nudge reviews over 7 days, stopped"]);
     says(&a11y, &["12.0 GiB", "New manager"]);
     never_says(&a11y, &["for a manager"]);
     // The feed starts empty; the computer is counted.
     says(&a11y, &["Since you were here", "Nothing since you were here.", "Your computers", "Demo computer"]);
-    says(&a11y, &["running \u{b7}", "across 6 boxes", "2 stopped boxes hold 17.0 GiB"]);
+    says(&a11y, &["3 running \u{b7} 2 stopped \u{b7} 2 of them hold 17.0 GiB"]);
     // The harness bar, the greeting and the help sentence are gone.
     never_says(&a11y, &["Welcome back", "Each manager runs in a box of its own", "Watching", "No harness is ready"]);
     never_says(&a11y, &["First, a harness", "Start over", "Nothing needs you."]);
@@ -63,7 +63,9 @@ fn home_draws_on_real_shaped_data_however_thin() {
     // A manager with no reports or wakes folder read (stopped, so nothing is read), a worker
     // with no stats and no activity, a box with no name or tags, archived boxes not counted.
     let a11y = draw(home_ready());
-    says(&a11y, &["obot manager", "No reports yet", "Worker", "4 boxes"]);
+    // A card has no *No reports yet* line (Act 5 rule 4); the computer's row counts its boxes.
+    says(&a11y, &["obot manager", "Worker", "Demo computer: 2 running \u{b7} 1 stopped"]);
+    never_says(&a11y, &["No reports yet"]);
     never_says(&a11y, &["Old", "Going"]);
     // A running manager whose folders haven't been read yet says it is reading.
     let mut s = home_ready();
@@ -302,7 +304,7 @@ fn the_briefing_is_one_wrapping_paragraph() {
     let r = rect_of(&rt, "home-briefing");
     assert!(r[2] <= 640.5 && r[3] > 10.0, "{r:?}");
     says(&rt.a11y_json(), &["things are waiting on you."]);
-    let mut narrow = Runtime::new(home_ready(), crate::ui::view, (700.0, 900.0), Env::new(true, 1.0));
+    let mut narrow = Runtime::new(home_ready(), crate::ui::view, (620.0, 900.0), Env::new(true, 1.0));
     narrow.frame(0.0);
     narrow.frame(0.25);
     assert!(rect_of(&narrow, "home-briefing")[3] > r[3] + 10.0, "it wraps to more lines in a narrow window");

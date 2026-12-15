@@ -33,3 +33,77 @@ pub(super) fn busy(s: &mut State) {
         push(&id, &format!("{name} went to done"), 60.0 - i as f64 * 8.0);
     }
 }
+
+/// Adds managers cloned from the demo's: `(id, name, stopped, worker)`, each worker a running copy
+/// of the demo's triage worker.
+fn add_managers(s: &mut State, managers: &[(&str, &str, bool, Option<&str>)]) {
+    let Some(mut h) = s.edit_host_inventory("demo") else { return };
+    let Some(manager) = h.boxes().iter().find(|b| b.id == "demo-manager").cloned() else { return };
+    let Some(worker) = h.boxes().iter().find(|b| b.id == "demo-worker-triage").cloned() else { return };
+    for (id, name, stopped, job) in managers {
+        let mut m = manager.clone();
+        m.id = (*id).to_owned();
+        m.display_name = (*name).to_owned();
+        if *stopped {
+            m.runtime.runtime_state = Some("stopped".into());
+        }
+        h.boxes_mut().push(m);
+        if let Some(job) = job {
+            let mut w = worker.clone();
+            w.id = format!("{id}-worker");
+            w.display_name = (*job).to_owned();
+            w.parent_sandbox_id = Some((*id).to_owned());
+            h.boxes_mut().push(w);
+        }
+    }
+}
+
+/// Leaves one thing waiting, as the boards do: the managers are recognised and no box is in
+/// error, so the managers, feed and computers fit the 850 px snap.
+fn one_thing_waiting(s: &mut State) {
+    let ids: Vec<(String, String)> = s
+        .scoped_hosts()
+        .flat_map(|h| {
+            h.boxes()
+                .iter()
+                .filter(|b| crate::features::managers::is_manager(b))
+                .map(|b| (h.id().to_owned(), b.id.clone()))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    s.recognise_managers(ids);
+    for host in ["demo", "lab"] {
+        if let Some(mut h) = s.edit_host_inventory(host) {
+            h.boxes_mut().retain(|b| !b.needs_attention());
+        }
+    }
+}
+
+/// Home on a wide window (Act 5, board 16): the sidebar hidden so Home has the whole 1320, two
+/// managers with something going on as cards two across, three quiet ones as lines, and the right
+/// column 400 wide.
+pub(super) fn wide(s: &mut State) {
+    busy(s);
+    add_managers(
+        s,
+        &[
+            ("snap-web", "web-manager", false, Some("Build the new shell")),
+            ("snap-docs", "docs-manager", false, None),
+            ("snap-release", "release-manager", true, None),
+            ("snap-qa", "qa-manager", false, None),
+        ],
+    );
+    one_thing_waiting(s);
+    s.prefs.sidebar_visible = false;
+    s.tick(1.0);
+}
+
+/// Home in one column (Act 5, board 17): the sidebar as wide as it goes, so Home is under 860;
+/// managers, then the feed's three rows, then the computers.
+pub(super) fn narrow(s: &mut State) {
+    busy(s);
+    add_managers(s, &[("snap-platform", "platform-manager", false, None)]);
+    one_thing_waiting(s);
+    s.set_shell_sidebar_width(Some(600.0), 1320.0, false);
+    s.tick(1.0);
+}

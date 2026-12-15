@@ -169,7 +169,19 @@ pub struct HomeManager {
     pub files_loaded: bool,
     /// Stopped: its folders aren't read, and what was last read shows.
     pub stopped: bool,
+    /// *Running · 3 workers working*, *Running · 1 worker waiting on you*, *Running · nothing to do
+    /// until 18:00*, or *Stopped*.
+    pub status: String,
+    /// At most four, ordered waiting, failed, working, done, stopped.
     pub workers: Vec<HomeWorker>,
+    /// Workers past those four: *N more workers*, which opens the manager.
+    pub more_workers: usize,
+    /// A 44 px line rather than a card: with four or more managers, one with nothing going on.
+    pub quiet: bool,
+    /// *Last report 2 days ago*, or *No reports yet*, for its line.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_report: Option<String>,
     /// Events per hour over the last 24, oldest first, scaled so the busiest hour is 100. Events are
     /// the feed's, about this manager or its workers.
     pub activity: Vec<u8>,
@@ -235,21 +247,18 @@ pub struct HomeFeedRow {
     pub go: Option<HomeGo>,
 }
 
-/// One computer under *Your computers*.
+/// One computer's row under *Your computers*: it opens Pool resources.
 #[derive(Clone, Debug, Hash, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct HomeComputer {
     pub host: String,
     pub name: String,
-    /// *3 running · 7 stopped*.
-    pub counts: String,
-    /// *48.0 GiB across 10 boxes*.
-    pub disk: String,
-    /// *3 stopped boxes hold 21.0 GiB*, when some do.
-    #[cfg_attr(test, ts(optional))]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub held: Option<String>,
+    /// *6 running · 5 stopped · 39.9 GiB*, or *4 stopped · 2 of them hold 10.9 GiB* when stopped
+    /// boxes hold a lot. A zero count is left out.
+    pub line: String,
+    /// Stopped boxes hold a lot: *Review* selects them.
+    pub review: bool,
 }
 
 /// The harness new managers run.
@@ -308,12 +317,16 @@ pub struct HomeModel {
     pub feed_shown: usize,
     /// *Show N more* was pressed: all of them show.
     pub feed_open: bool,
+    /// Every computer, those with *Review* first.
     pub computers: Vec<HomeComputer>,
+    /// *N more* under the computers was pressed: all of them show; else four.
+    pub computers_open: bool,
     /// A Getting started box already exists (found on the server): *Continue in Getting started*,
     /// not a new run through step 1.
     pub resume: bool,
-    /// The feed and the computers sit side by side.
-    pub wide: bool,
+    /// `one` under 860 wide, `two` up to 1279, `wide` from 1280: the right column is 400 and
+    /// manager cards go two across.
+    pub columns: String,
     /// Status lights may spin.
     pub animate: bool,
 }

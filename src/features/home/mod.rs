@@ -10,6 +10,7 @@ use crate::app::{BoxRef, Msg};
 use crate::cx::{Cx, View};
 use std::collections::{HashMap, VecDeque};
 
+pub mod arrange;
 mod feed;
 mod fold;
 #[cfg(test)]
@@ -55,6 +56,10 @@ pub struct Home {
     showing: bool,
     /// *Show N more* was pressed: the whole folded feed shows until Home is left.
     feed_open: bool,
+    /// *N more* under the computers was pressed: all of them show until Home is left.
+    computers_open: bool,
+    /// The managers' order and which are cards, decided when this visit began.
+    managers: Option<arrange::Arrangement>,
 }
 
 /// What a box's agent is doing, in a word: *working*, *done*, *idle*, *waiting* or *stopped*, or
@@ -76,6 +81,28 @@ impl Home {
 
     pub fn open_feed(&mut self) {
         self.feed_open = true;
+    }
+
+    /// *N more* under the computers was pressed on this visit.
+    pub fn computers_open(&self) -> bool {
+        self.computers_open
+    }
+
+    pub fn open_computers(&mut self) {
+        self.computers_open = true;
+    }
+
+    /// The managers' arrangement on this visit, once decided.
+    pub fn managers(&self) -> Option<&arrange::Arrangement> {
+        self.managers.as_ref()
+    }
+
+    /// Decides the managers' arrangement, or keeps this visit's (`arrange::arrange`). Whether it changed.
+    pub fn arrange_managers(&mut self, facts: &[arrange::Facts]) -> bool {
+        let next = arrange::arrange(self.managers.as_ref(), facts);
+        let changed = self.managers.as_ref() != Some(&next);
+        self.managers = Some(next);
+        changed
     }
 
     /// The time Home was last looked at before this visit.
@@ -186,6 +213,8 @@ impl Home {
         }
         self.showing = showing;
         self.feed_open = false;
+        self.computers_open = false;
+        self.managers = None;
         if showing {
             self.since = v.prefs.home_last_viewed_at;
         }

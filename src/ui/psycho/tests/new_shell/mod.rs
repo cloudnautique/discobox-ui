@@ -270,6 +270,7 @@ mod approvals_bound;
 mod harnesses_tests;
 mod header;
 mod header_guard_tests;
+mod home_layout;
 mod home_load;
 mod home_tests;
 mod managers_tests;
