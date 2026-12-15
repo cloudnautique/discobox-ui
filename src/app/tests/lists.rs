@@ -289,18 +289,18 @@ fn the_chooser_ranks_filters_and_opens() {
     let first = BoxRef { host: rows[0].host.id.clone(), id: rows[0].b.id.clone() };
     let second = BoxRef { host: rows[1].host.id.clone(), id: rows[1].b.id.clone() };
     drop(rows);
-    s.chooser.as_mut().unwrap().selected = None;
+    s.chooser.clear_highlight();
     s.chooser_move(1);
-    assert_eq!(s.chooser.as_ref().unwrap().selected.as_ref(), Some(&second));
+    assert_eq!(s.chooser.highlight(), Some(&second));
     s.chooser_move(-5);
-    assert_eq!(s.chooser.as_ref().unwrap().selected.as_ref(), Some(&first));
-    s.chooser.as_mut().unwrap().query = TextEdit::new("no-such-box-anywhere");
+    assert_eq!(s.chooser.highlight(), Some(&first));
+    s.chooser.set_query("no-such-box-anywhere");
     assert!(s.chooser_rows().is_empty());
     s.chooser_choose();
-    assert!(s.chooser.is_some(), "nothing to open keeps the chooser open");
-    s.chooser.as_mut().unwrap().query = TextEdit::new("");
+    assert!(s.chooser.is_open(), "nothing to open keeps the chooser open");
+    s.chooser.set_query("");
     s.chooser_choose();
-    assert!(s.chooser.is_none());
+    assert!(!s.chooser.is_open());
     assert_eq!(s.selected.as_ref(), Some(&first));
 }
 
@@ -487,7 +487,7 @@ fn the_chooser_opens_a_stopped_box_on_its_saved_screen() {
     s.chooser_pick(r("demo-api"));
     settle_terminal(&mut s);
 
-    assert!(s.chooser.is_none());
+    assert!(!s.chooser.is_open());
     assert_eq!(s.selected.as_ref(), Some(&r("demo-api")));
     assert_eq!(s.selected_box().unwrap().1.lifecycle(), Lifecycle::Stopped);
     assert!(s.details.current().unwrap().screen.as_ref().unwrap().exited);

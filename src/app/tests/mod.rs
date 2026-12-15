@@ -1,7 +1,8 @@
 use super::*;
 use crate::client::{DemoClient, Operation, Request};
 use crate::features::details::DetailsMsg;
-use crate::model::{Exec, ExecList};
+use crate::model::{Exec, ExecList, Lifecycle};
+use rune::TextEdit;
 use std::sync::Arc;
 
 mod boxes;

@@ -293,7 +293,7 @@ impl State {
             .filter(|h| h.connection.is_connected())
             .or_else(|| self.hosts.iter().find(|h| h.connection.is_connected()));
         let host = host.map(|h| h.id.clone()).unwrap_or_default();
-        self.chooser = None;
+        self.chooser.close();
         self.commands_open = false;
         self.leader.keys = None;
         self.choose_new_box_host(&host);

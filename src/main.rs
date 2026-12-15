@@ -287,11 +287,11 @@ fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
     match ev.key {
         // Files beside the terminal: Esc, outside the terminal, goes back to the terminal alone.
-        rune::Key::Escape if s.managers_shell() && s.files.visible && s.chooser.is_none() && !s.commands_open => {
+        rune::Key::Escape if s.managers_shell() && s.files.visible && !s.chooser.is_open() && !s.commands_open => {
             s.close_files();
             true
         }
-        rune::Key::Delete if s.chooser.is_none() && !s.commands_open => ui::actions::open_purge_for_selection(s),
+        rune::Key::Delete if !s.chooser.is_open() && !s.commands_open => ui::actions::open_purge_for_selection(s),
         rune::Key::Up => {
             s.select_relative(-1);
             true

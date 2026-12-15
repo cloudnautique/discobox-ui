@@ -62,7 +62,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if !new_shell || status_bar_has_news(s) {
         root = root.child(status_bar(s, &p));
     }
-    if s.chooser.is_some() {
+    if s.chooser.is_open() {
         root = root.child(chooser::chooser(s, animate_lights, &p));
     }
     if s.commands_open {

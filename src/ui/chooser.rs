@@ -7,7 +7,9 @@ use crate::theme::{Palette, font};
 use rune::{Cursor, El, Key, PopupItem, PopupMenu, ScrollSpec, Tx, col, el, icon, row, text, text_input};
 
 pub fn chooser(s: &State, animate_lights: bool, p: &Palette) -> El {
-    let Some(c) = &s.chooser else { return el() };
+    if !s.chooser.is_open() {
+        return el();
+    }
     let rows = s.chooser_rows();
 
     let shortcut = s.shortcuts.chord(crate::keys::AppAction::SwitchBox).map(|_| {
@@ -36,7 +38,7 @@ pub fn chooser(s: &State, animate_lights: bool, p: &Palette) -> El {
         .border(1.0, p.accent.alpha(0.7))
         .child(icon(&icons::SEARCH, 14.0).color(p.text_secondary))
         .child(
-            text_input(&c.query, font::BODY)
+            text_input(s.chooser.query().expect("chooser open"), font::BODY)
                 .single_line()
                 .key("chooser-search")
                 .color(p.text)
@@ -45,7 +47,7 @@ pub fn chooser(s: &State, animate_lights: bool, p: &Palette) -> El {
                 .grow(1.0)
                 .autofocus()
                 .label("Find a box, harness, or repository")
-                .on_edit(|s: &mut State| &mut s.chooser.as_mut().expect("chooser open").query)
+                .on_edit(|s: &mut State| s.chooser.query_mut())
                 .on_submit(|s: &mut State, _| s.chooser_choose())
                 .on_input_key(|s: &mut State, ev: &rune::KeyEvent, _: &mut Tx| match ev.key {
                     Key::Up => {
@@ -61,8 +63,8 @@ pub fn chooser(s: &State, animate_lights: bool, p: &Palette) -> El {
         );
 
     let scope_title =
-        c.scope.as_ref().and_then(|id| s.host(id)).map(|h| h.name.clone()).unwrap_or("All computers".into());
-    let scope = c.scope.clone();
+        s.chooser.scope().and_then(|id| s.host(id)).map(|h| h.name.clone()).unwrap_or("All computers".into());
+    let scope = s.chooser.scope().map(str::to_owned);
     let connected: Vec<(String, String)> =
         s.hosts.iter().filter(|h| h.connection.is_connected()).map(|h| (h.id.clone(), h.name.clone())).collect();
     let scope_menu =
@@ -72,8 +74,8 @@ pub fn chooser(s: &State, animate_lights: bool, p: &Palette) -> El {
                 menu = menu.item(PopupItem::new(id.clone(), name.clone()).checked(scope.as_deref() == Some(id)));
             }
             tx.popup_menu(menu, "chooser-scope", |s: &mut State, picked, _| {
-                if let (Some(c), Some(id)) = (s.chooser.as_mut(), picked) {
-                    c.scope = if id.is_empty() { None } else { Some(id.to_string()) };
+                if let Some(id) = picked {
+                    s.chooser.set_scope(if id.is_empty() { None } else { Some(id.to_string()) });
                 }
                 s.sync_chooser_selection();
             });
@@ -85,8 +87,11 @@ pub fn chooser(s: &State, animate_lights: bool, p: &Palette) -> El {
 
     let top = col().w_full().padding(20.0).gap(16.0).child(header).child(search).child(meta);
 
-    let selected =
-        c.selected.clone().or_else(|| rows.first().map(|r| BoxRef { host: r.host.id.clone(), id: r.b.id.clone() }));
+    let selected = s
+        .chooser
+        .highlight()
+        .cloned()
+        .or_else(|| rows.first().map(|r| BoxRef { host: r.host.id.clone(), id: r.b.id.clone() }));
     let mut list = col().w_full().px(10.0).pb(12.0).gap(4.0);
     let mut i = 0;
     while i < rows.len() {

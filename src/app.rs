@@ -9,6 +9,7 @@ mod approvals_glue;
 pub mod audit_tools;
 mod box_selection;
 mod boxes_glue;
+mod chooser_glue;
 mod details_glue;
 pub mod editor;
 mod harness_glue;
@@ -27,14 +28,14 @@ use crate::client::ClientError;
 use crate::features::onboarding;
 use crate::jobs::{Jobs, Scope};
 pub mod pool_resources;
+pub use crate::features::chooser::ChooserRow;
 pub use crate::features::details::Details;
 pub use crate::features::hosts::{Connection, Host, HostMsg};
 pub use crate::features::sidebar::{ActivityFilter, InboxFilter, SidebarMode, SidebarRow, natural_cmp};
 use crate::keys::{AppShortcuts, CommandBindings, Leader};
-use crate::model::{Lifecycle, Sandbox};
+use crate::model::Sandbox;
 use crate::prefs::{Grouping, Prefs};
 use crate::work::{self};
-use rune::TextEdit;
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -120,23 +121,6 @@ pub enum Msg {
     },
 }
 
-/// The box chooser (⌘K, §2.4) while it is open.
-#[derive(Default)]
-pub struct Chooser {
-    pub query: TextEdit,
-    /// One computer's boxes, or every connected computer's.
-    pub scope: Option<String>,
-    pub selected: Option<BoxRef>,
-}
-
-/// One row of the chooser, in its group.
-pub struct ChooserRow<'a> {
-    pub group: String,
-    pub rank: u8,
-    pub host: &'a Host,
-    pub b: &'a Sandbox,
-}
-
 struct WorkCache {
     revision: (u64, u64, u64),
     scope: Option<String>,
@@ -214,7 +198,7 @@ pub struct State {
     /// What the Settings window was last sent, so it's sent only what changed.
     pub settings_sent: Option<crate::settings::Snapshot>,
     pub sidebar: crate::features::sidebar::Sidebar,
-    pub chooser: Option<Chooser>,
+    pub(crate) chooser: crate::features::chooser::Chooser,
     /// The Commands sheet (Workspace Help, §3.4) is showing.
     pub commands_open: bool,
     /// The `--snap` scene that lays out every light and icon (`ui/kit.rs`); nothing else sets it.
@@ -293,7 +277,7 @@ impl State {
             title: String::new(),
             settings_sent: None,
             sidebar: Default::default(),
-            chooser: None,
+            chooser: Default::default(),
             commands_open: false,
             snap_kit: false,
             popup: None,
@@ -474,6 +458,12 @@ impl State {
             Effect::BoxAction(target, action) => self.box_action(&target, action, None),
             Effect::Destroy(destruction) => self.boxing(|b, cx| b.destroy(cx, destruction)),
             Effect::BoxMade { host, generation, sandbox } => self.hosts.box_made(&host, generation, *sandbox),
+            Effect::OpenChosen(target) => {
+                if self.prefs.scope.as_ref().is_some_and(|s| *s != target.host) {
+                    self.set_scope(None);
+                }
+                self.select(target);
+            }
             Effect::EndLiveSelection => self.live_selection = None,
             Effect::ReadStarted(host) => {
                 if let Some(h) = self.hosts.find_mut(&host) {
@@ -875,100 +865,6 @@ impl State {
         }
     }
 
-    // ---- the box chooser -----------------------------------------------------------------
-
-    pub fn open_chooser(&mut self) {
-        self.chooser = Some(Chooser { selected: self.selected.clone(), ..Default::default() });
-        self.sync_chooser_selection();
-    }
-
-    pub fn close_chooser(&mut self) {
-        self.chooser = None;
-    }
-
-    /// discobox-ui's `BoxBrowser.switcherGroup`: needs attention, running, other states, stopped.
-    fn switcher_group(h: &Host, b: &Sandbox) -> (u8, String) {
-        if !h.connection.is_connected() {
-            return (2, "Status unknown".into());
-        }
-        if b.needs_attention() {
-            return (0, "Needs attention".into());
-        }
-        if b.is_running() {
-            return (1, "Running".into());
-        }
-        if b.lifecycle() == Lifecycle::Stopped {
-            return (3, "Stopped".into());
-        }
-        (2, b.lifecycle().title().into())
-    }
-
-    /// The chooser's boxes: every connected computer's unarchived boxes (or one computer's),
-    /// matching the query, ranked by group, then name, then computer.
-    pub fn chooser_rows(&self) -> Vec<ChooserRow<'_>> {
-        let Some(c) = &self.chooser else { return Vec::new() };
-        let query = c.query.text.clone();
-        let mut rows: Vec<ChooserRow> = self
-            .hosts
-            .iter()
-            .filter(|h| h.connection.is_connected() && c.scope.as_ref().is_none_or(|s| *s == h.id))
-            .flat_map(|h| h.boxes.iter().map(move |b| (h, b)))
-            .filter(|(h, b)| {
-                !b.is_archived() && {
-                    let computer = h.name.to_lowercase();
-                    query.split_whitespace().all(|t| computer.contains(&t.to_lowercase()) || b.matches_search(t))
-                }
-            })
-            .map(|(h, b)| {
-                let (rank, group) = Self::switcher_group(h, b);
-                ChooserRow { group, rank, host: h, b }
-            })
-            .collect();
-        rows.sort_by(|x, y| {
-            (x.rank, &x.group)
-                .cmp(&(y.rank, &y.group))
-                .then_with(|| natural_cmp(&x.b.display_name, &y.b.display_name))
-                .then_with(|| natural_cmp(&x.host.name, &y.host.name))
-        });
-        rows
-    }
-
-    /// Keep the highlight on a row that is still shown; else the first.
-    pub fn sync_chooser_selection(&mut self) {
-        let ids: Vec<BoxRef> =
-            self.chooser_rows().iter().map(|r| BoxRef { host: r.host.id.clone(), id: r.b.id.clone() }).collect();
-        if let Some(c) = &mut self.chooser
-            && c.selected.as_ref().is_none_or(|s| !ids.contains(s))
-        {
-            c.selected = ids.first().cloned();
-        }
-    }
-
-    pub fn chooser_move(&mut self, delta: i32) {
-        self.sync_chooser_selection();
-        let ids: Vec<BoxRef> =
-            self.chooser_rows().iter().map(|r| BoxRef { host: r.host.id.clone(), id: r.b.id.clone() }).collect();
-        let Some(c) = &mut self.chooser else { return };
-        if ids.is_empty() {
-            return;
-        }
-        let at = c.selected.as_ref().and_then(|s| ids.iter().position(|i| i == s)).unwrap_or(0) as i32;
-        c.selected = Some(ids[(at + delta).clamp(0, ids.len() as i32 - 1) as usize].clone());
-    }
-
-    /// ↵: open the highlighted box (the first, if the highlight hasn't caught up with typing).
-    pub fn chooser_choose(&mut self) {
-        self.sync_chooser_selection();
-        let target = self.chooser.as_ref().and_then(|c| c.selected.clone());
-        if let Some(t) = target {
-            self.chooser = None;
-            if self.prefs.scope.as_ref().is_some_and(|s| *s != t.host) {
-                self.set_scope(None);
-            }
-            self.select(t);
-        }
-    }
-
     pub fn find_box(&self, r: &BoxRef) -> Option<&Sandbox> {
         self.host(&r.host)?.find(&r.id)
     }
@@ -978,13 +874,6 @@ impl State {
         if let Some(t) = self.selected.clone() {
             self.box_action(&t, "start", None);
         }
-    }
-
-    pub fn chooser_pick(&mut self, target: BoxRef) {
-        if let Some(c) = &mut self.chooser {
-            c.selected = Some(target);
-        }
-        self.chooser_choose();
     }
 
     pub fn box_title(&self, r: &BoxRef) -> String {

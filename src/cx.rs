@@ -28,6 +28,8 @@ pub enum Effect {
     RefreshHost(String),
     /// Select a box, as a click on it would.
     SelectBox(BoxRef),
+    /// The chooser opened this box: its computer comes into scope and the box is selected.
+    OpenChosen(BoxRef),
     /// The box stopped: its live view ends.
     EndLiveSelection,
     /// A scheduled read of this computer began (it counts against the computer's reads).
