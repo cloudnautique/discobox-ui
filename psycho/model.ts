@@ -706,7 +706,7 @@ hot: boolean, };
 /**
  * What a person can do to the GitHub choice (from the views).
  */
-export type GithubAction = { "kind": "choose", choice: string, } | { "kind": "discard", };
+export type GithubAction = { "kind": "choose", choice: string, } | { "kind": "discard", id: string, };
 
 /**
  * How the manager gets GitHub, on the proposal card.
@@ -728,7 +728,11 @@ state: string, note?: string,
  * The secret made from the pasted token, when a create failed after making it: *Try again*
  * reuses it, and it can be deleted.
  */
-kept?: string, discarding: boolean, };
+kept?: string, 
+/**
+ * The id of that secret, for *Delete the saved secret* to name, and the key suffix that follows it.
+ */
+keptId?: string, keptBind: string, discarding: boolean, };
 
 export type GithubChoice = { 
 /**

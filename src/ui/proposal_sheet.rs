@@ -121,7 +121,7 @@ pub fn view(s: &State, p: &Palette) -> El {
             .color(p.text_secondary)
             .wrap_anywhere(),
     );
-    if let Some((_, name)) = g.made().filter(|_| o.create_error().is_some()) {
+    if let Some((saved, name)) = g.made().cloned().filter(|_| o.create_error().is_some()) {
         body = body.child(
             text(format!("Your token is saved as {name}. Try again uses it."))
                 .font(font::CAPTION)
@@ -130,12 +130,12 @@ pub fn view(s: &State, p: &Palette) -> El {
         );
         body = body.child(
             button(
-                "proposal-github-discard",
+                &format!("proposal-github-discard{}", crate::ui::bound::suffix(&[&saved, &name])),
                 if g.discarding() { "Deleting…" } else { "Delete the saved secret" },
                 false,
                 p,
             )
-            .on_press(|s: &mut State| s.act_github(GithubAction::Discard {})),
+            .on_press(move |s: &mut State| s.act_github(GithubAction::Discard { id: saved.clone() })),
         );
     }
     if let Some(error) = &o.create_error() {

@@ -28,8 +28,8 @@ use serde::{Deserialize, Serialize};
 pub enum GithubAction {
     /// Pick `none`, `paste`, or a listed secret's id.
     Choose { choice: String },
-    /// Delete the secret made from the pasted token.
-    Discard {},
+    /// Delete the secret made from the pasted token: the one the button was drawn for, by id.
+    Discard { id: String },
 }
 
 /// What a job of this feature brings back.

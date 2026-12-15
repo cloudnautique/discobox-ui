@@ -50,7 +50,7 @@ function Github({ g, created }: { g: GithubCard; created: boolean }) {
       {g.kept !== undefined && (
         <col w="full" gap={6}>
           <text {...T.caption} wrap>{`Your token is saved as ${g.kept}. Try again uses it; or delete it.`}</text>
-          <row><Button key="onboarding-github-discard" variant="secondary" disabled={g.discarding} onPress={() => dispatch({ type: "github", action: { kind: "discard" } })} title={g.discarding ? "Deleting…" : "Delete the saved secret"} /></row>
+          <row><Button key={`onboarding-github-discard${g.keptBind}`} variant="secondary" disabled={g.discarding} onPress={() => dispatch({ type: "github", action: { kind: "discard", id: g.keptId ?? "" } })} title={g.discarding ? "Deleting…" : "Delete the saved secret"} /></row>
         </col>
       )}
     </col>

@@ -252,7 +252,7 @@ impl Github {
                     cx.notice_opt(self.left_note(), true);
                 }
             }
-            GithubAction::Discard {} => self.discard(cx, agent_host),
+            GithubAction::Discard { id } => self.discard(cx, agent_host, &id),
         }
     }
 
@@ -431,8 +431,12 @@ impl Github {
 
     /// Delete the secret made from the pasted token, after a create that failed. The token is gone
     /// with it, so *Create it* asks for one again.
-    fn discard(&mut self, cx: &mut Cx, agent_host: Option<&str>) {
-        let (Some((secret, _)), false) = (self.made.clone(), self.discarding) else { return };
+    fn discard(&mut self, cx: &mut Cx, agent_host: Option<&str>, id: &str) {
+        // Only the secret the button named: a different saved secret is not deleted by a press
+        // drawn for an earlier one (cx4 additional P3).
+        let (Some((secret, _)), false) = (self.made.clone().filter(|(made, _)| made == id), self.discarding) else {
+            return;
+        };
         let Some((api, scope)) = agent_host.and_then(|h| cx.api(h)) else { return };
         self.discarding = true;
         self.discard_error = None;

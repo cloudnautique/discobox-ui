@@ -327,6 +327,11 @@ pub struct GithubCard {
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kept: Option<String>,
+    /// The id of that secret, for *Delete the saved secret* to name, and the key suffix that follows it.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kept_id: Option<String>,
+    pub kept_bind: String,
     pub discarding: bool,
 }
 
@@ -469,6 +474,11 @@ pub fn agent_step(s: &State, h: &crate::app::Host, b: &crate::model::Sandbox, an
             Progress::Done(name) => ("done", Some(format!("Gave it {name} as {}.", crate::features::github::ENV))),
         };
         let kept = g.made().filter(|_| !created).map(|(_, name)| name.clone());
+        let kept_id = g.made().filter(|_| !created).map(|(id, _)| id.clone());
+        let kept_bind = kept_id
+            .as_ref()
+            .map(|id| crate::ui::bound::suffix(&[id, kept.as_deref().unwrap_or_default()]))
+            .unwrap_or_default();
         GithubCard {
             choices,
             grants: grants(p.map_or("", |p| p.repo.as_str()), &reach, g.choice(), named),
@@ -476,6 +486,8 @@ pub fn agent_step(s: &State, h: &crate::app::Host, b: &crate::model::Sandbox, an
             state: state.into(),
             note,
             kept,
+            kept_id,
+            kept_bind,
             discarding: g.discarding(),
         }
     };

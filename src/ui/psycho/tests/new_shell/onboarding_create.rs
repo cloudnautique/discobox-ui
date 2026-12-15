@@ -150,7 +150,14 @@ fn a_failed_create_keeps_the_new_secret_for_try_again_or_deletes_it_on_request()
     s.github.set_token("ghp_not_a_real_token");
     create_and_settle(&mut s);
     let id = s.github.made().cloned().unwrap().0;
-    s.act_github(crate::features::github::GithubAction::Discard {});
+    // A Delete drawn for another saved secret deletes nothing (cx4 additional P3).
+    s.act_github(crate::features::github::GithubAction::Discard { id: "an-earlier-secret".into() });
+    for t in 0..4 {
+        s.tick(400.0 + f64::from(t));
+    }
+    assert!(asked_of(&server, Operation::DeleteSecret).is_empty(), "the press was for another secret");
+    assert!(s.github.made().is_some());
+    s.act_github(crate::features::github::GithubAction::Discard { id: id.clone() });
     for t in 0..4 {
         s.tick(500.0 + f64::from(t));
     }
