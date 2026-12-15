@@ -10,6 +10,9 @@ use std::collections::BTreeMap;
 #[derive(Clone, Debug, Default)]
 pub struct NewBox {
     pub harness: Option<String>,
+    /// A name and tags for the box. Only the offline demo applies them at create: a connected
+    /// computer makes the box under a handle and takes them in `set_meta` (`PATCH …/meta`), so a
+    /// caller that needs them sends both and checks the box it gets back (cc:F13, cc:t43).
     pub name: Option<String>,
     pub tags: Option<BTreeMap<String, String>>,
     /// The repository to start from.

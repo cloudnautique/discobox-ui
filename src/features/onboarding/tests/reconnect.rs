@@ -71,6 +71,7 @@ fn creating(s: &mut State) -> (crate::features::onboarding::CreatedReply, std::p
         generation: s.hosts[0].generation(),
         server: s.hosts[0].server_key(),
         source,
+        tags: crate::features::onboarding::manager_tags(&p),
         proposal: p,
         staged: Some(staged),
         made: None,

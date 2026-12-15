@@ -27,6 +27,7 @@ fn a_connected_computer_makes_the_manager_then_names_and_tags_it() {
     assert_eq!(tags.get("manager").map(String::as_str), Some(""));
     assert_eq!(tags.get("factory").map(String::as_str), Some("discobox-ai/factory-demo"));
     assert_eq!(tags.get("repo").map(String::as_str), Some("acme/terraform-provider-acme"));
+    assert!(tags.contains_key(crate::features::managers::HUE_TAG), "its hue goes with the tags the server keeps");
     assert_eq!(manager_count(&s), before + 1);
     assert!(s.onboarding.created().is_some(), "Created once it is tagged");
 }

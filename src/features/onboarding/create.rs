@@ -13,6 +13,8 @@ pub struct CreatedReply {
     pub(super) made: Option<(String, String)>,
     /// Why the secret this one replaced could not be deleted, when it couldn't.
     pub(super) left_behind: Vec<(String, String)>,
+    /// The tags the box is to have, its hue among them: the create can't carry them (cc:F13).
+    pub(super) tags: BTreeMap<String, String>,
     pub(super) result: Result<Sandbox>,
 }
 
@@ -113,7 +115,7 @@ impl Onboarding {
         // Its hue is the next in order, kept as a server tag so every desktop draws the same one.
         let mut tags = manager_tags(&proposal);
         tags.insert(crate::features::managers::HUE_TAG.to_owned(), hue.to_owned());
-        new.tags = Some(tags);
+        new.tags = Some(tags.clone());
         self.creating = true;
         self.create_error = None;
         let repo = proposal.repo.clone();
@@ -143,6 +145,7 @@ impl Onboarding {
                 staged,
                 made,
                 left_behind,
+                tags,
                 result,
             })))
         });
@@ -182,7 +185,7 @@ impl Onboarding {
             Ok(b) => {
                 let target = BoxRef::new(&reply.host, &b.id);
                 let name = reply.proposal.name.clone();
-                let tags = manager_tags(&reply.proposal);
+                let tags = reply.tags.clone();
                 let named = !meta_missing(&b, &name, &tags);
                 cx.emit(Effect::BoxMade { host: reply.host.clone(), generation: live, sandbox: Box::new(b) });
                 if !current {
