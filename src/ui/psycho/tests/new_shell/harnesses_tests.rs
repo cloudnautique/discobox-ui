@@ -145,7 +145,7 @@ fn a_harness_needs_a_sign_in_when_its_config_declares_a_credential() {
 fn a_harness_is_only_signed_in_when_the_server_says_it_has_a_login() {
     use crate::features::harness::{HarnessConfig, Login, login_of, needs_no_sign_in};
     use serde_json::json;
-    let now = crate::usage::unix_now() as f64;
+    let now = crate::features::usage::unix_now() as f64;
     let secrets = json!([{"id":"o","type":"oauth","oauth":{"accessTokenExpiresAt": ((now + 3600.0) * 1000.0) as i64}},{"id":"t","type":"token"}]);
     let bound = |ids: &[(&str, bool)]| json!({"secrets": secrets, "bindings": ids.iter().map(|(id, used)| json!({"secretId": id, "use": used})).collect::<Vec<_>>()});
     assert_eq!(login_of(&bound(&[("o", true)]), now), Login::Saved);

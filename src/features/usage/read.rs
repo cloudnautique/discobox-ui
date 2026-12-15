@@ -1,8 +1,7 @@
 //! The usage shelf reads previously recorded quota data by computer and harness.
 
 use crate::api::Api;
-use crate::app::{Msg, Presence, State};
-use crate::client::{ClientError, Result, SharedClient};
+use crate::client::{ClientError, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -47,13 +46,13 @@ pub struct Reading {
 }
 
 #[derive(Clone, Default)]
-struct Cursor {
+pub(super) struct Cursor {
     after: String,
     retry_at: f64,
 }
 
 /// How long a refused usage read waits before asking again.
-const REFUSED_SECONDS: f64 = 300.0;
+pub(super) const REFUSED_SECONDS: f64 = 300.0;
 
 #[derive(Clone, Default)]
 pub struct Snapshot {
@@ -65,155 +64,12 @@ pub struct Snapshot {
     pending: Vec<(Record, f64)>,
 }
 
-impl Reply {
-    /// The connection it was asked of.
-    pub fn asked_of(&self) -> (&str, u64) {
-        (&self.host, self.generation)
-    }
-}
-
-pub struct Reply {
-    host: String,
-    generation: u64,
-    result: Result<Snapshot>,
-}
-
-pub struct Computer {
-    pub name: String,
-    pub reading: bool,
-    pub snapshot: Snapshot,
-    pub error: Option<String>,
-    generation: u64,
-    next: f64,
-}
-
-#[derive(Default)]
-pub struct Usage {
-    pub computers: BTreeMap<String, Computer>,
-    pub show_details: bool,
-    pub show_about: bool,
-    pub resize_origin: Option<f64>,
-}
-
-impl Usage {
-    pub fn next_wake(&self) -> Option<f64> {
-        self.computers.values().filter(|h| !h.reading && h.next.is_finite()).map(|h| h.next).reduce(f64::min)
-    }
-}
-
-impl State {
-    pub fn toggle_usage(&mut self) {
-        self.prefs.harness_usage_expanded = !self.prefs.harness_usage_expanded;
-        self.prefs_changed();
-        if self.prefs.harness_usage_expanded {
-            self.refresh_usage();
-        }
-    }
-
-    pub fn refresh_usage(&mut self) {
-        for computer in self.usage.computers.values_mut() {
-            computer.next = self.now;
-        }
-        self.tick_usage(self.now, true);
-    }
-
-    fn usage_interval(&self) -> Option<f64> {
-        let policy = self.prefs.discobox_refresh_policy;
-        // The new shell's pill bar and panel show the reading on every box, so it is read always.
-        if !self.managers_shell()
-            && !self.usage.show_details
-            && (!self.prefs.harness_usage_expanded || !self.prefs.sidebar_visible)
-            || policy.manual
-            || policy.pause_usage
-        {
-            return None;
-        }
-        match self.window.presence() {
-            Presence::Focused => Some(20.0),
-            Presence::Visible => Some(60.0),
-            Presence::Hidden => None,
-        }
-    }
-
-    pub fn usage_wake(&self) -> Option<f64> {
-        self.usage_interval()?;
-        self.usage.next_wake()
-    }
-
-    pub fn tick_usage(&mut self, now: f64, manual: bool) -> bool {
-        let prior = self.usage.computers.len();
-        self.usage.computers.retain(|id, state| {
-            self.hosts.iter().any(|host| {
-                host.id() == *id && host.connection().is_connected() && state.generation == host.generation()
-            })
-        });
-        let mut changed = prior != self.usage.computers.len();
-        if self.usage_interval().is_none() && !manual {
-            return changed;
-        }
-        for host in self.hosts.iter().filter(|h| h.connection().is_connected() && h.loaded()) {
-            let Some(project) = host.project_id().map(str::to_owned) else { continue };
-            let state = self.usage.computers.entry(host.id().to_owned()).or_insert_with(|| Computer {
-                name: host.name().to_owned(),
-                reading: false,
-                snapshot: Snapshot::default(),
-                generation: host.generation(),
-                next: now,
-                error: None,
-            });
-            state.name = host.name().to_owned();
-            if state.reading || state.next > now {
-                continue;
-            }
-            let boxes: BTreeMap<_, _> = host
-                .boxes()
-                .iter()
-                .filter_map(|b| Some((b.id.clone(), (b.config.harness_config_id.clone()?, b.pool_id.clone()))))
-                .collect();
-            state.reading = true;
-            changed = true;
-            let (client, host_id, generation) = (host.transport().clone(), host.id().to_owned(), host.generation());
-            let snapshot = state.snapshot.clone();
-            self.jobs.spawn(move || {
-                let result = collect(&client, &project, &boxes, snapshot, now);
-                Msg::Usage(Reply { host: host_id, generation, result })
-            });
-        }
-        changed
-    }
-
-    pub fn apply_usage(&mut self, reply: Reply, now: f64) {
-        let interval = self.usage_interval().unwrap_or(20.0);
-        let Some(computer) = self.usage.computers.get_mut(&reply.host).filter(|c| c.generation == reply.generation)
-        else {
-            return;
-        };
-        computer.reading = false;
-        computer.next = now + interval;
-        match reply.result {
-            Ok(snapshot) => {
-                computer.snapshot = snapshot;
-                computer.error = None;
-            }
-            Err(error) => {
-                // A sign-in that is refused isn't let in a few seconds later: ask again in five minutes.
-                if matches!(error.http_status, Some(401 | 403)) {
-                    computer.next = now + REFUSED_SECONDS;
-                }
-                computer.error = Some(format!("Usage unavailable: {}", error.message));
-            }
-        }
-    }
-}
-
-fn collect(
-    client: &SharedClient,
-    project: &str,
+pub(super) fn collect(
+    api: &Api,
     boxes: &BTreeMap<String, (String, Option<String>)>,
     mut state: Snapshot,
     now: f64,
 ) -> Result<Snapshot> {
-    let api = Api::new(client.clone(), project);
     let harnesses = api.harnesses::<Harness>().map_err(ClientError::from)?;
     let names: BTreeMap<_, _> = harnesses.into_iter().map(|h| (h.id, h.name)).collect();
     state.readings.retain(|id, _| names.contains_key(id));
@@ -277,7 +133,7 @@ fn collect(
             continue;
         }
         reads += 1;
-        match recording(&api, &record) {
+        match recording(api, &record) {
             Ok(windows) if !windows.is_empty() => {
                 state
                     .readings
@@ -388,18 +244,5 @@ mod tests {
         assert!(parse_windows(&json!({"five_hour":{"utilization":101}}), "claude").is_empty());
         assert_eq!(parse_headers(&json!({"Anthropic-Ratelimit-Unified-5h-Utilization":["0.7"]}))[0].used, 70.0);
         assert!(parse_headers(&json!({"anthropic-ratelimit-unified-5h-utilization":["1.1"]})).is_empty());
-    }
-
-    #[test]
-    fn demo_usage_stays_attached_to_the_recording_harness() {
-        let mut state = State::new(vec![crate::hosts::demo()], Default::default());
-        state.jobs.set_inline(true);
-        state.connect_all();
-        for _ in 0..6 {
-            state.tick(0.0);
-        }
-        let c = &state.usage.computers["demo"];
-        let reading = &c.snapshot.readings["demo-harness"];
-        assert_eq!(reading.windows.iter().map(|w| w.used).collect::<Vec<_>>(), vec![38.0, 62.0]);
     }
 }

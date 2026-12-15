@@ -153,7 +153,7 @@ fn resets(at: Option<i64>, now: i64) -> String {
 }
 
 /// The 5-hour window closes at 75%, the weekly one at 90% (SPEC §7).
-fn verdict(windows: &[crate::usage::Window]) -> (String, bool) {
+fn verdict(windows: &[crate::features::usage::Window]) -> (String, bool) {
     let used = |title: &str| windows.iter().find(|w| w.title == title).map(|w| w.used);
     let session = used("5-hour window").or_else(|| windows.first().map(|w| w.used));
     let week = used("Weekly").or_else(|| windows.get(1).map(|w| w.used));
@@ -167,14 +167,14 @@ fn verdict(windows: &[crate::usage::Window]) -> (String, bool) {
 }
 
 pub(super) fn usage_page(s: &State) -> UsagePageModel {
-    let now = crate::usage::unix_now();
+    let now = crate::features::usage::unix_now();
     let hosts: Vec<_> = s.scoped_hosts().filter(|h| h.connection().is_connected()).collect();
     let many = hosts.len() > 1;
     let mut cards = Vec::new();
     let mut none = Vec::new();
     let mut delayed = None;
     for h in hosts {
-        let computer = s.usage.computers.get(h.id());
+        let computer = s.usage.computers().get(h.id());
         delayed = delayed.or_else(|| computer.and_then(|c| c.error.clone()));
         let Some(configs) = s.harness.configs(h.id()).and_then(|c| c.configs().as_ref()) else { continue };
         for c in configs {

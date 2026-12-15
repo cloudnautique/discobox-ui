@@ -1,7 +1,7 @@
 //! Read provider quota information only from recorded audit responses.
 
 use super::{ApiClient, ClientError, Operation, Request, Result, valid_id};
-use crate::usage::{Page, Record};
+use crate::features::usage::{Page, Record};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::time::Duration;

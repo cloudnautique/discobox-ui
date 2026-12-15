@@ -18,7 +18,7 @@ enum Change {
 impl Change {
     fn epoch(self) -> i64 {
         use chrono::{Duration, Local, TimeZone};
-        let now = crate::usage::unix_now();
+        let now = crate::features::usage::unix_now();
         match self {
             Self::From(seconds) => now + seconds,
             Self::At { days, hour, minute } => {

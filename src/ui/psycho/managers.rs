@@ -201,7 +201,7 @@ pub struct FilesView {
 }
 
 pub fn files_view(s: &State, h: &Host, b: &Sandbox) -> FilesView {
-    let now = crate::usage::unix_now() as f64;
+    let now = crate::features::usage::unix_now() as f64;
     let Some(files) = s.manager_files(&crate::app::BoxRef::new(h.id(), &b.id)) else {
         return FilesView {
             loaded: false,
@@ -254,7 +254,7 @@ pub fn files_view(s: &State, h: &Host, b: &Sandbox) -> FilesView {
 
 /// The panel's Activity: the reports the manager wrote, newest first.
 pub fn activity(s: &State, h: &Host, b: &Sandbox) -> Vec<ActivityLine> {
-    let now = crate::usage::unix_now() as f64;
+    let now = crate::features::usage::unix_now() as f64;
     let Some(files) = s.manager_files(&crate::app::BoxRef::new(h.id(), &b.id)) else { return Vec::new() };
     files
         .reports

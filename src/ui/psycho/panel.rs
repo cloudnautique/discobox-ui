@@ -103,7 +103,7 @@ pub fn usage(s: &State, h: &Host, b: &Sandbox) -> UsageLine {
         .config
         .harness_config_id
         .as_ref()
-        .and_then(|id| s.usage.computers.get(h.id()).and_then(|c| c.snapshot.readings.get(id)));
+        .and_then(|id| s.usage.computers().get(h.id()).and_then(|c| c.snapshot.readings.get(id)));
     let Some(reading) = reading.filter(|r| !r.windows.is_empty()) else {
         return none(
             &format!("{short} · no usage reported"),
@@ -111,7 +111,7 @@ pub fn usage(s: &State, h: &Host, b: &Sandbox) -> UsageLine {
             &format!("{name} reports no usage Discobox can read."),
         );
     };
-    let now = crate::usage::unix_now();
+    let now = crate::features::usage::unix_now();
     let rows: Vec<UsageRow> = reading
         .windows
         .iter()

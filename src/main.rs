@@ -42,7 +42,7 @@ mod startup;
 mod terminal;
 mod theme;
 mod ui;
-mod usage;
+
 mod window_fit;
 mod work;
 

@@ -23,6 +23,7 @@ pub mod shells;
 mod sidebar_glue;
 pub mod task_rail;
 mod terminals_glue;
+mod usage_glue;
 mod window_glue;
 
 use crate::client::ClientError;
@@ -98,7 +99,7 @@ pub enum Msg {
         sequence: u64,
         update: crate::files::FilesUpdate,
     },
-    Usage(crate::usage::Reply),
+    Usage(crate::features::usage::Reply),
     Harness(Box<crate::features::harness::HarnessMsg>),
     Managers(Box<crate::features::managers::ManagersMsg>),
     Onboarding(Box<onboarding::OnboardingMsg>),
@@ -193,7 +194,7 @@ pub struct State {
     shell_operations: std::collections::HashMap<BoxRef, u64>,
     pub approvals: crate::features::approvals::Approvals,
     pub files: crate::files::Browser,
-    pub usage: crate::usage::Usage,
+    pub usage: crate::features::usage::Usage,
     pub desktops: crate::desktop::workspace::Desktops,
     /// A one-line notice under the toolbar: what the last command did or why it failed.
     pub notice: Option<(String, bool)>,
@@ -263,7 +264,7 @@ impl State {
             editor: Default::default(),
             extras: Default::default(),
             approvals: crate::features::approvals::Approvals::default(),
-            usage: crate::usage::Usage::default(),
+            usage: crate::features::usage::Usage::default(),
             terminals: Default::default(),
             own_box: crate::hosts::own_box_id().map(str::to_owned),
             services: crate::services::Session::default(),

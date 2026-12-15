@@ -212,7 +212,7 @@ fn managers_workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) 
                 &s.shell.steps_open(),
                 &s.approvals.inline(),
                 // Its times are relative to now: redrawn when a minute passes.
-                crate::usage::unix_now() / 60,
+                crate::features::usage::unix_now() / 60,
             ),
             || s.psycho.render("workerActivity", &super::psycho::activity::model(s, h, b, animate_lights), p),
         )
@@ -229,7 +229,7 @@ fn managers_workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) 
                 s.psycho.version(),
                 s.manager_files(&crate::app::BoxRef::new(h.id(), &b.id)).map(|f| f.revision),
                 // Its times are relative to now: redrawn when a minute passes.
-                crate::usage::unix_now() / 60,
+                crate::features::usage::unix_now() / 60,
             ),
             || {
                 let model = super::psycho::managers::page(s, h, b, animate_lights);

@@ -14,4 +14,5 @@ pub mod selection;
 pub mod shell;
 pub mod sidebar;
 pub mod terminals;
+pub mod usage;
 pub mod window;

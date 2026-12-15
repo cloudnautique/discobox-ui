@@ -236,7 +236,7 @@ pub(super) const SCENES: Scenes<State> = &[
     }),
     ("usage", |s| {
         demo_scene(s);
-        s.usage.show_details = true;
+        s.usage.set_details(true);
     }),
     ("dark", |s| {
         demo_scene(s);

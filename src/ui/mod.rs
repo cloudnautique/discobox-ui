@@ -118,7 +118,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if let Some(conflict) = &s.files.conflict {
         root = root.child(files::conflict(conflict, &p));
     }
-    if s.usage.show_details {
+    if s.usage.show_details() {
         root = root.child(usage::details(s, &p));
     }
     if let Some(r) = &s.pool_resources {

@@ -471,7 +471,7 @@ impl Harness {
             let api = Api::new(client, project);
             cx.spawn(move || {
                 let result = api.harness_details(&id, None).map_err(ClientError::from).map(|details| {
-                    let now = crate::usage::unix_now() as f64;
+                    let now = crate::features::usage::unix_now() as f64;
                     let login = login_of(&details, now);
                     crate::diag::log(
                         "signin",

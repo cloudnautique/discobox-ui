@@ -192,18 +192,18 @@ fn scene_usage_shelf() {
 #[test]
 fn scene_usage_shelf_states() {
     let mut s = demo("demo-ui", "services");
-    for computer in s.usage.computers.values_mut() {
+    for computer in s.usage.computers_mut().values_mut() {
         computer.reading = true;
         computer.error = Some("The usage records couldn’t be read.".into());
     }
     says(&scene(s), &["Refresh delayed"]);
     let mut s = demo("demo-ui", "services");
-    for computer in s.usage.computers.values_mut() {
+    for computer in s.usage.computers_mut().values_mut() {
         computer.snapshot.readings.clear();
     }
     scene(s);
     let mut s = demo("demo-ui", "services");
-    s.usage.computers.clear();
+    s.usage.computers_mut().clear();
     scene(s);
 }
 
@@ -225,7 +225,7 @@ fn the_scripted_usage_shelf_toggles_and_opens_details() {
     rt.pointer_down(x, y);
     rt.pointer_up(x, y);
     rt.frame(0.03);
-    assert!(rt.state.usage.show_details);
+    assert!(rt.state.usage.show_details());
 }
 
 #[test]

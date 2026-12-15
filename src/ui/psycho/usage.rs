@@ -6,7 +6,7 @@
 
 use super::Action;
 use crate::app::State;
-use crate::usage::{Computer, Window, unix_now};
+use crate::features::usage::{Computer, Window, unix_now};
 use serde::Serialize;
 
 /// A float that hashes by its bits, so a model holding one can still be memoized by hash.
@@ -86,9 +86,9 @@ pub fn model(s: &State) -> UsageShelfModel {
     UsageShelfModel {
         expanded,
         computers_label: if count == 1 { "1 computer".into() } else { format!("{count} computers") },
-        reading: expanded && s.usage.computers.values().any(|c| c.reading),
+        reading: expanded && s.usage.computers().values().any(|c| c.reading),
         max_height: Number(f64::from(s.prefs.harness_usage_shelf_height.clamp(120.0, 320.0) as f32)),
-        cards: if expanded { s.usage.computers.values().map(|c| card(c, now)).collect() } else { Vec::new() },
+        cards: if expanded { s.usage.computers().values().map(|c| card(c, now)).collect() } else { Vec::new() },
     }
 }
 
@@ -123,8 +123,8 @@ pub fn apply(s: &mut State, action: Action) {
     match action {
         Action::ToggleUsage {} => s.toggle_usage(),
         Action::UsageDetails {} => {
-            s.usage.show_details = true;
-            if s.usage.computers.is_empty() {
+            s.usage.set_details(true);
+            if s.usage.computers().is_empty() {
                 s.refresh_usage();
             }
         }
