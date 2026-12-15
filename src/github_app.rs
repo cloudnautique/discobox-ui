@@ -247,6 +247,28 @@ pub struct Listener {
 }
 
 /// Whether the request's `Host` is exactly the loopback address and port this listener gave out.
+/// The request's head, read until the blank line that ends the headers, so a client that sends
+/// its request line first and its `Host` after is judged on all of it. It is cut off at
+/// `MAX_HEAD` bytes or `HEAD_WITHIN`, whichever comes first; what was read then is the head.
+async fn read_head(conn: &mut tokio::net::TcpStream) -> String {
+    let mut head = Vec::new();
+    let mut buf = [0u8; 1024];
+    let _ = tokio::time::timeout(HEAD_WITHIN, async {
+        while head.len() < MAX_HEAD && !head.windows(4).any(|w| w == b"\r\n\r\n") {
+            match conn.read(&mut buf).await {
+                Ok(0) | Err(_) => break,
+                Ok(n) => head.extend_from_slice(&buf[..n]),
+            }
+        }
+    })
+    .await;
+    String::from_utf8_lossy(&head).into_owned()
+}
+
+/// The most of a request's head that is read, and the longest it is waited for.
+const MAX_HEAD: usize = 16 * 1024;
+const HEAD_WITHIN: Duration = Duration::from_secs(5);
+
 fn host_is_ours(head: &str, port: u16) -> bool {
     let want = format!("127.0.0.1:{port}");
     let mut hosts = head.lines().skip(1).take_while(|l| !l.is_empty()).filter_map(|l| {
@@ -287,9 +309,7 @@ pub async fn listen(endpoints: Endpoints, name: String, owner: String, public: b
                 () = tokio::time::sleep_until(deadline) => return,
             };
             let Ok((mut conn, _)) = accepted else { return };
-            let mut buf = vec![0u8; 4096];
-            let n = tokio::time::timeout(Duration::from_secs(5), conn.read(&mut buf)).await.ok().and_then(Result::ok);
-            let head = String::from_utf8_lossy(&buf[..n.unwrap_or(0)]).into_owned();
+            let head = read_head(&mut conn).await;
             // Only the page this app opened, on the address it opened, is answered: a page on
             // another site that rebinds its name to loopback, or any other local client, is not.
             if !host_is_ours(&head, port) {
@@ -665,6 +685,14 @@ pub(crate) mod tests {
         let ours: &'static str = Box::leak(format!("127.0.0.1:{}", listener.port).into_boxed_str());
         let page = ask(ours, "/start".into()).await;
         assert!(page.starts_with("HTTP/1.1 200") && page.contains("/settings/apps/new?state="), "{page}");
+        // A head that arrives in pieces is read whole before its Host is judged.
+        let mut conn = tokio::net::TcpStream::connect(("127.0.0.1", listener.port)).await.unwrap();
+        conn.write_all(b"GET /start HTTP/1.1\r\n").await.unwrap();
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        conn.write_all(format!("Host: {ours}\r\nConnection: close\r\n\r\n").as_bytes()).await.unwrap();
+        let mut out = String::new();
+        tokio::io::AsyncReadExt::read_to_string(&mut conn, &mut out).await.unwrap();
+        assert!(out.starts_with("HTTP/1.1 200"), "{out}");
         assert!(host_is_ours("GET / HTTP/1.1\r\nhost: 127.0.0.1:9\r\n\r\n", 9));
         assert!(!host_is_ours("GET / HTTP/1.1\r\n\r\n", 9), "no Host is not ours");
         assert!(!host_is_ours("GET / HTTP/1.1\r\nHost: 127.0.0.1:9\r\nHost: evil.example\r\n\r\n", 9));
