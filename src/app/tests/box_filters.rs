@@ -235,6 +235,22 @@ fn the_selected_box_is_pinned_while_filters_hide_it_and_arrows_walk_what_is_draw
     assert_eq!(s.selection.selected(), Some(&r("demo-worker-triage")), "never a hidden box");
 }
 
+/// Select All takes `matching`: the pin is on screen, but the search left it out.
+#[test]
+fn the_pinned_box_is_never_among_the_matching_ones() {
+    let mut s = with_archived();
+    for pinned in ["demo-ui", "demo-api"] {
+        find(&mut s, "");
+        s.select(r(pinned));
+        assert_eq!(s.sidebar_listing().matching(), s.shell_rows(), "nothing is pinned in a full list");
+        find(&mut s, "triage");
+        assert_eq!(s.shell_rows()[0], r(pinned), "the arrow keys reach it");
+        assert_eq!(s.sidebar_listing().matching(), [r("demo-manager"), r("demo-worker-triage")], "{pinned}");
+    }
+    find(&mut s, "no such box");
+    assert!(s.sidebar_listing().matching().is_empty());
+}
+
 /// The computer in scope still decides which boxes there are.
 #[test]
 fn filters_stay_within_the_computer_in_scope() {

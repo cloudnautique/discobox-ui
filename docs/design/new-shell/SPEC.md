@@ -109,8 +109,10 @@ refused sign-in*) is not ported; there is no *Classic view*: the classic window 
   its count and folded from its header; *None* is one flat list. There is no Managers section
   then, and its "+" is on Boxes. The grouping and folded groups are kept in the
   preferences; the search and filters are not.
-- The arrow keys, ranges and Archived's *Select all* and *Purge <n>* act only on what is drawn. A
-  tick that a filter hides is kept, and is not counted or purged until it shows again.
+- The arrow keys, ranges and Archived's *Select all* and *Purge <n>* act only on what is drawn.
+  The arrow keys reach the pinned *Current box*; an action on every listed box never includes it
+  (`Listing::matching`). A tick that a filter hides is kept, and is not counted or purged until it
+  shows again.
 
 **Keys**: ⌘K (Ctrl+Shift+K elsewhere) opens the chooser, which jumps to a box anywhere.
 Ctrl+⌘S (Ctrl+Shift+B) hides and shows the sidebar. ⌘R (Ctrl+Shift+R) refreshes.
