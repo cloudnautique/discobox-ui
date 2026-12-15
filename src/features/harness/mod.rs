@@ -52,6 +52,9 @@ pub struct Harness {
     checks: Checks,
     /// The box each running check made, until it is removed.
     check_boxes: std::collections::BTreeMap<(String, String), String>,
+    /// Boxes (computer, id) of checks that were abandoned when their computer disconnected, kept
+    /// until that computer is connected again and they are removed.
+    retired: Vec<(String, String)>,
     /// The connections whose leftover check boxes were already cleared.
     check_swept: std::collections::HashSet<(String, u64)>,
     /// Signing a harness in, from a box of its own.
@@ -88,6 +91,7 @@ impl Harness {
     /// behind are cleared once per connection.
     pub fn tick(&mut self, cx: &mut Cx) {
         self.tick_signin(cx);
+        self.remove_retired(cx);
         self.sweep(cx);
     }
 }

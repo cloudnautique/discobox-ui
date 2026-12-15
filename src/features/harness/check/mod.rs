@@ -406,7 +406,27 @@ impl Harness {
             .collect();
         for key in stale {
             self.checks.by_harness.remove(&key);
-            self.check_boxes.remove(&key);
+            // Its box is known from the first step: it is kept to be removed, not forgotten.
+            if let Some(id) = self.check_boxes.remove(&key) {
+                self.retired.push((key.0.clone(), id));
+            }
+        }
+    }
+
+    /// The boxes of abandoned checks, on the computers that are connected again. The answer is
+    /// run 0's: nothing shows it; a box that can't be removed now is left to the sweep.
+    pub(super) fn remove_retired(&mut self, cx: &mut Cx) {
+        let (ready, waiting): (Vec<_>, Vec<_>) =
+            std::mem::take(&mut self.retired).into_iter().partition(|(host, _)| {
+                cx.host(host).is_some_and(|h| h.connection.is_connected() && h.project_id.is_some())
+            });
+        self.retired = waiting;
+        for (host, id) in ready {
+            let Some(h) = cx.host(&host) else { continue };
+            let (Some(project), client, generation) = (h.project_id.clone(), h.client.clone(), h.generation) else {
+                continue;
+            };
+            self.spawn_removal_on(cx, client, project, generation, &host, "", 0, id);
         }
     }
 

@@ -416,3 +416,27 @@ fn a_check_boxes_tag_says_when_it_started_and_only_an_old_one_is_expired() {
     assert_eq!(classify(None, Some(BOX_NAME), now), Some(Found::Unproven));
     assert_eq!(classify(None, Some("My box"), now), None);
 }
+
+/// A check that is dropped because its computer disconnected after it had made its box (steps 1 to 3
+/// were still to come) keeps the box's id, and removes the box once the computer is back: it is not
+/// left for the sweep to find half an hour later.
+#[test]
+fn a_box_a_check_made_before_the_computer_disconnected_is_removed_when_it_is_back() {
+    let (mut s, _client) = state();
+    s.run_harness_check("demo", "demo-harness");
+    // The first step answered, so the box exists and is known; the rest is still to come.
+    s.tick(10.0);
+    assert_eq!(leftovers(&s), 1, "the check's box exists");
+    assert_eq!(s.harness.check_boxes.len(), 1, "and its id is known");
+    s.disconnect("demo");
+    for t in 0..6 {
+        s.tick(20.0 + f64::from(t));
+    }
+    assert!(s.harness_check("demo", "demo-harness").is_none(), "the check is dropped");
+    s.connect("demo");
+    for t in 0..8 {
+        s.tick(40.0 + f64::from(t));
+    }
+    assert_eq!(leftovers(&s), 0, "its box is gone once the computer is back");
+    assert!(s.harness.retired.is_empty());
+}
