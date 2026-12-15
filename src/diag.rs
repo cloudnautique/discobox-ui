@@ -92,6 +92,16 @@ fn redact_pem(text: &str) -> String {
     out
 }
 
+/// A URL as it may be shown to a person or written to a log: no userinfo, and no query or
+/// fragment (`?token=…` is as much a secret as `user:token@`).
+pub fn redact_url(url: &str) -> String {
+    let url = redact_url_userinfo(url);
+    match url.find(['?', '#']) {
+        Some(at) => format!("{}{}", &url[..at], if url[at..].len() > 1 { "?[redacted]" } else { "" }),
+        None => url,
+    }
+}
+
 /// `https://user:password@host/` keeps the host and loses who it was for.
 fn redact_url_userinfo(text: &str) -> String {
     let mut out = String::with_capacity(text.len());

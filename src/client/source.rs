@@ -239,6 +239,9 @@ pub fn resolve_url(url: &str, reference: Option<&str>) -> Result<Pinned, String>
 /// missing repository and a private one the same way (a refused sign-in), so for it the message
 /// names both, leading with the one a new repository usually is.
 fn describe_failure(url: &str, stderr: &str) -> String {
+    // The address comes from a proposal or a manifest: it may carry a token as userinfo or query.
+    let shown = crate::diag::redact_url(url);
+    let url = shown.as_str();
     let lower = stderr.to_lowercase();
     let github = url.contains("github.com");
     let name = url
@@ -317,6 +320,15 @@ mod tests {
 
     fn repo(url: &str, reference: Option<&str>, path: Option<&str>) -> Repository {
         Repository { url: url.into(), reference: reference.map(Into::into), path: path.map(Into::into) }
+    }
+
+    #[test]
+    fn a_failure_never_shows_the_token_in_the_address() {
+        for url in ["https://user:tok3n@git.example/x.git", "https://git.example/x.git?access_token=tok3n"] {
+            let said = describe_failure(url, "fatal: unable to access: Could not resolve host");
+            assert!(!said.contains("tok3n"), "{said}");
+            assert!(said.contains("git.example/x.git"), "{said}");
+        }
     }
 
     #[test]
