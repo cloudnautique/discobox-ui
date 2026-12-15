@@ -244,3 +244,21 @@ fn onboarding_goes_live_with_the_keyboard_once_the_box_runs() {
     assert!(!s.shell.onboarding.go_live, "it went live");
     assert_eq!(s.live_selection.as_ref(), Some(&agent), "not a saved screen");
 }
+
+/// A proposal with many files lists them (count and paths) in a body that scrolls, so *Create it*
+/// stays on the sheet; a file that would not be copied is marked.
+#[test]
+fn the_sheet_lists_the_files_and_keeps_its_buttons_in_view() {
+    let mut s = proposed_step();
+    let mut p = ready("many-files");
+    p.files = (0..60).map(|i| format!("roles/role-{i}.json")).collect();
+    p.files.push(".github/workflows/ci.yml".into());
+    p.job = "y".repeat(400);
+    s.shell.onboarding.proposal = Some(p);
+    let mut rt = runtime(s);
+    rt.frame(0.5);
+    let a11y = rt.a11y_json();
+    says(&a11y, &["61 files are copied into it", "roles/role-0.json", "is a GitHub workflow", "Create it", "Not now"]);
+    let (create, _) = rt.presented("proposal-create").expect("Create it is drawn");
+    assert!(create[1] + create[3] <= 850.0, "the button is on screen: {create:?}");
+}

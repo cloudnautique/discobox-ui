@@ -43,6 +43,11 @@ pub struct Proposal {
     pub files: Vec<String>,
 }
 
+/// How much of the agent's words for the manager's name and standing job are kept: it wrote them,
+/// and they are shown in a sheet, a box name and a prompt.
+pub const NAME_LIMIT: usize = 64;
+pub const JOB_LIMIT: usize = 400;
+
 /// The most policies one access request may hold.
 pub const POLICY_LIMIT: u32 = 32;
 
@@ -143,9 +148,9 @@ impl Proposal {
         // Only a watched repository is named when the agent gave no primary one.
         let repo = if repo.is_empty() { watch.first().cloned().unwrap_or_default() } else { repo };
         let mut found = Self {
-            name: text_of(&["name", "manager", "title"]),
+            name: crate::activity::clean_text(&text_of(&["name", "manager", "title"]), NAME_LIMIT),
             repo,
-            job: text_of(&["job", "task", "goal", "work", "description"]),
+            job: crate::activity::clean_text(&text_of(&["job", "task", "goal", "work", "description"]), JOB_LIMIT),
             factory: {
                 let source = text_of(&["factory", "source", "template"]);
                 slug(&source).unwrap_or(source)
@@ -365,13 +370,32 @@ You can't create boxes or grant access: Discobox creates the manager the person 
 /// backslash or a drive (`C:`) on Windows, a NUL or control character anywhere, and any component
 /// that is not an ordinary file name once the platform has parsed the path.
 fn safe_relative(path: &str) -> Option<&str> {
+    copy_problem(path).is_none().then(|| path.trim().trim_start_matches("./"))
+}
+
+/// Why a file the agent edited is not copied to the manager's repository, in words that follow
+/// the path: it isn't a plain path inside it, or it is in a place that can run or rewrite things
+/// behind the person's back (`.git`, where hooks and the repository's own settings live, and
+/// `.github/workflows`, which GitHub runs with the repository's secrets).
+pub fn copy_problem(path: &str) -> Option<&'static str> {
     use std::path::Component;
     let p = path.trim().trim_start_matches("./");
     let plain = !p.is_empty()
         && !p.starts_with('/')
         && !p.chars().any(|c| c.is_control() || c == '\\' || c == ':')
-        && p.split('/').all(|c| !c.is_empty() && c != ".." && c != ".");
-    (plain && std::path::Path::new(p).components().all(|c| matches!(c, Component::Normal(_)))).then_some(p)
+        && p.split('/').all(|c| !c.is_empty() && c != ".." && c != ".")
+        && std::path::Path::new(p).components().all(|c| matches!(c, Component::Normal(_)));
+    if !plain {
+        return Some("is not a plain path inside the repository.");
+    }
+    let parts: Vec<String> = p.split('/').map(str::to_ascii_lowercase).collect();
+    if parts.iter().any(|c| c == ".git") {
+        return Some("is inside .git, which Discobox never writes to.");
+    }
+    if parts.windows(2).any(|w| w[0] == ".github" && w[1] == "workflows") {
+        return Some("is a GitHub workflow, which Discobox doesn’t copy: it would run with the repository’s secrets.");
+    }
+    None
 }
 
 /// Reads the agent's edited files out of its box into a local folder, keeping their layout.
@@ -385,8 +409,13 @@ async fn stage_files(access: Access, files: &[String]) -> Result<Option<Staged>>
     let dir = stage_dir()?;
     let mut kept = Vec::new();
     for listed in files {
-        let name = safe_relative(listed)
-            .ok_or_else(|| ClientError::new(format!("{listed} is not a plain path inside the repository.")))?;
+        let name = safe_relative(listed).ok_or_else(|| {
+            ClientError::new(format!(
+                "{} {}",
+                crate::activity::clean_text(listed, 120),
+                copy_problem(listed).unwrap_or("is not a plain path inside the repository.")
+            ))
+        })?;
         let fail = |why: &str| ClientError::new(format!("Couldn’t read {name} from the Getting started box: {why}"));
         let remote = format!("{FILES_DIR}/{name}");
         let FileReply::Metadata(Some(before)) =
@@ -1808,9 +1837,32 @@ mod tests {
             "a/b\0c",
             "a/\nb",
             "//server/share/x",
+            ".git/config",
+            ".git/hooks/pre-commit",
+            "sub/.git/hooks/x",
+            ".GIT/config",
+            ".github/workflows/ci.yml",
+            "x/.Github/Workflows/y.yml",
         ] {
             assert_eq!(super::safe_relative(bad), None, "{bad:?}");
         }
+        // Other dot-files, and a name that only starts with .git, are ordinary.
+        for ok in [".github/CODEOWNERS", ".gitignore", ".gitattributes", "roles/.githooks/x"] {
+            assert_eq!(super::safe_relative(ok), Some(ok), "{ok:?}");
+        }
+        assert!(super::copy_problem(".git/config").is_some_and(|w| w.contains(".git")));
+        assert!(super::copy_problem(".github/workflows/ci.yml").is_some_and(|w| w.contains("workflow")));
+    }
+
+    /// The agent's words for the name and the job are cleaned and capped where they are read.
+    #[test]
+    fn the_name_and_job_are_cleaned_and_capped() {
+        let long = "x".repeat(1000);
+        let json = serde_json::json!({"name": format!("\u{202E}my\u{7}manager{long}"), "repo": "a/b", "job": format!("do\n{long}")});
+        let p = Proposal::parse(&json.to_string()).unwrap();
+        assert!(p.name.starts_with("mymanager") && p.name.chars().count() == super::NAME_LIMIT, "{}", p.name);
+        assert!(p.job.starts_with("do") && p.job.chars().count() == super::JOB_LIMIT);
+        assert!(!p.name.chars().chain(p.job.chars()).any(|c| c.is_control() || c == '\u{202E}'));
     }
 
     #[test]

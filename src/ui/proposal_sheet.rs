@@ -8,7 +8,7 @@ use super::widgets::{button, confirmation, field, sheet};
 use crate::app::State;
 use crate::app::github_access::{Choice, Progress, grants};
 use crate::theme::{Palette, font};
-use rune::{El, col, el, row, text};
+use rune::{El, ScrollSpec, col, el, row, text};
 
 fn fact(label: &str, value: &str, p: &Palette) -> El {
     row()
@@ -64,6 +64,21 @@ pub fn view(s: &State, p: &Palette) -> El {
         body = body.child(fact("Standing job", &proposal.job, p));
     }
     body = body.child(fact("Access", "The Discobox API, on the boxes it leads only.", p));
+    if !proposal.files.is_empty() {
+        let n = proposal.files.len();
+        let mut files = col().gap(2.0).w_full();
+        for path in &proposal.files {
+            let shown = crate::activity::clean_text(path, 120);
+            let line = match crate::app::onboarding::copy_problem(path) {
+                Some(why) => format!("{shown} {why}"),
+                None => shown,
+            };
+            files = files.child(text(line).font(font::CAPTION).color(p.text_secondary).wrap_anywhere());
+        }
+        body = body
+            .child(fact("Files", &format!("{n} {} copied into it", if n == 1 { "file is" } else { "files are" }), p))
+            .child(el().key("proposal-files").w_full().max_h(96.0).scroll(ScrollSpec::default()).child(files));
+    }
     let busy = o.creating;
     // GitHub: pick a secret the server holds, or paste a token.
     let mut choices = row().gap(6.0).wrap();
@@ -140,7 +155,8 @@ pub fn view(s: &State, p: &Palette) -> El {
         &format!("Create {}?", proposal.name),
         &icons::ALERT,
         Some("Your Getting started agent proposed this manager. Discobox creates it as you."),
-        body,
+        // A long proposal scrolls rather than pushing the buttons off the sheet.
+        body.max_h(380.0).scroll(ScrollSpec::default()),
         footer,
         p,
     );
