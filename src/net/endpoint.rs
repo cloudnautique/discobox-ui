@@ -211,7 +211,7 @@ impl Endpoint {
         match self {
             Endpoint::Iroh { peer, .. } => format!("iroh {}", peer.key()),
             Endpoint::Named { name, .. } => format!("discobox {name}"),
-            Endpoint::Http(u) => format!("http {}", u.to_ascii_lowercase()),
+            Endpoint::Http(u) => format!("http {}", fold_http(u)),
             Endpoint::Unix(p) => format!("unix {}", p.display()),
             Endpoint::Npipe(p) => format!("npipe {}", p.to_ascii_lowercase()),
         }
@@ -226,9 +226,24 @@ impl Endpoint {
     }
 }
 
+/// A URL with only its scheme and host folded to lower case: the path and query are case-sensitive
+/// (`/Lab` and `/lab` are two servers behind one proxy), the host never is.
+fn fold_http(url: &str) -> String {
+    let Some((scheme, rest)) = url.split_once("://") else { return url.to_owned() };
+    let (authority, tail) = rest.split_at(rest.find(['/', '?', '#']).unwrap_or(rest.len()));
+    format!("{}://{}{tail}", scheme.to_ascii_lowercase(), authority.to_ascii_lowercase())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn two_http_servers_that_differ_only_in_the_path_case_are_two_servers() {
+        let key = |u: &str| Endpoint::parse(u).unwrap().key();
+        assert_ne!(key("https://proxy.example.com/Lab"), key("https://proxy.example.com/lab"));
+        assert_eq!(key("HTTPS://Proxy.Example.com/Lab"), key("https://proxy.example.com/Lab"), "host case is folded");
+    }
 
     const PEER: &str = "d1-dtztd73-fe72z95-54a1b3e-nfj0xh3-dw4rebf-6ep2hhn-ebaqm88-eewbp0v";
 
