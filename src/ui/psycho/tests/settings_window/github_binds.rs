@@ -109,10 +109,13 @@ fn save_token_changes_key_with_the_token_and_scope_and_never_holds_the_token() {
     rt.state.github_token = rune::TextEdit::new("ghp_second_secret_value");
     redraw(&mut rt, 1.0);
     let two = keys(&rt, "token-save");
+    assert_eq!(two.len(), 1, "drawn after the token changed: {two:?}");
     assert_ne!(one, two, "another token");
     rt.state.github_scope = rune::TextEdit::new("acme/web");
     redraw(&mut rt, 2.0);
-    assert_ne!(two, keys(&rt, "token-save"), "another scope");
+    let three = keys(&rt, "token-save");
+    assert_eq!(three.len(), 1, "drawn after the scope changed: {three:?}");
+    assert_ne!(two, three, "another scope");
 }
 
 /// The setup card's confirming buttons follow every field it shows.
@@ -126,10 +129,13 @@ fn the_setup_cards_buttons_change_key_with_the_fields() {
     area::apply(&mut rt.state, Action::IdentityToggleAdmin {}, None);
     redraw(&mut rt, 1.0);
     let after = keys(&rt, "app-create");
+    assert_eq!(after.len(), 1, "drawn after the box was ticked: {after:?}");
     assert_ne!(before, after, "a ticked box is part of what Create confirms");
     rt.state.github_app_name = rune::TextEdit::new("another-name");
     redraw(&mut rt, 2.0);
-    assert_ne!(after, keys(&rt, "app-create"), "so is the name");
+    let renamed = keys(&rt, "app-create");
+    assert_eq!(renamed.len(), 1, "drawn after the rename: {renamed:?}");
+    assert_ne!(after, renamed, "so is the name");
 }
 
 /// sec4:N4. An answer to *Which GitHub app?* for another login, kind or asking is refused: this
