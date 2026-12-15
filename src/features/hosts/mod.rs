@@ -7,6 +7,8 @@
 mod answers;
 mod connect;
 mod model;
+#[cfg(test)]
+mod tests;
 
 pub use model::{Connection, Host};
 
@@ -123,6 +125,12 @@ impl Hosts {
         if let Some(h) = self.list.iter_mut().find(|h| h.id == host && h.generation == generation)
             && !h.boxes.iter().any(|x| x.id == sandbox.id)
         {
+            // What caches were built from the list must be rebuilt, and a read already under way
+            // (it may not list the box yet) must not take it away again.
+            self.revision = self.revision.wrapping_add(1);
+            if h.refreshing {
+                h.created_during_refresh.push(sandbox.clone());
+            }
             h.boxes.push(sandbox);
         }
     }
