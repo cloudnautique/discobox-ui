@@ -5,6 +5,7 @@ import type { Child, Color, IconName } from "@rune/ui";
 import type { ConnectionRow, RowTone, SettingsModel } from "../model";
 import { CALLOUT_MEDIUM, CAPTION, Caption } from "../kit/text";
 import { Button } from "../kit/buttons";
+import { StatusBadge } from "../kit/indicators";
 
 const TONES: Record<RowTone, Color> = {
   connected: "success",
@@ -12,16 +13,6 @@ const TONES: Record<RowTone, Color> = {
   issue: "warning",
   saved: "text-tertiary",
 };
-
-function Badge({ row }: { row: ConnectionRow }) {
-  const color = TONES[row.tone];
-  return (
-    <row gap={5} align="center" label={row.status}>
-      {row.tone !== "saved" && <box w={7} h={7} radius={3.5} fill={color} />}
-      <text {...CAPTION} color={color}>{row.status}</text>
-    </row>
-  );
-}
 
 function Row({ row, index }: { row: ConnectionRow; index: number }) {
   const glyph: IconName = row.local ? "monitor" : "network";
@@ -38,7 +29,7 @@ function Row({ row, index }: { row: ConnectionRow; index: number }) {
             <text size={13} weight="medium" color="text" truncate>{row.name}</text>
             <text {...CAPTION} truncate>{row.subtitle}</text>
           </col>
-          <Badge row={row} />
+          <StatusBadge text={row.status} color={TONES[row.tone]} showDot={row.tone !== "saved"} />
         </row>
       </semantics>
     </contextMenu>

@@ -8,14 +8,11 @@ import { CALLOUT_SEMIBOLD, CAPTION, HEADLINE } from "../kit/text";
 import { Button } from "../kit/buttons";
 import { Section } from "../kit/cards";
 import { Note } from "../kit/notes";
+import { Dot, Pill } from "../kit/indicators";
 
 const INTRO =
   "The GitHub logins Discobox can act as. Connect one by signing in on github.com; the computer keeps it signed in, so boxes keep working with this app closed.";
 const FORGETS = "This forgets the app here. If it still exists on GitHub, delete it there too.";
-
-function Dot({ tone }: { tone: string }) {
-  return <box w={7} h={7} radius={4} fill={tone === "ok" ? "success" : "accent"} />;
-}
 
 function StepRow(p: { n: number; at: number; title: string; children?: Child }) {
   const state = p.n < p.at ? "done" : p.n === p.at ? "now" : "next";
@@ -139,7 +136,7 @@ function AppItem({ a }: { a: AppRow }) {
           <text {...CALLOUT_SEMIBOLD} noWrap truncate>{a.name}</text>
           <text {...CAPTION} noWrap>{`Owner: ${a.owner} · ${a.public ? "any account can install it" : "private"} · ${a.logins === 1 ? "1 login" : `${a.logins} logins`}`}</text>
         </col>
-        <Pill text={a.status} tone={a.tone} />
+        <Pill variant="status" text={a.status} color={a.tone === "ok" ? "success" : "accent"} />
         <row gap={6} align="center">
           {a.unfinished && <Button key={`app-continue-${a.clientId}`} title="Continue setup" variant="prominent" onPress={() => dispatch({ type: "identityContinueApp", clientId: a.clientId })} />}
           {(a.missing || a.suspected) && <Button key={`app-check-${a.clientId}`} title={a.checking ? "Checking…" : "Check again"} disabled={a.checking} onPress={() => dispatch({ type: "identityCheckAgain", clientId: a.clientId })} />}
@@ -157,15 +154,6 @@ function AppItem({ a }: { a: AppRow }) {
   );
 }
 
-function Pill({ text, tone }: { text: string; tone?: string }) {
-  return (
-    <row h={18} px={7} gap={5} center radius={9} fill="canvas" border="border" borderWidth={1}>
-      {tone !== undefined && <Dot tone={tone} />}
-      <text size={10.5} color="text-secondary" noWrap>{text}</text>
-    </row>
-  );
-}
-
 function Account({ a }: { a: AccountRow }) {
   const token = a.kind === "pasted token";
   return (
@@ -175,7 +163,7 @@ function Account({ a }: { a: AccountRow }) {
           <text {...CALLOUT_SEMIBOLD} noWrap truncate>{a.login}</text>
           <text {...CAPTION} noWrap truncate>{a.app === "" ? a.kind : `${a.kind} · through ${a.app}`}</text>
         </col>
-        <Pill text={a.status} tone={a.tone} />
+        <Pill variant="status" text={a.status} color={a.tone === "ok" ? "success" : "accent"} />
         <row gap={6} align="center">
           {a.reconnect && !token && <Button key={`reconnect-${a.id}`} title="Reconnect" variant={a.ended ? "prominent" : "compact"} onPress={() => dispatch({ type: "identityReconnect", id: a.id })} />}
           {token && <Button key={`details-${a.id}`} title="Details…" onPress={() => dispatch({ type: "openCredential", id: a.id, mode: "details" })} />}
@@ -186,7 +174,7 @@ function Account({ a }: { a: AccountRow }) {
       {a.needsApp && <text {...CAPTION} color="accent" wrap>The app this came through is gone from GitHub, so it can’t refresh. Reconnect it through another app.</text>}
       {a.orgs.length > 0 && (
         <row w="full" gap={5} align="center" wrap>
-          {a.orgs.map((o) => <Pill key={`org-${a.id}-${o}`} text={o} />)}
+          {a.orgs.map((o) => <Pill variant="status" key={`org-${a.id}-${o}`} text={o} />)}
         </row>
       )}
     </col>
@@ -197,7 +185,7 @@ function Device({ f, m }: { f: FlowModel; m: GithubModel }) {
   if (f.stage === "connected") {
     return (
       <col w="full" pad={14} gap={8} radius={8} fill="canvas" border="border" borderWidth={1}>
-        <row gap={8} align="center"><Dot tone="ok" /><text {...HEADLINE}>{`Connected as ${f.login ?? ""}`}</text></row>
+        <row gap={8} align="center"><Dot size={7} radius={4} color="success" /><text {...HEADLINE}>{`Connected as ${f.login ?? ""}`}</text></row>
         <text {...CAPTION} wrap>The computer keeps this signed in. Give it to a box or a manager when you approve its access.</text>
         <row><Button key="flow-done" title="Done" variant="prominent" onPress={() => dispatch({ type: "identityCancel" })} /></row>
       </col>
@@ -287,7 +275,7 @@ export function github(m: GithubModel, c: CatalogPage): Child[] {
     const e = m.ended;
     out.push(
       <row w="full" px={12} py={9} gap={10} align="center" radius={8} fill="canvas" border="accent" borderWidth={1}>
-        <Dot tone="bad" />
+        <Dot size={7} radius={4} color="accent" />
         <col grow={1} minW={0} gap={2}>
           <text {...CALLOUT_SEMIBOLD} wrap>{e.count > 1 ? `${e.count} GitHub sign-ins have ended` : `${e.login}’s GitHub sign-in has ended`}</text>
           <text {...CAPTION} wrap>GitHub no longer accepts it: the access token ran out and could not be refreshed. Boxes using it get “401 Unauthorized” until you connect it again.</text>

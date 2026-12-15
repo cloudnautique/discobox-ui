@@ -4,10 +4,11 @@
 // the hook-event parsing (slice 12), so only Terminal shows. Copy is verbatim from agent.tsx.
 import { dispatch } from "@app";
 import type { AgentStepModel, GithubCard, HandOver, Need, ProposalCard, SoFar } from "../model";
-import { Dot, Hairline } from "../shell/kit";
+import { Hairline } from "../shell/kit";
 import { Label, T } from "../kit/text";
 import { Button, Link } from "../kit/buttons";
 import { Card } from "../kit/cards";
+import { Dot } from "../kit/indicators";
 
 const MAY = "Read what you let it read, ask you questions, and propose. It can’t grant access or create boxes: Discobox creates what you confirm, as you, and only you turn on Discobox API access.";
 const MAY_CREATE = "Read what you let it read, ask you questions, and draft. It can create boxes for you: the manager, once you say yes in the chat, then hand it over to you. Only you can approve access: that stays with you in Needs you.";

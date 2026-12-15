@@ -7,9 +7,10 @@ import { dispatch } from "@app";
 import type { UiEvent } from "@rune/ui";
 import type { Child } from "@rune/ui";
 import type { ArchivedRow, ArchivedSection, BoxItem, FootCard, ManagerRow, Need, ShellSidebarModel, TreeBox } from "../model";
-import { Avatar, Badge, Dot, Hairline, Light, NavRow, boxAttention, boxRunning } from "./kit";
+import { Avatar, Hairline, NavRow } from "./kit";
 import { Label, T } from "../kit/text";
 import { Link } from "../kit/buttons";
+import { Badge, Dot, Light, boxAttention, boxRunning } from "../kit/indicators";
 
 type LightState = "attention" | "working" | "done" | "idle";
 

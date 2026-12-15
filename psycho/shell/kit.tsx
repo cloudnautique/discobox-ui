@@ -1,8 +1,8 @@
 // The new shell's small pieces, in the app's palette roles (docs/design/new-shell/DESIGN.md:
 // greys plus the accent; the wireframes' tokens become `theme::Palette` roles).
 import { hex } from "@rune/ui";
-import type { Child, Color } from "@rune/ui";
-import type { Avatar as AvatarModel, BoxItem } from "../model";
+import type { Child } from "@rune/ui";
+import type { Avatar as AvatarModel } from "../model";
 
 /** A manager's hue and the tint its workers wear (docs/design/act4/tokens.json, `managerHue`). */
 const HUES: Record<string, { base: string; tint: string }> = {
@@ -27,20 +27,6 @@ export function Avatar(p: { avatar?: AvatarModel; initials?: string; size?: numb
   );
 }
 
-/** The count badge: the disco gradient's solid stand-in with dark digits, a soft glow; hidden at zero. */
-/** The disco gradient (docs/design/act4/DESIGN.md): 135°, magenta, violet, gold. A script's stops are
- * spaced evenly, so the violet sits at 50% where the doc has 48%. */
-export const DISCO = [hex("#f45cff"), hex("#a77bff"), hex("#ffc95c")];
-
-export function Badge(p: { count: number }) {
-  if (p.count <= 0) return <box />;
-  return (
-    <row h={18} minW={18} px={6} center radius={9} fill="badge-solid" gradient={DISCO} angle={135} shadow="badge-glow" role="none">
-      <text size={11} weight={600} color={hex("#1d1424")} tabular noWrap>{String(p.count)}</text>
-    </row>
-  );
-}
-
 /** A nav row: a 16 px icon, a 13 medium label; selected is the `selection` fill. */
 export function NavRow(p: { k: string; icon: "home" | "inbox" | "sparkles" | "gear" | "key"; label: string; selected?: boolean; note?: string; hot?: boolean; onPress: () => void }) {
   const on = p.selected === true;
@@ -55,32 +41,6 @@ export function NavRow(p: { k: string; icon: "home" | "inbox" | "sparkles" | "ge
   );
 }
 
-export function Dot(p: { color?: Color; size?: number; ring?: boolean }) {
-  const s = p.size ?? 8;
-  return p.ring === true
-    ? <box w={s} h={s} radius={s / 2} border={p.color ?? "text-tertiary"} borderWidth={1.5} />
-    : <box w={s} h={s} radius={s / 2} fill={p.color ?? "text-tertiary"} />;
-}
-
-/** The status light (docs/design/act4/DESIGN.md): `attention` is the still, glowing needs-you dot,
- * `done` (running) a solid green one, `idle` (stopped) a ring, and `working` a green dot whose
- * halos breathe while `animate` is on. */
-export function Light(p: { state: "attention" | "working" | "done" | "idle"; animate?: boolean }) {
-  if (p.state === "attention") return <statusLight light="attention" />;
-  if (p.state === "working") return <statusLight light="on" working animate={p.animate !== false} />;
-  if (p.state === "done") return <statusLight light="on" />;
-  return <statusLight light="off" />;
-}
-
-/** A box needs you when it is waiting for you or has failed (`boxAttention`). */
-export function boxAttention(b: BoxItem): boolean {
-  return b.light === "attention" || b.light === "error";
-}
-
-export function boxRunning(b: BoxItem): boolean {
-  return b.lifecycle === "running";
-}
-
 /** A rounded square with letters, for a harness or a card. */
 export function Tile(p: { children: string; size?: number; dark?: boolean }) {
   const s = p.size ?? 28;
@@ -88,18 +48,6 @@ export function Tile(p: { children: string; size?: number; dark?: boolean }) {
   return (
     <row w={s} h={s} center radius={Math.round(s * 0.3)} fill={fill} role="none">
       <text size={Math.round(s * 0.4)} weight={600} color={p.dark === true ? "canvas" : "text-secondary"}>{p.children}</text>
-    </row>
-  );
-}
-
-/** A chip: 24 tall, `selection` fill, 12 medium. `hot` (something needs you) is the accent. */
-export function Pill(p: { k: string; text: string; hot?: boolean; onPress: () => void }) {
-  const hot = p.hot === true;
-  return (
-    <row key={p.k} h={24} px={9} gap={6} align="center" radius={7} fill="selection"
-      role="button" label={p.text} cursor="pointer" focusable hover="hover" onPress={p.onPress}>
-      {hot && <Dot color="activity-attention" size={6} />}
-      <text size={12} weight={hot ? 600 : 500} color={hot ? "accent" : "text"} noWrap>{p.text}</text>
     </row>
   );
 }

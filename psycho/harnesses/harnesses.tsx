@@ -5,25 +5,17 @@
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
 import type { CheckStep, HarnessCard, HarnessTab, HarnessesPageModel, LimitCard, LimitWindow, NoUsage, UsagePageModel } from "../model";
-import { Dot, Tile } from "../shell/kit";
+import { Tile } from "../shell/kit";
 import { Heading, T } from "../kit/text";
 import { Button, Link } from "../kit/buttons";
 import { Card } from "../kit/cards";
+import { Dot, Pill } from "../kit/indicators";
 
 const INTRO = "Every box runs a harness: the coding agent that works in it. Here is each one Discobox has, how it signs in, and which one new managers run. Signing one in sets it up for every box that runs it.";
 const CHECK_HELP = "The check starts a short-lived box on this harness, asks it to say hello, then removes the box. A pass means the harness started, signed in and answered; a failure names the step that failed and why.";
 const USAGE_INTRO = "Each harness’s limits and when they reset. Each harness runs on its own plan; Discobox doesn’t bill for it.";
 const WHERE = "Limits and resets: the latest quota reading the proxy recorded, from a Claude or ChatGPT sign-in. Discobox doesn’t keep the history yet, and no harness reports dollars or tokens.";
 const DEFAULT_HELP = "The default can’t be signed out. Make another harness the default first.";
-
-function Pill(p: { children: string; hot?: boolean }) {
-  const hot = p.hot === true;
-  return (
-    <row h={18} px={7} center radius={9} fill={hot ? "selection" : "canvas"} border={hot ? "accent" : "border"} borderWidth={1}>
-      <text size={10.5} weight={hot ? 600 : 400} color={hot ? "accent" : "text-secondary"} noWrap>{p.children}</text>
-    </row>
-  );
-}
 
 function Step({ card, step, i, animate }: { card: HarnessCard; step: CheckStep; i: number; animate: boolean }) {
   return (
@@ -51,7 +43,7 @@ function HarnessOverview({ c }: { c: HarnessCard }) {
         <col grow={1} minW={0} gap={2}>
           <row gap={8} align="center">
             <text size={13} weight={600} color="text" noWrap truncate>{c.name}</text>
-            {c.isDefault && <Pill hot>Default for new managers</Pill>}
+            {c.isDefault && <Pill variant="compact" hot>Default for new managers</Pill>}
           </row>
           <text {...T.caption} noWrap truncate>{c.computer !== undefined ? `${c.status} · ${c.computer}` : c.status}</text>
         </col>
@@ -194,7 +186,7 @@ function Limits({ c }: { c: LimitCard }) {
           <text size={13} weight={600} color="text" noWrap truncate>{c.name}</text>
           <text {...T.caption} noWrap truncate>{c.by}</text>
         </col>
-        <Pill hot={c.close}>{c.verdict}</Pill>
+        <Pill variant="compact" hot={c.close}>{c.verdict}</Pill>
       </row>
       {c.windows.map((w, i) => <Window c={c} w={w} i={i} />)}
     </col>

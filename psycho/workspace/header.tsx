@@ -3,21 +3,14 @@
 // replaced.
 import { dispatch } from "@app";
 import type { ManagerTab, BoxHeaderModel, WorkerTab, WorkspaceHeaderModel } from "../model";
-import { Avatar, Dot, Pill, boxAttention, boxRunning } from "../shell/kit";
+import { Avatar } from "../shell/kit";
 import { CALLOUT, CALLOUT_MEDIUM, CAPTION, T } from "../kit/text";
 import { Button } from "../kit/buttons";
+import { Dot, Pill, boxAttention, boxRunning } from "../kit/indicators";
 
 /** A 1 pt border along the bottom edge, inside the padding (`border_sides`). */
 function BottomBorder() {
   return <box pin={{ left: 0, right: 0, bottom: 0 }} h={1} fill="border" />;
-}
-
-function Chip({ label }: { label: string }) {
-  return (
-    <row h={18} px={6} align="center" radius={4} border="border" borderWidth={1}>
-      <text {...CAPTION}>{label}</text>
-    </row>
-  );
 }
 
 function EditorPicker({ m }: { m: WorkspaceHeaderModel }) {
@@ -53,8 +46,8 @@ export function workspaceHeader(_view: unknown, m: WorkspaceHeaderModel) {
           <row gap={8} align="center" pl={22}>
             <text {...CALLOUT} color="text-secondary">{item.thisBox ? `This box · ${item.lifecycleTitle}` : item.lifecycleTitle}</text>
             <row gap={6} align="center">
-              {item.repository !== undefined && <Chip label={item.repository} />}
-              {item.branch !== undefined && <Chip label={item.branch} />}
+              {item.repository !== undefined && <Pill variant="tag" text={item.repository} />}
+              {item.branch !== undefined && <Pill variant="tag" text={item.branch} />}
             </row>
           </row>
         </col>
@@ -165,14 +158,14 @@ export function boxHeader(_view: unknown, m: BoxHeaderModel) {
         <row gap={2} pad={3} radius={9} fill="selection" role="tablist" label="Pane">{tabs}</row>
         <box grow={1} minW={0} />
         <row key="pill-bar" gap={5} align="center" pad={3} radius={15} {...(pills.open ? { fill: "selection" as const } : {})}>
-          {pills.needs > 0 && <Pill k="pill-needs" text={`${pills.needs} needs you`} hot onPress={() => dispatch({ type: "shell", action: { what: "openPanel", tab: "overview" } })} />}
-          {pills.compact < 4 && pills.workers > 0 && <Pill k="pill-workers" text={`${pills.workers} ${pills.workers === 1 ? "worker" : "workers"}`}
+          {pills.needs > 0 && <Pill variant="action" k="pill-needs" text={`${pills.needs} needs you`} hot onPress={() => dispatch({ type: "shell", action: { what: "openPanel", tab: "overview" } })} />}
+          {pills.compact < 4 && pills.workers > 0 && <Pill variant="action" k="pill-workers" text={`${pills.workers} ${pills.workers === 1 ? "worker" : "workers"}`}
             onPress={() => dispatch({ type: "shell", action: { what: "openPanel", tab: "workers" } })} />}
-          {pills.compact < 4 && pills.ports > 0 && <Pill k="pill-ports" text={`${pills.ports} ${pills.ports === 1 ? "port" : "ports"}`}
+          {pills.compact < 4 && pills.ports > 0 && <Pill variant="action" k="pill-ports" text={`${pills.ports} ${pills.ports === 1 ? "port" : "ports"}`}
             onPress={() => dispatch({ type: "shell", action: { what: "openPanel", tab: "services" } })} />}
-          {pills.statsFit && pills.stats !== "" && <Pill k="pill-stats" text={pills.stats}
+          {pills.statsFit && pills.stats !== "" && <Pill variant="action" k="pill-stats" text={pills.stats}
             onPress={() => dispatch({ type: "shell", action: { what: "openPanel", tab: "details" } })} />}
-          {pills.compact < 3 && <Pill k="pill-usage" text={pills.compact === 0 ? pills.usage.pill : pills.usage.short} hot={pills.usage.hot}
+          {pills.compact < 3 && <Pill variant="action" k="pill-usage" text={pills.compact === 0 ? pills.usage.pill : pills.usage.short} hot={pills.usage.hot}
             onPress={() => dispatch({ type: "shell", action: { what: "openPanel", tab: "overview" } })} />}
           <row key="pill-toggle" h={24} px={6} gap={4} center radius={12} role="button" label={pills.open ? "Tuck the panel" : "Open the panel"}
             help={`${pills.open ? "Tuck the panel" : "Open the panel"} (${pills.shortcut})`}

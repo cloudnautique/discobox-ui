@@ -5,10 +5,11 @@ import { dispatch } from "@app";
 import type { PanelModel, PanelTab, UsageLine, WorkerRow } from "../model";
 import { BoxFacts, Tags } from "../inspector/facts";
 import { Services } from "../inspector/services";
-import { Dot, Hairline, Light, boxAttention, boxRunning } from "../shell/kit";
+import { Hairline } from "../shell/kit";
 import { Muted, T } from "../kit/text";
 import { Button, Link } from "../kit/buttons";
 import { Section } from "../kit/cards";
+import { Dot, Light, boxAttention, boxRunning } from "../kit/indicators";
 
 const TABS: [string, PanelTab][] = [["Overview", "overview"], ["Details", "details"], ["Services", "services"], ["Workers", "workers"], ["Activity", "activity"]];
 

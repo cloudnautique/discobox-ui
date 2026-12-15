@@ -6,16 +6,7 @@ import { Avatar } from "../shell/kit";
 import { Label, T } from "../kit/text";
 import { Button, Link } from "../kit/buttons";
 import { Card } from "../kit/cards";
-
-function Marker({ state, animate }: { state: string; animate: boolean }) {
-  if (state === "waiting") return <row w={22} h={22} center><statusLight light="attention" /></row>;
-  if (state === "working") return <row w={22} h={22} center><statusLight light="on" working animate={animate} /></row>;
-  return (
-    <row w={22} h={22} radius={11} center fill="selection">
-      <text size={12} weight={700} color="success">✓</text>
-    </row>
-  );
-}
+import { ActivityMarker, Pill } from "../kit/indicators";
 
 function StepRow({ st, last, animate }: { st: Step; last: boolean; animate: boolean }) {
   const r = st.request;
@@ -25,7 +16,7 @@ function StepRow({ st, last, animate }: { st: Step; last: boolean; animate: bool
   return (
     <row key={`step-${st.title}-${st.when}`} w="full" gap={14} align="stretch">
       <col w={22} align="center" gap={4}>
-        <Marker state={st.state} animate={animate} />
+        <ActivityMarker state={st.state} animate={animate} />
         {!last && <box w={1} grow={1} minH={14} fill="border" />}
       </col>
       <col grow={1} minW={0} gap={6} pb={last ? 0 : 18}>
@@ -36,7 +27,7 @@ function StepRow({ st, last, animate }: { st: Step; last: boolean; animate: bool
         {st.detail !== undefined && <text {...T.caption} wrap>{st.detail}</text>}
         {st.chips.length > 0 && (
           <row gap={6} wrap>
-            {st.chips.map((c) => <row h={22} px={8} center radius={7} fill="selection"><text size={12} weight={500} color="text-secondary" noWrap>{c}</text></row>)}
+            {st.chips.map((c) => <Pill variant="subtle" text={c} />)}
           </row>
         )}
         {r !== undefined && (

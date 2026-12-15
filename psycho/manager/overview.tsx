@@ -3,21 +3,13 @@
 // slice 8: until then they say they are empty. Copy is verbatim from the prototype's manager.tsx.
 import { dispatch } from "@app";
 import type { JobRow, ManagerPageModel, Need, ReportRow, WorkerRow } from "../model";
-import { Dot, Hairline, Light, boxAttention, boxRunning } from "../shell/kit";
+import { Hairline } from "../shell/kit";
 import { T } from "../kit/text";
 import { Button, Link } from "../kit/buttons";
 import { Card } from "../kit/cards";
+import { Dot, Light, Pill, boxAttention, boxRunning } from "../kit/indicators";
 
 const JOBS_HELP = "Jobs are the manager’s own. It wakes itself in its box, does the job, writes a report there, and sets its next wake.";
-
-function Pill(p: { children: string; hot?: boolean }) {
-  const hot = p.hot === true;
-  return (
-    <row h={20} px={8} center radius={10} fill={hot ? "selection" : "canvas"} border={hot ? "accent" : "border"} borderWidth={1}>
-      <text size={11} weight={hot ? 600 : 400} color={hot ? "accent" : "text-secondary"} noWrap>{p.children}</text>
-    </row>
-  );
-}
 
 function Banner({ n }: { n: Need }) {
   return (
@@ -166,7 +158,7 @@ function JobItem({ j, first }: { j: JobRow; first: boolean }) {
           <text size={13} weight={600} color="text" noWrap truncate>{j.title}</text>
           <text size={11} mono color="text-secondary" noWrap truncate>{j.path}</text>
         </col>
-        {j.when !== "" && <Pill hot={j.due}>{j.when}</Pill>}
+        {j.when !== "" && <Pill variant="regular" hot={j.due}>{j.when}</Pill>}
       </row>
     </col>
   );
