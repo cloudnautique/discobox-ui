@@ -46,9 +46,22 @@ fn embedded_scripts_are_the_tree() {
         assert_eq!(std::fs::read_to_string(root.join(path)).unwrap(), *text, "{path} is stale");
     }
     let paths: Vec<_> = EMBEDDED.iter().map(|(p, _)| *p).collect();
-    for path in
-        ["init.tsx", "widgets.tsx", "model.ts", "inspector/view.tsx", "inspector/services.tsx", "usage/shelf.tsx"]
-    {
+    for path in [
+        "init.tsx",
+        "model.ts",
+        "inspector/view.tsx",
+        "inspector/services.tsx",
+        "usage/shelf.tsx",
+        "kit/avatar.tsx",
+        "kit/buttons.tsx",
+        "kit/cards.tsx",
+        "kit/empty.tsx",
+        "kit/form.tsx",
+        "kit/indicators.tsx",
+        "kit/notes.tsx",
+        "kit/rows.tsx",
+        "kit/text.tsx",
+    ] {
         assert!(paths.contains(&path), "{path} isn't built in: {paths:?}");
     }
     assert!(!paths.iter().any(|p| p.ends_with(".d.ts")), "declaration files are for tsc only");
@@ -240,4 +253,42 @@ fn a_dev_build_says_when_the_scripts_model_differs() {
     assert!(notice.starts_with("This build doesn’t match your scripts: psycho/model.ts is "), "{notice}");
     assert!(notice.matches(|c: char| c.is_ascii_hexdigit()).count() >= 16, "{notice}");
     assert!(model_mismatch(built, None).is_some(), "a folder without model.ts is reported");
+}
+
+#[test]
+fn psycho_views_use_kit_components() {
+    const KIT_NAMES: &[&str] = &["Card", "Button", "Pill", "Section", "Note"];
+    let defines_kit_component = |line: &str| {
+        let mut tokens =
+            line.split(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '$').filter(|token| !token.is_empty());
+        if line.trim_start().starts_with(['/', '*']) {
+            return false;
+        }
+        let declaration = tokens.find(|token| !matches!(*token, "export" | "default" | "async" | "declare"));
+        matches!(declaration, Some("function" | "class" | "const" | "let" | "var"))
+            && tokens.next().is_some_and(|name| KIT_NAMES.contains(&name))
+    };
+
+    for declaration in
+        ["function Card(", "export default function Button(", "const Pill =", "let Section =", "class Note {"]
+    {
+        assert!(defines_kit_component(declaration), "{declaration}");
+    }
+    for allowed in ["import { Button } from \"../kit/buttons\";", "// function Card(", "function CardDetails("] {
+        assert!(!defines_kit_component(allowed), "{allowed}");
+    }
+
+    assert!(EMBEDDED.iter().any(|(path, _)| *path == "init.tsx"), "the scan sees the views");
+    let mut offenders = Vec::new();
+    for (path, source) in EMBEDDED {
+        if std::path::Path::new(path).starts_with("kit") {
+            continue;
+        }
+        for (index, line) in source.lines().enumerate() {
+            if defines_kit_component(line) {
+                offenders.push(format!("{path}:{} {}", index + 1, line.trim()));
+            }
+        }
+    }
+    assert!(offenders.is_empty(), "import these components from psycho/kit: {offenders:#?}");
 }

@@ -1,0 +1,18 @@
+# PsychoScript component kit
+
+Import reusable visual components from the corresponding file in `psycho/kit`.
+Views never define their own reusable visual components. A one-off layout
+helper or a view that binds domain data and actions to kit components can
+stay in the view. Put styled reusable pieces and their named variants here.
+
+| File | Components |
+| --- | --- |
+| `text.tsx` | `Label`, `Caption`, `Heading`, `Muted`, and shared text styles |
+| `buttons.tsx` | `Button` (compact, prominent, menu, icon, primary, secondary, ghost), `Link` |
+| `cards.tsx` | `Card`, `Section` |
+| `notes.tsx` | `Note`, `Warning` |
+| `indicators.tsx` | `Pill`, `Dot`, `Light`, `ActivityMarker`, `Badge`, `StatusBadge` |
+| `rows.tsx` | `NavRow`, `SelectableRow`, `Fact`, `ProgressRow`, `Header`, `Hairline`, `FirstRunStep`, `SetupStep`, `CheckRow`, `UsageMeter` |
+| `empty.tsx` | `Empty` |
+| `avatar.tsx` | `Avatar`, `Tile` |
+| `form.tsx` | `Form`, `Line`, `Switch`, `Disclosure`, `Toggle`, `Radio`, `Code` |
