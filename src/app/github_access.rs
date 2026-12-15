@@ -284,6 +284,17 @@ impl State {
         }
     }
 
+    /// Whether the secret made from a pasted token was routed for the reach of the proposal now on
+    /// screen. A secret made for any other reach is never bound.
+    fn made_secret_fits(&self) -> bool {
+        let o = &self.shell.onboarding;
+        match (&o.github.made_for, o.proposal.as_ref().map(Reach::of)) {
+            (Some(made), Some(wanted)) => *made == wanted,
+            (None, _) => false,
+            (Some(_), None) => true,
+        }
+    }
+
     /// What *Create it* will bind, read from the choice. `None`: a token is wanted and not there.
     pub fn github_plan(&self) -> Option<Plan> {
         let g = &self.shell.onboarding.github;
@@ -292,7 +303,7 @@ impl State {
             Choice::Existing(id) => {
                 g.secrets.iter().find(|(s, _)| s == id).map(|(id, name)| Plan::Secret(id.clone(), name.clone()))
             }
-            Choice::Paste => match &g.made {
+            Choice::Paste => match g.made.as_ref().filter(|_| self.made_secret_fits()) {
                 Some((id, name)) => Some(Plan::Secret(id.clone(), name.clone())),
                 None => Some(g.token.text.trim().to_owned()).filter(|t| !t.is_empty()).map(|t| match &g.stale {
                     Some((old, _)) => Plan::Replace(old.clone(), Zeroizing::new(t)),

@@ -1426,11 +1426,22 @@ impl State {
         if current {
             self.shell.onboarding.creating = false;
             if let Some(made) = reply.made.clone() {
-                // The secret exists now: the token has done its work, and a retry reuses the secret.
+                // The secret exists now: the token has done its work. A retry reuses it only if the
+                // proposal on screen still has the reach it was made for; a proposal that changed
+                // while the create ran has already retired its secrets, so this one (routed for
+                // the old reach) is set aside to be replaced, never bound.
+                let reach = super::github_access::Reach::of(&reply.proposal);
+                let wanted = self.shell.onboarding.proposal.as_ref().map(super::github_access::Reach::of);
                 let g = &mut self.shell.onboarding.github;
-                g.made = Some(made);
-                g.made_for = Some(super::github_access::Reach::of(&reply.proposal));
-                g.stale = None;
+                if wanted.is_none_or(|w| w == reach) {
+                    g.made = Some(made);
+                    g.made_for = Some(reach);
+                    g.stale = None;
+                } else {
+                    g.made = None;
+                    g.made_for = None;
+                    g.stale = Some(made);
+                }
                 g.token.replace_text("");
             }
         }
@@ -1943,6 +1954,51 @@ mod tests {
         assert!(s.github_needs_token(), "a token is asked for again");
         s.shell.onboarding.github.token.replace_text("ghp_new");
         assert!(matches!(s.github_plan(), Some(Plan::Replace(old, _)) if old == "sec_1"));
+    }
+
+    /// A create that fails after saving its secret, answered after a narrower proposal was read,
+    /// must not put its older, wider secret back where the next click would bind it.
+    #[test]
+    fn a_failed_creates_late_secret_is_never_bound_to_a_changed_proposal() {
+        use crate::app::github_access::{Choice, Plan};
+        let mut s = State::new(vec![crate::hosts::demo()], Prefs::default());
+        s.jobs.set_inline(true);
+        s.connect_all();
+        s.tick(0.0);
+        s.tick(0.0);
+        let a = BoxRef::new("demo", &s.hosts[0].boxes.iter().find(|b| !b.is_archived()).unwrap().id);
+        s.set_onboarding_agent(&a);
+        let wide =
+            Proposal::parse(r#"{"name":"m","repo":"a/b","watch":["a/b","a/c"],"job":"j","ready":true}"#).unwrap();
+        let narrow = Proposal::parse(r#"{"name":"m","repo":"a/b","job":"j","ready":true}"#).unwrap();
+        s.apply_proposal(reply_for(&s, a.clone(), s.shell.onboarding.attempt, Some(wide.clone())));
+        s.shell.onboarding.github.choice = Choice::Paste;
+        let source = s.onboarding_source().unwrap();
+        s.shell.onboarding.creating = true;
+        // The narrower proposal is read while the create for the wide one is in flight.
+        s.apply_proposal(reply_for(&s, a.clone(), s.shell.onboarding.attempt, Some(narrow)));
+        s.apply_manager_created(super::CreatedReply {
+            host: "demo".into(),
+            generation: s.hosts[0].generation,
+            source,
+            proposal: wide,
+            staged: None,
+            made: Some(("sec_wide".into(), "github-a-b".into())),
+            result: Err(crate::client::ClientError::new("the pool is busy")),
+        });
+        let g = &s.shell.onboarding.github;
+        assert!(g.made.is_none(), "the wide secret is not installed for reuse");
+        assert_eq!(g.stale.as_ref().map(|(id, _)| id.as_str()), Some("sec_wide"), "it is set aside for replacement");
+        assert!(s.github_needs_token(), "a token is asked for again");
+        s.shell.onboarding.github.token.replace_text("ghp_new");
+        assert!(matches!(s.github_plan(), Some(Plan::Replace(old, _)) if old == "sec_wide"));
+        // And a secret that did get in with another reach is not bound either.
+        let g = &mut s.shell.onboarding.github;
+        g.made = Some(("sec_x".into(), "github-a-b".into()));
+        g.made_for = Some(crate::app::github_access::Reach::of(
+            &Proposal::parse(r#"{"name":"m","repo":"z/z","job":"j","ready":true}"#).unwrap(),
+        ));
+        assert!(!matches!(s.github_plan(), Some(Plan::Secret(..))), "not bound");
     }
 
     fn started_on(s: &State, host: &str, result: crate::client::Result<crate::model::Sandbox>) -> Reply {
