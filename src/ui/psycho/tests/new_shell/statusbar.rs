@@ -289,6 +289,39 @@ fn a_failed_source_delivery_is_shown_with_its_warning() {
     assert_eq!(state_of(&s).unwrap().0, "Box stopped");
 }
 
+/// Archiving such a box says both why it can't start and that the archive is under way. A start says
+/// it once, in its own row.
+#[test]
+fn the_failure_row_leaves_room_for_working_on_it() {
+    let working = "Working on it…";
+    for delivery in [Some(SourceDelivery::Failed("no access".into())), None] {
+        let mut s = box_with("demo-api", r#"{"state":"awaiting_source"}"#);
+        let target = s.selection.selected().cloned().unwrap();
+        let title = if delivery.is_some() { "Source delivery failed" } else { "Box \u{b7} Needs attention" };
+        if let Some(delivery) = delivery {
+            s.source_deliveries.insert(target.clone(), delivery);
+        }
+        let mut rt = runtime(s);
+        never_says(&rt.a11y_json(), &[working]);
+        rt.state.boxes.hold(&target, "archive");
+        rt.invalidate();
+        rt.frame(1.0);
+        rt.frame(1.3);
+        says(&rt.a11y_json(), &[title, working]);
+    }
+    let s = open_box("demo-api");
+    let target = s.selection.selected().cloned().unwrap();
+
+    let mut rt = runtime(s);
+    rt.state.boxes.hold(&target, "start");
+    rt.invalidate();
+    rt.frame(1.0);
+    rt.frame(1.3);
+    let a11y = rt.a11y_json();
+    says(&a11y, &["Starting box…"]);
+    never_says(&a11y, &[working]);
+}
+
 /// After a restart the app knows of no delivery, so a box still waiting for its source says it
 /// needs attention, not that it is starting, in the row and beside its name.
 #[test]

@@ -250,7 +250,7 @@ pub fn box_state(s: &State, h: &Host, b: &Sandbox) -> Option<BoxState> {
         return say(BoxStateKind::Stopped, "Box \u{b7} Needs attention", detail.to_owned());
     }
     if pending.is_some_and(|a| a != "start") {
-        return None; // *Working on it…* says it.
+        return None; // *Working on it…* says it, as it does under the two rows above.
     }
     let preparing = life == Lifecycle::Provisioning && !b.is_repairing();
     if pending.is_some() || life == Lifecycle::Starting || preparing || b.is_awaiting_source() {
