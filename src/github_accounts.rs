@@ -189,6 +189,8 @@ pub struct Aftermath {
     /// It could only be saved as a new secret, replacing the old: boxes bound to the old one
     /// need binding again.
     pub rebind: bool,
+    /// ... because the login now reaches organisations the old secret's routes don't.
+    pub new_routes: bool,
     /// The login was made on the offline demo's computer: nothing about it is remembered.
     pub demo: bool,
     /// The App this login came through and its secret's name: linked once the save is known to
@@ -1088,8 +1090,12 @@ impl Accounts {
                         self.token_form = false;
                         if after.rebind {
                             self.error = Some(
-                                "The login was saved as a new one, because the old one couldn’t be renewed in place. Boxes that used the old login need to be bound to it again."
-                                    .into(),
+                                if after.new_routes {
+                                    "The login was saved as a new one, because it now reaches other organisations and a saved login’s routes can’t be changed. Boxes that used the old login need to be bound to it again."
+                                } else {
+                                    "The login was saved as a new one, because the old one couldn’t be renewed in place. Boxes that used the old login need to be bound to it again."
+                                }
+                                .into(),
                             );
                         }
                         self.read(env, jobs, wrap);
@@ -1180,6 +1186,16 @@ impl Accounts {
         let value = secret_value(&tokens, &client_id, &endpoints);
         self.busy = Some(format!("Saving {} on this computer…", login.login));
         let who = login.login.clone();
+        // Whether the organisations the login reaches differ from those of the secret it renews.
+        let owners = |list: &[String]| {
+            let mut v: Vec<String> = list.iter().map(|o| o.to_ascii_lowercase()).collect();
+            v.sort();
+            v.dedup();
+            v
+        };
+        let installs_changed = again.as_ref().is_some_and(|old| {
+            self.accounts.iter().find(|a| a.id == *old).is_some_and(|a| owners(&a.orgs) != owners(&installs))
+        });
         jobs.spawn(move || {
             let create = |project: &Project| {
                 let mut request = Request::new(Operation::CreateSecret).project(&project.scope.project);
@@ -1195,9 +1211,28 @@ impl Accounts {
             };
             let mut after =
                 Aftermath { link: Some((client_id, name)), demo: project.client.is_demo(), ..Aftermath::default() };
+            // The old secret goes once the new one is saved. Boxes bound to it need binding again.
+            let replace = |after: &mut Aftermath, old: String| {
+                after.rebind = true;
+                let mut result = create(&project).map(|id| after.secret_id = id);
+                if result.is_ok() {
+                    let mut request = Request::new(Operation::DeleteSecret).project(&project.scope.project);
+                    request.secret_id = Some(old);
+                    if let Err(e) = project.client.perform(&request) {
+                        result = Err(format!("The new login is saved, but the old one couldn’t be removed: {}", e.message));
+                    }
+                }
+                result
+            };
             let result = match again {
-                // A reconnect renews the secret it replaces where it is, so every box bound to it
-                // keeps its GitHub.
+                // A secret's routes can't be changed while renewing it, so a login that now reaches
+                // other organisations is saved as a new secret.
+                Some(old) if installs_changed => {
+                    after.new_routes = true;
+                    replace(&mut after, old)
+                }
+                // Otherwise a reconnect renews the secret it replaces where it is, so every box
+                // bound to it keeps its GitHub.
                 Some(old) => {
                     let mut rotate = Request::new(Operation::RotateToken).project(&project.scope.project);
                     rotate.secret_id = Some(old.clone());
@@ -1212,21 +1247,7 @@ impl Accounts {
                         // Only a definite refusal falls back: after an unconfirmed one (a server
                         // error, or no answer) the secret may already hold the new login, and a
                         // second copy would only confuse.
-                        Err(e) if is_refusal(e.http_status) => {
-                            after.rebind = true;
-                            let mut result = create(&project).map(|id| after.secret_id = id);
-                            if result.is_ok() {
-                                let mut request = Request::new(Operation::DeleteSecret).project(&project.scope.project);
-                                request.secret_id = Some(old);
-                                if let Err(e) = project.client.perform(&request) {
-                                    result = Err(format!(
-                                        "The new login is saved, but the old one couldn’t be removed: {}",
-                                        e.message
-                                    ));
-                                }
-                            }
-                            result
-                        }
+                        Err(e) if is_refusal(e.http_status) => replace(&mut after, old),
                         Err(e) => Err(format!(
                             "Couldn’t confirm the login was renewed: {} Try again; the earlier login is unchanged until it is.",
                             e.message
@@ -1789,6 +1810,15 @@ mod tests {
     }
 
     fn reconnect(rotation_fails: Option<Option<u16>>) -> (Accounts, Vec<Operation>) {
+        reconnect_to(rotation_fails, None, vec![])
+    }
+
+    /// A reconnect of the login `old`, which reached `old_orgs` (when known), now reaching `installs`.
+    fn reconnect_to(
+        rotation_fails: Option<Option<u16>>,
+        old_orgs: Option<&[&str]>,
+        installs: Vec<String>,
+    ) -> (Accounts, Vec<Operation>) {
         let client = Arc::new(Recording {
             inner: crate::client::DemoClient::new(false),
             ops: Default::default(),
@@ -1804,6 +1834,11 @@ mod tests {
         let mut a = Accounts::default();
         a.show(&env, &[app("X", "", "ready", false)], &mut jobs, |u| u);
         jobs.drain();
+        if let Some(orgs) = old_orgs {
+            let mut old = account("old", "github-you", Status::Refreshes);
+            old.orgs = orgs.iter().map(|o| (*o).to_owned()).collect();
+            a.accounts = vec![old];
+        }
         client.ops.lock().unwrap().clear();
         let signed = Signed {
             project,
@@ -1815,7 +1850,7 @@ mod tests {
                 refresh_expires_in: None,
             },
             login: gh::Login { login: "you".into(), kind: "User".into() },
-            installs: vec![],
+            installs,
             bot: false,
             again: Some("old".into()),
         };
@@ -1865,6 +1900,23 @@ mod tests {
                 a.error
             );
         }
+    }
+
+    /// A secret's routes can't change while it is renewed, so a reconnect that reaches other
+    /// organisations than the old login did is saved as a new secret (and says boxes need binding
+    /// again), while one that reaches the same organisations is renewed in place.
+    #[test]
+    fn a_reconnect_that_reaches_new_organisations_is_saved_as_a_new_secret() {
+        let (a, ops) = reconnect_to(None, Some(&["you"]), vec!["you".into(), "acme".into()]);
+        assert!(!ops.contains(&Operation::RotateToken), "{ops:?}");
+        assert!(ops.contains(&Operation::CreateSecret) && ops.contains(&Operation::DeleteSecret), "{ops:?}");
+        assert!(
+            a.error.as_deref().is_some_and(|e| e.contains("other organisations") && e.contains("bound to it again"))
+        );
+        // The same organisations (in any case or order) renew in place.
+        let (a, ops) = reconnect_to(None, Some(&["Acme", "you"]), vec!["you".into(), "acme".into()]);
+        assert_eq!(ops.first(), Some(&Operation::RotateToken), "{ops:?}");
+        assert!(!ops.contains(&Operation::DeleteSecret) && a.error.is_none(), "{ops:?} {:?}", a.error);
     }
 
     /// Changing computers forgets the old rows at once (#16), and a failed read or removal says so
