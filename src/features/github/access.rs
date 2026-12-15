@@ -196,13 +196,36 @@ pub enum Command {
 }
 
 impl Github {
-    pub fn apply(&mut self, command: Command) {
+    /// Returns what to tell the person when the command left a secret behind (N6).
+    pub fn apply(&mut self, command: Command) -> Option<String> {
+        let leaving = matches!(command, Command::Begin(_) | Command::Reset).then(|| self.left_note()).flatten();
         match command {
             Command::Begin(host) => self.begin(&host),
             Command::Reset => self.reset(),
             Command::RetireStale(reach) => self.retire_stale(&reach),
             Command::Bound => self.bound(),
             Command::Created { made, reach, wanted, left_behind } => self.created(made, reach, wanted, &left_behind),
+        }
+        leaving
+    }
+
+    /// The secrets made from a pasted token that nothing will use any more: the ones set aside
+    /// because the proposal changed, and the one a failed create left (unless a manager has it).
+    /// They stay in Credentials, so the person is told rather than the app deleting them.
+    fn left_note(&self) -> Option<String> {
+        let mut names: Vec<&str> = self.stale.iter().map(|(_, n)| n.as_str()).collect();
+        if !matches!(self.progress, Progress::Done(_)) {
+            names.extend(self.made.iter().map(|(_, n)| n.as_str()));
+        }
+        match names.as_slice() {
+            [] => None,
+            [one] => Some(format!(
+                "The GitHub secret {one}, made from the token you pasted, is still in Credentials. Delete it there if you don’t need it."
+            )),
+            many => Some(format!(
+                "The GitHub secrets {}, made from the token you pasted, are still in Credentials. Delete them there if you don’t need them.",
+                many.join(", ")
+            )),
         }
     }
 
@@ -222,7 +245,13 @@ impl Github {
 
     pub fn act(&mut self, cx: &mut Cx, action: GithubAction, agent_host: Option<&str>) {
         match action {
-            GithubAction::Choose { choice } => self.choose(&choice),
+            GithubAction::Choose { choice } => {
+                let was_paste = self.choice == Choice::Paste;
+                self.choose(&choice);
+                if was_paste && self.choice != Choice::Paste {
+                    cx.notice_opt(self.left_note(), true);
+                }
+            }
             GithubAction::Discard {} => self.discard(cx, agent_host),
         }
     }

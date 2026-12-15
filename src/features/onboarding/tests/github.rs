@@ -186,3 +186,30 @@ fn a_failed_creates_late_secret_is_never_bound_to_a_changed_proposal() {
     );
     assert!(!matches!(s.github.plan(s.proposal_reach().as_ref()), Some(Plan::Secret(..))), "not bound");
 }
+
+/// N6: a secret made from a pasted token that nothing will use any more stays in Credentials, so
+/// switching away from pasting, or leaving the conversation, says so instead of leaving it unseen.
+#[test]
+fn a_retired_secret_is_listed_when_the_choice_switches_or_the_conversation_ends() {
+    use crate::features::github::{Choice, GithubAction, Reach};
+    let mut s = State::new(vec![crate::hosts::demo()], Prefs::default());
+    s.set_onboarding_agent(&BoxRef::new("demo", "demo-api"));
+    let first = Proposal::parse(r#"{"name":"m","repo":"a/b","job":"j","ready":true}"#).unwrap();
+    let wider = Proposal::parse(r#"{"name":"m","repo":"a/b","watch":["a/b","a/c"],"job":"j","ready":true}"#).unwrap();
+    s.apply_proposal(reply(&s, Some(first.clone())));
+    s.github.set_choice(Choice::Paste);
+    s.github.set_made(Some(("sec_1".into(), "github-a-b".into())), Some(Reach::of(&first)));
+    s.apply_proposal(reply(&s, Some(wider))); // retires it: now stale
+    assert!(s.notice.is_none());
+    // Switching to "no GitHub" tells the person where the secret is.
+    s.act_github(GithubAction::Choose { choice: "none".into() });
+    let (note, is_error) = s.notice.take().expect("it says so");
+    assert!(is_error && note.contains("github-a-b") && note.contains("still in Credentials"), "{note}");
+    // Switching between other choices says nothing more.
+    s.act_github(GithubAction::Choose { choice: "paste".into() });
+    assert!(s.notice.is_none());
+    // Leaving for another conversation lists it too, once.
+    s.set_onboarding_agent(&BoxRef::new("demo", "demo-other"));
+    let (note, _) = s.notice.take().expect("leaving says so");
+    assert!(note.contains("github-a-b"), "{note}");
+}

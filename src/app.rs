@@ -482,7 +482,11 @@ impl State {
                 self.hosts.box_gone(&target.host, &target.id);
                 self.reconcile_inventory_selection(&target.host);
             }
-            Effect::Github(command) => self.github.apply(command),
+            Effect::Github(command) => {
+                if let Some(note) = self.github.apply(command) {
+                    self.notice = Some((note, true));
+                }
+            }
             #[cfg(test)]
             Effect::Cycle => {
                 self.cycles_applied += 1;

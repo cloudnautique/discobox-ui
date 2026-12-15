@@ -357,6 +357,13 @@ impl<'a> Cx<'a> {
         *self.notice = Some((text.into(), is_error));
     }
 
+    /// `notice`, when there is something to say.
+    pub fn notice_opt(&mut self, text: Option<String>, is_error: bool) {
+        if let Some(text) = text {
+            self.notice(text, is_error);
+        }
+    }
+
     /// Wakes the UI when a stream (a terminal session) has something to say.
     pub fn stream_waker(&self) -> impl Fn() + Send + Sync + 'static {
         self.jobs.stream_waker()
