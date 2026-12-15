@@ -46,7 +46,12 @@ pub(crate) fn is_test_file(path: &str) -> bool {
         || path.ends_with("/source_scan.rs")
 }
 
-/// Every `.rs` file under `src`, as (path, text).
+/// `path` with `/` for every separator, so a filter written once holds on Windows too.
+pub(crate) fn slashed(path: &str) -> String {
+    path.replace('\\', "/")
+}
+
+/// Every `.rs` file under `src`, as (path, text) with `/` separators.
 pub(crate) fn sources() -> Vec<(String, String)> {
     fn walk(dir: &Path, out: &mut Vec<(String, String)>) {
         for entry in std::fs::read_dir(dir).unwrap().flatten() {
@@ -54,11 +59,33 @@ pub(crate) fn sources() -> Vec<(String, String)> {
             if path.is_dir() {
                 walk(&path, out);
             } else if path.extension().is_some_and(|e| e == "rs") {
-                out.push((path.to_string_lossy().into_owned(), std::fs::read_to_string(&path).unwrap()));
+                out.push((slashed(&path.to_string_lossy()), std::fs::read_to_string(&path).unwrap()));
             }
         }
     }
     let mut out = Vec::new();
     walk(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut out);
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_windows_path_is_filtered_like_any_other_once_slashed() {
+        let win = slashed("D:\\a\\discobox\\src\\api\\read.rs");
+        assert_eq!(win, "D:/a/discobox/src/api/read.rs");
+        assert!(win.ends_with("api/read.rs") && win.contains("/src/api/"));
+        assert!(is_test_file(&slashed("src\\app\\tests\\lists.rs")));
+        assert!(is_test_file(&slashed("src\\features\\boxes\\guard.rs")));
+        assert!(!is_test_file(&slashed("src\\app\\boxes_glue.rs")));
+    }
+
+    #[test]
+    fn the_walk_returns_only_slashed_paths_and_finds_the_tree() {
+        let files = sources();
+        assert!(files.iter().all(|(p, _)| !p.contains('\\')), "paths use /");
+        assert!(files.iter().any(|(p, _)| p.ends_with("/src/source_scan.rs")));
+    }
 }

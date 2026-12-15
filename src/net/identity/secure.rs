@@ -386,9 +386,35 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
-    /// The platform has no store (no secret service is running): a new key may be made.
+    /// The store can't hold an identity yet, so a new key may be made. On Linux that is the secret
+    /// service not running (`PlatformFailure`). The macOS Keychain and the Windows Credential
+    /// Manager are always there, and `PlatformFailure` is their refusal (it never mints), so
+    /// there it is a reachable, empty store that can't be written.
     fn unavailable() -> Refused {
-        Refused::of(&Error::Store(keyring::Error::PlatformFailure(Box::new(std::io::Error::other("no service")))))
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        let error = Error::Write {
+            error: keyring::Error::NoStorageAccess(Box::new(std::io::Error::other("read only"))),
+            import: false,
+        };
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        let error = Error::Store(keyring::Error::PlatformFailure(Box::new(std::io::Error::other("no service"))));
+        Refused::of(&error)
+    }
+
+    /// The per-platform rule, through the fallback itself: a `PlatformFailure` mints a file key on
+    /// Linux (no secret service) and never on macOS or Windows (a refusing keychain).
+    #[test]
+    fn a_platform_failure_mints_only_where_the_store_can_be_absent() {
+        let dir = std::env::temp_dir().join(format!("rune-identity-platform-{}", rand::random::<u64>()));
+        let file = dir.join("desktop-identity.pem");
+        let refused = Refused::of(&Error::Store(keyring::Error::PlatformFailure(Box::new(std::io::Error::other("x")))));
+        let result = with_file_fallback(Err(refused), &file, &store_marker(&file));
+        if cfg!(any(target_os = "macos", target_os = "windows")) {
+            assert!(result.is_err() && !file.exists(), "a refusing keychain mints nothing");
+        } else {
+            assert!(result.is_ok() && file.exists(), "no secret service: the file holds the identity");
+        }
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     /// The store is there and refuses (locked, or the person said no): it may hold the key.
