@@ -302,6 +302,24 @@ fn only_githubs_own_hosts_count_as_github() {
     );
 }
 
+/// A secret counts as GitHub's only if everything it may be sent to is GitHub's.
+#[test]
+fn a_secret_that_also_reaches_another_host_is_not_github() {
+    let routes = |routes: Value| json!({"id": "s", "name": "github-x", "type": "token", "routes": routes});
+    assert!(reaches_github(&routes(
+        json!([{"hosts": ["github.com", "api.github.com"]}, {"hosts": ["api.github.com"]}])
+    )));
+    assert!(!reaches_github(&routes(json!([{"hosts": ["api.github.com", "evil.example"]}]))));
+    assert!(!reaches_github(&routes(json!([{"hosts": ["api.github.com"]}, {"hosts": ["evil.example"]}]))));
+    assert!(
+        !reaches_github(&routes(json!([{"hosts": ["api.github.com"]}, {"paths": ["/**"]}]))),
+        "a route for any host"
+    );
+    assert!(!reaches_github(&routes(json!([]))));
+    let mixed = routes(json!([{"hosts": ["api.github.com", "evil.example"]}]));
+    assert!(accounts_of(&[mixed], &[]).is_empty(), "it stays in Credentials, not the GitHub list");
+}
+
 /// A login is linked to its App only once it has been saved, and only on the computer it was
 /// saved on: another computer's `github-you` is not the same login.
 #[test]

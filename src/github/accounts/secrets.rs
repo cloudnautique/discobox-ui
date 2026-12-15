@@ -144,13 +144,16 @@ pub fn is_github_host(host: &str) -> bool {
     host == "github.com" || host.ends_with(".github.com")
 }
 
-/// Whether a server secret is sent to GitHub: one of its routes names a GitHub host exactly.
+/// Whether a server secret is sent only to GitHub: it has routes, and every host of every route is
+/// GitHub's. One route that also (or only) reaches another host makes it someone else's credential:
+/// it would carry GitHub's name while the token goes elsewhere.
 pub fn reaches_github(secret: &Value) -> bool {
-    secret["routes"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .any(|r| r["hosts"].as_array().into_iter().flatten().filter_map(Value::as_str).any(is_github_host))
+    let routes = secret["routes"].as_array().map(Vec::as_slice).unwrap_or_default();
+    !routes.is_empty()
+        && routes.iter().all(|r| {
+            let hosts: Vec<&str> = r["hosts"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+            !hosts.is_empty() && hosts.iter().all(|h| is_github_host(h))
+        })
 }
 
 /// A secret the GitHub section owns: sent to GitHub, or named `github-…` when no host is known.
