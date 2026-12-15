@@ -43,7 +43,7 @@ function StepRow({ st, last, animate }: { st: Step; last: boolean; animate: bool
               {r.inline && <Btn k="step-allow" kind="primary" disabled={busy} label={`Allow once: ${st.title}`} onPress={answer(false)}>Allow once</Btn>}
               {r.inline && <Btn k="step-deny" kind="ghost" disabled={busy} label={`Deny: ${st.title}`} onPress={answer(true)}>Deny</Btn>}
               <Btn k="step-review" kind={r.inline ? "secondary" : "primary"} disabled={busy}
-                onPress={() => dispatch({ type: "shellReview", host: r.host, kind: r.kind, id: r.id })}>Review</Btn>
+                onPress={() => dispatch({ type: "shell", action: { what: "review", host: r.host, kind: r.kind, id: r.id } })}>Review</Btn>
               {busy && <text {...T.caption}>{r.busy === "deny" ? "Denying…" : "Allowing…"}</text>}
             </row>
             {r.error !== undefined && <text size={12} color="warning" wrap>{r.error}</text>}
@@ -98,7 +98,7 @@ export function workerActivity(_view: unknown, m: ActivityModel) {
             </row>
           ))}
         </Card>
-        <Btn k="open-terminal" onPress={() => dispatch({ type: "setWorkerTab", tab: "terminal" })}>Open the terminal</Btn>
+        <Btn k="open-terminal" onPress={() => dispatch({ type: "shell", action: { what: "workerTab", tab: "terminal" } })}>Open the terminal</Btn>
       </col>
     </row>
   );

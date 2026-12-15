@@ -1,8 +1,8 @@
 //! The selected box's header and its stopped bar, from the `boxes` area plus what the workspace
 //! adds (files, desktop, editors). Drawn by `psycho/workspace/header.tsx`.
 
-use super::Action;
 use super::boxes::{self, BoxItem, BoxKey};
+use super::{Action, BoxesAction};
 use crate::app::{BoxRef, Host, State};
 use crate::editor::Editor;
 use crate::features::boxes::Action as BoxAction;
@@ -306,7 +306,7 @@ fn selected(s: &State, key: &BoxKey) -> bool {
 /// Runs a workspace header action.
 pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
     match action {
-        Action::StartBox { key } => {
+        Action::Boxes { action: BoxesAction::Start { key } } => {
             if selected(s, &key) && s.can_box_action(&key.as_ref(), BoxAction::Start) {
                 s.start_selected();
             }

@@ -1,8 +1,8 @@
 //! The new shell's sidebar, nav B (docs/design/new-shell/SPEC.md §1), from the `boxes` and
 //! `approvals` areas plus managers and where harnesses stand. Drawn by `psycho/shell/sidebar.tsx`.
 
-use super::Action;
 use super::boxes::{self, BoxItem};
+use super::{Action, ShellAction};
 use crate::app::State;
 use crate::features::approvals::{Item, Key};
 use crate::features::harness::Health;
@@ -338,23 +338,27 @@ fn harness_card(s: &State) -> Option<FootCard> {
 /// Runs a sidebar action. Each names its target, which must still resolve.
 pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
     match action {
-        Action::ShellMenu {} => {
+        Action::Shell { action: ShellAction::Menu {} } => {
             if let Some(tx) = tx {
                 crate::app_menu(s, tx);
             }
         }
-        Action::ComputerMenu {} => {
+        Action::Shell { action: ShellAction::ComputerMenu {} } => {
             if let Some(tx) = tx {
                 crate::ui::sidebar::computers_menu(s, "side-computer", tx);
             }
         }
         Action::ToggleSidebar { key } => s.toggle_sidebar_section(&key),
         Action::OpenPoolResources { host } => s.open_pool_resources(&host),
-        Action::ShellHome {} => s.open_home(),
-        Action::ShellNewManager {} => s.new_manager(),
-        Action::ShellReview { host, kind, id } => s.review_approval_row(Key { host, kind, id }),
-        Action::ShellSetup { target: SetupTarget::Harnesses } => s.open_harnesses(HarnessTab::Harnesses),
-        Action::ShellSetup { target } => crate::settings::open(
+        Action::Shell { action: ShellAction::Home {} } => s.open_home(),
+        Action::Shell { action: ShellAction::NewManager {} } => s.new_manager(),
+        Action::Shell { action: ShellAction::Review { host, kind, id } } => {
+            s.review_approval_row(Key { host, kind, id })
+        }
+        Action::Shell { action: ShellAction::Setup { target: SetupTarget::Harnesses } } => {
+            s.open_harnesses(HarnessTab::Harnesses)
+        }
+        Action::Shell { action: ShellAction::Setup { target } } => crate::settings::open(
             s,
             Some(match target {
                 SetupTarget::Credentials => crate::settings::Tab::Credentials,

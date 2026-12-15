@@ -31,7 +31,7 @@ function Banner({ n }: { n: Need }) {
       <row gap={10} align="center">
         <Dot color="accent" />
         <text size={13} weight={600} color="text" grow={1} minW={0} noWrap truncate>{`${n.boxName} is waiting for you`}</text>
-        <Btn k={`banner-review-${n.id}`} kind="primary" onPress={() => dispatch({ type: "shellReview", host: n.host, kind: n.kind, id: n.id })}>Review</Btn>
+        <Btn k={`banner-review-${n.id}`} kind="primary" onPress={() => dispatch({ type: "shell", action: { what: "review", host: n.host, kind: n.kind, id: n.id } })}>Review</Btn>
       </row>
       <text {...T.caption} wrap>{n.short}</text>
     </Card>
@@ -83,7 +83,7 @@ function Overview({ m }: { m: ManagerPageModel }) {
       {m.filesError === undefined && <col w="full" gap={8}>
         <row w="full" gap={8} align="center">
           <text size={13} weight={600} color="text" grow={1}>Latest report</text>
-          {m.latest !== undefined && <Link k="all-reports" onPress={() => dispatch({ type: "setManagerTab", tab: "reports" })}>Open report</Link>}
+          {m.latest !== undefined && <Link k="all-reports" onPress={() => dispatch({ type: "shell", action: { what: "managerTab", tab: "reports" } })}>Open report</Link>}
         </row>
         {m.latest === undefined
           ? <Empty title="No reports yet" />

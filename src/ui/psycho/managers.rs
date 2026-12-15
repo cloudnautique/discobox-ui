@@ -3,9 +3,9 @@
 //! Jobs read files in the manager's box (slice 8); until then they say they are empty. Drawn by
 //! `psycho/workspace/header.tsx` and `psycho/manager/overview.tsx`.
 
-use super::Action;
 use super::boxes::{self, BoxItem};
 use super::shell::{Need, need_of};
+use super::{Action, ShellAction};
 use crate::app::{Host, State};
 use crate::features::managers::{self, Node};
 use crate::features::shell::ManagerTab;
@@ -347,7 +347,7 @@ pub fn page(s: &State, h: &Host, b: &Sandbox, animate: bool) -> ManagerPageModel
 /// Runs a manager action. Each names its target, which must still resolve.
 pub fn apply(s: &mut State, action: Action) {
     match action {
-        Action::SetManagerTab { tab } => s.set_manager_tab(tab),
+        Action::Shell { action: ShellAction::ManagerTab { tab } } => s.set_manager_tab(tab),
         Action::OpenWorker { key } => {
             if s.host(&key.host).and_then(|h| h.find(&key.id)).is_some() {
                 s.select(key.as_ref());

@@ -5,8 +5,8 @@
 //! the box, what its agent reports it is doing, the feed's events about it, and when it was made.
 //! Nothing here asks the server anything.
 
-use super::Action;
 use super::boxes::{self, Avatar};
+use super::{Action, ShellAction};
 use crate::activity::{Activity, ActivityState};
 use crate::app::{BoxRef, Host, State};
 use crate::features::managers;
@@ -223,7 +223,7 @@ pub fn model(s: &State, h: &Host, b: &Sandbox, animate: bool) -> ActivityModel {
 /// The page's own buttons.
 pub fn apply(s: &mut State, action: Action) {
     match action {
-        Action::SetWorkerTab { tab } => s.set_worker_tab(tab),
+        Action::Shell { action: ShellAction::WorkerTab { tab } } => s.set_worker_tab(tab),
         Action::ShowEarlierSteps {} => s.shell.show_earlier_steps(s.selection.selected().cloned()),
         _ => {}
     }

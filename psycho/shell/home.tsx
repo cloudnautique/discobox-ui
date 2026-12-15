@@ -15,8 +15,8 @@ function lightOf(b: BoxItem): "attention" | "working" | "done" | "idle" {
 
 const FIRST_INTRO = "Every box runs a harness: the coding agent that works in it, Claude Code, Codex, OpenCode or GitHub Copilot. Nothing runs without one, so set it up first. Then it sets up your first manager with you.";
 
-const harnesses = () => dispatch({ type: "harnessesTab", tab: "harnesses" });
-const newManager = () => dispatch({ type: "shellNewManager" });
+const harnesses = () => dispatch({ type: "shell", action: { what: "harnessesTab", tab: "harnesses" } });
+const newManager = () => dispatch({ type: "shell", action: { what: "newManager" } });
 
 function Body(p: { children?: Child }) {
   return (
@@ -96,7 +96,7 @@ function Heading(p: { children: string; right?: Child; tall?: boolean }) {
 
 function go(g: HomeGo) {
   switch (g.to) {
-    case "request": return () => dispatch({ type: "shellReview", host: g.host, kind: g.kind, id: g.id });
+    case "request": return () => dispatch({ type: "shell", action: { what: "review", host: g.host, kind: g.kind, id: g.id } });
     case "box": return () => dispatch({ type: "selectBox", key: g.key, shift: false, add: false });
     case "harnesses": return harnesses;
     default: return undefined;

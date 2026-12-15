@@ -41,7 +41,7 @@ function Card({ n }: { n: Need }) {
       </row>
       <text size={13} weight={600} color="text" wrap>{n.short}</text>
       <row gap={8}>
-        <Btn k={`onboarding-details-${n.id}`} kind="primary" onPress={() => dispatch({ type: "shellReview", host: n.host, kind: n.kind, id: n.id })}>Details…</Btn>
+        <Btn k={`onboarding-details-${n.id}`} kind="primary" onPress={() => dispatch({ type: "shell", action: { what: "review", host: n.host, kind: n.kind, id: n.id } })}>Details…</Btn>
       </row>
     </col>
   );
@@ -69,7 +69,7 @@ function Github({ g, created }: { g: GithubCard; created: boolean }) {
         </row>
       )}
       {g.paste && <col w="full"><slot name="onboarding-github-token" /></col>}
-      <row><Link k="onboarding-github-accounts" onPress={() => dispatch({ type: "shellSetup", target: "credentials" })}>GitHub accounts…</Link></row>
+      <row><Link k="onboarding-github-accounts" onPress={() => dispatch({ type: "shell", action: { what: "setup", target: "credentials" } })}>GitHub accounts…</Link></row>
       <text {...T.caption} wrap>{g.grants}</text>
       {g.note !== undefined && <text {...T.caption} color="text-secondary" wrap>{g.note}</text>}
       {g.kept !== undefined && (

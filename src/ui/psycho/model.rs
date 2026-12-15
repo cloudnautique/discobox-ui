@@ -59,17 +59,9 @@ pub enum Action {
         shift: bool,
         add: bool,
     },
-    /// Opens the confirmation sheet for a box action by id (`start`, `stop`, `archive`, …),
-    /// as the box menu does. Nothing runs until it is confirmed there.
-    ConfirmBox {
-        key: BoxKey,
-        action: String,
-    },
     ToggleGroup {
         name: String,
     },
-    /// Opens or closes the sidebar's Archived section.
-    ToggleArchived {},
     /// A sidebar section or a manager's workers collapses or expands: `managers`, `boxes` or
     /// `workers:<host>/<box>`.
     ToggleSidebar {
@@ -79,14 +71,6 @@ pub enum Action {
     OpenPoolResources {
         host: String,
     },
-    /// Ticks or unticks an archived box for a bulk purge.
-    PickArchived {
-        key: BoxKey,
-    },
-    /// Ticks every archived box, or unticks them all when they already are.
-    PickAllArchived {},
-    /// Opens the Purge confirmation for the ticked archived boxes.
-    PurgePicked {},
     SetFilter {
         filter: Filter,
     },
@@ -103,22 +87,10 @@ pub enum Action {
         filter: WorkFilter,
     },
     // The workspace header (`workspace.rs`).
-    /// Starts the selected box, as the header's Start button and the stopped bar do.
-    StartBox {
-        key: BoxKey,
-    },
     /// Shows the Files pane, or the terminal again.
     ToggleFiles {},
     /// *Details*: shows the classic inspector beside the workspace, or hides it (the new shell).
     ToggleDetails {},
-    /// A manager's tab (§2).
-    SetManagerTab {
-        tab: crate::features::shell::ManagerTab,
-    },
-    /// A worker's tab: Activity, Terminal or Files.
-    SetWorkerTab {
-        tab: crate::features::shell::WorkerTab,
-    },
     /// *Show N earlier steps* on a worker's Activity.
     ShowEarlierSteps {},
     /// A report on the Reports page, by its path in the manager's box.
@@ -131,18 +103,6 @@ pub enum Action {
     OpenWorker {
         key: BoxKey,
     },
-    /// A pill: opens the panel at a section.
-    OpenPanel {
-        tab: crate::features::shell::PanelTab,
-    },
-    /// The toggle pill, and the tuck button: opens the panel at its last section, or tucks it.
-    TogglePanel {},
-    /// *Dock* and *Undock*.
-    DockPanel {
-        docked: bool,
-    },
-    /// Opens the panel's box switcher.
-    PanelBoxMenu {},
     /// Opens the selected box's desktop in its own window.
     OpenDesktopWindow {},
     /// Opens (or starts and opens) the selected box in an editor by id (`vscode`, `zed`, …).
@@ -285,16 +245,6 @@ pub enum Action {
         id: String,
     },
     // The new shell's sidebar (`shell.rs`).
-    /// Home, in place of a box's workspace.
-    ShellHome {},
-    /// "+" beside Managers: harness setup when none is ready, else the onboarding conversation.
-    ShellNewManager {},
-    /// *Review* on a Needs you row: the approval sheet on that request.
-    ShellReview {
-        host: String,
-        kind: String,
-        id: String,
-    },
     // Home (`home.rs`).
     /// *Review* under a computer: selects its stopped boxes that hold a lot of disk.
     HomeReview {
@@ -303,15 +253,6 @@ pub enum Action {
     /// What a person does to the approval queue (`features/approvals`).
     Approvals {
         action: crate::features::approvals::ApprovalsAction,
-    },
-    /// The brand row, where the window has no toolbar menu of its own (not macOS).
-    ShellMenu {},
-    /// The computer switcher on the brand row: All computers, each computer, and what to do about
-    /// one that isn't connected.
-    ComputerMenu {},
-    /// One of Setup's icons: Harnesses, Credentials or Settings.
-    ShellSetup {
-        target: super::shell::SetupTarget,
     },
     // GitHub accounts (`identities.rs`, a mocked prototype).
     IdentityConnect {
@@ -358,6 +299,14 @@ pub enum Action {
     // Onboarding (`onboarding.rs`).
     /// *Cancel* on step 1: back to Home.
     OnboardingCancel {},
+    /// What a person does to boxes: the confirmation sheet, the Archived section, Start.
+    Boxes {
+        action: BoxesAction,
+    },
+    /// What a person does to the shell: pages, tabs, the panel, the sidebar's menus and links.
+    Shell {
+        action: ShellAction,
+    },
     /// What a person does on the onboarding pages (`features/onboarding`).
     Onboarding {
         action: crate::features::onboarding::OnboardingAction,
@@ -367,10 +316,6 @@ pub enum Action {
         action: crate::features::github::GithubAction,
     },
     // The new shell's Harnesses page (`harnesses.rs`).
-    /// The page's tabs: Harnesses and Usage.
-    HarnessesTab {
-        tab: crate::features::shell::HarnessTab,
-    },
     /// *Make default* on a harness card.
     HarnessMakeDefault {
         host: String,
@@ -400,4 +345,47 @@ impl Action {
     pub fn decode(data: &rune_psychoscript::Data) -> Result<Action, String> {
         data.decode::<Action>().map_err(|e| format!("dispatch: {e}"))
     }
+}
+
+/// What a script may ask of the box actions (`Action::Boxes`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
+pub enum BoxesAction {
+    /// Opens the confirmation sheet for a box action by id (`start`, `stop`, `archive`, …),
+    /// as the box menu does. Nothing runs until it is confirmed there.
+    Confirm {
+        key: BoxKey,
+        action: String,
+    },
+    ToggleArchived {},
+    PickArchived {
+        key: BoxKey,
+    },
+    PickAllArchived {},
+    PurgePicked {},
+    /// Starts the selected box, as the header's Start button and the stopped bar do.
+    Start {
+        key: BoxKey,
+    },
+}
+
+/// What a script may ask of the shell (`Action::Shell`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(tag = "what", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
+pub enum ShellAction {
+    Home {},
+    NewManager {},
+    Review { host: String, kind: String, id: String },
+    Menu {},
+    ComputerMenu {},
+    Setup { target: super::shell::SetupTarget },
+    ManagerTab { tab: crate::features::shell::ManagerTab },
+    WorkerTab { tab: crate::features::shell::WorkerTab },
+    OpenPanel { tab: crate::features::shell::PanelTab },
+    TogglePanel {},
+    DockPanel { docked: bool },
+    PanelBoxMenu {},
+    HarnessesTab { tab: crate::features::shell::HarnessTab },
 }

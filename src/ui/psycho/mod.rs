@@ -45,7 +45,7 @@ pub mod usage;
 pub mod work;
 pub mod workspace;
 
-pub use model::Action;
+pub use model::{Action, BoxesAction, ShellAction};
 
 use super::icons;
 use super::widgets::spinner;
@@ -250,12 +250,12 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         }
         Action::ToggleUsage {} | Action::UsageDetails {} => usage::apply(s, action),
         Action::SelectBox { .. }
-        | Action::ConfirmBox { .. }
+        | Action::Boxes { action: BoxesAction::Confirm { .. } }
         | Action::ToggleGroup { .. }
-        | Action::ToggleArchived {}
-        | Action::PickArchived { .. }
-        | Action::PickAllArchived {}
-        | Action::PurgePicked {}
+        | Action::Boxes { action: BoxesAction::ToggleArchived {} }
+        | Action::Boxes { action: BoxesAction::PickArchived { .. } }
+        | Action::Boxes { action: BoxesAction::PickAllArchived {} }
+        | Action::Boxes { action: BoxesAction::PurgePicked {} }
         | Action::SetFilter { .. }
         | Action::ClearFilters {} => boxes::apply(s, action, tx),
         Action::SetScope { .. } => connections::apply(s, action),
@@ -265,19 +265,23 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         Action::OpenTask { .. } | Action::ToggleTaskServices {} | Action::OpenTaskLink { .. } => {
             tasks::apply(s, action, tx)
         }
-        Action::SetWorkerTab { .. } | Action::ShowEarlierSteps {} => activity::apply(s, action),
-        Action::SetManagerTab { .. }
+        Action::Shell { action: ShellAction::WorkerTab { .. } } | Action::ShowEarlierSteps {} => {
+            activity::apply(s, action)
+        }
+        Action::Shell { action: ShellAction::ManagerTab { .. } }
         | Action::ManagerReport { .. }
         | Action::ManagerReportInFiles {}
         | Action::OpenWorker { .. } => managers::apply(s, action),
         Action::Approvals { action } => s.act_approvals(action),
-        Action::OpenPanel { .. } | Action::TogglePanel {} | Action::DockPanel { .. } => panel::apply(s, action),
-        Action::PanelBoxMenu {} => {
+        Action::Shell { action: ShellAction::OpenPanel { .. } }
+        | Action::Shell { action: ShellAction::TogglePanel {} }
+        | Action::Shell { action: ShellAction::DockPanel { .. } } => panel::apply(s, action),
+        Action::Shell { action: ShellAction::PanelBoxMenu {} } => {
             if let Some(tx) = tx {
                 panel::box_menu(s, tx);
             }
         }
-        Action::StartBox { .. }
+        Action::Boxes { action: BoxesAction::Start { .. } }
         | Action::ToggleFiles {}
         | Action::ToggleDetails {}
         | Action::OpenDesktopWindow {}
@@ -347,17 +351,17 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::IdentityOpenInstall {}
         | Action::IdentityReconnect { .. }
         | Action::IdentityRemove { .. } => {}
-        Action::ShellHome {}
-        | Action::ShellNewManager {}
-        | Action::ShellReview { .. }
-        | Action::ShellMenu {}
+        Action::Shell { action: ShellAction::Home {} }
+        | Action::Shell { action: ShellAction::NewManager {} }
+        | Action::Shell { action: ShellAction::Review { .. } }
+        | Action::Shell { action: ShellAction::Menu {} }
         | Action::ToggleSidebar { .. }
         | Action::OpenPoolResources { .. }
-        | Action::ComputerMenu {}
-        | Action::ShellSetup { .. } => shell::apply(s, action, tx),
+        | Action::Shell { action: ShellAction::ComputerMenu {} }
+        | Action::Shell { action: ShellAction::Setup { .. } } => shell::apply(s, action, tx),
         Action::HomeReview { .. } => home::apply(s, action),
         Action::OnboardingCancel {} | Action::Onboarding { .. } | Action::Github { .. } => onboarding::apply(s, action),
-        Action::HarnessesTab { .. }
+        Action::Shell { action: ShellAction::HarnessesTab { .. } }
         | Action::HarnessMakeDefault { .. }
         | Action::Harness { .. }
         | Action::HarnessManage {}

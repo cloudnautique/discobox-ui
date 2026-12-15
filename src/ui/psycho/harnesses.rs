@@ -2,8 +2,8 @@
 //! `psycho/harnesses/harnesses.tsx`: a card per harness a computer offers, with the one new
 //! managers run, the check and its steps. Usage, the page's other tab, is `usage_page`.
 
-use super::Action;
 use super::usage::Number;
+use super::{Action, ShellAction};
 use crate::app::State;
 use crate::features::harness::{Outcome, STEPS};
 use crate::features::shell::{HarnessTab, Page};
@@ -310,7 +310,7 @@ pub fn model(s: &State, tab: HarnessTab, animate: bool, width: f32) -> Harnesses
 
 pub fn apply(s: &mut State, action: Action) {
     match action {
-        Action::HarnessesTab { tab } => {
+        Action::Shell { action: ShellAction::HarnessesTab { tab } } => {
             if s.managers_shell() {
                 s.open_harnesses(tab);
             }

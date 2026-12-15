@@ -219,7 +219,7 @@ fn sidebar_sections_collapse_and_are_remembered() {
     assert!(s.prefs.sidebar_collapsed.is_empty());
     // Archived is remembered too.
     assert!(!s.prefs.shell_archived_open);
-    apply(&mut s, Action::ToggleArchived {}, None);
+    apply(&mut s, Action::Boxes { action: BoxesAction::ToggleArchived {} }, None);
     assert!(s.prefs.shell_archived_open);
 }
 

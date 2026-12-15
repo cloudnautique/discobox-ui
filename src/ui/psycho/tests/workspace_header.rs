@@ -43,7 +43,11 @@ fn header_menus_open_rust_popups() {
 #[test]
 fn start_box_needs_the_selected_box() {
     let mut s = demo("demo-api", "services");
-    apply(&mut s, json_action(r#"{"type":"startBox","key":{"host":"demo","box":"demo-ui"}}"#), None);
+    apply(
+        &mut s,
+        json_action(r#"{"type":"boxes","action":{"kind":"start","key":{"host":"demo","box":"demo-ui"}}}"#),
+        None,
+    );
     assert!(s.boxes.pending().is_empty(), "not the box the header shows");
     let mut rt = runtime(demo("demo-api", "services"));
     press(&mut rt, "start-selected");

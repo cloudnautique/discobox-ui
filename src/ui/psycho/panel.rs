@@ -2,10 +2,10 @@
 //! it is the pill bar in the header; open it floats over the terminal where it was dropped, or docks as a
 //! column beside it. Drawn by `psycho/panel/panel.tsx`; `src/ui/workspace.rs` places it.
 
-use super::Action;
 use super::managers::{self, WorkerRow};
 use super::shell::Need;
 use super::usage::Number;
+use super::{Action, ShellAction};
 use crate::app::BoxRef;
 use crate::app::{Host, State};
 use crate::features::shell::PanelTab;
@@ -281,9 +281,9 @@ fn stat_facts(b: &Sandbox) -> Vec<super::inspector::Fact> {
 /// Runs a panel action: a pill, the toggle, Dock or Undock, or the box switcher (`box_menu`).
 pub fn apply(s: &mut State, action: Action) {
     match action {
-        Action::OpenPanel { tab } => s.open_panel(tab),
-        Action::TogglePanel {} => s.toggle_panel(),
-        Action::DockPanel { docked } => s.dock_panel(docked),
+        Action::Shell { action: ShellAction::OpenPanel { tab } } => s.open_panel(tab),
+        Action::Shell { action: ShellAction::TogglePanel {} } => s.toggle_panel(),
+        Action::Shell { action: ShellAction::DockPanel { docked } } => s.dock_panel(docked),
         _ => {}
     }
 }

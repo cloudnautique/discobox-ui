@@ -2,7 +2,7 @@
 //! show, its rows after search, filter, grouping and scope, and the selection. Any view may draw
 //! from it; the box list (`psycho/boxes/list.tsx`) is the first.
 
-use super::Action;
+use super::{Action, BoxesAction};
 use crate::app::{ActivityFilter, BoxRef, Host, SidebarRow, State};
 use crate::model::{IndicatorState, Sandbox};
 use crate::prefs::Grouping;
@@ -339,7 +339,7 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
                 s.click_box_row(key.as_ref(), mods);
             }
         }
-        Action::ConfirmBox { key, action } => {
+        Action::Boxes { action: BoxesAction::Confirm { key, action } } => {
             // The same confirmation sheet the box menu opens; it checks the box and whether the
             // action is available, and nothing runs until it is confirmed.
             if let Some(action) = crate::features::boxes::Action::parse(&action) {
@@ -347,10 +347,10 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
             }
         }
         Action::ToggleGroup { name } => s.toggle_group(&name),
-        Action::ToggleArchived {} => s.toggle_archived(),
-        Action::PickArchived { key } => s.pick_archived(key.as_ref()),
-        Action::PickAllArchived {} => s.pick_all_archived(),
-        Action::PurgePicked {} => purge_picked(s),
+        Action::Boxes { action: BoxesAction::ToggleArchived {} } => s.toggle_archived(),
+        Action::Boxes { action: BoxesAction::PickArchived { key } } => s.pick_archived(key.as_ref()),
+        Action::Boxes { action: BoxesAction::PickAllArchived {} } => s.pick_all_archived(),
+        Action::Boxes { action: BoxesAction::PurgePicked {} } => purge_picked(s),
         Action::SetFilter { filter } => s.sidebar.set_filter(filter.into()),
         Action::ClearFilters {} => {
             s.sidebar.set_filter(ActivityFilter::All);

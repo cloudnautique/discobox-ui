@@ -69,7 +69,7 @@ export function workspaceHeader(_view: unknown, m: WorkspaceHeaderModel) {
           <Button key={primary.id} title={primary.title} prominent={primary.id !== "stop"} disabled={!primary.enabled}
             opacity={pending ? 0.5 : 1}
             onPress={() =>
-              dispatch(primary.id === "start" ? { type: "startBox", key } : { type: "confirmBox", key, action: primary.id })
+              dispatch(primary.id === "start" ? { type: "boxes", action: { kind: "start", key } } : { type: "boxes", action: { kind: "confirm", key, action: primary.id } })
             } />
         )}
         <IconButton key="box-more" glyph="ellipsis" help="Box actions" onPress={() => dispatch({ type: "boxMenu", key })} />
@@ -104,7 +104,7 @@ export function stoppedBar(_view: unknown, m: WorkspaceHeaderModel) {
           <row key="start-selected" h={24} px={10} gap={6} align="center" radius={6} fill="surface" border="border"
             borderWidth={1} hover="hover" cursor="pointer" focusable role="button" label="Start Box"
             disabled={!enabled} opacity={enabled ? 1 : 0.5}
-            onPress={() => enabled && dispatch({ type: "startBox", key: m.box.key })}>
+            onPress={() => enabled && dispatch({ type: "boxes", action: { kind: "start", key: m.box.key } })}>
             <icon size={11} color="accent">{"play" as const}</icon>
             <text {...CALLOUT_MEDIUM}>Start Box</text>
           </row>
@@ -142,9 +142,9 @@ export function boxHeader(_view: unknown, m: BoxHeaderModel) {
     ["Activity", "activity", "activity"], ["Terminal", "terminal", "terminal"], ["Files", "file", "files"],
   ];
   const tabs = worker !== undefined
-    ? WORKER_TABS.map(([t, icon, id]) => tab(t, icon, worker === id, () => dispatch({ type: "setWorkerTab", tab: id })))
+    ? WORKER_TABS.map(([t, icon, id]) => tab(t, icon, worker === id, () => dispatch({ type: "shell", action: { what: "workerTab", tab: id } })))
     : mgr !== undefined
-    ? MANAGER_TABS.map(([t, icon, id]) => tab(t, icon, mgr.tab === id, () => dispatch({ type: "setManagerTab", tab: id })))
+    ? MANAGER_TABS.map(([t, icon, id]) => tab(t, icon, mgr.tab === id, () => dispatch({ type: "shell", action: { what: "managerTab", tab: id } })))
     : [tab("Terminal", "terminal", !h.filesVisible, () => dispatch({ type: "toggleFiles" })), tab("Files", "file", h.filesVisible, () => dispatch({ type: "toggleFiles" }))];
   const hot = mgr !== undefined ? mgr.attention : attention;
   const pills = m.pills;
@@ -164,18 +164,18 @@ export function boxHeader(_view: unknown, m: BoxHeaderModel) {
         <row gap={2} pad={3} radius={9} fill="selection" role="tablist" label="Pane">{tabs}</row>
         <box grow={1} minW={0} />
         <row key="pill-bar" gap={5} align="center" pad={3} radius={15} {...(pills.open ? { fill: "selection" as const } : {})}>
-          {pills.needs > 0 && <Pill k="pill-needs" text={`${pills.needs} needs you`} hot onPress={() => dispatch({ type: "openPanel", tab: "overview" })} />}
+          {pills.needs > 0 && <Pill k="pill-needs" text={`${pills.needs} needs you`} hot onPress={() => dispatch({ type: "shell", action: { what: "openPanel", tab: "overview" } })} />}
           {pills.compact < 4 && pills.workers > 0 && <Pill k="pill-workers" text={`${pills.workers} ${pills.workers === 1 ? "worker" : "workers"}`}
-            onPress={() => dispatch({ type: "openPanel", tab: "workers" })} />}
+            onPress={() => dispatch({ type: "shell", action: { what: "openPanel", tab: "workers" } })} />}
           {pills.compact < 4 && pills.ports > 0 && <Pill k="pill-ports" text={`${pills.ports} ${pills.ports === 1 ? "port" : "ports"}`}
-            onPress={() => dispatch({ type: "openPanel", tab: "services" })} />}
+            onPress={() => dispatch({ type: "shell", action: { what: "openPanel", tab: "services" } })} />}
           {pills.statsFit && pills.stats !== "" && <Pill k="pill-stats" text={pills.stats}
-            onPress={() => dispatch({ type: "openPanel", tab: "details" })} />}
+            onPress={() => dispatch({ type: "shell", action: { what: "openPanel", tab: "details" } })} />}
           {pills.compact < 3 && <Pill k="pill-usage" text={pills.compact === 0 ? pills.usage.pill : pills.usage.short} hot={pills.usage.hot}
-            onPress={() => dispatch({ type: "openPanel", tab: "overview" })} />}
+            onPress={() => dispatch({ type: "shell", action: { what: "openPanel", tab: "overview" } })} />}
           <row key="pill-toggle" h={24} px={6} gap={4} center radius={12} role="button" label={pills.open ? "Tuck the panel" : "Open the panel"}
             help={`${pills.open ? "Tuck the panel" : "Open the panel"} (${pills.shortcut})`}
-            cursor="pointer" focusable hover="hover" onPress={() => dispatch({ type: "togglePanel" })}>
+            cursor="pointer" focusable hover="hover" onPress={() => dispatch({ type: "shell", action: { what: "togglePanel" } })}>
             <icon size={14} color="text-tertiary">{"panel" as const}</icon>
           </row>
         </row>
@@ -184,7 +184,7 @@ export function boxHeader(_view: unknown, m: BoxHeaderModel) {
         {mgr === undefined && <Btn k="box-details" kind={m.details ? "secondary" : "ghost"} onPress={() => dispatch({ type: "toggleDetails" })}>Details</Btn>}
         {primary !== undefined && (mgr === undefined || primary.id !== "stop") && (
           <Btn k="box-primary" kind={primary.id === "stop" ? "secondary" : "primary"} disabled={!primary.enabled || pending}
-            onPress={() => dispatch(primary.id === "start" ? { type: "startBox", key } : { type: "confirmBox", key, action: primary.id })}>
+            onPress={() => dispatch(primary.id === "start" ? { type: "boxes", action: { kind: "start", key } } : { type: "boxes", action: { kind: "confirm", key, action: primary.id } })}>
             {PRIMARY[primary.id] ?? primary.title}
           </Btn>
         )}

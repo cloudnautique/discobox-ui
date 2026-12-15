@@ -230,3 +230,12 @@ Each step is a commit or a short series, pushed, with the gate green, the test c
 - **`Cx` borrows:** `State` splits its fields (`hosts`, `prefs`, `jobs`, `notices`, `effects`) from the feature being called, so no `Rc<RefCell>`; a feature that needs two features' data gets a plain value via an effect round trip.
 - **Ledger location:** `<state dir>/discobox/created-boxes.json`, 0600 (Unix), one section per server identity, written on create success, pruned when a box is destroyed.
 - **Settings window features:** the Settings window holds its own instance of `github` and `harness` feature state per window (they are windows on the same server data, not shared in-memory state), which is what it does today.
+
+### Nested box and shell actions
+
+`Action::Boxes { action: BoxesAction }` (confirm, archived section, start) and `Action::Shell { action: ShellAction }`
+(pages, tabs, the panel, the sidebar's menus and links, review rows) replace sixteen flat variants. Unlike the
+feature-owned `OnboardingAction`/`HarnessAction`, these two enums are defined beside `Action` in
+`src/ui/psycho/model.rs`: their payloads (`BoxKey`, `SetupTarget`) are view types, and the features must not depend on
+the views. `ShellAction` is tagged `what` because `Review` carries a field named `kind`; the others are tagged `kind`.
+The handlers still sit in the view modules that apply them (`boxes.rs`, `shell.rs`, `panel.rs`, ...).

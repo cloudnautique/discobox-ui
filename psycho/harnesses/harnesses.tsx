@@ -130,7 +130,7 @@ function Onboarding({ resume }: { resume?: string }) {
         </col>
         {resume !== undefined
           ? <Btn k="harnesses-resume-onboarding" onPress={() => dispatch({ type: "onboarding", action: { kind: "start" } })}>Resume onboarding</Btn>
-          : <Btn k="harnesses-set-up-with-agent" onPress={() => dispatch({ type: "shellNewManager" })}>Set up with an agent</Btn>}
+          : <Btn k="harnesses-set-up-with-agent" onPress={() => dispatch({ type: "shell", action: { what: "newManager" } })}>Set up with an agent</Btn>}
       </row>
     </col>
   );
@@ -143,7 +143,7 @@ function Tabs({ on }: { on: HarnessTab }) {
     <row gap={22} w="full">
       {tabs.map((t) => (
         <col key={`harnesses-tab-${t.tab}`} gap={6} role="tab" label={t.title} selected={t.tab === on} cursor="pointer" focusable
-          onPress={() => dispatch({ type: "harnessesTab", tab: t.tab })}>
+          onPress={() => dispatch({ type: "shell", action: { what: "harnessesTab", tab: t.tab } })}>
           <text size={13} weight={t.tab === on ? 600 : 400} color={t.tab === on ? "text" : "text-secondary"}>{t.title}</text>
           <box w="full" h={2} fill={t.tab === on ? "accent" : "canvas"} />
         </col>

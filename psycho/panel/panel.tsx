@@ -36,7 +36,7 @@ function Needs({ m }: { m: PanelModel }) {
         <col key={`panel-need-${n.id}`} w="full" pad={10} gap={6} radius={8} fill="selection" border="accent" borderWidth={1}>
           <text size={13} weight={600} color="text" wrap>{`${n.short} · ${n.boxName}`}</text>
           <row gap={6}>
-            <Btn k={`panel-review-${n.id}`} kind="primary" onPress={() => dispatch({ type: "shellReview", host: n.host, kind: n.kind, id: n.id })}>Review</Btn>
+            <Btn k={`panel-review-${n.id}`} kind="primary" onPress={() => dispatch({ type: "shell", action: { what: "review", host: n.host, kind: n.kind, id: n.id } })}>Review</Btn>
           </row>
         </col>
       ))}
@@ -121,7 +121,7 @@ function ServicesSummary({ m }: { m: PanelModel }) {
         </row>
       ))}
       {sv.other.length > 0 && <text {...T.caption}>{`${sv.other.length} other ${sv.other.length === 1 ? "port" : "ports"}`}</text>}
-      <Link k="panel-all-services" onPress={() => dispatch({ type: "openPanel", tab: "services" })}>All services and ports</Link>
+      <Link k="panel-all-services" onPress={() => dispatch({ type: "shell", action: { what: "openPanel", tab: "services" } })}>All services and ports</Link>
     </col>
   );
 }
@@ -161,7 +161,7 @@ function Body({ m }: { m: PanelModel }) {
       {m.manager && <Section t="Workers" n={String(m.workers.length)}><Workers m={m} /></Section>}
       <Section t="Services and ports"><ServicesSummary m={m} /></Section>
       {m.manager && <Section t="Jobs" n={m.jobs.length > 0 ? String(m.jobs.length) : undefined}><Jobs m={m} /></Section>}
-      <Section t={m.usage.title} action={<Link k="panel-usage" onPress={() => dispatch({ type: "harnessesTab", tab: "usage" })}>Usage</Link>}>
+      <Section t={m.usage.title} action={<Link k="panel-usage" onPress={() => dispatch({ type: "shell", action: { what: "harnessesTab", tab: "usage" } })}>Usage</Link>}>
         <Usage u={m.usage} />
       </Section>
       {m.manager && <Section t="Activity"><Activity m={m} /></Section>}
@@ -182,7 +182,7 @@ export function panel(_view: unknown, m: PanelModel) {
       <row w="full" gap={8} align="start">
         <text size={13} weight={600} color="text" grow={1} minW={0} wrap maxLines={2} truncate label={m.name} help={m.name}>{m.name}</text>
         <row key="panel-tuck" h={22} px={6} center radius={6} role="button" label={`Tuck the panel (${m.shortcut})`} help={`Tuck the panel (${m.shortcut})`}
-          cursor="pointer" focusable hover="hover" onPress={() => dispatch({ type: "togglePanel" })}>
+          cursor="pointer" focusable hover="hover" onPress={() => dispatch({ type: "shell", action: { what: "togglePanel" } })}>
           <text {...T.caption} color="text-tertiary" noWrap>{m.shortcut}</text>
         </row>
       </row>
@@ -191,7 +191,7 @@ export function panel(_view: unknown, m: PanelModel) {
           <text {...T.caption} noWrap>Showing</text>
           <row key="panel-box-menu" h={24} pl={9} pr={6} gap={6} align="center" radius={6} fill="surface" border="border" borderWidth={1}
             hover="hover" cursor="pointer" focusable role="button" label={`${m.switch}: ${m.name}. Switch the panel to another box`}
-            help={`Switch the panel to this box’s manager or workers · ${m.shortcut} tucks it`} onPress={() => dispatch({ type: "panelBoxMenu" })}>
+            help={`Switch the panel to this box’s manager or workers · ${m.shortcut} tucks it`} onPress={() => dispatch({ type: "shell", action: { what: "panelBoxMenu" } })}>
             <text {...T.caption} color="text" noWrap>{m.switch}</text>
             <icon size={11} color="text-secondary">{"chevron-down" as const}</icon>
           </row>
@@ -200,7 +200,7 @@ export function panel(_view: unknown, m: PanelModel) {
       <row w="full" gap={2} pad={2} radius={8} fill="hover" role="tablist" label="Panel">
         {tabs.map(([t, id]) => (
           <row key={`panel-tab-${id}`} grow={1} h={24} center radius={6} fill={id === m.tab ? "surface" : "hover"} border={id === m.tab ? "border" : "hover"}
-            borderWidth={1} role="tab" label={t} selected={id === m.tab} cursor="pointer" focusable onPress={() => dispatch({ type: "openPanel", tab: id })}>
+            borderWidth={1} role="tab" label={t} selected={id === m.tab} cursor="pointer" focusable onPress={() => dispatch({ type: "shell", action: { what: "openPanel", tab: id } })}>
             <text {...T.caption} color={id === m.tab ? "text" : "text-secondary"} weight={id === m.tab ? 600 : 400}>{t}</text>
           </row>
         ))}
@@ -210,7 +210,7 @@ export function panel(_view: unknown, m: PanelModel) {
       <Hairline />
       <row w="full" gap={8} align="center">
         <text {...T.caption} color="text-tertiary" wrap grow={1} minW={0}>{foot}</text>
-        <Link k="panel-dock" onPress={() => dispatch({ type: "dockPanel", docked: !docked })}>{docked ? "Undock" : "Dock"}</Link>
+        <Link k="panel-dock" onPress={() => dispatch({ type: "shell", action: { what: "dockPanel", docked: !docked } })}>{docked ? "Undock" : "Dock"}</Link>
       </row>
     </col>
   );
