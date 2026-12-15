@@ -6,10 +6,8 @@
 //! committed file and the Rust types disagree. Requests are decoded with serde, which enforces
 //! the same types at run time.
 
-use super::boxes::{BoxKey, Filter};
-use super::inspector::Section;
+use super::boxes::BoxKey;
 use super::settings::{Pref, Theme};
-use super::work::{Work, WorkFilter};
 use crate::keys::Command;
 use serde::{Deserialize, Serialize};
 
@@ -23,11 +21,7 @@ use serde::{Deserialize, Serialize};
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
 pub enum Action {
-    // The inspector (`inspector.rs`).
-    SetSection {
-        section: Section,
-    },
-    CloseInspector {},
+    // Details' services (`inspector.rs`).
     RefreshServices {},
     ReconnectPorts {},
     OpenDesktop {},
@@ -44,13 +38,6 @@ pub enum Action {
         port: u16,
         udp: bool,
     },
-    TaskServices {
-        pane: String,
-        action: Box<Action>,
-    },
-    // The usage shelf (`usage.rs`).
-    ToggleUsage {},
-    UsageDetails {},
     // Boxes (`boxes.rs`).
     /// A press on a box row: `shift` extends the selection, `add` (⌘, or Ctrl off macOS)
     /// toggles the box in it.
@@ -58,9 +45,6 @@ pub enum Action {
         key: BoxKey,
         shift: bool,
         add: bool,
-    },
-    ToggleGroup {
-        name: String,
     },
     /// A sidebar section or a manager's workers collapses or expands: `managers`, `boxes` or
     /// `workers:<host>/<box>`.
@@ -71,25 +55,10 @@ pub enum Action {
     OpenPoolResources {
         host: String,
     },
-    SetFilter {
-        filter: Filter,
-    },
-    ClearFilters {},
-    // The work inbox (`work.rs`, part of boxes).
-    /// Opens a lead's work: selects it and shows its task pane.
-    OpenLead {
-        key: BoxKey,
-    },
-    ToggleInboxSection {
-        state: Work,
-    },
-    SetInboxFilter {
-        filter: WorkFilter,
-    },
     // The workspace header (`workspace.rs`).
     /// Shows the Files pane, or the terminal again.
     ToggleFiles {},
-    /// *Details*: shows the classic inspector beside the workspace, or hides it (the new shell).
+    /// *Details*: the panel at its Details section, or tucked again.
     ToggleDetails {},
     /// *Show N earlier steps* on a worker's Activity.
     ShowEarlierSteps {},
@@ -105,28 +74,9 @@ pub enum Action {
     },
     /// Opens the selected box's desktop in its own window.
     OpenDesktopWindow {},
-    /// Opens (or starts and opens) the selected box in an editor by id (`vscode`, `zed`, …).
-    OpenEditor {
-        editor: String,
-    },
-    /// The editor picker's menu (Rust popup).
-    EditorMenu {},
-    /// The workspace tools menu: Audit and Tools (Rust popup).
-    ToolsMenu {},
     /// The box menu, anchored at the header's `box-more` button (Rust popup).
     BoxMenu {
         key: BoxKey,
-    },
-    // The task rail's task list (`tasks.rs`).
-    /// Opens a task box's pane in the rail.
-    OpenTask {
-        key: BoxKey,
-    },
-    /// Shows the lead's network services in the rail, or the task list again.
-    ToggleTaskServices {},
-    /// Opens one of the work's issue or pull request pages in the browser.
-    OpenTaskLink {
-        url: String,
     },
     // The Pool resources sheet (`pool.rs`).
     ClosePool {},
@@ -161,12 +111,6 @@ pub enum Action {
     },
     ToggleNewBoxResources {},
     ManageNewBoxResources {},
-    // Connections (`connections.rs`).
-    /// Scopes the sidebar to one computer by id, or to all with none.
-    SetScope {
-        #[cfg_attr(test, ts(optional))]
-        computer: Option<String>,
-    },
     // Settings (`settings.rs`), in the Settings window.
     // Harnesses and Credentials.
     CatalogComputerMenu {},
@@ -222,8 +166,6 @@ pub enum Action {
     },
     TestNotification {},
     RestoreNormalRefresh {},
-    /// Opens the "When inspector is collapsed" menu.
-    CompactRailMenu {},
     SaveKeybindings {},
     RestoreKeybindings {},
     /// Opens the leader key menu.

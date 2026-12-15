@@ -14,8 +14,7 @@ impl super::Terminals {
         self.cache.retain_mut(|pane| pane.rebind(env.hosts));
         let mut changed = false;
 
-        // Retire both old panes before taking anything from the cache. A box can move
-        // between the task pane and the workspace while keeping its logical session.
+        // Retire the old pane before taking anything from the cache.
         let measurements = Slot::ALL.map(|slot| {
             let scope = self.scope_in(env, i, slot);
             let mut pane = self.slot_mut(slot).take()?;
@@ -31,12 +30,7 @@ impl super::Terminals {
                     .as_ref()
                     .filter(|d| d.target == pane.scope.target && d.loaded)
                     .is_some_and(|d| !d.running.contains(&pane.scope.exec));
-                // Task sessions keep workers awake only while their terminal is open.
-                // A direct move into the workspace can reuse the same session.
-                let moved_to_workspace = slot == Slot::Task
-                    && (self.scope_in(env, i, Slot::Workspace).as_ref() == Some(&pane.scope)
-                        || pending(i, Slot::Workspace) == Some(&pane.scope.target));
-                if pane.live.is_some() && !ended && (slot == Slot::Workspace || moved_to_workspace) {
+                if pane.live.is_some() && !ended {
                     pane.set_visible(false);
                     self.cache.push(pane);
                 }
@@ -139,9 +133,7 @@ impl super::Terminals {
     pub fn drain(&mut self, env: Env, i: &Inputs) -> bool {
         let mut messages = Vec::new();
         // Bound work on the UI thread when one or more sessions are producing a lot of output.
-        for (panes, limit) in
-            [(self.workspace.as_mut_slice(), 16), (self.task.as_mut_slice(), 16), (&mut self.cache[..], 4)]
-        {
+        for (panes, limit) in [(self.workspace.as_mut_slice(), 16), (&mut self.cache[..], 4)] {
             for pane in panes {
                 let Some(session) = pane.live.as_mut().and_then(|live| live.session.as_mut()) else { continue };
                 for _ in 0..limit {
@@ -168,9 +160,7 @@ impl super::Terminals {
         }
         let visible = !env.hidden
             && Slot::ALL.into_iter().any(|slot| self.pane(env, i, slot).is_some_and(|pane| pane.scope == *scope));
-        let Some(pane) =
-            self.workspace.iter_mut().chain(&mut self.task).chain(&mut self.cache).find(|pane| pane.scope == *scope)
-        else {
+        let Some(pane) = self.workspace.iter_mut().chain(&mut self.cache).find(|pane| pane.scope == *scope) else {
             return false;
         };
         let Some(live) = &mut pane.live else { return false };

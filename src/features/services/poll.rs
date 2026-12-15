@@ -10,10 +10,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 impl Services {
-    pub(super) fn ports_wake(&self, view: &View, wiring: &Wiring, slot: Slot) -> Option<f64> {
-        if slot == Slot::Task && !wiring.shown[slot.index()] {
-            return None;
-        }
+    pub(super) fn ports_wake(&self, view: &View, slot: Slot) -> Option<f64> {
         let s = self.session(slot);
         if s.ports_reading || !s.identity.as_ref().is_some_and(|i| i.live) {
             return None;
@@ -36,8 +33,8 @@ impl Services {
     }
 
     #[cfg(test)]
-    pub(crate) fn workspace_ports_wake(&self, view: &View, wiring: &Wiring) -> Option<f64> {
-        self.ports_wake(view, wiring, Slot::Workspace)
+    pub(crate) fn workspace_ports_wake(&self, view: &View) -> Option<f64> {
+        self.ports_wake(view, Slot::Workspace)
     }
 
     /// Starts over for a slot: its forwards are dropped and everything is read again.
@@ -72,36 +69,22 @@ impl Services {
         retained.retain(|id, _| still_running(id));
         let mut changed = false;
 
-        // Park both old bindings before assigning either slot. A worker can move between them.
-        for ((session, identity), slot) in
-            [&mut self.workspace, &mut self.task].into_iter().zip(&identities).zip(Slot::ALL)
-        {
+        for (session, identity) in [&mut self.workspace].into_iter().zip(&identities) {
             if &session.identity == identity {
                 continue;
             }
             changed = true;
             let old_identity = session.identity.take();
-            let same_box = old_identity
-                .as_ref()
-                .zip(identity.as_ref())
-                .is_some_and(|(old, new)| old.target == new.target && old.generation == new.generation);
-            let same_life = old_identity.as_ref().zip(identity.as_ref()).is_some_and(|(old, new)| old.live == new.live);
             if let Some(old) = old_identity.filter(still_running)
                 && !session.bindings.forwards.is_empty()
             {
                 retained.insert(old, std::mem::take(&mut session.bindings));
             }
-            let carried = slot == Slot::Task && same_box;
-            let rows = if carried { std::mem::take(&mut session.rows) } else { Vec::new() };
             *session = Session {
-                // The rows stay on screen across a restart, but a listing from before it is not
-                // this boot's: its desktop key is gone.
-                listed: carried && session.listed && same_life,
                 next_services: identity.as_ref().filter(|i| i.live).map(|_| now),
                 revision: session.revision.wrapping_add(1),
                 epoch: session.epoch.wrapping_add(1),
                 identity: identity.clone(),
-                rows,
                 ports_requested: session.ports_requested,
                 ..Session::default()
             };
@@ -120,7 +103,7 @@ impl Services {
         let mut changed = false;
         let Some(identity) = identity else { return false };
         let now = cx.now;
-        let read_ports = self.ports_wake(&cx.view(), wiring, slot).is_some_and(|at| at <= now);
+        let read_ports = self.ports_wake(&cx.view(), slot).is_some_and(|at| at <= now);
         let read_services =
             identity.live && wiring.wanted(slot) && self.session(slot).next_services.is_some_and(|at| at <= now);
         if !read_ports && !read_services {

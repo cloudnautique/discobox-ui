@@ -1,99 +1,11 @@
 //! Editor picker, launch confirmations, and box-link entry.
 
 use super::icons;
-use super::widgets::{button, confirmation, field, menu_button, sheet, spinner};
+use super::widgets::{button, confirmation, field, sheet, spinner};
 use crate::app::State;
-use crate::editor::Editor;
 use crate::features::box_editor::{Intent, Stage};
 use crate::theme::{Palette, font};
-use rune::{El, FileDialogOptions, PopupItem, PopupMenu, ScrollSpec, TextEdit, Tx, el, row, text};
-
-pub fn picker(s: &State, p: &Palette) -> El {
-    let editors = s.editor.installed.as_slice();
-    let preferred = s
-        .prefs
-        .last_box_editor
-        .as_deref()
-        .and_then(|saved| editors.iter().find(|e| e.id() == saved))
-        .or(if let [editor] = editors { Some(editor) } else { None })
-        .copied();
-    let enabled = s.can_open_editor();
-    let title = if s.editor.looking_for_editors() { "Looking for editors…" } else { "Editor" };
-    let mut picker = row().gap(3.0).center_y();
-    if let Some(editor) = preferred {
-        let action = if s.selected_box().is_some_and(|(_, b)| b.is_running()) { "Open" } else { "Start and open" };
-        let title = s.selection.selected().map(|id| s.box_title(id)).unwrap_or_default();
-        picker = picker.child(
-            button("open-preferred-editor", editor.name(), false, p)
-                .help(format!("{action} {title} in {}", editor.name()))
-                .disabled(!enabled)
-                .opacity(if enabled { 1.0 } else { 0.5 })
-                .on_press(move |s: &mut State, tx: &mut Tx| choose_editor(s, tx, editor)),
-        );
-    }
-    picker.child(
-        menu_button("editor-picker", title, p)
-            .disabled(!enabled)
-            .opacity(if enabled { 1.0 } else { 0.5 })
-            .on_press(|s: &mut State, tx: &mut Tx| editor_menu(s, tx)),
-    )
-}
-
-/// The editor picker's menu: open or start-and-open in each editor, and locate one.
-pub fn editor_menu(s: &mut State, tx: &mut Tx) {
-    let mut menu = PopupMenu::new();
-    let running = s.selected_box().is_some_and(|(_, b)| b.is_running());
-    let looking = s.editor.looking_for_editors();
-    let editors = if looking { &Editor::ALL[..] } else { s.editor.installed.as_slice() };
-    for editor in editors {
-        let title = if running { editor.name().into() } else { format!("Start & Open in {}…", editor.name()) };
-        menu = menu.item(PopupItem::new(editor.id(), title));
-    }
-    if editors.is_empty() {
-        menu = menu.item(PopupItem::new("no-editors", "No supported editor found").enabled(false));
-    }
-    let locate = Editor::ALL.into_iter().fold(PopupMenu::new(), |menu, editor| {
-        menu.item(PopupItem::new(format!("locate-{}", editor.id()), editor.name()))
-    });
-    menu = menu.separator().submenu("Locate Editor…", locate);
-    tx.popup_menu(menu, "editor-picker", |s: &mut State, picked, tx| {
-        let Some(id) = picked else { return };
-        if let Some(editor) = Editor::ALL.into_iter().find(|e| e.id() == id) {
-            choose_editor(s, tx, editor);
-        } else if let Some(editor) =
-            id.strip_prefix("locate-").and_then(|id| Editor::ALL.into_iter().find(|e| e.id() == id))
-        {
-            locate_editor(tx, editor);
-        }
-    });
-}
-
-fn locate_editor(tx: &mut Tx, editor: Editor) {
-    tx.open_file(
-        FileDialogOptions { title: format!("Locate {}…", editor.name()), ..Default::default() },
-        move |s: &mut State, picked, _| match picked {
-            Ok(Some(path)) if editor.locate(path.clone()).is_some() => {
-                s.prefs.editor_apps.insert(editor.id().into(), path.to_string_lossy().into_owned());
-                s.prefs_changed();
-            }
-            Ok(Some(_)) => {
-                s.notice = Some((
-                    "Choose the Visual Studio Code or Zed application with its command-line launcher.".into(),
-                    true,
-                ))
-            }
-            Ok(None) => {}
-            Err(e) => s.notice = Some((e.to_string(), true)),
-        },
-    );
-}
-
-pub fn choose_editor(s: &mut State, tx: &mut Tx, editor: Editor) {
-    s.begin_editor(editor);
-    if s.editor.intent.as_ref().is_some_and(|i| matches!(i.stage, Stage::Locate)) {
-        locate_cli(tx);
-    }
-}
+use rune::{El, FileDialogOptions, ScrollSpec, TextEdit, Tx, el, row, text};
 
 fn locate_cli(tx: &mut Tx) {
     tx.open_file(

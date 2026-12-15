@@ -72,14 +72,14 @@ impl Shell {
         self.panel.size = size;
     }
 
-    /// Tucks a floating panel away, whether or not the new shell shows.
+    /// Tucks a floating panel away.
     pub fn tuck(&mut self) {
         self.panel.open = false;
     }
 
-    /// A workspace the panel can sit on: any open box in the new shell.
+    /// A workspace the panel can sit on: any open box.
     pub fn panel_available(&self, v: &View) -> bool {
-        self.managers_shell(v.prefs) && v.selected_box().is_some()
+        v.selected_box().is_some()
     }
 
     /// The panel is on screen, floating over the terminal or docked beside it.
@@ -150,8 +150,8 @@ impl Shell {
 
     /// A key typed in the terminal: a floating panel tucks back into the pill bar. A docked one
     /// stays.
-    pub fn tuck_panel(&mut self, v: &View) -> bool {
-        let open = self.managers_shell(v.prefs) && self.panel.open;
+    pub fn tuck_panel(&mut self) -> bool {
+        let open = self.panel.open;
         self.panel.open = false;
         open
     }

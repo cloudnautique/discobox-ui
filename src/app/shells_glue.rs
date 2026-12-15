@@ -47,7 +47,7 @@ impl State {
             return;
         }
         // One click: the pane that was clicked also gets the keyboard once it is live.
-        self.task_rail.want_terminal_focus();
+        self.focus.want_terminal();
         if d.exec().as_deref() == Some(exec) {
             return;
         }

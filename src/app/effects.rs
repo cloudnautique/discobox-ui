@@ -54,7 +54,7 @@ impl State {
             Effect::Deselect => self.selection.deselect(),
             Effect::AttachTerminal(target) => {
                 self.selection.go_live(target);
-                self.task_rail.want_terminal_focus();
+                self.focus.want_terminal();
             }
             // Archive and purge are not asked for this way: they carry a confirmation (`Destroy`).
             Effect::BoxAction(_, action) if matches!(action, "archive" | "purge") => {
@@ -83,7 +83,7 @@ impl State {
                 // Opening a box with a live terminal, workers and managers alike, lands on that
                 // terminal with the keyboard there, ready to type a prompt, docked or not. A box
                 // without a live terminal (stopped, sleeping) is only read; nothing is attached to it.
-                if interactive && running && self.managers_shell() {
+                if interactive && running {
                     self.request_agent_focus();
                 }
                 let _ = target;

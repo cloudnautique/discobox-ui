@@ -1,7 +1,7 @@
 //! The agent and companion shell panes, tab menus, and shell dialogs.
 
 use super::icons;
-use super::widgets::{button, confirmation, field, icon_button, sheet, spinner};
+use super::widgets::{button, confirmation, field, icon_button, sheet};
 use crate::app::{Details, State};
 use crate::features::shells::ShellDialog;
 use crate::features::terminals::Slot;
@@ -10,30 +10,9 @@ use crate::theme::{Palette, font};
 use rune::{El, PopupItem, PopupMenu, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Kit, SplitAxis, SplitPane};
 
-pub fn toolbar(s: &State, p: &Palette) -> El {
-    if s.selection.selected().is_none() {
-        return el();
-    }
-    let count = s
-        .details
-        .current()
-        .filter(|d| Some(d.target()) == s.selection.selected())
-        .map_or(0, |d| d.execs().iter().filter(|e| e.is_shell()).count());
-    let title = if count == 0 { "New shell".into() } else { format!("Shells · {count}") };
-    let enabled = count > 0 || s.can_new_shell();
-    let mut control = button("toggle-shells", &title, false, p);
-    if !enabled && s.selected_box().is_some_and(|(_, b)| !b.has_running_runtime()) {
-        control = control.help("Start this box to open a new shell.");
-    }
-    control.disabled(!enabled).opacity(if enabled { 1.0 } else { 0.5 }).on_press(|s: &mut State| s.toggle_shells())
-}
-
 pub fn panes(s: &State, b: &Sandbox, p: &Palette) -> El {
     let details = s.details.current().filter(|d| Some(d.target()) == s.selection.selected());
     let agent = agent_pane(s, b, details, p);
-    if s.agent_maximized() {
-        return agent;
-    }
     let Some(d) = details else { return agent };
     let Some(layout) = s.shell_layout() else { return agent };
     let Some(selected) = layout.selected() else { return agent };
@@ -274,7 +253,6 @@ fn split_menu(s: &State, tx: &mut Tx) {
 fn agent_pane(s: &State, b: &Sandbox, d: Option<&Details>, p: &Palette) -> El {
     let exec = d.and_then(|details| details.agent().or_else(|| details.shown()));
     let preview = d.zip(exec).map_or((None, None), |(d, e)| read_preview(d, e));
-    let active = d.and_then(Details::shown).is_some_and(Exec::is_harness);
     let body = col()
         .key("pane-agent")
         .focusable(true)
@@ -290,49 +268,8 @@ fn agent_pane(s: &State, b: &Sandbox, d: Option<&Details>, p: &Palette) -> El {
             }
         })
         .child(terminal(s, b, d, exec, preview, p));
-    if s.managers_shell() {
-        // Header B's Terminal tab is the agent's terminal: no row of its own above it.
-        return col().key("agent-pane").grow(1.0).h_full().min_w(0.0).child(body);
-    }
-    let bar = row()
-        .w_full()
-        .px(12.0)
-        .py(6.0)
-        .gap(6.0)
-        .center_y()
-        .child(
-            row()
-                .key("focus-agent")
-                .h(28.0)
-                .px(8.0)
-                .gap(6.0)
-                .center_y()
-                .radius(5.0)
-                .fill(if active { p.surface } else { rune::Color::TRANSPARENT })
-                .focusable(true)
-                .role("button")
-                .label("Agent")
-                .on_press(|s: &mut State| s.focus_agent_pane())
-                .child(icon(&icons::TERMINAL, 12.0).color(p.text_secondary))
-                .child(text("Agent").font(font::CALLOUT_MEDIUM).color(p.text)),
-        )
-        .child(el().grow(1.0))
-        .child(
-            icon_button(
-                "maximize-agent",
-                if s.agent_maximized() { &icons::MINIMIZE } else { &icons::MAXIMIZE },
-                if s.agent_maximized() { "Restore agent layout" } else { "Maximize agent" },
-                p,
-            )
-            .on_press(|s: &mut State| s.toggle_agent_maximized()),
-        )
-        .child(exec.map_or_else(el, |e| read_caption(s, e, preview.0, p)))
-        .child(if s.shell_busy() { spinner(14.0, p) } else { el() })
-        .child(
-            icon_button("reload-screen", &icons::REFRESH, "Reload terminals", p)
-                .on_press(|s: &mut State| s.reload_screen()),
-        );
-    col().key("agent-pane").grow(1.0).h_full().min_w(0.0).child(bar).child(body)
+    // Header B's Terminal tab is the agent's terminal: no row of its own above it.
+    col().key("agent-pane").grow(1.0).h_full().min_w(0.0).child(body)
 }
 
 type ReadPreview<'a> = (Option<&'a Screen>, Option<&'a str>);

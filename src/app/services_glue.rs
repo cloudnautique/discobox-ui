@@ -9,19 +9,13 @@ impl State {
     pub fn service_target(&self, slot: Slot) -> Option<&BoxRef> {
         match slot {
             Slot::Workspace => self.selection.selected(),
-            Slot::Task => self.active_task().map(|pane| pane.target()),
         }
     }
 
-    pub fn services_visible(&self) -> bool {
-        self.inspector_shown() && self.prefs.inspector_section == "services"
-    }
-
+    /// The pill bar counts ports even while the panel is tucked.
     fn services_visible_in(&self, slot: Slot) -> bool {
         match slot {
-            // The new shell's pill bar counts ports even while the panel is tucked.
-            Slot::Workspace => self.services_visible() || self.network_pane_visible() || self.panel_available(),
-            Slot::Task => self.task_target(crate::features::task_rail::Tab::Services).is_some(),
+            Slot::Workspace => self.panel_available(),
         }
     }
 
@@ -51,14 +45,8 @@ impl State {
         self.services.wake(&self.view(), &self.service_wiring())
     }
 
-    pub fn set_inspector_section(&mut self, section: &str) {
-        self.prefs.inspector_section = section.into();
-        self.prefs_changed();
-    }
-
     pub fn open_services(&mut self) {
         self.show_inspector();
-        self.set_inspector_section("services");
     }
 
     pub fn refresh_services_in(&mut self, slot: Slot) {
@@ -87,7 +75,7 @@ impl State {
 
     #[cfg(test)]
     pub(crate) fn ports_wake(&self) -> Option<f64> {
-        self.services.workspace_ports_wake(&self.view(), &self.service_wiring())
+        self.services.workspace_ports_wake(&self.view())
     }
 
     pub fn tick_services(&mut self, _now: f64) -> bool {
@@ -96,12 +84,6 @@ impl State {
 
     pub fn apply_services(&mut self, slot: Slot, epoch: u64, update: Update, now: f64) -> bool {
         self.servicing(|s, cx, wiring| s.apply(cx, wiring, slot, epoch, update, now))
-    }
-
-    pub fn open_service_port(&mut self, key: (u16, bool), scheme: &str, tx: &mut Tx) {
-        if let Some(target) = self.selection.selected().cloned() {
-            self.open_service_port_in(Slot::Workspace, &target, key, scheme, tx);
-        }
     }
 
     pub fn open_service_port_in(&self, slot: Slot, target: &BoxRef, key: (u16, bool), scheme: &str, tx: &mut Tx) {

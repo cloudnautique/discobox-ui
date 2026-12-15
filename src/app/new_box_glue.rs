@@ -3,8 +3,7 @@
 
 use super::{BoxRef, State};
 use crate::client::Result;
-use crate::features::new_box::{Delivery, NewBox, Receipt, Update, deliver_source, delivered, preparation_status};
-use crate::model::Sandbox;
+use crate::features::new_box::{Delivery, NewBox, Receipt, Update, deliver_source, delivered};
 
 impl State {
     pub fn open_new_box(&mut self) {
@@ -132,11 +131,6 @@ impl State {
         if delivered(&cx, &mut self.source_deliveries, target, result) {
             self.refresh_host(&host);
         }
-    }
-
-    /// Why a box that is not running yet is not: delivery trouble first, else what it waits on.
-    pub fn preparation_status(&self, target: &BoxRef, b: &Sandbox) -> Option<String> {
-        preparation_status(&self.source_deliveries, target, b)
     }
 
     pub(super) fn apply_new_box(&mut self, update: Update) {

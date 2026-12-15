@@ -2,10 +2,9 @@
 //! managers' files, and thin calls into `features::shell` with a `Cx` or a `View`.
 
 use super::State;
+use crate::cx;
 use crate::features::approvals::Key as ApprovalKey;
 use crate::features::shell::{HarnessTab, ManagerTab, Page, PanelTab, WorkerTab};
-use crate::prefs::ShellLayout;
-use crate::{cx, view};
 
 impl State {
     /// Runs a call into the shell with a `Cx` that doesn't lend it, then settles what it asked for.
@@ -14,16 +13,6 @@ impl State {
         let r = f(&mut self.shell, &mut cx);
         self.settle();
         r
-    }
-
-    /// The managers shell is showing.
-    pub fn managers_shell(&self) -> bool {
-        self.shell.managers_shell(&self.prefs)
-    }
-
-    /// View › New shell and Classic view.
-    pub fn set_shell_layout(&mut self, layout: ShellLayout) {
-        self.shelling(|sh, cx| sh.set_layout(cx, layout));
     }
 
     pub fn sidebar_collapsed(&self, key: &str) -> bool {
@@ -126,8 +115,7 @@ impl State {
     }
 
     pub fn tuck_panel(&mut self) -> bool {
-        let v = view!(self, without_shell);
-        self.shell.tuck_panel(&v)
+        self.shell.tuck_panel()
     }
 
     pub fn dock_panel(&mut self, docked: bool) {
@@ -167,9 +155,6 @@ impl State {
 
     /// Reads each computer's harness configurations while the new shell shows.
     pub(super) fn tick_shell(&mut self, now: f64) -> bool {
-        if !self.managers_shell() {
-            return false;
-        }
         // A box opened from anywhere leaves Home.
         self.sync_onboarding();
         // The Getting started row opens its step, with the box selected and shown together.
@@ -189,7 +174,7 @@ impl State {
     }
 
     pub(super) fn shell_wake(&self) -> Option<f64> {
-        if !self.managers_shell() || self.prefs.discobox_refresh_policy.manual {
+        if self.prefs.discobox_refresh_policy.manual {
             return None;
         }
         self.harness
@@ -211,7 +196,6 @@ mod tests {
 
     fn shell_state() -> State {
         let mut s = State::new(vec![hosts::demo()], Prefs::default());
-        s.prefs.shell_layout = ShellLayout::Managers;
         s.jobs.set_inline(true);
         s.connect_all();
         for t in 0..4 {
@@ -221,46 +205,11 @@ mod tests {
     }
 
     #[test]
-    fn the_managers_shell_shows_on_a_first_run_and_the_flags_and_menu_keep_classic_possible() {
-        // First run, and the fallback demo with no preferences file: the defaults.
+    fn harnesses_are_read_while_the_window_shows() {
         let mut s = State::new(vec![hosts::demo()], Prefs::default());
-        assert!(s.managers_shell(), "the managers shell is the default");
-        s.shell.force_layout(true, false);
-        assert!(!s.managers_shell(), "--classic wins for the run");
-        s.shell.force_layout(false, true);
-        assert!(s.managers_shell(), "--new-shell shows it for the run");
-        s.shell.force_layout(false, false);
-        s.set_shell_layout(ShellLayout::Classic);
-        assert!(!s.managers_shell(), "View > Classic View is the escape hatch");
-        assert!(s.prefs.shell_layout_chosen, "and it is a choice");
-        s.set_shell_layout(ShellLayout::Managers);
-        assert!(s.managers_shell());
-    }
-
-    /// A file written before the managers shell was the default says `classic` without anyone
-    /// having chosen it: it opens the new shell once; a classic picked afterwards is kept.
-    #[test]
-    fn an_old_classic_file_opens_the_new_shell_and_a_later_classic_choice_is_kept() {
-        let old = Prefs::load_from_bytes(br#"{"shellLayout":"classic"}"#).unwrap();
-        let mut s = State::new(vec![hosts::demo()], old);
-        assert!(s.managers_shell(), "migrated");
-        s.set_shell_layout(ShellLayout::Classic);
-        let saved = serde_json::to_vec(&s.prefs).unwrap();
-        let reopened = State::new(vec![hosts::demo()], Prefs::load_from_bytes(&saved).unwrap());
-        assert!(!reopened.managers_shell(), "the choice made after the migration sticks");
-    }
-
-    #[test]
-    fn harnesses_are_read_only_while_the_new_shell_shows() {
-        let mut s = State::new(vec![hosts::demo()], Prefs::classic());
         s.jobs.set_inline(true);
         s.connect_all();
-        for t in 0..4 {
-            s.tick(f64::from(t));
-        }
-        assert_eq!(s.harness_health(), Health::Loading, "classic never reads them");
-        s.set_shell_layout(ShellLayout::Managers);
-        for t in 4..8 {
+        for t in 0..8 {
             s.tick(f64::from(t));
         }
         assert_eq!(s.harness_health(), Health::Ready, "the demo has configured harnesses");
@@ -269,7 +218,6 @@ mod tests {
     #[test]
     fn a_refused_sign_in_asks_for_harnesses_and_requests_every_five_minutes_not_every_few_seconds() {
         let mut s = State::new(vec![hosts::demo_refused()], Prefs::default());
-        s.set_shell_layout(ShellLayout::Managers);
         s.jobs.set_inline(true);
         s.connect_all();
         for t in 0..8 {
@@ -293,7 +241,6 @@ mod tests {
             let mut s = State::new(vec![hosts::demo()], Prefs::default());
             s.prefs.discobox_refresh_policy.manual = manual;
             s.prefs.discobox_refresh_policy.pause_details = pause_details;
-            s.set_shell_layout(ShellLayout::Managers);
             s.jobs.set_inline(true);
             s.connect_all();
             for t in 0..6 {
@@ -308,7 +255,6 @@ mod tests {
     #[test]
     fn a_refused_box_details_read_is_not_repeated_every_thirty_seconds() {
         let mut s = State::new(vec![hosts::demo_refused()], Prefs::default());
-        s.set_shell_layout(ShellLayout::Managers);
         s.jobs.set_inline(true);
         s.connect_all();
         for t in 0..8 {

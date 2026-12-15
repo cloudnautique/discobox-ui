@@ -49,10 +49,6 @@ impl State {
         self.editor.modal()
     }
 
-    pub fn can_open_editor(&self) -> bool {
-        self.editor.can_open(&self.view(), &self.pending_boxes())
-    }
-
     pub fn begin_editor(&mut self, chosen: Editor) {
         self.editing(|e, cx, pending| e.begin(cx, pending, chosen));
     }
@@ -135,13 +131,8 @@ impl State {
         if self.prefs.scope.as_ref().is_some_and(|s| s != &host) {
             self.set_scope(None);
         }
-        if self.managers_shell() {
-            if self.details_showing() && !self.prefs.panel_docked {
-                self.shell.tuck();
-            }
-        } else {
-            self.prefs.inspector_open = false;
-            self.prefs_changed();
+        if self.details_showing() && !self.prefs.panel_docked {
+            self.shell.tuck();
         }
         self.show_lead(target, false);
         if let Some(handle) = crate::editor::handle() {

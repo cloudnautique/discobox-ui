@@ -1,46 +1,16 @@
-//! The inspector beside the selected box (Services, Box and Tags), drawn by
-//! `psycho/inspector/view.tsx`.
+//! What the panel's Details shows of the selected box (Services, Box and Tags), drawn by
+//! `psycho/panel/panel.tsx` with `psycho/inspector/facts.tsx` and `services.tsx`.
 //!
-//! Rust decides what the inspector shows: which ports belong to which service, what is disabled,
-//! the facts and their order. [`model`] hands the script that as an [`InspectorModel`], and the
+//! Rust decides what Details shows: which ports belong to which service, what is disabled, the
+//! facts and their order. [`model`] hands the script that as an [`InspectorModel`], and the
 //! script only lays it out. Its requests come back as [`Action`]s and [`apply`] runs them.
 
 use super::Action;
 use crate::app::{Host, State};
-use crate::features::services::{Forward, ReportedPort, Slot};
+use crate::features::services::{Forward, Slot};
 use crate::model::Sandbox;
-use crate::theme::Palette;
-use rune::{El, Tx};
-use serde::{Deserialize, Serialize};
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
-#[serde(rename_all = "lowercase")]
-pub enum Section {
-    Services,
-    Box,
-    Tags,
-}
-
-impl Section {
-    /// The section a saved `inspector_section` preference names; anything else is Services.
-    pub fn from_pref(pref: &str) -> Section {
-        match pref {
-            "box" => Section::Box,
-            "tags" => Section::Tags,
-            _ => Section::Services,
-        }
-    }
-
-    /// The preference value (discobox-ui's key) for this section.
-    pub fn pref(self) -> &'static str {
-        match self {
-            Section::Services => "services",
-            Section::Box => "box",
-            Section::Tags => "tags",
-        }
-    }
-}
+use rune::Tx;
+use serde::Serialize;
 
 #[derive(Clone, Debug, Hash, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
@@ -117,33 +87,12 @@ pub struct ServicesModel {
     pub rows: Vec<ServiceRow>,
     pub other: Vec<Port>,
     pub empty: bool,
-    pub saved_ports: Vec<u16>,
-}
-
-#[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
-pub struct TaskServicesModel {
-    pane: String,
-    services: ServicesModel,
-}
-
-pub(crate) fn task_services(s: &State, p: &Palette) -> El {
-    let slot = s.task_service_slot();
-    let Some((pane, h, b)) = s.task_services_key().and_then(|pane| {
-        let target = s.service_target(slot)?;
-        let h = s.host(&target.host)?;
-        Some((pane, h, h.find(&target.id)?))
-    }) else {
-        return rune::el();
-    };
-    s.psycho.render("taskServices", &TaskServicesModel { pane, services: services(s, h, b, slot, true) }, p)
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct InspectorModel {
-    pub section: Section,
     pub facts: Vec<Fact>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
@@ -165,11 +114,10 @@ pub fn model(s: &State, h: &Host, b: &Sandbox) -> InspectorModel {
         .map(|tags| tags.iter().map(|(k, v)| Tag { key: k.clone(), value: v.clone() }).collect())
         .unwrap_or_default();
     InspectorModel {
-        section: Section::from_pref(&s.prefs.inspector_section),
         facts,
         description: b.description().map(str::to_owned),
         tags,
-        services: services(s, h, b, Slot::Workspace, false),
+        services: services(s, h, b, Slot::Workspace),
     }
 }
 
@@ -185,7 +133,7 @@ fn port(f: &Forward) -> Port {
     }
 }
 
-fn services(s: &State, h: &Host, b: &Sandbox, slot: Slot, embedded: bool) -> ServicesModel {
+fn services(s: &State, h: &Host, b: &Sandbox, slot: Slot) -> ServicesModel {
     let session = s.services_in(slot);
     let target = crate::app::BoxRef::new(h.id(), &b.id);
     let current = s.service_is_current(slot, &target);
@@ -232,14 +180,6 @@ fn services(s: &State, h: &Host, b: &Sandbox, slot: Slot, embedded: bool) -> Ser
             && session.ports().next().is_none()
             && !session.finding()
             && !session.reading(),
-        saved_ports: if embedded && !running {
-            let mut ports: Vec<_> = ReportedPort::from_box(b).into_iter().map(|port| port.port).collect();
-            ports.sort_unstable();
-            ports.dedup();
-            ports
-        } else {
-            Vec::new()
-        },
     }
 }
 
@@ -247,11 +187,7 @@ fn services(s: &State, h: &Host, b: &Sandbox, slot: Slot, embedded: bool) -> Ser
 /// have disabled. `tx` is `None` only when an action arrives outside a UI transaction (a script
 /// task); actions that need one (open, menu, copy) are then dropped.
 pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
-    match action {
-        Action::SetSection { section } => s.set_inspector_section(section.pref()),
-        Action::CloseInspector {} => s.toggle_inspector(),
-        action => apply_services(s, Slot::Workspace, action, tx),
-    }
+    apply_services(s, Slot::Workspace, action, tx)
 }
 
 pub(super) fn apply_services(s: &mut State, slot: Slot, action: Action, tx: Option<&mut Tx>) {

@@ -106,7 +106,7 @@ pub struct HarnessStepModel {
 
 pub fn shown(s: &State) -> Option<Step> {
     match s.shell.page() {
-        Page::Onboarding(step) if s.managers_shell() => Some(step),
+        Page::Onboarding(step) => Some(step),
         _ => None,
     }
 }

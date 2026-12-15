@@ -11,14 +11,6 @@ impl State {
         r
     }
 
-    pub fn toggle_usage(&mut self) {
-        self.usaging(|u, cx| u.toggle(cx));
-    }
-
-    pub fn refresh_usage(&mut self) {
-        self.usaging(|u, cx| u.refresh(cx));
-    }
-
     pub fn usage_wake(&self) -> Option<f64> {
         self.usage.wake(&self.view())
     }

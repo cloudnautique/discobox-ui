@@ -37,7 +37,7 @@ pub fn strip(s: &State, slot: Slot, p: &Palette) -> El {
             .child(text(message.to_owned()).font(font::CAPTION).color(p.text_secondary).max_lines(2).selectable(true));
     }
     let mut bar = row()
-        .key(if slot == Slot::Task { "task-terminal-attach-status" } else { "terminal-attach-status" })
+        .key("terminal-attach-status")
         .w_full()
         .px(8.0)
         .py(6.0)
@@ -47,40 +47,27 @@ pub fn strip(s: &State, slot: Slot, p: &Palette) -> El {
         .border_sides([1.0, 0.0, 0.0, 0.0], p.border)
         .child(description);
     if copy {
-        bar = bar.child(
-            button(if slot == Slot::Task { "task-terminal-copy" } else { "terminal-copy" }, "Copy Text", false, p)
-                .on_press(move |s: &mut State, tx: &mut Tx| {
-                    if let Some(terminal) = s.terminal_in(slot) {
-                        tx.copy(terminal.all_text());
-                    }
-                }),
-        );
+        bar = bar.child(button("terminal-copy", "Copy Text", false, p).on_press(move |s: &mut State, tx: &mut Tx| {
+            if let Some(terminal) = s.terminal_in(slot) {
+                tx.copy(terminal.all_text());
+            }
+        }));
         if s.previous_terminal(slot).is_some() {
             bar = bar.child(previous_button(slot, p));
         }
     }
     if reconnect {
         bar = bar.child(
-            button(
-                if slot == Slot::Task { "task-terminal-reconnect" } else { "terminal-reconnect" },
-                "Reconnect now",
-                false,
-                p,
-            )
-            .on_press(move |s: &mut State| s.reconnect_terminal(slot)),
+            button("terminal-reconnect", "Reconnect now", false, p)
+                .on_press(move |s: &mut State| s.reconnect_terminal(slot)),
         );
     }
     bar
 }
 
 fn previous_button(slot: Slot, p: &Palette) -> El {
-    button(
-        if slot == Slot::Task { "task-terminal-previous" } else { "terminal-previous" },
-        "Previous Output…",
-        false,
-        p,
-    )
-    .on_press(move |s: &mut State| s.terminals.set_previous_open(Some(slot)))
+    button("terminal-previous", "Previous Output…", false, p)
+        .on_press(move |s: &mut State| s.terminals.set_previous_open(Some(slot)))
 }
 
 pub fn previous_output(s: &State, p: &Palette) -> El {

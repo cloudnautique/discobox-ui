@@ -38,10 +38,9 @@ impl Shell {
 
     /// The selected box is a worker: it has a manager and is not one itself.
     pub fn selected_worker(&self, v: &View) -> bool {
-        self.managers_shell(v.prefs)
-            && v.selected_box().is_some_and(|(h, b)| {
-                crate::features::managers::hue_of(v.hosts, h.id(), b).is_some_and(|(_, worker)| worker)
-            })
+        v.selected_box().is_some_and(|(h, b)| {
+            crate::features::managers::hue_of(v.hosts, h.id(), b).is_some_and(|(_, worker)| worker)
+        })
     }
 
     /// The tab the selected worker shows; `None` for any other box. Activity is the page; a pane
@@ -99,17 +98,17 @@ impl Shell {
         }
     }
 
-    /// Files hides the terminal: the classic window's Files pane always does, and the new shell's
-    /// does only when maximized. Otherwise the workspace is split and the terminal stays live.
+    /// Files hides the terminal only when maximized. Otherwise the workspace is split and the
+    /// terminal stays live.
     pub fn files_cover_terminal(&self, v: &View) -> bool {
-        v.files_visible && (!self.managers_shell(v.prefs) || self.files_max)
+        v.files_visible && self.files_max
     }
 
     /// *Maximize* / *Restore* on the Files split.
     pub fn toggle_files_max(&mut self, cx: &mut Cx) {
         let on = {
             let v = cx.view();
-            v.files_visible && self.managers_shell(v.prefs)
+            v.files_visible
         };
         if on {
             self.files_max = !self.files_max;

@@ -1,111 +1,23 @@
-//! Single and bulk lifecycle confirmations, plus the Boxes selection bar.
+//! Lifecycle confirmations for one box or several, and a box's context menu.
 
 use super::icons;
 use super::widgets::{button, confirmation, field, sheet, spinner, subject};
-use crate::app::{ActivityFilter, BoxRef, SidebarMode, State};
+use crate::app::{BoxRef, State};
 use crate::features::boxes::{Action, ActionSheet};
 use crate::theme::{Palette, font};
 use rune::{El, PopupItem, PopupMenu, ScrollSpec, Tx, col, el, row, text};
 
-pub fn bulk_bar(s: &State, p: &Palette) -> El {
-    let selected = s.visible_box_selection();
-    if selected.len() < 2 && s.sidebar.filter() != ActivityFilter::Archived {
-        return el();
-    }
-    let may_purge = !selected.is_empty() && selected.iter().all(|id| s.can_box_action(id, Action::Purge));
-    let ready = if !selected.is_empty() {
-        Action::BULK.into_iter().filter(|a| selected.iter().all(|id| s.can_box_action(id, *a))).collect::<Vec<_>>()
-    } else {
-        Vec::new()
-    };
-    let title = format!("{} selected", selected.len());
-    let actions = button("bulk-actions", "Actions…", false, p)
-        .disabled(ready.is_empty())
-        .opacity(if ready.is_empty() { 0.5 } else { 1.0 })
-        .on_press(move |s: &mut State, tx: &mut Tx| {
-            let targets = s.visible_box_selection();
-            let menu = ready.iter().fold(PopupMenu::new(), |m, action| {
-                m.item(PopupItem::new(action.id(), format!("{} Selected…", action.title())))
-            });
-            tx.popup_menu(menu, "bulk-actions", move |s: &mut State, picked, _| {
-                if let Some(action) = picked.and_then(Action::parse) {
-                    s.open_box_action(action, targets.clone());
-                }
-            });
-        });
-    let mut controls = row().w_full().gap(6.0).center_y().child(actions).child(el().grow(1.0));
-    if s.sidebar.filter() == ActivityFilter::Archived {
-        controls = controls.child(
-            button("purge-selected", "Purge Selected…", false, p)
-                .disabled(!may_purge)
-                .opacity(if may_purge { 1.0 } else { 0.5 })
-                .on_press(|s: &mut State| {
-                    let selected = s.visible_box_selection();
-                    s.open_box_action(Action::Purge, selected);
-                }),
-        );
-    }
-    let modifier = if cfg!(target_os = "macos") { "⌘" } else { "Ctrl" };
-    col()
-        .key("box-selection-bar")
-        .w_full()
-        .px(10.0)
-        .py(8.0)
-        .gap(7.0)
-        .fill(p.chrome)
-        .border_sides([1.0, 0.0, 0.0, 0.0], p.border)
-        .child(
-            row()
-                .w_full()
-                .gap(8.0)
-                .center_y()
-                .child(text(title).font(font::CALLOUT).color(p.text))
-                .child(el().grow(1.0))
-                .child(
-                    button("select-all-boxes", "Select All", false, p)
-                        .disabled(s.visible_boxes().is_empty())
-                        .on_press(|s: &mut State| s.select_all_boxes()),
-                ),
-        )
-        .child(controls)
-        .child(
-            text(format!("{modifier}-click or ⇧-click to select boxes. Bulk actions apply to one computer at a time."))
-                .font(font::CAPTION)
-                .color(p.text_secondary)
-                .wrap(),
-        )
-}
-
 pub fn open_purge_for_selection(s: &mut State) -> bool {
-    let selected = if s.sidebar.mode() == SidebarMode::Boxes { s.visible_box_selection() } else { Vec::new() };
-    let targets = if selected.is_empty() { s.selection.selected().cloned().into_iter().collect() } else { selected };
+    let targets = s.selection.selected().cloned().into_iter().collect();
     s.open_box_action(Action::Purge, targets);
     s.action_sheet().is_some()
 }
 
-pub fn menu_targets(s: &State, target: &BoxRef) -> Vec<BoxRef> {
-    if s.sidebar.mode() == SidebarMode::Boxes {
-        let selected = s.visible_box_selection();
-        if selected.len() > 1 && selected.contains(target) {
-            return selected;
-        }
-    }
-    vec![target.clone()]
-}
-
 pub fn menu(s: &State, target: &BoxRef, at: impl Into<rune::PopupAnchor>, tx: &mut Tx) {
     let Some(b) = s.host(&target.host).and_then(|h| h.find(&target.id)) else { return };
-    let ids = menu_targets(s, target);
     let mut menu = PopupMenu::new();
     for action in Action::ALL {
-        if ids.len() > 1 {
-            if (Action::BULK.contains(&action) || action == Action::Purge)
-                && ids.iter().all(|id| s.can_box_action(id, action))
-            {
-                menu =
-                    menu.item(PopupItem::new(action.id(), format!("{} {} Selected Boxes…", action.title(), ids.len())));
-            }
-        } else if action.available(b) {
+        if action.available(b) {
             menu = menu.item(
                 PopupItem::new(action.id(), format!("{}…", action.title())).enabled(s.can_box_action(target, action)),
             );
@@ -122,7 +34,7 @@ pub fn menu(s: &State, target: &BoxRef, at: impl Into<rune::PopupAnchor>, tx: &m
         Some("review-approvals") => s.open_box_approvals(target.host.clone(), target.id.clone()),
         action => {
             if let Some(action) = action.and_then(Action::parse) {
-                s.open_box_action(action, ids.clone());
+                s.open_box_action(action, vec![target.clone()]);
             }
         }
     });

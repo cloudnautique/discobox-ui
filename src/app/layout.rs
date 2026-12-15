@@ -21,11 +21,6 @@ impl State {
         false
     }
 
-    pub fn set_grouping(&mut self, g: Grouping) {
-        self.prefs.box_grouping = g;
-        self.prefs_changed();
-    }
-
     pub fn set_scope(&mut self, scope: Option<String>) {
         if self.prefs.scope == scope {
             return;
@@ -49,11 +44,6 @@ impl State {
         }
     }
 
-    pub fn toggle_computers(&mut self) {
-        self.prefs.sidebar_computers_expanded = !self.prefs.sidebar_computers_expanded;
-        self.prefs_changed();
-    }
-
     /// Preferences changed elsewhere (the Settings window): save them and re-read what derives
     /// from them.
     pub fn prefs_applied(&mut self) {
@@ -63,28 +53,13 @@ impl State {
         self.prefs_changed();
     }
 
-    /// The inspector shows: the saved preference in the classic window, and *Details* in the
-    /// managers shell, where it starts closed.
-    pub fn inspector_shown(&self) -> bool {
-        // The new shell has no separate Details view: the panel carries those facts.
-        !self.managers_shell() && self.prefs.inspector_open
-    }
-
+    /// *Details* is the panel at its Details section; there is no separate inspector.
     pub fn show_inspector(&mut self) {
-        if self.managers_shell() {
-            self.open_panel(crate::features::shell::PanelTab::Details);
-        } else {
-            self.prefs.inspector_open = true;
-        }
+        self.open_panel(crate::features::shell::PanelTab::Details);
     }
 
     pub fn toggle_inspector(&mut self) {
-        if self.managers_shell() {
-            self.toggle_details();
-        } else {
-            self.prefs.inspector_open = !self.prefs.inspector_open;
-            self.prefs_changed();
-        }
+        self.toggle_details();
     }
 
     pub fn toggle_sidebar(&mut self) {

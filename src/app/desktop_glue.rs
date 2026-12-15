@@ -23,7 +23,7 @@ impl State {
 
     pub fn tick_desktop(&mut self, now: f64) -> bool {
         let pending: Vec<BoxRef> = self.boxes.pending().iter().map(|(b, _)| b.clone()).collect();
-        let targets = [Slot::Workspace, Slot::Task].map(|slot| self.service_target(slot).cloned());
+        let targets = [Slot::Workspace].map(|slot| self.service_target(slot).cloned());
         let tick = {
             let view = crate::view!(self);
             let target_of = |slot: Slot| targets[slot as usize].as_ref();

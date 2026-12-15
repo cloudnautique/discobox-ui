@@ -1,11 +1,9 @@
-//! The `boxes` area (docs/PSYCHOSCRIPT.md, "Area models and actions"): every box the sidebar can
-//! show, its rows after search, filter, grouping and scope, and the selection. Any view may draw
-//! from it; the box list (`psycho/boxes/list.tsx`) is the first.
+//! The `boxes` area (docs/PSYCHOSCRIPT.md, "Area models and actions"): one box as any view may
+//! show it, and what a press on a box does (select it, confirm an action, purge the archived).
 
 use super::{Action, BoxesAction};
-use crate::app::{ActivityFilter, BoxRef, Host, SidebarRow, State};
+use crate::app::{BoxRef, Host, State};
 use crate::model::{IndicatorState, Sandbox};
-use crate::prefs::Grouping;
 use rune::Tx;
 use serde::Serialize;
 
@@ -135,120 +133,6 @@ pub struct Avatar {
     pub kind: String,
 }
 
-/// `Grouping`, as the sidebar groups boxes.
-#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
-#[serde(rename_all = "camelCase")]
-pub enum GroupKind {
-    Repository,
-    Parent,
-    Harness,
-    State,
-    Tag,
-    None,
-}
-
-impl From<Grouping> for GroupKind {
-    fn from(g: Grouping) -> GroupKind {
-        match g {
-            Grouping::Repository => GroupKind::Repository,
-            Grouping::Parent => GroupKind::Parent,
-            Grouping::Harness => GroupKind::Harness,
-            Grouping::State => GroupKind::State,
-            Grouping::Tag => GroupKind::Tag,
-            Grouping::None => GroupKind::None,
-        }
-    }
-}
-
-/// One row of the box list, in order.
-#[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
-#[serde(tag = "row", rename_all = "camelCase", rename_all_fields = "camelCase")]
-pub enum BoxRow {
-    /// `Current box` or `Boxes`.
-    Section {
-        title: String,
-    },
-    Group {
-        name: String,
-        kind: GroupKind,
-        count: u32,
-        collapsed: bool,
-    },
-    Box {
-        item: Box<BoxItem>,
-        depth: u32,
-        has_children: bool,
-    },
-}
-
-/// `ActivityFilter`.
-#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, Serialize, serde::Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
-#[serde(rename_all = "camelCase")]
-pub enum Filter {
-    All,
-    Running,
-    NeedsAttention,
-    Archived,
-}
-
-impl From<ActivityFilter> for Filter {
-    fn from(f: ActivityFilter) -> Filter {
-        match f {
-            ActivityFilter::All => Filter::All,
-            ActivityFilter::Running => Filter::Running,
-            ActivityFilter::NeedsAttention => Filter::NeedsAttention,
-            ActivityFilter::Archived => Filter::Archived,
-        }
-    }
-}
-
-impl From<Filter> for ActivityFilter {
-    fn from(f: Filter) -> ActivityFilter {
-        match f {
-            Filter::All => ActivityFilter::All,
-            Filter::Running => ActivityFilter::Running,
-            Filter::NeedsAttention => ActivityFilter::NeedsAttention,
-            Filter::Archived => ActivityFilter::Archived,
-        }
-    }
-}
-
-#[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
-#[serde(rename_all = "camelCase")]
-pub struct BoxesModel {
-    /// Some computer in scope has listed its boxes.
-    pub loaded: bool,
-    pub rows: Vec<BoxRow>,
-    pub search: String,
-    pub filter: Filter,
-    pub tag_filters: Vec<String>,
-    pub tag_match_all: bool,
-    pub grouping: GroupKind,
-    /// More than one computer and no scope: rows name their computer.
-    pub show_computer: bool,
-    /// Live boxes in scope, running ones, and ones that need attention.
-    pub total: u32,
-    pub running: u32,
-    pub attention: u32,
-    /// Boxes in the multiple selection.
-    pub selection: u32,
-}
-
-/// What the sidebar's box list slot receives (`psycho/boxes/list.tsx`).
-#[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
-#[serde(rename_all = "camelCase")]
-pub struct BoxListModel {
-    pub boxes: BoxesModel,
-    pub connections: super::connections::ConnectionsModel,
-    /// Status lights may spin: the window is active and motion isn't reduced.
-    pub animate_lights: bool,
-}
-
 pub fn item(s: &State, h: &Host, b: &Sandbox) -> BoxItem {
     let target = BoxRef::new(h.id(), &b.id);
     let (hue, worker) = crate::features::managers::hue_of(&s.hosts, h.id(), b).unzip();
@@ -298,37 +182,6 @@ pub fn item(s: &State, h: &Host, b: &Sandbox) -> BoxItem {
     }
 }
 
-pub fn model(s: &State) -> BoxesModel {
-    let rows = s
-        .sidebar_rows()
-        .into_iter()
-        .map(|r| match r {
-            SidebarRow::Section(title) => BoxRow::Section { title: title.to_owned() },
-            SidebarRow::Group { name, kind, count, collapsed } => {
-                BoxRow::Group { name, kind: kind.into(), count: count as u32, collapsed }
-            }
-            SidebarRow::Box { host, b, depth, has_children } => {
-                BoxRow::Box { item: Box::new(item(s, host, b)), depth: depth as u32, has_children }
-            }
-        })
-        .collect();
-    let (total, running, attention) = s.counts();
-    BoxesModel {
-        loaded: s.loaded(),
-        rows,
-        search: s.sidebar.search().text.clone(),
-        filter: s.sidebar.filter().into(),
-        tag_filters: s.sidebar.tag_filters().to_vec(),
-        tag_match_all: s.sidebar.tag_match_all(),
-        grouping: s.prefs.box_grouping.into(),
-        show_computer: s.prefs.scope.is_none() && s.hosts.len() > 1,
-        total: total as u32,
-        running: running as u32,
-        attention: attention as u32,
-        selection: s.selection.picks().len() as u32,
-    }
-}
-
 /// Runs a `boxes` action. Each names its box by key, which must still resolve.
 pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
     let _ = tx;
@@ -346,16 +199,10 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
                 s.open_box_action(action, vec![key.as_ref()]);
             }
         }
-        Action::ToggleGroup { name } => s.toggle_group(&name),
         Action::Boxes { action: BoxesAction::ToggleArchived {} } => s.toggle_archived(),
         Action::Boxes { action: BoxesAction::PickArchived { key } } => s.pick_archived(key.as_ref()),
         Action::Boxes { action: BoxesAction::PickAllArchived {} } => s.pick_all_archived(),
         Action::Boxes { action: BoxesAction::PurgePicked {} } => purge_picked(s),
-        Action::SetFilter { filter } => s.sidebar.set_filter(filter.into()),
-        Action::ClearFilters {} => {
-            s.sidebar.set_filter(ActivityFilter::All);
-            s.sidebar.clear_tag_filters();
-        }
         _ => {}
     }
 }

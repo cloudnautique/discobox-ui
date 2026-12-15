@@ -10,7 +10,6 @@ pub mod editor;
 pub(crate) mod file_preview;
 mod files;
 pub mod icons;
-mod inbox;
 mod kit;
 mod maintenance;
 pub mod new_box;
@@ -24,7 +23,6 @@ pub mod settings;
 mod shell_sidebar;
 mod shells;
 pub mod sidebar;
-mod task_rail;
 pub(crate) mod terminal;
 mod terminal_status;
 mod usage;
@@ -42,27 +40,21 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if s.snap_kit {
         return kit::view(&p, animate_lights);
     }
-    let mut body = row().key("body").grow(1.0).min_h(0.0).w_full();
     let sidebar = s.prefs.sidebar_visible && !s.in_focus_mode();
     let window = cx.window_size().0;
-    let sidebar_width =
-        if s.managers_shell() { shell_sidebar::width(s.prefs.shell_sidebar_width, window) } else { s.sidebar.width() };
+    let sidebar_width = shell_sidebar::width(s.prefs.shell_sidebar_width, window);
     let width = window - if sidebar { sidebar_width } else { 0.0 };
+    let mut body = row().key("body").grow(1.0).min_h(0.0).w_full();
     if sidebar {
-        body = if s.managers_shell() {
-            body.child(shell_sidebar::sidebar(s, animate_lights, window, &p))
-                .child(hairline_v(&p).child(shell_sidebar::handle(s, window)))
-        } else {
-            body.child(sidebar::sidebar(s, animate_lights, &p)).child(hairline_v(&p))
-        };
+        body = body
+            .child(shell_sidebar::sidebar(s, animate_lights, window, &p))
+            .child(hairline_v(&p).child(shell_sidebar::handle(s, window)));
     }
-    // The new shell has one header row, header B, and no status bar: its toolbar's jobs moved
-    // (the menu to the brand row, refresh and the sidebar to chords) and approvals are Needs you.
-    let new_shell = s.managers_shell();
-    let mut root = col().key("root").w_full().h_full().fill(p.canvas);
-    root = if new_shell { root.child(titlebar_inset(&p)) } else { root.child(toolbar(s, &p)) };
+    // One header row, header B, and no status bar unless a chord is waiting for its second key:
+    // the menu is the brand row's, refresh and the sidebar have chords, and approvals are Needs you.
+    let mut root = col().key("root").w_full().h_full().fill(p.canvas).child(titlebar_inset(&p));
     root = root.child(recovery_banners(s, &p)).child(body.child(workspace::workspace(s, width, animate_lights, &p)));
-    if !new_shell || status_bar_has_news(s) {
+    if status_bar_has_news(s) {
         root = root.child(status_bar(s, &p));
     }
     if s.chooser.is_open() {
@@ -109,7 +101,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if let Some(dialog) = s.shells.dialog() {
         root = root.child(shells::dialog(dialog, &p));
     }
-    if s.onboarding.sheet() && s.managers_shell() {
+    if s.onboarding.sheet() {
         root = root.child(proposal_sheet::view(s, &p));
     }
     if s.approvals.open() {
@@ -120,9 +112,6 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
     if let Some(conflict) = &s.files.conflict() {
         root = root.child(files::conflict(conflict, &p));
-    }
-    if s.usage.show_details() {
-        root = root.child(usage::details(s, &p));
     }
     if let Some(r) = &s.pool_resources {
         root = root.child(if r.network.is_some() {
@@ -150,41 +139,7 @@ pub fn window_title(s: &State) -> String {
     }
 }
 
-/// The window's toolbar. On macOS it sits in the transparent titlebar beside the traffic lights.
-fn toolbar(s: &State, p: &Palette) -> El {
-    row()
-        .key("toolbar")
-        .w_full()
-        .h(38.0)
-        .pl(if cfg!(target_os = "macos") { 80.0 } else { 10.0 })
-        .pr(10.0)
-        .gap(4.0)
-        .center_y()
-        .fill(p.chrome)
-        .border_sides([0.0, 0.0, 1.0, 0.0], p.border)
-        .window_drag()
-        .child(if cfg!(target_os = "macos") {
-            el()
-        } else {
-            icon_button("app-menu", &icons::MENU, "Menu", p)
-                .on_press(|s: &mut State, tx: &mut rune::Tx| crate::app_menu(s, tx))
-        })
-        .child(
-            icon_button("toggle-sidebar", &icons::SIDEBAR, "Toggle sidebar", p)
-                .on_press(|s: &mut State| s.toggle_sidebar()),
-        )
-        .child(text(window_title(s)).font(font::HEADLINE).color(p.text).pl(6.0).truncate())
-        .child(el().grow(1.0))
-        .child(shells::toolbar(s, p))
-        .child(icon_button("new-box", &icons::PLUS, "New box", p).on_press(new_box::open))
-        .child(icon_button("refresh", &icons::REFRESH, "Refresh workspace", p).on_press(|s: &mut State| s.refresh()))
-        .child(
-            icon_button("toggle-inspector", &icons::INSPECTOR, "Toggle inspector", p)
-                .on_press(|s: &mut State| s.toggle_inspector()),
-        )
-}
-
-/// On macOS the transparent titlebar still holds the traffic lights, so the new shell keeps a
+/// On macOS the transparent titlebar still holds the traffic lights, so the window keeps a
 /// strip there that drags the window. Elsewhere the window manager draws the titlebar.
 fn titlebar_inset(p: &Palette) -> El {
     if cfg!(target_os = "macos") {
@@ -194,9 +149,8 @@ fn titlebar_inset(p: &Palette) -> El {
     }
 }
 
-/// The new shell's window has no status bar unless a chord is waiting for its second key. The
-/// classic bar's approvals count and refresh-policy badge belong to the classic window: Needs you
-/// and Settings say those in the new shell.
+/// The window has no status bar unless a chord is waiting for its second key: Needs you and
+/// Settings say what an approvals count and a refresh-policy badge would.
 fn status_bar_has_news(s: &State) -> bool {
     s.leader.hint(&s.bindings).is_some()
 }

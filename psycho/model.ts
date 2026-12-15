@@ -43,7 +43,7 @@ bind: string, };
  * A script's `disabled` is presentation, not permission: each view's `apply` checks again what
  * the Rust view would have disabled.
  */
-export type Action = { "type": "setSection", section: Section, } | { "type": "closeInspector", } | { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, } | { "type": "taskServices", pane: string, action: Action, } | { "type": "toggleUsage", } | { "type": "usageDetails", } | { "type": "selectBox", key: BoxKey, shift: boolean, add: boolean, } | { "type": "toggleGroup", name: string, } | { "type": "toggleSidebar", key: string, } | { "type": "openPoolResources", host: string, } | { "type": "setFilter", filter: Filter, } | { "type": "clearFilters", } | { "type": "openLead", key: BoxKey, } | { "type": "toggleInboxSection", state: Work, } | { "type": "setInboxFilter", filter: WorkFilter, } | { "type": "toggleFiles", } | { "type": "toggleDetails", } | { "type": "showEarlierSteps", } | { "type": "managerReport", path: string, } | { "type": "managerReportInFiles", } | { "type": "openWorker", key: BoxKey, } | { "type": "openDesktopWindow", } | { "type": "openEditor", editor: string, } | { "type": "editorMenu", } | { "type": "toolsMenu", } | { "type": "boxMenu", key: BoxKey, } | { "type": "openTask", key: BoxKey, } | { "type": "toggleTaskServices", } | { "type": "openTaskLink", url: string, } | { "type": "closePool", } | { "type": "refreshPool", } | { "type": "poolMenu", } | { "type": "poolSortMenu", } | { "type": "poolNetwork", } | { "type": "togglePoolBox", id: string, } | { "type": "reviewPoolStop", } | { "type": "reviewPoolClear", } | { "type": "commitPool", } | { "type": "closeNewBox", } | { "type": "newBoxMenu", picker: NewBoxPicker, } | { "type": "toggleNewBoxSecrets", } | { "type": "addNewBoxSecret", } | { "type": "removeNewBoxSecret", id: number, } | { "type": "toggleNewBoxResources", } | { "type": "manageNewBoxResources", } | { "type": "setScope", computer?: string, } | { "type": "catalogComputerMenu", } | { "type": "makeDefaultHarness", id: string, } | { "type": "manageHarness", id: string, } | { "type": "openCredential", id: string, mode: CredentialMode, } | { "type": "refreshCatalog", } | { "type": "kindMenu", } | { "type": "toggleEnrollment", } | { "type": "toggleAdvanced", } | { "type": "setDirectOnly", on: boolean, } | { "type": "showPeerId", } | { "type": "copyPeerId", } | { "type": "copyDiagnostics", } | { "type": "revealDiagnosticsLog", } | { "type": "copyEnrollment", } | { "type": "editCredentialRoutes", } | { "type": "toggleCredentialExpiry", } | { "type": "toggleHarnessSection", key: string, } | { "type": "toggleHarnessManagerDefault", } | { "type": "makeHarnessDefault", } | { "type": "harnessSourceMenu", } | { "type": "openHarnessSource", } | { "type": "reviewHarness", } | { "type": "newBoxForHarness", } | { "type": "toggleHarnessReviewed", } | { "type": "setSettingsTab", tab: SettingsTab, } | { "type": "setTheme", theme: Theme, } | { "type": "setPref", pref: Pref, on: boolean, } | { "type": "testNotification", } | { "type": "restoreNormalRefresh", } | { "type": "compactRailMenu", } | { "type": "saveKeybindings", } | { "type": "restoreKeybindings", } | { "type": "leaderMenu", } | { "type": "selectConnection", id: string, } | { "type": "addConnection", } | { "type": "editConnection", } | { "type": "removeConnection", } | { "type": "connectComputer", id: string, } | { "type": "disconnectComputer", id: string, } | { "type": "homeReview", host: string, } | { "type": "homeRecognise", ids: Array<BoxKey>, } | { "type": "homeRecogniseToggle", key: BoxKey, } | { "type": "approvals", action: ApprovalsAction, } | { "type": "identityConnect", bot: boolean, } | { "type": "identityOpenDevice", } | { "type": "identityApprove", } | { "type": "identityCancel", } | { "type": "identityAddToken", } | { "type": "identitySaveToken", } | { "type": "identityBreak", } | { "type": "identityAppStep", } | { "type": "identityAppReset", } | { "type": "identityAddApp", } | { "type": "identityUseExisting", } | { "type": "identityAddExisting", } | { "type": "identityToggleExistingOrg", } | { "type": "identityCloseCard", } | { "type": "identityTogglePublic", } | { "type": "identityToggleAdmin", } | { "type": "identityContinueApp", clientId: string, } | { "type": "identityRemoveApp", clientId: string, } | { "type": "identitySetUpAgain", clientId: string, } | { "type": "identityCheckAgain", clientId: string, } | { "type": "identityConnectWith", clientId: string, bot: boolean, again: string | null, scope: string, login: string, question: number, } | { "type": "identityReconnect", id: string, scope: string, } | { "type": "identityRemove", id: string, scope: string, } | { "type": "identityOpenSettings", } | { "type": "identityOpenInstall", } | { "type": "onboardingCancel", } | { "type": "boxes", action: BoxesAction, } | { "type": "shell", action: ShellAction, } | { "type": "onboarding", action: OnboardingAction, } | { "type": "github", action: GithubAction, } | { "type": "harnessMakeDefault", host: string, id: string, } | { "type": "harness", action: HarnessAction, } | { "type": "harnessManage", } | { "type": "harnessSettings", host: string, id: string, } | { "type": "runCommand", command: Command, };
+export type Action = { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, } | { "type": "selectBox", key: BoxKey, shift: boolean, add: boolean, } | { "type": "toggleSidebar", key: string, } | { "type": "openPoolResources", host: string, } | { "type": "toggleFiles", } | { "type": "toggleDetails", } | { "type": "showEarlierSteps", } | { "type": "managerReport", path: string, } | { "type": "managerReportInFiles", } | { "type": "openWorker", key: BoxKey, } | { "type": "openDesktopWindow", } | { "type": "boxMenu", key: BoxKey, } | { "type": "closePool", } | { "type": "refreshPool", } | { "type": "poolMenu", } | { "type": "poolSortMenu", } | { "type": "poolNetwork", } | { "type": "togglePoolBox", id: string, } | { "type": "reviewPoolStop", } | { "type": "reviewPoolClear", } | { "type": "commitPool", } | { "type": "closeNewBox", } | { "type": "newBoxMenu", picker: NewBoxPicker, } | { "type": "toggleNewBoxSecrets", } | { "type": "addNewBoxSecret", } | { "type": "removeNewBoxSecret", id: number, } | { "type": "toggleNewBoxResources", } | { "type": "manageNewBoxResources", } | { "type": "catalogComputerMenu", } | { "type": "makeDefaultHarness", id: string, } | { "type": "manageHarness", id: string, } | { "type": "openCredential", id: string, mode: CredentialMode, } | { "type": "refreshCatalog", } | { "type": "kindMenu", } | { "type": "toggleEnrollment", } | { "type": "toggleAdvanced", } | { "type": "setDirectOnly", on: boolean, } | { "type": "showPeerId", } | { "type": "copyPeerId", } | { "type": "copyDiagnostics", } | { "type": "revealDiagnosticsLog", } | { "type": "copyEnrollment", } | { "type": "editCredentialRoutes", } | { "type": "toggleCredentialExpiry", } | { "type": "toggleHarnessSection", key: string, } | { "type": "toggleHarnessManagerDefault", } | { "type": "makeHarnessDefault", } | { "type": "harnessSourceMenu", } | { "type": "openHarnessSource", } | { "type": "reviewHarness", } | { "type": "newBoxForHarness", } | { "type": "toggleHarnessReviewed", } | { "type": "setSettingsTab", tab: SettingsTab, } | { "type": "setTheme", theme: Theme, } | { "type": "setPref", pref: Pref, on: boolean, } | { "type": "testNotification", } | { "type": "restoreNormalRefresh", } | { "type": "saveKeybindings", } | { "type": "restoreKeybindings", } | { "type": "leaderMenu", } | { "type": "selectConnection", id: string, } | { "type": "addConnection", } | { "type": "editConnection", } | { "type": "removeConnection", } | { "type": "connectComputer", id: string, } | { "type": "disconnectComputer", id: string, } | { "type": "homeReview", host: string, } | { "type": "homeRecognise", ids: Array<BoxKey>, } | { "type": "homeRecogniseToggle", key: BoxKey, } | { "type": "approvals", action: ApprovalsAction, } | { "type": "identityConnect", bot: boolean, } | { "type": "identityOpenDevice", } | { "type": "identityApprove", } | { "type": "identityCancel", } | { "type": "identityAddToken", } | { "type": "identitySaveToken", } | { "type": "identityBreak", } | { "type": "identityAppStep", } | { "type": "identityAppReset", } | { "type": "identityAddApp", } | { "type": "identityUseExisting", } | { "type": "identityAddExisting", } | { "type": "identityToggleExistingOrg", } | { "type": "identityCloseCard", } | { "type": "identityTogglePublic", } | { "type": "identityToggleAdmin", } | { "type": "identityContinueApp", clientId: string, } | { "type": "identityRemoveApp", clientId: string, } | { "type": "identitySetUpAgain", clientId: string, } | { "type": "identityCheckAgain", clientId: string, } | { "type": "identityConnectWith", clientId: string, bot: boolean, again: string | null, scope: string, login: string, question: number, } | { "type": "identityReconnect", id: string, scope: string, } | { "type": "identityRemove", id: string, scope: string, } | { "type": "identityOpenSettings", } | { "type": "identityOpenInstall", } | { "type": "onboardingCancel", } | { "type": "boxes", action: BoxesAction, } | { "type": "shell", action: ShellAction, } | { "type": "onboarding", action: OnboardingAction, } | { "type": "github", action: GithubAction, } | { "type": "harnessMakeDefault", host: string, id: string, } | { "type": "harness", action: HarnessAction, } | { "type": "harnessManage", } | { "type": "harnessSettings", host: string, id: string, } | { "type": "runCommand", command: Command, };
 
 /**
  * One line of the panel's Activity: what the manager wrote, when.
@@ -306,41 +306,9 @@ tags: Array<string>, avatar: Avatar, };
 export type BoxKey = { host: string, box: string, };
 
 /**
- * What the sidebar's box list slot receives (`psycho/boxes/list.tsx`).
- */
-export type BoxListModel = { boxes: BoxesModel, connections: ConnectionsModel, 
-/**
- * Status lights may spin: the window is active and motion isn't reduced.
- */
-animateLights: boolean, };
-
-/**
- * One row of the box list, in order.
- */
-export type BoxRow = { "row": "section", title: string, } | { "row": "group", name: string, kind: GroupKind, count: number, collapsed: boolean, } | { "row": "box", item: BoxItem, depth: number, hasChildren: boolean, };
-
-/**
  * What a script may ask of the box actions (`Action::Boxes`).
  */
 export type BoxesAction = { "kind": "confirm", key: BoxKey, action: string, } | { "kind": "toggleArchived", } | { "kind": "pickArchived", key: BoxKey, } | { "kind": "pickAllArchived", } | { "kind": "purgePicked", } | { "kind": "start", key: BoxKey, };
-
-export type BoxesModel = { 
-/**
- * Some computer in scope has listed its boxes.
- */
-loaded: boolean, rows: Array<BoxRow>, search: string, filter: Filter, tagFilters: Array<string>, tagMatchAll: boolean, grouping: GroupKind, 
-/**
- * More than one computer and no scope: rows name their computer.
- */
-showComputer: boolean, 
-/**
- * Live boxes in scope, running ones, and ones that need attention.
- */
-total: number, running: number, attention: number, 
-/**
- * Boxes in the multiple selection.
- */
-selection: number, };
 
 /**
  * A run of the briefing sentence: the key facts are `strong`, the rest `text-secondary`.
@@ -431,30 +399,6 @@ mac: boolean, shortcuts: Array<Shortcut>,
  */
 leader: string, commands: Array<LeaderCommand>, };
 
-export type Computer = { id: string, name: string, address: string, local: boolean, demo: boolean, state: ConnectionState, 
-/**
- * `Connected`, `Reconnecting…`, `Demo`, … (§2.17).
- */
-badge: string, error?: string, 
-/**
- * It has listed its boxes.
- */
-loaded: boolean, 
-/**
- * Its live boxes.
- */
-boxes: number, };
-
-export type ComputerCard = { name: string, 
-/**
- * The last refresh's error; the card shows "Refresh delayed" with it as help.
- */
-delayed?: string, readings: Array<HarnessReading>, 
-/**
- * What to say when there are no readings.
- */
-empty?: string, };
-
 /**
  * A computer a new manager can run on, on step 1.
  */
@@ -499,21 +443,6 @@ name: string, local: boolean, subtitle: string,
  * `Connected`, `Connecting…`, `Needs authorization`, `Saved`.
  */
 status: string, tone: RowTone, selected: boolean, };
-
-/**
- * A connection's state (`Connection`), without its data.
- */
-export type ConnectionState = "connecting" | "connected" | "recovering" | "needsAction" | "disconnected";
-
-export type ConnectionsModel = { computers: Array<Computer>, 
-/**
- * The computer the sidebar is scoped to, by id; none for all.
- */
-scope?: string, 
-/**
- * The first connection error among the computers in scope.
- */
-scopeError?: string, };
 
 /**
  * Settings ▸ Connections. The computer name field is the slot `computer-name`.
@@ -581,8 +510,6 @@ export type Diff = { "diff": "lines", lines: Array<DiffLine>, } | { "diff": "who
 
 export type DiffLine = { change: LineChange, text: string, };
 
-export type EditorChoice = { id: string, name: string, };
-
 export type EditorModel = { 
 /**
  * Editing a saved connection rather than adding one.
@@ -596,19 +523,6 @@ kindTitle: string, enrollment: boolean, loadingIdentity: boolean, peerId?: strin
  * The name a test verified.
  */
 tested?: string, error?: string, };
-
-/**
- * The editor picker.
- */
-export type EditorPicker = { 
-/**
- * The last editor used, or the only one installed.
- */
-preferred?: EditorChoice, 
-/**
- * Still discovering installed editors.
- */
-looking: boolean, enabled: boolean, };
 
 /**
  * A Getting started box on a computer other than the one picked.
@@ -641,11 +555,6 @@ export type FileGroup = { group: FileGroupKind, files: Array<ConfigFile>, };
  * Saved files, personal overrides or bundle defaults.
  */
 export type FileGroupKind = "configuredFiles" | "fileOverrides" | "files";
-
-/**
- * `ActivityFilter`.
- */
-export type Filter = "all" | "running" | "needsAttention" | "archived";
 
 export type FlowModel = { 
 /**
@@ -820,11 +729,6 @@ tokenBind: string,
 setupBind: string, };
 
 /**
- * `Grouping`, as the sidebar groups boxes.
- */
-export type GroupKind = "repository" | "parent" | "harness" | "state" | "tag" | "none";
-
-/**
  * The agent makes the manager: its draft configuration (read-only here), the manager's own
  * repository copy, and the manager once it exists.
  */
@@ -937,12 +841,6 @@ demo: boolean, review?: HarnessReview, };
  * Which body the window shows.
  */
 export type HarnessPage = "overview" | "review" | "discard";
-
-export type HarnessReading = { name: string, 
-/**
- * `Last reading 2 d ago`.
- */
-age: string, bars: Array<QuotaBar>, };
 
 /**
  * The changes a box reported.
@@ -1256,21 +1154,7 @@ disk?: string, };
  */
 export type HostReads = { name: string, inFlight: number, finished: number, cancelled: number, };
 
-export type InboxModel = { loaded: boolean, 
-/**
- * Sections with at least one lead, in order. A collapsed one still lists its leads.
- */
-sections: Array<WorkSection>, filter: WorkFilter, search: string, 
-/**
- * More than one computer and no scope: rows name their computer.
- */
-showComputer: boolean, 
-/**
- * Status lights may spin: the window is active and motion isn't reduced.
- */
-animateLights: boolean, };
-
-export type InspectorModel = { section: Section, facts: Array<Fact>, description?: string, tags: Array<Tag>, services: ServicesModel, };
+export type InspectorModel = { facts: Array<Fact>, description?: string, tags: Array<Tag>, services: ServicesModel, };
 
 /**
  * One wake the manager has set.
@@ -1304,39 +1188,6 @@ export type LatestReport = { title: string, finished: string,
  * Its first paragraph.
  */
 summary: string, path: string, };
-
-/**
- * A lead box and its family's state.
- */
-export type Lead = { key: BoxKey, title: string, 
-/**
- * The status of the box that put the family in its section (`work::status_label`).
- */
-status: string, 
-/**
- * That box's title when it isn't the lead.
- */
-source?: string, 
-/**
- * The lead's computer.
- */
-computer: string, 
-/**
- * The repository (or `repo` tag), then the branch.
- */
-place: Array<string>, 
-/**
- * The status box's latest activity message.
- */
-activity?: string, light: Light, working: boolean, reachable: boolean, 
-/**
- * The selected box is in this family.
- */
-selected: boolean, 
-/**
- * Boxes other than the lead.
- */
-tasks: number, };
 
 /**
  * A command run after the leader.
@@ -1874,7 +1725,7 @@ address: string, name?: string, desktop: boolean, };
 /**
  * A switch on these pages, by what it sets.
  */
-export type Pref = "confirmShellClose" | "compactRail" | "approvalNotifications" | "boxAttentionNotifications" | "manualRefresh" | "pauseDetails" | "pauseUsage" | "pauseRecovery" | "guestReadsOverride";
+export type Pref = "confirmShellClose" | "approvalNotifications" | "boxAttentionNotifications" | "manualRefresh" | "pauseDetails" | "pauseUsage" | "pauseRecovery" | "guestReadsOverride";
 
 /**
  * The header's primary button: Start, Stop or Restore.
@@ -1932,27 +1783,6 @@ signature: string,
  */
 bind: string, };
 
-/**
- * One quota window's bar.
- */
-export type QuotaBar = { 
-/**
- * `5h`, `Week`, or the window's own title.
- */
-title: string, 
-/**
- * Used, from 0 to 1, and the rest: the bar's two flex weights, as the Rust view computed them.
- */
-used: number, rest: number, 
-/**
- * `38%`.
- */
-percent: string, 
-/**
- * 90% or more used.
- */
-warning: boolean, };
-
 export type RailFact = { key: string, value: string, };
 
 /**
@@ -2001,8 +1831,6 @@ key: string,
  */
 name?: string, kind: LoginKind, envVar: string, expiresAt?: string, expanded: boolean, };
 
-export type Section = "services" | "box" | "tags";
-
 export type ServiceRow = { id: string, name: string, status: string, description?: string, 
 /**
  * The service's problem, or its error.
@@ -2034,13 +1862,13 @@ loading: boolean,
 /**
  * Ports can be opened (not the demo, and the session's forwards are up).
  */
-canOpen: boolean, desktopOpening: boolean, errors: Array<string>, desktop: Array<Port>, rows: Array<ServiceRow>, other: Array<Port>, empty: boolean, savedPorts: Array<number>, };
+canOpen: boolean, desktopOpening: boolean, errors: Array<string>, desktop: Array<Port>, rows: Array<ServiceRow>, other: Array<Port>, empty: boolean, };
 
 export type SettingsModel = { page: SettingsPage, 
 /**
  * Copy says "your Mac" there and "your computer" elsewhere.
  */
-mac: boolean, theme: Theme, confirmShellClose: boolean, compactRail: boolean, approvalNotifications: boolean, boxAttentionNotifications: boolean, 
+mac: boolean, theme: Theme, confirmShellClose: boolean, approvalNotifications: boolean, boxAttentionNotifications: boolean, 
 /**
  * A test notification is on its way.
  */
@@ -2157,7 +1985,7 @@ archived: ArchivedSection, harness: HarnessState,
  */
 harnessCard?: FootCard, 
 /**
- * The brand row opens the app menu (View › Classic View, Settings): no menu bar here.
+ * The brand row opens the app menu (Settings and the rest of the app menu): no menu bar here.
  */
 menu: boolean, 
 /**
@@ -2254,79 +2082,11 @@ shown: string,
 bind: string, busy?: string, error?: string, };
 
 /**
- * `StoppedBoxBar` (§1.3), when the box isn't running.
- */
-export type Stopped = { 
-/**
- * Starting, or a start is in flight.
- */
-starting: boolean, 
-/**
- * What preparing the box reports while it starts.
- */
-preparation?: string, archived: boolean, 
-/**
- * Start applies to this box.
- */
-canStart: boolean, };
-
-/**
  * One tab in the window's toolbar.
  */
 export type TabItem = { tab: SettingsTab, title: string, selected: boolean, };
 
 export type Tag = { key: string, value: string, };
-
-/**
- * A task box's card.
- */
-export type TaskCard = { key: BoxKey, title: string, 
-/**
- * The `job` tag and the status (`review · Stopped`), or just the status.
- */
-note: string, 
-/**
- * The box's latest activity message.
- */
-activity?: string, light: Light, working: boolean, 
-/**
- * The selected box: its card isn't pressable.
- */
-current: boolean, };
-
-/**
- * An issue or pull request of a piece of work, opened in the browser.
- */
-export type TaskLink = { 
-/**
- * `Issue #12`, `PR #18`.
- */
-label: string, url: string, };
-
-export type TaskListModel = { 
-/**
- * Boxes other than the lead.
- */
-count: number, 
-/**
- * The lead's title.
- */
-lead: string, work: Array<TaskWork>, 
-/**
- * Status lights may spin: the window is active and motion isn't reduced.
- */
-animateLights: boolean, };
-
-export type TaskServicesModel = { pane: string, services: ServicesModel, };
-
-/**
- * One issue or pull request under the lead, with the task boxes that carry it.
- */
-export type TaskWork = { 
-/**
- * The work's title, above its links; none when it has no issue or pull request.
- */
-title?: string, links: Array<TaskLink>, tasks: Array<TaskCard>, };
 
 /**
  * `appAppearance`.
@@ -2387,36 +2147,6 @@ used: number,
  */
 text: string, hot: boolean, };
 
-export type UsageShelfModel = { expanded: boolean, 
-/**
- * `1 computer`, `2 computers`.
- */
-computersLabel: string, 
-/**
- * Expanded and a computer is being read.
- */
-reading: boolean, 
-/**
- * The cards' maximum height before they scroll (`harnessUsageShelfHeight`, 120 to 320).
- */
-maxHeight: number, cards: Array<ComputerCard>, };
-
-/**
- * `WorkState`: the inbox's sections, in order.
- */
-export type Work = "needsYou" | "transitioning" | "working" | "ready" | "running" | "stopped" | "unknown";
-
-/**
- * `InboxFilter`.
- */
-export type WorkFilter = "all" | "needsYou" | "working" | "running" | "stopped";
-
-export type WorkSection = { state: Work, 
-/**
- * `Needs you`, `Working`, …
- */
-title: string, collapsed: boolean, leads: Array<Lead>, };
-
 /**
  * A worker on the Overview.
  */
@@ -2444,7 +2174,7 @@ filesVisible: boolean, desktopOpening: boolean,
 /**
  * The desktop can open: running, reachable, nothing pending.
  */
-desktopEnabled: boolean, primary?: Primary, editor: EditorPicker, stopped?: Stopped, 
+desktopEnabled: boolean, primary?: Primary, 
 /**
  * Status lights may spin: the window is active and motion isn't reduced.
  */

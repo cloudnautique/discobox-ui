@@ -67,8 +67,6 @@ impl From<Theme> for Appearance {
 pub enum Pref {
     /// `confirmShellClose`.
     ConfirmShellClose,
-    /// `inspectorCompactRail`.
-    CompactRail,
     /// `approvalNotificationsEnabled`.
     ApprovalNotifications,
     /// `boxAttentionNotificationsEnabled`.
@@ -210,7 +208,6 @@ pub struct SettingsModel {
     // Appearance.
     pub theme: Theme,
     pub confirm_shell_close: bool,
-    pub compact_rail: bool,
     // Notifications.
     pub approval_notifications: bool,
     pub box_attention_notifications: bool,

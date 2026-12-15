@@ -1,141 +1,14 @@
-//! The right side: the selected box's header and actions, its panes, and the inspector.
+//! The right side: the page the window shows (Home, a box's header over its terminal or files and the panel, Harnesses, onboarding, sign-in).
 
 use super::icons;
 use super::widgets::{hairline_v, icon_button};
-use crate::app::{Host, State};
+use crate::app::State;
 use crate::features::shell::PANEL_MARGIN;
 use crate::model::Sandbox;
 use crate::theme::{Palette, font};
 use rune::{El, col, el, icon, row, text};
 
 pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El {
-    if s.managers_shell() {
-        return managers_workspace(s, width, animate_lights, p);
-    }
-    let Some((h, b)) = s.selected_box() else {
-        return col().key("workspace").grow(1.0).h_full().min_w(0.0).fill(p.canvas).child(notice(s, p)).child(
-            col()
-                .grow(1.0)
-                .center()
-                .gap(8.0)
-                .child(icon(&icons::LAYERS, 28.0).color(p.text_tertiary))
-                .child(
-                    text(if s.loaded() { "Select a box" } else { "Connecting to Discobox…" })
-                        .font(font::TITLE2)
-                        .color(p.text_secondary),
-                )
-                .child(
-                    text("Boxes on your computers appear in the sidebar.").font(font::CALLOUT).color(p.text_tertiary),
-                ),
-        );
-    };
-    let panes = if s.files.visible() {
-        super::files::pane(s, p)
-    } else {
-        super::task_rail::attach(s, super::shells::panes(s, b, p), width, animate_lights, p)
-    };
-    let revision = s.inventory_view_revision();
-    let desktop_opening = s.desktops.is_opening();
-    let inspector = if s.in_focus_mode() || s.agent_maximized() {
-        el()
-    } else {
-        rune::memo(
-            "workspace-inspector",
-            (
-                revision,
-                &s.selection.selected(),
-                s.services.workspace().revision(),
-                desktop_opening,
-                s.prefs.inspector_open,
-                &s.prefs.inspector_section,
-                s.prefs.inspector_compact_rail,
-                p.dark,
-                // A hot-reloaded script shows without anything else changing.
-                s.psycho.version(),
-            ),
-            || {
-                if s.prefs.inspector_open {
-                    row().h_full().child(hairline_v(p)).child(inspector(s, h, b, p))
-                } else {
-                    super::services::rail(s, h, b, p)
-                }
-            },
-        )
-    };
-    let body = row().grow(1.0).min_h(0.0).w_full().child(super::audit_tools::companion(s, panes, p)).child(inspector);
-    let header = rune::memo(
-        "workspace-header",
-        (
-            revision,
-            &s.selection.selected(),
-            &s.boxes.pending(),
-            s.files.visible(),
-            desktop_opening,
-            s.editor.revision,
-            &s.prefs.last_box_editor,
-            (
-                s.can_open_editor(),
-                s.selection
-                    .selected()
-                    .as_ref()
-                    .is_some_and(|target| s.can_box_action(target, super::psycho::workspace::primary_action(b))),
-            ),
-            animate_lights,
-            p.dark,
-            // A hot-reloaded script shows without anything else changing.
-            s.psycho.version(),
-        ),
-        || scripted_header(s, h, b, animate_lights, p),
-    );
-    col()
-        .key("workspace")
-        .grow(1.0)
-        .h_full()
-        .min_w(0.0)
-        .fill(p.canvas)
-        .child(header)
-        .child(notice(s, p))
-        .child(scripted_stopped_bar(s, h, b, animate_lights, p))
-        .child(body)
-}
-
-/// Files in the new shell: split beside the terminal (stacked in a narrow window), with a draggable
-/// divider whose ratio is remembered, or maximized over it. Either way a header carries *Maximize*
-/// (or *Restore*) and *Close*, and Esc outside the terminal closes.
-fn files_in_new_shell(s: &State, b: &Sandbox, width: f32, p: &Palette) -> El {
-    let max = s.shell.files_max();
-    let header = row()
-        .key("files-header")
-        .w_full()
-        .gap(8.0)
-        .padding(8.0)
-        .center_y()
-        .fill(p.surface)
-        .child(text("Files").font(font::HEADLINE).color(p.text).role("heading").label("Files"))
-        .child(el().grow(1.0))
-        .child(
-            super::widgets::button("files-maximize", if max { "Restore split" } else { "Maximize" }, false, p)
-                .on_press(|s: &mut State| s.toggle_files_max()),
-        )
-        .child(super::widgets::button("files-close", "Close", false, p).on_press(|s: &mut State| s.close_files()));
-    let files = col().key("files-side").grow(1.0).min_w(0.0).min_h(0.0).child(header).child(super::files::pane(s, p));
-    if max {
-        return files;
-    }
-    let terminal = super::audit_tools::companion(s, super::shells::panes(s, b, p), p);
-    // Side by side while the terminal keeps room for a prompt; stacked in a narrow window.
-    let stacked = width < 1100.0;
-    let (key, axis, minimums) = if stacked {
-        ("files-split-v", rune_kit::SplitAxis::Vertical, [180.0, 180.0])
-    } else {
-        ("files-split-h", rune_kit::SplitAxis::Horizontal, [420.0, 340.0])
-    };
-    super::shells::split(s, key.to_owned(), axis, minimums, terminal, files, p).grow(1.0).min_w(0.0).min_h(0.0)
-}
-
-/// A box in the managers shell (§2): header B over the terminal or files, with no task or
-/// services rail; the classic inspector shows only under *Details*.
-fn managers_workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El {
     if let Some(tab) = super::psycho::harnesses::shown(s) {
         return col().key("workspace").grow(1.0).h_full().min_w(0.0).fill(p.canvas).child(notice(s, p)).child(
             s.psycho.render("harnessesPage", &super::psycho::harnesses::model(s, tab, animate_lights, width), p),
@@ -247,7 +120,7 @@ fn managers_workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) 
         )
     } else {
         if s.files.visible() {
-            files_in_new_shell(s, b, width, p)
+            files_split(s, b, width, p)
         } else {
             super::audit_tools::companion(s, super::shells::panes(s, b, p), p)
         }
@@ -327,31 +200,46 @@ fn managers_workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) 
     col().key("workspace").grow(1.0).h_full().min_w(0.0).fill(p.canvas).child(header).child(notice(s, p)).child(body)
 }
 
+/// Files: split beside the terminal (stacked in a narrow window), with a draggable
+/// divider whose ratio is remembered, or maximized over it. Either way a header carries *Maximize*
+/// (or *Restore*) and *Close*, and Esc outside the terminal closes.
+fn files_split(s: &State, b: &Sandbox, width: f32, p: &Palette) -> El {
+    let max = s.shell.files_max();
+    let header = row()
+        .key("files-header")
+        .w_full()
+        .gap(8.0)
+        .padding(8.0)
+        .center_y()
+        .fill(p.surface)
+        .child(text("Files").font(font::HEADLINE).color(p.text).role("heading").label("Files"))
+        .child(el().grow(1.0))
+        .child(
+            super::widgets::button("files-maximize", if max { "Restore split" } else { "Maximize" }, false, p)
+                .on_press(|s: &mut State| s.toggle_files_max()),
+        )
+        .child(super::widgets::button("files-close", "Close", false, p).on_press(|s: &mut State| s.close_files()));
+    let files = col().key("files-side").grow(1.0).min_w(0.0).min_h(0.0).child(header).child(super::files::pane(s, p));
+    if max {
+        return files;
+    }
+    let terminal = super::audit_tools::companion(s, super::shells::panes(s, b, p), p);
+    // Side by side while the terminal keeps room for a prompt; stacked in a narrow window.
+    let stacked = width < 1100.0;
+    let (key, axis, minimums) = if stacked {
+        ("files-split-v", rune_kit::SplitAxis::Vertical, [180.0, 180.0])
+    } else {
+        ("files-split-h", rune_kit::SplitAxis::Horizontal, [420.0, 340.0])
+    };
+    super::shells::split(s, key.to_owned(), axis, minimums, terminal, files, p).grow(1.0).min_w(0.0).min_h(0.0)
+}
+
 /// On macOS the window has no titlebar of its own below the traffic-light strip, so the box header
 /// moves it: a press on its bare parts drags the window, and its controls keep their presses.
 /// `window_drag_only`, not `window_drag`: a double press on the header must not zoom the window.
 /// Elsewhere the window manager draws the titlebar, so the header stays still. (Tests run it too.)
 fn header_drags_window() -> bool {
     cfg!(target_os = "macos") || cfg!(test)
-}
-
-/// The header, drawn by `psycho/workspace/header.tsx`.
-fn scripted_header(s: &State, h: &Host, b: &Sandbox, animate_lights: bool, p: &Palette) -> El {
-    s.psycho.render("workspaceHeader", &super::psycho::workspace::model(s, h, b, animate_lights), p)
-}
-
-/// `StoppedBoxBar` (§1.3), drawn by `psycho/workspace/header.tsx`: a box that isn't running
-/// stays actionable even when filters hide its row.
-fn scripted_stopped_bar(s: &State, h: &Host, b: &Sandbox, animate_lights: bool, p: &Palette) -> El {
-    if b.has_running_runtime() {
-        return el();
-    }
-    s.psycho.render("stoppedBar", &super::psycho::workspace::model(s, h, b, animate_lights), p)
-}
-
-/// The inspector, drawn by `psycho/inspector/view.tsx`.
-fn inspector(s: &State, h: &Host, b: &Sandbox, p: &Palette) -> El {
-    s.psycho.render("inspector", &super::psycho::inspector::model(s, h, b), p)
 }
 
 fn notice(s: &State, p: &Palette) -> El {

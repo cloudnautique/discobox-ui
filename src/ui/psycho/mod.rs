@@ -25,7 +25,6 @@ compile_error!(
 pub mod activity;
 pub mod boxes;
 pub mod commands;
-pub mod connections;
 pub mod github;
 pub mod harness;
 pub mod harnesses;
@@ -40,9 +39,7 @@ pub mod pool;
 pub mod settings;
 pub mod shell;
 pub mod signin;
-pub mod tasks;
 pub mod usage;
-pub mod work;
 pub mod workspace;
 
 pub use model::{Action, BoxesAction, ShellAction};
@@ -75,21 +72,13 @@ const EMBEDDED: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/psycho_sou
 
 /// The views `psycho/init.tsx` exports, each `name(view, model)`. Pinned on every VM start, so
 /// a hot reload that drops one shows an error in its place instead of a stale view.
-const VIEWS: [&str; 25] = [
-    "inspector",
-    "usageShelf",
-    "boxList",
-    "taskServices",
-    "inbox",
-    "workspaceHeader",
-    "stoppedBar",
+const VIEWS: [&str; 17] = [
     "settingsPage",
     "commands",
     "poolResources",
     "settingsTabs",
     "settingsSheet",
     "harnessBody",
-    "taskList",
     "newBox",
     "shellSidebar",
     "boxHeader",
