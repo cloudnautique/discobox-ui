@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 mod boxes;
 mod connect;
+mod fallback;
 mod files;
 mod lists;
 mod shell_selection;

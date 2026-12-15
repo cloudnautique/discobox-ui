@@ -187,6 +187,9 @@ pub struct State {
     pub prefs: Prefs,
     /// Where preferences are saved; None keeps them in memory.
     pub prefs_path: Option<PathBuf>,
+    /// The real preferences file while the fallback demo runs (no usable computer on first run).
+    /// Only connections are ever written to it, and only to leave the demo (cc2:H1).
+    pub(crate) fallback_prefs: Option<PathBuf>,
     /// The boxes this desktop made: only these are ever removed on its own say-so.
     pub(crate) ledger: crate::ledger::Ledger,
     pub shortcuts: AppShortcuts,
@@ -265,6 +268,7 @@ impl State {
             work_cache: Default::default(),
             prefs,
             prefs_path: None,
+            fallback_prefs: None,
             ledger: crate::ledger::Ledger::default(),
             shortcuts,
             bindings,

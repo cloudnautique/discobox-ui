@@ -79,6 +79,36 @@ impl State {
         self.hosting(|h, cx| h.sync(cx, configured, show_boxes_for));
     }
 
+    /// Settings › Connections changed while the first-run fallback demo runs. The connections are
+    /// saved to the real preferences file (and only they: the demo's selection and layout never
+    /// are), and once they yield a real computer the demo ends. True when it did.
+    pub(crate) fn leave_fallback_demo(&mut self) -> bool {
+        let Some(path) = self.fallback_prefs.clone() else { return false };
+        let mut real = match crate::prefs::Prefs::load_from(&path) {
+            Ok(real) => real,
+            Err(e) => {
+                self.notice = Some((format!("Couldn’t save the computer: {e}"), true));
+                return false;
+            }
+        };
+        real.saved_connections = self.prefs.saved_connections.clone();
+        if let Err(e) = real.save_to(&path) {
+            self.notice = Some((format!("Couldn’t save the computer: {e}"), true));
+            return false;
+        }
+        if crate::hosts::configured(&real).0.is_empty() {
+            return false;
+        }
+        self.prefs = real;
+        self.prefs_path = Some(path);
+        self.fallback_prefs = None;
+        self.ledger = crate::ledger::Ledger::open();
+        self.selection.deselect();
+        self.details.clear();
+        self.hosting(|h, cx| h.drop_demo(cx));
+        true
+    }
+
     /// How long until a host's inventory is read again (§5.3); None when nothing is scheduled.
     pub fn inventory_interval(&self, host_id: &str) -> Option<f64> {
         self.hosts.inventory_interval(host_id, &self.prefs, self.window.presence(), self.selection.selected())

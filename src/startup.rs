@@ -46,6 +46,7 @@ pub(crate) fn init() -> State {
     }
     let fallback = hosts.is_empty();
     let mut s = if fallback { State::new(vec![hosts::demo()], prefs) } else { State::new(hosts, prefs) };
+    s.fallback_prefs = if fallback { prefs_path.clone() } else { None };
     s.prefs_path = persisted_prefs(fallback, prefs_path);
     s.ledger = if fallback { ledger::Ledger::default() } else { ledger::Ledger::open() };
     shell_flags(&mut s);

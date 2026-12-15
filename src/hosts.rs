@@ -116,7 +116,7 @@ pub fn demo_refused() -> Host {
 
 /// Settings › Connections changed: re-read the configuration and bring the hosts in line.
 pub fn sync(s: &mut State, show_boxes_for: Option<&str>) {
-    if s.is_demo() {
+    if s.is_demo() && !s.leave_fallback_demo() {
         return;
     }
     let (hosts, problems) = configured(&s.prefs);

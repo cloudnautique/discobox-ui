@@ -49,6 +49,13 @@ impl Hosts {
         }
     }
 
+    /// The fallback demo ends: a real computer was added, so the demo computer goes.
+    pub fn drop_demo(&mut self, cx: &mut Cx) {
+        self.revision = self.revision.wrapping_add(1);
+        self.list.retain(|h| !h.is_demo());
+        cx.emit(Effect::HostsDropped);
+    }
+
     /// An answer for a connection that is still the current one (`Msg::Host` checked).
     pub fn update(&mut self, cx: &mut Cx, scope: Scope, message: HostMsg, now: f64) {
         let Scope { host, generation } = scope;
