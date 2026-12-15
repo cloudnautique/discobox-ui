@@ -15,7 +15,12 @@ pub fn load() -> Result<SigningKey, super::Failure> {
     let config = super::super::paths::config_dir();
     let file = super::file_path();
     let marker = store_marker(&file);
-    let result = load_securely(&[&legacy, &file], &config);
+    let result = retrying(
+        || load_securely(&[&legacy, &file], &config),
+        cfg!(any(target_os = "macos", target_os = "windows")),
+        STORE_TRIES,
+        STORE_PAUSE,
+    );
     let key = with_file_fallback(with_legacy_fallback(result, &legacy), &file, &marker).and_then(|key| {
         // Only a key the store really gave is noted, and a note that can't be kept fails the load:
         // without it a later, briefly unavailable store could mint a second identity.
@@ -43,6 +48,32 @@ pub fn load() -> Result<SigningKey, super::Failure> {
         Err(failure) => crate::diag::log("identity", format!("no identity: {}", failure.message)),
     }
     key
+}
+
+/// A secret service that is still starting, or a bus that blinked, answers `PlatformFailure` like
+/// one that isn't installed. Where that error means "no store" it would mint a second identity for
+/// an upgrade that enrolled the first before the marker existed (cx:t19), so it is asked again a
+/// few times first. Any other failure is final at once.
+const STORE_TRIES: u32 = 4;
+const STORE_PAUSE: std::time::Duration = std::time::Duration::from_millis(400);
+
+fn retrying<T>(
+    mut attempt: impl FnMut() -> Result<T, Error>,
+    keychain: bool,
+    tries: u32,
+    pause: std::time::Duration,
+) -> Result<T, Error> {
+    let mut left = tries;
+    loop {
+        match attempt() {
+            Err(error @ Error::Store(keyring::Error::PlatformFailure(_))) if !keychain && left > 1 => {
+                left -= 1;
+                drop(error);
+                std::thread::sleep(pause);
+            }
+            other => return other,
+        }
+    }
 }
 
 /// With the OS secure store unavailable (no secret service, a locked keychain) and no CLI key to
@@ -399,6 +430,48 @@ mod tests {
         #[cfg(not(any(target_os = "macos", target_os = "windows")))]
         let error = Error::Store(keyring::Error::PlatformFailure(Box::new(std::io::Error::other("no service"))));
         Refused::of(&error)
+    }
+
+    fn blink() -> Error {
+        Error::Store(keyring::Error::PlatformFailure(Box::new(std::io::Error::other("bus blinked"))))
+    }
+
+    /// cx:t19: a store that answers on the second try is the store, not an absent one.
+    #[test]
+    fn a_store_that_blinks_is_asked_again_before_anything_is_minted() {
+        let mut calls = 0;
+        let got = retrying(
+            || {
+                calls += 1;
+                if calls < 3 { Err(blink()) } else { Ok(calls) }
+            },
+            false,
+            4,
+            std::time::Duration::ZERO,
+        );
+        assert_eq!(got.unwrap(), 3);
+        let mut calls = 0;
+        let gone = retrying(
+            || -> Result<u32, Error> {
+                calls += 1;
+                Err(blink())
+            },
+            false,
+            4,
+            std::time::Duration::ZERO,
+        );
+        assert!(gone.is_err() && calls == 4, "it gives up after four answers");
+        let mut calls = 0;
+        let _ = retrying(
+            || -> Result<u32, Error> {
+                calls += 1;
+                Err(blink())
+            },
+            true,
+            4,
+            std::time::Duration::ZERO,
+        );
+        assert_eq!(calls, 1, "a keychain's refusal is final at once");
     }
 
     /// The per-platform rule, through the fallback itself: a `PlatformFailure` mints a file key on
