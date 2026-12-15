@@ -152,7 +152,10 @@ pub fn view(s: &State, p: &Palette) -> El {
         .w_full()
         .gap(8.0)
         .child(el().grow(1.0))
-        .child(button("proposal-not-now", "Not now", false, p).on_press(|s: &mut State| s.dismiss_proposal_sheet()))
+        .child(
+            button(&format!("proposal-not-now{}", crate::ui::bound::suffix(&[&shown])), "Not now", false, p)
+                .on_press(|s: &mut State| s.dismiss_proposal_sheet()),
+        )
         .child(
             button(&format!("proposal-create{}", crate::ui::bound::suffix(&[&shown])), label, true, p)
                 .default_button()

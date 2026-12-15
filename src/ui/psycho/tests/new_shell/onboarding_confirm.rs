@@ -557,3 +557,38 @@ fn a_confirmation_that_changed_since_the_last_tick_gets_its_own_second() {
     s.confirm_proposal_sheet(new);
     assert!(s.onboarding.creating(), "after its own second it counts");
 }
+
+/// cx5:t8, t12. Not now is keyed by what the sheet shows, and the person's own credential change
+/// doesn't bring back a sheet they put off; the agent rewriting its proposal does.
+#[test]
+fn a_local_credential_change_does_not_reopen_a_dismissed_sheet_but_a_new_proposal_does() {
+    use crate::features::github::GithubAction;
+    let mut s = proposed_step();
+    s.tick(3000.0);
+    let mut rt = runtime(s);
+    rt.frame(0.5);
+    let before = key_starting(&rt, "proposal-not-now~");
+    assert!(before.is_some(), "Not now carries a bound suffix");
+    rt.state.act_github(GithubAction::Choose { choice: "paste".into() });
+    rt.state.tick(3010.0);
+    rt.invalidate();
+    rt.frame(0.75);
+    let after = key_starting(&rt, "proposal-not-now~");
+    assert_ne!(before, after, "a choice that changes what Create confirms changes Not now's key");
+    let s = &mut rt.state;
+    s.dismiss_proposal_sheet();
+    s.github.set_token("ghp_local_edit_value");
+    for t in 0..4 {
+        s.tick(3020.0 + f64::from(t) * 7.0);
+    }
+    assert!(!s.onboarding.sheet(), "a token edit doesn't reopen what was put off");
+    s.act_github(GithubAction::Choose { choice: "none".into() });
+    s.tick(3100.0);
+    assert!(!s.onboarding.sheet(), "nor does another choice");
+    for t in 0..5 {
+        s.tick(3100.0 + f64::from(t) * 0.1);
+    }
+    s.onboarding.set_proposal(Some(ready("a different manager")));
+    s.tick(3100.6);
+    assert!(s.onboarding.sheet(), "the agent's rewrite is a new ask");
+}
