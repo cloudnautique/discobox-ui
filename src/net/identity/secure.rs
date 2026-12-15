@@ -13,9 +13,10 @@ const ACCOUNT: &str = "client-identity-v1";
 pub fn load() -> Result<SigningKey, super::Failure> {
     let legacy = super::super::paths::cli_state_dir().join("iroh").join("id_ed25519");
     let config = super::super::paths::config_dir();
-    let result = load_securely(&legacy, &config);
     let file = super::file_path();
-    let key = with_file_fallback(with_legacy_fallback(result, &legacy), &file);
+    let marker = store_marker(&file);
+    let result = load_securely(&[&legacy, &file], &config);
+    let key = with_file_fallback(with_legacy_fallback(result, &legacy), &file, &marker);
     match &key {
         Ok(_) if super::legacy_used() => {
             crate::diag::log("identity", "using the CLI key: the OS secure store is unavailable")
@@ -24,7 +25,11 @@ pub fn load() -> Result<SigningKey, super::Failure> {
             "identity",
             format!("using the identity file {}: the OS secure store is unavailable", file.display()),
         ),
-        Ok(_) => crate::diag::log("identity", "using the key in the OS secure store"),
+        Ok(_) => {
+            // From now on a store that is briefly unavailable must not mint a second identity.
+            note_in_store(&marker);
+            crate::diag::log("identity", "using the key in the OS secure store")
+        }
         Err(failure) => crate::diag::log("identity", format!("no identity: {}", failure.message)),
     }
     key
@@ -34,7 +39,11 @@ pub fn load() -> Result<SigningKey, super::Failure> {
 /// borrow, keep the identity in a private file in the app's state directory instead of failing.
 /// Only an unavailable store leads here: a store that holds an invalid key still fails, and a file
 /// that isn't a key is never replaced.
-fn with_file_fallback(result: Result<SigningKey, super::Failure>, path: &Path) -> Result<SigningKey, super::Failure> {
+fn with_file_fallback(
+    result: Result<SigningKey, super::Failure>,
+    path: &Path,
+    marker: &Path,
+) -> Result<SigningKey, super::Failure> {
     use super::super::diagnosis::Step;
     let Err(failure) = result else { return result };
     if !failure.message.contains("OS secure store") {
@@ -48,6 +57,14 @@ fn with_file_fallback(result: Result<SigningKey, super::Failure>, path: &Path) -
         }
         Ok(None) => {}
         Err(e) => return Err(fail(Step::KeyRead, format!("{e} It has not been replaced."))),
+    }
+    // The identity was enrolled from the secure store, which just can't be read now: a new one
+    // would be a stranger to the server. Wait for the store instead.
+    if marker.exists() {
+        return Err(fail(
+            Step::KeyRead,
+            format!("{} The enrolled identity is in it, so a new one has not been made.", failure.message),
+        ));
     }
     let key = SigningKey::generate(&mut rand::rngs::OsRng);
     let pem = key
@@ -70,6 +87,23 @@ fn with_file_fallback(result: Result<SigningKey, super::Failure>, path: &Path) -
             Err(fail(Step::KeyCreate, format!("{} Saving it in {} failed too: {e}", failure.message, path.display())))
         }
     }
+}
+
+/// Where it is recorded that this desktop's identity was last read from the OS secure store.
+fn store_marker(file: &Path) -> std::path::PathBuf {
+    file.with_file_name("identity-in-store")
+}
+
+fn note_in_store(marker: &Path) {
+    #[cfg(not(test))]
+    if !marker.exists() {
+        if let Some(dir) = marker.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let _ = std::fs::write(marker, b"The enrolled identity is kept in the OS secure store.\n");
+    }
+    #[cfg(test)]
+    let _ = marker;
 }
 
 fn mark_file(path: &Path) {
@@ -104,7 +138,9 @@ fn create_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     file.sync_all()
 }
 
-fn load_securely(legacy: &Path, config: &Path) -> Result<SigningKey, Error> {
+/// `sources` are the keys an empty store takes over, in order: the CLI's, then the file this
+/// desktop kept while the store was unavailable.
+fn load_securely(sources: &[&Path], config: &Path) -> Result<SigningKey, Error> {
     let entry = Entry::new(SERVICE, ACCOUNT).map_err(Error::Store)?;
     if let Some(key) = read(&entry)? {
         return Ok(key);
@@ -122,7 +158,7 @@ fn load_securely(legacy: &Path, config: &Path) -> Result<SigningKey, Error> {
         .map_err(Error::Lock)?;
     lock.lock().map_err(Error::Lock)?;
 
-    load_or_initialize(&entry, legacy)
+    load_or_initialize(&entry, sources)
 }
 
 fn with_legacy_fallback(result: Result<SigningKey, Error>, legacy: &Path) -> Result<SigningKey, super::Failure> {
@@ -140,11 +176,18 @@ fn with_legacy_fallback(result: Result<SigningKey, Error>, legacy: &Path) -> Res
     }
 }
 
-fn load_or_initialize(entry: &Entry, legacy: &Path) -> Result<SigningKey, Error> {
+fn load_or_initialize(entry: &Entry, sources: &[&Path]) -> Result<SigningKey, Error> {
     if let Some(key) = read(entry)? {
         return Ok(key);
     }
-    let imported = legacy_key(legacy)?;
+    // An identity already enrolled elsewhere moves into the store; only with none is one made.
+    let mut imported = None;
+    for source in sources {
+        if let Some(key) = legacy_key(source)? {
+            imported = Some(key);
+            break;
+        }
+    }
     let import = imported.is_some();
     let key = imported.unwrap_or_else(|| SigningKey::generate(&mut rand::rngs::OsRng));
     let seed = Zeroizing::new(key.to_bytes());
@@ -248,10 +291,10 @@ mod tests {
         super::super::super::paths::write_atomic(&legacy, pem.as_bytes(), true).unwrap();
         let entry = mock_entry();
 
-        assert_eq!(load_or_initialize(&entry, &legacy).unwrap().verifying_key(), key.verifying_key());
+        assert_eq!(load_or_initialize(&entry, &[&legacy]).unwrap().verifying_key(), key.verifying_key());
         assert_eq!(std::fs::read_to_string(&legacy).unwrap(), pem.as_str());
         std::fs::remove_dir_all(&dir).unwrap();
-        assert_eq!(load_or_initialize(&entry, &legacy).unwrap().verifying_key(), key.verifying_key());
+        assert_eq!(load_or_initialize(&entry, &[&legacy]).unwrap().verifying_key(), key.verifying_key());
     }
 
     #[test]
@@ -279,7 +322,7 @@ mod tests {
     fn an_unavailable_store_keeps_the_identity_in_a_private_file_and_reuses_it() {
         let dir = std::env::temp_dir().join(format!("rune-identity-file-{}", rand::random::<u64>()));
         let path = dir.join("state").join("desktop-identity.pem");
-        let first = with_file_fallback(Err(unavailable()), &path).unwrap();
+        let first = with_file_fallback(Err(unavailable()), &path, &store_marker(&path)).unwrap();
         assert!(path.exists(), "the key is kept");
         #[cfg(unix)]
         {
@@ -287,8 +330,45 @@ mod tests {
             assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
             assert_eq!(std::fs::metadata(path.parent().unwrap()).unwrap().permissions().mode() & 0o777, 0o700);
         }
-        let again = with_file_fallback(Err(unavailable()), &path).unwrap();
+        let again = with_file_fallback(Err(unavailable()), &path, &store_marker(&path)).unwrap();
         assert_eq!(first.verifying_key(), again.verifying_key(), "the same identity on the next launch");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// The identity was enrolled while the store was unavailable (kept in the file); the store is
+    /// back and empty. It takes the file's key over instead of making a stranger to the server.
+    #[test]
+    fn a_store_that_comes_back_empty_takes_over_the_enrolled_file_key() {
+        let dir = std::env::temp_dir().join(format!("rune-identity-return-{}", rand::random::<u64>()));
+        let file = dir.join("desktop-identity.pem");
+        let missing_cli = dir.join("cli").join("id_ed25519");
+        let enrolled = with_file_fallback(Err(unavailable()), &file, &store_marker(&file)).unwrap();
+        let entry = mock_entry();
+        let now = load_or_initialize(&entry, &[&missing_cli, &file]).unwrap();
+        assert_eq!(now.verifying_key(), enrolled.verifying_key(), "the same identity, now in the store");
+        assert_eq!(read(&entry).unwrap().unwrap().verifying_key(), enrolled.verifying_key());
+        // A CLI key still comes first.
+        let cli = dir.join("cli-key");
+        let cli_key = SigningKey::from_bytes(&[9; 32]);
+        super::super::super::paths::write_atomic(&cli, cli_key.to_pkcs8_pem(LineEnding::LF).unwrap().as_bytes(), true)
+            .unwrap();
+        let fresh = mock_entry();
+        assert_eq!(load_or_initialize(&fresh, &[&cli, &file]).unwrap().verifying_key(), cli_key.verifying_key());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// The reverse: enrolled from the store, which is briefly unavailable on a later launch. No
+    /// second identity is made in a file; the failure says to wait for the store.
+    #[test]
+    fn an_enrolled_store_key_that_is_briefly_unavailable_is_not_replaced() {
+        let dir = std::env::temp_dir().join(format!("rune-identity-away-{}", rand::random::<u64>()));
+        let file = dir.join("desktop-identity.pem");
+        let marker = store_marker(&file);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(&marker, b"in the store").unwrap();
+        let failure = with_file_fallback(Err(unavailable()), &file, &marker).unwrap_err();
+        assert!(failure.message.contains("a new one has not been made"), "{}", failure.message);
+        assert!(!file.exists(), "no identity file was made");
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -298,12 +378,12 @@ mod tests {
         let path = dir.join("desktop-identity.pem");
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(&path, b"not a key").unwrap();
-        let failure = with_file_fallback(Err(unavailable()), &path).unwrap_err();
+        let failure = with_file_fallback(Err(unavailable()), &path, &store_marker(&path)).unwrap_err();
         assert!(failure.message.contains("has not been replaced"), "{}", failure.message);
         assert_eq!(std::fs::read(&path).unwrap(), b"not a key");
         // A store that holds an invalid key is not "unavailable": no file is made.
         let other = dir.join("other.pem");
-        assert!(with_file_fallback(Err(Error::Invalid.failure()), &other).is_err());
+        assert!(with_file_fallback(Err(Error::Invalid.failure()), &other, &store_marker(&other)).is_err());
         assert!(!other.exists());
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -312,12 +392,12 @@ mod tests {
     fn generates_only_in_the_store_and_protects_an_invalid_saved_key() {
         let entry = mock_entry();
         let legacy = std::env::temp_dir().join(format!("rune-no-legacy-{}", rand::random::<u64>()));
-        let key = load_or_initialize(&entry, &legacy).unwrap();
+        let key = load_or_initialize(&entry, &[&legacy]).unwrap();
         assert!(!legacy.exists());
         assert_eq!(read(&entry).unwrap().unwrap().verifying_key(), key.verifying_key());
 
         entry.set_secret(b"invalid").unwrap();
-        assert!(load_or_initialize(&entry, &legacy).is_err());
+        assert!(load_or_initialize(&entry, &[&legacy]).is_err());
         assert_eq!(entry.get_secret().unwrap(), b"invalid");
     }
 
@@ -328,7 +408,7 @@ mod tests {
         let service = "ai.discobox.tests.rune-identity";
         let entry = Entry::new(service, &account).unwrap();
         let legacy = std::env::temp_dir().join(&account);
-        let public = load_or_initialize(&entry, &legacy).unwrap().verifying_key();
+        let public = load_or_initialize(&entry, &[&legacy]).unwrap().verifying_key();
         let same_entry = Entry::new(service, &account).unwrap();
         let loaded = read(&same_entry).unwrap();
         same_entry.delete_credential().unwrap();
@@ -372,22 +452,22 @@ mod tests {
         let unreadable = Entry::new_with_credential(Box::new(Locked { readable: false }));
 
         // Reading the store fails.
-        assert_eq!(step_of(load_or_initialize(&unreadable, &none)), Step::KeyRead);
+        assert_eq!(step_of(load_or_initialize(&unreadable, &[&none])), Step::KeyRead);
         // An empty store that won't take a new key: creating.
-        assert_eq!(step_of(load_or_initialize(&readable, &none)), Step::KeyCreate);
+        assert_eq!(step_of(load_or_initialize(&readable, &[&none])), Step::KeyCreate);
         // An empty store that won't take the CLI's key: importing.
         let cli = dir.join("id_ed25519");
         let pem = SigningKey::from_bytes(&[9; 32]).to_pkcs8_pem(LineEnding::LF).unwrap();
         super::super::super::paths::write_atomic(&cli, pem.as_bytes(), true).unwrap();
-        assert_eq!(step_of(load_or_initialize(&readable, &cli)), Step::KeyImport);
+        assert_eq!(step_of(load_or_initialize(&readable, &[&cli])), Step::KeyImport);
         // A CLI key that isn't a key: importing, and it isn't replaced.
         let broken = dir.join("broken");
         super::super::super::paths::write_atomic(&broken, b"not a key", true).unwrap();
-        assert_eq!(step_of(load_or_initialize(&mock_entry(), &broken)), Step::KeyImport);
+        assert_eq!(step_of(load_or_initialize(&mock_entry(), &[&broken])), Step::KeyImport);
         // A saved key that isn't one: reading.
         let entry = mock_entry();
         entry.set_secret(b"invalid").unwrap();
-        assert_eq!(step_of(load_or_initialize(&entry, &none)), Step::KeyRead);
+        assert_eq!(step_of(load_or_initialize(&entry, &[&none])), Step::KeyRead);
         // With no CLI key to fall back on, the failure the person sees is the store's.
         let failure = with_legacy_fallback(Err(Error::Store(keyring::Error::NoEntry)), &none).unwrap_err();
         assert_eq!(failure.step, Step::KeyRead);
