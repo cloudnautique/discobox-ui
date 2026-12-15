@@ -450,3 +450,23 @@ pub(crate) fn settings() -> Scenes<crate::settings::Settings> {
 pub(crate) fn harness() -> Scenes<crate::settings::Settings> {
     settings_table::HARNESS
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `.github/scripts/rune_snapshots.py` refuses a window whose scene list names one twice.
+    fn unique<S>(window: &str, scenes: Scenes<S>) {
+        let mut seen = std::collections::BTreeSet::new();
+        for (name, _) in scenes {
+            assert!(seen.insert(*name), "{window}: scene {name:?} is registered twice");
+        }
+    }
+
+    #[test]
+    fn no_window_registers_a_scene_twice() {
+        unique("main", main());
+        unique("settings", settings());
+        unique("harness", harness());
+    }
+}

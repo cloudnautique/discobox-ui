@@ -238,7 +238,7 @@ pub(super) const SCENES: Scenes<State> = &[
             diff: Some("-owner: you\n+owner: acme\n-  forkOwner: you-bot\n+  forkOwner: acme-bot\n".into()),
         });
     }),
-    ("shell-onboarding-proposal", |s| {
+    ("shell-onboarding-proposal-files", |s| {
         managers_scene(s, None);
         s.jobs.set_inline(true);
         s.open_onboarding(features::onboarding::Step::Harness);
