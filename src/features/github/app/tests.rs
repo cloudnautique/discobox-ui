@@ -196,7 +196,7 @@ fn the_manifest_asks_for_administration_only_when_ticked_and_the_card_names_ever
 #[tokio::test]
 async fn the_manifest_flow_ends_with_only_the_client_id() {
     let fake = fake(vec![(
-        "/app-manifests/0123456789abcdef0123/conversions",
+        "/app-manifests/0123456789abcdef0123456789abcdef01234567/conversions",
         201,
         r#"{"id":1,"slug":"discobox-me","name":"discobox-me","client_id":"Iv23abc","client_secret":"S","pem":"P","webhook_secret":"W","html_url":"https://github.com/apps/discobox-me"}"#.into(),
     )])
@@ -215,7 +215,7 @@ async fn the_manifest_flow_ends_with_only_the_client_id() {
         http.get(format!("http://127.0.0.1:{}/callback?code=bad&state=nope", listener.port)).send().await.unwrap();
     assert_eq!(wrong.status().as_u16(), 400);
     // A code that isn't the shape GitHub gives is refused and doesn't end the wait.
-    for odd in ["abc", "ZZZZZZZZZZZZZZZZZZZZ", "0123456789abcdef012%2e"] {
+    for odd in ["..", "a%2fb", "0123456789abcdef012%2e", "a.b"] {
         let refused = http
             .get(format!("http://127.0.0.1:{}/callback?code={odd}&state={}", listener.port, listener.state))
             .send()
@@ -228,7 +228,7 @@ async fn the_manifest_flow_ends_with_only_the_client_id() {
     let right = tokio::time::timeout(
         Duration::from_secs(2),
         http.get(format!(
-            "http://127.0.0.1:{}/callback?code=0123456789abcdef0123&state={}",
+            "http://127.0.0.1:{}/callback?code=0123456789abcdef0123456789abcdef01234567&state={}",
             listener.port, listener.state
         ))
         .send(),
@@ -238,7 +238,7 @@ async fn the_manifest_flow_ends_with_only_the_client_id() {
     .unwrap();
     assert_eq!(right.status().as_u16(), 200);
     let code = listener.code.await.unwrap();
-    assert_eq!(code, "0123456789abcdef0123");
+    assert_eq!(code, "0123456789abcdef0123456789abcdef01234567");
     // An app that isn't the one asked for is not used.
     let other = convert(&fake.endpoints, &code, "some-other-app").await.unwrap_err();
     assert!(other.contains("not “some-other-app”"), "{other}");
@@ -383,4 +383,14 @@ fn an_answer_is_read_down_to_the_fields_this_app_needs() {
     }
     assert_eq!(read_answer(b"[1,2]"), Value::Null);
     assert_eq!(read_answer(b"not json"), Value::Null);
+}
+
+#[test]
+fn a_code_is_the_forty_hex_characters_github_sends_and_nothing_that_could_leave_the_path() {
+    use super::listener::is_code;
+    assert!(is_code("0123456789abcdef0123456789abcdef01234567"), "GitHub's real length");
+    assert!(is_code("Ab_-9"));
+    for bad in ["", "a/b", "a b", "..", "a?b=c", "a%2fb", &"a".repeat(101)] {
+        assert!(!is_code(bad), "{bad:?}");
+    }
 }

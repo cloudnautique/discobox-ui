@@ -52,9 +52,11 @@ struct Shared {
     start_key: Option<String>,
 }
 
-/// A code GitHub redirects back with: lower-case hex, 20 characters. Anything else is not it.
-fn is_code(code: &str) -> bool {
-    code.len() == 20 && code.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+/// A code GitHub redirects back with: GitHub sends 40 hex characters or more and documents no
+/// format, so any short run of URL-safe characters is accepted (it goes into a path, never a shell
+/// or a query). Anything else is not it.
+pub(super) fn is_code(code: &str) -> bool {
+    (1..=100).contains(&code.len()) && code.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
 fn random_hex() -> String {
