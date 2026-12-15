@@ -350,9 +350,11 @@ pub fn reaches_github(secret: &Value) -> bool {
         .any(|r| r["hosts"].as_array().into_iter().flatten().filter_map(Value::as_str).any(is_github_host))
 }
 
-/// A secret the GitHub section owns: named `github-…`, or sent to GitHub.
+/// A secret the GitHub section owns: sent to GitHub, or named `github-…` when no host is known.
+/// A name alone never claims a secret whose host is known and is not GitHub's: that one is a
+/// credential like any other and stays in the Credentials list.
 pub fn is_github_secret(name: &str, host: &str) -> bool {
-    name.starts_with("github-") || is_github_host(host)
+    if host.trim().is_empty() { name.starts_with("github-") } else { is_github_host(host) }
 }
 
 /// What the accounts need from the window that shows them.
@@ -1481,6 +1483,12 @@ mod tests {
         assert!(accounts_of(&[secret("github-x", "evil.example")], &[]).is_empty());
         assert_eq!(accounts_of(&[secret("my-token", "api.github.com")], &[]).len(), 1);
         assert!(!is_github_secret("my-token", "evilgithub.com") && is_github_secret("my-token", "github.com"));
+        // A name alone claims a secret only while its host is unknown.
+        assert!(is_github_secret("github-acme", "") && !is_github_secret("my-token", ""));
+        assert!(
+            !is_github_secret("github-deploy", "registry.example.com"),
+            "a github- name on another host is still a credential of its own"
+        );
     }
 
     /// A login is linked to its App only once it has been saved, and only on the computer it was
