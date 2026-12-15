@@ -290,6 +290,22 @@ impl Onboarding {
         self.ready_signature(v)
     }
 
+    /// What the card and the sheet confirm, as one string, for the key, the second the sheet
+    /// ignores *Create it*, and the create itself: the proposal on screen, the GitHub choice and
+    /// the secret it names, the harness the manager would run (read from the agent's box), and how
+    /// often a pasted token was edited (never the token) (cx4:t3, t4, t19).
+    pub fn confirmation(&self, v: &View, github: &crate::features::github::Github) -> Option<String> {
+        let signature = self.ready_signature(v)?;
+        let harness = self.agent.as_ref().and_then(|a| v.find_box(a)).and_then(|b| b.config.harness_config_id.clone());
+        serde_json::to_string(&serde_json::json!([
+            signature,
+            format!("{:?}", github.choice()),
+            github.token_revision(),
+            harness
+        ]))
+        .ok()
+    }
+
     /// A proposal is ready to ask for access to GitHub: its choices can be read.
     pub fn wants_secrets(&self) -> bool {
         self.agent.is_some() && self.proposal.as_ref().is_some_and(Proposal::can_create)

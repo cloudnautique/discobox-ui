@@ -410,7 +410,7 @@ impl Onboarding {
 
     /// Notes that a request for the onboarding box has been seen, so *Read access* can settle, and
     /// reads the agent's proposal while its conversation shows.
-    pub fn tick(&mut self, cx: &mut Cx) {
+    pub fn tick(&mut self, cx: &mut Cx, github: &crate::features::github::Github) {
         let Some(agent) = self.agent.clone() else { return };
         let now = cx.now;
         if cx.view().approvals_for_box(&agent.host, &agent.id) > 0 {
@@ -427,7 +427,7 @@ impl Onboarding {
             }
         }
         // The agent marked the proposal ready: ask, over whatever page shows (once for each).
-        if let Some(sig) = self.ready_signature(&cx.view())
+        if let Some(sig) = self.confirmation(&cx.view(), github)
             && self.sheet_seen.as_ref() != Some(&sig)
         {
             self.sheet_seen = Some(sig);

@@ -302,6 +302,9 @@ pub struct ProposalCard {
     pub files: Vec<String>,
     /// What the card shows, for *Create it* to send back: a proposal that changed since isn't made.
     pub signature: String,
+    /// Key suffix of *Create it* (`ui::bound::suffix`): a press begun on one confirmation can't land
+    /// on another.
+    pub bind: String,
 }
 
 /// How the manager gets GitHub, on the proposal card.
@@ -437,6 +440,7 @@ pub fn agent_step(s: &State, h: &crate::app::Host, b: &crate::model::Sandbox, an
     } else {
         old_so_far
     };
+    let signature = s.confirmation().unwrap_or_default();
     let github = {
         use crate::features::github::{Choice, Progress, grants};
         let g = &s.github;
@@ -495,7 +499,8 @@ pub fn agent_step(s: &State, h: &crate::app::Host, b: &crate::model::Sandbox, an
         note: o.create_error().clone(),
         files_note: o.files_note().clone(),
         files: file_lines(&p.files),
-        signature: s.onboarding.signature(&s.view()).unwrap_or_default(),
+        bind: crate::ui::bound::suffix(&[&signature]),
+        signature,
     });
     let target = crate::app::BoxRef::new(h.id(), &b.id);
     let (resting, can_start) = if b.has_running_runtime() {

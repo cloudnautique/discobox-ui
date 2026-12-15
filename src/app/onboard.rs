@@ -44,7 +44,9 @@ impl State {
 
     /// Notes requests, reads the proposal and the secrets while the conversation shows (every tick).
     pub(crate) fn tick_onboarding(&mut self) {
-        self.onboard(|o, cx| o.tick(cx));
+        let mut cx = crate::cx!(self);
+        self.onboarding.tick(&mut cx, &self.github);
+        self.settle();
         if self.onboarding.wants_secrets() {
             let host = self.onboarding.agent().as_ref().map(|a| a.host.clone());
             let mut cx = crate::cx!(self);
@@ -135,22 +137,27 @@ impl State {
         self.onboard(|o, cx| o.resume(cx));
     }
 
+    /// What the card and the sheet would confirm now (`Onboarding::confirmation`).
+    pub fn confirmation(&self) -> Option<String> {
+        self.onboarding.confirmation(&self.view(), &self.github)
+    }
+
     /// *Create it* for the proposal on screen, as its card sends it (tests, scenes).
     pub fn create_proposed_manager(&mut self) {
-        let shown = self.onboarding.signature(&self.view());
+        let shown = self.confirmation();
         self.act_onboarding(OnboardingAction::Create { shown });
     }
 
-    /// *Create it* on the sheet, which was drawn for the proposal `shown`. The sheet ignores it
-    /// for a second after it opens, so an Enter meant for something else confirms nothing.
-    pub fn confirm_proposal_sheet(&mut self, shown: String, credential: String) {
-        // The GitHub choice the sheet was drawn with is part of what was shown.
-        if credential != format!("{:?}", self.github.choice()) {
-            self.onboarding.refuse_create("The GitHub choice changed. Look at the proposal again.");
+    /// *Create it* on the sheet, which was drawn for `confirmation`. The sheet ignores it for a
+    /// second after it opens (or after what it confirms changes), so an Enter meant for something
+    /// else confirms nothing.
+    pub fn confirm_proposal_sheet(&mut self, confirmation: String) {
+        if self.confirmation().as_deref() != Some(confirmation.as_str()) {
+            self.onboarding.refuse_create("The proposal or its GitHub choice changed. Look at it again.");
             return;
         }
         if self.onboarding.sheet_armed(self.now) {
-            self.act_onboarding(OnboardingAction::Create { shown: Some(shown) });
+            self.act_onboarding(OnboardingAction::Create { shown: Some(confirmation) });
         }
     }
 

@@ -55,6 +55,9 @@ pub struct Github {
     secrets: Vec<(String, String)>,
     secrets_read: bool,
     token: rune::TextEdit,
+    /// How many times the pasted token was edited. A count, never the token: it lets what the
+    /// person confirmed say the token changed under it (cx4:t4).
+    token_revision: u64,
     progress: Progress,
     /// The secret made from the pasted token, id and name. It exists before the manager does, so
     /// when the create fails it is kept for *Try again*, or deleted on request.
@@ -88,6 +91,7 @@ impl Github {
 
     /// For the field's `on_edit`.
     pub fn token_mut(&mut self) -> &mut rune::TextEdit {
+        self.token_revision += 1;
         &mut self.token
     }
 
@@ -120,7 +124,12 @@ impl Github {
         self.secrets_read
     }
 
+    pub fn token_revision(&self) -> u64 {
+        self.token_revision
+    }
+
     pub fn set_token(&mut self, token: &str) {
+        self.token_revision += 1;
         self.token.replace_text(token);
     }
 }

@@ -335,9 +335,9 @@ fn a_create_that_carries_no_signature_is_refused() {
     assert!(s.onboarding.create_error().is_some(), "it says to look again");
     // The sheet's own button sends what it drew, so the proposal still goes through.
     let mut s = proposed_step();
-    let shown = s.onboarding.signature(&s.view()).expect("a ready proposal has one");
+    let shown = s.confirmation().expect("a ready proposal has one");
     s.now = 1000.0;
-    s.confirm_proposal_sheet(shown, credential(&s));
+    s.confirm_proposal_sheet(shown);
     assert!(s.onboarding.creating());
 }
 
@@ -346,14 +346,14 @@ fn a_create_that_carries_no_signature_is_refused() {
 #[test]
 fn the_sheet_ignores_create_for_a_second_after_it_opens() {
     let mut s = proposed_step();
-    let shown = s.onboarding.signature(&s.view()).unwrap();
+    let shown = s.confirmation().unwrap();
     s.dismiss_proposal_sheet();
     s.tick(2000.0);
     s.review_proposal();
     assert!(s.onboarding.sheet());
     for (at, creates) in [(2000.0, false), (2000.5, false), (2000.999, false), (2001.0, true)] {
         s.now = at;
-        s.confirm_proposal_sheet(shown.clone(), credential(&s));
+        s.confirm_proposal_sheet(shown.clone());
         assert_eq!(s.onboarding.creating(), creates, "at {at}");
     }
 }
@@ -362,12 +362,12 @@ fn the_sheet_ignores_create_for_a_second_after_it_opens() {
 #[test]
 fn the_sheet_creates_only_the_proposal_it_drew() {
     let mut s = proposed_step();
-    let shown = s.onboarding.signature(&s.view()).unwrap();
+    let shown = s.confirmation().unwrap();
     let mut changed = ready("lab-manager");
     changed.job = "something else entirely".into();
     s.onboarding.set_proposal(Some(changed));
     s.now = 5000.0;
-    s.confirm_proposal_sheet(shown, credential(&s));
+    s.confirm_proposal_sheet(shown);
     assert!(!s.onboarding.creating());
     assert!(s.onboarding.create_error().as_deref().is_some_and(|e| e.contains("changed")));
 }
@@ -388,10 +388,6 @@ fn create_it_changes_key_when_the_proposal_changes() {
     rt.frame(0.75);
     let after = key_starting(&rt, "proposal-create~").expect("Create it is drawn");
     assert_ne!(before, after);
-}
-
-fn credential(s: &State) -> String {
-    format!("{:?}", s.github.choice())
 }
 
 /// cx3:t7. A text that holds the old separator can't make two different proposals alike.
@@ -425,12 +421,12 @@ fn a_proposal_replaced_under_an_open_sheet_gets_its_second_again() {
     // One second on: before the next read of the agent's folder, so the replacement stands.
     s.now = 3001.0;
     s.tick_onboarding();
-    let drawn = s.onboarding.signature(&s.view()).unwrap();
+    let drawn = s.confirmation().unwrap();
     s.now = 3001.5;
-    s.confirm_proposal_sheet(drawn.clone(), credential(&s));
+    s.confirm_proposal_sheet(drawn.clone());
     assert!(!s.onboarding.creating(), "Enter in flight right after the replacement confirms nothing");
     s.now = 3002.0;
-    s.confirm_proposal_sheet(drawn, credential(&s));
+    s.confirm_proposal_sheet(drawn);
     assert!(s.onboarding.creating(), "a second later it counts");
 }
 
@@ -438,12 +434,11 @@ fn a_proposal_replaced_under_an_open_sheet_gets_its_second_again() {
 #[test]
 fn a_changed_github_choice_refuses_the_drawn_create() {
     let mut s = proposed_step();
-    let shown = s.onboarding.signature(&s.view()).unwrap();
-    let drawn = credential(&s);
+    let shown = s.confirmation().unwrap();
     s.github.set_secrets(vec![("sec".into(), "github-x".into())], true);
     s.act_github(crate::features::github::GithubAction::Choose { choice: "sec".into() });
     s.now = 5000.0;
-    s.confirm_proposal_sheet(shown, drawn);
+    s.confirm_proposal_sheet(shown);
     assert!(!s.onboarding.creating());
     assert!(s.onboarding.create_error().as_deref().is_some_and(|e| e.contains("GitHub choice changed")));
 }
@@ -463,11 +458,79 @@ fn a_proposal_that_hides_and_shows_again_opens_an_unarmed_sheet() {
     s.now = 3020.0;
     s.tick_onboarding();
     assert!(s.onboarding.sheet(), "ready again opens it");
-    let drawn = s.onboarding.signature(&s.view()).unwrap();
+    let drawn = s.confirmation().unwrap();
     s.now = 3020.3;
-    s.confirm_proposal_sheet(drawn.clone(), credential(&s));
+    s.confirm_proposal_sheet(drawn.clone());
     assert!(!s.onboarding.creating(), "Enter right after it reopened confirms nothing");
     s.now = 3021.0;
-    s.confirm_proposal_sheet(drawn, credential(&s));
+    s.confirm_proposal_sheet(drawn);
     assert!(s.onboarding.creating());
+}
+
+/// cx4:t3, t4, t19. Paste a token, hold Create it, edit the token (or change the choice), release:
+/// the press lands on nothing, and the control's key moved with what it confirms. The token itself
+/// is never in a key.
+#[test]
+fn a_held_create_it_does_not_land_after_the_token_or_the_choice_changes() {
+    use crate::features::github::GithubAction;
+    for edit in ["token", "choice"] {
+        let mut s = proposed_step();
+        s.act_github(GithubAction::Choose { choice: "paste".into() });
+        s.github.set_token("ghp_first_secret_value");
+        s.tick(3000.0);
+        let mut rt = runtime(s);
+        rt.state.now = 3100.0;
+        rt.frame(3100.1);
+        let before = key_starting(&rt, "proposal-create~").expect("Create it is drawn");
+        assert!(!before.contains("ghp_"), "no token in a key: {before}");
+        let (x, y) = rt.find(&before).unwrap();
+        rt.pointer_down(x, y);
+        if edit == "token" {
+            rt.state.github.set_token("ghp_second_secret_value");
+        } else {
+            rt.state.act_github(GithubAction::Choose { choice: "none".into() });
+        }
+        rt.invalidate();
+        rt.frame(3100.2);
+        rt.pointer_up(x, y);
+        rt.frame(3100.3);
+        assert!(!rt.state.onboarding.creating(), "{edit}: the held press confirmed nothing");
+        let after = key_starting(&rt, "proposal-create~").expect("drawn again");
+        assert_ne!(before, after, "{edit}");
+    }
+}
+
+fn card_bind(s: &State) -> String {
+    let (h, b) = crate::ui::psycho::onboarding::agent_box(s).expect("the agent's box");
+    crate::ui::psycho::onboarding::agent_step(s, h, b, false).proposal.expect("the proposal card").bind
+}
+
+/// The second the sheet ignores Create it starts again when the token is edited or the choice
+/// changes, and the card's Create it is bound to the same confirmation.
+#[test]
+fn a_token_edit_gives_the_sheet_its_second_again_and_moves_the_cards_key() {
+    use crate::features::github::GithubAction;
+    let mut s = proposed_step();
+    s.act_github(GithubAction::Choose { choice: "paste".into() });
+    s.github.set_token("ghp_first_secret_value");
+    s.tick(3000.0);
+    assert!(s.onboarding.sheet_armed(3005.0));
+    let before = card_bind(&s);
+    s.github.set_token("ghp_second_secret_value");
+    s.now = 3010.0;
+    s.tick_onboarding();
+    assert!(!s.onboarding.sheet_armed(3010.5), "an edit restarts the guard");
+    assert!(s.onboarding.sheet_armed(3011.0));
+    assert_ne!(before, card_bind(&s));
+}
+
+/// cx4:t19. The harness the manager would run is part of what is confirmed.
+#[test]
+fn the_effective_harness_is_part_of_the_confirmation() {
+    let mut s = proposed_step();
+    let before = s.confirmation().unwrap();
+    let agent = s.onboarding.agent().clone().unwrap();
+    s.hosts[0].boxes_mut().iter_mut().find(|b| b.id == agent.id).unwrap().config.harness_config_id =
+        Some("another-harness".into());
+    assert_ne!(before, s.confirmation().unwrap());
 }

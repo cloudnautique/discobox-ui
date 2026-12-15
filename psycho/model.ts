@@ -1896,7 +1896,12 @@ files: Array<string>,
 /**
  * What the card shows, for *Create it* to send back: a proposal that changed since isn't made.
  */
-signature: string, };
+signature: string, 
+/**
+ * Key suffix of *Create it* (`ui::bound::suffix`): a press begun on one confirmation can't land
+ * on another.
+ */
+bind: string, };
 
 /**
  * One quota window's bar.
