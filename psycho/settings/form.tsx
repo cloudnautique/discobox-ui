@@ -18,15 +18,6 @@ export function Line(p: { label: string; control: Child; caption?: string }) {
   );
 }
 
-/** A row that is only words. */
-export function Note({ text }: { text: string }) {
-  return (
-    <col px={12} py={9}>
-      <Caption fullWidth text={text} />
-    </col>
-  );
-}
-
 export function Switch(p: { name: string; pref: Pref; on: boolean; enabled?: boolean }) {
   return (
     <switch name={p.name} label={p.name} on={p.on} enabled={p.enabled ?? true}

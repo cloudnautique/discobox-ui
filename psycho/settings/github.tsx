@@ -4,10 +4,10 @@
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
 import type { AccountRow, AppRow, CatalogPage, FlowModel, GithubModel } from "../model";
-import { Note } from "./form";
 import { CALLOUT_SEMIBOLD, CAPTION, HEADLINE } from "../kit/text";
 import { Button } from "../kit/buttons";
 import { Section } from "../kit/cards";
+import { Note } from "../kit/notes";
 
 const INTRO =
   "The GitHub logins Discobox can act as. Connect one by signing in on github.com; the computer keeps it signed in, so boxes keep working with this app closed.";
@@ -308,7 +308,7 @@ export function github(m: GithubModel, c: CatalogPage): Child[] {
   if (m.flow !== undefined) out.push(<Device f={m.flow} m={m} />);
   if (m.tokenForm) out.push(<TokenForm />);
   out.push(
-    <Section variant="grouped" rows={m.accounts.length > 0 ? m.accounts.map((a) => <Account a={a} />) : [<Note text="No GitHub accounts yet. Connect one to give boxes access as you, or as a bot." />]} />,
+    <Section variant="grouped" rows={m.accounts.length > 0 ? m.accounts.map((a) => <Account a={a} />) : [<Note variant="form">{"No GitHub accounts yet. Connect one to give boxes access as you, or as a bot."}</Note>]} />,
   );
   if (m.demo) {
     out.push(<row><Button key="break" title="Simulate a login ending" help="Demo only" onPress={() => dispatch({ type: "identityBreak" })} /></row>);

@@ -3,10 +3,11 @@
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
 import type { SettingsModel } from "../model";
-import { Form, Line, Note } from "./form";
+import { Form, Line } from "./form";
 import { CAPTION } from "../kit/text";
 import { Button } from "../kit/buttons";
 import { Section } from "../kit/cards";
+import { Note } from "../kit/notes";
 
 /** A binding row: its title, the field, and the field's error beneath when it has one. */
 function Binding(p: { title: string; field: string; error?: string }) {
@@ -33,13 +34,13 @@ export function keybindings(m: SettingsModel) {
     <Binding title={s.title} field={`shortcut-${s.id}`} {...errorProp(s.error)} />
   ));
   shortcuts.push(
-    <Note text={`Use ${example}. Modifiers: ${modifiers}. Leave blank to disable. These shortcuts also work in search fields.`} />,
+    <Note variant="form">{`Use ${example}. Modifiers: ${modifiers}. Leave blank to disable. These shortcuts also work in search fields.`}</Note>,
   );
   const commands: Child[] = k.commands.map((c, i) => (
     <Binding title={c.title} field={`command-${i}`} {...errorProp(c.error)} />
   ));
   commands.push(
-    <Note text="Case matters: A means Shift-A. Separate successive keys with spaces (S 0), alternatives with commas (h, left). Leave blank to unbind. Digits 1–9 select terminal tabs." />,
+    <Note variant="form">{"Case matters: A means Shift-A. Separate successive keys with spaces (S 0), alternatives with commas (h, left). Leave blank to unbind. Digits 1–9 select terminal tabs."}</Note>,
   );
   const leader = `Control–${k.leader.toUpperCase()}`;
   return (
@@ -53,7 +54,7 @@ export function keybindings(m: SettingsModel) {
         ]} />,
         <Section variant="grouped" title="Commands" rows={commands} />,
         <Section variant="grouped" rows={[
-          <Note text="Use Open tools for box tools, advanced review, and additional agent sessions. Use the box’s action menu for start, stop, archive, repair, and upgrade. Command keys are handled by this app and are not forwarded to the remote shell." />,
+          <Note variant="form">{"Use Open tools for box tools, advanced review, and additional agent sessions. Use the box’s action menu for start, stop, archive, repair, and upgrade. Command keys are handled by this app and are not forwarded to the remote shell."}</Note>,
         ]} />,
       ]}</Form>
       <col w="full" px={20} py={14} gap={8} fill="chrome">

@@ -8,17 +8,10 @@ import type {
   ConfigFile, Diff, FileChange, FileFlag, FileGroupKind, HarnessDetails, HarnessModel, HarnessReview, LoginChange,
   LoginKind, Receipt, SavedLogin,
 } from "../model";
-import { CALLOUT, CALLOUT_SECONDARY, CAPTION, Label, MONO_CAPTION } from "../kit/text";
+import { CAPTION, Label, MONO_CAPTION } from "../kit/text";
 import { Button } from "../kit/buttons";
 import { Card } from "../kit/cards";
-
-function Note({ text }: { text: string }) {
-  return <text {...CALLOUT_SECONDARY} wrap>{text}</text>;
-}
-
-function Warning({ text }: { text: string }) {
-  return <text {...CALLOUT} color="warning" wrap selectable>{text}</text>;
-}
+import { Note, Warning } from "../kit/notes";
 
 /** A button that shows its section's detail beneath it while expanded. */
 function Disclose(p: { name: string; title: string; expanded: boolean; children?: Child }) {
@@ -77,10 +70,10 @@ function Login({ login }: { login: SavedLogin }) {
   return (
     <Disclose name={login.key} title={login.name ?? "Saved credential"} expanded={login.expanded}>
       <col gap={5}>
-        <Note text={status} />
-        <Note text={`Environment variable · ${login.envVar}`} />
-        <Note text={`Shared access · ${access}`} />
-        <Note text={description} />
+        <Note>{status}</Note>
+        <Note>{`Environment variable · ${login.envVar}`}</Note>
+        <Note>{`Shared access · ${access}`}</Note>
+        <Note>{description}</Note>
       </col>
     </Disclose>
   );
@@ -98,28 +91,28 @@ function details(m: HarnessModel, d: HarnessDetails): Child[] {
   const logins: Child[] = d.logins.length === 0
     ? [
       <Label variant="wrapped">No shared login saved</Label>,
-      <Note text="Sign in inside a box, then save its login here for other boxes using this harness." />,
+      <Note>{"Sign in inside a box, then save its login here for other boxes using this harness."}</Note>,
     ]
     : d.logins.map((login) => <Login login={login} />);
-  if (d.notice !== undefined) logins.push(<Note text={d.notice} />);
+  if (d.notice !== undefined) logins.push(<Note>{d.notice}</Note>);
   const files: Child[] = [];
   for (const g of d.groups) {
-    files.push(<Note text={`${GROUPS[g.group]} · ${g.files.length === 0 ? "None" : g.files.length}`} />);
+    files.push(<Note>{`${GROUPS[g.group]} · ${g.files.length === 0 ? "None" : g.files.length}`}</Note>);
     files.push(...g.files.map((file) => <File file={file} />));
   }
-  if (d.bundle !== undefined) files.push(<Note text={`Software bundle · ${d.bundle}`} />);
-  if (d.extends !== undefined) files.push(<Note text={`Based on · ${d.extends}`} />);
-  if (d.image !== undefined) files.push(<Note text={`Image · ${d.image}`} />);
+  if (d.bundle !== undefined) files.push(<Note>{`Software bundle · ${d.bundle}`}</Note>);
+  if (d.extends !== undefined) files.push(<Note>{`Based on · ${d.extends}`}</Note>);
+  if (d.image !== undefined) files.push(<Note>{`Image · ${d.image}`}</Note>);
   return [
     <Card variant="inset" title="Saved login">{logins}</Card>,
     <Card variant="inset" title="Configuration">{files}</Card>,
     <Card variant="inset" title="New box defaults">
       <Toggle name="manager-default" title="Enable Discobox API access" on={d.managerDefault}
         disabled={m.blocked || m.legacy} onPress={() => dispatch({ type: "toggleHarnessManagerDefault" })} />
-      <Note text={m.legacy
+      <Note>{m.legacy
         ? "Update this host’s Discobox server to enable manager access at launch."
-        : "New boxes can act as managers: discover boxes, create children and manage boxes they lead, within Discobox’s permissions. This grants no credential access."} />
-      <Note text="Default in this app for this computer, project and harness. You can override it in New Box. Changing it does not change existing boxes or another account variant." />
+        : "New boxes can act as managers: discover boxes, create children and manage boxes they lead, within Discobox’s permissions. This grants no credential access."}</Note>
+      <Note>{"Default in this app for this computer, project and harness. You can override it in New Box. Changing it does not change existing boxes or another account variant."}</Note>
     </Card>,
     d.showMakeDefault && (
       <Button key="harness-make-default" title="Make Default" disabled={!d.makeDefaultEnabled}
@@ -135,7 +128,7 @@ function overview(m: HarnessModel): Child[] {
     const [title, message] = RECEIPTS[m.receipt](m);
     out.push(
       <Card variant="inset" title={title}>
-        <Note text={message} />
+        <Note>{message}</Note>
         {m.receipt === "savedHandoffPending" && (
           <Button key="harness-check-update" title="Check box update" disabled={m.blocked}
             onPress={() => dispatch({ type: "reviewHarness" })} />
@@ -157,7 +150,7 @@ function overview(m: HarnessModel): Child[] {
             onPress={() => dispatch({ type: "reviewHarness" })} />
         </row>
       ) : (
-        <Note text={m.busy ? "Loading running boxes…" : "Start a box with this harness to sign in or change its settings."} />
+        <Note>{m.busy ? "Loading running boxes…" : "Start a box with this harness to sign in or change its settings."}</Note>
       )}
       {m.demo && (
         <Button key="harness-new-box" title="New box to sign in…" disabled={m.blocked || m.legacy}
@@ -218,10 +211,10 @@ function LoginRows({ login }: { login: LoginChange }) {
     .join(" · ");
   return [
     <Label variant="wrapped">{login.account ?? "Shared login"}</Label>,
-    summary !== "" && <Note text={summary} />,
-    <Note text={login.replaces.length === 0
+    summary !== "" && <Note>{summary}</Note>,
+    <Note>{login.replaces.length === 0
       ? "No existing shared login reported for this variable."
-      : `Replaces shared login: ${login.replaces.join(", ")}`} />,
+      : `Replaces shared login: ${login.replaces.join(", ")}`}</Note>,
   ];
 }
 
@@ -229,10 +222,10 @@ function Comparison({ diff }: { diff: Diff }) {
   if (diff.diff === "whole") {
     return (
       <col gap={6}>
-        <Note text="Large file · full versions shown to keep review responsive." />
-        <Note text="Current" />
+        <Note>{"Large file · full versions shown to keep review responsive."}</Note>
+        <Note>{"Current"}</Note>
         <Code text={diff.before} />
-        <Note text="Proposed" />
+        <Note>{"Proposed"}</Note>
         <Code text={diff.after} />
       </col>
     );
@@ -256,12 +249,12 @@ function Comparison({ diff }: { diff: Diff }) {
 
 function FileRows({ file }: { file: FileChange }) {
   const versions: Child[] = [];
-  if (file.shadowed) versions.push(<Note text="A personal override stays active above this saved file." />);
+  if (file.shadowed) versions.push(<Note>{"A personal override stays active above this saved file."}</Note>);
   if (file.delivery !== undefined) {
     const { createOnly, previous } = file.delivery;
-    versions.push(<Note text={`File delivery · ${createOnly ? "Create only when missing" : "May replace an existing file"}`} />);
+    versions.push(<Note>{`File delivery · ${createOnly ? "Create only when missing" : "May replace an existing file"}`}</Note>);
     if (previous !== undefined) {
-      versions.push(<Note text={`Previously: ${previous ? "create only when missing" : "may replace an existing file"}`} />);
+      versions.push(<Note>{`Previously: ${previous ? "create only when missing" : "may replace an existing file"}`}</Note>);
     }
   }
   if (file.diff !== undefined) versions.push(<Comparison diff={file.diff} />);
@@ -275,21 +268,21 @@ function FileRows({ file }: { file: FileChange }) {
 function review(m: HarnessModel, r: HarnessReview): Child[] {
   const out: Child[] = [
     <Label variant="wrapped">{heading(r)}</Label>,
-    <Note text={`Save for ${m.name} · ${m.computer} · project ${m.project}.`} />,
-    <Note text="This updates the shared login and settings for this harness on this server. Other computers and account variants are separate. New boxes receive the saved settings; existing boxes keep their local settings. Replacing a shared login affects boxes already using that credential. Settings may include hooks and commands." />,
+    <Note>{`Save for ${m.name} · ${m.computer} · project ${m.project}.`}</Note>,
+    <Note>{"This updates the shared login and settings for this harness on this server. Other computers and account variants are separate. New boxes receive the saved settings; existing boxes keep their local settings. Replacing a shared login affects boxes already using that credential. Settings may include hooks and commands."}</Note>,
     <Button key="harness-open-source" title="Open source box" disabled={m.blocked}
       onPress={() => dispatch({ type: "openHarnessSource" })} />,
   ];
   const message = explanation(r);
   if (message !== undefined) {
-    out.push(<Note text={message} />);
+    out.push(<Note>{message}</Note>);
     if (r.state === "saved-handoff-pending") {
-      out.push(<Note text="Your changes are saved. You can retry updating the source box without signing in again." />);
+      out.push(<Note>{"Your changes are saved. You can retry updating the source box without signing in again."}</Note>);
     }
   } else if (!r.canSave && !r.canDiscard) {
     out.push(
       <Label variant="wrapped">No changes to save</Label>,
-      <Note text="After signing in or changing settings, wait briefly and check again." />,
+      <Note>{"After signing in or changing settings, wait briefly and check again."}</Note>,
     );
   }
   if (r.logins.length > 0) {
@@ -298,7 +291,7 @@ function review(m: HarnessModel, r: HarnessReview): Child[] {
   if (r.files.length > 0) {
     out.push(<Card variant="inset" title="Configuration changes">{r.files.map((file) => <FileRows file={file} />)}</Card>);
   }
-  out.push(...r.diagnostics.map((message) => <Warning text={message} />));
+  out.push(...r.diagnostics.map((message) => <Warning selectable>{message}</Warning>));
   if (r.canSave) {
     out.push(
       <Toggle name="reviewed-harness"
@@ -314,8 +307,8 @@ function review(m: HarnessModel, r: HarnessReview): Child[] {
 // ---- The body -----------------------------------------------------------------------------------
 
 function trailer(m: HarnessModel): Child {
-  if (m.error !== undefined) return <Warning text={m.error} />;
-  if (m.stale) return <Note text="This computer disconnected or reconnected. Reopen harness management to continue." />;
+  if (m.error !== undefined) return <Warning selectable>{m.error}</Warning>;
+  if (m.stale) return <Note>{"This computer disconnected or reconnected. Reopen harness management to continue."}</Note>;
   return null;
 }
 
@@ -323,7 +316,7 @@ export function harnessBody(_view: unknown, m: HarnessModel) {
   if (m.page === "discard") {
     return (
       <col>
-        <Note text={`Discard the reviewed changes from “${m.source ?? "Selected box"}”? This does not change the shared harness configuration or the box’s local files.`} />
+        <Note>{`Discard the reviewed changes from “${m.source ?? "Selected box"}”? This does not change the shared harness configuration or the box’s local files.`}</Note>
         {trailer(m)}
       </col>
     );

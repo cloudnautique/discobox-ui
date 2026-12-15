@@ -7,15 +7,12 @@ import { dispatch } from "@app";
 import type { Child, IconName } from "@rune/ui";
 import type { NewBoxModel, NewBoxPicker } from "../model";
 import { Hairline } from "../widgets";
-import { CALLOUT, CALLOUT_MEDIUM, CAPTION, Caption, Label } from "../kit/text";
+import { CALLOUT_MEDIUM, CAPTION, Caption, Label } from "../kit/text";
 import { Button } from "../kit/buttons";
+import { Warning } from "../kit/notes";
 
 const CACHE_NOTE =
   "Cache free space is unavailable. A separate cache disk can fill up while the data disk has space.";
-
-function Warning({ children }: { children: string }) {
-  return <text {...CALLOUT} color="warning" wrap>{children}</text>;
-}
 
 /** A menu button that opens one of Rust's popups, dimmed while it can't be pressed. */
 function Picker(p: { name: string; picker: NewBoxPicker; title: string; disabled: boolean }) {

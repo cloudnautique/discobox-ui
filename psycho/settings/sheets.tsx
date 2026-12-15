@@ -3,11 +3,12 @@
 import { dispatch } from "@app";
 import type { Child, IconName } from "@rune/ui";
 import type { EditorModel, SettingsSheet } from "../model";
-import { Line, Note } from "./form";
+import { Line } from "./form";
 import { credential } from "./credential";
 import { Caption, HEADLINE, MONO_CAPTION } from "../kit/text";
 import { Button } from "../kit/buttons";
 import { Section } from "../kit/cards";
+import { Note } from "../kit/notes";
 
 const PLACEHOLDER_LABEL = { remote: "Server address", http: "Server address", socket: "Socket address" };
 
@@ -81,7 +82,7 @@ function editor(e: EditorModel) {
     </col>,
   ];
   if (e.kind === "remote") {
-    rows.push(<Note text="Paste the Discobox address shared by the other computer." />);
+    rows.push(<Note variant="form">{"Paste the Discobox address shared by the other computer."}</Note>);
     rows.push(<Disclosure name="enrollment" title="Authorize this computer" open={e.enrollment}
       onPress={() => dispatch({ type: "toggleEnrollment" })} />);
     if (e.enrollment) rows.push(<Enrollment e={e} />);

@@ -4,13 +4,14 @@
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
 import type { SettingsModel, Theme } from "../model";
-import { Form, Line, Note, Switch } from "./form";
+import { Form, Line, Switch } from "./form";
 import { catalog } from "./catalog";
 import { connections } from "./connections";
 import { keybindings } from "./keybindings";
 import { CAPTION } from "../kit/text";
 import { Button } from "../kit/buttons";
 import { Section } from "../kit/cards";
+import { Note } from "../kit/notes";
 
 const THEMES: Theme[] = ["system", "light", "dark"];
 const THEME_TITLES = ["System", "Light", "Dark"];
@@ -76,7 +77,7 @@ function diagnostics(m: SettingsModel): Child[] {
   ];
   if (m.launchGuestReadsDisabled) {
     recovery.push(
-      <Note text="The launch override pauses guest detail reads, usage collection and terminal recovery until relaunch." />,
+      <Note variant="form">{"The launch override pauses guest detail reads, usage collection and terminal recovery until relaunch."}</Note>,
     );
     if (m.guestReadsOverride) {
       recovery.push(
@@ -92,7 +93,7 @@ function diagnostics(m: SettingsModel): Child[] {
       control={<text {...CAPTION} noWrap>{`${r.inFlight} in flight · ${r.finished} finished · ${r.cancelled} cancelled`}</text>} />
   ));
   reads.push(
-    <Note text="Counts cover this app’s scheduled read helpers. Explicit actions and live streams have separate lifetimes." />,
+    <Note variant="form">{"Counts cover this app’s scheduled read helpers. Explicit actions and live streams have separate lifetimes."}</Note>,
   );
   const sections: Child[] = [
     <Section variant="grouped" title="Automatic refresh" rows={[
@@ -118,26 +119,26 @@ function diagnostics(m: SettingsModel): Child[] {
     </col>
   ));
   computers.push(
-    <Note text="If connecting fails, copy these details and send them back. They hold no keys or tokens." />,
+    <Note variant="form">{"If connecting fails, copy these details and send them back. They hold no keys or tokens."}</Note>,
     <col px={12} py={9}>
       <row gap={8}>
         <Button key="copy-diagnostics" title="Copy Diagnostics" onPress={() => dispatch({ type: "copyDiagnostics" })} />
         <Button key="reveal-diagnostics-log" title="Reveal diagnostics log" onPress={() => dispatch({ type: "revealDiagnosticsLog" })} />
       </row>
     </col>,
-    <Note text="The diagnostics log records what the app decided and why: which box it took for Getting started, terminal attaches, sign-in states, harness checks and proposal reads. Names, ids and states only, never a key or token." />,
+    <Note variant="form">{"The diagnostics log records what the app decided and why: which box it took for Getting started, terminal attaches, sign-in states, harness checks and proposal reads. Names, ids and states only, never a key or token."}</Note>,
   );
   sections.push(<Section variant="grouped" title="Connections" rows={computers} />);
   if (m.legacyIdentityUsed) {
     sections.push(
       <Section variant="grouped" title="Iroh identity" rows={[
-        <Note text="This session used the existing CLI identity because the OS secure store was unavailable." />,
+        <Note variant="form">{"This session used the existing CLI identity because the OS secure store was unavailable."}</Note>,
       ]} />,
     );
   } else if (m.identityFile !== "") {
     sections.push(
       <Section variant="grouped" title="Iroh identity" rows={[
-        <Note text={"The OS secure store was unavailable, so this computer's identity is kept in a private file: " + m.identityFile + ". Keep that file: it is what you enrolled."} />,
+        <Note variant="form">{"The OS secure store was unavailable, so this computer's identity is kept in a private file: " + m.identityFile + ". Keep that file: it is what you enrolled."}</Note>,
       ]} />,
     );
   }

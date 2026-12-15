@@ -9,6 +9,7 @@ import { Avatar, Dot, Hairline, Light, boxAttention, boxRunning } from "./kit";
 import { Heading, T } from "../kit/text";
 import { Button, Link } from "../kit/buttons";
 import { Card } from "../kit/cards";
+import { Note } from "../kit/notes";
 
 /** A box's light, as the sidebar draws it (`lightOf` in sidebar.tsx). */
 function lightOf(b: BoxItem): "attention" | "working" | "done" | "idle" {
@@ -29,10 +30,6 @@ function Body(p: { children?: Child }) {
   );
 }
 
-function Para(p: { children: string }) {
-  return <text size={13} color="text-secondary" wrap>{p.children}</text>;
-}
-
 /** One step of the first run. */
 function Step(p: { n: string; title: string; body: string; done?: boolean; on: boolean; action?: Child }) {
   const done = p.done === true;
@@ -43,7 +40,7 @@ function Step(p: { n: string; title: string; body: string; done?: boolean; on: b
       </row>
       <col grow={1} minW={0} gap={4}>
         <text size={13} weight={600} color="text">{p.title}</text>
-        <Para>{p.body}</Para>
+        <Note variant="paragraph">{p.body}</Note>
         {p.action}
       </col>
     </row>
@@ -60,7 +57,7 @@ function FirstRun({ m }: { m: HomeModel }) {
         <Header m={m} />
         <col gap={6}>
           <text size={26} weight={600} color="text" role="heading" label="First, a harness">First, a harness</text>
-          <Para>{FIRST_INTRO}</Para>
+          <Note variant="paragraph">{FIRST_INTRO}</Note>
         </col>
         <Card variant="raised" pad={20} gap={18}>
           <Step n="1" title={ready ? (m.harness !== undefined ? `${name} is ready` : "Your harness is set up") : "Set up a harness"}

@@ -4,18 +4,15 @@
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
 import type { CredentialModel } from "../model";
-import { CALLOUT, CALLOUT_SECONDARY, HEADLINE, Label, MONO_CAPTION } from "../kit/text";
+import { CALLOUT, HEADLINE, Label, MONO_CAPTION } from "../kit/text";
 import { Button } from "../kit/buttons";
+import { Note } from "../kit/notes";
 
 const NO_DESTINATIONS = "No allowed destinations";
 
-function Note({ text }: { text: string }) {
-  return <text {...CALLOUT_SECONDARY} wrap w="full">{text}</text>;
-}
-
 function details(e: CredentialModel): Child[] {
   if (!e.loaded) return [];
-  const out: Child[] = [<Note text={`Shared project credential · ${e.kind}`} />];
+  const out: Child[] = [<Note fullWidth>{`Shared project credential · ${e.kind}`}</Note>];
   if (e.legacy) {
     out.push(<Label variant="field">Allowed host</Label>, <slot name="credential-host" />);
   } else {
@@ -29,7 +26,7 @@ function details(e: CredentialModel): Child[] {
         <Button key="credential-edit-routes" title="Edit routes…" disabled={e.routes === undefined || e.busy}
           onPress={() => dispatch({ type: "editCredentialRoutes" })} />
       </row>,
-      <Note text="These routes limit every box using this credential. Each box’s own grant and any parent restrictions also apply." />,
+      <Note fullWidth>{"These routes limit every box using this credential. Each box’s own grant and any parent restrictions also apply."}</Note>,
       <wrapAnywhere font="mono-caption" color="text-secondary" selectable>{routes}</wrapAnywhere>,
     );
   }
@@ -37,21 +34,21 @@ function details(e: CredentialModel): Child[] {
     out.push(
       <Label variant="field">Maximum grant lifetime</Label>,
       <slot name="credential-limit" />,
-      <Note text="This limit applies to new grants. Existing grants keep their expiry. Zero permits a grant without expiry." />,
+      <Note fullWidth>{"This limit applies to new grants. Existing grants keep their expiry. Zero permits a grant without expiry."}</Note>,
     );
-    if (e.limitError !== undefined) out.push(<Note text={e.limitError} />);
+    if (e.limitError !== undefined) out.push(<Note fullWidth>{e.limitError}</Note>);
   } else {
-    out.push(<Note text="This server does not report editable lifetime limits." />);
+    out.push(<Note fullWidth>{"This server does not report editable lifetime limits."}</Note>);
   }
   return out;
 }
 
 function editRoutes(e: CredentialModel): Child[] {
   return [
-    <Note text="Enter one Discobox route per line. Each box’s grant can narrow these routes further." />,
+    <Note fullWidth>{"Enter one Discobox route per line. Each box’s grant can narrow these routes further."}</Note>,
     <text {...MONO_CAPTION} color="text-secondary">POST api.example.test/projects/demo/issues/*/comments</text>,
     <slot name="credential-route-draft" />,
-    e.draftEmpty && <Note text="With no routes, this credential cannot be sent to any destination." />,
+    e.draftEmpty && <Note fullWidth>{"With no routes, this credential cannot be sent to any destination."}</Note>,
   ];
 }
 
@@ -60,21 +57,21 @@ function review(e: CredentialModel): Child[] {
   if (e.lifetime !== undefined) {
     out.push(
       <Label variant="field">Maximum grant lifetime</Label>,
-      <Note text={`${e.lifetime.from} → ${e.lifetime.to}`} />,
-      <Note text="Existing grants keep their expiry." />,
+      <Note fullWidth>{`${e.lifetime.from} → ${e.lifetime.to}`}</Note>,
+      <Note fullWidth>{"Existing grants keep their expiry."}</Note>,
     );
   }
   if (e.host !== undefined) {
-    out.push(<Label variant="field">Allowed host</Label>, <Note text={`${e.host.from || "Any host"} → ${e.host.to || "Any host"}`} />);
+    out.push(<Label variant="field">Allowed host</Label>, <Note fullWidth>{`${e.host.from || "Any host"} → ${e.host.to || "Any host"}`}</Note>);
   }
   if (e.sharedRoutes !== undefined) {
     const { from, to } = e.sharedRoutes;
     out.push(
       <Label variant="field">Shared routes</Label>,
-      <Note text={`Previous\n${from || NO_DESTINATIONS}\n\nNew\n${to || NO_DESTINATIONS}`} />,
-      <Note text={to === ""
+      <Note fullWidth>{`Previous\n${from || NO_DESTINATIONS}\n\nNew\n${to || NO_DESTINATIONS}`}</Note>,
+      <Note fullWidth>{to === ""
         ? "This credential will have no allowed destinations."
-        : "These routes apply to every box using this credential."} />,
+        : "These routes apply to every box using this credential."}</Note>,
     );
   }
   return out;
@@ -83,7 +80,7 @@ function review(e: CredentialModel): Child[] {
 function rotate(e: CredentialModel): Child[] {
   const toggle = () => dispatch({ type: "toggleCredentialExpiry" });
   return [
-    <Note text="Paste the new token from your provider. Boxes using this shared credential will use the replacement with their existing grants." />,
+    <Note fullWidth>{"Paste the new token from your provider. Boxes using this shared credential will use the replacement with their existing grants."}</Note>,
     <slot name="credential-token" />,
     <semantics checked={e.expires}>
       <row gap={8} align="center" role="checkbox" label="Record the new token’s expiry" focusable onPress={toggle}>
@@ -101,9 +98,9 @@ const STEPS = {
   editRoutes,
   reviewLimits: review,
   rotate,
-  rotated: () => [<Note text="Discobox saved the replacement token." />],
+  rotated: () => [<Note fullWidth>{"Discobox saved the replacement token."}</Note>],
   delete: (e: CredentialModel) => [
-    <Note text={`Delete ${e.name} from this server? Access depending on it may stop working. This cannot be undone.`} />,
+    <Note fullWidth>{`Delete ${e.name} from this server? Access depending on it may stop working. This cannot be undone.`}</Note>,
   ],
 };
 
