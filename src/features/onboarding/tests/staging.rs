@@ -92,7 +92,6 @@ fn staged_files_live_in_a_private_unpredictable_folder_that_goes_with_them() {
 #[test]
 fn staging_copies_every_listed_file_whole_or_fails_by_name() {
     use crate::client::DemoClient;
-    use crate::client::files::FileOp;
     let client: crate::client::SharedClient = Arc::new(DemoClient::new(false));
     let access = || crate::features::files::transfer::Access {
         client: client.clone(),
@@ -113,7 +112,7 @@ fn staging_copies_every_listed_file_whole_or_fails_by_name() {
     }
     rt.block_on(async {
         for dir in ["~/.discobox", "~/.discobox/proposals", crate::features::onboarding::FILES_DIR] {
-            access().request(dir, FileOp::Mkdir).await.unwrap();
+            access().mkdir_for_test(dir).await.unwrap();
         }
         let files = ["manager.yaml", "big.bin", "bin.dat"].map(|n| local.path().join(n)).to_vec();
         access().upload(files, crate::features::onboarding::FILES_DIR, false).await.unwrap();

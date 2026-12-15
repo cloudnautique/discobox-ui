@@ -3,7 +3,7 @@
 use super::transfer::Access;
 use super::{Bound, Browser, FilesUpdate};
 use crate::app::Msg;
-use crate::client::files::{Entry, FileOp, FileReply};
+use crate::client::files::Entry;
 use crate::client::{ClientError, Result};
 use crate::cx::Cx;
 use crate::jobs::Task;
@@ -320,10 +320,7 @@ fn decoded_text(bytes: &[u8], complete: bool) -> Option<String> {
 }
 
 async fn prefix(access: &Access, path: &str, limit: usize) -> Result<(Vec<u8>, bool)> {
-    match access.request(path, FileOp::ReadPrefix(limit)).await? {
-        FileReply::Prefix { bytes, complete } => Ok((bytes, complete)),
-        _ => Err(ClientError::new("Missing file preview")),
-    }
+    access.read_prefix(path, limit).await
 }
 
 fn unavailable(size: u64, kind: &'static str, can_read_first: bool) -> Loaded {

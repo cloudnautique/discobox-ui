@@ -2,8 +2,21 @@
 //! must carry the candidate and the fingerprint of the preview the person reviewed.
 
 use super::{ClientError, Operation, Request};
-use crate::harness_management::{candidate, fingerprint, saveable};
+use crate::harness_management::fingerprint;
 use serde_json::Value;
+
+pub(crate) fn candidate(preview: &Value) -> Option<&str> {
+    preview["candidateId"].as_str().filter(|id| !id.is_empty())
+}
+
+pub(crate) fn saveable(preview: &Value) -> bool {
+    candidate(preview).is_some()
+        && (preview["state"] == "saved-handoff-pending"
+            || preview["state"] == "pending"
+                && ["files", "credentials"]
+                    .iter()
+                    .any(|field| preview[field].as_array().is_some_and(|v| !v.is_empty())))
+}
 
 /// What the request does to `preview`, and the candidate it is for, or why it can't.
 pub(crate) fn candidate_action<'a>(

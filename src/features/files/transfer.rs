@@ -13,7 +13,7 @@ pub struct Access {
 }
 
 impl Access {
-    pub(crate) async fn request(&self, path: &str, op: FileOp) -> Result<FileReply> {
+    async fn request(&self, path: &str, op: FileOp) -> Result<FileReply> {
         self.client.files(&self.project, &self.sandbox, path, op, self.progress.clone()).await
     }
 
@@ -24,10 +24,32 @@ impl Access {
         }
     }
 
-    pub(super) async fn stat(&self, path: &str) -> Result<Option<Entry>> {
+    pub async fn stat(&self, path: &str) -> Result<Option<Entry>> {
         match self.request(path, FileOp::Stat).await? {
             FileReply::Metadata(entry) => Ok(entry),
             _ => Err(ClientError::new("Missing file metadata")),
+        }
+    }
+
+    /// Tests: makes a directory on the server.
+    #[cfg(test)]
+    pub(crate) async fn mkdir_for_test(&self, path: &str) -> Result<()> {
+        self.request(path, FileOp::Mkdir).await.map(drop)
+    }
+
+    /// The first `limit` bytes of a file, and whether that was all of it.
+    pub async fn read_prefix(&self, path: &str, limit: usize) -> Result<(Vec<u8>, bool)> {
+        match self.request(path, FileOp::ReadPrefix(limit)).await? {
+            FileReply::Prefix { bytes, complete } => Ok((bytes, complete)),
+            _ => Err(ClientError::new("Missing file")),
+        }
+    }
+
+    /// Copies one remote file to `local`; the bytes written.
+    pub async fn download_file(&self, path: &str, local: PathBuf) -> Result<u64> {
+        match self.request(path, FileOp::Download { dest: local, limit: None }).await? {
+            FileReply::Bytes(count) => Ok(count),
+            _ => Err(ClientError::new("The download wasn’t confirmed.")),
         }
     }
 

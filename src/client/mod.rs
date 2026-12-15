@@ -2,7 +2,7 @@
 //! which is either [`ApiClient`] (the REST API over a local socket, HTTPS or iroh) or the offline
 //! demo fixtures. Operations keep discobox-ui's companion names so the two stay comparable.
 
-pub(crate) mod api;
+mod api;
 pub use api::{OWN_BOX, server_error_message};
 pub mod attach;
 pub(crate) mod candidate;
@@ -394,4 +394,11 @@ mod tests {
         assert_eq!(Operation::BoxAction.permission(), Permission::Manage);
         assert_eq!(Operation::NewShell.permission(), Permission::Shell);
     }
+}
+
+/// Tests: what the typed API puts on the wire, for the spec pins.
+#[cfg(test)]
+pub(crate) mod wire_for_test {
+    pub(crate) use super::api::create_box_body_for_test;
+    pub(crate) use super::api::harness::rejection_records;
 }

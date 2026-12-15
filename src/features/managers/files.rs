@@ -8,7 +8,7 @@
 //! not a wake. A stopped manager isn't read, so its pages keep the last read.
 
 use crate::app::BoxRef;
-use crate::client::files::{Entry, FileOp, FileReply};
+use crate::client::files::Entry;
 use crate::client::{ClientError, Result};
 use crate::features::files::transfer::Access;
 
@@ -105,10 +105,8 @@ pub(crate) async fn list(access: &Access, dir: &str) -> Result<Vec<Entry>> {
 }
 
 pub(crate) async fn prefix(access: &Access, path: &str, limit: usize) -> Result<String> {
-    match access.request(path, FileOp::ReadPrefix(limit)).await? {
-        FileReply::Prefix { bytes, .. } => Ok(String::from_utf8_lossy(&bytes).into_owned()),
-        _ => Err(ClientError::new("Missing file")),
-    }
+    let (bytes, _) = access.read_prefix(path, limit).await?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 pub(super) async fn read(access: Access, want: Option<String>) -> Result<Read> {

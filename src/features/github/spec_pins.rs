@@ -155,7 +155,7 @@ fn the_manager_create_binds_its_secret_as_a_sandbox_binding_input() {
     let mut request = Request::new(Operation::CreateBox).project("p");
     request.harness_id = Some("h".into());
     request.payload = Some(json!({"bindings": [binding]}));
-    let call = crate::client::api::create_box_body_for_test(&request);
+    let call = crate::client::wire_for_test::create_box_body_for_test(&request);
     only(&call, CREATE_SANDBOX_BODY, "CreateSandboxBody");
     assert_eq!(call["bindings"][0]["secret"], "github-acme-web");
     assert!(call["config"].is_object(), "config is required");
@@ -186,7 +186,7 @@ fn spec_shaped_secrets_bindings_and_rejections_decide_the_sign_in() {
     let details = |rej: &Value| {
         json!({
             "bindings": bound["boundSecrets"], "secrets": secrets["secrets"],
-            "rejections": crate::client::api::harness::rejection_records(rej),
+            "rejections": crate::client::wire_for_test::rejection_records(rej),
         })
     };
     let now = 1_800_000_000.0;

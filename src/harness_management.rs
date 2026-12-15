@@ -1,4 +1,5 @@
 use crate::client::ClientError;
+use crate::client::candidate::{candidate, saveable};
 use crate::settings::{Msg, Settings};
 use crate::settings_catalog::{Catalog, Scope};
 use serde_json::{Value, json};
@@ -63,19 +64,6 @@ impl Manager {
     pub fn can_discard(&self) -> bool {
         self.changes()["state"] == "pending" && candidate(self.changes()).is_some()
     }
-}
-
-pub(crate) fn candidate(preview: &Value) -> Option<&str> {
-    preview["candidateId"].as_str().filter(|id| !id.is_empty())
-}
-
-pub(crate) fn saveable(preview: &Value) -> bool {
-    candidate(preview).is_some()
-        && (preview["state"] == "saved-handoff-pending"
-            || preview["state"] == "pending"
-                && ["files", "credentials"]
-                    .iter()
-                    .any(|field| preview[field].as_array().is_some_and(|v| !v.is_empty())))
 }
 
 /// The preview's hash, independent of the order its fields arrived in.

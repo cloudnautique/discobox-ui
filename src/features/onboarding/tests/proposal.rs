@@ -36,7 +36,6 @@ fn only_a_refusal_about_the_discobox_api_makes_the_app_fall_back_to_the_sheet() 
 /// says it didn't parse and how big it was, not how it starts.
 #[test]
 fn an_unreadable_proposal_is_logged_by_size_not_by_its_words() {
-    use crate::client::files::FileOp;
     let client: crate::client::SharedClient = Arc::new(crate::client::DemoClient::new(false));
     let access = || crate::features::files::transfer::Access {
         client: client.clone(),
@@ -49,7 +48,7 @@ fn an_unreadable_proposal_is_logged_by_size_not_by_its_words() {
     std::fs::write(local.path().join("draft.json"), "hunter2-correct-horse is not json").unwrap();
     let trail = rt.block_on(async {
         for dir in ["~/.discobox", crate::features::onboarding::PROPOSALS] {
-            let _ = access().request(dir, FileOp::Mkdir).await;
+            let _ = access().mkdir_for_test(dir).await;
         }
         access()
             .upload(vec![local.path().join("draft.json")], crate::features::onboarding::PROPOSALS, true)

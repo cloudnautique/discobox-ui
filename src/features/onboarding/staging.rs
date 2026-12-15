@@ -91,7 +91,6 @@ pub fn copy_problem(path: &str) -> Option<&'static str> {
 /// fails with the name of that file, so a manager is never made from a partial or altered set.
 pub(super) async fn stage_files(access: Access, files: &[String]) -> Result<Option<Staged>> {
     use crate::client::ClientError;
-    use crate::client::files::{FileOp, FileReply};
     let dir = stage_dir()?;
     let mut kept = Vec::new();
     for listed in files {
@@ -104,9 +103,7 @@ pub(super) async fn stage_files(access: Access, files: &[String]) -> Result<Opti
         })?;
         let fail = |why: &str| ClientError::new(format!("Couldn’t read {name} from the Getting started box: {why}"));
         let remote = format!("{FILES_DIR}/{name}");
-        let FileReply::Metadata(Some(before)) =
-            access.request(&remote, FileOp::Stat).await.map_err(|e| fail(&e.message))?
-        else {
+        let Some(before) = access.stat(&remote).await.map_err(|e| fail(&e.message))? else {
             return Err(fail("it isn’t there."));
         };
         if before.kind != "file" {
@@ -116,15 +113,8 @@ pub(super) async fn stage_files(access: Access, files: &[String]) -> Result<Opti
         if let Some(parent) = local.parent() {
             std::fs::create_dir_all(parent).map_err(|e| fail(&e.to_string()))?;
         }
-        let reply = access
-            .request(&remote, FileOp::Download { dest: local.clone(), limit: None })
-            .await
-            .map_err(|e| fail(&e.message))?;
-        let FileReply::Bytes(count) = reply else { return Err(fail("the download wasn’t confirmed.")) };
-        let after = match access.request(&remote, FileOp::Stat).await.map_err(|e| fail(&e.message))? {
-            FileReply::Metadata(entry) => entry,
-            _ => None,
-        };
+        let count = access.download_file(&remote, local.clone()).await.map_err(|e| fail(&e.message))?;
+        let after = access.stat(&remote).await.map_err(|e| fail(&e.message))?;
         if count != before.size || after.is_none_or(|a| a.version != before.version || a.kind != "file") {
             return Err(fail("it changed while it was being read."));
         }
