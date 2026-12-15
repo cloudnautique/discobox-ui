@@ -37,12 +37,16 @@ impl Accounts {
         self.read = false;
         self.flow = Flow::Idle;
         self.token_form = false;
-        self.task = None;
-        self.busy = None;
         self.error = None;
         self.probed.clear();
         self.suspected.clear();
-        self.attempt += 1;
+        // Waiting for GitHub to make the App needs no computer: it goes on, and what it brings
+        // back is saved (otherwise the App exists on GitHub and is never recorded).
+        if !self.making_app {
+            self.task = None;
+            self.busy = None;
+            self.attempt += 1;
+        }
         true
     }
 
@@ -127,6 +131,7 @@ impl Accounts {
         self.error = None;
         self.busy = None;
         self.task = None;
+        self.making_app = false;
     }
 
     /// Closes the card; the App in it stays in the list, as far as it got.
@@ -138,6 +143,7 @@ impl Accounts {
         self.error = None;
         self.busy = None;
         self.task = None;
+        self.making_app = false;
     }
 
     /// Opens the card on an App that isn't finished, at the step it reached.
@@ -153,6 +159,7 @@ impl Accounts {
         self.error = None;
         self.busy = None;
         self.task = None;
+        self.making_app = false;
         self.attempt += 1;
     }
 

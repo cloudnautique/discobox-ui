@@ -19,6 +19,7 @@ impl Accounts {
                 // Cancelled or replaced since it was started.
             }
             Update::AppMade(_, result) => {
+                self.making_app = false;
                 self.task = None;
                 self.busy = None;
                 match result {

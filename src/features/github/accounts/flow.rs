@@ -58,6 +58,7 @@ impl Accounts {
         let attempt = self.attempt;
         match self.setup {
             Setup::Start => {
+                self.making_app = true;
                 self.busy = Some("Waiting for you to finish creating the app in your browser…".into());
                 let name = env.app_name.trim().to_owned();
                 let owner = self.making_owner.clone();
@@ -216,6 +217,7 @@ impl Accounts {
         self.attempt += 1;
         self.flow = Flow::Idle;
         self.task = None;
+        self.making_app = false;
         self.busy = None;
         self.token_form = false;
     }

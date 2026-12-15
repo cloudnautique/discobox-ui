@@ -723,3 +723,30 @@ fn rows_of_another_computer_go_and_failed_reads_are_said() {
     );
     assert!(a.error.as_deref().is_some_and(|e| e.contains("Couldn’t remove it: not yours")));
 }
+
+/// Rule 1: GitHub makes the App whichever computer is showing, so a change of computer (or a
+/// reconnect) while the browser is open doesn't cancel the wait: the App it brings back is saved,
+/// and a second try isn't met with "that name is taken".
+#[test]
+fn an_app_made_while_the_computer_changed_is_still_saved() {
+    let mut jobs = Jobs::<Update>::new();
+    jobs.set_inline(true);
+    let on_a = env(project("A", 1));
+    let mut a = Accounts::default();
+    a.show(&mut Ax::new(&on_a, &mut jobs, |u| u), &[]);
+    a.begin_add();
+    // The manifest wait is under way (the browser is open).
+    a.making_app = true;
+    a.busy = Some("Waiting for you to finish creating the app in your browser…".into());
+    let waiting = a.attempt;
+    // A reconnect of the same computer (a new generation) or another computer is picked.
+    let on_b = env(project("B", 2));
+    assert!(a.sync_scope(&on_b));
+    assert_eq!(a.attempt, waiting, "the wait wasn't called off");
+    assert!(a.busy.is_some());
+    let made = gh::App { client_id: "N".into(), slug: "n".into(), name: "n".into(), html_url: String::new() };
+    a.apply(&mut Ax::new(&on_b, &mut jobs, |u| u), Update::AppMade(waiting, Ok(made)));
+    assert!(a.apps.iter().any(|x| x.client_id == "N"), "the App GitHub made is recorded");
+    assert!(a.take_apps_changed(), "and saved");
+    assert!(!a.making_app && a.busy.is_none());
+}
