@@ -124,13 +124,14 @@ fn the_feed_is_newest_first_whatever_order_entries_arrive_in() {
 }
 
 #[test]
-fn the_feed_keeps_the_last_fifty_newest_first() {
+fn the_feed_keeps_the_last_five_hundred_newest_first() {
     let mut s = demo_with_inline_jobs();
-    for i in 0..60 {
-        s.push_home_feed_for_test("demo", &format!("entry {i}"), f64::from(i));
+    assert_eq!(FEED_LIMIT, 500, "one box can use many entries for one folded row");
+    for i in 0..FEED_LIMIT + 10 {
+        s.push_home_feed_for_test("demo", &format!("entry {i}"), i as f64);
     }
     assert_eq!(s.home.feed.len(), FEED_LIMIT);
-    assert_eq!(s.home.feed.front().unwrap().text, "entry 59");
+    assert_eq!(s.home.feed.front().unwrap().text, format!("entry {}", FEED_LIMIT + 9));
     assert_eq!(s.home.feed.back().unwrap().text, "entry 10");
 }
 
@@ -197,6 +198,22 @@ fn review_selects_the_held_boxes_and_starts_none_of_them() {
         assert!(!b.is_running(), "{id} was started");
     }
     assert!(s.boxes.pending().is_empty(), "nothing was asked of the boxes");
+}
+
+#[test]
+fn show_more_lasts_until_home_is_left() {
+    let mut s = demo_with_inline_jobs();
+    s.open_home();
+    s.tick_home(100.0);
+    s.home.open_feed();
+    assert!(s.home.feed_open());
+    s.tick_home(150.0);
+    assert!(s.home.feed_open(), "staying on Home keeps it open");
+    s.select(BoxRef::new("demo", "demo-ui"));
+    s.tick_home(200.0);
+    s.open_home();
+    s.tick_home(300.0);
+    assert!(!s.home.feed_open(), "a new visit starts folded");
 }
 
 #[test]

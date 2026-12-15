@@ -12,19 +12,68 @@ use crate::model::{Lifecycle, Sandbox};
 use crate::resources::Sort;
 use std::collections::HashMap;
 
-/// The feed keeps this many entries, newest first.
 /// A stopped box this big holds enough disk to be worth a look.
 pub const BIG_DISK: f64 = 4.0 * 1024.0 * 1024.0 * 1024.0;
+
+/// What changed. The feed records every change; Home folds them into outcomes (`fold`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum FeedKind {
+    Created,
+    /// The box's state: `working`, `done`, `failed`, `stopped`, …
+    State(String),
+    Archived,
+    Deleted,
+    /// A manager wrote a report; the entry's title is the report's.
+    Report,
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct FeedEntry {
     /// Wall time, in seconds since the epoch.
     pub(crate) at: f64,
     pub(crate) host: String,
+    /// The line the change reads as (*Triage went to working*), for the activity log and tests.
     pub(crate) text: String,
     /// The box it is about, when it is about one: a manager's activity counts its own and its
     /// workers'.
     pub(crate) box_id: Option<String>,
+    pub(crate) kind: FeedKind,
+    /// The box's title when it changed, or the report's.
+    pub(crate) title: String,
+}
+
+impl FeedEntry {
+    pub(crate) fn new(at: f64, host: &str, box_id: Option<String>, kind: FeedKind, title: &str) -> Self {
+        let text = match &kind {
+            FeedKind::Created => format!("{title} created"),
+            FeedKind::State(state) => format!("{title} went to {state}"),
+            FeedKind::Archived => format!("{title} archived"),
+            FeedKind::Deleted => format!("{title} deleted"),
+            FeedKind::Report => format!("Report: {title}"),
+        };
+        Self { at, host: host.to_owned(), text, box_id, kind, title: title.to_owned() }
+    }
+
+    /// An entry from its line, for tests and snap scenes that write the line.
+    pub(crate) fn from_text(at: f64, host: &str, box_id: Option<String>, text: &str) -> Self {
+        let (kind, title) = if let Some(title) = text.strip_prefix("Report: ") {
+            (FeedKind::Report, title)
+        } else if let Some((title, state)) = text.rsplit_once(" went to ") {
+            (FeedKind::State(state.to_owned()), title)
+        } else if let Some(title) = text.strip_suffix(" created") {
+            (FeedKind::Created, title)
+        } else if let Some(title) = text.strip_suffix(" archived") {
+            (FeedKind::Archived, title)
+        } else if let Some(title) = text.strip_suffix(" deleted") {
+            (FeedKind::Deleted, title)
+        } else {
+            // Not a change the fold knows: it counts as nothing to report.
+            (FeedKind::Created, text)
+        };
+        let mut e = Self::new(at, host, box_id, kind, title);
+        text.clone_into(&mut e.text);
+        e
+    }
 }
 
 /// What a box looked like at the last listing.
@@ -85,9 +134,12 @@ pub(super) fn seen(b: &Sandbox, wall: f64) -> Seen {
     }
 }
 
+/// A box id, what happened to it and its title then.
+pub(super) type Change = (String, FeedKind, String);
+
 /// What changed between two listings of one computer, as feed lines.
-pub(super) fn changes(before: &HashMap<String, Seen>, after: &[Sandbox], wall: f64) -> Vec<(Option<String>, String)> {
-    let mut lines: Vec<(Option<String>, String)> = Vec::new();
+pub(super) fn changes(before: &HashMap<String, Seen>, after: &[Sandbox], wall: f64) -> Vec<Change> {
+    let mut lines: Vec<Change> = Vec::new();
     for b in after {
         let now = seen(b, wall);
         if now.transient {
@@ -95,13 +147,11 @@ pub(super) fn changes(before: &HashMap<String, Seen>, after: &[Sandbox], wall: f
         }
         match before.get(&b.id) {
             None if now.archived => {}
-            None => lines.push((Some(b.id.clone()), format!("{} created", now.title))),
-            Some(was) if now.archived && !was.archived => {
-                lines.push((Some(b.id.clone()), format!("{} archived", now.title)))
-            }
+            None => lines.push((b.id.clone(), FeedKind::Created, now.title)),
+            Some(was) if now.archived && !was.archived => lines.push((b.id.clone(), FeedKind::Archived, now.title)),
             // A report that goes stale and comes back is not a change in the box.
             Some(was) if !now.archived && was.state != now.state && !flaps(was.state, now.state) => {
-                lines.push((Some(b.id.clone()), format!("{} went to {}", now.title, now.state)))
+                lines.push((b.id.clone(), FeedKind::State(now.state.to_owned()), now.title))
             }
             Some(_) => {}
         }
@@ -111,7 +161,7 @@ pub(super) fn changes(before: &HashMap<String, Seen>, after: &[Sandbox], wall: f
     lines.extend(
         gone.into_iter()
             .filter(|(_, s)| !s.archived && !s.transient)
-            .map(|(id, s)| (Some(id.clone()), format!("{} deleted", s.title))),
+            .map(|(id, s)| (id.clone(), FeedKind::Deleted, s.title.clone())),
     );
     lines
 }

@@ -152,6 +152,7 @@ pub(super) const SCENES: Scenes<State> = &[
         s.jobs.set_inline(false);
     }),
     ("shell-home-many", home_scene),
+    ("shell-home-busy", home::busy),
     ("shell-home-recognise", |s| {
         // Managers this desktop didn't make, listed by name and computer, one of them ticked.
         home_scene(s);
