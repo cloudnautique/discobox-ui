@@ -8,8 +8,11 @@ use crate::theme::{Palette, font};
 use rune::{El, PopupItem, PopupMenu, ScrollSpec, Tx, col, el, row, text};
 
 pub fn open_purge_for_selection(s: &mut State) -> bool {
+    // The picks when every one can be purged. Sidebar rows are never archived boxes, so today that
+    // doesn't happen, and Delete asks about the open box, as it did before the picks (t3).
     let picked = s.visible_box_selection();
-    let targets = if picked.is_empty() { s.selection.selected().cloned().into_iter().collect() } else { picked };
+    let purgeable = !picked.is_empty() && picked.iter().all(|t| s.can_box_action(t, Action::Purge));
+    let targets = if purgeable { picked } else { s.selection.selected().cloned().into_iter().collect() };
     s.open_box_action(Action::Purge, targets);
     s.action_sheet().is_some()
 }

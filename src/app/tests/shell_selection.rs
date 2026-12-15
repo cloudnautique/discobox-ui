@@ -172,3 +172,29 @@ fn select_all_stays_on_the_computer_of_the_picks() {
     let picked = s.visible_box_selection();
     assert_eq!(picked, on_b, "every row on B, and nothing on A");
 }
+
+/// Pick two, archive the open one: Delete still offers to purge it, as it did before the picks
+/// (t3). The other pick isn't archived, so the picks can't be purged and don't block it.
+#[test]
+fn delete_purges_the_open_box_when_the_picks_cannot_be_purged() {
+    let mut s = shell();
+    let rows = s.shell_rows();
+    let n = rows.len();
+    let (other, open) = (rows[n - 2].clone(), rows[n - 1].clone());
+    s.click_box_row(other.clone(), Mods::default());
+    s.click_box_row(open.clone(), Mods { cmd: true, ..Mods::default() });
+    assert_eq!(s.selection.selected(), Some(&open));
+    s.archive_via_sheet(std::slice::from_ref(&open));
+    for _ in 0..10 {
+        s.refresh_host("local");
+        s.tick(1.0);
+        if s.host("local").unwrap().find(&open.id).is_some_and(crate::model::Sandbox::can_purge) {
+            break;
+        }
+    }
+    assert!(s.host("local").unwrap().find(&open.id).is_some_and(crate::model::Sandbox::can_purge));
+    assert_eq!(s.visible_box_selection(), vec![other.clone()], "the archived box left the rows");
+    assert!(crate::ui::actions::open_purge_for_selection(&mut s), "the purge sheet opens");
+    let targets: Vec<&BoxRef> = s.action_sheet().unwrap().targets().iter().map(|t| &t.id).collect();
+    assert_eq!(targets, vec![&open]);
+}
