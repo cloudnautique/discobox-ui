@@ -23,6 +23,8 @@ pub struct MetaReply {
     host: String,
     generation: u64,
     server: String,
+    /// The project the naming was sent in: the answer counts only while the computer is still on it.
+    project: String,
     target: BoxRef,
     /// Set for the manager's box: the conversation that made it.
     manager: Option<Source>,
@@ -173,10 +175,19 @@ impl Onboarding {
         // files are kept and the person is told, and nothing says "Create it" again as if none existed.
         let Some(live) = cx.host(&reply.host).filter(|h| h.server_key() == reply.server).map(|h| h.generation()) else {
             if reply.result.is_ok() {
-                self.note_orphaned(cx, true, &reply.proposal.name, &reply.made, &reply.staged);
+                self.note_orphaned(cx, true, false, &reply.proposal.name, &reply.made, &reply.staged);
             }
             return;
         };
+        // One ownership check, server and project, before anything is published or scheduled: a
+        // manager made in the project the computer was on is not listed, named or delivered in the
+        // one it is on now (cx4:t2).
+        if let Ok(b) = &reply.result
+            && cx.host(&reply.host).and_then(|h| h.project_id()).is_some_and(|p| p != b.project_id)
+        {
+            self.note_orphaned(cx, true, true, &reply.proposal.name, &reply.made, &reply.staged);
+            return;
+        }
         if current && reply.staged.is_some() && reply.result.is_ok() {
             self.staged = reply.staged.clone();
         }
@@ -191,7 +202,7 @@ impl Onboarding {
                 // A manager made from a repository waits for the server to take it (cx2:t14).
                 cx.emit(Effect::DeliverSource(receipt));
                 if !current {
-                    self.note_orphaned(cx, true, &reply.proposal.name, &reply.made, &reply.staged);
+                    self.note_orphaned(cx, true, false, &reply.proposal.name, &reply.made, &reply.staged);
                 }
                 if named {
                     if current {
@@ -209,7 +220,7 @@ impl Onboarding {
                 cx.emit(Effect::RefreshHost(reply.host));
             }
             Err(e) if current => self.create_error = Some(format!("Couldn’t create the manager. {}", e.message)),
-            Err(_) => self.note_orphaned(cx, false, &reply.proposal.name, &reply.made, &reply.staged),
+            Err(_) => self.note_orphaned(cx, false, false, &reply.proposal.name, &reply.made, &reply.staged),
         }
     }
 
@@ -220,12 +231,17 @@ impl Onboarding {
         &self,
         cx: &mut Cx,
         made_box: bool,
+        other_project: bool,
         name: &str,
         secret: &Option<(String, String)>,
         staged: &Option<Staged>,
     ) {
         let mut parts = Vec::new();
-        if made_box {
+        if made_box && other_project {
+            parts.push(format!(
+                "The manager {name} was made in a project this computer is no longer on, so it isn’t listed here and the Getting started box wasn’t archived."
+            ));
+        } else if made_box {
             parts.push(format!(
                 "The manager {name} was made after you left its setup, so it wasn’t opened and the Getting started box wasn’t archived."
             ));
@@ -257,21 +273,32 @@ impl Onboarding {
         let Some(project) = h.project_id().map(str::to_owned) else { return };
         let (client, generation, host, server) =
             (h.transport().clone(), h.generation(), h.id().to_owned(), h.server_key());
-        let (api, naming) = (crate::api::Api::new(client, project), (name.to_owned(), tags.clone()));
+        let (api, naming) = (crate::api::Api::new(client, project.clone()), (name.to_owned(), tags.clone()));
         if let Some(source) = manager.clone().filter(|s| s.attempt == self.attempt) {
             self.manager_meta = Some(MetaPending { source, target: target.clone(), name: name.to_owned(), tags });
         }
         let target = target.clone();
         cx.spawn(move || {
             let result = api.set_meta(&target.id, &naming.0, &naming.1).map_err(crate::client::ClientError::from);
-            Msg::from(OnboardingMsg::Meta(Box::new(MetaReply { host, generation, server, target, manager, result })))
+            Msg::from(OnboardingMsg::Meta(Box::new(MetaReply {
+                host,
+                generation,
+                server,
+                project,
+                target,
+                manager,
+                result,
+            })))
         });
     }
 
     pub(super) fn apply_meta(&mut self, cx: &mut Cx, reply: MetaReply) {
         // A naming that finished on another connection still settles the create it belongs to:
         // only a computer that is gone (or another server) leaves nothing to settle against.
-        if cx.host(&reply.host).is_none_or(|h| h.server_key() != reply.server) {
+        if cx
+            .host(&reply.host)
+            .is_none_or(|h| h.server_key() != reply.server || h.project_id().is_some_and(|p| p != reply.project))
+        {
             if reply.manager.as_ref().is_some_and(|s| s.attempt == self.attempt) {
                 self.creating = false;
                 self.manager_meta = None;

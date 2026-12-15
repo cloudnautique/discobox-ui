@@ -98,6 +98,29 @@ fn a_create_answered_over_a_new_connection_keeps_the_manager_and_its_files() {
     assert!(!s.onboarding.creating);
 }
 
+/// cx4:t2. The peer moves to project B before project A's manager answers: the server did make
+/// it, so it is recorded, but it is not listed, selected, named or delivered in B.
+#[test]
+fn a_manager_answered_after_the_computer_moved_to_another_project_is_not_published() {
+    let mut s = connected();
+    let (mut reply, folder) = creating(&mut s);
+    // The server made it without its tags: in A, the app would go on to name it.
+    reply.result = reply.result.map(|mut b| {
+        b.meta = None;
+        b
+    });
+    *s.hosts[0].project_id_mut() = Some("another-project".into());
+    s.apply_manager_created(reply);
+    let address = s.hosts[0].server_key();
+    assert!(s.ledger.has(&address, "demo-new-manager", crate::ledger::Purpose::Manager), "rule 1: recorded");
+    assert!(!s.hosts[0].boxes().iter().any(|b| b.id == "demo-new-manager"), "not listed in B");
+    assert!(s.onboarding.created.is_none() && !s.onboarding.creating, "not this conversation's manager");
+    assert!(s.pending_deliveries.is_empty(), "no delivery is queued");
+    assert!(folder.exists(), "its files are kept");
+    let (note, _) = s.notice.clone().expect("it says what exists");
+    assert!(note.contains("no longer on"), "{note}");
+}
+
 /// The computer is gone when the create answers: the files are kept and the person is told.
 #[test]
 fn a_create_answered_after_its_computer_went_keeps_the_files_and_says_so() {
