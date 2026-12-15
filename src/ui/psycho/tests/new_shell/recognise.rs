@@ -162,3 +162,48 @@ fn recognise_and_not_now_follow_the_names_shown_and_no_two_rows_read_alike() {
     let unique: std::collections::BTreeSet<_> = labels.iter().collect();
     assert_eq!(unique.len(), labels.len(), "{labels:?}");
 }
+
+/// cx5:t11. Labels the last two steps would make can themselves be spelled by other rows: the
+/// final labels are chosen against the whole set.
+#[test]
+fn a_final_label_never_equals_another_rows() {
+    let s = with_managers(&[
+        "Twin",
+        "Twin",
+        "Twin (ager-0)",
+        "Twin (ager-0) [demo/extra-manager-0]",
+        "Twin (ager-0) [demo/extra-manager-0] #2",
+    ]);
+    let rows = question(&s).unwrap().rows;
+    let labels: Vec<_> = rows.iter().map(|r| format!("{} · {}", r.name, r.computer)).collect();
+    let unique: std::collections::BTreeSet<_> = labels.iter().collect();
+    assert_eq!(unique.len(), labels.len(), "{labels:?}");
+}
+
+/// cx5:t16. How many more aren't listed is on the card, so it is part of what Recognise and
+/// Not now were drawn for: another unlisted manager changes both keys.
+#[test]
+fn the_hidden_count_is_part_of_the_recognise_keys() {
+    let names: Vec<String> = (0..25).map(|i| format!("manager {i}")).collect();
+    let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+    let mut rt = runtime(with_managers(&refs));
+    rt.frame(0.25);
+    let keys = |rt: &Runtime<State>| {
+        (
+            key_starting(rt, "home-need-go-recognise").expect("Recognise"),
+            key_starting(rt, "home-need-later-recognise").expect("Not now"),
+        )
+    };
+    let before = keys(&rt);
+    let mut extra =
+        rt.state.hosts[0].boxes().iter().find(|b| crate::features::managers::is_manager(b)).unwrap().clone();
+    extra.id = "extra-manager-late".into();
+    extra.display_name = "late".into();
+    rt.state.hosts[0].boxes_mut().push(extra);
+    rt.invalidate();
+    rt.frame(0.5);
+    let after = keys(&rt);
+    assert_eq!(question(&rt.state).unwrap().rows.len(), 20, "the same twenty are listed");
+    assert_ne!(before.0, after.0, "Recognise follows the hidden count");
+    assert_ne!(before.1, after.1, "so does Not now");
+}

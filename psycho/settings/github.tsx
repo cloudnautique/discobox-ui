@@ -106,7 +106,7 @@ function AppSetup({ m }: { m: GithubModel }) {
       </SetupStep>
       {at > 1 && (
         <row w="full" gap={10} align="center">
-          <Button key="app-start-over" title="Start over" onPress={() => dispatch({ type: "identityAppReset" })} />
+          <Button key={`app-start-over${m.setupBind}`} title="Start over" onPress={() => dispatch({ type: "identityAppReset" })} />
           <text {...CAPTION} color="text-tertiary" wrap grow={1}>{FORGETS}</text>
         </row>
       )}

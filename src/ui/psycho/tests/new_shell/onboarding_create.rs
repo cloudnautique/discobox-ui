@@ -193,3 +193,33 @@ fn when_the_token_cannot_be_saved_no_box_is_made_and_the_token_stays_to_try_agai
     assert!(s.onboarding.created().is_some());
     assert_eq!(asked_of(&server, Operation::CreateSecret).len(), 2);
 }
+
+/// cx5:t3. After a failed create saved A, Try again is bound to A: once A is deleted (or while it
+/// is being deleted) the same press is another confirmation, and nothing is created meanwhile.
+#[test]
+fn try_again_is_bound_to_the_saved_secret_and_waits_out_its_deletion() {
+    use crate::client::Operation;
+    use crate::features::github::GithubAction;
+    let mut s = proposed_step();
+    let agent = agent_of(&s);
+    let server = on_a_connected_computer(&mut s, false);
+    server.fail_once.lock().unwrap().push(Operation::CreateBox);
+    s.act_github(GithubAction::Choose { choice: "paste".into() });
+    s.github.set_token("ghp_first_secret_value");
+    create_and_settle(&mut s);
+    let saved = s.github.made().cloned().expect("A was saved");
+    let with_a = s.confirmation().unwrap();
+    s.act_github(GithubAction::Discard { id: saved.0.clone() });
+    assert!(s.github.discarding());
+    assert_ne!(with_a, s.confirmation().unwrap(), "deleting changes what Try again confirms");
+    // A press carrying the old confirmation, or any during the deletion, creates nothing.
+    s.now += 10.0;
+    restore_agent(&mut s, &agent);
+    s.act_onboarding(crate::features::onboarding::OnboardingAction::Create { shown: s.confirmation() });
+    assert_eq!(asked_of(&server, Operation::CreateSecret).len(), 1, "no second secret during the deletion");
+    for t in 0..4 {
+        s.tick(900.0 + f64::from(t));
+    }
+    assert!(s.github.made().is_none());
+    assert_ne!(with_a, s.confirmation().unwrap(), "and once it is gone it is another confirmation");
+}

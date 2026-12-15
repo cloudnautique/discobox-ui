@@ -1888,7 +1888,11 @@ id: string, title: string, enabled: boolean, };
 /**
  * The manager the agent proposed, and where *Create it* stands.
  */
-export type ProposalCard = { name: string, repo: string, job: string, factory: string, 
+export type ProposalCard = { 
+/**
+ * A retry of the naming would only be refused: the button says *Dismiss* and drops it.
+ */
+retryBlocked: boolean, name: string, repo: string, job: string, factory: string, 
 /**
  * Every repository it watches.
  */

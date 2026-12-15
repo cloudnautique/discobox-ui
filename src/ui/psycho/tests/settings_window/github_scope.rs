@@ -73,6 +73,9 @@ fn reconnect_and_remove_keys_follow_the_scope_and_the_row() {
         drawn(&rt, &format!("remove-{}-{}", ended.scope, ended.id))
             .contains(&format!("remove-{}-{}{}", ended.scope, ended.id, ended.bind))
     );
+    // cx5:t10: the ended row's own Reconnect, not only the banner's, carries the changed bind.
+    let row_key = format!("reconnect-{}-{}{}", ended.scope, ended.id, ended.bind);
+    assert!(drawn(&rt, &format!("reconnect-{}-{}", ended.scope, ended.id)).contains(&row_key), "{row_key}");
 }
 
 fn github_model(w: &Settings) -> crate::ui::psycho::github::GithubModel {

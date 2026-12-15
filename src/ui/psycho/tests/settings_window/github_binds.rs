@@ -109,10 +109,13 @@ fn save_token_changes_key_with_the_token_and_scope_and_never_holds_the_token() {
     rt.state.github_token = rune::TextEdit::new("ghp_second_secret_value");
     redraw(&mut rt, 1.0);
     let two = keys(&rt, "token-save");
+    assert_eq!(two.len(), 1, "drawn after the token changed: {two:?}");
     assert_ne!(one, two, "another token");
     rt.state.github_scope = rune::TextEdit::new("acme/web");
     redraw(&mut rt, 2.0);
-    assert_ne!(two, keys(&rt, "token-save"), "another scope");
+    let three = keys(&rt, "token-save");
+    assert_eq!(three.len(), 1, "drawn after the scope changed: {three:?}");
+    assert_ne!(two, three, "another scope");
 }
 
 /// The setup card's confirming buttons follow every field it shows.
@@ -126,10 +129,13 @@ fn the_setup_cards_buttons_change_key_with_the_fields() {
     area::apply(&mut rt.state, Action::IdentityToggleAdmin {}, None);
     redraw(&mut rt, 1.0);
     let after = keys(&rt, "app-create");
+    assert_eq!(after.len(), 1, "drawn after the box was ticked: {after:?}");
     assert_ne!(before, after, "a ticked box is part of what Create confirms");
     rt.state.github_app_name = rune::TextEdit::new("another-name");
     redraw(&mut rt, 2.0);
-    assert_ne!(after, keys(&rt, "app-create"), "so is the name");
+    let renamed = keys(&rt, "app-create");
+    assert_eq!(renamed.len(), 1, "drawn after the rename: {renamed:?}");
+    assert_ne!(after, renamed, "so is the name");
 }
 
 /// sec4:N4. An answer to *Which GitHub app?* for another login, kind or asking is refused: this
@@ -173,4 +179,42 @@ fn an_answer_to_another_question_is_refused() {
         assert!(g.flow.as_ref().is_none_or(|f| f.stage == "choose"), "{what}: no sign-in began");
         assert!(g.error.as_deref().is_some_and(|e| e.contains("That computer changed")), "{what}: {:?}", g.error);
     }
+}
+
+/// cx5:t15. The chooser's keys follow what its rows say (the App's name and owner), not only the
+/// client ids behind them.
+#[test]
+fn the_chooser_keys_follow_the_names_and_owners_of_the_apps() {
+    let chooser = |name: &str, owner: &str| {
+        let mut w = catalog_window(Tab::Credentials);
+        area::apply(&mut w, Action::IdentityAddApp {}, None);
+        w.github_app_name = rune::TextEdit::new(name);
+        w.github_app_owner = rune::TextEdit::new(owner);
+        for _ in 0..3 {
+            area::apply(&mut w, Action::IdentityAppStep {}, None);
+        }
+        let gone = github(&w).apps[1].client_id.clone();
+        area::apply(&mut w, Action::IdentityRemoveApp { client_id: gone }, None);
+        area::apply(&mut w, Action::IdentityConnect { bot: true }, None);
+        let rt = runtime(w, true);
+        keys(&rt, "choose-with-")
+    };
+    let first = chooser("alpha-app", "acme");
+    assert!(first.len() >= 2, "{first:?}");
+    assert_ne!(first, chooser("beta-app", "acme"), "another name is another question");
+    assert_ne!(first, chooser("alpha-app", "other-org"), "so is another owner");
+}
+
+/// cx5:t7. Start over carries the setup target it was drawn for: a held press can't forget another App.
+#[test]
+fn start_over_changes_key_with_the_setup_target() {
+    let mut w = catalog_window(Tab::Credentials);
+    area::apply(&mut w, Action::IdentityAddApp {}, None);
+    area::apply(&mut w, Action::IdentityAppStep {}, None);
+    let mut rt = runtime(w, true);
+    let before = keys(&rt, "app-start-over");
+    assert_eq!(before.len(), 1, "{before:?}");
+    rt.state.github_app_name = rune::TextEdit::new("another-name");
+    redraw(&mut rt, 1.0);
+    assert_ne!(before, keys(&rt, "app-start-over"));
 }

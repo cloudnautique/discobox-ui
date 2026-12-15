@@ -163,7 +163,7 @@ impl Accounts {
                         let mut rejections = match rejections {
                             Ok(r) => r,
                             Err(e) => {
-                                self.error = Some(format!(
+                                self.say(format!(
                                     "Couldn’t check which logins have ended, so one may be shown as refreshing: {e}"
                                 ));
                                 Vec::new()

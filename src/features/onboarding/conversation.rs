@@ -427,11 +427,20 @@ impl Onboarding {
             }
         }
         // The agent marked the proposal ready: ask, over whatever page shows (once for each).
-        if let Some(sig) = self.confirmation(&cx.view(), github)
+        // What reopens it is the agent's proposal changing, not the person's own credential choice
+        // or token edit (cx5:t12): that only changes what Create confirms, which has its own second.
+        if let Some(sig) = self.ready_signature(&cx.view())
             && self.sheet_seen.as_ref() != Some(&sig)
         {
             self.sheet_seen = Some(sig);
             self.open_sheet(now);
+            self.armed_for = self.confirmation(&cx.view(), github);
+        } else if self.sheet
+            && let Some(conf) = self.confirmation(&cx.view(), github)
+            && self.armed_for.as_deref() != Some(conf.as_str())
+        {
+            // A local change under the open sheet: no new ask, but the changed Create counts its own second.
+            self.arm_for(Some(conf), now);
         } else if self.ready_signature(&cx.view()).is_none() && !self.creating {
             // No longer ready: the sheet closes, and a proposal that is ready again is a new ask
             // that opens it with its guard started over (sec3:t11).

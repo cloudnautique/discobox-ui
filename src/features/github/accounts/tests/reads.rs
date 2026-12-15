@@ -116,3 +116,27 @@ fn two_refused_removals_and_a_failed_read_are_all_said() {
         assert!(said.contains(part), "{part} missing from {said:?}");
     }
 }
+
+/// cx5:t9. A failed read of which logins ended, beside refused removals, doesn't erase them.
+#[test]
+fn a_failed_rejections_read_keeps_the_refused_removals() {
+    let mut jobs = Jobs::<Update>::new();
+    let on = env(project("A", 1));
+    let scope = on.scope().unwrap().clone();
+    let mut a = Accounts::default();
+    let (one, two) = (a.next_read(), a.next_read());
+    let read = |seq, rejections: Result<Vec<serde_json::Value>, String>, removal_error: Option<&str>| Update::Read {
+        scope: scope.clone(),
+        seq,
+        removed: None,
+        secrets: Ok(vec![]),
+        rejections,
+        removal_error: removal_error.map(str::to_owned),
+    };
+    a.apply(&mut Ax::new(&on, &mut jobs, |u| u), read(one, Ok(vec![]), Some("github-a: refused A")));
+    a.apply(&mut Ax::new(&on, &mut jobs, |u| u), read(two, Err("no rejections".into()), Some("github-b: refused B")));
+    let said = a.error.clone().unwrap_or_default();
+    for part in ["github-a: refused A", "github-b: refused B", "no rejections"] {
+        assert!(said.contains(part), "{part} missing from {said:?}");
+    }
+}

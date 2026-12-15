@@ -357,27 +357,32 @@ pub fn model(w: &Settings, animate: bool) -> GithubModel {
             app: ids.apps().iter().find(|a| &a.client_id == client_id).map(|a| a.name.clone()).unwrap_or_default(),
             login: None,
         }),
-        Flow::Choose { bot, again, scope, login, question } => Some(FlowModel {
-            stage: "choose".into(),
-            bot: *bot,
-            code: String::new(),
-            opened: false,
-            reconnecting: again.is_some(),
-            apps: ids.usable().into_iter().map(app_row).collect(),
-            again: again.clone(),
-            scope: scope.clone(),
-            question: *question,
-            bind: crate::ui::bound::suffix(&[
-                if *bot { "bot" } else { "user" },
-                again.as_deref().unwrap_or(""),
-                scope,
-                login,
-                &question.to_string(),
-                &ids.usable().iter().map(|a| a.client_id.as_str()).collect::<Vec<_>>().join(","),
-            ]),
-            app: String::new(),
-            login: Some(login.clone()),
-        }),
+        Flow::Choose { bot, again, scope, login, question } => {
+            let apps: Vec<AppRow> = ids.usable().into_iter().map(app_row).collect();
+            // Each row's own bind: id, name, owner and state, as the chooser shows them (cx5:t15).
+            let shown = apps.iter().map(|a| a.bind.as_str()).collect::<Vec<_>>().join(",");
+            Some(FlowModel {
+                stage: "choose".into(),
+                bot: *bot,
+                code: String::new(),
+                opened: false,
+                reconnecting: again.is_some(),
+                apps,
+                again: again.clone(),
+                scope: scope.clone(),
+                question: *question,
+                bind: crate::ui::bound::suffix(&[
+                    if *bot { "bot" } else { "user" },
+                    again.as_deref().unwrap_or(""),
+                    scope,
+                    login,
+                    &question.to_string(),
+                    &shown,
+                ]),
+                app: String::new(),
+                login: Some(login.clone()),
+            })
+        }
         Flow::Connected { login } => Some(FlowModel {
             stage: "connected".into(),
             bot: false,

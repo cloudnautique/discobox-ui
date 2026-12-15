@@ -432,3 +432,36 @@ fn the_review_sheets_buttons_change_key_with_what_they_would_send() {
         assert_ne!(b, a, "an option the answer carries changed");
     }
 }
+
+/// cx5:t5. *Create credential* follows the name and the token typed (as a keyed mark): hold it,
+/// change either, release, and the press lands on nothing.
+#[test]
+fn create_credential_changes_key_with_the_draft_and_never_holds_the_token() {
+    use crate::features::approvals::{Field, ReviewEdit};
+    let mut s = inline_state();
+    s.open_approvals();
+    let key = key_of(&s, "demo-request");
+    s.review_approval(key);
+    settle(&mut s);
+    s.approvals.edit(ReviewEdit::PickSecret("+".into()));
+    s.approvals.field(Field::Name).unwrap().replace_text("github-new");
+    s.approvals.field(Field::Token).unwrap().replace_text("ghp_first_secret_value");
+    let mut rt = runtime(s);
+    rt.frame(20.0);
+    let before = key_starting(&rt, "approval-create-secret~").expect("Create credential is drawn");
+    assert!(!before.contains("ghp_"), "{before}");
+    let (x, y) = rt.find(&before).unwrap();
+    rt.pointer_down(x, y);
+    rt.state.approvals.field(Field::Token).unwrap().replace_text("ghp_second_secret_value");
+    rt.invalidate();
+    rt.frame(21.0);
+    rt.pointer_up(x, y);
+    rt.frame(22.0);
+    assert!(!rt.state.approvals.review().as_ref().is_some_and(|r| r.busy()), "the held press created nothing");
+    let after = key_starting(&rt, "approval-create-secret~").expect("drawn again");
+    assert_ne!(before, after);
+    rt.state.approvals.field(Field::Name).unwrap().replace_text("another-name");
+    rt.invalidate();
+    rt.frame(23.0);
+    assert_ne!(after, key_starting(&rt, "approval-create-secret~").unwrap(), "the name is part of it too");
+}

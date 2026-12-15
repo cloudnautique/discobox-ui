@@ -70,6 +70,7 @@ fn creating(s: &mut State) -> (crate::features::onboarding::CreatedReply, std::p
         host: "demo".into(),
         generation: s.hosts[0].generation(),
         server: s.hosts[0].server_key(),
+        project: s.hosts[0].project_id().unwrap().to_owned(),
         source,
         tags: crate::features::onboarding::manager_tags(&p),
         proposal: p,
@@ -119,6 +120,98 @@ fn a_manager_answered_after_the_computer_moved_to_another_project_is_not_publish
     assert!(folder.exists(), "its files are kept");
     let (note, _) = s.notice.clone().expect("it says what exists");
     assert!(note.contains("no longer on"), "{note}");
+}
+
+/// Refuses every naming and records the project each one was sent to.
+struct NamingRefused {
+    inner: Arc<dyn crate::client::Client>,
+    projects: std::sync::Mutex<Vec<Option<String>>>,
+}
+
+impl crate::client::Client for NamingRefused {
+    fn perform(&self, request: &crate::client::Request) -> crate::client::Result<Vec<u8>> {
+        if request.operation == crate::client::Operation::BoxAction && request.action.as_deref() == Some("meta") {
+            self.projects.lock().unwrap().push(request.project_id.clone());
+            return Err(crate::client::ClientError::new("naming refused"));
+        }
+        self.inner.perform(request)
+    }
+}
+
+/// cx5:t1. Naming fails in project A; the computer moves to B; Try again must not name A's box
+/// through B.
+#[test]
+fn a_naming_retry_goes_only_to_the_project_the_box_was_made_in() {
+    let mut s = connected();
+    let inner = s.hosts[0].transport().clone();
+    let client = Arc::new(NamingRefused { inner, projects: Default::default() });
+    *s.hosts[0].client_mut() = client.clone();
+    let (mut reply, _folder) = creating(&mut s);
+    reply.result = reply.result.map(|mut b| {
+        b.meta = None;
+        b
+    });
+    s.apply_manager_created(reply);
+    s.tick(1.0);
+    assert_eq!(client.projects.lock().unwrap().len(), 1, "the first naming was tried, in A");
+    assert!(s.onboarding.create_error.is_some() && !s.onboarding.creating);
+    let a = client.projects.lock().unwrap()[0].clone();
+    *s.hosts[0].project_id_mut() = Some("another-project".into());
+    s.now += 10.0;
+    s.tick_onboarding();
+    s.act_onboarding(crate::features::onboarding::OnboardingAction::Create { shown: s.confirmation() });
+    assert_eq!(client.projects.lock().unwrap().as_slice(), [a], "nothing was sent to B");
+    assert!(!s.onboarding.creating, "and nothing says it is under way");
+}
+
+/// F2. A naming that can't be retried where the computer is now offers Dismiss: the press drops
+/// the pending naming and says so, sends nothing, and the card goes back to a plain *Create it*.
+#[test]
+fn a_refused_naming_retry_offers_dismiss_and_dismissing_drops_it() {
+    let mut s = connected();
+    let inner = s.hosts[0].transport().clone();
+    let client = Arc::new(NamingRefused { inner, projects: Default::default() });
+    *s.hosts[0].client_mut() = client.clone();
+    let (mut reply, _folder) = creating(&mut s);
+    reply.result = reply.result.map(|mut b| {
+        b.meta = None;
+        b
+    });
+    s.apply_manager_created(reply);
+    s.tick(1.0);
+    assert!(!s.onboarding.naming_blocked(&s.view()), "where it was made, Try again can work");
+    let before = s.confirmation();
+    *s.hosts[0].project_id_mut() = Some("another-project".into());
+    assert!(s.onboarding.naming_blocked(&s.view()), "elsewhere, it can't");
+    assert_ne!(before, s.confirmation(), "the press is bound to Dismiss, not to Try again");
+    s.notice = None;
+    s.act_onboarding(crate::features::onboarding::OnboardingAction::Create { shown: s.confirmation() });
+    assert_eq!(client.projects.lock().unwrap().len(), 1, "nothing was sent");
+    assert!(s.onboarding.manager_meta.is_none() && s.onboarding.create_error.is_none(), "dropped");
+    assert!(!s.onboarding.naming_blocked(&s.view()));
+    assert!(s.notice.is_some(), "it says what it did");
+}
+
+/// cx5:t2. A secret saved in A, with the box made or not, is not adopted by B's GitHub state: the
+/// reply says what exists and the choice for B is untouched.
+#[test]
+fn a_secret_saved_in_another_project_is_not_kept_for_this_one() {
+    for failed in [false, true] {
+        let mut s = connected();
+        let (mut reply, _folder) = creating(&mut s);
+        reply.made = Some(("secret-a".into(), "github-a".into()));
+        reply.left_behind = vec![("old-secret".into(), "delete refused".into())];
+        if failed {
+            reply.result = Err(crate::client::ClientError::new("create refused"));
+        }
+        *s.hosts[0].project_id_mut() = Some("another-project".into());
+        s.apply_manager_created(reply);
+        assert!(s.github.made().is_none(), "failed {failed}: secret-a is not B's to retry with or delete");
+        assert!(!s.onboarding.creating, "failed {failed}");
+        let (note, _) = s.notice.clone().expect("it says what exists");
+        assert!(note.contains("github-a"), "failed {failed}: {note}");
+        assert!(note.contains("old-secret") && note.contains("delete refused"), "failed {failed}, left behind: {note}");
+    }
 }
 
 /// The computer is gone when the create answers: the files are kept and the person is told.

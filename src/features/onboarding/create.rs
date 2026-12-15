@@ -5,6 +5,8 @@ pub struct CreatedReply {
     pub(super) generation: u64,
     /// Which server it was asked of (`Host::server_key`).
     pub(super) server: String,
+    /// The project it was asked in: a secret or a box made there belongs only there.
+    pub(super) project: String,
     /// The conversation the create was made from, and the proposal it approved.
     pub(super) source: Source,
     pub(super) proposal: Proposal,
@@ -48,6 +50,8 @@ pub struct MetaPending {
     target: BoxRef,
     name: String,
     tags: BTreeMap<String, String>,
+    /// The server and project the box was made on: a retry goes only there (cx5:t1).
+    owner: (String, String),
 }
 
 /// True when the box the server returned lacks the name or one of the tags we meant it to have.
@@ -57,6 +61,9 @@ pub(super) fn meta_missing(b: &Sandbox, name: &str, tags: &BTreeMap<String, Stri
     let has_name = name.is_empty() || b.meta.as_ref().and_then(|m| m.name.as_deref()) == Some(name);
     !(has_tags && has_name)
 }
+
+/// The secret a create saved and the earlier ones it couldn't delete, as `(id, name)` and `(id, why)`.
+type Kept<'a> = (&'a Option<(String, String)>, &'a [(String, String)]);
 
 impl Onboarding {
     /// *Create it*: the manager, as you, a box of its own (not a child of the onboarding box),
@@ -68,7 +75,8 @@ impl Onboarding {
             return;
         };
         let agent = source.agent.clone();
-        if self.creating || self.created.is_some() {
+        // A saved secret being deleted is neither reused nor replaced until that is done.
+        if self.creating || self.created.is_some() || github.discarding() {
             return;
         }
         // What was on screen is what is created: a proposal the agent rewrote since is shown again.
@@ -78,6 +86,17 @@ impl Onboarding {
                 Some("The proposal changed while you were looking. Check it again, then create it.".into());
             return;
         }
+        // A naming that can't be retried where the computer is now is dropped, not refused again:
+        // the box stays as the server made it, and the person is told (F2).
+        if self.naming_blocked(&cx.view()) {
+            self.manager_meta = None;
+            self.create_error = None;
+            cx.notice(
+                "Dismissed. The manager’s box was made but never named; it is still on its computer. Refresh to find it there.",
+                false,
+            );
+            return;
+        }
         // A token to paste that isn't there, or a picked secret that has gone, waits.
         let Some(plan) = github.plan(self.reach().as_ref()) else { return };
         let Some(h) = cx.host(&agent.host).filter(|h| h.connection().is_connected()) else { return };
@@ -85,12 +104,20 @@ impl Onboarding {
         if let Some(pending) = self.manager_meta.clone() {
             self.creating = true;
             self.create_error = None;
-            self.spawn_meta(cx, &pending.target, &pending.name, pending.tags, Some(pending.source));
+            self.spawn_meta_owned(
+                cx,
+                &pending.target,
+                &pending.name,
+                pending.tags,
+                Some(pending.source),
+                Some(pending.owner),
+            );
             return;
         }
         let Some(harness) = h.find(&agent.id).and_then(|b| b.config.harness_config_id.clone()) else { return };
         let Some(project) = h.project_id().map(str::to_owned) else { return };
         let (host, generation, server) = (h.id().to_owned(), h.generation(), h.server_key());
+        let asked_in = project.clone();
         // The agent's edited files are read now, while its box still runs: it is archived once the
         // manager exists.
         let stage_from = (!proposal.files.is_empty()).then(|| {
@@ -141,6 +168,7 @@ impl Onboarding {
                 host,
                 generation,
                 server,
+                project: asked_in,
                 source,
                 proposal,
                 staged,
@@ -156,38 +184,45 @@ impl Onboarding {
         // What the create was made from decides where its result lands: only the conversation
         // still on screen takes the secret, the staged files and the page.
         let current = reply.source.attempt == self.attempt && self.owner.as_ref() == Some(&reply.source.agent);
+        // Whose answer it is: the server it was asked of, on the project it was asked in. A
+        // secret saved or a box made there belongs only there, so nothing of it is applied to
+        // another project's state, whatever it was (cx5:t2).
+        let live = cx
+            .host(&reply.host)
+            .filter(|h| h.server_key() == reply.server && h.project_id() == Some(reply.project.as_str()))
+            .map(|h| h.generation());
         if current {
             self.creating = false;
-            cx.emit(Effect::Github(Command::Created {
-                made: reply.made.clone(),
-                reach: crate::features::github::Reach::of(&reply.proposal),
-                wanted: self.reach(),
-                left_behind: reply.left_behind.clone(),
-            }));
+            if live.is_some() {
+                cx.emit(Effect::Github(Command::Created {
+                    made: reply.made.clone(),
+                    reach: crate::features::github::Reach::of(&reply.proposal),
+                    wanted: self.reach(),
+                    left_behind: reply.left_behind.clone(),
+                }));
+            }
         }
         // This desktop made the manager, whichever conversation is on screen (L9) and whatever
         // connection the answer came back on: the server did it, so it is recorded first (rule 1).
         if let Ok(b) = &reply.result {
             cx.record_made(reply.server.clone(), b.id.clone(), crate::ledger::Purpose::Manager);
         }
-        // The connection may have been replaced; the server is what matters. If the computer is
-        // gone (or another server answers to its name) the manager can't be shown, but the edited
-        // files are kept and the person is told, and nothing says "Create it" again as if none existed.
-        let Some(live) = cx.host(&reply.host).filter(|h| h.server_key() == reply.server).map(|h| h.generation()) else {
-            if reply.result.is_ok() {
-                self.note_orphaned(cx, true, false, &reply.proposal.name, &reply.made, &reply.staged);
-            }
+        // The connection may have been replaced; the server and project are what matter. If the
+        // computer is gone, or another server or project answers to its name, the manager can't
+        // be shown, but the edited files are kept and the person is told (it says so about the
+        // secret too), and nothing says "Create it" again as if none existed.
+        let Some(live) = live else {
+            let moved = cx.host(&reply.host).is_some_and(|h| h.server_key() == reply.server);
+            self.note_orphaned(
+                cx,
+                reply.result.is_ok(),
+                moved,
+                &reply.proposal.name,
+                (&reply.made, &reply.left_behind),
+                &reply.staged,
+            );
             return;
         };
-        // One ownership check, server and project, before anything is published or scheduled: a
-        // manager made in the project the computer was on is not listed, named or delivered in the
-        // one it is on now (cx4:t2).
-        if let Ok(b) = &reply.result
-            && cx.host(&reply.host).and_then(|h| h.project_id()).is_some_and(|p| p != b.project_id)
-        {
-            self.note_orphaned(cx, true, true, &reply.proposal.name, &reply.made, &reply.staged);
-            return;
-        }
         if current && reply.staged.is_some() && reply.result.is_ok() {
             self.staged = reply.staged.clone();
         }
@@ -198,11 +233,19 @@ impl Onboarding {
                 let tags = reply.tags.clone();
                 let named = !meta_missing(&b, &name, &tags);
                 let receipt = crate::features::new_box::Receipt::of(&reply.host, &reply.server, &b);
+                let target_project = b.project_id.clone();
                 cx.emit(Effect::BoxMade { host: reply.host.clone(), generation: live, sandbox: Box::new(b) });
                 // A manager made from a repository waits for the server to take it (cx2:t14).
                 cx.emit(Effect::DeliverSource(receipt));
                 if !current {
-                    self.note_orphaned(cx, true, false, &reply.proposal.name, &reply.made, &reply.staged);
+                    self.note_orphaned(
+                        cx,
+                        true,
+                        false,
+                        &reply.proposal.name,
+                        (&reply.made, &reply.left_behind),
+                        &reply.staged,
+                    );
                 }
                 if named {
                     if current {
@@ -215,13 +258,30 @@ impl Onboarding {
                     if current {
                         self.creating = true;
                     }
-                    self.spawn_meta(cx, &target, &name, tags, Some(reply.source));
+                    let owner = (reply.server.clone(), target_project);
+                    self.spawn_meta_owned(cx, &target, &name, tags, Some(reply.source), Some(owner));
                 }
                 cx.emit(Effect::RefreshHost(reply.host));
             }
             Err(e) if current => self.create_error = Some(format!("Couldn’t create the manager. {}", e.message)),
-            Err(_) => self.note_orphaned(cx, false, false, &reply.proposal.name, &reply.made, &reply.staged),
+            Err(_) => self.note_orphaned(
+                cx,
+                false,
+                false,
+                &reply.proposal.name,
+                (&reply.made, &reply.left_behind),
+                &reply.staged,
+            ),
         }
+    }
+
+    /// The manager's box was made but couldn't be named, and its computer is no longer on the
+    /// server and project that made it: a retry would only be refused again, so the card offers
+    /// *Dismiss* in its place (F2).
+    pub fn naming_blocked(&self, v: &View) -> bool {
+        let Some(pending) = self.manager_meta.as_ref().filter(|_| !self.creating) else { return false };
+        !v.host(&pending.target.host)
+            .is_some_and(|h| h.server_key() == pending.owner.0 && h.project_id() == Some(pending.owner.1.as_str()))
     }
 
     /// A create that finished after its conversation was left made things nobody is looking at: the
@@ -233,7 +293,7 @@ impl Onboarding {
         made_box: bool,
         other_project: bool,
         name: &str,
-        secret: &Option<(String, String)>,
+        (secret, left_behind): Kept<'_>,
         staged: &Option<Staged>,
     ) {
         let mut parts = Vec::new();
@@ -248,6 +308,13 @@ impl Onboarding {
         }
         if let Some((_, secret)) = secret {
             parts.push(format!("The GitHub secret {secret} saved for it stays in Credentials."));
+        }
+        // What the create couldn't delete is still on the server, in the project it was made in,
+        // whichever project the computer is on now (cx5:F1).
+        for (id, why) in left_behind {
+            parts.push(format!(
+                "The earlier GitHub secret {id} is still on the server in the project it was saved in: {why}"
+            ));
         }
         if made_box && let Some(staged) = staged {
             parts.push(format!(
@@ -269,13 +336,47 @@ impl Onboarding {
         tags: BTreeMap<String, String>,
         manager: Option<Source>,
     ) {
-        let Some(h) = cx.host(&target.host) else { return };
-        let Some(project) = h.project_id().map(str::to_owned) else { return };
+        self.spawn_meta_owned(cx, target, name, tags, manager, None);
+    }
+
+    /// As `spawn_meta`, for a box whose server and project are known (`owner`): the naming is
+    /// sent only if the computer is still that server on that project, in this call and on every
+    /// retry, never to whatever project is current (cx5:t1).
+    fn spawn_meta_owned(
+        &mut self,
+        cx: &mut Cx,
+        target: &BoxRef,
+        name: &str,
+        tags: BTreeMap<String, String>,
+        manager: Option<Source>,
+        owner: Option<(String, String)>,
+    ) {
+        let current = manager.as_ref().is_some_and(|s| s.attempt == self.attempt);
+        let h = cx.host(&target.host);
+        let project = h.and_then(|h| h.project_id()).map(str::to_owned);
+        let owned = match (&owner, h, &project) {
+            (Some((server, want)), Some(h), Some(project)) => h.server_key() == *server && project == want,
+            (None, Some(_), Some(_)) => true,
+            _ => false,
+        };
+        let (Some(h), Some(project), true) = (h, project, owned) else {
+            // Nothing is sent, and nothing is left saying it is under way.
+            if current {
+                self.creating = false;
+                self.create_error = Some(
+                    "The manager’s box was made, but its computer or project changed before it could be named. Nothing was sent; refresh to find it."
+                        .into(),
+                );
+            }
+            return;
+        };
         let (client, generation, host, server) =
             (h.transport().clone(), h.generation(), h.id().to_owned(), h.server_key());
         let (api, naming) = (crate::api::Api::new(client, project.clone()), (name.to_owned(), tags.clone()));
         if let Some(source) = manager.clone().filter(|s| s.attempt == self.attempt) {
-            self.manager_meta = Some(MetaPending { source, target: target.clone(), name: name.to_owned(), tags });
+            let owner = owner.unwrap_or_else(|| (server.clone(), project.clone()));
+            self.manager_meta =
+                Some(MetaPending { source, target: target.clone(), name: name.to_owned(), tags, owner });
         }
         let target = target.clone();
         cx.spawn(move || {

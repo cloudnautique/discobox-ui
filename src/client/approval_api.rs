@@ -300,7 +300,7 @@ mod tests {
     }
 
     /// cc3:F4, sec3:t13, cx4 item 9: through `answer`, not the helper. The inbox row and the by-id
-    /// body differ in order and extra fields; the same request is posted, a changed one is not.
+    /// body differ in extra fields (the order case is below); the same request is posted, a changed one is not.
     #[test]
     fn a_plain_answer_posts_when_unchanged_and_not_when_changed_or_unshown() {
         let shown = crate::features::approvals::request_shape(&plain());
@@ -336,6 +336,30 @@ mod tests {
         moved["delegate"] = json!({"to":"b3"});
         let (endpoint, seen) = serve(moved);
         assert!(answer_through(endpoint, "deny", Some(shown)).0.is_err());
+        assert_eq!(posts(&seen), 0);
+    }
+
+    /// cx5:t13. What the server sends in another key order (and nested) is the same request; a
+    /// changed `reason` is not. The two sides are built differently, not both from `plain()`.
+    #[test]
+    fn a_reordered_nested_policy_posts_and_a_changed_reason_does_not() {
+        let shown: Value = serde_json::from_str(
+            r#"{"id":"r1","status":"pending","sandboxId":"b1","wellKnownId":"github","hosts":["api.github.com"],"policy":{"mode":"ask","limits":{"ttl":60,"uses":3}},"reason":"why"}"#,
+        )
+        .unwrap();
+        let shown = crate::features::approvals::request_shape(&shown);
+        let reordered: Value = serde_json::from_str(
+            r#"{"reason":"why","policy":{"limits":{"uses":3,"ttl":60},"mode":"ask"},"hosts":["api.github.com"],"wellKnownId":"github","sandboxId":"b1","status":"pending","id":"r1"}"#,
+        )
+        .unwrap();
+        assert_ne!(reordered.to_string(), serde_json::to_string(&shown).unwrap(), "the wire order differs");
+        let (endpoint, seen) = serve(reordered.clone());
+        assert!(answer_through(endpoint, "approve", Some(shown.clone())).0.is_ok());
+        assert_eq!(posts(&seen), 1);
+        let mut changed = reordered;
+        changed["reason"] = json!("something else");
+        let (endpoint, seen) = serve(changed);
+        assert!(answer_through(endpoint, "approve", Some(shown)).0.is_err(), "another reason");
         assert_eq!(posts(&seen), 0);
     }
 }

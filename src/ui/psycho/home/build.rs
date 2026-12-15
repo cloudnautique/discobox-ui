@@ -126,20 +126,21 @@ pub(super) fn needs(s: &State, state: &str, wall: f64) -> Vec<HomeNeed> {
             button: Some("Recognise".into()),
             go: HomeGo::Recognise {},
             later: Some("Not now".into()),
-            bind: crate::ui::bound::suffix(
-                &listed
-                    .iter()
-                    .flat_map(|c| {
-                        [
-                            c.host.as_str(),
-                            c.id.as_str(),
-                            c.name.as_str(),
-                            c.computer.as_str(),
-                            if c.ticked { "1" } else { "0" },
-                        ]
-                    })
-                    .collect::<Vec<_>>(),
-            ),
+            bind: {
+                // The count that isn't listed is on the card too (cx5:t16).
+                let hidden = unlisted.to_string();
+                let mut parts: Vec<&str> = vec![hidden.as_str()];
+                for c in &listed {
+                    parts.extend([
+                        c.host.as_str(),
+                        c.id.as_str(),
+                        c.name.as_str(),
+                        c.computer.as_str(),
+                        if c.ticked { "1" } else { "0" },
+                    ]);
+                }
+                crate::ui::bound::suffix(&parts)
+            },
             rows: listed
                 .into_iter()
                 .map(|c| RecogniseRow {
