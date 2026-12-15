@@ -4,7 +4,7 @@
 use super::BoxesAction;
 use super::boxes::{self, BoxItem};
 use crate::app::State;
-use crate::features::sidebar::{ActivityFilter, Group};
+use crate::features::sidebar::{ActivityFilter, Group, grouping};
 use crate::prefs::Grouping;
 use rune::Tx;
 use serde::Serialize;
@@ -72,7 +72,7 @@ pub fn model(s: &State, empty: bool) -> FindModel {
         narrowed: side.narrowed(),
         active: filter != ActivityFilter::All
             || !side.tag_filters().is_empty()
-            || s.prefs.box_grouping != Grouping::default(),
+            || grouping(&s.view()) != Grouping::default(),
         state: (filter != ActivityFilter::All).then(|| filter.title().to_owned()),
         tags: side.tag_filters().to_vec(),
         match_all: side.tag_match_all(),
@@ -86,7 +86,7 @@ pub fn group(s: &State, g: &Group, needs: impl Fn(&BoxItem) -> bool) -> BoxGroup
     let items: Vec<BoxItem> = g.boxes.iter().map(|(h, b)| boxes::item(s, h, b)).collect();
     BoxGroup {
         name: g.name.clone(),
-        kind: match s.prefs.box_grouping {
+        kind: match grouping(&s.view()) {
             Grouping::Harness => GroupKind::Harness,
             Grouping::State => GroupKind::State,
             Grouping::Tag => GroupKind::Tag,

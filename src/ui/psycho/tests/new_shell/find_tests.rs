@@ -135,6 +135,58 @@ fn groups_replace_the_managers_tree_and_fold_from_their_headers() {
     assert!(rt.find("side-box-demo-demo-ui").is_some());
 }
 
+/// A damaged file can say *tag* and no tag. The list is the managers' tree, and the button and
+/// the menu say the same.
+#[test]
+fn a_tag_grouping_without_a_tag_reads_as_the_managers_tree() {
+    for key in [None, Some(String::new())] {
+        let mut s = shell();
+        s.prefs.box_grouping = Grouping::Tag;
+        s.prefs.box_grouping_tag_key = key;
+        let model = crate::ui::psycho::shell::model(&s, false);
+        assert!(!model.grouped && !model.find.active);
+        assert_eq!(model.managers.len(), 1);
+        s.set_grouping(Grouping::Tag, Some("job".into()));
+        let model = crate::ui::psycho::shell::model(&s, false);
+        assert!(model.grouped && model.find.active);
+    }
+}
+
+#[test]
+fn the_filter_menu_ticks_the_grouping_the_list_has() {
+    let mut s = shell();
+    s.prefs.box_grouping = Grouping::Tag;
+    assert_eq!(ticked(s), ["filter:All boxes", "group:parent", "tagmode:all"]);
+    let mut s = shell();
+    s.set_grouping(Grouping::Tag, Some("job".into()));
+    assert_eq!(ticked(s), ["filter:All boxes", "grouptag:job", "tagmode:all"]);
+}
+
+/// The ids the filter menu ticks, its submenus' too.
+fn ticked(s: State) -> Vec<String> {
+    use rune::{PopupEntry, PopupMenu};
+    thread_local!(static SEEN: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) });
+    fn walk(menu: &PopupMenu, out: &mut Vec<String>) {
+        for entry in menu.entries() {
+            match entry {
+                PopupEntry::Item(item) if item.is_checked() => out.push(item.id().to_owned()),
+                PopupEntry::Submenu { menu, .. } => walk(menu, out),
+                _ => {}
+            }
+        }
+    }
+    let mut rt = runtime(s);
+    // macOS and Windows open a native menu, which the hook below never sees.
+    rt.set_in_window_popup_menus(true);
+    rt.set_on_popup_menu(Some(|_, request, _| {
+        let mut ids = Vec::new();
+        walk(request.menu(), &mut ids);
+        SEEN.set(ids);
+    }));
+    press(&mut rt, "side-filter");
+    SEEN.take()
+}
+
 #[test]
 fn the_filter_menu_filters_and_groups() {
     let mut rt = runtime(shell());

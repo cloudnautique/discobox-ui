@@ -88,17 +88,19 @@ pub fn filter_menu(s: &State, at: impl Into<rune::PopupAnchor>, tx: &mut Tx) {
     for f in ActivityFilter::ALL {
         menu = menu.item(PopupItem::new(format!("filter:{}", f.title()), f.title()).checked(s.sidebar.filter() == f));
     }
+    // The grouping the list has: a saved *tag* with no tag is the managers' tree.
+    let now = crate::features::sidebar::grouping(&v);
     let mut group = PopupMenu::new();
     for g in Grouping::ALL {
         if g == Grouping::Tag {
             continue;
         }
-        group = group.item(PopupItem::new(format!("group:{}", g.key()), g.title()).checked(s.prefs.box_grouping == g));
+        group = group.item(PopupItem::new(format!("group:{}", g.key()), g.title()).checked(now == g));
     }
     let keys = s.sidebar.tag_keys(&v);
     let mut by_tag = PopupMenu::new();
     for k in &keys {
-        let on = s.prefs.box_grouping == Grouping::Tag && s.prefs.box_grouping_tag_key.as_deref() == Some(k.as_str());
+        let on = now == Grouping::Tag && s.prefs.box_grouping_tag_key.as_deref() == Some(k.as_str());
         by_tag = by_tag.item(PopupItem::new(format!("grouptag:{k}"), k.clone()).checked(on));
     }
     group = group.separator().submenu_enabled("Tag…", by_tag, !keys.is_empty());
