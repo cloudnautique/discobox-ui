@@ -53,6 +53,7 @@ pub(super) fn needs(s: &State, state: &str, wall: f64) -> Vec<HomeNeed> {
             button: Some("Harnesses".into()),
             go: HomeGo::Harnesses {},
             later: None,
+            rows: Vec::new(),
         }),
         "unreadable" => out.push(HomeNeed {
             id: "harness".into(),
@@ -61,6 +62,7 @@ pub(super) fn needs(s: &State, state: &str, wall: f64) -> Vec<HomeNeed> {
             button: None,
             go: HomeGo::Nothing {},
             later: None,
+            rows: Vec::new(),
         }),
         _ => {}
     }
@@ -73,6 +75,7 @@ pub(super) fn needs(s: &State, state: &str, wall: f64) -> Vec<HomeNeed> {
             button: None,
             go: HomeGo::Nothing {},
             later: None,
+            rows: Vec::new(),
         });
     }
     if let Some(need) = super::super::shell::proposal_need(s) {
@@ -83,6 +86,7 @@ pub(super) fn needs(s: &State, state: &str, wall: f64) -> Vec<HomeNeed> {
             button: Some("Review".into()),
             go: HomeGo::Request { host: need.host, kind: need.kind, id: need.id },
             later: None,
+            rows: Vec::new(),
         });
     }
     for h in s.scoped_hosts() {
@@ -95,18 +99,21 @@ pub(super) fn needs(s: &State, state: &str, wall: f64) -> Vec<HomeNeed> {
                 button: Some("Review".into()),
                 go: HomeGo::Request { host: need.host, kind: need.kind, id: need.id },
                 later: None,
+                rows: Vec::new(),
             });
         }
     }
-    let unknown = s.managers_to_recognise();
-    if unknown > 0 {
-        let detail = if unknown == 1 {
+    let listed = s.managers_to_recognise();
+    if !listed.is_empty() {
+        let unlisted = s.managers_unrecorded().saturating_sub(listed.len());
+        let mut detail = if listed.len() + unlisted == 1 {
             "A manager on your computers wasn\u{2019}t made by Discobox on this desktop, so approval cards show it without a colour. Recognise it if it is yours.".to_owned()
         } else {
-            format!(
-                "{unknown} managers on your computers weren\u{2019}t made by Discobox on this desktop, so approval cards show them without a colour. Recognise them if they are yours."
-            )
+            "These managers on your computers weren\u{2019}t made by Discobox on this desktop, so approval cards show them without a colour. Tick the ones that are yours.".to_owned()
         };
+        if unlisted > 0 {
+            detail.push_str(&format!(" {unlisted} more aren\u{2019}t listed and stay as they are."));
+        }
         out.push(HomeNeed {
             id: "recognise".into(),
             text: "Recognise existing managers?".into(),
@@ -114,6 +121,15 @@ pub(super) fn needs(s: &State, state: &str, wall: f64) -> Vec<HomeNeed> {
             button: Some("Recognise".into()),
             go: HomeGo::Recognise {},
             later: Some("Not now".into()),
+            rows: listed
+                .into_iter()
+                .map(|c| RecogniseRow {
+                    key: BoxKey { host: c.host, id: c.id },
+                    name: c.name,
+                    computer: c.computer,
+                    ticked: c.ticked,
+                })
+                .collect(),
         });
     }
     let several = s.scoped_hosts().filter(|h| h.connection().is_connected()).count() > 1;
@@ -133,6 +149,7 @@ pub(super) fn needs(s: &State, state: &str, wall: f64) -> Vec<HomeNeed> {
                 button: Some("Open".into()),
                 go: HomeGo::Box { key: key.clone() },
                 later: None,
+                rows: Vec::new(),
             };
             if b.needs_attention() || b.needs_repair() {
                 let detail = b.runtime.error_message.clone().filter(|m| !m.is_empty()).or_else(|| b.repair_tooltip());
@@ -388,7 +405,8 @@ pub fn model(s: &State, width: f32, animate: bool) -> HomeModel {
 pub fn apply(s: &mut State, action: Action) {
     match action {
         Action::HomeReview { host } => s.review_held_boxes(&host),
-        Action::HomeRecognise { all } => s.recognise_managers(all),
+        Action::HomeRecognise { ids } => s.recognise_managers(ids.into_iter().map(|k| (k.host, k.id)).collect()),
+        Action::HomeRecogniseToggle { key } => s.toggle_recognise_manager(key.host, key.id),
         _ => {}
     }
 }

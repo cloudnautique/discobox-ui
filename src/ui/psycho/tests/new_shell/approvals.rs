@@ -364,14 +364,16 @@ fn an_approval_card_trusts_only_managers_this_desktop_made() {
     s.ledger.record(&address, "onboarding-box", Purpose::Onboarding);
     assert!(!card(&s).avatar.unwrap().hue.is_empty());
 
-    // Recognising records every manager in scope, and the question is not asked again.
+    // Recognising records the managers listed and ticked, and the question is not asked again.
     let (mut s, _) = under_a_manager();
-    s.recognise_managers(true);
+    let listed: Vec<_> =
+        need(&s).expect("the question").rows.iter().map(|r| (r.key.host.clone(), r.key.id.clone())).collect();
+    s.recognise_managers(listed);
     assert!(need(&s).is_none() && s.prefs.managers_recognised_asked);
     assert!(!card(&s).avatar.unwrap().hue.is_empty());
     // "Not now" records nothing, and stops asking.
     let (mut s, _) = under_a_manager();
-    s.recognise_managers(false);
+    s.recognise_managers(Vec::new());
     assert!(need(&s).is_none());
     assert!(card(&s).avatar.unwrap().hue.is_empty());
 }

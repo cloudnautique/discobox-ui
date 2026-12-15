@@ -10,6 +10,7 @@ mod recognise;
 pub mod tree;
 
 pub use files::{ManagerFiles, Reply};
+pub use recognise::Candidate;
 pub use tree::*;
 
 use crate::app::{BoxRef, Msg};
@@ -35,6 +36,8 @@ impl ManagersMsg {
 #[derive(Default)]
 pub struct Managers {
     by_box: BTreeMap<(String, String), ManagerFiles>,
+    /// The managers the person unticked in *Recognise existing managers?* (all start ticked).
+    unticked: std::collections::BTreeSet<(String, String)>,
 }
 
 fn key(target: &BoxRef) -> (String, String) {

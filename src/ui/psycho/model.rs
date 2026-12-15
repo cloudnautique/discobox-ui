@@ -250,10 +250,14 @@ pub enum Action {
     HomeReview {
         host: String,
     },
-    /// *Recognise existing managers* on Home: `all` records the managers now in scope as the
-    /// person's own; either way the question is not asked again.
+    /// *Recognise existing managers* on Home: records the managers it listed ticked, and only
+    /// those, as the person's own. None is *Not now*; either way the question is not asked again.
     HomeRecognise {
-        all: bool,
+        ids: Vec<BoxKey>,
+    },
+    /// A tick beside a manager in that list.
+    HomeRecogniseToggle {
+        key: BoxKey,
     },
     /// What a person does to the approval queue (`features/approvals`).
     Approvals {

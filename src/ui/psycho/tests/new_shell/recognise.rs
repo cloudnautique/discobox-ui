@@ -1,0 +1,99 @@
+//! sec2:t21/t28/t51: *Recognise existing managers?* lists the managers it would record, and
+//! records exactly the ones it listed and the person left ticked.
+
+use super::*;
+use crate::ledger::Purpose;
+
+fn question(s: &State) -> Option<crate::ui::psycho::home::HomeNeed> {
+    home::model(s, 1200.0, false).needs.into_iter().find(|n| n.id == "recognise")
+}
+
+fn ids(n: &crate::ui::psycho::home::HomeNeed) -> Vec<(String, String)> {
+    n.rows.iter().map(|r| (r.key.host.clone(), r.key.id.clone())).collect()
+}
+
+fn with_managers(names: &[&str]) -> State {
+    let mut s = shell();
+    for (i, name) in names.iter().enumerate() {
+        let mut b = s.hosts[0].boxes().iter().find(|b| crate::features::managers::is_manager(b)).unwrap().clone();
+        b.id = format!("extra-manager-{i}");
+        b.display_name = (*name).to_owned();
+        s.hosts[0].boxes_mut().push(b);
+    }
+    s
+}
+
+fn recorded(s: &State, id: &str) -> bool {
+    s.ledger.has(&s.hosts[0].server_key(), id, Purpose::Manager)
+}
+
+#[test]
+fn the_question_lists_each_manager_by_clean_name_and_computer_all_ticked() {
+    let s = with_managers(&["Plain manager", "Evil\u{202E} one\nsecond line"]);
+    let n = question(&s).expect("the question");
+    assert!(n.rows.len() >= 3, "the demo's own and the two added: {}", n.rows.len());
+    assert!(n.rows.iter().all(|r| r.ticked), "all start ticked");
+    assert!(n.rows.iter().all(|r| r.computer == s.hosts[0].name()));
+    let names: Vec<_> = n.rows.iter().map(|r| r.name.as_str()).collect();
+    assert!(names.contains(&"Plain manager"), "{names:?}");
+    assert!(names.contains(&"Evil onesecond line"), "controls and direction marks are gone: {names:?}");
+    assert!(names.iter().all(|n| !n.chars().any(|c| c.is_control() || c == '\u{202E}')));
+}
+
+#[test]
+fn recognise_records_exactly_the_ids_listed_and_ticked() {
+    let mut s = with_managers(&["Keep", "Skip"]);
+    let n = question(&s).unwrap();
+    let skip = n.rows.iter().find(|r| r.name == "Skip").unwrap().key.clone();
+    s.toggle_recognise_manager(skip.host.clone(), skip.id.clone());
+    let n = question(&s).unwrap();
+    assert!(!n.rows.iter().find(|r| r.name == "Skip").unwrap().ticked);
+    s.recognise_managers(ids(&n));
+    for r in &n.rows {
+        assert_eq!(recorded(&s, &r.key.id), r.name != "Skip", "{}", r.name);
+    }
+    assert!(s.prefs.managers_recognised_asked, "either answer ends it");
+}
+
+/// A box that tags itself `manager` after the list was drawn is not on it, so it isn't recorded.
+#[test]
+fn a_manager_that_appears_after_the_list_is_never_recorded() {
+    let mut s = with_managers(&["Listed"]);
+    let drawn = ids(&question(&s).unwrap());
+    let mut late = s.hosts[0].boxes().iter().find(|b| crate::features::managers::is_manager(b)).unwrap().clone();
+    late.id = "tagged-itself-later".into();
+    s.hosts[0].boxes_mut().push(late);
+    s.recognise_managers(drawn.clone());
+    assert!(!recorded(&s, "tagged-itself-later"));
+    assert!(drawn.iter().all(|(_, id)| recorded(&s, id)), "the listed ones are");
+}
+
+/// What the press carries is only a claim: ids that were never listed (any box, any computer) and
+/// ones the person unticked are ignored.
+#[test]
+fn ids_that_were_not_listed_or_were_unticked_are_ignored() {
+    let mut s = with_managers(&["Listed"]);
+    let n = question(&s).unwrap();
+    let plain = s.hosts[0].boxes().iter().find(|b| !crate::features::managers::is_manager(b)).unwrap().id.clone();
+    let mut claim = ids(&n);
+    claim.push(("demo".into(), plain.clone()));
+    claim.push(("elsewhere".into(), "any".into()));
+    let first = n.rows[0].key.clone();
+    s.toggle_recognise_manager(first.host.clone(), first.id.clone());
+    s.recognise_managers(claim);
+    assert!(!recorded(&s, &plain), "a box that isn't a listed manager");
+    assert!(!recorded(&s, &first.id), "unticked");
+}
+
+#[test]
+fn not_now_records_nothing_and_a_long_list_is_cut() {
+    let names: Vec<String> = (0..30).map(|i| format!("manager {i}")).collect();
+    let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+    let mut s = with_managers(&refs);
+    let n = question(&s).unwrap();
+    assert_eq!(n.rows.len(), 20);
+    assert!(n.detail.as_deref().is_some_and(|d| d.contains("more aren’t listed")), "{:?}", n.detail);
+    s.recognise_managers(Vec::new());
+    assert!(n.rows.iter().all(|r| !recorded(&s, &r.key.id)));
+    assert!(question(&s).is_none());
+}

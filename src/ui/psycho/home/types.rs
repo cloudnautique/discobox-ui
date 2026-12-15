@@ -25,6 +25,20 @@ pub struct HomeNeed {
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub later: Option<String>,
+    /// The managers *Recognise existing managers?* lists, each with a tick (all ticked until
+    /// the person unticks one). Empty for every other row.
+    pub rows: Vec<RecogniseRow>,
+}
+
+/// One manager the question lists: its name and computer are what the box wrote, cleaned.
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct RecogniseRow {
+    pub key: boxes::BoxKey,
+    pub name: String,
+    pub computer: String,
+    pub ticked: bool,
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]

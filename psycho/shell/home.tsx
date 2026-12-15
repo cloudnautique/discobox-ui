@@ -8,6 +8,7 @@ import type { BoxItem, BriefingRun, HomeComputer, HomeFeedRow, HomeGo, HomeManag
 import { Heading, T } from "../kit/text";
 import { Button, Link } from "../kit/buttons";
 import { Card } from "../kit/cards";
+import { Toggle } from "../kit/form";
 import { Note } from "../kit/notes";
 import { Dot, Light, boxAttention, boxRunning } from "../kit/indicators";
 import { FirstRunStep, Hairline, Header } from "../kit/rows";
@@ -66,7 +67,7 @@ function go(g: HomeGo) {
     case "request": return () => dispatch({ type: "shell", action: { what: "review", host: g.host, kind: g.kind, id: g.id } });
     case "box": return () => dispatch({ type: "selectBox", key: g.key, shift: false, add: false });
     case "harnesses": return harnesses;
-    case "recognise": return () => dispatch({ type: "homeRecognise", all: true });
+    case "recognise": return undefined;
     default: return undefined;
   }
 }
@@ -80,7 +81,11 @@ function Needs({ needs, heading }: { needs: HomeNeed[]; heading: boolean }) {
       {heading && <Heading variant="with-action" right={<text {...T.caption}>{`${needs.length} waiting`}</text>}>Needs you</Heading>}
       <Card variant="raised" attention pad={0} gap={0}>
         {needs.map((n, i) => {
-          const onPress = go(n.go);
+          // The one question that lists what it records: it answers with exactly the ids it drew ticked.
+          const rows = n.rows;
+          const onPress = n.go.to === "recognise"
+            ? () => dispatch({ type: "homeRecognise", ids: rows.filter((r) => r.ticked).map((r) => r.key) })
+            : go(n.go);
           return (
             <col key={`home-need-${n.id}`} w="full">
               {i > 0 && <Hairline />}
@@ -88,9 +93,18 @@ function Needs({ needs, heading }: { needs: HomeNeed[]; heading: boolean }) {
                 <statusLight light="attention" />
                 <col grow={1} minW={0} gap={2}>
                   <text size={13} weight={500} color="text" noWrap truncate>{n.text}</text>
-                  {n.detail !== undefined && <text {...T.caption} noWrap truncate>{n.detail}</text>}
+                  {n.detail !== undefined && <text {...T.caption} noWrap={rows.length === 0} truncate={rows.length === 0} wrap={rows.length > 0}>{n.detail}</text>}
+                  {rows.length > 0 && (
+                    <col w="full" maxH={220} scrollY gap={4} pt={6}>
+                      {rows.map((r) => (
+                        <Toggle key={`home-recognise-${r.key.host}-${r.key.box}`} name={`home-recognise-${r.key.host}-${r.key.box}`}
+                          title={`${r.name} · ${r.computer}`} on={r.ticked} disabled={false}
+                          onPress={() => dispatch({ type: "homeRecogniseToggle", key: r.key })} />
+                      ))}
+                    </col>
+                  )}
                 </col>
-                {n.later !== undefined && <Link k={`home-need-later-${n.id}`} onPress={() => dispatch({ type: "homeRecognise", all: false })}>{n.later}</Link>}
+                {n.later !== undefined && <Link k={`home-need-later-${n.id}`} onPress={() => dispatch({ type: "homeRecognise", ids: [] })}>{n.later}</Link>}
                 {n.button !== undefined && onPress !== undefined && <Button key={`home-need-go-${n.id}`} variant="secondary" onPress={onPress} title={n.button} />}
               </row>
             </col>

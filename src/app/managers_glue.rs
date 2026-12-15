@@ -59,15 +59,25 @@ impl State {
         self.settle();
     }
 
-    /// How many managers Home asks about recognising.
-    pub fn managers_to_recognise(&self) -> usize {
+    /// The managers Home asks about recognising, as listed.
+    pub fn managers_to_recognise(&self) -> Vec<crate::features::managers::Candidate> {
         self.managers.to_recognise(&self.view())
     }
 
-    /// The answer to *Recognise existing managers*.
-    pub fn recognise_managers(&mut self, all: bool) {
+    /// How many managers there are to ask about, listed or not.
+    pub fn managers_unrecorded(&self) -> usize {
+        self.managers.unrecorded_in_scope(&self.view())
+    }
+
+    /// A tick on the *Recognise existing managers* list.
+    pub fn toggle_recognise_manager(&mut self, host: String, id: String) {
+        self.managers.toggle_recognise(host, id);
+    }
+
+    /// The answer to *Recognise existing managers*: the ids it showed ticked (none is *Not now*).
+    pub fn recognise_managers(&mut self, ids: Vec<(String, String)>) {
         let mut cx = cx!(self);
-        self.managers.recognise(&mut cx, all);
+        self.managers.recognise(&mut cx, ids);
         self.settle();
     }
 

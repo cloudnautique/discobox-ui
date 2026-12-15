@@ -143,6 +143,25 @@ pub(super) const SCENES: Scenes<State> = &[
         s.jobs.set_inline(false);
     }),
     ("shell-home-many", home_scene),
+    ("shell-home-recognise", |s| {
+        // Managers this desktop didn't make, listed by name and computer, one of them unticked.
+        home_scene(s);
+        let mut extra = Vec::new();
+        if let Some(mut h) = s.edit_host_inventory("demo") {
+            let template = h.boxes().iter().find(|b| features::managers::is_manager(b)).cloned();
+            for (i, name) in ["infra-manager", "Release \u{202E}manager\nof records"].iter().enumerate() {
+                let Some(mut b) = template.clone() else { break };
+                b.id = format!("snap-manager-{i}");
+                b.display_name = (*name).to_owned();
+                extra.push(b.id.clone());
+                h.boxes_mut().push(b);
+            }
+        }
+        if let Some(id) = extra.first() {
+            s.toggle_recognise_manager("demo".into(), id.clone());
+        }
+        s.tick(1.0);
+    }),
     ("shell-home-card", home_card_scene),
     ("shell-home-answered", |s| {
         home_card_scene(s);

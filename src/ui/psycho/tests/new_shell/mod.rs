@@ -262,6 +262,7 @@ mod onboarding_resume;
 mod onboarding_tests;
 mod panel_tests;
 mod purge;
+mod recognise;
 mod sidebar;
 mod sidebar_resize;
 mod signin_tests;
