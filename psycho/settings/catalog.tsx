@@ -4,7 +4,7 @@
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
 import type { CatalogPage, CredentialMode, SettingsModel } from "../model";
-import { Line } from "./form";
+import { Line } from "../kit/form";
 import { github } from "./github";
 import { CAPTION } from "../kit/text";
 import { Button } from "../kit/buttons";

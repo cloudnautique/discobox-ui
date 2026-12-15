@@ -1,9 +1,9 @@
 // The words and controls of the Settings window's sheets. Their frames and footers (with the
 // default button) stay Rust (src/ui/settings.rs), so nothing irreversible runs from here.
 import { dispatch } from "@app";
-import type { Child, IconName } from "@rune/ui";
+import type { Child } from "@rune/ui";
 import type { EditorModel, SettingsSheet } from "../model";
-import { Line } from "./form";
+import { Disclosure, Line } from "../kit/form";
 import { credential } from "./credential";
 import { Caption, HEADLINE, MONO_CAPTION } from "../kit/text";
 import { Button } from "../kit/buttons";
@@ -11,19 +11,6 @@ import { Section } from "../kit/cards";
 import { Note } from "../kit/notes";
 
 const PLACEHOLDER_LABEL = { remote: "Server address", http: "Server address", socket: "Socket address" };
-
-function Disclosure(p: { name: string; title: string; open: boolean; onPress: () => void }) {
-  const chevron: IconName = p.open ? "chevron-down" : "chevron-right";
-  return (
-    <semantics expanded={p.open}>
-      <row key={p.name} w="full" px={12} py={9} gap={6} align="center" cursor="pointer" role="button" focusable
-        label={p.title} onPress={p.onPress}>
-        <icon size={12} color="text-secondary">{chevron}</icon>
-        <text size={13} color="text">{p.title}</text>
-      </row>
-    </semantics>
-  );
-}
 
 function Enrollment({ e }: { e: EditorModel }) {
   return (

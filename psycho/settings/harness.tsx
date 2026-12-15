@@ -12,35 +12,7 @@ import { CAPTION, Label, MONO_CAPTION } from "../kit/text";
 import { Button } from "../kit/buttons";
 import { Card } from "../kit/cards";
 import { Note, Warning } from "../kit/notes";
-
-/** A button that shows its section's detail beneath it while expanded. */
-function Disclose(p: { name: string; title: string; expanded: boolean; children?: Child }) {
-  return (
-    <col gap={6}>
-      <Button key={p.name} title={p.title} onPress={() => dispatch({ type: "toggleHarnessSection", key: p.name })} />
-      {p.expanded && p.children}
-    </col>
-  );
-}
-
-function Toggle(p: { name: string; title: string; on: boolean; disabled: boolean; onPress: () => void }) {
-  return (
-    <semantics checked={p.on}>
-      <row gap={8} align="center" role="checkbox" label={p.title} focusable disabled={p.disabled} onPress={p.onPress}>
-        <switch name={p.name} on={p.on} enabled={!p.disabled} label={p.title} focusable={false} />
-        <Label variant="wrapped">{p.title}</Label>
-      </row>
-    </semantics>
-  );
-}
-
-function Code({ text }: { text: string }) {
-  return (
-    <col w="full" maxH={150} scrollY fill="canvas" radius={5} pad={8}>
-      <text {...MONO_CAPTION} wrap selectable>{text}</text>
-    </col>
-  );
-}
+import { Code, Disclosure, Toggle } from "../kit/form";
 
 // ---- Overview -----------------------------------------------------------------------------------
 
@@ -68,22 +40,24 @@ function Login({ login }: { login: SavedLogin }) {
   const [status, description] = LOGINS[login.kind];
   const access = login.expiresAt === undefined ? "No binding expiry" : `Expires ${login.expiresAt}`;
   return (
-    <Disclose name={login.key} title={login.name ?? "Saved credential"} expanded={login.expanded}>
+    <Disclosure variant="button" name={login.key} title={login.name ?? "Saved credential"}
+      onPress={() => dispatch({ type: "toggleHarnessSection", key: login.key })} open={login.expanded}>
       <col gap={5}>
         <Note>{status}</Note>
         <Note>{`Environment variable · ${login.envVar}`}</Note>
         <Note>{`Shared access · ${access}`}</Note>
         <Note>{description}</Note>
       </col>
-    </Disclose>
+    </Disclosure>
   );
 }
 
 function File({ file }: { file: ConfigFile }) {
   return (
-    <Disclose name={file.key} title={file.path ?? "File"} expanded={file.content !== undefined}>
+    <Disclosure variant="button" name={file.key} title={file.path ?? "File"}
+      onPress={() => dispatch({ type: "toggleHarnessSection", key: file.key })} open={file.content !== undefined}>
       <Code text={file.content ?? ""} />
-    </Disclose>
+    </Disclosure>
   );
 }
 
@@ -259,9 +233,10 @@ function FileRows({ file }: { file: FileChange }) {
   }
   if (file.diff !== undefined) versions.push(<Comparison diff={file.diff} />);
   return (
-    <Disclose name={file.key} title={`${file.path ?? "File"} · ${FLAGS[file.flag]}`} expanded={file.expanded}>
+    <Disclosure variant="button" name={file.key} title={`${file.path ?? "File"} · ${FLAGS[file.flag]}`}
+      onPress={() => dispatch({ type: "toggleHarnessSection", key: file.key })} open={file.expanded}>
       <col gap={6}>{versions}</col>
-    </Disclose>
+    </Disclosure>
   );
 }
 

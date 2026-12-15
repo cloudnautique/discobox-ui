@@ -4,7 +4,7 @@
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
 import type { SettingsModel, Theme } from "../model";
-import { Form, Line, Switch } from "./form";
+import { Form, Line, Switch } from "../kit/form";
 import { catalog } from "./catalog";
 import { connections } from "./connections";
 import { keybindings } from "./keybindings";

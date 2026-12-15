@@ -3,7 +3,7 @@
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
 import type { SettingsModel } from "../model";
-import { Form, Line } from "./form";
+import { Form, Line } from "../kit/form";
 import { CAPTION } from "../kit/text";
 import { Button } from "../kit/buttons";
 import { Section } from "../kit/cards";
