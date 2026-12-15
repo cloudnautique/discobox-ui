@@ -61,6 +61,11 @@ impl Servers {
     }
 
     pub fn load() -> Result<Servers, String> {
+        // A test never reads the person's `servers.json` (sec3:t5): hosts reach tests through
+        // `hosts::inject_for_test`.
+        if cfg!(test) {
+            panic!("a test reached the real servers.json; inject the server configuration instead");
+        }
         Servers::load_from(&servers_path())
     }
 
@@ -281,6 +286,7 @@ fn resolve_skill_path(s: &str, dir: Option<&Path>) -> String {
 
 // ---- which server ---------------------------------------------------------------------------
 
+#[derive(Clone)]
 pub struct ChosenServer {
     pub endpoint: Endpoint,
     pub address: Option<String>,
@@ -291,6 +297,11 @@ pub struct ChosenServer {
 /// primary in `servers.json`, then `$DISCOBOX_SERVER_ADDRESS` or this computer's own socket.
 /// Retain the configured spelling for callers that pass the address back to the CLI.
 pub fn choose_server(flag: Option<&str>) -> Result<ChosenServer, String> {
+    // A test never takes the server from `$DISCOBOX_SERVER` (every box sets it) or the person's
+    // files: it would build a host for the real server (sec3:t5).
+    if cfg!(test) {
+        panic!("a test reached the real server choice; inject the server configuration instead");
+    }
     let servers = Servers::load()?;
     let named = |value: &str| -> Result<ChosenServer, String> {
         if value.contains("://") {

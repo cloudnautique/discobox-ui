@@ -381,6 +381,11 @@ impl Default for Prefs {
 }
 
 pub fn path() -> PathBuf {
+    // A test names its own file; it never finds the person's (sec3:t5).
+    assert!(
+        !cfg!(test) || std::env::var_os("DISCOBOX_DESKTOP_PREFS").is_some(),
+        "a test reached the real preferences path; give it a file of its own"
+    );
     std::env::var_os("DISCOBOX_DESKTOP_PREFS")
         .map(PathBuf::from)
         .unwrap_or_else(|| paths::config_dir().join("desktop.json"))
@@ -394,6 +399,9 @@ impl Prefs {
     }
 
     pub fn load() -> Prefs {
+        if cfg!(test) {
+            panic!("a test reached the real preferences file; give it a file of its own");
+        }
         fs::read(path()).ok().and_then(|data| Self::parse(&data).ok()).unwrap_or_default()
     }
 

@@ -18,6 +18,7 @@ fn profile() -> ConnectionProfile {
 fn a_computer_added_in_the_fallback_demo_is_on_disk_and_ends_the_demo() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("desktop.json");
+    crate::hosts::inject_no_servers_for_test();
     let mut s = fallback(&path);
     s.prefs.scope = Some("demo".into());
     s.prefs.inspector_open = !Prefs::default().inspector_open;
@@ -56,4 +57,50 @@ fn demo_proper_has_nowhere_to_save_connections() {
     crate::hosts::sync(&mut s, None);
     assert!(s.is_demo());
     assert!(s.prefs_path.is_none() && s.fallback_prefs.is_none());
+}
+
+/// sec3:t5. A test can't reach the real server: not through `$DISCOBOX_SERVER` (set in every
+/// box), not through `servers.json`, not through the person's ledger or preferences. Each is an
+/// assertion under test, and `hosts::configured` takes only what a test injects.
+mod no_real_server {
+    use super::*;
+
+    #[test]
+    #[should_panic(expected = "inject")]
+    fn configured_without_an_injection_refuses_to_read_the_real_configuration() {
+        let _ = crate::hosts::configured(&Prefs::default());
+    }
+
+    #[test]
+    #[should_panic(expected = "real server choice")]
+    fn the_server_choice_is_never_made_from_the_environment_under_test() {
+        let _ = crate::net::config::choose_server(None);
+    }
+
+    #[test]
+    #[should_panic(expected = "real servers.json")]
+    fn servers_json_is_never_read_under_test() {
+        let _ = crate::net::config::Servers::load();
+    }
+
+    #[test]
+    #[should_panic(expected = "real preferences")]
+    fn the_real_preferences_are_never_read_under_test() {
+        let _ = Prefs::load();
+    }
+
+    #[test]
+    fn the_real_ledger_is_never_opened_under_test() {
+        let mut ledger = crate::ledger::Ledger::open();
+        ledger.record("server", "box", crate::ledger::Purpose::Manager);
+        assert!(!ledger.persists(), "a test's ledger is in memory");
+    }
+
+    #[test]
+    fn an_injected_configuration_is_all_configured_sees() {
+        crate::hosts::inject_no_servers_for_test();
+        let (hosts, problems) = crate::hosts::configured(&Prefs::default());
+        assert!(hosts.is_empty());
+        assert!(problems.iter().any(|p| p.contains("no server in tests")), "{problems:?}");
+    }
 }

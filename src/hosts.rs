@@ -59,6 +59,46 @@ fn api_host(endpoint: Endpoint, address: Option<&str>, name: String, iroh: IrohO
 /// the CLI's other registered servers, then the connections saved in Settings. Each address
 /// appears once. Problems with any one of them are reported, not fatal.
 pub fn configured(prefs: &Prefs) -> (Vec<Host>, Vec<String>) {
+    let (chosen, servers) = sources();
+    configured_from(prefs, chosen, servers)
+}
+
+type Chosen = Result<net::config::ChosenServer, String>;
+type Listed = Result<net::config::Servers, String>;
+
+/// The server the CLI would use and the ones it has registered.
+#[cfg(not(test))]
+fn sources() -> (Chosen, Listed) {
+    (net::config::choose_server(crate::flag("server").as_deref()), net::config::Servers::load())
+}
+
+/// Under test the configuration is injected (`inject_for_test`): nothing here reads
+/// `$DISCOBOX_SERVER`, `servers.json` or any file of the person's (sec3:t5).
+#[cfg(test)]
+fn sources() -> (Chosen, Listed) {
+    INJECTED.with(|i| i.borrow().clone()).expect(
+        "a test reached the real server configuration; call hosts::inject_for_test first (no real server in tests)",
+    )
+}
+
+#[cfg(test)]
+thread_local! {
+    static INJECTED: std::cell::RefCell<Option<(Chosen, Listed)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Tests say which servers `configured` sees: none (the usual) or the ones they build.
+#[cfg(test)]
+pub(crate) fn inject_for_test(chosen: Chosen, servers: Listed) {
+    INJECTED.with(|i| *i.borrow_mut() = Some((chosen, servers)));
+}
+
+/// No server is chosen and none is registered.
+#[cfg(test)]
+pub(crate) fn inject_no_servers_for_test() {
+    inject_for_test(Err("no server in tests".into()), Ok(net::config::Servers::default()));
+}
+
+fn configured_from(prefs: &Prefs, chosen: Chosen, servers: Listed) -> (Vec<Host>, Vec<String>) {
     let mut hosts: Vec<Host> = Vec::new();
     let mut problems = Vec::new();
     let add = |hosts: &mut Vec<Host>, endpoint: Endpoint, address: Option<&str>, name: String, iroh: IrohOptions| {
@@ -66,14 +106,14 @@ pub fn configured(prefs: &Prefs) -> (Vec<Host>, Vec<String>) {
             hosts.push(api_host(endpoint, address, name, iroh));
         }
     };
-    match net::config::choose_server(crate::flag("server").as_deref()) {
+    match chosen {
         Ok(net::config::ChosenServer { endpoint, address, name }) => {
             let name = name.unwrap_or_else(|| if endpoint.is_local() { prefs.local_name() } else { label(&endpoint) });
             add(&mut hosts, endpoint, address.as_deref(), name, IrohOptions::default());
         }
         Err(e) => problems.push(format!("Couldn’t choose a server: {e}")),
     }
-    match net::config::Servers::load() {
+    match servers {
         Ok(servers) => {
             for s in servers.servers.into_iter().filter(|server| !server.is_dns_pin()) {
                 match Endpoint::parse(&s.address) {

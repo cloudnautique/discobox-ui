@@ -96,6 +96,10 @@ pub struct Ledger {
 }
 
 fn file_path() -> Option<PathBuf> {
+    // A test never opens the person's ledger (sec3:t5).
+    if cfg!(test) {
+        return None;
+    }
     dirs::state_dir().or_else(dirs::data_local_dir).map(|d| d.join("discobox").join("created-boxes.json"))
 }
 
@@ -138,6 +142,12 @@ fn write_file(path: &std::path::Path, entries: &[&Entry]) -> std::io::Result<()>
 
 impl Ledger {
     /// The ledger kept in the state directory (empty when it can't be read).
+    /// Whether it is kept on a file.
+    #[cfg(test)]
+    pub(crate) fn persists(&self) -> bool {
+        self.path.is_some()
+    }
+
     pub fn open() -> Ledger {
         let path = file_path();
         let entries = path.as_deref().map(read_file).unwrap_or_default();
