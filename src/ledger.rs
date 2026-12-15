@@ -99,17 +99,48 @@ fn file_path() -> Option<PathBuf> {
     dirs::state_dir().or_else(dirs::data_local_dir).map(|d| d.join("discobox").join("created-boxes.json"))
 }
 
+/// The ledger's entries as the file holds them. A path that is a link is refused: something else
+/// put it there, and following it would read or write what that points at (cx:t28, sec:t48).
+fn read_file(path: &std::path::Path) -> Vec<Entry> {
+    if std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
+        return Vec::new();
+    }
+    let entries: Vec<Entry> =
+        std::fs::read(path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    entries.into_iter().filter_map(|e| Some(Entry { server: migrate(&e.server)?, ..e })).collect()
+}
+
+/// Writes `entries` whole and atomically: a private temporary file beside it, synced, then renamed
+/// over it, so an interruption leaves the old ledger and never an empty one.
+fn write_file(path: &std::path::Path, entries: &[&Entry]) -> std::io::Result<()> {
+    use std::io::Write;
+    if std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err(std::io::Error::other("the ledger path is a link"));
+    }
+    let bytes = serde_json::to_vec(entries).map_err(std::io::Error::other)?;
+    let dir = path.parent().unwrap_or(std::path::Path::new("."));
+    std::fs::create_dir_all(dir)?;
+    let temporary = dir.join(format!(".created-boxes.{}.tmp", rand::random::<u64>()));
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let written = options.open(&temporary).and_then(|mut file| {
+        file.write_all(&bytes)?;
+        file.sync_all()
+    });
+    let done = written.and_then(|()| std::fs::rename(&temporary, path));
+    if done.is_err() {
+        let _ = std::fs::remove_file(&temporary);
+    }
+    done
+}
+
 impl Ledger {
     /// The ledger kept in the state directory (empty when it can't be read).
     pub fn open() -> Ledger {
         let path = file_path();
-        let entries = path
-            .as_ref()
-            .and_then(|p| std::fs::read(p).ok())
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default();
-        let entries: Vec<Entry> = entries;
-        let entries = entries.into_iter().filter_map(|e| Some(Entry { server: migrate(&e.server)?, ..e })).collect();
+        let entries = path.as_deref().map(read_file).unwrap_or_default();
         Ledger { entries, path }
     }
 
@@ -118,8 +149,13 @@ impl Ledger {
         if server.starts_with(UNVERIFIED) || self.has(server, id, purpose) {
             return;
         }
-        self.entries.push(Entry { server: server.to_owned(), id: id.to_owned(), purpose });
-        self.save(server);
+        let entry = Entry { server: server.to_owned(), id: id.to_owned(), purpose };
+        self.entries.push(entry.clone());
+        self.save(server, |disk| {
+            if !disk.contains(&entry) {
+                disk.push(entry.clone());
+            }
+        });
     }
 
     pub fn has(&self, server: &str, id: &str, purpose: Purpose) -> bool {
@@ -136,21 +172,26 @@ impl Ledger {
         let before = self.entries.len();
         self.entries.retain(|e| !(e.server == server && e.id == id));
         if self.entries.len() != before {
-            self.save(server);
+            self.save(server, |disk| disk.retain(|e| !(e.server == server && e.id == id)));
         }
     }
 
-    fn save(&self, server: &str) {
-        let Some(path) = self.path.as_ref().filter(|_| !server.starts_with("demo://")) else { return };
-        let kept: Vec<&Entry> = self.entries.iter().filter(|e| !e.server.starts_with("demo://")).collect();
-        let Ok(bytes) = serde_json::to_vec(&kept) else { return };
-        let _ = path.parent().map(std::fs::create_dir_all);
-        let mut options = std::fs::OpenOptions::new();
-        options.write(true).create(true).truncate(true);
-        #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-        if let Ok(mut file) = options.open(path) {
-            let _ = std::io::Write::write_all(&mut file, &bytes);
+    /// Applies one change to what the file holds now (another running copy may have added to it
+    /// since this one read it) and writes the result. A failed write is logged, not hidden.
+    fn save(&mut self, server: &str, change: impl FnOnce(&mut Vec<Entry>)) {
+        let Some(path) = self.path.clone().filter(|_| !server.starts_with("demo://")) else { return };
+        let mut disk = read_file(&path);
+        change(&mut disk);
+        disk.retain(|e| !e.server.starts_with("demo://"));
+        let kept: Vec<&Entry> = disk.iter().collect();
+        if let Err(error) = write_file(&path, &kept) {
+            crate::diag::log("ledger", format!("could not write {}: {error}", path.display()));
+            return;
+        }
+        for entry in disk {
+            if !self.entries.contains(&entry) {
+                self.entries.push(entry);
+            }
         }
     }
 }
@@ -210,5 +251,37 @@ mod tests {
         assert_eq!(migrate("https://box.example#prj"), Some("https://box.example#prj".to_owned()));
         assert_eq!(migrate("https://box.example"), None, "an address alone is no server");
         assert_eq!(migrate("unix:///run/d.sock"), None);
+    }
+
+    #[test]
+    fn two_copies_keep_each_others_entries_and_the_write_leaves_no_temporary_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("created-boxes.json");
+        let mut a = Ledger { entries: Vec::new(), path: Some(path.clone()) };
+        let mut b = Ledger { entries: Vec::new(), path: Some(path.clone()) };
+        a.record("https://x#p", "sbx_a", Purpose::Check);
+        b.record("https://x#p", "sbx_b", Purpose::Check);
+        let on_disk = read_file(&path);
+        assert_eq!(on_disk.len(), 2, "the second copy did not overwrite the first");
+        assert!(b.has("https://x#p", "sbx_a", Purpose::Check), "and it learned of it");
+        b.forget("https://x#p", "sbx_b");
+        assert_eq!(read_file(&path).len(), 1);
+        let files = std::fs::read_dir(dir.path()).unwrap().count();
+        assert_eq!(files, 1, "only the ledger remains");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_ledger_path_that_is_a_link_is_neither_read_nor_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("elsewhere.json");
+        std::fs::write(&target, br#"[{"server":"https://x#p","id":"sbx_1","purpose":"check"}]"#).unwrap();
+        let path = dir.path().join("created-boxes.json");
+        std::os::unix::fs::symlink(&target, &path).unwrap();
+        assert!(read_file(&path).is_empty(), "what a link points at is not believed");
+        let mut l = Ledger { entries: Vec::new(), path: Some(path.clone()) };
+        l.record("https://x#p", "sbx_2", Purpose::Check);
+        assert!(std::fs::read_to_string(&target).unwrap().contains("sbx_1"));
+        assert!(!std::fs::read_to_string(&target).unwrap().contains("sbx_2"), "nothing written through it");
     }
 }
