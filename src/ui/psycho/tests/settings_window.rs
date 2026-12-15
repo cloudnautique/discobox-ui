@@ -266,6 +266,10 @@ fn catalog_buttons_open_sheets_and_refuse_when_busy() {
     press(&mut rt, "Details…");
     let e = rt.state.credentials.editor.as_ref().expect("the credential sheet");
     assert!(e.mode == crate::credentials::Mode::Details);
+    rt.state.tick();
+    let shown = rt.state.credentials.editor.as_ref().unwrap().original["name"].clone();
+    let listed = area::model(&rt.state).and_then(|m| m.catalog).unwrap().credentials[0].name.clone();
+    assert_eq!(shown, listed, "the sheet shows the credential whose button was pressed (cx:t88)");
 
     let mut w = catalog_window(Tab::Credentials);
     let id = area::model(&w).and_then(|m| m.catalog).unwrap().credentials[0].id.clone();
@@ -290,8 +294,9 @@ fn catalog_buttons_open_sheets_and_refuse_when_busy() {
 fn credential_window() -> Settings {
     use super::super::settings::CredentialMode;
     let mut w = catalog_window(Tab::Credentials);
-    let id = area::model(&w).and_then(|m| m.catalog).unwrap().credentials[0].id.clone();
-    area::apply(&mut w, Action::OpenCredential { id, mode: CredentialMode::Details }, None);
+    // The demo's GitHub token: the one with lifetime limits to edit (the first of the generic
+    // list is the registry token, which the server reports none for).
+    area::apply(&mut w, Action::OpenCredential { id: "demo-token".into(), mode: CredentialMode::Details }, None);
     w.tick();
     assert!(w.credentials.editor.as_ref().is_some_and(|e| !e.original.is_null()), "the details loaded");
     w

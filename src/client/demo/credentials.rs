@@ -2,7 +2,7 @@
 
 use super::{DemoClient, Inner, approval_fixtures, demo_github_logins, demo_secret, ok};
 use crate::client::{ClientError, Operation, Request, Result};
-use serde_json::json;
+use serde_json::{Value, json};
 
 impl DemoClient {
     pub(super) fn credentials(inner: &mut Inner, request: &Request) -> Result<Vec<u8>> {
@@ -35,26 +35,16 @@ impl DemoClient {
                 };
                 ok(json!({"request":row["credential"],"secrets":secrets,"held":[],"bindings":[],"fingerprint":"demo"}))
             }
-            Operation::Secrets => {
-                let mut all = if inner.deleted_demo_secret {
-                    Vec::new()
-                } else {
-                    vec![inner.demo_secret.clone().unwrap_or_else(demo_secret)]
-                };
-                all.extend(demo_github_logins());
-                all.push(
-                    json!({"id":"demo-registry","type":"token","name":"Registry token","host":"registry.example.test",
-                    "routes":[{"hosts":["registry.example.test"]}]}),
-                );
-                all.retain(|s| s["id"].as_str().is_none_or(|id| !inner.deleted_fixtures.contains(id)));
-                all.extend(inner.made_secrets.iter().cloned());
-                ok(json!({ "secrets": all }))
-            }
+            Operation::Secrets => ok(json!({ "secrets": Self::listed_secrets(inner) })),
             Operation::CredentialDetails => {
-                if inner.deleted_demo_secret {
+                // The credential asked for, as the listing has it (cx:t90, cx:t88): the demo's
+                // token is only one of them.
+                let wanted = request.secret_id.as_deref().unwrap_or("demo-token");
+                if wanted == "demo-token" && inner.deleted_demo_secret {
                     return Err(ClientError::new("Credential not found"));
                 }
-                ok(inner.demo_secret.clone().unwrap_or_else(demo_secret))
+                let found = Self::listed_secrets(inner).into_iter().find(|s| s["id"] == wanted);
+                ok(found.ok_or_else(|| ClientError::new("Credential not found"))?)
             }
             Operation::UpdateSecretLimits => {
                 let mut metadata = inner.demo_secret.clone().unwrap_or_else(demo_secret);
@@ -124,5 +114,20 @@ impl DemoClient {
             Operation::CredentialRoutes => Err(ClientError::new("Editing routes requires a connected computer.")),
             _ => unreachable!("routed by `perform`"),
         }
+    }
+
+    /// The credentials the demo's server keeps, as its listing shows them.
+    fn listed_secrets(inner: &Inner) -> Vec<Value> {
+        let mut all = if inner.deleted_demo_secret {
+            Vec::new()
+        } else {
+            vec![inner.demo_secret.clone().unwrap_or_else(demo_secret)]
+        };
+        all.extend(demo_github_logins());
+        all.push(json!({"id":"demo-registry","type":"token","name":"Registry token","host":"registry.example.test",
+            "routes":[{"hosts":["registry.example.test"]}]}));
+        all.retain(|s| s["id"].as_str().is_none_or(|id| !inner.deleted_fixtures.contains(id)));
+        all.extend(inner.made_secrets.iter().cloned());
+        all
     }
 }
