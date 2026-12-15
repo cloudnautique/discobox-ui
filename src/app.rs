@@ -28,9 +28,10 @@ mod services_glue;
 mod settings_glue;
 mod shell_glue;
 mod shells_glue;
+mod task_rail_glue;
 
 mod sidebar_glue;
-pub mod task_rail;
+
 mod terminals_glue;
 mod usage_glue;
 mod window_glue;
@@ -94,7 +95,7 @@ pub enum Msg {
         scheduled: bool,
         message: Box<Msg>,
     },
-    Task(Box<task_rail::Update>),
+    Task(Box<crate::features::task_rail::Update>),
     Editor(Box<crate::features::box_editor::Update>),
     Extra(crate::features::audit_tools::Update),
     Services {
@@ -190,7 +191,7 @@ pub struct State {
     pub(crate) window: crate::features::window::Window,
     /// The selection allowed to attach after a direct pick or a successful Start.
     pub(crate) details: crate::features::details::Following,
-    pub task_rail: task_rail::TaskRail,
+    pub task_rail: crate::features::task_rail::TaskRail,
     pub(crate) terminals: crate::features::terminals::Terminals,
     /// The id of the box this app runs in, if it runs in one: the server won't let a box open itself.
     pub own_box: Option<String>,
@@ -419,7 +420,7 @@ impl State {
         if self.inspector_shown() {
             self.toggle_inspector();
         }
-        self.task_rail.surface = task_rail::Surface::Tasks;
+        self.task_rail.close_pane();
         self.selecting(|s, cx| s.select(cx, target, interactive));
         self.request_agent_focus();
     }
@@ -481,7 +482,7 @@ impl State {
             Effect::Deselect => self.selection.deselect(),
             Effect::AttachTerminal(target) => {
                 self.selection.go_live(target);
-                self.task_rail.focus_terminal = true;
+                self.task_rail.want_terminal_focus();
             }
             // Archive and purge are not asked for this way: they carry a confirmation (`Destroy`).
             Effect::BoxAction(_, action) if matches!(action, "archive" | "purge") => {

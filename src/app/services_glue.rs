@@ -21,7 +21,7 @@ impl State {
         match slot {
             // The new shell's pill bar counts ports even while the panel is tucked.
             Slot::Workspace => self.services_visible() || self.network_pane_visible() || self.panel_available(),
-            Slot::Task => self.task_target(super::task_rail::Tab::Services).is_some(),
+            Slot::Task => self.task_target(crate::features::task_rail::Tab::Services).is_some(),
         }
     }
 

@@ -325,7 +325,7 @@ fn files_split_the_workspace_and_maximize_and_close_go_back() {
     press(&mut rt, "files-close");
     assert!(!rt.state.files.visible && !rt.state.shell.files_max());
     assert_eq!(
-        rt.state.task_rail.focus_agent,
+        rt.state.task_rail.agent_focus().cloned(),
         rt.state.selection.selected().cloned(),
         "the keyboard goes back to the terminal"
     );

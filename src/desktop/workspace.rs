@@ -309,8 +309,8 @@ mod tests {
     /// previous boot's key, even though the pane keeps showing the services it last listed.
     #[test]
     fn a_restarted_task_never_opens_with_the_previous_boots_key() {
-        use crate::app::task_rail::Tab;
         use crate::features::services::Slot;
+        use crate::features::task_rail::Tab;
         use std::sync::atomic::Ordering::Relaxed;
 
         let client = Arc::new(Rebooting {

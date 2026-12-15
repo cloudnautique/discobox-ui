@@ -291,8 +291,8 @@ fn an_archive_is_only_asked_for_with_a_confirmation_the_effect_for_it_carries() 
 
 #[test]
 fn task_changes_uses_the_box_diff_and_reads_saved_output_after_stop() {
+    use crate::features::task_rail::{Changes, Tab};
     use rune::{Env, Runtime};
-    use task_rail::{Changes, Tab};
 
     // The fixture uses the same server-shaped client path without opening a connection.
     let (mut s, client) = live_terminal_fixture_with_prefs(Prefs::default());
@@ -306,7 +306,7 @@ fn task_changes_uses_the_box_diff_and_reads_saved_output_after_stop() {
 
     s.box_action(&child, "start", None);
     settle_terminal(&mut s);
-    let changes = |s: &State| match &s.task_rail.surface.pane().unwrap().changes {
+    let changes = |s: &State| match &s.task_rail.surface().pane().unwrap().changes {
         Changes::Session(session) => session.screen.clone().unwrap(),
         _ => panic!("expected a diff session"),
     };
@@ -333,8 +333,8 @@ fn task_changes_uses_the_box_diff_and_reads_saved_output_after_stop() {
 #[test]
 fn task_services_opens_and_copies_the_workers_ports() {
     use crate::features::services::Slot;
+    use crate::features::task_rail::Tab;
     use rune::{Env, Runtime};
-    use task_rail::Tab;
 
     let (mut s, client) = live_terminal_fixture_with_prefs(Prefs::default());
     let lead = r("demo-ui");
@@ -394,8 +394,8 @@ fn task_services_opens_and_copies_the_workers_ports() {
 #[test]
 fn task_services_say_finding_ports_until_the_workers_services_arrive() {
     use crate::features::services::Slot;
+    use crate::features::task_rail::Tab;
     use rune::{Env, Runtime};
-    use task_rail::Tab;
 
     let (mut s, _client) = live_terminal_fixture_with_prefs(Prefs::default());
     let child = r("demo-api");

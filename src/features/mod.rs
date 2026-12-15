@@ -20,6 +20,7 @@ pub mod services;
 pub mod shell;
 pub mod shells;
 pub mod sidebar;
+pub mod task_rail;
 pub mod terminals;
 pub mod usage;
 pub mod window;

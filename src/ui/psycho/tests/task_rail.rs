@@ -140,19 +140,19 @@ fn scene_task_rail_states() {
 fn task_cards_open_tasks_and_services() {
     let mut rt = runtime(rail());
     press(&mut rt, "work.task.demo-api");
-    assert_eq!(rt.state.task_rail.surface.pane().map(|p| p.target.clone()), Some(BoxRef::new("demo", "demo-api")));
+    assert_eq!(rt.state.task_rail.surface().pane().map(|p| p.target.clone()), Some(BoxRef::new("demo", "demo-api")));
     // Services shows the network pane, and closing it returns to the list.
     let mut rt = runtime(rail());
     press(&mut rt, "task-services");
-    assert!(matches!(rt.state.task_rail.surface, crate::app::task_rail::Surface::Network(_)));
+    assert!(matches!(rt.state.task_rail.surface(), crate::features::task_rail::Surface::Network(_)));
     rt.state.toggle_task_services();
-    assert!(matches!(rt.state.task_rail.surface, crate::app::task_rail::Surface::Tasks));
+    assert!(matches!(rt.state.task_rail.surface(), crate::features::task_rail::Surface::Tasks));
     // The selected task's card is disabled and opens nothing.
     rt.state.selection.set_for_test(Some(BoxRef::new("demo", "demo-api")));
     rt.frame(rt.state.now + 0.5);
     assert!(rt.find("work.task.demo-api").is_none(), "a disabled card can't be pressed");
     apply(&mut rt.state, json_action(r#"{"type":"openTask","key":{"host":"demo","box":"demo-api"}}"#), None);
-    assert!(rt.state.task_rail.surface.pane().is_none());
+    assert!(rt.state.task_rail.surface().pane().is_none());
 }
 
 #[test]
@@ -160,16 +160,16 @@ fn task_actions_recheck_what_the_rail_shows() {
     // A box that isn't in the lead's family opens nothing.
     let mut s = rail();
     apply(&mut s, json_action(r#"{"type":"openTask","key":{"host":"demo","box":"demo-tests"}}"#), None);
-    assert!(s.task_rail.surface.pane().is_none());
+    assert!(s.task_rail.surface().pane().is_none());
     // Nor does the lead itself.
     apply(&mut s, json_action(r#"{"type":"openTask","key":{"host":"demo","box":"demo-ui"}}"#), None);
-    assert!(s.task_rail.surface.pane().is_none());
+    assert!(s.task_rail.surface().pane().is_none());
     // Without the rail showing, nothing runs.
     let mut s = rail();
     s.prefs.inspector_open = true;
     apply(&mut s, json_action(r#"{"type":"openTask","key":{"host":"demo","box":"demo-api"}}"#), None);
     apply(&mut s, json_action(r#"{"type":"toggleTaskServices"}"#), None);
-    assert!(s.task_rail.surface.pane().is_none());
+    assert!(s.task_rail.surface().pane().is_none());
 }
 
 #[test]

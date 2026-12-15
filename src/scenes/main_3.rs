@@ -109,7 +109,7 @@ pub(super) const SCENES: Scenes<State> = &[
             s.tick(1.0);
         }
         s.open_task(child);
-        s.pick_task_tab(app::task_rail::Tab::Files);
+        s.pick_task_tab(crate::features::task_rail::Tab::Files);
         for _ in 0..4 {
             s.tick(1.0);
         }
@@ -123,7 +123,7 @@ pub(super) const SCENES: Scenes<State> = &[
             s.tick(1.0);
         }
         s.open_task(child);
-        s.pick_task_tab(app::task_rail::Tab::Services);
+        s.pick_task_tab(crate::features::task_rail::Tab::Services);
         for _ in 0..4 {
             s.tick(1.0);
         }
@@ -145,7 +145,7 @@ pub(super) const SCENES: Scenes<State> = &[
             s.tick(1.0);
         }
         s.open_task(child);
-        s.pick_task_tab(app::task_rail::Tab::Changes);
+        s.pick_task_tab(crate::features::task_rail::Tab::Changes);
         for _ in 0..4 {
             s.tick(1.0);
         }

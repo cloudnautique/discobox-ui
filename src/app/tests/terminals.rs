@@ -406,8 +406,8 @@ fn keyboard_navigation_attaches_and_box_links_show_a_preview() {
 #[test]
 fn opening_a_running_task_attaches_its_concrete_agent_without_attaching_the_lead() {
     use crate::client::attach::Status;
+    use crate::features::task_rail::TerminalPreview;
     use crate::features::terminals::Slot;
-    use task_rail::TerminalPreview;
 
     let mut s = live_terminal_fixture();
     let lead = r("demo-ui");
@@ -421,7 +421,7 @@ fn opening_a_running_task_attaches_its_concrete_agent_without_attaching_the_lead
     settle_terminal(&mut s);
     assert!(s.terminal_in(Slot::Task).is_none());
     assert!(matches!(
-        &s.task_rail.surface.pane().unwrap().terminal,
+        &s.task_rail.surface().pane().unwrap().terminal,
         Some(Ok(TerminalPreview { screen: Some(Ok(_)), .. }))
     ));
 
@@ -432,7 +432,7 @@ fn opening_a_running_task_attaches_its_concrete_agent_without_attaching_the_lead
     assert!(s.terminal_in(Slot::Workspace).is_none());
     assert_eq!(s.terminal_status(Slot::Task), Some(&Status::Connecting));
     assert!(matches!(
-        &s.task_rail.surface.pane().unwrap().terminal,
+        &s.task_rail.surface().pane().unwrap().terminal,
         Some(Ok(TerminalPreview { exec, screen: None })) if exec.id == "agent-1"
     ));
 
@@ -447,9 +447,9 @@ fn opening_a_running_task_attaches_its_concrete_agent_without_attaching_the_lead
 #[test]
 fn opening_a_stopped_task_shows_a_saved_screen_and_waits_for_start() {
     use crate::client::attach::Status;
+    use crate::features::task_rail::TerminalPreview;
     use crate::features::terminals::Slot;
     use rune::{Env, Runtime};
-    use task_rail::TerminalPreview;
 
     let (mut s, client) = live_terminal_fixture_with_prefs(Prefs::default());
     let child = r("demo-api");
@@ -458,7 +458,7 @@ fn opening_a_stopped_task_shows_a_saved_screen_and_waits_for_start() {
     s.open_task(child.clone());
     settle_terminal(&mut s);
     assert!(matches!(
-        &s.task_rail.surface.pane().unwrap().terminal,
+        &s.task_rail.surface().pane().unwrap().terminal,
         Some(Ok(TerminalPreview { screen: Some(Ok(screen)), .. })) if screen.exited
     ));
     assert!(s.terminal_in(Slot::Task).is_none());

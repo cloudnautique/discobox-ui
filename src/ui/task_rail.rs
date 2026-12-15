@@ -3,8 +3,8 @@
 use super::icons;
 use super::widgets::{button, hairline_v, icon_button, segmented, spinner};
 use crate::app::State;
-use crate::app::task_rail::{Changes, Pane, Surface, Tab, TerminalPreview};
 use crate::features::boxes::Action;
+use crate::features::task_rail::{Changes, Pane, Surface, Tab, TerminalPreview};
 use crate::features::terminals::Slot;
 use crate::theme::{Palette, font};
 use crate::work::Family;
@@ -15,10 +15,10 @@ pub fn attach(s: &State, agent: El, width: f32, animate_lights: bool, p: &Palett
         return agent;
     }
     let Some(family) = s.selected_family() else { return agent };
-    if !family.has_tasks() && matches!(s.task_rail.surface, Surface::Tasks) {
+    if !family.has_tasks() && matches!(s.task_rail.surface(), Surface::Tasks) {
         return agent;
     }
-    let rail = match &s.task_rail.surface {
+    let rail = match &s.task_rail.surface() {
         Surface::Tasks => scripted_list(s, &family, animate_lights, p),
         Surface::Task(pane) => task_pane(s, pane, p),
         Surface::Network(pane) => network_pane(s, pane, p),

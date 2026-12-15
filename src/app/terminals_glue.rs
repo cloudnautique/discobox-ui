@@ -3,8 +3,8 @@
 //! and the tick call.
 
 use super::State;
-use super::task_rail::{Surface, Tab};
 use crate::client::attach::Status;
+use crate::features::task_rail::{Surface, Tab};
 use crate::features::terminals::{Env, Inputs, Loaded, Scope, Slot, TerminalsMsg, Want};
 use crate::terminal::{Size, Terminal};
 
@@ -22,7 +22,7 @@ impl State {
                 (&details.target, details.shown()?)
             }
             Slot::Task => {
-                let Surface::Task(pane) = &self.task_rail.surface else { return None };
+                let Surface::Task(pane) = &self.task_rail.surface() else { return None };
                 if !self.task_rail_visible()
                     || pane.tab != Tab::Terminal
                     || Some(&pane.target) == self.selection.selected()
@@ -60,10 +60,10 @@ impl State {
                         && self.details.current().is_none_or(|d| &d.target != *target || !d.loaded && d.error.is_none())
                 })
                 .cloned(),
-            Slot::Task => match &self.task_rail.surface {
+            Slot::Task => match &self.task_rail.surface() {
                 Surface::Task(pane)
                     if self.task_rail_visible()
-                        && pane.running
+                        && pane.running()
                         && Some(&pane.target) != self.selection.selected()
                         && pane.tab == Tab::Terminal
                         && pane.terminal.is_none() =>

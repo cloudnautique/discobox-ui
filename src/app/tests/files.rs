@@ -244,8 +244,8 @@ fn file_preview_follows_keyboard_selection_and_limits_large_reads() {
 
 #[test]
 fn task_files_open_preview_and_stage_worker_files() {
+    use crate::features::task_rail::Tab;
     use rune::{Env, Key, KeyEvent, Mods, Runtime};
-    use task_rail::Tab;
 
     let mut s = demo();
     let lead = r("demo-ui");
