@@ -18,6 +18,7 @@ pub fn apply(w: &mut Settings, action: Action, tx: Option<&mut Tx>) {
         | Action::IdentityAddApp {}
         | Action::IdentityUseExisting {}
         | Action::IdentityAddExisting {}
+        | Action::IdentityToggleExistingOrg {}
         | Action::IdentityCloseCard {}
         | Action::IdentityTogglePublic {}
         | Action::IdentityToggleAdmin {}

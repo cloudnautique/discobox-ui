@@ -18,18 +18,28 @@ impl Accounts {
     }
 
     /// The button: reads the two fields, then asks GitHub (in the demo, nothing is asked).
-    pub fn add_existing<M: Send + 'static>(&mut self, ax: &mut Ax<M>, address: &str, client_id: &str) {
+    pub fn add_existing<M: Send + 'static>(
+        &mut self,
+        ax: &mut Ax<M>,
+        address: &str,
+        client_id: &str,
+        owner: Option<&str>,
+    ) {
         let (env, jobs, wrap) = ax.parts();
         self.error = None;
         let endpoints = Endpoints::from_env();
-        let read =
-            match gh::parse_existing(address, client_id, if env.demo { "github.com" } else { endpoints.web_host() }) {
-                Ok(read) => read,
-                Err(problem) => {
-                    self.error = Some(problem.into());
-                    return;
-                }
-            };
+        let read = match gh::parse_existing(
+            address,
+            client_id,
+            owner,
+            if env.demo { "github.com" } else { endpoints.web_host() },
+        ) {
+            Ok(read) => read,
+            Err(problem) => {
+                self.error = Some(problem.into());
+                return;
+            }
+        };
         if self.apps.iter().any(|a| a.client_id == read.client_id) {
             self.error = Some("That app is already in your list.".into());
             return;
@@ -43,6 +53,7 @@ impl Accounts {
             slug: read.slug.clone(),
             name: read.slug,
             owner: read.owner,
+            public: env.app_public,
             ..GithubApp::default()
         };
         if env.demo {
@@ -109,9 +120,15 @@ mod tests {
     }
 
     fn add(a: &mut Accounts, address: &str, id: &str) {
+        add_as(a, address, id, None, false);
+    }
+
+    fn add_as(a: &mut Accounts, address: &str, id: &str, owner: Option<&str>, public: bool) {
         let mut jobs = Jobs::<Update>::new();
         jobs.set_inline(true);
-        a.add_existing(&mut Ax::new(&env(), &mut jobs, |u| u), address, id);
+        let mut env = env();
+        env.app_public = public;
+        a.add_existing(&mut Ax::new(&env, &mut jobs, |u| u), address, id, owner);
     }
 
     fn the_app() -> GithubApp {
@@ -122,13 +139,21 @@ mod tests {
     fn an_existing_app_is_kept_with_its_slug_owner_and_client_id_and_no_secret() {
         let mut a = Accounts::default();
         a.toggle_existing();
-        add(&mut a, "https://github.com/organizations/acme/settings/apps/mine", "Iv23liAbC");
+        add_as(&mut a, "https://github.com/organizations/acme/settings/apps/mine", "Iv23liAbC", Some("acme"), false);
         assert_eq!(a.apps.len(), 1, "{:?}", a.error);
         let app = &a.apps[0];
         assert_eq!((app.client_id.as_str(), app.slug.as_str(), app.owner.as_str()), ("Iv23liAbC", "mine", "acme"));
         assert_eq!(app.stage, "install");
+        assert!(!app.public, "never assumed public");
         assert!(a.apps_changed && a.setup == Setup::Install);
         assert!(!a.using_existing(), "the card goes on to step 3");
+    }
+
+    #[test]
+    fn who_can_install_it_is_what_the_form_says() {
+        let mut a = Accounts::default();
+        add_as(&mut a, "mine", "Iv23liAbC", None, true);
+        assert!(a.apps[0].public && a.apps[0].owner.is_empty());
     }
 
     #[test]

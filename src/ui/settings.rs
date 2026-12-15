@@ -81,6 +81,10 @@ fn fields(w: &Settings, p: &Palette) -> Vec<(String, El)> {
                 .w_full()
                 .on_edit(edit_access(|w: &mut Settings| &mut w.github_existing_id));
             out.push(("github-existing-id".into(), id));
+            let owner = field("github-existing-owner", &w.github_existing_owner, "organisation login", false, p)
+                .w_full()
+                .on_edit(edit_access(|w: &mut Settings| &mut w.github_existing_owner));
+            out.push(("github-existing-owner".into(), owner));
         }
         if w.github.token_form() {
             let token = field("github-token", &w.github_token, "Paste the token", true, p)

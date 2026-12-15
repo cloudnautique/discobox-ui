@@ -266,6 +266,9 @@ pub struct Settings {
     /// "Use an existing GitHub App": its page address and client ID.
     pub github_existing_url: TextEdit,
     pub github_existing_id: TextEdit,
+    /// Owner: an organisation (its login below) instead of the person's own account.
+    pub github_existing_org: bool,
+    pub github_existing_owner: TextEdit,
     /// "Let other accounts install it": off unless ticked.
     pub github_app_public: bool,
     /// "Let it create repositories and forks": off unless ticked.

@@ -20,7 +20,7 @@ mod listener;
 #[cfg(test)]
 pub(crate) mod tests;
 
-pub use existing::parse as parse_existing;
+pub use existing::{checklist, parse as parse_existing, problems as existing_problems};
 pub use listener::{App, convert, listen};
 
 const TIMEOUT: Duration = Duration::from_secs(20);

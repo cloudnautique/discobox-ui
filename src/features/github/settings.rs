@@ -98,10 +98,15 @@ impl Settings {
                 github.toggle_existing();
                 self.github_existing_url = rune::TextEdit::new("");
                 self.github_existing_id = rune::TextEdit::new("");
+                self.github_existing_owner = rune::TextEdit::new("");
+                self.github_existing_org = false;
+                self.github_app_public = false;
             }
+            GithubStep::ExistingOrg => self.github_existing_org = !self.github_existing_org,
             GithubStep::AddExisting => {
                 let (url, id) = (self.github_existing_url.text.clone(), self.github_existing_id.text.clone());
-                github.add_existing(&mut Ax::new(&env, &mut self.jobs, wrap), &url, &id);
+                let owner = self.github_existing_org.then(|| self.github_existing_owner.text.clone());
+                github.add_existing(&mut Ax::new(&env, &mut self.jobs, wrap), &url, &id, owner.as_deref());
             }
             GithubStep::CloseCard => github.close_card(),
             GithubStep::TogglePublic => self.github_app_public = !self.github_app_public,
@@ -158,6 +163,7 @@ pub enum GithubStep {
     App,
     UseExisting,
     AddExisting,
+    ExistingOrg,
     StartOver,
     AddApp,
     CloseCard,

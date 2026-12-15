@@ -101,6 +101,20 @@ pub struct GithubModel {
     pub app: String,
     /// The setup card is asking for an App the person already has (address and client ID).
     pub existing: bool,
+    /// Each field of that form, flagged as it is typed (nothing is said of an untouched field).
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub existing_address_problem: Option<String>,
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub existing_id_problem: Option<String>,
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub existing_owner_problem: Option<String>,
+    /// Owner is an organisation (its login is asked for).
+    pub existing_org: bool,
+    /// What a hand-made App needs, one line each.
+    pub existing_checklist: Vec<String>,
     /// The name of the App in the card, once GitHub has made it.
     pub card_name: String,
     /// Who the card's App is for: "Only {owner} can install it." (or any account, if ticked).
@@ -168,6 +182,35 @@ fn app_row(ids: &Accounts, a: &GithubApp) -> AppRow {
             .filter(|x| x.kind != Kind::Token && ids.app_of(x).is_some_and(|o| o.client_id == a.client_id))
             .count() as u32,
     }
+}
+
+/// The existing-App form's problems for what has been typed: an untouched (empty) field says nothing.
+fn existing_problems(w: &Settings) -> ExistingProblems {
+    if !w.github.using_existing() {
+        return ExistingProblems::default();
+    }
+    let host = crate::features::github::app::Endpoints::from_env();
+    let owner = w.github_existing_org.then_some(w.github_existing_owner.text.as_str());
+    let found = crate::features::github::app::existing_problems(
+        &w.github_existing_url.text,
+        &w.github_existing_id.text,
+        owner,
+        host.web_host(),
+    );
+    let said =
+        |text: &str, problem: Option<&'static str>| problem.filter(|_| !text.trim().is_empty()).map(str::to_owned);
+    ExistingProblems {
+        address: said(&w.github_existing_url.text, found.address),
+        client_id: said(&w.github_existing_id.text, found.client_id),
+        owner: if w.github_existing_org { said(&w.github_existing_owner.text, found.owner) } else { None },
+    }
+}
+
+#[derive(Default)]
+struct ExistingProblems {
+    address: Option<String>,
+    client_id: Option<String>,
+    owner: Option<String>,
 }
 
 /// The card's owner as the person typed it: empty or their own login is themselves.
@@ -301,6 +344,7 @@ pub fn model(w: &Settings, animate: bool) -> GithubModel {
         bot: a.kind == Kind::Bot,
         count: ended.len() as u32,
     });
+    let existing = existing_problems(w);
     let app = match (ids.card(), ids.setup()) {
         (false, _) => "closed",
         (_, Setup::Start) => "start",
@@ -311,6 +355,11 @@ pub fn model(w: &Settings, animate: bool) -> GithubModel {
     GithubModel {
         app: app.into(),
         existing: ids.using_existing(),
+        existing_address_problem: existing.address,
+        existing_id_problem: existing.client_id,
+        existing_owner_problem: existing.owner,
+        existing_org: w.github_existing_org,
+        existing_checklist: crate::features::github::app::checklist(),
         card_name: ids.app().as_ref().map(|a| a.name.clone()).unwrap_or_default(),
         card_install: card_install(w),
         card_public: card_public(w),
@@ -346,6 +395,7 @@ pub fn apply(w: &mut Settings, action: Action) {
         Action::IdentityAddApp {} => GithubStep::AddApp,
         Action::IdentityUseExisting {} => GithubStep::UseExisting,
         Action::IdentityAddExisting {} => GithubStep::AddExisting,
+        Action::IdentityToggleExistingOrg {} => GithubStep::ExistingOrg,
         Action::IdentityCloseCard {} => GithubStep::CloseCard,
         Action::IdentityTogglePublic {} => GithubStep::TogglePublic,
         Action::IdentityToggleAdmin {} => GithubStep::ToggleAdmin,

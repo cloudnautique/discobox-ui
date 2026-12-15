@@ -30,6 +30,8 @@ impl Settings {
             github_app_owner: TextEdit::new(""),
             github_existing_url: TextEdit::new(""),
             github_existing_id: TextEdit::new(""),
+            github_existing_org: false,
+            github_existing_owner: TextEdit::new(""),
             github_app_public: false,
             github_app_admin: false,
             github_token: TextEdit::new(""),

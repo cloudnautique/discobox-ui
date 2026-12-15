@@ -144,9 +144,21 @@ fn an_existing_github_app_is_added_from_its_address_and_client_id() {
     assert!(page(&w).existing);
     w.github_existing_url = rune::TextEdit::new("https://example.com/apps/lab");
     w.github_existing_id = rune::TextEdit::new("Iv23liLab1");
+    // Each field says what is wrong with it as it is typed; an untouched one says nothing.
+    let g = page(&w);
+    assert!(
+        g.existing_address_problem.is_some() && g.existing_id_problem.is_none() && g.existing_owner_problem.is_none()
+    );
+    assert_eq!(g.existing_checklist.len(), 6);
     area::apply(&mut w, Action::IdentityAddExisting {}, None);
     assert!(page(&w).error.is_some_and(|e| e.contains("address")));
     assert_eq!(page(&w).apps.len(), 2);
+    // An organisation owner needs its login; who can install it is Only the owner unless chosen.
+    area::apply(&mut w, Action::IdentityToggleExistingOrg {}, None);
+    w.github_existing_owner = rune::TextEdit::new("a b");
+    assert!(page(&w).existing_owner_problem.is_some());
+    area::apply(&mut w, Action::IdentityToggleExistingOrg {}, None);
+    assert!(!page(&w).card_public);
     w.github_existing_url = rune::TextEdit::new("https://github.com/apps/lab");
     area::apply(&mut w, Action::IdentityAddExisting {}, None);
     let g = page(&w);

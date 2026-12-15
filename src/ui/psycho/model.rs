@@ -276,6 +276,8 @@ pub enum Action {
     /// The setup card's switch between making an App and using one the person has.
     IdentityUseExisting {},
     IdentityAddExisting {},
+    /// "Owner" of an existing App: the person's account, or an organisation.
+    IdentityToggleExistingOrg {},
     IdentityCloseCard {},
     IdentityTogglePublic {},
     IdentityToggleAdmin {},

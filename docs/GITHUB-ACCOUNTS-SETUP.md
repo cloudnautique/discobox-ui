@@ -20,18 +20,22 @@ in this checklist has been run against real GitHub yet: where a screen differs, 
    Press **Create GitHub App**. The browser then says “Your GitHub app is created. You can close
    this tab…”. In the app, step 1 ticks and step 2 opens.
 
-   **Already have an App, e.g. from another Mac or an earlier try? Use an existing App.** In the
-   card press **Use an existing app** (under the Create button), paste the App's page address
-   (`https://github.com/apps/<slug>`; its settings address, or an org's
-   `…/organizations/<org>/settings/apps/<slug>`, also works) and its **Client ID** (on the App's
-   settings page, under *About*; it starts with `Iv1.` or `Iv23`), and press **Add this app**. No
-   client secret is needed or asked for. Discobox asks GitHub for a sign-in code to check it:
+   **Already have an App, e.g. from another Mac or an earlier try, or one you built by hand? Use an
+   existing App.** In the card press **Use an existing app** (under the Create button) and fill in
+   the form. Nothing is assumed about the App:
+   - **App address or slug**: its page (`https://github.com/apps/<slug>`), its settings page, or
+     just the slug.
+   - **Client ID**: on the App's settings page under *About*; it starts with `Iv1.` or `Iv23`.
+   - **Owner**: *My account*, or an organisation and its login. An org settings address that names
+     a different organisation than the one chosen is refused.
+   - **Who can install it**: *Only the owner* (the default) or *Any account*. It is stored as the
+     App's `public` flag and never guessed.
+   Each field is checked as you type. **Add this app** then asks GitHub for a sign-in code, with no
+   client secret:
    - GitHub knows it and Device Flow is on: the card goes to step 3 (*Install it*).
    - Device Flow is off: the card goes to step 2 with the usual instructions.
    - *Not found on GitHub. Check the address and the client ID.*: nothing is saved.
-   The App is kept like a created one (slug, name, owner); the name shown is its slug, and an App
-   owned by an org is recognised only from an org settings address, otherwise it is taken to be
-   yours.
+   The name shown is the slug. To build such an App by hand, see *Build the App yourself* below.
 
 3. **Step 2, turn two things on in the GitHub App settings.** Press **Open the app's settings**
    (github.com/settings/apps/<name>). Under *Identifying and authorizing users*:
@@ -90,3 +94,20 @@ is off; “Device Flow is off…” means *Enable Device Flow* is off; “Couldn
 with that text. The apps are remembered in preferences as `githubApps` (client ID, slug, name,
 stage, owner, whether GitHub still has it, and which logins came through it); an older single
 `githubApp` is moved into the list the first time preferences are read. Each app records whether it is `public` (the one app older versions made is kept as public).
+
+## Build the App yourself
+
+Discobox makes its App from a manifest, but any GitHub App with the following works through
+*Use an existing app*. On github.com: Settings ▸ Developer settings ▸ GitHub Apps ▸ *New GitHub
+App* (or the same under an organisation's settings). The same lines are shown in the form.
+
+- Device Flow is enabled (tick “Enable Device Flow”).
+- “Expire user authorization tokens” is on.
+- No webhook (untick “Active” under Webhook).
+- Repository permissions: Contents, pull requests and issues (read and write), metadata (read-only).
+- Only if Discobox should create repositories and forks: administration (read and write).
+- The Client ID is at the top of the App’s settings page, under “About”.
+
+Leave *Callback URL* empty (Device Flow needs none), choose *Only on this account* unless others
+must install it, create the App, then install it where you work (*Install App* in its sidebar).
+Never create or paste a client secret or a private key: Discobox asks for neither.

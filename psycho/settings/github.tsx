@@ -42,13 +42,27 @@ function AppSetup({ m }: { m: GithubModel }) {
       <StepRow n={1} at={at} title={m.existing ? "Use an app you already have" : "Create the app on GitHub"}>
         {m.existing ? (
           <col gap={6}>
-            <text {...CAPTION} wrap>Already have an app, for example from another Mac or an earlier try? Paste its page address and its client ID. Discobox asks GitHub whether it knows the app and has Device Flow on. No client secret is needed.</text>
-            <text {...CAPTION}>App address</text>
+            <text {...CAPTION} wrap>Already have an app, for example from another Mac, an earlier try, or one you built by hand on GitHub? Tell Discobox which it is. Nothing is assumed about it, and no client secret is needed. After you add it, Discobox asks GitHub for a sign-in code to check it.</text>
+            <text {...CAPTION}>App address or slug</text>
             {at === 1 && <slot name="github-existing-url" />}
-            <text {...CAPTION} color="text-tertiary" wrap>The app’s page (https://github.com/apps/your-app) or its settings page.</text>
+            {m.existingAddressProblem !== undefined ? <text {...CAPTION} color="accent" wrap>{m.existingAddressProblem}</text> : <text {...CAPTION} color="text-tertiary" wrap>Its page (https://github.com/apps/your-app), its settings page, or just the slug.</text>}
             <text {...CAPTION}>Client ID</text>
             {at === 1 && <slot name="github-existing-id" />}
-            <text {...CAPTION} color="text-tertiary" wrap>Shown on the app’s settings page on GitHub, under “Client ID”. It starts with Iv1. or Iv23.</text>
+            {m.existingIdProblem !== undefined ? <text {...CAPTION} color="accent" wrap>{m.existingIdProblem}</text> : <text {...CAPTION} color="text-tertiary" wrap>On the App’s settings page, under “About”. It starts with Iv1. or Iv23.</text>}
+            <text {...CAPTION}>Owner</text>
+            <row gap={8} align="center">
+              <switch name="github-existing-org" on={m.existingOrg} label="Owned by an organisation" onToggle={() => dispatch({ type: "identityToggleExistingOrg" })} />
+              <text {...CAPTION}>{m.existingOrg ? "An organisation owns it" : "My account owns it"}</text>
+            </row>
+            {m.existingOrg && at === 1 && <slot name="github-existing-owner" />}
+            {m.existingOwnerProblem !== undefined && <text {...CAPTION} color="accent" wrap>{m.existingOwnerProblem}</text>}
+            <text {...CAPTION}>Who can install it</text>
+            <row gap={8} align="center">
+              <switch name="github-existing-public" on={m.cardPublic} label="Any account can install it" onToggle={() => dispatch({ type: "identityTogglePublic" })} />
+              <text {...CAPTION}>{m.cardPublic ? "Any account" : "Only the owner"}</text>
+            </row>
+            <text {...CAPTION}>A hand-made App needs:</text>
+            {m.existingChecklist.map((line) => <text {...CAPTION} color="text-tertiary" wrap>{`• ${line}`}</text>)}
             <row gap={10} align="center">
               <Button key="app-existing-add" title="Add this app" prominent disabled={busy} onPress={() => dispatch({ type: "identityAddExisting" })} />
               <Button key="app-existing-back" title="Create a new app instead" onPress={() => dispatch({ type: "identityUseExisting" })} />
