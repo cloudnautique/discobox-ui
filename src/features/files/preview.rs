@@ -1,10 +1,11 @@
 //! A file preview is a cancelable, read-only operation scoped to a Files session.
 
 use super::transfer::Access;
-use super::{Browser, FilesUpdate};
-use crate::app::{Msg, State};
+use super::{Bound, Browser, FilesUpdate};
+use crate::app::Msg;
 use crate::client::files::{Entry, FileOp, FileReply};
 use crate::client::{ClientError, Result};
+use crate::cx::Cx;
 use crate::jobs::Task;
 use rune::{Image, ImageCache, ImageLimits, TextEdit};
 use rune_kit::image_zoom::StageZoom;
@@ -186,54 +187,54 @@ impl Browser {
     }
 }
 
-impl State {
-    pub fn show_file_preview(&mut self, path: &str) {
-        self.begin_file_preview(path, false);
+impl Browser {
+    pub fn show_preview(&mut self, cx: &mut Cx, bound: &Bound, path: &str) {
+        self.begin_preview(cx, bound, path, false);
     }
 
-    pub fn close_file_preview(&mut self) {
-        self.files.preview = None;
+    pub fn close_preview(&mut self) {
+        self.preview = None;
     }
 
-    pub fn step_file_preview(&mut self, step: i32) {
-        if let Some(path) = self.files.preview_neighbor(step).map(|e| e.path.clone()) {
-            self.show_file_preview(&path);
+    pub fn step_preview(&mut self, cx: &mut Cx, bound: &Bound, step: i32) {
+        if let Some(path) = self.preview_neighbor(step).map(|e| e.path.clone()) {
+            self.show_preview(cx, bound, &path);
         }
     }
 
-    pub fn preview_first_bytes(&mut self) {
-        let Some(path) = self.files.preview.as_ref().and_then(|preview| {
+    pub fn preview_first_bytes(&mut self, cx: &mut Cx, bound: &Bound) {
+        let Some(path) = self.preview.as_ref().and_then(|preview| {
             matches!(preview.loaded.as_ref()?.as_ref().ok()?.body, Body::Unavailable { can_read_first: true, .. })
                 .then(|| preview.entry.path.clone())
         }) else {
             return;
         };
-        self.begin_file_preview(&path, true);
+        self.begin_preview(cx, bound, &path, true);
     }
 
-    fn begin_file_preview(&mut self, path: &str, partial: bool) {
-        if !self.files.can_transfer() {
+    fn begin_preview(&mut self, cx: &mut Cx, bound: &Bound, path: &str, partial: bool) {
+        if !self.can_transfer() {
             return;
         }
-        let Some(entry) = self.files.entries.iter().find(|e| e.path == path && !e.directory()).cloned() else { return };
-        let Some(identity) = self.files.identity.clone() else { return };
-        let Some(access) = self.files_access(&identity, Arc::new(|_| {})) else { return };
-        self.close_file_preview();
-        self.files.selected.clear();
-        self.files.selected.insert(entry.path.clone());
-        self.files.preview_ticket = self.files.preview_ticket.wrapping_add(1);
-        let ticket = self.files.preview_ticket;
-        let sequence = self.files.sequence;
+        let Some(entry) = self.entries.iter().find(|e| e.path == path && !e.directory()).cloned() else { return };
+        let Some(identity) = self.identity.clone() else { return };
+        let Some(access) = self.access(cx, bound, &identity, Arc::new(|_| {})) else { return };
+        self.close_preview();
+        self.selected.clear();
+        self.selected.insert(entry.path.clone());
+        self.preview_ticket = self.preview_ticket.wrapping_add(1);
+        let ticket = self.preview_ticket;
+        let sequence = self.sequence;
         let mut preview = Preview::new(entry.clone(), ticket);
-        preview.task = self.jobs.spawn_cancellable(async move {
+        preview.task = cx.spawn_cancellable(async move {
             let result = read(access, entry, partial).await;
             Msg::Files { identity, sequence, update: FilesUpdate::Previewed { ticket, result: Box::new(result) } }
         });
-        self.files.preview = Some(preview);
+        self.preview = Some(preview);
     }
 
-    pub(super) fn apply_file_preview(&mut self, ticket: u64, result: Result<Loaded>) {
-        if let Some(preview) = self.files.preview.as_mut().filter(|preview| preview.ticket == ticket) {
+    pub(super) fn apply_preview(&mut self, ticket: u64, result: Result<Loaded>) {
+        if let Some(preview) = self.preview.as_mut().filter(|preview| preview.ticket == ticket) {
             preview.task = None;
             preview.loaded = Some(result);
         }

@@ -14,7 +14,7 @@ pub use tree::*;
 
 use crate::app::{BoxRef, Msg};
 use crate::cx::{Cx, Effect};
-use crate::files::transfer::Access;
+use crate::features::files::transfer::Access;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 

@@ -1,8 +1,10 @@
 //! Prefetch a single drag selection and keep handed-off paths alive for the native drop.
 
-use super::{FilesUpdate, Identity, Msg, State};
+use super::{Bound, Browser, FilesUpdate, Identity};
+use crate::app::Msg;
 use crate::client::files::{DownloadLimit, Entry};
 use crate::client::{ClientError, Result};
+use crate::cx::Cx;
 use crate::net::transport::runtime;
 use rune::{DragItem, DragOutcome};
 use std::cell::RefCell;
@@ -211,47 +213,47 @@ impl DragCache {
     }
 }
 
-impl State {
-    pub fn select_file_row(&mut self, row: &str, extend: bool, drag: bool, now: f64) {
+impl Browser {
+    pub fn select_row(&mut self, row: &str, extend: bool, drag: bool, now: f64) {
         if extend {
-            if !self.files.selected.remove(row) {
-                self.files.selected.insert(row.into());
+            if !self.selected.remove(row) {
+                self.selected.insert(row.into());
             }
-        } else if !drag || !self.files.selected.contains(row) {
-            self.files.selected.clear();
-            self.files.selected.insert(row.into());
+        } else if !drag || !self.selected.contains(row) {
+            self.selected.clear();
+            self.selected.insert(row.into());
         }
-        if drag && self.files.can_transfer() {
-            self.files.drag.queue(self.files.selected_entries(), None, now);
+        if drag && self.can_transfer() {
+            self.drag.queue(self.selected_entries(), None, now);
         } else {
-            self.files.drag.clear();
+            self.drag.clear();
         }
     }
 
-    pub fn hover_file_drag(&mut self, row: &str, inside: bool, now: f64) {
-        if inside && self.files.can_transfer() {
-            let entries = if self.files.selected.contains(row) {
-                self.files.selected_entries()
+    pub fn hover_drag(&mut self, row: &str, inside: bool, now: f64) {
+        if inside && self.can_transfer() {
+            let entries = if self.selected.contains(row) {
+                self.selected_entries()
             } else {
-                self.files.entries.iter().filter(|entry| entry.path == row).cloned().collect()
+                self.entries.iter().filter(|entry| entry.path == row).cloned().collect()
             };
-            self.files.drag.queue(entries, Some(row.into()), now);
-        } else if self.files.drag.candidate.as_ref().and_then(|c| c.hover.as_deref()) == Some(row) {
-            self.files.drag.clear();
+            self.drag.queue(entries, Some(row.into()), now);
+        } else if self.drag.candidate.as_ref().and_then(|c| c.hover.as_deref()) == Some(row) {
+            self.drag.clear();
         }
     }
 
-    pub fn file_drag_item(&self, row: &str) -> Option<DragItem> {
-        let identity = self.files.identity.as_ref()?;
-        let (target, generation) = self.files_target()?;
-        if !self.files.can_transfer() || identity.target != target || identity.generation != generation {
+    pub fn drag_item(&self, bound: &Bound, row: &str, now: f64) -> Option<DragItem> {
+        let identity = self.identity.as_ref()?;
+        let (target, generation) = bound.as_ref()?;
+        if !self.can_transfer() || &identity.target != target || identity.generation != *generation {
             return None;
         }
-        let c = self.files.drag.candidate.as_ref().filter(|c| c.contains(row))?;
+        let c = self.drag.candidate.as_ref().filter(|c| c.contains(row))?;
         let Phase::Ready(export) = &c.phase else { return None };
-        let mut paths = self.files.drag.paths.borrow_mut();
+        let mut paths = self.drag.paths.borrow_mut();
         // A source row may have been removed before Rune could send its end callback.
-        paths.retire_active(self.now, true);
+        paths.retire_active(now, true);
         paths.active = Some(ActiveDrag {
             source: row.into(),
             identity: identity.clone(),
@@ -261,32 +263,32 @@ impl State {
         Some(export.paths.iter().fold(DragItem::new(), |item, path| item.file(path.clone())))
     }
 
-    pub fn finish_file_drag(&mut self, row: &str, outcome: DragOutcome, now: f64) {
-        let paths = self.files.drag.paths.get_mut();
+    pub fn finish_drag(&mut self, row: &str, outcome: DragOutcome, now: f64) {
+        let paths = self.drag.paths.get_mut();
         if paths.active.as_ref().is_some_and(|active| active.source == row) {
             paths.retire_active(now, outcome != DragOutcome::Cancelled);
         }
     }
 
-    pub fn file_drag_wake(&self) -> Option<f64> {
-        let due = self.files.drag.candidate.as_ref().and_then(|c| match c.phase {
+    pub fn drag_wake(&self) -> Option<f64> {
+        let due = self.drag.candidate.as_ref().and_then(|c| match c.phase {
             Phase::Queued(at) => Some(at),
             _ => None,
         });
-        let paths = self.files.drag.paths.borrow();
+        let paths = self.drag.paths.borrow();
         due.into_iter()
             .chain(paths.active.as_ref().and_then(|active| active.orphan_deadline))
             .chain(paths.retired.iter().map(|(at, _)| *at))
             .reduce(f64::min)
     }
 
-    pub fn tick_file_drag(&mut self, now: f64) -> bool {
-        let cache = &mut self.files.drag;
+    pub fn tick_drag(&mut self, cx: &mut Cx, bound: &Bound, now: f64) -> bool {
+        let cache = &mut self.drag;
         let paths = cache.paths.get_mut();
         paths.retired.retain(|(at, _)| now < *at);
         if let Some(active) = &mut paths.active {
-            let mounted = self.files.identity.as_ref() == Some(&active.identity)
-                && self.files.entries.iter().any(|entry| entry.path == active.source);
+            let mounted = self.identity.as_ref() == Some(&active.identity)
+                && self.entries.iter().any(|entry| entry.path == active.source);
             if mounted {
                 active.orphan_deadline = None;
             } else if now >= *active.orphan_deadline.get_or_insert(now + ORPHAN_GRACE) {
@@ -297,7 +299,7 @@ impl State {
         if !matches!(c.phase, Phase::Queued(at) if now >= at) {
             return false;
         }
-        let Some(identity) = self.files.identity.clone() else { return false };
+        let Some(identity) = self.identity.clone() else { return false };
         if cache.folder.is_none() {
             match tempfile::Builder::new().prefix("discobox-drag-").tempdir() {
                 Ok(folder) => cache.folder = Some(folder),
@@ -311,8 +313,8 @@ impl State {
         let id = c.id;
         let entries = c.entries.clone();
         let budget = Budget { total: cache.total.clone(), reserved: 0, visited: 0, cancelled: c.cancelled.clone() };
-        let sequence = self.files.sequence;
-        let publish = self.jobs.publisher();
+        let sequence = self.sequence;
+        let publish = cx.publisher();
         let report = {
             let identity = identity.clone();
             let pending = Mutex::new((0, Instant::now()));
@@ -329,12 +331,12 @@ impl State {
                 }
             })
         };
-        let Some(access) = self.files_access(&identity, report) else {
-            self.files.drag.clear();
+        let Some(access) = self.access(cx, bound, &identity, report) else {
+            self.drag.clear();
             return true;
         };
-        self.files.drag.candidate.as_mut().unwrap().phase = Phase::Downloading(0);
-        self.jobs.spawn(move || Msg::Files {
+        self.drag.candidate.as_mut().unwrap().phase = Phase::Downloading(0);
+        cx.spawn(move || Msg::Files {
             identity,
             sequence,
             update: FilesUpdate::Drag(id, Update::Finished(runtime().block_on(access.stage(entries, &folder, budget)))),

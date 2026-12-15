@@ -4,7 +4,7 @@ use super::files::size;
 use super::icons;
 use super::widgets::{button, field, hairline_h, icon_button, segmented, sheet, spinner};
 use crate::app::State;
-use crate::files::preview::{Body, Document, FIRST_KB, Loaded, MARKDOWN_KB, Preview};
+use crate::features::files::preview::{Body, Document, FIRST_KB, Loaded, MARKDOWN_KB, Preview};
 use crate::theme::{Palette, font};
 use rune::{El, Key, KeyEvent, ScrollSpec, TextEdit, TextHighlight, Tx, col, el, rich, row, text};
 use rune_kit::{Kit, Markdown, MarkdownStyle, image_zoom::Stage, syntax};

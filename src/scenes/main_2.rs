@@ -232,7 +232,7 @@ pub(super) const SCENES: Scenes<State> = &[
     ("file-preview-unsupported", |s| file_preview_scene(s, "preview.bin")),
     ("files-conflict", |s| {
         files_scene(s);
-        s.files.conflict = Some(files::Conflict::demo());
+        s.files.conflict = Some(crate::features::files::Conflict::demo());
     }),
     ("usage", |s| {
         demo_scene(s);

@@ -378,6 +378,15 @@ impl<'a> Cx<'a> {
         self.jobs.spawn_task(work)
     }
 
+    /// Runs a task whose answer is delivered to the app when it finishes; None where jobs run
+    /// inline (tests deliver it at once).
+    pub fn spawn_cancellable(
+        &mut self,
+        work: impl std::future::Future<Output = Msg> + Send + 'static,
+    ) -> Option<crate::jobs::Task> {
+        self.jobs.spawn_cancellable(work)
+    }
+
     pub fn hosts(&self) -> &[Host] {
         self.hosts
     }

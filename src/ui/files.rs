@@ -1,7 +1,7 @@
 use super::{icons, widgets};
 use crate::app::State;
 use crate::client::files::Entry;
-use crate::files::{Choice, Conflict, DragStatus};
+use crate::features::files::{Choice, Conflict, DragStatus};
 use crate::theme::{Palette, font};
 use rune::{El, PopupAnchor, PopupItem, PopupMenu, ScrollSpec, Tx, col, el, icon, row, text};
 

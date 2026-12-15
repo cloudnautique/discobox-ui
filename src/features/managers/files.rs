@@ -10,7 +10,7 @@
 use crate::app::BoxRef;
 use crate::client::files::{Entry, FileOp, FileReply};
 use crate::client::{ClientError, Result};
-use crate::files::transfer::Access;
+use crate::features::files::transfer::Access;
 
 pub const REPORTS: &str = "~/reports";
 pub const WAKES: &str = "~/.discobox/wake";

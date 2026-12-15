@@ -38,7 +38,7 @@ fn only_a_refusal_about_the_discobox_api_makes_the_app_fall_back_to_the_sheet() 
 fn an_unreadable_proposal_is_logged_by_size_not_by_its_words() {
     use crate::client::files::FileOp;
     let client: crate::client::SharedClient = Arc::new(crate::client::DemoClient::new(false));
-    let access = || crate::files::transfer::Access {
+    let access = || crate::features::files::transfer::Access {
         client: client.clone(),
         project: "demo".into(),
         sandbox: "demo-manager".into(),

@@ -91,7 +91,7 @@ fn files_open_workspace_when_exec_details_have_no_primary_workdir_or_fail() {
 
 #[test]
 fn file_drag_debounces_hover_and_ignores_a_completion_after_leaving_the_row() {
-    use crate::files::DragStatus;
+    use crate::features::files::DragStatus;
     let mut s = files_demo();
     let row = "/workspace/discobox/README.md";
     s.hover_file_drag(row, true, 1.0);
@@ -129,7 +129,7 @@ fn file_drag_debounces_hover_and_ignores_a_completion_after_leaving_the_row() {
 
 #[test]
 fn a_plain_press_drags_the_selection_and_native_paths_survive_navigation() {
-    use crate::files::DragStatus;
+    use crate::features::files::DragStatus;
     let mut s = files_demo();
     let folder = "/workspace/discobox/src";
     let file = "/workspace/discobox/README.md";
@@ -160,7 +160,7 @@ fn a_plain_press_drags_the_selection_and_native_paths_survive_navigation() {
 
 #[test]
 fn file_preview_follows_keyboard_selection_and_limits_large_reads() {
-    use crate::files::preview::{Body, FIRST_KB};
+    use crate::features::files::preview::{Body, FIRST_KB};
     use rune::{Env, Key, KeyEvent, Mods, Runtime};
 
     let mut s = demo();

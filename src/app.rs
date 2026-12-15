@@ -19,6 +19,7 @@ mod hosts_glue;
 mod managers_glue;
 
 mod editor_glue;
+mod files_glue;
 mod new_box_glue;
 mod notifications_glue;
 mod onboard;
@@ -105,9 +106,9 @@ pub enum Msg {
     },
     Approvals(Box<crate::features::approvals::ApprovalsMsg>),
     Files {
-        identity: crate::files::Identity,
+        identity: crate::features::files::Identity,
         sequence: u64,
-        update: crate::files::FilesUpdate,
+        update: crate::features::files::FilesUpdate,
     },
     Usage(crate::features::usage::Reply),
     Harness(Box<crate::features::harness::HarnessMsg>),
@@ -200,7 +201,7 @@ pub struct State {
     pub services: crate::features::services::Services,
     pub shells: crate::features::shells::Shells,
     pub approvals: crate::features::approvals::Approvals,
-    pub files: crate::files::Browser,
+    pub files: crate::features::files::Browser,
     pub usage: crate::features::usage::Usage,
     pub desktops: crate::desktop::workspace::Desktops,
     /// A one-line notice under the toolbar: what the last command did or why it failed.
@@ -276,7 +277,7 @@ impl State {
             own_box: crate::hosts::own_box_id().map(str::to_owned),
             services: crate::features::services::Services::default(),
             shells: Default::default(),
-            files: crate::files::Browser::default(),
+            files: crate::features::files::Browser::default(),
             desktops: crate::desktop::workspace::Desktops::default(),
             notice: None,
             notice_seen: None,

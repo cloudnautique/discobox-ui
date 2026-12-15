@@ -6,6 +6,7 @@ pub mod box_editor;
 pub mod boxes;
 pub mod chooser;
 pub mod details;
+pub mod files;
 pub mod github;
 pub mod harness;
 pub mod home;

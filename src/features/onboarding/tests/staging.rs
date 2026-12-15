@@ -94,7 +94,7 @@ fn staging_copies_every_listed_file_whole_or_fails_by_name() {
     use crate::client::DemoClient;
     use crate::client::files::FileOp;
     let client: crate::client::SharedClient = Arc::new(DemoClient::new(false));
-    let access = || crate::files::transfer::Access {
+    let access = || crate::features::files::transfer::Access {
         client: client.clone(),
         project: "demo".into(),
         sandbox: "demo-manager".into(),
