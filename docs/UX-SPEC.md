@@ -8,6 +8,14 @@ the Swift branch.
 - [`C/`](https://github.com/cloudnautique/discobox-ui/tree/swift/Sources/DiscoboxCore) is the Swift core.
 - Paths such as `ARCHITECTURE.md` and `Companion/` start at the [Swift repository root](https://github.com/cloudnautique/discobox-ui/tree/swift).
 
+**Rune has one window: the managers shell** ([design/new-shell/SPEC.md](design/new-shell/SPEC.md)).
+The Swift app's classic layout is documented here as the reference it was, but the Rune client
+no longer implements it: the toolbar and status bar, the sidebar's search, filters, grouping,
+work inbox and Computers section, the task rail, the inspector and its compact rail, the
+harness usage shelf and the editor picker (see "Removed with the classic window" in
+[PARITY.md](PARITY.md)). Sections about those describe the Swift app, not the port's
+requirements. `--classic` and `--new-shell` are accepted and ignored.
+
 Wording conventions:
 - **must** marks behaviour the port has to reproduce.
 - Strings in quotes are the exact UI copy. Keep them verbatim, including the typographic quotes and ellipses ("…", "’").
@@ -1087,8 +1095,8 @@ All values below live in UserDefaults on macOS. The port uses a per-user config 
 |---|---|---|---|---|
 | `appAppearance` | enum system/light/dark | system | Appearance (segmented) | App colour scheme |
 | `confirmShellClose` | bool | true | Appearance › Terminals "Confirm before closing a shell" | Shows TerminalCloseSheet |
-| `inspectorCompactRail` | bool | true | Appearance › Inspector (rail/hidden) | A collapsed inspector shows the 52-wide rail rather than nothing |
-| `inspectorSection` | string | "services" | implicit | Last inspector segment |
+| `inspectorCompactRail` | bool | true | Appearance › Inspector (rail/hidden) | A collapsed inspector shows the 52-wide rail rather than nothing **Retired in Rune:** the classic window is gone; the key is read and dropped. |
+| `inspectorSection` | string | "services" | implicit | Last inspector segment **Retired in Rune:** the classic window is gone; the key is read and dropped. |
 | `approvalNotificationsEnabled` | bool | true | Approvals | System notifications |
 | `savedConnections` | JSON `[{name,endpoint,relayURLs,directOnly}]` | [] | Connections | Remote profiles |
 | `computerName` | string | system name | Connections | Display name of the local computer |
@@ -1098,12 +1106,12 @@ All values below live in UserDefaults on macOS. The port uses a per-user config 
 | `DiscoboxDisableAutomaticGuestReads` | bool | false | Diagnostics (applies at launch) | No automatic in-box reads |
 | `commandBindings.v1` | JSON | defaults §3.2 | Keybindings | Leader and commands |
 | `appShortcuts.v1` | JSON | defaults §3.1 | Keybindings | App shortcuts |
-| `boxGrouping` | string | "repository" | sidebar filter menu | Grouping kind |
-| `boxGroupingTagKey` | string | — | sidebar | Tag key for tag grouping |
-| `sidebarComputersExpanded` | bool | true | sidebar | Computers section open |
-| `collapsedComputerRepositoryGroups` | JSON [string] | [] | sidebar | Collapsed groups (§2.2) |
-| `harnessUsageExpanded` | bool | true | sidebar shelf | Shelf open |
-| `harnessUsageShelfHeight` | double | 150 (120–320) | sidebar shelf | Shelf height |
+| `boxGrouping` | string | "repository" | sidebar filter menu | Grouping kind **Retired in Rune:** the classic window is gone; the key is read and dropped. |
+| `boxGroupingTagKey` | string | — | sidebar | Tag key for tag grouping **Retired in Rune:** the classic window is gone; the key is read and dropped. |
+| `sidebarComputersExpanded` | bool | true | sidebar | Computers section open **Retired in Rune:** the classic window is gone; the key is read and dropped. |
+| `collapsedComputerRepositoryGroups` | JSON [string] | [] | sidebar | Collapsed groups (§2.2) **Retired in Rune:** the classic window is gone; the key is read and dropped. |
+| `harnessUsageExpanded` | bool | true | sidebar shelf | Shelf open **Retired in Rune:** the classic window is gone; the key is read and dropped. |
+| `harnessUsageShelfHeight` | double | 150 (120–320) | sidebar shelf | Shelf height **Retired in Rune:** the classic window is gone; the key is read and dropped. |
 | `paneFraction.<key>` | double | 0.55 | splits | Split fractions (§1.3) |
 | `harnessLaunchDefaults.v1` | JSON | `{discoboxAPI:false}` | Harness window "NEW BOX DEFAULTS" | Default manager access in New Box |
 | `HarnessLoginPrompts.defaultsKey` | JSON | {} | implicit | Harness-change prompts already shown |

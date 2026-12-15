@@ -51,8 +51,9 @@ document does not restate it except to place it in the architecture.
   stays, in a box's properties and Settings → Connections.
 - **No visual-design pass.** The wireframes are greyscale with one accent. The real views use
   `theme::Palette` roles; status colours return in a later pass.
-- **Not a rewrite of the classic window.** *Classic view* stays reachable until the new shell
-  covers what it does (search, filters, grouping, multi-selection; [Risks](#risks-and-open-questions)).
+- **The classic window is gone.** It was removed once the new shell was the default; what it did
+  and the new shell does not is listed in PARITY.md (*Removed with the classic window*), and
+  [Risks](#risks-and-open-questions) says what replaces search, grouping and multi-selection.
 
 ## The user-facing model
 
@@ -138,9 +139,9 @@ three states:
   and while docked a manager opens on its Terminal tab. *Float* undocks it.
 
 A manager's panel has four sections (Overview, Services, Workers, Activity); a worker's and a
-plain box's have Overview and Services. In the new shell the panel replaces the classic task
-rail and services rail, which would squeeze the terminal beside it. The classic inspector
-stays behind *Details*, closed by default.
+plain box's have Overview and Services. The panel replaces the old task
+rail and services rail, which would squeeze the terminal beside it. *Details* is the panel at
+its Details section, closed by default.
 
 ### Harnesses page and Usage in one view
 
@@ -233,11 +234,10 @@ slices: the inventory, approvals, services, files, usage and harness configs are
 today. The harness check composes existing ones (`CreateBox`, `Execs`, `Screen`, `BoxAction`
 purge). Onboarding needs server work (below).
 
-### Switching shells
+### One window
 
-The new shell is the default (`shellLayout`), *Classic view* switches to the classic window (and
-stays chosen), and `--classic` forces the classic window for a run. The prototype moves behind `--prototype` so `--demo`
-shows the real app on sample data while the slices land.
+There is no switch. `shellLayout`, View › Classic View and the prototype flag are gone;
+`--classic` and `--new-shell` are accepted and ignored.
 
 ## What the server backs, and what is assumed
 
@@ -275,10 +275,10 @@ The assumptions, and how each degrades when it doesn't hold:
 
 ## Risks and open questions
 
-1. **Search, filters, grouping and multi-selection.** Nav B has none of the classic sidebar's.
-   Proposal: search and switching go through the chooser (⌘K / Ctrl+Shift+K), which already
-   ranks boxes; grouping is the tree; multi-selection and bulk actions stay in *Classic view*
-   until they have a place. Decide before *Classic view* is retired (SPEC slice 12).
+1. **Search, filters, grouping and multi-selection.** Nav B has none of the classic sidebar's,
+   and the classic window that had them is removed. Search and switching go through the chooser
+   (⌘K / Ctrl+Shift+K), which ranks boxes; grouping is the tree. Bulk actions survive only as
+   the Archived section's ticks and *Purge*. Open: whether filters and multi-select return.
 2. **Boxes needing attention vs approvals.** The classic inbox's *Needs you* includes boxes
    whose agent is waiting or failed; nav B's is approvals only, and a box needing attention
    shows its accent light in the tree. Confirm that's enough.
