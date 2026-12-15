@@ -140,7 +140,7 @@ pub struct GithubModel {
 }
 
 fn app_row(ids: &Accounts, a: &GithubApp) -> AppRow {
-    let suspected = !a.missing && ids.suspected.contains(&a.client_id);
+    let suspected = !a.missing && ids.suspected().contains(&a.client_id);
     let (status, tone) = match (a.missing, a.stage.as_str()) {
         (true, _) => ("Not found on GitHub", "bad"),
         (false, "ready") if suspected => ("May be gone from GitHub", "warn"),
@@ -157,11 +157,11 @@ fn app_row(ids: &Accounts, a: &GithubApp) -> AppRow {
         tone: tone.into(),
         missing: a.missing,
         suspected,
-        checking: ids.checking.contains(&a.client_id),
+        checking: ids.checking().contains(&a.client_id),
         unfinished: !a.missing && a.stage != "ready",
         public: a.public,
         logins: ids
-            .accounts
+            .accounts()
             .iter()
             .filter(|x| x.kind != Kind::Token && ids.app_of(x).is_some_and(|o| o.client_id == a.client_id))
             .count() as u32,
@@ -171,15 +171,15 @@ fn app_row(ids: &Accounts, a: &GithubApp) -> AppRow {
 /// The card's owner as the person typed it: empty or their own login is themselves.
 fn card_owner(w: &Settings) -> String {
     let typed = w.github_app_owner.text.trim();
-    if let Some(app) = w.github.app.as_ref().filter(|_| w.github.setup != Setup::Start) {
+    if let Some(app) = w.github.app().as_ref().filter(|_| w.github.setup() != Setup::Start) {
         return app.owner.clone();
     }
-    let own = w.github.accounts.iter().any(|a| a.kind == Kind::User && a.login.eq_ignore_ascii_case(typed));
+    let own = w.github.accounts().iter().any(|a| a.kind == Kind::User && a.login.eq_ignore_ascii_case(typed));
     if own { String::new() } else { typed.to_owned() }
 }
 
 fn card_public(w: &Settings) -> bool {
-    match w.github.app.as_ref().filter(|_| w.github.setup != Setup::Start) {
+    match w.github.app().as_ref().filter(|_| w.github.setup() != Setup::Start) {
         Some(app) => app.public,
         None => w.github_app_public,
     }
@@ -191,7 +191,7 @@ fn card_install(w: &Settings) -> String {
     }
     let who = match card_owner(w) {
         o if o.is_empty() => {
-            w.github.accounts.iter().find(|a| a.kind == Kind::User).map_or("you".to_owned(), |a| a.login.clone())
+            w.github.accounts().iter().find(|a| a.kind == Kind::User).map_or("you".to_owned(), |a| a.login.clone())
         }
         o => o,
     };
@@ -201,10 +201,11 @@ fn card_install(w: &Settings) -> String {
 /// A private app owned by your own account can't be installed on an org; warn when logins here
 /// reach one.
 fn card_warn(w: &Settings) -> bool {
-    let own: Vec<&str> = w.github.accounts.iter().filter(|a| a.kind == Kind::User).map(|a| a.login.as_str()).collect();
+    let own: Vec<&str> =
+        w.github.accounts().iter().filter(|a| a.kind == Kind::User).map(|a| a.login.as_str()).collect();
     let org = w
         .github
-        .accounts
+        .accounts()
         .iter()
         .filter(|a| a.kind != Kind::Token)
         .flat_map(|a| a.orgs.iter())
@@ -216,9 +217,9 @@ pub fn model(w: &Settings, animate: bool) -> GithubModel {
     let ids = &w.github;
     let demo = w.catalog_project().is_some_and(|p| p.client.is_demo());
     // Rows read from another computer are never shown, so none can be acted on.
-    let here = w.catalog_project().map(|p| &p.scope) == ids.scope.as_ref();
+    let here = w.catalog_project().map(|p| &p.scope) == ids.scope();
     let accounts = ids
-        .accounts
+        .accounts()
         .iter()
         .filter(|_| here)
         .map(|a| {
@@ -255,7 +256,7 @@ pub fn model(w: &Settings, animate: bool) -> GithubModel {
         })
         .collect();
     let app_row = |a: &GithubApp| app_row(ids, a);
-    let flow = match &ids.flow {
+    let flow = match ids.flow() {
         Flow::Idle => None,
         Flow::Code { bot, client_id, code, opened, again, .. } => Some(FlowModel {
             stage: "code".into(),
@@ -265,7 +266,7 @@ pub fn model(w: &Settings, animate: bool) -> GithubModel {
             reconnecting: again.is_some(),
             apps: Vec::new(),
             again: None,
-            app: ids.apps.iter().find(|a| &a.client_id == client_id).map(|a| a.name.clone()).unwrap_or_default(),
+            app: ids.apps().iter().find(|a| &a.client_id == client_id).map(|a| a.name.clone()).unwrap_or_default(),
             login: None,
         }),
         Flow::Choose { bot, again } => Some(FlowModel {
@@ -291,14 +292,14 @@ pub fn model(w: &Settings, animate: bool) -> GithubModel {
             login: Some(login.clone()),
         }),
     };
-    let ended = ids.accounts.iter().filter(|a| a.status == Status::Ended).collect::<Vec<_>>();
+    let ended = ids.accounts().iter().filter(|a| a.status == Status::Ended).collect::<Vec<_>>();
     let ended = ended.first().map(|a| EndedBanner {
         id: a.id.clone(),
         login: a.login.clone(),
         bot: a.kind == Kind::Bot,
         count: ended.len() as u32,
     });
-    let app = match (ids.card, ids.setup) {
+    let app = match (ids.card(), ids.setup()) {
         (false, _) => "closed",
         (_, Setup::Start) => "start",
         (_, Setup::DeviceFlow) => "device",
@@ -307,23 +308,23 @@ pub fn model(w: &Settings, animate: bool) -> GithubModel {
     };
     GithubModel {
         app: app.into(),
-        card_name: ids.app.as_ref().map(|a| a.name.clone()).unwrap_or_default(),
+        card_name: ids.app().as_ref().map(|a| a.name.clone()).unwrap_or_default(),
         card_install: card_install(w),
         card_public: card_public(w),
         card_admin: w.github_app_admin,
         card_permissions: crate::features::github::app::permission_words(w.github_app_admin),
         card_warn: card_warn(w),
-        can_close: !ids.apps.is_empty(),
-        apps: ids.apps.iter().map(app_row).collect(),
+        can_close: !ids.apps().is_empty(),
+        apps: ids.apps().iter().map(app_row).collect(),
         ready: !ids.usable().is_empty(),
         accounts,
         ended,
         flow,
         animate,
         demo,
-        busy: ids.busy.clone(),
-        token_form: ids.token_form,
-        error: ids.error.clone(),
+        busy: ids.busy().map(str::to_owned),
+        token_form: ids.token_form(),
+        error: ids.error().map(str::to_owned),
     }
 }
 

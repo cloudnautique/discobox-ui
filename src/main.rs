@@ -438,7 +438,7 @@ fn github_scene(w: &mut settings::Settings, scene: GithubScene) {
             w.github_step(GithubStep::CloseCard);
         }
         GithubScene::Choose => {
-            w.github.apps.push(prefs::GithubApp {
+            w.github.add_app(prefs::GithubApp {
                 client_id: "Iv23demo-lab".into(),
                 slug: "acme-lab".into(),
                 name: "acme-lab".into(),

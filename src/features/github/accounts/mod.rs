@@ -138,15 +138,15 @@ impl LoginKeys {
 #[derive(Default)]
 pub struct Accounts {
     /// How far the App in the setup card has got.
-    pub setup: Setup,
+    setup: Setup,
     /// The setup card is open (for the App in `app`, or a new one).
-    pub card: bool,
-    pub accounts: Vec<Account>,
-    pub flow: Flow,
+    card: bool,
+    accounts: Vec<Account>,
+    flow: Flow,
     /// What went wrong, in words, until the next step.
-    pub error: Option<String>,
+    error: Option<String>,
     /// What the app is waiting on (the browser, GitHub), in words.
-    pub busy: Option<String>,
+    busy: Option<String>,
     /// The accounts have been read from the computer this visit.
     pub(crate) read: bool,
     /// Logins the offline demo has "ended" (the server would record a refusal).
@@ -154,38 +154,38 @@ pub struct Accounts {
     next: u32,
     /// Every App on this desktop, as saved in preferences; changes are handed back when
     /// `apps_changed` is set.
-    pub apps: Vec<GithubApp>,
+    apps: Vec<GithubApp>,
     /// The App in the setup card (also in `apps` once GitHub has made it).
-    pub app: Option<GithubApp>,
+    app: Option<GithubApp>,
     /// Who will own the App being made, from the Owner field.
     making_owner: String,
     making_public: bool,
     making_admin: bool,
     /// Set when `apps` changed and preferences should be written.
-    pub apps_changed: bool,
+    apps_changed: bool,
     /// The saved Apps have been taken from preferences.
     loaded: bool,
     /// Logins made through an App that was removed here (saved with the Apps).
-    pub removed_logins: Vec<String>,
+    removed_logins: Vec<String>,
     /// The offline demo's two Apps have been put in the list.
     demo_seeded: bool,
     /// The computer these accounts were last shown for is the offline demo (kept while another
     /// tab, which has no computer, is showing): nothing done to a demo's Apps is saved to disk.
-    pub on_demo: bool,
+    on_demo: bool,
     /// Apps already asked about this visit, so a broken login asks once.
     probed: Vec<String>,
     /// Apps one background probe was told were gone. One answer is not enough to say so (a proxy,
     /// a captive portal or an outage answers 404 too): it is only shown, never saved.
-    pub suspected: Vec<String>,
+    suspected: Vec<String>,
     /// Apps a "Check again" is asking about.
-    pub checking: Vec<String>,
+    checking: Vec<String>,
     probes: Vec<crate::jobs::Task>,
     /// The computer the accounts, flow and form below belong to.
-    pub scope: Option<crate::settings_catalog::Scope>,
+    scope: Option<crate::settings_catalog::Scope>,
     /// The number of the current setup or sign-in attempt.
     attempt: u64,
     /// Add a token: the form is open.
-    pub token_form: bool,
+    token_form: bool,
     /// The running browser or sign-in wait; dropping it stops it.
     task: Option<crate::jobs::Task>,
 }
@@ -263,6 +263,90 @@ impl Accounts {
             a.status = Status::Ended;
             self.demo_rejected.push(a.id.clone());
         }
+    }
+}
+
+impl Accounts {
+    /// Where the person is in setting up their own App.
+    pub fn setup(&self) -> Setup {
+        self.setup
+    }
+
+    /// The App card is open.
+    pub fn card(&self) -> bool {
+        self.card
+    }
+
+    pub fn accounts(&self) -> &[Account] {
+        &self.accounts
+    }
+
+    pub fn flow(&self) -> &Flow {
+        &self.flow
+    }
+
+    pub fn error(&self) -> Option<&str> {
+        self.error.as_deref()
+    }
+
+    pub fn busy(&self) -> Option<&str> {
+        self.busy.as_deref()
+    }
+
+    pub fn apps(&self) -> &[GithubApp] {
+        &self.apps
+    }
+
+    /// The App being set up or chosen.
+    pub fn app(&self) -> Option<&GithubApp> {
+        self.app.as_ref()
+    }
+
+    pub fn removed_logins(&self) -> &[String] {
+        &self.removed_logins
+    }
+
+    /// Everything shown is the offline demo's stand-in.
+    pub fn on_demo(&self) -> bool {
+        self.on_demo
+    }
+
+    /// Logins whose App GitHub no longer seems to know.
+    pub fn suspected(&self) -> &[String] {
+        &self.suspected
+    }
+
+    /// Apps being asked about right now.
+    pub fn checking(&self) -> &[String] {
+        &self.checking
+    }
+
+    pub fn scope(&self) -> Option<&crate::settings_catalog::Scope> {
+        self.scope.as_ref()
+    }
+
+    /// The pasted-token form is open.
+    pub fn token_form(&self) -> bool {
+        self.token_form
+    }
+
+    /// Whether the saved Apps or removed logins changed since last asked (and forgets it).
+    pub fn take_apps_changed(&mut self) -> bool {
+        std::mem::take(&mut self.apps_changed)
+    }
+
+    pub fn close_token_form(&mut self) {
+        self.token_form = false;
+    }
+
+    pub fn toggle_token_form(&mut self) {
+        self.error = None;
+        self.token_form = !self.token_form;
+    }
+
+    /// A saved App to show (the `--snap` scenes).
+    pub fn add_app(&mut self, app: GithubApp) {
+        self.apps.push(app);
     }
 }
 

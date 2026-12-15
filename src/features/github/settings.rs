@@ -55,12 +55,12 @@ impl Settings {
 
     /// Writes the app to preferences, here and in the main window, when it changed.
     pub fn save_github_app(&mut self) {
-        let changed = std::mem::take(&mut self.github.apps_changed);
+        let changed = self.github.take_apps_changed();
         // The offline demo's Apps are made up (`Iv23demo-…`): whatever is done to them in the demo
         // is never written to the preferences file the real app reads, nor to this window's copy.
-        if changed && !self.github_env().demo && !self.github.on_demo {
-            let apps = self.github.apps.clone();
-            let removed = self.github.removed_logins.clone();
+        if changed && !self.github_env().demo && !self.github.on_demo() {
+            let apps = self.github.apps().to_vec();
+            let removed = self.github.removed_logins().to_vec();
             self.patch(move |p| {
                 p.github_apps = apps.clone();
                 p.github_removed_logins = removed.clone();
@@ -71,7 +71,7 @@ impl Settings {
     /// Your own GitHub login, if a login of yours is listed: the Owner field's default.
     fn own_login(&self) -> String {
         use crate::features::github::accounts::Kind;
-        self.github.accounts.iter().find(|a| a.kind == Kind::User).map(|a| a.login.clone()).unwrap_or_default()
+        self.github.accounts().iter().find(|a| a.kind == Kind::User).map(|a| a.login.clone()).unwrap_or_default()
     }
 
     pub fn github_step(&mut self, step: GithubStep) {
@@ -97,7 +97,7 @@ impl Settings {
             GithubStep::ContinueApp(id) => github.continue_setup(&id),
             GithubStep::RemoveApp(id) => github.remove_app(&id),
             GithubStep::SetUpAgain(id) => {
-                let owner = github.apps.iter().find(|a| a.client_id == id).map(|a| a.owner.clone());
+                let owner = github.apps().iter().find(|a| a.client_id == id).map(|a| a.owner.clone());
                 github.set_up_again(&id);
                 self.github_app_name = rune::TextEdit::new(crate::features::github::app::suggested_name());
                 let own = self.own_login();
@@ -122,8 +122,7 @@ impl Settings {
             GithubStep::Break => github.break_one(),
             GithubStep::Remove(id) => github.remove(&env, &mut self.jobs, wrap, &id),
             GithubStep::TokenForm => {
-                github.error = None;
-                github.token_form = !github.token_form;
+                github.toggle_token_form();
                 self.clear_github_drafts();
             }
             GithubStep::SaveToken => {
@@ -132,7 +131,7 @@ impl Settings {
                 github.add_token(&env, &mut self.jobs, wrap, token, &scope);
                 // The pasted text is gone from the field whether or not it was saved.
                 self.github_token = rune::TextEdit::new("");
-                if self.github.token_form && self.github.error.is_none() {
+                if self.github.token_form() && self.github.error().is_none() {
                     self.github_scope = rune::TextEdit::new("");
                 }
             }

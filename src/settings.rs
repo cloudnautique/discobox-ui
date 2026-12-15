@@ -700,7 +700,7 @@ impl Settings {
     pub fn set_tab(&mut self, tab: Tab) {
         if self.tab == Tab::Credentials && tab != Tab::Credentials {
             self.clear_github_drafts();
-            self.github.token_form = false;
+            self.github.close_token_form();
         }
         self.tab = tab;
         self.sync_catalog();

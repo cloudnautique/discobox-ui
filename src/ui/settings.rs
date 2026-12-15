@@ -63,7 +63,7 @@ fn fields(w: &Settings, p: &Palette) -> Vec<(String, El)> {
             .w_full()
             .on_edit(edit_access(|w: &mut Settings| &mut w.catalog.search));
         let mut out = vec![("credential-search".into(), search)];
-        if w.github.card && w.github.setup == crate::features::github::accounts::Setup::Start {
+        if w.github.card() && w.github.setup() == crate::features::github::accounts::Setup::Start {
             let name = field("github-app-name", &w.github_app_name, "discobox-yourname", false, p)
                 .w_full()
                 .on_edit(edit_access(|w: &mut Settings| &mut w.github_app_name));
@@ -73,7 +73,7 @@ fn fields(w: &Settings, p: &Palette) -> Vec<(String, El)> {
                 .on_edit(edit_access(|w: &mut Settings| &mut w.github_app_owner));
             out.push(("github-app-owner".into(), owner));
         }
-        if w.github.token_form {
+        if w.github.token_form() {
             let token = field("github-token", &w.github_token, "Paste the token", true, p)
                 .w_full()
                 .on_edit(edit_access(|w: &mut Settings| &mut w.github_token));
