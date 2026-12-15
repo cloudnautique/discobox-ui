@@ -301,7 +301,11 @@ impl Onboarding {
             signature,
             format!("{:?}", github.choice()),
             github.token_revision(),
-            harness
+            harness,
+            // The secret a retry would reuse (or, once it is deleted, replace with one made from
+            // whatever token is typed), and whether its deletion is under way (cx5:t3).
+            github.made().map(|(id, _)| id.as_str()),
+            github.discarding(),
         ]))
         .ok()
     }

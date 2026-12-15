@@ -72,7 +72,8 @@ impl Onboarding {
             return;
         };
         let agent = source.agent.clone();
-        if self.creating || self.created.is_some() {
+        // A saved secret being deleted is neither reused nor replaced until that is done.
+        if self.creating || self.created.is_some() || github.discarding() {
             return;
         }
         // What was on screen is what is created: a proposal the agent rewrote since is shown again.

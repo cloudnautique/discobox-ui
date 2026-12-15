@@ -290,9 +290,14 @@ fn credential(review: &Review, p: &Palette) -> El {
             )
             .child(token(review, p))
             .child(
-                widgets::button("approval-create-secret", "Create credential", false, p)
-                    .disabled(review.busy())
-                    .on_press(State::create_approval_secret),
+                widgets::button(
+                    &format!("approval-create-secret{}", review.secret_bound()),
+                    "Create credential",
+                    false,
+                    p,
+                )
+                .disabled(review.busy())
+                .on_press(State::create_approval_secret),
             );
     }
     if review.item().scoped() {

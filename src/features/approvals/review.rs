@@ -119,6 +119,22 @@ impl Review {
     pub fn context(&self) -> &Value {
         &self.context
     }
+    /// A key suffix for *Create credential*: the request, where the credential would go, the name
+    /// typed and a keyed mark of the token typed (never the token), so a press begun on one draft
+    /// can't create another (cx5:t5).
+    pub fn secret_bound(&self) -> String {
+        let host =
+            self.item.data["hosts"].as_array().and_then(|h| h.first()).and_then(Value::as_str).unwrap_or_default();
+        crate::ui::bound::suffix(&[
+            &self.item.key.host,
+            &self.item.key.kind,
+            &self.item.key.id,
+            host,
+            &self.name.text,
+            &crate::ui::bound::secret_part(&self.token.text),
+        ])
+    }
+
     /// A key suffix for the sheet's confirming buttons: the request, the context it was read in,
     /// and what an answer would send now, so a press begun before any of them changed lands on
     /// nothing (sec4:N2).
