@@ -276,3 +276,34 @@ fn a_reconnect_keeps_the_sign_in_box_and_try_again_does_not_make_a_second() {
     assert_eq!(s.signin().unwrap().box_id.as_deref(), Some(id.as_str()), "the same box is used");
     assert_eq!(s.host("demo").unwrap().boxes.len(), before, "and none was made");
 }
+
+/// A sign-in box another desktop made (live, tagged `signin`, same name) is never adopted by a
+/// retry, and Cancel or Save never archives or purges a box this desktop didn't record making.
+#[test]
+fn another_desktops_sign_in_box_is_neither_adopted_nor_removed() {
+    let (mut s, t) = start_sign_in();
+    let id = s.signin().unwrap().box_id.clone().unwrap();
+    let address = s.host("demo").unwrap().address.clone();
+    // To this desktop, the box is now someone else's.
+    s.ledger.forget(&address, &id);
+    let f = s.shell.signin.current.as_mut().unwrap();
+    f.box_id = None;
+    f.phase = crate::app::signin::Phase::Starting;
+    f.error = Some((crate::app::signin::Retry::Start, "The connection changed. Try again.".into()));
+    apply(&mut s, Action::SignInRetry {}, None);
+    wait(&mut s, t, 2);
+    let mine = s.signin().unwrap().box_id.clone().expect("it made its own");
+    assert_ne!(mine, id, "the other desktop's box was not adopted");
+    assert!(s.ledger.has(&address, &mine, crate::ledger::Purpose::Signin));
+    // Pointed at a box that isn't recorded, Cancel leaves it alone.
+    s.ledger.forget(&address, &mine);
+    apply(&mut s, Action::SignInCancel {}, None);
+    wait(&mut s, t, 4);
+    assert!(s.signin().is_none());
+    for b in [&id, &mine] {
+        let found = s.host("demo").unwrap().find(b);
+        assert!(found.is_some_and(|b| !b.is_archived() && !b.is_deleted()), "{b} is untouched");
+    }
+    let note = s.notice.as_ref().map(|n| n.0.clone()).unwrap_or_default();
+    assert!(note.contains("left alone"), "{note}");
+}

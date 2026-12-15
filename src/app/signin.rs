@@ -199,7 +199,7 @@ impl State {
         let mut request = Request::new(Operation::CreateBox).project(project);
         request.harness_id = Some(harness);
         request.name = Some(format!("Sign in to {name}"));
-        request.tags = Some(BTreeMap::from([(TAG.to_owned(), String::new())]));
+        request.tags = Some(BTreeMap::from([(TAG.to_owned(), crate::ledger::desktop_id().to_owned())]));
         self.jobs.spawn(move || {
             let result =
                 client.perform(&request).and_then(|body| decode::<Sandbox>(Operation::CreateBox, &body).map(Box::new));
@@ -263,8 +263,13 @@ impl State {
                 Ok(b) => {
                     let target = BoxRef::new(&host, &b.id);
                     let name = format!("Sign in to {}", flow.name);
-                    let tags = BTreeMap::from([(TAG.to_owned(), String::new())]);
+                    let tags = BTreeMap::from([(TAG.to_owned(), crate::ledger::desktop_id().to_owned())]);
                     let named = b.title() == name && b.tag(TAG).is_some();
+                    // This desktop made it: only boxes written here are ever adopted or removed.
+                    if let Some(h) = self.hosts.iter().find(|h| h.id == host) {
+                        self.ledger.record(&h.address, &b.id, crate::ledger::Purpose::Signin);
+                    }
+                    let Some(flow) = self.shell.signin.current.as_mut() else { return };
                     flow.box_id = Some(b.id.clone());
                     flow.phase = Phase::Signing;
                     flow.started = self.now;
@@ -322,7 +327,13 @@ impl State {
                 }
             },
             Update::Removed { result, .. } => match result {
-                Ok(()) => self.finish_signin(),
+                Ok(()) => {
+                    if let (Some(id), Some(h)) = (flow.box_id.clone(), self.hosts.iter().find(|h| h.id == host)) {
+                        let address = h.address.clone();
+                        self.ledger.forget(&address, &id);
+                    }
+                    self.finish_signin()
+                }
                 Err(e) => {
                     flow.phase = Phase::Removing;
                     flow.error = Some((
@@ -435,7 +446,9 @@ impl State {
         h.boxes
             .iter()
             .find(|b| {
-                b.tag(TAG).is_some()
+                // Only a box this desktop recorded making: another desktop's live sign-in is not ours.
+                self.ledger.has(&h.address, &b.id, crate::ledger::Purpose::Signin)
+                    && b.tag(TAG).is_some()
                     && b.title() == name
                     && b.config.harness_config_id.as_deref() == Some(flow.harness.as_str())
                     && !b.is_archived()
@@ -446,8 +459,24 @@ impl State {
 
     /// Discards a candidate that is still pending (best effort), then archives and purges the box.
     fn spawn_signin_removal(&mut self) {
+        let Some((flow_host, box_id)) =
+            self.shell.signin.current.as_ref().and_then(|f| Some((f.host.clone(), f.box_id.clone()?)))
+        else {
+            return;
+        };
+        // Never remove a box this desktop didn't make (it may be another desktop's live sign-in).
+        let ours =
+            self.host(&flow_host).is_some_and(|h| self.ledger.has(&h.address, &box_id, crate::ledger::Purpose::Signin));
         let Some(flow) = self.shell.signin.current.as_mut() else { return };
-        let Some(box_id) = flow.box_id.clone() else { return };
+        if !ours {
+            flow.error = None;
+            self.finish_signin();
+            self.notice = Some((
+                "The sign-in box was left alone: this desktop didn’t make it, so it won’t remove it.".into(),
+                false,
+            ));
+            return;
+        }
         flow.phase = Phase::Removing;
         flow.error = None;
         let discard = (flow.ending == Some(Ending::Cancelled)).then(|| flow.preview.clone()).flatten().and_then(

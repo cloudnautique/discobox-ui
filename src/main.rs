@@ -22,6 +22,7 @@ mod harness_management;
 mod hosts;
 mod jobs;
 mod keys;
+mod ledger;
 mod model;
 mod net;
 mod notifications;
@@ -93,6 +94,7 @@ fn init() -> State {
     }
     let mut s = if hosts.is_empty() { State::new(vec![hosts::demo()], prefs) } else { State::new(hosts, prefs) };
     s.prefs_path = prefs_path;
+    s.ledger = ledger::Ledger::open();
     shell_flags(&mut s);
     s.live_terminals = !std::env::args().any(|arg| arg == "--snap" || arg.starts_with("--snap="));
     if !problems.is_empty() {

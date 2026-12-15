@@ -30,41 +30,9 @@ pub const TAG: &str = "harness-check";
 /// few minutes at most (four steps, each waiting up to 90 s).
 pub const EXPIRES_AFTER: i64 = 30 * 60;
 
-/// This desktop's own ID, kept in the state directory so a later run knows its earlier checks.
-/// It is not a secret: it only tells this desktop's check boxes from another's.
-fn desktop_id() -> &'static str {
-    static ID: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    ID.get_or_init(|| {
-        use std::hash::{BuildHasher, Hasher};
-        let fresh = || {
-            let mut h = std::collections::hash_map::RandomState::new().build_hasher();
-            h.write_u128(chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default() as u128);
-            h.write_u32(std::process::id());
-            format!("d{:016x}", h.finish())
-        };
-        // A test never reads or writes the person's state directory.
-        if cfg!(test) {
-            return fresh();
-        }
-        let path = dirs::state_dir().or_else(dirs::data_local_dir).map(|d| d.join("discobox").join("desktop-id"));
-        let Some(path) = path else { return fresh() };
-        if let Ok(text) = std::fs::read_to_string(&path)
-            && let id = text.trim()
-            && id.len() >= 8
-            && id.chars().all(|c| c.is_ascii_alphanumeric())
-        {
-            return id.to_owned();
-        }
-        let id = fresh();
-        let _ = path.parent().map(std::fs::create_dir_all);
-        let _ = std::fs::write(&path, &id);
-        id
-    })
-}
-
 /// What the tag records: which desktop made the check, and the Unix time it started.
 fn tag_value(now: i64) -> String {
-    format!("{}:{now}", desktop_id())
+    format!("{}:{now}", crate::ledger::desktop_id())
 }
 
 /// What to do with a box the sweep found.
@@ -85,7 +53,7 @@ enum Found {
 fn classify(tag: Option<&str>, name: Option<&str>, now: i64) -> Option<Found> {
     match tag {
         Some(value) => Some(match value.trim().split_once(':').map(|(id, t)| (id, t.parse::<i64>())) {
-            Some((id, Ok(started))) if id == desktop_id() => {
+            Some((id, Ok(started))) if id == crate::ledger::desktop_id() => {
                 if now - started >= EXPIRES_AFTER {
                     Found::Expired
                 } else {

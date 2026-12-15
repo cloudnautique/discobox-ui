@@ -519,6 +519,8 @@ pub struct State {
     pub prefs: Prefs,
     /// Where preferences are saved; None keeps them in memory.
     pub prefs_path: Option<PathBuf>,
+    /// The boxes this desktop made: only these are ever removed on its own say-so.
+    pub(crate) ledger: crate::ledger::Ledger,
     pub shortcuts: AppShortcuts,
     pub bindings: CommandBindings,
     pub leader: Leader,
@@ -608,6 +610,7 @@ impl State {
             search_index: Default::default(),
             prefs,
             prefs_path: None,
+            ledger: crate::ledger::Ledger::default(),
             shortcuts,
             bindings,
             leader: Leader::default(),
