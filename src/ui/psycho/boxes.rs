@@ -251,7 +251,7 @@ pub struct BoxListModel {
 
 pub fn item(s: &State, h: &Host, b: &Sandbox) -> BoxItem {
     let target = BoxRef::new(&h.id, &b.id);
-    let (hue, worker) = crate::app::managers::hue_of(s, &h.id, b).unzip();
+    let (hue, worker) = crate::app::managers::hue_of(&s.hosts, &h.id, b).unzip();
     let avatar = Avatar {
         initials: super::workspace::initials(b.title()),
         hue: hue.unwrap_or_default().to_owned(),

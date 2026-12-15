@@ -226,7 +226,7 @@ impl State {
                 "{}/{} attach requested on page {:?}, measured {:?}",
                 scope.target.id,
                 scope.exec,
-                self.shell.page,
+                self.shell.page(),
                 measured.map(|m| (m.cols, m.rows))
             ),
         );

@@ -64,8 +64,7 @@ fn flag(name: &str) -> Option<String> {
 /// `shellLayout` says.
 fn shell_flags(s: &mut State) {
     let has = |name: &str| std::env::args().any(|a| a == name);
-    s.shell.forced_classic = has("--classic");
-    s.shell.forced_new = has("--new-shell") && !s.shell.forced_classic;
+    s.shell.force_layout(has("--classic"), has("--new-shell"));
 }
 
 fn init() -> State {
@@ -582,7 +581,7 @@ fn managers_scene(s: &mut State, box_id: Option<&str>) {
 fn signin_scene(s: &mut State, reads: u32) {
     managers_scene(s, None);
     s.jobs.set_inline(true);
-    s.open_harnesses(app::shell::HarnessTab::Harnesses);
+    s.open_harnesses(crate::features::shell::HarnessTab::Harnesses);
     for _ in 0..4 {
         s.tick(0.0);
     }
@@ -679,7 +678,7 @@ fn read_manager_files(s: &mut State) {
     s.jobs.set_inline(false);
 }
 
-fn manager_page_scene(s: &mut State, tab: app::shell::ManagerTab) {
+fn manager_page_scene(s: &mut State, tab: crate::features::shell::ManagerTab) {
     managers_scene(s, Some("demo-manager"));
     s.set_manager_tab(tab);
     read_manager_files(s);
@@ -991,12 +990,12 @@ fn main() {
             ("shell-box", |s| managers_scene(s, Some("demo-ui"))),
             ("shell-box-stopped", |s| managers_scene(s, Some("demo-worker-reviews"))),
             ("shell-manager", |s| managers_scene(s, Some("demo-manager"))),
-            ("shell-manager-overview", |s| manager_page_scene(s, app::shell::ManagerTab::Overview)),
-            ("shell-manager-reports", |s| manager_page_scene(s, app::shell::ManagerTab::Reports)),
-            ("shell-manager-jobs", |s| manager_page_scene(s, app::shell::ManagerTab::Jobs)),
+            ("shell-manager-overview", |s| manager_page_scene(s, crate::features::shell::ManagerTab::Overview)),
+            ("shell-manager-reports", |s| manager_page_scene(s, crate::features::shell::ManagerTab::Reports)),
+            ("shell-manager-jobs", |s| manager_page_scene(s, crate::features::shell::ManagerTab::Jobs)),
             ("shell-panel", |s| {
                 managers_scene(s, Some("demo-manager"));
-                s.open_panel(app::shell::PanelTab::Overview);
+                s.open_panel(crate::features::shell::PanelTab::Overview);
                 read_manager_files(s);
             }),
             ("shell-panel-docked", |s| {
@@ -1020,11 +1019,11 @@ fn main() {
             }),
             ("shell-panel-details", |s| {
                 managers_scene(s, Some("demo-ui"));
-                s.open_panel(app::shell::PanelTab::Details);
+                s.open_panel(crate::features::shell::PanelTab::Details);
             }),
             ("shell-panel-services", |s| {
                 managers_scene(s, Some("demo-ui"));
-                s.open_panel(app::shell::PanelTab::Services);
+                s.open_panel(crate::features::shell::PanelTab::Services);
             }),
             ("shell-worker-activity", |s| {
                 // A worker with something waiting on it, something happening, and a past.
@@ -1061,7 +1060,7 @@ fn main() {
             }),
             ("shell-worker-panel", |s| {
                 managers_scene(s, Some("demo-worker-triage"));
-                s.open_panel(app::shell::PanelTab::Overview);
+                s.open_panel(crate::features::shell::PanelTab::Overview);
             }),
             ("shell-archived", |s| {
                 managers_scene(s, Some("demo-ui"));
@@ -1306,7 +1305,7 @@ fn main() {
                     s.tick(60.0 + f64::from(t) * 5.0);
                 }
                 s.jobs.set_inline(false);
-                s.open_harnesses(app::shell::HarnessTab::Harnesses);
+                s.open_harnesses(crate::features::shell::HarnessTab::Harnesses);
             }),
             ("shell-onboarding-created", |s| {
                 managers_scene(s, None);
@@ -1345,13 +1344,13 @@ fn main() {
             ("shell-refused-manager", |s| {
                 refused_scene(s);
                 s.select(app::BoxRef::new("demo", "demo-manager"));
-                s.set_manager_tab(app::shell::ManagerTab::Overview);
+                s.set_manager_tab(crate::features::shell::ManagerTab::Overview);
                 read_manager_files(s);
             }),
             ("shell-refused-files", |s| {
                 refused_scene(s);
                 s.select(app::BoxRef::new("demo", "demo-manager"));
-                s.set_manager_tab(app::shell::ManagerTab::Files);
+                s.set_manager_tab(crate::features::shell::ManagerTab::Files);
                 s.jobs.set_inline(true);
                 for t in 0..4 {
                     s.tick(40.0 + f64::from(t));
@@ -1379,11 +1378,11 @@ fn main() {
             }),
             ("shell-refused-usage", |s| {
                 refused_scene(s);
-                s.open_harnesses(app::shell::HarnessTab::Usage);
+                s.open_harnesses(crate::features::shell::HarnessTab::Usage);
             }),
             ("shell-harnesses", |s| {
                 managers_scene(s, None);
-                s.open_harnesses(app::shell::HarnessTab::Harnesses);
+                s.open_harnesses(crate::features::shell::HarnessTab::Harnesses);
             }),
             ("shell-usage", |s| {
                 managers_scene(s, None);
@@ -1393,11 +1392,11 @@ fn main() {
                     s.tick(5.0 + f64::from(t) * 25.0);
                 }
                 s.jobs.set_inline(false);
-                s.open_harnesses(app::shell::HarnessTab::Usage);
+                s.open_harnesses(crate::features::shell::HarnessTab::Usage);
             }),
             ("shell-harness-check", |s| {
                 managers_scene(s, None);
-                s.open_harnesses(app::shell::HarnessTab::Harnesses);
+                s.open_harnesses(crate::features::shell::HarnessTab::Harnesses);
                 // Two steps in, the third running; never reaches the server.
                 s.jobs.set_inline(true);
                 s.run_harness_check("demo", "demo-harness");

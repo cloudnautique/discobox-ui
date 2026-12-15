@@ -98,7 +98,7 @@ fn typing_in_the_terminal_tucks_a_floating_panel_but_not_a_docked_one() {
     rt.state.open_panel(PanelTab::Overview);
     rt.frame(rt.state.now + 0.02);
     key(&mut rt, rune::Key::Text("a".into()), false);
-    assert!(!rt.state.shell.panel.open, "a typed key tucks the floating panel");
+    assert!(!rt.state.shell.panel().open(), "a typed key tucks the floating panel");
 
     let mut rt = typing_runtime("demo-ui");
     rt.state.dock_panel(true);
@@ -112,9 +112,9 @@ fn typing_in_the_terminal_tucks_a_floating_panel_but_not_a_docked_one() {
 fn the_chord_toggles_the_panel_and_never_reaches_the_terminal() {
     let mut rt = typing_runtime("demo-ui");
     key(&mut rt, rune::Key::Text("i".into()), true);
-    assert!(rt.state.shell.panel.open, "Ctrl+Shift+I opens it");
+    assert!(rt.state.shell.panel().open(), "Ctrl+Shift+I opens it");
     key(&mut rt, rune::Key::Text("i".into()), true);
-    assert!(!rt.state.shell.panel.open, "and tucks it");
+    assert!(!rt.state.shell.panel().open(), "and tucks it");
 }
 
 /// Selecting a box only reads it: no attach, no new terminal, no tool, no box action, and no
@@ -123,8 +123,8 @@ fn the_chord_toggles_the_panel_and_never_reaches_the_terminal() {
 /// screen (the Classic behaviour: a saved screen is shown read-only, and Start is explicit).
 #[test]
 fn selecting_a_stopped_or_sleeping_box_sends_nothing_that_starts_or_attaches() {
-    use crate::app::shell::PanelTab;
     use crate::client::Operation;
+    use crate::features::shell::PanelTab;
     for (label, state, display) in
         [("stopped", "stopped", "stopped"), ("sleeping", "sleeping", "running"), ("idle", "idle", "stopped")]
     {
@@ -228,9 +228,9 @@ fn the_panel_needs_a_box_and_the_new_shell() {
     s.open_home();
     s.open_panel(PanelTab::Overview);
     s.toggle_panel();
-    assert!(!s.panel_showing() && !s.shell.panel.open);
+    assert!(!s.panel_showing() && !s.shell.panel().open());
     let mut classic = open_box("demo-ui");
-    classic.shell.forced_classic = true;
+    classic.shell.force_layout(true, false);
     classic.open_panel(PanelTab::Overview);
     assert!(!classic.panel_showing());
 }

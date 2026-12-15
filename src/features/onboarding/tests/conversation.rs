@@ -43,9 +43,9 @@ fn a_start_on_the_fallback_computer_opens_its_box() {
     s.apply_onboarding(reply);
     assert_eq!(s.onboarding.agent, Some(BoxRef::new("demo", &made.id)), "its box is the conversation");
     assert!(
-        matches!(s.shell.page, crate::app::shell::Page::Onboarding(crate::features::onboarding::Step::Agent)),
+        matches!(s.shell.page(), crate::features::shell::Page::Onboarding(crate::features::onboarding::Step::Agent)),
         "and it is showing: {:?}",
-        s.shell.page
+        s.shell.page()
     );
     // A pick made after the Start began leaves it where it is.
     let mut s = two_computers();

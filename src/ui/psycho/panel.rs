@@ -7,8 +7,8 @@ use super::managers::{self, WorkerRow};
 use super::shell::Need;
 use super::usage::Number;
 use crate::app::BoxRef;
-use crate::app::shell::PanelTab;
 use crate::app::{Host, State};
+use crate::features::shell::PanelTab;
 use crate::model::Sandbox;
 use serde::Serialize;
 
@@ -137,7 +137,7 @@ pub fn usage(s: &State, h: &Host, b: &Sandbox) -> UsageLine {
 
 /// The panel's tab, kept to the ones this workspace has: Workers and Activity are a manager's.
 pub fn tab(s: &State, manager: bool) -> PanelTab {
-    match s.shell.panel.tab {
+    match s.shell.panel().tab() {
         PanelTab::Workers | PanelTab::Activity if !manager => PanelTab::Overview,
         tab => tab,
     }
@@ -220,9 +220,9 @@ pub fn box_menu(s: &State, tx: &mut rune::Tx) {
     tx.popup_menu(menu, "panel-box", move |s: &mut State, picked, _tx| match picked {
         Some("page") => {
             let to = if s.manager_tab().is_page() {
-                crate::app::shell::ManagerTab::Terminal
+                crate::features::shell::ManagerTab::Terminal
             } else {
-                crate::app::shell::ManagerTab::Overview
+                crate::features::shell::ManagerTab::Overview
             };
             s.set_manager_tab(to);
         }

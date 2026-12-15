@@ -4,9 +4,9 @@
 use super::Action;
 use super::harnesses::{CheckStep, steps};
 use crate::app::State;
-use crate::app::shell::Page;
 use crate::features::harness::Outcome;
 use crate::features::onboarding::Step;
+use crate::features::shell::Page;
 use serde::Serialize;
 
 /// A harness to pick on step 1.
@@ -102,7 +102,7 @@ pub struct HarnessStepModel {
 }
 
 pub fn shown(s: &State) -> Option<Step> {
-    match s.shell.page {
+    match s.shell.page() {
         Page::Onboarding(step) if s.managers_shell() => Some(step),
         _ => None,
     }

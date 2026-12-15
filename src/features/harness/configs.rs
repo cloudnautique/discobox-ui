@@ -4,10 +4,10 @@
 
 use super::Harness;
 use crate::app::Msg;
-use crate::app::shell::Page;
 use crate::client::{Operation, Request, Result, decode};
 use crate::cx::{Cx, View};
 use crate::features::harness::HarnessMsg;
+use crate::features::shell::Page;
 use serde::Deserialize;
 
 /// How often a computer's harness configurations are read again.

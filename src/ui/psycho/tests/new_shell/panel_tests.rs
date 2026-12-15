@@ -121,24 +121,24 @@ fn the_services_tab_says_so_when_there_are_none() {
 fn pills_open_the_panel_at_their_section_and_the_toggle_tucks_it() {
     let mut rt = runtime(open_box("demo-ui"));
     press(&mut rt, "pill-ports");
-    assert!(rt.state.shell.panel.open && rt.state.shell.panel.tab == PanelTab::Services);
+    assert!(rt.state.shell.panel().open() && rt.state.shell.panel().tab() == PanelTab::Services);
     press(&mut rt, "pill-needs");
-    assert!(rt.state.shell.panel.open && rt.state.shell.panel.tab == PanelTab::Overview);
+    assert!(rt.state.shell.panel().open() && rt.state.shell.panel().tab() == PanelTab::Overview);
     press(&mut rt, "pill-toggle");
-    assert!(!rt.state.shell.panel.open, "the toggle tucks it");
+    assert!(!rt.state.shell.panel().open(), "the toggle tucks it");
     press(&mut rt, "pill-toggle");
-    assert!(rt.state.shell.panel.open, "and opens it again");
+    assert!(rt.state.shell.panel().open(), "and opens it again");
     press(&mut rt, "panel-tab-services");
-    assert_eq!(rt.state.shell.panel.tab, PanelTab::Services);
+    assert_eq!(rt.state.shell.panel().tab(), PanelTab::Services);
     press(&mut rt, "pill-usage");
-    assert_eq!(rt.state.shell.panel.tab, PanelTab::Overview);
+    assert_eq!(rt.state.shell.panel().tab(), PanelTab::Overview);
 }
 
 #[test]
 fn a_manager_has_a_workers_pill_that_opens_its_workers() {
     let mut rt = runtime(open_box("demo-manager"));
     press(&mut rt, "pill-workers");
-    assert!(rt.state.shell.panel.open && rt.state.shell.panel.tab == PanelTab::Workers);
+    assert!(rt.state.shell.panel().open() && rt.state.shell.panel().tab() == PanelTab::Workers);
     says(&rt.a11y_json(), &["Nudge reviews over 7 days", "Triage 4 new issues", "Open"]);
     press(&mut rt, "panel-open-demo-worker-triage");
     assert_eq!(rt.state.selected, Some(BoxRef::new("demo", "demo-worker-triage")));
@@ -149,8 +149,8 @@ fn a_manager_has_a_workers_pill_that_opens_its_workers() {
 fn dock_and_undock_are_kept_in_the_prefs_and_the_panel_comes_back_where_it_was_dropped() {
     let mut rt = runtime(open_box("demo-ui"));
     press(&mut rt, "pill-toggle");
-    rt.state.shell.panel.area = [900.0, 700.0];
-    rt.state.shell.panel.size = [372.0, 400.0];
+    rt.state.shell.set_panel_area([900.0, 700.0]);
+    rt.state.shell.set_panel_size([372.0, 400.0]);
     rt.state.drag_panel(rune::Phase::Down, 0.0, 0.0, false);
     rt.state.drag_panel(rune::Phase::Move, -200.0, 100.0, false);
     rt.state.drag_panel(rune::Phase::Up, -200.0, 100.0, false);
@@ -159,19 +159,19 @@ fn dock_and_undock_are_kept_in_the_prefs_and_the_panel_comes_back_where_it_was_d
     press(&mut rt, "panel-dock");
     assert!(rt.state.prefs.panel_docked);
     press(&mut rt, "panel-dock");
-    assert!(!rt.state.prefs.panel_docked && rt.state.shell.panel.open, "Undock puts it back over the terminal");
+    assert!(!rt.state.prefs.panel_docked && rt.state.shell.panel().open(), "Undock puts it back over the terminal");
     assert_eq!(rt.state.prefs.panel_position, dropped, "where it was last dropped");
     press(&mut rt, "panel-tuck");
-    assert!(!rt.state.shell.panel.open);
+    assert!(!rt.state.shell.panel().open());
 }
 
 #[test]
 fn dragging_the_panel_keeps_it_inside_snaps_to_edges_and_scales_with_the_window() {
-    use crate::app::shell::{PANEL_MARGIN, PANEL_SNAP};
+    use crate::features::shell::{PANEL_MARGIN, PANEL_SNAP};
     let mut s = open_box("demo-ui");
     s.open_panel(PanelTab::Overview);
-    s.shell.panel.area = [900.0, 700.0];
-    s.shell.panel.size = [372.0, 400.0];
+    s.shell.set_panel_area([900.0, 700.0]);
+    s.shell.set_panel_size([372.0, 400.0]);
     // The corner it starts in is the top right.
     assert_eq!(s.panel_offset(), Some([900.0 - 372.0 - PANEL_MARGIN, PANEL_MARGIN]));
     // Dragged far past the left and top edges it stops at the margin, and the drop is saved.
@@ -181,20 +181,20 @@ fn dragging_the_panel_keeps_it_inside_snaps_to_edges_and_scales_with_the_window(
     s.drag_panel(rune::Phase::Up, -2000.0, -2000.0, false);
     assert!(s.save_at.is_some());
     // Dropped near an edge it snaps; farther away it stays where it is.
-    s.shell.panel.grab = Some([PANEL_MARGIN, PANEL_MARGIN]);
+    s.shell.set_panel_grab(Some([PANEL_MARGIN, PANEL_MARGIN]));
     s.drag_panel(rune::Phase::Up, PANEL_SNAP - 2.0, 200.0, false);
     let [x, y] = s.panel_offset().unwrap();
     assert_eq!(x, PANEL_MARGIN, "within 12 points of the left edge snaps to it");
     assert_eq!(y, PANEL_MARGIN + 200.0);
     // A smaller window moves it with the same fractions and keeps it inside.
-    s.shell.panel.area = [600.0, 500.0];
+    s.shell.set_panel_area([600.0, 500.0]);
     let [x, y] = s.panel_offset().unwrap();
     assert!(x + 372.0 + PANEL_MARGIN <= 600.0 && y + 400.0 + PANEL_MARGIN <= 500.0);
     // Too small to hold it: it sits at the margin instead of leaving the window's top left.
-    s.shell.panel.area = [300.0, 300.0];
+    s.shell.set_panel_area([300.0, 300.0]);
     assert_eq!(s.panel_offset(), Some([PANEL_MARGIN, PANEL_MARGIN]));
     // A cancelled drag puts it back.
-    s.shell.panel.area = [900.0, 700.0];
+    s.shell.set_panel_area([900.0, 700.0]);
     let before = s.prefs.panel_position;
     let [x, y] = s.panel_offset().unwrap();
     s.drag_panel(rune::Phase::Down, 0.0, 0.0, false);
@@ -232,8 +232,8 @@ fn the_grip_moves_the_panel_with_the_arrow_keys() {
     let mut rt = runtime(open_box("demo-ui"));
     press(&mut rt, "pill-toggle");
     says(&rt.a11y_json(), &["Move the panel"]);
-    rt.state.shell.panel.area = [900.0, 700.0];
-    rt.state.shell.panel.size = [372.0, 400.0];
+    rt.state.shell.set_panel_area([900.0, 700.0]);
+    rt.state.shell.set_panel_size([372.0, 400.0]);
     let [x, y] = rt.state.panel_offset().unwrap();
     rt.state.nudge_panel(-16.0, 16.0);
     let [nx, ny] = rt.state.panel_offset().unwrap();
@@ -252,7 +252,7 @@ fn the_box_switcher_lists_the_manager_and_its_workers_and_switches_between_them(
     assert!(menu.find("page").is_none(), "a worker has no manager page");
     rt.resolve_popup(Some("box:demo-manager")).unwrap();
     assert_eq!(rt.state.selected, Some(BoxRef::new("demo", "demo-manager")));
-    assert!(rt.state.shell.panel.open, "the panel keeps its state across the move");
+    assert!(rt.state.shell.panel().open(), "the panel keeps its state across the move");
     press(&mut rt, "panel-box-menu");
     assert!(rt.popup_menu().expect("the manager's switcher").find("page").is_some());
 }

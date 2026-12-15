@@ -6,3 +6,4 @@ pub mod github;
 pub mod harness;
 pub mod home;
 pub mod onboarding;
+pub mod shell;

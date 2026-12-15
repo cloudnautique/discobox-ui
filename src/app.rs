@@ -16,7 +16,7 @@ pub mod manager_files;
 pub mod managers;
 pub mod new_box;
 mod onboard;
-pub mod shell;
+mod shell_glue;
 pub mod shells;
 pub mod task_rail;
 pub(crate) mod terminal;
@@ -472,7 +472,7 @@ pub struct State {
     /// The views written in TSX (`psycho/`) and the script that draws them.
     pub psycho: crate::ui::psycho::PsychoUi,
     /// The managers shell (docs/design/new-shell), behind `shellLayout`.
-    pub shell: shell::Shell,
+    pub shell: crate::features::shell::Shell,
     /// How a new manager gets GitHub (the onboarding choice).
     pub github: crate::features::github::Github,
     /// The conversation that makes a manager (Getting started).
@@ -534,7 +534,7 @@ pub struct State {
     /// A one-line notice under the toolbar: what the last command did or why it failed.
     pub notice: Option<(String, bool)>,
     /// Where the notice was first seen: moving to another page or box lets it go.
-    notice_seen: Option<(String, (crate::app::shell::Page, Option<BoxRef>))>,
+    notice_seen: Option<(String, (crate::features::shell::Page, Option<BoxRef>))>,
     pub boxes: crate::features::boxes::Boxes,
     pub home: crate::features::home::Home,
     /// What each manager left in its own box (reports and wakes), by computer and box.
@@ -693,7 +693,8 @@ impl State {
             now: self.now,
             hosts: &self.hosts,
             prefs: &self.prefs,
-            shell: &self.shell,
+            shell: Some(&self.shell),
+            files_visible: self.files.visible,
             approvals: Some(&self.approvals),
             selected: self.selected.as_ref(),
             presence: self.presence,
@@ -838,7 +839,9 @@ impl State {
         match effect {
             Effect::RefreshHost(id) => self.refresh_host(&id),
             Effect::SelectBox(target) => self.select(target),
-            Effect::OpenPage(page) => self.shell.page = page,
+            Effect::OpenPage(page) => self.shell.set_page(page),
+            Effect::ToggleFiles => self.toggle_files(),
+            Effect::FocusAgent => self.request_agent_focus(),
             Effect::Deselect => {
                 self.selected = None;
                 self.live_selection = None;
@@ -1008,7 +1011,7 @@ impl State {
 
     pub fn show_inspector(&mut self) {
         if self.managers_shell() {
-            self.open_panel(shell::PanelTab::Details);
+            self.open_panel(crate::features::shell::PanelTab::Details);
         } else {
             self.prefs.inspector_open = true;
         }
@@ -1218,7 +1221,7 @@ impl State {
             self.selected = None;
         }
         // Home shows no box: a refresh doesn't pick one for it.
-        let home = self.managers_shell() && self.shell.page != shell::Page::Box;
+        let home = self.managers_shell() && self.shell.page() != crate::features::shell::Page::Box;
         if self.selected.is_none() && !home {
             self.restore_selection(host);
         }
@@ -1289,7 +1292,7 @@ impl State {
     /// Land answers and run the clocks. True when anything a view reads changed.
     /// A notice belongs to the page it appeared on: opening another page or box clears it.
     fn expire_notice(&mut self) -> bool {
-        let here = (self.shell.page, self.selected.clone());
+        let here = (self.shell.page(), self.selected.clone());
         let Some((text, _)) = &self.notice else {
             self.notice_seen = None;
             return false;
@@ -1920,9 +1923,7 @@ impl State {
         }
         if self.selected.as_ref() != Some(&target) {
             self.shell_dialog = None;
-            self.shell.manager_tab = None;
-            self.shell.worker_tab = None;
-            self.shell.steps_open = None;
+            self.shell.forget_tabs();
             if !interactive {
                 self.files.visible = false;
             }
@@ -2682,13 +2683,13 @@ mod tests {
         {
             let mut cx = crate::cx!(s);
             cx.emit(Effect::SelectBox(target.clone()));
-            cx.emit(Effect::OpenPage(shell::Page::Box));
+            cx.emit(Effect::OpenPage(crate::features::shell::Page::Box));
             cx.emit(Effect::AttachTerminal(target.clone()));
         }
         s.settle();
-        assert_eq!((s.selected.clone(), s.shell.page), (Some(target.clone()), shell::Page::Box));
+        assert_eq!((s.selected.clone(), s.shell.page()), (Some(target.clone()), crate::features::shell::Page::Box));
         assert_eq!(s.live_selection, Some(target));
-        assert!(s.view().page() == shell::Page::Box && s.view().selected.is_some());
+        assert!(s.view().page() == crate::features::shell::Page::Box && s.view().selected.is_some());
         {
             let mut cx = crate::cx!(s);
             cx.emit(Effect::Deselect);
@@ -4431,7 +4432,10 @@ mod tests {
             rt.frame(f64::from(t));
         }
         settle_terminal(&mut rt.state);
-        assert_eq!(rt.state.shell.page, crate::app::shell::Page::Onboarding(crate::features::onboarding::Step::Agent));
+        assert_eq!(
+            rt.state.shell.page(),
+            crate::features::shell::Page::Onboarding(crate::features::onboarding::Step::Agent)
+        );
         assert!(client.attach_attempts() > 0, "the attach never started");
     }
 

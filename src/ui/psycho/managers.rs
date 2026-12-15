@@ -7,8 +7,8 @@ use super::Action;
 use super::boxes::{self, BoxItem};
 use super::shell::{Need, need_of};
 use crate::app::managers::{self, Node};
-use crate::app::shell::ManagerTab;
 use crate::app::{Host, State};
+use crate::features::shell::ManagerTab;
 use crate::model::Sandbox;
 use serde::Serialize;
 

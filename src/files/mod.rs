@@ -131,7 +131,7 @@ impl State {
     pub fn toggle_files(&mut self) {
         self.files.visible = !self.files.visible;
         // Files opens as a split with the terminal; *Maximize* is a second step.
-        self.shell.files_max = false;
+        self.shell.files_toggled();
         self.sync_files();
     }
 

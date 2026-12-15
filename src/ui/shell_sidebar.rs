@@ -17,7 +17,7 @@ pub fn sidebar(s: &State, animate_lights: bool, p: &Palette) -> El {
             &s.selected,
             &s.box_selection,
             &s.boxes.pending(),
-            s.shell.page,
+            s.shell.page(),
             s.harness_health(),
             animate_lights,
             p.dark,

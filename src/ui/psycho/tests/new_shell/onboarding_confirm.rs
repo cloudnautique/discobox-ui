@@ -3,7 +3,7 @@ use super::*;
 /// The agent marks its proposal ready while any page shows: the confirmation opens over it.
 #[test]
 fn the_confirmation_opens_over_whatever_page_shows_when_the_proposal_becomes_ready() {
-    use crate::app::shell::HarnessTab;
+    use crate::features::shell::HarnessTab;
     type Go = fn(&mut State);
     let pages: [(&str, Go); 4] = [
         ("step two", |_| {}),
@@ -45,7 +45,7 @@ fn a_proposal_marked_ready_while_the_app_was_closed_opens_the_sheet_on_startup()
         s.tick(700.0 + f64::from(t) * 7.0);
     }
     assert!(s.onboarding.sheet(), "opened from the proposal file on the box");
-    assert_eq!(s.shell.page, crate::app::shell::Page::Home, "over Home, not instead of it");
+    assert_eq!(s.shell.page(), crate::features::shell::Page::Home, "over Home, not instead of it");
     says(&scene(s), &["Create terraform-manager?", "Not now"]);
 }
 

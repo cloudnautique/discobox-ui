@@ -130,7 +130,7 @@ pub struct BoxHeaderModel {
     /// A worker's tab, when this box is a worker: Activity, Terminal or Files.
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub worker: Option<crate::app::shell::WorkerTab>,
+    pub worker: Option<crate::features::shell::WorkerTab>,
 }
 
 /// `terraform-manager` → `TM`, `Triage 4 new issues` → `T4`: the first letters of its first two

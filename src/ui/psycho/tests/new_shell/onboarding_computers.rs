@@ -38,7 +38,10 @@ fn a_getting_started_box_on_another_computer_does_not_hijack_new_manager() {
     s.choose_onboarding_computer("demo");
     s.open_home();
     s.new_manager();
-    assert!(matches!(s.shell.page, crate::app::shell::Page::Onboarding(crate::features::onboarding::Step::Harness)));
+    assert!(matches!(
+        s.shell.page(),
+        crate::features::shell::Page::Onboarding(crate::features::onboarding::Step::Harness)
+    ));
     assert!(s.onboarding_box().is_none(), "none on Demo computer");
     assert_eq!(s.onboarding_computer().as_deref(), Some("demo"));
     let model = crate::ui::psycho::onboarding::harness_step(&s, false);
@@ -163,7 +166,7 @@ fn an_archived_onboarding_box_sends_step_two_back_to_step_one_with_a_note() {
     let agent = s.onboarding.agent().clone().unwrap();
     s.hosts[0].boxes.retain(|b| b.id != agent.id);
     settle(&mut s, 200.0);
-    assert_eq!(s.shell.page, crate::app::shell::Page::Onboarding(crate::features::onboarding::Step::Harness));
+    assert_eq!(s.shell.page(), crate::features::shell::Page::Onboarding(crate::features::onboarding::Step::Harness));
     let a11y = scene(s);
     says(&a11y, &["The Getting started box is gone, so onboarding starts again here."]);
     never_says(&a11y, &["couldn’t be drawn"]);
@@ -175,5 +178,5 @@ fn an_archived_onboarding_box_sends_step_two_back_to_step_one_with_a_note() {
         b.runtime.display_state = Some("archived".into());
     }
     settle(&mut s, 200.0);
-    assert_eq!(s.shell.page, crate::app::shell::Page::Onboarding(crate::features::onboarding::Step::Harness));
+    assert_eq!(s.shell.page(), crate::features::shell::Page::Onboarding(crate::features::onboarding::Step::Harness));
 }

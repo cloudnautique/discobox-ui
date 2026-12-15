@@ -2,8 +2,8 @@
 
 use super::icons;
 use super::widgets::{hairline_v, icon_button};
-use crate::app::shell::PANEL_MARGIN;
 use crate::app::{Host, State};
+use crate::features::shell::PANEL_MARGIN;
 use crate::model::Sandbox;
 use crate::theme::{Palette, font};
 use rune::{El, col, el, icon, row, text};
@@ -102,7 +102,7 @@ pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El
 /// divider whose ratio is remembered, or maximized over it. Either way a header carries *Maximize*
 /// (or *Restore*) and *Close*, and Esc outside the terminal closes.
 fn files_in_new_shell(s: &State, b: &Sandbox, width: f32, p: &Palette) -> El {
-    let max = s.shell.files_max;
+    let max = s.shell.files_max();
     let header = row()
         .key("files-header")
         .w_full()
@@ -208,7 +208,7 @@ fn managers_workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) 
                 s.approvals.revision(),
                 s.approvals.inline_error().as_ref().map(|(_, m)| m.clone()),
                 s.home.feed().len(),
-                &s.shell.steps_open,
+                &s.shell.steps_open(),
                 &s.approvals.inline(),
                 // Its times are relative to now: redrawn when a minute passes.
                 crate::usage::unix_now() / 60,
@@ -262,7 +262,7 @@ fn managers_workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) 
         .grow(1.0)
         .min_w(0.0)
         .h_full()
-        .on_layout(|s: &mut State, [_, _, w, h]| s.shell.panel.area = [w, h])
+        .on_layout(|s: &mut State, [_, _, w, h]| s.shell.set_panel_area([w, h]))
         .child(content);
     let mut docked = None;
     if let Some((is_docked, panel)) = panel {
@@ -277,7 +277,7 @@ fn managers_workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) 
                     .key("panel-floating")
                     .w(super::psycho::panel::WIDTH)
                     .child(panel)
-                    .on_layout(|s: &mut State, [_, _, w, h]| s.shell.panel.size = [w, h])
+                    .on_layout(|s: &mut State, [_, _, w, h]| s.shell.set_panel_size([w, h]))
                     .pin(placed.then_some(left), Some(top), (!placed).then_some(PANEL_MARGIN), None),
             );
         }

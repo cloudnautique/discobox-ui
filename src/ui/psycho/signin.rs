@@ -3,8 +3,8 @@
 //! slot) under a header, with what to do and what is about to be saved beside it.
 
 use crate::app::State;
-use crate::app::shell::Page;
 use crate::features::harness::{Phase, Retry};
+use crate::features::shell::Page;
 use serde::Serialize;
 
 #[derive(Clone, Debug, Hash, Serialize)]
@@ -34,7 +34,7 @@ pub struct SignInModel {
 
 /// The sign-in page is the page showing.
 pub fn shown(s: &State) -> bool {
-    s.managers_shell() && s.shell.page == Page::SignIn && s.signin().is_some()
+    s.managers_shell() && s.shell.page() == Page::SignIn && s.signin().is_some()
 }
 
 pub fn model(s: &State, animate: bool) -> SignInModel {

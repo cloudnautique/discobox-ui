@@ -8,10 +8,10 @@
 //! the order they were asked for.
 
 use crate::api::Api;
-use crate::app::shell::{Page, Shell};
 use crate::app::{BoxRef, Host, Msg, Presence};
 use crate::features::approvals::Approvals;
 use crate::features::harness::Harness;
+use crate::features::shell::{Page, Shell};
 use crate::jobs::{Jobs, Scope, Scoped};
 use crate::ledger::Ledger;
 use crate::prefs::Prefs;
@@ -65,6 +65,10 @@ pub enum Effect {
     GoLiveIfSelected(BoxRef),
     /// A box was purged: it leaves the inventory, the selection and the ticks.
     Purged(BoxRef),
+    /// The selected box's Files pane opens if it is shut, and shuts if it is open.
+    ToggleFiles,
+    /// The keyboard goes to the selected box's agent terminal.
+    FocusAgent,
     /// Asks for itself again: only for the test of the depth limit.
     #[cfg(test)]
     Cycle,
@@ -105,7 +109,11 @@ pub struct View<'a> {
     pub now: f64,
     pub hosts: &'a [Host],
     pub prefs: &'a Prefs,
-    pub shell: &'a Shell,
+    /// The window's navigation. Absent while the shell itself is being called (it reads its own
+    /// state directly).
+    pub shell: Option<&'a Shell>,
+    /// The selected box's Files pane is open.
+    pub files_visible: bool,
     /// The approval queue. Absent while the approvals feature itself is being called (it reads its
     /// own state directly).
     pub approvals: Option<&'a Approvals>,
@@ -159,12 +167,11 @@ impl<'a> View<'a> {
 
     /// The managers shell is showing.
     pub fn managers_shell(&self) -> bool {
-        !self.shell.forced_classic
-            && (self.shell.forced_new || self.prefs.shell_layout == crate::prefs::ShellLayout::Managers)
+        self.shell.is_some_and(|s| s.managers_shell(self.prefs))
     }
 
     pub fn page(&self) -> Page {
-        self.shell.page
+        self.shell.map(Shell::page).unwrap_or_default()
     }
 
     /// A box's name, or its id when it isn't listed.
@@ -185,7 +192,8 @@ impl<'a> View<'a> {
 pub struct Cx<'a> {
     pub now: f64,
     hosts: &'a [Host],
-    shell: &'a Shell,
+    shell: Option<&'a Shell>,
+    files_visible: bool,
     approvals: Option<&'a Approvals>,
     selected: Option<&'a BoxRef>,
     presence: Presence,
@@ -205,7 +213,8 @@ impl<'a> Cx<'a> {
     pub fn new(
         now: f64,
         hosts: &'a [Host],
-        shell: &'a Shell,
+        shell: Option<&'a Shell>,
+        files_visible: bool,
         approvals: Option<&'a Approvals>,
         selected: Option<&'a BoxRef>,
         presence: Presence,
@@ -222,6 +231,7 @@ impl<'a> Cx<'a> {
             now,
             hosts,
             shell,
+            files_visible,
             approvals,
             selected,
             presence,
@@ -243,6 +253,7 @@ impl<'a> Cx<'a> {
             hosts: self.hosts,
             prefs: self.prefs,
             shell: self.shell,
+            files_visible: self.files_visible,
             approvals: self.approvals,
             selected: self.selected,
             presence: self.presence,
@@ -274,6 +285,16 @@ impl<'a> Cx<'a> {
     /// Changes the preferences; they are saved shortly after.
     pub fn patch_prefs(&mut self, change: impl FnOnce(&mut Prefs)) {
         change(self.prefs);
+        *self.prefs_patched = true;
+    }
+
+    /// Changes the preferences without saving them yet: the caller says when, with `prefs_changed`.
+    pub fn patch_prefs_unsaved(&mut self, change: impl FnOnce(&mut Prefs)) {
+        change(self.prefs);
+    }
+
+    /// The preferences were changed (by `patch_prefs_unsaved`): they are saved shortly after.
+    pub fn prefs_changed(&mut self) {
         *self.prefs_patched = true;
     }
 
@@ -309,21 +330,26 @@ impl<'a> Cx<'a> {
 #[macro_export]
 macro_rules! cx {
     ($state:expr) => {
-        $crate::cx!(@build $state, Some(&$state.harness), Some(&$state.approvals))
+        $crate::cx!(@build $state, Some(&$state.harness), Some(&$state.approvals), Some(&$state.shell))
     };
     // For the harness feature's own calls, which hold `&mut` to it: it isn't lent to itself.
     ($state:expr, without_harness) => {
-        $crate::cx!(@build $state, None, Some(&$state.approvals))
+        $crate::cx!(@build $state, None, Some(&$state.approvals), Some(&$state.shell))
     };
     // Likewise for the approvals feature.
     ($state:expr, without_approvals) => {
-        $crate::cx!(@build $state, Some(&$state.harness), None)
+        $crate::cx!(@build $state, Some(&$state.harness), None, Some(&$state.shell))
     };
-    (@build $state:expr, $harness:expr, $approvals:expr) => {
+    // Likewise for the shell feature.
+    ($state:expr, without_shell) => {
+        $crate::cx!(@build $state, Some(&$state.harness), Some(&$state.approvals), None)
+    };
+    (@build $state:expr, $harness:expr, $approvals:expr, $shell:expr) => {
         $crate::cx::Cx::new(
             $state.now,
             &$state.hosts,
-            &$state.shell,
+            $shell,
+            $state.files.visible,
             $approvals,
             $state.selected.as_ref(),
             $state.presence,
@@ -344,11 +370,19 @@ macro_rules! cx {
 #[macro_export]
 macro_rules! view {
     ($state:expr) => {
+        $crate::view!(@build $state, Some(&$state.shell))
+    };
+    // For the shell feature's own calls, which hold `&mut` to it.
+    ($state:expr, without_shell) => {
+        $crate::view!(@build $state, None)
+    };
+    (@build $state:expr, $shell:expr) => {
         $crate::cx::View {
             now: $state.now,
             hosts: &$state.hosts,
             prefs: &$state.prefs,
-            shell: &$state.shell,
+            shell: $shell,
+            files_visible: $state.files.visible,
             approvals: Some(&$state.approvals),
             selected: $state.selected.as_ref(),
             presence: $state.presence,
@@ -377,7 +411,8 @@ mod tests {
         Cx::new(
             1.0,
             hosts,
-            shell,
+            Some(shell),
+            false,
             Some(approvals),
             None,
             Presence::Focused,

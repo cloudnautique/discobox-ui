@@ -5,8 +5,8 @@
 use super::Action;
 use super::usage::Number;
 use crate::app::State;
-use crate::app::shell::{HarnessTab, Page};
 use crate::features::harness::{Outcome, STEPS};
+use crate::features::shell::{HarnessTab, Page};
 use serde::Serialize;
 
 /// One of the check's four steps.
@@ -213,7 +213,7 @@ pub(super) fn usage_page(s: &State) -> UsagePageModel {
 }
 
 pub fn shown(s: &State) -> Option<HarnessTab> {
-    match s.shell.page {
+    match s.shell.page() {
         Page::Harnesses(tab) if s.managers_shell() => Some(tab),
         _ => None,
     }

@@ -2,10 +2,10 @@
 //! the dispatcher call, each lending the feature a `Cx` and applying what it asked for afterwards.
 //! Nothing here decides anything; the feature does.
 
-use super::shell::Page;
 use super::{BoxRef, State};
 use crate::cx::Cx;
 use crate::features::onboarding::{Around, Offered, Onboarding, OnboardingAction, OnboardingMsg, Step};
+use crate::features::shell::Page;
 
 impl State {
     /// Runs `f` on onboarding with a `Cx` over the rest of the app, then applies its effects.
@@ -18,7 +18,7 @@ impl State {
 
     /// What a person asked of onboarding.
     pub fn act_onboarding(&mut self, action: OnboardingAction) {
-        let hue = super::managers::next_hue(self);
+        let hue = super::managers::next_hue(&self.hosts);
         let mut cx = crate::cx!(self);
         self.onboarding.act(&mut cx, Around { github: &self.github, hue }, action);
         self.settle();
@@ -55,7 +55,7 @@ impl State {
 
     /// Opens a step of onboarding in place of any box.
     pub fn open_onboarding(&mut self, step: Step) {
-        self.shell.page = Page::Onboarding(step);
+        self.shell.set_page(Page::Onboarding(step));
         self.selected = None;
         self.live_selection = None;
         self.box_selection.clear();

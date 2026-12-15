@@ -573,7 +573,7 @@ fn card(s: &State, needs: &[HomeNeed], wall: f64) -> (Option<NeedCard>, usize) {
         .as_str()
         .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
         .map(|t| super::managers::ago((wall - t.timestamp() as f64).max(0.0) as i64));
-    let manager = asking.and_then(|b| managers::manager_of(s, host, b)).map(|m| clip(m.title(), WHO_LIMIT));
+    let manager = asking.and_then(|b| managers::manager_of(&s.hosts, host, b)).map(|m| clip(m.title(), WHO_LIMIT));
     let by = match (&when, &manager) {
         (Some(w), Some(m)) => format!("asked {w} by a worker of {m}"),
         (Some(w), None) => format!("asked {w}"),

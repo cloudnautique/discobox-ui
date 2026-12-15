@@ -106,7 +106,7 @@ fn a_sign_in_that_may_not_read_harnesses_gets_home_and_the_sidebar_that_say_so()
     never_says(&a11y, &["Connecting to Discobox", "Nothing needs you", "No harness is ready", "First, a harness"]);
     // The sentence the server's two refusals become, not the CLI hint they carry.
     let mut s = refused();
-    s.open_harnesses(crate::app::shell::HarnessTab::Harnesses);
+    s.open_harnesses(crate::features::shell::HarnessTab::Harnesses);
     let a11y = scene(s);
     says(&a11y, &["This sign-in isn\u{2019}t allowed to read that here."]);
     never_says(&a11y, &["discobox adopt", "sandbox role permission"]);
@@ -231,13 +231,13 @@ fn a_manager_with_nothing_in_its_folders_says_so_and_a_stopped_one_is_not_read()
 #[test]
 fn the_panel_lists_a_managers_wakes_and_what_it_wrote() {
     let mut s = manager_on(ManagerTab::Terminal);
-    s.open_panel(crate::app::shell::PanelTab::Overview);
+    s.open_panel(crate::features::shell::PanelTab::Overview);
     s.tick(0.0);
     s.tick(0.0);
     let a11y = scene(s);
     says(&a11y, &["Triage new issues", "Nudge reviews that have waited over 7 days", "Wakes "]);
     let mut s = manager_on(ManagerTab::Terminal);
-    s.open_panel(crate::app::shell::PanelTab::Activity);
+    s.open_panel(crate::features::shell::PanelTab::Activity);
     s.tick(0.0);
     s.tick(0.0);
     says(&scene(s), &["Wrote 2026-w50-review-queue.md", "Wrote first-assessment.md", "1 hr ago"]);
@@ -321,7 +321,7 @@ fn files_split_the_workspace_and_maximize_and_close_go_back() {
     assert!(!rt.state.files_cover_terminal());
     // Close (and Esc, which calls it) returns to the terminal alone, with the keyboard there.
     press(&mut rt, "files-close");
-    assert!(!rt.state.files.visible && !rt.state.shell.files_max);
+    assert!(!rt.state.files.visible && !rt.state.shell.files_max());
     assert_eq!(rt.state.task_rail.focus_agent, rt.state.selected, "the keyboard goes back to the terminal");
     never_says(&rt.a11y_json(), &["Maximize"]);
     // Opening again starts as a split, not as the last maximized state.
@@ -329,7 +329,7 @@ fn files_split_the_workspace_and_maximize_and_close_go_back() {
     press(&mut rt, "files-maximize");
     press(&mut rt, "files-close");
     press(&mut rt, "box-tab-Files");
-    assert!(!rt.state.shell.files_max);
+    assert!(!rt.state.shell.files_max());
 }
 
 /// In a narrow window the split stacks (terminal above, files below) rather than squeezing the

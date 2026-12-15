@@ -23,7 +23,7 @@ fn scene_header_b() {
 fn details_opens_the_panel_at_its_details_section_and_files_switch_the_pane() {
     let mut rt = runtime(open_box("demo-ui"));
     press(&mut rt, "box-details");
-    assert!(rt.state.details_showing() && rt.state.shell.panel.tab == PanelTab::Details);
+    assert!(rt.state.details_showing() && rt.state.shell.panel().tab() == PanelTab::Details);
     let a11y = rt.a11y_json();
     says(&a11y, &["Details", "Tags", "Tuck the panel"]);
     never_says(&a11y, &["Close inspector", "workspace-inspector"]);
@@ -63,7 +63,7 @@ fn the_new_shell_has_header_b_and_no_classic_chrome() {
     never_says(&a11y, &["Shells", "Maximize agent", "Reload terminals", "Approvals (", "Demo computer"]);
     never_says(&a11y, &["Ctrl+Alt+I", "Toggle details"]);
     let mut agent = open_box("demo-ui");
-    agent.shell.forced_classic = true;
+    agent.shell.force_layout(true, false);
     let a11y = scene(agent);
     says(&a11y, &["Toggle sidebar", "Approvals ("]);
 }

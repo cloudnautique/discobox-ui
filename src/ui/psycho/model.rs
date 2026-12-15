@@ -113,11 +113,11 @@ pub enum Action {
     ToggleDetails {},
     /// A manager's tab (§2).
     SetManagerTab {
-        tab: crate::app::shell::ManagerTab,
+        tab: crate::features::shell::ManagerTab,
     },
     /// A worker's tab: Activity, Terminal or Files.
     SetWorkerTab {
-        tab: crate::app::shell::WorkerTab,
+        tab: crate::features::shell::WorkerTab,
     },
     /// *Show N earlier steps* on a worker's Activity.
     ShowEarlierSteps {},
@@ -133,7 +133,7 @@ pub enum Action {
     },
     /// A pill: opens the panel at a section.
     OpenPanel {
-        tab: crate::app::shell::PanelTab,
+        tab: crate::features::shell::PanelTab,
     },
     /// The toggle pill, and the tuck button: opens the panel at its last section, or tucks it.
     TogglePanel {},
@@ -369,7 +369,7 @@ pub enum Action {
     // The new shell's Harnesses page (`harnesses.rs`).
     /// The page's tabs: Harnesses and Usage.
     HarnessesTab {
-        tab: crate::app::shell::HarnessTab,
+        tab: crate::features::shell::HarnessTab,
     },
     /// *Make default* on a harness card.
     HarnessMakeDefault {

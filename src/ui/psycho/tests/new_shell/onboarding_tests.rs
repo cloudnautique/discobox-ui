@@ -35,7 +35,7 @@ fn the_harness_step_picks_a_harness_runs_its_check_and_cancels_to_home() {
     says(&a11y, &["Start a harness-check box", "Read its answer"]);
     never_says(&a11y, &["Run the check first"]);
     press(&mut rt, "onboarding-cancel");
-    assert_eq!(rt.state.shell.page, crate::app::shell::Page::Home);
+    assert_eq!(rt.state.shell.page(), crate::features::shell::Page::Home);
     // With no manager there is nowhere to cancel to.
     let mut s = harness_step();
     s.hosts[0].boxes.retain(|b| !crate::app::managers::is_manager(b) && b.parent_sandbox_id.is_none());
@@ -62,7 +62,7 @@ fn starting_onboarding_makes_one_tagged_box_with_the_prompt_and_opens_its_termin
         "the prompt asks for the proposal file"
     );
     assert!(boxes[0].parent_sandbox_id.is_none());
-    assert_eq!(s.shell.page, crate::app::shell::Page::Onboarding(crate::features::onboarding::Step::Agent));
+    assert_eq!(s.shell.page(), crate::features::shell::Page::Onboarding(crate::features::onboarding::Step::Agent));
     assert_eq!(s.selected.as_ref().map(|b| b.id.as_str()), Some(boxes[0].id.as_str()));
     // Pressing Start again goes back to the box and makes no second one.
     s.open_home();
@@ -71,7 +71,7 @@ fn starting_onboarding_makes_one_tagged_box_with_the_prompt_and_opens_its_termin
         s.tick(70.0 + f64::from(t));
     }
     assert_eq!(onboarding_boxes(&s).len(), 1);
-    assert_eq!(s.shell.page, crate::app::shell::Page::Onboarding(crate::features::onboarding::Step::Agent));
+    assert_eq!(s.shell.page(), crate::features::shell::Page::Onboarding(crate::features::onboarding::Step::Agent));
 }
 
 fn api_step_two() -> State {
@@ -252,7 +252,7 @@ fn create_it_makes_one_manager_box_tagged_and_not_a_child_of_the_onboarding_box(
     // Onboarding winds itself down: the new manager is open, and the Getting started box is
     // archived (after the create, never before).
     assert_eq!(s.selected, Some(target.clone()));
-    assert_eq!(s.shell.page, crate::app::shell::Page::Box);
+    assert_eq!(s.shell.page(), crate::features::shell::Page::Box);
     assert!(!s.onboarding.sheet());
     let agent = s.onboarding.agent().clone().unwrap();
     for t in 0..4 {

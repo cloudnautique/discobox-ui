@@ -192,10 +192,10 @@ pub fn model(s: &State, h: &Host, b: &Sandbox, animate: bool) -> ActivityModel {
         steps.push(made);
     }
 
-    let earlier = if s.shell.steps_open.as_ref() == Some(&target) { 0 } else { steps.len().saturating_sub(SHOWN) };
+    let earlier = if s.shell.steps_open() == Some(&target) { 0 } else { steps.len().saturating_sub(SHOWN) };
     steps.truncate(steps.len() - earlier);
 
-    let manager = managers::manager_of(s, &h.id, b);
+    let manager = managers::manager_of(&s.hosts, &h.id, b);
     let asked = manager.map(|m| Asked {
         avatar: boxes::item(s, h, m).avatar,
         name: m.title().to_owned(),
@@ -223,7 +223,7 @@ pub fn model(s: &State, h: &Host, b: &Sandbox, animate: bool) -> ActivityModel {
 pub fn apply(s: &mut State, action: Action) {
     match action {
         Action::SetWorkerTab { tab } => s.set_worker_tab(tab),
-        Action::ShowEarlierSteps {} => s.shell.steps_open = s.selected.clone(),
+        Action::ShowEarlierSteps {} => s.shell.show_earlier_steps(s.selected.clone()),
         _ => {}
     }
 }

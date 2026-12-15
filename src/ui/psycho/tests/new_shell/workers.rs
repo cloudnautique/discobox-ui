@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn a_worker_opens_on_activity_and_other_boxes_keep_terminal_first() {
-    use crate::app::shell::WorkerTab;
+    use crate::features::shell::WorkerTab;
     let s = open_box("demo-worker-triage");
     assert_eq!(s.worker_tab(), Some(WorkerTab::Activity));
     let a11y = scene(s);
@@ -10,7 +10,7 @@ fn a_worker_opens_on_activity_and_other_boxes_keep_terminal_first() {
     // A manager and a plain box have no Activity tab: they stay on their terminal.
     let manager = open_box("demo-manager");
     assert_eq!(manager.worker_tab(), None);
-    assert_eq!(manager.manager_tab(), crate::app::shell::ManagerTab::Terminal);
+    assert_eq!(manager.manager_tab(), crate::features::shell::ManagerTab::Terminal);
     let plain = open_box("demo-api");
     assert_eq!(plain.worker_tab(), None);
     never_says(&scene(plain), &["What it did", "box-tab-Activity"]);
@@ -18,7 +18,7 @@ fn a_worker_opens_on_activity_and_other_boxes_keep_terminal_first() {
 
 #[test]
 fn a_workers_tabs_switch_between_activity_and_its_panes() {
-    use crate::app::shell::WorkerTab;
+    use crate::features::shell::WorkerTab;
     let mut rt = runtime(open_box("demo-worker-triage"));
     press(&mut rt, "box-tab-Terminal");
     assert_eq!(rt.state.worker_tab(), Some(WorkerTab::Terminal));

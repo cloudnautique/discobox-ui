@@ -65,7 +65,7 @@ fn a_pending_change_offers_save_and_saving_signs_the_harness_in_and_removes_the_
     wait(&mut s, t, 4);
     assert!(s.signin().is_none(), "the flow is over");
     assert!(s.host("demo").unwrap().find(&id).is_none(), "the sign-in box is removed");
-    assert_eq!(s.shell.page, crate::app::shell::Page::Harnesses(crate::app::shell::HarnessTab::Harnesses));
+    assert_eq!(s.shell.page(), crate::features::shell::Page::Harnesses(crate::features::shell::HarnessTab::Harnesses));
     let config = s
         .harness
         .configs("demo")
@@ -121,8 +121,8 @@ fn onboarding_signs_the_harness_in_and_then_unlocks_the_check() {
     wait(&mut s, t, 5);
     assert!(s.signin().is_none());
     assert_eq!(
-        s.shell.page,
-        crate::app::shell::Page::Onboarding(crate::features::onboarding::Step::Harness),
+        s.shell.page(),
+        crate::features::shell::Page::Onboarding(crate::features::onboarding::Step::Harness),
         "back on step 1"
     );
     let model = crate::ui::psycho::onboarding::harness_step(&s, false);

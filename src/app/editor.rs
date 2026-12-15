@@ -480,7 +480,7 @@ impl State {
                         }
                         if self.managers_shell() {
                             if self.details_showing() && !self.prefs.panel_docked {
-                                self.shell.panel.open = false;
+                                self.shell.tuck();
                             }
                         } else {
                             self.prefs.inspector_open = false;

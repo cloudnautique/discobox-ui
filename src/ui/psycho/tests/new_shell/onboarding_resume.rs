@@ -35,7 +35,7 @@ fn step_two_after_a_restart_finds_the_box_from_the_server_and_resume_opens_it() 
     s.open_home();
     settle(&mut s, 200.0);
     assert_eq!(s.onboarding.agent().clone(), Some(id.clone()), "adopted from the inventory on startup");
-    assert_eq!(s.shell.page, crate::app::shell::Page::Home);
+    assert_eq!(s.shell.page(), crate::features::shell::Page::Home);
     // Resume.
     s.onboarding.put_agent(None);
     s.start_onboarding();
@@ -68,8 +68,8 @@ fn a_dropped_selection_or_a_reconnect_returns_to_the_box_without_an_error() {
     s.selected = None;
     s.tick(300.0);
     assert_eq!(
-        s.shell.page,
-        crate::app::shell::Page::Onboarding(crate::features::onboarding::Step::Agent),
+        s.shell.page(),
+        crate::features::shell::Page::Onboarding(crate::features::onboarding::Step::Agent),
         "not bounced"
     );
     let a11y = scene(s);
@@ -99,7 +99,7 @@ fn leaving_step_two_and_coming_back_through_the_sidebar_row() {
         .expect("another box");
     s.select(other.clone());
     settle(&mut s, 200.0);
-    assert_eq!(s.shell.page, crate::app::shell::Page::Box, "another box leaves the page");
+    assert_eq!(s.shell.page(), crate::features::shell::Page::Box, "another box leaves the page");
     assert_eq!(s.selected, Some(other));
     assert!(!s.on_onboarding_agent());
     // The Getting started row returns to step 2.
@@ -111,7 +111,7 @@ fn leaving_step_two_and_coming_back_through_the_sidebar_row() {
     let mut s = on_step_two();
     s.open_home();
     settle(&mut s, 200.0);
-    assert_eq!(s.shell.page, crate::app::shell::Page::Home);
+    assert_eq!(s.shell.page(), crate::features::shell::Page::Home);
     assert!(s.selected.is_none());
     assert!(!s.on_onboarding_agent());
 }
@@ -142,7 +142,7 @@ fn a_box_only_named_getting_started_is_asked_about_and_never_archived() {
     assert!(s.onboarding_box().is_none(), "a name alone is not onboarding's box");
     assert_eq!(s.onboarding_name_only().map(|(b, _)| b), Some(agent.clone()), "it is offered");
     settle(&mut s, 200.0);
-    assert_eq!(s.shell.page, crate::app::shell::Page::Onboarding(Step::Harness), "step 2 doesn't take it");
+    assert_eq!(s.shell.page(), crate::features::shell::Page::Onboarding(Step::Harness), "step 2 doesn't take it");
     assert!(
         s.prefs.onboarding_box.is_empty(),
         "nothing is recorded behind the person's back: {:?}",
@@ -197,7 +197,11 @@ fn an_onboarding_tag_without_this_desktops_id_is_asked_about_and_never_taken() {
         assert!(s.onboarding_box().is_none(), "{value:?}: a tag alone is not onboarding's box");
         assert_eq!(s.onboarding_name_only().map(|(b, _)| b), Some(agent.clone()), "{value:?}: it is offered");
         settle(&mut s, 200.0);
-        assert_eq!(s.shell.page, crate::app::shell::Page::Onboarding(Step::Harness), "{value:?}: nothing opens it");
+        assert_eq!(
+            s.shell.page(),
+            crate::features::shell::Page::Onboarding(Step::Harness),
+            "{value:?}: nothing opens it"
+        );
         assert!(s.prefs.onboarding_box.is_empty(), "{value:?}: nothing is recorded");
         s.adopt_onboarding_box();
         settle(&mut s, 200.0);
@@ -235,7 +239,7 @@ fn the_sidebar_row_of_an_untagged_getting_started_box_opens_its_step() {
     s.prefs.onboarding_box.clear();
     s.select(agent.clone());
     settle(&mut s, 300.0);
-    assert_eq!(s.shell.page, crate::app::shell::Page::Onboarding(crate::features::onboarding::Step::Agent));
+    assert_eq!(s.shell.page(), crate::features::shell::Page::Onboarding(crate::features::onboarding::Step::Agent));
 }
 
 /// A Getting started box that has stopped (it idles out) is no dead end: step 2 says so and
@@ -327,7 +331,10 @@ fn home_continues_in_an_existing_getting_started_box_and_skips_step_one() {
     assert!(model.resume, "an existing box is offered");
     s.new_manager();
     assert!(s.on_onboarding_agent(), "straight to the conversation");
-    assert!(matches!(s.shell.page, crate::app::shell::Page::Onboarding(crate::features::onboarding::Step::Agent)));
+    assert!(matches!(
+        s.shell.page(),
+        crate::features::shell::Page::Onboarding(crate::features::onboarding::Step::Agent)
+    ));
 }
 
 #[test]
@@ -343,5 +350,8 @@ fn home_starts_fresh_when_there_is_no_getting_started_box() {
     s.open_home();
     assert!(!super::home::model(&s, 1000.0, false).resume);
     s.new_manager();
-    assert!(matches!(s.shell.page, crate::app::shell::Page::Onboarding(crate::features::onboarding::Step::Harness)));
+    assert!(matches!(
+        s.shell.page(),
+        crate::features::shell::Page::Onboarding(crate::features::onboarding::Step::Harness)
+    ));
 }

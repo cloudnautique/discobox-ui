@@ -1,5 +1,5 @@
 use super::*;
-use crate::app::shell::{ManagerTab, PanelTab};
+use crate::features::shell::{ManagerTab, PanelTab};
 use crate::prefs::ShellLayout;
 use crate::ui::parity;
 
@@ -236,7 +236,7 @@ fn home_ready() -> State {
 
 fn harnesses_page() -> State {
     let mut s = shell();
-    s.open_harnesses(crate::app::shell::HarnessTab::Harnesses);
+    s.open_harnesses(crate::features::shell::HarnessTab::Harnesses);
     s
 }
 

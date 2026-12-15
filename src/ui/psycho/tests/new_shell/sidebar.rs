@@ -155,11 +155,11 @@ fn home_all_and_plus_do_what_the_sidebar_says() {
     let mut rt = runtime(shell());
     press(&mut rt, "side-manager-add");
     assert!(rt.state.new_box.is_none(), "never a form");
-    assert!(matches!(rt.state.shell.page, crate::app::shell::Page::Onboarding(_)));
+    assert!(matches!(rt.state.shell.page(), crate::features::shell::Page::Onboarding(_)));
     let mut rt = runtime(shell());
     press(&mut rt, "nav-home");
     assert!(rt.state.selected.is_none());
-    assert_eq!(rt.state.shell.page, crate::app::shell::Page::Home);
+    assert_eq!(rt.state.shell.page(), crate::features::shell::Page::Home);
     let mut rt = runtime(shell());
     press(&mut rt, "side-inbox-open");
     assert!(rt.state.approvals.open() && rt.state.approvals.review().is_none(), "All opens the inbox");

@@ -79,7 +79,7 @@ fn wide_windows_get_more_columns_on_harnesses_and_usage() {
     assert!(wide[1].0 < 2800.0 - 100.0, "inside the window");
     // Usage cards sit side by side once there is room for them.
     let mut u = shell();
-    u.open_harnesses(crate::app::shell::HarnessTab::Usage);
+    u.open_harnesses(crate::features::shell::HarnessTab::Usage);
     let usage = ["usage-limits-Demo agent", "usage-limits-Review agent"];
     let wide = at(u, 2000.0, &usage);
     assert!((wide[1].1 - wide[0].1).abs() < 20.0 && wide[1].0 > wide[0].0 + 200.0, "usage side by side: {wide:?}");
@@ -183,7 +183,7 @@ fn a_harness_is_only_signed_in_when_the_server_says_it_has_a_login() {
     for t in 0..4 {
         s.tick(500.0 + f64::from(t) * 70.0);
     }
-    let model = harnesses::model(&s, crate::app::shell::HarnessTab::Harnesses, false, 1400.0);
+    let model = harnesses::model(&s, crate::features::shell::HarnessTab::Harnesses, false, 1400.0);
     let card = |id: &str| model.cards.iter().find(|c| c.id == id).unwrap();
     assert!(card("shell").status.starts_with("No sign-in needed") && !card("shell").can_sign_out);
     assert!(card("demo-harness").status.starts_with("Signed in (saved login)") && card("demo-harness").can_sign_out);
@@ -222,7 +222,7 @@ fn a_harness_the_server_wont_describe_is_unknown_not_signed_in() {
     for t in 0..4 {
         s.tick(500.0 + f64::from(t) * 70.0);
     }
-    let model = harnesses::model(&s, crate::app::shell::HarnessTab::Harnesses, false, 1400.0);
+    let model = harnesses::model(&s, crate::features::shell::HarnessTab::Harnesses, false, 1400.0);
     let card = model.cards.iter().find(|c| c.id == "demo-harness").unwrap();
     assert!(card.status.starts_with("Sign-in unknown"), "{}", card.status);
     assert!(!card.can_sign_out);
@@ -232,14 +232,17 @@ fn a_harness_the_server_wont_describe_is_unknown_not_signed_in() {
 fn the_sidebars_harnesses_icon_and_plus_without_a_harness_open_the_page() {
     let mut rt = runtime(shell());
     press(&mut rt, "nav-harnesses");
-    assert_eq!(rt.state.shell.page, crate::app::shell::Page::Harnesses(crate::app::shell::HarnessTab::Harnesses));
+    assert_eq!(
+        rt.state.shell.page(),
+        crate::features::shell::Page::Harnesses(crate::features::shell::HarnessTab::Harnesses)
+    );
     assert!(rt.state.selected.is_none(), "the page replaces the box");
     let mut s = shell();
     s.set_harness_configs_for_test("demo", Vec::new());
     let mut rt = runtime(s);
     press(&mut rt, "side-manager-add");
     assert!(
-        matches!(rt.state.shell.page, crate::app::shell::Page::Onboarding(_)),
+        matches!(rt.state.shell.page(), crate::features::shell::Page::Onboarding(_)),
         "+ with no harness sets one up in onboarding's first step"
     );
 }
@@ -248,7 +251,7 @@ fn the_sidebars_harnesses_icon_and_plus_without_a_harness_open_the_page() {
 fn making_another_harness_the_default_enables_the_old_ones_sign_out() {
     let mut rt = runtime(harnesses_page());
     let card = |s: &State, id: &str| {
-        harnesses::model(s, crate::app::shell::HarnessTab::Harnesses, false, 1400.0)
+        harnesses::model(s, crate::features::shell::HarnessTab::Harnesses, false, 1400.0)
             .cards
             .into_iter()
             .find(|c| c.id == id)
@@ -326,7 +329,7 @@ fn usage_page() -> State {
     for t in 0..6 {
         s.tick(5.0 + f64::from(t) * 25.0);
     }
-    s.open_harnesses(crate::app::shell::HarnessTab::Usage);
+    s.open_harnesses(crate::features::shell::HarnessTab::Usage);
     s
 }
 
@@ -375,7 +378,7 @@ fn scene_usage() {
 #[test]
 fn a_reading_at_80_percent_is_close_to_its_limit_and_turns_the_pill_accent() {
     let s = usage_page();
-    let page = harnesses::model(&s, crate::app::shell::HarnessTab::Usage, false, 1400.0).usage.unwrap();
+    let page = harnesses::model(&s, crate::features::shell::HarnessTab::Usage, false, 1400.0).usage.unwrap();
     let card = |name: &str| page.cards.iter().find(|c| c.name == name).unwrap();
     assert_eq!(card("Review agent").verdict, "Close to its 5-hour limit");
     assert!(card("Review agent").close && !card("Demo agent").close);
@@ -392,14 +395,23 @@ fn a_reading_at_80_percent_is_close_to_its_limit_and_turns_the_pill_accent() {
 fn the_panels_usage_link_and_the_tabs_open_the_usage_tab() {
     let mut rt = runtime(usage_page());
     press(&mut rt, "harnesses-tab-harnesses");
-    assert_eq!(rt.state.shell.page, crate::app::shell::Page::Harnesses(crate::app::shell::HarnessTab::Harnesses));
+    assert_eq!(
+        rt.state.shell.page(),
+        crate::features::shell::Page::Harnesses(crate::features::shell::HarnessTab::Harnesses)
+    );
     press(&mut rt, "harnesses-tab-usage");
-    assert_eq!(rt.state.shell.page, crate::app::shell::Page::Harnesses(crate::app::shell::HarnessTab::Usage));
+    assert_eq!(
+        rt.state.shell.page(),
+        crate::features::shell::Page::Harnesses(crate::features::shell::HarnessTab::Usage)
+    );
     let mut s = open_box("demo-ui");
-    s.open_panel(crate::app::shell::PanelTab::Overview);
+    s.open_panel(crate::features::shell::PanelTab::Overview);
     let mut rt = runtime(s);
     press(&mut rt, "panel-usage");
-    assert_eq!(rt.state.shell.page, crate::app::shell::Page::Harnesses(crate::app::shell::HarnessTab::Usage));
+    assert_eq!(
+        rt.state.shell.page(),
+        crate::features::shell::Page::Harnesses(crate::features::shell::HarnessTab::Usage)
+    );
 }
 
 /// The default harness can't sign out, so its settings (saved login, configuration, new-box
@@ -411,7 +423,8 @@ fn every_harness_card_opens_that_harnesses_settings_even_the_default() {
     for t in 0..4 {
         s.tick(500.0 + f64::from(t) * 70.0);
     }
-    let cards = crate::ui::psycho::harnesses::model(&s, crate::app::shell::HarnessTab::Harnesses, false, 1300.0).cards;
+    let cards =
+        crate::ui::psycho::harnesses::model(&s, crate::features::shell::HarnessTab::Harnesses, false, 1300.0).cards;
     assert!(cards.iter().any(|c| c.is_default), "the demo has a default harness");
     let mut rt = runtime(s);
     for c in &cards {
