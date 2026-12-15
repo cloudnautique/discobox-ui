@@ -4,7 +4,7 @@
 
 use crate::activity::Activity;
 use crate::app::{Msg, Presence};
-use crate::client::{ClientError, Operation, Request, Result, decode};
+use crate::client::{ClientError, Result};
 use crate::cx::{Cx, Effect, View};
 use crate::model::Sandbox;
 use serde::{Deserialize, Serialize};

@@ -1,5 +1,6 @@
-use super::queue::{Inbox, Queue};
+use super::queue::Queue;
 use super::*;
+use crate::api::{Api, Subject};
 
 impl Approvals {
     /// When the next read of any computer's requests is due.
@@ -81,31 +82,26 @@ impl Approvals {
             q.reading = true;
             q.requested = false;
             q.event_at = None;
-            reads.push((host.client.clone(), project.clone(), host.id.clone(), host.generation));
+            reads.push((Api::new(host.client.clone(), project.clone()), host.id.clone(), host.generation));
         }
-        for (client, project, id, generation) in reads {
+        for (api, id, generation) in reads {
             cx.spawn(move || {
-                let result = client
-                    .perform(&Request::new(Operation::Approvals).project(project))
-                    .and_then(|body| decode::<Inbox>(Operation::Approvals, &body))
-                    .map(|inbox| {
-                        inbox
-                            .approval_requests
-                            .into_iter()
-                            .enumerate()
-                            .filter_map(|(i, row)| {
-                                let kind = row["kind"].as_str()?.to_string();
-                                let data = row.get(&kind)?;
-                                if data["status"] != "pending" {
-                                    return None;
-                                }
-                                let data = data.clone();
-                                let request_id =
-                                    data["id"].as_str().map(str::to_string).unwrap_or_else(|| format!("unknown-{i}"));
-                                Some(Item { key: Key { host: id.clone(), kind, id: request_id }, data })
-                            })
-                            .collect()
-                    });
+                let result = api.approvals().inbox().map_err(ClientError::from).map(|rows| {
+                    rows.into_iter()
+                        .enumerate()
+                        .filter_map(|(i, row)| {
+                            let kind = row["kind"].as_str()?.to_string();
+                            let data = row.get(&kind)?;
+                            if data["status"] != "pending" {
+                                return None;
+                            }
+                            let data = data.clone();
+                            let request_id =
+                                data["id"].as_str().map(str::to_string).unwrap_or_else(|| format!("unknown-{i}"));
+                            Some(Item { key: Key { host: id.clone(), kind, id: request_id }, data })
+                        })
+                        .collect()
+                });
                 ApprovalsMsg { host: id, generation, update: Update::Inbox(result) }.into()
             });
         }
@@ -139,8 +135,13 @@ impl Approvals {
         if !review.item.supported() || review.item.kind() != "credential" || review.item.refresh() || review.busy {
             return;
         }
-        let operation = if review.item.scoped() { Operation::ApprovalContext } else { Operation::Secrets };
-        self.job(cx, operation, None, None, |id, result| Update::Context { id, result });
+        let (scoped, subject) = (review.item.scoped(), subject(&review.item.key));
+        self.job(
+            cx,
+            true,
+            move |api| api.approvals().context(scoped, &subject),
+            |id, result| Update::Context { id, result },
+        );
     }
 
     pub fn answer(&mut self, cx: &mut Cx, deny: bool) {
@@ -160,12 +161,13 @@ impl Approvals {
                 }
             }
         };
-        self.job(cx, Operation::Answer, Some((action.into(), payload)), None, move |id, result| Update::Answer {
-            id,
-            key,
-            action: action.into(),
-            result,
-        });
+        let subject = subject(&key);
+        self.job(
+            cx,
+            false,
+            move |api| api.approvals().answer(&subject, action, payload),
+            move |id, result| Update::Answer { id, key, action: action.into(), result },
+        );
     }
 
     pub fn create_secret(&mut self, cx: &mut Cx) {
@@ -186,17 +188,20 @@ impl Approvals {
         let value = zeroize::Zeroizing::new(token.to_owned());
         let payload = json!({"name":name,"type":"token","host":host,"maxGrantTTLSeconds":3600});
         review.token.replace_text("");
-        self.job(cx, Operation::CreateSecret, Some((String::new(), payload)), Some(value), |id, result| {
-            Update::NewSecret { id, result }
-        });
+        let subject = subject(&review.item.key);
+        self.job(
+            cx,
+            false,
+            move |api| api.approvals().create_secret(&subject, payload, value),
+            |id, result| Update::NewSecret { id, result },
+        );
     }
 
     fn job(
         &mut self,
         cx: &mut Cx,
-        operation: Operation,
-        body: Option<(String, Value)>,
-        sensitive_value: Option<zeroize::Zeroizing<String>>,
+        loading: bool,
+        call: impl FnOnce(Api) -> crate::api::Result<Value> + Send + 'static,
         answer: impl FnOnce(u64, Result<Value>) -> Update + Send + 'static,
     ) {
         let Some(review) = self.review.as_ref() else { return };
@@ -206,23 +211,14 @@ impl Approvals {
             return;
         };
         let Some(project) = h.project_id.clone() else { return };
-        let mut request = Request::new(operation).project(project);
-        request.request_id = Some(key.id.clone());
-        request.kind = Some(key.kind.clone());
-        request.sensitive_value = sensitive_value;
-        if let Some((action, payload)) = body {
-            request.action = Some(action);
-            request.payload = Some(payload);
-        }
-        let (client, host, generation, id) = (h.client.clone(), h.id.clone(), h.generation, review.id);
+        let api = Api::new(h.client.clone(), project);
+        let (host, generation, id) = (h.id.clone(), h.generation, review.id);
         let review = self.review.as_mut().unwrap();
         review.error = None;
-        review.loading = matches!(operation, Operation::ApprovalContext | Operation::Secrets);
-        review.busy = !review.loading;
+        review.loading = loading;
+        review.busy = !loading;
         cx.spawn(move || {
-            let result = client
-                .perform(&request)
-                .and_then(|body| if body.is_empty() { Ok(json!({})) } else { decode(operation, &body) });
+            let result = call(api).map_err(ClientError::from);
             ApprovalsMsg { host, generation, update: answer(id, result) }.into()
         });
     }
@@ -355,4 +351,8 @@ impl Approvals {
         }
         true
     }
+}
+
+fn subject(key: &Key) -> Subject {
+    Subject { id: key.id.clone(), kind: key.kind.clone() }
 }

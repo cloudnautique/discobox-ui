@@ -7,11 +7,13 @@
 //! answered with a status) or the outcome is *unconfirmed* (no answer, or one that couldn't be
 //! read), since after the second a change may or may not have happened.
 
+mod approvals;
 mod boxes;
 mod secrets;
 
 use crate::client::{ClientError, SharedClient};
 
+pub use approvals::{Approvals, Subject};
 pub use boxes::{Boxes, NewBox};
 pub use secrets::{Secret, Secrets};
 
@@ -31,6 +33,11 @@ impl Api {
     /// Making boxes.
     pub fn boxes(&self) -> Boxes<'_> {
         Boxes::new(self)
+    }
+
+    /// The requests boxes make of a person.
+    pub fn approvals(&self) -> Approvals<'_> {
+        Approvals::new(self)
     }
 
     /// The computer's stored credentials.
@@ -73,6 +80,10 @@ impl ApiError {
     fn of(error: ClientError) -> ApiError {
         let class = if error.http_status.is_some() { Class::Refused } else { Class::Unconfirmed };
         ApiError { error, class }
+    }
+
+    fn unreadable_error(error: ClientError) -> ApiError {
+        ApiError { error, class: Class::Unreadable }
     }
 
     fn unreadable(message: impl Into<String>) -> ApiError {

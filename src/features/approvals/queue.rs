@@ -1,13 +1,5 @@
 use super::{Item, Presence};
-use serde::Deserialize;
-use serde_json::Value;
 use std::collections::BTreeMap;
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) struct Inbox {
-    pub(super) approval_requests: Vec<Value>,
-}
 
 #[derive(Default)]
 pub(super) struct Queue {
