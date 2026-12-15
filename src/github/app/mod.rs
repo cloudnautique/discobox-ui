@@ -91,12 +91,70 @@ fn form(pairs: &[(&str, &str)]) -> String {
     url::form_urlencoded::Serializer::new(String::new()).extend_pairs(pairs.iter().copied()).finish()
 }
 
+/// What this app reads from GitHub's answers. Anything else in one (the private key, client secret
+/// and webhook secret of a new App) is skipped as it is read: it is never held.
+const READ: &[&str] = &[
+    "message",
+    "error",
+    "interval",
+    "access_token",
+    "refresh_token",
+    "expires_in",
+    "refresh_token_expires_in",
+    "client_id",
+    "slug",
+    "name",
+    "html_url",
+    "device_code",
+    "user_code",
+    "verification_uri",
+    "login",
+    "type",
+    "installations",
+];
+
+struct Answer(Value);
+
+impl<'de> Deserialize<'de> for Answer {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Answer, D::Error> {
+        struct Keep;
+        impl<'de> serde::de::Visitor<'de> for Keep {
+            type Value = Answer;
+
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("a JSON object")
+            }
+
+            fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> Result<Answer, A::Error> {
+                let mut kept = serde_json::Map::new();
+                while let Some(key) = map.next_key::<String>()? {
+                    if READ.contains(&key.as_str()) {
+                        kept.insert(key, map.next_value::<Value>()?);
+                    } else {
+                        map.next_value::<serde::de::IgnoredAny>()?;
+                    }
+                }
+                Ok(Answer(Value::Object(kept)))
+            }
+        }
+        deserializer.deserialize_map(Keep)
+    }
+}
+
+/// An answer read down to the fields in `READ`; `Null` when it isn't a JSON object.
+fn read_answer(body: &[u8]) -> Value {
+    serde_json::from_slice::<Answer>(body).map_or(Value::Null, |a| a.0)
+}
+
 async fn send(request: reqwest::RequestBuilder) -> Result<(u16, Value), String> {
-    let response = request.send().await.map_err(|e| format!("Couldn’t reach GitHub: {e}"))?;
+    let mut response = request.send().await.map_err(|e| format!("Couldn’t reach GitHub: {e}"))?;
     let status = response.status().as_u16();
-    let body = response.bytes().await.map_err(|e| format!("GitHub’s answer was cut off: {e}"))?;
-    let value = serde_json::from_slice(&body).unwrap_or(Value::Null);
-    Ok((status, value))
+    // The bytes may hold tokens: they are wiped when dropped.
+    let mut body = zeroize::Zeroizing::new(Vec::with_capacity(16 * 1024));
+    while let Some(chunk) = response.chunk().await.map_err(|e| format!("GitHub’s answer was cut off: {e}"))? {
+        body.extend_from_slice(&chunk);
+    }
+    Ok((status, read_answer(&body)))
 }
 
 /// Why a GitHub step failed: the App is gone, or something that may pass.
@@ -340,11 +398,11 @@ pub async fn poll(endpoints: &Endpoints, client_id: &str, device_code: &str) -> 
             ("grant_type", "urn:ietf:params:oauth:grant-type:device_code"),
         ]));
     let (status, body) = send(request).await?;
-    classify_poll(status, &body)
+    classify_poll(status, body)
 }
 
-fn classify_poll(status: u16, body: &Value) -> Result<Poll, Failure> {
-    if client_gone(status, body) {
+fn classify_poll(status: u16, mut body: Value) -> Result<Poll, Failure> {
+    if client_gone(status, &body) {
         return Err(Failure::Gone);
     }
     if let Some(error) = body["error"].as_str() {
@@ -357,13 +415,18 @@ fn classify_poll(status: u16, body: &Value) -> Result<Poll, Failure> {
             other => Err(Failure::Other(format!("GitHub refused the sign-in: {other}."))),
         };
     }
-    let Some(access) = body["access_token"].as_str().filter(|t| !t.is_empty()) else {
+    // The tokens are moved out of the answer into wiping strings, not copied.
+    let mut secret = |k: &str| match body.as_object_mut().and_then(|m| m.remove(k)) {
+        Some(Value::String(t)) if !t.is_empty() => Some(zeroize::Zeroizing::new(t)),
+        _ => None,
+    };
+    let Some(access) = secret("access_token") else {
         return Err(Failure::Other(format!("GitHub’s answer had no token (HTTP {status}).")));
     };
-    let secret = |k: &str| body[k].as_str().filter(|t| !t.is_empty()).map(|t| zeroize::Zeroizing::new(t.to_owned()));
+    let refresh = secret("refresh_token");
     Ok(Poll::Signed(Tokens {
-        access: zeroize::Zeroizing::new(access.to_owned()),
-        refresh: secret("refresh_token"),
+        access,
+        refresh,
         expires_in: body["expires_in"].as_u64(),
         refresh_expires_in: body["refresh_token_expires_in"].as_u64(),
     }))

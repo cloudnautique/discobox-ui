@@ -359,7 +359,7 @@ async fn an_app_deleted_on_github_is_told_from_a_temporary_failure() {
 
 #[test]
 fn every_answer_the_poll_can_get_is_told_apart() {
-    let p = |v: Value| classify_poll(200, &v);
+    let p = |v: Value| classify_poll(200, v);
     assert_eq!(p(json!({"error":"authorization_pending"})), Ok(Poll::Pending));
     assert_eq!(p(json!({"error":"slow_down","interval":10})), Ok(Poll::SlowDown(10)));
     assert_eq!(p(json!({"error":"expired_token"})), Ok(Poll::Expired));
@@ -369,4 +369,18 @@ fn every_answer_the_poll_can_get_is_told_apart() {
     let Ok(Poll::Signed(t)) = p(json!({"access_token":"a"})) else { panic!() };
     assert!(t.refresh.is_none(), "an app without expiring tokens has no refresh token");
     assert!(!format!("{t:?}").contains('a') || format!("{t:?}") == "Tokens(..)");
+}
+
+/// An App's answer carries a private key and secrets: only the fields this app reads are kept.
+#[test]
+fn an_answer_is_read_down_to_the_fields_this_app_needs() {
+    let answer = br#"{"id":1,"client_id":"Iv1","slug":"s","name":"n","html_url":"u","pem":"-----BEGIN RSA PRIVATE KEY-----","client_secret":"cs","webhook_secret":"ws","owner":{"login":"x"}}"#;
+    let kept = read_answer(answer);
+    assert_eq!(kept["client_id"], "Iv1");
+    assert_eq!(kept["slug"], "s");
+    for secret in ["pem", "client_secret", "webhook_secret", "id", "owner"] {
+        assert!(kept.get(secret).is_none(), "{secret} was kept");
+    }
+    assert_eq!(read_answer(b"[1,2]"), Value::Null);
+    assert_eq!(read_answer(b"not json"), Value::Null);
 }
