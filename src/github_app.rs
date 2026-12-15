@@ -35,7 +35,8 @@ impl Default for Endpoints {
 
 impl Endpoints {
     /// `DISCOBOX_GITHUB_WEB` and `DISCOBOX_GITHUB_API` point the flows at another host (a test
-    /// double, or GitHub Enterprise Server), and github.com otherwise.
+    /// double), and github.com otherwise. This is not GitHub Enterprise Server support: the
+    /// routes given to a login's secret name github.com's hosts.
     pub fn from_env() -> Self {
         let mut e = Endpoints::default();
         if let Ok(v) = std::env::var("DISCOBOX_GITHUB_WEB") {
@@ -245,6 +246,17 @@ pub struct Listener {
     pub code: tokio::sync::oneshot::Receiver<String>,
 }
 
+/// Whether the request's `Host` is exactly the loopback address and port this listener gave out.
+fn host_is_ours(head: &str, port: u16) -> bool {
+    let want = format!("127.0.0.1:{port}");
+    let mut hosts = head.lines().skip(1).take_while(|l| !l.is_empty()).filter_map(|l| {
+        let (name, value) = l.split_once(':')?;
+        name.trim().eq_ignore_ascii_case("host").then(|| value.trim())
+    });
+    // Exactly one Host, and it is ours.
+    matches!((hosts.next(), hosts.next()), (Some(h), None) if h == want)
+}
+
 /// Starts the listener: `/start` posts the manifest, `/callback` receives the code. It serves
 /// until the code arrives or the receiver is dropped.
 pub async fn listen(endpoints: Endpoints, name: String, owner: String, public: bool) -> Result<Listener, String> {
@@ -278,6 +290,14 @@ pub async fn listen(endpoints: Endpoints, name: String, owner: String, public: b
             let mut buf = vec![0u8; 4096];
             let n = tokio::time::timeout(Duration::from_secs(5), conn.read(&mut buf)).await.ok().and_then(Result::ok);
             let head = String::from_utf8_lossy(&buf[..n.unwrap_or(0)]).into_owned();
+            // Only the page this app opened, on the address it opened, is answered: a page on
+            // another site that rebinds its name to loopback, or any other local client, is not.
+            if !host_is_ours(&head, port) {
+                let reply = "HTTP/1.1 421 Misdirected Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                let _ = conn.write_all(reply.as_bytes()).await;
+                let _ = conn.shutdown().await;
+                continue;
+            }
             let target = head.lines().next().and_then(|l| l.split(' ').nth(1)).unwrap_or("/").to_owned();
             let url = url::Url::parse(&format!("http://127.0.0.1{target}")).ok();
             let query =
@@ -617,6 +637,37 @@ pub(crate) mod tests {
         let http = with_proxies(reqwest::Client::builder(), env).build().unwrap();
         let _ = http.get("https://example.test/").timeout(Duration::from_millis(500)).send().await;
         assert!(saw.await.unwrap().unwrap_or_default().contains("example.test"));
+    }
+
+    /// A request that names another host (a rebound DNS name) gets nothing, not the page with the
+    /// state in it, and does not use up the one callback.
+    #[tokio::test]
+    async fn the_loopback_listener_answers_only_its_own_address() {
+        let fake = fake(vec![]).await;
+        let listener = listen(fake.endpoints.clone(), "discobox-me".into(), String::new(), false).await.unwrap();
+        let ask = |host: &'static str, path: String| {
+            let port = listener.port;
+            async move {
+                let mut conn = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+                let request = format!("GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n");
+                conn.write_all(request.as_bytes()).await.unwrap();
+                let mut out = String::new();
+                tokio::io::AsyncReadExt::read_to_string(&mut conn, &mut out).await.unwrap();
+                out
+            }
+        };
+        let rebound = ask("evil.example", "/start".into()).await;
+        assert!(rebound.starts_with("HTTP/1.1 421"), "{rebound}");
+        assert!(!rebound.contains(&listener.state), "the state is never shown to another host");
+        let wrong_port = ask("127.0.0.1:1", "/start".into()).await;
+        assert!(wrong_port.starts_with("HTTP/1.1 421"), "{wrong_port}");
+        // Its own address still gets the page.
+        let ours: &'static str = Box::leak(format!("127.0.0.1:{}", listener.port).into_boxed_str());
+        let page = ask(ours, "/start".into()).await;
+        assert!(page.starts_with("HTTP/1.1 200") && page.contains("/settings/apps/new?state="), "{page}");
+        assert!(host_is_ours("GET / HTTP/1.1\r\nhost: 127.0.0.1:9\r\n\r\n", 9));
+        assert!(!host_is_ours("GET / HTTP/1.1\r\n\r\n", 9), "no Host is not ours");
+        assert!(!host_is_ours("GET / HTTP/1.1\r\nHost: 127.0.0.1:9\r\nHost: evil.example\r\n\r\n", 9));
     }
 
     #[tokio::test]
