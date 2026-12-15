@@ -62,9 +62,10 @@ fn the_shells_button_shows_and_hides_the_shells_it_counts() {
     let shown = |s: &State| s.shell_layout().is_some_and(|l| l.selected().is_some());
     let mut rt = runtime(open_box("demo-ui"));
     assert!(!shown(&rt.state));
-    press(&mut rt, "toggle-shells");
+    let key = key_starting(&rt, "toggle-shells~").expect("the box has shells");
+    press(&mut rt, &key);
     assert!(shown(&rt.state));
-    press(&mut rt, "toggle-shells");
+    press(&mut rt, &key);
     assert!(!shown(&rt.state));
 }
 
@@ -80,7 +81,11 @@ fn a_stopped_box_offers_no_new_shell() {
     let control = statusbar::model(&s).shells.expect("its terminal shows");
     assert_eq!((control.title.as_str(), control.enabled), ("New shell", false));
     assert_eq!(control.help.as_deref(), Some("Start this box to open a new shell."));
-    apply(&mut s, json_action(r#"{"type":"shell","action":{"what":"toggleShells"}}"#), None);
+    apply(
+        &mut s,
+        json_action(r#"{"type":"shell","action":{"what":"newShell","key":{"host":"demo","box":"demo-tests"}}}"#),
+        None,
+    );
     assert!(!s.shell_busy());
 }
 
@@ -90,11 +95,116 @@ fn a_computer_that_isnt_connected_is_named_with_reconnect() {
     s.disconnect("demo");
     let mut rt = runtime(s);
     says(&rt.a11y_json(), &["Disconnected", "Reconnect"]);
-    press(&mut rt, "reconnect");
+    let key = key_starting(&rt, "reconnect~").expect("Reconnect is drawn");
+    press(&mut rt, &key);
     for t in 1..4 {
         rt.state.tick(f64::from(t));
     }
     assert!(statusbar::model(&rt.state).connection.is_none(), "connected again");
+}
+
+/// Presses `key`, changes the state under it, then releases where it was pressed.
+fn held(rt: &mut Runtime<State>, key: &str, change: impl FnOnce(&mut State)) {
+    let (x, y) = rt.find(key).expect("drawn");
+    rt.pointer_down(x, y);
+    change(&mut rt.state);
+    rt.invalidate();
+    rt.frame(rt.state.now + 0.3);
+    rt.pointer_up(x, y);
+    rt.frame(rt.state.now + 0.4);
+}
+
+/// P3: a press begun on one computer's Reconnect never connects another.
+#[test]
+fn a_held_reconnect_never_connects_another_computer() {
+    let mut s = shell();
+    s.hosts.add(crate::app::Host::new(
+        "lab",
+        "Lab",
+        "discobox://lab",
+        false,
+        std::sync::Arc::new(crate::client::DemoClient::new(false)),
+    ));
+    s.disconnect("demo");
+    s.disconnect("lab");
+    s.prefs.scope = Some("demo".into());
+    let server = s.host("demo").unwrap().server_key();
+    let mut rt = runtime(s);
+    let before = key_starting(&rt, "reconnect~").expect("for the demo");
+    held(&mut rt, &before, |s| s.prefs.scope = Some("lab".into()));
+    let after = key_starting(&rt, "reconnect~").expect("for Lab");
+    assert_ne!(before, after);
+    let connection = |s: &State, id: &str| s.host(id).unwrap().connection().clone();
+    for id in ["demo", "lab"] {
+        assert_eq!(connection(&rt.state, id), crate::app::Connection::Disconnected, "{id}");
+    }
+    // The action carries the server it was drawn for: another one under the same name is left alone.
+    let reconnect =
+        |server: &str| crate::ui::psycho::ShellAction::Reconnect { host: "demo".into(), server: server.into() };
+    statusbar::apply(&mut rt.state, reconnect("another server"));
+    assert_eq!(connection(&rt.state, "demo"), crate::app::Connection::Disconnected);
+    statusbar::apply(&mut rt.state, reconnect(&server));
+    assert_ne!(connection(&rt.state, "demo"), crate::app::Connection::Disconnected);
+}
+
+/// P3: a press begun on *Shells · N* never reaches another box's.
+#[test]
+fn a_held_shells_press_never_reaches_another_box() {
+    let mut rt = runtime(open_box("demo-ui"));
+    let before = key_starting(&rt, "toggle-shells~").expect("demo-ui has shells");
+    held(&mut rt, &before, |s| {
+        s.select(BoxRef::new("demo", "demo-api"));
+        for _ in 0..4 {
+            s.tick(s.now);
+        }
+    });
+    let after = key_starting(&rt, "toggle-shells~").expect("demo-api has shells");
+    assert_ne!(before, after);
+    assert!(rt.state.shell_layout().is_none_or(|l| l.selected().is_none()), "nothing was shown");
+    // Its action names the box too.
+    apply(
+        &mut rt.state,
+        json_action(r#"{"type":"shell","action":{"what":"toggleShells","key":{"host":"demo","box":"demo-ui"}}}"#),
+        None,
+    );
+    assert!(rt.state.shell_layout().is_none_or(|l| l.selected().is_none()));
+}
+
+/// P3: *New shell* is another control than *Shells · N*, so a press that began on one never does
+/// the other, and neither does its action.
+#[test]
+fn new_shell_and_shells_are_different_controls() {
+    let mut s = shell();
+    s.prefs.discobox_refresh_policy.pause_details = true;
+    s.select(BoxRef::new("demo", "demo-ui"));
+    s.tick(0.0);
+    let act = |s: &mut State, what: &str| {
+        let text =
+            format!(r#"{{"type":"shell","action":{{"what":"{what}","key":{{"host":"demo","box":"demo-ui"}}}}}}"#);
+        apply(s, json_action(&text), None);
+    };
+    let shells = |s: &State| s.details.current().map_or(0, |d| d.execs().iter().filter(|e| e.is_shell()).count());
+    act(&mut s, "toggleShells");
+    assert_eq!((shells(&s), s.shell_busy()), (0, false), "no shells to show, and none is made");
+    let mut rt = runtime(s);
+    let first = key_starting(&rt, "first-shell~").expect("none known yet");
+    assert!(key_starting(&rt, "toggle-shells~").is_none());
+    held(&mut rt, &first, |s| {
+        s.prefs.discobox_refresh_policy.pause_details = false;
+        s.reload_screen();
+        for t in 1..5 {
+            s.tick(f64::from(t) * 10.0);
+        }
+    });
+    let known = shells(&rt.state);
+    assert!(known > 0, "the box's shells were read during the press");
+    assert!(key_starting(&rt, "toggle-shells~").is_some() && key_starting(&rt, "first-shell~").is_none());
+    act(&mut rt.state, "newShell");
+    for t in 5..8 {
+        rt.state.tick(f64::from(t) * 10.0);
+    }
+    assert_eq!((shells(&rt.state), rt.state.shell_busy()), (known, false), "no shell was made");
+    assert!(rt.state.shell_layout().is_none_or(|l| l.selected().is_none()), "and none was shown");
 }
 
 /// A request arriving or a policy changing never changes the bar's height, so the terminal above

@@ -384,12 +384,19 @@ pub enum ShellAction {
     ToggleSidebar {},
     /// Reads every computer in scope again, now.
     Refresh {},
-    /// Opens the box's first shell, or shows or hides the ones it has.
-    ToggleShells {},
+    /// *Shells · N*: shows or hides the shells of the box the button was drawn for.
+    ToggleShells {
+        key: super::boxes::BoxKey,
+    },
+    /// *New shell*: opens the first one in the box the button was drawn for.
+    NewShell {
+        key: super::boxes::BoxKey,
+    },
     /// Reads the open box's terminals again.
     ReloadTerminals {},
-    /// Connects a computer that isn't connected.
+    /// Connects the computer the bar named, if it is still the same server and isn't connected.
     Reconnect {
         host: String,
+        server: String,
     },
 }

@@ -121,7 +121,8 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
             action:
                 action @ (ShellAction::ToggleSidebar {}
                 | ShellAction::Refresh {}
-                | ShellAction::ToggleShells {}
+                | ShellAction::ToggleShells { .. }
+                | ShellAction::NewShell { .. }
                 | ShellAction::ReloadTerminals {}
                 | ShellAction::Reconnect { .. }),
         } => statusbar::apply(s, action),

@@ -25,8 +25,8 @@ export function statusBar(_view: unknown, m: StatusBarModel) {
           <row key="status-connection" gap={8} align="center">
             <StatusBadge text={connection.badge} color={connection.trying ? "warning" : "text-secondary"} showDot />
             <Caption text={connection.name} />
-            <Button key="reconnect" title="Reconnect"
-              onPress={() => dispatch({ type: "shell", action: { what: "reconnect", host: connection.host } })} />
+            <Button key={`reconnect${connection.bind}`} title="Reconnect"
+              onPress={() => dispatch({ type: "shell", action: { what: "reconnect", host: connection.host, server: connection.server } })} />
           </row>
         )}
         {m.refreshOverride !== undefined && (
@@ -34,9 +34,9 @@ export function statusBar(_view: unknown, m: StatusBarModel) {
             help="Settings › Diagnostics changes how often Discobox reads" />
         )}
         {shells !== undefined && (
-          <Pill variant="action" k="toggle-shells" text={shells.title} disabled={!shells.enabled}
+          <Pill variant="action" k={`${shells.any ? "toggle-shells" : "first-shell"}${shells.bind}`} text={shells.title} disabled={!shells.enabled}
             {...(shells.help !== undefined ? { help: shells.help } : {})}
-            onPress={() => dispatch({ type: "shell", action: { what: "toggleShells" } })} />
+            onPress={() => dispatch({ type: "shell", action: { what: shells.any ? "toggleShells" : "newShell", key: shells.key } })} />
         )}
         {shells !== undefined && (
           <Pill variant="action" k="reload-screen" text="Reload terminals"

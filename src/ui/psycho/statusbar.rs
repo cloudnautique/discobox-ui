@@ -2,7 +2,9 @@
 //! toolbar and the status bar of UX-SPEC §1.2 did. Drawn by `psycho/shell/statusbar.tsx`.
 
 use super::ShellAction;
+use super::boxes::BoxKey;
 use crate::app::{Connection, State};
+use crate::ui::bound::suffix;
 use serde::Serialize;
 
 #[derive(Clone, Debug, Hash, Serialize)]
@@ -20,6 +22,13 @@ pub struct ApprovalCount {
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct ShellsControl {
+    /// The box it acts on.
+    pub key: BoxKey,
+    /// Key suffix of the button (`ui::bound::suffix`): that box.
+    pub bind: String,
+    /// The box has shells: the button shows or hides them. Otherwise it opens the first, which is
+    /// another action under another key.
+    pub any: bool,
     pub title: String,
     pub enabled: bool,
     /// Why it is off.
@@ -34,6 +43,10 @@ pub struct ShellsControl {
 #[serde(rename_all = "camelCase")]
 pub struct ConnectionNews {
     pub host: String,
+    /// The server it was drawn for (`Host::server_key`): Reconnect carries it back.
+    pub server: String,
+    /// Key suffix of Reconnect (`ui::bound::suffix`): the computer, its server and its name.
+    pub bind: String,
     pub name: String,
     /// *Connecting…*, *Disconnected* (UX-SPEC §2.17).
     pub badge: String,
@@ -90,6 +103,8 @@ pub fn model(s: &State) -> StatusBarModel {
         shells: shells(s),
         connection: s.active_host().filter(|h| !h.connection().is_connected()).map(|h| ConnectionNews {
             host: h.id().to_owned(),
+            server: h.server_key(),
+            bind: suffix(&[h.id(), &h.server_key(), h.name()]),
             name: h.name().to_owned(),
             badge: h.connection().badge(h.is_demo()).to_owned(),
             trying: matches!(h.connection(), Connection::Connecting | Connection::Recovering { .. }),
@@ -98,7 +113,7 @@ pub fn model(s: &State) -> StatusBarModel {
 }
 
 fn shells(s: &State) -> Option<ShellsControl> {
-    let (_, b) = s.selected_box().filter(|_| s.panes_showing())?;
+    let (h, b) = s.selected_box().filter(|_| s.panes_showing())?;
     let count = s
         .details
         .current()
@@ -106,6 +121,9 @@ fn shells(s: &State) -> Option<ShellsControl> {
         .map_or(0, |d| d.execs().iter().filter(|e| e.is_shell()).count());
     let enabled = count > 0 || s.can_new_shell();
     Some(ShellsControl {
+        key: BoxKey::of(h, b),
+        bind: suffix(&[h.id(), &b.id]),
+        any: count > 0,
         title: if count == 0 { "New shell".to_owned() } else { format!("Shells \u{b7} {count}") },
         enabled,
         help: (!enabled && !b.has_running_runtime()).then(|| "Start this box to open a new shell.".to_owned()),
@@ -117,14 +135,22 @@ pub fn apply(s: &mut State, action: ShellAction) {
     match action {
         ShellAction::ToggleSidebar {} => s.toggle_sidebar(),
         ShellAction::Refresh {} => s.refresh(),
-        // Only what the bar offers: the script's `disabled` is presentation.
-        ShellAction::ToggleShells {} if shells(s).is_some_and(|c| c.enabled) => s.toggle_shells(),
+        // Only what the bar offers now, for the box it was drawn for: the script's `disabled` is
+        // presentation, and a button that showed shells never makes one.
+        ShellAction::ToggleShells { key } if shells(s).is_some_and(|c| c.enabled && c.any && c.key == key) => {
+            s.toggle_shells()
+        }
+        ShellAction::NewShell { key } if shells(s).is_some_and(|c| c.enabled && !c.any && c.key == key) => {
+            s.new_shell(false)
+        }
         ShellAction::ReloadTerminals {} if shells(s).is_some() => s.reload_screen(),
-        ShellAction::Reconnect { host } => match s.host(&host).map(|h| h.connection()) {
-            Some(Connection::Disconnected) => s.connect(&host),
-            Some(c) if !c.is_connected() => s.retry(&host),
-            _ => {}
-        },
+        ShellAction::Reconnect { host, server } => {
+            match s.host(&host).filter(|h| h.server_key() == server).map(|h| h.connection()) {
+                Some(Connection::Disconnected) => s.connect(&host),
+                Some(c) if !c.is_connected() => s.retry(&host),
+                _ => {}
+            }
+        }
         _ => {}
     }
 }
