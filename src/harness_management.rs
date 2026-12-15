@@ -1,5 +1,4 @@
-use crate::client::{ClientError, Operation, Request, decode};
-use crate::model::SandboxList;
+use crate::client::{ClientError, Operation, Request};
 use crate::settings::{Msg, Settings};
 use crate::settings_catalog::{Catalog, Scope};
 use serde_json::{Value, json};
@@ -240,35 +239,31 @@ impl Settings {
         }
         let project = self.catalog_project().unwrap().clone();
         let Some(m) = self.harness_manager.current.as_mut().filter(|m| !m.busy) else { return };
-        let mut req = Request::new(op).project(project.scope.project.clone());
-        req.harness_id = Some(m.id.clone());
-        req.sandbox_id = m.source.clone();
-        req.payload = payload;
+        let (harness, source) = (m.id.clone(), m.source.clone());
+        let reviewed = payload.as_ref().map(|p| {
+            (
+                p["candidateId"].as_str().unwrap_or_default().to_owned(),
+                p["fingerprint"].as_str().unwrap_or_default().to_owned(),
+            )
+        });
         m.busy = true;
         m.error = None;
         self.harness_manager.serial += 1;
         let serial = self.harness_manager.serial;
+        let api = project.api();
         self.jobs.spawn(move || {
-            let result = (|| {
-                let mut value: Value = decode(op, &project.client.perform(&req)?)?;
-                if op == Operation::HarnessDetails {
-                    let boxes = Request::new(Operation::Sandboxes).project(project.scope.project);
-                    let rows: SandboxList = decode(boxes.operation, &project.client.perform(&boxes)?)?;
-                    let mut sources: Vec<_> = rows
-                        .sandboxes
-                        .into_iter()
-                        .filter(|b| {
-                            b.is_running()
-                                && !b.is_archived()
-                                && b.config.harness_config_id.as_ref() == req.harness_id.as_ref()
-                        })
-                        .map(|b| (b.id.clone(), b.title().to_owned()))
-                        .collect();
-                    sources.sort_by(|a, b| a.1.cmp(&b.1));
-                    value["sources"] = json!(sources);
-                }
-                Ok(value)
-            })();
+            let source = source.as_deref();
+            let (candidate, fingerprint) = reviewed.unwrap_or_default();
+            let result = match op {
+                Operation::HarnessDetails => api.harness_details(&harness, source).and_then(|mut value| {
+                    value["sources"] = json!(api.harness_sources(&harness)?);
+                    Ok(value)
+                }),
+                Operation::HarnessChanges => api.harness_changes(&harness, source).map(|c| c.into_preview()),
+                Operation::SaveHarnessChanges => api.save_harness_changes(&harness, source, &candidate, &fingerprint),
+                _ => api.discard_harness_changes(&harness, source, &candidate, &fingerprint),
+            }
+            .map_err(ClientError::from);
             Msg::HarnessManagement(Reply { serial, op, result })
         });
     }

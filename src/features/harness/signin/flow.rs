@@ -295,11 +295,12 @@ impl Harness {
         flow.op += 1;
         flow.reading = false;
         let op = flow.op;
-        let mut request = Request::new(Operation::SaveHarnessChanges).project(project).sandbox(&box_id);
-        request.harness_id = Some(harness);
-        request.payload = Some(json!({"candidateId": candidate, "fingerprint": fingerprint}));
+        let api = Api::new(client, project);
         cx.spawn(move || {
-            let result = client.perform(&request).map(drop);
+            let result = api
+                .save_harness_changes(&harness, Some(&box_id), &candidate, &fingerprint)
+                .map(drop)
+                .map_err(ClientError::from);
             Msg::from(super::super::HarnessMsg::SignIn(Box::new(Update::Saved { host, generation, run, op, result })))
         });
     }
@@ -408,7 +409,7 @@ impl Harness {
         let discard = (flow.ending == Some(Ending::Cancelled)).then(|| flow.preview.clone()).flatten().and_then(
             |(fingerprint, changes)| {
                 (changes["state"] == "pending")
-                    .then(|| candidate(&changes).map(|c| json!({"candidateId": c, "fingerprint": fingerprint})))
+                    .then(|| candidate(&changes).map(|c| (c.to_owned(), fingerprint)))
                     .flatten()
             },
         );
@@ -419,12 +420,14 @@ impl Harness {
         let removal =
             crate::features::boxes::destroy::authorise(cx, &host, &box_id, crate::features::boxes::Reason::SignIn);
         cx.spawn(move || {
-            if let Some(payload) = discard {
-                let mut request = Request::new(Operation::DiscardHarnessChanges).project(&project).sandbox(&box_id);
-                request.harness_id = Some(harness);
-                request.payload = Some(payload);
+            if let Some((candidate, fingerprint)) = discard {
                 // The box is going either way; a change that can't be discarded goes with it.
-                let _ = client.perform(&request);
+                let _ = Api::new(client.clone(), &project).discard_harness_changes(
+                    &harness,
+                    Some(&box_id),
+                    &candidate,
+                    &fingerprint,
+                );
             }
             let result = super::super::check::remove(&client, &project, removal.as_ref());
             Msg::from(super::super::HarnessMsg::SignIn(Box::new(Update::Removed {
@@ -509,13 +512,13 @@ impl Harness {
         let Some(h) = cx.host(&host) else { return };
         let Some(project) = h.project_id.clone() else { return };
         let (client, generation) = (h.client.clone(), h.generation);
-        let mut request = Request::new(Operation::HarnessChanges).project(project).sandbox(&target.id);
-        request.harness_id = Some(harness);
+        let api = Api::new(client, project);
+        let box_id = target.id.clone();
         cx.spawn(move || {
-            let result = client
-                .perform(&request)
-                .and_then(|body| decode::<Value>(Operation::HarnessChanges, &body))
-                .map(|reply| (reply["fingerprint"].as_str().unwrap_or_default().to_owned(), reply["changes"].clone()));
+            let result = api
+                .harness_changes(&harness, Some(&box_id))
+                .map(|c| (c.fingerprint, c.changes))
+                .map_err(ClientError::from);
             Msg::from(super::super::HarnessMsg::SignIn(Box::new(Update::Changes { host, generation, run, op, result })))
         });
     }

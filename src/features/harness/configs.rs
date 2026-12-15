@@ -3,8 +3,9 @@
 //! shows it is open). The Harnesses page, Home, onboarding and the sidebar all read this.
 
 use super::Harness;
+use crate::api::Api;
 use crate::app::Msg;
-use crate::client::{Operation, Request, Result, decode};
+use crate::client::{ClientError, Result};
 use crate::cx::{Cx, View};
 use crate::features::harness::HarnessMsg;
 use crate::features::shell::Page;
@@ -52,18 +53,6 @@ impl HarnessConfig {
         self.secrets.as_ref().is_some_and(|s| !s.is_empty())
             || self.save_back.as_ref().and_then(|b| b.providers.as_ref()).is_some_and(|p| !p.is_empty())
     }
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct DefaultProject {
-    default_harness_config_id: Option<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct HarnessList {
-    harness_configs: Option<Vec<HarnessConfig>>,
 }
 
 /// What the server says about how a harness is signed in. Nothing here is guessed from "a config
@@ -381,12 +370,10 @@ impl Harness {
         state.default_error = None;
         let (host, harness) = (host.to_owned(), harness.to_owned());
         cx.spawn(move || {
-            let mut request = Request::new(Operation::SetDefaultHarness).project(&project);
-            request.harness_id = Some(harness.clone());
-            let result = client
-                .perform(&request)
-                .and_then(|body| decode::<DefaultProject>(Operation::SetDefaultHarness, &body))
-                .map(|p| p.default_harness_config_id);
+            let result = Api::new(client, project)
+                .set_default_harness(&harness)
+                .map(|p| p.default_harness_config_id)
+                .map_err(ClientError::from);
             Msg::from(HarnessMsg::Default(DefaultReply { host, generation, harness, result }))
         });
     }
@@ -431,19 +418,12 @@ impl Harness {
             state.reading = true;
             let (client, generation) = (host.client.clone(), host.generation);
             cx.spawn(move || {
-                let result = client
-                    .perform(&Request::new(Operation::Harnesses).project(&project))
-                    .and_then(|body| decode::<HarnessList>(Operation::Harnesses, &body))
-                    .map(|list| list.harness_configs.unwrap_or_default())
-                    .map(|configs| {
-                        // The default is a second read; without it the page just names none.
-                        let default = client
-                            .perform(&Request::new(Operation::DefaultProject))
-                            .and_then(|body| decode::<DefaultProject>(Operation::DefaultProject, &body))
-                            .ok()
-                            .and_then(|p| p.default_harness_config_id);
-                        (configs, default)
-                    });
+                let api = Api::new(client, project);
+                let result = api.harnesses::<HarnessConfig>().map_err(ClientError::from).map(|configs| {
+                    // The default is a second read; without it the page just names none.
+                    let default = api.default_project().ok().and_then(|p| p.default_harness_config_id);
+                    (configs, default)
+                });
                 Msg::from(HarnessMsg::Configs(Reply { host: id, generation, result }))
             });
         }
@@ -476,21 +456,17 @@ impl Harness {
         for (host, generation, client, project, id) in jobs {
             let read = self.harnesses.get_mut(&host).unwrap().logins.entry(id.clone()).or_default();
             read.reading = true;
-            let mut request = Request::new(Operation::HarnessDetails).project(&project);
-            request.harness_id = Some(id.clone());
+            let api = Api::new(client, project);
             cx.spawn(move || {
-                let result = client
-                    .perform(&request)
-                    .and_then(|body| decode::<serde_json::Value>(Operation::HarnessDetails, &body))
-                    .map(|details| {
-                        let now = crate::usage::unix_now() as f64;
-                        let login = login_of(&details, now);
-                        crate::diag::log(
-                            "signin",
-                            format!("read {id}: {} -> {}", details_summary(&details, now), login.title()),
-                        );
-                        login
-                    });
+                let result = api.harness_details(&id, None).map_err(ClientError::from).map(|details| {
+                    let now = crate::usage::unix_now() as f64;
+                    let login = login_of(&details, now);
+                    crate::diag::log(
+                        "signin",
+                        format!("read {id}: {} -> {}", details_summary(&details, now), login.title()),
+                    );
+                    login
+                });
                 if let Err(e) = &result {
                     crate::diag::log("signin", format!("read {id} failed: {}", e.message));
                 }

@@ -10,6 +10,7 @@
 mod approvals;
 mod boxes;
 pub mod destroy;
+mod harness;
 mod read;
 mod secrets;
 mod tools;
@@ -18,6 +19,7 @@ use crate::client::{ClientError, SharedClient};
 
 pub use approvals::{Approvals, Subject};
 pub use boxes::{Boxes, NewBox};
+pub use harness::DefaultProject;
 pub use read::Server;
 pub use secrets::{Secret, Secrets};
 pub use tools::Recording;

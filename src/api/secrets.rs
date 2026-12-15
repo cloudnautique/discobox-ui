@@ -58,6 +58,18 @@ impl<'a> Secrets<'a> {
         Ok(v["secrets"].as_array().into_iter().flatten().cloned().map(|raw| Secret { raw }).collect())
     }
 
+    /// The project's secrets, each read as the caller's own row type.
+    pub fn rows<T: serde::de::DeserializeOwned>(&self) -> Result<Vec<T>> {
+        #[derive(serde::Deserialize)]
+        struct Rows<T> {
+            secrets: Option<Vec<T>>,
+        }
+        let body = self.call(&self.request(Operation::Secrets))?;
+        let rows: Rows<T> =
+            serde_json::from_slice(&body).map_err(|_| ApiError::unreadable("the answer wasn’t readable"))?;
+        Ok(rows.secrets.unwrap_or_default())
+    }
+
     /// Makes a secret from its description and value. Returns its id when the server said which.
     pub fn create(&self, description: Value, value: Zeroizing<String>) -> Result<Option<String>> {
         let mut request = self.request(Operation::CreateSecret);

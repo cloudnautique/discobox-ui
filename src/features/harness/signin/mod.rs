@@ -8,13 +8,14 @@
 //! removed whether the sign-in was saved or cancelled.
 
 use super::Harness;
+use crate::api::Api;
 use crate::app::{BoxRef, Msg};
-use crate::client::{Operation, Request, Result, decode};
+use crate::client::{ClientError, Result};
 use crate::cx::{Cx, Effect, View};
 use crate::features::shell::Page;
 use crate::harness_management::{candidate, saveable};
 use crate::model::Sandbox;
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::collections::BTreeMap;
 
 mod flow;
