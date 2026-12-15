@@ -477,3 +477,34 @@ fn the_sign_in_page_is_drawn_again_when_its_terminal_arrives() {
     assert!(seen.len() >= 2, "{seen:?}");
     assert!(keys.len() >= 2, "the phase stayed Signing while the terminal arrived: {seen:?}");
 }
+
+/// cx3:t15. One warm Runtime, drawn again as the terminal arrives: a slot that stayed on the
+/// first frame's "Loading the terminal…" would pass the model test above and fail here.
+#[test]
+fn the_sign_in_terminal_replaces_its_loading_text_in_the_same_runtime() {
+    let mut s = harnesses_page();
+    apply(&mut s, Action::Harness { action: HarnessAction::SignIn { host: UNSET.0.into(), id: UNSET.1.into() } }, None);
+    let mut rt = Runtime::new(s, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
+    let mut frames = Vec::new();
+    let mut t = 100.0;
+    for i in 0..6 {
+        t += 3.5;
+        rt.state.tick(t);
+        rt.invalidate();
+        rt.frame(f64::from(i) * 0.3);
+        rt.frame(f64::from(i) * 0.3 + 0.25);
+        if let Some(error) = rt.state.psycho.script.error() {
+            panic!("script error: {error}");
+        }
+        let phase = signin_phase(&rt.state);
+        frames.push((phase, rt.a11y_json().contains("Loading the terminal")));
+    }
+    let signing: Vec<bool> = frames
+        .iter()
+        .filter(|(p, _)| *p == Some(crate::features::harness::Phase::Signing))
+        .map(|(_, loading)| *loading)
+        .collect();
+    assert!(signing[0], "the first frame has nothing to show yet: {frames:?}");
+    assert!(signing.len() >= 2, "{frames:?}");
+    assert!(!signing.last().unwrap(), "the prompt replaced the loading text on a later frame: {frames:?}");
+}
