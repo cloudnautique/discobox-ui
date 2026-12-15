@@ -43,7 +43,7 @@ function HarnessOverview({ c }: { c: HarnessCard }) {
               {c.canSignIn && <Button key={key("sign-in")} variant="primary" onPress={() => dispatch({ type: "harness", action: { kind: "signIn", host: c.host, id: c.id } })} title={c.signingIn ? "Continue signing in" : c.signInAgain ? "Sign in again" : "Sign in"} />}
               {!c.isDefault && <Button key={key("default")} variant="secondary" disabled={c.makingDefault} onPress={() => dispatch({ type: "harnessMakeDefault", host: c.host, id: c.id })} title="Make default" />}
               <Button key={key("check")} variant="ghost" help={CHECK_HELP} disabled={c.checking} onPress={() => dispatch({ type: "harness", action: { kind: "runCheck", host: c.host, id: c.id } })} title="Run the check" />
-              {c.canSignOut && <Button key={key("sign-out")} variant="ghost" disabled={c.isDefault} {...(c.isDefault ? {} : { onPress: () => dispatch({ type: "harnessManage" }) })} title="Sign out" />}
+              {c.canSignOut && <Button key={key("sign-out")} variant="ghost" disabled={c.isDefault} {...(c.isDefault ? {} : { onPress: () => dispatch({ type: "harnessSettings", host: c.host, id: c.id }) })} title="Sign out" />}
             </row>
           )}
       </row>

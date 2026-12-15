@@ -255,7 +255,8 @@ fn github_accounts_live_in_settings_credentials() {
     area::apply(&mut w, Action::IdentityBreak {}, None);
     let ended = page(&w).github.unwrap().ended.expect("the banner");
     assert_eq!(ended.login, "you");
-    area::apply(&mut w, Action::IdentityReconnect { id: ended.id.clone() }, None);
+    let scope = page(&w).github.unwrap().accounts.iter().find(|a| a.id == ended.id).unwrap().scope.clone();
+    area::apply(&mut w, Action::IdentityReconnect { id: ended.id.clone(), scope }, None);
     area::apply(&mut w, Action::IdentityApprove {}, None);
     w.tick();
     w.tick(); // the read that follows a save
@@ -776,3 +777,5 @@ fn typed_text_shows_in_light_connections() {
         .collect();
     assert!(invisible.is_empty(), "typed text is invisible in light: {}", invisible.join(", "));
 }
+
+mod github_scope;

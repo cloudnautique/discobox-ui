@@ -108,8 +108,8 @@ function diagnostics(m: SettingsModel): Child[] {
     <Section variant="grouped" title="Terminal recovery" rows={recovery} />,
     <Section variant="grouped" title="Scheduled companion reads this session" rows={reads} />,
   ];
-  const computers: Child[] = m.computers.map((c) => (
-    <col key={`computer-${c.name}`} px={12} py={9} gap={4}>
+  const computers: Child[] = m.computers.map((c, i) => (
+    <col key={`computer-${i}-${c.name}`} px={12} py={9} gap={4}>
       <row gap={8} align="center">
         <text size={13} weight={500} color="text" grow={1} noWrap truncate>{c.name}</text>
         <text {...CAPTION} noWrap>{c.status}</text>

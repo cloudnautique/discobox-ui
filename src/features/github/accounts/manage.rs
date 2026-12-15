@@ -50,6 +50,11 @@ impl Accounts {
         true
     }
 
+    /// A press on a row drawn for another computer (or another connection) is not applied.
+    pub fn refuse_stale_row(&mut self) {
+        self.error = Some("That computer changed. Nothing was changed; look at its logins again.".into());
+    }
+
     pub fn read<M: Send + 'static>(&mut self, ax: &mut Ax<M>) {
         let (env, jobs, wrap) = ax.parts();
         let Some(project) = env.project.clone() else { return };

@@ -145,15 +145,15 @@ function AppItem({ a }: { a: AppRow }) {
 function Account({ a }: { a: AccountRow }) {
   const token = a.kind === "pasted token";
   return (
-    <col px={12} py={9} gap={6} key={`account-${a.id}`}>
+    <col px={12} py={9} gap={6} key={`account-${a.scope}-${a.id}`}>
       <ItemRow title={a.login} status={a.status} ok={a.tone === "ok"} caption={a.app === "" ? a.kind : `${a.kind} · through ${a.app}`}
         actions={[
-          ...(a.reconnect && !token ? [<Button key={`reconnect-${a.id}`} title="Reconnect" variant={a.ended ? "prominent" : "compact"} onPress={() => dispatch({ type: "identityReconnect", id: a.id })} />] : []),
+          ...(a.reconnect && !token ? [<Button key={`reconnect-${a.scope}-${a.id}`} title="Reconnect" variant={a.ended ? "prominent" : "compact"} onPress={() => dispatch({ type: "identityReconnect", id: a.id, scope: a.scope })} />] : []),
           ...(token ? [
             <Button key={`details-${a.id}`} title="Details…" onPress={() => dispatch({ type: "openCredential", id: a.id, mode: "details" })} />,
             <Button key={`rotate-${a.id}`} title="Rotate token…" onPress={() => dispatch({ type: "openCredential", id: a.id, mode: "rotate" })} />,
           ] : []),
-          <Button key={`remove-${a.id}`} title="Remove" onPress={() => dispatch({ type: "identityRemove", id: a.id })} />,
+          <Button key={`remove-${a.scope}-${a.id}`} title="Remove" onPress={() => dispatch({ type: "identityRemove", id: a.id, scope: a.scope })} />,
         ]} />
       {a.needsApp && <text {...CAPTION} color="accent" wrap>The app this came through is gone from GitHub, so it can’t refresh. Reconnect it through another app.</text>}
       {a.orgs.length > 0 && (
@@ -264,7 +264,7 @@ export function github(m: GithubModel, c: CatalogPage): Child[] {
           <text {...CALLOUT_SEMIBOLD} wrap>{e.count > 1 ? `${e.count} GitHub sign-ins have ended` : `${e.login}’s GitHub sign-in has ended`}</text>
           <text {...CAPTION} wrap>GitHub no longer accepts it: the access token ran out and could not be refreshed. Boxes using it get “401 Unauthorized” until you connect it again.</text>
         </col>
-        <Button key="banner-reconnect" title={`Reconnect ${e.login}`} variant="prominent" onPress={() => dispatch({ type: "identityReconnect", id: e.id })} />
+        <Button key="banner-reconnect" title={`Reconnect ${e.login}`} variant="prominent" onPress={() => dispatch({ type: "identityReconnect", id: e.id, scope: e.scope })} />
       </row>,
     );
   }

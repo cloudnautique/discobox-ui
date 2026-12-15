@@ -92,6 +92,9 @@ pub struct HarnessStepModel {
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub start_note: Option<String>,
+    /// Continue works: the check passed or a Getting started box exists. A note that only
+    /// informs (where the conversation continues) never turns it off.
+    pub can_start: bool,
     /// Starting is under way.
     pub starting: bool,
     /// Why it couldn't start.
@@ -158,8 +161,9 @@ pub fn harness_step(s: &State, animate: bool) -> HarnessStepModel {
     let signing_in = picked.as_ref().is_some_and(|(h, i)| s.signing_in(h, i));
     let check = picked.as_ref().and_then(|(h, i)| s.harness_check(h, i));
     let ready = check.is_some_and(|c| c.outcome() == Outcome::Passed);
-    let (start, start_note) = start_button(s, &name, ready, computer.as_deref());
-    let start_note = start_note.or_else(|| s.onboarding.note().clone());
+    let (start, blocker) = start_button(s, &name, ready, computer.as_deref());
+    let can_start = blocker.is_none();
+    let start_note = blocker.or_else(|| s.onboarding.note().clone());
     HarnessStepModel {
         computers,
         computer,
@@ -180,6 +184,7 @@ pub fn harness_step(s: &State, animate: bool) -> HarnessStepModel {
         can_cancel: !crate::features::managers::derive(s.scoped_hosts()).managers.is_empty(),
         start,
         start_note,
+        can_start,
         starting: s.onboarding.starting(),
         error: s.onboarding.error().clone(),
         animate,

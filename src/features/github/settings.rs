@@ -129,7 +129,12 @@ impl Settings {
             GithubStep::ConnectWith { client_id, bot, again } => {
                 github.connect(&mut Ax::new(&env, &mut self.jobs, wrap), bot, again, Some(client_id))
             }
-            GithubStep::Reconnect(id) => {
+            GithubStep::Reconnect(_, ref scope) | GithubStep::Remove(_, ref scope)
+                if env.project.as_ref().map(|p| p.scope.key()).as_ref() != Some(scope) =>
+            {
+                github.refuse_stale_row();
+            }
+            GithubStep::Reconnect(id, _) => {
                 github.connect(&mut Ax::new(&env, &mut self.jobs, wrap), false, Some(id), None)
             }
             GithubStep::OpenDevice => github.open_device(&env),
@@ -139,7 +144,7 @@ impl Settings {
                 self.clear_github_drafts();
             }
             GithubStep::Break => github.break_one(),
-            GithubStep::Remove(id) => github.remove(&mut Ax::new(&env, &mut self.jobs, wrap), &id),
+            GithubStep::Remove(id, _) => github.remove(&mut Ax::new(&env, &mut self.jobs, wrap), &id),
             GithubStep::TokenForm => {
                 github.toggle_token_form();
                 self.clear_github_drafts();
@@ -175,14 +180,21 @@ pub enum GithubStep {
     CheckAgain(String),
     OpenSettings,
     OpenInstall,
-    Connect { bot: bool },
-    ConnectWith { client_id: String, bot: bool, again: Option<String> },
-    Reconnect(String),
+    Connect {
+        bot: bool,
+    },
+    ConnectWith {
+        client_id: String,
+        bot: bool,
+        again: Option<String>,
+    },
+    /// A login's id and the computer its row was drawn for.
+    Reconnect(String, String),
     OpenDevice,
     Approve,
     Cancel,
     Break,
-    Remove(String),
+    Remove(String, String),
     TokenForm,
     SaveToken,
 }

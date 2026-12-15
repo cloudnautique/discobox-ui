@@ -12,6 +12,8 @@ use serde::Serialize;
 #[serde(rename_all = "camelCase")]
 pub struct AccountRow {
     pub id: String,
+    /// The computer it was read from: Remove and Reconnect carry it back.
+    pub scope: String,
     pub login: String,
     /// `user login`, `bot login` or `pasted token`.
     pub kind: String,
@@ -88,6 +90,8 @@ pub struct FlowModel {
 pub struct EndedBanner {
     /// The first login that ended, and how many have.
     pub id: String,
+    /// The computer it was read from (`AccountRow::scope`).
+    pub scope: String,
     pub login: String,
     pub bot: bool,
     pub count: u32,
@@ -279,6 +283,7 @@ pub fn model(w: &Settings, animate: bool) -> GithubModel {
                 if needs_app { ("Needs a new app".to_owned(), "bad".to_owned()) } else { (status, tone.to_owned()) };
             AccountRow {
                 id: a.id.clone(),
+                scope: ids.scope().map(|s| s.key()).unwrap_or_default(),
                 login: a.login.clone(),
                 kind: match a.kind {
                     Kind::User => "user login",
@@ -340,6 +345,7 @@ pub fn model(w: &Settings, animate: bool) -> GithubModel {
     let ended = ids.accounts().iter().filter(|a| a.status == Status::Ended).collect::<Vec<_>>();
     let ended = ended.first().map(|a| EndedBanner {
         id: a.id.clone(),
+        scope: ids.scope().map(|s| s.key()).unwrap_or_default(),
         login: a.login.clone(),
         bot: a.kind == Kind::Bot,
         count: ended.len() as u32,
@@ -383,7 +389,7 @@ pub fn model(w: &Settings, animate: bool) -> GithubModel {
 pub fn apply(w: &mut Settings, action: Action) {
     let step = match action {
         Action::IdentityConnect { bot } => GithubStep::Connect { bot },
-        Action::IdentityReconnect { id } => GithubStep::Reconnect(id),
+        Action::IdentityReconnect { id, scope } => GithubStep::Reconnect(id, scope),
         Action::IdentityOpenDevice {} => GithubStep::OpenDevice,
         Action::IdentityApprove {} => GithubStep::Approve,
         Action::IdentityCancel {} => GithubStep::Cancel,
@@ -406,7 +412,7 @@ pub fn apply(w: &mut Settings, action: Action) {
         Action::IdentityConnectWith { client_id, bot, again } => GithubStep::ConnectWith { client_id, bot, again },
         Action::IdentityOpenSettings {} => GithubStep::OpenSettings,
         Action::IdentityOpenInstall {} => GithubStep::OpenInstall,
-        Action::IdentityRemove { id } => GithubStep::Remove(id),
+        Action::IdentityRemove { id, scope } => GithubStep::Remove(id, scope),
         _ => return,
     };
     w.github_step(step);

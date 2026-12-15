@@ -12,6 +12,14 @@ pub struct Scope {
     pub project: String,
 }
 
+impl Scope {
+    /// What a row drawn for this computer carries back, so an action made after the view moved
+    /// to another computer (or the same one, reconnected) is never applied there.
+    pub fn key(&self) -> String {
+        format!("{}\u{1}{}\u{1}{}", self.host, self.generation, self.project)
+    }
+}
+
 #[derive(Clone)]
 pub struct Project {
     pub scope: Scope,

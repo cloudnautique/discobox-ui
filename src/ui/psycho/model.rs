@@ -298,11 +298,14 @@ pub enum Action {
         bot: bool,
         again: Option<String>,
     },
+    /// `scope` is the computer the row was drawn for (`AccountRow::scope`).
     IdentityReconnect {
         id: String,
+        scope: String,
     },
     IdentityRemove {
         id: String,
+        scope: String,
     },
     IdentityOpenSettings {},
     IdentityOpenInstall {},

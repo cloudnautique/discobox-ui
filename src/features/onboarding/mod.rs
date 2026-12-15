@@ -335,6 +335,10 @@ impl Onboarding {
         self.api_unavailable = on;
     }
     #[cfg(test)]
+    pub(crate) fn set_note_for_test(&mut self, note: Option<String>) {
+        self.note = note;
+    }
+    #[cfg(test)]
     pub(crate) fn set_create_error(&mut self, error: Option<String>) {
         self.create_error = error;
     }

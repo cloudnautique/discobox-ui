@@ -200,6 +200,7 @@ mod new_box_tests;
 mod new_shell;
 mod pool_list;
 mod pool_sheet;
+mod scoped_controls;
 mod settings_window;
 mod task_rail;
 mod workspace_header;

@@ -260,3 +260,21 @@ fn create_it_makes_one_manager_box_tagged_and_not_a_child_of_the_onboarding_box(
     }
     assert!(s.find_box(&agent).is_none_or(|b| b.is_archived()), "the Getting started box was archived");
 }
+
+/// cc2:M7: a note that only informs never turns Continue off once the check has passed, and one
+/// that blocks it (the check hasn't run) still does.
+#[test]
+fn an_informational_note_does_not_disable_continue_after_a_passed_check() {
+    use crate::ui::psycho::onboarding::harness_step;
+    let mut s = checked_step();
+    s.onboarding.set_note_for_test(Some("Getting started continues on Lab.".into()));
+    let m = harness_step(&s, false);
+    assert!(m.can_start, "the check passed");
+    assert_eq!(m.start_note.as_deref(), Some("Getting started continues on Lab."), "and the note is still said");
+    let unchecked = harness_step_model_unchecked();
+    assert!(!unchecked.can_start, "no check yet: Continue is off");
+}
+
+fn harness_step_model_unchecked() -> crate::ui::psycho::onboarding::HarnessStepModel {
+    crate::ui::psycho::onboarding::harness_step(&harness_step(), false)
+}
