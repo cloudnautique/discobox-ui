@@ -114,10 +114,17 @@ function AppSetup({ m }: { m: GithubModel }) {
   );
 }
 
+/** The buttons an App row shows, by their labels: with all three of a missing App's the caption
+ * would be cut to a few letters, so those go under it. */
+function crowded(a: AppRow): boolean {
+  const labels = [a.unfinished ? "Continue setup" : "", a.missing || a.suspected ? (a.checking ? "Checking…" : "Check again") : "", a.missing ? "Set up again" : "", "Remove from Discobox"];
+  return labels.reduce((n, l) => n + l.length, 0) > 40;
+}
+
 function AppItem({ a }: { a: AppRow }) {
   return (
     <col px={12} py={9} gap={6} key={`app-${a.clientId}`}>
-      <ItemRow title={a.name} status={a.status} ok={a.tone === "ok"}
+      <ItemRow title={a.name} status={a.status} ok={a.tone === "ok"} stack={crowded(a)}
         caption={`Owner: ${a.owner} · ${a.public ? "any account can install it" : "private"} · ${a.logins === 1 ? "1 login" : `${a.logins} logins`}`}
         actions={[
           ...(a.unfinished ? [<Button key={`app-continue-${a.clientId}`} title="Continue setup" variant="prominent" onPress={() => dispatch({ type: "identityContinueApp", clientId: a.clientId })} />] : []),

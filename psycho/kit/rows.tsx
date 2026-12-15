@@ -197,17 +197,29 @@ export function UsageMeter(p: UsageMeterProps) {
 }
 
 /** A list item: its title, then a caption with its status beside it, and its actions on the right.
- * Title and caption truncate, so a long name or many buttons never overlap them. */
-export function ItemRow(p: { title: string; caption: string; status: string; ok: boolean; actions: Child[] }) {
+ * Title and caption truncate, so a long name or many buttons never overlap them. With `stack`
+ * (for actions too wide to leave the caption room) the actions go under the caption, right-aligned. */
+export function ItemRow(p: { title: string; caption: string; status: string; ok: boolean; actions: Child[]; stack?: boolean }) {
+  const text = (
+    <col grow={1} minW={0} gap={3}>
+      <text {...CALLOUT_SEMIBOLD} noWrap truncate>{p.title}</text>
+      <row w="full" gap={8} align="center">
+        <Pill variant="status" text={p.status} color={p.ok ? "success" : "accent"} />
+        <text {...CAPTION} noWrap truncate minW={0}>{p.caption}</text>
+      </row>
+    </col>
+  );
+  if (p.stack === true) {
+    return (
+      <col w="full" gap={8}>
+        {text}
+        <row w="full" gap={6} align="center"><box grow={1} />{p.actions}</row>
+      </col>
+    );
+  }
   return (
     <row w="full" gap={10} align="center">
-      <col grow={1} minW={0} gap={3}>
-        <text {...CALLOUT_SEMIBOLD} noWrap truncate>{p.title}</text>
-        <row w="full" gap={8} align="center">
-          <Pill variant="status" text={p.status} color={p.ok ? "success" : "accent"} />
-          <text {...CAPTION} noWrap truncate minW={0}>{p.caption}</text>
-        </row>
-      </col>
+      {text}
       <row gap={6} align="center">{p.actions}</row>
     </row>
   );
