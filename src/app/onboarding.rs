@@ -252,6 +252,11 @@ impl PartialEq for Staged {
 pub struct FilesReply {
     host: String,
     generation: u64,
+    /// The manager the upload was for, the conversation that made it, and the files, so the
+    /// answer lands only there, and a failed upload for a conversation that was left keeps them.
+    manager: BoxRef,
+    attempt: u64,
+    staged: Staged,
     result: Result<usize>,
 }
 
@@ -919,12 +924,14 @@ impl State {
     /// screen the manager opens; for one that was left meanwhile only its box is archived, and
     /// whatever is on screen now is not touched.
     fn finish_onboarding(&mut self, manager: &BoxRef, source: &Source) {
-        let current = source.attempt == self.shell.onboarding.attempt;
-        if current {
-            self.shell.onboarding.sheet = false;
-            self.select(manager.clone());
-            self.shell.page = Page::Box;
+        // A conversation that was left keeps its Getting started box: what the person edited in it
+        // may be the only copy, and nothing on screen is theirs to change now.
+        if source.attempt != self.shell.onboarding.attempt {
+            return;
         }
+        self.shell.onboarding.sheet = false;
+        self.select(manager.clone());
+        self.shell.page = Page::Box;
         // A box the person only said to continue, which onboarding didn't make, is theirs to keep.
         if source.agent != *manager && !source.adopted {
             self.box_action(&source.agent, "archive", None);
@@ -965,6 +972,8 @@ impl State {
     fn reset_conversation(&mut self) {
         let o = &mut self.shell.onboarding;
         o.drafts = Drafts::default();
+        // An upload in flight belongs to the conversation that began it.
+        o.copying = false;
         o.proposal_reading = None;
         o.proposal_next = 0.0;
         o.files_note = None;
@@ -1325,15 +1334,34 @@ impl State {
             .filter(|r| !r.is_empty())
             .unwrap_or_else(|| "manager".to_owned());
         let (host, generation) = (h.id.clone(), h.generation);
+        let attempt = self.shell.onboarding.attempt;
+        let (manager, kept) = (manager.clone(), staged.clone());
         self.shell.onboarding.copying = true;
         self.jobs.spawn(move || {
             let result = crate::net::transport::runtime().block_on(upload_staged(access, &staged, &repo));
-            Msg::OnboardingFiles(Box::new(FilesReply { host, generation, result }))
+            Msg::OnboardingFiles(Box::new(FilesReply { host, generation, manager, attempt, staged: kept, result }))
         });
     }
 
     pub(super) fn apply_onboarding_files(&mut self, reply: FilesReply) {
         if self.host(&reply.host).map(|h| h.generation) != Some(reply.generation) {
+            return;
+        }
+        // An upload for a conversation that was left says nothing to this one and frees nothing of
+        // its own; if it failed, the files are kept for the person.
+        if reply.attempt != self.shell.onboarding.attempt {
+            if let Err(e) = reply.result {
+                let path = reply.staged.keep();
+                self.notice = Some((
+                    format!(
+                        "The edited files couldn’t be copied into {}. {} They are saved in {} on this computer.",
+                        self.box_title(&reply.manager),
+                        e.message,
+                        path.display()
+                    ),
+                    true,
+                ));
+            }
             return;
         }
         let o = &mut self.shell.onboarding;
@@ -1382,7 +1410,6 @@ impl State {
         let Some(h) = self.hosts.iter_mut().find(|h| h.id == reply.host && h.generation == reply.generation) else {
             return;
         };
-        // Staged files nobody is waiting for are removed when the reply is dropped.
         if current && reply.staged.is_some() && reply.result.is_ok() {
             self.shell.onboarding.staged = reply.staged.clone();
         }
@@ -1394,6 +1421,9 @@ impl State {
                 let named = !meta_missing(&b, &name, &tags);
                 if !h.boxes.iter().any(|x| x.id == b.id) {
                     h.boxes.push(b);
+                }
+                if !current {
+                    self.note_orphaned_manager(true, &reply.proposal.name, &reply.made, &reply.staged);
                 }
                 if named {
                     if current {
@@ -1413,7 +1443,37 @@ impl State {
             Err(e) if current => {
                 self.shell.onboarding.create_error = Some(format!("Couldn’t create the manager. {}", e.message))
             }
-            Err(_) => {}
+            Err(_) => self.note_orphaned_manager(false, &reply.proposal.name, &reply.made, &reply.staged),
+        }
+    }
+
+    /// A create that finished after its conversation was left made things nobody is looking at: the
+    /// manager's box, the secret saved from a pasted token, and the files the agent edited. The
+    /// Getting started box is left alone, so nothing is lost; this says what exists.
+    fn note_orphaned_manager(
+        &mut self,
+        made_box: bool,
+        name: &str,
+        secret: &Option<(String, String)>,
+        staged: &Option<Staged>,
+    ) {
+        let mut parts = Vec::new();
+        if made_box {
+            parts.push(format!(
+                "The manager {name} was made after you left its setup, so it wasn’t opened and the Getting started box wasn’t archived."
+            ));
+        }
+        if let Some((_, secret)) = secret {
+            parts.push(format!("The GitHub secret {secret} saved for it stays in Credentials."));
+        }
+        if made_box && let Some(staged) = staged {
+            parts.push(format!(
+                "Its edited files weren’t copied in: they are saved in {} on this computer.",
+                staged.keep().display()
+            ));
+        }
+        if !parts.is_empty() {
+            self.notice = Some((parts.join(" "), true));
         }
     }
 
@@ -1901,6 +1961,42 @@ mod tests {
         assert!(s.onboarding_harness().is_none(), "lab's harnesses aren't read yet: nothing from demo is offered");
     }
 
+    /// One manager's upload answering after the conversation moved on is not the next one's: it
+    /// leaves the staged files and the copying flag of the conversation on screen alone, and when
+    /// it failed its files are kept.
+    #[test]
+    fn an_upload_for_a_conversation_that_was_left_touches_nothing_of_this_one() {
+        let (a, b) = (BoxRef::new("demo", "demo-api"), BoxRef::new("demo", "demo-ui"));
+        let mut s = State::new(vec![crate::hosts::demo()], Prefs::default());
+        s.set_onboarding_agent(&a);
+        let first = s.shell.onboarding.attempt;
+        s.set_onboarding_agent(&b);
+        // B's own manager is made and its files wait to be copied.
+        let mine = super::Staged::new(super::stage_dir().unwrap(), vec!["m.md".into()]);
+        s.shell.onboarding.staged = Some(mine.clone());
+        s.shell.onboarding.copying = true;
+        // A's upload fails after the switch.
+        let theirs_dir = super::stage_dir().unwrap();
+        std::fs::write(theirs_dir.path().join("t.md"), "x").unwrap();
+        let theirs = super::Staged::new(theirs_dir, vec!["t.md".into()]);
+        let theirs_path = theirs.path().to_path_buf();
+        s.apply_onboarding_files(super::FilesReply {
+            host: "demo".into(),
+            generation: s.hosts[0].generation,
+            manager: BoxRef::new("demo", "demo-manager"),
+            attempt: first,
+            staged: theirs.clone(),
+            result: Err(crate::client::ClientError::new("no room")),
+        });
+        drop(theirs);
+        assert_eq!(s.shell.onboarding.staged.as_ref(), Some(&mine), "this conversation's files are not consumed");
+        assert!(s.shell.onboarding.copying, "and its upload is still its own");
+        assert!(s.shell.onboarding.files_note.is_none(), "no result of theirs is shown against it");
+        assert!(theirs_path.join("t.md").exists(), "their files are kept");
+        assert!(s.notice.as_ref().is_some_and(|(n, _)| n.contains(&theirs_path.display().to_string())));
+        let _ = std::fs::remove_dir_all(theirs_path);
+    }
+
     /// A reconnect while a proposal read is in flight drops that read's reply; the marker for it
     /// must go too, or polling stops for good (in this conversation and the next).
     #[test]
@@ -1967,9 +2063,10 @@ mod tests {
         assert!(s.shell.onboarding.proposal.is_some(), "the current conversation's answer lands");
     }
 
-    /// *Create it* on one box finishes against that box, though the conversation moved on.
+    /// *Create it* that finishes after the conversation moved on leaves that conversation's
+    /// Getting started box alone, keeps its edited files, and says what was made.
     #[test]
-    fn a_create_finishes_against_the_conversation_that_started_it() {
+    fn a_create_that_finishes_after_you_left_keeps_the_source_and_the_files() {
         let mut s = State::new(vec![crate::hosts::demo()], Prefs::default());
         s.jobs.set_inline(true);
         s.connect_all();
@@ -1986,6 +2083,10 @@ mod tests {
         let page = s.shell.page;
 
         let p = ready();
+        let dir = super::stage_dir().unwrap();
+        std::fs::write(dir.path().join("x.md"), "edited").unwrap();
+        let staged = super::Staged::new(dir, vec!["x.md".into()]);
+        let folder = staged.path().to_path_buf();
         let mut made = s.hosts[0].boxes[0].clone();
         made.id = "demo-new-manager".into();
         made.meta = Some(crate::model::Metadata {
@@ -1998,14 +2099,22 @@ mod tests {
             generation: s.hosts[0].generation,
             source,
             proposal: p,
-            staged: None,
-            made: None,
+            staged: Some(staged),
+            made: Some(("sec_x".into(), "github-a-b".into())),
             result: Ok(made),
         });
 
-        let archived: Vec<_> =
-            s.pending_actions.iter().filter(|(_, act)| act == "archive").map(|(t, _)| t.clone()).collect();
-        assert_eq!(archived, vec![a], "the box the create came from is archived, and not the current one");
+        assert!(
+            !s.pending_actions.iter().any(|(_, act)| act == "archive"),
+            "nothing is archived: the source may hold the only copy of the edits: {:?}",
+            s.pending_actions
+        );
+        let (note, _) = s.notice.clone().expect("it says what was made");
+        assert!(note.contains("The manager m was made") && note.contains("github-a-b"), "{note}");
+        assert!(note.contains(&folder.display().to_string()), "and where the files are: {note}");
+        assert!(folder.join("x.md").exists(), "the files were kept, not removed with the reply");
+        let _ = std::fs::remove_dir_all(&folder);
+        let _ = a;
         let o = &s.shell.onboarding;
         assert!(o.created.is_none() && o.proposal.is_some(), "the current conversation is untouched");
         assert_eq!((s.selected.clone(), s.shell.page), (selected, page), "and the screen stays where it was");
