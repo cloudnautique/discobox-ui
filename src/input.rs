@@ -125,7 +125,7 @@ pub(crate) fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             true
         }
         // The task rail likewise: the open task goes back to the list, then the list closes.
-        rune::Key::Escape if !s.chooser.is_open() && !s.commands_open && s.escape_task_rail() => true,
+        rune::Key::Escape if !s.chooser.is_open() && !s.commands_open && ui::psycho::tasks::escape(s, tx) => true,
         rune::Key::Delete if !s.chooser.is_open() && !s.commands_open => ui::actions::open_purge_for_selection(s),
         rune::Key::Up => {
             s.select_relative(-1);

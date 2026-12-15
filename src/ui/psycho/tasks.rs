@@ -159,6 +159,29 @@ pub fn header(s: &State, pane: &Pane) -> TaskHeaderModel {
     }
 }
 
+/// Leaves the open task for the list, with the keyboard on the card it was opened from.
+fn back(s: &mut State, tx: Option<&mut Tx>) {
+    let card = s.task_rail.pane().map(|pane| format!("work.task.{}", pane.target().id));
+    s.close_task_pane();
+    if let (Some(card), Some(tx)) = (card, tx) {
+        tx.focus_when_shown(card, false);
+    }
+}
+
+/// Esc outside the terminal: the open task goes back to the list, the list closes. False when the
+/// rail isn't on screen.
+pub fn escape(s: &mut State, tx: &mut Tx) -> bool {
+    if !s.task_rail_visible() {
+        return false;
+    }
+    if s.task_rail.pane().is_some() {
+        back(s, Some(tx));
+    } else {
+        s.close_task_rail();
+    }
+    true
+}
+
 /// Runs a task rail action. Everything but the header's two buttons needs the rail on screen.
 pub fn apply(s: &mut State, action: TasksAction, tx: Option<&mut Tx>) {
     match action {
@@ -187,7 +210,7 @@ pub fn apply(s: &mut State, action: TasksAction, tx: Option<&mut Tx>) {
                 s.notice = Some((e.to_string(), true));
             }
         }
-        TasksAction::Back {} => s.close_task_pane(),
+        TasksAction::Back {} => back(s, tx),
         TasksAction::Tab { tab } => s.pick_task_tab(tab),
         TasksAction::Reload {} => s.read_task_pane(),
         TasksAction::Start { key } => s.start_task(&key.as_ref()),

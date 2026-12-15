@@ -45,19 +45,8 @@ impl State {
         self.focus.want_terminal();
     }
 
-    /// Esc outside the terminal: the open task goes back to the list, the list closes.
-    pub fn escape_task_rail(&mut self) -> bool {
-        if !self.task_rail_visible() {
-            return false;
-        }
-        if self.task_rail.pane().is_some() {
-            self.close_task_pane();
-        } else {
-            self.close_task_rail();
-        }
-        true
-    }
-
+    /// Back to the list. The keyboard stays in the rail (`ui::psycho::tasks::back` puts it on the
+    /// card): given to the lead's terminal, the next Esc would interrupt its agent.
     pub fn close_task_pane(&mut self) {
         self.task_rail.close_pane();
         if self.details.current().is_some_and(|d| {
@@ -66,7 +55,6 @@ impl State {
         }) {
             self.selection.end_live();
         }
-        self.request_agent_focus();
     }
 
     /// Shows a task of the open box's family in the rail. The lead and the open box have their own

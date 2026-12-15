@@ -173,12 +173,19 @@ fn escape_outside_the_terminal_steps_out_of_the_rail() {
     };
     // The card is gone: the keyboard is in the rail, not in the lead's terminal, where Esc would
     // interrupt its agent.
-    let focused = rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key);
-    assert_eq!(focused.as_deref(), Some("task-back"));
+    let focused = |rt: &Runtime<State>| rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key);
+    assert_eq!(focused(&rt).as_deref(), Some("task-back"));
     escape(&mut rt);
     assert_eq!((opened(&rt.state), rt.state.task_rail_visible()), (None, true));
-    // Back on the list, the keyboard is the agent's again; from the rail, Esc closes it.
-    assert!(rt.state.escape_task_rail() && !rt.state.task_rail_visible());
+    assert_eq!(focused(&rt).as_deref(), Some("work.task.demo-api"), "the keyboard stays in the rail");
+    escape(&mut rt);
+    assert!(!rt.state.task_rail_visible());
+
+    // The *Tasks* button leaves it there too.
+    press(&mut rt, "box-tasks");
+    press(&mut rt, "work.task.demo-api");
+    press(&mut rt, "task-back");
+    assert_eq!(focused(&rt).as_deref(), Some("work.task.demo-api"));
 }
 
 /// P3: the button is another button once it would start another task.

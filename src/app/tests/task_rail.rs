@@ -161,17 +161,54 @@ fn the_rail_shows_only_beside_the_terminal_of_a_box_with_tasks() {
     assert!(s.task_rail.pane().is_none());
 }
 
+/// Two quick Escs from an open task close the rail, and neither reaches the lead's running agent.
 #[test]
-fn escape_steps_back_from_a_task_to_the_list_and_then_closes_the_rail() {
-    let mut s = demo();
+fn escape_twice_closes_the_rail_and_never_reaches_the_leads_agent() {
+    use crate::client::attach::Input;
+    use crate::features::terminals::Slot;
+    use crate::terminal::{Size, Terminal};
+    use rune::{Env, Key, KeyEvent, Mods, Runtime, Tx};
+
+    // The app polls every frame, which is when the keyboard goes where it was asked to.
+    fn key_then_poll(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+        let taken = crate::on_key(s, ev, tx);
+        crate::input::poll(s, s.now, tx);
+        taken
+    }
+
+    let mut s = live_terminal_fixture();
     s.open_lead(r("demo-ui"));
     settle_terminal(&mut s);
-    s.open_task(r("demo-api"));
-    assert!(s.escape_task_rail());
-    assert!(s.task_rail.pane().is_none() && s.task_rail_visible());
-    assert!(s.escape_task_rail());
-    assert!(!s.task_rail_visible());
-    assert!(!s.escape_task_rail(), "with no rail, Esc is not taken");
+    assert!(s.take_agent_focus());
+    let (input, mut lead_input) = Input::channel_for_test();
+    let lead = s.terminal_mut_in(Slot::Workspace).expect("the lead is attached");
+    *lead = Terminal::live(Size::DEFAULT, Some(input));
+    lead.set_writable(true);
+
+    let mut rt = Runtime::new(s, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
+    rt.on_key = Some(key_then_poll);
+    rt.frame(1.0);
+    let (x, y) = rt.find("work.task.demo-api").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(1.1);
+    assert!(rt.state.active_task().is_some());
+
+    let focused = |rt: &Runtime<State>| rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key);
+    let escape = |rt: &mut Runtime<State>, at| {
+        rt.key(KeyEvent { key: Key::Escape, mods: Mods::default() });
+        rt.frame(at);
+    };
+    escape(&mut rt, 1.2);
+    assert!(rt.state.task_rail.pane().is_none() && rt.state.task_rail_visible());
+    assert_eq!(focused(&rt).as_deref(), Some("work.task.demo-api"), "the keyboard stays in the rail");
+    escape(&mut rt, 1.3);
+    assert!(!rt.state.task_rail_visible(), "the second Esc closes the rail");
+    assert!(lead_input.try_recv().is_err(), "no Esc reached the lead's agent");
+    assert_eq!(focused(&rt).as_deref(), Some(crate::ui::terminal::FOCUS_KEY), "then the agent has it again");
+    // With no rail, Esc is the agent's.
+    escape(&mut rt, 1.4);
+    assert_eq!(lead_input.try_recv().unwrap().as_ref(), b"\x1b");
 }
 
 #[test]
