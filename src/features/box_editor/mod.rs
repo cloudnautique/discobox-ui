@@ -79,9 +79,10 @@ impl Update {
     /// of one.
     pub fn asked_of(&self) -> Option<(&str, u64)> {
         match self {
-            Update::Opened { intent, .. } => Some((&intent.target.host, intent.generation)),
             Update::Link { result: Ok(d), .. } => Some((&d.host, d.generation)),
-            Update::Discovered { .. } | Update::Link { .. } | Update::Registered(_) => None,
+            // A finished launch always reaches the sheet, which would stay "Running" for ever
+            // otherwise, and lets go of the box it held awake (cc2:H3).
+            Update::Opened { .. } | Update::Discovered { .. } | Update::Link { .. } | Update::Registered(_) => None,
         }
     }
 }
@@ -374,7 +375,10 @@ impl EditorState {
     pub fn opened(&mut self, cx: &mut Cx, mut intent: Intent, result: Result<(), Stage>) -> Opened {
         let release = intent.target.clone();
         if cx.host(&intent.target.host).is_none_or(|h| h.generation() != intent.generation) {
-            self.intent = None;
+            // Only this launch's sheet closes: a newer one is not this answer's to end.
+            if self.intent.as_ref().is_some_and(|i| i.target == intent.target && i.generation == intent.generation) {
+                self.intent = None;
+            }
             return Opened { release, refresh: None };
         }
         let refresh = Some(intent.target.host.clone());

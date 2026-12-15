@@ -141,7 +141,6 @@ impl Msg {
             Msg::Task(u) => Some(u.asked_of()),
             Msg::Extra(u) => u.asked_of(),
             Msg::Usage(r) => Some(r.asked_of()),
-            Msg::PoolResources(target, _) => Some(target.asked_of()),
             Msg::Harness(m) => m.asked_of(),
             Msg::Managers(m) => m.asked_of(),
             Msg::Details(m) => m.asked_of(),
@@ -156,7 +155,10 @@ impl Msg {
             // Replies to what the server already did: recorded by the feature first.
             | Msg::Shell(_)
             | Msg::Boxes(_)
-            | Msg::Onboarding(_) => None,
+            | Msg::Onboarding(_)
+            // The sheet clears its own busy state when the answer comes, so a reply from a
+            // replaced connection must reach it (cc2:H2): it says "reconnected" and unlocks.
+            | Msg::PoolResources(..) => None,
         }
     }
 }

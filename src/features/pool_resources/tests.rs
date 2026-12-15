@@ -116,3 +116,19 @@ fn every_box_of_a_crowded_pool_is_listed_with_its_lead() {
     let child = s.resource_boxes().into_iter().find(|b| b.id == "llms").unwrap();
     assert_eq!(r.lead_title(child), Some("Improve obot.ai AI discoverability"));
 }
+
+/// cc2:H2: the reply of a connection that has since been replaced still unlocks the sheet.
+#[test]
+fn a_reply_after_a_reconnect_unlocks_the_sheet_instead_of_wedging_it() {
+    let mut s = sheet();
+    let target = s.pool_resources.as_ref().unwrap().target.clone();
+    s.pool_resources.as_mut().unwrap().busy = true;
+    s.pool_resources.as_mut().unwrap().clearing = true;
+    *s.hosts[0].generation_mut() += 1;
+
+    let reply = crate::app::Msg::PoolResources(target, Reply::Cache(Ok(Vec::new())));
+    assert!(s.apply(reply, 0.0), "the dispatcher hands it to the sheet");
+    let r = s.pool_resources.as_ref().unwrap();
+    assert!(!r.busy && !r.clearing, "Back and the actions work again");
+    assert!(r.error.as_deref().unwrap_or_default().contains("reconnected"));
+}

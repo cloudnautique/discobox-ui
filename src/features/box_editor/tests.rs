@@ -122,3 +122,48 @@ fn editor_discovery_uses_the_latest_worker_snapshot() {
 fn discover(state: &mut State, id: u64, launchers: Vec<(Editor, PathBuf)>, cli: Option<PathBuf>) -> bool {
     state.apply(crate::app::Msg::Editor(Box::new(Update::Discovered { id, launchers, cli })), 0.0)
 }
+
+/// cc2:H3: a launch answered after its computer reconnected closes the sheet and lets go of the
+/// box, instead of leaving "Running" that cannot be dismissed.
+#[test]
+fn a_launch_answered_after_a_reconnect_does_not_stay_running() {
+    let mut s = editor_fixture();
+    let target = BoxRef::new("fixture", "box");
+    let intent = Intent {
+        target: target.clone(),
+        title: "Fixture box".into(),
+        computer: "Fixture".into(),
+        editor: Editor::VSCode,
+        launcher: PathBuf::new(),
+        generation: s.hosts[0].generation(),
+        project: "project".into(),
+        cli: None,
+        stage: Stage::Running,
+    };
+    s.editor.intent = Some(intent.clone());
+    *s.hosts[0].generation_mut() += 1;
+
+    assert!(s.apply(crate::app::Msg::Editor(Box::new(Update::Opened { intent, result: Ok(()) })), 0.0));
+    assert!(s.editor.intent.is_none(), "the Running sheet is gone");
+}
+
+#[test]
+fn a_late_launch_answer_leaves_a_newer_launch_alone() {
+    let mut s = editor_fixture();
+    let make = |generation, stage| Intent {
+        target: BoxRef::new("fixture", "box"),
+        title: "Fixture box".into(),
+        computer: "Fixture".into(),
+        editor: Editor::VSCode,
+        launcher: PathBuf::new(),
+        generation,
+        project: "project".into(),
+        cli: None,
+        stage,
+    };
+    let old = make(s.hosts[0].generation(), Stage::Running);
+    *s.hosts[0].generation_mut() += 1;
+    s.editor.intent = Some(make(s.hosts[0].generation(), Stage::Running));
+    assert!(s.apply(crate::app::Msg::Editor(Box::new(Update::Opened { intent: old, result: Ok(()) })), 0.0));
+    assert!(s.editor.intent.is_some(), "the launch on the new connection is still running");
+}
