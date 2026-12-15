@@ -268,9 +268,8 @@ fn the_home_cards_controls_change_key_when_the_request_changes() {
     let mut rt = runtime(shell());
     rt.frame(0.25);
     let keys = |rt: &Runtime<State>| ["allow", "deny", "review"].map(|c| key_starting(rt, &format!("home-card-{c}-")));
-    let before = keys(&rt);
-    let review = before[2].clone().expect("the card's Review is drawn");
-    let newest = rt
+    let review = keys(&rt)[2].clone().expect("the card's Review is drawn");
+    let mut newest = rt
         .state
         .approvals
         .rows()
@@ -278,23 +277,38 @@ fn the_home_cards_controls_change_key_when_the_request_changes() {
         .expect("the request the card is for")
         .key
         .clone();
+    // The newest request here asks for more than one repository; make it one the card can answer,
+    // as the demo's plain request is, so Allow once and Deny are drawn on both frames.
+    let plain = rt.state.approvals.rows().find(|r| r.key.id == "demo-request").unwrap().data.clone();
     rt.state.approvals.items_mut_for_test(|i| {
         if i.key == newest {
+            let mut data = plain.clone();
+            data["id"] = i.data["id"].clone();
+            i.data = data;
+            i.key.kind = "credential".into();
+        }
+    });
+    newest.kind = "credential".into();
+    rt.state.approvals.bump_revision();
+    rt.invalidate();
+    rt.frame(0.3);
+    let before = keys(&rt);
+    rt.state.approvals.items_mut_for_test(|i| {
+        if i.key == newest {
+            // Still a request the card can answer: only what it says changes.
             i.data["envName"] = "SOMETHING_ELSE".into();
-            i.data["sandboxId"] = "demo-api".into();
             i.data["title"] = "another request entirely".into();
-            i.data["policy"] = serde_json::json!({"statements": []});
         }
     });
     rt.state.approvals.bump_revision();
     rt.invalidate();
     rt.frame(0.5);
     let after = keys(&rt);
-    assert_ne!(before[2], after[2], "Review keeps its key across a changed request");
-    for i in 0..2 {
-        if before[i].is_some() && after[i].is_some() {
-            assert_ne!(before[i], after[i]);
-        }
+    // All three controls are there on both frames, and none keeps its key.
+    for (i, control) in ["allow", "deny", "review"].iter().enumerate() {
+        let (b, a) = (before[i].as_ref(), after[i].as_ref());
+        let (b, a) = (b.unwrap_or_else(|| panic!("{control} before")), a.unwrap_or_else(|| panic!("{control} after")));
+        assert_ne!(b, a, "{control} keeps its key across a changed request");
     }
 }
 

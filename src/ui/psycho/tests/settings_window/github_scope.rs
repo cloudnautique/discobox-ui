@@ -43,26 +43,38 @@ fn a_remove_or_reconnect_for_another_computer_changes_nothing() {
     assert!(!accounts(&w).iter().any(|a| a.id == row.id), "its own computer's row is removed");
 }
 
-/// P3 (cx3:t1, t10): Reconnect, the ended banner's Reconnect and Remove have keys bound to the
-/// computer and login they were drawn for, and to what the row said.
+/// P3 (cx3:t1, t10), drawn: Reconnect and Remove carry the row's own bind in the key the window
+/// really has, and the ended banner's Reconnect does too once a login has ended.
 #[test]
 fn reconnect_and_remove_keys_follow_the_scope_and_the_row() {
-    let mut w = catalog_window(Tab::Credentials);
+    let w = catalog_window(Tab::Credentials);
     let row = accounts(&w).into_iter().find(|a| a.kind == "user login").unwrap();
-    let again = accounts(&w).into_iter().find(|a| a.id == row.id).unwrap();
-    assert_eq!(row.bind, again.bind, "the same row, the same key");
-    let other_scope = crate::ui::bound::suffix(&["lab\u{1}7\u{1}project", &row.id, &row.login, &row.status, "User"]);
-    assert_ne!(row.bind, other_scope, "another computer's row gets another key");
-    // What the row says is part of it: the login ending changes the key.
-    w.github.break_one();
-    w.tick();
-    w.tick();
-    let ended = accounts(&w).into_iter().find(|a| a.id == row.id);
-    if let Some(ended) = ended.filter(|a| a.status != row.status) {
-        assert_ne!(row.bind, ended.bind);
+    let mut rt = runtime(w, true);
+    let drawn = |rt: &Runtime<Settings>, prefix: &str| -> Vec<String> {
+        rt.elements().into_iter().filter_map(|e| e.key).filter(|k| k.starts_with(prefix)).collect()
+    };
+    for button in ["reconnect", "remove"] {
+        let key = format!("{button}-{}-{}{}", row.scope, row.id, row.bind);
+        assert!(drawn(&rt, &format!("{button}-{}-{}", row.scope, row.id)).contains(&key), "{key}");
     }
-    let github = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/psycho/settings/github.tsx")).unwrap();
-    for needle in ["`reconnect-${a.scope}-${a.id}${a.bind}`", "`remove-${a.scope}-${a.id}${a.bind}`", "${e.bind}"] {
-        assert!(github.contains(needle), "{needle}");
-    }
+    // The login ends: the banner appears with the same discipline, and the row's key moved.
+    rt.state.github.break_one();
+    rt.state.tick();
+    rt.state.tick();
+    rt.invalidate();
+    rt.frame(1.0);
+    rt.frame(1.25);
+    let banner = github_model(&rt.state).ended.expect("a login ended");
+    let key = format!("banner-reconnect-{}-{}{}", banner.scope, banner.id, banner.bind);
+    assert!(drawn(&rt, "banner-reconnect-").contains(&key), "{key} in {:?}", drawn(&rt, "banner-reconnect-"));
+    let ended = accounts(&rt.state).into_iter().find(|a| a.id == row.id).expect("the row");
+    assert_ne!(row.bind, ended.bind, "the row said another thing once its login ended");
+    assert!(
+        drawn(&rt, &format!("remove-{}-{}", ended.scope, ended.id))
+            .contains(&format!("remove-{}-{}{}", ended.scope, ended.id, ended.bind))
+    );
+}
+
+fn github_model(w: &Settings) -> crate::ui::psycho::github::GithubModel {
+    area::model(w).and_then(|m| m.catalog).and_then(|c| c.github).unwrap()
 }

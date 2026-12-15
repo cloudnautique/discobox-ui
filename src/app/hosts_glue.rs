@@ -80,8 +80,8 @@ impl State {
     }
 
     /// Settings › Connections changed while the first-run fallback demo runs. The connections are
-    /// saved to the real preferences file (and only they: the demo's selection and layout never
-    /// are), and once they yield a real computer the demo ends. True when it did.
+    /// saved to the real preferences file, with the look the person picked in the demo (View >
+    /// Classic View) and nothing else of it (its selection, scope and panes never are), and once they yield a real computer the demo ends. True when it did.
     pub(crate) fn leave_fallback_demo(&mut self) -> bool {
         let Some(path) = self.fallback_prefs.clone() else { return false };
         let mut real = match crate::prefs::Prefs::load_from(&path) {

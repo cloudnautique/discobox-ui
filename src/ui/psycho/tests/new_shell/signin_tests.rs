@@ -497,14 +497,16 @@ fn the_sign_in_terminal_replaces_its_loading_text_in_the_same_runtime() {
             panic!("script error: {error}");
         }
         let phase = signin_phase(&rt.state);
-        frames.push((phase, rt.a11y_json().contains("Loading the terminal")));
+        let a11y = rt.a11y_json();
+        frames.push((phase, a11y.contains("Loading the terminal"), a11y.contains('❯')));
     }
-    let signing: Vec<bool> = frames
+    let signing: Vec<(bool, bool)> = frames
         .iter()
-        .filter(|(p, _)| *p == Some(crate::features::harness::Phase::Signing))
-        .map(|(_, loading)| *loading)
+        .filter(|(p, ..)| *p == Some(crate::features::harness::Phase::Signing))
+        .map(|(_, loading, prompt)| (*loading, *prompt))
         .collect();
-    assert!(signing[0], "the first frame has nothing to show yet: {frames:?}");
     assert!(signing.len() >= 2, "{frames:?}");
-    assert!(!signing.last().unwrap(), "the prompt replaced the loading text on a later frame: {frames:?}");
+    assert!(signing[0].0 && !signing[0].1, "the first frame has nothing to show yet: {frames:?}");
+    let last = signing.last().unwrap();
+    assert!(!last.0 && last.1, "the login prompt itself replaced the loading text: {frames:?}");
 }
