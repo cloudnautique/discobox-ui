@@ -1,7 +1,4 @@
-// The new shell's small pieces, in the app's palette roles (docs/design/new-shell/DESIGN.md:
-// greys plus the accent; the wireframes' tokens become `theme::Palette` roles).
 import { hex } from "@rune/ui";
-import type { Child } from "@rune/ui";
 import type { Avatar as AvatarModel } from "../model";
 
 /** A manager's hue and the tint its workers wear (docs/design/act4/tokens.json, `managerHue`). */
@@ -13,8 +10,7 @@ const HUES: Record<string, { base: string; tint: string }> = {
 };
 const HARNESS_HUE = "#b0532f";
 
-/** A rounded square with initials: a manager in its hue, a worker in the hue's tint, a harness in
- * its own colour, any other box neutral. Decorative: the name always sits beside it. */
+/** Decorative initials tinted for a manager, worker, harness, or neutral box. */
 export function Avatar(p: { avatar?: AvatarModel; initials?: string; size?: number; harness?: boolean }) {
   const size = p.size ?? 26;
   const initials = p.initials ?? p.avatar?.initials ?? "";
@@ -37,5 +33,3 @@ export function Tile(p: { children: string; size?: number; dark?: boolean }) {
     </row>
   );
 }
-
-export type { Child };

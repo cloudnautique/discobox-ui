@@ -9,7 +9,7 @@ import { Heading, T } from "../kit/text";
 import { Button, Link } from "../kit/buttons";
 import { Card } from "../kit/cards";
 import { Dot, Pill } from "../kit/indicators";
-import { Tile } from "../shell/kit";
+import { Tile } from "../kit/avatar";
 import { CheckRow, UsageMeter } from "../kit/rows";
 
 const INTRO = "Every box runs a harness: the coding agent that works in it. Here is each one Discobox has, how it signs in, and which one new managers run. Signing one in sets it up for every box that runs it.";

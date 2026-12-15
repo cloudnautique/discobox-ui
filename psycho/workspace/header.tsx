@@ -3,11 +3,11 @@
 // replaced.
 import { dispatch } from "@app";
 import type { ManagerTab, BoxHeaderModel, WorkerTab, WorkspaceHeaderModel } from "../model";
-import { Avatar } from "../shell/kit";
 import { CALLOUT, CALLOUT_MEDIUM, CAPTION, T } from "../kit/text";
 import { Button } from "../kit/buttons";
 import { Dot, Pill, boxAttention, boxRunning } from "../kit/indicators";
 import { Hairline } from "../kit/rows";
+import { Avatar } from "../kit/avatar";
 
 function EditorPicker({ m }: { m: WorkspaceHeaderModel }) {
   const { editor } = m;

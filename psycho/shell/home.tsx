@@ -5,14 +5,13 @@
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
 import type { BoxItem, BriefingRun, HomeComputer, HomeFeedRow, HomeGo, HomeManager, HomeModel, HomeNeed, HomeWorker, NeedCard, AnsweredCard } from "../model";
-import { Avatar } from "./kit";
 import { Heading, T } from "../kit/text";
 import { Button, Link } from "../kit/buttons";
 import { Card } from "../kit/cards";
 import { Note } from "../kit/notes";
 import { Dot, Light, boxAttention, boxRunning } from "../kit/indicators";
 import { FirstRunStep, Hairline, Header } from "../kit/rows";
-import { Avatar } from "../shell/kit";
+import { Avatar } from "../kit/avatar";
 
 /** A box's light, as the sidebar draws it (`lightOf` in sidebar.tsx). */
 function lightOf(b: BoxItem): "attention" | "working" | "done" | "idle" {

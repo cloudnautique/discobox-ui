@@ -2,11 +2,11 @@
 // first, with a rail of who asked and the box's facts.
 import { dispatch } from "@app";
 import type { ActivityModel, Asked, Step } from "../model";
-import { Avatar } from "../shell/kit";
 import { Label, T } from "../kit/text";
 import { Button, Link } from "../kit/buttons";
 import { Card } from "../kit/cards";
 import { ActivityMarker, Pill } from "../kit/indicators";
+import { Avatar } from "../kit/avatar";
 
 function TimelineEntry({ st, last, animate }: { st: Step; last: boolean; animate: boolean }) {
   const r = st.request;

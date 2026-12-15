@@ -8,7 +8,7 @@ import { Button, Link } from "../kit/buttons";
 import { Section } from "../kit/cards";
 import { Dot } from "../kit/indicators";
 import { CheckRow, Hairline } from "../kit/rows";
-import { Tile } from "../shell/kit";
+import { Tile } from "../kit/avatar";
 
 const INTRO = "Every box runs a harness: the coding agent that works in it. Nothing runs without one, so it comes first. Pick one, sign it in, and check that it runs. It then sets you up in a conversation, running in a box of its own, and your managers run it too.";
 const CHECK_HELP = "The check starts a short-lived box on this harness, asks it to say hello, then removes the box. A pass means the harness started, signed in and answered; a failure names the step that failed and why. Fix it and run the check again, or pick another harness.";
