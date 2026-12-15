@@ -216,24 +216,34 @@ pub struct ProposalReply {
 /// dropped, whichever way the copy ended (or never started).
 #[derive(Clone, Debug)]
 pub struct Staged {
-    dir: Arc<tempfile::TempDir>,
+    dir: Arc<std::sync::Mutex<Option<tempfile::TempDir>>>,
+    path: std::path::PathBuf,
     /// Relative paths, in the layout of the manager's repository.
     pub files: Vec<String>,
 }
 
 impl Staged {
     pub fn new(dir: tempfile::TempDir, files: Vec<String>) -> Self {
-        Self { dir: Arc::new(dir), files }
+        let path = dir.path().to_path_buf();
+        Self { dir: Arc::new(std::sync::Mutex::new(Some(dir))), path, files }
     }
 
     pub fn path(&self) -> &std::path::Path {
-        self.dir.path()
+        &self.path
+    }
+
+    /// Stops the folder removing itself, for files the person still needs: a copy that failed.
+    pub fn keep(&self) -> std::path::PathBuf {
+        if let Some(dir) = self.dir.lock().ok().and_then(|mut d| d.take()) {
+            return dir.keep();
+        }
+        self.path.clone()
     }
 }
 
 impl PartialEq for Staged {
     fn eq(&self, other: &Self) -> bool {
-        self.dir.path() == other.dir.path() && self.files == other.files
+        self.path == other.path && self.files == other.files
     }
 }
 
@@ -339,21 +349,52 @@ fn safe_relative(path: &str) -> Option<&str> {
 }
 
 /// Reads the agent's edited files out of its box into a local folder, keeping their layout.
+///
+/// Every file the proposal lists is copied whole, byte for byte; if any can't be (it isn't a plain
+/// path, can't be read, changed while it was read, or isn't a regular file) the whole staging
+/// fails with the name of that file, so a manager is never made from a partial or altered set.
 async fn stage_files(access: Access, files: &[String]) -> Result<Option<Staged>> {
-    let mut read = Vec::new();
-    for file in files.iter().filter_map(|f| safe_relative(f)) {
-        if let Ok(text) = super::manager_files::prefix(&access, &format!("{FILES_DIR}/{file}"), 256_000).await {
-            read.push((file.to_owned(), text));
+    use crate::client::ClientError;
+    use crate::client::files::{FileOp, FileReply};
+    let dir = stage_dir()?;
+    let mut kept = Vec::new();
+    for listed in files {
+        let name = safe_relative(listed)
+            .ok_or_else(|| ClientError::new(format!("{listed} is not a plain path inside the repository.")))?;
+        let fail = |why: &str| ClientError::new(format!("Couldn’t read {name} from the Getting started box: {why}"));
+        let remote = format!("{FILES_DIR}/{name}");
+        let FileReply::Metadata(Some(before)) =
+            access.request(&remote, FileOp::Stat).await.map_err(|e| fail(&e.message))?
+        else {
+            return Err(fail("it isn’t there."));
+        };
+        if before.kind != "file" {
+            return Err(fail("it isn’t a regular file."));
         }
+        let local = dir.path().join(name);
+        if let Some(parent) = local.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| fail(&e.to_string()))?;
+        }
+        let reply = access
+            .request(&remote, FileOp::Download { dest: local.clone(), limit: None })
+            .await
+            .map_err(|e| fail(&e.message))?;
+        let FileReply::Bytes(count) = reply else { return Err(fail("the download wasn’t confirmed.")) };
+        let after = match access.request(&remote, FileOp::Stat).await.map_err(|e| fail(&e.message))? {
+            FileReply::Metadata(entry) => entry,
+            _ => None,
+        };
+        if count != before.size || after.is_none_or(|a| a.version != before.version || a.kind != "file") {
+            return Err(fail("it changed while it was being read."));
+        }
+        kept.push(name.to_owned());
     }
-    write_staged(read)
+    Ok((!kept.is_empty()).then(|| Staged::new(dir, kept)))
 }
 
-/// Writes what was read into a fresh folder only this user can open, with a name nobody can
-/// predict, that removes itself if anything fails or the result is dropped. Each path is checked
-/// again here, so no caller can write outside the folder.
-fn write_staged(read: Vec<(String, String)>) -> Result<Option<Staged>> {
-    let io = |e: std::io::Error| crate::client::ClientError::new(e.to_string());
+/// A fresh folder only this user can open, with a name nobody can predict, that removes itself
+/// when dropped.
+fn stage_dir() -> Result<tempfile::TempDir> {
     let mut builder = tempfile::Builder::new();
     builder.prefix("discobox-onboarding-");
     #[cfg(unix)]
@@ -361,18 +402,7 @@ fn write_staged(read: Vec<(String, String)>) -> Result<Option<Staged>> {
         use std::os::unix::fs::PermissionsExt;
         builder.permissions(std::fs::Permissions::from_mode(0o700));
     }
-    let dir = builder.tempdir().map_err(io)?;
-    let mut kept = Vec::new();
-    for (file, text) in read {
-        let Some(file) = safe_relative(&file) else { continue };
-        let local = dir.path().join(file);
-        if let Some(parent) = local.parent() {
-            std::fs::create_dir_all(parent).map_err(io)?;
-        }
-        std::fs::write(&local, text).map_err(io)?;
-        kept.push(file.to_owned());
-    }
-    Ok((!kept.is_empty()).then(|| Staged::new(dir, kept)))
+    builder.tempdir().map_err(|e| crate::client::ClientError::new(e.to_string()))
 }
 
 /// Puts each staged file at its path in the manager's workspace, replacing what is there.
@@ -1193,13 +1223,21 @@ impl State {
         let (repo, project) = (proposal.repo.clone(), request.project_id.clone().unwrap_or_default());
         let reach = super::github_access::Reach::of(&proposal);
         self.jobs.spawn(move || {
-            let staged = stage_from.and_then(|(access, files)| {
-                crate::net::transport::runtime().block_on(stage_files(access, &files)).ok().flatten()
-            });
-            // The secret (from a pasted token) is made first; the box then carries its binding.
-            let (made, created) =
-                super::github_access::create_with_access(&*client, &project, &repo, &reach, request, plan);
-            let result = created.and_then(|body| decode::<Sandbox>(Operation::CreateBox, &body));
+            // The files come first, whole: if any can't be read, no manager is made and the Getting
+            // started box (which holds them) is left alone.
+            let staged = match stage_from {
+                Some((access, files)) => crate::net::transport::runtime().block_on(stage_files(access, &files)),
+                None => Ok(None),
+            };
+            let (staged, made, result) = match staged {
+                Err(e) => (None, None, Err(e)),
+                Ok(staged) => {
+                    // The secret (from a pasted token) is made first; the box then carries its binding.
+                    let (made, created) =
+                        super::github_access::create_with_access(&*client, &project, &repo, &reach, request, plan);
+                    (staged, made, created.and_then(|body| decode::<Sandbox>(Operation::CreateBox, &body)))
+                }
+            };
             Msg::ManagerCreated(Box::new(CreatedReply { host, generation, source, proposal, staged, made, result }))
         });
     }
@@ -1254,11 +1292,19 @@ impl State {
             }
             // One try: the person is told, and the files stay in the Getting started box's folder.
             Err(e) => {
-                o.staged = None;
-                o.files_note = Some(format!(
-                    "Couldn’t copy the edited files into the manager. {} They are still in {FILES_DIR} of the Getting started box.",
-                    e.message
-                ));
+                // The folder stays, so nothing the agent edited is lost with a failed copy.
+                let saved = o.staged.take().map(|s| s.keep());
+                o.files_note = Some(match saved {
+                    Some(path) => format!(
+                        "Couldn’t copy the edited files into the manager. {} They are saved in {} on this computer, and still in {FILES_DIR} of the Getting started box.",
+                        e.message,
+                        path.display()
+                    ),
+                    None => format!(
+                        "Couldn’t copy the edited files into the manager. {} They are still in {FILES_DIR} of the Getting started box.",
+                        e.message
+                    ),
+                });
             }
         }
     }
@@ -1480,6 +1526,7 @@ mod tests {
     use super::{Proposal, ProposalReply};
     use crate::app::{BoxRef, State};
     use crate::prefs::Prefs;
+    use std::sync::Arc;
 
     fn reply(s: &State, found: Option<Proposal>) -> ProposalReply {
         let agent = s.shell.onboarding.agent.clone().unwrap_or_else(|| BoxRef::new("demo", "demo-api"));
@@ -1540,13 +1587,11 @@ mod tests {
 
     #[test]
     fn staged_files_live_in_a_private_unpredictable_folder_that_goes_with_them() {
-        let read = || vec![("roles/x.json".to_owned(), "{}".to_owned()), ("../escape".to_owned(), "no".to_owned())];
-        let a = super::write_staged(read()).unwrap().unwrap();
-        let b = super::write_staged(read()).unwrap().unwrap();
+        let stage = || super::Staged::new(super::stage_dir().unwrap(), vec!["roles/x.json".into()]);
+        let (a, b) = (stage(), stage());
         assert_ne!(a.path(), b.path(), "every staging gets its own folder");
-        assert_eq!(a.files, ["roles/x.json"], "a path that leaves the folder is not written");
-        assert_eq!(std::fs::read_to_string(a.path().join("roles/x.json")).unwrap(), "{}");
-        assert!(!a.path().parent().unwrap().join("escape").exists());
+        std::fs::create_dir_all(a.path().join("roles")).unwrap();
+        std::fs::write(a.path().join("roles/x.json"), "{}").unwrap();
         // Not the name an earlier build used, which another user could have planted a link at.
         assert!(!a.path().ends_with("discobox-onboarding-demo-api"));
         #[cfg(unix)]
@@ -1562,9 +1607,63 @@ mod tests {
         assert!(pa.exists(), "a copy in use keeps it");
         drop(copy);
         assert!(!pa.exists(), "the last drop removes it");
+        // Unless it is kept for the person, after a copy that failed.
+        let kept = b.keep();
         drop(b);
-        assert!(!pb.exists());
-        assert!(super::write_staged(vec![("../x".into(), String::new())]).unwrap().is_none());
+        assert_eq!(kept, pb);
+        assert!(pb.exists(), "a kept folder stays");
+        std::fs::remove_dir_all(pb).unwrap();
+    }
+
+    /// Everything the agent listed arrives whole and unaltered, and anything that can't makes the
+    /// staging fail by name instead of leaving a partial set behind.
+    #[test]
+    fn staging_copies_every_listed_file_whole_or_fails_by_name() {
+        use crate::client::DemoClient;
+        use crate::client::files::FileOp;
+        let client: crate::client::SharedClient = Arc::new(DemoClient::new(false));
+        let access = || crate::files::transfer::Access {
+            client: client.clone(),
+            project: "demo".into(),
+            sandbox: "demo-manager".into(),
+            progress: Arc::new(|_| {}),
+        };
+        let rt = crate::net::transport::runtime();
+        // What the agent left in its box: text, bytes that aren't text, and one over the old
+        // 256,000-byte preview limit.
+        let big: Vec<u8> = (0..300_000u32).map(|i| (i % 251) as u8).collect();
+        let binary = vec![0u8, 255, 128, 1, 0, 200];
+        let local = tempfile::tempdir().unwrap();
+        for (name, bytes) in
+            [("manager.yaml", b"name: m\n".to_vec()), ("big.bin", big.clone()), ("bin.dat", binary.clone())]
+        {
+            std::fs::write(local.path().join(name), bytes).unwrap();
+        }
+        rt.block_on(async {
+            for dir in ["~/.discobox", "~/.discobox/proposals", super::FILES_DIR] {
+                access().request(dir, FileOp::Mkdir).await.unwrap();
+            }
+            let files = ["manager.yaml", "big.bin", "bin.dat"].map(|n| local.path().join(n)).to_vec();
+            access().upload(files, super::FILES_DIR, false).await.unwrap();
+        });
+        let listed: Vec<String> = ["manager.yaml", "big.bin", "bin.dat"].map(String::from).to_vec();
+        let staged = rt.block_on(super::stage_files(access(), &listed)).unwrap().unwrap();
+        assert_eq!(staged.files, listed);
+        assert_eq!(std::fs::read(staged.path().join("big.bin")).unwrap(), big, "a large file is whole");
+        assert_eq!(std::fs::read(staged.path().join("bin.dat")).unwrap(), binary, "bytes are not made text");
+        assert_eq!(std::fs::read_to_string(staged.path().join("manager.yaml")).unwrap(), "name: m\n");
+        let folder = staged.path().to_path_buf();
+
+        // One listed file is missing: nothing is staged, the file is named, and the folder is gone.
+        let mut with_missing = listed.clone();
+        with_missing.push("gone.md".into());
+        let e = rt.block_on(super::stage_files(access(), &with_missing)).expect_err("a missing file fails");
+        assert!(e.message.contains("gone.md"), "{}", e.message);
+        // So is a path that isn't plain.
+        let e = rt.block_on(super::stage_files(access(), &["../x".into()])).expect_err("an unsafe path fails");
+        assert!(e.message.contains("../x"), "{}", e.message);
+        drop(staged);
+        assert!(!folder.exists());
     }
 
     #[test]

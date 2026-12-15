@@ -5771,7 +5771,10 @@ mod new_shell {
         assert!(note.starts_with("Couldn’t copy the edited files into the manager."), "{note}");
         s.tick(12.0);
         assert_eq!(s.shell.onboarding.files_note.as_deref(), Some(note.as_str()), "and it is not tried again");
-        assert!(!dir.exists(), "the local copy is removed");
+        // A failed copy keeps the files, and says where, rather than deleting what the agent edited.
+        assert!(dir.exists(), "the local copy is kept after a failed copy");
+        assert!(note.contains(&dir.display().to_string()), "and the note says where: {note}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     fn scene_of(s: &mut State) -> String {
