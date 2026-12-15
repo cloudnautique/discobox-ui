@@ -401,3 +401,35 @@ fn the_panels_usage_link_and_the_tabs_open_the_usage_tab() {
     press(&mut rt, "panel-usage");
     assert_eq!(rt.state.shell.page, crate::app::shell::Page::Harnesses(crate::app::shell::HarnessTab::Usage));
 }
+
+/// The default harness can't sign out, so its settings (saved login, configuration, new-box
+/// defaults) were unreachable from the new shell. Every card has *Settings…*, always enabled,
+/// and it names that harness on that card's computer.
+#[test]
+fn every_harness_card_opens_that_harnesses_settings_even_the_default() {
+    let mut s = harnesses_page();
+    for t in 0..4 {
+        s.tick(500.0 + f64::from(t) * 70.0);
+    }
+    let cards = crate::ui::psycho::harnesses::model(&s, crate::app::shell::HarnessTab::Harnesses, false, 1300.0).cards;
+    assert!(cards.iter().any(|c| c.is_default), "the demo has a default harness");
+    let mut rt = runtime(s);
+    for c in &cards {
+        let key = format!("harness-settings-{}-{}", c.host, c.id);
+        let (button, _) = rt.presented(&key).unwrap_or_else(|| panic!("{} has no Settings… button", c.name));
+        // It sits inside its card, whose row of buttons now has one more.
+        let (card, _) = rt.presented(&format!("harness-card-{}-{}", c.host, c.id)).expect("the card");
+        assert!(
+            button[0] >= card[0] && button[0] + button[2] <= card[0] + card[2] + 0.5,
+            "{}: the button {button:?} is outside its card {card:?}",
+            c.name
+        );
+        let (snapshot, host, id, name) = crate::settings::harness_settings_request(&rt.state, &c.host, &c.id)
+            .unwrap_or_else(|| panic!("{} has no settings to open", c.name));
+        assert_eq!((host.as_str(), id.as_str(), name.as_str()), (c.host.as_str(), c.id.as_str(), c.name.as_str()));
+        assert_eq!(snapshot.active_host.as_deref(), Some(c.host.as_str()));
+    }
+    // A harness the computer doesn't list has none.
+    assert!(crate::settings::harness_settings_request(&rt.state, "demo", "nope").is_none());
+    press(&mut rt, "harness-settings-demo-demo-harness");
+}

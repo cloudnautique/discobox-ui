@@ -371,6 +371,7 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::HarnessMakeDefault { .. }
         | Action::HarnessRunCheck { .. }
         | Action::HarnessManage {}
+        | Action::HarnessSettings { .. }
         | Action::HarnessSignIn { .. }
         | Action::SignInSave {}
         | Action::SignInCancel {}

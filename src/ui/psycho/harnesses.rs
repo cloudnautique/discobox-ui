@@ -322,6 +322,7 @@ pub fn apply(s: &mut State, action: Action) {
         Action::SignInSave {} => s.save_sign_in(),
         Action::SignInCancel {} => s.cancel_sign_in(),
         Action::SignInRetry {} => s.retry_sign_in(),
+        Action::HarnessSettings { host, id } => crate::settings::open_harness_settings(s, &host, &id),
         Action::HarnessManage {} => crate::settings::open(s, Some(crate::settings::Tab::Harnesses)),
         _ => {}
     }

@@ -61,6 +61,7 @@ function Card({ c }: { c: HarnessCard }) {
           </row>
           <text {...T.caption} noWrap truncate>{c.computer !== undefined ? `${c.status} · ${c.computer}` : c.status}</text>
         </col>
+        <Btn k={key("settings")} kind="ghost" onPress={() => dispatch({ type: "harnessSettings", host: c.host, id: c.id })}>Settings…</Btn>
       </row>
       <row w="full" gap={6} align="center">
         {!c.setUp

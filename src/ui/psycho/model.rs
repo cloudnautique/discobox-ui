@@ -410,6 +410,11 @@ pub enum Action {
     },
     /// *Set up* and *Sign out*: harness management, where a harness signs out.
     HarnessManage {},
+    /// *Settings…* on a harness card: harness management for that harness on that computer.
+    HarnessSettings {
+        host: String,
+        id: String,
+    },
     // Signing a harness in (`signin.rs`).
     /// *Sign X in*: a box of its own on the harness, with its terminal live.
     HarnessSignIn {
