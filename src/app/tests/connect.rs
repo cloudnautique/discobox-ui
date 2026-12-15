@@ -529,15 +529,24 @@ fn the_dispatcher_alone_drops_an_answer_for_a_replaced_connection_and_lets_the_r
         generation,
         result: Err(crate::client::ClientError::new("late")),
     };
-    // Asked of the standing connection: applied (it is only the handler that may still decline).
-    assert_eq!(delivered(generation).asked_of(), Some(("local", generation)));
-    assert!(s.apply(delivered(generation), 0.0));
+    // A delivery the server took is noted whichever connection brings the answer (rule 1).
+    assert_eq!(delivered(generation).asked_of(), None);
+    assert!(s.apply(delivered(generation + 1), 0.0));
     assert!(!s.source_deliveries.is_empty(), "a feature saw it");
     s.source_deliveries.clear();
-    // Asked of one that has been replaced: dropped before any feature sees it.
-    assert!(!s.apply(delivered(generation + 1), 0.0));
-    assert!(!s.apply(delivered(generation.wrapping_sub(1)), 0.0));
-    assert!(s.source_deliveries.is_empty(), "no feature saw it");
+    // What is read for display only, from a connection that has been replaced, is dropped before
+    // any feature sees it.
+    let read = |generation| {
+        Msg::NewBox(crate::features::new_box::Update::Catalog {
+            ticket: 0,
+            host: "local".into(),
+            generation,
+            result: Err(crate::client::ClientError::new("late")),
+        })
+    };
+    assert_eq!(read(generation).asked_of(), Some(("local", generation)));
+    assert!(!s.apply(read(generation + 1), 0.0));
+    assert!(!s.apply(read(generation.wrapping_sub(1)), 0.0));
 
     // What reports a change the server already made names no connection, so the feature records it.
     let done = Msg::Boxes(Box::new(crate::features::boxes::BoxesMsg::Done {

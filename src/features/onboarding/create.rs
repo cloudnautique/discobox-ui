@@ -188,6 +188,8 @@ impl Onboarding {
                 let tags = reply.tags.clone();
                 let named = !meta_missing(&b, &name, &tags);
                 cx.emit(Effect::BoxMade { host: reply.host.clone(), generation: live, sandbox: Box::new(b) });
+                // A manager made from a repository waits for the server to take it (cx2:t14).
+                cx.emit(Effect::DeliverSource(target.clone()));
                 if !current {
                     self.note_orphaned(cx, true, &reply.proposal.name, &reply.made, &reply.staged);
                 }

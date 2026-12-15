@@ -1,0 +1,101 @@
+//! Replies to a create the server already performed reach their feature after a reconnect
+//! (rule 1: cc2:H4, cx2:t15, cx2:t70).
+
+use super::*;
+use crate::client::Client;
+use crate::features::new_box::ManagerAccess;
+use crate::ledger::Purpose;
+use serde_json::json;
+use std::sync::Mutex;
+
+/// A server whose boxes wait for their source, and which says what it was asked.
+struct Caching {
+    demo: DemoClient,
+    seen: Mutex<Vec<(Operation, Option<String>)>>,
+}
+
+impl Client for Caching {
+    fn perform(&self, request: &Request) -> crate::client::Result<Vec<u8>> {
+        self.seen.lock().unwrap().push((request.operation, request.sandbox_id.clone()));
+        match request.operation {
+            Operation::CreateBox => {
+                let mut b: serde_json::Value = serde_json::from_slice(&self.demo.perform(request)?).expect("box");
+                b["config"]["source"] =
+                    json!({"kind": "git", "slug": "p", "delivery": "cache", "url": "https://example.test/o/p.git"});
+                b["runtime"] = json!({"state": "awaiting_source"});
+                Ok(serde_json::to_vec(&b).unwrap())
+            }
+            Operation::DeliverSource => Ok(b"{}".to_vec()),
+            _ => self.demo.perform(request),
+        }
+    }
+}
+
+fn lab() -> (State, Arc<Caching>) {
+    let server = Arc::new(Caching { demo: DemoClient::new(false), seen: Mutex::new(Vec::new()) });
+    let address = "discobox://d1-dtztd73-fe72z95-54a1b3e-nfj0xh3-dw4rebf-6ep2hhn-ebaqm88-eewbp0v";
+    let s = connected(vec![Host::new("lab", "Lab", address, false, server.clone())], Prefs::default());
+    (s, server)
+}
+
+fn delivered(server: &Caching) -> usize {
+    server.seen.lock().unwrap().iter().filter(|(op, _)| *op == Operation::DeliverSource).count()
+}
+
+/// The Create is answered over a connection that has since been replaced: the box is recorded,
+/// listed, selected and delivered, and the sheet is not left on "Creating…".
+#[test]
+fn a_new_box_answered_after_a_reconnect_is_recorded_shown_and_delivered() {
+    let (mut s, server) = lab();
+    s.open_new_box();
+    s.tick(0.0);
+    let d = s.new_box.as_mut().unwrap();
+    d.repository = TextEdit::new("example/project");
+    d.manager = ManagerAccess::On;
+    s.create_new_box();
+    assert!(s.new_box.as_ref().unwrap().creating);
+    *s.hosts.find_mut("lab").unwrap().generation_mut() += 1;
+    for _ in 0..4 {
+        s.tick(0.0);
+    }
+
+    assert!(s.new_box.is_none(), "the sheet is done");
+    let key = s.host("lab").unwrap().server_key();
+    assert!(s.ledger.has(&key, "demo-new-1", Purpose::Manager), "recorded first");
+    assert_eq!(s.selected_box().map(|(_, b)| b.id.clone()).as_deref(), Some("demo-new-1"));
+    assert_eq!(delivered(&server), 1, "its repository is delivered");
+}
+
+/// The sheet was closed while the server worked: the box is still listed and delivered.
+#[test]
+fn a_new_box_answered_after_its_sheet_closed_is_still_listed_and_delivered() {
+    let (mut s, server) = lab();
+    s.open_new_box();
+    s.tick(0.0);
+    s.new_box.as_mut().unwrap().repository = TextEdit::new("example/project");
+    s.create_new_box();
+    s.new_box = None;
+    for _ in 0..4 {
+        s.tick(0.0);
+    }
+    assert!(s.host("lab").unwrap().boxes().iter().any(|b| b.id == "demo-new-1"));
+    assert_eq!(delivered(&server), 1);
+}
+
+/// A delivery answered on a replaced connection still ends "Delivering".
+#[test]
+fn a_source_delivery_answered_after_a_reconnect_is_noted() {
+    use crate::features::new_box::SourceDelivery;
+    let (mut s, _) = lab();
+    let target = BoxRef::new("lab", "demo-ui");
+    let generation = s.host("lab").unwrap().generation();
+    s.source_deliveries.insert(target.clone(), SourceDelivery::Delivering);
+    *s.hosts.find_mut("lab").unwrap().generation_mut() += 1;
+    let done = |result| Msg::SourceDelivered { target: target.clone(), generation, result };
+    assert!(s.apply(done(Ok(())), 0.0));
+    assert!(!s.source_deliveries.contains_key(&target));
+
+    s.source_deliveries.insert(target.clone(), SourceDelivery::Delivering);
+    assert!(s.apply(done(Err(crate::client::ClientError::new("no"))), 0.0));
+    assert_eq!(s.source_deliveries.get(&target), Some(&SourceDelivery::Failed("no".into())));
+}

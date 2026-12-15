@@ -74,14 +74,15 @@ impl NewBox {
         }
         let Some(h) = cx.host(&self.host) else { return };
         let Some(api) = h.api() else { return };
-        let (ticket, host, generation) = (self.ticket, h.id().to_owned(), h.generation());
+        let (ticket, host, generation, server) = (self.ticket, h.id().to_owned(), h.generation(), h.server_key());
+        let manager = self.manager(&cx.view());
         let Ok(payload) = self.secret_payload() else { return };
         let new = crate::api::NewBox {
             harness: Some(self.harness.clone()),
             pool: self.destination().map(str::to_string),
             repository: Some(self.repository.text.trim().into()),
             prompt: Some(self.prompt.text.clone()),
-            discobox_api: self.manager(&cx.view()).then_some(true),
+            discobox_api: manager.then_some(true),
             payload,
             ..Default::default()
         };
@@ -89,7 +90,7 @@ impl NewBox {
         self.error = None;
         cx.spawn(move || {
             let result = api.boxes().create(new).map(Box::new).map_err(ClientError::from);
-            Msg::NewBox(Update::Created { ticket, host, generation, result })
+            Msg::NewBox(Update::Created { ticket, host, generation, server, manager, result })
         });
     }
 

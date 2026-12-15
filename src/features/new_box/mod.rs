@@ -154,15 +154,31 @@ impl NewBox {
 }
 
 pub enum Update {
-    Catalog { ticket: u64, host: String, generation: u64, result: Result<Catalog> },
-    Created { ticket: u64, host: String, generation: u64, result: Result<Box<Sandbox>> },
+    Catalog {
+        ticket: u64,
+        host: String,
+        generation: u64,
+        result: Result<Catalog>,
+    },
+    /// `server` is who the computer was when the box was asked for, and `manager` whether it was
+    /// asked for with the manager API.
+    Created {
+        ticket: u64,
+        host: String,
+        generation: u64,
+        server: String,
+        manager: bool,
+        result: Result<Box<Sandbox>>,
+    },
 }
 
 impl Update {
-    /// The connection it was asked of.
-    pub fn asked_of(&self) -> (&str, u64) {
+    /// The connection it was asked of, for what is only wanted while that connection stands. A
+    /// create is not: the server made the box, so it is recorded whichever connection answers.
+    pub fn asked_of(&self) -> Option<(&str, u64)> {
         match self {
-            Update::Catalog { host, generation, .. } | Update::Created { host, generation, .. } => (host, *generation),
+            Update::Catalog { host, generation, .. } => Some((host, *generation)),
+            Update::Created { .. } => None,
         }
     }
 }

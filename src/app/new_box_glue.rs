@@ -80,7 +80,7 @@ impl State {
         self.settle();
     }
 
-    fn deliver_source(&mut self, target: &BoxRef) {
+    pub(super) fn deliver_source(&mut self, target: &BoxRef) {
         let mut cx = crate::cx!(self);
         deliver_source(&mut cx, &mut self.source_deliveries, target);
         self.settle();
@@ -103,18 +103,53 @@ impl State {
         let (ticket, host) = match &update {
             Update::Catalog { ticket, host, .. } | Update::Created { ticket, host, .. } => (*ticket, host.clone()),
         };
+        // The server made the box, so it is recorded first, whichever connection brings the news
+        // (rule 1); only then is it decided what to show.
+        if let Update::Created { server, manager: true, result: Ok(b), .. } = &update {
+            let mut cx = crate::cx!(self);
+            cx.record_made(server.clone(), b.id.clone(), crate::ledger::Purpose::Manager);
+            self.settle();
+        }
+        let created_on = match &update {
+            Update::Created { server, .. } => Some(server.clone()),
+            Update::Catalog { .. } => None,
+        };
+        let connected = self.host(&host).is_some_and(|h| h.connection().is_connected());
+        if created_on.is_none() && !connected {
+            return;
+        }
+        let draft = self.new_box.as_mut().filter(|d| d.ticket() == ticket);
+        let ours = draft.is_some();
+        let made = match draft {
+            Some(d) => d.apply(update).inspect(|_| self.new_box = None),
+            // The sheet was closed or replaced while the server worked: the box is still there.
+            None => match update {
+                Update::Created { host, result: Ok(b), .. } => Some((host, b)),
+                _ => None,
+            },
+        };
+        let Some((host, box_)) = made else { return };
+        let target = BoxRef::new(&host, &box_.id);
+        // On the same server the box is listed, whichever connection made it; on a replaced one
+        // (another server answering to the name) it isn't ours to show.
+        let same = self.host(&host).is_some_and(|h| created_on.as_deref() == Some(h.server_key().as_str()));
+        if !same {
+            self.notice = Some((
+                format!("The box {} was made, but its computer has changed. Refresh to find it.", box_.id),
+                true,
+            ));
+            return;
+        }
+        self.hosts.box_created(&host, *box_);
         if !self.host(&host).is_some_and(|h| h.connection().is_connected()) {
             return;
         }
-        let Some(d) = self.new_box.as_mut().filter(|d| d.ticket() == ticket) else { return };
-        let Some((host, box_)) = d.apply(update) else { return };
-        self.new_box = None;
-        let target = BoxRef::new(&host, &box_.id);
-        self.hosts.box_created(&host, *box_);
         if self.prefs.scope.as_ref().is_some_and(|scope| scope != &host) {
             self.set_scope(Some(host.clone()));
         }
-        self.select_preview(target.clone());
+        if ours {
+            self.select_preview(target.clone());
+        }
         self.deliver_source(&target);
         self.refresh_host(&host);
     }

@@ -132,3 +132,46 @@ fn a_naming_answered_over_a_new_connection_ends_creating() {
     assert!(!s.onboarding.creating, "the card isn't stuck on Creating…");
     assert_eq!(s.onboarding.created, Some(BoxRef::new("demo", &known)));
 }
+
+/// A manager made from a repository waits in `awaiting_source` until the server is asked to take
+/// it: the onboarding create asks, as the New box sheet does (cx2:t14, t88).
+#[test]
+fn a_manager_made_from_a_cached_repository_has_its_source_delivered() {
+    use crate::client::{Client, Operation, Request};
+    use std::sync::Mutex;
+
+    struct Recording {
+        demo: crate::client::DemoClient,
+        delivered: Mutex<Vec<Option<String>>>,
+    }
+    impl Client for Recording {
+        fn perform(&self, request: &Request) -> crate::client::Result<Vec<u8>> {
+            if request.operation == Operation::DeliverSource {
+                self.delivered.lock().unwrap().push(request.sandbox_id.clone());
+                return Ok(b"{}".to_vec());
+            }
+            self.demo.perform(request)
+        }
+    }
+
+    let server = Arc::new(Recording { demo: crate::client::DemoClient::new(false), delivered: Mutex::new(Vec::new()) });
+    let host = crate::app::Host::new("demo", "Demo computer", "demo://", true, server.clone());
+    let mut s = State::new(vec![host], Prefs::default());
+    s.jobs.set_inline(true);
+    s.connect_all();
+    s.tick(0.0);
+    s.tick(0.0);
+    let (mut reply, _folder) = creating(&mut s);
+    reply.result = reply.result.map(|mut b| {
+        b.config.source =
+            Some(serde_json::json!({"kind": "git", "delivery": "cache", "url": "https://example.test/o/p.git"}));
+        b
+    });
+    // After a reconnect too: the delivery is asked of the connection that stands.
+    *s.hosts[0].generation_mut() += 1;
+    s.apply_manager_created(reply);
+    for _ in 0..3 {
+        s.tick(0.0);
+    }
+    assert_eq!(*server.delivered.lock().unwrap(), vec![Some("demo-new-manager".to_owned())]);
+}

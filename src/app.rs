@@ -135,8 +135,7 @@ impl Msg {
         match self {
             Msg::Github(m) => Some((&m.scope().host, m.scope().generation)),
             Msg::Host(scope, _) => Some((&scope.host, scope.generation)),
-            Msg::NewBox(u) => Some(u.asked_of()),
-            Msg::SourceDelivered { target, generation, .. } => Some((&target.host, *generation)),
+            Msg::NewBox(u) => u.asked_of(),
             Msg::Notifications(r) => Some(r.asked_of()),
             Msg::Task(u) => Some(u.asked_of()),
             Msg::Extra(u) => u.asked_of(),
@@ -156,6 +155,8 @@ impl Msg {
             | Msg::Shell(_)
             | Msg::Boxes(_)
             | Msg::Onboarding(_)
+            // A delivery the server took is noted, or its failure is said, on any connection.
+            | Msg::SourceDelivered { .. }
             // The sheet clears its own busy state when the answer comes, so a reply from a
             // replaced connection must reach it (cc2:H2): it says "reconnected" and unlocks.
             | Msg::PoolResources(..) => None,

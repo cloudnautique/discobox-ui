@@ -88,6 +88,8 @@ pub enum Effect {
     HostLink { host: String, disconnected: bool },
     /// A computer's inventory landed or changed: the selection, notifications and Home catch up.
     InventoryRead { host: String, now: f64 },
+    /// A box that was just made may hold its repository in the server's cache: see it delivered.
+    DeliverSource(BoxRef),
     /// A computer's list changed in a way the approvals queue should look at.
     ApprovalsInventory { host: String, now: f64 },
     /// A computer's project is known: notifications can subscribe to it.

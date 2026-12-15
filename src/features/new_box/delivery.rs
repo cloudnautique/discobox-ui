@@ -40,20 +40,19 @@ pub fn deliver_source(cx: &mut Cx, deliveries: &mut HashMap<BoxRef, SourceDelive
     });
 }
 
-/// The answer to a delivery: true when the computer's inventory should be read again.
+/// The answer to a delivery: true when the computer's inventory should be read again. The
+/// server's answer is noted whichever connection brings it, or "Delivering" would never end.
 pub fn delivered(
     cx: &Cx,
     deliveries: &mut HashMap<BoxRef, SourceDelivery>,
     target: BoxRef,
     result: Result<()>,
 ) -> bool {
-    if !cx.host(&target.host).is_some_and(|h| h.connection().is_connected()) {
-        return false;
-    }
+    let connected = cx.host(&target.host).is_some_and(|h| h.connection().is_connected());
     match result {
         Ok(()) => {
             deliveries.remove(&target);
-            true
+            connected
         }
         Err(e) => {
             deliveries.insert(target, SourceDelivery::Failed(e.message));

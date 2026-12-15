@@ -63,6 +63,7 @@ impl State {
             Effect::BoxAction(target, action) => self.box_action(&target, action, None),
             Effect::Destroy(destruction) => self.boxing(|b, cx| b.destroy(cx, destruction)),
             Effect::BoxMade { host, generation, sandbox } => self.hosts.box_made(&host, generation, *sandbox),
+            Effect::DeliverSource(target) => self.deliver_source(&target),
             Effect::OpenChosen(target) => {
                 if self.prefs.scope.as_ref().is_some_and(|s| *s != target.host) {
                     self.set_scope(None);
