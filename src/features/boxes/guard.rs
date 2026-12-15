@@ -2,46 +2,9 @@
 //! every other file states a literal action that isn't `archive` or `purge`. The scan is a function
 //! of (path, text) pairs so the tests can show it catching what the old literal search missed.
 
-use std::path::Path;
+use crate::source_scan::{is_test_file, sources, without_test_code};
 
 const HOME: &str = "src/api/destroy.rs";
-
-/// `text` without the items under `#[cfg(test)]` (a module, a function or a use), so test code that
-/// archives a demo box isn't flagged but everything after it in the file still is.
-fn without_test_code(text: &str) -> String {
-    let mut out = String::new();
-    let mut rest = text;
-    while let Some(at) = rest.find("#[cfg(test)]") {
-        out.push_str(&rest[..at]);
-        let after = &rest[at + "#[cfg(test)]".len()..];
-        let (mut depth, mut end) = (0usize, after.len());
-        for (i, c) in after.char_indices() {
-            match c {
-                ';' if depth == 0 => {
-                    end = i + 1;
-                    break;
-                }
-                '{' => depth += 1,
-                '}' => {
-                    depth = depth.saturating_sub(1);
-                    if depth == 0 {
-                        end = i + 1;
-                        break;
-                    }
-                }
-                _ => {}
-            }
-        }
-        rest = &after[end..];
-    }
-    out.push_str(rest);
-    out
-}
-
-/// Files compiled only under test: a `tests` directory or a `tests.rs`.
-fn is_test_file(path: &str) -> bool {
-    path.contains("/tests/") || path.ends_with("/tests.rs") || path.ends_with("features/boxes/guard.rs")
-}
 
 /// What each `Request::new(Operation::BoxAction)` in `text` says its action is, or why it can't be
 /// told: the argument of the `.action(..)` in the same statement must be a string literal that
@@ -82,22 +45,6 @@ pub(super) fn offenders(files: &[(String, String)]) -> Vec<(String, String)> {
         }
         out.extend(flaws(text).into_iter().map(|f| (path.clone(), f)));
     }
-    out
-}
-
-fn sources() -> Vec<(String, String)> {
-    fn walk(dir: &Path, out: &mut Vec<(String, String)>) {
-        for entry in std::fs::read_dir(dir).unwrap().flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                walk(&path, out);
-            } else if path.extension().is_some_and(|e| e == "rs") {
-                out.push((path.to_string_lossy().into_owned(), std::fs::read_to_string(&path).unwrap()));
-            }
-        }
-    }
-    let mut out = Vec::new();
-    walk(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut out);
     out
 }
 

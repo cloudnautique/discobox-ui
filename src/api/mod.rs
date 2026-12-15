@@ -10,6 +10,8 @@
 mod approvals;
 mod boxes;
 pub mod destroy;
+#[cfg(test)]
+mod guard;
 mod harness;
 mod pools;
 mod read;

@@ -41,7 +41,7 @@ pub struct Editor {
 
 /// What the credential sheet asked the computer to do.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Operation {
+enum Job {
     CredentialDetails,
     UpdateSecretLimits,
     RotateToken,
@@ -50,7 +50,7 @@ enum Operation {
 
 pub struct Reply {
     serial: u64,
-    operation: Operation,
+    operation: Job,
     result: Result<Value, String>,
 }
 
@@ -150,7 +150,7 @@ impl Settings {
         self.credentials.serial += 1;
         self.credentials.editor = Some(Editor::new(scope, id, name, mode));
         if mode == Mode::Details {
-            self.credential_job(Operation::CredentialDetails, None);
+            self.credential_job(Job::CredentialDetails, None);
         }
     }
 
@@ -199,7 +199,7 @@ impl Settings {
     pub fn save_credential_limits(&mut self) {
         let Some(e) = self.credentials.editor.as_ref().filter(|e| e.mode == Mode::ReviewLimits) else { return };
         let Some(changes) = &e.review else { return };
-        self.credential_job(Operation::UpdateSecretLimits, Some(json!({"expectedSecret":e.original,"limits":changes})));
+        self.credential_job(Job::UpdateSecretLimits, Some(json!({"expectedSecret":e.original,"limits":changes})));
     }
 
     pub fn rotate_credential(&mut self) {
@@ -220,20 +220,20 @@ impl Settings {
         }
         let value = Zeroizing::new(std::mem::take(&mut e.token.text));
         e.token.replace_text("");
-        self.credential_request(Operation::RotateToken, Some(body), Some(value));
+        self.credential_request(Job::RotateToken, Some(body), Some(value));
     }
 
     pub fn delete_credential(&mut self) {
         if self.credentials.editor.as_ref().is_some_and(|e| e.mode == Mode::Delete) {
-            self.credential_job(Operation::DeleteSecret, None);
+            self.credential_job(Job::DeleteSecret, None);
         }
     }
 
-    fn credential_job(&mut self, operation: Operation, payload: Option<Value>) {
+    fn credential_job(&mut self, operation: Job, payload: Option<Value>) {
         self.credential_request(operation, payload, None);
     }
 
-    fn credential_request(&mut self, operation: Operation, payload: Option<Value>, value: Option<Zeroizing<String>>) {
+    fn credential_request(&mut self, operation: Job, payload: Option<Value>, value: Option<Zeroizing<String>>) {
         let Some(e) = self.credentials.editor.as_ref().filter(|e| !e.busy) else { return };
         let Some(project) = self.catalog_project().filter(|p| p.scope == e.scope).cloned() else { return };
         let id = e.id.clone();
@@ -245,13 +245,13 @@ impl Settings {
         self.jobs.spawn(move || {
             let secrets = api.secrets();
             let result = match operation {
-                Operation::CredentialDetails => secrets.details(&id),
-                Operation::UpdateSecretLimits => secrets.update_limits(&id, payload.unwrap_or_default()),
-                Operation::RotateToken => match value {
+                Job::CredentialDetails => secrets.details(&id),
+                Job::UpdateSecretLimits => secrets.update_limits(&id, payload.unwrap_or_default()),
+                Job::RotateToken => match value {
                     Some(value) => secrets.rotate(&id, payload.unwrap_or_default(), value).map(|()| json!({})),
                     None => Ok(json!({})),
                 },
-                Operation::DeleteSecret => secrets.delete(&id).map(|()| json!({})),
+                Job::DeleteSecret => secrets.delete(&id).map(|()| json!({})),
             }
             .map_err(|e| e.message().to_owned());
             Msg::Credential(Reply { serial, operation, result })
@@ -266,18 +266,18 @@ impl Settings {
         e.busy = false;
         match reply.result {
             Ok(metadata) => match reply.operation {
-                Operation::CredentialDetails => e.load(metadata),
-                Operation::UpdateSecretLimits => {
+                Job::CredentialDetails => e.load(metadata),
+                Job::UpdateSecretLimits => {
                     e.load(metadata);
                     e.mode = Mode::Details;
                     e.review = None;
                     self.refresh_catalog();
                 }
-                Operation::DeleteSecret => {
+                Job::DeleteSecret => {
                     self.reset_credential();
                     self.refresh_catalog();
                 }
-                Operation::RotateToken => {
+                Job::RotateToken => {
                     e.mode = Mode::Rotated;
                     self.refresh_catalog();
                 }

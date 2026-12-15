@@ -1,4 +1,4 @@
-use crate::client::{ClientError, Operation, Request};
+use crate::client::ClientError;
 use crate::settings::{Msg, Settings};
 use crate::settings_catalog::{Catalog, Scope};
 use serde_json::{Value, json};
@@ -28,9 +28,18 @@ pub struct Manager {
     pub error: Option<String>,
 }
 
+/// What the harness sheet asked the computer to do.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Job {
+    Details,
+    Changes,
+    Save,
+    Discard,
+}
+
 pub struct Reply {
     serial: u64,
-    op: Operation,
+    op: Job,
     result: Result<Value, ClientError>,
 }
 
@@ -72,20 +81,6 @@ pub(crate) fn saveable(preview: &Value) -> bool {
 /// The preview's hash, independent of the order its fields arrived in.
 pub fn fingerprint(preview: &Value) -> String {
     format!("{:x}", Sha256::digest(crate::client::canonical_json(preview)))
-}
-
-pub fn candidate_action<'a>(request: &Request, preview: &'a Value) -> Result<(&'static str, &'a str), ClientError> {
-    let input = request.payload.as_ref().unwrap_or(&Value::Null);
-    let reviewed = candidate(preview)
-        .filter(|id| input["candidateId"].as_str() == Some(*id) && input["fingerprint"] == fingerprint(preview))
-        .ok_or_else(|| {
-            ClientError::new("The harness candidate changed. Review its current preview before continuing.")
-        })?;
-    match request.operation {
-        Operation::SaveHarnessChanges if saveable(preview) => Ok(("save", reviewed)),
-        Operation::DiscardHarnessChanges if preview["state"] == "pending" => Ok(("discard", reviewed)),
-        _ => Err(ClientError::new("This candidate is no longer available for that action.")),
-    }
 }
 
 impl Settings {
@@ -144,7 +139,7 @@ impl Settings {
     }
 
     pub fn load_harness(&mut self) {
-        self.harness_job(Operation::HarnessDetails, None);
+        self.harness_job(Job::Details, None);
     }
 
     pub fn choose_harness_source(&mut self, id: String) {
@@ -164,7 +159,7 @@ impl Settings {
             m.reviewed = false;
             m.confirm_discard = false;
             m.expanded = None;
-            self.harness_job(Operation::HarnessChanges, None);
+            self.harness_job(Job::Changes, None);
         }
     }
 
@@ -192,10 +187,7 @@ impl Settings {
         let payload = json!({"candidateId":preview["changes"]["candidateId"],"fingerprint":preview["fingerprint"]});
         m.reviewed = false;
         m.confirm_discard = false;
-        self.harness_job(
-            if discard { Operation::DiscardHarnessChanges } else { Operation::SaveHarnessChanges },
-            Some(payload),
-        );
+        self.harness_job(if discard { Job::Discard } else { Job::Save }, Some(payload));
     }
 
     pub fn toggle_harness_manager_default(&mut self) {
@@ -233,7 +225,7 @@ impl Settings {
         }
     }
 
-    fn harness_job(&mut self, op: Operation, payload: Option<Value>) {
+    fn harness_job(&mut self, op: Job, payload: Option<Value>) {
         if !self.harness_current() {
             return;
         }
@@ -255,12 +247,12 @@ impl Settings {
             let source = source.as_deref();
             let (candidate, fingerprint) = reviewed.unwrap_or_default();
             let result = match op {
-                Operation::HarnessDetails => api.harness_details(&harness, source).and_then(|mut value| {
+                Job::Details => api.harness_details(&harness, source).and_then(|mut value| {
                     value["sources"] = json!(api.harness_sources(&harness)?);
                     Ok(value)
                 }),
-                Operation::HarnessChanges => api.harness_changes(&harness, source).map(|c| c.into_preview()),
-                Operation::SaveHarnessChanges => api.save_harness_changes(&harness, source, &candidate, &fingerprint),
+                Job::Changes => api.harness_changes(&harness, source).map(|c| c.into_preview()),
+                Job::Save => api.save_harness_changes(&harness, source, &candidate, &fingerprint),
                 _ => api.discard_harness_changes(&harness, source, &candidate, &fingerprint),
             }
             .map_err(ClientError::from);
@@ -280,7 +272,7 @@ impl Settings {
             return;
         }
         match reply.result {
-            Ok(value) if reply.op == Operation::HarnessDetails => {
+            Ok(value) if reply.op == Job::Details => {
                 m.sources = serde_json::from_value(value["sources"].clone()).unwrap_or_default();
                 m.source = m.source.take().filter(|id| m.sources.iter().any(|b| &b.0 == id));
                 if let Some(name) = value["harness"]["name"].as_str().filter(|name| !name.is_empty()) {
@@ -288,7 +280,7 @@ impl Settings {
                 }
                 m.details = value;
             }
-            Ok(value) if reply.op == Operation::HarnessChanges => {
+            Ok(value) if reply.op == Job::Changes => {
                 m.preview = Some(value);
             }
             Ok(value) => {
@@ -298,7 +290,7 @@ impl Settings {
                 self.load_harness();
             }
             Err(error) => {
-                if matches!(reply.op, Operation::SaveHarnessChanges | Operation::DiscardHarnessChanges) {
+                if matches!(reply.op, Job::Save | Job::Discard) {
                     m.preview = None;
                 }
                 m.error = Some(error.message);
@@ -368,16 +360,5 @@ mod tests {
         assert!(app.new_box.as_ref().unwrap().manager(&app));
         app.new_box.as_mut().unwrap().harness = "demo-review".into();
         assert!(!app.new_box.as_ref().unwrap().manager(&app));
-    }
-
-    #[test]
-    fn writes_require_the_same_reviewed_candidate_and_revision() {
-        let mut current =
-            json!({"candidateId":"candidate","state":"pending","files":[{"path":"config"}],"configRevision":2});
-        let mut request = Request::new(Operation::SaveHarnessChanges);
-        request.payload = Some(json!({"candidateId":"candidate","fingerprint":fingerprint(&current)}));
-        assert_eq!(candidate_action(&request, &current).unwrap(), ("save", "candidate"));
-        current["configRevision"] = json!(3);
-        assert!(candidate_action(&request, &current).is_err());
     }
 }

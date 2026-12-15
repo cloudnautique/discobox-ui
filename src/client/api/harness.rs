@@ -1,6 +1,7 @@
 use super::{ApiClient, Call, get, get_with_legacy, valid_id};
+use crate::client::candidate::candidate_action;
 use crate::client::{ClientError, Operation, Request, Result, decode};
-use crate::harness_management::{candidate_action, fingerprint};
+use crate::harness_management::fingerprint;
 use crate::model::Sandbox;
 use serde_json::{Value, json};
 

@@ -36,6 +36,8 @@ mod scenes;
 mod services;
 mod settings;
 mod settings_catalog;
+#[cfg(test)]
+mod source_scan;
 mod startup;
 mod terminal;
 mod theme;

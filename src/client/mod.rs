@@ -5,6 +5,7 @@
 pub(crate) mod api;
 pub use api::{OWN_BOX, server_error_message};
 pub mod attach;
+pub(crate) mod candidate;
 mod demo;
 mod demo_files;
 pub(crate) mod events;

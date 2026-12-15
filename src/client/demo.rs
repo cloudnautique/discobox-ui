@@ -708,7 +708,7 @@ impl Client for DemoClient {
                         json!({"changes":preview,"fingerprint":crate::harness_management::fingerprint(&preview)}),
                     );
                 }
-                let (action, candidate) = crate::harness_management::candidate_action(request, &preview)?;
+                let (action, candidate) = crate::client::candidate::candidate_action(request, &preview)?;
                 let state = if action == "save" { "saved" } else { "discarded" };
                 inner.harness_candidates.insert(sandbox, state.into());
                 inner.harness_saved |= action == "save";
