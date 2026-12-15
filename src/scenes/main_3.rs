@@ -10,145 +10,21 @@ pub(super) const SCENES: Scenes<State> = &[
     }),
     ("bulk-archive", |s| {
         demo_scene(s);
-        s.sidebar.set_mode(app::SidebarMode::Boxes);
         let targets = vec![app::BoxRef::new("demo", "demo-ui"), app::BoxRef::new("demo", "demo-api")];
         s.selection.set_picks(targets.clone());
         s.open_box_action(features::boxes::Action::Archive, targets);
     }),
     ("bulk-purge", |s| {
         demo_scene(s);
-        s.sidebar.set_mode(app::SidebarMode::Boxes);
         s.jobs.set_inline(true);
         let targets = vec![app::BoxRef::new("demo", "demo-ui"), app::BoxRef::new("demo", "demo-api")];
         s.archive_via_sheet(&targets);
-        for _ in 0..4 {
-            s.tick(1.0);
+        // The demo settles an archive a few seconds later; Purge is offered once it has.
+        for step in 1..=4 {
+            s.tick(10.0 * f64::from(step));
         }
-        s.sidebar.set_filter(app::ActivityFilter::Archived);
         s.selection.set_picks(targets.clone());
         s.open_box_action(features::boxes::Action::Purge, targets);
-        s.jobs.set_inline(false);
-    }),
-    ("task-rail", |s| {
-        task_scene(s);
-        s.jobs.set_inline(false);
-    }),
-    ("task-rail-links", |s| {
-        // Issue and pull request links, an idle and a working task, and a failed one.
-        demo_scene(s);
-        s.jobs.set_inline(true);
-        let running = |program: serde_json::Value| {
-            serde_json::json!({"state": "ready", "runtimeState": "running", "agentStatus": {"sessions":
-                [{"primary": true, "execStatus": "running", "programStatus": program}]}})
-        };
-        let tasks = [
-            (
-                "task-working",
-                "Implement pagination",
-                serde_json::json!({"repo": "acme/discobox", "issue": "12", "pr": "18", "job": "implement"}),
-                running(serde_json::json!({"state": "working", "msg": "Writing the cursor tests"})),
-            ),
-            (
-                "task-idle",
-                "Update the docs",
-                serde_json::json!({"repo": "acme/discobox", "pr": "21"}),
-                running(serde_json::json!({"state": "idle"})),
-            ),
-            (
-                "task-failed",
-                "Bump the toolchain",
-                serde_json::json!({"repo": "acme/discobox", "pr": "22"}),
-                serde_json::json!({"state": "failed", "errorMessage": "Source delivery needs attention."}),
-            ),
-        ];
-        if let Some(mut host) = s.edit_host_inventory("demo") {
-            for (id, name, tags, runtime) in tasks {
-                let task = serde_json::json!({"id": id, "projectId": "demo", "parentSandboxId": "demo-ui", "displayName": name,
-                    "runtime": runtime, "meta": {"tags": tags}, "poolId": "local"});
-                host.boxes_mut().push(serde_json::from_value(task).expect("a demo task"));
-            }
-        }
-        s.open_lead(app::BoxRef::new("demo", "demo-ui"));
-        for _ in 0..4 {
-            s.tick(0.0);
-        }
-        s.jobs.set_inline(false);
-    }),
-    ("task-approval", |s| {
-        task_scene(s);
-        let client = client::DemoClient::new(false);
-        client.set_worker_approval_pending(true);
-        *s.hosts.each_edit().next().unwrap().client_mut() = std::sync::Arc::new(client);
-        s.refresh_approvals();
-        s.open_task(app::BoxRef::new("demo", "demo-api"));
-        s.tick(0.0);
-        s.jobs.set_inline(false);
-    }),
-    ("task-terminal", |s| {
-        task_scene(s);
-        s.open_task(app::BoxRef::new("demo", "demo-api"));
-        s.tick(0.0);
-        s.jobs.set_inline(false);
-    }),
-    ("task-live-terminal", |s| {
-        task_scene(s);
-        let child = app::BoxRef::new("demo", "demo-api");
-        s.box_action(&child, "start", None);
-        for _ in 0..4 {
-            s.tick(1.0);
-        }
-        s.open_task(child);
-        s.tick(1.0);
-        s.jobs.set_inline(false);
-    }),
-    ("task-files", |s| {
-        task_scene(s);
-        let child = app::BoxRef::new("demo", "demo-api");
-        s.box_action(&child, "start", None);
-        for _ in 0..4 {
-            s.tick(1.0);
-        }
-        s.open_task(child);
-        s.pick_task_tab(crate::features::task_rail::Tab::Files);
-        for _ in 0..4 {
-            s.tick(1.0);
-        }
-        s.jobs.set_inline(false);
-    }),
-    ("task-services", |s| {
-        task_scene(s);
-        let child = app::BoxRef::new("demo", "demo-api");
-        s.box_action(&child, "start", None);
-        for _ in 0..4 {
-            s.tick(1.0);
-        }
-        s.open_task(child);
-        s.pick_task_tab(crate::features::task_rail::Tab::Services);
-        for _ in 0..4 {
-            s.tick(1.0);
-        }
-        s.jobs.set_inline(false);
-    }),
-    ("task-network", |s| {
-        task_scene(s);
-        s.toggle_task_services();
-        for _ in 0..4 {
-            s.tick(0.0);
-        }
-        s.jobs.set_inline(false);
-    }),
-    ("task-changes", |s| {
-        task_scene(s);
-        let child = app::BoxRef::new("demo", "demo-api");
-        s.box_action(&child, "start", None);
-        for _ in 0..4 {
-            s.tick(1.0);
-        }
-        s.open_task(child);
-        s.pick_task_tab(crate::features::task_rail::Tab::Changes);
-        for _ in 0..4 {
-            s.tick(1.0);
-        }
         s.jobs.set_inline(false);
     }),
     ("editor-ssh", |s| {
@@ -228,33 +104,9 @@ pub(super) const SCENES: Scenes<State> = &[
     }),
     ("pool-network", |s| pool_scene(s, true, false)),
     ("pool-clear", |s| pool_scene(s, false, true)),
-    ("stopped", |s| {
-        demo_box_scene(s, "demo-api");
-    }),
-    ("stopped-without-snapshot", |s| {
-        demo_box_scene(s, "demo-api");
-        s.details.without_saved_screen("No saved terminal screen");
-    }),
     ("commands", |s| {
         demo_scene(s);
         s.commands_open = true;
-    }),
-    ("archived", |s| {
-        demo_scene(s);
-        s.sidebar.set_filter(app::ActivityFilter::Archived);
-    }),
-    ("parents", |s| {
-        demo_scene(s);
-        s.prefs.box_grouping = prefs::Grouping::Parent;
-    }),
-    ("two-computers", |s| {
-        demo_scene(s);
-        s.hosts.add(Host::new("lab", "Lab", "discobox://lab", false, Arc::new(DemoClient::new(false))));
-        s.jobs.set_inline(true);
-        s.connect("lab");
-        s.tick(0.0);
-        s.tick(0.0);
-        s.jobs.set_inline(false);
     }),
     ("key-store-failed", |s| {
         demo_scene(s);

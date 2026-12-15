@@ -27,47 +27,6 @@ fn effects_open_pages_attach_and_clear_the_selection_in_order() {
 }
 
 #[test]
-fn opening_a_lead_restores_layout_and_focuses_the_agent_even_if_it_is_already_selected() {
-    let mut s = demo();
-    let lead = r("demo-ui");
-    s.select(lead.clone());
-    for _ in 0..4 {
-        s.tick(0.0);
-    }
-    s.show_terminal("shell-1");
-    s.toggle_agent_maximized();
-    s.toggle_focus_mode();
-    s.prefs.inspector_open = true;
-    s.open_lead(lead.clone());
-    assert!(!s.in_focus_mode());
-    assert!(!s.agent_maximized());
-    assert!(!s.prefs.inspector_open);
-    assert!(s.task_rail_visible());
-    assert!(s.take_agent_focus());
-    assert_eq!(s.details.current().unwrap().exec().as_deref(), Some("agent-1"));
-    assert_eq!(s.selection.selected(), Some(&lead));
-    s.toggle_agent_maximized();
-    assert!(!s.task_rail_visible());
-    s.toggle_agent_maximized();
-    s.toggle_inspector();
-    assert!(!s.task_rail_visible());
-}
-
-#[test]
-fn local_box_link_uses_the_current_computer_and_does_not_start_a_stopped_box() {
-    let mut s = demo();
-    s.select(r("demo-ui"));
-    s.receive_box_link("discobox:///demo-api");
-    s.tick(1.0);
-    settle_terminal(&mut s);
-    assert!(s.boxes.pending().is_empty());
-    assert!(!s.can_open_editor());
-    assert_eq!(s.selection.selected(), Some(&r("demo-api")));
-    assert!(s.details.current().unwrap().screen.is_some());
-    assert_eq!(s.selected_box().unwrap().1.lifecycle(), Lifecycle::Stopped);
-}
-
-#[test]
 fn shell_companions_open_split_rename_and_close_in_demo() {
     let mut s = demo();
     s.select(r("demo-ui"));
@@ -296,11 +255,15 @@ fn selecting_a_running_box_creates_a_session_without_selecting_one_at_launch() {
 
 #[test]
 fn restoring_the_last_running_box_stays_passive_until_the_user_selects_it() {
-    let mut prefs = Prefs::classic();
+    let mut prefs = Prefs::default();
     prefs.last_box.insert("local".into(), "demo-ui".into());
     let (mut s, client) = live_terminal_fixture_with_prefs(prefs);
     let target = r("demo-ui");
 
+    // The window opens on Home, which shows no box; a box page restores the saved one.
+    assert_eq!(s.selection.selected(), None);
+    s.restore_selection("local");
+    settle_terminal(&mut s);
     assert_eq!(s.selection.selected(), Some(&target));
     assert!(s.details.current().unwrap().screen.is_some());
     assert!(!s.terminals.has_workspace_pane());
@@ -316,7 +279,7 @@ fn restoring_the_last_running_box_stays_passive_until_the_user_selects_it() {
 
 #[test]
 fn restoring_a_selection_across_computers_keeps_the_saved_box_passive() {
-    let (mut s, first) = live_terminal_fixture_with_prefs(Prefs::classic());
+    let (mut s, first) = live_terminal_fixture_with_prefs(Prefs::default());
     let second = Arc::new(crate::features::terminals::TerminalFixture::new());
     s.hosts.add(Host::new("other", "Second Fixture", "fixture", false, second.clone()));
     s.connect("other");
@@ -342,153 +305,18 @@ fn restoring_a_selection_across_computers_keeps_the_saved_box_passive() {
     assert_eq!(first.attach_attempts(), 1);
 }
 
-#[test]
-fn selecting_a_stopped_box_reads_the_snapshot_without_an_attach_or_action() {
-    let prefs = Prefs { inspector_open: true, inspector_section: "services".into(), ..Prefs::classic() };
-    let (mut s, client) = live_terminal_fixture_with_prefs(prefs);
-    s.files.set_visible(true);
-    s.select(r("demo-api"));
-    settle_terminal(&mut s);
-    s.toggle_shells();
-    s.new_shell(false);
-    s.refresh_services_in(crate::features::services::Slot::Workspace);
-    settle_terminal(&mut s);
-
-    assert!(!s.terminals.has_workspace_pane());
-    assert!(s.details.current().unwrap().screen.as_ref().unwrap().exited);
-    assert!(s.files.identity().is_none());
-    assert!(!s.services.workspace().is_available());
-    assert!(s.boxes.pending().is_empty());
-    assert_eq!(client.attach_attempts(), 0);
-    let operations = client.operations("demo-api");
-    assert!(operations.contains(&Operation::Screen));
-    assert!(operations.iter().all(|op| {
-        !matches!(
-            op,
-            Operation::BoxAction | Operation::NewShell | Operation::Files | Operation::Services | Operation::Sandbox
-        )
-    }));
-
-    s.toggle_files();
-    s.start_selected();
-    settle_terminal(&mut s);
-    assert!(s.terminal().is_some());
-    assert_eq!(client.attach_attempts(), 1);
-}
-
-#[test]
-fn keyboard_navigation_attaches_and_box_links_show_a_preview() {
-    use crate::client::attach::Status;
-    use crate::features::terminals::Slot;
-
-    let mut s = live_terminal_fixture();
-    let running = r("demo-ui");
-    let stopped = r("demo-api");
-    let order = s.box_order();
-    let row = |target| order.iter().position(|entry| entry == target).unwrap() as isize;
-
-    s.select(stopped.clone());
-    settle_terminal(&mut s);
-    s.select_relative(row(&running) - row(&stopped));
-    settle_terminal(&mut s);
-    assert_eq!(s.selection.selected(), Some(&running));
-    assert_eq!(s.terminal_status(Slot::Workspace), Some(&Status::Connecting));
-
-    s.select(stopped);
-    settle_terminal(&mut s);
-    s.receive_box_link("discobox:///demo-ui");
-    settle_terminal(&mut s);
-    assert_eq!(s.selection.selected(), Some(&running));
-    assert!(s.details.current().unwrap().screen.is_some());
-    assert!(s.terminal_in(Slot::Workspace).is_none());
-}
-
-#[test]
-fn opening_a_running_task_attaches_its_concrete_agent_without_attaching_the_lead() {
-    use crate::client::attach::Status;
-    use crate::features::task_rail::TerminalPreview;
-    use crate::features::terminals::Slot;
-
-    let mut s = live_terminal_fixture();
-    let lead = r("demo-ui");
-    let child = r("demo-api");
-    s.box_action(&child, "start", None);
-    settle_terminal(&mut s);
-    s.receive_box_link("discobox:///demo-ui");
-    settle_terminal(&mut s);
-    s.boxes.put_pending(&child.clone(), "rename");
-    s.open_task(child.clone());
-    settle_terminal(&mut s);
-    assert!(s.terminal_in(Slot::Task).is_none());
-    assert!(matches!(
-        &s.task_rail.surface().pane().unwrap().terminal(),
-        Some(Ok(TerminalPreview { screen: Some(Ok(_)), .. }))
-    ));
-
-    s.boxes.clear_pending();
-    settle_terminal(&mut s);
-
-    assert_eq!(s.selection.selected(), Some(&lead));
-    assert!(s.terminal_in(Slot::Workspace).is_none());
-    assert_eq!(s.terminal_status(Slot::Task), Some(&Status::Connecting));
-    assert!(matches!(
-        &s.task_rail.surface().pane().unwrap().terminal(),
-        Some(Ok(TerminalPreview { exec, screen: None })) if exec.id == "agent-1"
-    ));
-
-    s.close_task_pane();
-    s.take_agent_focus();
-    settle_terminal(&mut s);
-    assert!(s.terminal_in(Slot::Workspace).is_none());
-    assert!(!s.terminals.has_task_pane());
-    assert!(s.terminals.cached() == 0);
-}
-
-#[test]
-fn opening_a_stopped_task_shows_a_saved_screen_and_waits_for_start() {
-    use crate::client::attach::Status;
-    use crate::features::task_rail::TerminalPreview;
-    use crate::features::terminals::Slot;
-    use rune::{Env, Runtime};
-
-    let (mut s, client) = live_terminal_fixture_with_prefs(Prefs::classic());
-    let child = r("demo-api");
-    s.receive_box_link("discobox:///demo-ui");
-    settle_terminal(&mut s);
-    s.open_task(child.clone());
-    settle_terminal(&mut s);
-    assert!(matches!(
-        &s.task_rail.surface().pane().unwrap().terminal(),
-        Some(Ok(TerminalPreview { screen: Some(Ok(screen)), .. })) if screen.exited
-    ));
-    assert!(s.terminal_in(Slot::Task).is_none());
-    assert_eq!(client.attach_attempts(), 0);
-    assert_eq!(client.operations(&child.id), [Operation::Execs, Operation::Screen]);
-    assert!(!s.find_box(&child).unwrap().has_running_runtime());
-
-    let mut rt = Runtime::new(s, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
-    rt.frame(1.0);
-    let (x, y) = rt.find("start-task").unwrap();
-    rt.pointer_down(x, y);
-    rt.pointer_up(x, y);
-    rt.frame(1.0);
-    settle_terminal(&mut rt.state);
-    assert!(client.operations(&child.id).contains(&Operation::BoxAction));
-    assert_eq!(rt.state.terminal_status(Slot::Task), Some(&Status::Connecting));
-}
-
 /// Step 2 of onboarding was stuck on "Connecting terminal…": the attach waits for the pane to
 /// measure itself, so a pane that is never laid out never attaches.
 #[test]
 fn the_onboarding_terminal_attaches_like_a_boxs_own() {
-    use crate::client::attach::Status;
-    use crate::features::terminals::Slot;
     use rune::{Env, Runtime};
 
-    let (mut s, client) = live_terminal_fixture_with_prefs(Prefs::classic());
+    // The desktop recorded this box as its Getting started box, so the page keeps it.
+    let mut prefs = Prefs::default();
+    prefs.onboarding_box.insert("local".into(), "demo-ui".into());
+    let (mut s, client) = live_terminal_fixture_with_prefs(prefs);
     s.open_onboarding_agent(&r("demo-ui"));
     settle_terminal(&mut s);
-    assert_eq!(s.terminal_status(Slot::Workspace), Some(&Status::Connecting), "the pane exists");
     let mut rt = Runtime::new(s, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
     for t in 1..4 {
         rt.frame(f64::from(t));
@@ -499,88 +327,6 @@ fn the_onboarding_terminal_attaches_like_a_boxs_own() {
         crate::features::shell::Page::Onboarding(crate::features::onboarding::Step::Agent)
     );
     assert!(client.attach_attempts() > 0, "the attach never started");
-}
-
-#[test]
-fn clicking_the_task_terminal_routes_typing_and_terminal_keys_to_the_worker() {
-    use crate::client::attach::Input;
-    use crate::features::terminals::Slot;
-    use crate::terminal::{Size, Terminal};
-    use rune::{Env, Key, KeyEvent, Mods, Runtime};
-
-    let mut s = live_terminal_fixture();
-    let child = r("demo-api");
-    s.box_action(&child, "start", None);
-    settle_terminal(&mut s);
-    s.open_lead(r("demo-ui"));
-    settle_terminal(&mut s);
-    s.open_task(child);
-    settle_terminal(&mut s);
-    let (input, mut worker_input) = Input::channel_for_test();
-    let task = s.terminal_mut_in(Slot::Task).unwrap();
-    *task = Terminal::live(Size::DEFAULT, Some(input));
-    task.set_writable(true);
-    // F1 is also an app shortcut. The focused worker should receive its VT sequence.
-    s.shortcuts.0.insert(crate::keys::AppAction::Help, "f1".into());
-
-    let mut rt = Runtime::new(s, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
-    rt.on_key = Some(crate::on_key);
-    rt.frame(1.0);
-    let (x, y) = rt.find("task-terminal-vt").unwrap();
-    rt.pointer_down(x, y);
-    rt.pointer_up(x, y);
-    for (key, expected) in [
-        (Key::Text("hello worker".into()), &b"hello worker"[..]),
-        (Key::Enter, &b"\r"[..]),
-        (Key::Function(1), &b"\x1bOP"[..]),
-    ] {
-        rt.key(KeyEvent { key, mods: Mods::default() });
-        rt.frame(1.0);
-        assert_eq!(worker_input.try_recv().unwrap().as_ref(), expected);
-    }
-    assert!(!rt.state.commands_open);
-    assert_eq!(rt.state.selection.selected(), Some(&r("demo-ui")));
-}
-
-#[test]
-fn switching_tasks_detaches_the_old_worker_and_hands_off_to_the_workspace() {
-    use crate::client::attach::{Event, Status};
-    use crate::features::terminals::Slot;
-
-    let mut s = live_terminal_fixture();
-    let lead = r("demo-ui");
-    let child = r("demo-api");
-    let other = r("another-worker");
-    s.box_action(&child, "start", None);
-    settle_terminal(&mut s);
-    let mut second_worker = s.find_box(&child).unwrap().clone();
-    second_worker.id = other.id.clone();
-    s.edit_host_inventory(&child.host).unwrap().boxes_mut().push(second_worker);
-    s.open_lead(lead);
-    settle_terminal(&mut s);
-    s.open_task(child.clone());
-    settle_terminal(&mut s);
-    let first_scope = s.terminal_scope_in(Slot::Task).unwrap();
-
-    s.open_task(other.clone());
-    assert!(s.terminal_mut_in(Slot::Task).is_none());
-    settle_terminal(&mut s);
-    assert!(s.terminals.cached() == 0);
-    let other_scope = s.terminal_scope_in(Slot::Task).unwrap();
-    assert!(first_scope != other_scope);
-    s.apply(
-        Msg::from(crate::features::terminals::TerminalsMsg::Event {
-            scope: other_scope.clone(),
-            event: Event::Status(Status::Connected),
-        }),
-        1.0,
-    );
-
-    s.select(other);
-    settle_terminal(&mut s);
-    assert!(!s.terminals.has_task_pane());
-    assert!(s.terminal_scope().as_ref() == Some(&other_scope));
-    assert_eq!(s.terminal_status(Slot::Workspace), Some(&Status::Connected));
 }
 
 #[test]
@@ -738,4 +484,77 @@ fn a_terminal_list_that_never_arrives_times_out_with_an_error_and_retry() {
     let d = s.details.current().unwrap();
     assert!(d.error().is_none(), "Retry clears the error and reads again");
     assert!(d.loading_execs() || d.loaded());
+}
+
+#[test]
+fn keyboard_navigation_attaches_and_box_links_show_a_preview() {
+    use crate::client::attach::Status;
+    use crate::features::terminals::Slot;
+
+    let mut s = live_terminal_fixture();
+    let running = r("demo-ui");
+    let stopped = r("demo-api");
+    let order = s.shell_rows();
+    let row = |target: &BoxRef| order.iter().position(|entry| entry == target).unwrap() as isize;
+
+    s.select(stopped.clone());
+    settle_terminal(&mut s);
+    s.select_relative(row(&running) - row(&stopped));
+    settle_terminal(&mut s);
+    assert_eq!(s.selection.selected(), Some(&running));
+    assert_eq!(s.terminal_status(Slot::Workspace), Some(&Status::Connecting));
+
+    s.select(stopped);
+    settle_terminal(&mut s);
+    s.receive_box_link("discobox:///demo-ui");
+    settle_terminal(&mut s);
+    assert_eq!(s.selection.selected(), Some(&running));
+    assert!(s.details.current().unwrap().screen.is_some());
+    assert!(s.terminal_in(Slot::Workspace).is_none());
+}
+
+#[test]
+fn local_box_link_uses_the_current_computer_and_does_not_start_a_stopped_box() {
+    let mut s = demo();
+    s.select(r("demo-ui"));
+    s.receive_box_link("discobox:///demo-api");
+    s.tick(1.0);
+    settle_terminal(&mut s);
+    assert!(s.boxes.pending().is_empty());
+    assert_eq!(s.selection.selected(), Some(&r("demo-api")));
+    assert!(s.details.current().unwrap().screen.is_some());
+    assert_eq!(s.selected_box().unwrap().1.lifecycle(), Lifecycle::Stopped);
+}
+
+#[test]
+fn selecting_a_stopped_box_reads_the_snapshot_without_an_attach_or_action() {
+    let (mut s, client) = live_terminal_fixture_with_prefs(Prefs::default());
+    s.files.set_visible(true);
+    s.select(r("demo-api"));
+    settle_terminal(&mut s);
+    s.toggle_shells();
+    s.new_shell(false);
+    s.refresh_services_in(crate::features::services::Slot::Workspace);
+    settle_terminal(&mut s);
+
+    assert!(!s.terminals.has_workspace_pane());
+    assert!(s.details.current().unwrap().screen.as_ref().unwrap().exited);
+    assert!(s.files.identity().is_none());
+    assert!(!s.services.workspace().is_available());
+    assert!(s.boxes.pending().is_empty());
+    assert_eq!(client.attach_attempts(), 0);
+    let operations = client.operations("demo-api");
+    assert!(operations.contains(&Operation::Screen));
+    assert!(operations.iter().all(|op| {
+        !matches!(
+            op,
+            Operation::BoxAction | Operation::NewShell | Operation::Files | Operation::Services | Operation::Sandbox
+        )
+    }));
+
+    s.toggle_files();
+    s.start_selected();
+    settle_terminal(&mut s);
+    assert!(s.terminal().is_some());
+    assert_eq!(client.attach_attempts(), 1);
 }

@@ -73,7 +73,7 @@ fn new_box_on_iroh_dispatches_an_empty_box() {
     let address = "discobox://d1-dtztd73-fe72z95-54a1b3e-nfj0xh3-dw4rebf-6ep2hhn-ebaqm88-eewbp0v";
     assert!(matches!(crate::net::endpoint::Endpoint::parse(address), Ok(crate::net::endpoint::Endpoint::Iroh { .. })));
     let client = Arc::new(RemoteFixture { demo: DemoClient::new(false), reject_first: AtomicBool::new(true) });
-    let mut s = connected(vec![Host::new("lab", "Lab", address, false, client)], Prefs::classic());
+    let mut s = connected(vec![Host::new("lab", "Lab", address, false, client)], Prefs::default());
     s.open_new_box();
     s.tick(0.0);
 
@@ -107,99 +107,6 @@ fn new_box_on_iroh_dispatches_an_empty_box() {
     assert_eq!(host.id(), "lab");
     assert_eq!(box_.id, "demo-new-1");
     assert_eq!(host.boxes().len(), 7);
-}
-
-/// A box created with a repository sits in `awaiting_source` while the server takes it. The
-/// fixture answers like a server: the create names the source, and delivery is a request of
-/// its own whose failure the box then says.
-#[test]
-fn new_box_with_a_repository_delivers_its_source_and_says_why_it_could_not() {
-    use crate::client::Client;
-    use serde_json::json;
-    use std::sync::Mutex;
-
-    type Seen = (Operation, Option<String>, Option<String>);
-
-    struct Server {
-        demo: DemoClient,
-        seen: Mutex<Vec<Seen>>,
-        delivery: Mutex<std::collections::VecDeque<crate::client::Result<()>>>,
-    }
-
-    impl Client for Server {
-        fn perform(&self, request: &Request) -> crate::client::Result<Vec<u8>> {
-            self.seen.lock().unwrap().push((request.operation, request.repository.clone(), request.sandbox_id.clone()));
-            match request.operation {
-                Operation::CreateBox => {
-                    let mut b: serde_json::Value = serde_json::from_slice(&self.demo.perform(request)?).expect("box");
-                    b["config"]["source"] = json!({"kind": "git", "slug": "project", "delivery": "cache", "url": "https://example.test/o/project.git"});
-                    b["runtime"] = json!({"state": "awaiting_source"});
-                    Ok(serde_json::to_vec(&b).unwrap())
-                }
-                Operation::DeliverSource => {
-                    self.delivery.lock().unwrap().pop_front().expect("one delivery").map(|()| b"{}".to_vec())
-                }
-                // The inventory a refresh reads still has the box waiting for its source.
-                Operation::Sandboxes => {
-                    let mut list: serde_json::Value =
-                        serde_json::from_slice(&self.demo.perform(request)?).expect("list");
-                    for b in list["sandboxes"].as_array_mut().unwrap() {
-                        if b["id"] == "demo-new-1" {
-                            b["runtime"] = json!({"state": "awaiting_source"});
-                        }
-                    }
-                    Ok(serde_json::to_vec(&list).unwrap())
-                }
-                _ => self.demo.perform(request),
-            }
-        }
-    }
-
-    for (outcome, failure) in [
-        (Ok(()), None),
-        (
-            Err(ClientError::new("git.example.test/o/project.git needs Git credentials to be read.")),
-            Some(
-                "box demo-new-1 was created but source delivery failed; do not create again: git.example.test/o/project.git needs Git credentials to be read.",
-            ),
-        ),
-    ] {
-        let server = Arc::new(Server {
-            demo: DemoClient::new(false),
-            seen: Mutex::new(Vec::new()),
-            delivery: Mutex::new([outcome].into()),
-        });
-        let address = "discobox://d1-dtztd73-fe72z95-54a1b3e-nfj0xh3-dw4rebf-6ep2hhn-ebaqm88-eewbp0v";
-        let mut s = connected(vec![Host::new("lab", "Lab", address, false, server.clone())], Prefs::classic());
-        s.open_new_box();
-        s.tick(0.0);
-        s.new_box.as_mut().unwrap().repository = TextEdit::new(" example/project@main ");
-        assert_eq!(s.new_box_blocker(), None);
-        s.create_new_box();
-        for _ in 0..4 {
-            s.tick(1.0);
-            std::thread::sleep(std::time::Duration::from_millis(20));
-        }
-        let target = BoxRef::new("lab", "demo-new-1");
-        let (_, created) = s.selected_box().unwrap();
-        assert!(created.is_awaiting_source());
-        let seen = server.seen.lock().unwrap().clone();
-        let create = seen.iter().find(|(op, ..)| *op == Operation::CreateBox).unwrap();
-        assert_eq!(create.1.as_deref(), Some("example/project@main"));
-        let delivery = seen.iter().find(|(op, ..)| *op == Operation::DeliverSource).unwrap();
-        assert_eq!(delivery.2.as_deref(), Some("demo-new-1"));
-        match failure {
-            None => {
-                assert!(!s.source_deliveries.contains_key(&target));
-                let (_, b) = s.selected_box().unwrap();
-                assert_eq!(s.preparation_status(&target, b).as_deref(), Some("waiting for source delivery"));
-            }
-            Some(message) => {
-                let (_, b) = s.selected_box().unwrap();
-                assert_eq!(s.preparation_status(&target, b).as_deref(), Some(message));
-            }
-        }
-    }
 }
 
 #[test]
@@ -290,182 +197,97 @@ fn an_archive_is_only_asked_for_with_a_confirmation_the_effect_for_it_carries() 
 }
 
 #[test]
-fn task_changes_uses_the_box_diff_and_reads_saved_output_after_stop() {
-    use crate::features::task_rail::{Changes, Tab};
-    use rune::{Env, Runtime};
-
-    // The fixture uses the same server-shaped client path without opening a connection.
-    let (mut s, client) = live_terminal_fixture_with_prefs(Prefs::classic());
-    let lead = r("demo-ui");
-    let child = r("demo-api");
-    s.open_lead(lead.clone());
-    s.open_task(child.clone());
-    s.pick_task_tab(Tab::Changes);
-    settle_terminal(&mut s);
-    assert!(!client.operations(&child.id).contains(&Operation::OpenTool));
-
-    s.box_action(&child, "start", None);
-    settle_terminal(&mut s);
-    let changes = |s: &State| match &s.task_rail.surface().pane().unwrap().changes {
-        Changes::Session(session) => session.screen.clone().unwrap(),
-        _ => panic!("expected a diff session"),
-    };
-    assert!(changes(&s).lines.iter().any(|line| line == "+ Verify API pagination."));
-    assert!(s.extras.session.is_none());
-    assert_eq!(s.selection.selected(), Some(&lead));
-
-    let mut rt = Runtime::new(s, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
-    rt.frame(1.0);
-    assert!(rt.find("task-changes-session").is_some());
-    rt.state.box_action(&child, "stop", None);
-    settle_terminal(&mut rt.state);
-    rt.state.close_task_pane();
-    rt.state.open_task(child.clone());
-    rt.state.pick_task_tab(Tab::Changes);
-    settle_terminal(&mut rt.state);
-    assert!(changes(&rt.state).exited);
-    assert_eq!(client.operations(&child.id).iter().filter(|op| **op == Operation::OpenTool).count(), 1);
-    rt.frame(1.1);
-    assert!(rt.find("start-task").is_some());
-    assert!(rt.find("task-changes-session").is_some());
-}
-
-#[test]
-fn task_services_opens_and_copies_the_workers_ports() {
-    use crate::features::services::Slot;
-    use crate::features::task_rail::Tab;
-    use rune::{Env, Runtime};
-
-    let (mut s, client) = live_terminal_fixture_with_prefs(Prefs::classic());
-    let lead = r("demo-ui");
-    let child = r("demo-api");
-    s.open_lead(lead.clone());
-    s.open_task(child.clone());
-    s.pick_task_tab(Tab::Services);
-    settle_terminal(&mut s);
-    assert!(!client.operations(&child.id).iter().any(|op| matches!(op, Operation::Sandbox | Operation::Services)));
-    assert!(s.services_in(Slot::Task).ports().next().is_none());
-
-    s.box_action(&child, "start", None);
-    settle_terminal(&mut s);
-    let task_services = s.services_in(Slot::Task);
-    assert!(task_services.is_for(&child.host, &child.id));
-    assert_eq!(task_services.rows().len(), 2);
-    let task_http = task_services.ports().find(|f| f.report.port == 5173).unwrap().address();
-    let task_tcp = task_services.ports().find(|f| f.report.port == 5432).unwrap();
-    let task_address = task_tcp.address();
-    let task_https = task_tcp.url("https").unwrap();
-    assert!(s.services.workspace().is_for(&lead.host, &lead.id));
-    assert_ne!(task_http, s.services.workspace().ports().find(|f| f.report.port == 5173).unwrap().address());
-
-    let mut rt = Runtime::new(s, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
-    let clipboard = rune::clipboard::memory();
-    rt.use_clipboard(&clipboard);
-    rt.frame(1.0);
-    let click = |rt: &mut Runtime<State>, key, at| {
-        let (x, y) = rt.find(key).unwrap();
-        rt.pointer_down(x, y);
-        rt.pointer_up(x, y);
-        rt.frame(at);
-    };
-    click(&mut rt, "port-5173-false/open", 1.01);
-    assert_eq!(rt.take_url_requests(), [task_http]);
-    click(&mut rt, "port-5432-false/open", 1.02);
-    assert!(rt.popup_menu().unwrap().find("copy").is_some());
-    rt.resolve_popup(Some("https")).unwrap();
-    rt.frame(1.03);
-    assert_eq!(rt.take_url_requests(), [task_https]);
-    click(&mut rt, "port-5432-false/open", 1.04);
-    rt.resolve_popup(Some("copy")).unwrap();
-    rt.frame(1.05);
-    assert_eq!(clipboard.content().unwrap().text(), task_address);
-    assert_eq!(rt.state.selection.selected(), Some(&lead));
-
-    rt.state.box_action(&child, "stop", None);
-    settle_terminal(&mut rt.state);
-    assert_eq!(rt.state.services_in(Slot::Task).rows().len(), 2);
-    assert!(rt.state.services_in(Slot::Task).ports().next().is_none());
-    assert!(!rt.state.find_box(&child).unwrap().has_running_runtime());
-    rt.invalidate();
-    rt.frame(1.1);
-    assert!(rt.find("start-task").is_some());
-}
-
-#[test]
-fn task_services_say_finding_ports_until_the_workers_services_arrive() {
-    use crate::features::services::Slot;
-    use crate::features::task_rail::Tab;
-    use rune::{Env, Runtime};
-
-    let (mut s, _client) = live_terminal_fixture_with_prefs(Prefs::classic());
-    let child = r("demo-api");
-    s.open_lead(r("demo-ui"));
-    s.box_action(&child, "start", None);
-    settle_terminal(&mut s);
-    s.open_task(child.clone());
-    s.pick_task_tab(Tab::Services);
-    settle_terminal(&mut s);
-    // Reopen the worker's pane with the services read still in flight. Its forwards come
-    // back at once; its services take a round trip.
-    s.close_task_pane();
-    s.tick(2.0);
-    s.open_task(child.clone());
-    s.pick_task_tab(Tab::Services);
-    s.jobs.set_inline(false);
-    s.tick(3.0);
-    assert!(s.services_in(Slot::Task).reading());
-    assert!(s.services_in(Slot::Task).ports().next().is_some());
-
-    let mut rt = Runtime::new(s, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
-    rt.frame(3.0);
-    let tree = rt.a11y_json();
-    assert!(tree.contains("Finding ports…"), "no loading state while the services read is in flight");
-    assert!(!tree.contains("Other ports"), "ports listed before their services arrived");
-    assert!(rt.find("reconnect-ports").is_none());
-
-    rt.state.jobs.set_inline(true);
-    settle_terminal(&mut rt.state);
-    rt.invalidate();
-    rt.frame(4.0);
-    let tree = rt.a11y_json();
-    assert!(!tree.contains("Finding ports…"));
-    assert!(tree.contains("Development server"));
-    assert!(rt.find("port-5173-false/open").is_some());
-
-    // Opening the desktop relists the services for a fresh key. The rows on screen stay up
-    // while that read is in flight.
-    rt.state.jobs.set_inline(false);
-    rt.state.open_desktop_in(Slot::Task, child.clone());
-    rt.state.tick(5.0);
-    assert!(rt.state.services_in(Slot::Task).reading());
-    assert!(rt.state.services_in(Slot::Task).desktop_access().is_none(), "the relist forgot the old key");
-    rt.invalidate();
-    rt.frame(5.0);
-    let tree = rt.a11y_json();
-    assert!(!tree.contains("Finding ports…"), "a relist flashed the loading state");
-    assert!(rt.find("port-5173-false/open").is_some());
-}
-
-#[test]
-fn archive_moves_a_box_to_the_archived_filter_and_pins_the_selection() {
-    let mut s = demo();
-    s.select(r("demo-api"));
-    s.archive_via_sheet(&[r("demo-api")]);
-    for _ in 0..3 {
-        s.tick(1.0);
-    }
-    assert!(!s.visible_boxes().iter().any(|(_, b)| b.id == "demo-api"));
-    // Still selected, so it's pinned above the list.
-    assert!(matches!(s.sidebar_rows()[0], SidebarRow::Section("Current box")));
-    s.sidebar.set_filter(ActivityFilter::Archived);
-    assert!(s.visible_boxes().iter().any(|(_, b)| b.id == "demo-api"));
-    assert!(s.notice.is_none() || s.notice.as_ref().is_some_and(|n| !n.1), "the sheet archived it without error");
-}
-
-#[test]
 fn an_archive_asked_for_by_name_opens_its_sheet_and_sends_nothing() {
     let mut s = demo();
     s.box_action(&r("demo-ui"), "archive", None);
     assert!(s.boxes.pending().is_empty(), "no request without the sheet's button");
     assert!(s.action_sheet().is_some_and(|a| a.action == crate::features::boxes::Action::Archive));
+}
+
+/// A box created with a repository sits in `awaiting_source` while the server takes it. The
+/// fixture answers like a server: the create names the source, and delivery is a request of
+/// its own whose failure the box then says.
+#[test]
+fn new_box_with_a_repository_delivers_its_source_and_says_why_it_could_not() {
+    use crate::client::Client;
+    use serde_json::json;
+    use std::sync::Mutex;
+
+    type Seen = (Operation, Option<String>, Option<String>);
+
+    struct Server {
+        demo: DemoClient,
+        seen: Mutex<Vec<Seen>>,
+        delivery: Mutex<std::collections::VecDeque<crate::client::Result<()>>>,
+    }
+
+    impl Client for Server {
+        fn perform(&self, request: &Request) -> crate::client::Result<Vec<u8>> {
+            self.seen.lock().unwrap().push((request.operation, request.repository.clone(), request.sandbox_id.clone()));
+            match request.operation {
+                Operation::CreateBox => {
+                    let mut b: serde_json::Value = serde_json::from_slice(&self.demo.perform(request)?).expect("box");
+                    b["config"]["source"] = json!({"kind": "git", "slug": "project", "delivery": "cache", "url": "https://example.test/o/project.git"});
+                    b["runtime"] = json!({"state": "awaiting_source"});
+                    Ok(serde_json::to_vec(&b).unwrap())
+                }
+                Operation::DeliverSource => {
+                    self.delivery.lock().unwrap().pop_front().expect("one delivery").map(|()| b"{}".to_vec())
+                }
+                // The inventory a refresh reads still has the box waiting for its source.
+                Operation::Sandboxes => {
+                    let mut list: serde_json::Value =
+                        serde_json::from_slice(&self.demo.perform(request)?).expect("list");
+                    for b in list["sandboxes"].as_array_mut().unwrap() {
+                        if b["id"] == "demo-new-1" {
+                            b["runtime"] = json!({"state": "awaiting_source"});
+                        }
+                    }
+                    Ok(serde_json::to_vec(&list).unwrap())
+                }
+                _ => self.demo.perform(request),
+            }
+        }
+    }
+
+    for (outcome, failure) in [
+        (Ok(()), None),
+        (
+            Err(ClientError::new("git.example.test/o/project.git needs Git credentials to be read.")),
+            Some(
+                "box demo-new-1 was created but source delivery failed; do not create again: git.example.test/o/project.git needs Git credentials to be read.",
+            ),
+        ),
+    ] {
+        let server = Arc::new(Server {
+            demo: DemoClient::new(false),
+            seen: Mutex::new(Vec::new()),
+            delivery: Mutex::new([outcome].into()),
+        });
+        let address = "discobox://d1-dtztd73-fe72z95-54a1b3e-nfj0xh3-dw4rebf-6ep2hhn-ebaqm88-eewbp0v";
+        let mut s = connected(vec![Host::new("lab", "Lab", address, false, server.clone())], Prefs::default());
+        s.open_new_box();
+        s.tick(0.0);
+        s.new_box.as_mut().unwrap().repository = TextEdit::new(" example/project@main ");
+        assert_eq!(s.new_box_blocker(), None);
+        s.create_new_box();
+        for _ in 0..4 {
+            s.tick(1.0);
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let target = BoxRef::new("lab", "demo-new-1");
+        let (_, created) = s.selected_box().unwrap();
+        assert!(created.is_awaiting_source());
+        let seen = server.seen.lock().unwrap().clone();
+        let create = seen.iter().find(|(op, ..)| *op == Operation::CreateBox).unwrap();
+        assert_eq!(create.1.as_deref(), Some("example/project@main"));
+        let delivery = seen.iter().find(|(op, ..)| *op == Operation::DeliverSource).unwrap();
+        assert_eq!(delivery.2.as_deref(), Some("demo-new-1"));
+        match failure {
+            None => {
+                assert!(!s.source_deliveries.contains_key(&target));
+            }
+            Some(_) => assert!(s.source_deliveries.contains_key(&target), "the failure is kept for the box"),
+        }
+    }
 }

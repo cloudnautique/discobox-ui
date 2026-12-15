@@ -3,7 +3,7 @@ use crate::client::ErrorKind;
 
 #[test]
 fn show_boxes_from_settings_scopes_the_workspace_and_requests_a_single_window_handoff() {
-    let mut s = connected(vec![demo_host("local", "This Computer"), demo_host("lab", "Lab")], Prefs::classic());
+    let mut s = connected(vec![demo_host("local", "This Computer"), demo_host("lab", "Lab")], Prefs::default());
     s.select(r("demo-ui"));
     s.show_boxes_from_settings("lab");
     assert_eq!(s.prefs.scope.as_deref(), Some("lab"));
@@ -169,7 +169,7 @@ fn disconnecting_cancels_the_settings_handoff_for_an_in_flight_connect() {
 
 #[test]
 fn changing_computers_clears_secrets_and_drops_a_stale_catalog() {
-    let mut s = connected(vec![demo_host("local", "This Computer"), demo_host("lab", "Lab")], Prefs::classic());
+    let mut s = connected(vec![demo_host("local", "This Computer"), demo_host("lab", "Lab")], Prefs::default());
     s.open_new_box();
     let d = s.new_box.as_mut().unwrap();
     d.repository = TextEdit::new("example/project");
@@ -195,7 +195,7 @@ fn settings_notice_is_visible_without_a_selected_box() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("desktop.json");
     std::fs::write(&path, b"{").unwrap();
-    let mut s = State::new(Vec::new(), Prefs::classic());
+    let mut s = State::new(Vec::new(), Prefs::default());
     s.notice = Some((Prefs::load_from(&path).unwrap_err(), true));
 
     let mut rt = rune::Runtime::new(s, crate::ui::view, (1320.0, 850.0), rune::Env::new(true, 1.0));
@@ -204,51 +204,11 @@ fn settings_notice_is_visible_without_a_selected_box() {
 }
 
 #[test]
-fn opening_the_last_lead_saves_the_closed_inspector() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("desktop.json");
-    let mut s = demo();
-    let lead = r("demo-ui");
-    s.select(lead.clone());
-    s.prefs_path = Some(path.clone());
-    s.flush_prefs();
-    assert!(Prefs::load_from(&path).unwrap().inspector_open);
-
-    s.open_lead(lead);
-    s.tick(SAVE_DELAY);
-    assert!(!Prefs::load_from(&path).unwrap().inspector_open);
-}
-
-#[test]
-fn quit_and_window_close_flush_pending_settings_before_the_debounce() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("desktop.json");
-    let mut s = demo();
-    s.prefs_path = Some(path.clone());
-
-    crate::flush_prefs_on_exit(&mut s, &mut rune::Tx::default());
-    assert!(!path.exists());
-    s.set_grouping(Grouping::Parent);
-    assert!(s.save_at.unwrap() > s.now);
-
-    crate::flush_prefs_on_exit(&mut s, &mut rune::Tx::default());
-    assert_eq!(Prefs::load_from(&path).unwrap().box_grouping, Grouping::Parent);
-    assert!(s.save_at.is_none());
-
-    // If Rune runs both hooks, the second flush must leave the saved file alone.
-    let original = std::fs::read_to_string(&path).unwrap();
-    let with_whitespace = format!("{original}\n");
-    std::fs::write(&path, &with_whitespace).unwrap();
-    crate::flush_prefs_on_exit(&mut s, &mut rune::Tx::default());
-    assert_eq!(std::fs::read_to_string(&path).unwrap(), with_whitespace);
-}
-
-#[test]
-fn connecting_lists_boxes_and_selects_the_first() {
+fn connecting_lists_boxes_and_leaves_the_window_on_home() {
     let s = demo();
     assert!(s.hosts[0].connection().is_connected());
     assert_eq!(s.hosts[0].boxes().len(), 6);
-    assert!(s.selection.selected().is_some());
+    assert!(s.selection.selected().is_none(), "Home shows no box, and a listing picks none for it");
 }
 
 #[test]
@@ -310,24 +270,8 @@ fn read_counts_track_scheduled_jobs_and_retired_results() {
 }
 
 #[test]
-fn two_hosts_list_together_and_scope_narrows() {
-    let mut s = connected(vec![demo_host("a", "Studio"), demo_host("b", "Lab")], Prefs::classic());
-    assert_eq!(s.visible_boxes().len(), 12);
-    s.set_scope(Some("b".into()));
-    assert!(s.visible_boxes().iter().all(|(h, _)| h.id() == "b"));
-    assert_eq!(s.selection.selected().unwrap().host, "b");
-    // The computer's name narrows a search across all computers.
-    s.set_scope(None);
-    *s.sidebar.search_mut() = TextEdit::new("lab");
-    assert_eq!(s.visible_boxes().len(), 6);
-    assert!(s.visible_boxes().iter().all(|(h, _)| h.id() == "b"));
-    *s.sidebar.search_mut() = TextEdit::new("lab pagination");
-    assert_eq!(s.visible_boxes().len(), 1);
-}
-
-#[test]
 fn cadence_follows_presence_and_the_active_host() {
-    let mut s = State::new(vec![demo_host("a", "A"), demo_host("b", "B")], Prefs::classic());
+    let mut s = State::new(vec![demo_host("a", "A"), demo_host("b", "B")], Prefs::default());
     assert_eq!(s.inventory_interval("a"), Some(3.0));
     assert_eq!(s.inventory_interval("b"), Some(10.0));
     s.set_presence(Presence::Visible);
@@ -351,7 +295,7 @@ fn transport_failure_backs_off_with_jitter_and_keeps_the_boxes() {
         }
     }
     let flaky = Arc::new(Flaky(false.into()));
-    let mut s = connected(vec![Host::new("l", "L", "x", true, flaky.clone())], Prefs::classic());
+    let mut s = connected(vec![Host::new("l", "L", "x", true, flaky.clone())], Prefs::default());
     assert_eq!(s.hosts[0].boxes().len(), 6);
     flaky.0.store(true, Ordering::SeqCst);
     s.tick(10.0);
@@ -410,7 +354,7 @@ fn network_hint_retires_the_interrupted_transport_and_resubscribes_to_events() {
 
     let interrupted = Arc::new(Interrupted::default());
     let untouched = Arc::new(Interrupted::default());
-    let mut s = connected(vec![Host::new("sleeping", "Sleeping", "x", false, interrupted.clone())], Prefs::classic());
+    let mut s = connected(vec![Host::new("sleeping", "Sleeping", "x", false, interrupted.clone())], Prefs::default());
     let generation = s.host("sleeping").unwrap().generation();
     assert_eq!(interrupted.streams.load(SeqCst), 1);
     s.hosts.add(Host::new("disconnected", "Disconnected", "x", false, untouched.clone()));
@@ -442,8 +386,10 @@ fn refused_connection_needs_action() {
             Err(ClientError::new("certificate").kind(ErrorKind::Certificate))
         }
     }
-    let s = connected(vec![Host::new("l", "L", "x", false, Arc::new(Refused))], Prefs::classic());
+    let mut s = connected(vec![Host::new("l", "L", "x", false, Arc::new(Refused))], Prefs::default());
     assert_eq!(s.hosts[0].connection().badge(false), "Connection issue");
+    // Home noting its visit schedules a save; nothing else may wake the window.
+    s.save_at = None;
     assert_eq!(s.next_wake(), None);
 }
 
@@ -472,7 +418,7 @@ fn a_failed_connection_says_which_step_failed_the_route_tried_and_the_error() {
         let message = error.message.clone();
         let s = connected(
             vec![Host::new("l", "L", "https://lab.example.com", false, Arc::new(Failing(error)))],
-            Prefs::classic(),
+            Prefs::default(),
         );
         let text = s.hosts[0].diagnosis().expect("a failed connection has a diagnosis");
         assert!(text.contains(&format!("Step that failed: {step}")), "{step}: {text}");
@@ -487,7 +433,8 @@ fn a_failed_connection_says_which_step_failed_the_route_tried_and_the_error() {
 fn selection_is_remembered_per_computer() {
     let mut s = demo();
     s.select(r("demo-api"));
-    let t = connected(vec![demo_host("local", "This Computer")], s.prefs.clone());
+    let mut t = connected(vec![demo_host("local", "This Computer")], s.prefs.clone());
+    t.restore_selection("local");
     assert_eq!(t.selection.selected().cloned(), Some(r("demo-api")));
 }
 
@@ -558,4 +505,29 @@ fn the_dispatcher_alone_drops_an_answer_for_a_replaced_connection_and_lets_the_r
     }));
     assert_eq!(done.asked_of(), None);
     assert!(s.apply(done, 0.0));
+}
+
+#[test]
+fn quit_and_window_close_flush_pending_settings_before_the_debounce() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("desktop.json");
+    let mut s = demo();
+    s.prefs_path = Some(path.clone());
+
+    // Home notes its visit before anything else is changed; that save goes out too.
+    crate::flush_prefs_on_exit(&mut s, &mut rune::Tx::default());
+    s.prefs.confirm_shell_close = false;
+    s.prefs_changed();
+    assert!(s.save_at.unwrap() > s.now);
+
+    crate::flush_prefs_on_exit(&mut s, &mut rune::Tx::default());
+    assert!(!Prefs::load_from(&path).unwrap().confirm_shell_close);
+    assert!(s.save_at.is_none());
+
+    // If Rune runs both hooks, the second flush must leave the saved file alone.
+    let original = std::fs::read_to_string(&path).unwrap();
+    let with_whitespace = format!("{original}\n");
+    std::fs::write(&path, &with_whitespace).unwrap();
+    crate::flush_prefs_on_exit(&mut s, &mut rune::Tx::default());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), with_whitespace);
 }

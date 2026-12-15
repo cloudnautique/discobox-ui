@@ -140,7 +140,7 @@ pub(crate) fn pool_scene_with(s: &mut State, network: bool, clear: bool, start: 
 
 pub(crate) fn demo_scene(s: &mut State) {
     s.hosts.replace(vec![hosts::demo()]);
-    s.prefs = Prefs::classic();
+    s.prefs = Prefs::default();
     // `DISCOBOX_SNAP_APPEARANCE=light|dark` picks the theme of a `--snap` scene.
     if flag("snap").is_some()
         && let Ok(key) = std::env::var("DISCOBOX_SNAP_APPEARANCE")
@@ -164,8 +164,6 @@ pub(crate) fn refused_scene(s: &mut State) {
     s.hosts.replace(vec![hosts::demo_refused()]);
     s.own_box = None;
     s.prefs = Prefs::default();
-    s.prefs.shell_layout = prefs::ShellLayout::Managers;
-    s.prefs.inspector_open = false;
     s.prefs_path = None;
     s.terminals.set_live(false);
     s.selection.deselect();
@@ -215,8 +213,6 @@ pub(crate) fn proposal_scene(s: &mut app::State) {
 
 pub(crate) fn managers_scene(s: &mut State, box_id: Option<&str>) {
     demo_scene(s);
-    s.prefs.shell_layout = prefs::ShellLayout::Managers;
-    s.prefs.inspector_open = false;
     s.jobs.set_inline(true);
     if let Some(id) = box_id {
         s.select(app::BoxRef::new("demo", id));
@@ -344,54 +340,9 @@ pub(crate) fn demo_box_scene(s: &mut State, box_id: &str) {
     s.jobs.set_inline(false);
 }
 
-pub(crate) fn indicators_scene(s: &mut State) {
-    demo_scene(s);
-    s.prefs.discobox_refresh_policy.manual = true;
-    s.prefs.inspector_open = false;
-    s.sidebar.set_mode(app::SidebarMode::Boxes);
-    *s.edit_host_inventory("demo").unwrap().boxes_mut() = serde_json::from_str(
-        r#"[
-            {"id":"indicator-working","displayName":"Working","runtime":{"state":"ready","runtimeState":"running",
-                "agentStatus":{"sessions":[{"primary":true,"execStatus":"running","programStatus":{"state":"working"}}]}}},
-            {"id":"idle","parentSandboxId":"indicator-working","displayName":"Running idle",
-                "runtime":{"state":"ready","runtimeState":"running","upgrade":{"available":true}}},
-            {"id":"warning","displayName":"Running with a warning",
-                "runtime":{"state":"ready","runtimeState":"running","errorMessage":"Optional background setup failed"}},
-            {"id":"repairing","displayName":"Repair in progress","runtime":{"state":"failed","displayState":"repairing"}},
-            {"id":"failed","parentSandboxId":"indicator-working","displayName":"Needs repair",
-                "runtime":{"state":"failed","errorMessage":"Pinned image was removed.","errorReason":"image_unavailable","upgrade":{"available":true}}},
-            {"id":"stopped","displayName":"Stopped","runtime":{"state":"ready","runtimeState":"stopped"}},
-            {"id":"stale","displayName":"Stale power report",
-                "runtime":{"state":"ready","runtimeState":"running","stateReportedAt":"2026-01-01T00:00:00Z"}}
-        ]"#,
-    )
-    .unwrap();
-    s.select(app::BoxRef::new("demo", "indicator-working"));
-}
-
 pub(crate) fn extras_scene(s: &mut State) {
     demo_box_scene(s, "demo-ui");
     s.jobs.set_inline(true);
-}
-
-pub(crate) fn task_scene(s: &mut State) {
-    demo_scene(s);
-    s.jobs.set_inline(true);
-    s.open_lead(app::BoxRef::new("demo", "demo-ui"));
-    for _ in 0..4 {
-        s.tick(0.0);
-    }
-}
-
-pub(crate) fn service_scene(s: &mut State, open: bool) {
-    demo_scene(s);
-    s.jobs.set_inline(true);
-    s.select(app::BoxRef::new("demo", "demo-ui"));
-    s.prefs.inspector_open = open;
-    for _ in 0..4 {
-        s.tick(0.0);
-    }
-    s.jobs.set_inline(false);
 }
 
 pub(crate) fn approval_scene(s: &mut State, id: Option<&str>) {
@@ -427,7 +378,6 @@ pub(crate) fn files_scene(s: &mut State) {
     demo_scene(s);
     s.jobs.set_inline(true);
     s.select(app::BoxRef::new("demo", "demo-ui"));
-    s.prefs.inspector_open = false;
     for _ in 0..4 {
         s.tick(0.0);
     }

@@ -195,31 +195,6 @@ pub(super) const SCENES: Scenes<State> = &[
             s.jobs.set_inline(false);
         }
     }),
-    ("desktop", |s| service_scene(s, true)),
-    ("indicators", indicators_scene),
-    ("indicators-chooser", |s| {
-        indicators_scene(s);
-        s.open_chooser();
-    }),
-    ("indicators-tasks", |s| {
-        indicators_scene(s);
-        s.sidebar.set_mode(app::SidebarMode::Inbox);
-        s.open_lead(app::BoxRef::new("demo", "indicator-working"));
-    }),
-    ("services", |s| service_scene(s, true)),
-    ("service-rail", |s| service_scene(s, false)),
-    ("services-light", |s| {
-        service_scene(s, true);
-        s.prefs.app_appearance = theme::Appearance::Light;
-    }),
-    ("inspector-box", |s| {
-        service_scene(s, true);
-        s.prefs.inspector_section = "box".into();
-    }),
-    ("inspector-tags", |s| {
-        service_scene(s, true);
-        s.prefs.inspector_section = "tags".into();
-    }),
     ("approvals", |s| approval_scene(s, None)),
     ("approval-review", |s| approval_scene(s, Some("demo-request"))),
     ("approval-scoped", |s| approval_scene(s, Some("demo-scoped"))),
@@ -233,10 +208,6 @@ pub(super) const SCENES: Scenes<State> = &[
     ("files-conflict", |s| {
         files_scene(s);
         s.files.set_conflict(Some(crate::features::files::Conflict::demo()));
-    }),
-    ("usage", |s| {
-        demo_scene(s);
-        s.usage.set_details(true);
     }),
     ("dark", |s| {
         demo_scene(s);

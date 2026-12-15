@@ -4,7 +4,6 @@ use crate::app::State;
 use crate::client::{Client, ClientError, DemoClient, Operation, Request, decode};
 use crate::model::Sandbox;
 use crate::prefs::Prefs;
-use crate::prefs::ShellLayout;
 use std::sync::{Arc, Mutex};
 
 /// The demo, with one operation made to go wrong and a record of what was asked.
@@ -77,7 +76,6 @@ fn state() -> (State, Arc<Wrapped>) {
     });
     let host = Host::new("demo", "Demo computer", "demo://", true, client.clone());
     let mut s = State::new(vec![host], Prefs::default());
-    s.prefs.shell_layout = ShellLayout::Managers;
     s.jobs.set_inline(true);
     s.connect_all();
     for t in 0..4 {

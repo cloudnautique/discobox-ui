@@ -20,7 +20,7 @@ pub(super) fn new_box_scenes() -> Vec<NewBoxScene> {
         (
             "new-box-catalog-not-loaded",
             Box::new(|| {
-                let mut s = demo("demo-ui", "services");
+                let mut s = demo("demo-ui");
                 s.jobs.set_inline(false);
                 s.open_new_box();
                 s
@@ -156,7 +156,7 @@ pub(super) fn new_box_scenes() -> Vec<NewBoxScene> {
         (
             "new-box-repository-remote",
             Box::new(|| {
-                let mut s = lab("demo-ui", "services");
+                let mut s = lab("demo-ui");
                 s.open_new_box();
                 s.tick(0.0);
                 draft(&mut s).repository = rune::TextEdit::new("acme/discobox-ui@main");
@@ -166,7 +166,7 @@ pub(super) fn new_box_scenes() -> Vec<NewBoxScene> {
         (
             "new-box-repository-folder",
             Box::new(|| {
-                let mut s = lab("demo-ui", "services");
+                let mut s = lab("demo-ui");
                 s.open_new_box();
                 s.tick(0.0);
                 draft(&mut s).repository = rune::TextEdit::new("~/src/app");

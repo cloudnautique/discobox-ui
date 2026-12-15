@@ -120,7 +120,7 @@ fn the_chord_toggles_the_panel_and_never_reaches_the_terminal() {
 /// Selecting a box only reads it: no attach, no new terminal, no tool, no box action, and no
 /// request to a service or file route, whatever tab, panel or dock is showing. The reads the
 /// app makes of a stopped or sleeping box are its inventory row, its terminals and its saved
-/// screen (the Classic behaviour: a saved screen is shown read-only, and Start is explicit).
+/// screen (a saved screen is shown read-only, and Start is explicit).
 #[test]
 fn selecting_a_stopped_or_sleeping_box_sends_nothing_that_starts_or_attaches() {
     use crate::client::Operation;
@@ -197,16 +197,12 @@ fn selecting_a_stopped_or_sleeping_box_sends_nothing_that_starts_or_attaches() {
 }
 
 #[test]
-fn clicking_a_running_box_puts_the_keyboard_in_its_terminal_docked_or_not() {
-    let mut s = shell();
-    assert!(!s.prefs.panel_docked);
-    s.select(BoxRef::new("demo", "demo-ui"));
-    assert!(s.find_box(&BoxRef::new("demo", "demo-ui")).unwrap().has_running_runtime());
-    assert_eq!(s.task_rail.agent_focus().cloned(), s.selection.selected().cloned(), "a running box takes the keyboard");
-    let mut s = shell();
-    s.select(BoxRef::new("demo", "demo-api"));
-    assert!(!s.find_box(&BoxRef::new("demo", "demo-api")).unwrap().has_running_runtime());
-    assert_eq!(s.task_rail.agent_focus().cloned(), None, "a stopped box has no terminal to focus");
+fn the_panel_needs_a_box() {
+    let mut s = open_box("demo-ui");
+    s.open_home();
+    s.open_panel(PanelTab::Overview);
+    s.toggle_panel();
+    assert!(!s.panel_showing() && !s.shell.panel().open());
 }
 
 #[test]
@@ -220,21 +216,21 @@ fn docked_follows_you_to_a_worker_and_back_to_its_managers_terminal() {
     assert!(rt.state.prefs.panel_docked && rt.state.panel_showing());
     assert_eq!(rt.state.manager_tab(), ManagerTab::Terminal, "a docked manager opens on its Terminal");
     assert_eq!(
-        rt.state.task_rail.agent_focus().cloned(),
+        rt.state.focus.agent().cloned(),
         rt.state.selection.selected().cloned(),
         "with the keyboard in the terminal"
     );
 }
 
 #[test]
-fn the_panel_needs_a_box_and_the_new_shell() {
-    let mut s = open_box("demo-ui");
-    s.open_home();
-    s.open_panel(PanelTab::Overview);
-    s.toggle_panel();
-    assert!(!s.panel_showing() && !s.shell.panel().open());
-    let mut classic = open_box("demo-ui");
-    classic.shell.force_layout(true, false);
-    classic.open_panel(PanelTab::Overview);
-    assert!(!classic.panel_showing());
+fn clicking_a_running_box_puts_the_keyboard_in_its_terminal_docked_or_not() {
+    let mut s = shell();
+    assert!(!s.prefs.panel_docked);
+    s.select(BoxRef::new("demo", "demo-ui"));
+    assert!(s.find_box(&BoxRef::new("demo", "demo-ui")).unwrap().has_running_runtime());
+    assert_eq!(s.focus.agent().cloned(), s.selection.selected().cloned(), "a running box takes the keyboard");
+    let mut s = shell();
+    s.select(BoxRef::new("demo", "demo-api"));
+    assert!(!s.find_box(&BoxRef::new("demo", "demo-api")).unwrap().has_running_runtime());
+    assert_eq!(s.focus.agent().cloned(), None, "a stopped box has no terminal to focus");
 }

@@ -169,6 +169,8 @@ fn file_preview_follows_keyboard_selection_and_limits_large_reads() {
         s.tick(0.0);
     }
     s.toggle_files();
+    // Maximized, the table has the keyboard; in the split the terminal keeps it.
+    s.shell.set_files_max(true);
     s.tick(0.0);
     let mut rt = Runtime::new(s, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
     rt.on_key = Some(crate::on_key);
@@ -240,71 +242,6 @@ fn file_preview_follows_keyboard_selection_and_limits_large_reads() {
     }
     s.toggle_files();
     assert!(s.files.preview.is_none());
-}
-
-#[test]
-fn task_files_open_preview_and_stage_worker_files() {
-    use crate::features::task_rail::Tab;
-    use rune::{Env, Key, KeyEvent, Mods, Runtime};
-
-    let mut s = demo();
-    let lead = r("demo-ui");
-    let child = r("demo-api");
-    s.open_lead(lead.clone());
-    s.open_task(child.clone());
-    s.pick_task_tab(Tab::Files);
-    settle_terminal(&mut s);
-    assert!(!s.find_box(&child).unwrap().has_running_runtime());
-    assert!(s.files.identity().is_none());
-
-    s.box_action(&child, "start", None);
-    settle_terminal(&mut s);
-    assert_eq!(s.files.directory(), "/workspace/pagination");
-    assert!(s.terminal().is_some());
-    assert!(s.terminal_in(crate::features::terminals::Slot::Task).is_none());
-
-    let mut rt = Runtime::new(s, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
-    rt.on_key = Some(crate::on_key);
-    rt.frame(1.0);
-    let (x, y) = rt.find("file-/workspace/pagination/src").unwrap();
-    rt.pointer_move(x, y);
-    for _ in 0..2 {
-        rt.pointer_down(x, y);
-        rt.pointer_up(x, y);
-    }
-    rt.frame(1.1);
-    settle_terminal(&mut rt.state);
-    assert_eq!(rt.state.files.directory(), "/workspace/pagination/src");
-    rt.invalidate();
-    rt.frame(1.2);
-    let path = "/workspace/pagination/src/main.rs";
-    let (x, y) = rt.find(&format!("file-{path}")).unwrap();
-    rt.pointer_down(x, y);
-    rt.pointer_up(x, y);
-    rt.frame(1.21);
-    rt.key(KeyEvent { key: Key::Text(" ".into()), mods: Mods::default() });
-    rt.frame(1.22);
-    settle_terminal(&mut rt.state);
-    assert!(rt.state.files.preview.as_ref().unwrap().document().is_some());
-    rt.state.close_file_preview();
-
-    rt.state.hover_file_drag(path, true, 1.3);
-    let due = rt.state.file_drag_wake().unwrap();
-    rt.state.tick(due);
-    rt.state.tick(due);
-    let staged = rt.state.file_drag_item(path).unwrap();
-    assert!(std::fs::read_to_string(&staged.paths()[0]).unwrap().contains("Hello from a box"));
-    rt.state.box_action(&r("demo-api"), "stop", None);
-    settle_terminal(&mut rt.state);
-    assert_eq!(rt.state.files.directory(), "/workspace/pagination/src");
-    assert_eq!(rt.state.files.entries[0].path, path);
-    assert!(rt.state.files.is_saved());
-    assert!(!rt.state.files.can_transfer());
-    rt.state.close_task_pane();
-    settle_terminal(&mut rt.state);
-    assert!(rt.state.files.identity().is_none());
-    assert!(rt.state.files.entries.is_empty());
-    assert_eq!(rt.state.selection.selected(), Some(&lead));
 }
 
 #[test]

@@ -55,21 +55,17 @@ fn start_shows_working_on_it_and_then_stop() {
 }
 
 #[test]
-fn the_new_shell_has_header_b_and_no_classic_chrome() {
+fn the_window_has_header_b_and_no_toolbar_or_status_bar() {
     let a11y = scene(open_box("demo-ui"));
     // Header B is the only header row: no toolbar, no shell-tab row, no status bar.
     says(&a11y, &["Terminal", "Files", "Details", "Agent terminal"]);
     never_says(&a11y, &["Toggle sidebar", "Toggle inspector", "Refresh workspace", "New box"]);
     never_says(&a11y, &["Shells", "Maximize agent", "Reload terminals", "Approvals (", "Demo computer"]);
     never_says(&a11y, &["Ctrl+Alt+I", "Toggle details"]);
-    let mut agent = open_box("demo-ui");
-    agent.shell.force_layout(true, false);
-    let a11y = scene(agent);
-    says(&a11y, &["Toggle sidebar", "Approvals ("]);
 }
 
 #[test]
-fn a_paused_read_policy_does_not_bring_the_classic_status_bar_into_the_new_shell() {
+fn a_paused_read_policy_brings_no_status_bar() {
     let mut s = open_box("demo-ui");
     s.prefs.discobox_refresh_policy.manual = true;
     never_says(&scene(s), &["Manual refresh", "Approvals ("]);
@@ -82,9 +78,9 @@ fn a_failed_box_offers_repair_and_the_ports_pill_hides_when_there_are_none() {
     never_says(&a11y, &["0 ports", "ports"]);
 }
 
-/// The classic status bar (Approvals (n), Manual refresh) isn't the new shell's.
+/// No status bar says Approvals (n) or Manual refresh.
 #[test]
-fn the_new_shell_draws_no_classic_status_bar_for_manual_refresh() {
+fn manual_refresh_draws_no_status_bar_text() {
     let mut s = shell();
     s.prefs.discobox_refresh_policy.manual = true;
     let a11y = scene(s);
