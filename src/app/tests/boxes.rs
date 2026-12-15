@@ -272,20 +272,20 @@ fn an_archive_is_only_asked_for_with_a_confirmation_the_effect_for_it_carries() 
     let mut s = demo();
     let id = r("demo-ui");
     // A plain box-action effect can't archive or purge.
-    s.apply_effect(Effect::BoxAction(id.clone(), "archive"));
-    s.apply_effect(Effect::BoxAction(id.clone(), "purge"));
+    s.apply_one_effect(Effect::BoxAction(id.clone(), "archive"));
+    s.apply_one_effect(Effect::BoxAction(id.clone(), "purge"));
     assert!(s.boxes.pending().is_empty() && s.action_sheet().is_none());
     // One that carries a sanctioned reason does not either, unless the ledger holds that this
     // desktop made the box: a tag, a name or a pref is not that.
-    s.apply_effect(Effect::Destroy(Destruction::automatic(vec![id.clone()], Reason::GettingStarted)));
+    s.apply_one_effect(Effect::Destroy(Destruction::automatic(vec![id.clone()], Reason::GettingStarted)));
     assert!(s.boxes.pending().is_empty(), "no ledger entry, no archive");
     // The wrong purpose isn't it either.
     let address = s.host("local").unwrap().server_key();
     s.ledger.record(&address, &id.id, crate::ledger::Purpose::Signin);
-    s.apply_effect(Effect::Destroy(Destruction::automatic(vec![id.clone()], Reason::GettingStarted)));
+    s.apply_one_effect(Effect::Destroy(Destruction::automatic(vec![id.clone()], Reason::GettingStarted)));
     assert!(s.boxes.pending().is_empty(), "a sign-in record doesn't authorise a Getting started archive");
     s.ledger.record(&address, &id.id, crate::ledger::Purpose::Onboarding);
-    s.apply_effect(Effect::Destroy(Destruction::automatic(vec![id.clone()], Reason::GettingStarted)));
+    s.apply_one_effect(Effect::Destroy(Destruction::automatic(vec![id.clone()], Reason::GettingStarted)));
     assert_eq!(s.boxes.pending(), [(id, "archive".to_owned())]);
 }
 

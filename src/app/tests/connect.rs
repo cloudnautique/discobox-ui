@@ -76,6 +76,21 @@ fn effects_that_ask_for_themselves_stop_at_the_depth_limit() {
     assert!(s.effects.next().is_none());
 }
 
+/// A handler that settles (as the glue methods it calls do) must not restart the depth count.
+#[test]
+fn effects_that_settle_inside_a_handler_still_stop_at_the_depth_limit() {
+    let mut s = demo();
+    {
+        let mut cx = crate::cx!(s);
+        cx.emit(crate::cx::Effect::NestedCycle);
+    }
+    s.settle();
+    assert_eq!(s.cycles_applied, crate::cx::DEPTH_LIMIT);
+    assert_eq!(s.effect_depth, 0);
+    assert!(s.effects.next().is_none());
+    assert!(!s.settling);
+}
+
 #[test]
 fn a_feature_changing_prefs_through_its_cx_gets_them_saved_and_effects_run_in_order() {
     let mut s = demo();

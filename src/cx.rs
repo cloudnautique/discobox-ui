@@ -99,6 +99,10 @@ pub enum Effect {
     /// Asks for itself again: only for the test of the depth limit.
     #[cfg(test)]
     Cycle,
+    /// Asks for itself again after calling something that settles: the nested drain used to
+    /// restart the depth, so this one never reached the cut.
+    #[cfg(test)]
+    NestedCycle,
 }
 
 /// Effects waiting to be applied, oldest first, each with how many rounds of effects led to it.

@@ -194,6 +194,8 @@ pub struct State {
     pub(crate) effects: crate::cx::Effects,
     /// The round of effects being applied: effects asked for meanwhile are one deeper.
     pub(crate) effect_depth: usize,
+    /// `settle` is draining effects: a nested call returns and leaves its effects to that drain.
+    settling: bool,
     /// A feature changed the preferences through its `Cx`; they are saved after the call.
     pub(crate) prefs_patched: bool,
     #[cfg(test)]
@@ -260,6 +262,7 @@ impl State {
             save_at: None,
             effects: Default::default(),
             effect_depth: 0,
+            settling: false,
             prefs_patched: false,
             #[cfg(test)]
             cycles_applied: 0,
@@ -390,14 +393,24 @@ impl State {
 
     /// Settles what a feature asked of its `Cx`: saves patched preferences, then applies the
     /// effects it (and any it caused) asked for, oldest first, to a depth of `cx::DEPTH_LIMIT`.
+    ///
+    /// Not re-entrant: a handler that calls a glue method which settles gets a no-op, and what it
+    /// asked for waits in the queue for the drain already running. (A nested drain used to end with
+    /// the depth reset to 0, so a cycle that nested first never reached the cut.)
     pub(crate) fn settle(&mut self) {
-        if std::mem::take(&mut self.prefs_patched) {
-            self.prefs_changed();
+        if self.settling {
+            return;
         }
-        while let Some((depth, effect)) = self.effects.next() {
+        self.settling = true;
+        loop {
+            if std::mem::take(&mut self.prefs_patched) {
+                self.prefs_changed();
+            }
+            let Some((depth, effect)) = self.effects.next() else { break };
             self.effect_depth = depth;
             self.apply_effect(effect);
         }
+        self.settling = false;
         self.effect_depth = 0;
         let dropped = self.effects.take_dropped();
         if dropped > 0 {
@@ -405,8 +418,17 @@ impl State {
         }
     }
 
+    /// Applies one effect as the drain would, for a test that looks at its result alone.
+    #[cfg(test)]
+    pub(crate) fn apply_one_effect(&mut self, effect: crate::cx::Effect) {
+        self.settling = true;
+        self.apply_effect(effect);
+        self.settling = false;
+    }
+
     fn apply_effect(&mut self, effect: crate::cx::Effect) {
         use crate::cx::Effect;
+        debug_assert!(self.settling, "effects are applied only by the one drain in settle()");
         match effect {
             Effect::RefreshHost(id) => self.refresh_host(&id),
             Effect::SelectBox(target) => self.select(target),
@@ -486,6 +508,14 @@ impl State {
                 if let Some(note) = self.github.apply(command) {
                     self.notice = Some((note, true));
                 }
+            }
+            #[cfg(test)]
+            Effect::NestedCycle => {
+                self.cycles_applied += 1;
+                assert!(self.cycles_applied < 100, "the depth cut never came");
+                self.settle();
+                let mut cx = crate::cx!(self);
+                cx.emit(Effect::NestedCycle);
             }
             #[cfg(test)]
             Effect::Cycle => {
