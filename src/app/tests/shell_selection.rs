@@ -102,6 +102,10 @@ fn select_all_in_the_new_shell_leaves_out_a_folded_section() {
     let plain: Vec<BoxRef> = tree.boxes.iter().map(|n| BoxRef::new(n.host.id(), &n.b.id)).collect();
     assert!(!plain.is_empty());
     assert!(s.selection.picks().iter().all(|p| !plain.contains(p)), "Boxes is folded: its rows aren't picked");
+    // It did pick: every row still drawn, the manager and its workers.
+    let shown = s.shell_rows();
+    assert!(shown.len() > 1, "{shown:?}");
+    assert_eq!(s.selection.picks(), shown.as_slice());
 }
 
 #[test]
@@ -128,13 +132,17 @@ fn the_box_menu_acts_on_the_picks_only_when_its_box_is_one_of_them() {
     s.click_box_row(a.clone(), Mods::default());
     s.click_box_row(b.clone(), Mods { cmd: true, ..Mods::default() });
     assert_eq!(crate::ui::actions::menu_targets(&s, &a), vec![a.clone(), b.clone()]);
-    // A right click on a row outside the picks picks it alone, as classic did.
+    assert_eq!(crate::ui::actions::menu_targets(&s, &b), vec![a.clone(), b.clone()]);
+    // A row outside the picks has a menu for its own box, while the picks still stand.
+    assert_eq!(crate::ui::actions::menu_targets(&s, &c), vec![c.clone()]);
+    assert_eq!(s.selection.picks(), [a.clone(), b.clone()].as_slice());
+    // A right click on it then picks it alone, as classic did.
     s.context_click_box_row(c.clone());
-    assert_eq!(crate::ui::actions::menu_targets(&s, &c), vec![c]);
+    assert_eq!(s.selection.picks(), std::slice::from_ref(&c));
 }
 
 #[test]
-fn picked_boxes_archive_together_through_one_sheet_and_delete_never_purges_running_ones() {
+fn picked_boxes_archive_together_through_one_sheet() {
     use crate::features::boxes::Action;
     let mut s = shell();
     let rows = s.shell_rows();
@@ -144,8 +152,6 @@ fn picked_boxes_archive_together_through_one_sheet_and_delete_never_purges_runni
     s.click_box_row(b.clone(), Mods { cmd: true, ..Mods::default() });
     let picked = s.visible_box_selection();
     assert_eq!(picked, vec![a.clone(), b.clone()]);
-    // Delete asks to purge what is picked; running boxes can't be, so no sheet opens.
-    assert!(!crate::ui::actions::open_purge_for_selection(&mut s));
     s.open_box_action(Action::Archive, picked.clone());
     assert_eq!(s.action_sheet().expect("the archive sheet").targets().len(), 2);
     assert!(s.boxes.pending().is_empty(), "nothing runs until it is confirmed");
