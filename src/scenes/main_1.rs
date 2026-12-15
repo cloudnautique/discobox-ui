@@ -81,9 +81,7 @@ pub(super) const SCENES: Scenes<State> = &[
     }),
     ("shell-archived", |s| {
         managers_scene(s, Some("demo-ui"));
-        for id in ["demo-api", "demo-tests"] {
-            s.box_action(&app::BoxRef::new("demo", id), "archive", None);
-        }
+        s.archive_via_sheet(&[app::BoxRef::new("demo", "demo-api"), app::BoxRef::new("demo", "demo-tests")]);
         for _ in 0..4 {
             s.tick(1.0);
         }
@@ -109,9 +107,7 @@ pub(super) const SCENES: Scenes<State> = &[
                 ids.into_iter().map(move |id| app::BoxRef::new(h, &id))
             })
             .collect();
-        for b in &boxes {
-            s.box_action(b, "archive", None);
-        }
+        s.archive_via_sheet(&boxes);
         for _ in 0..10 {
             s.refresh_host("demo");
             s.refresh_host("lab");

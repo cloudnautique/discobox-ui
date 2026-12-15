@@ -243,10 +243,11 @@ impl Harness {
         run: u64,
         box_id: String,
     ) {
+        let removal =
+            crate::features::boxes::destroy::authorise(cx, host, &box_id, crate::features::boxes::Reason::HarnessCheck);
         let (host, harness) = (host.to_owned(), harness.to_owned());
         cx.spawn(move || {
-            // The one removal both flows use; the single destructive path (boxes/destroy) replaces it.
-            let result = remove(&client, &project, &box_id, crate::features::boxes::Reason::HarnessCheck);
+            let result = remove(&client, &project, removal.as_ref());
             Msg::from(HarnessMsg::Check(Update::Removed { host, generation, harness, run, box_id, result }))
         });
     }
@@ -257,13 +258,9 @@ impl Harness {
                 // This desktop made that box, for a check: only a box in the ledger is ever purged
                 // by the sweep, whatever its tag says.
                 if let Ok(Seen { box_id: Some(id), .. }) = &result
-                    && let Some(h) = cx.host(&host)
+                    && let Some(address) = cx.host(&host).map(|h| h.address.clone())
                 {
-                    cx.emit(Effect::LedgerRecord {
-                        address: h.address.clone(),
-                        id: id.clone(),
-                        purpose: crate::ledger::Purpose::Check,
-                    });
+                    cx.record_made(address, id.clone(), crate::ledger::Purpose::Check);
                 }
                 let key = (host.clone(), harness.clone());
                 // Still this run, and still the connection it started on: a computer that has
@@ -378,8 +375,14 @@ impl Harness {
             }
             for id in expired {
                 let (client, project, host) = (client.clone(), project.clone(), host.clone());
+                let removal = crate::features::boxes::destroy::authorise(
+                    cx,
+                    &host,
+                    &id,
+                    crate::features::boxes::Reason::HarnessCheck,
+                );
                 cx.spawn(move || {
-                    let result = remove(&client, &project, &id, crate::features::boxes::Reason::HarnessCheck);
+                    let result = remove(&client, &project, removal.as_ref());
                     // Run 0 belongs to no check: nothing shows it, but the host is read again.
                     Msg::from(HarnessMsg::Check(Update::Removed {
                         host,

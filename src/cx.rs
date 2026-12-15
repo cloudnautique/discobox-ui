@@ -228,6 +228,8 @@ pub struct Cx<'a> {
     selected: Option<&'a BoxRef>,
     presence: Presence,
     ledger: &'a Ledger,
+    /// What this call has asked the ledger to record: the ledger as it will be once it is applied.
+    fresh: Vec<(String, String, crate::ledger::Purpose)>,
     harness: Option<&'a Harness>,
     prefs: &'a mut Prefs,
     prefs_patched: &'a mut bool,
@@ -268,6 +270,7 @@ impl<'a> Cx<'a> {
             selected,
             presence,
             ledger,
+            fresh: Vec::new(),
             harness,
             prefs,
             prefs_patched,
@@ -276,6 +279,20 @@ impl<'a> Cx<'a> {
             effects,
             depth,
         }
+    }
+
+    /// This desktop made box `id` on the server at `address`, for `purpose`: the ledger records it
+    /// (the one thing that authorises removing it by itself), and this call already sees it there.
+    /// Only for a box whose creation the server just confirmed to this desktop.
+    pub fn record_made(&mut self, address: String, id: String, purpose: crate::ledger::Purpose) {
+        self.fresh.push((address.clone(), id.clone(), purpose));
+        self.emit(Effect::LedgerRecord { address, id, purpose });
+    }
+
+    /// Whether the ledger holds (or this call has just been told to hold) the box.
+    pub fn recorded(&self, address: &str, id: &str, purpose: crate::ledger::Purpose) -> bool {
+        self.ledger.has(address, id, purpose)
+            || self.fresh.iter().any(|(a, i, p)| a == address && i == id && *p == purpose)
     }
 
     /// Everything this call may read, for the code that only reads.

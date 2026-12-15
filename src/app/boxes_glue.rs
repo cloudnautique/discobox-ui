@@ -42,6 +42,27 @@ impl State {
         self.boxing(|b, cx| b.act(cx, target, action, name));
     }
 
+    /// Archives one box the way the person does it: the sheet opens and its button is pressed.
+    /// For the offline scenes and the tests; nothing else archives without the sheet.
+    pub fn archive_via_sheet(&mut self, targets: &[BoxRef]) {
+        let mut hosts: Vec<&str> = targets.iter().map(|t| t.host.as_str()).collect();
+        hosts.dedup();
+        for host in hosts {
+            let same: Vec<BoxRef> = targets.iter().filter(|t| t.host == host).cloned().collect();
+            self.open_box_action(Action::Archive, same);
+            self.submit_action_sheet();
+            // The sheet closes when the server has answered (one sheet at a time).
+            for _ in 0..4 {
+                if self.action_sheet().is_none() {
+                    break;
+                }
+                self.tick(self.now);
+            }
+            // A bulk archive leaves its summary open until it is dismissed.
+            self.boxes.close_sheet();
+        }
+    }
+
     pub fn open_box_action(&mut self, action: Action, ids: Vec<BoxRef>) {
         let v = crate::view!(self);
         self.boxes.open_sheet(&v, action, ids);

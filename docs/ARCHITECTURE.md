@@ -129,22 +129,20 @@ ts-rs still generates the nested `Action` for the TSX; `psycho/` dispatch calls 
 
 ### 2.4 One destructive path
 
-`src/boxes/destroy.rs` owns archive and purge. Nothing else can call them:
+`src/features/boxes/destroy.rs` owns archive and purge. Nothing else can call them:
 
 ```rust
 pub struct Confirmed(private);                         // proof; no public constructor
 impl Confirmed {
-    pub(in crate::boxes) fn by_sheet(sheet: &ConfirmationSheet) -> Confirmed;   // only the confirmation sheet makes it
-    pub(crate) fn automatic(reason: Automatic) -> Confirmed;                    // sanctioned cases only, logged
+    pub(super) fn sheet() -> Confirmed;                // only the confirmation sheet's button makes it
+    pub(super) fn automatic(reason: Reason, id: &str); // for one box; only `authorise` calls it
 }
-pub enum Automatic {                                   // the complete list; adding one is a reviewed change
-    HarnessCheckLeftover,      // a box this desktop recorded creating for a check, now over
-    HarnessCheckOwn,           // the check's own box when its check ends
-    SigninBox,                 // the sign-in box this flow recorded, when it ends
-    OnboardingSource,          // the Getting started box, once its manager exists
-}
-pub fn destroy(cx: &mut Cx, targets: Vec<BoxRef>, how: Archive | Purge, ok: Confirmed)
+pub enum Reason { HarnessCheck, SignIn, GettingStarted }   // the complete list; adding one is a reviewed change
+pub(crate) fn authorise(cx: &Cx, host: &str, id: &str, reason: Reason) -> Option<Authorised>;
+                                                       // asks the ledger (as this call will leave it)
 ```
+
+`authorise` is the only way to an automatic removal, and it refuses a box the ledger does not hold for that reason's purpose (check, sign-in, onboarding). `Boxes::destroy` calls it for every target; the worker-thread removals (`remove_blocking`) take the `Authorised` it returned. The request itself is built in `src/api/destroy.rs` and nowhere else.
 
 - **Input is an explicit `Vec<BoxRef>`.** No "all archived boxes", no tag or name matching inside `destroy`; callers resolve what to destroy and the plan is shown or logged.
 - **Ledger.** Automatic destruction acts only on box ids this desktop recorded creating (a small file in the state directory: id, purpose, time), **keyed by server identity** (the host's peer id, else its address), not by host id: a renamed or re-added connection, or one pointed at another server, never inherits an old ledger's authority. A connection whose identity can't be established has no ledger and no automatic destruction. A tag value alone never authorises a purge (review L2/N8). Old-build leftovers are listed once with a *Clean up* button that goes through the sheet.

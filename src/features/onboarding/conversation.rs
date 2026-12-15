@@ -41,12 +41,14 @@ impl Onboarding {
             .collect()
     }
 
-    /// Whether a box is a Getting started box this desktop has the right to use: it recorded the
-    /// id, or the tag's value carries this desktop's id, or the person chose it this session. A
-    /// tag alone proves nothing (any box, on any desktop, can carry one).
+    /// Whether a box is a Getting started box this desktop has the right to use: the ledger holds
+    /// that it made it, or it is the id it recorded for the computer, or the person chose it this
+    /// session. A tag proves nothing, whatever its value (any box, on any desktop, can carry this
+    /// desktop's id, which is not a secret): it only gets the box offered as a question
+    /// (`name_only`), and a tag never puts a box in the ledger.
     fn owns_box(&self, v: &View, h: &Host, b: &Sandbox) -> bool {
         !b.is_archived()
-            && (b.tag(TAG) == Some(crate::ledger::desktop_id())
+            && (v.ledger.has(&h.address, &b.id, crate::ledger::Purpose::Onboarding)
                 || v.prefs.onboarding_box.get(&h.id) == Some(&b.id)
                 || self.adopted.as_ref().is_some_and(|a| a.host == h.id && a.id == b.id))
     }
@@ -111,8 +113,9 @@ impl Onboarding {
             Some((found, _)) => {
                 if self.agent.as_ref() != Some(&found) {
                     self.set_agent(cx, &found);
+                    // Found again by a record this desktop holds: only the id is kept for a restart.
                     if self.adopted.as_ref() != Some(&found) {
-                        self.remember_box(cx, &found);
+                        self.remember_id(cx, &found);
                     }
                 }
                 if on_agent_page && nothing_selected {
@@ -189,16 +192,18 @@ impl Onboarding {
         }
     }
 
-    /// Records the Getting started box's id for the computer, so a restart finds it by id.
-    fn remember_box(&self, cx: &mut Cx, target: &BoxRef) {
-        // This desktop made it, so the managers it creates are this desktop's (L9).
+    /// This desktop just made the Getting started box `target` (the server said so): the ledger
+    /// records it, so the managers it creates are this desktop's (L9) and it may be archived once
+    /// the manager exists, and its id is kept for a restart. Never for a box that was only found.
+    fn remember_made(&self, cx: &mut Cx, target: &BoxRef) {
         if let Some(address) = cx.host(&target.host).map(|h| h.address.clone()) {
-            cx.emit(Effect::LedgerRecord {
-                address,
-                id: target.id.clone(),
-                purpose: crate::ledger::Purpose::Onboarding,
-            });
+            cx.record_made(address, target.id.clone(), crate::ledger::Purpose::Onboarding);
         }
+        self.remember_id(cx, target);
+    }
+
+    /// Keeps the Getting started box's id for the computer, so a restart finds it by id.
+    fn remember_id(&self, cx: &mut Cx, target: &BoxRef) {
         if cx.prefs().onboarding_box.get(&target.host) != Some(&target.id) {
             cx.patch_prefs(|p| {
                 p.onboarding_box.insert(target.host.clone(), target.id.clone());
@@ -347,7 +352,7 @@ impl Onboarding {
                     generation: reply.generation,
                     sandbox: Box::new(b),
                 });
-                self.remember_box(cx, &target);
+                self.remember_made(cx, &target);
                 // The person picked another computer while this was being made: the box stays
                 // (and is named, and found by its tag), but it doesn't take over their choice or
                 // the screen.

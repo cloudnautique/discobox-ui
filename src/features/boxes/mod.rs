@@ -72,10 +72,6 @@ impl Boxes {
         self.sheet.as_ref()
     }
 
-    pub fn sheet_mut(&mut self) -> Option<&mut ActionSheet> {
-        self.sheet.as_mut()
-    }
-
     #[cfg(test)]
     pub(crate) fn take_sheet(&mut self) -> Option<ActionSheet> {
         self.sheet.take()

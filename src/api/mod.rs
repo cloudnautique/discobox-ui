@@ -9,6 +9,7 @@
 
 mod approvals;
 mod boxes;
+pub mod destroy;
 mod secrets;
 
 use crate::client::{ClientError, SharedClient};

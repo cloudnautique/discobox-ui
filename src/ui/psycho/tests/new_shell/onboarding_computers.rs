@@ -24,7 +24,10 @@ fn plant_getting_started(s: &mut State, host: &str) -> crate::app::BoxRef {
     b.display_name = "Getting started".into();
     b.meta.as_mut().unwrap().tags =
         Some(std::collections::BTreeMap::from([("onboarding".to_owned(), crate::ledger::desktop_id().to_owned())]));
+    let address = s.host(host).unwrap().address.clone();
     s.edit_host_inventory(host).unwrap().boxes.push(b);
+    // This desktop made it (its tag alone would prove nothing).
+    s.ledger.record(&address, &format!("{host}-getting-started"), crate::ledger::Purpose::Onboarding);
     crate::app::BoxRef::new(host, &format!("{host}-getting-started"))
 }
 

@@ -5,7 +5,7 @@ use rune::TextEdit;
 pub struct ActionSheet {
     pub id: u64,
     pub action: Action,
-    pub targets: Vec<Target>,
+    pub(super) targets: Vec<Target>,
     pub computer: String,
     pub(super) generation: u64,
     pub input: TextEdit,
@@ -16,6 +16,11 @@ pub struct ActionSheet {
 }
 
 impl ActionSheet {
+    /// The boxes the sheet is about.
+    pub fn targets(&self) -> &[Target] {
+        &self.targets
+    }
+
     pub fn working(&self) -> bool {
         self.started.is_some() && self.summary.is_none() && self.failure.is_none()
     }
@@ -35,19 +40,19 @@ impl Boxes {
     /// Why the open sheet can't go ahead now, in words.
     pub fn unavailable(&self, v: &View) -> Option<&'static str> {
         let sheet = self.sheet.as_ref()?;
-        let host = &sheet.targets[0].id.host;
+        let host = &sheet.targets()[0].id.host;
         if v.host(host).is_none_or(|h| !h.connection.is_connected() || h.generation != sheet.generation) {
             return Some("This computer disconnected or reconnected. Cancel and choose the box again.");
         }
-        if sheet.targets.len() == 1 {
-            let target = &sheet.targets[0].id;
+        if sheet.targets().len() == 1 {
+            let target = &sheet.targets()[0].id;
             if v.host(host).and_then(|h| h.find(&target.id)).is_none_or(|b| !sheet.action.available(b)) {
                 return Some("The box’s state changed. This action is no longer available.");
             }
             if self.is_pending(target) {
                 return Some("An action is already in progress for this box.");
             }
-        } else if sheet.targets.iter().any(|t| !self.can_act(v, &t.id, sheet.action)) {
+        } else if sheet.targets().iter().any(|t| !self.can_act(v, &t.id, sheet.action)) {
             return Some("The selection changed. Refresh the workspace and select again.");
         }
         if self.run.is_some() {

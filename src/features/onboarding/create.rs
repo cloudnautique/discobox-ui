@@ -146,7 +146,7 @@ impl Onboarding {
         }
         // This desktop made the manager, whichever conversation is on screen (L9).
         if let (Ok(b), Some(address)) = (&reply.result, cx.host(&reply.host).map(|h| h.address.clone())) {
-            cx.emit(Effect::LedgerRecord { address, id: b.id.clone(), purpose: crate::ledger::Purpose::Manager });
+            cx.record_made(address, b.id.clone(), crate::ledger::Purpose::Manager);
         }
         if cx.host(&reply.host).is_none_or(|h| h.generation != reply.generation) {
             return;

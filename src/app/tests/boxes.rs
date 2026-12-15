@@ -228,10 +228,10 @@ fn bulk_actions_archive_and_purge_only_after_exact_confirmation() {
     }
 
     s.open_box_action(Action::Purge, targets.clone());
-    s.boxes.sheet_mut().unwrap().input = TextEdit::new("delete");
+    *s.boxes.sheet_input().unwrap() = TextEdit::new("delete");
     s.submit_action_sheet();
     assert!(!s.action_sheet().unwrap().working());
-    s.boxes.sheet_mut().unwrap().input = TextEdit::new("DELETE");
+    *s.boxes.sheet_input().unwrap() = TextEdit::new("DELETE");
     s.submit_action_sheet();
     for _ in 0..4 {
         s.tick(0.3);
@@ -246,11 +246,11 @@ fn rename_is_validated_and_transitioning_boxes_reject_actions() {
     let mut s = demo();
     let id = r("demo-ui");
     s.open_box_action(Action::Rename, vec![id.clone()]);
-    s.boxes.sheet_mut().unwrap().input = TextEdit::new("é".repeat(65));
+    *s.boxes.sheet_input().unwrap() = TextEdit::new("é".repeat(65));
     s.submit_action_sheet();
     assert!(!s.action_sheet().unwrap().working());
 
-    s.boxes.sheet_mut().unwrap().input = TextEdit::new("  Render preview  ");
+    *s.boxes.sheet_input().unwrap() = TextEdit::new("  Render preview  ");
     s.submit_action_sheet();
     for _ in 0..3 {
         s.tick(1.0);
@@ -261,7 +261,7 @@ fn rename_is_validated_and_transitioning_boxes_reject_actions() {
     let box_ = s.hosts[0].boxes.iter_mut().find(|b| b.id == id.id).unwrap();
     box_.runtime.display_state = Some("archiving".into());
     assert!(Action::ALL.into_iter().all(|a| !s.can_box_action(&id, a)));
-    s.box_action(&id, "archive", None);
+    s.archive_via_sheet(&[id]);
     assert!(s.boxes.pending().is_empty());
 }
 
@@ -275,7 +275,16 @@ fn an_archive_is_only_asked_for_with_a_confirmation_the_effect_for_it_carries() 
     s.apply_effect(Effect::BoxAction(id.clone(), "archive"));
     s.apply_effect(Effect::BoxAction(id.clone(), "purge"));
     assert!(s.boxes.pending().is_empty() && s.action_sheet().is_none());
-    // One that carries a sanctioned reason does.
+    // One that carries a sanctioned reason does not either, unless the ledger holds that this
+    // desktop made the box: a tag, a name or a pref is not that.
+    s.apply_effect(Effect::Destroy(Destruction::automatic(vec![id.clone()], Reason::GettingStarted)));
+    assert!(s.boxes.pending().is_empty(), "no ledger entry, no archive");
+    // The wrong purpose isn't it either.
+    let address = s.host("local").unwrap().address.clone();
+    s.ledger.record(&address, &id.id, crate::ledger::Purpose::Signin);
+    s.apply_effect(Effect::Destroy(Destruction::automatic(vec![id.clone()], Reason::GettingStarted)));
+    assert!(s.boxes.pending().is_empty(), "a sign-in record doesn't authorise a Getting started archive");
+    s.ledger.record(&address, &id.id, crate::ledger::Purpose::Onboarding);
     s.apply_effect(Effect::Destroy(Destruction::automatic(vec![id.clone()], Reason::GettingStarted)));
     assert_eq!(s.boxes.pending(), [(id, "archive".to_owned())]);
 }
@@ -441,7 +450,7 @@ fn task_services_say_finding_ports_until_the_workers_services_arrive() {
 fn archive_moves_a_box_to_the_archived_filter_and_pins_the_selection() {
     let mut s = demo();
     s.select(r("demo-api"));
-    s.box_action(&r("demo-api"), "archive", None);
+    s.archive_via_sheet(&[r("demo-api")]);
     for _ in 0..3 {
         s.tick(1.0);
     }
@@ -450,5 +459,13 @@ fn archive_moves_a_box_to_the_archived_filter_and_pins_the_selection() {
     assert!(matches!(s.sidebar_rows()[0], SidebarRow::Section("Current box")));
     s.sidebar.set_filter(ActivityFilter::Archived);
     assert!(s.visible_boxes().iter().any(|(_, b)| b.id == "demo-api"));
-    assert_eq!(s.notice.as_ref().unwrap().0, "Archived Review API pagination.");
+    assert!(s.notice.is_none() || s.notice.as_ref().is_some_and(|n| !n.1), "the sheet archived it without error");
+}
+
+#[test]
+fn an_archive_asked_for_by_name_opens_its_sheet_and_sends_nothing() {
+    let mut s = demo();
+    s.box_action(&r("demo-ui"), "archive", None);
+    assert!(s.boxes.pending().is_empty(), "no request without the sheet's button");
+    assert!(s.action_sheet().is_some_and(|a| a.action == crate::features::boxes::Action::Archive));
 }

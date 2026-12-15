@@ -237,9 +237,12 @@ pub(super) fn reply(lines: &[String]) -> Option<String> {
 pub(in crate::features::harness) fn remove(
     client: &SharedClient,
     project: &str,
-    box_id: &str,
-    reason: crate::features::boxes::Reason,
+    removal: Option<&crate::features::boxes::destroy::Authorised>,
 ) -> Result<()> {
-    let confirmed = crate::features::boxes::destroy::Confirmed::automatic(reason);
-    crate::features::boxes::destroy::remove_blocking(client, project, box_id, &confirmed)
+    match removal {
+        Some(removal) => crate::features::boxes::destroy::remove_blocking(client, project, removal),
+        None => {
+            Err(crate::client::ClientError::new("This desktop has no record of making that box, so it was left alone."))
+        }
+    }
 }

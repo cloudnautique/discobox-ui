@@ -98,7 +98,7 @@ fn a_box_action_from_a_script_only_opens_its_confirmation() {
         None,
     );
     let sheet = s.action_sheet().expect("the confirmation sheet");
-    assert_eq!(sheet.targets.len(), 1);
+    assert_eq!(sheet.targets().len(), 1);
     assert!(sheet.started.is_none() && s.boxes.pending().is_empty(), "nothing runs until confirmed");
     // Unavailable actions, unknown ids and missing boxes are refused.
     for bad in [

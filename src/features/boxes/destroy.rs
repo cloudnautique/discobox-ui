@@ -1,12 +1,14 @@
 //! The one way a box is archived or purged. Nothing else in the app sends those two requests:
 //! the raw requests are built here and only here, and each needs a `Confirmed`, a token that is
-//! made either by the confirmation sheet (or the person's own direct request) inside this
-//! feature, or by `Confirmed::automatic` for one of the few sanctioned automatic cases in `Reason`.
+//! made either by the confirmation sheet inside this feature, or by `authorise` for one of the few
+//! sanctioned automatic cases in `Reason`, which asks the ledger first.
 //! Every one is logged with how it was confirmed.
 
 use super::Action;
+use crate::api;
 use crate::app::BoxRef;
 use crate::client::{Operation, Request, Result, SharedClient, decode};
+use crate::cx::Cx;
 use crate::model::Sandbox;
 use std::time::{Duration, Instant};
 
@@ -39,9 +41,8 @@ impl Reason {
 enum How {
     /// The person pressed the confirmation sheet's button.
     Sheet,
-    /// The person asked for this one box directly (its menu), which keeps its data.
-    Person,
-    Automatic(Reason),
+    /// One of the sanctioned cases, for this box, which the ledger holds.
+    Automatic(Reason, String),
 }
 
 /// Proof that archiving or purging was confirmed, and how.
@@ -53,35 +54,75 @@ impl Confirmed {
         Confirmed(How::Sheet)
     }
 
-    pub(super) fn person() -> Self {
-        Confirmed(How::Person)
-    }
-
-    pub fn automatic(reason: Reason) -> Self {
-        Confirmed(How::Automatic(reason))
+    /// For this box and no other. Only `authorise` makes one, after asking the ledger.
+    pub(super) fn automatic(reason: Reason, id: &str) -> Self {
+        Confirmed(How::Automatic(reason, id.to_owned()))
     }
 
     fn describe(&self) -> String {
         match &self.0 {
             How::Sheet => "confirmed on the sheet".to_owned(),
-            How::Person => "asked for by the person".to_owned(),
-            How::Automatic(r) => format!("automatic: {}", r.words()),
+            How::Automatic(r, _) => format!("automatic: {}", r.words()),
+        }
+    }
+
+    fn covers(&self, id: &str) -> bool {
+        match &self.0 {
+            How::Sheet => true,
+            How::Automatic(_, only) => only == id,
         }
     }
 }
 
-/// Boxes to archive, with the reason they may be, for another feature to ask for. Only an
-/// automatic one can be made outside this feature.
+impl Reason {
+    /// What the ledger must hold about a box for this reason to apply to it: a tag value never
+    /// puts a box in the ledger, so only a box this desktop recorded making can be removed unasked.
+    fn purpose(self) -> crate::ledger::Purpose {
+        use crate::ledger::Purpose;
+        match self {
+            Reason::HarnessCheck => Purpose::Check,
+            Reason::SignIn => Purpose::Signin,
+            Reason::GettingStarted => Purpose::Onboarding,
+        }
+    }
+}
+
+/// Permission to remove one box without asking: the ledger holds that this desktop made it, for
+/// the purpose `reason` stands for. Nothing else makes one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Authorised {
+    confirmed: Confirmed,
+    id: String,
+}
+
+impl Authorised {
+    pub(super) fn into_confirmed(self) -> Confirmed {
+        self.confirmed
+    }
+}
+
+/// Asks the ledger (as this call will leave it) whether `reason` applies to box `id` on `host`.
+pub(crate) fn authorise(cx: &Cx, host: &str, id: &str, reason: Reason) -> Option<Authorised> {
+    let address = cx.host(host).map(|h| h.address.clone())?;
+    if cx.recorded(&address, id, reason.purpose()) {
+        return Some(Authorised { confirmed: Confirmed::automatic(reason, id), id: id.to_owned() });
+    }
+    crate::diag::log("destroy", format!("refused {id} on {host}: not in the ledger for {}", reason.words()));
+    None
+}
+
+/// Boxes to archive, for another feature to ask for with one of the sanctioned `Reason`s. Whether
+/// each applies is decided here, from the ledger, when the request is carried out.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Destruction {
     pub(super) targets: Vec<BoxRef>,
-    pub(super) confirmed: Confirmed,
+    pub(super) reason: Reason,
 }
 
 impl Destruction {
     /// Archive these boxes, for a sanctioned `reason`.
-    pub fn automatic(targets: Vec<BoxRef>, reason: Reason) -> Self {
-        Destruction { targets, confirmed: Confirmed::automatic(reason) }
+    pub(crate) fn automatic(targets: Vec<BoxRef>, reason: Reason) -> Self {
+        Destruction { targets, reason }
     }
 }
 
@@ -92,15 +133,17 @@ pub(super) fn request(
     action: Action,
     confirmed: Option<&Confirmed>,
 ) -> Option<Request> {
-    let destructive = matches!(action, Action::Archive | Action::Purge);
-    if destructive {
-        let confirmed = confirmed?;
-        crate::diag::log(
-            "destroy",
-            format!("{} {} on {} ({})", action.id(), target.id, target.host, confirmed.describe()),
-        );
-    }
-    Some(Request::new(Operation::BoxAction).project(project).sandbox(&target.id).action(action.id()))
+    let kind = match action {
+        Action::Archive => Some(api::destroy::Kind::Archive),
+        Action::Purge => Some(api::destroy::Kind::Purge),
+        _ => None,
+    };
+    let Some(kind) = kind else {
+        return Some(Request::new(Operation::BoxAction).project(project).sandbox(&target.id).action(action.id()));
+    };
+    let confirmed = confirmed.filter(|c| c.covers(&target.id))?;
+    crate::diag::log("destroy", format!("{} {} on {} ({})", action.id(), target.id, target.host, confirmed.describe()));
+    Some(api::destroy::request(project, &target.id, kind))
 }
 
 const WAIT: Duration = if cfg!(test) { Duration::from_millis(40) } else { Duration::from_secs(90) };
@@ -113,7 +156,8 @@ fn pause() {
 /// archived box is the only kind the desktop purges, and the server archives for a moment before
 /// the box is archived and refuses a purge in between (*Only archived boxes can be purged from
 /// the desktop*), so the purge waits for that to end.
-pub fn remove_blocking(client: &SharedClient, project: &str, box_id: &str, confirmed: &Confirmed) -> Result<()> {
+pub(crate) fn remove_blocking(client: &SharedClient, project: &str, removal: &Authorised) -> Result<()> {
+    let (box_id, confirmed) = (removal.id.as_str(), &removal.confirmed);
     let target = BoxRef::new("", box_id);
     let action = |action: Action| {
         let request = request(project, &target, action, Some(confirmed)).expect("confirmed");

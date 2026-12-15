@@ -17,23 +17,26 @@ impl Boxes {
             })
     }
 
-    /// Run an explicit box action from the workspace or start prompt. A purge opens its sheet.
+    /// Run an explicit box action from the workspace or start prompt. An archive or a purge opens
+    /// its sheet: nothing destroys a box on this path without the person pressing its button.
     pub fn act(&mut self, cx: &mut Cx, target: &BoxRef, action: &str, name: Option<String>) {
         let Some(action) = Action::parse(action).filter(|a| self.can_act(&cx.view(), target, *a)) else { return };
-        if action == Action::Purge {
+        if matches!(action, Action::Archive | Action::Purge) {
             self.open_sheet(&cx.view(), action, vec![target.clone()]);
             return;
         }
-        // A box the person archives from its menu is theirs to archive; a purge never gets here.
-        let confirmed = (action == Action::Archive).then(Confirmed::person);
-        self.dispatch(cx, target, action, name, None, confirmed);
+        self.dispatch(cx, target, action, name, None, None);
     }
 
     /// Archives boxes for one of the sanctioned automatic reasons (`destroy::Reason`).
     pub fn destroy(&mut self, cx: &mut Cx, destruction: Destruction) {
         for target in &destruction.targets {
+            // The ledger decides, here, whether this box may be removed unasked.
+            let Some(authorised) = destroy::authorise(cx, &target.host, &target.id, destruction.reason) else {
+                continue;
+            };
             if self.can_act(&cx.view(), target, Action::Archive) {
-                self.dispatch(cx, target, Action::Archive, None, None, Some(destruction.confirmed.clone()));
+                self.dispatch(cx, target, Action::Archive, None, None, Some(authorised.into_confirmed()));
             }
         }
     }

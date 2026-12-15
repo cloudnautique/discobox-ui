@@ -167,11 +167,7 @@ impl Harness {
                     // This desktop made it: only boxes written here are ever adopted or removed.
                     if let Some(h) = cx.host(&host) {
                         let address = h.address.clone();
-                        cx.emit(Effect::LedgerRecord {
-                            address,
-                            id: b.id.clone(),
-                            purpose: crate::ledger::Purpose::Signin,
-                        });
+                        cx.record_made(address, b.id.clone(), crate::ledger::Purpose::Signin);
                     }
                     flow.box_id = Some(b.id.clone());
                     flow.phase = Phase::Signing;
@@ -397,6 +393,8 @@ impl Harness {
         let Some(h) = cx.host(&host) else { return };
         let Some(project) = h.project_id.clone() else { return };
         let (client, generation) = (h.client.clone(), h.generation);
+        let removal =
+            crate::features::boxes::destroy::authorise(cx, &host, &box_id, crate::features::boxes::Reason::SignIn);
         cx.spawn(move || {
             if let Some(payload) = discard {
                 let mut request = Request::new(Operation::DiscardHarnessChanges).project(&project).sandbox(&box_id);
@@ -405,8 +403,7 @@ impl Harness {
                 // The box is going either way; a change that can't be discarded goes with it.
                 let _ = client.perform(&request);
             }
-            let result =
-                super::super::check::remove(&client, &project, &box_id, crate::features::boxes::Reason::SignIn);
+            let result = super::super::check::remove(&client, &project, removal.as_ref());
             Msg::from(super::super::HarnessMsg::SignIn(Box::new(Update::Removed { host, generation, run, result })))
         });
     }
@@ -416,10 +413,11 @@ impl Harness {
         let Some(h) = cx.host(host) else { return };
         let Some(project) = h.project_id.clone() else { return };
         let (client, generation, host, box_id) = (h.client.clone(), h.generation, host.to_owned(), box_id.to_owned());
+        let removal =
+            crate::features::boxes::destroy::authorise(cx, &host, &box_id, crate::features::boxes::Reason::SignIn);
         cx.spawn(move || {
             // Run 0 is no sign-in's: the answer is dropped, and the box is gone either way.
-            let result =
-                super::super::check::remove(&client, &project, &box_id, crate::features::boxes::Reason::SignIn);
+            let result = super::super::check::remove(&client, &project, removal.as_ref());
             Msg::from(super::super::HarnessMsg::SignIn(Box::new(Update::Removed { host, generation, run: 0, result })))
         });
     }

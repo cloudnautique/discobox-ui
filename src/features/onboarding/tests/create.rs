@@ -94,6 +94,9 @@ fn the_source_is_archived_only_after_its_edited_files_are_in_the_manager() {
     s.tick(0.0);
     let live: Vec<_> = s.hosts[0].boxes.iter().filter(|b| !b.is_archived()).map(|b| b.id.clone()).collect();
     let (agent, other) = (BoxRef::new("demo", &live[0]), BoxRef::new("demo", &live[1]));
+    // This desktop made the Getting started box: only then is it archived unasked.
+    let address = s.hosts[0].address.clone();
+    s.ledger.record(&address, &agent.id, crate::ledger::Purpose::Onboarding);
     s.set_onboarding_agent(&agent);
     s.apply_proposal(reply_for(&s, agent.clone(), s.onboarding.attempt, Some(ready())));
     let source = s.onboarding_source().unwrap();

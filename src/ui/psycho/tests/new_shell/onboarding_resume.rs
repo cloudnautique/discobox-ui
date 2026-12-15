@@ -138,6 +138,8 @@ fn a_box_only_named_getting_started_is_asked_about_and_never_archived() {
     // A restart: nothing remembered.
     s.onboarding.put_agent(None);
     s.prefs.onboarding_box.clear();
+    let address = s.hosts[0].address.clone();
+    s.ledger.forget(&address, &agent.id);
     s.selection.deselect();
     assert!(s.onboarding_box().is_none(), "a name alone is not onboarding's box");
     assert_eq!(s.onboarding_name_only().map(|(b, _)| b), Some(agent.clone()), "it is offered");
@@ -175,7 +177,8 @@ fn a_box_only_named_getting_started_is_asked_about_and_never_archived() {
 #[test]
 fn an_onboarding_tag_without_this_desktops_id_is_asked_about_and_never_taken() {
     use crate::features::onboarding::Step;
-    for value in ["", "desktop-somebody-else"] {
+    // The last copies this desktop's own id, which is not a secret (sec:H2).
+    for value in ["", "desktop-somebody-else", crate::ledger::desktop_id()] {
         let mut s = on_step_two();
         let agent = s.onboarding.agent().clone().unwrap();
         for b in s.hosts[0].boxes.iter_mut().filter(|b| b.id == agent.id) {
@@ -193,6 +196,8 @@ fn an_onboarding_tag_without_this_desktops_id_is_asked_about_and_never_taken() {
         s.hosts[0].client.perform(&meta).unwrap();
         s.onboarding.put_agent(None);
         s.prefs.onboarding_box.clear();
+        let address = s.hosts[0].address.clone();
+        s.ledger.forget(&address, &agent.id);
         s.selection.deselect();
         assert!(s.onboarding_box().is_none(), "{value:?}: a tag alone is not onboarding's box");
         assert_eq!(s.onboarding_name_only().map(|(b, _)| b), Some(agent.clone()), "{value:?}: it is offered");
@@ -203,6 +208,7 @@ fn an_onboarding_tag_without_this_desktops_id_is_asked_about_and_never_taken() {
             "{value:?}: nothing opens it"
         );
         assert!(s.prefs.onboarding_box.is_empty(), "{value:?}: nothing is recorded");
+        assert!(!s.ledger.has(&address, &agent.id, crate::ledger::Purpose::Onboarding), "{value:?}: never ledgered");
         s.adopt_onboarding_box();
         settle(&mut s, 200.0);
         assert!(s.prefs.onboarding_box.is_empty());

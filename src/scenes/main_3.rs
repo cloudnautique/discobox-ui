@@ -20,9 +20,7 @@ pub(super) const SCENES: Scenes<State> = &[
         s.sidebar.set_mode(app::SidebarMode::Boxes);
         s.jobs.set_inline(true);
         let targets = vec![app::BoxRef::new("demo", "demo-ui"), app::BoxRef::new("demo", "demo-api")];
-        for target in &targets {
-            s.box_action(target, "archive", None);
-        }
+        s.archive_via_sheet(&targets);
         for _ in 0..4 {
             s.tick(1.0);
         }

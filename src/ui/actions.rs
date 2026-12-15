@@ -137,11 +137,11 @@ fn error(label: &str, p: &Palette) -> El {
 }
 
 fn targets(d: &ActionSheet, p: &Palette) -> El {
-    if d.targets.len() == 1 {
-        return subject(&d.targets[0].title, &icons::PACKAGE, p);
+    if d.targets().len() == 1 {
+        return subject(&d.targets()[0].title, &icons::PACKAGE, p);
     }
     let mut list = col().w_full().padding(10.0).gap(8.0);
-    for target in &d.targets {
+    for target in d.targets() {
         let detail = if d.action == Action::Purge {
             target.id.id.clone()
         } else {
@@ -155,7 +155,7 @@ fn targets(d: &ActionSheet, p: &Palette) -> El {
         );
     }
     el().w_full()
-        .h((d.targets.len() as f32 * 43.0 + 20.0).min(220.0))
+        .h((d.targets().len() as f32 * 43.0 + 20.0).min(220.0))
         .radius(8.0)
         .fill(p.canvas)
         .border(1.0, p.border)
@@ -164,7 +164,7 @@ fn targets(d: &ActionSheet, p: &Palette) -> El {
 }
 
 pub fn view(s: &State, d: &ActionSheet, p: &Palette) -> El {
-    let n = d.targets.len();
+    let n = d.targets().len();
     let title = if n == 1 {
         format!("{} box", d.action.title())
     } else if d.action == Action::Purge {
