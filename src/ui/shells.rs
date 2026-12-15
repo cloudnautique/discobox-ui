@@ -17,8 +17,8 @@ pub fn toolbar(s: &State, p: &Palette) -> El {
     let count = s
         .details
         .current()
-        .filter(|d| Some(&d.target) == s.selection.selected())
-        .map_or(0, |d| d.execs.iter().filter(|e| e.is_shell()).count());
+        .filter(|d| Some(d.target()) == s.selection.selected())
+        .map_or(0, |d| d.execs().iter().filter(|e| e.is_shell()).count());
     let title = if count == 0 { "New shell".into() } else { format!("Shells · {count}") };
     let enabled = count > 0 || s.can_new_shell();
     let mut control = button("toggle-shells", &title, false, p);
@@ -29,7 +29,7 @@ pub fn toolbar(s: &State, p: &Palette) -> El {
 }
 
 pub fn panes(s: &State, b: &Sandbox, p: &Palette) -> El {
-    let details = s.details.current().filter(|d| Some(&d.target) == s.selection.selected());
+    let details = s.details.current().filter(|d| Some(d.target()) == s.selection.selected());
     let agent = agent_pane(s, b, details, p);
     if s.agent_maximized() {
         return agent;
@@ -37,11 +37,11 @@ pub fn panes(s: &State, b: &Sandbox, p: &Palette) -> El {
     let Some(d) = details else { return agent };
     let Some(layout) = s.shell_layout() else { return agent };
     let Some(selected) = layout.selected() else { return agent };
-    let Some(current) = d.execs.iter().find(|e| e.id == selected) else { return agent };
-    let shells: Vec<_> = d.execs.iter().filter(|e| e.is_shell()).collect();
+    let Some(current) = d.execs().iter().find(|e| e.id == selected) else { return agent };
+    let shells: Vec<_> = d.execs().iter().filter(|e| e.is_shell()).collect();
     let visible = layout.visible();
-    let active = d.exec.as_deref();
-    let prefix = format!("workspace.{}.{}", d.target.host, d.target.id);
+    let active = d.exec().as_deref();
+    let prefix = format!("workspace.{}.{}", d.target().host, d.target().id);
     let mut tabs = row().h(28.0).gap(4.0).center_y();
     for shell in &shells {
         tabs = tabs.child(shell_tab(s, shell, visible.contains(&shell.id.as_str()), p));
@@ -215,14 +215,14 @@ fn shell_menu(s: &State, id: &str) -> PopupMenu {
     if s.shell_layout().is_some_and(|l| l.visible().len() > 1) {
         menu = menu.item(PopupItem::new("merge", "Merge into Tabs"));
     } else if let Some(d) = s.details.current() {
-        for e in d.execs.iter().filter(|e| e.is_shell() && e.id != id) {
+        for e in d.execs().iter().filter(|e| e.is_shell() && e.id != id) {
             menu = menu.item(PopupItem::new(format!("split:{}", e.id), format!("Split with {}", s.shell_title(e))));
         }
     }
     let close_title = s
         .details
         .current()
-        .and_then(|d| d.execs.iter().find(|e| e.id == id))
+        .and_then(|d| d.execs().iter().find(|e| e.id == id))
         .map_or("Close".into(), |e| format!("Close {}", s.shell_title(e)));
     menu.item(PopupItem::new("close", close_title).enabled(s.can_close_shell(id)))
 }
@@ -252,7 +252,7 @@ fn split_menu(s: &State, tx: &mut Tx) {
             .item(PopupItem::new("side", "Shells Side by Side").checked(layout.side_by_side()));
     } else {
         if let Some(d) = s.details.current() {
-            for other in d.execs.iter().filter(|e| e.is_shell() && e.id != id) {
+            for other in d.execs().iter().filter(|e| e.is_shell() && e.id != id) {
                 menu = menu.item(PopupItem::new(
                     format!("split:{}", other.id),
                     format!("Split with {}", s.shell_title(other)),
@@ -338,10 +338,10 @@ fn agent_pane(s: &State, b: &Sandbox, d: Option<&Details>, p: &Palette) -> El {
 type ReadPreview<'a> = (Option<&'a Screen>, Option<&'a str>);
 
 fn read_preview<'a>(d: &'a Details, exec: &Exec) -> ReadPreview<'a> {
-    if d.exec.as_deref() == Some(&exec.id) && (d.screen.is_some() || d.screen_error.is_some()) {
+    if d.exec().as_deref() == Some(&exec.id) && (d.screen.is_some() || d.screen_error.is_some()) {
         return (d.screen.as_ref(), d.screen_error.as_deref());
     }
-    d.previews.get(&exec.id).map_or((None, None), |p| (p.screen.as_ref(), p.error.as_deref()))
+    d.previews().get(&exec.id).map_or((None, None), |p| (p.screen.as_ref(), p.error.as_deref()))
 }
 
 fn read_caption(s: &State, e: &Exec, screen: Option<&Screen>, p: &Palette) -> El {
@@ -410,15 +410,15 @@ pub fn terminal(
             .gap(8.0)
             .child(message("Shell ended"))
             .child(message("This shell is no longer running. Close its tab or use + to open a new shell."))
-    } else if let Some(d) = d.filter(|d| d.error_refused && d.error.is_some()) {
+    } else if let Some(d) = d.filter(|d| d.error_refused && d.error().is_some()) {
         refused_terminal(s, d, p)
-    } else if let Some(error) = error.or_else(|| d.and_then(|d| d.error.as_deref())) {
+    } else if let Some(error) = error.or_else(|| d.and_then(|d| d.error().as_deref())) {
         col().gap(8.0).child(message(error)).children(d.map(|_| {
             button("terminal-retry", "Retry", false, p)
                 .key("terminal-retry")
                 .on_press(|s: &mut State| s.retry_details())
         }))
-    } else if e.is_none() && d.is_some_and(|d| d.loaded) {
+    } else if e.is_none() && d.is_some_and(|d| d.loaded()) {
         message("This box has no agent terminal yet.")
     } else {
         crate::diag::log_changed(
@@ -428,8 +428,8 @@ pub fn terminal(
                 "showing 'Loading the terminal': pane={} details={} loaded={} error={:?} shown={:?} exec={:?} screen={}",
                 s.terminal().is_some(),
                 d.is_some(),
-                d.is_some_and(|d| d.loaded),
-                d.and_then(|d| d.error.clone()),
+                d.is_some_and(|d| d.loaded()),
+                d.and_then(|d| d.error().clone()),
                 d.and_then(Details::shown).map(|x| x.id.clone()),
                 e.map(|x| x.id.clone()),
                 screen.is_some()
@@ -461,7 +461,7 @@ pub fn terminal(
 /// What the Terminal tab says when the server won't let this sign-in open the box: a sentence, and
 /// what to do about it, not a blank terminal with a line of text in it.
 fn refused_terminal(s: &State, d: &Details, p: &Palette) -> El {
-    let own = s.own_box.as_deref() == Some(d.target.id.as_str());
+    let own = s.own_box.as_deref() == Some(d.target().id.as_str());
     let next = if own {
         "Open this box from Discobox on your own computer instead."
     } else {
@@ -471,7 +471,7 @@ fn refused_terminal(s: &State, d: &Details, p: &Palette) -> El {
         .key("terminal-refused")
         .gap(6.0)
         .child(text("Can\u{2019}t open this terminal").font(font::CALLOUT_MEDIUM).color(p.terminal_fg))
-        .child(text(d.error.clone().unwrap_or_default()).font(font::MONO).color(p.terminal_fg.alpha(0.8)).wrap())
+        .child(text(d.error().clone().unwrap_or_default()).font(font::MONO).color(p.terminal_fg.alpha(0.8)).wrap())
         .child(text(next).font(font::MONO).color(p.terminal_fg.alpha(0.6)).wrap())
 }
 

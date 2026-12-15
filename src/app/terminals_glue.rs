@@ -17,9 +17,9 @@ impl State {
         let (target, exec) = match slot {
             Slot::Workspace => {
                 let details = self.details.current().filter(|d| {
-                    Some(&d.target) == self.selection.selected() && Some(&d.target) == self.selection.live()
+                    Some(d.target()) == self.selection.selected() && Some(d.target()) == self.selection.live()
                 })?;
-                (&details.target, details.shown()?)
+                (details.target(), details.shown()?)
             }
             Slot::Task => {
                 let Surface::Task(pane) = &self.task_rail.surface() else { return None };
@@ -57,7 +57,10 @@ impl State {
                 .selected()
                 .filter(|target| {
                     Some(*target) == self.selection.live()
-                        && self.details.current().is_none_or(|d| &d.target != *target || !d.loaded && d.error.is_none())
+                        && self
+                            .details
+                            .current()
+                            .is_none_or(|d| d.target() != *target || !d.loaded() && d.error().is_none())
                 })
                 .cloned(),
             Slot::Task => match &self.task_rail.surface() {
@@ -80,9 +83,9 @@ impl State {
             want: Slot::ALL.map(|slot| self.terminal_want(slot)),
             pending: Slot::ALL.map(|slot| self.terminal_pending(slot)),
             details: self.details.current().map(|d| Loaded {
-                target: d.target.clone(),
-                loaded: d.loaded,
-                running: d.execs.iter().filter(|e| e.is_running()).map(|e| e.id.clone()).collect(),
+                target: d.target().clone(),
+                loaded: d.loaded(),
+                running: d.execs().iter().filter(|e| e.is_running()).map(|e| e.id.clone()).collect(),
             }),
             page: self.shell.page(),
             selected: self.selection.selected().cloned(),

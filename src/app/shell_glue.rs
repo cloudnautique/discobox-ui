@@ -274,7 +274,7 @@ mod tests {
             s.tick(f64::from(t));
         }
         let d = s.details.current().expect("details of the open box");
-        assert!(d.error.is_some(), "the refusal is shown");
+        assert!(d.error().is_some(), "the refusal is shown");
         assert!(d.next_execs() >= 300.0, "its terminals are asked again in minutes: {}", d.next_execs());
     }
 

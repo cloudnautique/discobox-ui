@@ -90,7 +90,7 @@ fn the_box_the_app_runs_in_is_labelled_and_says_a_box_cant_open_itself() {
     for t in 0..4 {
         s.tick(40.0 + f64::from(t));
     }
-    assert!(s.details.current().is_some_and(|d| d.error_refused && !d.loaded));
+    assert!(s.details.current().is_some_and(|d| d.error_refused && !d.loaded()));
     let a11y = scene(s);
     says(&a11y, &["This box", "Can\u{2019}t open this terminal", "A box can\u{2019}t open itself through the server."]);
     never_says(&a11y, &["doesn\u{2019}t lead this box", "discobox adopt <box>"]);

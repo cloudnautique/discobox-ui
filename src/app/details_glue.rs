@@ -61,7 +61,7 @@ impl State {
         if ids.is_empty() {
             return;
         }
-        let at = d.exec.as_ref().and_then(|x| ids.iter().position(|i| i == x)).unwrap_or(0) as isize;
+        let at = d.exec().as_ref().and_then(|x| ids.iter().position(|i| i == x)).unwrap_or(0) as isize;
         let next = (at + delta).rem_euclid(ids.len() as isize) as usize;
         self.show_terminal(&ids[next].clone());
     }

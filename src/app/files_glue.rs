@@ -45,11 +45,11 @@ impl State {
             details
                 .current()
                 .filter(|d| {
-                    &d.target == identity.target()
-                        && d.generation == identity.generation()
-                        && (d.loaded || d.error.is_some())
+                    d.target() == identity.target()
+                        && d.generation() == identity.generation()
+                        && (d.loaded() || d.error().is_some())
                 })
-                .map(|d| d.execs.as_slice())
+                .map(|d| d.execs().as_slice())
         };
         let mut cx = crate::cx!(self);
         let changed = self.files.sync(&mut cx, current, task_files.as_ref(), &execs_of);

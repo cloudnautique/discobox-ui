@@ -21,16 +21,16 @@ impl Preview {
 }
 
 pub struct Details {
-    pub(crate) previews: std::collections::HashMap<String, Preview>,
-    pub(crate) generation: u64,
-    pub(crate) target: BoxRef,
-    pub(crate) execs: Vec<Exec>,
-    pub(crate) loaded: bool,
-    pub(crate) error: Option<String>,
+    pub(in crate::features::details) previews: std::collections::HashMap<String, Preview>,
+    pub(in crate::features::details) generation: u64,
+    pub(in crate::features::details) target: BoxRef,
+    pub(in crate::features::details) execs: Vec<Exec>,
+    pub(in crate::features::details) loaded: bool,
+    pub(in crate::features::details) error: Option<String>,
     /// The server refused the read: who is asking isn't allowed, so asking again won't help.
     pub(crate) error_refused: bool,
     /// The terminal shown (a concrete exec id).
-    pub(crate) exec: Option<String>,
+    pub(in crate::features::details) exec: Option<String>,
     pub(crate) screen: Option<Screen>,
     pub(crate) screen_error: Option<String>,
     pub(super) running: bool,
@@ -47,6 +47,34 @@ pub struct Details {
 }
 
 impl Details {
+    pub fn previews(&self) -> &std::collections::HashMap<String, Preview> {
+        &self.previews
+    }
+
+    pub fn exec(&self) -> &Option<String> {
+        &self.exec
+    }
+
+    pub fn execs(&self) -> &Vec<Exec> {
+        &self.execs
+    }
+
+    pub fn error(&self) -> &Option<String> {
+        &self.error
+    }
+
+    pub fn loaded(&self) -> bool {
+        self.loaded
+    }
+
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    pub fn target(&self) -> &BoxRef {
+        &self.target
+    }
+
     pub fn demo_exec_snapshot(&self, execs: Vec<Exec>) -> Msg {
         Msg::Details(Box::new(DetailsMsg::Execs {
             target: self.target.clone(),

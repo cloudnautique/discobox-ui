@@ -185,7 +185,7 @@ pub(super) const SCENES: Scenes<State> = &[
     ("terminal-saved", |s| {
         demo_box_scene(s, "demo-ui");
         if let Some(details) = s.details.current() {
-            let mut execs = details.execs.clone();
+            let mut execs = details.execs().clone();
             for exec in &mut execs {
                 exec.status = "exited".into();
             }

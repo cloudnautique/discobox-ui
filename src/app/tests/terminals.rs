@@ -44,7 +44,7 @@ fn opening_a_lead_restores_layout_and_focuses_the_agent_even_if_it_is_already_se
     assert!(!s.prefs.inspector_open);
     assert!(s.task_rail_visible());
     assert!(s.take_agent_focus());
-    assert_eq!(s.details.current().unwrap().exec.as_deref(), Some("agent-1"));
+    assert_eq!(s.details.current().unwrap().exec().as_deref(), Some("agent-1"));
     assert_eq!(s.selection.selected(), Some(&lead));
     s.toggle_agent_maximized();
     assert!(!s.task_rail_visible());
@@ -83,10 +83,10 @@ fn shell_companions_open_split_rename_and_close_in_demo() {
     assert_eq!(s.shell_layout().unwrap().visible(), ["shell-1", "shell-2"]);
     s.shell_orientation(true);
     assert!(s.shell_layout().unwrap().side_by_side());
-    assert_eq!(s.details.current().unwrap().execs.iter().filter(|e| e.is_shell()).count(), 2);
-    assert!(s.details.current().unwrap().previews["agent-1"].screen.is_some());
+    assert_eq!(s.details.current().unwrap().execs().iter().filter(|e| e.is_shell()).count(), 2);
+    assert!(s.details.current().unwrap().previews()["agent-1"].screen.is_some());
     s.move_shell_pane(1);
-    assert_eq!(s.details.current().unwrap().exec.as_deref(), Some("agent-1"));
+    assert_eq!(s.details.current().unwrap().exec().as_deref(), Some("agent-1"));
     assert_eq!(s.shell_layout().unwrap().visible(), ["shell-1", "shell-2"]);
 
     s.request_shell_rename("shell-2");
@@ -95,7 +95,7 @@ fn shell_companions_open_split_rename_and_close_in_demo() {
     };
     **name = TextEdit::new(" Build logs ");
     s.confirm_shell_rename();
-    let shell = s.details.current().unwrap().execs.iter().find(|e| e.id == "shell-2").unwrap();
+    let shell = s.details.current().unwrap().execs().iter().find(|e| e.id == "shell-2").unwrap();
     assert_eq!(s.shell_title(shell), "Build logs");
 
     s.request_shell_close("agent-1");
@@ -111,7 +111,7 @@ fn shell_companions_open_split_rename_and_close_in_demo() {
     }
     assert!(!s.prefs.confirm_shell_close);
     assert_eq!(s.shell_layout().unwrap().visible(), ["shell-1"]);
-    assert!(!s.details.current().unwrap().execs.iter().any(|e| e.id == "shell-2"));
+    assert!(!s.details.current().unwrap().execs().iter().any(|e| e.id == "shell-2"));
 
     s.hide_shells();
     assert!(s.shell_layout().unwrap().visible().is_empty());
@@ -131,11 +131,11 @@ fn a_snapshot_pane_becomes_the_live_terminal_when_it_is_clicked() {
     for _ in 0..5 {
         s.tick(1.0);
     }
-    let shown = |s: &State| s.details.current().unwrap().exec.clone().unwrap();
+    let shown = |s: &State| s.details.current().unwrap().exec().clone().unwrap();
     assert!(shown(&s).starts_with("shell-"), "a shell is live: {}", shown(&s));
     s.bring_pane_forward("agent-1");
     assert_eq!(shown(&s), "agent-1", "the agent's snapshot was clicked");
-    let shell = s.details.current().unwrap().execs.iter().find(|e| e.is_shell()).unwrap().id.clone();
+    let shell = s.details.current().unwrap().execs().iter().find(|e| e.is_shell()).unwrap().id.clone();
     s.bring_pane_forward(&shell);
     assert_eq!(shown(&s), shell, "and a shell's snapshot the same");
     assert!(s.take_terminal_focus(), "a click asks for the keyboard too, once");
@@ -203,7 +203,7 @@ fn selecting_a_box_reads_its_terminals_and_the_agent_screen() {
     }
     let d = s.details.current().unwrap();
     assert_eq!(d.terminals().iter().map(|e| e.title()).collect::<Vec<_>>(), vec!["Agent", "bash"]);
-    assert_eq!(d.exec.as_deref(), Some("agent-1"));
+    assert_eq!(d.exec().as_deref(), Some("agent-1"));
     assert!(d.screen.as_ref().unwrap().lines[0].contains("Claude Code"));
     s.cycle_terminal(1);
     s.tick(1.0);
@@ -644,7 +644,7 @@ fn ended_execs_stay_read_only_and_keep_the_saved_screen() {
         s.tick(1.0);
     }
     assert!(s.terminal().is_some());
-    let mut execs = s.details.current().unwrap().execs.clone();
+    let mut execs = s.details.current().unwrap().execs().clone();
     for exec in &mut execs {
         exec.status = "exited".into();
     }
@@ -653,7 +653,7 @@ fn ended_execs_stay_read_only_and_keep_the_saved_screen() {
     s.apply(
         Msg::from(DetailsMsg::Execs {
             target,
-            generation: details.generation,
+            generation: details.generation(),
             revision: details.exec_revision(),
             result: Ok(ExecList { execs, observed_at: None }),
         }),
@@ -687,7 +687,7 @@ fn a_box_that_just_started_is_read_every_few_seconds_until_its_harness_runs() {
     for _ in 0..4 {
         s.tick(1.0);
     }
-    let mut execs = s.details.current().unwrap().execs.clone();
+    let mut execs = s.details.current().unwrap().execs().clone();
     for exec in &mut execs {
         exec.status = "exited".into();
     }
@@ -695,7 +695,7 @@ fn a_box_that_just_started_is_read_every_few_seconds_until_its_harness_runs() {
         let d = s.details.current().unwrap();
         let msg = Msg::from(DetailsMsg::Execs {
             target: r("demo-ui"),
-            generation: d.generation,
+            generation: d.generation(),
             revision: d.exec_revision(),
             result: Ok(ExecList { execs, observed_at: None }),
         });
@@ -709,7 +709,7 @@ fn a_box_that_just_started_is_read_every_few_seconds_until_its_harness_runs() {
     answer(&mut s, execs, 101.0);
     assert!(s.details.current().unwrap().next_execs() <= 101.0 + BOOT_POLL + 0.01);
     // Once it runs, back to the idle cadence.
-    let running = s.details.current().unwrap().execs.clone();
+    let running = s.details.current().unwrap().execs().clone();
     let mut up = running;
     for exec in &mut up {
         exec.status = "running".into();
@@ -724,14 +724,18 @@ fn a_terminal_list_that_never_arrives_times_out_with_an_error_and_retry() {
     s.select(r("demo-ui"));
     s.tick_details(0.0, false);
     s.details.pretend_stuck(0.0);
-    assert!(!s.tick_details(EXECS_TIMEOUT - 1.0, false) || s.details.current().unwrap().error.is_none());
+    assert!(!s.tick_details(EXECS_TIMEOUT - 1.0, false) || s.details.current().unwrap().error().is_none());
     assert!(s.tick_details(EXECS_TIMEOUT + 1.0, false));
     let d = s.details.current().unwrap();
-    assert!(d.error.as_deref().is_some_and(|e| e.contains("didn\u{2019}t load within 20 seconds")), "{:?}", d.error);
+    assert!(
+        d.error().as_deref().is_some_and(|e| e.contains("didn\u{2019}t load within 20 seconds")),
+        "{:?}",
+        d.error()
+    );
     assert!(!d.loading_execs());
     s.now = EXECS_TIMEOUT + 2.0;
     s.retry_details();
     let d = s.details.current().unwrap();
-    assert!(d.error.is_none(), "Retry clears the error and reads again");
-    assert!(d.loading_execs() || d.loaded);
+    assert!(d.error().is_none(), "Retry clears the error and reads again");
+    assert!(d.loading_execs() || d.loaded());
 }

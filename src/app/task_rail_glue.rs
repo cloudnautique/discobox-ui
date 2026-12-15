@@ -30,7 +30,7 @@ impl State {
         if self.task_rail.is_maximized() {
             self.restore_agent_layout();
         } else if let Some(target) = self.selection.selected().cloned() {
-            let exec = self.details.current().and_then(|d| d.exec.clone());
+            let exec = self.details.current().and_then(|d| d.exec().clone());
             self.task_rail.maximize(target, exec);
             self.request_agent_focus();
         }
@@ -41,7 +41,7 @@ impl State {
         if let Some((target, exec)) = self.task_rail.take_maximized()
             && self.selection.selected() == Some(&target)
             && let Some(exec) =
-                exec.filter(|id| self.details.current().is_some_and(|d| d.execs.iter().any(|e| &e.id == id)))
+                exec.filter(|id| self.details.current().is_some_and(|d| d.execs().iter().any(|e| &e.id == id)))
         {
             self.show_terminal(&exec);
         }
@@ -49,7 +49,7 @@ impl State {
 
     pub fn request_agent_focus(&mut self) {
         self.task_rail.want_agent_focus(self.selection.selected().cloned());
-        if let Some(d) = self.details.current().filter(|d| Some(&d.target) == self.selection.selected())
+        if let Some(d) = self.details.current().filter(|d| Some(d.target()) == self.selection.selected())
             && let Some(id) = d.terminals().into_iter().find(|e| e.is_harness()).map(|e| e.id.clone())
         {
             self.show_terminal(&id);
@@ -67,7 +67,8 @@ impl State {
             self.task_rail.clear_agent_focus();
             return false;
         }
-        let Some(d) = self.details.current().filter(|d| d.target == target && (d.loaded || d.error.is_some())) else {
+        let Some(d) = self.details.current().filter(|d| d.target() == &target && (d.loaded() || d.error().is_some()))
+        else {
             return false;
         };
         if let Some(agent) = d.terminals().into_iter().find(|e| e.is_harness()).map(|e| e.id.clone()) {
@@ -80,8 +81,8 @@ impl State {
     pub fn close_task_pane(&mut self) {
         self.task_rail.close_pane();
         if self.details.current().is_some_and(|d| {
-            Some(&d.target) == self.selection.selected()
-                && d.agent().is_some_and(|agent| d.exec.as_deref() != Some(agent.id.as_str()))
+            Some(d.target()) == self.selection.selected()
+                && d.agent().is_some_and(|agent| d.exec().as_deref() != Some(agent.id.as_str()))
         }) {
             self.selection.end_live();
         }

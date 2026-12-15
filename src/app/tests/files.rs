@@ -20,7 +20,7 @@ fn files_switch_to_the_selected_boxes_workdir_after_details_arrive() {
 
     s.select(second);
     s.tick(1.0);
-    assert!(!s.details.current().unwrap().loaded);
+    assert!(!s.details.current().unwrap().loaded());
     assert!(s.files.loading);
     assert!(s.files.entries.is_empty());
     assert!(s.files.error.is_none());
@@ -70,7 +70,7 @@ fn files_open_workspace_when_exec_details_have_no_primary_workdir_or_fail() {
         s.apply(
             Msg::from(DetailsMsg::Execs {
                 target,
-                generation: details.generation,
+                generation: details.generation(),
                 revision: details.exec_revision(),
                 result,
             }),
