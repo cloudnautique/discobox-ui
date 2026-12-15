@@ -247,8 +247,8 @@ function Feed(p: { feed: HomeFeedRow[]; title: string; shown: number; open: bool
       <Heading variant="with-action" tall>{p.title}</Heading>
       <Card variant="raised" pad={14} gap={2}>
         {rows.length === 0 && <text {...T.caption}>Nothing since you were here.</text>}
-        {visible.map((e, i) => (
-          <OutcomeRow k={`home-feed-${i}`} icon={e.icon as IconName} lead={e.lead} strong={e.strong} rest={e.rest} sub={e.sub} when={e.when} fresh={e.new}
+        {visible.map((e) => (
+          <OutcomeRow k={`home-feed-${e.key}`} icon={e.icon as IconName} lead={e.lead} strong={e.strong} rest={e.rest} sub={e.sub} when={e.when} fresh={e.new}
             onPress={e.go !== undefined ? feedGo(e.go) : undefined} />
         ))}
         {hidden > 0 && (

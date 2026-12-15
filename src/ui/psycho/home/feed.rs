@@ -67,7 +67,14 @@ pub(super) fn rows(s: &State, wall: f64) -> Vec<HomeFeedRow> {
                     None,
                 ),
             };
+            let row_key = match (f.outcome, &f.box_id) {
+                (FeedOutcome::Rollup(_), _) => "rollup".to_owned(),
+                (FeedOutcome::Report, Some(id)) => format!("{}-{id}-report", f.host),
+                (_, Some(id)) => format!("{}-{id}", f.host),
+                (_, None) => format!("{}-title-{}", f.host, f.name),
+            };
             HomeFeedRow {
+                key: row_key,
                 icon: icon.into(),
                 lead,
                 strong,

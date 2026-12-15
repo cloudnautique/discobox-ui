@@ -55,10 +55,12 @@ fn a_busy_feed_shows_six_rows_and_keeps_the_computers_in_reach() {
     assert!(rows.len() > 6, "{} rows", rows.len());
     assert!(rows.len() <= 41, "one row per box and a roll-up: {} rows", rows.len());
     let mut rt = drawn(s, (1500.0, 1100.0));
-    for i in 0..6 {
-        assert!(has(&rt, &format!("home-feed-{i}")), "row {i}");
+    let key = |i: usize| format!("home-feed-{}", rows[i].key);
+    for i in 0..5 {
+        assert!(has(&rt, &key(i)), "row {i}");
     }
-    assert!(!has(&rt, "home-feed-6"));
+    assert!(!has(&rt, &key(5)), "the sixth shown row is the roll-up");
+    assert!(has(&rt, "home-feed-rollup"));
     let hidden = rows.len() - 6;
     says(&rt.a11y_json(), &[&format!("Show {hidden} more")]);
     let side = rect_of(&rt, "home-side");
@@ -67,7 +69,7 @@ fn a_busy_feed_shows_six_rows_and_keeps_the_computers_in_reach() {
     // Show N more opens every row in place.
     press(&mut rt, "home-feed-more");
     rt.frame(rt.state.now + 0.5);
-    assert!(has(&rt, &format!("home-feed-{}", rows.len() - 1)));
+    assert!(has(&rt, &key(rows.len() - 2)), "the last box row");
     assert!(!has(&rt, "home-feed-more"));
 }
 
@@ -80,7 +82,9 @@ fn one_column_shows_three_rows_and_keeps_the_roll_up() {
     assert_eq!(m.feed_shown, 3);
     assert_eq!(m.feed.last().map(|r| r.icon.as_str()), Some("services"), "the roll-up is last");
     let rt = drawn(s, (900.0, 1100.0));
-    assert!(has(&rt, "home-feed-2") && !has(&rt, "home-feed-3"));
+    let shown = m.feed.iter().filter(|r| has(&rt, &format!("home-feed-{}", r.key))).count();
+    assert_eq!(shown, 3);
+    assert!(has(&rt, "home-feed-rollup"));
     says(&rt.a11y_json(), &["other boxes started or stopped"]);
 }
 
@@ -113,8 +117,95 @@ fn a_report_row_opens_the_managers_reports() {
     assert_eq!(report.strong.as_deref(), Some("Hourly, 20:27"));
     assert!(m.feed.iter().find(|r| r.strong.as_deref() == Some("Gone box")).unwrap().go.is_none());
     let mut rt = drawn(s, (1320.0, 850.0));
-    let at = m.feed.iter().position(|r| r.icon == "doc").unwrap();
-    press(&mut rt, &format!("home-feed-{at}"));
+    press(&mut rt, "home-feed-demo-demo-manager-report");
     assert_eq!(rt.state.selection.selected().map(|b| b.id.as_str()), Some("demo-manager"));
     assert_eq!(rt.state.manager_tab(), crate::features::shell::ManagerTab::Reports);
+}
+
+/// What the accessibility tree calls the element labelled `label`: `button`, `group`, ….
+fn kind_of(a11y: &str, label: &str) -> String {
+    let at = a11y.find(&format!("\"t\":\"{label}")).unwrap_or_else(|| panic!("{label} in {a11y}"));
+    let k = a11y[..at].rsplit("{\"k\":\"").next().unwrap();
+    k[..k.find('"').unwrap()].to_owned()
+}
+
+/// The roll-up and a row for a box that is gone are read, not pressed; a box's row is a button.
+#[test]
+fn the_roll_up_and_a_gone_box_are_not_buttons() {
+    let mut s = home_ready();
+    let now = crate::activity::now();
+    s.push_home_feed_box_for_test("demo", "gone-box", "Gone box went to done", now - 200.0);
+    s.push_home_feed_box_for_test("demo", "quiet-box", "Quiet box went to stopped", now - 100.0);
+    s.push_home_feed_box_for_test("demo", "demo-worker-triage", "Triage 4 new issues went to done", now - 50.0);
+    let a11y = drawn(s, (1320.0, 850.0)).a11y_json();
+    assert_eq!(kind_of(&a11y, "1 other box started or stopped"), "group");
+    assert_eq!(kind_of(&a11y, "Gone box finished"), "group");
+    assert_eq!(kind_of(&a11y, "Triage 4 new issues finished"), "button");
+}
+
+/// *by {agent}* comes from the box's harness, and the second line is drawn: *by Codex, then
+/// archived*. A row newer than the last visit is new; an older one is seen.
+#[test]
+fn a_finished_row_says_by_whom_and_then_archived_and_new_rows_are_marked() {
+    let mut s = home_ready();
+    s.edit_host_inventory("demo")
+        .unwrap()
+        .boxes_mut()
+        .iter_mut()
+        .find(|b| b.id == "demo-worker-triage")
+        .unwrap()
+        .harness_config = Some(serde_json::json!({"name": "Codex"}));
+    let now = crate::activity::now();
+    s.push_home_feed_box_for_test("demo", "demo-worker-triage", "Triage 4 new issues went to done", now - 120.0);
+    s.push_home_feed_box_for_test("demo", "demo-worker-triage", "Triage 4 new issues archived", now - 100.0);
+    s.push_home_feed_box_for_test("demo", "demo-api", "Review API pagination went to failed", now - 4_000.0);
+    s.home.set_since(Some(now - 3_600.0));
+    let m = super::home::model(&s, 1100.0, false);
+    let done = m.feed.iter().find(|r| r.key == "demo-demo-worker-triage").unwrap();
+    assert_eq!(done.sub.as_deref(), Some("by Codex, then archived"));
+    assert!(done.new, "newer than the last visit");
+    assert!(!m.feed.iter().find(|r| r.key == "demo-demo-api").unwrap().new, "older than the last visit");
+    says(&drawn(s, (1320.0, 850.0)).a11y_json(), &["Triage 4 new issues finished, by Codex, then archived, 2 min"]);
+}
+
+/// The centre of the element whose accessible name starts with `label`.
+fn centre_of(rt: &Runtime<State>, label: &str) -> Option<(f32, f32)> {
+    let a11y: serde_json::Value = serde_json::from_str(&rt.a11y_json()).ok()?;
+    let e = a11y.as_array()?.iter().find(|e| e["t"].as_str().is_some_and(|t| t.starts_with(label)))?;
+    let r: Vec<f32> = e["r"].as_array()?.iter().filter_map(|v| v.as_f64()).map(|v| v as f32).collect();
+    Some((r[0] + r[2] / 2.0, r[1] + r[3] / 2.0))
+}
+
+/// A press held on a row stays on that row's box when a newer outcome lands above it.
+#[test]
+fn a_held_press_opens_the_row_it_began_on() {
+    let mut s = home_ready();
+    let now = crate::activity::now();
+    s.push_home_feed_box_for_test("demo", "demo-worker-triage", "Triage 4 new issues went to done", now - 100.0);
+    let mut rt = drawn(s, (1320.0, 850.0));
+    let (x, y) = centre_of(&rt, "Triage 4 new issues finished").unwrap();
+    rt.pointer_down(x, y);
+    rt.state.push_home_feed_box_for_test("demo", "demo-api", "Review API pagination went to failed", now - 10.0);
+    rt.invalidate();
+    rt.frame(rt.state.now + 0.3);
+    assert_eq!(
+        centre_of(&rt, "Review API pagination failed").map(|p| p.1),
+        Some(y),
+        "the new row is where the press began"
+    );
+    rt.pointer_up(x, y);
+    rt.frame(rt.state.now + 0.3);
+    assert_ne!(rt.state.selection.selected().map(|b| b.id.as_str()), Some("demo-api"), "never the row that moved in");
+}
+
+/// The computer cards are as tall as their content, however tall the managers' column is.
+#[test]
+fn a_long_managers_column_does_not_stretch_the_computer_cards() {
+    let key = "home-computer-demo";
+    let short = rect_of(&drawn(home_ready(), (1500.0, 1100.0)), key);
+    let long = drawn(with_managers(home_ready(), 4), (1500.0, 1100.0));
+    let managers = rect_of(&long, "home-managers");
+    let card = rect_of(&long, key);
+    assert!(managers[1] + managers[3] > card[1] + card[3] + 100.0, "the managers are the longer column");
+    assert!((card[3] - short[3]).abs() < 1.0, "{} tall beside many managers, {} beside one", card[3], short[3]);
 }

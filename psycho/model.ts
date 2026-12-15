@@ -992,6 +992,12 @@ held?: string, };
  */
 export type HomeFeedRow = { 
 /**
+ * Which row this is, whatever lands above it: the computer, the box (or the title for an
+ * entry about none) and whether it is a report; `rollup` for the roll-up. A held press stays
+ * on its row (docs/REVIEW.md P3).
+ */
+key: string, 
+/**
  * `alert`, `bell`, `activity`, `check`, `doc`, `x` or `services`.
  */
 icon: string, 

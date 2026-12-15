@@ -199,6 +199,10 @@ pub fn activity_bars(
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct HomeFeedRow {
+    /// Which row this is, whatever lands above it: the computer, the box (or the title for an
+    /// entry about none) and whether it is a report; `rollup` for the roll-up. A held press stays
+    /// on its row (docs/REVIEW.md P3).
+    pub key: String,
     /// `alert`, `bell`, `activity`, `check`, `doc`, `x` or `services`.
     pub icon: String,
     /// *web-manager wrote *.
