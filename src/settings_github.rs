@@ -54,7 +54,10 @@ impl Settings {
 
     /// Writes the app to preferences, here and in the main window, when it changed.
     pub fn save_github_app(&mut self) {
-        if std::mem::take(&mut self.github.apps_changed) {
+        let changed = std::mem::take(&mut self.github.apps_changed);
+        // The offline demo's Apps are made up (`Iv23demo-…`): whatever is done to them in the demo
+        // is never written to the preferences file the real app reads, nor to this window's copy.
+        if changed && !self.github_env().demo {
             let apps = self.github.apps.clone();
             let removed = self.github.removed_logins.clone();
             self.patch(move |p| {

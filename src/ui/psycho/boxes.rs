@@ -366,9 +366,13 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
                 .scoped_hosts()
                 .flat_map(|h| h.boxes.iter().filter(|b| b.is_archived()).map(|b| BoxRef::new(&h.id, &b.id)))
                 .collect();
-            // All ticked already: untick them.
-            s.shell.archive_picks =
-                if all.iter().all(|t| s.shell.archive_picks.contains(t)) { Vec::new() } else { all };
+            // All in view ticked already: untick them. Ticks on a computer out of scope are not
+            // touched either way; they stay for when it is shown again.
+            let all_ticked = all.iter().all(|t| s.shell.archive_picks.contains(t));
+            s.shell.archive_picks.retain(|t| !all.contains(t));
+            if !all_ticked {
+                s.shell.archive_picks.extend(all);
+            }
         }
         Action::PurgePicked {} => purge_picked(s),
         Action::SetFilter { filter } => s.filter = filter.into(),

@@ -1053,8 +1053,8 @@ mod settings_window {
         let g = page(&w).github.unwrap();
         assert_eq!(g.apps.len(), 3);
         assert_eq!(g.apps[2].owner, "acme");
-        assert!(!g.apps[2].public && !w.prefs.github_apps[2].public, "the app was made private");
-        assert_eq!(w.prefs.github_apps.len(), 3, "the Apps are kept in preferences");
+        assert!(!g.apps[2].public, "the app was made private");
+        assert!(w.prefs.github_apps.is_empty(), "the demo's made-up Apps never reach the preferences");
         // Remove the deleted one, which GitHub no longer has.
         let gone = g.apps[1].client_id.clone();
         area::apply(&mut w, Action::IdentityRemoveApp { client_id: gone }, None);
@@ -4359,6 +4359,21 @@ mod new_shell {
         s.set_scope(Some("demo".into()));
         apply(&mut s, Action::PurgePicked {}, None);
         assert!(s.action_sheet.is_none(), "{:?}", s.action_sheet.as_ref().map(|a| a.targets.len()));
+    }
+
+    /// Select all (and clear all) only touches what is in view; ticks on another computer stay.
+    #[test]
+    fn select_all_in_one_computer_keeps_the_ticks_of_another() {
+        let mut s = two_computers_with_archived_boxes();
+        let lab =
+            s.host("lab").unwrap().boxes.iter().find(|b| b.is_archived()).map(|b| BoxRef::new("lab", &b.id)).unwrap();
+        s.shell.archive_picks = vec![lab.clone()];
+        s.set_scope(Some("demo".into()));
+        apply(&mut s, Action::PickAllArchived {}, None);
+        assert!(s.shell.archive_picks.contains(&lab), "the hidden tick survives select all");
+        assert_eq!(s.shell.archive_picks.iter().filter(|t| t.host == "demo").count(), 2);
+        apply(&mut s, Action::PickAllArchived {}, None);
+        assert_eq!(s.shell.archive_picks, vec![lab], "clearing what is in view leaves the other one");
     }
 
     /// With two computers shown each archived row names its computer, and the link says what it
