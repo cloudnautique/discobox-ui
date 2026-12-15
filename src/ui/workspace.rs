@@ -164,6 +164,12 @@ pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El
             .child(hairline_v(p).key("panel-docked-line"))
             .child(col().key("panel-docked").w(super::psycho::panel::WIDTH).h_full().child(panel));
     }
+    if s.services_rail_showing() {
+        let rail = s.psycho.render("servicesRail", &super::psycho::rail::model(s, h, b), p);
+        body = body
+            .child(hairline_v(p).key("services-rail-line"))
+            .child(col().key("services-rail").w(super::psycho::rail::WIDTH).h_full().child(rail));
+    }
     let header = rune::memo(
         "js:ui:boxHeader",
         (

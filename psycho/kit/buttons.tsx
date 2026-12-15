@@ -1,5 +1,5 @@
 import type { IconName } from "@rune/ui";
-import { CALLOUT, CALLOUT_MEDIUM, CAPTION_SEMIBOLD } from "./text";
+import { CALLOUT, CALLOUT_MEDIUM, CAPTION, CAPTION_SEMIBOLD } from "./text";
 
 type Press = () => void;
 type ButtonBase = { key: string; disabled?: boolean };
@@ -7,10 +7,11 @@ type ButtonProps = ButtonBase & (
   | { variant?: "compact" | "prominent"; title: string; onPress: Press; help?: string; opacity?: number }
   | { variant: "menu"; title: string; onPress: Press; opacity?: number }
   | { variant: "icon"; glyph: IconName; help: string; onPress: Press }
+  | { variant: "rail"; glyph: IconName; label: string; help: string; caption?: string; onPress: Press }
   | { variant: "primary" | "secondary" | "ghost"; title: string; onPress?: Press; help?: string; label?: string }
 );
 
-/** A compact, menu, icon, or 30-point action button  with the corresponding focus and press behavior. */
+/** A compact, menu, icon, rail (an icon over a caption, as wide as its rail), or 30-point action button with the corresponding focus and press behavior. */
 export function Button(p: ButtonProps) {
   if (p.variant === "icon") {
     return (
@@ -18,6 +19,15 @@ export function Button(p: ButtonProps) {
         label={p.help} help={p.help} disabled={p.disabled === true} onPress={p.onPress}>
         <icon size={15} color="text-secondary">{p.glyph}</icon>
       </row>
+    );
+  }
+  if (p.variant === "rail") {
+    return (
+      <col key={p.key} w="full" h={40} gap={3} center radius={6} hover="hover" cursor="pointer" focusable role="button"
+        label={p.label} help={p.help} helpSide="left" disabled={p.disabled === true} onPress={p.onPress}>
+        <icon size={15} color="text-secondary">{p.glyph}</icon>
+        {p.caption !== undefined && <text {...CAPTION} noWrap>{p.caption}</text>}
+      </col>
     );
   }
   if (p.variant === "menu") {

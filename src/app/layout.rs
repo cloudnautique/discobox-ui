@@ -53,10 +53,6 @@ impl State {
         self.prefs_changed();
     }
 
-    pub fn toggle_inspector(&mut self) {
-        self.toggle_details();
-    }
-
     pub fn toggle_sidebar(&mut self) {
         self.prefs.sidebar_visible = !self.prefs.sidebar_visible;
         self.prefs_changed();

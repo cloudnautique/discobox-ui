@@ -310,6 +310,11 @@ impl Session {
     }
 
     #[cfg(test)]
+    pub(crate) fn forward_error_for_test(&mut self, error: Option<String>) {
+        self.forward_error = error;
+    }
+
+    #[cfg(test)]
     pub(crate) fn finding_for_test(&mut self, finding: bool) {
         self.finding = finding;
     }

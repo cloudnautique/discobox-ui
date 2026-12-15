@@ -1,0 +1,152 @@
+//! The services rail, and *Toggle Inspector* expanding the side panel in its place.
+
+use super::*;
+use crate::prefs::InspectorSection;
+
+const WEB: &str = "rail-5173-false";
+const DATABASE: &str = "rail-5432-false";
+const DESKTOP: &str = "rail-6900-false";
+
+fn has(rt: &Runtime<State>, key: &str) -> bool {
+    rt.elements().iter().any(|e| e.key.as_deref() == Some(key) && !e.exiting)
+}
+
+#[test]
+fn scene_services_rail() {
+    let a11y = scene(open_box("demo-ui"));
+    says(
+        &a11y,
+        &["Open inspector", "Open Desktop", "local port 5173, box port 5173", "local port 5432, box port 5432"],
+    );
+    // A worker's and a manager's pages keep it too, as they keep the panel.
+    says(&scene(open_box("demo-manager")), &["Open inspector"]);
+    // Nothing to forward: a stopped box, and Home.
+    never_says(&scene(open_box("demo-api")), &["Open inspector"]);
+    never_says(&scene(home_ready()), &["Open inspector"]);
+}
+
+#[test]
+fn the_rail_stands_in_for_a_collapsed_side_panel_only() {
+    let mut rt = runtime(open_box("demo-ui"));
+    rt.frame(0.1);
+    let work = rect_of(&rt, "panel-work")[2];
+    assert_eq!(rect_of(&rt, "services-rail")[2], crate::ui::psycho::rail::WIDTH);
+    press(&mut rt, "rail-expand");
+    assert!(rt.state.prefs.panel_docked);
+    assert!(has(&rt, "panel-docked") && !has(&rt, "services-rail"), "the side panel took its place");
+    press(&mut rt, "panel-tuck");
+    assert!(has(&rt, "services-rail") && !has(&rt, "panel-docked"), "collapsed, the rail is back");
+    // Floating, the panel is over the terminal and the rail stays beside it.
+    press(&mut rt, "pill-ports");
+    assert!(has(&rt, "panel-floating") && has(&rt, "services-rail"));
+    rt.state.tuck_panel();
+    rt.state.toggle_focus_mode();
+    rt.frame(1.0);
+    assert!(!has(&rt, "services-rail"), "focus mode leaves the terminal alone");
+    rt.state.toggle_focus_mode();
+    rt.state.prefs.inspector_compact_rail = false;
+    rt.frame(1.1);
+    assert!(!has(&rt, "services-rail"), "Hide completely");
+    assert!(rect_of(&rt, "panel-work")[2] > work, "and the terminal has its width");
+}
+
+/// The terminal isn't resized when the ports arrive: the rail is there from the first frame, and
+/// never shows another box's ports.
+#[test]
+fn the_rail_keeps_its_width_before_the_ports_are_read_and_shows_no_other_boxs() {
+    let mut s = open_box("demo-ui");
+    s.select(BoxRef::new("demo", "demo-manager"));
+    let (h, b) = s.selected_box().unwrap();
+    assert!(!s.services.workspace().is_for(h.id(), &b.id), "its services aren't read yet");
+    assert!(crate::ui::psycho::rail::model(&s, h, b).ports.is_empty());
+    assert!(s.services_rail_showing());
+}
+
+#[test]
+fn toggle_inspector_expands_at_the_last_section_and_collapses() {
+    let mut s = open_box("demo-ui");
+    s.toggle_inspector();
+    assert!(s.prefs.panel_docked && s.panel_showing());
+    assert_eq!(s.shell.panel().tab(), PanelTab::Services, "Services until another was shown");
+    s.open_panel(PanelTab::Details);
+    assert_eq!(s.prefs.inspector_section, InspectorSection::Box);
+    // The Overview is the panel's, not the inspector's: it isn't remembered.
+    s.open_panel(PanelTab::Overview);
+    s.toggle_inspector();
+    assert!(!s.prefs.panel_docked && !s.panel_showing(), "collapsed, not floating");
+    s.toggle_inspector();
+    assert_eq!(s.shell.panel().tab(), PanelTab::Details);
+    // A floating panel becomes the column.
+    s.dock_panel(false);
+    assert!(s.shell.panel().open());
+    s.toggle_inspector();
+    assert!(s.prefs.panel_docked && !s.shell.panel().open());
+    // With no box open there is nothing to inspect.
+    let mut s = home_ready();
+    s.toggle_inspector();
+    assert!(!s.prefs.panel_docked);
+}
+
+#[test]
+fn a_web_port_opens_in_the_browser_and_a_tcp_port_asks_how() {
+    let mut rt = runtime(lab("demo-ui"));
+    press(&mut rt, WEB);
+    assert_eq!(rt.take_url_requests(), ["http://127.0.0.1:5173"]);
+    press(&mut rt, DATABASE);
+    let menu = rt.popup_menu().expect("the port menu");
+    for id in ["http", "https", "copy"] {
+        assert!(menu.find(id).is_some_and(|item| item.is_enabled()), "{id} missing or disabled");
+    }
+    rt.resolve_popup(Some("https")).unwrap();
+    rt.frame(1.0);
+    assert_eq!(rt.take_url_requests(), ["https://127.0.0.1:5432"]);
+}
+
+#[test]
+fn a_secondary_press_on_a_port_opens_its_menu() {
+    let mut rt = runtime(lab("demo-ui"));
+    rt.frame(0.1);
+    let (x, y) = rt.find(WEB).expect("the web port");
+    rt.secondary_down(x, y);
+    rt.secondary_up(x, y);
+    rt.frame(0.2);
+    assert!(rt.popup_menu().expect("the port menu").find("copy").is_some());
+}
+
+#[test]
+fn the_demo_opens_no_port_and_a_port_that_is_gone_does_nothing() {
+    let mut rt = runtime(open_box("demo-ui"));
+    press(&mut rt, WEB);
+    assert!(rt.take_url_requests().is_empty());
+    press(&mut rt, DATABASE);
+    let menu = rt.popup_menu().expect("the port menu");
+    assert!(!menu.find("http").unwrap().is_enabled() && menu.find("copy").unwrap().is_enabled());
+    let mut s = open_box("demo-ui");
+    apply(&mut s, Action::RailPort { port: 9999, udp: false }, None);
+    assert!(!s.desktops.is_opening());
+}
+
+#[test]
+fn desktop_comes_first_and_the_rail_says_what_failed() {
+    let s = open_box("demo-ui");
+    let (h, b) = s.selected_box().unwrap();
+    let m = crate::ui::psycho::rail::model(&s, h, b);
+    assert!(m.ports[0].desktop && m.ports[1..].iter().all(|p| !p.desktop));
+    assert_eq!(format!("rail-{}-{}", m.ports[0].port, m.ports[0].udp), DESKTOP);
+    let mut s = open_box("demo-ui");
+    s.services.workspace_mut().finding_for_test(true);
+    s.services.workspace_mut().forward_error_for_test(Some("Couldn’t forward ports: refused".into()));
+    let mut rt = runtime(s);
+    rt.frame(0.1);
+    says(&rt.a11y_json(), &["Finding ports…", "Couldn’t forward ports: refused"]);
+    press(&mut rt, "rail-error");
+    assert_eq!(rt.state.shell.panel().tab(), PanelTab::Services);
+}
+
+#[test]
+fn the_terminal_is_the_same_node_with_and_without_the_rail() {
+    let with = terminal_path(&scene(open_box("demo-ui")));
+    let mut s = open_box("demo-ui");
+    s.prefs.inspector_compact_rail = false;
+    assert_eq!(with, terminal_path(&scene(s)));
+}

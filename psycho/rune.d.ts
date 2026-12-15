@@ -153,11 +153,13 @@ declare module "@rune/ui" {
   }
   export interface ContextMenuProps {
     key?: string;
-    /** `box` and `lead` need `host` and `box`; `connection` (Settings ▸ Connections) needs `computer`. */
-    menu: "box" | "lead" | "connection";
+    /** `box` and `lead` need `host` and `box`; `connection` (Settings ▸ Connections) needs `computer`; `port` (the services rail) needs `port` and `udp`. */
+    menu: "box" | "lead" | "connection" | "port";
     host?: string;
     box?: string;
     computer?: string;
+    port?: number;
+    udp?: boolean;
   }
   export interface SegmentedProps {
     key?: string;

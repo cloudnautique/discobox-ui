@@ -1,17 +1,5 @@
 use super::*;
 
-/// The path of the agent terminal's region: the same node means the terminal wasn't remounted.
-fn terminal_path(a11y: &str) -> String {
-    let nodes: serde_json::Value = serde_json::from_str(a11y).unwrap();
-    nodes
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|n| n["t"] == "Agent terminal")
-        .map(|n| n["p"].as_str().unwrap().to_owned())
-        .expect("an agent terminal")
-}
-
 #[test]
 fn scene_panel() {
     // Tucked: the pill bar says what needs you, its ports and usage, and how to open it.

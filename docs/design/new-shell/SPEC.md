@@ -149,8 +149,8 @@ terminal.*
   scrollback).
 - A manager's Terminal and Files tabs show its box's terminal and files; Overview, Reports and
   Jobs are scripted pages (§4).
-- In the new shell the task rail and services rail are not attached (`workspace::body` with no
-  header). There is no separate Details view or inspector: **the panel is the one place that shows a
+- In the new shell the task rail is not attached (`workspace::body` with no header); the services
+  rail stands beside the workspace while the panel isn't docked (§3). There is no separate Details view or inspector: **the panel is the one place that shows a
   box's facts** (§3).
 
 - The window has no toolbar and no status bar in the new shell: header B is the only header
@@ -164,7 +164,7 @@ terminal.*
   shows once one is open (the new-shell chord opens the first); a shells control in
   header B or the panel is open until the panel's Services tab (slice 4).
 
-**Keys**: ⌘⌥I (Ctrl+Alt+I elsewhere) toggles *Details* (ToggleInspector, which in the new shell opens or tucks the panel's Details section). The panel's chord
+**Keys**: ⌘⌥I (Ctrl+Alt+I elsewhere) is *Toggle Inspector*: it expands or collapses the side panel (§3). The panel's chord
 (⌘I, Ctrl+Shift+I) is a different key and belongs to the panel's toggle pill (§3). The classic
 workspace's pane and shell chords are unchanged.
 
@@ -266,6 +266,24 @@ pill counts them while the panel is tucked.
 
 **Keys**: ⌘I on macOS, Ctrl+Shift+I elsewhere (`PANEL_CHORD`), handled in `route_app_key`
 before the terminal sees it.
+
+**The side panel and the services rail.** The classic window's inspector is the docked panel: a
+column beside the terminal with the box's services and facts. *Toggle Inspector* (⌘⌥I,
+Ctrl+Alt+I elsewhere) expands it at Services or Details, whichever showed last
+(`inspectorSection`), and collapses it. While it is collapsed, a 52-wide **services rail** takes
+its place at the right edge of any running box's workspace, pages included:
+
+- *Open inspector* (the panel icon) at the top expands the side panel.
+- Under it, an icon per forwarded port, Desktop first, with the local port as its caption. A
+  press opens Desktop or a web port, asks *Open as HTTP* or *Open as HTTPS* for another TCP port,
+  and copies a UDP port's address. A secondary press opens the port's menu (with *Copy Address*).
+- A spinner while ports are being found; an alert with the reason when forwarding failed, which
+  opens Services.
+
+The rail is there as soon as the box runs, ports or not, so the terminal isn't resized when they
+arrive. A floating panel leaves it in place; a docked one replaces it. It hides in focus mode, and
+always with Settings › Appearance › *When inspector is collapsed* on *Hide completely*
+(`inspectorCompactRail`). The *Services* command opens the panel at Services.
 
 **Data**
 
@@ -688,13 +706,15 @@ tab shows and its cards still answer.
 | --- | --- | --- | --- |
 | `panelDocked` | bool | false | Window-wide dock (§3) |
 | `panelCorner` | `topLeft`, `topRight`, `bottomLeft`, `bottomRight` | `topRight` | |
+| `inspectorCompactRail` | bool | true | The services rail while the panel isn't docked (§3) |
+| `inspectorSection` | `services`, `box` | `services` | Where *Toggle Inspector* expands; `tags` reads as `box` |
 
 The open/tucked state isn't persisted.
 
 **Retired keys.** `shellLayout` and `shellLayoutChosen` belonged to the classic window, which is
 removed. A file that still has them loads (they are ignored and dropped on the next save), and
 `--classic` and `--new-shell` are accepted and ignored, so launchers that pass them still start
-the one window. `inspectorOpen`, `inspectorSection`, `inspectorCompactRail`, `boxGrouping`,
+the one window. `inspectorOpen` (now `panelDocked`), `boxGrouping`,
 `boxGroupingTagKey`, `sidebarComputersExpanded`, `collapsedComputerRepositoryGroups`,
 `harnessUsageExpanded` and `harnessUsageShelfHeight` went with it, and are ignored the same way.
 

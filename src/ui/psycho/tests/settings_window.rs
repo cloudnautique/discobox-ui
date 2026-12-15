@@ -555,7 +555,7 @@ fn settings_switches_and_buttons_act_through_the_script() {
 #[test]
 fn scene_settings_pages() {
     let a11y = scene(window(Tab::Appearance));
-    says(&a11y, &["Theme", "Confirm before closing a shell", "confirm-shell-close"]);
+    says(&a11y, &["Theme", "Confirm before closing a shell", "Show compact rail", "confirm-shell-close"]);
     let mut w = window(Tab::Notifications);
     w.notification_test = Some(Err("blocked".into()));
     says(&scene(w), &["Approval notifications", "Test Notification", "Couldn’t send the test notification: blocked"]);
@@ -789,5 +789,24 @@ fn settings_apply_rechecks_what_the_page_disables() {
     for tab in Tab::ALL {
         w.tab = tab;
         assert!(area::model(&w).is_some(), "{tab:?} has no scripted model");
+    }
+}
+
+#[test]
+fn when_the_inspector_is_collapsed_is_a_choice_of_the_rail_or_nothing() {
+    let mut rt = runtime(window(Tab::Appearance), true);
+    assert!(rt.state.prefs.inspector_compact_rail, "the rail is the default");
+    let picks = [(1.0, "hidden", false, "Hide completely"), (2.0, "rail", true, "Show compact rail")];
+    for (at, pick, rail, title) in picks {
+        let (x, y) = rt.find("inspector-collapsed").expect("the row's menu");
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        rt.frame(at);
+        let menu = rt.popup_menu().expect("the choices");
+        assert!(menu.find("rail").is_some() && menu.find("hidden").is_some());
+        rt.resolve_popup(Some(pick)).unwrap();
+        rt.frame(at + 0.1);
+        assert_eq!(rt.state.prefs.inspector_compact_rail, rail);
+        says(&rt.a11y_json(), &[title]);
     }
 }

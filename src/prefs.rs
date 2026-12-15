@@ -78,6 +78,17 @@ impl PanelCorner {
     }
 }
 
+/// The side panel's section as discobox-ui names it (`inspectorSection`): where *Toggle Inspector*
+/// reopens it. `box` and `tags` are both the panel's Details.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum InspectorSection {
+    #[default]
+    Services,
+    #[serde(alias = "tags")]
+    Box,
+}
+
 fn yes() -> bool {
     true
 }
@@ -111,6 +122,11 @@ pub struct Prefs {
     pub app_appearance: Appearance,
     #[serde(deserialize_with = "lenient_yes")]
     pub confirm_shell_close: bool,
+    /// While the side panel is collapsed, the services rail stands in its place.
+    #[serde(deserialize_with = "lenient_yes")]
+    pub inspector_compact_rail: bool,
+    #[serde(deserialize_with = "lenient")]
+    pub inspector_section: InspectorSection,
     #[serde(deserialize_with = "lenient_yes")]
     pub sidebar_visible: bool,
     #[serde(deserialize_with = "lenient_yes")]
@@ -243,6 +259,8 @@ impl Default for Prefs {
         Prefs {
             app_appearance: Appearance::System,
             confirm_shell_close: yes(),
+            inspector_compact_rail: yes(),
+            inspector_section: InspectorSection::Services,
             sidebar_visible: yes(),
             approval_notifications_enabled: yes(),
             box_attention_notifications_enabled: yes(),
@@ -457,19 +475,32 @@ mod tests {
         assert_eq!(p.app_appearance, Appearance::Dark);
         assert!(p.saved_connections.is_empty());
         assert!(!p.confirm_shell_close);
+        assert!(p.inspector_compact_rail);
+        assert_eq!(p.inspector_section, InspectorSection::Services);
         assert!(p.sidebar_visible);
         assert_eq!(p.computer_name, None);
         assert!(!p.disable_terminal_recovery);
+    }
+
+    /// discobox-ui's names: its Box and Tags sections are both the panel's Details.
+    #[test]
+    fn the_inspector_keys_are_discobox_uis() {
+        let p = Prefs::parse(br#"{"inspectorCompactRail":false,"inspectorSection":"tags"}"#).unwrap();
+        assert!(!p.inspector_compact_rail);
+        assert_eq!(p.inspector_section, InspectorSection::Box);
+        let saved = serde_json::to_value(&p).unwrap();
+        assert_eq!(saved["inspectorCompactRail"], false);
+        assert_eq!(saved["inspectorSection"], "box");
     }
 
     /// The classic window is gone: files written while it existed still say `shellLayout`, and
     /// the keys are ignored (and not written back) while everything else in the file is kept.
     #[test]
     fn an_old_file_with_the_retired_layout_keys_still_loads_and_drops_them() {
-        // What the classic window wrote: the layout pair, and the nine keys only it used, each with
+        // What the classic window wrote: the layout pair, and the seven keys only it used, each with
         // a value of the right type.
-        let retired = r#""shellLayoutChosen":true,"inspectorOpen":false,"inspectorSection":"box",
-            "inspectorCompactRail":false,"boxGrouping":"tag","boxGroupingTagKey":"team",
+        let retired = r#""shellLayoutChosen":true,"inspectorOpen":false,
+            "boxGrouping":"tag","boxGroupingTagKey":"team",
             "sidebarComputersExpanded":false,"collapsedComputerRepositoryGroups":["all\nrepository\n\nacme/web"],
             "harnessUsageExpanded":false,"harnessUsageShelfHeight":220.5"#;
         for layout in [r#""classic""#, r#""managers""#, r#""sideways""#, "7"] {
@@ -482,8 +513,6 @@ mod tests {
                 "shellLayout",
                 "shellLayoutChosen",
                 "inspectorOpen",
-                "inspectorSection",
-                "inspectorCompactRail",
                 "boxGrouping",
                 "boxGroupingTagKey",
                 "sidebarComputersExpanded",

@@ -140,7 +140,8 @@ three states:
 
 A manager's panel has four sections (Overview, Services, Workers, Activity); a worker's and a
 plain box's have Overview and Services. The panel replaces the old task
-rail and services rail, which would squeeze the terminal beside it. *Details* is the panel at
+rail, which would squeeze the terminal beside it. The services rail is 52 wide and stands where
+a docked panel would while it isn't docked (SPEC §3). *Details* is the panel at
 its Details section, closed by default.
 
 ### Harnesses page and Usage in one view

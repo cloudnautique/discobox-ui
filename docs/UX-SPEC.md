@@ -11,7 +11,7 @@ the Swift branch.
 **Rune has one window: the managers shell** ([design/new-shell/SPEC.md](design/new-shell/SPEC.md)).
 The Swift app's classic layout is documented here as the reference it was, but the Rune client
 no longer implements it: the toolbar and status bar, the sidebar's search, filters, grouping,
-work inbox and Computers section, the task rail, the inspector and its compact rail, the
+work inbox and Computers section, the task rail, the
 harness usage shelf and the editor picker (see "Removed with the classic window" in
 [PARITY.md](PARITY.md)). Sections about those describe the Swift app, not the port's
 requirements. `--classic` and `--new-shell` are accepted and ignored.
@@ -1095,8 +1095,8 @@ All values below live in UserDefaults on macOS. The port uses a per-user config 
 |---|---|---|---|---|
 | `appAppearance` | enum system/light/dark | system | Appearance (segmented) | App colour scheme |
 | `confirmShellClose` | bool | true | Appearance › Terminals "Confirm before closing a shell" | Shows TerminalCloseSheet |
-| `inspectorCompactRail` | bool | true | Appearance › Inspector (rail/hidden) | A collapsed inspector shows the 52-wide rail rather than nothing **Retired in Rune:** the classic window is gone; the key is read and dropped. |
-| `inspectorSection` | string | "services" | implicit | Last inspector segment **Retired in Rune:** the classic window is gone; the key is read and dropped. |
+| `inspectorCompactRail` | bool | true | Appearance › Inspector (rail/hidden) | A collapsed inspector shows the 52-wide rail rather than nothing. In Rune the inspector is the docked panel (new-shell SPEC §3) |
+| `inspectorSection` | string | "services" | implicit | Last inspector segment. Rune writes `services` or `box` (the panel's Details, which has the tags too) |
 | `approvalNotificationsEnabled` | bool | true | Approvals | System notifications |
 | `savedConnections` | JSON `[{name,endpoint,relayURLs,directOnly}]` | [] | Connections | Remote profiles |
 | `computerName` | string | system name | Connections | Display name of the local computer |

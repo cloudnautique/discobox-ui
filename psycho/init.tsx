@@ -5,6 +5,7 @@ export { boxHeader } from "./workspace/header";
 export { managerPage } from "./manager/overview";
 export { workerActivity } from "./worker/activity";
 export { panel } from "./panel/panel";
+export { servicesRail } from "./inspector/rail";
 export { settingsPage } from "./settings/pages";
 export { commands } from "./commands/sheet";
 export { poolResources } from "./pool/sheet";

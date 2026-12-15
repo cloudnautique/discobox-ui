@@ -2,6 +2,11 @@ use super::*;
 use crate::settings::Settings;
 
 pub(super) const SETTINGS: Scenes<Settings> = &[
+    ("appearance", |w| w.tab = settings::Tab::Appearance),
+    ("appearance-dark", |w| {
+        w.tab = settings::Tab::Appearance;
+        w.prefs.app_appearance = theme::Appearance::Dark;
+    }),
     ("notifications", |w| w.tab = settings::Tab::Notifications),
     ("connections", |w| {
         w.load(demo_snapshot());

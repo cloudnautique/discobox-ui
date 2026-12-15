@@ -30,6 +30,12 @@ function appearance(m: SettingsModel): Child[] {
         control={<Switch name="confirm-shell-close" pref="confirmShellClose" on={m.confirmShellClose} />}
         caption="Closing a shell ends its running process. Additional agent terminals always require confirmation." />,
     ]} />,
+    <Section variant="grouped" title="Inspector" rows={[
+      <Line label="When inspector is collapsed"
+        control={<Button variant="menu" key="inspector-collapsed" title={m.compactRail ? "Show compact rail" : "Hide completely"}
+          onPress={() => dispatch({ type: "compactRailMenu" })} />}
+        caption="The compact rail keeps the selected box’s services one click away. Change Toggle Inspector in Keybindings to customize its shortcut." />,
+    ]} />,
   ];
 }
 

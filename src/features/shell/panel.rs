@@ -2,7 +2,7 @@
 
 use super::Shell;
 use crate::cx::{Cx, Effect, View};
-use crate::prefs::{PanelCorner, PanelPosition};
+use crate::prefs::{InspectorSection, PanelCorner, PanelPosition};
 use serde::Deserialize;
 
 /// The panel's sections (§3). Workers and Activity are a manager's.
@@ -130,7 +130,41 @@ impl Shell {
             return;
         }
         self.panel = Panel { open: true, tab, ..self.panel };
+        let section = match tab {
+            PanelTab::Services => Some(InspectorSection::Services),
+            PanelTab::Details => Some(InspectorSection::Box),
+            _ => None,
+        };
+        if let Some(section) = section.filter(|s| *s != cx.prefs().inspector_section) {
+            cx.patch_prefs(|p| p.inspector_section = section);
+        }
         self.panel_focus_terminal(cx);
+    }
+
+    /// *Toggle Inspector*: expands the panel as a column beside the terminal, at the services or
+    /// details it last showed, or collapses that column (to the services rail, when it is kept).
+    pub fn toggle_inspector(&mut self, cx: &mut Cx) {
+        if !self.panel_available(&cx.view()) {
+            return;
+        }
+        let expand = !cx.prefs().panel_docked;
+        if expand {
+            self.panel.tab = match cx.prefs().inspector_section {
+                InspectorSection::Services => PanelTab::Services,
+                InspectorSection::Box => PanelTab::Details,
+            };
+        }
+        self.panel.open = false;
+        cx.patch_prefs(|p| p.panel_docked = expand);
+        self.panel_focus_terminal(cx);
+    }
+
+    /// The services rail stands where the docked panel would, while that is collapsed and the open
+    /// box runs. It doesn't wait for the box's ports, so the terminal isn't resized when they come.
+    pub fn rail_showing(&self, v: &View) -> bool {
+        v.prefs.inspector_compact_rail
+            && !v.prefs.panel_docked
+            && v.selected_box().is_some_and(|(_, b)| b.has_running_runtime())
     }
 
     /// The toggle pill and the chord: opens the panel at its last section, or tucks it. Docked,

@@ -38,6 +38,15 @@ pub enum Action {
         port: u16,
         udp: bool,
     },
+    // The services rail (`rail.rs`).
+    /// A press on a port of the rail: Desktop opens, a web port opens in the browser, another TCP
+    /// port asks how, and a UDP port's address is copied.
+    RailPort {
+        port: u16,
+        udp: bool,
+    },
+    /// What the rail's error opens: the panel's Services.
+    RailServices {},
     // Boxes (`boxes.rs`).
     /// A press on a box row: `shift` extends the selection, `add` (⌘, or Ctrl off macOS)
     /// toggles the box in it.
@@ -164,6 +173,8 @@ pub enum Action {
         pref: Pref,
         on: bool,
     },
+    /// *When inspector is collapsed*: the services rail, or nothing (a Rust popup).
+    CompactRailMenu {},
     TestNotification {},
     RestoreNormalRefresh {},
     SaveKeybindings {},
@@ -348,6 +359,7 @@ pub enum ShellAction {
     WorkerTab { tab: crate::features::shell::WorkerTab },
     OpenPanel { tab: crate::features::shell::PanelTab },
     TogglePanel {},
+    ToggleInspector {},
     DockPanel { docked: bool },
     PanelBoxMenu {},
     HarnessesTab { tab: crate::features::shell::HarnessTab },
