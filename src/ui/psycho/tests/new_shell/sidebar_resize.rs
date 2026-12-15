@@ -1,7 +1,7 @@
 //! The new shell's sidebar is resized by dragging its right edge.
 
 use super::*;
-use crate::ui::shell_sidebar::{self, MIN, WIDTH};
+use crate::features::sidebar::resize::{self as shell_sidebar, MIN, WIDTH};
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
 
 fn runtime(s: State, size: (f32, f32)) -> Runtime<State> {

@@ -138,6 +138,16 @@ impl State {
         self.shell.panel_offset(&self.view())
     }
 
+    /// Sets the sidebar's width (None is the default), within this window's bounds; `save` writes
+    /// it to the preferences now, a drag does that when it ends.
+    pub fn set_shell_sidebar_width(&mut self, to: Option<f32>, window: f32, save: bool) {
+        self.prefs.shell_sidebar_width =
+            to.map(|w| f64::from(crate::features::sidebar::resize::width(Some(f64::from(w)), window).round()));
+        if save {
+            self.prefs_changed();
+        }
+    }
+
     pub fn drag_panel(&mut self, phase: rune::Phase, dx: f32, dy: f32, cancelled: bool) {
         self.shelling(|sh, cx| sh.drag_panel(cx, phase, dx, dy, cancelled));
     }

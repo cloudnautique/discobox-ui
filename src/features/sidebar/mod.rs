@@ -7,6 +7,8 @@ mod rows;
 pub use filters::{ActivityFilter, InboxFilter, SidebarMode};
 pub use rows::{SidebarRow, natural_cmp};
 
+pub(crate) mod resize;
+
 use crate::app::BoxRef;
 use crate::cx::{Cx, View};
 use crate::model::Sandbox;
