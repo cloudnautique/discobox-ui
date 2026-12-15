@@ -50,7 +50,30 @@ pub struct Frame {
 /// `RUNE_ALLOW_NO_GPU=1` is set. Without that variable a missing adapter fails the test, so CI
 /// can't pass by skipping parity.
 pub fn gpu() -> Option<Gpu> {
+    // With no graphics library at all, wgpu's GL backend panics inside a destructor, which aborts
+    // the whole test run. Look first, and skip (or fail, as without a GPU) in the ordinary way.
+    if !graphics_stack_present(&LIBRARIES) {
+        if std::env::var_os("RUNE_ALLOW_NO_GPU").is_some_and(|v| v == "1") {
+            eprintln!("skipping: no graphics library (EGL or Vulkan) on this computer");
+            return None;
+        }
+        panic!("no graphics library (EGL or Vulkan) on this computer; set RUNE_ALLOW_NO_GPU=1 to skip parity");
+    }
     Gpu::test_headless()
+}
+
+/// The libraries a headless GPU can come from on this platform: any one of them is enough.
+#[cfg(target_os = "linux")]
+const LIBRARIES: [&str; 3] = ["libEGL.so.1", "libvulkan.so.1", "libGL.so.1"];
+#[cfg(not(target_os = "linux"))]
+const LIBRARIES: [&str; 0] = [];
+
+/// Whether one of `names` loads (always true where the platform brings its own, as macOS and
+/// Windows do: `names` is empty there).
+fn graphics_stack_present(names: &[&str]) -> bool {
+    names.is_empty()
+        // SAFETY: only loads the library to see that it can be; no symbol is called.
+        || names.iter().any(|n| unsafe { libloading::Library::new(n) }.is_ok())
 }
 
 /// Renders `s` in a `size` window in dark or light mode. Frames advance a fixed clock, so
@@ -189,6 +212,12 @@ pub fn assert_same(name: &str, rust: &Frame, script: &Frame) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_missing_graphics_library_is_found_out_before_wgpu_is_asked() {
+        assert!(!super::graphics_stack_present(&["libdefinitely-not-a-graphics-library.so.9"]));
+        assert!(super::graphics_stack_present(&[]), "platforms that bring their own are never skipped");
+    }
+
     use super::*;
     use crate::app::BoxRef;
     use crate::prefs::Prefs;

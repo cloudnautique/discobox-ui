@@ -1353,6 +1353,7 @@ dependencies = [
  "iroh",
  "keyring",
  "libc",
+ "libloading",
  "n0-watcher",
  "netwatch",
  "notify-rust",
