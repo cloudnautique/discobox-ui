@@ -100,6 +100,7 @@ impl State {
             }
             Effect::ApprovalsInventory { host, now } => self.approval_inventory_changed(&host, now),
             Effect::HostProject { host, project } => self.notification_project(&host, &project),
+            Effect::HostProjectChanged(host) => self.forget_host_selection(&host),
             Effect::ScopeTo(host) => self.set_scope(Some(host)),
             Effect::HostsDropped => self.forget_missing_hosts(),
             Effect::ApprovalNotices { host, now } => self.approval_notices_changed(&host, now),

@@ -42,6 +42,15 @@ impl State {
         }
     }
 
+    /// The computer's project changed: its old boxes' ids mean nothing in the new one, so none of
+    /// them stays selected, picked, attached or followed by the details (cc3:F5).
+    pub(super) fn forget_host_selection(&mut self, host: &str) {
+        self.selection.forget_host(host);
+        if self.selection.selected().is_none() {
+            self.details.clear();
+        }
+    }
+
     pub fn click_box_row(&mut self, target: BoxRef, mods: Mods) {
         let rows = if mods.shift { self.box_rows_for(&target.host) } else { Vec::new() };
         self.selecting(|s, cx| s.click_row(cx, target, mods, || rows));

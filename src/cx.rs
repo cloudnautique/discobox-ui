@@ -94,6 +94,8 @@ pub enum Effect {
     ApprovalsInventory { host: String, now: f64 },
     /// A computer's project is known: notifications can subscribe to it.
     HostProject { host: String, project: String },
+    /// A computer's project is another one: no box of the old project stays selected, picked or followed.
+    HostProjectChanged(String),
     /// Scope the sidebar to one computer.
     ScopeTo(String),
     /// Computers were dropped from the list: what pointed at them is let go.

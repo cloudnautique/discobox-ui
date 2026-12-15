@@ -43,3 +43,22 @@ fn no_read_starts_while_disconnected_or_connecting() {
     s.read_inventory("local", true);
     assert_eq!(s.hosts[0].reads().in_flight, 0, "connecting: the project isn't resolved yet");
 }
+
+/// cc3:F5. The selection, the picks and what the details follow are the old project's box ids.
+#[test]
+fn a_project_change_clears_the_selection_picks_and_details_of_that_computer() {
+    let mut s = demo();
+    let ids: Vec<String> = s.host("local").unwrap().boxes().iter().map(|b| b.id.clone()).collect();
+    assert!(ids.len() >= 2);
+    s.select(BoxRef::new("local", &ids[0]));
+    s.tick_details(1.0, false);
+    assert!(s.details.current().is_some(), "following the selection");
+    s.click_box_row(BoxRef::new("local", &ids[1]), rune::Mods { shift: true, ..Default::default() });
+    assert!(!s.selection.picks().is_empty());
+    s.connect("local");
+    let generation = s.host("local").unwrap().generation();
+    s.apply(Msg::Host(Scope::new("local", generation), HostMsg::Project(Ok("another-project".into()))), 2.0);
+    assert!(s.selection.selected().is_none(), "no old box stays selected");
+    assert!(s.selection.picks().iter().all(|b| b.host != "local"), "nor picked");
+    assert!(s.details.current().is_none(), "nor followed");
+}

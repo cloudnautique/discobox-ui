@@ -78,6 +78,17 @@ impl Selection {
         }
     }
 
+    /// Nothing of this computer stays selected, attached, picked or anchored.
+    pub fn forget_host(&mut self, host: &str) {
+        if self.selected.as_ref().is_some_and(|b| b.host == host) {
+            self.deselect();
+        }
+        self.picks.retain(|b| b.host != host);
+        if self.anchor.as_ref().is_some_and(|b| b.host == host) {
+            self.anchor = None;
+        }
+    }
+
     /// Restore the last box on this computer, else `fallback`.
     pub fn restore(&mut self, cx: &mut Cx, host: &str, fallback: Option<BoxRef>) {
         self.live = None;

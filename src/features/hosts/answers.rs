@@ -72,6 +72,7 @@ impl Hosts {
                             h.loaded = false;
                             h.events = Default::default();
                             h.created_during_refresh.clear();
+                            cx.emit(Effect::HostProjectChanged(host.clone()));
                         }
                         h.project_id = Some(id.clone());
                         h.connection = Connection::Connected;
