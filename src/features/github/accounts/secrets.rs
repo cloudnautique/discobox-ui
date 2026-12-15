@@ -18,9 +18,7 @@ pub(super) fn accounts_of(secrets: &[Value], rejections: &[Value]) -> Vec<Accoun
             let id = s["id"].as_str()?.to_owned();
             let name = s["name"].as_str().unwrap_or("").to_owned();
             let oauth = s["type"] == "oauth";
-            // Named `github-…` counts only while nothing says it goes elsewhere.
-            let routed_elsewhere = s["routes"].as_array().is_some_and(|r| !r.is_empty()) && !reaches_github(s);
-            if !(reaches_github(s) || (name.starts_with("github-") && !routed_elsewhere)) {
+            if !is_github_account(s) {
                 return None;
             }
             let (kind, login) = match name.strip_prefix("github-bot-") {
@@ -167,6 +165,15 @@ pub fn reaches_github(secret: &Value) -> bool {
             let hosts: Vec<&str> = r["hosts"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
             !hosts.is_empty() && hosts.iter().all(|h| is_github_host(h))
         })
+}
+
+/// Whether the GitHub section lists a server secret: it goes only to GitHub, or it is named
+/// `github-…` and nothing says it goes elsewhere. Every other secret belongs to the generic
+/// Credentials list, so none is in neither (sec:t41, cx:t45, cx:t74).
+pub fn is_github_account(secret: &Value) -> bool {
+    let name = secret["name"].as_str().unwrap_or("");
+    let routed_elsewhere = secret["routes"].as_array().is_some_and(|r| !r.is_empty()) && !reaches_github(secret);
+    reaches_github(secret) || (name.starts_with("github-") && !routed_elsewhere)
 }
 
 /// A secret the GitHub section owns: sent to GitHub, or named `github-…` when no host is known.

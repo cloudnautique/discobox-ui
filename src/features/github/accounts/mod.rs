@@ -22,7 +22,7 @@ mod tests;
 mod update;
 
 use secrets::{accounts_of, demo_apps, read_job, secret_routes, secret_value, sign_in, token_routes};
-pub use secrets::{is_github_secret, reaches_github, valid_scope};
+pub use secrets::{is_github_account, is_github_secret, reaches_github, valid_scope};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {

@@ -794,3 +794,21 @@ fn a_second_window_cannot_start_the_sign_in_the_first_is_running() {
     drop(first);
     assert!(FlowLease::take("lease-window", "A").is_ok());
 }
+
+/// cx:t45, cx:t74, sec:t41: a secret is listed by the GitHub section or by the generic list, never
+/// by neither, and a name alone never claims one that goes elsewhere.
+#[test]
+fn every_secret_is_listed_by_the_github_section_or_the_generic_list() {
+    use super::{accounts_of, is_github_account};
+    use serde_json::json;
+    let both = json!({"id":"a","name":"mixed","routes":[{"hosts":["api.github.com"]},{"hosts":["evil.example"]}]});
+    let named_elsewhere = json!({"id":"b","name":"github-x","routes":[{"hosts":["registry.example"]}]});
+    let named_bare = json!({"id":"c","name":"github-y","type":"oauth"});
+    let github = json!({"id":"d","name":"gh","routes":[{"hosts":["api.github.com"]}]});
+    for secret in [&both, &named_elsewhere] {
+        assert!(!is_github_account(secret), "{secret}: goes elsewhere, so the generic list has it");
+    }
+    assert!(is_github_account(&named_bare) && is_github_account(&github));
+    let listed = accounts_of(&[both, named_elsewhere, named_bare, github], &[]);
+    assert_eq!(listed.iter().map(|a| a.id.as_str()).collect::<Vec<_>>(), ["c", "d"]);
+}

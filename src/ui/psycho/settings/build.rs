@@ -146,7 +146,11 @@ fn catalog(w: &Settings) -> CatalogPage {
             }
             credentials = matches
                 .into_iter()
-                .filter(|c| !crate::features::github::accounts::is_github_secret(&c.name, &c.host))
+                .filter(|c| {
+                    // Whatever the GitHub section doesn't list is listed here.
+                    let secret = serde_json::json!({"name": c.name, "routes": c.routes});
+                    !crate::features::github::accounts::is_github_account(&secret)
+                })
                 .map(|c| CatalogCredential {
                     id: c.id.clone(),
                     name: c.name.clone(),

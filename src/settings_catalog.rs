@@ -63,6 +63,9 @@ pub struct Credential {
     pub kind: String,
     #[serde(default)]
     pub host: String,
+    /// Where the server sends it, as it lists them: what decides whether it is GitHub's.
+    #[serde(default)]
+    pub routes: serde_json::Value,
 }
 
 #[derive(Default)]
