@@ -98,7 +98,10 @@ impl State {
     }
 
     /// *Allow once* or *Deny* on Home's card.
-    pub fn answer_inline(&mut self, key: Key, deny: bool) {
+    ///
+    /// Scenes and tests only: the window answers through `Action::Approvals`, whose card carries
+    /// the fingerprint it was drawn with. (`--snap` scenes need it outside `cfg(test)`.)
+    pub(crate) fn answer_inline(&mut self, key: Key, deny: bool) {
         let shown = self
             .approvals
             .rows()
