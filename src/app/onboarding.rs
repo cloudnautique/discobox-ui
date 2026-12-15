@@ -412,14 +412,31 @@ fn stage_dir() -> Result<tempfile::TempDir> {
     builder.tempdir().map_err(|e| crate::client::ClientError::new(e.to_string()))
 }
 
+/// Where the manager's source is checked out: the directory the box recorded for it, else the one
+/// the source layer would have chosen for the repository's URL (a lowercase slug, so a repository
+/// named `Manager_Config` is `/workspace/manager-config`), else `/workspace/manager`.
+pub(crate) fn checkout_dir(recorded: Option<&serde_json::Value>, url: Option<&str>) -> String {
+    let recorded = recorded
+        .and_then(|s| s["destination"]["directory"].as_str())
+        .filter(|d| d.starts_with("/workspace/") && !d.contains("..") && !d.ends_with('/'));
+    if let Some(dir) = recorded {
+        return dir.to_owned();
+    }
+    let url = url.map(|u| u.trim_end_matches('/')).filter(|u| !u.is_empty());
+    match url {
+        Some(url) => crate::client::source::Repository { url: url.to_owned(), reference: None, path: None }.directory(),
+        None => "/workspace/manager".to_owned(),
+    }
+}
+
 /// Puts each staged file at its path in the manager's workspace, replacing what is there.
-async fn upload_staged(access: Access, staged: &Staged, repo: &str) -> Result<usize> {
+async fn upload_staged(access: Access, staged: &Staged, checkout: &str) -> Result<usize> {
     let mut n = 0;
     for file in &staged.files {
         let local = staged.path().join(file);
         let remote_dir = match file.rsplit_once('/') {
-            Some((dir, _)) => format!("/workspace/{repo}/{dir}"),
-            None => format!("/workspace/{repo}"),
+            Some((dir, _)) => format!("{checkout}/{dir}"),
+            None => checkout.to_owned(),
         };
         access.upload(vec![local], &remote_dir, true).await?;
         n += 1;
@@ -1318,21 +1335,13 @@ impl State {
         let Some(project) = h.project_id.clone() else { return };
         let access =
             Access { client: h.client.clone(), project, sandbox: manager.id.clone(), progress: Arc::new(|_| {}) };
-        // The workspace is the repository's name: its source's directory.
-        let repo = b
-            .config
-            .source
-            .as_ref()
-            .and_then(|s| s["url"].as_str())
-            .map(str::to_owned)
-            .or_else(|| {
-                o.proposal
-                    .as_ref()
-                    .map(|p| Some(p.config_repo.clone()).filter(|c| !c.is_empty()).unwrap_or_else(|| p.factory.clone()))
-            })
-            .and_then(|u| u.trim_end_matches('/').trim_end_matches(".git").rsplit('/').next().map(str::to_owned))
-            .filter(|r| !r.is_empty())
-            .unwrap_or_else(|| "manager".to_owned());
+        // The workspace is where the box checked its source out.
+        let url = b.config.source.as_ref().and_then(|s| s["url"].as_str()).map(str::to_owned).or_else(|| {
+            o.proposal
+                .as_ref()
+                .map(|p| Some(p.config_repo.clone()).filter(|c| !c.is_empty()).unwrap_or_else(|| p.factory.clone()))
+        });
+        let repo = checkout_dir(b.config.source.as_ref(), url.as_deref());
         let (host, generation) = (h.id.clone(), h.generation);
         let attempt = self.shell.onboarding.attempt;
         let (manager, kept) = (manager.clone(), staged.clone());
@@ -2198,5 +2207,23 @@ mod tests {
         for needle in ["watch", "fork", "\"self\"", "factory-demo", "one question at a time"] {
             assert!(super::PROMPT.contains(needle), "the prompt never says {needle}");
         }
+    }
+    /// The edited files go where the manager's source was checked out, which the source layer
+    /// names in lowercase (`Manager_Config` is `/workspace/manager-config`).
+    #[test]
+    fn edited_files_go_to_the_checkout_the_source_layer_made() {
+        let url = "https://github.com/acme/Manager_Config.git";
+        assert_eq!(crate::app::onboarding::checkout_dir(None, Some(url)), "/workspace/manager-config");
+        assert_eq!(
+            crate::app::onboarding::checkout_dir(None, Some("acme/Manager_Config/")),
+            "/workspace/manager-config"
+        );
+        // What the box recorded wins.
+        let recorded = serde_json::json!({"destination": {"directory": "/workspace/elsewhere"}});
+        assert_eq!(crate::app::onboarding::checkout_dir(Some(&recorded), Some(url)), "/workspace/elsewhere");
+        // A recorded directory outside the workspace is not trusted.
+        let wild = serde_json::json!({"destination": {"directory": "/etc"}});
+        assert_eq!(crate::app::onboarding::checkout_dir(Some(&wild), Some(url)), "/workspace/manager-config");
+        assert_eq!(crate::app::onboarding::checkout_dir(None, None), "/workspace/manager");
     }
 }
