@@ -112,6 +112,12 @@ impl Host {
         }
     }
 
+    /// Who the ledger knows this computer as: its peer id, or its address and the project the
+    /// server named. Never the address alone, which a replacement server can take over.
+    pub fn server_key(&self) -> String {
+        crate::ledger::server_key(&self.address, self.project_id.as_deref())
+    }
+
     /// When the inventory was last read, on the app's clock.
     pub fn last_read(&self) -> f64 {
         self.last_read

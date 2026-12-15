@@ -103,7 +103,7 @@ impl Authorised {
 
 /// Asks the ledger (as this call will leave it) whether `reason` applies to box `id` on `host`.
 pub(crate) fn authorise(cx: &Cx, host: &str, id: &str, reason: Reason) -> Option<Authorised> {
-    let address = cx.host(host).map(|h| h.address.clone())?;
+    let address = cx.host(host).map(|h| h.server_key())?;
     if cx.recorded(&address, id, reason.purpose()) {
         return Some(Authorised { confirmed: Confirmed::automatic(reason, id), id: id.to_owned() });
     }

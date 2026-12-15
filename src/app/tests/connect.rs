@@ -473,3 +473,32 @@ fn selection_is_remembered_per_computer() {
     let t = connected(vec![demo_host("local", "This Computer")], s.prefs.clone());
     assert_eq!(t.selection.selected().cloned(), Some(r("demo-api")));
 }
+
+/// A client that answers nothing, standing for a real server that isn't there (not the demo).
+struct Silent;
+
+impl crate::client::Client for Silent {
+    fn perform(&self, _: &crate::client::Request) -> crate::client::Result<Vec<u8>> {
+        Err(ClientError::new("silent"))
+    }
+}
+
+fn silent_host(id: &str) -> Host {
+    Host::new(id, id, format!("https://{id}.example"), false, std::sync::Arc::new(Silent))
+}
+
+/// sec:t35. A computer removed and added again under the same id is a new connection: its
+/// generation continues above the old one, so an answer meant for the earlier one is not current.
+#[test]
+fn a_computer_added_again_does_not_restart_its_generation() {
+    let mut s = demo();
+    s.sync_hosts(vec![demo_host("local", "This Computer"), silent_host("lab")], None);
+    let before = s.host("lab").unwrap().generation;
+    assert!(before >= 1, "connecting counted once");
+    s.sync_hosts(vec![demo_host("local", "This Computer")], None);
+    assert!(s.host("lab").is_none(), "removed");
+    s.sync_hosts(vec![demo_host("local", "This Computer"), silent_host("lab")], None);
+    let after = s.host("lab").unwrap().generation;
+    assert!(after > before, "an old answer (generation {before}) must not pass as current ({after})");
+    assert!(!s.hosts.is_current("lab", before));
+}

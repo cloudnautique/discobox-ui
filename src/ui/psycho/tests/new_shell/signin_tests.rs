@@ -364,7 +364,7 @@ fn a_reconnect_keeps_the_sign_in_box_and_try_again_does_not_make_a_second() {
 fn another_desktops_sign_in_box_is_neither_adopted_nor_removed() {
     let (mut s, t) = start_sign_in();
     let id = s.signin().unwrap().box_id().clone().unwrap();
-    let address = s.host("demo").unwrap().address.clone();
+    let address = s.host("demo").unwrap().server_key();
     // To this desktop, the box is now someone else's.
     s.ledger.forget(&address, &id);
     s.harness.signin_mut().unwrap().lose_the_box();

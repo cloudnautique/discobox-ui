@@ -280,7 +280,7 @@ fn an_archive_is_only_asked_for_with_a_confirmation_the_effect_for_it_carries() 
     s.apply_effect(Effect::Destroy(Destruction::automatic(vec![id.clone()], Reason::GettingStarted)));
     assert!(s.boxes.pending().is_empty(), "no ledger entry, no archive");
     // The wrong purpose isn't it either.
-    let address = s.host("local").unwrap().address.clone();
+    let address = s.host("local").unwrap().server_key();
     s.ledger.record(&address, &id.id, crate::ledger::Purpose::Signin);
     s.apply_effect(Effect::Destroy(Destruction::automatic(vec![id.clone()], Reason::GettingStarted)));
     assert!(s.boxes.pending().is_empty(), "a sign-in record doesn't authorise a Getting started archive");

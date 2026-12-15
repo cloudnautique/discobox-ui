@@ -25,7 +25,7 @@ impl Managers {
             let records: Vec<(String, String)> = v
                 .scoped_hosts()
                 .filter(|h| h.connection.is_connected())
-                .flat_map(|h| unrecorded(v.ledger, h).into_iter().map(|m| (h.address.clone(), m.id.clone())))
+                .flat_map(|h| unrecorded(v.ledger, h).into_iter().map(|m| (h.server_key(), m.id.clone())))
                 .collect();
             for (address, id) in records {
                 cx.emit(Effect::LedgerRecord { address, id, purpose: Purpose::Manager });

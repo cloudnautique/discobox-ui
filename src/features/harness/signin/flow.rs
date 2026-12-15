@@ -166,7 +166,7 @@ impl Harness {
                     let named = b.title() == name && b.tag(TAG).is_some();
                     // This desktop made it: only boxes written here are ever adopted or removed.
                     if let Some(h) = cx.host(&host) {
-                        let address = h.address.clone();
+                        let address = h.server_key();
                         cx.record_made(address, b.id.clone(), crate::ledger::Purpose::Signin);
                     }
                     flow.box_id = Some(b.id.clone());
@@ -228,7 +228,7 @@ impl Harness {
             Update::Removed { result, .. } => match result {
                 Ok(()) => {
                     if let (Some(id), Some(h)) = (flow.box_id.clone(), cx.host(&host)) {
-                        let address = h.address.clone();
+                        let address = h.server_key();
                         cx.emit(Effect::LedgerForget { address, id });
                     }
                     self.finish_signin(cx)
@@ -351,7 +351,7 @@ impl Harness {
             .iter()
             .find(|b| {
                 // Only a box this desktop recorded making: another desktop's live sign-in is not ours.
-                v.ledger.has(&h.address, &b.id, crate::ledger::Purpose::Signin)
+                v.ledger.has(&h.server_key(), &b.id, crate::ledger::Purpose::Signin)
                     && b.tag(TAG).is_some()
                     && b.title() == name
                     && b.config.harness_config_id.as_deref() == Some(flow.harness.as_str())
@@ -371,7 +371,7 @@ impl Harness {
         // Never remove a box this desktop didn't make (it may be another desktop's live sign-in).
         let ours = {
             let v = cx.view();
-            v.host(&flow_host).is_some_and(|h| v.ledger.has(&h.address, &box_id, crate::ledger::Purpose::Signin))
+            v.host(&flow_host).is_some_and(|h| v.ledger.has(&h.server_key(), &box_id, crate::ledger::Purpose::Signin))
         };
         let Some(flow) = self.signin.current.as_mut() else { return };
         if !ours {

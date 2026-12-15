@@ -342,7 +342,7 @@ fn an_approval_card_trusts_only_managers_this_desktop_made() {
     // The question is on Home, with a way to say no.
     assert!(need(&s).is_some_and(|n| n.later.is_some()));
     // Recording the manager brings its name and hue back.
-    let address = s.hosts[0].address.clone();
+    let address = s.hosts[0].server_key();
     s.ledger.record(&address, &manager, Purpose::Manager);
     let avatar = card(&s).avatar.unwrap();
     assert!(!avatar.hue.is_empty() && avatar.kind != "box", "recorded: its hue, {avatar:?}");
@@ -353,7 +353,7 @@ fn an_approval_card_trusts_only_managers_this_desktop_made() {
     s.hosts[0].boxes.iter_mut().find(|b| b.id == manager).unwrap().created_by_sandbox_id =
         Some("onboarding-box".into());
     assert!(card(&s).avatar.unwrap().hue.is_empty(), "made by a box nothing recorded");
-    let address = s.hosts[0].address.clone();
+    let address = s.hosts[0].server_key();
     s.ledger.record(&address, "onboarding-box", Purpose::Onboarding);
     assert!(!card(&s).avatar.unwrap().hue.is_empty());
 

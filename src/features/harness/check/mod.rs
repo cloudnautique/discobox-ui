@@ -258,7 +258,7 @@ impl Harness {
                 // This desktop made that box, for a check: only a box in the ledger is ever purged
                 // by the sweep, whatever its tag says.
                 if let Ok(Seen { box_id: Some(id), .. }) = &result
-                    && let Some(address) = cx.host(&host).map(|h| h.address.clone())
+                    && let Some(address) = cx.host(&host).map(|h| h.server_key())
                 {
                     cx.record_made(address, id.clone(), crate::ledger::Purpose::Check);
                 }
@@ -306,7 +306,7 @@ impl Harness {
                 if result.is_ok()
                     && let Some(h) = cx.host(&host)
                 {
-                    cx.emit(Effect::LedgerForget { address: h.address.clone(), id: box_id });
+                    cx.emit(Effect::LedgerForget { address: h.server_key(), id: box_id });
                 }
                 let key = (host, harness);
                 if let Some(check) =
@@ -340,7 +340,7 @@ impl Harness {
             let Some(h) = cx.host(&host) else { continue };
             let (Some(project), client) = (h.project_id.clone(), h.client.clone()) else { continue };
             let in_use: Vec<&String> = self.check_boxes.values().collect();
-            let address = h.address.clone();
+            let address = h.server_key();
             let ledger = cx.view().ledger;
             let mut expired: Vec<String> = Vec::new();
             let mut earlier_build = 0usize;

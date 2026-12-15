@@ -22,9 +22,17 @@ impl Hosts {
                     }
                 }
                 None => {
+                    let mut c = c;
+                    c.generation = self.retired.get(&c.id).copied().unwrap_or(c.generation);
                     added.push(c.id.clone());
                     self.list.push(c);
                 }
+            }
+        }
+        for h in &self.list {
+            if !(ids.contains(&h.id) || h.is_demo() || h.connection.is_connected()) {
+                let newest = self.retired.entry(h.id.clone()).or_default();
+                *newest = (*newest).max(h.generation);
             }
         }
         self.list.retain(|h| ids.contains(&h.id) || h.is_demo() || h.connection.is_connected());

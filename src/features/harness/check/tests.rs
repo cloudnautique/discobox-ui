@@ -369,7 +369,7 @@ fn only_check_boxes_proven_to_be_over_are_purged_when_a_computer_connects() {
     // A box the tag says is over, but this desktop never recorded making (an earlier build's, or
     // forged by anyone who copied the desktop's id): never purged on the tag alone.
     let old_build = make("whatever", Some((TAG, &long_ago)));
-    let address = s.hosts[0].address.clone();
+    let address = s.hosts[0].server_key();
     s.ledger.record(&address, &expired, crate::ledger::Purpose::Check);
     // Another desktop's check is never purged here, however old it is.
     let other_desktop = make("whatever", Some((TAG, &format!("dsomeoneelse:{}", now - EXPIRES_AFTER * 10))));

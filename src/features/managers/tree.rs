@@ -60,8 +60,8 @@ pub fn hue_of(hosts: &[Host], host: &str, b: &Sandbox) -> Option<(&'static str, 
 /// the tags alone are not a trust cue next to an approval button (L9).
 pub fn recorded(ledger: &crate::ledger::Ledger, h: &Host, m: &Sandbox) -> bool {
     use crate::ledger::Purpose;
-    ledger.has(&h.address, &m.id, Purpose::Manager)
-        || m.created_by_sandbox_id.as_deref().is_some_and(|by| ledger.has(&h.address, by, Purpose::Onboarding))
+    ledger.has(&h.server_key(), &m.id, Purpose::Manager)
+        || m.created_by_sandbox_id.as_deref().is_some_and(|by| ledger.has(&h.server_key(), by, Purpose::Onboarding))
 }
 
 /// The managers on `h` that this desktop didn't make, so far as it knows.

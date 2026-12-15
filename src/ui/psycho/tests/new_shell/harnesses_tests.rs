@@ -351,7 +351,7 @@ fn harnesses_onboarding_offers_to_resume_a_getting_started_box() {
             "meta":{"tags":{"onboarding":crate::ledger::desktop_id()}},"runtime":{"state":"ready","displayState":"stopped"}}))
         .unwrap(),
     );
-    let address = s.hosts[0].address.clone();
+    let address = s.hosts[0].server_key();
     s.ledger.record(&address, "sbx_ob", crate::ledger::Purpose::Onboarding);
     let a11y = scene(s);
     says(&a11y, &["Getting started is under way", "Resume onboarding"]);

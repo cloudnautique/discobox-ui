@@ -48,7 +48,7 @@ impl Onboarding {
     /// (`name_only`), and a tag never puts a box in the ledger.
     fn owns_box(&self, v: &View, h: &Host, b: &Sandbox) -> bool {
         !b.is_archived()
-            && (v.ledger.has(&h.address, &b.id, crate::ledger::Purpose::Onboarding)
+            && (v.ledger.has(&h.server_key(), &b.id, crate::ledger::Purpose::Onboarding)
                 || v.prefs.onboarding_box.get(&h.id) == Some(&b.id)
                 || self.adopted.as_ref().is_some_and(|a| a.host == h.id && a.id == b.id))
     }
@@ -196,7 +196,7 @@ impl Onboarding {
     /// records it, so the managers it creates are this desktop's (L9) and it may be archived once
     /// the manager exists, and its id is kept for a restart. Never for a box that was only found.
     fn remember_made(&self, cx: &mut Cx, target: &BoxRef) {
-        if let Some(address) = cx.host(&target.host).map(|h| h.address.clone()) {
+        if let Some(address) = cx.host(&target.host).map(|h| h.server_key()) {
             cx.record_made(address, target.id.clone(), crate::ledger::Purpose::Onboarding);
         }
         self.remember_id(cx, target);

@@ -53,6 +53,34 @@ pub enum Purpose {
     Manager,
 }
 
+/// The prefix of a key that identifies no server: the ledger holds nothing under it.
+const UNVERIFIED: &str = "unverified:";
+
+/// Who a server is, for the ledger. A `discobox://` address names the server's peer id (the part
+/// after the scheme, without the `?addr=` hints, which a person may edit); any other address (a
+/// socket, an HTTP URL) says only where to knock, so it is paired with the project id the server
+/// named, and without one it identifies nothing.
+pub fn server_key(address: &str, project: Option<&str>) -> String {
+    let base = address.split(['?', '#']).next().unwrap_or(address);
+    if base.starts_with("discobox://") || base.starts_with("demo://") {
+        return base.to_owned();
+    }
+    match project.filter(|p| !p.is_empty()) {
+        Some(project) => format!("{base}#{project}"),
+        None => format!("{UNVERIFIED}{base}"),
+    }
+}
+
+/// An entry written before the key named the server: a peer address keeps its peer id (the same
+/// server, whatever hints it carried); one of any other address can't be tied to a server, so it
+/// authorises nothing and is dropped.
+fn migrate(server: &str) -> Option<String> {
+    if server.contains('#') {
+        return Some(server.to_owned());
+    }
+    server.starts_with("discobox://").then(|| server_key(server, None))
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct Entry {
     server: String,
@@ -80,12 +108,14 @@ impl Ledger {
             .and_then(|p| std::fs::read(p).ok())
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
+        let entries: Vec<Entry> = entries;
+        let entries = entries.into_iter().filter_map(|e| Some(Entry { server: migrate(&e.server)?, ..e })).collect();
         Ledger { entries, path }
     }
 
     /// Notes that this desktop made box `id` on `server`. The offline demo's boxes aren't kept.
     pub fn record(&mut self, server: &str, id: &str, purpose: Purpose) {
-        if self.has(server, id, purpose) {
+        if server.starts_with(UNVERIFIED) || self.has(server, id, purpose) {
             return;
         }
         self.entries.push(Entry { server: server.to_owned(), id: id.to_owned(), purpose });
@@ -93,7 +123,8 @@ impl Ledger {
     }
 
     pub fn has(&self, server: &str, id: &str, purpose: Purpose) -> bool {
-        self.entries.iter().any(|e| e.server == server && e.id == id && e.purpose == purpose)
+        !server.starts_with(UNVERIFIED)
+            && self.entries.iter().any(|e| e.server == server && e.id == id && e.purpose == purpose)
     }
 
     pub fn forget(&mut self, server: &str, id: &str) {
@@ -149,5 +180,30 @@ mod tests {
             use std::os::unix::fs::PermissionsExt;
             assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
         }
+    }
+
+    #[test]
+    fn a_replacement_server_at_the_same_address_inherits_nothing() {
+        // https and socket addresses are told apart by the project the server names.
+        let (old, new) =
+            (server_key("https://box.example", Some("prj_old")), server_key("https://box.example", Some("prj_new")));
+        let mut l = Ledger::default();
+        l.record(&old, "sbx_1", Purpose::Check);
+        assert!(l.has(&old, "sbx_1", Purpose::Check));
+        assert!(!l.has(&new, "sbx_1", Purpose::Check), "the same id on another server");
+        // With no project the address alone identifies nothing: nothing is recorded or believed.
+        let unknown = server_key("https://box.example", None);
+        l.record(&unknown, "sbx_2", Purpose::Check);
+        assert!(!l.has(&unknown, "sbx_2", Purpose::Check));
+        // A peer address is the peer, whatever hints it carries.
+        assert_eq!(server_key("discobox://d1-abc?addr=1.2.3.4:5", None), server_key("discobox://d1-abc", None));
+    }
+
+    #[test]
+    fn entries_from_before_the_key_named_the_server_keep_a_peer_and_drop_the_rest() {
+        assert_eq!(migrate("discobox://d1-abc?addr=1.2.3.4:5").as_deref(), Some("discobox://d1-abc"));
+        assert_eq!(migrate("https://box.example#prj"), Some("https://box.example#prj".to_owned()));
+        assert_eq!(migrate("https://box.example"), None, "an address alone is no server");
+        assert_eq!(migrate("unix:///run/d.sock"), None);
     }
 }

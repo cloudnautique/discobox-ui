@@ -39,6 +39,9 @@ pub struct Hosts {
     revision: u64,
     /// The reconnect countdowns last reported as a change, so an unchanged second isn't one.
     countdown_shown: Vec<(String, u64)>,
+    /// The newest connection each removed computer had. A computer added again under the same id
+    /// starts above it, so an answer meant for its earlier life can't pass as current.
+    retired: std::collections::BTreeMap<String, u64>,
 }
 
 /// A read-only list of computers: what every reader wants.
