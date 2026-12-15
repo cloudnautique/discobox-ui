@@ -101,10 +101,14 @@ fn looks_secret(word: &str) -> bool {
 /// person, not by default.
 #[cfg_attr(test, allow(dead_code))]
 fn private_options() -> std::fs::OpenOptions {
-    let mut options = std::fs::OpenOptions::new();
     #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    options
+    {
+        let mut options = std::fs::OpenOptions::new();
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        options
+    }
+    #[cfg(not(unix))]
+    std::fs::OpenOptions::new()
 }
 
 /// A log an earlier build made with the default permissions becomes private too.
