@@ -45,7 +45,7 @@ impl State {
     /// The computer's project changed: its old boxes' ids mean nothing in the new one, so none of
     /// them stays selected, picked, attached or followed by the details (cc3:F5).
     pub(super) fn forget_host_selection(&mut self, host: &str) {
-        self.selection.forget_host(host);
+        self.selecting(|s, cx| s.forget_host(cx, host));
         if self.selection.selected().is_none() {
             self.details.clear();
         }

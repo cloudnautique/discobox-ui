@@ -74,12 +74,17 @@ impl Selection {
             && sel.host == host
             && !still_listed(&sel.id)
         {
-            self.selected = None;
+            // Attached to a box that is gone is attached to nothing.
+            self.deselect();
         }
     }
 
-    /// Nothing of this computer stays selected, attached, picked or anchored.
-    pub fn forget_host(&mut self, host: &str) {
+    /// Nothing of this computer stays selected, attached, picked or anchored, and its last box is
+    /// forgotten: an id the new project happens to share is not the box the person left (cx4:t9).
+    pub fn forget_host(&mut self, cx: &mut Cx, host: &str) {
+        cx.patch_prefs(|p| {
+            p.last_box.remove(host);
+        });
         if self.selected.as_ref().is_some_and(|b| b.host == host) {
             self.deselect();
         }
