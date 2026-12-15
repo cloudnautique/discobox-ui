@@ -19,12 +19,12 @@ pub const BIG_DISK: f64 = 4.0 * 1024.0 * 1024.0 * 1024.0;
 #[derive(Clone, Debug, PartialEq)]
 pub struct FeedEntry {
     /// Wall time, in seconds since the epoch.
-    pub at: f64,
-    pub host: String,
-    pub text: String,
+    pub(crate) at: f64,
+    pub(crate) host: String,
+    pub(crate) text: String,
     /// The box it is about, when it is about one: a manager's activity counts its own and its
     /// workers'.
-    pub box_id: Option<String>,
+    pub(crate) box_id: Option<String>,
 }
 
 /// What a box looked like at the last listing.
@@ -119,15 +119,15 @@ pub(super) fn changes(before: &HashMap<String, Seen>, after: &[Sandbox], wall: f
 /// A computer's boxes, counted for *Your computers*.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Totals {
-    pub running: u32,
-    pub stopped: u32,
+    pub(crate) running: u32,
+    pub(crate) stopped: u32,
     /// Boxes that aren't archived.
-    pub boxes: u32,
+    pub(crate) boxes: u32,
     /// Disk across those boxes, in bytes.
-    pub disk: f64,
+    pub(crate) disk: f64,
     /// Stopped boxes holding a lot of disk, biggest first.
-    pub held: Vec<String>,
-    pub held_disk: f64,
+    pub(crate) held: Vec<String>,
+    pub(crate) held_disk: f64,
 }
 
 pub fn totals(h: &Host) -> Totals {

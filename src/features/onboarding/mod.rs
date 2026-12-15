@@ -101,9 +101,9 @@ impl From<OnboardingMsg> for Msg {
 
 /// What onboarding reads of the features beside it and may not change.
 pub struct Around<'a> {
-    pub github: &'a Github,
+    pub(crate) github: &'a Github,
     /// The hue the next manager gets.
-    pub hue: &'static str,
+    pub(crate) hue: &'static str,
 }
 
 #[derive(Default)]

@@ -21,11 +21,11 @@ use crate::prefs::Prefs;
 #[derive(Clone, Copy, Default)]
 pub struct Around<'a> {
     /// The box this desktop runs in: it can't open itself through the server.
-    pub own_box: Option<&'a str>,
+    pub(crate) own_box: Option<&'a str>,
     /// A terminal is attached: the screen is the live one, so it isn't read.
-    pub live_terminal: bool,
+    pub(crate) live_terminal: bool,
     /// The files view covers the terminal: its screen isn't read either.
-    pub files_cover: bool,
+    pub(crate) files_cover: bool,
 }
 
 /// An answer to a read the details asked for.

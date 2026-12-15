@@ -25,18 +25,18 @@ const REPORT_BYTES: usize = 128_000;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Report {
-    pub name: String,
-    pub path: String,
-    pub modified: Option<f64>,
+    pub(crate) name: String,
+    pub(crate) path: String,
+    pub(crate) modified: Option<f64>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Wake {
-    pub name: String,
-    pub path: String,
-    pub modified: Option<f64>,
+    name: String,
+    pub(crate) path: String,
+    pub(crate) modified: Option<f64>,
     /// The note's first line, or the file's name.
-    pub title: String,
+    pub(crate) title: String,
 }
 
 /// A report's text, or why it couldn't be read.
@@ -48,20 +48,20 @@ pub struct ManagerFiles {
     pub(super) reading: bool,
     pub(super) next: f64,
     /// Both folders have been read once.
-    pub loaded: bool,
+    pub(crate) loaded: bool,
     /// Newest first.
-    pub reports: Vec<Report>,
+    pub(crate) reports: Vec<Report>,
     /// Soonest first.
-    pub wakes: Vec<Wake>,
+    pub(crate) wakes: Vec<Wake>,
     /// The report the person chose; the newest until they do.
-    pub selected: Option<String>,
+    pub(in crate::features::managers) selected: Option<String>,
     /// The shown report: its path and text.
-    pub body: Option<(String, Body)>,
+    pub(crate) body: Option<(String, Body)>,
     /// The newest report's text, for Overview.
-    pub latest: Option<String>,
-    pub error: Option<String>,
+    pub(crate) latest: Option<String>,
+    pub(crate) error: Option<String>,
     /// Bumped whenever what is shown changes, so a memoised page redraws.
-    pub revision: u64,
+    pub(crate) revision: u64,
 }
 
 pub struct Read {

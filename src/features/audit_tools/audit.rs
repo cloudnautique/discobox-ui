@@ -40,32 +40,32 @@ impl Part {
 
 pub struct Audit {
     pub(super) scope: Scope,
-    pub records: Vec<AuditRecord>,
-    pub query: TextEdit,
+    pub(crate) records: Vec<AuditRecord>,
+    pub(crate) query: TextEdit,
     pub(super) pending_query: String,
     pub(super) search: String,
     pub(super) search_at: Option<f64>,
-    pub source: String,
-    pub selected: Option<String>,
-    pub follow: bool,
-    pub loading: bool,
-    pub last_read: Option<std::time::SystemTime>,
+    pub(crate) source: String,
+    pub(crate) selected: Option<String>,
+    pub(crate) follow: bool,
+    pub(crate) loading: bool,
+    pub(crate) last_read: Option<std::time::SystemTime>,
     pub(super) next_poll: f64,
     pub(super) before: BTreeMap<String, String>,
     pub(super) since: BTreeMap<String, String>,
     pub(super) after: BTreeMap<String, String>,
-    pub missing: Vec<String>,
-    pub limited: Vec<String>,
-    pub retention_limited: bool,
-    pub error: Option<String>,
-    pub body: Option<BodyPreview>,
-    pub export_status: Option<String>,
+    pub(crate) missing: Vec<String>,
+    pub(crate) limited: Vec<String>,
+    pub(crate) retention_limited: bool,
+    pub(crate) error: Option<String>,
+    pub(crate) body: Option<BodyPreview>,
+    pub(crate) export_status: Option<String>,
 }
 
 pub struct BodyPreview {
-    pub id: String,
-    pub part: Part,
-    pub value: Option<Result<String>>,
+    pub(crate) id: String,
+    pub(crate) part: Part,
+    pub(crate) value: Option<Result<String>>,
 }
 
 impl Audit {

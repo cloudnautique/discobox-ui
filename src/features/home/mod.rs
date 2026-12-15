@@ -21,10 +21,10 @@ pub const FEED_LIMIT: usize = 50;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Credential {
-    pub name: String,
-    pub well_known: String,
+    pub(crate) name: String,
+    pub(crate) well_known: String,
     /// The hosts its routes reach.
-    pub hosts: Vec<String>,
+    pub(crate) hosts: Vec<String>,
 }
 
 #[derive(Default)]

@@ -32,16 +32,16 @@ struct Harness {
 
 #[derive(Clone)]
 pub struct Window {
-    pub title: String,
-    pub used: f64,
-    pub reset: Option<i64>,
+    pub(crate) title: String,
+    pub(crate) used: f64,
+    pub(crate) reset: Option<i64>,
 }
 
 #[derive(Clone)]
 pub struct Reading {
-    pub name: String,
-    pub timestamp: i64,
-    pub windows: Vec<Window>,
+    pub(crate) name: String,
+    pub(crate) timestamp: i64,
+    pub(crate) windows: Vec<Window>,
     sequence: (String, u64),
 }
 
@@ -56,9 +56,9 @@ pub(super) const REFUSED_SECONDS: f64 = 300.0;
 
 #[derive(Clone, Default)]
 pub struct Snapshot {
-    pub readings: BTreeMap<String, Reading>,
-    pub notices: Vec<String>,
-    pub names: Vec<String>,
+    pub(crate) readings: BTreeMap<String, Reading>,
+    pub(crate) notices: Vec<String>,
+    names: Vec<String>,
     scopes: BTreeMap<(String, String), Cursor>,
     next_scope: usize,
     pending: Vec<(Record, f64)>,

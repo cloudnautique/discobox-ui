@@ -5,20 +5,20 @@ use super::*;
 /// A request being answered from Home's card (Allow once or Deny), until the server replies.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct InlineAnswer {
-    pub key: Key,
-    pub deny: bool,
+    pub(crate) key: Key,
+    pub(crate) deny: bool,
     /// What the request asked, for the result line.
-    pub title: String,
+    pub(in crate::features::approvals) title: String,
 }
 
 /// The result of an inline answer, shown in the card's place for a moment before it leaves.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Answered {
-    pub title: String,
+    pub(crate) title: String,
     /// *Allowed once* or *Denied*.
-    pub result: String,
+    pub(crate) result: String,
     /// Wall time at which the card goes.
-    pub until: f64,
+    pub(crate) until: f64,
 }
 
 /// How long an answered card stays, in seconds.

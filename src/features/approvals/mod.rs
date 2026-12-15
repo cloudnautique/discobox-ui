@@ -39,9 +39,9 @@ pub enum ApprovalsAction {
 
 /// What a job of this feature brings back, and the connection it was asked of.
 pub struct ApprovalsMsg {
-    pub host: String,
-    pub generation: u64,
-    pub update: Update,
+    pub(crate) host: String,
+    pub(crate) generation: u64,
+    pub(crate) update: Update,
 }
 
 impl ApprovalsMsg {

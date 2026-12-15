@@ -38,7 +38,7 @@ impl Identity {
 }
 
 pub struct Conflict {
-    pub directory: String,
+    pub(crate) directory: String,
     files: Vec<PathBuf>,
     existing: BTreeSet<String>,
 }
@@ -66,22 +66,22 @@ pub enum Choice {
 
 #[derive(Default)]
 pub struct Browser {
-    pub visible: bool,
-    pub identity: Option<Identity>,
-    pub directory: String,
-    pub source: String,
-    pub path: TextEdit,
-    pub entries: Vec<Entry>,
-    pub selected: BTreeSet<String>,
-    pub loading: bool,
-    pub loaded: bool,
-    pub error: Option<String>,
-    pub receipt: Option<String>,
-    pub conflict: Option<Conflict>,
-    pub transfer: Option<String>,
-    pub progress: u64,
-    pub drag: drag::DragCache,
-    pub preview: Option<preview::Preview>,
+    pub(crate) visible: bool,
+    pub(crate) identity: Option<Identity>,
+    pub(crate) directory: String,
+    pub(crate) source: String,
+    pub(crate) path: TextEdit,
+    pub(crate) entries: Vec<Entry>,
+    pub(crate) selected: BTreeSet<String>,
+    pub(crate) loading: bool,
+    pub(crate) loaded: bool,
+    pub(crate) error: Option<String>,
+    pub(crate) receipt: Option<String>,
+    pub(crate) conflict: Option<Conflict>,
+    pub(crate) transfer: Option<String>,
+    pub(crate) progress: u64,
+    pub(crate) drag: drag::DragCache,
+    pub(crate) preview: Option<preview::Preview>,
     saved_task: Option<(BoxRef, u64)>,
     preview_ticket: u64,
     task: Option<Task>,

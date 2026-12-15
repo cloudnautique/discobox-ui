@@ -58,11 +58,11 @@ pub enum Plan {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Reach {
     /// Read only: git fetch, the pages and the REST API's GETs.
-    pub read: Vec<String>,
+    pub(in crate::features::github) read: Vec<String>,
     /// Read and write: git push, and every REST call.
-    pub write: Vec<String>,
+    pub(in crate::features::github) write: Vec<String>,
     /// Pull requests (and comments on them) opened here, without any other write.
-    pub pull_requests: Vec<String>,
+    pub(in crate::features::github) pull_requests: Vec<String>,
 }
 
 impl Reach {

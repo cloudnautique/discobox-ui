@@ -56,22 +56,22 @@ pub enum ManagerAccess {
 }
 
 pub struct NewBox {
-    pub host: String,
+    pub(crate) host: String,
     pub(super) generation: Option<u64>,
     pub(super) ticket: u64,
-    pub catalog: Catalog,
-    pub pool: String,
-    pub harness: String,
-    pub repository: TextEdit,
-    pub prompt: TextEdit,
-    pub manager: ManagerAccess,
-    pub secrets: Vec<SecretDraft>,
+    pub(crate) catalog: Catalog,
+    pub(crate) pool: String,
+    pub(crate) harness: String,
+    pub(crate) repository: TextEdit,
+    pub(crate) prompt: TextEdit,
+    pub(crate) manager: ManagerAccess,
+    pub(crate) secrets: Vec<SecretDraft>,
     pub(super) next_secret: u64,
-    pub show_secrets: bool,
-    pub show_resources: bool,
-    pub loading: bool,
-    pub creating: bool,
-    pub error: Option<String>,
+    pub(crate) show_secrets: bool,
+    pub(crate) show_resources: bool,
+    pub(crate) loading: bool,
+    pub(crate) creating: bool,
+    pub(crate) error: Option<String>,
 }
 
 impl NewBox {

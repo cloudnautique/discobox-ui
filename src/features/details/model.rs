@@ -7,8 +7,8 @@ use crate::model::{Exec, ExecList, Screen};
 /// A terminal that isn't shown, read for its tab's preview.
 #[derive(Default)]
 pub struct Preview {
-    pub screen: Option<Screen>,
-    pub error: Option<String>,
+    pub(crate) screen: Option<Screen>,
+    pub(crate) error: Option<String>,
     pub(super) loading: bool,
     pub(super) next: f64,
 }
@@ -21,18 +21,18 @@ impl Preview {
 }
 
 pub struct Details {
-    pub previews: std::collections::HashMap<String, Preview>,
+    pub(crate) previews: std::collections::HashMap<String, Preview>,
     pub(crate) generation: u64,
-    pub target: BoxRef,
-    pub execs: Vec<Exec>,
-    pub loaded: bool,
-    pub error: Option<String>,
+    pub(crate) target: BoxRef,
+    pub(crate) execs: Vec<Exec>,
+    pub(crate) loaded: bool,
+    pub(crate) error: Option<String>,
     /// The server refused the read: who is asking isn't allowed, so asking again won't help.
-    pub error_refused: bool,
+    pub(crate) error_refused: bool,
     /// The terminal shown (a concrete exec id).
-    pub exec: Option<String>,
-    pub screen: Option<Screen>,
-    pub screen_error: Option<String>,
+    pub(crate) exec: Option<String>,
+    pub(crate) screen: Option<Screen>,
+    pub(crate) screen_error: Option<String>,
     pub(super) running: bool,
     pub(super) loading_execs: bool,
     /// When the read in flight began.

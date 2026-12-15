@@ -94,24 +94,24 @@ pub fn next_hue(hosts: &[Host]) -> &'static str {
 
 /// A box in a tree, with its depth below the tree's root (a manager, or a top-level box).
 pub struct Node<'a> {
-    pub host: &'a Host,
-    pub b: &'a Sandbox,
-    pub depth: u32,
+    pub(crate) host: &'a Host,
+    pub(crate) b: &'a Sandbox,
+    pub(crate) depth: u32,
 }
 
 /// A manager and the workers under it, in tree order. A worker's own children are workers too.
 /// A manager under a manager is a manager of its own, with its own workers.
 pub struct Manager<'a> {
-    pub host: &'a Host,
-    pub b: &'a Sandbox,
-    pub workers: Vec<Node<'a>>,
+    pub(crate) host: &'a Host,
+    pub(crate) b: &'a Sandbox,
+    pub(crate) workers: Vec<Node<'a>>,
 }
 
 #[derive(Default)]
 pub struct Tree<'a> {
-    pub managers: Vec<Manager<'a>>,
+    pub(crate) managers: Vec<Manager<'a>>,
     /// Every box that is neither a manager nor under one, as a forest by parent.
-    pub boxes: Vec<Node<'a>>,
+    pub(crate) boxes: Vec<Node<'a>>,
 }
 
 /// The managers, workers and plain boxes of `hosts`, archived boxes left out. Parents are looked

@@ -2,15 +2,15 @@ use serde_json::Value;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Key {
-    pub host: String,
-    pub kind: String,
-    pub id: String,
+    pub(crate) host: String,
+    pub(crate) kind: String,
+    pub(crate) id: String,
 }
 
 #[derive(Clone, PartialEq)]
 pub struct Item {
-    pub key: Key,
-    pub data: Value,
+    pub(crate) key: Key,
+    pub(crate) data: Value,
 }
 
 impl Item {

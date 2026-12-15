@@ -18,10 +18,10 @@ struct Open {
 
 /// One row of the chooser, in its group.
 pub struct ChooserRow<'a> {
-    pub group: String,
-    pub rank: u8,
-    pub host: &'a Host,
-    pub b: &'a Sandbox,
+    pub(crate) group: String,
+    pub(crate) rank: u8,
+    pub(crate) host: &'a Host,
+    pub(crate) b: &'a Sandbox,
 }
 
 #[derive(Default)]

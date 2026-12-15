@@ -28,9 +28,9 @@ const LISTEN_FOR: Duration = Duration::from_secs(11 * 60);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Endpoints {
     /// `https://github.com`
-    pub web: String,
+    pub(in crate::features::github) web: String,
     /// `https://api.github.com`
-    pub api: String,
+    api: String,
 }
 
 impl Default for Endpoints {
@@ -371,12 +371,12 @@ pub async fn probe(endpoints: &Endpoints, client_id: &str) -> Result<(), Failure
 /// What the tokens are, as GitHub sent them.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Tokens {
-    pub access: zeroize::Zeroizing<String>,
-    pub refresh: Option<zeroize::Zeroizing<String>>,
+    pub(in crate::features::github) access: zeroize::Zeroizing<String>,
+    pub(in crate::features::github) refresh: Option<zeroize::Zeroizing<String>>,
     /// Seconds the access token lasts, from now.
-    pub expires_in: Option<u64>,
+    pub(in crate::features::github) expires_in: Option<u64>,
     /// Seconds the refresh token lasts, from now.
-    pub refresh_expires_in: Option<u64>,
+    pub(in crate::features::github) refresh_expires_in: Option<u64>,
 }
 
 impl std::fmt::Debug for Tokens {
@@ -445,9 +445,9 @@ fn classify_poll(status: u16, mut body: Value) -> Result<Poll, Failure> {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Login {
-    pub login: String,
+    pub(in crate::features::github) login: String,
     /// `User` or `Bot`, as GitHub types the account.
-    pub kind: String,
+    pub(in crate::features::github) kind: String,
 }
 
 pub async fn user(endpoints: &Endpoints, token: &str) -> Result<Login, String> {

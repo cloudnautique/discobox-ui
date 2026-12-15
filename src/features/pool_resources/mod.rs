@@ -29,26 +29,26 @@ pub enum Confirm {
 
 pub struct Resources {
     target: Target,
-    pub name: String,
-    pub demo: bool,
-    pub snapshot: Snapshot,
+    pub(crate) name: String,
+    pub(crate) demo: bool,
+    pub(crate) snapshot: Snapshot,
     boxes: Vec<Sandbox>,
-    pub pool: Option<String>,
-    pub selected: HashSet<String>,
-    pub sort: Sort,
-    pub confirm: Option<Confirm>,
-    pub network: Option<Network>,
-    pub busy: bool,
+    pub(crate) pool: Option<String>,
+    pub(crate) selected: HashSet<String>,
+    pub(crate) sort: Sort,
+    pub(crate) confirm: Option<Confirm>,
+    pub(crate) network: Option<Network>,
+    pub(crate) busy: bool,
     clearing: bool,
-    pub error: Option<String>,
-    pub notice: Option<String>,
-    pub invalidated: HashMap<String, f64>,
+    pub(crate) error: Option<String>,
+    pub(crate) notice: Option<String>,
+    pub(crate) invalidated: HashMap<String, f64>,
 }
 
 pub struct Network {
-    pub original: Value,
-    pub draft: ProxyDraft,
-    pub reviewed: bool,
+    pub(crate) original: Value,
+    pub(crate) draft: ProxyDraft,
+    pub(crate) reviewed: bool,
 }
 
 impl Resources {
@@ -86,9 +86,9 @@ pub enum Reply {
 #[derive(Default)]
 pub struct Followup {
     /// The pools the computer reports, for the New box sheet's catalog.
-    pub catalog: Option<(Vec<crate::resources::Pool>, Option<String>)>,
+    pub(crate) catalog: Option<(Vec<crate::resources::Pool>, Option<String>)>,
     /// Boxes were stopped: the computer's inventory should be read again.
-    pub refresh: bool,
+    pub(crate) refresh: bool,
 }
 
 fn client_of(hosts: &[Host], target: &Target) -> Option<SharedClient> {

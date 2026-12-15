@@ -10,7 +10,7 @@ pub struct Staged {
     dir: Arc<std::sync::Mutex<Option<tempfile::TempDir>>>,
     path: std::path::PathBuf,
     /// Relative paths, in the layout of the manager's repository.
-    pub files: Vec<String>,
+    pub(in crate::features::onboarding) files: Vec<String>,
 }
 
 impl Staged {

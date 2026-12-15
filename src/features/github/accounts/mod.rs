@@ -44,13 +44,13 @@ pub enum Status {
 #[derive(Clone, Debug)]
 pub struct Account {
     /// The server's secret id (a number in the demo).
-    pub id: String,
+    pub(crate) id: String,
     /// The secret's name: `github-<login>`, `github-bot-<login>` or the pasted token's.
-    pub name: String,
-    pub login: String,
-    pub kind: Kind,
-    pub orgs: Vec<String>,
-    pub status: Status,
+    name: String,
+    pub(crate) login: String,
+    pub(crate) kind: Kind,
+    pub(crate) orgs: Vec<String>,
+    pub(crate) status: Status,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -200,19 +200,19 @@ pub struct Accounts {
 #[derive(Clone, Debug, Default)]
 pub struct Aftermath {
     /// The login's secret was renewed in place: this id stays, and boxes bound to it keep working.
-    pub rotated: Option<String>,
+    rotated: Option<String>,
     /// It could only be saved as a new secret, replacing the old: boxes bound to the old one
     /// need binding again.
-    pub rebind: bool,
+    rebind: bool,
     /// ... because the login now reaches organisations the old secret's routes don't.
-    pub new_routes: bool,
+    new_routes: bool,
     /// The login was made on the offline demo's computer: nothing about it is remembered.
-    pub demo: bool,
+    demo: bool,
     /// The App this login came through and its secret's name: linked once the save is known to
     /// have worked.
-    pub link: Option<(String, String)>,
+    link: Option<(String, String)>,
     /// The id of the secret the login was saved as, once the server said.
-    pub secret_id: Option<String>,
+    secret_id: Option<String>,
 }
 
 pub enum Update {
@@ -359,17 +359,17 @@ impl Accounts {
 /// What the accounts need from the window that shows them.
 pub struct Env {
     /// The computer whose secrets these are (None when none is connected).
-    pub project: Option<Project>,
+    pub(in crate::features::github) project: Option<Project>,
     /// The offline demo: every GitHub step is a stand-in.
-    pub demo: bool,
+    pub(in crate::features::github) demo: bool,
     /// The name to give the app on GitHub, from its field.
-    pub app_name: String,
+    pub(in crate::features::github) app_name: String,
     /// Who should own it, from its field: an org's login, or empty or your own login for you.
-    pub app_owner: String,
+    pub(in crate::features::github) app_owner: String,
     /// "Let other accounts install it" is ticked.
-    pub app_public: bool,
+    pub(in crate::features::github) app_public: bool,
     /// "Let it create repositories and forks" is ticked: the app also asks for administration.
-    pub app_admin: bool,
+    pub(in crate::features::github) app_admin: bool,
 }
 
 /// What a call that talks to the server needs from the window: its `Env`, its job queue and how

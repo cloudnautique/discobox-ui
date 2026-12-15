@@ -9,13 +9,13 @@ use rune::TextEdit;
 
 pub struct Tools {
     pub(super) scope: Scope,
-    pub tools: Vec<Tool>,
-    pub base: TextEdit,
-    pub head: TextEdit,
-    pub advanced: bool,
-    pub loading: bool,
-    pub busy: bool,
-    pub error: Option<String>,
+    pub(crate) tools: Vec<Tool>,
+    pub(crate) base: TextEdit,
+    pub(crate) head: TextEdit,
+    pub(crate) advanced: bool,
+    pub(crate) loading: bool,
+    pub(crate) busy: bool,
+    pub(crate) error: Option<String>,
 }
 
 impl Tools {
@@ -30,9 +30,9 @@ impl Tools {
 
 pub struct Session {
     pub(super) scope: Scope,
-    pub exec: Exec,
-    pub screen: Option<Screen>,
-    pub error: Option<String>,
+    pub(crate) exec: Exec,
+    pub(crate) screen: Option<Screen>,
+    pub(crate) error: Option<String>,
     pub(super) loading: bool,
     pub(super) next: f64,
 }

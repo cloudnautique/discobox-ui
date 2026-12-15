@@ -16,15 +16,15 @@ pub use link::{Destination, register_links};
 
 #[derive(Clone)]
 pub struct Intent {
-    pub target: BoxRef,
-    pub title: String,
-    pub computer: String,
-    pub editor: Editor,
-    pub launcher: PathBuf,
+    target: BoxRef,
+    pub(crate) title: String,
+    pub(crate) computer: String,
+    pub(crate) editor: Editor,
+    launcher: PathBuf,
     generation: u64,
     project: String,
-    pub cli: Option<PathBuf>,
-    pub stage: Stage,
+    cli: Option<PathBuf>,
+    pub(crate) stage: Stage,
 }
 
 #[derive(Clone)]
@@ -40,9 +40,9 @@ pub enum Stage {
 
 #[derive(Default)]
 pub struct EditorState {
-    pub intent: Option<Intent>,
-    pub installed: Vec<Editor>,
-    pub revision: u64,
+    pub(crate) intent: Option<Intent>,
+    pub(crate) installed: Vec<Editor>,
+    pub(crate) revision: u64,
     discovery_id: u64,
     discovering: bool,
     discovered: bool,
@@ -50,8 +50,8 @@ pub struct EditorState {
     discovery_prefs: DiscoveryPrefs,
     launchers: Vec<(Editor, PathBuf)>,
     cli: Option<PathBuf>,
-    pub link_error: Option<String>,
-    pub link_input: Option<rune::TextEdit>,
+    pub(crate) link_error: Option<String>,
+    pub(crate) link_input: Option<rune::TextEdit>,
     link: Option<LinkRequest>,
     link_ticket: u64,
 }
@@ -95,17 +95,17 @@ pub enum Update {
 
 /// What a finished discovery asks of the window.
 pub struct Discovered {
-    pub changed: bool,
+    pub(crate) changed: bool,
     /// An editor a person asked for while discovery was still running, now found.
-    pub begin: Option<Editor>,
+    pub(crate) begin: Option<Editor>,
 }
 
 /// What an editor launch that finished asks of the window.
 pub struct Opened {
     /// The box held awake for the launch: let it go.
-    pub release: BoxRef,
+    pub(crate) release: BoxRef,
     /// The computer whose inventory should be read again.
-    pub refresh: Option<String>,
+    pub(crate) refresh: Option<String>,
 }
 
 impl EditorState {

@@ -22,8 +22,8 @@ impl Tab {
 }
 
 pub struct TerminalPreview {
-    pub exec: Box<Exec>,
-    pub screen: Option<Result<Screen>>,
+    pub(crate) exec: Box<Exec>,
+    pub(crate) screen: Option<Result<Screen>>,
 }
 
 #[derive(Default)]
@@ -37,14 +37,14 @@ pub enum Changes {
 }
 
 pub struct Pane {
-    pub target: BoxRef,
-    pub tab: Tab,
-    pub terminal: Option<Result<TerminalPreview>>,
+    pub(crate) target: BoxRef,
+    pub(crate) tab: Tab,
+    pub(crate) terminal: Option<Result<TerminalPreview>>,
     generation: u64,
     presentation: u64,
     ticket: u64,
     changes_ticket: u64,
-    pub changes: Changes,
+    pub(crate) changes: Changes,
     running: bool,
 }
 

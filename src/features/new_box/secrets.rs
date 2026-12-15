@@ -7,10 +7,10 @@ use serde_json::{Value, json};
 use std::collections::HashSet;
 
 pub struct SecretDraft {
-    pub id: u64,
-    pub environment: TextEdit,
-    pub host: TextEdit,
-    pub token: TextEdit,
+    pub(crate) id: u64,
+    pub(crate) environment: TextEdit,
+    pub(crate) host: TextEdit,
+    pub(crate) token: TextEdit,
 }
 
 impl NewBox {

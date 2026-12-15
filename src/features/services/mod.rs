@@ -142,8 +142,8 @@ impl Service {
 }
 
 pub struct Forward {
-    pub report: ReportedPort,
-    pub local: u16,
+    pub(crate) report: ReportedPort,
+    pub(crate) local: u16,
     _listener: Option<Listener>,
     binding: (Slot, u64),
 }

@@ -154,8 +154,8 @@ pub enum Update {
 }
 
 pub struct Seen {
-    pub text: String,
-    pub box_id: Option<String>,
+    text: String,
+    box_id: Option<String>,
 }
 
 impl Harness {

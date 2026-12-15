@@ -3,16 +3,16 @@ use crate::cx::View;
 use rune::TextEdit;
 
 pub struct ActionSheet {
-    pub id: u64,
-    pub action: Action,
+    pub(in crate::features::boxes) id: u64,
+    pub(crate) action: Action,
     pub(super) targets: Vec<Target>,
-    pub computer: String,
+    pub(crate) computer: String,
     pub(super) generation: u64,
-    pub input: TextEdit,
-    pub started: Option<f64>,
-    pub progress: usize,
-    pub summary: Option<Summary>,
-    pub failure: Option<String>,
+    pub(crate) input: TextEdit,
+    pub(crate) started: Option<f64>,
+    pub(crate) progress: usize,
+    pub(crate) summary: Option<Summary>,
+    pub(crate) failure: Option<String>,
 }
 
 impl ActionSheet {

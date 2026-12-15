@@ -6,10 +6,10 @@ use crate::client::{ClientError, Result, SharedClient};
 use std::path::{Component, Path, PathBuf};
 
 pub struct Access {
-    pub client: SharedClient,
-    pub project: String,
-    pub sandbox: String,
-    pub progress: Progress,
+    pub(crate) client: SharedClient,
+    pub(crate) project: String,
+    pub(crate) sandbox: String,
+    pub(crate) progress: Progress,
 }
 
 impl Access {

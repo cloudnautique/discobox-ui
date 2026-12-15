@@ -28,16 +28,16 @@ const DEBOUNCE: f64 = 0.18;
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct Scope {
-    pub box_: BoxRef,
+    box_: BoxRef,
     generation: u64,
     presentation: u64,
 }
 
 #[derive(Default)]
 pub struct WorkspaceExtras {
-    pub audit: Option<Box<Audit>>,
-    pub tools: Option<Box<Tools>>,
-    pub session: Option<Session>,
+    pub(crate) audit: Option<Box<Audit>>,
+    pub(crate) tools: Option<Box<Tools>>,
+    pub(crate) session: Option<Session>,
     ticket: u64,
 }
 

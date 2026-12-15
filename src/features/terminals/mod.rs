@@ -48,33 +48,33 @@ pub struct Scope {
 /// A running terminal a slot wants shown, as `State` found it.
 #[derive(Clone, Debug)]
 pub struct Want {
-    pub target: BoxRef,
-    pub exec: String,
+    pub(crate) target: BoxRef,
+    pub(crate) exec: String,
     /// The exec is a harness (the demo draws a different screen for it).
-    pub harness: bool,
+    pub(crate) harness: bool,
 }
 
 /// The exec list of the box whose details are loaded, for telling that a pane's exec has ended.
 #[derive(Clone, Debug)]
 pub struct Loaded {
-    pub target: BoxRef,
-    pub loaded: bool,
-    pub running: Vec<String>,
+    pub(crate) target: BoxRef,
+    pub(crate) loaded: bool,
+    pub(crate) running: Vec<String>,
 }
 
 /// What `State` hands the feature for one call.
 #[derive(Clone, Debug)]
 pub struct Inputs {
     /// What each slot wants shown, by `Slot::index`.
-    pub want: [Option<Want>; 2],
+    pub(crate) want: [Option<Want>; 2],
     /// The box a slot is about to show, while its exec list loads.
-    pub pending: [Option<BoxRef>; 2],
-    pub details: Option<Loaded>,
-    pub page: Page,
+    pub(crate) pending: [Option<BoxRef>; 2],
+    pub(crate) details: Option<Loaded>,
+    pub(crate) page: Page,
     /// For the diagnostics log only: what is selected, attached, and shown by the details.
-    pub selected: Option<BoxRef>,
-    pub live: Option<BoxRef>,
-    pub shown: Option<(String, bool, bool)>,
+    pub(crate) selected: Option<BoxRef>,
+    pub(crate) live: Option<BoxRef>,
+    pub(crate) shown: Option<(String, bool, bool)>,
 }
 
 /// What a terminal's session brings back.
@@ -100,8 +100,8 @@ impl From<TerminalsMsg> for Msg {
 /// The computers, and whether the window is hidden, for the calls that don't take a `Cx`.
 #[derive(Clone, Copy)]
 pub struct Env<'a> {
-    pub hosts: &'a [Host],
-    pub hidden: bool,
+    pub(crate) hosts: &'a [Host],
+    pub(crate) hidden: bool,
 }
 
 #[derive(Default)]

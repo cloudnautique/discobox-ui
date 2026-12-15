@@ -13,26 +13,26 @@ pub(super) const REREAD_EVERY: f64 = 3.0;
 /// far* before it is final.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Proposal {
-    pub name: String,
-    pub repo: String,
-    pub job: String,
+    pub(crate) name: String,
+    pub(crate) repo: String,
+    pub(crate) job: String,
     /// Where the manager's configuration came from (`source`): the factory repo, or the person's
     /// fork of it.
-    pub factory: String,
+    pub(crate) factory: String,
     /// Every repository it watches (the primary one first), as `owner/name`.
-    pub watch: Vec<String>,
+    pub(crate) watch: Vec<String>,
     /// The person's fork it pushes branches to, when its work goes through one: it watches the
     /// upstream and opens its pull requests there. Empty when it works on the repositories directly.
-    pub fork: String,
+    pub(crate) fork: String,
     /// The manager's own configuration repository (`self`), which it also watches.
-    pub config_repo: String,
+    pub(crate) config_repo: String,
     /// The agent says this is its final proposal (`"ready": true`), or it names the manager, the
     /// repository and the job, which is all *Create it* needs.
-    pub ready: bool,
+    pub(in crate::features::onboarding) ready: bool,
     /// How many policies the agent's `roles/manager-request.json` holds, of at most `POLICY_LIMIT`.
-    pub policies: Option<u32>,
+    pub(crate) policies: Option<u32>,
     /// Every file the agent changed in its copy (`files`), so the person sees what it touches.
-    pub files: Vec<String>,
+    pub(crate) files: Vec<String>,
 }
 
 /// How much of the agent's words for the manager's name and standing job are kept: it wrote them,
@@ -219,10 +219,10 @@ impl Proposal {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Drafts {
     /// `~/.discobox/proposals/manager.yaml`.
-    pub yaml: Option<String>,
+    pub(crate) yaml: Option<String>,
     /// `~/.discobox/proposals/manager.diff`: the draft against the repository's own `manager.yaml`,
     /// written when the agent is about to create the manager.
-    pub diff: Option<String>,
+    pub(crate) diff: Option<String>,
 }
 
 pub struct ProposalReply {

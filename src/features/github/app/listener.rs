@@ -4,12 +4,12 @@ use super::*;
 
 /// A one-shot loopback listener for the manifest flow.
 pub struct Listener {
-    pub port: u16,
-    pub state: String,
+    pub(in crate::features::github) port: u16,
+    pub(in crate::features::github) state: String,
     /// The one-time key the page this app opens carries (`/start?key=…`).
-    pub start_key: String,
+    pub(in crate::features::github) start_key: String,
     /// The one-time code GitHub redirected back with.
-    pub code: tokio::sync::oneshot::Receiver<String>,
+    pub(in crate::features::github) code: tokio::sync::oneshot::Receiver<String>,
 }
 
 /// The request's head, read until the blank line that ends the headers, so a client that sends

@@ -108,12 +108,12 @@ pub fn valid_name(name: &str) -> bool {
 
 #[derive(Clone)]
 pub struct Target {
-    pub id: BoxRef,
-    pub title: String,
-    pub pool: Option<String>,
+    pub(crate) id: BoxRef,
+    pub(crate) title: String,
+    pub(crate) pool: Option<String>,
 }
 
 pub struct Summary {
-    pub accepted: usize,
-    pub failures: Vec<(String, String)>,
+    pub(crate) accepted: usize,
+    pub(crate) failures: Vec<(String, String)>,
 }

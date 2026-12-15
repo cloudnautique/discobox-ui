@@ -2,10 +2,10 @@ use super::*;
 
 /// A harness the computers in scope offer.
 pub struct Offered<'a> {
-    pub host: &'a str,
-    pub config: &'a HarnessConfig,
+    pub(crate) host: &'a str,
+    pub(crate) config: &'a HarnessConfig,
     /// The harness new managers run.
-    pub is_default: bool,
+    is_default: bool,
 }
 
 /// Every connected computer in scope has been read, so "no onboarding box" is an answer and not

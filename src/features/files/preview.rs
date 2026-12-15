@@ -21,22 +21,22 @@ const FIRST_BYTES: usize = FIRST_KB * 1000;
 pub const MARKDOWN_KB: usize = 128;
 
 pub struct Preview {
-    pub entry: Entry,
-    pub loaded: Option<Result<Loaded>>,
-    pub source: bool,
-    pub page: usize,
-    pub find: Option<TextEdit>,
-    pub matches: Vec<(usize, Range<usize>)>,
-    pub active_match: usize,
-    pub zoom: StageZoom,
+    pub(crate) entry: Entry,
+    pub(crate) loaded: Option<Result<Loaded>>,
+    pub(crate) source: bool,
+    pub(crate) page: usize,
+    pub(crate) find: Option<TextEdit>,
+    pub(crate) matches: Vec<(usize, Range<usize>)>,
+    pub(crate) active_match: usize,
+    pub(crate) zoom: StageZoom,
     query: String,
     ticket: u64,
     task: Option<Task>,
 }
 
 pub struct Loaded {
-    pub size: u64,
-    pub body: Body,
+    pub(crate) size: u64,
+    pub(crate) body: Body,
 }
 
 pub enum Body {
@@ -46,16 +46,16 @@ pub enum Body {
 }
 
 pub struct Document {
-    pub text: String,
-    pub pages: Vec<Page>,
-    pub markdown: bool,
-    pub partial: bool,
-    pub language: Option<String>,
+    pub(crate) text: String,
+    pub(crate) pages: Vec<Page>,
+    pub(crate) markdown: bool,
+    pub(crate) partial: bool,
+    pub(crate) language: Option<String>,
 }
 
 pub struct Page {
-    pub range: Range<usize>,
-    pub first_line: usize,
+    pub(crate) range: Range<usize>,
+    pub(crate) first_line: usize,
 }
 
 impl Document {

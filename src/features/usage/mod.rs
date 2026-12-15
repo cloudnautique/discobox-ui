@@ -23,10 +23,10 @@ impl Reply {
 }
 
 pub struct Computer {
-    pub name: String,
-    pub reading: bool,
-    pub snapshot: Snapshot,
-    pub error: Option<String>,
+    pub(crate) name: String,
+    pub(crate) reading: bool,
+    pub(crate) snapshot: Snapshot,
+    pub(crate) error: Option<String>,
     generation: u64,
     next: f64,
 }

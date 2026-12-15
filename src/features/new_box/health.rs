@@ -6,9 +6,9 @@ use crate::resources::{self, Pool};
 use std::collections::HashSet;
 
 pub struct Health {
-    pub title: String,
-    pub messages: Vec<String>,
-    pub blocked: bool,
+    pub(crate) title: String,
+    pub(crate) messages: Vec<String>,
+    pub(crate) blocked: bool,
 }
 
 pub(super) fn health(pool: Option<&Pool>, failed: bool, at: f64) -> Health {
