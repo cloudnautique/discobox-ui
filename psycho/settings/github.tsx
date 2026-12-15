@@ -10,7 +10,6 @@ import { Note, Section } from "./form";
 const INTRO =
   "The GitHub logins Discobox can act as. Connect one by signing in on github.com; the computer keeps it signed in, so boxes keep working with this app closed.";
 const FORGETS = "This forgets the app here. If it still exists on GitHub, delete it there too.";
-const PERMISSIONS = "Contents, pull requests and issues (read and write), metadata (read-only).";
 
 function Dot({ tone }: { tone: string }) {
   return <box w={7} h={7} radius={4} fill={tone === "ok" ? "success" : "accent"} />;
@@ -41,7 +40,7 @@ function AppSetup({ m }: { m: GithubModel }) {
         <text {...CAPTION} wrap>Discobox signs in to GitHub through an app that you own, so nothing is shared and there is no secret to keep. Three steps, once for each app.</text>
       </col>
       <StepRow n={1} at={at} title="Create the app on GitHub">
-        <text {...CAPTION} wrap>{`Discobox opens GitHub with everything filled in; you press “Create GitHub app”. It asks for: ${PERMISSIONS} No webhook.`}</text>
+        <text {...CAPTION} wrap>{`Discobox opens GitHub with everything filled in; you press “Create GitHub app”. It asks for: ${m.cardPermissions} No webhook.`}</text>
         <text {...CAPTION}>App name</text>
         {at === 1 && <slot name="github-app-name" />}
         <text {...CAPTION} color="text-tertiary" wrap>Must be unique on GitHub, and is shown to people who approve the app. One app serves every computer, so it isn’t named for this one.</text>
@@ -53,6 +52,12 @@ function AppSetup({ m }: { m: GithubModel }) {
           <row gap={8} align="center">
             <switch name="github-app-public" on={m.cardPublic} label="Let other accounts install it" onToggle={() => dispatch({ type: "identityTogglePublic" })} />
             <text {...CAPTION}>Let other accounts install it</text>
+          </row>
+        )}
+        {at === 1 && (
+          <row gap={8} align="center">
+            <switch name="github-app-admin" on={m.cardAdmin} label="Let it create repositories and forks" onToggle={() => dispatch({ type: "identityToggleAdmin" })} />
+            <text {...CAPTION}>Let it create repositories and forks</text>
           </row>
         )}
         {m.cardWarn && <text {...CAPTION} color="accent" wrap>A private app can only be installed on its owner. Create one owned by the org.</text>}

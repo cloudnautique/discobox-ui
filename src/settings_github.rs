@@ -19,6 +19,7 @@ impl Settings {
             app_name: self.github_app_name.text.clone(),
             app_owner: self.github_app_owner.text.clone(),
             app_public: self.github_app_public,
+            app_admin: self.github_app_admin,
         }
     }
 
@@ -88,9 +89,11 @@ impl Settings {
                 self.github_app_name = rune::TextEdit::new(crate::github_app::suggested_name());
                 self.github_app_owner = rune::TextEdit::new(self.own_login());
                 self.github_app_public = false;
+                self.github_app_admin = false;
             }
             GithubStep::CloseCard => github.close_card(),
             GithubStep::TogglePublic => self.github_app_public = !self.github_app_public,
+            GithubStep::ToggleAdmin => self.github_app_admin = !self.github_app_admin,
             GithubStep::ContinueApp(id) => github.continue_setup(&id),
             GithubStep::RemoveApp(id) => github.remove_app(&id),
             GithubStep::SetUpAgain(id) => {
@@ -100,6 +103,7 @@ impl Settings {
                 let own = self.own_login();
                 self.github_app_owner = rune::TextEdit::new(owner.filter(|o| !o.is_empty()).unwrap_or(own));
                 self.github_app_public = false;
+                self.github_app_admin = false;
             }
             GithubStep::CheckAgain(id) => github.check_again(&mut self.jobs, wrap, &id),
             GithubStep::OpenSettings => github.open_settings(&env),
@@ -143,6 +147,7 @@ pub enum GithubStep {
     AddApp,
     CloseCard,
     TogglePublic,
+    ToggleAdmin,
     ContinueApp(String),
     RemoveApp(String),
     SetUpAgain(String),

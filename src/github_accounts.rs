@@ -152,6 +152,7 @@ pub struct Accounts {
     /// Who will own the App being made, from the Owner field.
     making_owner: String,
     making_public: bool,
+    making_admin: bool,
     /// Set when `apps` changed and preferences should be written.
     pub apps_changed: bool,
     /// The saved Apps have been taken from preferences.
@@ -421,6 +422,8 @@ pub struct Env {
     pub app_owner: String,
     /// "Let other accounts install it" is ticked.
     pub app_public: bool,
+    /// "Let it create repositories and forks" is ticked: the app also asks for administration.
+    pub app_admin: bool,
 }
 
 impl Env {
@@ -737,6 +740,7 @@ impl Accounts {
             }
             self.making_owner = self.owner_of(&env.app_owner);
             self.making_public = env.app_public;
+            self.making_admin = env.app_admin;
         }
         if env.demo {
             let name = env.app_name.trim().to_owned();
@@ -774,9 +778,10 @@ impl Accounts {
                 let name = env.app_name.trim().to_owned();
                 let owner = self.making_owner.clone();
                 let public = self.making_public;
+                let admin = self.making_admin;
                 self.task = jobs.spawn_cancellable(async move {
                     let result = async {
-                        let listener = gh::listen(endpoints.clone(), name.clone(), owner, public).await?;
+                        let listener = gh::listen(endpoints.clone(), name.clone(), owner, public, admin).await?;
                         gh::open_url(&listener.start_url())?;
                         let code = tokio::time::timeout(BROWSER_WAIT, listener.code)
                             .await
@@ -1311,6 +1316,7 @@ mod tests {
             app_name: "my-app".into(),
             app_owner: String::new(),
             app_public: false,
+            app_admin: false,
         }
     }
 

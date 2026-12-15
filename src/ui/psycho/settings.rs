@@ -777,6 +777,7 @@ pub fn apply(w: &mut Settings, action: Action, tx: Option<&mut Tx>) {
         | Action::IdentityAddApp {}
         | Action::IdentityCloseCard {}
         | Action::IdentityTogglePublic {}
+        | Action::IdentityToggleAdmin {}
         | Action::IdentityContinueApp { .. }
         | Action::IdentityRemoveApp { .. }
         | Action::IdentitySetUpAgain { .. }

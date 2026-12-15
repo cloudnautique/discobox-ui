@@ -152,22 +152,36 @@ pub fn open_url(url: &str) -> Result<(), String> {
 
 /// What the app asks GitHub for. Device Flow and expiring user tokens are not manifest settings:
 /// the first is turned on by hand afterwards, the second is GitHub's default.
-pub fn manifest(name: &str, redirect_url: &str, public: bool) -> Value {
+pub fn manifest(name: &str, redirect_url: &str, public: bool, admin: bool) -> Value {
+    let mut permissions = json!({
+        "contents": "write",
+        "pull_requests": "write",
+        "issues": "write",
+        "metadata": "read",
+    });
+    // Creating a repository or a fork is the one thing that needs this, so it is asked for only
+    // when the person ticked it. Workflows are never asked for: nothing here writes them.
+    if admin {
+        permissions["administration"] = json!("write");
+    }
     json!({
         "name": name,
         "url": "https://github.com",
         "redirect_url": redirect_url,
         "public": public,
         "request_oauth_on_install": false,
-        "default_permissions": {
-            "contents": "write",
-            "pull_requests": "write",
-            "issues": "write",
-            "administration": "write",
-            "workflows": "write",
-            "metadata": "read",
-        },
+        "default_permissions": permissions,
     })
+}
+
+/// Every permission the app is asked for, in words: the card says exactly this.
+pub fn permission_words(admin: bool) -> String {
+    let mut words = "Contents, pull requests and issues (read and write), metadata (read-only)".to_owned();
+    if admin {
+        words.push_str(", and administration (read and write: to create repositories and forks)");
+    }
+    words.push('.');
+    words
 }
 
 /// A name for the app to start from: `discobox-` and six random letters and digits. One app serves
@@ -304,13 +318,19 @@ fn random_hex() -> String {
 /// app opened), `/callback` receives the code. Each connection is served on its own, so one that
 /// says nothing can't hold up the callback. It serves until the code arrives or the receiver is
 /// dropped.
-pub async fn listen(endpoints: Endpoints, name: String, owner: String, public: bool) -> Result<Listener, String> {
+pub async fn listen(
+    endpoints: Endpoints,
+    name: String,
+    owner: String,
+    public: bool,
+    admin: bool,
+) -> Result<Listener, String> {
     let socket = TcpListener::bind(("127.0.0.1", 0)).await.map_err(|e| format!("Couldn’t listen for GitHub: {e}"))?;
     let port = socket.local_addr().map_err(|e| e.to_string())?.port();
     let state = random_hex();
     let start_key = random_hex();
     let (tx, rx) = tokio::sync::oneshot::channel();
-    let manifest = manifest(&name, &format!("http://127.0.0.1:{port}/callback"), public);
+    let manifest = manifest(&name, &format!("http://127.0.0.1:{port}/callback"), public, admin);
     let shared =
         std::sync::Arc::new(std::sync::Mutex::new(Shared { tx: Some(tx), start_key: Some(start_key.clone()) }));
     let done = std::sync::Arc::new(tokio::sync::Notify::new());
@@ -639,7 +659,7 @@ pub(crate) mod tests {
             assert_eq!(name_problem(name), None);
         }
         assert_ne!(a, b, "the suffix is random");
-        assert_eq!(manifest("n", "http://127.0.0.1:1/cb", false)["url"], "https://github.com");
+        assert_eq!(manifest("n", "http://127.0.0.1:1/cb", false, false)["url"], "https://github.com");
     }
 
     #[test]
@@ -759,7 +779,7 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn the_loopback_listener_answers_only_its_own_address() {
         let fake = fake(vec![]).await;
-        let listener = listen(fake.endpoints.clone(), "discobox-me".into(), String::new(), false).await.unwrap();
+        let listener = listen(fake.endpoints.clone(), "discobox-me".into(), String::new(), false, false).await.unwrap();
         let ask = |host: &'static str, path: String| {
             let port = listener.port;
             async move {
@@ -801,6 +821,28 @@ pub(crate) mod tests {
         assert!(!host_is_ours("GET / HTTP/1.1\r\nHost: 127.0.0.1:9\r\nHost: evil.example\r\n\r\n", 9));
     }
 
+    /// The app asks for administration (creating repositories and forks) only when ticked, never for
+    /// workflows, and the words on the card name every permission the manifest holds.
+    #[test]
+    fn the_manifest_asks_for_administration_only_when_ticked_and_the_card_names_every_permission() {
+        let plain = manifest("n", "http://127.0.0.1:1/callback", false, false);
+        let perms = plain["default_permissions"].as_object().unwrap();
+        assert!(!perms.contains_key("administration") && !perms.contains_key("workflows"), "{perms:?}");
+        let wide = manifest("n", "http://127.0.0.1:1/callback", false, true);
+        assert_eq!(wide["default_permissions"]["administration"], "write");
+        assert!(wide["default_permissions"].get("workflows").is_none());
+        for (admin, manifest) in [(false, &plain), (true, &wide)] {
+            let words = permission_words(admin).replace(' ', "_").to_lowercase();
+            for key in manifest["default_permissions"].as_object().unwrap().keys() {
+                // `pull_requests` is said as "pull requests".
+                assert!(
+                    words.contains(key.as_str()) || words.contains(&key.replace('_', "")),
+                    "{key} is not named: {words}"
+                );
+            }
+        }
+    }
+
     #[tokio::test]
     async fn the_manifest_flow_ends_with_only_the_client_id() {
         let fake = fake(vec![(
@@ -809,13 +851,13 @@ pub(crate) mod tests {
             r#"{"id":1,"slug":"discobox-me","name":"discobox-me","client_id":"Iv23abc","client_secret":"S","pem":"P","webhook_secret":"W","html_url":"https://github.com/apps/discobox-me"}"#.into(),
         )])
         .await;
-        let listener = listen(fake.endpoints.clone(), "discobox-me".into(), String::new(), false).await.unwrap();
+        let listener = listen(fake.endpoints.clone(), "discobox-me".into(), String::new(), false, false).await.unwrap();
         let http = client().unwrap();
         // The first page posts the manifest, with this app's redirect.
         let start = http.get(listener.start_url()).send().await.unwrap();
         let page = start.text().await.unwrap();
         assert!(page.contains("/settings/apps/new?state="), "{page}");
-        assert!(page.contains("administration") && page.contains("workflows"));
+        assert!(!page.contains("administration") && !page.contains("workflows"), "not asked for unless ticked");
         assert!(page.contains(&format!("127.0.0.1:{}/callback", listener.port)), "{page}");
         assert!(page.contains("pull_requests"));
         // A callback with the wrong state is refused and gives no code.
@@ -900,7 +942,7 @@ pub(crate) mod tests {
     #[test]
     fn an_org_app_is_made_under_the_orgs_settings() {
         let e = Endpoints::default();
-        let m = manifest("n", "http://127.0.0.1:1/cb", false);
+        let m = manifest("n", "http://127.0.0.1:1/cb", false, false);
         assert!(manifest_page(&e, &m, "s", "").contains("action=\"https://github.com/settings/apps/new?state=s\""));
         let page = manifest_page(&e, &m, "s", "acme");
         assert!(page.contains("action=\"https://github.com/organizations/acme/settings/apps/new?state=s\""), "{page}");
@@ -910,14 +952,14 @@ pub(crate) mod tests {
         assert_eq!(owner_problem("acme-1"), None);
         assert!(owner_problem("acme/evil").is_some() && owner_problem("a b").is_some());
         assert_eq!(m["public"], false, "private by default: only the owner can install it");
-        assert_eq!(manifest("n", "http://127.0.0.1:1/cb", true)["public"], true, "the checkbox makes it public");
+        assert_eq!(manifest("n", "http://127.0.0.1:1/cb", true, false)["public"], true, "the checkbox makes it public");
     }
 
     /// Cancelling or replacing a setup attempt (its receiver dropped) closes its loopback listener.
     #[tokio::test]
     async fn the_listener_closes_when_its_attempt_is_dropped() {
         let fake = fake(vec![]).await;
-        let listener = listen(fake.endpoints.clone(), "n".into(), String::new(), false).await.unwrap();
+        let listener = listen(fake.endpoints.clone(), "n".into(), String::new(), false, false).await.unwrap();
         let port = listener.port;
         assert!(tokio::net::TcpStream::connect(("127.0.0.1", port)).await.is_ok(), "open while waiting");
         drop(listener);

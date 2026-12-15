@@ -456,6 +456,8 @@ pub struct Settings {
     pub github_app_owner: TextEdit,
     /// "Let other accounts install it": off unless ticked.
     pub github_app_public: bool,
+    /// "Let it create repositories and forks": off unless ticked.
+    pub github_app_admin: bool,
     pub github_token: TextEdit,
     pub github_scope: TextEdit,
     pub catalog_host: Option<String>,
@@ -659,6 +661,7 @@ impl Settings {
             github_app_name: TextEdit::new(crate::github_app::suggested_name()),
             github_app_owner: TextEdit::new(""),
             github_app_public: false,
+            github_app_admin: false,
             github_token: TextEdit::new(""),
             github_scope: TextEdit::new(""),
             catalog_host: None,

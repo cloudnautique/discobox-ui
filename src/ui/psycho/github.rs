@@ -105,6 +105,10 @@ pub struct GithubModel {
     pub card_install: String,
     /// "Let other accounts install it" is ticked.
     pub card_public: bool,
+    /// "Let it create repositories and forks" is ticked.
+    pub card_admin: bool,
+    /// Every permission the app will ask GitHub for, in words.
+    pub card_permissions: String,
     /// The card's App is private and owned by you, but logins here reach an org: it can't be
     /// installed there.
     pub card_warn: bool,
@@ -306,6 +310,8 @@ pub fn model(w: &Settings, animate: bool) -> GithubModel {
         card_name: ids.app.as_ref().map(|a| a.name.clone()).unwrap_or_default(),
         card_install: card_install(w),
         card_public: card_public(w),
+        card_admin: w.github_app_admin,
+        card_permissions: crate::github_app::permission_words(w.github_app_admin),
         card_warn: card_warn(w),
         can_close: !ids.apps.is_empty(),
         apps: ids.apps.iter().map(app_row).collect(),
@@ -336,6 +342,7 @@ pub fn apply(w: &mut Settings, action: Action) {
         Action::IdentityAddApp {} => GithubStep::AddApp,
         Action::IdentityCloseCard {} => GithubStep::CloseCard,
         Action::IdentityTogglePublic {} => GithubStep::TogglePublic,
+        Action::IdentityToggleAdmin {} => GithubStep::ToggleAdmin,
         Action::IdentityContinueApp { client_id } => GithubStep::ContinueApp(client_id),
         Action::IdentityRemoveApp { client_id } => GithubStep::RemoveApp(client_id),
         Action::IdentitySetUpAgain { client_id } => GithubStep::SetUpAgain(client_id),

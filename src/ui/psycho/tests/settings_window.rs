@@ -179,6 +179,13 @@ fn github_accounts_live_in_settings_credentials() {
     area::apply(&mut w, Action::IdentityTogglePublic {}, None);
     assert_eq!(page(&w).github.unwrap().card_install, "Any account can install it.");
     area::apply(&mut w, Action::IdentityTogglePublic {}, None);
+    // The card names every permission it will ask for; administration only once ticked.
+    let card = page(&w).github.unwrap();
+    assert!(!card.card_admin && !card.card_permissions.contains("administration"), "{}", card.card_permissions);
+    area::apply(&mut w, Action::IdentityToggleAdmin {}, None);
+    let card = page(&w).github.unwrap();
+    assert!(card.card_admin && card.card_permissions.contains("administration"), "{}", card.card_permissions);
+    area::apply(&mut w, Action::IdentityToggleAdmin {}, None);
     for stage in ["device", "install", "closed"] {
         area::apply(&mut w, Action::IdentityAppStep {}, None);
         says_app(&w, stage);

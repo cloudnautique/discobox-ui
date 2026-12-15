@@ -336,6 +336,7 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::IdentityAddApp {}
         | Action::IdentityCloseCard {}
         | Action::IdentityTogglePublic {}
+        | Action::IdentityToggleAdmin {}
         | Action::IdentityContinueApp { .. }
         | Action::IdentityRemoveApp { .. }
         | Action::IdentitySetUpAgain { .. }
