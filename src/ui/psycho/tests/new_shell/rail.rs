@@ -93,6 +93,17 @@ fn toggle_inspector_expands_at_the_last_section_and_collapses() {
 }
 
 #[test]
+fn toggle_inspector_does_nothing_on_the_onboarding_agents_step() {
+    let mut s = on_step_two();
+    assert!(s.selection.selected().is_some());
+    s.toggle_inspector();
+    assert!(!s.prefs.panel_docked);
+    s.prefs.panel_docked = true;
+    s.toggle_inspector();
+    assert!(s.prefs.panel_docked, "nor undock it");
+}
+
+#[test]
 fn a_web_port_opens_in_the_browser_and_a_tcp_port_asks_how() {
     let mut rt = runtime(lab("demo-ui"));
     press(&mut rt, WEB);

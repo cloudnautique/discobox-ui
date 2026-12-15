@@ -1,6 +1,6 @@
 //! The floating panel: its sections, where it sits and the drag that moves it (§3).
 
-use super::Shell;
+use super::{Page, Shell};
 use crate::cx::{Cx, Effect, View};
 use crate::prefs::{InspectorSection, PanelCorner, PanelPosition};
 use serde::Deserialize;
@@ -143,8 +143,10 @@ impl Shell {
 
     /// *Toggle Inspector*: expands the panel as a column beside the terminal, at the services or
     /// details it last showed, or collapses that column (to the services rail, when it is kept).
+    /// Nothing on a page that draws no panel: onboarding and signing in have a box selected too.
     pub fn toggle_inspector(&mut self, cx: &mut Cx) {
-        if !self.panel_available(&cx.view()) {
+        let covered = matches!(self.page, Page::Harnesses(_) | Page::Onboarding(_) | Page::SignIn);
+        if covered || !self.panel_available(&cx.view()) {
             return;
         }
         let expand = !cx.prefs().panel_docked;
