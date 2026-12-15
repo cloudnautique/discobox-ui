@@ -277,10 +277,11 @@ impl Onboarding {
         self.sheet_opened_at.is_none_or(|at| now >= at + Self::SHEET_ARMS_AFTER)
     }
 
+    /// The sheet shows (or shows something new): its guard starts again from `now`, so what the
+    /// person is looking at has had its second whether the sheet opened or was redrawn for a
+    /// changed proposal while open (cc3:F3).
     pub(super) fn open_sheet(&mut self, now: f64) {
-        if !self.sheet {
-            self.sheet_opened_at = Some(now);
-        }
+        self.sheet_opened_at = Some(now);
         self.sheet = true;
     }
 
@@ -337,6 +338,10 @@ impl Onboarding {
     #[cfg(test)]
     pub(crate) fn set_note_for_test(&mut self, note: Option<String>) {
         self.note = note;
+    }
+    /// A *Create it* that was drawn for something else is refused, with the reason.
+    pub(crate) fn refuse_create(&mut self, why: &str) {
+        self.create_error = Some(why.to_owned());
     }
     #[cfg(test)]
     pub(crate) fn set_create_error(&mut self, error: Option<String>) {

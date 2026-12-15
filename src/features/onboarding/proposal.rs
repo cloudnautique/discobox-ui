@@ -273,19 +273,30 @@ impl Onboarding {
             return None;
         }
         let p = self.proposal.as_ref().filter(|p| p.can_create())?;
-        (self.created.is_none() && self.agent.is_some()).then(|| {
-            format!(
-                "{}\u{1}{}\u{1}{}\u{1}{}\u{1}{}\u{1}{}\u{1}{}\u{1}{}",
-                p.name,
-                p.repo,
-                p.job,
-                p.factory,
-                p.watch.join(","),
-                p.fork,
-                p.config_repo,
-                p.files.join("\u{2}")
-            )
-        })
+        let agent = self.agent.as_ref().filter(|_| self.created.is_none())?;
+        // Structural (a JSON array, nested for lists): no choice of text can move a separator and
+        // make two proposals alike (cx3:t7). It names the box that wrote it and the server and
+        // project it would be made on, as well as every field the sheet shows.
+        let (server, project) = v
+            .host(&agent.host)
+            .map(|h| (h.server_key(), h.project_id().unwrap_or_default().to_owned()))
+            .unwrap_or_default();
+        serde_json::to_string(&serde_json::json!([
+            agent.host,
+            agent.id,
+            server,
+            project,
+            p.name,
+            p.repo,
+            p.job,
+            p.factory,
+            p.watch,
+            p.fork,
+            p.config_repo,
+            p.files,
+            p.policies,
+        ]))
+        .ok()
     }
 
     /// A ready proposal waiting on the person, with the box it came from: under *Needs you* while

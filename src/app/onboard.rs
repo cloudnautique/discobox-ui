@@ -143,7 +143,12 @@ impl State {
 
     /// *Create it* on the sheet, which was drawn for the proposal `shown`. The sheet ignores it
     /// for a second after it opens, so an Enter meant for something else confirms nothing.
-    pub fn confirm_proposal_sheet(&mut self, shown: String) {
+    pub fn confirm_proposal_sheet(&mut self, shown: String, credential: String) {
+        // The GitHub choice the sheet was drawn with is part of what was shown.
+        if credential != format!("{:?}", self.github.choice()) {
+            self.onboarding.refuse_create("The GitHub choice changed. Look at the proposal again.");
+            return;
+        }
         if self.onboarding.sheet_armed(self.now) {
             self.act_onboarding(OnboardingAction::Create { shown: Some(shown) });
         }

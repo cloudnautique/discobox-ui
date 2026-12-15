@@ -337,7 +337,7 @@ fn a_create_that_carries_no_signature_is_refused() {
     let mut s = proposed_step();
     let shown = s.onboarding.signature(&s.view()).expect("a ready proposal has one");
     s.now = 1000.0;
-    s.confirm_proposal_sheet(shown);
+    s.confirm_proposal_sheet(shown, credential(&s));
     assert!(s.onboarding.creating());
 }
 
@@ -353,7 +353,7 @@ fn the_sheet_ignores_create_for_a_second_after_it_opens() {
     assert!(s.onboarding.sheet());
     for (at, creates) in [(2000.0, false), (2000.5, false), (2000.999, false), (2001.0, true)] {
         s.now = at;
-        s.confirm_proposal_sheet(shown.clone());
+        s.confirm_proposal_sheet(shown.clone(), credential(&s));
         assert_eq!(s.onboarding.creating(), creates, "at {at}");
     }
 }
@@ -367,7 +367,7 @@ fn the_sheet_creates_only_the_proposal_it_drew() {
     changed.job = "something else entirely".into();
     s.onboarding.set_proposal(Some(changed));
     s.now = 5000.0;
-    s.confirm_proposal_sheet(shown);
+    s.confirm_proposal_sheet(shown, credential(&s));
     assert!(!s.onboarding.creating());
     assert!(s.onboarding.create_error().as_deref().is_some_and(|e| e.contains("changed")));
 }
@@ -388,4 +388,62 @@ fn create_it_changes_key_when_the_proposal_changes() {
     rt.frame(0.75);
     let after = key_starting(&rt, "proposal-create~").expect("Create it is drawn");
     assert_ne!(before, after);
+}
+
+fn credential(s: &State) -> String {
+    format!("{:?}", s.github.choice())
+}
+
+/// cx3:t7. A text that holds the old separator can't make two different proposals alike.
+#[test]
+fn the_signature_is_structural_and_names_the_source_agent() {
+    let mut s = proposed_step();
+    let sign = |s: &mut State, files: &[&str]| {
+        let mut p = ready("lab-manager");
+        p.files = files.iter().map(|f| (*f).to_owned()).collect();
+        s.onboarding.set_proposal(Some(p));
+        s.onboarding.signature(&s.view()).unwrap()
+    };
+    let joined = sign(&mut s, &["a\u{2}b"]);
+    let split = sign(&mut s, &["a", "b"]);
+    assert_ne!(joined, split, "one file named a<U+0002>b is not the files a and b");
+    let agent = s.onboarding.agent().clone().unwrap();
+    assert!(split.contains(&agent.id) && split.contains(&agent.host), "the box that wrote it is part of it: {split}");
+}
+
+/// cx3:t8, cc3:F3. The agent rewrites its proposal while the sheet has been open longer than the
+/// guard: Enter in flight confirms nothing until the new one has had its second.
+#[test]
+fn a_proposal_replaced_under_an_open_sheet_gets_its_second_again() {
+    let mut s = proposed_step();
+    s.tick(3000.0);
+    assert!(s.onboarding.sheet());
+    assert!(s.onboarding.sheet_armed(3000.5), "the first one has been open for ages");
+    let mut b = ready("lab-manager");
+    b.job = "something the person has not read".into();
+    s.onboarding.set_proposal(Some(b));
+    // One second on: before the next read of the agent's folder, so the replacement stands.
+    s.now = 3001.0;
+    s.tick_onboarding();
+    let drawn = s.onboarding.signature(&s.view()).unwrap();
+    s.now = 3001.5;
+    s.confirm_proposal_sheet(drawn.clone(), credential(&s));
+    assert!(!s.onboarding.creating(), "Enter in flight right after the replacement confirms nothing");
+    s.now = 3002.0;
+    s.confirm_proposal_sheet(drawn, credential(&s));
+    assert!(s.onboarding.creating(), "a second later it counts");
+}
+
+/// The GitHub choice the sheet was drawn with is part of what was shown.
+#[test]
+fn a_changed_github_choice_refuses_the_drawn_create() {
+    let mut s = proposed_step();
+    let shown = s.onboarding.signature(&s.view()).unwrap();
+    let drawn = credential(&s);
+    s.github.set_secrets(vec![("sec".into(), "github-x".into())], true);
+    s.act_github(crate::features::github::GithubAction::Choose { choice: "sec".into() });
+    s.now = 5000.0;
+    s.confirm_proposal_sheet(shown, drawn);
+    assert!(!s.onboarding.creating());
+    assert!(s.onboarding.create_error().as_deref().is_some_and(|e| e.contains("GitHub choice changed")));
 }

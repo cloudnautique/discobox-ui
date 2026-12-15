@@ -22,6 +22,7 @@ pub fn view(s: &State, p: &Palette) -> El {
     let Some(proposal) = o.proposal().as_ref() else { return el() };
     // What this sheet shows, sent back with *Create it*: a proposal that changed is not created.
     let Some(shown) = o.signature(&s.view()) else { return el() };
+    let credential = format!("{:?}", s.github.choice());
     let harness = o
         .agent()
         .as_ref()
@@ -154,11 +155,11 @@ pub fn view(s: &State, p: &Palette) -> El {
         .child(el().grow(1.0))
         .child(button("proposal-not-now", "Not now", false, p).on_press(|s: &mut State| s.dismiss_proposal_sheet()))
         .child(
-            button(&format!("proposal-create{}", crate::ui::bound::suffix(&[&shown])), label, true, p)
+            button(&format!("proposal-create{}", crate::ui::bound::suffix(&[&shown, &credential])), label, true, p)
                 .default_button()
                 .on_press(move |s: &mut State| {
                     if !s.onboarding.creating() {
-                        s.confirm_proposal_sheet(shown.clone());
+                        s.confirm_proposal_sheet(shown.clone(), credential.clone());
                     }
                 }),
         );
