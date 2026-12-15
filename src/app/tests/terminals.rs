@@ -296,7 +296,7 @@ fn selecting_a_running_box_creates_a_session_without_selecting_one_at_launch() {
 
 #[test]
 fn restoring_the_last_running_box_stays_passive_until_the_user_selects_it() {
-    let mut prefs = Prefs::default();
+    let mut prefs = Prefs::classic();
     prefs.last_box.insert("local".into(), "demo-ui".into());
     let (mut s, client) = live_terminal_fixture_with_prefs(prefs);
     let target = r("demo-ui");
@@ -316,7 +316,7 @@ fn restoring_the_last_running_box_stays_passive_until_the_user_selects_it() {
 
 #[test]
 fn restoring_a_selection_across_computers_keeps_the_saved_box_passive() {
-    let (mut s, first) = live_terminal_fixture_with_prefs(Prefs::default());
+    let (mut s, first) = live_terminal_fixture_with_prefs(Prefs::classic());
     let second = Arc::new(crate::features::terminals::TerminalFixture::new());
     s.hosts.add(Host::new("other", "Second Fixture", "fixture", false, second.clone()));
     s.connect("other");
@@ -344,7 +344,7 @@ fn restoring_a_selection_across_computers_keeps_the_saved_box_passive() {
 
 #[test]
 fn selecting_a_stopped_box_reads_the_snapshot_without_an_attach_or_action() {
-    let prefs = Prefs { inspector_open: true, inspector_section: "services".into(), ..Prefs::default() };
+    let prefs = Prefs { inspector_open: true, inspector_section: "services".into(), ..Prefs::classic() };
     let (mut s, client) = live_terminal_fixture_with_prefs(prefs);
     s.files.set_visible(true);
     s.select(r("demo-api"));
@@ -451,7 +451,7 @@ fn opening_a_stopped_task_shows_a_saved_screen_and_waits_for_start() {
     use crate::features::terminals::Slot;
     use rune::{Env, Runtime};
 
-    let (mut s, client) = live_terminal_fixture_with_prefs(Prefs::default());
+    let (mut s, client) = live_terminal_fixture_with_prefs(Prefs::classic());
     let child = r("demo-api");
     s.receive_box_link("discobox:///demo-ui");
     settle_terminal(&mut s);
@@ -485,7 +485,7 @@ fn the_onboarding_terminal_attaches_like_a_boxs_own() {
     use crate::features::terminals::Slot;
     use rune::{Env, Runtime};
 
-    let (mut s, client) = live_terminal_fixture_with_prefs(Prefs::default());
+    let (mut s, client) = live_terminal_fixture_with_prefs(Prefs::classic());
     s.open_onboarding_agent(&r("demo-ui"));
     settle_terminal(&mut s);
     assert_eq!(s.terminal_status(Slot::Workspace), Some(&Status::Connecting), "the pane exists");

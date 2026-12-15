@@ -687,7 +687,8 @@ tab shows and its cards still answer.
 
 | Key | Values | Default | Notes |
 | --- | --- | --- | --- |
-| `shellLayout` | `classic`, `managers` | `classic` until slice 12, then `managers` | New key, set from View › New Shell / Classic View; `--new-shell` shows it for one run; discobox-ui has no equivalent (CLAUDE.md asks for its key names where one exists) |
+| `shellLayout` | `classic`, `managers` | `managers` (a file saved before this default that says `classic` migrates once, see `shellLayoutChosen`) | New key, set from View › New Shell / Classic View; `--new-shell` shows it for one run, `--classic` forces classic for one run; discobox-ui has no equivalent (CLAUDE.md asks for its key names where one exists) |
+| `shellLayoutChosen` | bool | false | Set by a pick from View › New Shell / Classic View. Until it is set, whatever `shellLayout` a file holds is read as `managers`: older versions wrote `classic` as their default, so only a choice made since keeps classic |
 | `panelDocked` | bool | false | Window-wide dock (§3) |
 | `panelCorner` | `topLeft`, `topRight`, `bottomLeft`, `bottomRight` | `topRight` | |
 

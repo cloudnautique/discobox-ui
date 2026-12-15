@@ -91,13 +91,13 @@ impl Grouping {
     }
 }
 
-/// Which window the app shows (`shellLayout`): today's classic one, or the managers shell
-/// (docs/design/new-shell/SPEC.md §12). discobox-ui has no equivalent key.
+/// Which window the app shows (`shellLayout`): the managers shell (the default) or the classic
+/// one (docs/design/new-shell/SPEC.md §12). discobox-ui has no equivalent key.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ShellLayout {
-    #[default]
     Classic,
+    #[default]
     Managers,
 }
 
@@ -257,6 +257,11 @@ pub struct Prefs {
     pub harness_launch_defaults: HarnessLaunchDefaults,
     #[serde(deserialize_with = "lenient")]
     pub shell_layout: ShellLayout,
+    /// The person chose the layout themselves (View › Classic view or New shell). Until then the
+    /// managers shell shows whatever an older file saved, because `shellLayout` was written by
+    /// versions that made classic the default: only a choice made since keeps classic.
+    #[serde(deserialize_with = "lenient")]
+    pub shell_layout_chosen: bool,
     /// The panel is docked beside the terminal, window-wide (`panelDocked`).
     #[serde(deserialize_with = "lenient")]
     pub panel_docked: bool,
@@ -362,7 +367,8 @@ impl Default for Prefs {
             sidebar_collapsed: Vec::new(),
             shell_archived_open: false,
             harness_launch_defaults: HarnessLaunchDefaults::default(),
-            shell_layout: ShellLayout::Classic,
+            shell_layout: ShellLayout::Managers,
+            shell_layout_chosen: false,
             panel_docked: false,
             panel_corner: PanelCorner::TopRight,
             panel_position: None,
@@ -381,8 +387,20 @@ pub fn path() -> PathBuf {
 }
 
 impl Prefs {
+    /// The classic window, as a person who chose it has (the escape hatch, and what the
+    /// classic views' tests and scenes run in).
+    pub fn classic() -> Prefs {
+        Prefs { shell_layout: ShellLayout::Classic, shell_layout_chosen: true, ..Prefs::default() }
+    }
+
     pub fn load() -> Prefs {
         fs::read(path()).ok().and_then(|data| Self::parse(&data).ok()).unwrap_or_default()
+    }
+
+    /// For tests of the saved form, which reads what a file holds.
+    #[cfg(test)]
+    pub fn load_from_bytes(data: &[u8]) -> serde_json::Result<Prefs> {
+        Self::parse(data)
     }
 
     fn parse(data: &[u8]) -> serde_json::Result<Prefs> {
@@ -394,6 +412,10 @@ impl Prefs {
         {
             // The one App older versions made was always created public.
             prefs.github_apps.insert(0, GithubApp { public: true, ..app });
+        }
+        // One-time migration: a layout nobody chose is the default, not a saved preference.
+        if !prefs.shell_layout_chosen {
+            prefs.shell_layout = ShellLayout::Managers;
         }
         Ok(prefs)
     }
@@ -548,11 +570,28 @@ mod tests {
     }
 
     #[test]
-    fn the_shell_layout_is_classic_unless_the_file_says_managers() {
-        assert_eq!(Prefs::default().shell_layout, ShellLayout::Classic);
+    fn the_shell_layout_is_managers_by_default_and_for_bad_values() {
+        assert_eq!(Prefs::default().shell_layout, ShellLayout::Managers);
+        assert!(!Prefs::default().shell_layout_chosen);
         assert_eq!(Prefs::parse(br#"{"shellLayout":"managers"}"#).unwrap().shell_layout, ShellLayout::Managers);
-        assert_eq!(Prefs::parse(br#"{"shellLayout":"sideways"}"#).unwrap().shell_layout, ShellLayout::Classic);
-        assert_eq!(Prefs::parse(br#"{"shellLayout":7}"#).unwrap().shell_layout, ShellLayout::Classic);
+        assert_eq!(Prefs::parse(br#"{"shellLayout":"sideways"}"#).unwrap().shell_layout, ShellLayout::Managers);
+        assert_eq!(Prefs::parse(br#"{"shellLayout":7}"#).unwrap().shell_layout, ShellLayout::Managers);
+        assert_eq!(Prefs::parse(b"{}").unwrap().shell_layout, ShellLayout::Managers);
+    }
+
+    /// A `classic` saved before the managers shell was the default is not a choice: it migrates
+    /// once. A classic chosen since (`shellLayoutChosen`) stays.
+    #[test]
+    fn an_old_classic_file_migrates_once_and_a_later_choice_sticks() {
+        let old = Prefs::parse(br#"{"shellLayout":"classic"}"#).unwrap();
+        assert_eq!(old.shell_layout, ShellLayout::Managers, "an unchosen classic is migrated");
+        let chosen = Prefs::parse(br#"{"shellLayout":"classic","shellLayoutChosen":true}"#).unwrap();
+        assert_eq!(chosen.shell_layout, ShellLayout::Classic);
+        // Saved and read again, the migrated file stays on the managers shell and the choice stays.
+        let again = Prefs::parse(&serde_json::to_vec(&old).unwrap()).unwrap();
+        assert_eq!(again.shell_layout, ShellLayout::Managers);
+        let again = Prefs::parse(&serde_json::to_vec(&chosen).unwrap()).unwrap();
+        assert_eq!(again.shell_layout, ShellLayout::Classic);
     }
 
     #[test]

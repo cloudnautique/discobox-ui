@@ -221,22 +221,38 @@ mod tests {
     }
 
     #[test]
-    fn the_shell_switch_follows_the_pref_and_the_run_flags() {
+    fn the_managers_shell_shows_on_a_first_run_and_the_flags_and_menu_keep_classic_possible() {
+        // First run, and the fallback demo with no preferences file: the defaults.
         let mut s = State::new(vec![hosts::demo()], Prefs::default());
-        assert!(!s.managers_shell(), "classic until told otherwise");
-        s.set_shell_layout(ShellLayout::Managers);
-        assert!(s.managers_shell());
+        assert!(s.managers_shell(), "the managers shell is the default");
         s.shell.force_layout(true, false);
         assert!(!s.managers_shell(), "--classic wins for the run");
-        s.set_shell_layout(ShellLayout::Classic);
-        assert!(!s.managers_shell());
         s.shell.force_layout(false, true);
         assert!(s.managers_shell(), "--new-shell shows it for the run");
+        s.shell.force_layout(false, false);
+        s.set_shell_layout(ShellLayout::Classic);
+        assert!(!s.managers_shell(), "View > Classic View is the escape hatch");
+        assert!(s.prefs.shell_layout_chosen, "and it is a choice");
+        s.set_shell_layout(ShellLayout::Managers);
+        assert!(s.managers_shell());
+    }
+
+    /// A file written before the managers shell was the default says `classic` without anyone
+    /// having chosen it: it opens the new shell once; a classic picked afterwards is kept.
+    #[test]
+    fn an_old_classic_file_opens_the_new_shell_and_a_later_classic_choice_is_kept() {
+        let old = Prefs::load_from_bytes(br#"{"shellLayout":"classic"}"#).unwrap();
+        let mut s = State::new(vec![hosts::demo()], old);
+        assert!(s.managers_shell(), "migrated");
+        s.set_shell_layout(ShellLayout::Classic);
+        let saved = serde_json::to_vec(&s.prefs).unwrap();
+        let reopened = State::new(vec![hosts::demo()], Prefs::load_from_bytes(&saved).unwrap());
+        assert!(!reopened.managers_shell(), "the choice made after the migration sticks");
     }
 
     #[test]
     fn harnesses_are_read_only_while_the_new_shell_shows() {
-        let mut s = State::new(vec![hosts::demo()], Prefs::default());
+        let mut s = State::new(vec![hosts::demo()], Prefs::classic());
         s.jobs.set_inline(true);
         s.connect_all();
         for t in 0..4 {

@@ -34,7 +34,7 @@ impl Client for Caching {
 fn lab() -> (State, Arc<Caching>) {
     let server = Arc::new(Caching { demo: DemoClient::new(false), seen: Mutex::new(Vec::new()) });
     let address = "discobox://d1-dtztd73-fe72z95-54a1b3e-nfj0xh3-dw4rebf-6ep2hhn-ebaqm88-eewbp0v";
-    let s = connected(vec![Host::new("lab", "Lab", address, false, server.clone())], Prefs::default());
+    let s = connected(vec![Host::new("lab", "Lab", address, false, server.clone())], Prefs::classic());
     (s, server)
 }
 

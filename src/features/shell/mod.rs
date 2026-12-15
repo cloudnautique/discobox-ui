@@ -71,8 +71,12 @@ impl Shell {
     pub fn set_layout(&mut self, cx: &mut Cx, layout: ShellLayout) {
         self.forced_classic = false;
         self.forced_new = false;
-        if cx.prefs().shell_layout != layout {
-            cx.patch_prefs(|p| p.shell_layout = layout);
+        // Any pick from the menu is the person's choice: classic stays classic from now on.
+        if cx.prefs().shell_layout != layout || !cx.prefs().shell_layout_chosen {
+            cx.patch_prefs(|p| {
+                p.shell_layout = layout;
+                p.shell_layout_chosen = true;
+            });
         }
     }
 

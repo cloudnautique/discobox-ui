@@ -219,7 +219,7 @@ mod tests {
     /// A running box with its desktop forward bound (the demo binds no listeners), served by a
     /// non-demo client, with the Services inspector closed so nothing has read the listing yet.
     fn keyed(listing: bool) -> (State, BoxRef) {
-        let mut s = State::new(vec![crate::hosts::demo()], Default::default());
+        let mut s = State::new(vec![crate::hosts::demo()], crate::prefs::Prefs::classic());
         s.prefs.inspector_open = false;
         s.jobs.set_inline(true);
         s.connect_all();
@@ -319,7 +319,7 @@ mod tests {
             listing: std::sync::atomic::AtomicBool::new(true),
         });
         let host = crate::app::Host::new("local", "Fixture", "fixture", true, client.clone());
-        let mut s = State::new(vec![host], Default::default());
+        let mut s = State::new(vec![host], crate::prefs::Prefs::classic());
         s.jobs.set_inline(true);
         s.connect_all();
         let settle = |s: &mut State, at: f64| {

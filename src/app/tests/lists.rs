@@ -7,7 +7,7 @@ fn worker_approval_rolls_up_to_its_lead_and_opens_the_task_review() {
 
     let client = Arc::new(DemoClient::new(false));
     let studio = Host::new("studio", "Studio", "demo://", true, client.clone());
-    let mut s = connected(vec![demo_host("local", "This Computer"), studio], Prefs::default());
+    let mut s = connected(vec![demo_host("local", "This Computer"), studio], Prefs::classic());
     s.prefs.approval_notifications_enabled = false;
     s.prefs.scope = Some("local".into());
     s.select(r("demo-ui"));
@@ -498,7 +498,7 @@ fn the_chooser_opens_a_stopped_box_on_its_saved_screen() {
 #[test]
 fn a_report_read_from_a_replaced_connection_does_not_land_in_the_fresh_cache() {
     use crate::features::managers::Managers;
-    let mut s = State::new(vec![demo_host("local", "This Computer")], Prefs::default());
+    let mut s = State::new(vec![demo_host("local", "This Computer")], Prefs::classic());
     let target = r("demo-api");
     let generation = s.host("local").unwrap().generation();
     s.managers.set_empty_for_test(&target, generation);

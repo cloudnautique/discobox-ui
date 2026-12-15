@@ -73,7 +73,7 @@ fn new_box_on_iroh_dispatches_an_empty_box() {
     let address = "discobox://d1-dtztd73-fe72z95-54a1b3e-nfj0xh3-dw4rebf-6ep2hhn-ebaqm88-eewbp0v";
     assert!(matches!(crate::net::endpoint::Endpoint::parse(address), Ok(crate::net::endpoint::Endpoint::Iroh { .. })));
     let client = Arc::new(RemoteFixture { demo: DemoClient::new(false), reject_first: AtomicBool::new(true) });
-    let mut s = connected(vec![Host::new("lab", "Lab", address, false, client)], Prefs::default());
+    let mut s = connected(vec![Host::new("lab", "Lab", address, false, client)], Prefs::classic());
     s.open_new_box();
     s.tick(0.0);
 
@@ -170,7 +170,7 @@ fn new_box_with_a_repository_delivers_its_source_and_says_why_it_could_not() {
             delivery: Mutex::new([outcome].into()),
         });
         let address = "discobox://d1-dtztd73-fe72z95-54a1b3e-nfj0xh3-dw4rebf-6ep2hhn-ebaqm88-eewbp0v";
-        let mut s = connected(vec![Host::new("lab", "Lab", address, false, server.clone())], Prefs::default());
+        let mut s = connected(vec![Host::new("lab", "Lab", address, false, server.clone())], Prefs::classic());
         s.open_new_box();
         s.tick(0.0);
         s.new_box.as_mut().unwrap().repository = TextEdit::new(" example/project@main ");
@@ -295,7 +295,7 @@ fn task_changes_uses_the_box_diff_and_reads_saved_output_after_stop() {
     use rune::{Env, Runtime};
 
     // The fixture uses the same server-shaped client path without opening a connection.
-    let (mut s, client) = live_terminal_fixture_with_prefs(Prefs::default());
+    let (mut s, client) = live_terminal_fixture_with_prefs(Prefs::classic());
     let lead = r("demo-ui");
     let child = r("demo-api");
     s.open_lead(lead.clone());
@@ -336,7 +336,7 @@ fn task_services_opens_and_copies_the_workers_ports() {
     use crate::features::task_rail::Tab;
     use rune::{Env, Runtime};
 
-    let (mut s, client) = live_terminal_fixture_with_prefs(Prefs::default());
+    let (mut s, client) = live_terminal_fixture_with_prefs(Prefs::classic());
     let lead = r("demo-ui");
     let child = r("demo-api");
     s.open_lead(lead.clone());
@@ -397,7 +397,7 @@ fn task_services_say_finding_ports_until_the_workers_services_arrive() {
     use crate::features::task_rail::Tab;
     use rune::{Env, Runtime};
 
-    let (mut s, _client) = live_terminal_fixture_with_prefs(Prefs::default());
+    let (mut s, _client) = live_terminal_fixture_with_prefs(Prefs::classic());
     let child = r("demo-api");
     s.open_lead(r("demo-ui"));
     s.box_action(&child, "start", None);

@@ -235,8 +235,8 @@ purge). Onboarding needs server work (below).
 
 ### Switching shells
 
-The new shell is a preference (`shellLayout`), *Classic view* switches back, and `--classic`
-forces the classic window for a run. The prototype moves behind `--prototype` so `--demo`
+The new shell is the default (`shellLayout`), *Classic view* switches to the classic window (and
+stays chosen), and `--classic` forces the classic window for a run. The prototype moves behind `--prototype` so `--demo`
 shows the real app on sample data while the slices land.
 
 ## What the server backs, and what is assumed

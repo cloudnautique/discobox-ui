@@ -3,7 +3,7 @@ use crate::client::ErrorKind;
 
 #[test]
 fn show_boxes_from_settings_scopes_the_workspace_and_requests_a_single_window_handoff() {
-    let mut s = connected(vec![demo_host("local", "This Computer"), demo_host("lab", "Lab")], Prefs::default());
+    let mut s = connected(vec![demo_host("local", "This Computer"), demo_host("lab", "Lab")], Prefs::classic());
     s.select(r("demo-ui"));
     s.show_boxes_from_settings("lab");
     assert_eq!(s.prefs.scope.as_deref(), Some("lab"));
@@ -169,7 +169,7 @@ fn disconnecting_cancels_the_settings_handoff_for_an_in_flight_connect() {
 
 #[test]
 fn changing_computers_clears_secrets_and_drops_a_stale_catalog() {
-    let mut s = connected(vec![demo_host("local", "This Computer"), demo_host("lab", "Lab")], Prefs::default());
+    let mut s = connected(vec![demo_host("local", "This Computer"), demo_host("lab", "Lab")], Prefs::classic());
     s.open_new_box();
     let d = s.new_box.as_mut().unwrap();
     d.repository = TextEdit::new("example/project");
@@ -195,7 +195,7 @@ fn settings_notice_is_visible_without_a_selected_box() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("desktop.json");
     std::fs::write(&path, b"{").unwrap();
-    let mut s = State::new(Vec::new(), Prefs::default());
+    let mut s = State::new(Vec::new(), Prefs::classic());
     s.notice = Some((Prefs::load_from(&path).unwrap_err(), true));
 
     let mut rt = rune::Runtime::new(s, crate::ui::view, (1320.0, 850.0), rune::Env::new(true, 1.0));
@@ -311,7 +311,7 @@ fn read_counts_track_scheduled_jobs_and_retired_results() {
 
 #[test]
 fn two_hosts_list_together_and_scope_narrows() {
-    let mut s = connected(vec![demo_host("a", "Studio"), demo_host("b", "Lab")], Prefs::default());
+    let mut s = connected(vec![demo_host("a", "Studio"), demo_host("b", "Lab")], Prefs::classic());
     assert_eq!(s.visible_boxes().len(), 12);
     s.set_scope(Some("b".into()));
     assert!(s.visible_boxes().iter().all(|(h, _)| h.id() == "b"));
@@ -327,7 +327,7 @@ fn two_hosts_list_together_and_scope_narrows() {
 
 #[test]
 fn cadence_follows_presence_and_the_active_host() {
-    let mut s = State::new(vec![demo_host("a", "A"), demo_host("b", "B")], Prefs::default());
+    let mut s = State::new(vec![demo_host("a", "A"), demo_host("b", "B")], Prefs::classic());
     assert_eq!(s.inventory_interval("a"), Some(3.0));
     assert_eq!(s.inventory_interval("b"), Some(10.0));
     s.set_presence(Presence::Visible);
@@ -351,7 +351,7 @@ fn transport_failure_backs_off_with_jitter_and_keeps_the_boxes() {
         }
     }
     let flaky = Arc::new(Flaky(false.into()));
-    let mut s = connected(vec![Host::new("l", "L", "x", true, flaky.clone())], Prefs::default());
+    let mut s = connected(vec![Host::new("l", "L", "x", true, flaky.clone())], Prefs::classic());
     assert_eq!(s.hosts[0].boxes().len(), 6);
     flaky.0.store(true, Ordering::SeqCst);
     s.tick(10.0);
@@ -410,7 +410,7 @@ fn network_hint_retires_the_interrupted_transport_and_resubscribes_to_events() {
 
     let interrupted = Arc::new(Interrupted::default());
     let untouched = Arc::new(Interrupted::default());
-    let mut s = connected(vec![Host::new("sleeping", "Sleeping", "x", false, interrupted.clone())], Prefs::default());
+    let mut s = connected(vec![Host::new("sleeping", "Sleeping", "x", false, interrupted.clone())], Prefs::classic());
     let generation = s.host("sleeping").unwrap().generation();
     assert_eq!(interrupted.streams.load(SeqCst), 1);
     s.hosts.add(Host::new("disconnected", "Disconnected", "x", false, untouched.clone()));
@@ -442,7 +442,7 @@ fn refused_connection_needs_action() {
             Err(ClientError::new("certificate").kind(ErrorKind::Certificate))
         }
     }
-    let s = connected(vec![Host::new("l", "L", "x", false, Arc::new(Refused))], Prefs::default());
+    let s = connected(vec![Host::new("l", "L", "x", false, Arc::new(Refused))], Prefs::classic());
     assert_eq!(s.hosts[0].connection().badge(false), "Connection issue");
     assert_eq!(s.next_wake(), None);
 }
@@ -472,7 +472,7 @@ fn a_failed_connection_says_which_step_failed_the_route_tried_and_the_error() {
         let message = error.message.clone();
         let s = connected(
             vec![Host::new("l", "L", "https://lab.example.com", false, Arc::new(Failing(error)))],
-            Prefs::default(),
+            Prefs::classic(),
         );
         let text = s.hosts[0].diagnosis().expect("a failed connection has a diagnosis");
         assert!(text.contains(&format!("Step that failed: {step}")), "{step}: {text}");

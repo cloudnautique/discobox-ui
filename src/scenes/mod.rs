@@ -140,7 +140,7 @@ pub(crate) fn pool_scene_with(s: &mut State, network: bool, clear: bool, start: 
 
 pub(crate) fn demo_scene(s: &mut State) {
     s.hosts.replace(vec![hosts::demo()]);
-    s.prefs = Prefs::default();
+    s.prefs = Prefs::classic();
     // `DISCOBOX_SNAP_APPEARANCE=light|dark` picks the theme of a `--snap` scene.
     if flag("snap").is_some()
         && let Ok(key) = std::env::var("DISCOBOX_SNAP_APPEARANCE")

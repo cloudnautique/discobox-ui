@@ -265,7 +265,7 @@ mod tests {
     use crate::prefs::Prefs;
 
     fn inspector_demo() -> State {
-        let mut s = State::new(vec![crate::hosts::demo()], Prefs::default());
+        let mut s = State::new(vec![crate::hosts::demo()], Prefs::classic());
         s.jobs.set_inline(true);
         s.connect_all();
         for _ in 0..4 {

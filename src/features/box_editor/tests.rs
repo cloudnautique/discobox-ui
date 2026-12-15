@@ -47,7 +47,7 @@ fn editor_fixture() -> State {
         }))
         .unwrap(),
     );
-    let mut state = State::new(vec![host], Default::default());
+    let mut state = State::new(vec![host], crate::prefs::Prefs::classic());
     state.jobs.set_inline(true);
     state.selection.set_for_test(Some(BoxRef::new("fixture", "box")));
     state
@@ -101,7 +101,7 @@ fn queued_open_is_discarded_if_the_selected_box_changes() {
 
 #[test]
 fn editor_discovery_uses_the_latest_worker_snapshot() {
-    let mut state = State::new(Vec::new(), Default::default());
+    let mut state = State::new(Vec::new(), crate::prefs::Prefs::classic());
     state.jobs.set_inline(true);
     state.discover_editors(true);
     let first = state.editor.discovery_id;

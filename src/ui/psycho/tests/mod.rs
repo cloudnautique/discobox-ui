@@ -6,7 +6,7 @@ use rune::{Env, Runtime};
 
 /// The demo with `box_id` selected, the inspector open on `section`, and services read.
 fn demo(box_id: &str, section: &str) -> State {
-    let mut s = State::new(vec![crate::hosts::demo()], Prefs::default());
+    let mut s = State::new(vec![crate::hosts::demo()], Prefs::classic());
     s.jobs.set_inline(true);
     s.connect_all();
     for _ in 0..4 {

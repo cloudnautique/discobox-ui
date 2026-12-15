@@ -14,9 +14,11 @@ Don't click ⚠ actions unless you mean to; this checklist never asks you to.
    `xattr -dr com.apple.quarantine Discobox.app`
    (or right-click › Open › Open). You should see no "damaged" or "unidentified developer" wall
    after this.
-3. Open it. The first window is the **classic** window. The new shell is on purpose a second
-   door: **View › New Shell** in the menu bar, or start it with
-   `open -a Discobox --args --new-shell`. View › Classic View goes back.
+3. Open it. The first window is the **managers shell** (the default). The classic window is the
+   escape hatch: **View › Classic View** in the menu bar (kept from then on), or a single run
+   with `open -a Discobox --args --classic`. View › New Shell goes back. A preferences file
+   saved by an older version, which says `classic` without anyone having chosen it, also opens
+   the managers shell once.
 
 **Which key it should reuse.** If you used the Swift Discobox app, the new app reads the same
 Keychain item (service `ai.discobox.desktop.iroh`, account `client-identity-v1`), so it is the
