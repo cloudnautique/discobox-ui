@@ -66,6 +66,23 @@ pub fn slug(text: &str) -> Option<String> {
     (part(owner) && part(name)).then(|| format!("{owner}/{name}"))
 }
 
+/// The public seed a manager starts from, as `owner/name`. The onboarding prompt tells the agent to
+/// write `factory-demo` for it, with no owner, so that literal means the public one.
+pub fn seed_slug(source: &str) -> Option<String> {
+    let t = source.trim().trim_matches(['"', '\'', '`', ',', '.']);
+    if t.eq_ignore_ascii_case("factory-demo") {
+        return Some("discobox-ai/factory-demo".to_owned());
+    }
+    slug(t)
+}
+
+/// What a manager's box is created from, and what it falls back to when that can't be read.
+pub fn source_choice(proposal: &Proposal) -> (Option<String>, Option<String>) {
+    let seed = seed_slug(&proposal.factory);
+    let own = Some(proposal.config_repo.clone()).filter(|c| !c.is_empty());
+    (own.or_else(|| seed.clone()), seed)
+}
+
 impl Proposal {
     /// Reads what a real agent wrote. Agents wrap JSON in a Markdown fence, say `repository` for
     /// `repo` or `task` for `job`, write numbers and nulls where strings were asked for, and nest
@@ -1290,11 +1307,9 @@ impl State {
         request.harness_id = Some(harness);
         request.name = Some(proposal.name.clone());
         // The box starts from its own configuration repository, else the one it was seeded from.
-        request.repository =
-            Some(proposal.config_repo.clone()).filter(|c| !c.is_empty()).or_else(|| slug(&proposal.factory));
         // A new configuration repository isn't there to read yet, and a private one may not be
         // readable by this computer's Git: the public seed it was copied from starts the box.
-        request.repository_fallback = slug(&proposal.factory);
+        (request.repository, request.repository_fallback) = source_choice(&proposal);
         request.discobox_api = Some(true);
         request.prompt = Some(manager_prompt(&proposal));
         // Its hue is the next in order, kept as a server tag so every desktop draws the same one.
@@ -2228,5 +2243,28 @@ mod tests {
         let wild = serde_json::json!({"destination": {"directory": "/etc"}});
         assert_eq!(crate::app::onboarding::checkout_dir(Some(&wild), Some(url)), "/workspace/manager-config");
         assert_eq!(crate::app::onboarding::checkout_dir(None, None), "/workspace/manager");
+    }
+    /// The prompt has the agent write `factory-demo` (no owner) for the public seed; that is the
+    /// seed, so a new or private configuration repository can still fall back to it.
+    #[test]
+    fn the_bare_factory_demo_literal_is_the_public_seed() {
+        let proposal = |factory: &str, config: &str| Proposal {
+            factory: factory.into(),
+            config_repo: config.into(),
+            ..Proposal::default()
+        };
+        let seed = Some("discobox-ai/factory-demo".to_owned());
+        assert_eq!(crate::app::onboarding::seed_slug("factory-demo"), seed);
+        assert_eq!(crate::app::onboarding::seed_slug(" `Factory-Demo`. "), seed);
+        assert_eq!(
+            crate::app::onboarding::source_choice(&proposal("factory-demo", "me/new-config")),
+            (Some("me/new-config".to_owned()), seed.clone())
+        );
+        assert_eq!(crate::app::onboarding::source_choice(&proposal("factory-demo", "")), (seed.clone(), seed));
+        assert_eq!(
+            crate::app::onboarding::source_choice(&proposal("acme/fork", "")),
+            (Some("acme/fork".to_owned()), Some("acme/fork".to_owned()))
+        );
+        assert_eq!(crate::app::onboarding::source_choice(&proposal("", "")), (None, None));
     }
 }
