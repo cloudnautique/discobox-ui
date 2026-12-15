@@ -21,7 +21,7 @@ pub(crate) fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
         tx.focus_when_shown(if live { ui::terminal::FOCUS_KEY } else { "pane-agent" }, false);
         changed = true;
     }
-    if let Some(url) = s.services.take_open_link() {
+    if let Some(url) = s.take_open_link() {
         let _ = tx.open_url(url.as_str());
     }
     settings::sync(s);

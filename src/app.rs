@@ -19,6 +19,7 @@ pub mod new_box;
 mod notifications_glue;
 mod onboard;
 mod selection_glue;
+mod services_glue;
 mod shell_glue;
 pub mod shells;
 mod sidebar_glue;
@@ -90,9 +91,9 @@ pub enum Msg {
     Editor(Box<editor::Update>),
     Extra(audit_tools::Update),
     Services {
-        slot: crate::services::Slot,
+        slot: crate::features::services::Slot,
         epoch: u64,
-        update: crate::services::Update,
+        update: crate::features::services::Update,
     },
     Approvals(Box<crate::features::approvals::ApprovalsMsg>),
     Files {
@@ -188,8 +189,7 @@ pub struct State {
     pub own_box: Option<String>,
     pub editor: editor::EditorState,
     pub extras: audit_tools::WorkspaceExtras,
-    pub services: crate::services::Session,
-    pub task_services: crate::services::Session,
+    pub services: crate::features::services::Services,
     pub shell_dialog: Option<shells::ShellDialog>,
     shell_layouts: std::collections::HashMap<BoxRef, shells::ShellLayout>,
     shell_operations: std::collections::HashMap<BoxRef, u64>,
@@ -268,8 +268,7 @@ impl State {
             usage: crate::features::usage::Usage::default(),
             terminals: Default::default(),
             own_box: crate::hosts::own_box_id().map(str::to_owned),
-            services: crate::services::Session::default(),
-            task_services: crate::services::Session::default(),
+            services: crate::features::services::Services::default(),
             shell_dialog: None,
             shell_layouts: Default::default(),
             shell_operations: Default::default(),

@@ -299,7 +299,7 @@ pub trait Client: Send + Sync {
         &'a self,
         project: &'a str,
         sandbox: &'a str,
-        port: &'a crate::services::ReportedPort,
+        port: &'a crate::features::services::ReportedPort,
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<crate::net::transport::WebSocket>> + Send + 'a>>
     {
         let _ = (project, sandbox, port);

@@ -250,7 +250,7 @@ impl Terminal {
             line += 1;
         }
         let byte = byte?;
-        crate::services::terminal_links(&content)
+        crate::features::services::terminal_links(&content)
             .find_map(|(range, url)| range.contains(&byte).then(|| url.to_string()))
     }
 

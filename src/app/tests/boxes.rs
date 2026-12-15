@@ -332,7 +332,7 @@ fn task_changes_uses_the_box_diff_and_reads_saved_output_after_stop() {
 
 #[test]
 fn task_services_opens_and_copies_the_workers_ports() {
-    use crate::services::Slot;
+    use crate::features::services::Slot;
     use rune::{Env, Runtime};
     use task_rail::Tab;
 
@@ -350,13 +350,13 @@ fn task_services_opens_and_copies_the_workers_ports() {
     settle_terminal(&mut s);
     let task_services = s.services_in(Slot::Task);
     assert!(task_services.is_for(&child.host, &child.id));
-    assert_eq!(task_services.rows.len(), 2);
+    assert_eq!(task_services.rows().len(), 2);
     let task_http = task_services.ports().find(|f| f.report.port == 5173).unwrap().address();
     let task_tcp = task_services.ports().find(|f| f.report.port == 5432).unwrap();
     let task_address = task_tcp.address();
     let task_https = task_tcp.url("https").unwrap();
-    assert!(s.services.is_for(&lead.host, &lead.id));
-    assert_ne!(task_http, s.services.ports().find(|f| f.report.port == 5173).unwrap().address());
+    assert!(s.services.workspace().is_for(&lead.host, &lead.id));
+    assert_ne!(task_http, s.services.workspace().ports().find(|f| f.report.port == 5173).unwrap().address());
 
     let mut rt = Runtime::new(s, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
     let clipboard = rune::clipboard::memory();
@@ -383,7 +383,7 @@ fn task_services_opens_and_copies_the_workers_ports() {
 
     rt.state.box_action(&child, "stop", None);
     settle_terminal(&mut rt.state);
-    assert_eq!(rt.state.services_in(Slot::Task).rows.len(), 2);
+    assert_eq!(rt.state.services_in(Slot::Task).rows().len(), 2);
     assert!(rt.state.services_in(Slot::Task).ports().next().is_none());
     assert!(!rt.state.find_box(&child).unwrap().has_running_runtime());
     rt.invalidate();
@@ -393,7 +393,7 @@ fn task_services_opens_and_copies_the_workers_ports() {
 
 #[test]
 fn task_services_say_finding_ports_until_the_workers_services_arrive() {
-    use crate::services::Slot;
+    use crate::features::services::Slot;
     use rune::{Env, Runtime};
     use task_rail::Tab;
 
@@ -413,7 +413,7 @@ fn task_services_say_finding_ports_until_the_workers_services_arrive() {
     s.pick_task_tab(Tab::Services);
     s.jobs.set_inline(false);
     s.tick(3.0);
-    assert!(s.services_in(Slot::Task).reading);
+    assert!(s.services_in(Slot::Task).reading());
     assert!(s.services_in(Slot::Task).ports().next().is_some());
 
     let mut rt = Runtime::new(s, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
@@ -437,7 +437,7 @@ fn task_services_say_finding_ports_until_the_workers_services_arrive() {
     rt.state.jobs.set_inline(false);
     rt.state.open_desktop_in(Slot::Task, child.clone());
     rt.state.tick(5.0);
-    assert!(rt.state.services_in(Slot::Task).reading);
+    assert!(rt.state.services_in(Slot::Task).reading());
     assert!(rt.state.services_in(Slot::Task).desktop_access().is_none(), "the relist forgot the old key");
     rt.invalidate();
     rt.frame(5.0);

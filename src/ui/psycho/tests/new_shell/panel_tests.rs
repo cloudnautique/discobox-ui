@@ -50,14 +50,14 @@ fn scene_panel() {
 #[test]
 fn the_ports_pill_counts_every_forward_the_services_tab_lists() {
     let s = open_box("demo-ui");
-    let listed = s.services.ports().count();
+    let listed = s.services.workspace().ports().count();
     assert!(listed >= 3, "the demo box forwards the desktop and two more: {listed}");
     let sel = s.selection.live().cloned().expect("a box is open");
     let h = s.hosts.iter().find(|h| h.id() == sel.host).expect("its computer");
     let b = h.find(&sel.id).expect("the box");
     let model = crate::ui::psycho::workspace::box_header_model(&s, h, b, false, 1400.0);
     assert_eq!(model.pills.ports as usize, listed);
-    let desktops = s.services.ports().filter(|f| f.report.is_desktop()).count();
+    let desktops = s.services.workspace().ports().filter(|f| f.report.is_desktop()).count();
     assert!(desktops >= 1 && model.pills.ports as usize > listed - desktops, "the desktop is counted");
     says(&scene(open_box("demo-ui")), &[&format!("{listed} ports")]);
 }
@@ -76,7 +76,7 @@ fn the_panel_shows_the_desktop_ports_and_facts_the_details_view_showed() {
     says(&scene(s), &["Desktop \u{b7} Box 6900 \u{b7} HTTP", "Open Desktop", "All services and ports"]);
     // With no declared service at all, the desktop alone is still something to show.
     let mut s = open_box("demo-ui");
-    s.services.rows.clear();
+    s.services.workspace_mut().rows_for_test().clear();
     s.open_panel(PanelTab::Overview);
     let a11y = scene(s);
     says(&a11y, &["Open Desktop"]);

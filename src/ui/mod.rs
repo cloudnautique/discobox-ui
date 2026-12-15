@@ -86,8 +86,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if let Some(tools) = &s.extras.tools {
         root = root.child(audit_tools::tools_sheet(s, tools, cx.window_size().1, &p));
     }
-    if let Some(error) = &s.services.link_missing {
-        let dismiss = |s: &mut State| s.services.link_missing = None;
+    if let Some(error) = s.services.workspace().link_missing() {
+        let dismiss = |s: &mut State| s.dismiss_missing_link();
         root = root.child(widgets::sheet(
             "port-unavailable",
             440.0,
@@ -95,7 +95,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 "This box port isn’t forwarded",
                 &icons::ALERT,
                 None,
-                text(error.clone()).wrap_anywhere().font(font::CALLOUT).color(p.text),
+                text(error).wrap_anywhere().font(font::CALLOUT).color(p.text),
                 row().child(el().grow(1.0)).child(button("port-unavailable-ok", "OK", true, &p).on_press(dismiss)),
                 &p,
             ),

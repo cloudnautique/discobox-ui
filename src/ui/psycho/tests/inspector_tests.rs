@@ -32,10 +32,10 @@ fn the_scripted_inspector_renders_and_dispatches() {
 #[test]
 fn apply_refuses_what_the_view_disables() {
     let mut s = demo("demo-api", "services");
-    let before = s.services.revision;
+    let before = s.services.workspace().revision();
     apply(&mut s, Action::ReconnectPorts {}, None);
     apply(&mut s, Action::RefreshServices {}, None);
-    assert_eq!(s.services.revision, before, "a stopped box's services were touched");
+    assert_eq!(s.services.workspace().revision(), before, "a stopped box's services were touched");
     assert!(!inspector::model(&s, s.selected_box().unwrap().0, s.selected_box().unwrap().1).services.can_open);
 }
 
@@ -98,7 +98,7 @@ fn port_menu_is_refused_for_other_ports() {
 #[test]
 fn open_desktop_needs_a_desktop_forward() {
     let mut s = demo("demo-ui", "services");
-    s.services.clear_ports_for_test();
+    s.services.workspace_mut().clear_ports_for_test();
     apply(&mut s, Action::OpenDesktop {}, None);
     assert!(!s.desktops.is_opening(), "opened a desktop the box doesn't report");
 }
@@ -137,8 +137,10 @@ fn scene_inspector_stopped_and_failed_boxes() {
 #[test]
 fn scene_inspector_finding_with_errors() {
     let mut s = demo("demo-ui", "services");
-    s.services.finding = true;
-    s.services.read_error = Some("Couldn’t read services: unix:///run/discobox/agent-socket-0123 refused".into());
+    s.services.workspace_mut().finding_for_test(true);
+    s.services
+        .workspace_mut()
+        .read_error_for_test(Some("Couldn’t read services: unix:///run/discobox/agent-socket-0123 refused".into()));
     says(&scene(s), &["Couldn’t read services: unix:///run/discobox/agent-socket-0123 refused"]);
 }
 
@@ -160,20 +162,20 @@ fn scene_inspector_desktop_opening() {
 #[test]
 fn scene_inspector_without_ports_or_services() {
     let mut s = demo("demo-ui", "services");
-    s.services.clear_ports_for_test();
+    s.services.workspace_mut().clear_ports_for_test();
     let a11y = scene(s);
     says(&a11y, &["not forwarded"]);
     never_says(&a11y, &["Box 5173"]);
     let mut s = demo("demo-ui", "services");
-    s.services.clear_ports_for_test();
-    s.services.rows.clear();
+    s.services.workspace_mut().clear_ports_for_test();
+    s.services.workspace_mut().rows_for_test().clear();
     never_says(&scene(s), &["not forwarded", "Box 5173"]);
 }
 
 #[test]
 fn scene_inspector_service_problem() {
     let mut s = demo("demo-ui", "services");
-    let row = s.services.rows.first_mut().expect("the demo box has services");
+    let row = s.services.workspace_mut().rows_for_test().first_mut().expect("the demo box has services");
     row.problem = Some("The development server exited with status 1 after 3 restarts.".into());
     says(&scene(s), &["The development server exited with status 1 after 3 restarts."]);
 }

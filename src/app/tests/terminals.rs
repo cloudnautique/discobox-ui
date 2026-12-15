@@ -178,16 +178,16 @@ fn forwards_follow_the_workspace_and_drop_when_the_box_stops() {
     for _ in 0..3 {
         s.tick(0.0);
     }
-    assert!(s.services.ports().any(|f| f.report.port == 5173));
-    assert!(s.services.rows.iter().any(|row| row.id == "web"));
+    assert!(s.services.workspace().ports().any(|f| f.report.port == 5173));
+    assert!(s.services.workspace().rows().iter().any(|row| row.id == "web"));
     s.toggle_inspector();
     s.tick(0.0);
-    assert!(s.services.ports().any(|f| f.report.port == 5173));
+    assert!(s.services.workspace().ports().any(|f| f.report.port == 5173));
     s.box_action(&r("demo-ui"), "stop", None);
     for _ in 0..3 {
         s.tick(2.0);
     }
-    assert_eq!(s.services.ports().count(), 0);
+    assert_eq!(s.services.workspace().ports().count(), 0);
 }
 
 #[test]
@@ -347,13 +347,13 @@ fn selecting_a_stopped_box_reads_the_snapshot_without_an_attach_or_action() {
     settle_terminal(&mut s);
     s.toggle_shells();
     s.new_shell(false);
-    s.refresh_services_in(crate::services::Slot::Workspace);
+    s.refresh_services_in(crate::features::services::Slot::Workspace);
     settle_terminal(&mut s);
 
     assert!(!s.terminals.has_workspace_pane());
     assert!(s.details.current().unwrap().screen.as_ref().unwrap().exited);
     assert!(s.files.identity.is_none());
-    assert!(!s.services.is_available());
+    assert!(!s.services.workspace().is_available());
     assert!(s.boxes.pending().is_empty());
     assert_eq!(client.attach_attempts(), 0);
     let operations = client.operations("demo-api");

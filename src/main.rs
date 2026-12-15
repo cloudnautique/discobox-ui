@@ -32,7 +32,6 @@ mod prefs;
 mod read_counts;
 mod resources;
 mod scenes;
-mod services;
 mod settings;
 mod settings_catalog;
 #[cfg(test)]

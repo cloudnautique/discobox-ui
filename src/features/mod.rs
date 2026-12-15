@@ -12,6 +12,7 @@ pub mod managers;
 pub mod notifications;
 pub mod onboarding;
 pub mod selection;
+pub mod services;
 pub mod shell;
 pub mod sidebar;
 pub mod terminals;

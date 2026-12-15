@@ -44,7 +44,7 @@ pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El
             (
                 revision,
                 &s.selection.selected(),
-                s.services.revision,
+                s.services.workspace().revision(),
                 desktop_opening,
                 s.prefs.inspector_open,
                 &s.prefs.inspector_section,
@@ -305,7 +305,7 @@ fn managers_workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) 
             ),
             (
                 super::psycho::panel::usage(s, h, b).pill,
-                s.services.revision,
+                s.services.workspace().revision(),
                 width as u32,
                 s.can_box_action(&crate::app::BoxRef::new(h.id(), &b.id), super::psycho::workspace::primary_action(b)),
                 animate_lights,
@@ -393,7 +393,7 @@ pub(crate) fn box_fact_list(b: &Sandbox) -> Vec<(&'static str, String)> {
 pub(super) fn terminal_text(content: String, p: &Palette) -> El {
     let mut links = Vec::new();
     let mut spans = Vec::new();
-    for (range, url) in crate::services::terminal_links(&content) {
+    for (range, url) in crate::features::services::terminal_links(&content) {
         spans.push(rune::Span::new(range.start, range.end).color(p.accent).underline(p.accent));
         links.push(rune::Link::new(range, url));
     }

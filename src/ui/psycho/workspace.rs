@@ -163,7 +163,7 @@ pub fn header_sub(s: &State, h: &Host, b: &Sandbox) -> String {
 }
 
 pub fn box_header_model(s: &State, h: &Host, b: &Sandbox, animate_lights: bool, width: f32) -> BoxHeaderModel {
-    let ports = if s.services.is_for(h.id(), &b.id) { s.services.ports().count() } else { 0 };
+    let ports = if s.services.workspace().is_for(h.id(), &b.id) { s.services.workspace().ports().count() } else { 0 };
     let manager = crate::features::managers::is_manager(b).then(|| super::managers::header(s, h, b));
     let mut model = BoxHeaderModel {
         header: model(s, h, b, animate_lights),

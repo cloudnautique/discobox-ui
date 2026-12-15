@@ -261,11 +261,11 @@ impl State {
             && matches!(&self.task_rail.surface, Surface::Network(pane) if Some(&pane.target) == self.selection.selected())
     }
 
-    pub(crate) fn task_service_slot(&self) -> crate::services::Slot {
+    pub(crate) fn task_service_slot(&self) -> crate::features::services::Slot {
         if matches!(self.task_rail.surface, Surface::Network(_)) {
-            crate::services::Slot::Workspace
+            crate::features::services::Slot::Workspace
         } else {
-            crate::services::Slot::Task
+            crate::features::services::Slot::Task
         }
     }
 

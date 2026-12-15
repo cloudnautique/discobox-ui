@@ -35,7 +35,7 @@ impl crate::client::Client for LabClient {
 fn lab(box_id: &str, section: &str) -> State {
     let mut s = demo(box_id, section);
     *s.hosts[0].client_mut() = std::sync::Arc::new(LabClient(crate::client::DemoClient::new(true)));
-    assert!(!s.is_demo() && s.services.is_available());
+    assert!(!s.is_demo() && s.services.workspace().is_available());
     s
 }
 

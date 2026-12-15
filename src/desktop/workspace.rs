@@ -1,6 +1,6 @@
 use super::{Launch, Viewer};
 use crate::app::{BoxRef, State};
-use crate::services::Slot;
+use crate::features::services::Slot;
 use std::collections::HashMap;
 
 #[derive(Default)]
@@ -159,12 +159,11 @@ impl State {
             }
             return true;
         }
-        let no_forward = forward.is_none() && services.is_for(host.id(), &b.id) && !services.finding;
+        let no_forward = forward.is_none() && services.is_for(host.id(), &b.id) && !services.finding();
         if now >= opening.deadline || no_forward {
-            let message =
-                services.error().or(services.read_error.as_deref()).map(str::to_string).unwrap_or_else(|| {
-                    "No Desktop service is available for this box. Open Services to check its available ports.".into()
-                });
+            let message = services.error().or(services.read_error()).map(str::to_string).unwrap_or_else(|| {
+                "No Desktop service is available for this box. Open Services to check its available ports.".into()
+            });
             self.desktops.waiting = None;
             self.notice = Some((message, true));
             return true;
@@ -220,9 +219,13 @@ mod tests {
             s.tick(0.0);
         }
         *s.hosts[0].client_mut() = Arc::new(KeyedDesktop { demo: DemoClient::new(true), listing });
-        assert!(!s.is_demo() && s.services.is_available());
-        assert!(s.services.ports().any(|f| f.report.is_desktop()));
-        assert_eq!(s.services.desktop_access(), None, "the listing was read before the desktop asked for it");
+        assert!(!s.is_demo() && s.services.workspace().is_available());
+        assert!(s.services.workspace().ports().any(|f| f.report.is_desktop()));
+        assert_eq!(
+            s.services.workspace().desktop_access(),
+            None,
+            "the listing was read before the desktop asked for it"
+        );
         (s, target)
     }
 
@@ -240,7 +243,7 @@ mod tests {
         assert!(!s.desktops.is_opening());
         assert_eq!(s.notice, None);
         let launch = s.desktops.launched(&target).expect("the desktop opened");
-        let local = s.services.ports().find(|f| f.report.is_desktop()).unwrap().local;
+        let local = s.services.workspace().ports().find(|f| f.report.is_desktop()).unwrap().local;
         assert_eq!(launch.port, Some(local));
         assert_eq!(launch.token.as_deref(), Some(KEY));
         let url = super::super::viewer_url(&format!("http://127.0.0.1:{local}"), launch.token.as_deref()).unwrap();
@@ -294,7 +297,7 @@ mod tests {
     #[test]
     fn a_restarted_task_never_opens_with_the_previous_boots_key() {
         use crate::app::task_rail::Tab;
-        use crate::services::Slot;
+        use crate::features::services::Slot;
         use std::sync::atomic::Ordering::Relaxed;
 
         let client = Arc::new(Rebooting {
