@@ -48,6 +48,8 @@ pub struct MetaPending {
     target: BoxRef,
     name: String,
     tags: BTreeMap<String, String>,
+    /// The server and project the box was made on: a retry goes only there (cx5:t1).
+    owner: (String, String),
 }
 
 /// True when the box the server returned lacks the name or one of the tags we meant it to have.
@@ -85,7 +87,14 @@ impl Onboarding {
         if let Some(pending) = self.manager_meta.clone() {
             self.creating = true;
             self.create_error = None;
-            self.spawn_meta(cx, &pending.target, &pending.name, pending.tags, Some(pending.source));
+            self.spawn_meta_owned(
+                cx,
+                &pending.target,
+                &pending.name,
+                pending.tags,
+                Some(pending.source),
+                Some(pending.owner),
+            );
             return;
         }
         let Some(harness) = h.find(&agent.id).and_then(|b| b.config.harness_config_id.clone()) else { return };
@@ -183,7 +192,7 @@ impl Onboarding {
         // manager made in the project the computer was on is not listed, named or delivered in the
         // one it is on now (cx4:t2).
         if let Ok(b) = &reply.result
-            && cx.host(&reply.host).and_then(|h| h.project_id()).is_some_and(|p| p != b.project_id)
+            && cx.host(&reply.host).and_then(|h| h.project_id()) != Some(b.project_id.as_str())
         {
             self.note_orphaned(cx, true, true, &reply.proposal.name, &reply.made, &reply.staged);
             return;
@@ -198,6 +207,7 @@ impl Onboarding {
                 let tags = reply.tags.clone();
                 let named = !meta_missing(&b, &name, &tags);
                 let receipt = crate::features::new_box::Receipt::of(&reply.host, &reply.server, &b);
+                let target_project = b.project_id.clone();
                 cx.emit(Effect::BoxMade { host: reply.host.clone(), generation: live, sandbox: Box::new(b) });
                 // A manager made from a repository waits for the server to take it (cx2:t14).
                 cx.emit(Effect::DeliverSource(receipt));
@@ -215,7 +225,8 @@ impl Onboarding {
                     if current {
                         self.creating = true;
                     }
-                    self.spawn_meta(cx, &target, &name, tags, Some(reply.source));
+                    let owner = (reply.server.clone(), target_project);
+                    self.spawn_meta_owned(cx, &target, &name, tags, Some(reply.source), Some(owner));
                 }
                 cx.emit(Effect::RefreshHost(reply.host));
             }
@@ -269,13 +280,47 @@ impl Onboarding {
         tags: BTreeMap<String, String>,
         manager: Option<Source>,
     ) {
-        let Some(h) = cx.host(&target.host) else { return };
-        let Some(project) = h.project_id().map(str::to_owned) else { return };
+        self.spawn_meta_owned(cx, target, name, tags, manager, None);
+    }
+
+    /// As `spawn_meta`, for a box whose server and project are known (`owner`): the naming is
+    /// sent only if the computer is still that server on that project, in this call and on every
+    /// retry, never to whatever project is current (cx5:t1).
+    fn spawn_meta_owned(
+        &mut self,
+        cx: &mut Cx,
+        target: &BoxRef,
+        name: &str,
+        tags: BTreeMap<String, String>,
+        manager: Option<Source>,
+        owner: Option<(String, String)>,
+    ) {
+        let current = manager.as_ref().is_some_and(|s| s.attempt == self.attempt);
+        let h = cx.host(&target.host);
+        let project = h.and_then(|h| h.project_id()).map(str::to_owned);
+        let owned = match (&owner, h, &project) {
+            (Some((server, want)), Some(h), Some(project)) => h.server_key() == *server && project == want,
+            (None, Some(_), Some(_)) => true,
+            _ => false,
+        };
+        let (Some(h), Some(project), true) = (h, project, owned) else {
+            // Nothing is sent, and nothing is left saying it is under way.
+            if current {
+                self.creating = false;
+                self.create_error = Some(
+                    "The manager’s box was made, but its computer or project changed before it could be named. Nothing was sent; refresh to find it."
+                        .into(),
+                );
+            }
+            return;
+        };
         let (client, generation, host, server) =
             (h.transport().clone(), h.generation(), h.id().to_owned(), h.server_key());
         let (api, naming) = (crate::api::Api::new(client, project.clone()), (name.to_owned(), tags.clone()));
         if let Some(source) = manager.clone().filter(|s| s.attempt == self.attempt) {
-            self.manager_meta = Some(MetaPending { source, target: target.clone(), name: name.to_owned(), tags });
+            let owner = owner.unwrap_or_else(|| (server.clone(), project.clone()));
+            self.manager_meta =
+                Some(MetaPending { source, target: target.clone(), name: name.to_owned(), tags, owner });
         }
         let target = target.clone();
         cx.spawn(move || {

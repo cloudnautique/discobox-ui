@@ -121,6 +121,48 @@ fn a_manager_answered_after_the_computer_moved_to_another_project_is_not_publish
     assert!(note.contains("no longer on"), "{note}");
 }
 
+/// Refuses every naming and records the project each one was sent to.
+struct NamingRefused {
+    inner: Arc<dyn crate::client::Client>,
+    projects: std::sync::Mutex<Vec<Option<String>>>,
+}
+
+impl crate::client::Client for NamingRefused {
+    fn perform(&self, request: &crate::client::Request) -> crate::client::Result<Vec<u8>> {
+        if request.operation == crate::client::Operation::BoxAction && request.action.as_deref() == Some("meta") {
+            self.projects.lock().unwrap().push(request.project_id.clone());
+            return Err(crate::client::ClientError::new("naming refused"));
+        }
+        self.inner.perform(request)
+    }
+}
+
+/// cx5:t1. Naming fails in project A; the computer moves to B; Try again must not name A's box
+/// through B.
+#[test]
+fn a_naming_retry_goes_only_to_the_project_the_box_was_made_in() {
+    let mut s = connected();
+    let inner = s.hosts[0].transport().clone();
+    let client = Arc::new(NamingRefused { inner, projects: Default::default() });
+    *s.hosts[0].client_mut() = client.clone();
+    let (mut reply, _folder) = creating(&mut s);
+    reply.result = reply.result.map(|mut b| {
+        b.meta = None;
+        b
+    });
+    s.apply_manager_created(reply);
+    s.tick(1.0);
+    assert_eq!(client.projects.lock().unwrap().len(), 1, "the first naming was tried, in A");
+    assert!(s.onboarding.create_error.is_some() && !s.onboarding.creating);
+    let a = client.projects.lock().unwrap()[0].clone();
+    *s.hosts[0].project_id_mut() = Some("another-project".into());
+    s.now += 10.0;
+    s.tick_onboarding();
+    s.act_onboarding(crate::features::onboarding::OnboardingAction::Create { shown: s.confirmation() });
+    assert_eq!(client.projects.lock().unwrap().as_slice(), [a], "nothing was sent to B");
+    assert!(!s.onboarding.creating, "and nothing says it is under way");
+}
+
 /// The computer is gone when the create answers: the files are kept and the person is told.
 #[test]
 fn a_create_answered_after_its_computer_went_keeps_the_files_and_says_so() {
