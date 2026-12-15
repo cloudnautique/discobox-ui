@@ -545,6 +545,9 @@ pub enum Step {
 pub struct Onboarding {
     /// The harness picked on step 1: its computer and id.
     pub chosen: Option<(String, String)>,
+    /// Counts the person's choices of computer and harness on step 1. A Start remembers the count
+    /// it began at, so its late answer can tell whether the person has chosen again since.
+    pub(super) picks: u64,
     /// The onboarding box, once step 2 has started.
     pub agent: Option<BoxRef>,
     /// The box the conversation's state below belongs to, and which attempt of it this is. Both
@@ -615,6 +618,8 @@ pub struct Reply {
     generation: u64,
     /// The create asked for `discoboxApi`.
     with_api: bool,
+    /// `picks` when it began: a different count at the answer means the person chose again.
+    picks: u64,
     result: Result<Sandbox>,
 }
 
@@ -769,6 +774,7 @@ impl State {
             return;
         }
         self.remember_onboarding_computer(host);
+        self.shell.onboarding.picks += 1;
         self.shell.onboarding.chosen = None;
         self.shell.onboarding.note = None;
     }
@@ -1074,11 +1080,12 @@ impl State {
             return;
         }
         let Some((host, harness)) = self.onboarding_harness() else { return };
-        self.start_onboarding_on(host, harness);
+        let picks = self.shell.onboarding.picks;
+        self.start_onboarding_on(host, harness, picks);
     }
 
     /// The same, on the computer and harness that were confirmed.
-    fn start_onboarding_on(&mut self, host: String, harness: String) {
+    fn start_onboarding_on(&mut self, host: String, harness: String, picks: u64) {
         let passed =
             self.harness_check(&host, &harness).is_some_and(|c| c.outcome == super::harness_check::Outcome::Passed);
         if !passed || self.shell.onboarding.starting {
@@ -1100,7 +1107,7 @@ impl State {
         self.shell.onboarding.error = None;
         self.jobs.spawn(move || {
             let result = client.perform(&request).and_then(|body| decode::<Sandbox>(Operation::CreateBox, &body));
-            Msg::Onboarding(Box::new(Reply { host, harness, generation, with_api, result }))
+            Msg::Onboarding(Box::new(Reply { host, harness, generation, with_api, picks, result }))
         });
     }
 
@@ -1121,9 +1128,7 @@ impl State {
                 // The person picked another computer while this was being made: the box stays
                 // (and is named, and found by its tag), but it doesn't take over their choice or
                 // the screen.
-                let picked = self.shell.onboarding.chosen.as_ref().map(|(host, _)| host.as_str());
-                let still_wanted =
-                    picked.or(self.prefs.shell_onboarding_computer.as_deref()).is_none_or(|host| host == reply.host);
+                let still_wanted = reply.picks == self.shell.onboarding.picks;
                 if !still_wanted {
                     if !named {
                         self.spawn_meta(&target, "Getting started", wanted, None);
@@ -1146,7 +1151,7 @@ impl State {
             // the agent proposes and the person confirms.
             Err(e) if reply.with_api && refuses_api(&e.message) => {
                 self.shell.onboarding.api_unavailable = true;
-                self.start_onboarding_on(reply.host, reply.harness);
+                self.start_onboarding_on(reply.host, reply.harness, reply.picks);
             }
             Err(e) => self.shell.onboarding.error = Some(format!("Couldn’t start onboarding. {}", e.message)),
         }
@@ -1621,6 +1626,7 @@ impl State {
             });
         if known && !running {
             self.shell.onboarding.chosen = Some((host.to_owned(), id.to_owned()));
+            self.shell.onboarding.picks += 1;
             self.remember_onboarding_computer(host);
         }
     }
@@ -2039,6 +2045,7 @@ mod tests {
             harness: "demo-harness".into(),
             generation: s.host(host).unwrap().generation,
             with_api: true,
+            picks: s.shell.onboarding.picks,
             result,
         }
     }
@@ -2057,9 +2064,10 @@ mod tests {
             s.mark_check_passed(host, "demo-harness");
         }
         // Started on demo; meanwhile the person picks lab.
-        s.choose_onboarding_computer("lab");
         let refused = crate::client::ClientError::new("discoboxApi: not allowed for this caller");
-        s.apply_onboarding(started_on(&s, "demo", Err(refused)));
+        let started = started_on(&s, "demo", Err(refused));
+        s.choose_onboarding_computer("lab");
+        s.apply_onboarding(started);
         for t in 0..4 {
             s.tick(f64::from(t));
         }
@@ -2074,6 +2082,32 @@ mod tests {
         s.choose_onboarding_computer("lab");
         s.shell.forget_configs("lab");
         assert!(s.onboarding_harness().is_none(), "lab's harnesses aren't read yet: nothing from demo is offered");
+    }
+
+    /// The remembered computer is offline, so Start was offered and made on the connected one: its
+    /// success opens the box it made. Only a choice made since the Start moves it aside.
+    #[test]
+    fn a_start_on_the_fallback_computer_opens_its_box() {
+        let mut s = two_computers();
+        s.mark_check_passed("demo", "demo-harness");
+        // The remembered computer isn't the one the person is looking at, and nothing was picked.
+        s.prefs.shell_onboarding_computer = Some("lab".into());
+        let made = s.host("demo").unwrap().boxes[0].clone();
+        let reply = started_on(&s, "demo", Ok(made.clone()));
+        s.apply_onboarding(reply);
+        assert_eq!(s.shell.onboarding.agent, Some(BoxRef::new("demo", &made.id)), "its box is the conversation");
+        assert!(
+            matches!(s.shell.page, crate::app::shell::Page::Onboarding(crate::app::onboarding::Step::Agent)),
+            "and it is showing: {:?}",
+            s.shell.page
+        );
+        // A pick made after the Start began leaves it where it is.
+        let mut s = two_computers();
+        s.mark_check_passed("demo", "demo-harness");
+        let reply = started_on(&s, "demo", Ok(made));
+        s.choose_onboarding_computer("lab");
+        s.apply_onboarding(reply);
+        assert!(s.shell.onboarding.agent.is_none(), "not taken over");
     }
 
     /// One manager's upload answering after the conversation moved on is not the next one's: it

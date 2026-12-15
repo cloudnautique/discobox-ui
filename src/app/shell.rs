@@ -500,6 +500,7 @@ impl State {
         }
         // From the default harness, whatever was picked the last time.
         self.shell.onboarding.chosen = None;
+        self.shell.onboarding.picks += 1;
         self.shell.onboarding.error = None;
         self.shell.onboarding.note = None;
         self.open_onboarding(super::onboarding::Step::Harness);
