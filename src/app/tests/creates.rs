@@ -181,3 +181,39 @@ fn a_creation_from_another_project_is_not_listed_in_this_one() {
     assert!(s.selected_box().is_none_or(|(_, b)| b.id != "demo-new-1"), "not selected");
     assert!(s.notice.as_ref().is_some_and(|(m, _)| m.contains("demo-new-1")), "and the person is told");
 }
+
+/// A server that refuses every create, saying so in words the person should see.
+struct Refusing(DemoClient);
+
+impl Client for Refusing {
+    fn perform(&self, request: &Request) -> crate::client::Result<Vec<u8>> {
+        if request.operation == Operation::CreateBox {
+            return Err(crate::client::ClientError::new(
+                "The server may have created the box. Refresh the box list before retrying.",
+            ));
+        }
+        self.0.perform(request)
+    }
+}
+
+/// sec3:t1. A create that FAILS, answered after a reconnect, still shows its error in the sheet
+/// that asked, and the sheet can try again.
+#[test]
+fn a_failed_create_answered_after_a_reconnect_still_shows_its_error() {
+    let address = "discobox://d1-dtztd73-fe72z95-54a1b3e-nfj0xh3-dw4rebf-6ep2hhn-ebaqm88-eewbp0v";
+    let mut s = connected(
+        vec![Host::new("lab", "Lab", address, false, Arc::new(Refusing(DemoClient::new(false))))],
+        Prefs::classic(),
+    );
+    s.open_new_box();
+    s.tick(0.0);
+    s.new_box.as_mut().unwrap().repository = TextEdit::new("example/project");
+    s.create_new_box();
+    *s.hosts.find_mut("lab").unwrap().generation_mut() += 1;
+    for _ in 0..4 {
+        s.tick(0.0);
+    }
+    let d = s.new_box.as_ref().expect("the sheet is still there");
+    assert!(!d.creating, "it can be tried again");
+    assert!(d.error.as_deref().is_some_and(|e| e.contains("Refresh the box list")), "{:?}", d.error);
+}

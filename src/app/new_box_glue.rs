@@ -54,7 +54,13 @@ impl State {
             return false;
         }
         let host = d.host.clone();
+        // What the last create said stays with the sheet that is renewed for the new connection
+        // (a failed create answered across a reconnect, sec3:t1).
+        let error = d.error.clone();
         self.choose_new_box_host(&host);
+        if let Some(d) = self.new_box.as_mut() {
+            d.error = error;
+        }
         true
     }
 
