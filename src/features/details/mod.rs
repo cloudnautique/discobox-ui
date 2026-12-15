@@ -12,7 +12,7 @@ pub use model::{Details, Preview};
 
 use crate::app::Msg;
 use crate::app::{BOOT_POLL, BoxRef, REFUSED_SECONDS};
-use crate::client::{ClientError, Operation, Request, decode};
+use crate::client::ClientError;
 use crate::cx::Cx;
 use crate::model::{Exec, ExecList, Screen};
 use crate::prefs::Prefs;
@@ -178,9 +178,9 @@ impl Following {
             preview.loading = true;
             let (client, project, target) = (client.clone(), project.clone(), target.clone());
             cx.spawn(move || {
-                let result = client
-                    .perform(&Request::new(Operation::Screen).project(project).sandbox(&target.id).exec(&exec))
-                    .and_then(|body| decode(Operation::Screen, &body));
+                let result = crate::api::Api::new(client, project)
+                    .screen(&target.id, &exec)
+                    .map_err(crate::client::ClientError::from);
                 Msg::Shell(crate::app::shells::Update::Preview { target, generation, exec, result })
             });
         }

@@ -1,9 +1,8 @@
 //! Workspace audit history and tool sessions. All I/O runs through Jobs.
 
 use super::{BoxRef, Msg, State};
-use crate::client::{
-    AuditPage, AuditRecord, ClientError, Operation, Request, Result, SharedClient, Tool, ToolList, decode, valid_ref,
-};
+use crate::api::{Api, Recording};
+use crate::client::{AuditPage, AuditRecord, ClientError, Result, Tool, ToolList, valid_ref};
 use crate::model::{Exec, Screen};
 use rune::TextEdit;
 use serde_json::json;
@@ -208,12 +207,13 @@ impl Session {
         }
     }
 
-    pub(super) fn request_screen(&mut self, project: String) -> Option<Request> {
+    /// Marks a screen read as started; the box and terminal to read, unless one is in flight.
+    pub(super) fn request_screen(&mut self) -> Option<(String, String)> {
         if self.loading {
             return None;
         }
         self.loading = true;
-        Some(Request::new(Operation::Screen).project(project).sandbox(&self.scope.box_.id).exec(&self.exec.id))
+        Some((self.scope.box_.id.clone(), self.exec.id.clone()))
     }
 
     pub(super) fn apply_screen(&mut self, result: Result<Screen>, now: f64) {
@@ -234,16 +234,16 @@ impl Session {
     }
 }
 
-pub(super) fn open_session(client: &SharedClient, req: &Request) -> Result<Box<Exec>> {
-    let exec: Exec = client.perform(req).and_then(|body| decode(req.operation, &body))?;
+pub(super) fn checked_session(exec: Result<Exec>) -> Result<Box<Exec>> {
+    let exec = exec?;
     if exec.id.is_empty() || exec.id == "primary" || !exec.tty || exec.primary {
         return Err(ClientError::new("The server returned an invalid terminal."));
     }
     Ok(Box::new(exec))
 }
 
-pub(super) fn session_screen(client: &SharedClient, request: &Request) -> Result<Screen> {
-    client.perform(request).and_then(|body| decode(Operation::Screen, &body))
+pub(super) fn session_screen(api: &Api, box_id: &str, exec: &str) -> Result<Screen> {
+    api.screen(box_id, exec).map_err(ClientError::from)
 }
 
 #[derive(Default)]
@@ -272,13 +272,13 @@ impl State {
         Some(Scope { box_: target, generation, presentation: self.extras.ticket })
     }
 
-    fn extras_client(&self, scope: &Scope) -> Option<(SharedClient, String)> {
+    fn extras_api(&self, scope: &Scope) -> Option<Api> {
         if self.selection.selected() != Some(&scope.box_) {
             return None;
         }
         let h =
             self.host(&scope.box_.host).filter(|h| h.connection.is_connected() && h.generation == scope.generation)?;
-        Some((h.client.clone(), h.project_id.clone()?))
+        Some(Api::new(h.client.clone(), h.project_id.clone()?))
     }
 
     pub fn open_audit(&mut self) {
@@ -315,15 +315,14 @@ impl State {
             return;
         };
         let scope = audit.scope.clone();
-        let Some((client, project)) = self.extras_client(&scope) else { return };
-        let mut req = Request::new(Operation::Audit).project(project).sandbox(&scope.box_.id);
-        req.payload =
-            Some(if older { json!({"before":audit.before}) } else { json!({"since":audit.since,"after":audit.after}) });
+        let Some(api) = self.extras_api(&scope) else { return };
+        let payload =
+            if older { json!({"before":audit.before}) } else { json!({"since":audit.since,"after":audit.after}) };
         let audit = self.extras.audit.as_mut().unwrap();
         audit.loading = true;
         audit.error = None;
         self.jobs.spawn(move || {
-            let result = client.perform(&req).and_then(|body| decode(Operation::Audit, &body));
+            let result = api.audit(&scope.box_.id, payload).map_err(ClientError::from);
             Msg::Extra(Update::Audit(scope, result))
         });
     }
@@ -338,23 +337,24 @@ impl State {
         }
     }
 
-    fn recording(&self, part: Part, operation: Operation) -> Option<(Scope, SharedClient, Request, String)> {
+    fn recording(&self, part: Part) -> Option<(Scope, Api, Recording, String)> {
         let audit = self.extras.audit.as_ref()?;
         let record = audit.record().filter(|r| r.source == "HTTP")?;
-        let (client, project) = self.extras_client(&audit.scope)?;
-        let mut req = Request::new(operation).project(project).sandbox(&audit.scope.box_.id).action(part.id());
-        req.request_id = record.record_id.clone();
-        req.pool_id = record.pool_id.clone();
-        req.request_id.as_ref()?;
-        req.pool_id.as_ref()?;
-        Some((audit.scope.clone(), client, req, record.id.clone()))
+        let api = self.extras_api(&audit.scope)?;
+        let recording = Recording {
+            box_id: audit.scope.box_.id.clone(),
+            part: part.id().to_owned(),
+            request_id: record.record_id.clone()?,
+            pool_id: record.pool_id.clone()?,
+        };
+        Some((audit.scope.clone(), api, recording, record.id.clone()))
     }
 
     pub fn read_audit_body(&mut self, part: Part) {
-        let Some((scope, client, req, id)) = self.recording(part, Operation::AuditBody) else { return };
+        let Some((scope, api, recording, id)) = self.recording(part) else { return };
         self.extras.audit.as_mut().unwrap().body = Some(BodyPreview { id: id.clone(), part, value: None });
         self.jobs.spawn(move || {
-            let result = client.audit_recording(&req).map(|recording| {
+            let result = api.audit_recording(&recording, false).map_err(ClientError::from).map(|recording| {
                 let data = recording.bytes;
                 let mut text = String::from_utf8_lossy(&data[..data.len().min(BODY_PREVIEW)]).into_owned();
                 if data.len() > BODY_PREVIEW {
@@ -370,14 +370,12 @@ impl State {
     }
 
     pub fn save_audit_body(&mut self, part: Part, record: &str, path: PathBuf) {
-        let Some((scope, client, req, _)) =
-            self.recording(part, Operation::SaveAuditBody).filter(|(_, _, _, id)| id == record)
-        else {
+        let Some((scope, api, recording, _)) = self.recording(part).filter(|(_, _, _, id)| id == record) else {
             return;
         };
         self.extras.audit.as_mut().unwrap().export_status = Some("Exporting recording…".into());
         self.jobs.spawn(move || {
-            let result = client.audit_recording(&req).and_then(|recording| {
+            let result = api.audit_recording(&recording, true).map_err(ClientError::from).and_then(|recording| {
                 write_recording(&path, &recording.bytes)
                     .map_err(|e| ClientError::new(format!("Couldn’t export recording: {e}")))?;
                 let mut message = format!("Exported {} bytes.", recording.bytes.len());
@@ -396,8 +394,7 @@ impl State {
             return;
         }
         let Some(scope) = self.new_extras_scope() else { return };
-        let Some((client, project)) = self.extras_client(&scope) else { return };
-        let req = Request::new(Operation::Tools).project(project).sandbox(&scope.box_.id);
+        let Some(api) = self.extras_api(&scope) else { return };
         self.extras.tools = Some(Box::new(Tools {
             scope: scope.clone(),
             tools: Vec::new(),
@@ -409,7 +406,7 @@ impl State {
             error: None,
         }));
         self.jobs.spawn(move || {
-            let result = client.perform(&req).and_then(|body| decode(Operation::Tools, &body));
+            let result = api.tools(&scope.box_.id).map_err(ClientError::from);
             Msg::Extra(Update::Tools(scope, result))
         });
     }
@@ -433,22 +430,19 @@ impl State {
             return;
         }
         let scope = tools.scope.clone();
-        let Some((client, project)) = self.extras_client(&scope) else { return };
-        let mut req = Request::new(if tool.is_some() { Operation::OpenTool } else { Operation::NewAgent })
-            .project(project)
-            .sandbox(&scope.box_.id);
-        if let Some(tool) = tool {
-            req.name = Some(tool.into());
-        }
-        if review {
-            req.action = Some("review".into());
-            req.payload = Some(json!({"base":tools.base.text.trim(),"head":tools.head.text.trim()}));
-        }
+        let Some(api) = self.extras_api(&scope) else { return };
+        let tool = tool.map(str::to_owned);
+        let review = review.then(|| (tools.base.text.trim().to_owned(), tools.head.text.trim().to_owned()));
         let tools = self.extras.tools.as_mut().unwrap();
         tools.busy = true;
         tools.error = None;
         self.jobs.spawn(move || {
-            let result = open_session(&client, &req);
+            let review = review.as_ref().map(|(base, head)| (base.as_str(), head.as_str()));
+            let opened = match &tool {
+                Some(tool) => api.open_tool(&scope.box_.id, tool, review),
+                None => api.new_agent(&scope.box_.id, review),
+            };
+            let result = checked_session(opened.map_err(ClientError::from));
             Msg::Extra(Update::Session(scope, result))
         });
     }
@@ -456,9 +450,9 @@ impl State {
     pub fn read_session_screen(&mut self) {
         let Some(session) = self.extras.session.as_ref() else { return };
         let scope = session.scope.clone();
-        let Some((client, project)) = self.extras_client(&scope) else { return };
-        if let Some(req) = self.extras.session.as_mut().unwrap().request_screen(project) {
-            self.jobs.spawn(move || Msg::Extra(Update::SessionScreen(scope, session_screen(&client, &req))));
+        let Some(api) = self.extras_api(&scope) else { return };
+        if let Some((box_id, exec)) = self.extras.session.as_mut().unwrap().request_screen() {
+            self.jobs.spawn(move || Msg::Extra(Update::SessionScreen(scope, session_screen(&api, &box_id, &exec))));
         }
     }
 
@@ -481,7 +475,7 @@ impl State {
             }
             return;
         }
-        if self.extras_client(scope).is_none() {
+        if self.extras_api(scope).is_none() {
             return;
         }
         match update {
@@ -541,7 +535,7 @@ impl State {
     }
 
     fn extras_current(&self, scope: &Scope) -> bool {
-        self.extras_client(scope).is_some()
+        self.extras_api(scope).is_some()
     }
 
     pub(super) fn tick_extras(&mut self) -> bool {

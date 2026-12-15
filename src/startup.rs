@@ -71,27 +71,20 @@ pub(crate) fn probe() -> i32 {
     let mut status = 0;
     for h in &hosts {
         println!("server   {} ({})", h.address, h.name);
-        let project = match h.client.perform(&Request::new(Operation::DefaultProject)) {
-            Ok(body) => serde_json::from_slice::<serde_json::Value>(&body)
-                .ok()
-                .and_then(|v| v.get("id").and_then(|i| i.as_str()).map(str::to_string))
-                .unwrap_or_else(|| "default".into()),
-            Err(e) if e.kind == client::ErrorKind::Unauthorized => {
-                println!("project  record refused ({}); using default", e.message);
+        let project = match crate::api::Server::new(h.client.clone()).project_id_or_default() {
+            Ok(project) => project,
+            Err(e) if e.kind() == client::ErrorKind::Unauthorized => {
+                println!("project  record refused ({}); using default", e.message());
                 "default".into()
             }
             Err(e) => {
-                eprintln!("project  {e} [{:?}]", e.kind);
+                eprintln!("project  {e} [{:?}]", e.kind());
                 status = 1;
                 continue;
             }
         };
         println!("project  {project}");
-        match h
-            .client
-            .perform(&Request::new(Operation::Sandboxes).project(&project))
-            .and_then(|b| client::decode::<model::SandboxList>(Operation::Sandboxes, &b))
-        {
+        match crate::api::Api::new(h.client.clone(), project.clone()).sandboxes() {
             Ok(list) => {
                 println!("boxes    {}", list.sandboxes.len());
                 for b in &list.sandboxes {
@@ -105,7 +98,7 @@ pub(crate) fn probe() -> i32 {
                 }
             }
             Err(e) => {
-                eprintln!("boxes    {e} [{:?}]", e.kind);
+                eprintln!("boxes    {e} [{:?}]", e.kind());
                 status = 1;
             }
         }

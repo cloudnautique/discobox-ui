@@ -34,3 +34,8 @@ pub fn other(project: &str, id: &str, action: &str) -> Option<Request> {
 pub fn request(project: &str, id: &str, kind: Kind) -> Request {
     Request::new(Operation::BoxAction).project(project).sandbox(id).action(kind.id())
 }
+
+/// Sends a request that [`request`] or [`other`] built. The caller has already shown it is allowed.
+pub fn send(client: &crate::client::SharedClient, request: &Request) -> crate::client::Result<Vec<u8>> {
+    client.perform(request)
+}

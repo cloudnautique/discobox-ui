@@ -246,15 +246,13 @@ impl Onboarding {
         let Some(h) = cx.host(&target.host) else { return };
         let Some(project) = h.project_id.clone() else { return };
         let (client, generation, host, server) = (h.client.clone(), h.generation, h.id.clone(), h.server_key());
-        let mut request = Request::new(Operation::BoxAction).project(project).sandbox(&target.id).action("meta");
-        request.name = Some(name.to_owned());
-        request.tags = Some(tags.clone());
+        let (api, naming) = (crate::api::Api::new(client, project), (name.to_owned(), tags.clone()));
         if let Some(source) = manager.clone().filter(|s| s.attempt == self.attempt) {
             self.manager_meta = Some(MetaPending { source, target: target.clone(), name: name.to_owned(), tags });
         }
         let target = target.clone();
         cx.spawn(move || {
-            let result = client.perform(&request).map(drop);
+            let result = api.set_meta(&target.id, &naming.0, &naming.1).map_err(crate::client::ClientError::from);
             Msg::from(OnboardingMsg::Meta(Box::new(MetaReply { host, generation, server, target, manager, result })))
         });
     }

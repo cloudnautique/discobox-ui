@@ -67,7 +67,7 @@ impl Boxes {
             if let Some(n) = name {
                 req = req.named(n);
             }
-            let result = client.perform(&req).map(|_| ());
+            let result = crate::api::destroy::send(&client, &req).map(|_| ());
             BoxesMsg::Done { target, generation, action, sheet, result }.into()
         });
     }

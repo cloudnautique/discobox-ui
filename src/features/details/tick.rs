@@ -2,9 +2,8 @@
 
 use super::{Around, Details, DetailsMsg, Following};
 use crate::app::{BOOT_WINDOW, EXECS_TIMEOUT, Msg};
-use crate::client::{Operation, Request, decode};
 use crate::cx::{Cx, Effect};
-use crate::model::{ExecList, Sandbox, Screen};
+use crate::model::Sandbox;
 
 impl Following {
     /// Follow the selection, and read terminals and the screen when due.
@@ -114,9 +113,7 @@ impl Following {
             );
             cx.spawn(move || {
                 let began = std::time::Instant::now();
-                let result = c
-                    .perform(&Request::new(Operation::Execs).project(p).sandbox(&t.id))
-                    .and_then(|body| decode::<ExecList>(Operation::Execs, &body));
+                let result = crate::api::Api::new(c, p).execs(&t.id).map_err(crate::client::ClientError::from);
                 crate::diag::log(
                     "details",
                     format!(
@@ -141,9 +138,9 @@ impl Following {
                 cx.emit(Effect::ReadStarted(target.host.clone()));
             }
             cx.spawn(move || {
-                let result = client
-                    .perform(&Request::new(Operation::Screen).project(project).sandbox(&target.id).exec(&exec))
-                    .and_then(|body| decode::<Screen>(Operation::Screen, &body));
+                let result = crate::api::Api::new(client, project)
+                    .screen(&target.id, &exec)
+                    .map_err(crate::client::ClientError::from);
                 let host = target.host.clone();
                 let message = Msg::from(DetailsMsg::Screen { target, generation, exec, result });
                 Msg::ReadFinished { host, generation, scheduled, message: Box::new(message) }

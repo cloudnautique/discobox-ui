@@ -1,7 +1,7 @@
 //! Service inventory, local forwards and navigation to URLs printed by a box.
 
 use crate::app::{BoxRef, Msg, Presence, State};
-use crate::client::{Operation, Request, Result, decode};
+use crate::client::Result;
 use crate::model::Sandbox;
 use crate::port_forward::{Destination, Listener};
 use rune::Tx;
@@ -494,18 +494,17 @@ impl State {
             }
             let (c, p, b) = (client.clone(), project.clone(), sandbox.clone());
             self.jobs.spawn(move || {
-                let result = c
-                    .perform(&Request::new(Operation::Sandbox).project(p).sandbox(b))
-                    .and_then(|body| decode::<Sandbox>(Operation::Sandbox, &body))
+                let result = crate::api::Api::new(c, p)
+                    .sandbox(&b)
+                    .map_err(crate::client::ClientError::from)
                     .map(|b| if b.has_running_runtime() { ReportedPort::from_box(&b) } else { Vec::new() });
                 Msg::Services { slot, epoch, update: Update::Ports(result) }
             });
         }
         if read_services {
             self.jobs.spawn(move || {
-                let result = client
-                    .perform(&Request::new(Operation::Services).project(project).sandbox(sandbox))
-                    .and_then(|body| decode::<ServiceList>(Operation::Services, &body));
+                let result =
+                    crate::api::Api::new(client, project).services(&sandbox).map_err(crate::client::ClientError::from);
                 Msg::Services { slot, epoch, update: Update::Services(result) }
             });
         }

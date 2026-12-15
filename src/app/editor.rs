@@ -1,7 +1,7 @@
 //! Editor launch confirmation and navigation for links received from the OS.
 
 use super::{BoxRef, Connection, Msg, State};
-use crate::client::{Operation, Request, SharedClient, decode};
+use crate::client::SharedClient;
 use crate::editor::{self, CliFailure, Editor};
 use crate::model::{Lifecycle, Sandbox, SandboxList};
 use crate::net::{endpoint::Endpoint, peerid::PeerId};
@@ -319,18 +319,9 @@ impl State {
         self.jobs.spawn(move || {
             let result = (|| {
                 if start {
-                    client
-                        .perform(
-                            &Request::new(Operation::BoxAction)
-                                .project(&intent.project)
-                                .sandbox(&intent.target.id)
-                                .action("start"),
-                        )
-                        .map_err(|e| Stage::Error(e.message))?;
-                    let boxes: SandboxList = client
-                        .perform(&Request::new(Operation::Sandboxes).project(&intent.project))
-                        .and_then(|body| decode(Operation::Sandboxes, &body))
-                        .map_err(|e| Stage::Error(e.message))?;
+                    let api = crate::api::Api::new(client.clone(), intent.project.clone());
+                    api.start(&intent.target.id).map_err(|e| Stage::Error(e.message().to_owned()))?;
+                    let boxes: SandboxList = api.sandboxes().map_err(|e| Stage::Error(e.message().to_owned()))?;
                     if !boxes.sandboxes.iter().any(|b| b.id == intent.target.id && b.is_running()) {
                         return Err(Stage::Error(
                             "The box is still starting. Open it in the editor once it is running.".into(),
@@ -594,11 +585,9 @@ fn resolve_link(link: &Link, reader: Option<&str>, candidates: Vec<Candidate>) -
                         (
                             h,
                             scope.spawn(move || {
-                                h.client
-                                    .perform(&Request::new(Operation::ServerPeer))
-                                    .ok()
-                                    .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
-                                    .and_then(|value| value["peerId"].as_str().and_then(|id| PeerId::parse(id).ok()))
+                                crate::api::Server::new(h.client.clone())
+                                    .peer_id()
+                                    .and_then(|id| PeerId::parse(&id).ok())
                                     .is_some_and(|id| id.key() == peer.key())
                             }),
                         )
@@ -636,11 +625,8 @@ fn resolve_link(link: &Link, reader: Option<&str>, candidates: Vec<Candidate>) -
             host.name
         )
     };
-    let boxes: SandboxList = host
-        .client
-        .perform(&Request::new(Operation::Sandboxes).project(&host.project))
-        .and_then(|body| decode(Operation::Sandboxes, &body))
-        .map_err(|_| unavailable())?;
+    let boxes: SandboxList =
+        crate::api::Api::new(host.client.clone(), host.project.clone()).sandboxes().map_err(|_| unavailable())?;
     let mut boxes: Vec<_> =
         boxes.sandboxes.into_iter().filter(|b| b.status() != "Deleted" && b.id.starts_with(&link.box_id)).collect();
     if let Some(exact) = boxes.iter().position(|b| b.id == link.box_id) {
@@ -681,7 +667,7 @@ mod discovery_tests {
 
     fn editor_fixture() -> State {
         use crate::app::Host;
-        use crate::client::{Client, Result};
+        use crate::client::{Client, Request, Result};
         use std::sync::Arc;
 
         struct Fixture;

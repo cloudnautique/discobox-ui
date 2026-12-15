@@ -58,9 +58,9 @@ impl Onboarding {
 
     fn box_on(&self, v: &View, computer: &str) -> Option<(BoxRef, String)> {
         let found = |h: &Host, b: &Sandbox| (BoxRef::new(&h.id, &b.id), b.title().to_owned());
-        // A box this app made is recognised by its tag or the id it recorded, never by its name
-        // alone (an ordinary box can be called anything): a name-only match is offered to the
-        // person (`name_only`), and counts once they have chosen it.
+        // A box this app made is recognised by the ledger or the id it recorded, never by a tag or
+        // a name (any box can carry either): a tag or name match is offered to the person
+        // (`name_only`), and counts once they have chosen it.
         let is_one = |h: &Host, b: &Sandbox| self.owns_box(v, h, b);
         if let Some(a) = &self.agent
             && a.host == computer

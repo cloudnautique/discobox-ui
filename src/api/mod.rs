@@ -10,13 +10,17 @@
 mod approvals;
 mod boxes;
 pub mod destroy;
+mod read;
 mod secrets;
+mod tools;
 
 use crate::client::{ClientError, SharedClient};
 
 pub use approvals::{Approvals, Subject};
 pub use boxes::{Boxes, NewBox};
+pub use read::Server;
 pub use secrets::{Secret, Secrets};
+pub use tools::Recording;
 
 /// One project on one computer, as a feature asks things of it. Cheap to clone; made where a job is
 /// started and moved into the job.
@@ -49,6 +53,22 @@ impl Api {
     /// Whether this is the offline demo (nothing it does reaches a real server).
     pub fn is_demo(&self) -> bool {
         self.client.is_demo()
+    }
+
+    /// A request for this project, to be filled in and sent by a module of this one.
+    fn request(&self, operation: crate::client::Operation) -> crate::client::Request {
+        crate::client::Request::new(operation).project(&self.project)
+    }
+
+    /// Sends `request` and returns the answer's bytes.
+    fn send(&self, request: &crate::client::Request) -> Result<Vec<u8>> {
+        self.client.perform(request).map_err(ApiError::of)
+    }
+
+    /// Sends `request` and reads the answer as a `T`.
+    fn fetch<T: serde::de::DeserializeOwned>(&self, request: crate::client::Request) -> Result<T> {
+        let body = self.send(&request)?;
+        crate::client::decode(request.operation, &body).map_err(ApiError::unreadable_error)
     }
 
     pub(crate) fn client(&self) -> &SharedClient {
@@ -94,6 +114,16 @@ impl ApiError {
     /// In words, for the person.
     pub fn message(&self) -> &str {
         &self.error.message
+    }
+
+    /// What the transport called the failure (a refused sign-in is `Unauthorized`).
+    pub fn kind(&self) -> crate::client::ErrorKind {
+        self.error.kind
+    }
+
+    /// The answer came but could not be read.
+    pub fn is_unreadable(&self) -> bool {
+        self.class == Class::Unreadable
     }
 
     /// The HTTP status, when the server answered with one.

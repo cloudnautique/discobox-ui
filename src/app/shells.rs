@@ -1,7 +1,7 @@
 //! Shell tabs and split layout. A preview fetches the stored screen without attaching.
 
 use super::{BoxRef, Msg, State};
-use crate::client::{ClientError, Operation, Request, decode};
+use crate::client::ClientError;
 use crate::features::details::Preview;
 use crate::model::{Exec, Screen};
 use rune::TextEdit;
@@ -230,8 +230,8 @@ impl State {
         let split_with = split.then(|| self.shell_layout().and_then(|l| l.selected.clone())).flatten();
         self.shell_operations.insert(target.clone(), generation);
         self.jobs.spawn(move || {
-            let req = Request::new(Operation::NewShell).project(project).sandbox(&target.id);
-            let result = client.perform(&req).and_then(|body| decode(Operation::NewShell, &body));
+            let result =
+                crate::api::Api::new(client, project).new_shell(&target.id).map_err(crate::client::ClientError::from);
             Msg::Shell(Update::Created { target, generation, split_with, result })
         });
     }
@@ -311,8 +311,9 @@ impl State {
         }
         self.shell_operations.insert(target.clone(), generation);
         self.jobs.spawn(move || {
-            let req = Request::new(Operation::CloseShell).project(project).sandbox(&target.id).exec(&exec);
-            let result = client.perform(&req).map(|_| ());
+            let result = crate::api::Api::new(client, project)
+                .close_shell(&target.id, &exec)
+                .map_err(crate::client::ClientError::from);
             Msg::Shell(Update::Closed { target, generation, exec, result })
         });
     }

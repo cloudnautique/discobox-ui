@@ -1,9 +1,10 @@
 //! Independent task reads and the lead's focus and maximization state.
 
-use super::audit_tools::{Session, open_session, session_screen};
+use super::audit_tools::{Session, checked_session, session_screen};
 use super::{BoxRef, Msg, SidebarMode, State};
-use crate::client::{ClientError, Operation, Request, Result, decode};
-use crate::model::{Exec, ExecList, Screen};
+use crate::api::Api;
+use crate::client::{ClientError, Result};
+use crate::model::{Exec, Screen};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tab {
@@ -315,21 +316,18 @@ impl State {
             return;
         }
         self.jobs.spawn(move || {
-            let request = |op| Request::new(op).project(&project).sandbox(&target.id);
-            let result = client
-                .perform(&request(Operation::Execs))
-                .and_then(|body| decode::<ExecList>(Operation::Execs, &body))
-                .and_then(|list| {
-                    let exec = list
-                        .execs
-                        .into_iter()
-                        .filter(|e| e.tty && e.id != "primary")
-                        .min_by_key(|e| (!e.is_harness(), !e.primary))
-                        .ok_or_else(|| ClientError::new("No agent terminal is available for this task."))?;
-                    let screen = (!(live && exec.is_harness() && exec.is_running()))
-                        .then(|| session_screen(&client, &request(Operation::Screen).exec(&exec.id)));
-                    Ok(TerminalPreview { exec: Box::new(exec), screen })
-                });
+            let api = Api::new(client, project);
+            let result = api.execs(&target.id).map_err(ClientError::from).and_then(|list| {
+                let exec = list
+                    .execs
+                    .into_iter()
+                    .filter(|e| e.tty && e.id != "primary")
+                    .min_by_key(|e| (!e.is_harness(), !e.primary))
+                    .ok_or_else(|| ClientError::new("No agent terminal is available for this task."))?;
+                let screen = (!(live && exec.is_harness() && exec.is_running()))
+                    .then(|| session_screen(&api, &target.id, &exec.id));
+                Ok(TerminalPreview { exec: Box::new(exec), screen })
+            });
             Msg::Task(Box::new(Update { target, generation, ticket, content: PaneUpdate::Terminal(result) }))
         });
     }
@@ -338,17 +336,17 @@ impl State {
         let Some(target) = self.task_target(Tab::Changes).cloned() else { return };
         let Some(host) = self.host(&target.host).filter(|h| h.connection.is_connected()) else { return };
         let Some(project) = host.project_id.clone() else { return };
-        let (client, generation) = (host.client.clone(), host.generation);
+        let (api, generation) = (Api::new(host.client.clone(), project), host.generation);
         let pane = self.task_rail.surface.pane_mut().unwrap();
         if let Changes::Session(session) = &mut pane.changes {
-            if let Some(req) = session.request_screen(project) {
+            if let Some((box_id, exec)) = session.request_screen() {
                 let ticket = pane.changes_ticket;
                 self.jobs.spawn(move || {
                     Msg::Task(Box::new(Update {
                         target,
                         generation,
                         ticket,
-                        content: PaneUpdate::ChangesScreen(session_screen(&client, &req)),
+                        content: PaneUpdate::ChangesScreen(session_screen(&api, &box_id, &exec)),
                     }))
                 });
             }
@@ -363,27 +361,24 @@ impl State {
         pane.changes_ticket = ticket;
         let running = pane.running;
         self.jobs.spawn(move || {
-            let request = |op| Request::new(op).project(&project).sandbox(&target.id);
             let result = if running {
-                open_session(&client, &request(Operation::OpenTool).named("ai.discobox.diff")).map(Some)
+                checked_session(api.open_tool(&target.id, "ai.discobox.diff", None).map_err(ClientError::from))
+                    .map(Some)
             } else {
-                client
-                    .perform(&request(Operation::Execs))
-                    .and_then(|body| decode::<ExecList>(Operation::Execs, &body))
-                    .map(|list| {
-                        list.execs
-                            .into_iter()
-                            .rev()
-                            .find(|exec| {
-                                !exec.id.is_empty()
-                                    && exec.id != "primary"
-                                    && exec.tty
-                                    && !exec.primary
-                                    && exec.metadata.get("tool").is_some_and(|tool| tool == "ai.discobox.diff")
-                                    && exec.metadata.get("review").is_none_or(|review| review != "true")
-                            })
-                            .map(Box::new)
-                    })
+                api.execs(&target.id).map_err(ClientError::from).map(|list| {
+                    list.execs
+                        .into_iter()
+                        .rev()
+                        .find(|exec| {
+                            !exec.id.is_empty()
+                                && exec.id != "primary"
+                                && exec.tty
+                                && !exec.primary
+                                && exec.metadata.get("tool").is_some_and(|tool| tool == "ai.discobox.diff")
+                                && exec.metadata.get("review").is_none_or(|review| review != "true")
+                        })
+                        .map(Box::new)
+                })
             };
             Msg::Task(Box::new(Update { target, generation, ticket, content: PaneUpdate::Changes(result) }))
         });

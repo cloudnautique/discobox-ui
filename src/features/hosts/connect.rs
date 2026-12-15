@@ -1,9 +1,8 @@
 use super::*;
 use crate::app::Msg;
-use crate::client::{ErrorKind, Operation, Request, decode};
+use crate::client::ErrorKind;
 use crate::cx::{Cx, Effect};
 use crate::jobs::Scope;
-use crate::model::SandboxList;
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -67,10 +66,9 @@ impl Hosts {
             if retire_transport {
                 client.retire_transport();
             }
-            let result = client
-                .perform(&Request::new(Operation::DefaultProject))
-                .and_then(|body| decode::<Project>(Operation::DefaultProject, &body))
-                .map(|p| p.id)
+            let result = crate::api::Server::new(client.clone())
+                .project_id()
+                .map_err(ClientError::from)
                 // A client that may not read the project record (a box's own) still reaches it
                 // as `default`, the name the CLI uses; a real refusal resurfaces on the list.
                 .or_else(|e| if e.kind == ErrorKind::Unauthorized { Ok("default".to_string()) } else { Err(e) });
@@ -154,10 +152,8 @@ impl Hosts {
         }
         let (client, generation, host) = (h.client.clone(), h.generation, h.id.clone());
         cx.spawn(move || {
-            let result = client
-                .perform(&Request::new(Operation::Sandboxes).project(project))
-                .and_then(|body| decode::<SandboxList>(Operation::Sandboxes, &body))
-                .map(|l| l.sandboxes);
+            let result =
+                crate::api::Api::new(client, project).sandboxes().map_err(ClientError::from).map(|l| l.sandboxes);
             let message = Msg::Host(Scope::new(host.clone(), generation), HostMsg::Boxes(result));
             Msg::ReadFinished { host, generation, scheduled, message: Box::new(message) }
         });

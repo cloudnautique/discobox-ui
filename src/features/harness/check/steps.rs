@@ -22,18 +22,18 @@ pub(super) fn until<T>(timeout: &str, mut read: impl FnMut() -> Result<Option<T>
 }
 
 pub(super) fn primary_exec(client: &SharedClient, project: &str, id: &str) -> Result<Option<String>> {
-    let body = match client.perform(&Request::new(Operation::Execs).project(project).sandbox(id)) {
-        Ok(body) => body,
+    let list = match crate::api::Api::new(client.clone(), project).execs(id) {
+        Ok(list) => list,
+        // The answer came and can't be read: that is the check's failure.
+        Err(e) if e.is_unreadable() => return Err(e.into()),
         // Not running yet: the list isn't offered.
         Err(_) => return Ok(None),
     };
-    let list = decode::<ExecList>(Operation::Execs, &body)?;
     Ok(list.execs.into_iter().find(|e| e.primary && e.status == "running").map(|e| e.id))
 }
 
 pub(super) fn screen(client: &SharedClient, project: &str, id: &str, exec: &str) -> Result<Screen> {
-    let body = client.perform(&Request::new(Operation::Screen).project(project).sandbox(id).exec(exec))?;
-    decode(Operation::Screen, &body)
+    Ok(crate::api::Api::new(client.clone(), project).screen(id, exec)?)
 }
 
 pub(super) fn text(screen: &Screen) -> Vec<String> {
@@ -77,15 +77,12 @@ pub(super) fn run_step(
             let created = crate::api::Api::new(client.clone(), project.to_owned()).boxes().create(new)?;
             // Named and tagged so it can be told apart while it exists, and found and removed if
             // the app stops before it does; a failed rename changes nothing.
-            let mut meta = Request::new(Operation::BoxAction).project(project).sandbox(&created.id).action("meta");
-            meta.name = Some(BOX_NAME.to_owned());
-            meta.tags = Some(BTreeMap::from([(TAG.to_owned(), tag_value(chrono::Utc::now().timestamp()))]));
-            let _ = client.perform(&meta);
+            let tags = BTreeMap::from([(TAG.to_owned(), tag_value(chrono::Utc::now().timestamp()))]);
+            let _ = crate::api::Api::new(client.clone(), project).set_meta(&created.id, BOX_NAME, &tags);
             Ok(Seen { text: created.id.clone(), box_id: Some(created.id) })
         }
         1 => until("The harness didn't start within 90 seconds.", || {
-            let body = client.perform(&Request::new(Operation::Sandbox).project(project).sandbox(box_id))?;
-            let b = decode::<Sandbox>(Operation::Sandbox, &body)?;
+            let b = crate::api::Api::new(client.clone(), project).sandbox(box_id)?;
             if b.runtime.state == "failed" {
                 return Err(crate::client::ClientError::new("The box failed to start."));
             }

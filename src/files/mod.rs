@@ -7,10 +7,10 @@ pub(crate) mod transfer;
 pub use drag::Status as DragStatus;
 
 use crate::app::{BoxRef, Msg, State};
+use crate::client::Result;
 use crate::client::files::{Entry, Listing, Progress};
-use crate::client::{Operation, Request, Result, decode};
 use crate::jobs::Task;
-use crate::model::{Exec, ExecList};
+use crate::model::Exec;
 use crate::net::transport::runtime;
 use rune::{TextEdit, Tx};
 use std::collections::BTreeSet;
@@ -176,12 +176,10 @@ impl State {
                 && let Some(host) = self.host(&identity.target.host)
             {
                 let client = host.client.clone();
-                let request = Request::new(Operation::Execs)
-                    .project(host.project_id.clone().unwrap())
-                    .sandbox(&identity.target.id);
+                let api = crate::api::Api::new(client, host.project_id.clone().unwrap());
                 let sequence = self.files.sequence;
                 self.jobs.spawn(move || {
-                    let list = client.perform(&request).and_then(|body| decode::<ExecList>(Operation::Execs, &body));
+                    let list = api.execs(&identity.target.id);
                     let source = source_directory(list.as_ref().map_or(&[][..], |list| list.execs.as_slice()));
                     Msg::Files { identity, sequence, update: FilesUpdate::Source(source) }
                 });

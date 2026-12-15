@@ -7,7 +7,7 @@
 use super::Action;
 use crate::api;
 use crate::app::BoxRef;
-use crate::client::{Operation, Request, Result, SharedClient, decode};
+use crate::client::{Request, Result, SharedClient};
 use crate::cx::Cx;
 use crate::model::Sandbox;
 use std::time::{Duration, Instant};
@@ -161,12 +161,9 @@ pub(crate) fn remove_blocking(client: &SharedClient, project: &str, removal: &Au
     let target = BoxRef::new("", box_id);
     let action = |action: Action| {
         let request = request(project, &target, action, Some(confirmed)).expect("confirmed");
-        client.perform(&request)
+        crate::api::destroy::send(client, &request)
     };
-    let read = || -> Result<Sandbox> {
-        let body = client.perform(&Request::new(Operation::Sandbox).project(project).sandbox(box_id))?;
-        decode::<Sandbox>(Operation::Sandbox, &body)
-    };
+    let read = || -> Result<Sandbox> { Ok(crate::api::Api::new(client.clone(), project).sandbox(box_id)?) };
     if !read()?.is_archived() {
         action(Action::Archive)?;
     }

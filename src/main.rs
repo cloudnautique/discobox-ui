@@ -45,7 +45,7 @@ mod window_fit;
 mod work;
 
 use app::{Host, State};
-use client::{Client, DemoClient, Operation, Request};
+use client::{Client, DemoClient, Request};
 pub(crate) use input::*;
 use keys::{AppAction, Command, LeaderOutcome};
 pub(crate) use menus::app_menu;

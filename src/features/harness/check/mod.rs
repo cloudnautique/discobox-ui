@@ -9,9 +9,9 @@
 
 use super::{Harness, HarnessMsg};
 use crate::app::Msg;
-use crate::client::{Operation, Request, Result, SharedClient, decode};
+use crate::client::{Result, SharedClient};
 use crate::cx::Cx;
-use crate::model::{ExecList, Sandbox, Screen};
+use crate::model::Screen;
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 

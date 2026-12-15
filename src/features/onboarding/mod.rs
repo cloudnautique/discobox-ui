@@ -4,7 +4,7 @@
 
 use crate::api::{Api, NewBox};
 use crate::app::{BoxRef, Host, Msg};
-use crate::client::{Operation, Request, Result};
+use crate::client::Result;
 use crate::cx::{Cx, Effect, View};
 use crate::features::github::{Command, Github};
 use crate::features::harness::HarnessConfig;
