@@ -236,7 +236,7 @@ reported.* when there are none. *Maximize agent* and *Hide tasks* sit at the end
 | Tab | Shows |
 | --- | --- |
 | Terminal | The task's agent, attached while live terminals are on, else its screen (*Preview · read-only*, or *Saved terminal state · Read only* for a stopped box) |
-| Files | The task's files. For a stopped one, its last listing, *Saved file listing · Read only*: no row opens, uploads or drags |
+| Files | The task's files. If the box stops while this tab shows, the listing stays, *Saved file listing · Read only*: no row opens, uploads or drags. It goes with the tab: leaving it, or opening an already stopped task, leaves *Start this box to open its files.* |
 | Changes | Its review session, or *Start this box to open its changes.* |
 | Services | Its services, drawn as the panel's are (§3) |
 
