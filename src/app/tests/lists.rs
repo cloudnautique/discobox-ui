@@ -328,7 +328,7 @@ fn work_families_are_shared_until_their_inputs_change() {
     assert!(!Rc::ptr_eq(&approvals_changed, &s.work_families()));
 
     let scoped = s.work_families();
-    s.report_deadline.set(Some((s.inventory_revision, crate::activity::now() - 1.0)));
+    s.report_deadline.set(Some((s.hosts.revision(), crate::activity::now() - 1.0)));
     assert!(s.tick(s.now));
     assert!(!Rc::ptr_eq(&scoped, &s.work_families()));
 }

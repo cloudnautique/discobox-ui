@@ -94,7 +94,7 @@ fn restore_and_purge_use_the_confirmation_sheet_and_bulk_purge_takes_the_ticked_
 fn two_computers_with_archived_boxes() -> State {
     let mut s = shell();
     let client = std::sync::Arc::new(crate::client::DemoClient::new(false).without_managers());
-    s.hosts.push(crate::app::Host::new("lab", "Lab", "demo://lab", true, client));
+    s.hosts.add(crate::app::Host::new("lab", "Lab", "demo://lab", true, client));
     s.connect_all();
     for t in 0..8 {
         s.tick(f64::from(t));

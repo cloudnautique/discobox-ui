@@ -490,13 +490,7 @@ impl State {
                     Ok(box_) => {
                         self.new_box = None;
                         let target = BoxRef::new(&host, &box_.id);
-                        if let Some(h) = self.edit_host_inventory(&host) {
-                            h.boxes.retain(|b| b.id != box_.id);
-                            if h.refreshing {
-                                h.created_during_refresh.push((*box_).clone());
-                            }
-                            h.boxes.push(*box_);
-                        }
+                        self.hosts.box_created(&host, *box_);
                         if self.prefs.scope.as_ref().is_some_and(|scope| scope != &host) {
                             self.set_scope(Some(host.clone()));
                         }

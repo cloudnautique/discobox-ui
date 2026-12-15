@@ -1,4 +1,5 @@
 use super::*;
+use crate::client::ErrorKind;
 
 #[test]
 fn show_boxes_from_settings_scopes_the_workspace_and_requests_a_single_window_handoff() {
@@ -391,7 +392,7 @@ fn network_hint_retires_the_interrupted_transport_and_resubscribes_to_events() {
     let mut s = connected(vec![Host::new("sleeping", "Sleeping", "x", false, interrupted.clone())], Prefs::default());
     let generation = s.host("sleeping").unwrap().generation;
     assert_eq!(interrupted.streams.load(SeqCst), 1);
-    s.hosts.push(Host::new("disconnected", "Disconnected", "x", false, untouched.clone()));
+    s.hosts.add(Host::new("disconnected", "Disconnected", "x", false, untouched.clone()));
     s.disconnect("disconnected");
     interrupted.stale.store(true, SeqCst);
     s.refresh();

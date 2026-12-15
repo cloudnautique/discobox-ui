@@ -61,7 +61,7 @@ fn two_computers() -> Settings {
     use crate::app::Host;
     let mut s = State::new(vec![crate::hosts::demo()], Prefs::default());
     let client = std::sync::Arc::new(crate::client::DemoClient::new(false));
-    s.hosts.push(Host::new("lab", "Lab", "discobox://d1-lab", false, client));
+    s.hosts.add(Host::new("lab", "Lab", "discobox://d1-lab", false, client));
     s.prefs.saved_connections = vec![crate::prefs::ConnectionProfile {
         name: "Lab".into(),
         endpoint: "discobox://d1-lab".into(),

@@ -72,6 +72,19 @@ pub enum Effect {
     ToggleFiles,
     /// The keyboard goes to the selected box's agent terminal.
     FocusAgent,
+    /// A computer's connection was replaced or ended: what hung on the old one (box actions in
+    /// flight, a request being answered, terminal reads) is let go.
+    HostLink { host: String, disconnected: bool },
+    /// A computer's inventory landed or changed: the selection, notifications and Home catch up.
+    InventoryRead { host: String, now: f64 },
+    /// A computer's list changed in a way the approvals queue should look at.
+    ApprovalsInventory { host: String, now: f64 },
+    /// A computer's project is known: notifications can subscribe to it.
+    HostProject { host: String, project: String },
+    /// Scope the sidebar to one computer.
+    ScopeTo(String),
+    /// Computers were dropped from the list: what pointed at them is let go.
+    HostsDropped,
     /// Asks for itself again: only for the test of the depth limit.
     #[cfg(test)]
     Cycle,
@@ -265,6 +278,27 @@ impl<'a> Cx<'a> {
         }
     }
 
+    pub fn presence(&self) -> Presence {
+        self.presence
+    }
+
+    pub fn selected(&self) -> Option<&BoxRef> {
+        self.selected
+    }
+
+    /// A way to deliver a message to the app from any thread.
+    pub fn publisher(&self) -> impl Fn(Msg) + Send + Sync + use<> {
+        self.jobs.publisher()
+    }
+
+    /// Runs a long-lived task; None where jobs run inline (tests).
+    pub fn spawn_task(
+        &self,
+        work: impl std::future::Future<Output = ()> + Send + 'static,
+    ) -> Option<crate::jobs::Task> {
+        self.jobs.spawn_task(work)
+    }
+
     pub fn hosts(&self) -> &[Host] {
         self.hosts
     }
@@ -333,24 +367,28 @@ impl<'a> Cx<'a> {
 #[macro_export]
 macro_rules! cx {
     ($state:expr) => {
-        $crate::cx!(@build $state, Some(&$state.harness), Some(&$state.approvals), Some(&$state.shell))
+        $crate::cx!(@build $state, &$state.hosts, Some(&$state.harness), Some(&$state.approvals), Some(&$state.shell))
     };
     // For the harness feature's own calls, which hold `&mut` to it: it isn't lent to itself.
     ($state:expr, without_harness) => {
-        $crate::cx!(@build $state, None, Some(&$state.approvals), Some(&$state.shell))
+        $crate::cx!(@build $state, &$state.hosts, None, Some(&$state.approvals), Some(&$state.shell))
     };
     // Likewise for the approvals feature.
     ($state:expr, without_approvals) => {
-        $crate::cx!(@build $state, Some(&$state.harness), None, Some(&$state.shell))
+        $crate::cx!(@build $state, &$state.hosts, Some(&$state.harness), None, Some(&$state.shell))
     };
     // Likewise for the shell feature.
     ($state:expr, without_shell) => {
-        $crate::cx!(@build $state, Some(&$state.harness), Some(&$state.approvals), None)
+        $crate::cx!(@build $state, &$state.hosts, Some(&$state.harness), Some(&$state.approvals), None)
     };
-    (@build $state:expr, $harness:expr, $approvals:expr, $shell:expr) => {
+    // Likewise for the hosts feature: it reads its own list, so the `Cx` lends none.
+    ($state:expr, without_hosts) => {
+        $crate::cx!(@build $state, &[], Some(&$state.harness), Some(&$state.approvals), Some(&$state.shell))
+    };
+    (@build $state:expr, $hosts:expr, $harness:expr, $approvals:expr, $shell:expr) => {
         $crate::cx::Cx::new(
             $state.now,
-            &$state.hosts,
+            $hosts,
             $shell,
             $state.files.visible,
             $approvals,

@@ -4,7 +4,7 @@ use super::*;
 fn two_computers_for_onboarding() -> State {
     let mut s = shell();
     let client = std::sync::Arc::new(crate::client::DemoClient::new(false).without_managers());
-    s.hosts.push(crate::app::Host::new("lab", "Lab", "demo://lab", true, client));
+    s.hosts.add(crate::app::Host::new("lab", "Lab", "demo://lab", true, client));
     s.connect_all();
     for t in 0..10 {
         s.tick(f64::from(t));

@@ -370,7 +370,7 @@ fn on_power(s: &mut State, event: PowerEvent, _: &mut Tx) {
 /// What the main window's demo would send Settings, for its scenes.
 fn demo_snapshot() -> settings::Snapshot {
     let mut s = State::new(vec![hosts::demo()], Prefs::default());
-    s.hosts.push(Host::new("lab", "Lab", "discobox://d1-lab", false, Arc::new(DemoClient::new(false))));
+    s.hosts.add(Host::new("lab", "Lab", "discobox://d1-lab", false, Arc::new(DemoClient::new(false))));
     s.prefs.saved_connections = vec![prefs::ConnectionProfile {
         name: "Lab".into(),
         endpoint: "discobox://d1-lab".into(),
@@ -489,7 +489,7 @@ fn pool_scene_with(s: &mut State, network: bool, clear: bool, start: bool) {
 }
 
 fn demo_scene(s: &mut State) {
-    s.hosts = vec![hosts::demo()];
+    s.hosts.replace(vec![hosts::demo()]);
     s.prefs = Prefs::default();
     // `DISCOBOX_SNAP_APPEARANCE=light|dark` picks the theme of a `--snap` scene.
     if flag("snap").is_some()
@@ -511,7 +511,7 @@ fn demo_scene(s: &mut State) {
 /// The managers shell over a sign-in that leads nothing, as this box's own identity is on a real
 /// server: harnesses, requests and files are refused.
 fn refused_scene(s: &mut State) {
-    s.hosts = vec![hosts::demo_refused()];
+    s.hosts.replace(vec![hosts::demo_refused()]);
     s.own_box = None;
     s.prefs = Prefs::default();
     s.prefs.shell_layout = prefs::ShellLayout::Managers;
@@ -618,7 +618,7 @@ fn home_card_scene(s: &mut State) {
 
 fn home_scene(s: &mut State) {
     managers_scene(s, None);
-    s.hosts.push(Host::new("lab", "Lab", "discobox://lab", false, Arc::new(DemoClient::new(false))));
+    s.hosts.add(Host::new("lab", "Lab", "discobox://lab", false, Arc::new(DemoClient::new(false))));
     s.jobs.set_inline(true);
     s.connect("lab");
     s.tick(0.0);
@@ -1078,7 +1078,7 @@ fn main() {
                 // the sidebar says the other's stay ticked.
                 managers_scene(s, Some("demo-ui"));
                 let client = Arc::new(DemoClient::new(false).without_managers());
-                s.hosts.push(Host::new("lab", "Lab", "demo://lab", true, client));
+                s.hosts.add(Host::new("lab", "Lab", "demo://lab", true, client));
                 s.jobs.set_inline(true);
                 s.connect_all();
                 for _ in 0..8 {
@@ -1117,7 +1117,13 @@ fn main() {
             ("shell-home-quiet", |s| {
                 // Nothing waits: no requests and no box in error, and nothing has changed yet.
                 managers_scene(s, None);
-                s.hosts = vec![Host::new("demo", "Demo computer", "demo://", true, Arc::new(DemoClient::new(false)))];
+                s.hosts.replace(vec![Host::new(
+                    "demo",
+                    "Demo computer",
+                    "demo://",
+                    true,
+                    Arc::new(DemoClient::new(false)),
+                )]);
                 s.prefs.discobox_refresh_policy.manual = true;
                 s.jobs.set_inline(true);
                 s.connect_all();
@@ -1148,7 +1154,12 @@ fn main() {
                 managers_scene(s, None);
                 s.open_home();
                 // No managers yet, and the harness the demo has is set up: step 1 is done.
-                s.hosts[0].boxes.retain(|b| !features::managers::is_manager(b) && b.parent_sandbox_id.is_none());
+                s.hosts
+                    .each_edit()
+                    .next()
+                    .unwrap()
+                    .boxes
+                    .retain(|b| !features::managers::is_manager(b) && b.parent_sandbox_id.is_none());
             }),
             ("shell-home-none-ready", |s| {
                 managers_scene(s, None);
@@ -1165,7 +1176,7 @@ fn main() {
                 // the manager runs, offers the other computer, and says where the old box is.
                 managers_scene(s, None);
                 let client = Arc::new(DemoClient::new(false).without_managers());
-                s.hosts.push(Host::new("lab", "Lab", "demo://lab", true, client));
+                s.hosts.add(Host::new("lab", "Lab", "demo://lab", true, client));
                 s.jobs.set_inline(true);
                 s.connect_all();
                 for _ in 0..10 {
@@ -1253,7 +1264,7 @@ fn main() {
                 }
                 s.jobs.set_inline(false);
                 if let Some(agent) = s.onboarding.agent().clone() {
-                    for h in s.hosts.iter_mut() {
+                    for h in s.hosts.each_edit() {
                         for b in h.boxes.iter_mut().filter(|b| b.id == agent.id) {
                             b.runtime.display_state = Some("stopped".into());
                             b.runtime.runtime_state = Some("stopped".into());
@@ -1625,7 +1636,7 @@ fn main() {
                 task_scene(s);
                 let client = client::DemoClient::new(false);
                 client.set_worker_approval_pending(true);
-                s.hosts[0].client = std::sync::Arc::new(client);
+                s.hosts.each_edit().next().unwrap().client = std::sync::Arc::new(client);
                 s.refresh_approvals();
                 s.open_task(app::BoxRef::new("demo", "demo-api"));
                 s.tick(0.0);
@@ -1799,7 +1810,7 @@ fn main() {
             }),
             ("two-computers", |s| {
                 demo_scene(s);
-                s.hosts.push(Host::new("lab", "Lab", "discobox://lab", false, Arc::new(DemoClient::new(false))));
+                s.hosts.add(Host::new("lab", "Lab", "discobox://lab", false, Arc::new(DemoClient::new(false))));
                 s.jobs.set_inline(true);
                 s.connect("lab");
                 s.tick(0.0);
@@ -1817,7 +1828,7 @@ fn main() {
                         .step(net::diagnosis::Step::KeyRead))
                     }
                 }
-                s.hosts.push(Host::new("lab", "Lab", "discobox://d1-dtztd73", false, Arc::new(Locked)));
+                s.hosts.add(Host::new("lab", "Lab", "discobox://d1-dtztd73", false, Arc::new(Locked)));
                 s.jobs.set_inline(true);
                 s.connect("lab");
                 s.tick(0.0);
@@ -1834,7 +1845,7 @@ fn main() {
                         .kind(client::ErrorKind::Transport))
                     }
                 }
-                s.hosts.push(Host::new("lab", "Lab", "discobox://lab", false, Arc::new(Down)));
+                s.hosts.add(Host::new("lab", "Lab", "discobox://lab", false, Arc::new(Down)));
                 s.jobs.set_inline(true);
                 s.connect("lab");
                 s.tick(0.0);

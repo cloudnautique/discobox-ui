@@ -202,7 +202,7 @@ impl State {
     pub fn poll_notifications(&mut self, now: f64) {
         let approvals = self.prefs.approval_notifications_enabled && !self.prefs.discobox_refresh_policy.manual;
         let boxes = self.prefs.box_attention_notifications_enabled;
-        for h in self.hosts.iter_mut().filter(|h| ready(h)) {
+        for h in self.hosts.each_mut().filter(|h| ready(h)) {
             let notices = h.notifications.retries(now, boxes, approvals);
             if !notices.is_empty() {
                 queue(&mut self.notification_worker, &self.jobs, h, notices.into());
@@ -222,7 +222,7 @@ impl State {
 
     pub fn apply_notification(&mut self, reply: Reply, now: f64) {
         let Reply { host, generation, failures } = reply;
-        let Some(h) = self.hosts.iter_mut().find(|h| h.id == host && h.generation == generation && ready(h)) else {
+        let Some(h) = self.hosts.each_mut().find(|h| h.id == host && h.generation == generation && ready(h)) else {
             return;
         };
         for (key, title) in failures {
@@ -235,7 +235,7 @@ impl State {
     }
 
     pub(crate) fn approval_notices_changed(&mut self, host: &str, now: f64) {
-        let Some(h) = self.hosts.iter_mut().find(|h| h.id == host && ready(h)) else { return };
+        let Some(h) = self.hosts.each_mut().find(|h| h.id == host && ready(h)) else { return };
         h.notifications.approvals_checked = true;
         if self.prefs.approval_notifications_enabled && !self.prefs.discobox_refresh_policy.manual {
             let computer = activity::clean_text(&h.name, 100);
@@ -252,7 +252,7 @@ impl State {
             return;
         }
         let approval_alerts = self.prefs.approval_notifications_enabled && !self.prefs.discobox_refresh_policy.manual;
-        let Some(h) = self.hosts.iter_mut().find(|h| h.id == host && ready(h)) else { return };
+        let Some(h) = self.hosts.each_mut().find(|h| h.id == host && ready(h)) else { return };
         h.notifications.inventory_checked = true;
         let mut changes = box_notices(h, &self.approvals, approval_alerts, activity::now());
         changes.post.extend(h.notifications.retries(now, true, false));
@@ -265,14 +265,14 @@ impl State {
         if boxes && approvals {
             return;
         }
-        for h in &mut self.hosts {
+        for h in self.hosts.each_mut() {
             let withdraw = h.notifications.withdraw_where(|key| !HostNotices::enabled(key, boxes, approvals));
             queue(&mut self.notification_worker, &self.jobs, h, Changes { withdraw, ..Default::default() });
         }
     }
 
     pub fn notification_project(&mut self, host: &str, project: &str) {
-        if let Some(h) = self.hosts.iter_mut().find(|h| h.id == host)
+        if let Some(h) = self.hosts.each_mut().find(|h| h.id == host)
             && h.notifications.project.as_deref() != Some(project)
         {
             let withdraw = h.notifications.withdraw_where(|_| true);
@@ -282,7 +282,7 @@ impl State {
     }
 
     pub fn clear_host_notifications(&mut self, host: &str) {
-        if let Some(h) = self.hosts.iter_mut().find(|h| h.id == host) {
+        if let Some(h) = self.hosts.each_mut().find(|h| h.id == host) {
             let withdraw = h.notifications.withdraw_where(|_| true);
             queue(&mut self.notification_worker, &self.jobs, h, Changes { withdraw, ..Default::default() });
         }

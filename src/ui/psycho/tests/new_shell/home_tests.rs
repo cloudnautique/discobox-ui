@@ -92,7 +92,7 @@ fn home_draws_on_real_shaped_data_however_thin() {
 fn home_draws_with_a_second_computer() {
     let mut s = home_ready();
     let client = std::sync::Arc::new(crate::client::DemoClient::new(false).without_managers());
-    s.hosts.push(crate::app::Host::new("lab", "Lab", "demo://lab", true, client));
+    s.hosts.add(crate::app::Host::new("lab", "Lab", "demo://lab", true, client));
     s.connect_all();
     for t in 0..8 {
         s.tick(f64::from(t));
@@ -276,7 +276,7 @@ fn home_columns_end_on_the_same_line() {
             s.jobs.set_inline(true);
             for lab in 0..labs {
                 let id = format!("lab{lab}");
-                s.hosts.push(crate::Host::new(
+                s.hosts.add(crate::Host::new(
                     &id,
                     "Lab",
                     "discobox://lab",

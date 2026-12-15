@@ -12,6 +12,7 @@ mod boxes_glue;
 pub mod editor;
 mod harness_glue;
 mod home_glue;
+mod hosts_glue;
 mod managers_glue;
 pub mod new_box;
 mod onboard;
@@ -20,23 +21,20 @@ pub mod shells;
 pub mod task_rail;
 pub(crate) mod terminal;
 
-use crate::client::{ClientError, ErrorKind, Operation, Request, SharedClient, decode};
+use crate::client::{ClientError, Operation, Request, decode};
 use crate::features::onboarding;
 use crate::jobs::{Jobs, Scope};
 pub mod pool_resources;
+pub use crate::features::hosts::{Connection, Host, HostMsg};
 use crate::keys::{AppShortcuts, CommandBindings, Leader};
-use crate::model::{Exec, ExecList, Lifecycle, Sandbox, SandboxList, Screen};
+use crate::model::{Exec, ExecList, Lifecycle, Sandbox, Screen};
 use crate::prefs::{Grouping, Prefs};
 use crate::work::{self, WorkState};
 use rune::TextEdit;
-use serde::Deserialize;
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
 
-/// Recovery waits between attempts after a transport failure (§5.4), before jitter.
-const BACKOFF: [f64; 5] = [2.0, 4.0, 8.0, 16.0, 30.0];
-const MAX_FAILURES: u32 = 20;
 /// A selected scope re-reads an inventory older than this.
 const STALE_SECONDS: f64 = 5.0;
 /// A read the server refused for this sign-in is asked again after this long.
@@ -48,48 +46,6 @@ const BOOT_POLL: f64 = 2.0;
 const EXECS_TIMEOUT: f64 = 20.0;
 /// Preferences are written this long after the last change.
 const SAVE_DELAY: f64 = 0.6;
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum Connection {
-    Connecting,
-    Connected,
-    /// A transport failure; recovery retries on its own at `retry_at` (infinite while a retry
-    /// is in flight).
-    Recovering {
-        error: String,
-        retry_at: f64,
-    },
-    /// A failure recovery won't retry (refused, certificate, protocol): it needs the person.
-    NeedsAction(String),
-    /// The person disconnected this computer.
-    Disconnected,
-}
-
-impl Connection {
-    pub fn is_connected(&self) -> bool {
-        matches!(self, Connection::Connected)
-    }
-
-    /// The connection badge's text (§2.17).
-    pub fn badge(&self, demo: bool) -> &'static str {
-        match self {
-            Connection::Connected if demo => "Demo",
-            Connection::Connected => "Connected",
-            Connection::Connecting => "Connecting…",
-            Connection::Recovering { retry_at, .. } if retry_at.is_infinite() => "Retrying…",
-            Connection::Recovering { .. } => "Reconnecting…",
-            Connection::NeedsAction(_) => "Connection issue",
-            Connection::Disconnected => "Disconnected",
-        }
-    }
-
-    pub fn error(&self) -> Option<&str> {
-        match self {
-            Connection::Recovering { error, .. } | Connection::NeedsAction(error) => Some(error),
-            _ => None,
-        }
-    }
-}
 
 /// How present the window is, which sets how often hosts are polled (§5.3).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -191,92 +147,6 @@ impl BoxRef {
     }
 }
 
-/// One computer the app talks to.
-pub struct Host {
-    pub id: String,
-    pub name: String,
-    /// The canonical address (`unix:///…`, `discobox://d1-…`, `https://…`).
-    pub address: String,
-    pub local: bool,
-    pub client: SharedClient,
-    pub connection: Connection,
-    /// The error that put the connection in trouble, for Diagnostics: which step failed.
-    pub failure: Option<ClientError>,
-    pub project_id: Option<String>,
-    pub boxes: Vec<Sandbox>,
-    pub loaded: bool,
-    /// How the host's client was configured (address, relays, direct-only); a change to it in
-    /// Settings replaces the client.
-    pub config: String,
-    pub editor_server: Option<crate::editor::Server>,
-    pub(crate) generation: u64,
-    pub reads: crate::read_counts::ReadCounts,
-    refreshing: bool,
-    events: crate::event_inventory::EventInventory,
-    created_during_refresh: Vec<Sandbox>,
-    next_refresh: f64,
-    last_read: f64,
-    failures: u32,
-    pub notifications: crate::notifications::HostNotices,
-}
-
-impl Host {
-    /// Which step of connecting failed, the route tried and the error, to read or send back.
-    pub fn diagnosis(&self) -> Option<String> {
-        self.failure.as_ref().map(|e| crate::net::diagnosis::report(&self.address, e))
-    }
-
-    pub fn new(
-        id: impl Into<String>,
-        name: impl Into<String>,
-        address: impl Into<String>,
-        local: bool,
-        client: SharedClient,
-    ) -> Host {
-        Host {
-            id: id.into(),
-            name: name.into(),
-            address: address.into(),
-            local,
-            client,
-            connection: Connection::Connecting,
-            failure: None,
-            project_id: None,
-            boxes: Vec::new(),
-            loaded: false,
-            config: String::new(),
-            editor_server: None,
-            generation: 0,
-            reads: Default::default(),
-            refreshing: false,
-            events: Default::default(),
-            created_during_refresh: Vec::new(),
-            next_refresh: 0.0,
-            last_read: f64::NEG_INFINITY,
-            failures: 0,
-            notifications: Default::default(),
-        }
-    }
-
-    pub fn is_demo(&self) -> bool {
-        self.client.is_demo()
-    }
-
-    pub fn find(&self, id: &str) -> Option<&Sandbox> {
-        self.boxes.iter().find(|b| b.id == id)
-    }
-
-    /// Seconds until the next retry, for the banner's countdown.
-    pub fn retry_in(&self, now: f64) -> Option<u64> {
-        match &self.connection {
-            Connection::Recovering { retry_at, .. } if retry_at.is_finite() => {
-                Some((retry_at - now).max(0.0).ceil() as u64)
-            }
-            _ => None,
-        }
-    }
-}
-
 /// The selected box's terminals and the screen of the one shown. Screens are read with
 /// `/screen`, which never attaches, resizes, wakes a box or counts as activity.
 pub struct Details {
@@ -358,20 +228,6 @@ impl Details {
         let id = self.exec.as_ref()?;
         self.execs.iter().find(|e| &e.id == id)
     }
-}
-
-#[derive(Deserialize)]
-struct Project {
-    id: String,
-}
-
-/// What a job for one connection of a computer brings back (see `Msg::Host`).
-pub enum HostMsg {
-    Project(Result<String, ClientError>),
-    Boxes(Result<Vec<Sandbox>, ClientError>),
-    Events(crate::client::events::Update),
-    /// The server's GitHub credentials, for naming the one a request would use on Home.
-    HomeSecrets(Vec<crate::features::home::Credential>),
 }
 
 pub enum Msg {
@@ -479,8 +335,8 @@ pub struct State {
     /// Harness checks and sign-in.
     pub harness: crate::features::harness::Harness,
     pub pool_resources: Option<pool_resources::Resources>,
-    pub hosts: Vec<Host>,
-    inventory_revision: u64,
+    /// The computers: their connections and what they list.
+    pub hosts: crate::features::hosts::Hosts,
     activity_revision: u64,
     report_deadline: Cell<Option<(u64, f64)>>,
     work_cache: RefCell<Option<WorkCache>>,
@@ -498,8 +354,6 @@ pub struct State {
     pub selected: Option<BoxRef>,
     /// The selection allowed to attach after a direct pick or a successful Start.
     pub(crate) live_selection: Option<BoxRef>,
-    /// The reconnect countdowns last reported as a change, so an unchanged second isn't one.
-    countdown_shown: Vec<(String, u64)>,
     pub details: Option<Details>,
     pub task_rail: task_rail::TaskRail,
     terminal: Option<terminal::Pane>,
@@ -550,8 +404,6 @@ pub struct State {
     pub title: String,
     /// What the Settings window was last sent, so it's sent only what changed.
     pub settings_sent: Option<crate::settings::Snapshot>,
-    settings_connect: Option<(String, u64)>,
-    settings_boxes_ready: bool,
     pub chooser: Option<Chooser>,
     /// The Commands sheet (Workspace Help, §3.4) is showing.
     pub commands_open: bool,
@@ -582,8 +434,7 @@ impl State {
             github: Default::default(),
             onboarding: Default::default(),
             harness: Default::default(),
-            hosts,
-            inventory_revision: 0,
+            hosts: crate::features::hosts::Hosts::new(hosts),
             activity_revision: 0,
             report_deadline: Cell::new(None),
             work_cache: Default::default(),
@@ -598,7 +449,6 @@ impl State {
             window_focused: true,
             selected: None,
             live_selection: None,
-            countdown_shown: Vec::new(),
             details: None,
             task_rail: Default::default(),
             editor: Default::default(),
@@ -641,8 +491,6 @@ impl State {
             now: 0.0,
             title: String::new(),
             settings_sent: None,
-            settings_connect: None,
-            settings_boxes_ready: false,
             chooser: None,
             commands_open: false,
             snap_kit: false,
@@ -666,15 +514,6 @@ impl State {
 
     pub fn host(&self, id: &str) -> Option<&Host> {
         self.hosts.iter().find(|h| h.id == id)
-    }
-
-    pub(crate) fn host_mut(&mut self, id: &str) -> Option<&mut Host> {
-        self.hosts.iter_mut().find(|h| h.id == id)
-    }
-
-    pub(crate) fn edit_host_inventory(&mut self, id: &str) -> Option<&mut Host> {
-        self.inventory_revision = self.inventory_revision.wrapping_add(1);
-        self.host_mut(id)
     }
 
     pub fn is_demo(&self) -> bool {
@@ -703,7 +542,7 @@ impl State {
     }
 
     pub fn inventory_view_revision(&self) -> (u64, u64, u64) {
-        (self.inventory_revision, self.approvals.revision(), self.activity_revision)
+        (self.hosts.revision(), self.approvals.revision(), self.activity_revision)
     }
 
     pub fn work_families(&self) -> Rc<[Rc<work::Family>]> {
@@ -736,7 +575,7 @@ impl State {
     /// Activity indicators age out even when the inventory itself stays unchanged.
     fn report_wake(&self) -> Option<f64> {
         let expires = match self.report_deadline.get() {
-            Some((revision, at)) if revision == self.inventory_revision => at,
+            Some((revision, at)) if revision == self.hosts.revision() => at,
             _ => {
                 let now = crate::activity::now();
                 let at = self
@@ -746,7 +585,7 @@ impl State {
                     .flat_map(|h| &h.boxes)
                     .map(|b| crate::activity::next_report_boundary(b, now))
                     .fold(f64::INFINITY, f64::min);
-                self.report_deadline.set(Some((self.inventory_revision, at)));
+                self.report_deadline.set(Some((self.hosts.revision(), at)));
                 at
             }
         };
@@ -801,15 +640,6 @@ impl State {
         self.request_agent_focus();
     }
 
-    /// The host the person works on: the selected box's, else the scoped one, else the first.
-    pub fn active_host(&self) -> Option<&Host> {
-        self.selected
-            .as_ref()
-            .and_then(|r| self.host(&r.host))
-            .or_else(|| self.prefs.scope.as_ref().and_then(|s| self.host(s)))
-            .or_else(|| self.hosts.first())
-    }
-
     pub fn loaded(&self) -> bool {
         self.scoped_hosts().any(|h| h.loaded)
     }
@@ -859,23 +689,23 @@ impl State {
             }
             Effect::BoxAction(target, action) => self.box_action(&target, action, None),
             Effect::Destroy(destruction) => self.boxing(|b, cx| b.destroy(cx, destruction)),
-            Effect::BoxMade { host, generation, sandbox } => {
-                if let Some(h) = self.hosts.iter_mut().find(|h| h.id == host && h.generation == generation)
-                    && !h.boxes.iter().any(|x| x.id == sandbox.id)
-                {
-                    h.boxes.push(*sandbox);
-                }
+            Effect::BoxMade { host, generation, sandbox } => self.hosts.box_made(&host, generation, *sandbox),
+            Effect::HostLink { host, disconnected } => self.host_link(&host, disconnected),
+            Effect::InventoryRead { host, now } => {
+                self.reconcile_inventory_selection(&host);
+                self.notify_about_boxes(&host, now);
+                self.observe_home_boxes(&host, crate::activity::now());
             }
+            Effect::ApprovalsInventory { host, now } => self.approval_inventory_changed(&host, now),
+            Effect::HostProject { host, project } => self.notification_project(&host, &project),
+            Effect::ScopeTo(host) => self.set_scope(Some(host)),
+            Effect::HostsDropped => self.forget_missing_hosts(),
             Effect::ApprovalNotices { host, now } => self.approval_notices_changed(&host, now),
             Effect::OpenOnboarding(step) => self.open_onboarding(step),
             Effect::LedgerRecord { address, id, purpose } => self.ledger.record(&address, &id, purpose),
             Effect::LedgerForget { address, id } => self.ledger.forget(&address, &id),
             Effect::NameBox { target, name, tags } => self.spawn_meta(&target, &name, tags, None),
-            Effect::BoxRemoved { host, id } => {
-                if let Some(h) = self.hosts.iter_mut().find(|h| h.id == host) {
-                    h.boxes.retain(|b| b.id != id);
-                }
-            }
+            Effect::BoxRemoved { host, id } => self.hosts.box_gone(&host, &id),
             Effect::ClearBoxSelection => self.box_selection.clear(),
             Effect::RereadHarness { host, harness } => self.reread_harness(&host, &harness),
             Effect::Unpick(target) => self.box_selection.retain(|id| id != &target),
@@ -885,9 +715,7 @@ impl State {
                 }
             }
             Effect::Purged(target) => {
-                if let Some(h) = self.edit_host_inventory(&target.host) {
-                    h.boxes.retain(|b| b.id != target.id);
-                }
+                self.hosts.box_gone(&target.host, &target.id);
                 self.reconcile_inventory_selection(&target.host);
             }
             Effect::Github(command) => self.github.apply(command),
@@ -933,7 +761,7 @@ impl State {
         let now = self.now;
         let ids: Vec<String> = self
             .scoped_hosts()
-            .filter(|h| h.connection.is_connected() && now - h.last_read > STALE_SECONDS)
+            .filter(|h| h.connection.is_connected() && now - h.last_read() > STALE_SECONDS)
             .map(|h| h.id.clone())
             .collect();
         for id in ids {
@@ -958,51 +786,6 @@ impl State {
         self.bindings = self.prefs.bindings();
         self.sync_notification_preferences();
         self.prefs_changed();
-    }
-
-    /// Bring the hosts in line with the configured ones: add and connect new computers, rename
-    /// or reconfigure known ones, and drop removed ones unless they are still connected (as in
-    /// discobox-ui, removing a saved address leaves an active connection alone).
-    pub fn sync_hosts(&mut self, configured: Vec<Host>, show_boxes_for: Option<&str>) {
-        self.inventory_revision = self.inventory_revision.wrapping_add(1);
-        let ids: Vec<String> = configured.iter().map(|h| h.id.clone()).collect();
-        let mut added = Vec::new();
-        for c in configured {
-            match self.host_mut(&c.id) {
-                Some(h) => {
-                    h.name = c.name;
-                    if h.config != c.config || h.editor_server != c.editor_server {
-                        h.editor_server = c.editor_server;
-                        h.config = c.config;
-                        h.client = c.client;
-                        added.push(h.id.clone());
-                    }
-                }
-                None => {
-                    added.push(c.id.clone());
-                    self.hosts.push(c);
-                }
-            }
-        }
-        self.hosts.retain(|h| ids.contains(&h.id) || h.is_demo() || h.connection.is_connected());
-        if self.selected.as_ref().is_some_and(|r| self.host(&r.host).is_none()) {
-            self.selected = None;
-            self.live_selection = None;
-            self.details = None;
-        }
-        if self.prefs.scope.as_ref().is_some_and(|id| self.host(id).is_none()) {
-            self.prefs.scope = None;
-        }
-        if self.settings_connect.as_ref().is_some_and(|(id, _)| self.host(id).is_none()) {
-            self.settings_connect = None;
-        }
-        for id in added {
-            if show_boxes_for == Some(id.as_str()) {
-                self.connect_from_settings(&id);
-            } else {
-                self.connect(&id);
-            }
-        }
     }
 
     /// The inspector shows: the saved preference in the classic window, and *Details* in the
@@ -1036,186 +819,6 @@ impl State {
 
     // ---- connecting and polling ----------------------------------------------------------
 
-    pub fn connect_all(&mut self) {
-        let ids: Vec<String> =
-            self.hosts.iter().filter(|h| h.connection != Connection::Disconnected).map(|h| h.id.clone()).collect();
-        for id in ids {
-            self.connect(&id);
-        }
-    }
-
-    /// Start (or restart) a host: find its default project, then list its boxes. The boxes it
-    /// showed stay until the new list lands.
-    pub fn connect(&mut self, host_id: &str) {
-        self.connect_host(host_id, false);
-    }
-
-    pub fn connect_from_settings(&mut self, host_id: &str) {
-        let Some(h) = self.host_mut(host_id) else { return };
-        // A saved configuration starts its own attempt even if the old one was recovering.
-        h.connection = Connection::Connecting;
-        self.connect(host_id);
-        self.settings_connect = self.host(host_id).map(|h| (h.id.clone(), h.generation));
-    }
-
-    pub fn show_boxes_from_settings(&mut self, host_id: &str) {
-        if self.host(host_id).is_some_and(|host| host.connection.is_connected()) {
-            self.settings_connect = None;
-            self.set_scope(Some(host_id.to_owned()));
-            self.settings_boxes_ready = true;
-        }
-    }
-
-    pub fn take_settings_boxes_ready(&mut self) -> bool {
-        std::mem::take(&mut self.settings_boxes_ready)
-    }
-
-    fn cancel_settings_connect(&mut self, host_id: &str) {
-        if self.settings_connect.as_ref().is_some_and(|(id, _)| id == host_id) {
-            self.settings_connect = None;
-        }
-    }
-
-    fn connect_host(&mut self, host_id: &str, retire_transport: bool) {
-        self.cancel_settings_connect(host_id);
-        self.invalidate_box_actions(host_id);
-        self.shell_operations.retain(|target, _| target.host != host_id);
-        let Some(h) = self.edit_host_inventory(host_id) else { return };
-        h.generation += 1;
-        h.events = crate::event_inventory::EventInventory::seeded(h.boxes.clone());
-        h.created_during_refresh.clear();
-        h.reads.retire();
-        // Answers to the old generation are dropped, so nothing is in flight for this one.
-        h.refreshing = false;
-        h.notifications.reconnect();
-        if !matches!(h.connection, Connection::Recovering { .. }) {
-            h.connection = Connection::Connecting;
-        }
-        let (client, generation, host) = (h.client.clone(), h.generation, h.id.clone());
-        self.close_interrupted_approval(&host);
-        if let Some(details) = self.details.as_mut().filter(|d| d.target.host == host) {
-            details.loading_execs = false;
-            details.loading_screen = false;
-        }
-        self.jobs.spawn(move || {
-            if retire_transport {
-                client.retire_transport();
-            }
-            let result = client
-                .perform(&Request::new(Operation::DefaultProject))
-                .and_then(|body| decode::<Project>(Operation::DefaultProject, &body))
-                .map(|p| p.id)
-                // A client that may not read the project record (a box's own) still reaches it
-                // as `default`, the name the CLI uses; a real refusal resurfaces on the list.
-                .or_else(|e| if e.kind == ErrorKind::Unauthorized { Ok("default".to_string()) } else { Err(e) });
-            Msg::Host(Scope::new(host, generation), HostMsg::Project(result))
-        });
-    }
-
-    pub fn disconnect(&mut self, host_id: &str) {
-        self.cancel_settings_connect(host_id);
-        self.clear_host_notifications(host_id);
-        self.invalidate_box_actions(host_id);
-        self.shell_operations.retain(|target, _| target.host != host_id);
-        if let Some(h) = self.edit_host_inventory(host_id) {
-            h.generation += 1;
-            h.events = Default::default();
-            h.created_during_refresh.clear();
-            h.reads.retire();
-            h.refreshing = false;
-            h.connection = Connection::Disconnected;
-            self.close_interrupted_approval(host_id);
-        }
-    }
-
-    /// "Retry now": an interrupted host reconnects using a fresh path.
-    pub fn retry(&mut self, host_id: &str) {
-        self.retry_host(host_id, false);
-    }
-
-    fn retry_host(&mut self, host_id: &str, automatic: bool) {
-        let Some(h) = self.host_mut(host_id) else { return };
-        let retire = match &h.connection {
-            Connection::Recovering { error, retry_at } if retry_at.is_finite() => {
-                h.connection = Connection::Recovering { error: error.clone(), retry_at: f64::INFINITY };
-                !automatic || h.failures >= 2
-            }
-            Connection::NeedsAction(_) | Connection::Disconnected if !automatic => false,
-            _ => return,
-        };
-        self.connect_host(host_id, retire);
-    }
-
-    /// Wake and restored network paths probe previously connected computers.
-    pub fn connection_hint(&mut self) {
-        let manual = self.prefs.discobox_refresh_policy.manual;
-        let ids: Vec<_> = self.hosts.iter().filter(|h| !h.is_demo()).map(|h| h.id.clone()).collect();
-        for id in ids {
-            match self.host(&id).map(|h| &h.connection) {
-                Some(Connection::Recovering { .. }) => self.retry_host(&id, false),
-                Some(Connection::Connected) if !manual => self.refresh_host(&id),
-                _ => {}
-            }
-        }
-    }
-
-    /// Refresh what the person sees: every scoped host, now.
-    pub fn refresh(&mut self) {
-        self.request_ports();
-        let ids: Vec<String> = self.scoped_hosts().map(|h| h.id.clone()).collect();
-        for id in ids {
-            match self.host(&id).map(|h| h.connection.clone()) {
-                Some(Connection::Connected) => self.refresh_host(&id),
-                Some(Connection::Disconnected) | None => {}
-                Some(_) => self.retry(&id),
-            }
-        }
-    }
-
-    pub(crate) fn refresh_host(&mut self, host_id: &str) {
-        self.read_inventory(host_id, false);
-    }
-
-    fn read_inventory(&mut self, host_id: &str, scheduled: bool) {
-        let Some(h) = self.host_mut(host_id) else { return };
-        let Some(project) = h.project_id.clone() else {
-            self.connect(host_id);
-            return;
-        };
-        if h.refreshing {
-            return;
-        }
-        h.refreshing = true;
-        h.events.listing_started();
-        if scheduled {
-            h.reads.start();
-        }
-        let (client, generation, host) = (h.client.clone(), h.generation, h.id.clone());
-        self.jobs.spawn(move || {
-            let result = client
-                .perform(&Request::new(Operation::Sandboxes).project(project))
-                .and_then(|body| decode::<SandboxList>(Operation::Sandboxes, &body))
-                .map(|l| l.sandboxes);
-            let message = Msg::Host(Scope::new(host.clone(), generation), HostMsg::Boxes(result));
-            Msg::ReadFinished { host, generation, scheduled, message: Box::new(message) }
-        });
-    }
-
-    fn subscribe_to_project(&mut self, host_id: &str) {
-        let Some(h) = self.host(host_id) else { return };
-        let Some(project) = h.project_id.clone() else { return };
-        let (host, generation) = (h.id.clone(), h.generation);
-        let send = self.jobs.publisher();
-        let publish =
-            Box::new(move |update| send(Msg::Host(Scope::new(host.clone(), generation), HostMsg::Events(update))));
-        if let Some(subscription) = h.client.clone().project_events(project, publish) {
-            let task = self.jobs.spawn_task(subscription);
-            if let Some(h) = self.host_mut(host_id) {
-                h.events.task = task;
-            }
-        }
-    }
-
     fn reconcile_inventory_selection(&mut self, host: &str) {
         if let Some(sel) = &self.selected
             && sel.host == host
@@ -1228,28 +831,6 @@ impl State {
         if self.selected.is_none() && !home {
             self.restore_selection(host);
         }
-    }
-
-    /// How long until a host's inventory is read again (§5.3); None when nothing is scheduled.
-    pub fn inventory_interval(&self, host_id: &str) -> Option<f64> {
-        if self.prefs.discobox_refresh_policy.manual {
-            return None;
-        }
-        let active = self.active_host().is_some_and(|h| h.id == host_id);
-        if self.host(host_id).is_some_and(|h| h.events.current) {
-            let shown = self.prefs.scope.as_deref().is_none_or(|id| id == host_id);
-            return Some(match self.presence {
-                Presence::Focused if shown => 15.0,
-                Presence::Focused | Presence::Visible if shown || active => 60.0,
-                _ => 300.0,
-            });
-        }
-        Some(match (self.presence, active) {
-            (Presence::Focused, true) => 3.0,
-            (Presence::Focused, false) => 10.0,
-            (Presence::Visible, _) => 15.0,
-            (Presence::Hidden, _) => 60.0,
-        })
     }
 
     /// Working lights turn whenever the window is on screen, focused or not, and stop while it
@@ -1281,14 +862,7 @@ impl State {
         self.presence = presence;
         // Coming forward, a host whose next read is further off than its new cadence reads sooner.
         if presence_rank(presence) < presence_rank(was) {
-            let now = self.now;
-            let soon: Vec<(String, f64)> =
-                self.hosts.iter().filter_map(|h| Some((h.id.clone(), self.inventory_interval(&h.id)?))).collect();
-            for (id, interval) in soon {
-                if let Some(h) = self.host_mut(&id) {
-                    h.next_refresh = h.next_refresh.min(h.last_read.max(now - interval) + interval);
-                }
-            }
+            self.hosting(|h, cx| h.presence_forward(cx));
         }
     }
 
@@ -1328,26 +902,7 @@ impl State {
             changed |= self.apply(msg, now);
         }
         changed |= self.expire_notice();
-        let manual = self.prefs.discobox_refresh_policy.manual;
-        let due: Vec<(String, bool)> = self
-            .hosts
-            .iter()
-            .filter_map(|h| match &h.connection {
-                Connection::Connected if now >= h.next_refresh && !h.refreshing && !manual => {
-                    Some((h.id.clone(), false))
-                }
-                Connection::Recovering { retry_at, .. } if now >= *retry_at => Some((h.id.clone(), true)),
-                _ => None,
-            })
-            .collect();
-        for (id, recovering) in due {
-            if recovering {
-                self.retry_host(&id, true);
-                changed = true;
-            } else {
-                self.read_inventory(&id, true);
-            }
-        }
+        changed |= self.hosting(|h, cx| h.tick(cx));
         changed |= self.sync_new_box_host();
         self.poll_notifications(now);
         changed |= self.reconcile_task_rail();
@@ -1374,26 +929,14 @@ impl State {
         }
         // The recovery banner counts down each second: a change only when a shown second moves,
         // or every frame would be redrawn for as long as a computer is reconnecting.
-        let counts: Vec<(String, u64)> =
-            self.hosts.iter().filter_map(|h| Some((h.id.clone(), h.retry_in(now)?))).collect();
-        let moved = counts != self.countdown_shown;
-        self.countdown_shown = counts;
+        let moved = self.hosts.countdown_moved(now);
         changed || moved
     }
 
     /// When the next clock fires, for `wake_at`.
     pub fn next_wake(&self) -> Option<f64> {
         let mut at: Vec<f64> = self.next_notification_wake().into_iter().collect();
-        for h in &self.hosts {
-            match &h.connection {
-                Connection::Connected if !self.prefs.discobox_refresh_policy.manual => at.push(h.next_refresh),
-                Connection::Recovering { retry_at, .. } if retry_at.is_finite() => {
-                    at.push(*retry_at);
-                    at.push(self.now.floor() + 1.0);
-                }
-                _ => {}
-            }
-        }
+        at.extend(self.hosts.next_wake(&self.prefs, self.now));
         if self.leader.active() {
             at.push(self.leader.started + crate::keys::LEADER_TIMEOUT);
         }
@@ -1440,9 +983,8 @@ impl State {
                 }
             },
             Msg::ReadFinished { host, generation, scheduled, message } => {
-                let Some(h) = self.host_mut(&host).filter(|h| h.generation == generation) else { return false };
-                if scheduled {
-                    h.reads.finish();
+                if !self.hosts.read_finished(&host, generation, scheduled) {
+                    return false;
                 }
                 self.apply(*message, now)
             }
@@ -1483,8 +1025,11 @@ impl State {
                 }
             }
             Msg::Host(scope, message) => {
-                if self.host(&scope.host).is_some_and(|h| h.generation == scope.generation) {
-                    self.apply_host(scope, message, now);
+                if self.hosts.is_current(&scope.host, scope.generation) {
+                    match message {
+                        HostMsg::HomeSecrets(secrets) => self.apply_home_secrets(&scope.host, secrets),
+                        message => self.update_host(scope, message, now),
+                    }
                 }
             }
             Msg::Execs { target, generation, revision, result } => {
@@ -1556,123 +1101,6 @@ impl State {
                 }
             }
             Msg::Boxes(message) => self.update_boxes(*message),
-        }
-    }
-
-    /// An answer for a connection that is still the current one (`Msg::Host` checked).
-    fn apply_host(&mut self, scope: Scope, message: HostMsg, now: f64) {
-        let Scope { host, generation } = scope;
-        match message {
-            HostMsg::Project(result) => {
-                let Some(h) = self.edit_host_inventory(&host) else { return };
-                match result {
-                    Ok(id) => {
-                        h.project_id = Some(id.clone());
-                        h.connection = Connection::Connected;
-                        h.failure = None;
-                        self.notification_project(&host, &id);
-                        self.refresh_host(&host);
-                        self.subscribe_to_project(&host);
-                    }
-                    Err(e) => self.fail(&host, e, now),
-                }
-            }
-            HostMsg::Boxes(result) => {
-                let Some(h) = self.host_mut(&host) else { return };
-                h.refreshing = false;
-                match result {
-                    Ok(mut boxes) => {
-                        // The inventory may have been read before the demo accepted a new box.
-                        let mut missing_created = false;
-                        for created in h.created_during_refresh.drain(..) {
-                            if !boxes.iter().any(|b| b.id == created.id) {
-                                boxes.push(created);
-                                missing_created = true;
-                            }
-                        }
-                        let boxes = h.events.listed(boxes);
-                        let inventory_changed = h.boxes != boxes || !h.loaded || !h.connection.is_connected();
-                        h.boxes = boxes;
-                        h.loaded = true;
-                        h.connection = Connection::Connected;
-                        h.failure = None;
-                        h.failures = 0;
-                        h.last_read = now;
-                        if inventory_changed {
-                            self.inventory_revision = self.inventory_revision.wrapping_add(1);
-                        }
-                        let interval = self.inventory_interval(&host).unwrap_or(f64::INFINITY);
-                        if let Some(h) = self.host_mut(&host) {
-                            h.next_refresh = now + interval;
-                        }
-                        if self
-                            .settings_connect
-                            .as_ref()
-                            .is_some_and(|(id, attempt)| id == &host && *attempt == generation)
-                        {
-                            self.show_boxes_from_settings(&host);
-                        }
-                        self.reconcile_inventory_selection(&host);
-                        if missing_created {
-                            self.refresh_host(&host);
-                        }
-                        self.notify_about_boxes(&host, now);
-                        self.observe_home_boxes(&host, crate::activity::now());
-                    }
-                    Err(e) => self.fail(&host, e, now),
-                }
-            }
-            HostMsg::Events(update) => {
-                use crate::client::events::Update;
-                let Some(h) = self.host_mut(&host).filter(|h| h.connection.is_connected()) else {
-                    return;
-                };
-                let rows_changed = !matches!(update, Update::Offline | Update::Current);
-                let was_current = h.events.current;
-                let hydrate = h.events.apply(update);
-                let current = h.events.current;
-                let last_read = h.last_read;
-                if rows_changed {
-                    let boxes = h.events.rows();
-                    let inventory_changed = h.boxes != boxes || !h.loaded;
-                    h.boxes = boxes;
-                    h.loaded = true;
-                    if inventory_changed {
-                        self.inventory_revision = self.inventory_revision.wrapping_add(1);
-                    }
-                    self.reconcile_inventory_selection(&host);
-                    self.notify_about_boxes(&host, now);
-                    self.observe_home_boxes(&host, crate::activity::now());
-                }
-                if rows_changed || (!was_current && current) {
-                    self.approval_inventory_changed(&host, now);
-                }
-                let interval = self.inventory_interval(&host).unwrap_or(f64::INFINITY);
-                if let Some(h) = self.host_mut(&host) {
-                    if was_current != current {
-                        h.next_refresh = last_read + interval;
-                    }
-                    if hydrate && !h.refreshing && interval.is_finite() {
-                        h.next_refresh = h.next_refresh.min(now + 0.25);
-                    }
-                }
-            }
-            HostMsg::HomeSecrets(secrets) => self.apply_home_secrets(&host, secrets),
-        }
-    }
-
-    fn fail(&mut self, host: &str, e: ClientError, now: f64) {
-        self.cancel_settings_connect(host);
-        let Some(h) = self.edit_host_inventory(host) else { return };
-        h.refreshing = false;
-        h.events = crate::event_inventory::EventInventory::seeded(h.boxes.clone());
-        h.failure = Some(e.clone());
-        if e.kind == ErrorKind::Transport {
-            let wait = BACKOFF[(h.failures as usize).min(BACKOFF.len() - 1)] * jitter(&h.id, h.failures);
-            h.failures = (h.failures + 1).min(MAX_FAILURES);
-            h.connection = Connection::Recovering { error: e.message, retry_at: now + wait.max(0.05) };
-        } else {
-            h.connection = Connection::NeedsAction(e.message);
         }
     }
 
@@ -2093,7 +1521,7 @@ impl State {
     pub fn visible_boxes(&self) -> Vec<(&Host, &Sandbox)> {
         let mut cache = self.search_index.borrow_mut();
         let index = match cache.as_ref() {
-            Some(index) if index.revision == self.inventory_revision => index,
+            Some(index) if index.revision == self.hosts.revision() => index,
             _ => {
                 let mut entries = Vec::new();
                 for (host, h) in self.hosts.iter().enumerate() {
@@ -2110,7 +1538,7 @@ impl State {
                         self.hosts[b.host].boxes[b.sandbox].title(),
                     )
                 });
-                cache.insert(SearchIndex { revision: self.inventory_revision, entries })
+                cache.insert(SearchIndex { revision: self.hosts.revision(), entries })
             }
         };
         let query = self.search.text.to_lowercase();
@@ -2362,14 +1790,6 @@ fn state_order(l: Lifecycle) -> u8 {
         Lifecycle::Unknown => 6,
         Lifecycle::Archived => 7,
     }
-}
-
-/// ×0.85–1.15, fixed per host and attempt so tests can bound it and hosts don't retry in step.
-fn jitter(host: &str, attempt: u32) -> f64 {
-    use std::hash::{Hash, Hasher};
-    let mut h = std::collections::hash_map::DefaultHasher::new();
-    (host, attempt, std::process::id()).hash(&mut h);
-    0.85 + (h.finish() % 10_000) as f64 / 10_000.0 * 0.30
 }
 
 /// Finder-style ordering: case-insensitive, with runs of digits compared by value.

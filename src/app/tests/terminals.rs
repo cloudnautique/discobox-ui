@@ -293,7 +293,7 @@ fn restoring_the_last_running_box_stays_passive_until_the_user_selects_it() {
 fn restoring_a_selection_across_computers_keeps_the_saved_box_passive() {
     let (mut s, first) = live_terminal_fixture_with_prefs(Prefs::default());
     let second = Arc::new(terminal::TerminalFixture::new());
-    s.hosts.push(Host::new("other", "Second Fixture", "fixture", false, second.clone()));
+    s.hosts.add(Host::new("other", "Second Fixture", "fixture", false, second.clone()));
     s.connect("other");
     settle_terminal(&mut s);
 
@@ -558,7 +558,7 @@ fn switching_running_boxes_keeps_up_to_eight_hidden_sessions_across_computers() 
     use terminal::{HIDDEN_SESSION_LIMIT, Slot};
 
     let mut s = live_terminal_fixture();
-    s.hosts.push(Host::new("other", "Second Fixture", "fixture", false, Arc::new(terminal::TerminalFixture::new())));
+    s.hosts.add(Host::new("other", "Second Fixture", "fixture", false, Arc::new(terminal::TerminalFixture::new())));
     s.connect("other");
     settle_terminal(&mut s);
     let template = s.hosts[0].find("demo-ui").unwrap().clone();
