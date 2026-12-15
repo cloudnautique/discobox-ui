@@ -236,7 +236,7 @@ fn github_accounts_live_in_settings_credentials() {
     w.github_token = rune::TextEdit::new("ghp_secret");
     w.github_scope = rune::TextEdit::new("not a scope!");
     area::apply(&mut w, Action::IdentitySaveToken {}, None);
-    assert!(w.github.error().as_deref().is_some_and(|e| e.contains("acme/web")), "a scope is needed");
+    assert!(w.github.error().is_some_and(|e| e.contains("acme/web")), "a scope is needed");
     assert!(w.github_token.text.is_empty(), "the pasted token is not kept in the field");
     w.github_token = rune::TextEdit::new("ghp_secret");
     w.github_scope = rune::TextEdit::new("acme/web");
