@@ -64,6 +64,8 @@ pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El
     let revision = s.inventory_view_revision();
     let manager_page = s.selected_manager().is_some() && s.manager_tab().is_page();
     let worker_page = s.worker_page();
+    // The room a split has: the services rail's column is beside it.
+    let services_rail = if s.services_rail_showing() { super::psycho::rail::WIDTH + 1.0 } else { 0.0 };
     let content = if worker_page {
         // Activity replaces the box's panes; the terminal remounts on return.
         rune::memo(
@@ -113,16 +115,10 @@ pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El
                 super::psycho::with_slots(slots, || s.psycho.render("managerPage", &model, p))
             },
         )
+    } else if s.files.visible() {
+        files_split(s, b, width - services_rail, p)
     } else {
-        // The room a split has: the services rail's column is beside it.
-        let rail = if s.services_rail_showing() { super::psycho::rail::WIDTH + 1.0 } else { 0.0 };
-        if s.files.visible() {
-            files_split(s, b, width - rail, p)
-        } else {
-            let terminal = super::audit_tools::companion(s, super::shells::panes(s, b, p), p);
-            let docked = if s.panel_showing() && s.prefs.panel_docked { super::psycho::panel::WIDTH } else { 0.0 };
-            super::task_rail::attach(s, terminal, width - docked - rail, animate_lights, p)
-        }
+        super::audit_tools::companion(s, super::shells::panes(s, b, p), p)
     };
     // One shape whether the panel is tucked, floating or docked, so the terminal keeps its place
     // in the tree: a different shape would remount it and drop its focus mid-typing (typing tucks
@@ -157,6 +153,10 @@ pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El
             );
         }
     }
+    // The task rail goes beside the terminal and what floats over it: the panel covers the lead's
+    // terminal, never the open task's header.
+    let docked_width = if docked.is_some() { super::psycho::panel::WIDTH } else { 0.0 };
+    let work = super::task_rail::attach(s, work, width - docked_width - services_rail, animate_lights, p);
     let mut body = row().key("workspace-body").grow(1.0).min_h(0.0).w_full().child(work);
     if let Some(panel) = docked {
         body = body

@@ -221,7 +221,9 @@ does *Show tasks* in the header.
 **Placement**: a split like Files, with a draggable divider whose ratio is remembered
 (`paneFractions["tasks-split-h"]` and `["tasks-split-v"]`, default 0.64 and 0.55 for the terminal). It is
 beside the terminal from 760 wide, and under it below that. It shows only where the terminal does:
-Files, the managers' pages and a worker's Activity hide it, and it is back with the terminal.
+Files, the managers' pages and a worker's Activity hide it, and it is back with the terminal. The
+floating panel (§3) floats over the terminal's side only, so the rail and an open task's header stay
+in reach (classic hid the rail while the inspector was open).
 
 **The list** (`taskList`): *Tasks · <n>* over the lead's name, then for each lead its issue and pull
 request links (only a listed link opens, in the browser) and a card per task: light, title,
@@ -256,7 +258,7 @@ and services by the same routes as the open box's.
 
 **Acceptance**: `src/app/tests/task_rail*.rs` and `new_shell/task_rail.rs`; snaps
 `task-rail-closed`, `task-rail`, `task-rail-links`, `task-rail-manager`, `task-maximized`,
-`task-approval`, `task-terminal`, `task-live-terminal`, `task-files`, `task-files-saved`,
+`task-approval`, `task-panel`, `task-terminal`, `task-live-terminal`, `task-files`, `task-files-saved`,
 `task-changes`, `task-services`.
 
 ## 3. The panel

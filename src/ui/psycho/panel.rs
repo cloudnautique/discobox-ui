@@ -57,6 +57,8 @@ pub struct UsageLine {
 pub struct PanelModel {
     /// Docked as a column; otherwise floating.
     pub docked: bool,
+    /// How tall a floating one's sections get before they scroll, so it stays inside its area.
+    pub max_height: u32,
     pub tab: PanelTab,
     /// The shortcut that opens and tucks it, as this platform writes it.
     pub shortcut: String,
@@ -261,6 +263,7 @@ pub fn model(s: &State, h: &Host, b: &Sandbox, animate: bool) -> PanelModel {
     };
     PanelModel {
         docked: s.prefs.panel_docked,
+        max_height: s.shell.panel().sections_height(),
         tab: tab(s, manager),
         shortcut: crate::keys::display(crate::keys::PANEL_CHORD),
         name: b.title().to_owned(),

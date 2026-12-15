@@ -204,6 +204,39 @@ fn a_page_reached_while_maximized_offers_the_layout_back() {
     assert!(rt.find("page-restore-layout").is_none());
 }
 
+/// The floating panel covers the lead's terminal, never the rail: a task's header stays in reach.
+#[test]
+fn the_floating_panel_leaves_the_rail_uncovered_beside_and_under_the_terminal() {
+    for (size, beside) in [((1320.0, 850.0), true), ((1000.0, 650.0), false)] {
+        let mut s = rail();
+        // A wide sidebar leaves less than the two need side by side.
+        s.prefs.shell_sidebar_width = (!beside).then_some(300.0);
+        let mut rt = Runtime::new(s, crate::ui::view, size, Env::new(true, 1.0));
+        rt.frame(0.0);
+        press(&mut rt, "work.task.demo-api");
+        press(&mut rt, "pill-toggle");
+        for at in [1.0, 1.3, 1.6] {
+            rt.invalidate();
+            rt.frame(at);
+        }
+        let (lead, rail, panel) =
+            (rect_of(&rt, "panel-work"), rect_of(&rt, "task-rail"), rect_of(&rt, "panel-floating"));
+        if beside {
+            assert!(rail[0] >= lead[0] + lead[2], "beside: {lead:?} {rail:?}");
+            assert!(panel[0] + panel[2] <= rail[0], "{panel:?} over {rail:?}");
+        } else {
+            assert!(rail[1] >= lead[1] + lead[3], "under: {lead:?} {rail:?}");
+            assert!(panel[1] + panel[3] <= rail[1], "{panel:?} over {rail:?}");
+        }
+        // And the task's own controls work with the panel open.
+        press(&mut rt, "task-view-Services");
+        assert_eq!(rt.state.task_rail.pane().unwrap().tab(), TaskTab::Services);
+        assert!(rt.state.panel_showing());
+        press(&mut rt, "task-back");
+        assert!(opened(&rt.state).is_none());
+    }
+}
+
 #[test]
 fn a_task_card_opens_its_terminal_tabs_and_back() {
     let mut rt = runtime(rail());

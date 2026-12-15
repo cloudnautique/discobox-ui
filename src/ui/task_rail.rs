@@ -13,7 +13,7 @@ use rune_kit::SplitAxis;
 /// under the terminal.
 const BESIDE: f32 = 760.0;
 
-/// `terminal` with the rail beside it, or under it in a narrow window, behind a draggable divider
+/// `terminal` (and the panel floating over it) with the rail beside it, or under it in a narrow window, behind a draggable divider
 /// whose ratio is remembered, like Files. `width` is what the two have together.
 pub fn attach(s: &State, terminal: El, width: f32, animate_lights: bool, p: &Palette) -> El {
     if !s.task_rail_visible() {
@@ -36,7 +36,7 @@ pub fn attach(s: &State, terminal: El, width: f32, animate_lights: bool, p: &Pal
     } else {
         ("tasks-split-h", SplitAxis::Horizontal, [400.0, 360.0])
     };
-    super::shells::split(s, key.to_owned(), axis, minimums, terminal, rail, p).grow(1.0).min_w(0.0).min_h(0.0)
+    super::shells::split(s, key.to_owned(), axis, minimums, terminal, rail, p).grow(1.0).h_full().min_w(0.0).min_h(0.0)
 }
 
 fn caption(label: &str, p: &Palette) -> El {

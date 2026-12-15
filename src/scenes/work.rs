@@ -120,6 +120,14 @@ pub(super) const SCENES: Scenes<State> = &[
             s.open_task(app::BoxRef::new("demo", TASK));
         });
     }),
+    // The floating panel stays over the lead's terminal.
+    ("task-panel", |s| {
+        rail(s);
+        inline(s, 0.0, |s| {
+            s.open_task(app::BoxRef::new("demo", TASK));
+            s.toggle_panel();
+        });
+    }),
     ("task-terminal", |s| {
         rail(s);
         inline(s, 0.0, |s| s.open_task(app::BoxRef::new("demo", TASK)));

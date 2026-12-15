@@ -192,7 +192,7 @@ export function panel(_view: unknown, m: PanelModel) {
         ))}
       </row>
       <Hairline />
-      {docked ? <PanelContent m={m} /> : <col w="full" maxH={520} scrollY><PanelContent m={m} /></col>}
+      {docked ? <PanelContent m={m} /> : <col w="full" maxH={m.maxHeight} scrollY><PanelContent m={m} /></col>}
       <Hairline />
       <row w="full" gap={8} align="center">
         <text {...T.caption} color="text-tertiary" wrap grow={1} minW={0}>{foot}</text>

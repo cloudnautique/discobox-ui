@@ -1623,7 +1623,11 @@ export type PanelModel = {
 /**
  * Docked as a column; otherwise floating.
  */
-docked: boolean, tab: PanelTab, 
+docked: boolean, 
+/**
+ * How tall a floating one's sections get before they scroll, so it stays inside its area.
+ */
+maxHeight: number, tab: PanelTab, 
 /**
  * The shortcut that opens and tucks it, as this platform writes it.
  */
