@@ -58,6 +58,35 @@ impl<'a> Secrets<'a> {
         Ok(v["secrets"].as_array().into_iter().flatten().cloned().map(|raw| Secret { raw }).collect())
     }
 
+    /// The server's record of secrets it refused.
+    pub fn rejections(&self) -> Result<Vec<Value>> {
+        let body = self.call(&self.request(Operation::SecretRejections))?;
+        let v: Value = serde_json::from_slice(&body).map_err(|_| ApiError::unreadable("the answer wasn’t readable"))?;
+        Ok(v["secretRejections"].as_array().cloned().unwrap_or_default())
+    }
+
+    /// One secret's metadata. An empty answer is `{}`.
+    pub fn details(&self, id: &str) -> Result<Value> {
+        self.metadata(Operation::CredentialDetails, id, None)
+    }
+
+    /// Changes a secret's limits; `payload` names the secret as the person saw it and the new limits.
+    /// The answer is the secret's metadata as it is now.
+    pub fn update_limits(&self, id: &str, payload: Value) -> Result<Value> {
+        self.metadata(Operation::UpdateSecretLimits, id, Some(payload))
+    }
+
+    fn metadata(&self, op: Operation, id: &str, payload: Option<Value>) -> Result<Value> {
+        let mut request = self.request(op);
+        request.secret_id = Some(id.to_owned());
+        request.payload = payload;
+        let body = self.call(&request)?;
+        if body.is_empty() {
+            return Ok(serde_json::json!({}));
+        }
+        crate::client::decode(op, &body).map_err(ApiError::unreadable_error)
+    }
+
     /// The project's secrets, each read as the caller's own row type.
     pub fn rows<T: serde::de::DeserializeOwned>(&self) -> Result<Vec<T>> {
         #[derive(serde::Deserialize)]

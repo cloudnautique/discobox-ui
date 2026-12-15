@@ -1,9 +1,10 @@
 //! The usage shelf reads previously recorded quota data by computer and harness.
 
+use crate::api::Api;
 use crate::app::{Msg, Presence, State};
-use crate::client::{Operation, Request, Result, SharedClient, decode};
+use crate::client::{ClientError, Result, SharedClient};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -28,13 +29,6 @@ pub struct Page {
 struct Harness {
     id: String,
     name: String,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Catalog {
-    #[serde(default)]
-    harness_configs: Vec<Harness>,
 }
 
 #[derive(Clone)]
@@ -212,8 +206,9 @@ fn collect(
     mut state: Snapshot,
     now: f64,
 ) -> Result<Snapshot> {
-    let catalog: Catalog = read(client, Request::new(Operation::Harnesses).project(project))?;
-    let names: BTreeMap<_, _> = catalog.harness_configs.into_iter().map(|h| (h.id, h.name)).collect();
+    let api = Api::new(client.clone(), project);
+    let harnesses = api.harnesses::<Harness>().map_err(ClientError::from)?;
+    let names: BTreeMap<_, _> = harnesses.into_iter().map(|h| (h.id, h.name)).collect();
     state.readings.retain(|id, _| names.contains_key(id));
     state.names = names.values().cloned().collect();
     state.names.sort();
@@ -240,11 +235,8 @@ fn collect(
         }
         let (pool, host) = scope;
         let limit = 64 - state.pending.len();
-        let mut request = Request::new(Operation::Usage).project(project);
-        request.pool_id = Some(pool.clone());
-        request.payload = Some(json!({"host":host,"after":cursor.after,"limit":limit}));
         pages += 1;
-        match read::<Page>(client, request) {
+        match api.usage_page::<Page>(pool, host, &cursor.after, limit) {
             Ok(page) if page.records.len() <= limit && page.records.iter().all(|record| &record.pool_id == pool) => {
                 cursor.after = page.through;
                 cursor.retry_at = 0.0;
@@ -278,7 +270,7 @@ fn collect(
             continue;
         }
         reads += 1;
-        match recording(client, project, &record) {
+        match recording(&api, &record) {
             Ok(windows) if !windows.is_empty() => {
                 state
                     .readings
@@ -308,18 +300,11 @@ fn sequence(record: &Record) -> (String, u64) {
     (record.pool_id.clone(), record.id.strip_prefix("http_").and_then(|id| id.parse().ok()).unwrap_or_default())
 }
 
-fn read<T: serde::de::DeserializeOwned>(client: &SharedClient, request: Request) -> Result<T> {
-    client.perform(&request).and_then(|data| decode(request.operation, &data))
-}
-
-fn recording(client: &SharedClient, project: &str, record: &Record) -> Result<Vec<Window>> {
+fn recording(api: &Api, record: &Record) -> Result<Vec<Window>> {
     let headers = record.provider == "claude-headers";
-    let op = if headers { Operation::UsageHeaders } else { Operation::AuditBody };
-    let mut request = Request::new(op).project(project).sandbox(&record.sandbox_id).named(&record.provider);
-    request.kind = Some("quota".into());
-    request.pool_id = Some(record.pool_id.clone());
-    request.record_id = Some(record.id.clone());
-    let data: Value = read(client, request)?;
+    let data = api
+        .quota_recording(&record.sandbox_id, &record.provider, &record.pool_id, &record.id, headers)
+        .map_err(ClientError::from)?;
     if headers {
         return Ok(parse_headers(&data["headers"]));
     }
@@ -388,6 +373,7 @@ fn parse_headers(headers: &Value) -> Vec<Window> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn usage_decoders_reject_booleans_and_out_of_range_values() {

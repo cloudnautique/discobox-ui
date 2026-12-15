@@ -1,6 +1,7 @@
 use super::{Msg, State};
-use crate::client::{ClientError, Operation, Request, SharedClient, decode};
-use crate::model::{Sandbox, SandboxList};
+use crate::api::Api;
+use crate::client::{ClientError, SharedClient};
+use crate::model::Sandbox;
 use crate::resources::{ProxyDraft, Snapshot, Sort, epoch};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
@@ -46,6 +47,22 @@ impl Resources {
     pub fn lead_title<'a>(&'a self, box_: &'a Sandbox) -> Option<&'a str> {
         let id = box_.parent_sandbox_id.as_deref()?;
         Some(self.boxes.iter().find(|lead| lead.id == id).map_or(id, Sandbox::title))
+    }
+}
+
+/// What a pool job asks of the computer.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Job {
+    Resources,
+    Network,
+    Proxy,
+    ClearCache,
+}
+
+impl Job {
+    /// Whether it changes the computer; only the demo may.
+    fn writes(self) -> bool {
+        matches!(self, Job::Proxy | Job::ClearCache)
     }
 }
 
@@ -201,11 +218,11 @@ impl State {
     }
 
     pub fn read_pool_resources(&mut self) {
-        self.run_pool_job(Operation::PoolResources, None);
+        self.run_pool_job(Job::Resources, None);
     }
 
     pub fn read_pool_network(&mut self) {
-        self.run_pool_job(Operation::PoolConfiguration, None);
+        self.run_pool_job(Job::Network, None);
     }
 
     pub fn change_pool_network(&mut self) {
@@ -215,10 +232,7 @@ impl State {
             return;
         }
         let Ok(proxy) = n.draft.payload() else { return };
-        self.run_pool_job(
-            Operation::UpdatePoolProxy,
-            Some(json!({"proxy": proxy, "expectedProxy": n.original["proxy"]})),
-        );
+        self.run_pool_job(Job::Proxy, Some(json!({"proxy": proxy, "expectedProxy": n.original["proxy"]})));
     }
 
     pub fn review_pool_action(&mut self, clear: bool) {
@@ -259,7 +273,7 @@ impl State {
         }
         self.pool_resources.as_mut().unwrap().confirm = None;
         if clear {
-            self.run_pool_job(Operation::ClearPoolCache, None);
+            self.run_pool_job(Job::ClearCache, None);
         } else if !targets.is_empty() {
             self.stop_resource_boxes(targets);
         }
@@ -276,56 +290,59 @@ impl State {
             let mut count = 0;
             let mut error = None;
             for id in ids {
-                let request = Request::new(Operation::BoxAction).project(&target.project).sandbox(&id).action("stop");
-                match client.perform(&request) {
+                match Api::new(client.clone(), target.project.clone()).stop(&id) {
                     Ok(_) => count += 1,
-                    Err(e) => error = Some(e),
+                    Err(e) => error = Some(ClientError::from(e)),
                 }
             }
             Msg::PoolResources(target, Reply::Stopped { count, error })
         });
     }
 
-    fn run_pool_job(&mut self, op: Operation, payload: Option<Value>) {
+    fn run_pool_job(&mut self, job: Job, payload: Option<Value>) {
         let Some(r) = self.pool_resources.as_ref().filter(|r| !r.busy) else { return };
         let target = r.target.clone();
         let Some(client) = self.pool_client(&target) else { return };
-        if op.permission() != crate::client::Permission::Read && !client.is_demo() {
+        if job.writes() && !client.is_demo() {
             return;
         }
-        let mut request = Request::new(op).project(&target.project);
-        request.pool_id = r.pool.clone();
-        request.payload = payload;
-        if op != Operation::PoolResources && request.pool_id.is_none() {
+        let pool = r.pool.clone();
+        if job != Job::Resources && pool.is_none() {
             return;
         }
         let r = self.pool_resources.as_mut().unwrap();
         r.busy = true;
-        r.clearing = op == Operation::ClearPoolCache;
+        r.clearing = job == Job::ClearCache;
         r.error = None;
         r.notice = None;
         self.jobs.spawn(move || {
-            let body = client.perform(&request);
-            let reply = match op {
-                Operation::PoolResources => Reply::Inventory(body.and_then(|body| {
-                    let snapshot = decode(op, &body)?;
-                    // Read membership and reports from the full project listing. Event-only
-                    // rows lack pool placement and resource readings.
-                    let list = Request::new(Operation::Sandboxes).project(&target.project);
-                    let boxes = decode::<SandboxList>(list.operation, &client.perform(&list)?)?.sandboxes;
-                    Ok((snapshot, boxes))
-                })),
-                Operation::PoolConfiguration => Reply::Network(body.and_then(|b| decode(op, &b))),
-                Operation::UpdatePoolProxy => Reply::Saved(body.and_then(|b| decode(op, &b))),
-                Operation::ClearPoolCache => Reply::Cache(body.and_then(|b| {
-                    #[derive(serde::Deserialize)]
-                    struct Cleared {
-                        #[serde(rename = "stoppedSandboxIds")]
-                        stopped: Option<Vec<String>>,
-                    }
-                    Ok(decode::<Cleared>(op, &b)?.stopped.unwrap_or_default())
-                })),
-                _ => unreachable!(),
+            let api = Api::new(client, target.project.clone());
+            let pool = pool.as_deref();
+            let reply = match job {
+                Job::Resources => Reply::Inventory(
+                    (|| {
+                        let snapshot = api.pool_resources(pool)?;
+                        // Read membership and reports from the full project listing. Event-only
+                        // rows lack pool placement and resource readings.
+                        Ok::<_, crate::api::ApiError>((snapshot, api.sandboxes()?.sandboxes))
+                    })()
+                    .map_err(ClientError::from),
+                ),
+                Job::Network => Reply::Network(api.pool_network(pool.unwrap_or_default()).map_err(ClientError::from)),
+                Job::Proxy => {
+                    let payload = payload.unwrap_or_default();
+                    Reply::Saved(
+                        api.set_pool_proxy(
+                            pool.unwrap_or_default(),
+                            payload["proxy"].clone(),
+                            payload["expectedProxy"].clone(),
+                        )
+                        .map_err(ClientError::from),
+                    )
+                }
+                Job::ClearCache => {
+                    Reply::Cache(api.clear_pool_cache(pool.unwrap_or_default()).map_err(ClientError::from))
+                }
             };
             Msg::PoolResources(target, reply)
         });

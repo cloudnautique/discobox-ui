@@ -51,6 +51,16 @@ impl Api {
         self.send(&request).map(drop)
     }
 
+    /// Stops a running box.
+    pub fn stop(&self, id: &str) -> Result<()> {
+        self.send(&self.request(Operation::BoxAction).sandbox(id).action("stop")).map(drop)
+    }
+
+    /// Asks the server to take the repository a box was made with (`delivery: cache`).
+    pub fn deliver_source(&self, id: &str) -> Result<()> {
+        self.send(&self.request(Operation::DeliverSource).sandbox(id)).map(drop)
+    }
+
     /// Starts a stopped box.
     pub fn start(&self, id: &str) -> Result<()> {
         self.send(&self.request(Operation::BoxAction).sandbox(id).action("start")).map(drop)
@@ -77,6 +87,12 @@ impl Server {
         let request = Request::new(Operation::DefaultProject);
         let body = self.client.perform(&request).map_err(ApiError::of)?;
         crate::client::decode::<Project>(request.operation, &body).map(|p| p.id).map_err(ApiError::unreadable_error)
+    }
+
+    /// Whether the computer answers when asked for its default project; the answer is not read.
+    /// This is "Test Connection": one read, nothing changed.
+    pub fn reachable(&self) -> Result<()> {
+        self.client.perform(&Request::new(Operation::DefaultProject)).map(drop).map_err(ApiError::of)
     }
 
     /// The default project's id, or `default` when the answer carries none.

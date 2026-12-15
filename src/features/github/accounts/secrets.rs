@@ -1,7 +1,6 @@
 //! What the computer's secrets say about GitHub: accounts, routes, and what counts as GitHub.
 
 use super::*;
-use crate::client::{Operation, Request};
 use crate::features::github::app::{self as gh, Endpoints, Failure, Poll};
 use crate::prefs::GithubApp;
 use crate::settings_catalog::Project;
@@ -191,10 +190,6 @@ pub(super) fn token_routes(scope: &str) -> Vec<Value> {
 /// Reads the computer's secrets and the server's record of ones it refused. A read that fails
 /// says so, rather than passing for an empty list.
 pub(super) fn read_job(project: &Project, removal_error: Option<String>) -> Update {
-    let read = |op| -> Result<Value, String> {
-        let body = project.client.perform(&Request::new(op).project(&project.scope.project)).map_err(|e| e.message)?;
-        serde_json::from_slice::<Value>(&body).map_err(|_| "the answer wasn’t readable".to_owned())
-    };
     Update::Read {
         scope: project.scope.clone(),
         secrets: project
@@ -203,8 +198,7 @@ pub(super) fn read_job(project: &Project, removal_error: Option<String>) -> Upda
             .list()
             .map(|all| all.into_iter().map(crate::api::Secret::into_json).collect())
             .map_err(|e| e.message().to_owned()),
-        rejections: read(Operation::SecretRejections)
-            .map(|v| v["secretRejections"].as_array().cloned().unwrap_or_default()),
+        rejections: project.api().secrets().rejections().map_err(|e| e.message().to_owned()),
         removal_error,
     }
 }

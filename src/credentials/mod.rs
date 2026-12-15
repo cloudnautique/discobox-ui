@@ -3,7 +3,6 @@
 mod routes;
 pub use routes::{display_routes, parse_routes};
 
-use crate::client::{Operation, Request, decode};
 use crate::settings::{Msg, Settings};
 use crate::settings_catalog::Scope;
 use rune::TextEdit;
@@ -38,6 +37,15 @@ pub struct Editor {
     pub expires: bool,
     pub expiry: TextEdit,
     pub review: Option<Value>,
+}
+
+/// What the credential sheet asked the computer to do.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Operation {
+    CredentialDetails,
+    UpdateSecretLimits,
+    RotateToken,
+    DeleteSecret,
 }
 
 pub struct Reply {
@@ -228,20 +236,24 @@ impl Settings {
     fn credential_request(&mut self, operation: Operation, payload: Option<Value>, value: Option<Zeroizing<String>>) {
         let Some(e) = self.credentials.editor.as_ref().filter(|e| !e.busy) else { return };
         let Some(project) = self.catalog_project().filter(|p| p.scope == e.scope).cloned() else { return };
-        let mut request = Request::new(operation).project(project.scope.project);
-        request.secret_id = Some(e.id.clone());
-        request.payload = payload;
-        request.sensitive_value = value;
+        let id = e.id.clone();
         let serial = self.credentials.serial;
         let e = self.credentials.editor.as_mut().unwrap();
         e.error = None;
         e.busy = true;
+        let api = project.api();
         self.jobs.spawn(move || {
-            let result = project
-                .client
-                .perform(&request)
-                .and_then(|body| if body.is_empty() { Ok(json!({})) } else { decode(operation, &body) })
-                .map_err(|e| e.message);
+            let secrets = api.secrets();
+            let result = match operation {
+                Operation::CredentialDetails => secrets.details(&id),
+                Operation::UpdateSecretLimits => secrets.update_limits(&id, payload.unwrap_or_default()),
+                Operation::RotateToken => match value {
+                    Some(value) => secrets.rotate(&id, payload.unwrap_or_default(), value).map(|()| json!({})),
+                    None => Ok(json!({})),
+                },
+                Operation::DeleteSecret => secrets.delete(&id).map(|()| json!({})),
+            }
+            .map_err(|e| e.message().to_owned());
             Msg::Credential(Reply { serial, operation, result })
         });
     }
@@ -269,7 +281,6 @@ impl Settings {
                     e.mode = Mode::Rotated;
                     self.refresh_catalog();
                 }
-                _ => {}
             },
             Err(error) => {
                 e.mode = if e.mode == Mode::ReviewLimits { Mode::Details } else { e.mode };

@@ -7,12 +7,13 @@ use crate::model::SandboxList;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-/// What the server says about the project: which one it is, and which harness new boxes use.
+/// What the server says about the project: which one it is, and which harness and pool new boxes use.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DefaultProject {
     pub id: Option<String>,
     pub default_harness_config_id: Option<String>,
+    pub default_pool_id: Option<String>,
 }
 
 /// A box's proposed change to a harness, and the hash the person's review is bound to.

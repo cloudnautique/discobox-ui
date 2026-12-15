@@ -2,21 +2,14 @@
 
 use super::{BoxRef, Host, Msg, State};
 use crate::activity::now;
-use crate::client::{ClientError, Operation, Request, Result, decode};
+use crate::api::Api;
+use crate::client::{ClientError, Result};
 use crate::model::Sandbox;
 use crate::resources::{self, Pool};
 use rune::TextEdit;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::HashSet;
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Placement {
-    id: String,
-    default_pool_id: Option<String>,
-    default_harness_config_id: Option<String>,
-}
 
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -338,21 +331,21 @@ impl State {
         self.new_box.as_mut().unwrap().loading = true;
         self.jobs.spawn(move || {
             let result = (|| {
-                let read = |op| client.perform(&Request::new(op).project(&project));
-                let mut catalog: Catalog = decode(Operation::Harnesses, &read(Operation::Harnesses)?)?;
-                let placement: Placement = decode(Operation::DefaultProject, &read(Operation::DefaultProject)?)?;
-                if placement.id != project {
+                let api = Api::new(client, project.clone());
+                let mut catalog =
+                    Catalog { harness_configs: api.harnesses().map_err(ClientError::from)?, ..Default::default() };
+                let placement = api.default_project().map_err(ClientError::from)?;
+                if placement.id.as_deref() != Some(project.as_str()) {
                     return Err(ClientError::new("The default project changed. Reconnect before creating a box."));
                 }
                 catalog.default_harness_id = placement.default_harness_config_id;
                 catalog.default_pool_id = placement.default_pool_id;
-                match read(Operation::PoolResources).and_then(|body| decode::<Catalog>(Operation::PoolResources, &body))
-                {
+                match api.pool_resources::<Catalog>(None) {
                     Ok(pools) => {
                         catalog.pools = pools.pools;
                         catalog.default_pool_id = catalog.default_pool_id.or(pools.default_pool_id);
                     }
-                    Err(e) => catalog.pool_error = Some(e.message),
+                    Err(e) => catalog.pool_error = Some(e.message().to_owned()),
                 }
                 Ok(catalog)
             })();
@@ -409,11 +402,11 @@ impl State {
             return;
         }
         let (generation, client) = (h.generation, h.client.clone());
-        let request = Request::new(Operation::DeliverSource).project(b.project_id.clone()).sandbox(b.id.clone());
+        let (api, box_id) = (Api::new(client, b.project_id.clone()), b.id.clone());
         self.source_deliveries.insert(target.clone(), SourceDelivery::Delivering);
         let target = target.clone();
         self.jobs.spawn(move || {
-            let result = client.perform(&request).map(drop).map_err(|mut e| {
+            let result = api.deliver_source(&box_id).map_err(ClientError::from).map_err(|mut e| {
                 e.message = format!(
                     "box {} was created but source delivery failed; do not create again: {}",
                     target.id, e.message

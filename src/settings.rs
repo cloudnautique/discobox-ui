@@ -5,7 +5,7 @@
 
 use crate::app::{Connection, State};
 use crate::client::ClientError;
-use crate::client::{ApiClient, Client, ErrorKind, Operation, Request};
+use crate::client::{ApiClient, ErrorKind};
 use crate::jobs::Jobs;
 use crate::keys::{AppAction, AppShortcuts, Command, CommandBindings};
 use crate::net::endpoint::Endpoint;
@@ -906,7 +906,9 @@ impl Settings {
                 .and_then(|endpoint| {
                     let options =
                         IrohOptions { relays: profile.relays(), direct_only: profile.direct_only, identity: None };
-                    ApiClient::new(endpoint, options).perform(&Request::new(Operation::DefaultProject)).map(|_| ())
+                    crate::api::Server::new(std::sync::Arc::new(ApiClient::new(endpoint, options)))
+                        .reachable()
+                        .map_err(ClientError::from)
                 })
                 .map_err(failed);
             Msg::Tested { id, name, result }

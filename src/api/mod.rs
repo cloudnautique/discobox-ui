@@ -11,9 +11,11 @@ mod approvals;
 mod boxes;
 pub mod destroy;
 mod harness;
+mod pools;
 mod read;
 mod secrets;
 mod tools;
+mod usage;
 
 use crate::client::{ClientError, SharedClient};
 

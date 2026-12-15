@@ -215,6 +215,7 @@ mod tests {
         let response = |project: &str, harness: &str| crate::api::DefaultProject {
             id: Some(project.into()),
             default_harness_config_id: Some(harness.into()),
+            default_pool_id: None,
         };
         for wrong in [response("other", "h"), response("p", "other")] {
             assert_eq!(
