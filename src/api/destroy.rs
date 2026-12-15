@@ -22,6 +22,14 @@ impl Kind {
     }
 }
 
+/// Any other action on a box (`start`, `stop`, `meta`…) with the name chosen at run time. It never
+/// builds an archive or a purge: those come only from [`request`], so the guard test can hold every
+/// other file to a literal action.
+pub fn other(project: &str, id: &str, action: &str) -> Option<Request> {
+    (!matches!(action, "archive" | "purge"))
+        .then(|| Request::new(Operation::BoxAction).project(project).sandbox(id).action(action))
+}
+
 /// The request that archives or purges box `id` of `project`.
 pub fn request(project: &str, id: &str, kind: Kind) -> Request {
     Request::new(Operation::BoxAction).project(project).sandbox(id).action(kind.id())

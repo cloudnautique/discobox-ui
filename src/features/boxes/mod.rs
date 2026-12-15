@@ -17,6 +17,8 @@ mod flow;
 mod sheet;
 
 #[cfg(test)]
+mod guard;
+#[cfg(test)]
 mod tests;
 
 pub use actions::{Action, Summary, Target, valid_name};

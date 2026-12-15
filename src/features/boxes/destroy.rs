@@ -139,7 +139,7 @@ pub(super) fn request(
         _ => None,
     };
     let Some(kind) = kind else {
-        return Some(Request::new(Operation::BoxAction).project(project).sandbox(&target.id).action(action.id()));
+        return api::destroy::other(project, &target.id, action.id());
     };
     let confirmed = confirmed.filter(|c| c.covers(&target.id))?;
     crate::diag::log("destroy", format!("{} {} on {} ({})", action.id(), target.id, target.host, confirmed.describe()));
