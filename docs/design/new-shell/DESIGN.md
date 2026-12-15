@@ -278,8 +278,9 @@ The assumptions, and how each degrades when it doesn't hold:
 
 1. **Search, filters, grouping and multi-selection.** Nav B has none of the classic sidebar's,
    and the classic window that had them is removed. Search and switching go through the chooser
-   (⌘K / Ctrl+Shift+K), which ranks boxes; grouping is the tree. Bulk actions survive only as
-   the Archived section's ticks and *Purge*. Open: whether filters and multi-select return.
+   (⌘K / Ctrl+Shift+K), which ranks boxes; grouping is the tree. Multi-select is back: picked rows get
+   the bulk bar (SPEC §1) and the Archived section keeps its ticks and *Purge*; bulk *Restore* is
+   not back, since archived boxes aren't rows. Open: whether filters return.
 2. **Boxes needing attention vs approvals.** The classic inbox's *Needs you* includes boxes
    whose agent is waiting or failed; nav B's is approvals only, and a box needing attention
    shows its accent light in the tree. Confirm that's enough.
