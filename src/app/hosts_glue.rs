@@ -81,7 +81,7 @@ impl State {
 
     /// How long until a host's inventory is read again (§5.3); None when nothing is scheduled.
     pub fn inventory_interval(&self, host_id: &str) -> Option<f64> {
-        self.hosts.inventory_interval(host_id, &self.prefs, self.presence, self.selection.selected())
+        self.hosts.inventory_interval(host_id, &self.prefs, self.window.presence(), self.selection.selected())
     }
 
     pub(super) fn update_host(&mut self, scope: Scope, message: HostMsg, now: f64) {

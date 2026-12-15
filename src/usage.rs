@@ -127,7 +127,7 @@ impl State {
         {
             return None;
         }
-        match self.presence {
+        match self.window.presence() {
             Presence::Focused => Some(20.0),
             Presence::Visible => Some(60.0),
             Presence::Hidden => None,

@@ -405,14 +405,14 @@ mod status_light_tests {
         rt.set_live_visible(true);
         rt.update(|s, tx| crate::on_visibility(s, true, tx));
         rt.frame(STEP);
-        assert_eq!(rt.state.presence, Presence::Visible);
+        assert_eq!(rt.state.window.presence(), Presence::Visible);
         breathing(&mut rt, "on screen but not the key window");
 
         // Minimised or hidden, they stop.
         rt.set_live_visible(false);
         rt.update(|s, tx| crate::on_visibility(s, false, tx));
         rt.frame(STEP);
-        assert_eq!(rt.state.presence, Presence::Hidden);
+        assert_eq!(rt.state.window.presence(), Presence::Hidden);
         // It settles within a few frames (the lights cool to still), then nothing animates.
         let settled = (0..120).any(|_| !rt.frame(STEP));
         assert!(settled, "hidden: nothing animates");

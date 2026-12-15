@@ -23,6 +23,7 @@ pub mod shells;
 mod sidebar_glue;
 pub mod task_rail;
 pub(crate) mod terminal;
+mod window_glue;
 
 use crate::client::ClientError;
 use crate::features::onboarding;
@@ -32,6 +33,7 @@ pub use crate::features::chooser::ChooserRow;
 pub use crate::features::details::Details;
 pub use crate::features::hosts::{Connection, Host, HostMsg};
 pub use crate::features::sidebar::{ActivityFilter, InboxFilter, SidebarMode, SidebarRow, natural_cmp};
+pub use crate::features::window::Presence;
 use crate::keys::{AppShortcuts, CommandBindings, Leader};
 use crate::model::Sandbox;
 use crate::prefs::{Grouping, Prefs};
@@ -51,15 +53,6 @@ pub(crate) const BOOT_POLL: f64 = 2.0;
 pub(crate) const EXECS_TIMEOUT: f64 = 20.0;
 /// Preferences are written this long after the last change.
 const SAVE_DELAY: f64 = 0.6;
-
-/// How present the window is, which sets how often hosts are polled (§5.3).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Presence {
-    #[default]
-    Focused,
-    Visible,
-    Hidden,
-}
 
 /// A box on a computer: box ids are only unique per server.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -152,8 +145,7 @@ pub struct State {
     pub shortcuts: AppShortcuts,
     pub bindings: CommandBindings,
     pub leader: Leader,
-    pub presence: Presence,
-    window_focused: bool,
+    pub(crate) window: crate::features::window::Window,
     /// The selection allowed to attach after a direct pick or a successful Start.
     pub(crate) details: crate::features::details::Following,
     pub task_rail: task_rail::TaskRail,
@@ -235,8 +227,7 @@ impl State {
             shortcuts,
             bindings,
             leader: Leader::default(),
-            presence: Presence::Focused,
-            window_focused: true,
+            window: Default::default(),
             details: Default::default(),
             task_rail: Default::default(),
             editor: Default::default(),
@@ -316,7 +307,7 @@ impl State {
             files_visible: self.files.visible,
             approvals: Some(&self.approvals),
             selected: self.selection.selected(),
-            presence: self.presence,
+            presence: self.window.presence(),
             ledger: &self.ledger,
             harness: Some(&self.harness),
         }
@@ -603,39 +594,6 @@ impl State {
 
     // ---- connecting and polling ----------------------------------------------------------
 
-    /// Working lights turn whenever the window is on screen, focused or not, and stop while it
-    /// is minimised or hidden, or when the system asks for reduced motion.
-    pub fn animates_lights(&self, reduced_motion: bool) -> bool {
-        self.presence != Presence::Hidden && !reduced_motion
-    }
-
-    pub fn set_window_focus(&mut self, focused: bool) {
-        self.window_focused = focused;
-        self.set_window_visible(self.presence != Presence::Hidden);
-    }
-
-    pub fn set_window_visible(&mut self, visible: bool) {
-        // A covered macOS window can become drawable again without a focus event.
-        let presence = match (visible, self.window_focused) {
-            (false, _) => Presence::Hidden,
-            (true, false) => Presence::Visible,
-            (true, true) => Presence::Focused,
-        };
-        self.set_presence(presence);
-    }
-
-    fn set_presence(&mut self, presence: Presence) {
-        if self.presence == presence {
-            return;
-        }
-        let was = self.presence;
-        self.presence = presence;
-        // Coming forward, a host whose next read is further off than its new cadence reads sooner.
-        if presence_rank(presence) < presence_rank(was) {
-            self.hosting(|h, cx| h.presence_forward(cx));
-        }
-    }
-
     /// Land answers and run the clocks. True when anything a view reads changed.
     /// A notice belongs to the page it appeared on: opening another page or box clears it.
     fn expire_notice(&mut self) -> bool {
@@ -836,14 +794,6 @@ impl State {
     }
 
     // ---- box actions ---------------------------------------------------------------------
-}
-
-fn presence_rank(p: Presence) -> u8 {
-    match p {
-        Presence::Focused => 0,
-        Presence::Visible => 1,
-        Presence::Hidden => 2,
-    }
 }
 
 #[cfg(test)]

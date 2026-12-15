@@ -392,7 +392,7 @@ impl State {
         if policy.manual || policy.pause_details {
             return None;
         }
-        let interval: f64 = match self.presence {
+        let interval: f64 = match self.window.presence() {
             Presence::Focused => 2.0,
             Presence::Visible => 10.0,
             Presence::Hidden if s.ports().next().is_some() => 30.0,

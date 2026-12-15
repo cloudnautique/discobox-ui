@@ -13,3 +13,4 @@ pub mod onboarding;
 pub mod selection;
 pub mod shell;
 pub mod sidebar;
+pub mod window;

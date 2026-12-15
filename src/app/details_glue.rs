@@ -27,11 +27,11 @@ impl State {
 
     /// How often the box's terminal list (`screen` false) or the shown screen is re-read.
     pub fn details_interval(&self, screen: bool) -> Option<f64> {
-        Following::interval(&self.prefs, self.presence, screen)
+        Following::interval(&self.prefs, self.window.presence(), screen)
     }
 
     pub(super) fn details_wake(&self) -> Vec<f64> {
-        self.details.wake(&self.prefs, self.presence, self.details_around())
+        self.details.wake(&self.prefs, self.window.presence(), self.details_around())
     }
 
     /// Follow the selection, and read terminals and the screen when due.

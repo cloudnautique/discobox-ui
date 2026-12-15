@@ -415,7 +415,7 @@ macro_rules! cx {
             $state.files.visible,
             $approvals,
             $selected,
-            $state.presence,
+            $state.window.presence(),
             &$state.ledger,
             $harness,
             &mut $state.prefs,
@@ -449,7 +449,7 @@ macro_rules! view {
             files_visible: $state.files.visible,
             approvals: Some(&$state.approvals),
             selected: $state.selection.selected(),
-            presence: $state.presence,
+            presence: $state.window.presence(),
             ledger: &$state.ledger,
             harness: Some(&$state.harness),
         }

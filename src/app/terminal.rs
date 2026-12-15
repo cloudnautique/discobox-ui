@@ -97,7 +97,7 @@ impl State {
     }
 
     pub(super) fn sync_terminal(&mut self) -> bool {
-        let visible = self.presence != Presence::Hidden;
+        let visible = self.window.presence() != Presence::Hidden;
         let hosts = &self.hosts;
         self.terminal_cache.retain_mut(|pane| pane.rebind(hosts));
         let mut changed = false;
@@ -201,7 +201,7 @@ impl State {
             return Some(Pane { scope, client, term: Terminal::demo(size, exec.is_harness()), measured, live: None });
         }
         if !self.live_terminals
-            || self.presence == Presence::Hidden
+            || self.window.presence() == Presence::Hidden
             || !host.connection.is_connected()
             || client.terminal_transport().is_none()
         {
@@ -213,7 +213,7 @@ impl State {
                     scope.target.id,
                     scope.exec,
                     self.live_terminals,
-                    self.presence == Presence::Hidden,
+                    self.window.presence() == Presence::Hidden,
                     host.connection.is_connected(),
                     client.terminal_transport().is_some()
                 ),
@@ -372,7 +372,7 @@ impl State {
         if !self.host(&scope.target.host).is_some_and(|host| host.generation == scope.generation) {
             return false;
         }
-        let visible = self.presence != Presence::Hidden
+        let visible = self.window.presence() != Presence::Hidden
             && Slot::ALL.into_iter().any(|slot| self.current_pane(slot).is_some_and(|pane| pane.scope == *scope));
         let Some(pane) = self
             .terminal

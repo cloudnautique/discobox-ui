@@ -584,7 +584,7 @@ impl State {
     }
 
     fn audit_follow_allowed(&self) -> bool {
-        !self.prefs.discobox_refresh_policy.manual && self.presence != super::Presence::Hidden
+        !self.prefs.discobox_refresh_policy.manual && self.window.presence() != super::Presence::Hidden
     }
 
     pub(super) fn extras_wake(&self) -> Option<f64> {
