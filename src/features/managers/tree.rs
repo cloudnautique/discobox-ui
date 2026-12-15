@@ -133,63 +133,57 @@ pub fn derive<'a>(hosts: impl IntoIterator<Item = &'a Host>) -> Tree<'a> {
         roots.sort_by(by_title);
         children.values_mut().for_each(|c| c.sort_by(by_title));
 
-        // A manager's workers: everything under it, down to (not through) a nested manager.
-        fn walk<'a>(
-            host: &'a Host,
-            id: &str,
-            depth: u32,
-            children: &HashMap<&str, Vec<&'a Sandbox>>,
-            seen: &mut HashSet<String>,
-            out: &mut Vec<Node<'a>>,
-        ) {
-            for b in children.get(id).into_iter().flatten() {
-                if is_manager(b) || !seen.insert(b.id.clone()) {
-                    continue;
-                }
-                out.push(Node { host, b, depth });
-                walk(host, &b.id, depth + 1, children, seen, out);
-            }
-        }
-
         let mut seen: HashSet<String> = HashSet::new();
         let mut managers: Vec<&Sandbox> = live.iter().copied().filter(|b| is_manager(b)).collect();
         managers.sort_by(by_title);
         for m in managers {
             let mut workers = Vec::new();
-            walk(host, &m.id, 1, &children, &mut seen, &mut workers);
+            let below = children.get(m.id.as_str()).map_or(&[][..], Vec::as_slice);
+            visit(host, below, 1, &children, &mut seen, &mut workers);
             tree.managers.push(Manager { host, b: m, workers });
         }
 
         // Plain boxes: the forest of what no manager owns. A plain box can't sit under a manager,
         // so a root that is a manager's descendant (an orphaned worker) is already taken.
-        fn plain<'a>(
-            host: &'a Host,
-            b: &'a Sandbox,
-            depth: u32,
-            children: &HashMap<&str, Vec<&'a Sandbox>>,
-            seen: &mut HashSet<String>,
-            out: &mut Vec<Node<'a>>,
-        ) {
-            if is_manager(b) || !seen.insert(b.id.clone()) {
-                return;
-            }
-            out.push(Node { host, b, depth });
-            for c in children.get(b.id.as_str()).into_iter().flatten() {
-                plain(host, c, depth + 1, children, seen, out);
-            }
-        }
         for root in roots {
-            plain(host, root, 0, &children, &mut seen, &mut tree.boxes);
+            visit(host, &[root], 0, &children, &mut seen, &mut tree.boxes);
         }
         // A parent cycle has no root; list what is left rather than hide it.
         let mut left: Vec<&Sandbox> =
             live.iter().copied().filter(|b| !seen.contains(&b.id) && !is_manager(b)).collect();
         left.sort_by(by_title);
         for b in left {
-            plain(host, b, 0, &children, &mut seen, &mut tree.boxes);
+            visit(host, &[b], 0, &children, &mut seen, &mut tree.boxes);
         }
     }
     tree
+}
+
+/// Lists `start` and, under each, the boxes that hang from it, in order, down to (not through) a
+/// nested manager. Each box is listed once. Iterative: a chain of any depth, however a server
+/// answers, can't overflow the stack (sec2:t38).
+fn visit<'a>(
+    host: &'a Host,
+    start: &[&'a Sandbox],
+    depth: u32,
+    children: &HashMap<&str, Vec<&'a Sandbox>>,
+    seen: &mut HashSet<String>,
+    out: &mut Vec<Node<'a>>,
+) {
+    let mut stack: Vec<(std::slice::Iter<'_, &'a Sandbox>, u32)> = vec![(start.iter(), depth)];
+    while let Some((level, depth)) = stack.last_mut() {
+        let depth = *depth;
+        let Some(&b) = level.next() else {
+            stack.pop();
+            continue;
+        };
+        if is_manager(b) || !seen.insert(b.id.clone()) {
+            continue;
+        }
+        out.push(Node { host, b, depth });
+        let below = children.get(b.id.as_str()).map_or(&[][..], Vec::as_slice);
+        stack.push((below.iter(), depth + 1));
+    }
 }
 
 #[cfg(test)]
@@ -247,6 +241,32 @@ mod tests {
 
     fn ids<'a>(nodes: &'a [Node]) -> Vec<(&'a str, u32)> {
         nodes.iter().map(|n| (n.b.id.as_str(), n.depth)).collect()
+    }
+
+    /// sec2:t38. The parents are what boxes wrote about themselves: a chain of any depth, under a
+    /// manager or among plain boxes, is listed without recursion (a recursive walk overflowed).
+    #[test]
+    fn a_very_deep_chain_is_listed_without_recursion() {
+        const DEPTH: usize = 50_000;
+        let chain = |first: &str, parent: Option<&str>, tag: &str| -> Vec<serde_json::Value> {
+            let mut boxes = Vec::new();
+            let mut parent = parent.map(str::to_owned);
+            for i in 0..DEPTH {
+                let id = format!("{tag}{i}");
+                boxes.push(b(&id, parent.as_deref(), i == 0 && first == "manager"));
+                parent = Some(id);
+            }
+            boxes
+        };
+        let mut boxes = chain("manager", None, "m");
+        boxes.extend(chain("plain", None, "p"));
+        let h = host(&boxes);
+        let t = derive([&h]);
+        assert_eq!(t.managers.len(), 1);
+        assert_eq!(t.managers[0].workers.len(), DEPTH - 1);
+        assert_eq!(t.managers[0].workers.last().map(|n| n.depth), Some(DEPTH as u32 - 1));
+        assert_eq!(t.boxes.len(), DEPTH);
+        assert_eq!(t.boxes.last().map(|n| n.depth), Some(DEPTH as u32 - 1));
     }
 
     #[test]
