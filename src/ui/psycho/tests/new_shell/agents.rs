@@ -31,8 +31,10 @@ fn an_opencode_config_is_opencode_on_every_card() {
     let usage = super::harnesses::usage_page(&s);
     let card = usage.cards.iter().find(|c| c.name == "OpenCode").expect("a limit card");
     assert_eq!(card.agent, AgentKind::Opencode);
-    let foot = super::shell::model(&s, false).harness_card.expect("the sidebar card");
-    assert_eq!(foot.agent, AgentKind::Opencode);
+    s.tick_usage(1_000.0, false);
+    let foot = super::shell::model(&s, false).usage.expect("the sidebar card");
+    let row = foot.rows.iter().find(|r| r.name == "OpenCode").expect("its row");
+    assert_eq!(row.agent, AgentKind::Opencode);
 }
 
 #[test]

@@ -3,6 +3,7 @@
 //! managers run, the check and its steps. Usage, the page's other tab, is `usage_page`.
 
 use super::usage::Number;
+use super::usage_card::resets;
 use super::{Action, ShellAction};
 use crate::app::State;
 use crate::features::harness::{Outcome, STEPS};
@@ -144,16 +145,6 @@ pub struct UsagePageModel {
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub delayed: Option<String>,
-}
-
-/// *resets in 3 hr*, *resets Tomorrow 04:00*; the labels that aren't a time stay as they are.
-fn resets(at: Option<i64>, now: i64) -> String {
-    let (label, _) = crate::ui::usage::reset_labels(at, now);
-    match label.strip_prefix("Resets ") {
-        Some(rest) => format!("resets {rest}"),
-        None if label == "Awaiting update" || label == "Reset unknown" => label,
-        None => format!("resets {label}"),
-    }
 }
 
 /// The 5-hour window closes at 75%, the weekly one at 90% (SPEC §7).

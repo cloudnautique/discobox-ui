@@ -286,4 +286,5 @@ mod sidebar;
 mod sidebar_resize;
 mod signin_tests;
 mod terminal;
+mod usage_card;
 mod workers;

@@ -1,5 +1,6 @@
 //! The usage shelf reads previously recorded quota data by computer and harness.
 
+pub mod card;
 mod read;
 
 use crate::app::{Msg, Presence};
@@ -34,6 +35,9 @@ pub struct Computer {
 #[derive(Default)]
 pub struct Usage {
     computers: BTreeMap<String, Computer>,
+    /// The sidebar's usage card: its agents in the order shown, and that order kept.
+    card: Vec<card::Agent>,
+    order: card::Order,
 }
 
 impl Usage {
@@ -75,9 +79,39 @@ impl Usage {
         self.next_wake()
     }
 
+    /// Sets a computer's reading for a harness, for tests and snap scenes: `(title, used %,
+    /// seconds to its reset)` per window. The computer must have been read once.
+    pub fn set_reading_for_test(&mut self, host: &str, harness: &str, windows: &[(&str, f64, i64)]) {
+        let now = unix_now();
+        let Some(computer) = self.computers.get_mut(host) else { return };
+        let windows = windows
+            .iter()
+            .map(|(title, used, reset_in)| Window {
+                title: (*title).to_owned(),
+                used: *used,
+                reset: Some(now + reset_in),
+            })
+            .collect();
+        computer.snapshot.readings.insert(harness.to_owned(), read::Reading::of(now, windows));
+    }
+
+    /// The sidebar's usage card, in the order to show it.
+    pub fn card(&self) -> &[card::Agent] {
+        &self.card
+    }
+
+    /// Picks the card's agents again from the readings and what runs. Whether it changed.
+    fn arrange(&mut self, v: &View) -> bool {
+        let (agents, _) = self.order.arrange(card::pick(card::candidates(v, &self.computers, unix_now())));
+        let changed = agents != self.card;
+        self.card = agents;
+        changed
+    }
+
     /// Starts the reads that are due (all of them if `manual`). Whether anything the person sees
     /// changed.
     pub fn tick(&mut self, cx: &mut Cx, now: f64, manual: bool) -> bool {
+        let arranged = self.arrange(&cx.view());
         let prior = self.computers.len();
         let hosts = cx.hosts();
         self.computers.retain(|id, state| {
@@ -85,7 +119,7 @@ impl Usage {
                 host.id() == *id && host.connection().is_connected() && state.generation == host.generation()
             })
         });
-        let mut changed = prior != self.computers.len();
+        let mut changed = arranged || prior != self.computers.len();
         if self.interval(&cx.view()).is_none() && !manual {
             return changed;
         }

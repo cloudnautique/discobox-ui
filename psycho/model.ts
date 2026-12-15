@@ -598,31 +598,6 @@ app: string,
 login?: string, };
 
 /**
- * The harness card at the sidebar's foot: the harness and how much of its 5-hour window is used.
- */
-export type FootCard = { name: string, 
-/**
- * Which agent it runs, for its icon.
- */
-agent: AgentKind, 
-/**
- * `38%`.
- */
-percent: string, 
-/**
- * *of its 5-hour window*, or the window's own title.
- */
-window: string, 
-/**
- * Used, from 0 to 1.
- */
-used: number, 
-/**
- * At or over 75%: the meter turns warm.
- */
-hot: boolean, };
-
-/**
  * What a person can do to the GitHub choice (from the views).
  */
 export type GithubAction = { "kind": "choose", choice: string, } | { "kind": "discard", id: string, };
@@ -2027,9 +2002,9 @@ pool: boolean,
  */
 archived: ArchivedSection, harness: HarnessState, 
 /**
- * The first harness that reports a 5-hour window, when one does.
+ * The usage card at the sidebar's foot (Act 5 §1): none when no agent has a reading.
  */
-harnessCard?: FootCard, 
+usage?: UsageCard, 
 /**
  * The brand row opens the app menu (Settings and the rest of the app menu): no menu bar here.
  */
@@ -2144,6 +2119,34 @@ export type Theme = "system" | "light" | "dark";
  */
 export type TreeBox = { item: BoxItem, depth: number, };
 
+export type UsageCard = { rows: Array<UsageCardRow>, 
+/**
+ * With four agents or more: the ones after the first two.
+ */
+rest?: UsageRest, 
+/**
+ * Every window of every agent and its reset: the card's help, and after *Usage.* its name.
+ */
+label: string, };
+
+export type UsageCardRow = { agent: AgentKind, name: string, 
+/**
+ * *81%*, or *—* when awaiting an update.
+ */
+percent: string, 
+/**
+ * *5h*, *week*, or empty.
+ */
+window: string, 
+/**
+ * From 0 to 1.
+ */
+used: number, close: boolean, 
+/**
+ * *resets in 40 min* when close, *Awaiting update* when every reset has passed.
+ */
+note?: string, };
+
 /**
  * What the workspace's harness has used: the pill's line and the panel's section.
  */
@@ -2175,6 +2178,20 @@ export type UsagePageModel = { cards: Array<LimitCard>, none: Array<NoUsage>,
  * A read is backing off: *Refresh delayed*, with its reason.
  */
 delayed?: string, };
+
+export type UsageRest = { 
+/**
+ * Up to three of the hidden agents, for their glyphs.
+ */
+agents: Array<AgentKind>, 
+/**
+ * *2 more, all fine*, *2 more, 1 close to its limit*.
+ */
+text: string, 
+/**
+ * One of them is close: the words are semibold in `text`.
+ */
+close: boolean, };
 
 /**
  * One quota window of the harness's usage.
