@@ -19,7 +19,7 @@ fn a_login_row_carries_its_scope_in_its_key_and_its_action() {
     for needle in ["identityRemove\", id: a.id, scope: a.scope", "identityReconnect\", id: a.id, scope: a.scope"] {
         assert!(github.contains(needle), "{needle}");
     }
-    assert!(github.contains("remove-${a.scope}-${a.id}") && github.contains("account-${a.scope}-${a.id}"));
+    assert!(github.contains("remove-${a.scope}-${a.id}${a.bind}") && github.contains("account-${a.scope}-${a.id}"));
 }
 
 #[test]

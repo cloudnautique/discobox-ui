@@ -29,6 +29,8 @@ pub struct StepRequest {
     pub inline: bool,
     /// What the step shows (`home::card_fingerprint`): Allow once and Deny carry it back.
     pub shown: String,
+    /// Key suffix of the step's controls (`ui::bound::suffix`).
+    pub bind: String,
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub busy: Option<String>,
@@ -124,17 +126,20 @@ pub fn model(s: &State, h: &Host, b: &Sandbox, animate: bool) -> ActivityModel {
         let mut waiting = step("waiting", format!("Wants to {}", super::home::action_phrase(item)), String::new());
         // The same words Home's card says for the same item.
         let text = super::home::request_words(&s.home, item);
+        let shown = if item.answerable_inline() {
+            super::home::card_fingerprint(&s.view(), &s.home, item)
+        } else {
+            String::new()
+        };
+        let bind = crate::ui::bound::suffix(&[&key.host, &key.kind, &key.id, &text, &shown]);
         waiting.request = Some(StepRequest {
             host: key.host.clone(),
             kind: key.kind.clone(),
             id: key.id.clone(),
             text,
             inline: item.answerable_inline(),
-            shown: if item.answerable_inline() {
-                super::home::card_fingerprint(&s.view(), &s.home, item)
-            } else {
-                String::new()
-            },
+            shown: shown.clone(),
+            bind,
             busy: s
                 .approvals
                 .inline()

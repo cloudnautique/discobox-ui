@@ -153,11 +153,15 @@ pub fn view(s: &State, p: &Palette) -> El {
         .gap(8.0)
         .child(el().grow(1.0))
         .child(button("proposal-not-now", "Not now", false, p).on_press(|s: &mut State| s.dismiss_proposal_sheet()))
-        .child(button("proposal-create", label, true, p).default_button().on_press(move |s: &mut State| {
-            if !s.onboarding.creating() {
-                s.confirm_proposal_sheet(shown.clone());
-            }
-        }));
+        .child(
+            button(&format!("proposal-create{}", crate::ui::bound::suffix(&[&shown])), label, true, p)
+                .default_button()
+                .on_press(move |s: &mut State| {
+                    if !s.onboarding.creating() {
+                        s.confirm_proposal_sheet(shown.clone());
+                    }
+                }),
+        );
     let content = confirmation(
         &format!("Create {}?", proposal.name),
         &icons::ALERT,

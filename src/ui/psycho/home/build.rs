@@ -54,6 +54,7 @@ pub(super) fn needs(s: &State, state: &str, wall: f64) -> Vec<HomeNeed> {
             go: HomeGo::Harnesses {},
             later: None,
             rows: Vec::new(),
+            bind: String::new(),
         }),
         "unreadable" => out.push(HomeNeed {
             id: "harness".into(),
@@ -63,6 +64,7 @@ pub(super) fn needs(s: &State, state: &str, wall: f64) -> Vec<HomeNeed> {
             go: HomeGo::Nothing {},
             later: None,
             rows: Vec::new(),
+            bind: String::new(),
         }),
         _ => {}
     }
@@ -76,6 +78,7 @@ pub(super) fn needs(s: &State, state: &str, wall: f64) -> Vec<HomeNeed> {
             go: HomeGo::Nothing {},
             later: None,
             rows: Vec::new(),
+            bind: String::new(),
         });
     }
     if let Some(need) = super::super::shell::proposal_need(s) {
@@ -87,6 +90,7 @@ pub(super) fn needs(s: &State, state: &str, wall: f64) -> Vec<HomeNeed> {
             go: HomeGo::Request { host: need.host, kind: need.kind, id: need.id },
             later: None,
             rows: Vec::new(),
+            bind: String::new(),
         });
     }
     for h in s.scoped_hosts() {
@@ -100,6 +104,7 @@ pub(super) fn needs(s: &State, state: &str, wall: f64) -> Vec<HomeNeed> {
                 go: HomeGo::Request { host: need.host, kind: need.kind, id: need.id },
                 later: None,
                 rows: Vec::new(),
+                bind: String::new(),
             });
         }
     }
@@ -121,6 +126,12 @@ pub(super) fn needs(s: &State, state: &str, wall: f64) -> Vec<HomeNeed> {
             button: Some("Recognise".into()),
             go: HomeGo::Recognise {},
             later: Some("Not now".into()),
+            bind: crate::ui::bound::suffix(
+                &listed
+                    .iter()
+                    .flat_map(|c| [c.host.as_str(), c.id.as_str(), if c.ticked { "1" } else { "0" }])
+                    .collect::<Vec<_>>(),
+            ),
             rows: listed
                 .into_iter()
                 .map(|c| RecogniseRow {
@@ -150,6 +161,7 @@ pub(super) fn needs(s: &State, state: &str, wall: f64) -> Vec<HomeNeed> {
                 go: HomeGo::Box { key: key.clone() },
                 later: None,
                 rows: Vec::new(),
+                bind: String::new(),
             };
             if b.needs_attention() || b.needs_repair() {
                 let detail = b.runtime.error_message.clone().filter(|m| !m.is_empty()).or_else(|| b.repair_tooltip());
@@ -196,6 +208,7 @@ pub(super) fn card(s: &State, needs: &[HomeNeed], wall: f64) -> (Option<NeedCard
             go: newest.go.clone(),
             inline: false,
             shown: String::new(),
+            bind: crate::ui::bound::suffix(&[&newest.id, &newest.text]),
             busy: None,
             error: None,
         };
@@ -230,6 +243,8 @@ pub(super) fn card(s: &State, needs: &[HomeNeed], wall: f64) -> (Option<NeedCard
     let inline = item.answerable_inline();
     let pending = s.approvals.inline().as_ref().filter(|i| i.key == key).map(|i| if i.deny { "deny" } else { "allow" });
     let error = s.approvals.inline_error().as_ref().filter(|(k, _)| *k == key).map(|(_, m)| m.clone());
+    let shown = if inline { super::words::card_fingerprint(&s.view(), &s.home, item) } else { String::new() };
+    let bind = crate::ui::bound::suffix(&[&newest.id, &title, &request_words(&s.home, item), &shown]);
     let card = NeedCard {
         id: newest.id.clone(),
         avatar: asking.zip(h).map(|(b, h)| {
@@ -245,7 +260,8 @@ pub(super) fn card(s: &State, needs: &[HomeNeed], wall: f64) -> (Option<NeedCard
         chips: asking.and_then(|b| b.branch()).map(|b| clip(&b, WHO_LIMIT)).into_iter().collect(),
         go: newest.go.clone(),
         inline,
-        shown: if inline { super::words::card_fingerprint(&s.view(), &s.home, item) } else { String::new() },
+        shown,
+        bind,
         busy: pending.map(str::to_owned),
         error,
     };

@@ -28,6 +28,9 @@ pub struct HomeNeed {
     /// The managers *Recognise existing managers?* lists, each with a tick (all ticked until
     /// the person unticks one). Empty for every other row.
     pub rows: Vec<RecogniseRow>,
+    /// Key suffix of this row's button when it confirms something (`ui::bound::suffix`): empty
+    /// for rows that only navigate.
+    pub bind: String,
 }
 
 /// One manager the question lists: its name and computer are what the box wrote, cleaned.
@@ -84,6 +87,9 @@ pub struct NeedCard {
     pub inline: bool,
     /// What the card shows (`words::card_fingerprint`): Allow once and Deny carry it back.
     pub shown: String,
+    /// Key suffix of the card's controls (`ui::bound::suffix`): another request, or the same one
+    /// drawn with other content, gets other keys.
+    pub bind: String,
     /// An answer is on its way: `allow` or `deny`.
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]

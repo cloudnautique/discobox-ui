@@ -245,7 +245,7 @@ fn the_activity_steps_controls_are_keyed_by_their_request() {
     let mut rt = runtime(s);
     for control in ["allow", "deny", "review"] {
         assert!(rt.find(&format!("step-{control}")).is_none(), "no key shared by every request: {control}");
-        assert!(rt.find(&format!("step-{control}-{rid}")).is_some(), "step-{control}-{rid}");
+        assert!(key_starting(&rt, &format!("step-{control}-{rid}~")).is_some(), "step-{control}-{rid}");
     }
     // Another request taking the same place has controls of its own.
     rt.state.approvals.items_mut_for_test(|i| {
@@ -257,6 +257,72 @@ fn the_activity_steps_controls_are_keyed_by_their_request() {
     rt.state.approvals.bump_revision();
     rt.invalidate();
     rt.frame(1.0);
-    assert!(rt.find(&format!("step-allow-{rid}")).is_none(), "the old request's control is gone");
-    assert!(rt.find(&format!("step-allow-{}", rid.replace("demo-request", "demo-request-2"))).is_some());
+    assert!(key_starting(&rt, &format!("step-allow-{rid}~")).is_none(), "the old request's control is gone");
+    assert!(key_starting(&rt, &format!("step-allow-{}~", rid.replace("demo-request", "demo-request-2"))).is_some());
+}
+
+/// P3 (cx3:t1, t2, t9, t10): a confirm control's key includes what it was drawn for, so a redraw
+/// with another fingerprint changes the key and a press begun on the old one is dropped.
+#[test]
+fn the_home_cards_controls_change_key_when_the_request_changes() {
+    let mut rt = runtime(shell());
+    rt.frame(0.25);
+    let keys = |rt: &Runtime<State>| ["allow", "deny", "review"].map(|c| key_starting(rt, &format!("home-card-{c}-")));
+    let before = keys(&rt);
+    let review = before[2].clone().expect("the card's Review is drawn");
+    let newest = rt
+        .state
+        .approvals
+        .rows()
+        .find(|r| review.starts_with(&format!("home-card-review-{}-{}-{}~", r.key.host, r.key.kind, r.key.id)))
+        .expect("the request the card is for")
+        .key
+        .clone();
+    rt.state.approvals.items_mut_for_test(|i| {
+        if i.key == newest {
+            i.data["envName"] = "SOMETHING_ELSE".into();
+            i.data["sandboxId"] = "demo-api".into();
+            i.data["title"] = "another request entirely".into();
+            i.data["policy"] = serde_json::json!({"statements": []});
+        }
+    });
+    rt.state.approvals.bump_revision();
+    rt.invalidate();
+    rt.frame(0.5);
+    let after = keys(&rt);
+    assert_ne!(before[2], after[2], "Review keeps its key across a changed request");
+    for i in 0..2 {
+        if before[i].is_some() && after[i].is_some() {
+            assert_ne!(before[i], after[i]);
+        }
+    }
+}
+
+#[test]
+fn the_activity_steps_controls_change_key_when_the_request_changes() {
+    let mut s = open_box("demo-worker-triage");
+    s.approvals.items_mut_for_test(|i| {
+        if i.key.id == "demo-request" {
+            i.data["sandboxId"] = "demo-worker-triage".into();
+        }
+    });
+    s.approvals.bump_revision();
+    let mut rt = runtime(s);
+    let keys = |rt: &Runtime<State>| {
+        ["allow", "deny", "review"]
+            .map(|c| key_starting(rt, &format!("step-{c}-")).unwrap_or_else(|| panic!("step-{c}")))
+    };
+    let before = keys(&rt);
+    rt.state.approvals.items_mut_for_test(|i| {
+        if i.key.id == "demo-request" {
+            i.data["envName"] = "SOMETHING_ELSE".into();
+        }
+    });
+    rt.state.approvals.bump_revision();
+    rt.invalidate();
+    rt.frame(1.0);
+    let after = keys(&rt);
+    for (b, a) in before.iter().zip(&after) {
+        assert_ne!(b, a, "the step's control keeps its key across a changed request");
+    }
 }

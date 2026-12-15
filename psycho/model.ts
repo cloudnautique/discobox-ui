@@ -28,7 +28,12 @@ app: string,
 /**
  * The App it came through was deleted on GitHub: the login needs a new one.
  */
-needsApp: boolean, };
+needsApp: boolean, 
+/**
+ * Key suffix of Reconnect and Remove (`ui::bound::suffix`): the computer, the login and what
+ * the row says.
+ */
+bind: string, };
 
 /**
  * Everything a script may ask the app to do: `dispatch({ type: "…", … })`. Anything that doesn't
@@ -614,7 +619,11 @@ id: string,
 /**
  * The computer it was read from (`AccountRow::scope`).
  */
-scope: string, login: string, bot: boolean, count: number, };
+scope: string, login: string, bot: boolean, count: number, 
+/**
+ * Key suffix of the banner's Reconnect (`ui::bound::suffix`).
+ */
+bind: string, };
 
 export type Fact = { label: string, value: string, };
 
@@ -1171,7 +1180,12 @@ later?: string,
  * The managers *Recognise existing managers?* lists, each with a tick (all ticked until
  * the person unticks one). Empty for every other row.
  */
-rows: Array<RecogniseRow>, };
+rows: Array<RecogniseRow>, 
+/**
+ * Key suffix of this row's button when it confirms something (`ui::bound::suffix`): empty
+ * for rows that only navigate.
+ */
+bind: string, };
 
 /**
  * A manager's newest report.
@@ -1484,6 +1498,11 @@ inline: boolean,
  * What the card shows (`words::card_fingerprint`): Allow once and Deny carry it back.
  */
 shown: string, 
+/**
+ * Key suffix of the card's controls (`ui::bound::suffix`): another request, or the same one
+ * drawn with other content, gets other keys.
+ */
+bind: string, 
 /**
  * An answer is on its way: `allow` or `deny`.
  */
@@ -2190,7 +2209,11 @@ inline: boolean,
 /**
  * What the step shows (`home::card_fingerprint`): Allow once and Deny carry it back.
  */
-shown: string, busy?: string, error?: string, };
+shown: string, 
+/**
+ * Key suffix of the step's controls (`ui::bound::suffix`).
+ */
+bind: string, busy?: string, error?: string, };
 
 /**
  * `StoppedBoxBar` (§1.3), when the box isn't running.

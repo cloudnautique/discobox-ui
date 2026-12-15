@@ -109,6 +109,16 @@ fn press(rt: &mut Runtime<State>, key: &str) {
     rt.frame(rt.state.now + 0.02);
 }
 
+/// The key of the one element whose key starts with `prefix` (confirm controls carry a suffix
+/// bound to what they were drawn for, `ui::bound::suffix`).
+fn key_starting(rt: &Runtime<State>, prefix: &str) -> Option<String> {
+    let mut found: Vec<String> =
+        rt.elements().into_iter().filter_map(|e| e.key).filter(|k| k.starts_with(prefix)).collect();
+    found.dedup();
+    assert!(found.len() <= 1, "more than one key starts with {prefix}: {found:?}");
+    found.pop()
+}
+
 fn runtime(s: State) -> Runtime<State> {
     let mut rt = Runtime::new(s, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
     rt.frame(0.0);

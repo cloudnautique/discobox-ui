@@ -37,9 +37,9 @@ function TimelineEntry({ st, last, animate }: { st: Step; last: boolean; animate
           <col w="full" pad={12} gap={10} radius={10} fill="selection" role="group" label={st.title}>
             {r.text !== "" && <text size={13} color="text-secondary" wrap>{r.text}</text>}
             <row gap={8} align="center">
-              {r.inline && <Button key={`step-allow-${rid}`} variant="primary" disabled={busy} label={`Allow once: ${st.title}`} onPress={answer(false)} title="Allow once" />}
-              {r.inline && <Button key={`step-deny-${rid}`} variant="ghost" disabled={busy} label={`Deny: ${st.title}`} onPress={answer(true)} title="Deny" />}
-              <Button key={`step-review-${rid}`} variant={r.inline ? "secondary" : "primary"} disabled={busy}
+              {r.inline && <Button key={`step-allow-${rid}${r.bind}`} variant="primary" disabled={busy} label={`Allow once: ${st.title}`} onPress={answer(false)} title="Allow once" />}
+              {r.inline && <Button key={`step-deny-${rid}${r.bind}`} variant="ghost" disabled={busy} label={`Deny: ${st.title}`} onPress={answer(true)} title="Deny" />}
+              <Button key={`step-review-${rid}${r.bind}`} variant={r.inline ? "secondary" : "primary"} disabled={busy}
                 onPress={() => dispatch({ type: "shell", action: { what: "review", host: r.host, kind: r.kind, id: r.id } })} title="Review" />
               {busy && <text {...T.caption}>{r.busy === "deny" ? "Denying…" : "Allowing…"}</text>}
             </row>

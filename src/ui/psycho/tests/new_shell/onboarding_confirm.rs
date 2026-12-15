@@ -255,7 +255,8 @@ fn the_sheet_lists_the_files_and_keeps_its_buttons_in_view() {
     rt.frame(0.5);
     let a11y = rt.a11y_json();
     says(&a11y, &["61 files are copied into it", "roles/role-0.json", "is a GitHub workflow", "Create it", "Not now"]);
-    let (create, _) = rt.presented("proposal-create").expect("Create it is drawn");
+    let create_key = key_starting(&rt, "proposal-create~").expect("Create it is drawn");
+    let (create, _) = rt.presented(&create_key).expect("Create it is drawn");
     assert!(create[1] + create[3] <= 850.0, "the button is on screen: {create:?}");
 }
 
@@ -369,4 +370,22 @@ fn the_sheet_creates_only_the_proposal_it_drew() {
     s.confirm_proposal_sheet(shown);
     assert!(!s.onboarding.creating());
     assert!(s.onboarding.create_error().as_deref().is_some_and(|e| e.contains("changed")));
+}
+
+/// P3 (cx3:t1/t9): the proposal sheet's Create it has a key bound to the proposal it was drawn
+/// for, so a held press can't confirm a rewritten one.
+#[test]
+fn create_it_changes_key_when_the_proposal_changes() {
+    let mut s = proposed_step();
+    s.tick(3000.0);
+    let mut rt = runtime(s);
+    rt.frame(0.5);
+    let before = key_starting(&rt, "proposal-create~").expect("Create it is drawn");
+    let mut changed = ready("lab-manager");
+    changed.job = "something else".into();
+    rt.state.onboarding.set_proposal(Some(changed));
+    rt.invalidate();
+    rt.frame(0.75);
+    let after = key_starting(&rt, "proposal-create~").expect("Create it is drawn");
+    assert_ne!(before, after);
 }

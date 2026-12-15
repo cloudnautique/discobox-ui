@@ -105,7 +105,7 @@ function Needs({ needs, heading }: { needs: HomeNeed[]; heading: boolean }) {
                   )}
                 </col>
                 {n.later !== undefined && <Link k={`home-need-later-${n.id}`} onPress={() => dispatch({ type: "homeRecognise", ids: [] })}>{n.later}</Link>}
-                {n.button !== undefined && onPress !== undefined && <Button key={`home-need-go-${n.id}`} variant="secondary" onPress={onPress} title={n.button} />}
+                {n.button !== undefined && onPress !== undefined && <Button key={`home-need-go-${n.id}${n.bind}`} variant="secondary" onPress={onPress} title={n.button} />}
               </row>
             </col>
           );
@@ -142,9 +142,9 @@ function NeedCardView({ c }: { c: NeedCard }) {
           )}
         </col>
         <row gap={8} align="center">
-          {c.inline && <Button key={`home-card-deny-${rid}`} variant="ghost" disabled={busy} label={`Deny: ${c.title}`} onPress={answer(true)} title="Deny" />}
-          {review !== undefined && <Button key={`home-card-review-${rid}`} variant={c.inline ? "secondary" : "primary"} disabled={busy} onPress={review} title="Review" />}
-          {c.inline && <Button key={`home-card-allow-${rid}`} variant="primary" disabled={busy} label={`Allow once: ${c.title}`} onPress={answer(false)} title="Allow once" />}
+          {c.inline && <Button key={`home-card-deny-${rid}${c.bind}`} variant="ghost" disabled={busy} label={`Deny: ${c.title}`} onPress={answer(true)} title="Deny" />}
+          {review !== undefined && <Button key={`home-card-review-${rid}${c.bind}`} variant={c.inline ? "secondary" : "primary"} disabled={busy} onPress={review} title="Review" />}
+          {c.inline && <Button key={`home-card-allow-${rid}${c.bind}`} variant="primary" disabled={busy} label={`Allow once: ${c.title}`} onPress={answer(false)} title="Allow once" />}
         </row>
       </row>
       {busy && <text {...T.caption}>{c.busy === "deny" ? "Denying…" : "Allowing…"}</text>}

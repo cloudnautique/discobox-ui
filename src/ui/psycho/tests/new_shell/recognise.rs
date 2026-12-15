@@ -97,3 +97,18 @@ fn not_now_records_nothing_and_a_long_list_is_cut() {
     assert!(n.rows.iter().all(|r| !recorded(&s, &r.key.id)));
     assert!(question(&s).is_none());
 }
+
+/// P3 (cx3:t2): Recognise's key follows the ticks it was drawn with, so a press begun before a
+/// tick changed lands on nothing.
+#[test]
+fn the_recognise_button_changes_key_when_a_tick_changes() {
+    let mut rt = runtime(with_managers(&["Keep", "Skip"]));
+    rt.frame(0.25);
+    let before = key_starting(&rt, "home-need-go-recognise").expect("Recognise is drawn");
+    let first = question(&rt.state).unwrap().rows[0].key.clone();
+    rt.state.toggle_recognise_manager(first.host.clone(), first.id.clone());
+    rt.invalidate();
+    rt.frame(0.5);
+    let after = key_starting(&rt, "home-need-go-recognise").expect("Recognise is drawn");
+    assert_ne!(before, after);
+}

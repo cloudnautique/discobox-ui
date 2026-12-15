@@ -1,0 +1,42 @@
+//! P3: a held press can't land on something else.
+//!
+//! Rune resolves a press at its path and sends the CURRENT handler on release, so a control that
+//! confirms something (Allow once, Deny, Review, Recognise, Create it, Reconnect, Remove) has a key
+//! that includes what it was drawn for. A redraw with different content changes the key, and the
+//! press that began on the old one is dropped. This is the one helper that makes the suffix; the
+//! scripted views take it from their model (`bind`), the Rust views call it.
+
+/// A key suffix (`~` and 16 hex digits) that changes whenever any of `parts` does. Parts are
+/// length-prefixed, so no choice of text can make two different lists hash alike by moving a
+/// separator.
+pub fn suffix(parts: &[&str]) -> String {
+    // FNV-1a over `len:part` for each part.
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    let mut eat = |bytes: &[u8]| {
+        for b in bytes {
+            hash ^= u64::from(*b);
+            hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    };
+    for part in parts {
+        eat(part.len().to_string().as_bytes());
+        eat(b":");
+        eat(part.as_bytes());
+    }
+    format!("~{hash:016x}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::suffix;
+
+    #[test]
+    fn the_suffix_follows_every_part_and_cannot_be_forged_by_moving_a_separator() {
+        assert_eq!(suffix(&["a", "b"]), suffix(&["a", "b"]));
+        assert_ne!(suffix(&["a", "b"]), suffix(&["a", "c"]));
+        assert_ne!(suffix(&["ab", "c"]), suffix(&["a", "bc"]));
+        assert_ne!(suffix(&["a|b", "c"]), suffix(&["a", "b|c"]));
+        assert_ne!(suffix(&["a\u{2}b"]), suffix(&["a", "b"]));
+        assert!(suffix(&[]).starts_with('~'));
+    }
+}

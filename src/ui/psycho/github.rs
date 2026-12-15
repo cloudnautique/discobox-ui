@@ -29,6 +29,9 @@ pub struct AccountRow {
     pub app: String,
     /// The App it came through was deleted on GitHub: the login needs a new one.
     pub needs_app: bool,
+    /// Key suffix of Reconnect and Remove (`ui::bound::suffix`): the computer, the login and what
+    /// the row says.
+    pub bind: String,
 }
 
 /// One of the person's GitHub Apps, as a row.
@@ -95,6 +98,8 @@ pub struct EndedBanner {
     pub login: String,
     pub bot: bool,
     pub count: u32,
+    /// Key suffix of the banner's Reconnect (`ui::bound::suffix`).
+    pub bind: String,
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
@@ -281,9 +286,11 @@ pub fn model(w: &Settings, animate: bool) -> GithubModel {
             let needs_app = app.is_some_and(|app| app.missing);
             let (status, tone) =
                 if needs_app { ("Needs a new app".to_owned(), "bad".to_owned()) } else { (status, tone.to_owned()) };
+            let scope = ids.scope().map(|s| s.key()).unwrap_or_default();
+            let bind = crate::ui::bound::suffix(&[&scope, &a.id, &a.login, &status, &format!("{:?}", a.kind)]);
             AccountRow {
                 id: a.id.clone(),
-                scope: ids.scope().map(|s| s.key()).unwrap_or_default(),
+                scope,
                 login: a.login.clone(),
                 kind: match a.kind {
                     Kind::User => "user login",
@@ -302,6 +309,7 @@ pub fn model(w: &Settings, animate: bool) -> GithubModel {
                     None => String::new(),
                 },
                 needs_app,
+                bind,
             }
         })
         .collect();
@@ -343,12 +351,17 @@ pub fn model(w: &Settings, animate: bool) -> GithubModel {
         }),
     };
     let ended = ids.accounts().iter().filter(|a| a.status == Status::Ended).collect::<Vec<_>>();
-    let ended = ended.first().map(|a| EndedBanner {
-        id: a.id.clone(),
-        scope: ids.scope().map(|s| s.key()).unwrap_or_default(),
-        login: a.login.clone(),
-        bot: a.kind == Kind::Bot,
-        count: ended.len() as u32,
+    let ended = ended.first().map(|a| {
+        let scope = ids.scope().map(|s| s.key()).unwrap_or_default();
+        let bind = crate::ui::bound::suffix(&[&scope, &a.id, &a.login]);
+        EndedBanner {
+            id: a.id.clone(),
+            scope,
+            login: a.login.clone(),
+            bot: a.kind == Kind::Bot,
+            count: ended.len() as u32,
+            bind,
+        }
     });
     let existing = existing_problems(w);
     let app = match (ids.card(), ids.setup()) {

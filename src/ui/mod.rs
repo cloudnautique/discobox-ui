@@ -3,6 +3,7 @@
 pub mod actions;
 mod approvals;
 pub mod audit_tools;
+pub mod bound;
 mod chooser;
 mod commands;
 pub mod editor;
