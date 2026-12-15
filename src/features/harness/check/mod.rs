@@ -16,6 +16,7 @@ use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 mod steps;
+use crate::cx::Effect;
 pub(super) use steps::remove;
 use steps::*;
 #[cfg(test)]
@@ -149,7 +150,7 @@ pub enum Update {
         result: Result<Seen>,
     },
     /// The box is gone, or why it isn't.
-    Removed { host: String, generation: u64, harness: String, run: u64, result: Result<()> },
+    Removed { host: String, generation: u64, harness: String, run: u64, box_id: String, result: Result<()> },
 }
 
 pub struct Seen {
@@ -247,13 +248,24 @@ impl Harness {
         cx.spawn(move || {
             // The one removal both flows use; the single destructive path (boxes/destroy) replaces it.
             let result = remove(&client, &project, &box_id, crate::features::boxes::Reason::HarnessCheck);
-            Msg::from(HarnessMsg::Check(Update::Removed { host, generation, harness, run, result }))
+            Msg::from(HarnessMsg::Check(Update::Removed { host, generation, harness, run, box_id, result }))
         });
     }
 
     pub(super) fn apply_check(&mut self, cx: &mut Cx, update: Update) {
         match update {
             Update::Step { host, generation, harness, run, step, client, project, result } => {
+                // This desktop made that box, for a check: only a box in the ledger is ever purged
+                // by the sweep, whatever its tag says.
+                if let Ok(Seen { box_id: Some(id), .. }) = &result
+                    && let Some(h) = cx.host(&host)
+                {
+                    cx.emit(Effect::LedgerRecord {
+                        address: h.address.clone(),
+                        id: id.clone(),
+                        purpose: crate::ledger::Purpose::Check,
+                    });
+                }
                 let key = (host.clone(), harness.clone());
                 // Still this run, and still the connection it started on: a computer that has
                 // disconnected since, or reconnected, takes no further step of it.
@@ -293,7 +305,13 @@ impl Harness {
                     }
                 }
             }
-            Update::Removed { host, generation, harness, run, result } => {
+            Update::Removed { host, generation, harness, run, box_id, result } => {
+                // A box that is gone leaves the ledger; one that couldn't be removed stays in it.
+                if result.is_ok()
+                    && let Some(h) = cx.host(&host)
+                {
+                    cx.emit(Effect::LedgerForget { address: h.address.clone(), id: box_id });
+                }
                 let key = (host, harness);
                 if let Some(check) =
                     self.checks.by_harness.get_mut(&key).filter(|c| c.run == run && c.generation == generation)
@@ -326,19 +344,34 @@ impl Harness {
             let Some(h) = cx.host(&host) else { continue };
             let (Some(project), client) = (h.project_id.clone(), h.client.clone()) else { continue };
             let in_use: Vec<&String> = self.check_boxes.values().collect();
+            let address = h.address.clone();
+            let ledger = cx.view().ledger;
             let mut expired: Vec<String> = Vec::new();
+            let mut earlier_build = 0usize;
             let mut unproven: Vec<String> = Vec::new();
             let mut elsewhere = 0usize;
-            let signing_in = self.signin_box_id();
+            let signing_in = self.signin_box_id().map(str::to_owned);
             let mut signins = 0usize;
             for b in h.boxes.iter().filter(|b| !in_use.contains(&&b.id) && !b.is_deleted()) {
                 let name = b.meta.as_ref().and_then(|m| m.name.as_deref());
                 // A sign-in box that isn't this session's was left by one that ended unfinished.
-                if b.tag(super::signin::TAG).is_some() && !b.is_archived() && signing_in != Some(b.id.as_str()) {
+                if b.tag(super::signin::TAG).is_some()
+                    && !b.is_archived()
+                    && signing_in.as_deref() != Some(b.id.as_str())
+                {
                     signins += 1;
                 }
                 match classify(b.tag(TAG), name, now) {
-                    Some(Found::Expired) => expired.push(b.id.clone()),
+                    // Over, by its tag, and this desktop recorded making it: removed. Over by its
+                    // tag alone (an earlier build's, or anyone's): never, only listed, once.
+                    Some(Found::Expired) if ledger.has(&address, &b.id, crate::ledger::Purpose::Check) => {
+                        expired.push(b.id.clone())
+                    }
+                    Some(Found::Expired) => {
+                        if self.leftovers_listed.insert((host.clone(), b.id.clone())) {
+                            earlier_build += 1;
+                        }
+                    }
                     Some(Found::Unproven) => unproven.push(name.map_or(b.id.clone(), str::to_owned)),
                     Some(Found::Elsewhere) => elsewhere += 1,
                     Some(Found::Leave) | None => {}
@@ -354,6 +387,7 @@ impl Harness {
                         generation,
                         harness: String::new(),
                         run: 0,
+                        box_id: id,
                         result,
                     }))
                 });
@@ -368,6 +402,15 @@ impl Harness {
                     if n == 1 { "it" } else { "them" },
                     if n == 1 { "it" } else { "them" },
                     if n == 1 { "it is" } else { "they are" },
+                ));
+            }
+            if earlier_build > 0 {
+                notice.push(format!(
+                    "{earlier_build} left over from an earlier version of Discobox {} not removed: nothing records that this desktop made {}. Archive {} yourself if {} finished.",
+                    if earlier_build == 1 { "is" } else { "are" },
+                    if earlier_build == 1 { "it" } else { "them" },
+                    if earlier_build == 1 { "it" } else { "them" },
+                    if earlier_build == 1 { "it is" } else { "they are" },
                 ));
             }
             if elsewhere > 0 {

@@ -57,6 +57,8 @@ pub struct Harness {
     retired: Vec<(String, String)>,
     /// The connections whose leftover check boxes were already cleared.
     check_swept: std::collections::HashSet<(String, u64)>,
+    /// Leftover check boxes already listed to the person (computer, box): said once, not on every connect.
+    leftovers_listed: std::collections::HashSet<(String, String)>,
     /// Signing a harness in, from a box of its own.
     signin: Flow,
 }

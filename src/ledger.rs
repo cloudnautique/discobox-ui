@@ -45,6 +45,8 @@ pub(crate) fn desktop_id() -> &'static str {
 #[serde(rename_all = "kebab-case")]
 pub enum Purpose {
     Signin,
+    /// A harness check's box.
+    Check,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

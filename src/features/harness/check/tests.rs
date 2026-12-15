@@ -366,6 +366,11 @@ fn only_check_boxes_proven_to_be_over_are_purged_when_a_computer_connects() {
     let now = chrono::Utc::now().timestamp();
     let long_ago = tag_value(now - EXPIRES_AFTER - 60);
     let expired = make("whatever", Some((TAG, &long_ago)));
+    // A box the tag says is over, but this desktop never recorded making (an earlier build's, or
+    // forged by anyone who copied the desktop's id): never purged on the tag alone.
+    let old_build = make("whatever", Some((TAG, &long_ago)));
+    let address = s.hosts[0].address.clone();
+    s.ledger.record(&address, &expired, crate::ledger::Purpose::Check);
     // Another desktop's check is never purged here, however old it is.
     let other_desktop = make("whatever", Some((TAG, &format!("dsomeoneelse:{}", now - EXPIRES_AFTER * 10))));
     let running_elsewhere = make("whatever", Some((TAG, &tag_value(now - 30))));
@@ -388,7 +393,9 @@ fn only_check_boxes_proven_to_be_over_are_purged_when_a_computer_connects() {
         .map(|b| b.id)
         .collect();
     assert!(!ids.contains(&expired), "the one that is over is gone: {ids:?}");
+    assert!(ids.contains(&old_build), "a tag without a record of making it never authorises a purge: {ids:?}");
     for (id, why) in [
+        (&old_build, "an earlier build's leftover"),
         (&running_elsewhere, "a check another desktop may still be running"),
         (&other_desktop, "another desktop's check, whatever its age"),
         (&named, "a name alone"),
@@ -402,6 +409,16 @@ fn only_check_boxes_proven_to_be_over_are_purged_when_a_computer_connects() {
     assert!(notice.contains("2 boxes") && notice.contains("left alone"), "the unproven ones are listed: {notice}");
     assert!(notice.contains("1 sign-in box is left over"), "and the sign-in box: {notice}");
     assert!(notice.contains("1 harness check box from another desktop"), "and the other desktop's: {notice}");
+    assert!(notice.contains("1 left over from an earlier version"), "and the earlier build's: {notice}");
+    // Listed once: the next connection doesn't say it again.
+    s.notice = None;
+    s.harness.check_swept.clear();
+    for t in 0..4 {
+        s.tick(200.0 + f64::from(t));
+    }
+    let again = s.notice.as_ref().map(|n| n.0.clone()).unwrap_or_default();
+    assert!(!again.contains("earlier version"), "not on every connect: {again}");
+    assert!(!s.ledger.has(&address, &expired, crate::ledger::Purpose::Check), "and a removed box leaves the ledger");
 }
 
 #[test]
