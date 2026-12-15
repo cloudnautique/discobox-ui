@@ -171,7 +171,9 @@ menu lists the preferred editor first, as *<Editor>* or *Start & Open in <Editor
 button, then the editor button. They are actions, so they keep their place before the usage
 pill's words. The box menu (⋯ and a box's context menu) always has *Open in Editor*, and for the
 open box *Audit* and *Tools*. The editor button is off while the box can't open (offline, the
-demo, archived, changing state). The confirmation that starts a box is keyed by its launch.
+demo, archived, changing state). *Audit*, and a session opened from *Tools*, draw beside the
+terminals, so opening one leaves a page (Activity, Overview, Reports, Jobs) for Terminal and
+restores maximized Files to the split; neither is read again while it isn't drawn. The confirmation that starts a box is keyed by its launch.
 
 **Empty** (Boxes with nothing selected): *Boxes* and *Pick a box in the sidebar to open its
 terminal.*

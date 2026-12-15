@@ -54,11 +54,117 @@ fn the_editor_menu_lists_the_editors_and_locate() {
     assert!(rt.popup_menu().expect("the editor menu").find("no-editors").is_some_and(|i| !i.is_enabled()));
 }
 
+/// Picks an item of the tools button's menu.
+fn pick_tool(rt: &mut Runtime<State>, id: &str) {
+    rt.state.jobs.set_inline(true);
+    press(rt, "workspace-tools-menu");
+    assert!(offers(rt, "audit") && offers(rt, "tools"));
+    rt.resolve_popup(Some(id)).unwrap();
+    settle_frames(rt);
+}
+
+fn settle_frames(rt: &mut Runtime<State>) {
+    for _ in 0..4 {
+        let now = rt.state.now + 0.1;
+        rt.state.tick(now);
+        rt.invalidate();
+        rt.frame(now);
+    }
+}
+
 #[test]
 fn the_tools_button_opens_audit_and_tools() {
     let mut rt = at(open_box("demo-ui"), 1320.0);
-    press(&mut rt, "workspace-tools-menu");
-    assert!(offers(&rt, "audit") && offers(&rt, "tools"));
+    pick_tool(&mut rt, "audit");
+    says(&rt.a11y_json(), &["Close Audit"]);
+
+    let mut rt = at(open_box("demo-ui"), 1320.0);
+    pick_tool(&mut rt, "tools");
+    assert!(rt.state.extras.tools.is_some());
+    rt.state.launch_tool(Some("ai.discobox.diff"), false);
+    settle_frames(&mut rt);
+    says(&rt.a11y_json(), &["Hide session"]);
+}
+
+/// The pages and panes that draw no terminals: what the tools open must not stay behind them.
+fn covered() -> [(&'static str, State); 4] {
+    let mut overview = open_box("demo-manager");
+    overview.set_manager_tab(ManagerTab::Overview);
+    let mut files = open_box("demo-ui");
+    files.toggle_files();
+    files.toggle_files_max();
+    // A page over an open Files pane.
+    let mut behind = open_box("demo-manager");
+    behind.set_manager_tab(ManagerTab::Files);
+    behind.set_manager_tab(ManagerTab::Reports);
+    [
+        ("a worker on Activity", open_box("demo-worker-triage")),
+        ("a manager on Overview", overview),
+        ("maximized Files", files),
+        ("a manager on Reports over Files", behind),
+    ]
+}
+
+#[test]
+fn audit_shows_from_every_tab() {
+    for (from, s) in covered() {
+        assert!(!s.terminals_showing(), "{from}: starts covered");
+        let mut rt = at(s, 1320.0);
+        pick_tool(&mut rt, "audit");
+        says(&rt.a11y_json(), &["Close Audit", "Agent terminal"]);
+        assert!(rt.state.terminals_showing(), "{from}");
+        assert!(!rt.state.files.visible() || from == "maximized Files", "{from}: Terminal, not Files");
+    }
+}
+
+#[test]
+fn a_tool_session_shows_from_every_tab() {
+    for (from, s) in covered() {
+        let mut rt = at(s, 1320.0);
+        pick_tool(&mut rt, "tools");
+        assert!(!rt.state.terminals_showing(), "{from}: the sheet alone moves nothing");
+        rt.state.launch_tool(Some("ai.discobox.diff"), false);
+        settle_frames(&mut rt);
+        says(&rt.a11y_json(), &["Hide session", "Agent terminal"]);
+    }
+}
+
+/// Audit and a session are read again only while they are drawn, and at once on the way back.
+#[test]
+fn a_hidden_audit_or_session_is_not_polled() {
+    // An answer is applied on the tick after the one that asked.
+    fn ticks(s: &mut State, from: f64) {
+        s.tick(from);
+        s.tick(from + 0.1);
+    }
+    let mut s = open_box("demo-manager");
+    s.open_audit();
+    ticks(&mut s, 1.0);
+    let reads = |s: &State| s.extras.audit.as_ref().expect("audit stays open").last_read;
+    let first = reads(&s);
+    assert!(first.is_some());
+    s.set_manager_tab(ManagerTab::Overview);
+    ticks(&mut s, 60.0);
+    assert_eq!(reads(&s), first, "hidden: not read");
+    assert!(s.extras.wake(&s.view(), s.terminals_showing(), false).is_none(), "and nothing wakes for it");
+    s.set_manager_tab(ManagerTab::Terminal);
+    ticks(&mut s, 70.0);
+    assert_ne!(reads(&s), first, "shown again: read");
+
+    s.open_tools();
+    ticks(&mut s, 80.0);
+    s.launch_tool(Some("ai.discobox.diff"), false);
+    ticks(&mut s, 81.0);
+    ticks(&mut s, 82.0);
+    let due = |s: &State| s.extras.session.as_ref().expect("the session stays open").screen_wake();
+    let first = due(&s);
+    assert!(first.is_some(), "a running session is read again");
+    s.set_manager_tab(ManagerTab::Overview);
+    ticks(&mut s, 160.0);
+    assert_eq!(due(&s), first, "hidden: not read");
+    s.set_manager_tab(ManagerTab::Terminal);
+    ticks(&mut s, 170.0);
+    assert_ne!(due(&s), first, "shown again: read");
 }
 
 /// The demo opens no editor, and its button says so by being off.

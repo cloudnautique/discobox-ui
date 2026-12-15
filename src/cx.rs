@@ -83,6 +83,8 @@ pub enum Effect {
     ToggleFiles,
     /// The keyboard goes to the selected box's agent terminal.
     FocusAgent,
+    /// The selected box's terminals are on screen, whatever page or maximized Files hid them.
+    ShowTerminals,
     /// A computer's connection was replaced or ended: what hung on the old one (box actions in
     /// flight, a request being answered, terminal reads) is let go.
     HostLink { host: String, disconnected: bool },

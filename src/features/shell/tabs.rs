@@ -104,6 +104,33 @@ impl Shell {
         v.files_visible && self.files_max
     }
 
+    /// The selected box's terminals are drawn: it is not on a page, and Files doesn't cover them.
+    pub fn terminals_showing(&self, v: &View) -> bool {
+        v.selected.is_some() && !self.worker_page(v) && !self.manager_tab(v).is_page() && !self.files_cover_terminal(v)
+    }
+
+    /// Brings the selected box's terminals on screen: the Terminal tab instead of a page, and the
+    /// split instead of maximized Files. The keyboard stays where it is, for what asked for this.
+    pub fn show_terminals(&mut self, cx: &mut Cx) {
+        let (worker, page, files_visible) = {
+            let v = cx.view();
+            let worker = v.selected.cloned().filter(|_| self.worker_page(&v));
+            let page = worker.is_some() || self.manager_tab(&v).is_page();
+            (worker, page, v.files_visible)
+        };
+        self.files_max = false;
+        if !page {
+            return;
+        }
+        match worker {
+            Some(target) => self.worker_tab = Some((target, WorkerTab::Terminal)),
+            None => self.manager_tab = None,
+        }
+        if files_visible {
+            cx.emit(Effect::ToggleFiles);
+        }
+    }
+
     /// *Maximize* / *Restore* on the Files split.
     pub fn toggle_files_max(&mut self, cx: &mut Cx) {
         let on = {

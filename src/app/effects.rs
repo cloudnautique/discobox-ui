@@ -51,6 +51,7 @@ impl State {
             }
             Effect::ToggleFiles => self.toggle_files(),
             Effect::FocusAgent => self.request_agent_focus(),
+            Effect::ShowTerminals => self.show_terminals(),
             Effect::Deselect => self.selection.deselect(),
             Effect::AttachTerminal(target) => {
                 self.selection.go_live(target);

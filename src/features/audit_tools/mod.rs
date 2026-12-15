@@ -3,7 +3,7 @@
 use crate::api::{Api, Recording};
 use crate::app::{BoxRef, Msg, Presence};
 use crate::client::{AuditPage, ClientError, Result, ToolList};
-use crate::cx::{Cx, View};
+use crate::cx::{Cx, Effect, View};
 use crate::model::{Exec, Screen};
 use crate::prefs::Prefs;
 use rune::TextEdit;
@@ -111,6 +111,7 @@ impl WorkspaceExtras {
             body: None,
             export_status: None,
         }));
+        cx.emit(Effect::ShowTerminals);
         self.read_audit(cx, false);
     }
 
@@ -325,6 +326,7 @@ impl WorkspaceExtras {
                         self.audit = None;
                         self.session =
                             Some(Session::new(scope.box_, scope.generation, scope.presentation, *exec, cx.now));
+                        cx.emit(Effect::ShowTerminals);
                         self.read_session_screen(cx);
                     }
                     Err(e) => tools.error = Some(e.message),
@@ -342,7 +344,9 @@ impl WorkspaceExtras {
         self.api(cx, scope).is_some()
     }
 
-    pub fn tick(&mut self, cx: &mut Cx, polling: bool) -> bool {
+    /// `drawn`: the audit pane is on screen, so it follows new events. `polling`: so is a session's
+    /// screen, and it is read again.
+    pub fn tick(&mut self, cx: &mut Cx, drawn: bool, polling: bool) -> bool {
         let mut changed = false;
         if self.audit.as_ref().is_some_and(|a| !self.current(cx, &a.scope)) {
             self.audit = None;
@@ -368,7 +372,7 @@ impl WorkspaceExtras {
                 a.reconcile_selection();
                 changed = true;
             }
-            if a.follow && !a.loading && a.next_poll <= cx.now && follow_allowed {
+            if drawn && a.follow && !a.loading && a.next_poll <= cx.now && follow_allowed {
                 self.read_audit(cx, false);
                 changed = true;
             }
@@ -383,14 +387,14 @@ impl WorkspaceExtras {
         !prefs.discobox_refresh_policy.manual && presence != Presence::Hidden
     }
 
-    pub fn wake(&self, view: &View, polling: bool) -> Option<f64> {
+    pub fn wake(&self, view: &View, drawn: bool, polling: bool) -> Option<f64> {
         let mut next = f64::INFINITY;
         if let Some(a) = &self.audit {
             next = next.min(a.search_at.unwrap_or(f64::INFINITY));
             if a.pending_query != a.query.text {
                 next = next.min(view.now);
             }
-            if a.follow && !a.loading && Self::follow_allowed(view.prefs, view.presence) {
+            if drawn && a.follow && !a.loading && Self::follow_allowed(view.prefs, view.presence) {
                 next = next.min(a.next_poll);
             }
         }
