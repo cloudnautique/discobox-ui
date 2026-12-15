@@ -77,7 +77,7 @@ export function boxHeader(_view: unknown, m: BoxHeaderModel) {
         {m.tools !== "menu" && (
           <row key="box-editor" gap={2} align="center">
             {m.tools === "named" && h.editor.preferred !== undefined && (
-              <Button key="open-preferred-editor" variant="ghost" title={h.editor.preferred.name} disabled={!h.editor.enabled}
+              <Button key={`open-preferred-editor${h.editor.preferred.bind}`} variant="ghost" title={h.editor.preferred.name} disabled={!h.editor.enabled}
                 help={`${running ? "Open" : "Start and open"} ${item.title} in ${h.editor.preferred.name}`}
                 onPress={() => dispatch({ type: "openEditor", key, editor: h.editor.preferred!.id })} />
             )}
@@ -91,7 +91,7 @@ export function boxHeader(_view: unknown, m: BoxHeaderModel) {
           onPress={() => dispatch({ type: "openDesktopWindow" })} title={h.desktopOpening ? "Opening…" : "Desktop"} />}
         {mgr === undefined && <Button key="box-details" variant={m.details ? "secondary" : "ghost"} onPress={() => dispatch({ type: "toggleDetails" })} title="Details" />}
         {primary !== undefined && (mgr === undefined || primary.id !== "stop") && (
-          <Button key="box-primary" variant={primary.id === "stop" ? "secondary" : "primary"} disabled={!primary.enabled || pending}
+          <Button key={`box-primary${primary.bind}`} variant={primary.id === "stop" ? "secondary" : "primary"} disabled={!primary.enabled || pending}
             onPress={() => dispatch(primary.id === "start" ? { type: "boxes", action: { kind: "start", key } } : { type: "boxes", action: { kind: "confirm", key, action: primary.id } })} title={PRIMARY[primary.id] ?? primary.title} />
         )}
         <Button variant="icon" key="box-more" glyph="ellipsis" help="Box actions" onPress={() => dispatch({ type: "boxMenu", key })} />

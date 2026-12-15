@@ -41,7 +41,7 @@ fn start_box_needs_the_selected_box() {
     );
     assert!(s.boxes.pending().is_empty(), "not the box the header shows");
     let mut rt = runtime(open_box("demo-api"));
-    press(&mut rt, "box-primary");
+    press_primary(&mut rt);
     assert!(
         rt.state.boxes.pending().iter().any(|(b, a)| b.id == "demo-api" && a == "start")
             || rt.state.selected_box().is_some_and(|(_, b)| b.has_running_runtime()),
@@ -53,7 +53,7 @@ fn start_box_needs_the_selected_box() {
 #[test]
 fn the_headers_stop_opens_its_sheet_and_sends_nothing() {
     let mut rt = runtime(open_box("demo-ui"));
-    press(&mut rt, "box-primary");
+    press_primary(&mut rt);
     let sheet = rt.state.action_sheet().expect("Stop asks first");
     assert!(sheet.action == crate::features::boxes::Action::Stop);
     assert!(rt.state.boxes.pending().is_empty(), "nothing was sent before the confirmation");

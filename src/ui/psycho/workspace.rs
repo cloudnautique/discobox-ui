@@ -8,6 +8,7 @@ use crate::editor::Editor;
 use crate::features::boxes::Action as BoxAction;
 use crate::features::new_box::SourceDelivery;
 use crate::model::{Lifecycle, Sandbox};
+use crate::ui::bound;
 use rune::Tx;
 use serde::Serialize;
 
@@ -20,6 +21,8 @@ pub struct Primary {
     pub id: String,
     pub title: String,
     pub enabled: bool,
+    /// Key suffix (`ui::bound::suffix`): the box and the action.
+    pub bind: String,
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
@@ -28,6 +31,8 @@ pub struct Primary {
 pub struct EditorChoice {
     pub id: String,
     pub name: String,
+    /// Key suffix (`ui::bound::suffix`): the box and the editor.
+    pub bind: String,
 }
 
 /// *Open in editor*: the preferred editor by name, and the menu of every editor.
@@ -397,12 +402,14 @@ pub fn model(s: &State, h: &Host, b: &Sandbox, animate_lights: bool) -> Workspac
             id: primary.id().to_owned(),
             title: primary.title().to_owned(),
             enabled: s.can_box_action(&target, primary),
+            bind: bound::suffix(&[&target.host, &target.id, primary.id()]),
         }),
         editor: EditorPicker {
-            preferred: s
-                .editor
-                .preferred(s.prefs.last_box_editor.as_deref())
-                .map(|e| EditorChoice { id: e.id().to_owned(), name: e.name().to_owned() }),
+            preferred: s.editor.preferred(s.prefs.last_box_editor.as_deref()).map(|e| EditorChoice {
+                id: e.id().to_owned(),
+                name: e.name().to_owned(),
+                bind: bound::suffix(&[&target.host, &target.id, e.id()]),
+            }),
             looking: s.editor.looking_for_editors(),
             enabled: s.can_open_editor(&target),
         },

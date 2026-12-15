@@ -41,7 +41,7 @@ fn details_opens_the_panel_at_its_details_section_and_files_switch_the_pane() {
 fn start_shows_its_progress_and_then_stop() {
     let mut rt = runtime(open_box("demo-api"));
     rt.state.jobs.set_inline(true);
-    press(&mut rt, "box-primary");
+    press_primary(&mut rt);
     let a11y = rt.a11y_json();
     says(&a11y, &["Starting box\u{2026}", "Waiting for Discobox to finish preparing this box."]);
     never_says(&a11y, &["Working on it"]);

@@ -208,6 +208,38 @@ fn the_start_confirmation_is_keyed_by_its_launch() {
     assert_ne!(key("demo-api"), key("demo-ui"));
 }
 
+/// P3: what the header offers by name is keyed by the box and what it does, so a press held while
+/// another box opens, or while Stop becomes Start, lands on nothing.
+#[test]
+fn the_named_editor_and_the_primary_action_are_keyed_by_their_box() {
+    let keys = |id: &str, editor| {
+        let rt = at(lab_box(id, &[editor]), 1900.0);
+        let key = |prefix| key_starting(&rt, prefix).expect("in the header");
+        (key("open-preferred-editor~"), key("box-primary~"))
+    };
+    let ui = keys("demo-ui", Editor::VSCode);
+    assert_eq!(ui, keys("demo-ui", Editor::VSCode));
+    let (other_editor, other_primary) = keys("demo-worker-triage", Editor::VSCode);
+    assert!(ui.0 != other_editor && ui.1 != other_primary, "another box");
+    assert_ne!(ui.0, keys("demo-ui", Editor::Zed).0, "another editor");
+
+    let mut rt = at(lab_box("demo-ui", &[Editor::VSCode]), 1900.0);
+    for key in [ui.0, ui.1] {
+        rt.state.select(BoxRef::new("demo", "demo-ui"));
+        rt.invalidate();
+        rt.frame(rt.state.now + 0.1);
+        let (x, y) = rt.find(&key).expect("drawn");
+        rt.pointer_down(x, y);
+        rt.state.select(BoxRef::new("demo", "demo-worker-triage"));
+        rt.invalidate();
+        rt.frame(rt.state.now + 0.2);
+        rt.pointer_up(x, y);
+        rt.frame(rt.state.now + 0.3);
+        assert!(rt.state.editor.intent.is_none() && rt.state.notice.is_none(), "{key}");
+        assert!(rt.state.action_sheet().is_none() && rt.state.boxes.pending().is_empty(), "{key}");
+    }
+}
+
 /// From wide to narrow the name goes first, then the tools button, then the editor button; the
 /// box menu never leaves the window.
 #[test]
@@ -215,8 +247,9 @@ fn a_narrow_header_drops_the_editor_and_tools_a_piece_at_a_time() {
     for id in ["demo-ui", "demo-manager", "demo-worker-triage"] {
         let mut last = 3;
         for width in (1000..=1900).rev().step_by(20) {
-            let a11y = at(lab_box(id, &[Editor::VSCode]), width as f32).a11y_json();
-            let has = |key: &str| right_edge(&a11y, key).is_some();
+            let rt = at(lab_box(id, &[Editor::VSCode]), width as f32);
+            let a11y = rt.a11y_json();
+            let has = |key: &str| key_starting(&rt, key).is_some();
             let shown = [has("editor-picker"), has("workspace-tools-menu"), has("open-preferred-editor")];
             let now = shown.iter().filter(|on| **on).count();
             assert_eq!(shown, [now > 0, now > 1, now > 2], "{id} at {width}");

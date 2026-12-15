@@ -64,6 +64,12 @@ fn right_edge(a11y: &str, key: &str) -> Option<f64> {
     })
 }
 
+/// Presses header B's Start, Stop, Restore or Repair, whose key is bound to its box and action.
+fn press_primary(rt: &mut Runtime<State>) {
+    let key = key_starting(rt, "box-primary~").expect("the primary action");
+    press(rt, &key);
+}
+
 fn scene_of(s: &mut State) -> String {
     let taken = std::mem::replace(s, State::new(Vec::new(), Prefs::default()));
     let mut rt = Runtime::new(taken, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
