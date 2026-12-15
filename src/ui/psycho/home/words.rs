@@ -92,7 +92,9 @@ pub fn action_phrase(item: &crate::features::approvals::Item) -> String {
         crate::features::approvals::string(&item.data, "wellKnownId", "a credential"),
     );
     match item.kind() {
-        "trust" => format!("trust {}", crate::features::approvals::string(&item.data, "host", "a host")),
+        "trust" => {
+            format!("trust {}", clip(crate::features::approvals::string(&item.data, "host", "a host"), WHO_LIMIT))
+        }
         "apiAccess" => "use the Discobox API".into(),
         "adoption" => "lead another box".into(),
         "credential" if kind == Some(RouteKind::PullRequest) => "open a pull request".into(),
@@ -102,7 +104,7 @@ pub fn action_phrase(item: &crate::features::approvals::Item) -> String {
             let (verb, noun) = item.policy_action().expect("checked above");
             format!("{verb} {noun}")
         }
-        _ => format!("use {name}"),
+        _ => format!("use {}", clip(name, WHO_LIMIT)),
     }
 }
 
@@ -112,7 +114,10 @@ pub fn credential_name(home: &crate::features::home::Home, item: &crate::feature
     let known = home.credentials(&item.key.host).map(Vec::as_slice).unwrap_or_default();
     let wanted = item.requested_hosts();
     let mut fitting = known.iter().filter(|c| {
-        c.well_known == "github" && !wanted.is_empty() && crate::features::approvals::covers(&c.hosts, &wanted)
+        c.well_known == "github"
+            && !wanted.is_empty()
+            && c.hosts.iter().all(|h| crate::features::github::accounts::is_github_secret("", h))
+            && crate::features::approvals::covers(&c.hosts, &wanted)
     });
     match (fitting.next(), fitting.next()) {
         (Some(only), None) => Some(only.name.clone()),

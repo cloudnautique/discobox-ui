@@ -106,6 +106,13 @@ fn allow_once_is_offered_only_when_the_card_can_say_all_of_it() {
         assert!(!phrase.contains("repository"), "{what}: {phrase}");
         assert!(phrase.starts_with("use "), "{what}: {phrase}");
     }
+    // A name or host the box chose is cleaned and cut: it can't imitate the rest of the phrase
+    // (sec:t3, sec:t62).
+    let mut named = base.clone();
+    named.data["use"] = serde_json::json!({ "routes": ["GET api.github.com/user"] });
+    named.data["name"] = serde_json::json!(format!("x\u{202E}\nforged {}", "y".repeat(300)));
+    let phrase = super::super::home::action_phrase(&named);
+    assert!(!phrase.chars().any(|c| c.is_control() || c == '\u{202E}') && phrase.chars().count() < 80, "{phrase}");
     let mut one = base.clone();
     one.data["use"] = serde_json::json!({ "routes": [read] });
     one.data["delegate"] = serde_json::Value::Null;

@@ -39,23 +39,25 @@ pub fn view(s: &State, p: &Palette) -> El {
                 .or_else(|| b.harness_name())
         })
         .unwrap_or_else(|| "its harness".to_owned());
+    // What the agent wrote is shown without control or direction characters, and cut (sec:t1).
+    let clean = |text: &str| crate::activity::clean_text(text, 160);
     let g = &s.github;
     let mut body = col().gap(10.0).w_full();
     body = body
-        .child(fact("Name", &proposal.name, p))
-        .child(fact("Works on", &proposal.repo, p))
+        .child(fact("Name", &clean(&proposal.name), p))
+        .child(fact("Works on", &clean(&proposal.repo), p))
         .children(
             // Watching only the repository it works on is already said by *Works on*.
-            proposal.watches_more().then(|| fact("Watches", &proposal.watch.join(", "), p)),
+            proposal.watches_more().then(|| fact("Watches", &clean(&proposal.watch.join(", ")), p)),
         )
-        .child(fact("Fork", &proposal.fork_words(), p))
+        .child(fact("Fork", &clean(&proposal.fork_words()), p))
         .child(fact(
             "Its own repo",
-            if proposal.config_repo.is_empty() { "None yet" } else { &proposal.config_repo },
+            &if proposal.config_repo.is_empty() { "None yet".to_owned() } else { clean(&proposal.config_repo) },
             p,
         ));
     if !proposal.factory.is_empty() {
-        body = body.child(fact("Source", &proposal.factory, p));
+        body = body.child(fact("Source", &clean(&proposal.factory), p));
     }
     body = body.child(fact("Harness", &harness, p));
     if s.hosts.len() > 1
@@ -64,7 +66,7 @@ pub fn view(s: &State, p: &Palette) -> El {
         body = body.child(fact("Computer", h.name(), p));
     }
     if !proposal.job.is_empty() {
-        body = body.child(fact("Standing job", &proposal.job, p));
+        body = body.child(fact("Standing job", &crate::activity::clean_text(&proposal.job, 600), p));
     }
     body = body.child(fact("Access", "The Discobox API, on the boxes it leads only.", p));
     if !proposal.files.is_empty() {
