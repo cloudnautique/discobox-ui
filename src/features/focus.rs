@@ -2,6 +2,16 @@
 //! the companion shells hide) and the agent's terminal.
 
 use crate::app::BoxRef;
+use crate::features::shell::ManagerTab;
+
+/// A page that stood in for the box's terminal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Over {
+    /// A manager's Overview, Reports or Jobs.
+    Manager(ManagerTab),
+    /// A worker's Activity.
+    Activity,
+}
 
 /// What focus mode covers on the box it began on, to bring back after it.
 pub struct Front {
@@ -10,6 +20,8 @@ pub struct Front {
     pub exec: Option<String>,
     /// Files was open. It is set aside, not closed: it keeps its folder and its running transfer.
     pub files: bool,
+    /// The page that was in front of the terminal.
+    pub page: Option<Over>,
 }
 
 #[derive(Default)]

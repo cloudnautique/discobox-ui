@@ -243,7 +243,9 @@ reported.* when there are none. *Maximize agent* and *Hide tasks* sit at the end
 
 **Maximize agent** is focus mode (leader `z`, *Maximize Agent* in the commands): the sidebar, the
 rail, Files and extra shells hide until *Restore agent layout*, which brings back the terminal
-that was in front, and Files with its folder. A transfer goes on meanwhile.
+that was in front, and Files with its folder. A transfer goes on meanwhile. From a page over the
+terminal (a worker's Activity, a manager's Overview, Reports or Jobs) it shows the agent first, and
+*Restore* goes back to the page. Where no box is open it does nothing.
 
 **Keys**: Esc outside the terminal goes from a task to the list, then closes the rail with the
 keyboard in the terminal. Opening a task puts the keyboard on *Tasks*, not in a terminal.

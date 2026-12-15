@@ -144,6 +144,47 @@ fn the_header_shows_and_hides_the_rail_and_the_agent_maximizes_and_comes_back() 
     assert!(!listed(&rt));
 }
 
+/// Leader `z`, as typed.
+fn maximize_chord(rt: &mut Runtime<State>) {
+    rt.on_key = Some(crate::on_key);
+    rt.key(rune::KeyEvent { key: rune::Key::Text("a".into()), mods: rune::Mods { ctrl: true, ..Default::default() } });
+    rt.frame(rt.state.now + 0.02);
+    rt.key(rune::KeyEvent { key: rune::Key::Text("z".into()), mods: rune::Mods::default() });
+    rt.frame(rt.state.now + 0.02);
+}
+
+#[test]
+fn maximizing_from_a_page_shows_the_agent_and_restoring_goes_back_to_the_page() {
+    // A worker opens on its Activity page.
+    let mut rt = runtime(open_box("demo-worker-triage"));
+    assert!(rt.state.worker_page());
+    maximize_chord(&mut rt);
+    assert!(rt.state.in_focus_mode() && !rt.state.worker_page());
+    assert!(rt.find("pane-agent").is_some() && rt.find("nav-home").is_none(), "its agent fills the window");
+    press(&mut rt, "box-restore-layout");
+    assert!(!rt.state.in_focus_mode() && rt.state.worker_page());
+
+    for tab in [ManagerTab::Overview, ManagerTab::Reports, ManagerTab::Jobs] {
+        let mut s = open_box("demo-manager");
+        s.set_manager_tab(tab);
+        let mut rt = runtime(s);
+        maximize_chord(&mut rt);
+        assert_eq!((rt.state.in_focus_mode(), rt.state.manager_tab()), (true, ManagerTab::Terminal));
+        assert!(rt.find("pane-agent").is_some(), "{tab:?}");
+        press(&mut rt, "box-restore-layout");
+        assert_eq!((rt.state.in_focus_mode(), rt.state.manager_tab()), (false, tab));
+    }
+
+    // No box, no agent: the sidebar stays.
+    for open in [State::open_home as fn(&mut State), State::open_work] {
+        let mut s = shell();
+        open(&mut s);
+        let mut rt = runtime(s);
+        maximize_chord(&mut rt);
+        assert!(!rt.state.in_focus_mode() && rt.find("nav-home").is_some());
+    }
+}
+
 #[test]
 fn a_task_card_opens_its_terminal_tabs_and_back() {
     let mut rt = runtime(rail());
