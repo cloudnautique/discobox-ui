@@ -62,6 +62,26 @@ impl Managers {
                 c.name = format!("{} ({})", c.name, short(&c.id));
             }
         }
+        // Whatever a box wrote, no two rows read alike (name and computer together): a name that
+        // spells another row's generated label is told apart by its full id, and last by position
+        // (cx4:t16).
+        for step in 0..2 {
+            let labels: Vec<String> = listed.iter().map(|c| format!("{} · {}", c.name, c.computer)).collect();
+            for (i, c) in listed.iter_mut().enumerate() {
+                if labels.iter().enumerate().any(|(j, l)| j != i && *l == labels[i]) {
+                    c.name = if step == 0 {
+                        format!(
+                            "{} [{}/{}]",
+                            c.name,
+                            crate::activity::clean_text(&c.host, 20),
+                            crate::activity::clean_text(&c.id, 40)
+                        )
+                    } else {
+                        format!("{} #{}", c.name, i + 1)
+                    };
+                }
+            }
+        }
         listed
     }
 

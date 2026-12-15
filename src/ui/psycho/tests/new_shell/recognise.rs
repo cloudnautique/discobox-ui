@@ -133,3 +133,32 @@ fn blank_and_identical_names_show_the_short_box_id() {
     let unique: std::collections::BTreeSet<_> = names.iter().collect();
     assert_eq!(unique.len(), names.len(), "no two rows read alike: {names:?}");
 }
+
+/// cx4:t6, t15, t16. A rename changes both buttons' keys; and a literal name that spells another
+/// row's generated label still leaves every row reading differently.
+#[test]
+fn recognise_and_not_now_follow_the_names_shown_and_no_two_rows_read_alike() {
+    let mut rt = runtime(with_managers(&["Keep", "Skip"]));
+    rt.frame(0.25);
+    let keys = |rt: &Runtime<State>| {
+        (
+            key_starting(rt, "home-need-go-recognise").expect("Recognise"),
+            key_starting(rt, "home-need-later-recognise").expect("Not now"),
+        )
+    };
+    let before = keys(&rt);
+    rt.state.hosts[0].boxes_mut().iter_mut().find(|b| b.id == "extra-manager-1").unwrap().display_name =
+        "Renamed".into();
+    rt.invalidate();
+    rt.frame(0.5);
+    let after = keys(&rt);
+    assert_ne!(before.0, after.0, "Recognise follows the names");
+    assert_ne!(before.1, after.1, "so does Not now");
+
+    // Twin, Twin and a name that spells the label the first Twin would get.
+    let s = with_managers(&["Twin", "Twin", "Twin (ager-0)"]);
+    let rows = question(&s).unwrap().rows;
+    let labels: Vec<_> = rows.iter().map(|r| format!("{} · {}", r.name, r.computer)).collect();
+    let unique: std::collections::BTreeSet<_> = labels.iter().collect();
+    assert_eq!(unique.len(), labels.len(), "{labels:?}");
+}

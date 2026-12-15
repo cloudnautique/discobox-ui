@@ -104,7 +104,7 @@ function Needs({ needs, heading }: { needs: HomeNeed[]; heading: boolean }) {
                     </col>
                   )}
                 </col>
-                {n.later !== undefined && <Link k={`home-need-later-${n.id}`} onPress={() => dispatch({ type: "homeRecognise", ids: [] })}>{n.later}</Link>}
+                {n.later !== undefined && <Link k={`home-need-later-${n.id}${n.bind}`} onPress={() => dispatch({ type: "homeRecognise", ids: [] })}>{n.later}</Link>}
                 {n.button !== undefined && onPress !== undefined && <Button key={`home-need-go-${n.id}${n.bind}`} variant="secondary" onPress={onPress} title={n.button} />}
               </row>
             </col>

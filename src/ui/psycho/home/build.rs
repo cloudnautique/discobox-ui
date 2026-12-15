@@ -129,7 +129,15 @@ pub(super) fn needs(s: &State, state: &str, wall: f64) -> Vec<HomeNeed> {
             bind: crate::ui::bound::suffix(
                 &listed
                     .iter()
-                    .flat_map(|c| [c.host.as_str(), c.id.as_str(), if c.ticked { "1" } else { "0" }])
+                    .flat_map(|c| {
+                        [
+                            c.host.as_str(),
+                            c.id.as_str(),
+                            c.name.as_str(),
+                            c.computer.as_str(),
+                            if c.ticked { "1" } else { "0" },
+                        ]
+                    })
                     .collect::<Vec<_>>(),
             ),
             rows: listed
