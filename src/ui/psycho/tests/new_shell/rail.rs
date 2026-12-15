@@ -241,6 +241,24 @@ fn desktop_comes_first_and_the_rail_says_what_failed() {
     assert_eq!(rt.state.shell.panel().tab(), PanelTab::Services);
 }
 
+/// Files go side by side from 1100 points of content, which the rail takes its width from.
+#[test]
+fn the_files_split_counts_the_rails_width() {
+    let side_by_side = |rail: bool, content: f32| {
+        let mut s = open_box("demo-ui");
+        s.prefs.sidebar_visible = false;
+        s.prefs.inspector_compact_rail = rail;
+        s.toggle_files();
+        let mut rt = Runtime::new(s, crate::ui::view, (content, 860.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        rt.frame(0.25);
+        rt.find("files-split-h").is_some()
+    };
+    assert!(side_by_side(false, 1100.0));
+    assert!(!side_by_side(true, 1100.0) && !side_by_side(true, 1152.0), "the rail leaves less than 1100");
+    assert!(side_by_side(true, 1153.0));
+}
+
 #[test]
 fn the_terminal_is_the_same_node_with_and_without_the_rail() {
     let with = terminal_path(&scene(open_box("demo-ui")));

@@ -120,7 +120,9 @@ pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El
         )
     } else {
         if s.files.visible() {
-            files_split(s, b, width, p)
+            // The room the split has: the rail's column is beside it.
+            let rail = if s.services_rail_showing() { super::psycho::rail::WIDTH + 1.0 } else { 0.0 };
+            files_split(s, b, width - rail, p)
         } else {
             super::audit_tools::companion(s, super::shells::panes(s, b, p), p)
         }
