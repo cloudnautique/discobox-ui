@@ -6,6 +6,11 @@ use crate::prefs::InspectorSection;
 const WEB: &str = "rail-5173-false";
 const DATABASE: &str = "rail-5432-false";
 const DESKTOP: &str = "rail-6900-false";
+const UDP: &str = "rail-5353-true";
+
+fn udp_port() -> serde_json::Value {
+    serde_json::json!({"port": 5353, "protocol": "udp"})
+}
 
 fn has(rt: &Runtime<State>, key: &str) -> bool {
     rt.elements().iter().any(|e| e.key.as_deref() == Some(key) && !e.exiting)
@@ -114,16 +119,62 @@ fn a_secondary_press_on_a_port_opens_its_menu() {
 }
 
 #[test]
-fn the_demo_opens_no_port_and_a_port_that_is_gone_does_nothing() {
+fn the_demo_opens_no_port() {
     let mut rt = runtime(open_box("demo-ui"));
     press(&mut rt, WEB);
     assert!(rt.take_url_requests().is_empty());
     press(&mut rt, DATABASE);
     let menu = rt.popup_menu().expect("the port menu");
     assert!(!menu.find("http").unwrap().is_enabled() && menu.find("copy").unwrap().is_enabled());
-    let mut s = open_box("demo-ui");
-    apply(&mut s, Action::RailPort { port: 9999, udp: false }, None);
-    assert!(!s.desktops.is_opening());
+}
+
+/// A port the box no longer reports opens, copies and asks nothing, where the same press on a port
+/// it has does (so the probe would show it).
+#[test]
+fn a_port_that_is_gone_does_nothing() {
+    let probe = |port: u16, udp: bool| {
+        let mut s = lab("demo-ui");
+        s.services.workspace_mut().forward_for_test(udp_port());
+        press_probe_view(s, "servicesRail", &format!("{{ type: \"railPort\", port: {port}, udp: {udp} }}"))
+    };
+    assert_eq!(probe(5173, false).take_url_requests(), ["http://127.0.0.1:5173"]);
+    assert!(probe(5432, false).popup_menu().is_some());
+    assert!(probe(5353, true).take_copy_request().is_some());
+    for (port, udp) in [(9999, false), (9999, true), (5353, false), (5173, true)] {
+        let mut rt = probe(port, udp);
+        assert!(rt.take_url_requests().is_empty(), "{port} opened");
+        assert!(rt.popup_menu().is_none(), "{port} opened a menu");
+        assert!(rt.take_copy_request().is_none(), "{port} was copied");
+        assert!(!rt.state.desktops.is_opening(), "{port} opened the desktop");
+    }
+}
+
+#[test]
+fn the_desktop_port_opens_the_desktop() {
+    let mut rt = runtime(lab("demo-ui"));
+    press(&mut rt, DESKTOP);
+    assert!(rt.state.desktops.is_opening());
+    assert!(rt.take_url_requests().is_empty(), "in the app, not the browser");
+}
+
+#[test]
+fn a_udp_port_copies_its_address_and_its_menu_only_copies() {
+    let mut s = lab("demo-ui");
+    s.services.workspace_mut().forward_for_test(udp_port());
+    let mut rt = runtime(s);
+    press(&mut rt, UDP);
+    assert_eq!(rt.take_copy_request().as_deref(), Some("127.0.0.1:5353"));
+    assert!(rt.take_url_requests().is_empty() && rt.popup_menu().is_none());
+    let (x, y) = rt.find(UDP).expect("the UDP port");
+    rt.secondary_down(x, y);
+    rt.secondary_up(x, y);
+    rt.frame(1.0);
+    let menu = rt.popup_menu().expect("the port menu");
+    assert!(menu.find("http").is_none() && menu.find("https").is_none(), "UDP has no scheme to open");
+    assert!(menu.find("copy").is_some_and(|item| item.is_enabled()));
+    rt.resolve_popup(Some("copy")).unwrap();
+    rt.frame(1.1);
+    assert_eq!(rt.take_copy_request().as_deref(), Some("127.0.0.1:5353"));
 }
 
 #[test]

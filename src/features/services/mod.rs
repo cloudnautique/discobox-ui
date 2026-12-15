@@ -299,6 +299,14 @@ impl Session {
         self.bindings.forwards.clear();
     }
 
+    /// Tests: a forward the box's fixture doesn't report, with no listener.
+    #[cfg(test)]
+    pub(crate) fn forward_for_test(&mut self, report: serde_json::Value) {
+        let report: ReportedPort = serde_json::from_value(report).expect("a reported port");
+        let forward = Forward { local: report.port, report, _listener: None, binding: (Slot::Workspace, self.epoch) };
+        self.bindings.forwards.insert(forward.report.key(), forward);
+    }
+
     #[cfg(test)]
     pub(crate) fn rows_for_test(&mut self) -> &mut Vec<Service> {
         &mut self.rows
