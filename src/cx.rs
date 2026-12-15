@@ -63,8 +63,6 @@ pub enum Effect {
     Unpick(BoxRef),
     /// A box started: its terminal goes live if it is the one showing.
     GoLiveIfSelected(BoxRef),
-    /// A box was archived: the Archived section opens so it is easy to find, and it isn't ticked.
-    Archived(BoxRef),
     /// A box was purged: it leaves the inventory, the selection and the ticks.
     Purged(BoxRef),
     /// Asks for itself again: only for the test of the depth limit.
@@ -150,6 +148,12 @@ impl<'a> View<'a> {
             .and_then(|r| self.host(&r.host))
             .or_else(|| self.prefs.scope.as_ref().and_then(|s| self.host(s)))
             .or_else(|| self.hosts.first())
+    }
+
+    /// The managers shell is showing.
+    pub fn managers_shell(&self) -> bool {
+        !self.shell.forced_classic
+            && (self.shell.forced_new || self.prefs.shell_layout == crate::prefs::ShellLayout::Managers)
     }
 
     pub fn page(&self) -> Page {

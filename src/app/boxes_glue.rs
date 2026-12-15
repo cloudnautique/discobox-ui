@@ -13,6 +13,22 @@ impl State {
         r
     }
 
+    /// Opens or closes the sidebar's Archived section.
+    pub fn toggle_archived(&mut self) {
+        self.boxing(|b, cx| b.toggle_archived(cx));
+    }
+
+    /// Ticks or unticks an archived box for Purge.
+    pub fn pick_archived(&mut self, target: BoxRef) {
+        let v = crate::view!(self);
+        self.boxes.pick(&v, target);
+    }
+
+    pub fn pick_all_archived(&mut self) {
+        let v = crate::view!(self);
+        self.boxes.pick_all(&v);
+    }
+
     pub fn can_box_action(&self, target: &BoxRef, action: Action) -> bool {
         self.boxes.can_act(&self.view(), target, action)
     }

@@ -347,33 +347,9 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
             }
         }
         Action::ToggleGroup { name } => s.toggle_group(&name),
-        Action::ToggleArchived {} => {
-            s.shell.archived_open = !s.shell.archived_open;
-            s.prefs.shell_archived_open = s.shell.archived_open;
-            s.prefs_changed();
-        }
-        Action::PickArchived { key } => {
-            let target = key.as_ref();
-            if s.find_box(&target).is_some_and(Sandbox::is_archived) {
-                match s.shell.archive_picks.iter().position(|t| *t == target) {
-                    Some(at) => drop(s.shell.archive_picks.remove(at)),
-                    None => s.shell.archive_picks.push(target),
-                }
-            }
-        }
-        Action::PickAllArchived {} => {
-            let all: Vec<BoxRef> = s
-                .scoped_hosts()
-                .flat_map(|h| h.boxes.iter().filter(|b| b.is_archived()).map(|b| BoxRef::new(&h.id, &b.id)))
-                .collect();
-            // All in view ticked already: untick them. Ticks on a computer out of scope are not
-            // touched either way; they stay for when it is shown again.
-            let all_ticked = all.iter().all(|t| s.shell.archive_picks.contains(t));
-            s.shell.archive_picks.retain(|t| !all.contains(t));
-            if !all_ticked {
-                s.shell.archive_picks.extend(all);
-            }
-        }
+        Action::ToggleArchived {} => s.toggle_archived(),
+        Action::PickArchived { key } => s.pick_archived(key.as_ref()),
+        Action::PickAllArchived {} => s.pick_all_archived(),
         Action::PurgePicked {} => purge_picked(s),
         Action::SetFilter { filter } => s.filter = filter.into(),
         Action::ClearFilters {} => {
@@ -389,12 +365,7 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
 /// The ticked archived boxes the person can see: those on the computers in scope. The Purge link
 /// and the purge itself both start from these, so they never act on a tick that is out of view.
 pub(crate) fn visible_picks(s: &State) -> Vec<BoxRef> {
-    s.shell
-        .archive_picks
-        .iter()
-        .filter(|t| s.scoped_hosts().any(|h| h.id == t.host) && s.find_box(t).is_some_and(Sandbox::is_archived))
-        .cloned()
-        .collect()
+    s.boxes.visible_picks(&s.view())
 }
 
 pub(crate) fn next_purge(s: &State, picks: &[BoxRef]) -> Option<(String, Vec<BoxRef>)> {
@@ -422,11 +393,8 @@ pub(crate) fn next_purge(s: &State, picks: &[BoxRef]) -> Option<(String, Vec<Box
 pub(crate) fn purge_picked(s: &mut State) {
     // Ticks of boxes no longer archived are forgotten; ticks of another computer than the one in
     // scope are kept for when it is shown again, but this action never acts on them.
-    let kept: Vec<BoxRef> = std::mem::take(&mut s.shell.archive_picks)
-        .into_iter()
-        .filter(|t| s.find_box(t).is_some_and(Sandbox::is_archived))
-        .collect();
-    s.shell.archive_picks = kept;
+    let v = crate::view!(s);
+    s.boxes.forget_unarchived(&v);
     let picks = visible_picks(s);
     if picks.is_empty() {
         return;

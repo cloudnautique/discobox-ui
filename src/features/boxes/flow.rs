@@ -222,10 +222,11 @@ impl Boxes {
             cx.emit(Effect::GoLiveIfSelected(target.clone()));
         }
         if result.is_ok() && action == "archive" {
-            cx.emit(Effect::Archived(target.clone()));
+            self.archived(&cx.view(), &target);
         }
         if let Some(sheet) = sheet {
             if result.is_ok() && action == "purge" {
+                self.picks.retain(|t| t != &target);
                 cx.emit(Effect::Purged(target.clone()));
             }
             self.progress(cx, sheet, &target, result);

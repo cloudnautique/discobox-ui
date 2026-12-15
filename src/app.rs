@@ -656,7 +656,7 @@ impl State {
         if s.prefs.scope.as_ref().is_some_and(|id| s.host(id).is_none()) {
             s.prefs.scope = None;
         }
-        s.shell.archived_open = s.prefs.shell_archived_open;
+        s.boxes.set_archived_open(s.prefs.shell_archived_open);
         s
     }
 
@@ -873,21 +873,11 @@ impl State {
                     self.live_selection = Some(target);
                 }
             }
-            Effect::Archived(target) => {
-                if self.managers_shell() {
-                    // The section opens so the box is easy to find, but it isn't ticked: a purge is
-                    // permanent, and only a deliberate tick (or Purge on a row) starts one. Ticks the
-                    // person made on other boxes, here or on another computer, are theirs and stay.
-                    self.shell.archived_open = true;
-                    self.shell.archive_picks.retain(|t| t != &target);
-                }
-            }
             Effect::Purged(target) => {
                 if let Some(h) = self.edit_host_inventory(&target.host) {
                     h.boxes.retain(|b| b.id != target.id);
                 }
                 self.reconcile_inventory_selection(&target.host);
-                self.shell.archive_picks.retain(|t| t != &target);
             }
             Effect::Github(command) => self.github.apply(command),
             #[cfg(test)]

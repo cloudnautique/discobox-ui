@@ -11,6 +11,7 @@ pub use destroy::{Destruction, Reason};
 use rune::TextEdit;
 
 pub mod actions;
+mod archive;
 pub mod destroy;
 mod flow;
 mod sheet;
@@ -43,6 +44,10 @@ pub struct Boxes {
     sheet_id: u64,
     /// A batch being sent, one box at a time.
     run: Option<Run>,
+    /// The sidebar's Archived section is open.
+    archived_open: bool,
+    /// Archived boxes ticked for Purge.
+    picks: Vec<BoxRef>,
 }
 
 impl Boxes {

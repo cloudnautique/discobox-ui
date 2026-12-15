@@ -1071,8 +1071,8 @@ fn main() {
                 for _ in 0..4 {
                     s.tick(1.0);
                 }
-                s.shell.archived_open = true;
-                s.shell.archive_picks = vec![app::BoxRef::new("demo", "demo-api")];
+                s.boxes.set_archived_open(true);
+                s.boxes.set_picks(vec![app::BoxRef::new("demo", "demo-api")]);
             }),
             ("shell-purge-two-computers", |s| {
                 // Archived boxes on two computers, all ticked: one sheet purges one computer's, and
@@ -1103,8 +1103,8 @@ fn main() {
                     s.refresh_host("lab");
                     s.tick(1.0);
                 }
-                s.shell.archived_open = true;
-                s.shell.archive_picks = boxes;
+                s.boxes.set_archived_open(true);
+                s.boxes.set_picks(boxes);
                 ui::psycho::boxes::purge_picked(s);
                 s.jobs.set_inline(false);
             }),

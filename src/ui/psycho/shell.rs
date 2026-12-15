@@ -136,7 +136,7 @@ fn archived(s: &State) -> ArchivedSection {
                 } else {
                     purge_note(b.archived_at(), now)
                 },
-                picked: s.shell.archive_picks.contains(&target),
+                picked: s.boxes.is_picked(&target),
                 can_restore: s.can_box_action(&target, crate::features::boxes::Action::Restore),
                 can_purge: s.can_box_action(&target, crate::features::boxes::Action::Purge),
             }
@@ -152,7 +152,7 @@ fn archived(s: &State) -> ArchivedSection {
         Some((_, ready)) => format!("Purge {}", ready.len()),
         None => format!("Purge {picked}"),
     };
-    ArchivedSection { open: s.shell.archived_open, rows, picked, purge_label }
+    ArchivedSection { open: s.boxes.archived_open(), rows, picked, purge_label }
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]

@@ -28,8 +28,8 @@ fn archived_key(id: &str) -> crate::ui::psycho::boxes::BoxKey {
 fn archived_boxes_wait_in_a_collapsed_section_with_restore_and_purge() {
     let mut s = shell();
     archive(&mut s, &["demo-api", "demo-tests"]);
-    s.shell.archived_open = false;
-    s.shell.archive_picks.clear();
+    s.boxes.set_archived_open(false);
+    s.boxes.set_picks(Vec::new());
     // A box open, so Home's feed (which says what was archived) isn't on screen.
     s.select(BoxRef::new("demo", "demo-manager"));
     let a11y = scene(s);
@@ -38,8 +38,8 @@ fn archived_boxes_wait_in_a_collapsed_section_with_restore_and_purge() {
 
     let mut s = shell();
     archive(&mut s, &["demo-api", "demo-tests"]);
-    s.shell.archive_picks.clear();
-    s.shell.archived_open = false;
+    s.boxes.set_picks(Vec::new());
+    s.boxes.set_archived_open(false);
     apply(&mut s, Action::ToggleArchived {}, None);
     let a11y = scene(s);
     says(&a11y, &["Review API pagination", "Investigate integration tests", "Restore", "Purge", "Select all"]);
@@ -50,13 +50,13 @@ fn archived_boxes_wait_in_a_collapsed_section_with_restore_and_purge() {
 #[test]
 fn archiving_opens_the_section_but_never_ticks_a_box_for_purge() {
     let mut s = shell();
-    assert!(!s.shell.archived_open);
+    assert!(!s.boxes.archived_open());
     // The box just archived is never ticked, but ticks on other boxes (an unrelated archive,
     // say onboarding archiving its own source) are the person's and stay.
-    s.shell.archive_picks = vec![BoxRef::new("demo", "demo-tests"), BoxRef::new("demo", "demo-api")];
+    s.boxes.set_picks(vec![BoxRef::new("demo", "demo-tests"), BoxRef::new("demo", "demo-api")]);
     archive(&mut s, &["demo-api"]);
-    assert!(s.shell.archived_open);
-    assert_eq!(s.shell.archive_picks, vec![BoxRef::new("demo", "demo-tests")], "only the archived box is unticked");
+    assert!(s.boxes.archived_open());
+    assert_eq!(s.boxes.picks(), vec![BoxRef::new("demo", "demo-tests")], "only the archived box is unticked");
     let a11y = scene(s);
     says(&a11y, &["Review API pagination"]);
     never_says(&a11y, &["Purge 1"]);
@@ -66,7 +66,7 @@ fn archiving_opens_the_section_but_never_ticks_a_box_for_purge() {
 fn restore_and_purge_use_the_confirmation_sheet_and_bulk_purge_takes_the_ticked_boxes() {
     let mut s = shell();
     archive(&mut s, &["demo-api", "demo-tests"]);
-    s.shell.archive_picks.clear();
+    s.boxes.set_picks(Vec::new());
     // Restore, then Purge for one row.
     apply(&mut s, Action::ConfirmBox { key: archived_key("demo-api"), action: "unarchive".into() }, None);
     let sheet = s.boxes.take_sheet().expect("the Restore sheet");
@@ -79,15 +79,15 @@ fn restore_and_purge_use_the_confirmation_sheet_and_bulk_purge_takes_the_ticked_
     // Tick both, purge them together; a live box can't be ticked.
     apply(&mut s, Action::PickArchived { key: archived_key("demo-api") }, None);
     apply(&mut s, Action::PickArchived { key: archived_key("demo-ui") }, None);
-    assert_eq!(s.shell.archive_picks.len(), 1);
+    assert_eq!(s.boxes.picks().len(), 1);
     apply(&mut s, Action::PickAllArchived {}, None);
-    assert_eq!(s.shell.archive_picks.len(), 2);
+    assert_eq!(s.boxes.picks().len(), 2);
     apply(&mut s, Action::PurgePicked {}, None);
     let sheet = s.boxes.take_sheet().expect("the Purge sheet");
     assert!(sheet.action == crate::features::boxes::Action::Purge && sheet.targets.len() == 2);
     // Select all twice unticks.
     apply(&mut s, Action::PickAllArchived {}, None);
-    assert!(s.shell.archive_picks.is_empty());
+    assert!(s.boxes.picks().is_empty());
 }
 
 /// Two computers, archived boxes on both: the section lists them all.
@@ -115,8 +115,8 @@ fn two_computers_with_archived_boxes() -> State {
             break;
         }
     }
-    s.shell.archive_picks.clear();
-    s.shell.archived_open = true;
+    s.boxes.set_picks(Vec::new());
+    s.boxes.set_archived_open(true);
     s
 }
 
@@ -126,13 +126,13 @@ fn two_computers_with_archived_boxes() -> State {
 fn purging_picks_across_computers_purges_one_computer_at_a_time_and_says_so() {
     let mut s = two_computers_with_archived_boxes();
     apply(&mut s, Action::PickAllArchived {}, None);
-    assert_eq!(s.shell.archive_picks.len(), 4);
+    assert_eq!(s.boxes.picks().len(), 4);
     apply(&mut s, Action::PurgePicked {}, None);
     let sheet = s.boxes.take_sheet().expect("a Purge sheet opens, not nothing");
     assert!(sheet.action == crate::features::boxes::Action::Purge);
     assert_eq!(sheet.targets.len(), 2);
     assert!(sheet.targets.iter().all(|t| t.id.host == sheet.targets[0].id.host));
-    assert_eq!(s.shell.archive_picks.len(), 4, "the other computer's boxes stay ticked");
+    assert_eq!(s.boxes.picks().len(), 4, "the other computer's boxes stay ticked");
     let (text, warning) = s.notice.clone().expect("it says why only some are purged now");
     assert!(text.contains("Lab") && warning, "{text}");
 }
@@ -147,23 +147,23 @@ fn purge_acts_only_on_ticks_in_the_computer_in_scope() {
     };
     // Tick one on Lab, then one on Demo, in that order, with every computer shown.
     let (lab, demo) = (archived(&s, "lab")[0].clone(), archived(&s, "demo")[0].clone());
-    s.shell.archive_picks = vec![lab.clone(), demo.clone()];
+    s.boxes.set_picks(vec![lab.clone(), demo.clone()]);
     s.set_scope(Some("demo".into()));
     let a11y = scene(std::mem::replace(&mut s, shell()));
     says(&a11y, &["Purge 1"]);
     never_says(&a11y, &["on Lab"]);
 
     let mut s = two_computers_with_archived_boxes();
-    s.shell.archive_picks = vec![lab.clone(), demo.clone()];
+    s.boxes.set_picks(vec![lab.clone(), demo.clone()]);
     s.set_scope(Some("demo".into()));
     apply(&mut s, Action::PurgePicked {}, None);
     let sheet = s.boxes.take_sheet().expect("a Purge sheet opens for what is in view");
     assert_eq!(sheet.targets.iter().map(|t| t.id.clone()).collect::<Vec<_>>(), vec![demo.clone()]);
-    assert!(s.shell.archive_picks.contains(&lab), "the hidden tick is kept, not acted on");
+    assert!(s.boxes.picks().contains(&lab), "the hidden tick is kept, not acted on");
 
     // Only a hidden tick: nothing to purge here, and no sheet opens for the other computer.
     let mut s = two_computers_with_archived_boxes();
-    s.shell.archive_picks = vec![lab.clone()];
+    s.boxes.set_picks(vec![lab.clone()]);
     s.set_scope(Some("demo".into()));
     apply(&mut s, Action::PurgePicked {}, None);
     assert!(s.action_sheet().is_none(), "{:?}", s.action_sheet().map(|a| a.targets.len()));
@@ -174,13 +174,13 @@ fn purge_acts_only_on_ticks_in_the_computer_in_scope() {
 fn select_all_in_one_computer_keeps_the_ticks_of_another() {
     let mut s = two_computers_with_archived_boxes();
     let lab = s.host("lab").unwrap().boxes.iter().find(|b| b.is_archived()).map(|b| BoxRef::new("lab", &b.id)).unwrap();
-    s.shell.archive_picks = vec![lab.clone()];
+    s.boxes.set_picks(vec![lab.clone()]);
     s.set_scope(Some("demo".into()));
     apply(&mut s, Action::PickAllArchived {}, None);
-    assert!(s.shell.archive_picks.contains(&lab), "the hidden tick survives select all");
-    assert_eq!(s.shell.archive_picks.iter().filter(|t| t.host == "demo").count(), 2);
+    assert!(s.boxes.picks().contains(&lab), "the hidden tick survives select all");
+    assert_eq!(s.boxes.picks().iter().filter(|t| t.host == "demo").count(), 2);
     apply(&mut s, Action::PickAllArchived {}, None);
-    assert_eq!(s.shell.archive_picks, vec![lab], "clearing what is in view leaves the other one");
+    assert_eq!(s.boxes.picks(), vec![lab], "clearing what is in view leaves the other one");
 }
 
 /// With two computers shown each archived row names its computer, and the link says what it
@@ -201,7 +201,7 @@ fn archived_rows_name_their_computer_and_the_link_says_what_it_purges_next() {
     never_says(&a11y, &["Purge 4"]);
     let mut s = two_computers_with_archived_boxes();
     apply(&mut s, Action::PickAllArchived {}, None);
-    s.shell.archive_picks.retain(|t| t.host == "lab");
+    s.boxes.set_picks(s.boxes.picks().iter().filter(|t| t.host == "lab").cloned().collect());
     let a11y = scene(s);
     says(&a11y, &["Purge 2"]);
     never_says(&a11y, &["on Lab"]);
@@ -242,7 +242,7 @@ fn purging_every_archived_box_takes_two_rounds_and_leaves_nothing_ticked() {
     }
     let left = s.scoped_hosts().flat_map(|h| h.boxes.iter()).filter(|b| b.is_archived()).count();
     assert_eq!(left, 0, "every archived box is purged");
-    assert!(s.shell.archive_picks.is_empty(), "{:?}", s.shell.archive_picks);
+    assert!(s.boxes.picks().is_empty(), "{:?}", s.boxes.picks());
 }
 
 /// A pick that can't be purged yet doesn't stop the others, and when none can go the sidebar
@@ -251,7 +251,7 @@ fn purging_every_archived_box_takes_two_rounds_and_leaves_nothing_ticked() {
 fn purge_picked_never_does_nothing_silently() {
     let mut s = two_computers_with_archived_boxes();
     apply(&mut s, Action::PickAllArchived {}, None);
-    let demo: Vec<BoxRef> = s.shell.archive_picks.iter().filter(|t| t.host == "demo").cloned().collect();
+    let demo: Vec<BoxRef> = s.boxes.picks().iter().filter(|t| t.host == "demo").cloned().collect();
     // One of the first computer's boxes is still busy.
     s.boxes.put_pending(&demo[0].clone(), "start");
     apply(&mut s, Action::PurgePicked {}, None);
@@ -265,13 +265,14 @@ fn purge_picked_never_does_nothing_silently() {
     let sheet = s.boxes.take_sheet().expect("the next computer's boxes purge");
     assert!(sheet.targets.iter().all(|t| t.id.host == "lab"));
     // Only busy boxes are ticked: a message, no sheet.
-    s.shell.archive_picks = demo;
+    s.boxes.set_picks(demo);
     apply(&mut s, Action::PurgePicked {}, None);
     assert!(s.action_sheet().is_none());
     assert!(s.notice.take().is_some_and(|(t, bad)| bad && t.contains("can’t be purged yet")));
     // Another sheet is open: it is named.
-    s.shell.archive_picks =
+    let lab: Vec<BoxRef> =
         s.host("lab").unwrap().boxes.iter().filter(|b| b.is_archived()).map(|b| BoxRef::new("lab", &b.id)).collect();
+    s.boxes.set_picks(lab);
     apply(&mut s, Action::PurgePicked {}, None);
     assert!(s.action_sheet().is_some());
     apply(&mut s, Action::PurgePicked {}, None);
