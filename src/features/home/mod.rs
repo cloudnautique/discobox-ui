@@ -101,7 +101,12 @@ impl Home {
     /// The first listing is only remembered.
     pub fn observe_boxes(&mut self, v: &View, host: &str, wall: f64) {
         let Some(h) = v.host(host) else { return };
-        let after: HashMap<String, Seen> = h.boxes().iter().map(|b| (b.id.clone(), feed::seen(b, wall))).collect();
+        let before = self.seen.get(host);
+        let after: HashMap<String, Seen> = h
+            .boxes()
+            .iter()
+            .map(|b| (b.id.clone(), feed::carry(before.and_then(|m| m.get(&b.id)), feed::seen(b, wall))))
+            .collect();
         let lines = match self.seen.get(host) {
             Some(before) => feed::changes(before, h.boxes(), wall),
             None => Vec::new(),

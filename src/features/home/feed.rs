@@ -119,11 +119,6 @@ pub(super) fn reported_state(b: &Sandbox, wall: f64) -> &'static str {
     }
 }
 
-/// Moving to or from `unavailable`: the listing lost the box's activity, not the box its work.
-fn flaps(was: &str, now: &str) -> bool {
-    was == "unavailable" || now == "unavailable"
-}
-
 pub(super) fn seen(b: &Sandbox, wall: f64) -> Seen {
     Seen {
         title: b.title().to_owned(),
@@ -134,6 +129,23 @@ pub(super) fn seen(b: &Sandbox, wall: f64) -> Seen {
     }
 }
 
+/// What a box looks like now, keeping its last real state while its activity report is lost or
+/// stale: the listing lost the report, not the box its work, so the next real state is compared
+/// with the last one.
+pub(super) fn carry(was: Option<&Seen>, mut now: Seen) -> Seen {
+    if now.state == "unavailable"
+        && let Some(was) = was
+    {
+        now.state = was.state;
+    }
+    now
+}
+
+/// States worth naming even when the box is first seen in them.
+fn news(state: &str) -> bool {
+    matches!(state, "failed" | "done" | "waiting" | "working")
+}
+
 /// A box id, what happened to it and its title then.
 pub(super) type Change = (String, FeedKind, String);
 
@@ -141,16 +153,24 @@ pub(super) type Change = (String, FeedKind, String);
 pub(super) fn changes(before: &HashMap<String, Seen>, after: &[Sandbox], wall: f64) -> Vec<Change> {
     let mut lines: Vec<Change> = Vec::new();
     for b in after {
-        let now = seen(b, wall);
+        let was = before.get(&b.id);
+        let now = carry(was, seen(b, wall));
         if now.transient {
             continue;
         }
-        match before.get(&b.id) {
+        match was {
             None if now.archived => {}
-            None => lines.push((b.id.clone(), FeedKind::Created, now.title)),
+            // Made and already failed, done or waiting between two listings (a laptop that slept):
+            // named, not only created.
+            None => {
+                lines.push((b.id.clone(), FeedKind::Created, now.title.clone()));
+                if news(now.state) {
+                    lines.push((b.id.clone(), FeedKind::State(now.state.to_owned()), now.title));
+                }
+            }
             Some(was) if now.archived && !was.archived => lines.push((b.id.clone(), FeedKind::Archived, now.title)),
-            // A report that goes stale and comes back is not a change in the box.
-            Some(was) if !now.archived && was.state != now.state && !flaps(was.state, now.state) => {
+            // `unavailable` is never a change: a lost report keeps the last real state.
+            Some(was) if !now.archived && was.state != now.state && now.state != "unavailable" => {
                 lines.push((b.id.clone(), FeedKind::State(now.state.to_owned()), now.title))
             }
             Some(_) => {}
