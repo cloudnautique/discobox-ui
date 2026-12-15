@@ -525,7 +525,7 @@ pub fn agent_step(s: &State, h: &crate::app::Host, b: &crate::model::Sandbox, an
 
 /// A hash of what the terminal slot would show now: the model hashes it, so the slot is drawn
 /// again when the terminal loads, connects, drops or ends.
-fn terminal_key(s: &State, target: &crate::app::BoxRef) -> u64 {
+pub(super) fn terminal_key(s: &State, target: &crate::app::BoxRef) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut h = std::hash::DefaultHasher::new();
     let slot = crate::features::terminals::Slot::Workspace;

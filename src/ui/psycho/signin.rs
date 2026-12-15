@@ -30,6 +30,12 @@ pub struct SignInModel {
     /// This computer can't tell when the sign-in is done.
     pub cannot_watch: bool,
     pub animate: bool,
+    /// A hash of what the terminal slot would show now (`onboarding::terminal_key`). The slot is
+    /// Rust's: without it in the model, a terminal that attaches while the phase is unchanged is
+    /// never drawn, and the login prompt stays on "Loading the terminal…" (cx2:t89).
+    #[serde(skip)]
+    #[cfg_attr(test, ts(skip))]
+    pub terminal: u64,
 }
 
 /// The sign-in page is the page showing.
@@ -48,6 +54,10 @@ pub fn model(s: &State, animate: bool) -> SignInModel {
         Phase::Removing => ("removing", "Removing the sign-in box…".to_owned()),
     };
     let failed = flow.error().is_some();
+    let terminal = match s.selected_box() {
+        Some((h, b)) if s.on_signin() => super::onboarding::terminal_key(s, &crate::app::BoxRef::new(h.id(), &b.id)),
+        _ => 0,
+    };
     SignInModel {
         harness: name,
         phase: phase.into(),
@@ -67,5 +77,6 @@ pub fn model(s: &State, animate: bool) -> SignInModel {
         },
         cannot_watch: s.signin_cannot_watch(),
         animate,
+        terminal,
     }
 }

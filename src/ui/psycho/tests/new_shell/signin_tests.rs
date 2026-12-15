@@ -456,3 +456,24 @@ fn an_earlier_unfinished_sign_in_box_is_neither_adopted_by_try_again_nor_purged_
     wait(&mut s, t, 4);
     assert!(s.host("demo").unwrap().find(&left).is_some_and(|b| !b.is_archived()), "and Cancel left it alone");
 }
+
+/// cx2:t89: the sign-in page is drawn again when its terminal loads or connects, whatever the
+/// phase: the model carries what the Rust-drawn slot would show, as the onboarding step's does.
+#[test]
+fn the_sign_in_page_is_drawn_again_when_its_terminal_arrives() {
+    use crate::ui::psycho::signin;
+    let mut s = harnesses_page();
+    apply(&mut s, Action::Harness { action: HarnessAction::SignIn { host: UNSET.0.into(), id: UNSET.1.into() } }, None);
+    let mut t = 100.0;
+    let mut seen = Vec::new();
+    for _ in 0..4 {
+        t = wait(&mut s, t, 1);
+        if signin_phase(&s) == Some(crate::features::harness::Phase::Signing) {
+            let m = signin::model(&s, false);
+            seen.push((m.phase.clone(), m.terminal));
+        }
+    }
+    let keys: std::collections::BTreeSet<_> = seen.iter().map(|(_, k)| *k).collect();
+    assert!(seen.len() >= 2, "{seen:?}");
+    assert!(keys.len() >= 2, "the phase stayed Signing while the terminal arrived: {seen:?}");
+}
