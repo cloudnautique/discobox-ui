@@ -26,13 +26,45 @@ pub const BOX_NAME: &str = "harness-check";
 /// The tag on a check box.
 pub const TAG: &str = "harness-check";
 
-/// How long after it started a check box may live before another desktop may remove it. A check
-/// takes a few minutes at most (four steps, each waiting up to 90 s).
+/// How long after it started a check box may live before this desktop removes it. A check takes a
+/// few minutes at most (four steps, each waiting up to 90 s).
 pub const EXPIRES_AFTER: i64 = 30 * 60;
 
-/// What the tag records: the Unix time the check started.
+/// This desktop's own ID, kept in the state directory so a later run knows its earlier checks.
+/// It is not a secret: it only tells this desktop's check boxes from another's.
+fn desktop_id() -> &'static str {
+    static ID: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    ID.get_or_init(|| {
+        use std::hash::{BuildHasher, Hasher};
+        let fresh = || {
+            let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+            h.write_u128(chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default() as u128);
+            h.write_u32(std::process::id());
+            format!("d{:016x}", h.finish())
+        };
+        // A test never reads or writes the person's state directory.
+        if cfg!(test) {
+            return fresh();
+        }
+        let path = dirs::state_dir().or_else(dirs::data_local_dir).map(|d| d.join("discobox").join("desktop-id"));
+        let Some(path) = path else { return fresh() };
+        if let Ok(text) = std::fs::read_to_string(&path)
+            && let id = text.trim()
+            && id.len() >= 8
+            && id.chars().all(|c| c.is_ascii_alphanumeric())
+        {
+            return id.to_owned();
+        }
+        let id = fresh();
+        let _ = path.parent().map(std::fs::create_dir_all);
+        let _ = std::fs::write(&path, &id);
+        id
+    })
+}
+
+/// What the tag records: which desktop made the check, and the Unix time it started.
 fn tag_value(now: i64) -> String {
-    now.to_string()
+    format!("{}:{now}", desktop_id())
 }
 
 /// What to do with a box the sweep found.
@@ -40,8 +72,10 @@ fn tag_value(now: i64) -> String {
 enum Found {
     /// This session's own check is using it, or another's may still be running.
     Leave,
-    /// The tag records a check that started long enough ago to be over.
+    /// This desktop's own check, started long enough ago to be over.
     Expired,
+    /// Another desktop's check (whatever its age): not ours to remove, only to list.
+    Elsewhere,
     /// Named or tagged like a check box but nothing records that a check made it.
     Unproven,
 }
@@ -50,10 +84,16 @@ enum Found {
 /// name never does, and a tag with no time (an earlier build's, or anyone's) doesn't either.
 fn classify(tag: Option<&str>, name: Option<&str>, now: i64) -> Option<Found> {
     match tag {
-        Some(value) => Some(match value.trim().parse::<i64>() {
-            Ok(started) if now - started >= EXPIRES_AFTER => Found::Expired,
-            Ok(_) => Found::Leave,
-            Err(_) => Found::Unproven,
+        Some(value) => Some(match value.trim().split_once(':').map(|(id, t)| (id, t.parse::<i64>())) {
+            Some((id, Ok(started))) if id == desktop_id() => {
+                if now - started >= EXPIRES_AFTER {
+                    Found::Expired
+                } else {
+                    Found::Leave
+                }
+            }
+            Some((id, Ok(_))) if !id.is_empty() => Found::Elsewhere,
+            _ => Found::Unproven,
         }),
         None => (name == Some(BOX_NAME)).then_some(Found::Unproven),
     }
@@ -524,11 +564,13 @@ impl State {
             let in_use: Vec<&String> = self.shell.check_boxes.values().collect();
             let mut expired: Vec<String> = Vec::new();
             let mut unproven: Vec<String> = Vec::new();
+            let mut elsewhere = 0usize;
             for b in h.boxes.iter().filter(|b| !in_use.contains(&&b.id) && !b.is_deleted()) {
                 let name = b.meta.as_ref().and_then(|m| m.name.as_deref());
                 match classify(b.tag(TAG), name, now) {
                     Some(Found::Expired) => expired.push(b.id.clone()),
                     Some(Found::Unproven) => unproven.push(name.map_or(b.id.clone(), str::to_owned)),
+                    Some(Found::Elsewhere) => elsewhere += 1,
                     Some(Found::Leave) | None => {}
                 }
             }
@@ -540,19 +582,29 @@ impl State {
                     Msg::HarnessCheck(Update::Removed { host, generation, harness: String::new(), run: 0, result })
                 });
             }
+            let mut notice: Vec<String> = Vec::new();
             if !unproven.is_empty() {
                 let n = unproven.len();
-                self.notice = Some((
-                    format!(
-                        "{n} box{} named or tagged “harness-check” {} left alone: nothing records that Discobox made {}. Archive {} yourself if {} not yours.",
-                        if n == 1 { "" } else { "es" },
-                        if n == 1 { "was" } else { "were" },
-                        if n == 1 { "it" } else { "them" },
-                        if n == 1 { "it" } else { "them" },
-                        if n == 1 { "it is" } else { "they are" },
-                    ),
-                    false,
+                notice.push(format!(
+                    "{n} box{} named or tagged “harness-check” {} left alone: nothing records that Discobox made {}. Archive {} yourself if {} not yours.",
+                    if n == 1 { "" } else { "es" },
+                    if n == 1 { "was" } else { "were" },
+                    if n == 1 { "it" } else { "them" },
+                    if n == 1 { "it" } else { "them" },
+                    if n == 1 { "it is" } else { "they are" },
                 ));
+            }
+            if elsewhere > 0 {
+                notice.push(format!(
+                    "{elsewhere} harness check {} from another desktop {} left alone, however old. Archive {} yourself if {} finished.",
+                    if elsewhere == 1 { "box" } else { "boxes" },
+                    if elsewhere == 1 { "was" } else { "were" },
+                    if elsewhere == 1 { "it" } else { "them" },
+                    if elsewhere == 1 { "it is" } else { "they are" },
+                ));
+            }
+            if !notice.is_empty() {
+                self.notice = Some((notice.join(" "), false));
             }
         }
     }
@@ -963,6 +1015,8 @@ mod tests {
         let now = chrono::Utc::now().timestamp();
         let long_ago = tag_value(now - EXPIRES_AFTER - 60);
         let expired = make("whatever", Some((TAG, &long_ago)));
+        // Another desktop's check is never purged here, however old it is.
+        let other_desktop = make("whatever", Some((TAG, &format!("dsomeoneelse:{}", now - EXPIRES_AFTER * 10))));
         let running_elsewhere = make("whatever", Some((TAG, &tag_value(now - 30))));
         // A name proves nothing (review #1), and neither does a tag with no start time.
         let named = make(BOX_NAME, None);
@@ -983,6 +1037,7 @@ mod tests {
         assert!(!ids.contains(&expired), "the one that is over is gone: {ids:?}");
         for (id, why) in [
             (&running_elsewhere, "a check another desktop may still be running"),
+            (&other_desktop, "another desktop's check, whatever its age"),
             (&named, "a name alone"),
             (&tag_only, "a tag without a start time"),
             (&mine, "someone's own box"),
@@ -991,6 +1046,7 @@ mod tests {
         }
         let notice = s.notice.as_ref().map(|n| n.0.clone()).unwrap_or_default();
         assert!(notice.contains("2 boxes") && notice.contains("left alone"), "the unproven ones are listed: {notice}");
+        assert!(notice.contains("1 harness check box from another desktop"), "and the other desktop's: {notice}");
     }
 
     #[test]
@@ -998,6 +1054,9 @@ mod tests {
         let now = 1_000_000;
         assert_eq!(classify(Some(&tag_value(now - EXPIRES_AFTER)), None, now), Some(Found::Expired));
         assert_eq!(classify(Some(&tag_value(now - 10)), Some(BOX_NAME), now), Some(Found::Leave));
+        // A bare time (an earlier build's) or another desktop's ID is not ours to purge.
+        assert_eq!(classify(Some(&(now - 99_999).to_string()), None, now), Some(Found::Unproven));
+        assert_eq!(classify(Some(&format!("dother:{}", now - 99_999)), None, now), Some(Found::Elsewhere));
         assert_eq!(classify(Some(""), None, now), Some(Found::Unproven));
         assert_eq!(classify(None, Some(BOX_NAME), now), Some(Found::Unproven));
         assert_eq!(classify(None, Some("My box"), now), None);
