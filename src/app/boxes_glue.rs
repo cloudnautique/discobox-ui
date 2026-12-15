@@ -6,7 +6,7 @@ use crate::cx::Cx;
 use crate::features::boxes::{Action, ActionSheet, Boxes, BoxesMsg};
 
 impl State {
-    fn boxing<R>(&mut self, f: impl FnOnce(&mut Boxes, &mut Cx) -> R) -> R {
+    pub(super) fn boxing<R>(&mut self, f: impl FnOnce(&mut Boxes, &mut Cx) -> R) -> R {
         let mut cx = crate::cx!(self);
         let r = f(&mut self.boxes, &mut cx);
         self.settle();

@@ -233,19 +233,13 @@ pub(super) fn reply(lines: &[String]) -> Option<String> {
     })
 }
 
-/// An archived box is the only kind the desktop purges, so the check archives, then purges. The
-/// server archives for a moment before the box is archived and refuses a purge in between
-/// (*Only archived boxes can be purged from the desktop*), so the purge waits for that to end.
-pub(in crate::features::harness) fn remove(client: &SharedClient, project: &str, box_id: &str) -> Result<()> {
-    let action =
-        |name: &str| client.perform(&Request::new(Operation::BoxAction).project(project).sandbox(box_id).action(name));
-    let read = || -> Result<Sandbox> {
-        let body = client.perform(&Request::new(Operation::Sandbox).project(project).sandbox(box_id))?;
-        decode::<Sandbox>(Operation::Sandbox, &body)
-    };
-    if !read()?.is_archived() {
-        action("archive")?;
-    }
-    until("The box didn't finish archiving within 90 seconds.", || Ok(read()?.can_purge().then_some(())))?;
-    action("purge").map(drop)
+/// Removes a box a check or a sign-in made, through the one destructive path.
+pub(in crate::features::harness) fn remove(
+    client: &SharedClient,
+    project: &str,
+    box_id: &str,
+    reason: crate::features::boxes::Reason,
+) -> Result<()> {
+    let confirmed = crate::features::boxes::destroy::Confirmed::automatic(reason);
+    crate::features::boxes::destroy::remove_blocking(client, project, box_id, &confirmed)
 }

@@ -1,3 +1,4 @@
+use super::destroy;
 use super::sheet::Run;
 use super::*;
 
@@ -23,13 +24,34 @@ impl Boxes {
             self.open_sheet(&cx.view(), action, vec![target.clone()]);
             return;
         }
-        self.dispatch(cx, target, action, name, None);
+        // A box the person archives from its menu is theirs to archive; a purge never gets here.
+        let confirmed = (action == Action::Archive).then(Confirmed::person);
+        self.dispatch(cx, target, action, name, None, confirmed);
     }
 
-    fn dispatch(&mut self, cx: &mut Cx, target: &BoxRef, action: Action, name: Option<String>, sheet: Option<u64>) {
+    /// Archives boxes for one of the sanctioned automatic reasons (`destroy::Reason`).
+    pub fn destroy(&mut self, cx: &mut Cx, destruction: Destruction) {
+        for target in &destruction.targets {
+            if self.can_act(&cx.view(), target, Action::Archive) {
+                self.dispatch(cx, target, Action::Archive, None, None, Some(destruction.confirmed.clone()));
+            }
+        }
+    }
+
+    fn dispatch(
+        &mut self,
+        cx: &mut Cx,
+        target: &BoxRef,
+        action: Action,
+        name: Option<String>,
+        sheet: Option<u64>,
+        confirmed: Option<Confirmed>,
+    ) {
         let Some(h) = cx.host(&target.host) else { return };
         let Some(project) = h.project_id.clone() else { return };
         let (client, generation) = (h.client.clone(), h.generation);
+        // Archiving and purging are asked for in one place, and only with a confirmation.
+        let Some(req) = destroy::request(&project, target, action, confirmed.as_ref()) else { return };
         let action = action.id();
         self.pending.push((target.clone(), action.to_string()));
         if sheet.is_none() {
@@ -38,7 +60,7 @@ impl Boxes {
         }
         let (target, action) = (target.clone(), action.to_string());
         cx.spawn(move || {
-            let mut req = Request::new(Operation::BoxAction).project(project).sandbox(&target.id).action(&action);
+            let mut req = req;
             if let Some(n) = name {
                 req = req.named(n);
             }
@@ -115,7 +137,7 @@ impl Boxes {
                 let id = target.id.clone();
                 let (action, sheet) = (run.action, run.sheet);
                 self.run = Some(run);
-                self.dispatch(cx, &id, action, name, Some(sheet));
+                self.dispatch(cx, &id, action, name, Some(sheet), Some(Confirmed::sheet()));
                 return;
             }
             run.failures.push((target.title.clone(), "The box or connection changed. No request was sent.".into()));

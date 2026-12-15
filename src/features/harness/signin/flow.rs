@@ -405,7 +405,8 @@ impl Harness {
                 // The box is going either way; a change that can't be discarded goes with it.
                 let _ = client.perform(&request);
             }
-            let result = super::super::check::remove(&client, &project, &box_id);
+            let result =
+                super::super::check::remove(&client, &project, &box_id, crate::features::boxes::Reason::SignIn);
             Msg::from(super::super::HarnessMsg::SignIn(Box::new(Update::Removed { host, generation, run, result })))
         });
     }
@@ -417,7 +418,8 @@ impl Harness {
         let (client, generation, host, box_id) = (h.client.clone(), h.generation, host.to_owned(), box_id.to_owned());
         cx.spawn(move || {
             // Run 0 is no sign-in's: the answer is dropped, and the box is gone either way.
-            let result = super::super::check::remove(&client, &project, &box_id);
+            let result =
+                super::super::check::remove(&client, &project, &box_id, crate::features::boxes::Reason::SignIn);
             Msg::from(super::super::HarnessMsg::SignIn(Box::new(Update::Removed { host, generation, run: 0, result })))
         });
     }

@@ -57,6 +57,8 @@ pub enum Effect {
     Github(crate::features::github::Command),
     /// The computer's approval queue changed (or was confirmed unchanged): box notifications follow.
     ApprovalNotices { host: String, now: f64 },
+    /// Archive boxes for a sanctioned automatic reason (see `boxes::Reason`).
+    Destroy(crate::features::boxes::Destruction),
     /// A box action went through and the box is no longer one the person has picked in the sidebar.
     Unpick(BoxRef),
     /// A box started: its terminal goes live if it is the one showing.

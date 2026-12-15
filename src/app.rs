@@ -845,7 +845,12 @@ impl State {
                 self.live_selection = Some(target);
                 self.task_rail.focus_terminal = true;
             }
+            // Archive and purge are not asked for this way: they carry a confirmation (`Destroy`).
+            Effect::BoxAction(_, action) if matches!(action, "archive" | "purge") => {
+                crate::diag::log("destroy", format!("refused an unconfirmed {action} request"));
+            }
             Effect::BoxAction(target, action) => self.box_action(&target, action, None),
+            Effect::Destroy(destruction) => self.boxing(|b, cx| b.destroy(cx, destruction)),
             Effect::BoxMade { host, generation, sandbox } => {
                 if let Some(h) = self.hosts.iter_mut().find(|h| h.id == host && h.generation == generation)
                     && !h.boxes.iter().any(|x| x.id == sandbox.id)
@@ -3257,6 +3262,21 @@ mod tests {
         std::fs::write(&path, &with_whitespace).unwrap();
         crate::flush_prefs_on_exit(&mut s, &mut rune::Tx::default());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), with_whitespace);
+    }
+
+    #[test]
+    fn an_archive_is_only_asked_for_with_a_confirmation_the_effect_for_it_carries() {
+        use crate::cx::Effect;
+        use crate::features::boxes::{Destruction, Reason};
+        let mut s = demo();
+        let id = r("demo-ui");
+        // A plain box-action effect can't archive or purge.
+        s.apply_effect(Effect::BoxAction(id.clone(), "archive"));
+        s.apply_effect(Effect::BoxAction(id.clone(), "purge"));
+        assert!(s.boxes.pending().is_empty() && s.action_sheet().is_none());
+        // One that carries a sanctioned reason does.
+        s.apply_effect(Effect::Destroy(Destruction::automatic(vec![id.clone()], Reason::GettingStarted)));
+        assert_eq!(s.boxes.pending(), [(id, "archive".to_owned())]);
     }
 
     #[test]

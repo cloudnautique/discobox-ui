@@ -257,7 +257,10 @@ impl Onboarding {
                     Some(format!("Copied {n} edited file{} into the manager.", if n == 1 { "" } else { "s" }));
                 // The files are safe in the manager: now the Getting started box can go.
                 if let Some(source) = self.pending_archive.take() {
-                    cx.emit(Effect::BoxAction(source.agent, "archive"));
+                    cx.emit(Effect::Destroy(crate::features::boxes::Destruction::automatic(
+                        vec![source.agent],
+                        crate::features::boxes::Reason::GettingStarted,
+                    )));
                 }
             }
             // One try: the person is told, and the files stay in the Getting started box's folder.

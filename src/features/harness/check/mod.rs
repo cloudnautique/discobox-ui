@@ -246,7 +246,7 @@ impl Harness {
         let (host, harness) = (host.to_owned(), harness.to_owned());
         cx.spawn(move || {
             // The one removal both flows use; the single destructive path (boxes/destroy) replaces it.
-            let result = remove(&client, &project, &box_id);
+            let result = remove(&client, &project, &box_id, crate::features::boxes::Reason::HarnessCheck);
             Msg::from(HarnessMsg::Check(Update::Removed { host, generation, harness, run, result }))
         });
     }
@@ -347,7 +347,7 @@ impl Harness {
             for id in expired {
                 let (client, project, host) = (client.clone(), project.clone(), host.clone());
                 cx.spawn(move || {
-                    let result = remove(&client, &project, &id);
+                    let result = remove(&client, &project, &id, crate::features::boxes::Reason::HarnessCheck);
                     // Run 0 belongs to no check: nothing shows it, but the host is read again.
                     Msg::from(HarnessMsg::Check(Update::Removed {
                         host,

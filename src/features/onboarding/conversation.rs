@@ -179,7 +179,10 @@ impl Onboarding {
                 // they are, so it is archived when that has worked, and kept if it hasn't.
                 self.pending_archive = Some(source.clone());
             } else {
-                cx.emit(Effect::BoxAction(source.agent.clone(), "archive"));
+                cx.emit(Effect::Destroy(crate::features::boxes::Destruction::automatic(
+                    vec![source.agent.clone()],
+                    crate::features::boxes::Reason::GettingStarted,
+                )));
             }
         }
     }

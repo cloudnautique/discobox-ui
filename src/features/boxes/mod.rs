@@ -4,13 +4,19 @@
 //! the app must do afterwards (open a section, drop a box from the inventory) is an `Effect`.
 
 use crate::app::{BoxRef, Msg};
-use crate::client::{ClientError, Operation, Request};
+use crate::client::ClientError;
 use crate::cx::{Cx, Effect, View};
+use destroy::Confirmed;
+pub use destroy::{Destruction, Reason};
 use rune::TextEdit;
 
 pub mod actions;
+pub mod destroy;
 mod flow;
 mod sheet;
+
+#[cfg(test)]
+mod tests;
 
 pub use actions::{Action, Summary, Target, valid_name};
 pub use sheet::ActionSheet;
