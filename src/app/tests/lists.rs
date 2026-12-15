@@ -207,7 +207,7 @@ fn pool_resources_include_children_missing_from_the_event_inventory() {
     s.review_pool_action(false);
     assert!(matches!(
         &s.pool_resources.as_ref().unwrap().confirm,
-        Some(pool_resources::Confirm::Stop(ids)) if ids == &["demo-api"]
+        Some(crate::features::pool_resources::Confirm::Stop(ids)) if ids == &["demo-api"]
     ));
     s.commit_pool_action();
     for _ in 0..3 {

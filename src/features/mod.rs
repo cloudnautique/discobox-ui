@@ -11,6 +11,7 @@ pub mod hosts;
 pub mod managers;
 pub mod notifications;
 pub mod onboarding;
+pub mod pool_resources;
 pub mod selection;
 pub mod services;
 pub mod shell;

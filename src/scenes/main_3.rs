@@ -218,12 +218,12 @@ pub(super) const SCENES: Scenes<State> = &[
     ("pool-resources-stopped", |s| pool_scene_with(s, false, false, false)),
     ("pool-resources-crowded", |s| {
         pool_scene_with(s, false, false, false);
-        let (pools, boxes) = app::pool_resources::crowded_pool();
+        let (pools, boxes) = crate::features::pool_resources::crowded_pool();
         s.answer_pool_read(pools, boxes);
     }),
     ("pool-resources-crowded-warnings", |s| {
         pool_scene_with(s, false, false, false);
-        let (pools, boxes) = app::pool_resources::crowded_pool_with_warnings();
+        let (pools, boxes) = crate::features::pool_resources::crowded_pool_with_warnings();
         s.answer_pool_read(pools, boxes);
     }),
     ("pool-network", |s| pool_scene(s, true, false)),

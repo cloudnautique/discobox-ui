@@ -38,8 +38,8 @@ enum Header {
 fn crowded_runtime(height: f32, header: Header) -> Runtime<State> {
     let mut s = pool_sheet(false);
     let (pools, boxes) = match header {
-        Header::Plain => crate::app::pool_resources::crowded_pool(),
-        _ => crate::app::pool_resources::crowded_pool_with_warnings(),
+        Header::Plain => crate::features::pool_resources::crowded_pool(),
+        _ => crate::features::pool_resources::crowded_pool_with_warnings(),
     };
     s.answer_pool_read(pools, boxes);
     if let Header::ErrorAndNotice = header {

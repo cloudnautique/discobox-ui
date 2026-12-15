@@ -19,6 +19,7 @@ mod managers_glue;
 pub mod new_box;
 mod notifications_glue;
 mod onboard;
+mod pool_glue;
 mod selection_glue;
 mod services_glue;
 mod settings_glue;
@@ -34,7 +35,7 @@ mod window_glue;
 use crate::client::ClientError;
 use crate::features::onboarding;
 use crate::jobs::{Jobs, Scope};
-pub mod pool_resources;
+
 pub use crate::features::chooser::ChooserRow;
 pub use crate::features::details::Details;
 pub use crate::features::hosts::{Connection, Host, HostMsg};
@@ -111,7 +112,7 @@ pub enum Msg {
     /// An answer for one connection of one computer; dropped, in one place, once that connection
     /// has been replaced.
     Host(Scope, HostMsg),
-    PoolResources(pool_resources::Target, pool_resources::Reply),
+    PoolResources(crate::features::pool_resources::Target, crate::features::pool_resources::Reply),
     Boxes(Box<crate::features::boxes::BoxesMsg>),
     Details(Box<crate::features::details::DetailsMsg>),
     Terminals(Box<crate::features::terminals::TerminalsMsg>),
@@ -169,7 +170,7 @@ pub struct State {
     pub onboarding: onboarding::Onboarding,
     /// Harness checks and sign-in.
     pub harness: crate::features::harness::Harness,
-    pub pool_resources: Option<pool_resources::Resources>,
+    pub pool_resources: Option<crate::features::pool_resources::Resources>,
     /// The computers: their connections and what they list.
     pub hosts: crate::features::hosts::Hosts,
     activity_revision: u64,
