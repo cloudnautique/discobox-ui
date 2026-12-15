@@ -77,10 +77,14 @@ impl ApiClient {
                         ClientError::new("Token rotation could not be confirmed; check the credential before retrying.")
                     })?;
                 if !(200..300).contains(&response.status) {
-                    return Err(ClientError::new(format!("Token rotation was refused (HTTP {}).", response.status)));
+                    return Err(ClientError {
+                        http_status: Some(response.status),
+                        ..ClientError::new(format!("Token rotation was refused (HTTP {}).", response.status))
+                    });
                 }
                 let confirmed: Value = serde_json::from_slice(&response.body).unwrap_or(Value::Null);
-                if confirmed["id"] != secret || confirmed["type"] != "token" {
+                let kind = request.payload.as_ref().and_then(|p| p["type"].as_str()).unwrap_or("token");
+                if confirmed["id"] != secret || confirmed["type"] != kind {
                     return Err(ClientError::new(
                         "The server did not confirm the rotated credential; check it before retrying.",
                     ));

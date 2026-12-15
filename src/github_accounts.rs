@@ -125,6 +125,16 @@ pub struct Accounts {
     task: Option<crate::jobs::Task>,
 }
 
+/// What saving a login did beyond saving it.
+#[derive(Clone, Debug, Default)]
+pub struct Aftermath {
+    /// The login's secret was renewed in place: this id stays, and boxes bound to it keep working.
+    pub rotated: Option<String>,
+    /// It could only be saved as a new secret, replacing the old: boxes bound to the old one
+    /// need binding again.
+    pub rebind: bool,
+}
+
 pub enum Update {
     /// Every setup or sign-in attempt has a number; an update from one that was cancelled or
     /// replaced is dropped (the queue can still hold it after its task is aborted).
@@ -144,6 +154,7 @@ pub enum Update {
         scope: crate::settings_catalog::Scope,
         login: String,
         result: Result<(), String>,
+        after: Aftermath,
     },
     /// The computer's secrets and refusals; each read can fail on its own. `removal_error` is why
     /// the removal that came before this read was refused, if it was.
@@ -847,7 +858,7 @@ impl Accounts {
                 .perform(&request)
                 .map(drop)
                 .map_err(|e| format!("Couldn’t save the token: {}", e.message));
-            wrap(Update::Saved { scope: project.scope.clone(), login: name, result })
+            wrap(Update::Saved { scope: project.scope.clone(), login: name, result, after: Aftermath::default() })
         });
     }
 
@@ -930,15 +941,25 @@ impl Accounts {
                     self.mark_missing(&client_id);
                 }
             }
-            Update::Saved { scope, login, result } => {
+            Update::Saved { scope, login, result, after } => {
                 if env.scope() != Some(&scope) {
                     return;
                 }
                 self.busy = None;
                 match result {
                     Ok(()) => {
+                        if let Some(id) = &after.rotated {
+                            // The login works again: it is no longer one the server refused.
+                            self.demo_rejected.retain(|r| r != id);
+                        }
                         self.flow = Flow::Connected { login };
                         self.token_form = false;
+                        if after.rebind {
+                            self.error = Some(
+                                "The login was saved as a new one, because the old one couldn’t be renewed in place. Boxes that used the old login need to be bound to it again."
+                                    .into(),
+                            );
+                        }
                         self.read(env, jobs, wrap);
                     }
                     Err(e) => {
@@ -1015,24 +1036,53 @@ impl Accounts {
         self.busy = Some(format!("Saving {} on this computer…", login.login));
         let who = login.login.clone();
         jobs.spawn(move || {
-            let mut request = Request::new(Operation::CreateSecret).project(&project.scope.project);
-            request.payload = Some(metadata);
-            request.sensitive_value = Some(value);
-            let mut result = project
-                .client
-                .perform(&request)
-                .map(drop)
-                .map_err(|e| format!("Couldn’t save the login: {}", e.message));
-            if result.is_ok()
-                && let Some(old) = again
-            {
-                let mut request = Request::new(Operation::DeleteSecret).project(&project.scope.project);
-                request.secret_id = Some(old);
-                if let Err(e) = project.client.perform(&request) {
-                    result = Err(format!("The new login is saved, but the old one couldn’t be removed: {}", e.message));
+            let create = |project: &Project| {
+                let mut request = Request::new(Operation::CreateSecret).project(&project.scope.project);
+                request.payload = Some(metadata.clone());
+                request.sensitive_value = Some(value.clone());
+                project
+                    .client
+                    .perform(&request)
+                    .map(drop)
+                    .map_err(|e| format!("Couldn’t save the login: {}", e.message))
+            };
+            let mut after = Aftermath::default();
+            let result = match again {
+                // A reconnect renews the secret it replaces where it is, so every box bound to it
+                // keeps its GitHub.
+                Some(old) => {
+                    let mut rotate = Request::new(Operation::RotateToken).project(&project.scope.project);
+                    rotate.secret_id = Some(old.clone());
+                    rotate.payload = Some(json!({"type": "oauth"}));
+                    rotate.sensitive_value = Some(value.clone());
+                    match project.client.perform(&rotate) {
+                        Ok(_) => {
+                            after.rotated = Some(old);
+                            Ok(())
+                        }
+                        // Only a definite refusal falls back: after an unconfirmed one the secret may
+                        // already hold the new login, and a second copy would only confuse.
+                        Err(e) if e.http_status.is_some() => {
+                            after.rebind = true;
+                            let mut result = create(&project);
+                            if result.is_ok() {
+                                let mut request = Request::new(Operation::DeleteSecret).project(&project.scope.project);
+                                request.secret_id = Some(old);
+                                if let Err(e) = project.client.perform(&request) {
+                                    result = Err(format!(
+                                        "The new login is saved, but the old one couldn’t be removed: {}",
+                                        e.message
+                                    ));
+                                }
+                            }
+                            result
+                        }
+                        Err(e) => Err(format!("Couldn’t renew the login: {}", e.message)),
+                    }
                 }
-            }
-            wrap(Update::Saved { scope: project.scope.clone(), login: who, result })
+                None => create(&project),
+            };
+            wrap(Update::Saved { scope: project.scope.clone(), login: who, result, after })
         });
     }
 }
@@ -1409,6 +1459,86 @@ mod tests {
         b.save_login(&env, &mut jobs, |u| u, signed);
         assert!(b.error.as_deref().is_some_and(|e| e.contains("switched computers")), "{:?}", b.error);
         assert!(jobs.drain().is_empty(), "nothing was sent to the other computer");
+    }
+
+    /// A client that records what it is asked, and can refuse to renew a login in place.
+    struct Recording {
+        inner: crate::client::DemoClient,
+        ops: std::sync::Mutex<Vec<Operation>>,
+        refuse_rotation: bool,
+    }
+
+    impl crate::client::Client for Recording {
+        fn perform(&self, request: &Request) -> crate::client::Result<Vec<u8>> {
+            self.ops.lock().unwrap().push(request.operation);
+            if self.refuse_rotation && request.operation == Operation::RotateToken {
+                return Err(crate::client::ClientError {
+                    http_status: Some(400),
+                    ..crate::client::ClientError::new("Token rotation was refused (HTTP 400).")
+                });
+            }
+            self.inner.perform(request)
+        }
+    }
+
+    fn reconnect(refuse_rotation: bool) -> (Accounts, Vec<Operation>) {
+        let client = Arc::new(Recording {
+            inner: crate::client::DemoClient::new(false),
+            ops: Default::default(),
+            refuse_rotation,
+        });
+        let project = Project {
+            scope: crate::settings_catalog::Scope { host: "demo".into(), generation: 1, project: "p".into() },
+            client: client.clone(),
+        };
+        let env = env(project.clone());
+        let mut jobs = Jobs::<Update>::new();
+        jobs.set_inline(true);
+        let mut a = Accounts::default();
+        a.show(&env, &[app("X", "", "ready", false)], &mut jobs, |u| u);
+        jobs.drain();
+        client.ops.lock().unwrap().clear();
+        let signed = Signed {
+            project,
+            client_id: "X".into(),
+            tokens: gh::Tokens {
+                access: "a".to_owned().into(),
+                refresh: Some("r".to_owned().into()),
+                expires_in: None,
+                refresh_expires_in: None,
+            },
+            login: gh::Login { login: "you".into(), kind: "User".into() },
+            installs: vec![],
+            bot: false,
+            again: Some("old".into()),
+        };
+        a.save_login(&env, &mut jobs, |u| u, signed);
+        for update in jobs.drain() {
+            a.apply(&env, &mut jobs, |u| u, update);
+        }
+        let ops = client.ops.lock().unwrap().clone();
+        (a, ops)
+    }
+
+    /// Reconnecting renews the login's secret where it is: no second secret, no delete, so every
+    /// box bound to it keeps GitHub. Only a refusal falls back, and then it says to bind again.
+    #[test]
+    fn a_reconnect_renews_the_secret_in_place_and_only_a_refusal_replaces_it() {
+        let (a, ops) = reconnect(false);
+        assert_eq!(ops.first(), Some(&Operation::RotateToken), "{ops:?}");
+        assert!(
+            !ops.iter().any(|o| matches!(o, Operation::CreateSecret | Operation::DeleteSecret)),
+            "the secret is not replaced: {ops:?}"
+        );
+        assert!(a.error.is_none(), "{:?}", a.error);
+
+        let (a, ops) = reconnect(true);
+        assert!(ops.contains(&Operation::CreateSecret) && ops.contains(&Operation::DeleteSecret), "{ops:?}");
+        assert!(
+            a.error.as_deref().is_some_and(|e| e.contains("bound to it again")),
+            "it says bound boxes need binding again: {:?}",
+            a.error
+        );
     }
 
     /// Changing computers forgets the old rows at once (#16), and a failed read or removal says so

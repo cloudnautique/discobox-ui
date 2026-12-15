@@ -565,6 +565,13 @@ impl Client for DemoClient {
                 inner.demo_secret = Some(metadata.clone());
                 ok(metadata)
             }
+            // A login (an `oauth` secret) renewed where it is: any secret but the demo's own.
+            Operation::RotateToken if request.payload.as_ref().is_some_and(|p| p["type"] == "oauth") => {
+                if request.sensitive_value.as_ref().is_none_or(|text| text.is_empty()) {
+                    return Err(ClientError::new("Enter a replacement token."));
+                }
+                ok(json!({}))
+            }
             Operation::RotateToken => {
                 let present = request.sensitive_value.as_ref().is_some_and(|text| !text.is_empty());
                 if inner.deleted_demo_secret || !present {

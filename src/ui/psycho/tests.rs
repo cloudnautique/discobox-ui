@@ -1087,7 +1087,7 @@ mod settings_window {
         w.tick(); // the read that follows a save
         let g = page(&w).github.unwrap();
         assert!(g.ended.is_none(), "reconnected");
-        assert!(g.accounts.iter().all(|a| a.id != ended.id), "the old login is gone");
+        assert!(g.accounts.iter().any(|a| a.id == ended.id), "the same secret, renewed in place");
 
         // Add a token: it is held to where it may be used, and the pasted text is cleared.
         area::apply(&mut w, Action::IdentityCancel {}, None);
