@@ -165,7 +165,13 @@ pub fn is_github_secret(name: &str, host: &str) -> bool {
 
 /// `owner` or `owner/repo`, as a pasted token is held to.
 pub fn valid_scope(scope: &str) -> bool {
-    let ok = |part: &str| !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c));
+    // `.` and `..` are made of allowed characters but are path steps, not names.
+    let ok = |part: &str| {
+        !part.is_empty()
+            && part != "."
+            && part != ".."
+            && part.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
+    };
     let mut parts = scope.split('/');
     let (owner, repo, rest) = (parts.next(), parts.next(), parts.next());
     rest.is_none() && owner.is_some_and(ok) && repo.is_none_or(ok)

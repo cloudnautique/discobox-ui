@@ -302,6 +302,17 @@ fn only_githubs_own_hosts_count_as_github() {
     );
 }
 
+/// A pasted token's scope names an owner or a repository, never a path step.
+#[test]
+fn a_token_scope_is_never_a_path_step() {
+    for no in [".", "..", "acme/.", "acme/..", "../web", "./web", "", "a/b/c", "acme/"] {
+        assert!(!valid_scope(no), "{no:?}");
+    }
+    for yes in ["acme", "acme/web", "a.b/c-d_e", "acme/.github", "acme/web.js"] {
+        assert!(valid_scope(yes), "{yes:?}");
+    }
+}
+
 /// A secret counts as GitHub's only if everything it may be sent to is GitHub's.
 #[test]
 fn a_secret_that_also_reaches_another_host_is_not_github() {
