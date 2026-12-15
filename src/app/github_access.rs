@@ -197,7 +197,7 @@ pub fn grants(repo: &str, reach: &Reach, choice: &Choice, name: Option<&str>) ->
 pub(crate) fn is_github(secret: &Value) -> bool {
     let has_routes = secret["routes"].as_array().is_some_and(|r| !r.is_empty());
     let named = secret["name"].as_str().is_some_and(|n| n.to_ascii_lowercase().starts_with("github-"));
-    secret["id"].as_str().is_some() && (crate::github_accounts::reaches_github(secret) || (named && !has_routes))
+    secret["id"].as_str().is_some() && (crate::github::accounts::reaches_github(secret) || (named && !has_routes))
 }
 
 impl State {

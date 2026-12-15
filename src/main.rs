@@ -16,8 +16,7 @@ mod diag;
 mod editor;
 mod event_inventory;
 mod files;
-mod github_accounts;
-mod github_app;
+mod github;
 mod harness_diff;
 mod harness_management;
 mod hosts;
@@ -34,7 +33,6 @@ mod resources;
 mod services;
 mod settings;
 mod settings_catalog;
-mod settings_github;
 mod terminal;
 mod theme;
 mod ui;
@@ -424,7 +422,7 @@ enum GithubScene {
 /// The GitHub section of Settings ▸ Credentials in the offline demo, which starts with two Apps:
 /// yours, ready, and an `acme` org's that GitHub no longer has.
 fn github_scene(w: &mut settings::Settings, scene: GithubScene) {
-    use crate::settings_github::GithubStep;
+    use crate::github::settings::GithubStep;
     settings_catalog_scene(w, settings::Tab::Credentials);
     w.jobs.set_inline(true);
     match scene {

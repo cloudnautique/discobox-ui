@@ -1,0 +1,289 @@
+//! GitHub accounts: the logins Discobox may act as, kept on the computer as `oauth` secrets the
+//! server refreshes by itself.
+//!
+//! Setup makes the person's own GitHub App (`github_app.rs`, manifest flow), checks Device Flow is
+//! on, and notes where it is installed. A login is then connected by the device flow: the app
+//! holds the tokens only long enough to hand them to the server (`create-secret`, type `oauth`),
+//! which refreshes them from then on, with this app closed. In the offline demo every GitHub step
+//! is a stand-in the page can advance.
+
+use crate::github::app::{self as gh, Failure};
+use crate::prefs::GithubApp;
+use crate::settings_catalog::Project;
+use serde_json::Value;
+use std::time::Duration;
+
+mod flow;
+mod manage;
+mod secrets;
+#[cfg(test)]
+mod tests;
+mod update;
+
+use secrets::{accounts_of, demo_apps, read_job, secret_routes, secret_value, sign_in, token_routes};
+pub use secrets::{is_github_secret, reaches_github, valid_scope};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    User,
+    Bot,
+    Token,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Status {
+    /// An `oauth` secret the server refreshes by itself.
+    Refreshes,
+    /// A pasted token: it never refreshes.
+    Static,
+    /// A login GitHub no longer accepts.
+    Ended,
+}
+
+#[derive(Clone, Debug)]
+pub struct Account {
+    /// The server's secret id (a number in the demo).
+    pub id: String,
+    /// The secret's name: `github-<login>`, `github-bot-<login>` or the pasted token's.
+    pub name: String,
+    pub login: String,
+    pub kind: Kind,
+    pub orgs: Vec<String>,
+    pub status: Status,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Flow {
+    #[default]
+    Idle,
+    /// The code is on screen and the person has not approved it on GitHub yet.
+    Code { bot: bool, client_id: String, code: String, uri: String, opened: bool, again: Option<String> },
+    /// More than one App could sign this login in: which?
+    Choose { bot: bool, again: Option<String> },
+    /// Approved: the account that was made.
+    Connected { login: String },
+}
+
+/// Where the person is in setting up their own GitHub App.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Setup {
+    #[default]
+    Start,
+    /// Made from the manifest; Device Flow still has to be turned on in its settings.
+    DeviceFlow,
+    /// Device Flow works; the app has to be installed where the person works.
+    Install,
+    Ready,
+}
+
+impl Setup {
+    fn stage(self) -> &'static str {
+        match self {
+            Setup::Start => "",
+            Setup::DeviceFlow => "device",
+            Setup::Install => "install",
+            Setup::Ready => "ready",
+        }
+    }
+}
+
+/// The ways a login can be written in a list of links, from the most to the least exact.
+struct LoginKeys {
+    /// `host|id:<secret id>`; the name's own key when the id isn't known.
+    id: Option<String>,
+    /// `host|<name>`.
+    name: String,
+    /// The bare name, as the first versions wrote it (matches on any computer).
+    bare: String,
+}
+
+impl LoginKeys {
+    fn new(host: &str, name: &str, id: Option<&str>) -> LoginKeys {
+        LoginKeys {
+            id: id.filter(|i| !i.is_empty()).map(|i| format!("{host}|id:{i}")),
+            name: format!("{host}|{name}"),
+            bare: name.to_owned(),
+        }
+    }
+
+    /// What to write for a login.
+    fn exact(&self) -> &str {
+        self.id.as_deref().unwrap_or(&self.name)
+    }
+
+    /// How exactly the list names this login: 3 by id, 2 by computer and name, 1 by name only.
+    fn rank(&self, list: &[String]) -> Option<u8> {
+        list.iter()
+            .filter_map(|l| {
+                if self.id.as_deref() == Some(l.as_str()) {
+                    Some(3)
+                } else if *l == self.name {
+                    Some(2)
+                } else if *l == self.bare {
+                    Some(1)
+                } else {
+                    None
+                }
+            })
+            .max()
+    }
+
+    /// A link that records this very login again (by id or by computer and name): replaced
+    /// by a new one. A bare name is another computer's too, and is not touched.
+    fn is_this(&self, link: &str) -> bool {
+        self.id.as_deref() == Some(link) || link == self.name
+    }
+}
+
+#[derive(Default)]
+pub struct Accounts {
+    /// How far the App in the setup card has got.
+    pub setup: Setup,
+    /// The setup card is open (for the App in `app`, or a new one).
+    pub card: bool,
+    pub accounts: Vec<Account>,
+    pub flow: Flow,
+    /// What went wrong, in words, until the next step.
+    pub error: Option<String>,
+    /// What the app is waiting on (the browser, GitHub), in words.
+    pub busy: Option<String>,
+    /// The accounts have been read from the computer this visit.
+    pub(crate) read: bool,
+    /// Logins the offline demo has "ended" (the server would record a refusal).
+    demo_rejected: Vec<String>,
+    next: u32,
+    /// Every App on this desktop, as saved in preferences; changes are handed back when
+    /// `apps_changed` is set.
+    pub apps: Vec<GithubApp>,
+    /// The App in the setup card (also in `apps` once GitHub has made it).
+    pub app: Option<GithubApp>,
+    /// Who will own the App being made, from the Owner field.
+    making_owner: String,
+    making_public: bool,
+    making_admin: bool,
+    /// Set when `apps` changed and preferences should be written.
+    pub apps_changed: bool,
+    /// The saved Apps have been taken from preferences.
+    loaded: bool,
+    /// Logins made through an App that was removed here (saved with the Apps).
+    pub removed_logins: Vec<String>,
+    /// The offline demo's two Apps have been put in the list.
+    demo_seeded: bool,
+    /// The computer these accounts were last shown for is the offline demo (kept while another
+    /// tab, which has no computer, is showing): nothing done to a demo's Apps is saved to disk.
+    pub on_demo: bool,
+    /// Apps already asked about this visit, so a broken login asks once.
+    probed: Vec<String>,
+    /// Apps one background probe was told were gone. One answer is not enough to say so (a proxy,
+    /// a captive portal or an outage answers 404 too): it is only shown, never saved.
+    pub suspected: Vec<String>,
+    /// Apps a "Check again" is asking about.
+    pub checking: Vec<String>,
+    probes: Vec<crate::jobs::Task>,
+    /// The computer the accounts, flow and form below belong to.
+    pub scope: Option<crate::settings_catalog::Scope>,
+    /// The number of the current setup or sign-in attempt.
+    attempt: u64,
+    /// Add a token: the form is open.
+    pub token_form: bool,
+    /// The running browser or sign-in wait; dropping it stops it.
+    task: Option<crate::jobs::Task>,
+}
+
+/// What saving a login did beyond saving it.
+#[derive(Clone, Debug, Default)]
+pub struct Aftermath {
+    /// The login's secret was renewed in place: this id stays, and boxes bound to it keep working.
+    pub rotated: Option<String>,
+    /// It could only be saved as a new secret, replacing the old: boxes bound to the old one
+    /// need binding again.
+    pub rebind: bool,
+    /// ... because the login now reaches organisations the old secret's routes don't.
+    pub new_routes: bool,
+    /// The login was made on the offline demo's computer: nothing about it is remembered.
+    pub demo: bool,
+    /// The App this login came through and its secret's name: linked once the save is known to
+    /// have worked.
+    pub link: Option<(String, String)>,
+    /// The id of the secret the login was saved as, once the server said.
+    pub secret_id: Option<String>,
+}
+
+pub enum Update {
+    /// Every setup or sign-in attempt has a number; an update from one that was cancelled or
+    /// replaced is dropped (the queue can still hold it after its task is aborted).
+    AppMade(u64, Result<gh::App, String>),
+    /// Device Flow was checked for the App with this client ID.
+    DeviceChecked(u64, String, Result<(), Failure>),
+    Code {
+        attempt: u64,
+        code: String,
+        uri: String,
+    },
+    /// A sign-in through the App with this client ID ended.
+    Signed(u64, String, Result<Box<Signed>, Failure>),
+    /// GitHub was asked whether this App (client ID) still exists.
+    Probed(String, Result<(), Failure>),
+    /// The answer to a check the person asked for ("Check again"): this one is believed.
+    Rechecked(String, Result<(), Failure>),
+    Saved {
+        scope: crate::settings_catalog::Scope,
+        login: String,
+        result: Result<(), String>,
+        after: Aftermath,
+    },
+    /// The computer's secrets and refusals; each read can fail on its own. `removal_error` is why
+    /// the removal that came before this read was refused, if it was.
+    Read {
+        scope: crate::settings_catalog::Scope,
+        secrets: Result<Vec<Value>, String>,
+        rejections: Result<Vec<Value>, String>,
+        removal_error: Option<String>,
+    },
+}
+
+pub struct Signed {
+    /// The computer that was chosen when the sign-in began; the login is kept there or nowhere.
+    project: Project,
+    client_id: String,
+    tokens: gh::Tokens,
+    login: gh::Login,
+    installs: Vec<String>,
+    bot: bool,
+    again: Option<String>,
+}
+
+const CODES: [&str; 4] = ["WDJB-MJHT", "K2QF-9PLM", "TR4X-ZZ8B", "H7NC-3VQD"];
+const BROWSER_WAIT: Duration = Duration::from_secs(600);
+
+impl Accounts {
+    /// The offline demo's stand-in for a login ending: the first that refreshes itself.
+    pub fn break_one(&mut self) {
+        if let Some(a) = self.accounts.iter_mut().find(|a| a.kind != Kind::Token && a.status == Status::Refreshes) {
+            a.status = Status::Ended;
+            self.demo_rejected.push(a.id.clone());
+        }
+    }
+}
+
+/// What the accounts need from the window that shows them.
+pub struct Env {
+    /// The computer whose secrets these are (None when none is connected).
+    pub project: Option<Project>,
+    /// The offline demo: every GitHub step is a stand-in.
+    pub demo: bool,
+    /// The name to give the app on GitHub, from its field.
+    pub app_name: String,
+    /// Who should own it, from its field: an org's login, or empty or your own login for you.
+    pub app_owner: String,
+    /// "Let other accounts install it" is ticked.
+    pub app_public: bool,
+    /// "Let it create repositories and forks" is ticked: the app also asks for administration.
+    pub app_admin: bool,
+}
+
+impl Env {
+    fn scope(&self) -> Option<&crate::settings_catalog::Scope> {
+        self.project.as_ref().map(|p| &p.scope)
+    }
+}
