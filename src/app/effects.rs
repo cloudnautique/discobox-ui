@@ -116,7 +116,7 @@ impl State {
             }
             Effect::Github(command) => {
                 if let Some(note) = self.github.apply(command) {
-                    self.notice = Some((note, true));
+                    self.notice = Some((join_notices(self.notice.take(), note), true));
                 }
             }
             #[cfg(test)]
@@ -134,5 +134,28 @@ impl State {
                 cx.emit(Effect::Cycle);
             }
         }
+    }
+}
+
+/// A note about a secret left behind, after whatever the person was already told (where their
+/// edited files were saved, say): both stay visible, the earlier first.
+fn join_notices(earlier: Option<(String, bool)>, note: String) -> String {
+    match earlier {
+        Some((text, _)) if !text.is_empty() && text != note => format!("{text} {note}"),
+        _ => note,
+    }
+}
+
+#[cfg(test)]
+mod notice_tests {
+    use super::join_notices;
+
+    #[test]
+    fn a_secret_left_behind_is_said_after_the_saved_files_not_instead() {
+        let saved = "They are saved in /x on this computer.".to_string();
+        let left = "The GitHub secret a is still in Credentials.".to_string();
+        assert_eq!(join_notices(Some((saved.clone(), true)), left.clone()), format!("{saved} {left}"));
+        assert_eq!(join_notices(None, left.clone()), left);
+        assert_eq!(join_notices(Some((left.clone(), true)), left.clone()), left);
     }
 }
