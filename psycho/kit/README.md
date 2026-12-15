@@ -14,5 +14,5 @@ stay in the view. Put styled reusable pieces and their named variants here.
 | `indicators.tsx` | `Pill`, `Dot`, `Light`, `ActivityMarker`, `Badge`, `StatusBadge` |
 | `rows.tsx` | `NavRow`, `SelectableRow`, `Fact`, `ProgressRow`, `Header`, `Hairline`, `FirstRunStep`, `SetupStep`, `CheckRow`, `UsageMeter`, `ItemRow` |
 | `empty.tsx` | `Empty` |
-| `avatar.tsx` | `Avatar`, `Tile` |
+| `avatar.tsx` | `Avatar` (with `agent`, an agent's glyph tile), `initialsOf` |
 | `form.tsx` | `Form`, `Line`, `Switch`, `Disclosure`, `Toggle`, `Radio`, `Code` |

@@ -264,6 +264,7 @@ fn inline_state() -> State {
     s
 }
 
+mod agents;
 mod approvals;
 mod approvals_bound;
 mod harnesses_tests;

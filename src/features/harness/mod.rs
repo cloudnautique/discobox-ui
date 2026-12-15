@@ -9,11 +9,13 @@ use crate::app::Msg;
 use crate::cx::Cx;
 use serde::{Deserialize, Serialize};
 
+mod agent;
 mod check;
 mod configs;
 #[cfg(test)]
 mod configs_tests;
 mod signin;
+pub use agent::AgentKind;
 use check::Checks;
 pub use check::{Check, Outcome, STEPS, TAG as CHECK_TAG, Update as CheckUpdate};
 #[cfg(test)]

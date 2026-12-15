@@ -189,3 +189,42 @@ pub mod line {
     line!(COMPUTER, "computer", r#"<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/>"#);
     line!(PANEL, "panel", r#"<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/>"#);
 }
+
+/// The Act 5 agent glyphs (`docs/design/act5/icons/`): original drawings, not vendor logos, on a
+/// 24-unit grid with a 2.2 stroke (heavier than the line set: they are drawn at 10 to 18). The
+/// scripts name them `agent-claude`, `agent-codex`, `agent-opencode`, `agent-copilot` and
+/// `agent-gemini`.
+pub mod agent {
+    use rune::Icon;
+
+    macro_rules! glyph {
+        ($name:ident, $id:literal, $body:literal) => {
+            pub static $name: Icon = Icon::svg(
+                concat!("agent-", $id),
+                concat!(
+                    r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">"#,
+                    $body,
+                    "</svg>"
+                ),
+            );
+        };
+    }
+
+    glyph!(CLAUDE, "claude", r#"<path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4"/>"#);
+    glyph!(
+        CODEX,
+        "codex",
+        r#"<path d="M12 2.6 20.2 7.3v9.4L12 21.4 3.8 16.7V7.3z"/><path d="m8.4 9.2 2.8 2.8-2.8 2.8M13 15h3"/>"#
+    );
+    glyph!(OPENCODE, "opencode", r#"<rect x="4.5" y="3" width="15" height="18" rx="2"/><path d="M9.5 8h5v8h-5z"/>"#);
+    glyph!(
+        COPILOT,
+        "copilot",
+        r#"<path d="M3.5 13c0-4.6 3.4-8 8.5-8s8.5 3.4 8.5 8v2.4c0 2.2-3.8 4.1-8.5 4.1s-8.5-1.9-8.5-4.1z"/><path d="M9 12.5v3M15 12.5v3"/>"#
+    );
+    glyph!(
+        GEMINI,
+        "gemini",
+        r#"<path d="M12 2.5c.8 5.4 4.1 8.7 9.5 9.5-5.4.8-8.7 4.1-9.5 9.5-.8-5.4-4.1-8.7-9.5-9.5 5.4-.8 8.7-4.1 9.5-9.5z"/>"#
+    );
+}

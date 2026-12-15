@@ -30,6 +30,15 @@ const ICONS: [(&str, &rune::Icon); 12] = [
     ("panel", &super::icons::line::PANEL),
 ];
 
+/// The Act 5 agent glyphs on their colours (docs/design/act5/tokens.json, `harnessHue`).
+const AGENTS: [(&str, &rune::Icon, u32); 5] = [
+    ("claude", &super::icons::agent::CLAUDE, 0xb0532f),
+    ("codex", &super::icons::agent::CODEX, 0x2f62c9),
+    ("opencode", &super::icons::agent::OPENCODE, 0x57505f),
+    ("copilot", &super::icons::agent::COPILOT, 0xa63d6f),
+    ("gemini", &super::icons::agent::GEMINI, 0x0f7796),
+];
+
 fn heading(label: &str, p: &Palette) -> El {
     text(label.to_string()).font(font::HEADLINE).color(p.text)
 }
@@ -64,6 +73,29 @@ pub fn view(p: &Palette, animate: bool) -> El {
         }
         grid = grid.child(line);
     }
+    // Each agent's tile at 16, 18, 22 and 28: the glyph at 64%, radius 30%.
+    let mut agents = row().gap(22.0);
+    for (name, glyph, hue) in AGENTS {
+        let mut sizes = row().gap(10.0).center();
+        for size in [16.0_f32, 18.0, 22.0, 28.0] {
+            sizes = sizes.child(
+                row()
+                    .w(size)
+                    .h(size)
+                    .center()
+                    .radius((size * 0.3).round())
+                    .fill(rune::Color::srgb(hue))
+                    .child(icon(glyph, (size * 0.64).round()).color(rune::Color::WHITE)),
+            );
+        }
+        agents = agents.child(
+            col()
+                .gap(6.0)
+                .w(120.0)
+                .child(sizes)
+                .child(text(name.to_string()).font(font::CAPTION).color(p.text_secondary)),
+        );
+    }
     col()
         .key("kit")
         .w_full()
@@ -76,4 +108,7 @@ pub fn view(p: &Palette, animate: bool) -> El {
         .child(el().h(1.0).w_full().fill(p.border))
         .child(heading("Icons at 14, 16 and 18", p))
         .child(grid)
+        .child(el().h(1.0).w_full().fill(p.border))
+        .child(heading("Agents at 16, 18, 22 and 28", p))
+        .child(agents)
 }

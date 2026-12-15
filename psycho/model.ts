@@ -60,6 +60,8 @@ steps: Array<Step>,
  */
 earlier: number, asked?: Asked, facts: Array<RailFact>, animate: boolean, };
 
+export type AgentKind = "claude" | "codex" | "opencode" | "copilot" | "gemini" | "other";
+
 /**
  * Step 2 of 2: what surrounds the onboarding box's terminal. The terminal is Rust's.
  */
@@ -383,6 +385,10 @@ result?: string, };
  */
 export type Choice = { host: string, id: string, name: string, 
 /**
+ * Which agent it runs, for its icon.
+ */
+agent: AgentKind, 
+/**
  * *Own sign-in*, or *Not set up*; with the computer's name when there are several.
  */
 by: string, selected: boolean, };
@@ -596,6 +602,10 @@ login?: string, };
  */
 export type FootCard = { name: string, 
 /**
+ * Which agent it runs, for its icon.
+ */
+agent: AgentKind, 
+/**
  * `38%`.
  */
 percent: string, 
@@ -764,6 +774,10 @@ created: boolean, };
 export type HarnessAction = { "kind": "runCheck", host: string, id: string, } | { "kind": "signIn", host: string, id: string, } | { "kind": "signInSave", } | { "kind": "signInCancel", } | { "kind": "signInRetry", };
 
 export type HarnessCard = { host: string, id: string, name: string, 
+/**
+ * Which agent it runs, for its icon.
+ */
+agent: AgentKind, 
 /**
  * The computer it is on, when more than one is in scope.
  */
@@ -1203,6 +1217,10 @@ export type Light = "on" | "off" | "attention" | "error" | "unavailable";
  * One harness that reports usage.
  */
 export type LimitCard = { name: string, 
+/**
+ * Which agent it runs, for its icon.
+ */
+agent: AgentKind, 
 /**
  * The computer, when more than one is in scope, and how old the reading is.
  */
