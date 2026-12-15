@@ -144,19 +144,19 @@ pub struct View<'a> {
     pub prefs: &'a Prefs,
     /// The window's navigation. Absent while the shell itself is being called (it reads its own
     /// state directly).
-    pub shell: Option<&'a Shell>,
+    shell: Option<&'a Shell>,
     /// The selected box's Files pane is open.
     pub files_visible: bool,
     /// The approval queue. Absent while the approvals feature itself is being called (it reads its
     /// own state directly).
-    pub approvals: Option<&'a Approvals>,
+    approvals: Option<&'a Approvals>,
     pub selected: Option<&'a BoxRef>,
     pub presence: Presence,
     /// What this desktop recorded making.
     pub ledger: &'a Ledger,
     /// The harness checks and sign-in. Absent while the harness feature itself is being called
     /// (it reads its own state directly).
-    pub harness: Option<&'a Harness>,
+    harness: Option<&'a Harness>,
 }
 
 /// The computers the person is looking at: the one in scope, or all.
@@ -166,6 +166,25 @@ pub fn scoped_hosts<'a>(hosts: &'a [Host], prefs: &Prefs) -> impl Iterator<Item 
 }
 
 impl<'a> View<'a> {
+    /// A view over the parts of the app it shows. A feature root left out (`None`) is the one
+    /// being called, which reads its own state directly.
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        now: f64,
+        hosts: &'a [Host],
+        hosts_revision: u64,
+        prefs: &'a Prefs,
+        shell: Option<&'a Shell>,
+        files_visible: bool,
+        approvals: Option<&'a Approvals>,
+        selected: Option<&'a BoxRef>,
+        presence: Presence,
+        ledger: &'a Ledger,
+        harness: Option<&'a Harness>,
+    ) -> View<'a> {
+        View { now, hosts, hosts_revision, prefs, shell, files_visible, approvals, selected, presence, ledger, harness }
+    }
+
     pub fn host(&self, id: &str) -> Option<&'a Host> {
         self.hosts.iter().find(|h| h.id() == id)
     }
@@ -472,19 +491,19 @@ macro_rules! view {
         $crate::view!(@build $state, None)
     };
     (@build $state:expr, $shell:expr) => {
-        $crate::cx::View {
-            now: $state.now,
-            hosts: &$state.hosts,
-            hosts_revision: $state.hosts.revision(),
-            prefs: &$state.prefs,
-            shell: $shell,
-            files_visible: $state.files.visible,
-            approvals: Some(&$state.approvals),
-            selected: $state.selection.selected(),
-            presence: $state.window.presence(),
-            ledger: &$state.ledger,
-            harness: Some(&$state.harness),
-        }
+        $crate::cx::View::new(
+            $state.now,
+            &$state.hosts,
+            $state.hosts.revision(),
+            &$state.prefs,
+            $shell,
+            $state.files.visible,
+            Some(&$state.approvals),
+            $state.selection.selected(),
+            $state.window.presence(),
+            &$state.ledger,
+            Some(&$state.harness),
+        )
     };
 }
 

@@ -168,3 +168,41 @@ fn demo_approval_records_a_receipt_and_keeps_other_requests() {
     assert_eq!(state.approvals.count(), 3);
     assert_eq!(state.approvals.review.as_ref().unwrap().receipt.as_deref(), Some("Request approved"));
 }
+
+#[test]
+fn the_sheet_is_changed_only_by_named_edits_and_none_apply_without_one() {
+    let mut state = State::new(vec![crate::hosts::demo()], Default::default());
+    state.jobs.set_inline(true);
+    state.connect_all();
+    for _ in 0..5 {
+        state.tick(0.0);
+    }
+    // Nothing is open: an edit has nothing to change, and there's no text box to hand out.
+    state.approvals.edit(ReviewEdit::ToggleFull);
+    assert!(state.approvals.field(Field::Name).is_none());
+
+    state.open_approvals();
+    let key = state.approvals.rows().find(|item| item.key.id == "demo-request").unwrap().key.clone();
+    state.review_approval(key);
+    state.tick(0.0);
+    assert!(!state.approvals.review().as_ref().unwrap().full());
+    state.approvals.edit(ReviewEdit::ToggleFull);
+    assert!(state.approvals.review().as_ref().unwrap().full());
+    state.approvals.edit(ReviewEdit::KeepExisting);
+    let review = state.approvals.review().as_ref().unwrap();
+    assert_eq!((review.mode().as_str(), review.delivery().as_str()), ("add", "sentinel"));
+    // `+` picks a new credential and leaves the chosen id alone; anything else picks that one.
+    state.approvals.edit(ReviewEdit::PickSecret("+".into()));
+    assert!(state.approvals.review().as_ref().unwrap().creating());
+    state.approvals.edit(ReviewEdit::PickSecret("demo-token".into()));
+    let review = state.approvals.review().as_ref().unwrap();
+    assert!(!review.creating());
+    assert_eq!(review.selected_secret().map(|s| s["id"].clone()), Some(serde_json::json!("demo-token")));
+    // A certificate index that isn't one changes nothing; a real one clears the "I reviewed" box.
+    state.approvals.edit(ReviewEdit::ToggleChecked);
+    state.approvals.edit(ReviewEdit::PickCertificate("x".into()));
+    assert!(state.approvals.review().as_ref().unwrap().checked());
+    state.approvals.edit(ReviewEdit::PickCertificate("0".into()));
+    assert!(!state.approvals.review().as_ref().unwrap().checked());
+    assert!(state.approvals.field(Field::Token).is_some());
+}

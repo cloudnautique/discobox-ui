@@ -136,8 +136,16 @@ impl Approvals {
         &self.review
     }
 
-    pub fn review_mut(&mut self) -> &mut Option<Review> {
-        &mut self.review
+    /// Makes a change the person asked for in the review sheet; none if no sheet is open.
+    pub fn edit(&mut self, edit: ReviewEdit) {
+        if let Some(review) = &mut self.review {
+            review.apply(edit);
+        }
+    }
+
+    /// The text box `field` of the open sheet, for the text input that edits it in place.
+    pub fn field(&mut self, field: Field) -> Option<&mut rune::TextEdit> {
+        self.review.as_mut().map(|r| r.field(field))
     }
 
     /// The request the inbox has highlighted.

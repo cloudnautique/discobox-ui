@@ -37,54 +37,79 @@ pub struct Review {
     pub(super) shown: Option<(String, Option<String>)>,
 }
 
+/// One change the person makes in the review sheet.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ReviewEdit {
+    ToggleFull,
+    ToggleAdvanced,
+    ToggleUse,
+    ToggleShare,
+    ToggleChecked,
+    /// *Keep existing access and add requested use*.
+    KeepExisting,
+    Duration(String),
+    Mode(String),
+    Scope(String),
+    Delivery(String),
+    /// A credential from the picker, or `+` for a new one.
+    PickSecret(String),
+    /// A certificate from the picker, by its index.
+    PickCertificate(String),
+    /// Where the consent text ends and the viewport's bottom is, to know it was read.
+    ConsentPosition {
+        position: f32,
+        viewport: bool,
+    },
+}
+
+/// The sheet's text boxes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Field {
+    Name,
+    Token,
+    Duration,
+}
+
 impl Review {
-    // What the sheet edits in place.
-    pub fn name_edit(&mut self) -> &mut TextEdit {
-        &mut self.name
-    }
-    pub fn token_edit(&mut self) -> &mut TextEdit {
-        &mut self.token
-    }
-    pub fn duration_edit(&mut self) -> &mut TextEdit {
-        &mut self.duration_custom
+    /// Makes one change the person asked for in the sheet.
+    pub(super) fn apply(&mut self, edit: ReviewEdit) {
+        match edit {
+            ReviewEdit::ToggleFull => self.full = !self.full,
+            ReviewEdit::ToggleAdvanced => self.advanced = !self.advanced,
+            ReviewEdit::ToggleUse => self.use_approved = !self.use_approved,
+            ReviewEdit::ToggleShare => self.share_approved = !self.share_approved,
+            ReviewEdit::ToggleChecked => self.checked = !self.checked,
+            ReviewEdit::KeepExisting => {
+                self.mode = "add".into();
+                self.delivery = "sentinel".into();
+            }
+            ReviewEdit::Duration(value) => self.duration = value,
+            ReviewEdit::Mode(value) => self.mode = value,
+            ReviewEdit::Scope(value) => self.scope = value,
+            ReviewEdit::Delivery(value) => self.delivery = value,
+            ReviewEdit::PickSecret(value) => {
+                self.creating = value == "+";
+                if !self.creating {
+                    self.secret_id = value;
+                }
+            }
+            ReviewEdit::PickCertificate(value) => {
+                if let Ok(index) = value.parse() {
+                    self.certificate = index;
+                    self.checked = false;
+                }
+            }
+            ReviewEdit::ConsentPosition { position, viewport } => self.consent_position(position, viewport),
+        }
     }
 
-    // What the sheet changes.
-    pub fn set_duration(&mut self, value: String) {
-        self.duration = value;
-    }
-    pub fn set_mode(&mut self, value: String) {
-        self.mode = value;
-    }
-    pub fn set_scope(&mut self, value: String) {
-        self.scope = value;
-    }
-    pub fn set_delivery(&mut self, value: String) {
-        self.delivery = value;
-    }
-    pub fn set_secret_id(&mut self, value: String) {
-        self.secret_id = value;
-    }
-    pub fn set_checked(&mut self, value: bool) {
-        self.checked = value;
-    }
-    pub fn set_share_approved(&mut self, value: bool) {
-        self.share_approved = value;
-    }
-    pub fn set_use_approved(&mut self, value: bool) {
-        self.use_approved = value;
-    }
-    pub fn set_advanced(&mut self, value: bool) {
-        self.advanced = value;
-    }
-    pub fn set_creating(&mut self, value: bool) {
-        self.creating = value;
-    }
-    pub fn set_full(&mut self, value: bool) {
-        self.full = value;
-    }
-    pub fn set_certificate(&mut self, index: usize) {
-        self.certificate = index;
+    /// The text box behind `field`.
+    pub(super) fn field(&mut self, field: Field) -> &mut TextEdit {
+        match field {
+            Field::Name => &mut self.name,
+            Field::Token => &mut self.token,
+            Field::Duration => &mut self.duration_custom,
+        }
     }
 
     // What the views read of the review.
@@ -218,7 +243,7 @@ impl Review {
         self.item.data["certificates"].as_array().map(Vec::as_slice).unwrap_or_default()
     }
 
-    pub fn consent_position(&mut self, position: f32, viewport: bool) {
+    fn consent_position(&mut self, position: f32, viewport: bool) {
         if viewport {
             self.consent_bottom = position
         } else {

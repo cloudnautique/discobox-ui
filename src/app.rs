@@ -290,19 +290,19 @@ impl State {
 
     /// What a feature may read of the app.
     pub fn view(&self) -> crate::cx::View<'_> {
-        crate::cx::View {
-            now: self.now,
-            hosts: &self.hosts,
-            hosts_revision: self.hosts.revision(),
-            prefs: &self.prefs,
-            shell: Some(&self.shell),
-            files_visible: self.files.visible,
-            approvals: Some(&self.approvals),
-            selected: self.selection.selected(),
-            presence: self.window.presence(),
-            ledger: &self.ledger,
-            harness: Some(&self.harness),
-        }
+        crate::cx::View::new(
+            self.now,
+            &self.hosts,
+            self.hosts.revision(),
+            &self.prefs,
+            Some(&self.shell),
+            self.files.visible,
+            Some(&self.approvals),
+            self.selection.selected(),
+            self.window.presence(),
+            &self.ledger,
+            Some(&self.harness),
+        )
     }
 
     pub fn inventory_view_revision(&self) -> (u64, u64, u64) {

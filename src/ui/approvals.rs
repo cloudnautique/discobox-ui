@@ -1,7 +1,7 @@
 use super::{icons, widgets};
 use crate::app::BoxRef;
 use crate::app::State;
-use crate::features::approvals::{Item, Review, string};
+use crate::features::approvals::{Field, Item, Review, ReviewEdit, string};
 use crate::theme::{Palette, font};
 use rune::{El, PopupItem, PopupMenu, ScrollSpec, Tx, col, el, icon, row, text};
 use serde_json::Value;
@@ -134,11 +134,10 @@ fn review_view(s: &State, review: &Review, p: &Palette) -> El {
     }
     if !item.consent() {
         body = body.child(duration(review, p));
-        body = body.child(widgets::button("full-approval", "Full request", false, p).on_press(|s: &mut State| {
-            if let Some(r) = s.approvals.review_mut() {
-                r.set_full(!r.full());
-            }
-        }));
+        body = body.child(
+            widgets::button("full-approval", "Full request", false, p)
+                .on_press(|s: &mut State| s.approvals.edit(ReviewEdit::ToggleFull)),
+        );
         if review.full() {
             body = body.child(
                 text(pretty(data)).font(font::MONO_CAPTION).color(p.text_secondary).wrap_anywhere().selectable(true),
@@ -205,15 +204,11 @@ fn consent(review: &Review, p: &Palette) -> El {
             .wrap_anywhere(),
     );
     content = content.child(el().h(1.0).on_layout(|s: &mut State, [_, y, _, _]| {
-        if let Some(review) = s.approvals.review_mut() {
-            review.consent_position(y, false);
-        }
+        s.approvals.edit(ReviewEdit::ConsentPosition { position: y, viewport: false });
     }));
     let mut out = col().gap(8.0).child(content.max_h(170.0).scroll(ScrollSpec::default()).on_layout(
         |s: &mut State, [_, y, _, h]| {
-            if let Some(review) = s.approvals.review_mut() {
-                review.consent_position(y + h, true);
-            }
+            s.approvals.edit(ReviewEdit::ConsentPosition { position: y + h, viewport: true });
         },
     ));
     if review.item().refresh() {
@@ -260,12 +255,14 @@ fn credential(review: &Review, p: &Palette) -> El {
                 .wrap_anywhere()
                 .selectable(true),
         )
-        .child(picker("approval-secret", selected, secrets, review.busy() || review.loading(), p, |r, value| {
-            r.set_creating(value == "+");
-            if !r.creating() {
-                r.set_secret_id(value.into());
-            }
-        }));
+        .child(picker(
+            "approval-secret",
+            selected,
+            secrets,
+            review.busy() || review.loading(),
+            p,
+            ReviewEdit::PickSecret,
+        ));
     // GitHub logins and tokens are kept in Settings ▸ Credentials; a request for GitHub links there.
     let github = review.item().data["wellKnownId"] == "github"
         || review.item().data["name"].as_str().is_some_and(|n| n.to_ascii_lowercase().contains("github"));
@@ -283,7 +280,7 @@ fn credential(review: &Review, p: &Palette) -> El {
         box_ = box_
             .child(
                 widgets::field("approval-secret-name", review.name(), "Credential name", false, p)
-                    .on_edit(|s: &mut State| s.approvals.review_mut().as_mut().unwrap().name_edit()),
+                    .on_edit(|s: &mut State| s.approvals.field(Field::Name).unwrap()),
             )
             .child(token(review, p))
             .child(
@@ -293,21 +290,22 @@ fn credential(review: &Review, p: &Palette) -> El {
             );
     }
     if review.item().scoped() {
-        box_ = box_.child(widgets::button("approval-options", "More options", false, p).on_press(|s: &mut State| {
-            if let Some(r) = s.approvals.review_mut() {
-                r.set_advanced(!r.advanced());
-            }
-        }));
+        box_ = box_.child(
+            widgets::button("approval-options", "More options", false, p)
+                .on_press(|s: &mut State| s.approvals.edit(ReviewEdit::ToggleAdvanced)),
+        );
         if review.advanced() {
             if !review.item().data["use"].is_null() {
-                box_ = box_.child(check("approval-use", "Allow use", review.use_approved(), p, |r| {
-                    r.set_use_approved(!r.use_approved())
-                }));
+                box_ = box_.child(check("approval-use", "Allow use", review.use_approved(), p, ReviewEdit::ToggleUse));
             }
             if !review.item().data["delegate"].is_null() {
-                box_ = box_.child(check("approval-share", "Allow sharing", review.share_approved(), p, |r| {
-                    r.set_share_approved(!r.share_approved())
-                }));
+                box_ = box_.child(check(
+                    "approval-share",
+                    "Allow sharing",
+                    review.share_approved(),
+                    p,
+                    ReviewEdit::ToggleShare,
+                ));
             }
             let allow_raw = review.selected_secret().is_some_and(|secret| secret["allowRaw"] == true);
             let modes = if allow_raw {
@@ -316,16 +314,21 @@ fn credential(review: &Review, p: &Palette) -> El {
                 vec![("sentinel", "Protected placeholder")]
             };
             box_ = box_
-                .child(simple_picker("approval-delivery", "Delivery", review.delivery(), &modes, p, |r, v| {
-                    r.set_delivery(v.into())
-                }))
+                .child(simple_picker(
+                    "approval-delivery",
+                    "Delivery",
+                    review.delivery(),
+                    &modes,
+                    p,
+                    ReviewEdit::Delivery,
+                ))
                 .child(simple_picker(
                     "approval-existing",
                     "Existing access",
                     review.mode(),
                     &[("replace", "Replace"), ("add", "Add beside")],
                     p,
-                    |r, v| r.set_mode(v.into()),
+                    ReviewEdit::Mode,
                 ))
                 .child(simple_picker(
                     "approval-scope",
@@ -333,7 +336,7 @@ fn credential(review: &Review, p: &Palette) -> El {
                     review.scope(),
                     &[("routes", "Requested routes"), ("hosts", "Requested hosts"), ("anywhere", "Anywhere")],
                     p,
-                    |r, v| r.set_scope(v.into()),
+                    ReviewEdit::Scope,
                 ));
         }
         let effect = if review.mode() == "add" {
@@ -344,14 +347,8 @@ fn credential(review: &Review, p: &Palette) -> El {
         box_ = box_.child(fact("Effect on existing access", effect, p));
         if review.mode() == "replace" && review.payload().err().is_some_and(|e| e.message.contains("delegated")) {
             box_ = box_.child(
-                widgets::button("keep-existing", "Keep existing access and add requested use", false, p).on_press(
-                    |s: &mut State| {
-                        if let Some(r) = s.approvals.review_mut() {
-                            r.set_mode("add".into());
-                            r.set_delivery("sentinel".into());
-                        }
-                    },
-                ),
+                widgets::button("keep-existing", "Keep existing access and add requested use", false, p)
+                    .on_press(|s: &mut State| s.approvals.edit(ReviewEdit::KeepExisting)),
             );
         }
     }
@@ -368,12 +365,8 @@ fn trust(review: &Review, p: &Palette) -> El {
     let selected = names
         .get(review.certificate())
         .map_or_else(|| "Choose a certificate".to_string(), |(_, subject)| subject.clone());
-    let mut body = col().gap(8.0).child(picker("approval-cert", &selected, names, review.busy(), p, |r, value| {
-        if let Ok(index) = value.parse() {
-            r.set_certificate(index);
-            r.set_checked(false);
-        }
-    }));
+    let mut body =
+        col().gap(8.0).child(picker("approval-cert", &selected, names, review.busy(), p, ReviewEdit::PickCertificate));
     if let Some(cert) = review.certificates().get(review.certificate()) {
         let fingerprint = string(cert, if cert["isCA"] == true { "sha256" } else { "spkiSha256" }, "");
         body = body.child(fact("Fingerprint", fingerprint, p));
@@ -383,7 +376,7 @@ fn trust(review: &Review, p: &Palette) -> El {
         "I reviewed the certificate and trust this host.",
         review.checked(),
         p,
-        |r| r.set_checked(!r.checked()),
+        ReviewEdit::ToggleChecked,
     ))
 }
 
@@ -408,14 +401,18 @@ fn duration(review: &Review, p: &Palette) -> El {
         requested_label = crate::features::approvals::duration_label(seconds);
         options.insert(0, (review.duration(), &requested_label));
     }
-    let mut body =
-        col().gap(4.0).child(simple_picker("approval-duration", "Duration", review.duration(), &options, p, |r, v| {
-            r.set_duration(v.into())
-        }));
+    let mut body = col().gap(4.0).child(simple_picker(
+        "approval-duration",
+        "Duration",
+        review.duration(),
+        &options,
+        p,
+        ReviewEdit::Duration,
+    ));
     if review.duration() == "custom" {
         body = body.child(
             widgets::field("approval-custom-duration", review.duration_custom(), "Seconds", true, p)
-                .on_edit(|s: &mut State| s.approvals.review_mut().as_mut().unwrap().duration_edit()),
+                .on_edit(|s: &mut State| s.approvals.field(Field::Duration).unwrap()),
         );
     }
     body
@@ -424,10 +421,10 @@ fn duration(review: &Review, p: &Palette) -> El {
 fn token(review: &Review, p: &Palette) -> El {
     widgets::field("approval-token", review.token(), "Token", true, p)
         .secure()
-        .on_edit(|s: &mut State| s.approvals.review_mut().as_mut().unwrap().token_edit())
+        .on_edit(|s: &mut State| s.approvals.field(Field::Token).unwrap())
 }
 
-fn check(key: &str, label: &str, checked: bool, p: &Palette, action: fn(&mut Review)) -> El {
+fn check(key: &str, label: &str, checked: bool, p: &Palette, edit: ReviewEdit) -> El {
     row()
         .gap(8.0)
         .center_y()
@@ -436,11 +433,7 @@ fn check(key: &str, label: &str, checked: bool, p: &Palette, action: fn(&mut Rev
         .role("checkbox")
         .checked(checked)
         .label(label)
-        .on_press(move |s: &mut State| {
-            if let Some(r) = s.approvals.review_mut() {
-                action(r);
-            }
-        })
+        .on_press(move |s: &mut State| s.approvals.edit(edit.clone()))
         .child(widgets::switch("check", checked, true, p).focusable(false).label(label))
         .child(text(label.to_string()).font(font::CALLOUT).color(p.text))
 }
@@ -451,7 +444,7 @@ fn simple_picker(
     selection: &str,
     options: &[(&str, &str)],
     p: &Palette,
-    pick: fn(&mut Review, &str),
+    pick: fn(String) -> ReviewEdit,
 ) -> El {
     let entries = options.iter().map(|(key, label)| ((*key).into(), (*label).into())).collect();
     let value = options.iter().find(|(value, _)| *value == selection).map_or(selection, |(_, label)| *label);
@@ -468,14 +461,14 @@ fn picker(
     options: Vec<(String, String)>,
     disabled: bool,
     p: &Palette,
-    pick: fn(&mut Review, &str),
+    pick: fn(String) -> ReviewEdit,
 ) -> El {
     let anchor = key.to_string();
     widgets::menu_button(key, label, p).disabled(disabled).on_press(move |_: &mut State, tx: &mut Tx| {
         let menu = options.iter().fold(PopupMenu::new(), |m, (id, title)| m.item(PopupItem::new(id, title)));
         tx.popup_menu(menu, &anchor, move |s: &mut State, id, _| {
-            if let (Some(r), Some(id)) = (s.approvals.review_mut(), id) {
-                pick(r, id);
+            if let Some(id) = id {
+                s.approvals.edit(pick(id.to_owned()));
             }
         });
     })
