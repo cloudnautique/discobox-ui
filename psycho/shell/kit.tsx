@@ -81,36 +81,6 @@ export function boxRunning(b: BoxItem): boolean {
   return b.lifecycle === "running";
 }
 
-export function Link(p: { k: string; children: string; onPress: () => void }) {
-  return (
-    <row key={p.k} role="link" label={p.children} cursor="pointer" focusable onPress={p.onPress}>
-      <text size={12} weight={500} color="accent" noWrap>{p.children}</text>
-    </row>
-  );
-}
-
-type Kind = "primary" | "secondary" | "ghost";
-
-/** The shell's button, 30 tall: primary (the text colour as fill, one per surface), secondary (a
- * raised surface with a hairline ring) or ghost (no fill). */
-export function Btn(p: { k: string; children: string; kind?: Kind; disabled?: boolean; help?: string; label?: string; onPress?: () => void }) {
-  const kind = p.kind ?? "secondary";
-  const off = p.disabled === true || p.onPress === undefined;
-  const look = kind === "primary"
-    ? { fill: "text" as const }
-    : kind === "secondary"
-      ? { fill: "surface" as const, border: "border" as const, borderWidth: 0.5, shadow: "control" as const }
-      : {};
-  return (
-    <row key={p.k} h={30} px={13} center radius={8} {...look}
-      opacity={off ? 0.45 : 1} role="button" label={p.label ?? p.children} focusable={!off} disabled={off}
-      {...(p.help !== undefined ? { help: p.help } : {})}
-      {...(off ? {} : { cursor: "pointer" as const, hover: kind === "primary" ? "text" as const : "hover" as const, onPress: p.onPress })}>
-      <text size={13} weight={500} color={kind === "primary" ? "on-accent" : kind === "ghost" ? "text-secondary" : "text"} noWrap>{p.children}</text>
-    </row>
-  );
-}
-
 /** A rounded square with letters, for a harness or a card. */
 export function Tile(p: { children: string; size?: number; dark?: boolean }) {
   const s = p.size ?? 28;

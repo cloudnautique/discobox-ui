@@ -4,8 +4,9 @@
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
 import type { JobRow, ManagerPageModel, Need, ReportRow, WorkerRow } from "../model";
-import { Btn, Dot, Hairline, Light, Link, boxAttention, boxRunning } from "../shell/kit";
+import { Dot, Hairline, Light, boxAttention, boxRunning } from "../shell/kit";
 import { T } from "../kit/text";
+import { Button, Link } from "../kit/buttons";
 
 const JOBS_HELP = "Jobs are the manager’s own. It wakes itself in its box, does the job, writes a report there, and sets its next wake.";
 
@@ -32,7 +33,7 @@ function Banner({ n }: { n: Need }) {
       <row gap={10} align="center">
         <Dot color="accent" />
         <text size={13} weight={600} color="text" grow={1} minW={0} noWrap truncate>{`${n.boxName} is waiting for you`}</text>
-        <Btn k={`banner-review-${n.id}`} kind="primary" onPress={() => dispatch({ type: "shell", action: { what: "review", host: n.host, kind: n.kind, id: n.id } })}>Review</Btn>
+        <Button key={`banner-review-${n.id}`} variant="primary" onPress={() => dispatch({ type: "shell", action: { what: "review", host: n.host, kind: n.kind, id: n.id } })}>Review</Button>
       </row>
       <text {...T.caption} wrap>{n.short}</text>
     </Card>
@@ -52,9 +53,9 @@ function Worker({ w, animate }: { w: WorkerRow; animate: boolean }) {
       <row gap={10} align="center">
         <Link k={`worker-open-${b.key.box}`} onPress={() => dispatch({ type: "openWorker", key: b.key })}>Open box →</Link>
         {w.needs > 0 && (
-          <Btn k={`worker-review-${b.key.box}`} kind="primary" onPress={() => dispatch({ type: "approvals", action: { op: "reviewBox", host: b.key.host, id: b.key.box } })}>
+          <Button key={`worker-review-${b.key.box}`} variant="primary" onPress={() => dispatch({ type: "approvals", action: { op: "reviewBox", host: b.key.host, id: b.key.box } })}>
             {`Review approvals (${w.needs})`}
-          </Btn>
+          </Button>
         )}
       </row>
     </Card>

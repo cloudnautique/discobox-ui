@@ -2,8 +2,9 @@
 // first, with a rail of who asked and the box's facts.
 import { dispatch } from "@app";
 import type { ActivityModel, Asked, Step } from "../model";
-import { Avatar, Btn, Link } from "../shell/kit";
+import { Avatar } from "../shell/kit";
 import { Label, T } from "../kit/text";
+import { Button, Link } from "../kit/buttons";
 
 function Marker({ state, animate }: { state: string; animate: boolean }) {
   if (state === "waiting") return <row w={22} h={22} center><statusLight light="attention" /></row>;
@@ -41,10 +42,10 @@ function StepRow({ st, last, animate }: { st: Step; last: boolean; animate: bool
           <col w="full" pad={12} gap={10} radius={10} fill="selection" role="group" label={st.title}>
             {r.text !== "" && <text size={13} color="text-secondary" wrap>{r.text}</text>}
             <row gap={8} align="center">
-              {r.inline && <Btn k="step-allow" kind="primary" disabled={busy} label={`Allow once: ${st.title}`} onPress={answer(false)}>Allow once</Btn>}
-              {r.inline && <Btn k="step-deny" kind="ghost" disabled={busy} label={`Deny: ${st.title}`} onPress={answer(true)}>Deny</Btn>}
-              <Btn k="step-review" kind={r.inline ? "secondary" : "primary"} disabled={busy}
-                onPress={() => dispatch({ type: "shell", action: { what: "review", host: r.host, kind: r.kind, id: r.id } })}>Review</Btn>
+              {r.inline && <Button key="step-allow" variant="primary" disabled={busy} label={`Allow once: ${st.title}`} onPress={answer(false)}>Allow once</Button>}
+              {r.inline && <Button key="step-deny" variant="ghost" disabled={busy} label={`Deny: ${st.title}`} onPress={answer(true)}>Deny</Button>}
+              <Button key="step-review" variant={r.inline ? "secondary" : "primary"} disabled={busy}
+                onPress={() => dispatch({ type: "shell", action: { what: "review", host: r.host, kind: r.kind, id: r.id } })}>Review</Button>
               {busy && <text {...T.caption}>{r.busy === "deny" ? "Denying…" : "Allowing…"}</text>}
             </row>
             {r.error !== undefined && <text size={12} color="warning" wrap>{r.error}</text>}
@@ -99,7 +100,7 @@ export function workerActivity(_view: unknown, m: ActivityModel) {
             </row>
           ))}
         </Card>
-        <Btn k="open-terminal" onPress={() => dispatch({ type: "shell", action: { what: "workerTab", tab: "terminal" } })}>Open the terminal</Btn>
+        <Button key="open-terminal" variant="secondary" onPress={() => dispatch({ type: "shell", action: { what: "workerTab", tab: "terminal" } })}>Open the terminal</Button>
       </col>
     </row>
   );

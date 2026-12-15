@@ -4,12 +4,12 @@
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
 import type { SettingsModel, Theme } from "../model";
-import { Button, MenuButton } from "../widgets";
 import { Form, Line, Note, Section, Switch } from "./form";
 import { catalog } from "./catalog";
 import { connections } from "./connections";
 import { keybindings } from "./keybindings";
 import { CAPTION } from "../kit/text";
+import { Button } from "../kit/buttons";
 
 const THEMES: Theme[] = ["system", "light", "dark"];
 const THEME_TITLES = ["System", "Light", "Dark"];
@@ -30,7 +30,7 @@ function appearance(m: SettingsModel): Child[] {
     ]} />,
     <Section title="Inspector" rows={[
       <Line label="When inspector is collapsed"
-        control={<MenuButton key="inspector-collapsed" title={m.compactRail ? "Show compact rail" : "Hide completely"}
+        control={<Button variant="menu" key="inspector-collapsed" title={m.compactRail ? "Show compact rail" : "Hide completely"}
           onPress={() => dispatch({ type: "compactRailMenu" })} />}
         caption="The compact rail keeps the selected box’s services one click away. Change Toggle Inspector in Keybindings to customize its shortcut." />,
     ]} />,

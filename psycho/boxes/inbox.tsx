@@ -4,8 +4,8 @@
 import { dispatch } from "@app";
 import type { IconName } from "@rune/ui";
 import type { InboxModel, Lead, WorkSection } from "../model";
-import { Button } from "../widgets";
 import { CALLOUT, CALLOUT_MEDIUM, CAPTION } from "../kit/text";
+import { Button } from "../kit/buttons";
 
 function SectionHeader({ section }: { section: WorkSection }) {
   const chevron: IconName = section.collapsed ? "chevron-right" : "chevron-down";

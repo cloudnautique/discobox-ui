@@ -5,8 +5,9 @@
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
 import type { CheckStep, HarnessCard, HarnessTab, HarnessesPageModel, LimitCard, LimitWindow, NoUsage, UsagePageModel } from "../model";
-import { Btn, Dot, Link, Tile } from "../shell/kit";
+import { Dot, Tile } from "../shell/kit";
 import { Heading, T } from "../kit/text";
+import { Button, Link } from "../kit/buttons";
 
 const INTRO = "Every box runs a harness: the coding agent that works in it. Here is each one Discobox has, how it signs in, and which one new managers run. Signing one in sets it up for every box that runs it.";
 const CHECK_HELP = "The check starts a short-lived box on this harness, asks it to say hello, then removes the box. A pass means the harness started, signed in and answered; a failure names the step that failed and why.";
@@ -53,17 +54,17 @@ function Card({ c }: { c: HarnessCard }) {
           </row>
           <text {...T.caption} noWrap truncate>{c.computer !== undefined ? `${c.status} · ${c.computer}` : c.status}</text>
         </col>
-        <Btn k={key("settings")} kind="ghost" onPress={() => dispatch({ type: "harnessSettings", host: c.host, id: c.id })}>Settings…</Btn>
+        <Button key={key("settings")} variant="ghost" onPress={() => dispatch({ type: "harnessSettings", host: c.host, id: c.id })}>Settings…</Button>
       </row>
       <row w="full" gap={6} align="center">
         {!c.setUp
-          ? <Btn k={key("set-up")} onPress={() => dispatch({ type: "harness", action: { kind: "signIn", host: c.host, id: c.id } })}>{c.signingIn ? "Continue signing in" : "Set up"}</Btn>
+          ? <Button key={key("set-up")} variant="secondary" onPress={() => dispatch({ type: "harness", action: { kind: "signIn", host: c.host, id: c.id } })}>{c.signingIn ? "Continue signing in" : "Set up"}</Button>
           : (
             <row gap={6} align="center">
-              {c.canSignIn && <Btn k={key("sign-in")} kind="primary" onPress={() => dispatch({ type: "harness", action: { kind: "signIn", host: c.host, id: c.id } })}>{c.signingIn ? "Continue signing in" : c.signInAgain ? "Sign in again" : "Sign in"}</Btn>}
-              {!c.isDefault && <Btn k={key("default")} disabled={c.makingDefault} onPress={() => dispatch({ type: "harnessMakeDefault", host: c.host, id: c.id })}>Make default</Btn>}
-              <Btn k={key("check")} kind="ghost" help={CHECK_HELP} disabled={c.checking} onPress={() => dispatch({ type: "harness", action: { kind: "runCheck", host: c.host, id: c.id } })}>Run the check</Btn>
-              {c.canSignOut && <Btn k={key("sign-out")} kind="ghost" disabled={c.isDefault} {...(c.isDefault ? {} : { onPress: () => dispatch({ type: "harnessManage" }) })}>Sign out</Btn>}
+              {c.canSignIn && <Button key={key("sign-in")} variant="primary" onPress={() => dispatch({ type: "harness", action: { kind: "signIn", host: c.host, id: c.id } })}>{c.signingIn ? "Continue signing in" : c.signInAgain ? "Sign in again" : "Sign in"}</Button>}
+              {!c.isDefault && <Button key={key("default")} variant="secondary" disabled={c.makingDefault} onPress={() => dispatch({ type: "harnessMakeDefault", host: c.host, id: c.id })}>Make default</Button>}
+              <Button key={key("check")} variant="ghost" help={CHECK_HELP} disabled={c.checking} onPress={() => dispatch({ type: "harness", action: { kind: "runCheck", host: c.host, id: c.id } })}>Run the check</Button>
+              {c.canSignOut && <Button key={key("sign-out")} variant="ghost" disabled={c.isDefault} {...(c.isDefault ? {} : { onPress: () => dispatch({ type: "harnessManage" }) })}>Sign out</Button>}
             </row>
           )}
       </row>
@@ -121,8 +122,8 @@ function Onboarding({ resume }: { resume?: string }) {
             : "An agent can walk you through a repository, a manager and its access."}</text>
         </col>
         {resume !== undefined
-          ? <Btn k="harnesses-resume-onboarding" onPress={() => dispatch({ type: "onboarding", action: { kind: "start" } })}>Resume onboarding</Btn>
-          : <Btn k="harnesses-set-up-with-agent" onPress={() => dispatch({ type: "shell", action: { what: "newManager" } })}>Set up with an agent</Btn>}
+          ? <Button key="harnesses-resume-onboarding" variant="secondary" onPress={() => dispatch({ type: "onboarding", action: { kind: "start" } })}>Resume onboarding</Button>
+          : <Button key="harnesses-set-up-with-agent" variant="secondary" onPress={() => dispatch({ type: "shell", action: { what: "newManager" } })}>Set up with an agent</Button>}
       </row>
     </col>
   );

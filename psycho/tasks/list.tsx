@@ -4,25 +4,17 @@
 // replaced. The rail's frame and the task and network panes stay in Rust (src/ui/task_rail.rs).
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
-import type { TaskCard, TaskLink, TaskListModel, TaskWork } from "../model";
-import { Button, Hairline } from "../widgets";
-import { CALLOUT_SEMIBOLD, CAPTION, CAPTION_SEMIBOLD, HEADLINE } from "../kit/text";
-
-function Link({ link }: { link: TaskLink }) {
-  return (
-    <text {...CAPTION_SEMIBOLD} color="accent" role="link" label={link.label} cursor="pointer" focusable
-      onPress={() => dispatch({ type: "openTaskLink", url: link.url })}>
-      {link.label}
-    </text>
-  );
-}
+import type { TaskCard, TaskListModel, TaskWork } from "../model";
+import { Hairline } from "../widgets";
+import { CALLOUT_SEMIBOLD, CAPTION, HEADLINE } from "../kit/text";
+import { Button, Link } from "../kit/buttons";
 
 function References({ work }: { work: TaskWork }) {
   return (
     <col gap={4}>
       <text {...CAPTION} wrap>{work.title ?? ""}</text>
       <row gap={10} w="full" align="center">
-        {work.links.map((link) => <Link link={link} />)}
+        {work.links.map((link) => <Link variant="caption" onPress={() => dispatch({ type: "openTaskLink", url: link.url })}>{link.label}</Link>)}
       </row>
     </col>
   );

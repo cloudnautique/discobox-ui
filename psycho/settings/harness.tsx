@@ -8,8 +8,8 @@ import type {
   ConfigFile, Diff, FileChange, FileFlag, FileGroupKind, HarnessDetails, HarnessModel, HarnessReview, LoginChange,
   LoginKind, Receipt, SavedLogin,
 } from "../model";
-import { Button } from "../widgets";
 import { CALLOUT, CALLOUT_SECONDARY, CAPTION, Label, MONO_CAPTION } from "../kit/text";
+import { Button } from "../kit/buttons";
 
 function Note({ text }: { text: string }) {
   return <text {...CALLOUT_SECONDARY} wrap>{text}</text>;
@@ -161,7 +161,7 @@ function overview(m: HarnessModel): Child[] {
           <Button key="harness-open-box" title="Open box" disabled={!ready}
             onPress={() => dispatch({ type: "openHarnessSource" })} />
           <box grow={1} />
-          <Button key="harness-review" title="Review changes" prominent disabled={!ready || m.legacy}
+          <Button key="harness-review" title="Review changes" variant="prominent" disabled={!ready || m.legacy}
             onPress={() => dispatch({ type: "reviewHarness" })} />
         </row>
       ) : (

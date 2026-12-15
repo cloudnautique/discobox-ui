@@ -6,8 +6,9 @@ import type { Child } from "@rune/ui";
 import type { PanelModel, PanelTab, UsageLine, WorkerRow } from "../model";
 import { BoxFacts, Tags } from "../inspector/facts";
 import { Services } from "../inspector/services";
-import { Btn, Dot, Hairline, Light, Link, boxAttention, boxRunning } from "../shell/kit";
+import { Dot, Hairline, Light, boxAttention, boxRunning } from "../shell/kit";
 import { Label, Muted, T } from "../kit/text";
+import { Button, Link } from "../kit/buttons";
 
 const TABS: [string, PanelTab][] = [["Overview", "overview"], ["Details", "details"], ["Services", "services"], ["Workers", "workers"], ["Activity", "activity"]];
 
@@ -33,7 +34,7 @@ function Needs({ m }: { m: PanelModel }) {
         <col key={`panel-need-${n.id}`} w="full" pad={10} gap={6} radius={8} fill="selection" border="accent" borderWidth={1}>
           <text size={13} weight={600} color="text" wrap>{`${n.short} · ${n.boxName}`}</text>
           <row gap={6}>
-            <Btn k={`panel-review-${n.id}`} kind="primary" onPress={() => dispatch({ type: "shell", action: { what: "review", host: n.host, kind: n.kind, id: n.id } })}>Review</Btn>
+            <Button key={`panel-review-${n.id}`} variant="primary" onPress={() => dispatch({ type: "shell", action: { what: "review", host: n.host, kind: n.kind, id: n.id } })}>Review</Button>
           </row>
         </col>
       ))}
@@ -108,7 +109,7 @@ function ServicesSummary({ m }: { m: PanelModel }) {
         <row key={`panel-desktop-${d.port}`} w="full" gap={8} align="center">
           <Dot color="success" size={7} />
           <text size={12} weight={600} color="text" grow={1} noWrap truncate>{`Desktop · Box ${d.port} · ${d.proto.toUpperCase()}`}</text>
-          <Btn k="panel-open-desktop" disabled={sv.desktopOpening} onPress={() => dispatch({ type: "openDesktop" })}>Open Desktop</Btn>
+          <Button key="panel-open-desktop" variant="secondary" disabled={sv.desktopOpening} onPress={() => dispatch({ type: "openDesktop" })}>Open Desktop</Button>
         </row>
       ))}
       {sv.rows.map((r) => (

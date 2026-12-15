@@ -5,8 +5,9 @@ import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
 import type { Choice, ComputerChoice, Elsewhere, HarnessStepModel } from "../model";
 import type { CheckStep } from "../model";
-import { Btn, Dot, Hairline, Link, Tile } from "../shell/kit";
+import { Dot, Hairline, Tile } from "../shell/kit";
 import { Label, T } from "../kit/text";
+import { Button, Link } from "../kit/buttons";
 
 const INTRO = "Every box runs a harness: the coding agent that works in it. Nothing runs without one, so it comes first. Pick one, sign it in, and check that it runs. It then sets you up in a conversation, running in a box of its own, and your managers run it too.";
 const CHECK_HELP = "The check starts a short-lived box on this harness, asks it to say hello, then removes the box. A pass means the harness started, signed in and answered; a failure names the step that failed and why. Fix it and run the check again, or pick another harness.";
@@ -139,7 +140,7 @@ export function onboardingHarness(_view: unknown, m: HarnessStepModel) {
               <text size={13} weight={600} color="text">{m.name !== "" ? `${m.name} signs in the way it always does, in a box of its own.` : "Pick a harness first."}</text>
               {m.signedIn
                 ? <row gap={8} align="center"><Dot color="text" size={6} /><text size={12} color="text">{m.signIn}</text></row>
-                : picked && <row><Btn k="onboarding-sign-in" onPress={() => dispatch({ type: "harness", action: { kind: "signIn", host: m.host ?? "", id: m.id ?? "" } })}>{m.signingIn ? "Continue signing in" : `Sign ${m.name} in`}</Btn></row>}
+                : picked && <row><Button key="onboarding-sign-in" variant="secondary" onPress={() => dispatch({ type: "harness", action: { kind: "signIn", host: m.host ?? "", id: m.id ?? "" } })}>{m.signingIn ? "Continue signing in" : `Sign ${m.name} in`}</Button></row>}
             </col>
           </Section>
           <Section n="3" title="Check it runs" done={m.ready}>
@@ -147,12 +148,12 @@ export function onboardingHarness(_view: unknown, m: HarnessStepModel) {
               {m.steps.map((s, i) => <Step s={s} i={i} animate={m.animate} />)}
               {m.steps.length === 0 && (
                 <row pt={2}>
-                  <Btn k="onboarding-check" help={CHECK_HELP} disabled={!m.signedIn || m.checking}
-                    onPress={() => dispatch({ type: "harness", action: { kind: "runCheck", host: m.host ?? "", id: m.id ?? "" } })}>Run the check</Btn>
+                  <Button key="onboarding-check" variant="secondary" help={CHECK_HELP} disabled={!m.signedIn || m.checking}
+                    onPress={() => dispatch({ type: "harness", action: { kind: "runCheck", host: m.host ?? "", id: m.id ?? "" } })}>Run the check</Button>
                 </row>
               )}
               {m.steps.length > 0 && !m.checking && !m.ready && (
-                <row pt={4}><Btn k="onboarding-check-again" onPress={() => dispatch({ type: "harness", action: { kind: "runCheck", host: m.host ?? "", id: m.id ?? "" } })}>Run the check again</Btn></row>
+                <row pt={4}><Button key="onboarding-check-again" variant="secondary" onPress={() => dispatch({ type: "harness", action: { kind: "runCheck", host: m.host ?? "", id: m.id ?? "" } })}>Run the check again</Button></row>
               )}
               {m.problem !== undefined && <text {...T.caption} color="accent" wrap>{m.problem}</text>}
               <text {...T.caption} color="text-tertiary" wrap pt={4}>{CHECK_HELP}</text>
@@ -166,8 +167,8 @@ export function onboardingHarness(_view: unknown, m: HarnessStepModel) {
           ? <text {...T.caption} color="accent" grow={1} minW={0} wrap>{m.error}</text>
           : m.startNote !== undefined ? <text {...T.caption} grow={1} minW={0} wrap>{m.startNote}</text>
           : <box grow={1} />}
-        {m.canCancel && <Btn k="onboarding-cancel" kind="ghost" onPress={() => dispatch({ type: "onboardingCancel" })}>Cancel</Btn>}
-        <Btn k="onboarding-start" kind="primary" disabled={m.startNote !== undefined || m.starting} onPress={() => dispatch({ type: "onboarding", action: { kind: "start" } })}>{m.error !== undefined ? "Try again" : m.start}</Btn>
+        {m.canCancel && <Button key="onboarding-cancel" variant="ghost" onPress={() => dispatch({ type: "onboardingCancel" })}>Cancel</Button>}
+        <Button key="onboarding-start" variant="primary" disabled={m.startNote !== undefined || m.starting} onPress={() => dispatch({ type: "onboarding", action: { kind: "start" } })}>{m.error !== undefined ? "Try again" : m.start}</Button>
       </row>
     </col>
   );

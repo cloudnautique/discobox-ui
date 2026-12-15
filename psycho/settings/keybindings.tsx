@@ -3,9 +3,9 @@
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
 import type { SettingsModel } from "../model";
-import { Button, MenuButton } from "../widgets";
 import { Form, Line, Note, Section } from "./form";
 import { CAPTION } from "../kit/text";
+import { Button } from "../kit/buttons";
 
 /** A binding row: its title, the field, and the field's error beneath when it has one. */
 function Binding(p: { title: string; field: string; error?: string }) {
@@ -47,7 +47,7 @@ export function keybindings(m: SettingsModel) {
         <Section title="App Shortcuts · No Leader Required" rows={shortcuts} />,
         <Section title="Leader" rows={[
           <Line label="Start a command with"
-            control={<MenuButton key="leader" title={leader} onPress={() => dispatch({ type: "leaderMenu" })} />}
+            control={<Button variant="menu" key="leader" title={leader} onPress={() => dispatch({ type: "leaderMenu" })} />}
             caption="Press the leader, then a command. Press it twice to send it literally to the terminal. Escape cancels; an unfinished sequence expires after 3 seconds." />,
         ]} />,
         <Section title="Commands" rows={commands} />,
@@ -62,7 +62,7 @@ export function keybindings(m: SettingsModel) {
         <row w="full" align="center">
           <Button key="restore-keybindings" title="Restore Defaults" onPress={() => dispatch({ type: "restoreKeybindings" })} />
           <box grow={1} />
-          <Button key="save-keybindings" title="Save Keybindings" prominent disabled={!k.canSave}
+          <Button key="save-keybindings" title="Save Keybindings" variant="prominent" disabled={!k.canSave}
             {...(k.canSave ? {} : { opacity: 0.45 })} onPress={() => dispatch({ type: "saveKeybindings" })} />
         </row>
       </col>

@@ -6,8 +6,9 @@
 import { dispatch } from "@app";
 import type { Child, IconName } from "@rune/ui";
 import type { NewBoxModel, NewBoxPicker } from "../model";
-import { Button, Hairline, MenuButton } from "../widgets";
+import { Hairline } from "../widgets";
 import { CALLOUT, CALLOUT_MEDIUM, CAPTION, Caption } from "../kit/text";
+import { Button } from "../kit/buttons";
 
 const CACHE_NOTE =
   "Cache free space is unavailable. A separate cache disk can fill up while the data disk has space.";
@@ -23,7 +24,7 @@ function Section({ children }: { children: string }) {
 /** A menu button that opens one of Rust's popups, dimmed while it can't be pressed. */
 function Picker(p: { name: string; picker: NewBoxPicker; title: string; disabled: boolean }) {
   return (
-    <MenuButton key={p.name} title={p.title} disabled={p.disabled} opacity={p.disabled ? 0.5 : 1}
+    <Button variant="menu" key={p.name} title={p.title} disabled={p.disabled} opacity={p.disabled ? 0.5 : 1}
       onPress={() => dispatch({ type: "newBoxMenu", picker: p.picker })} />
   );
 }

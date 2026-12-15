@@ -3,10 +3,10 @@
 import { dispatch } from "@app";
 import type { Child, IconName } from "@rune/ui";
 import type { EditorModel, SettingsSheet } from "../model";
-import { Button, MenuButton } from "../widgets";
 import { Line, Note, Section } from "./form";
 import { credential } from "./credential";
 import { Caption, HEADLINE, MONO_CAPTION } from "../kit/text";
+import { Button } from "../kit/buttons";
 
 const PLACEHOLDER_LABEL = { remote: "Server address", http: "Server address", socket: "Socket address" };
 
@@ -73,7 +73,7 @@ function editor(e: EditorModel) {
   const rows: Child[] = [
     <Line label="Name" control={<slot name="connection-name" />} />,
     <Line label="Connect to"
-      control={<MenuButton key="connection-kind" title={e.kindTitle} onPress={() => dispatch({ type: "kindMenu" })} />} />,
+      control={<Button variant="menu" key="connection-kind" title={e.kindTitle} onPress={() => dispatch({ type: "kindMenu" })} />} />,
     <col px={12} py={9} gap={6}>
       <text size={13} color="text" noWrap>{addressLabel}</text>
       <slot name="connection-address" />

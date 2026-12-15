@@ -3,8 +3,9 @@
 // with what to do beside it. Nothing is saved until the person presses Save this sign-in.
 import { dispatch } from "@app";
 import type { SignInModel } from "../model";
-import { Btn, Dot, Hairline } from "../shell/kit";
+import { Dot, Hairline } from "../shell/kit";
 import { Label, T } from "../kit/text";
+import { Button } from "../kit/buttons";
 
 const WHY = "Signing in happens in a box of its own, the way the command line does it. When the sign-in is done, you save it once and every box that runs this harness has it. The box is removed afterwards.";
 
@@ -16,7 +17,7 @@ function Header({ m }: { m: SignInModel }) {
           <text size={13} weight={600} color="text" noWrap truncate>{`Sign ${m.harness} in`}</text>
           <text {...T.caption} noWrap truncate>In a box of its own · nothing is saved until you say so</text>
         </col>
-        {m.canCancel && <Btn k="signin-cancel" kind="ghost" onPress={() => dispatch({ type: "harness", action: { kind: "signInCancel" } })}>Cancel</Btn>}
+        {m.canCancel && <Button key="signin-cancel" variant="ghost" onPress={() => dispatch({ type: "harness", action: { kind: "signInCancel" } })}>Cancel</Button>}
       </row>
       <Hairline />
     </col>
@@ -43,8 +44,8 @@ function Status({ m }: { m: SignInModel }) {
       )}
       {m.error !== undefined && <text key="signin-error" size={12} color="accent" wrap>{m.error}</text>}
       <row gap={8}>
-        {m.canSave && <Btn k="signin-save" kind="primary" onPress={() => dispatch({ type: "harness", action: { kind: "signInSave" } })}>Save this sign-in</Btn>}
-        {m.canRetry && <Btn k="signin-retry" kind="primary" onPress={() => dispatch({ type: "harness", action: { kind: "signInRetry" } })}>Try again</Btn>}
+        {m.canSave && <Button key="signin-save" variant="primary" onPress={() => dispatch({ type: "harness", action: { kind: "signInSave" } })}>Save this sign-in</Button>}
+        {m.canRetry && <Button key="signin-retry" variant="primary" onPress={() => dispatch({ type: "harness", action: { kind: "signInRetry" } })}>Try again</Button>}
       </row>
     </col>
   );

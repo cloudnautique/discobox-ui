@@ -4,10 +4,10 @@
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
 import type { CatalogPage, CredentialMode, SettingsModel } from "../model";
-import { Button, MenuButton } from "../widgets";
 import { Line, Note, Section } from "./form";
 import { github } from "./github";
 import { CAPTION } from "../kit/text";
+import { Button } from "../kit/buttons";
 
 const CREDENTIAL_ACTIONS: [CredentialMode, string][] = [
   ["rotate", "Rotate token…"],
@@ -50,7 +50,7 @@ export function catalog(m: SettingsModel): Child[] {
   const harnesses = m.page === "harnesses";
   const content: Child[] = [
     <row>
-      <MenuButton key="catalog-computer" title={c.computer} onPress={() => dispatch({ type: "catalogComputerMenu" })} />
+      <Button variant="menu" key="catalog-computer" title={c.computer} onPress={() => dispatch({ type: "catalogComputerMenu" })} />
     </row>,
     <text size={12} color="text-secondary">
       {harnesses

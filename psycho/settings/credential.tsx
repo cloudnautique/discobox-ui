@@ -4,8 +4,8 @@
 import { dispatch } from "@app";
 import type { Child } from "@rune/ui";
 import type { CredentialModel } from "../model";
-import { Button } from "../widgets";
 import { CALLOUT, CALLOUT_SECONDARY, HEADLINE, Label, MONO_CAPTION } from "../kit/text";
+import { Button } from "../kit/buttons";
 
 const NO_DESTINATIONS = "No allowed destinations";
 

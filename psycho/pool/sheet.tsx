@@ -5,8 +5,9 @@
 import { dispatch } from "@app";
 import type { Child, Color } from "@rune/ui";
 import type { PoolBox, PoolConfirmModel, PoolHealth, PoolModel, PoolSheetModel } from "../model";
-import { Button, Hairline } from "../widgets";
+import { Hairline } from "../widgets";
 import { CALLOUT, CALLOUT_SEMIBOLD, CAPTION, Label } from "../kit/text";
+import { Button } from "../kit/buttons";
 
 const NOTE = { ...CAPTION, wrap: true } as const;
 const CACHE_NOTE =
@@ -193,7 +194,7 @@ export function poolResources(_view: unknown, m: PoolSheetModel) {
           <spacer />
           {m.busy && <spinner size={14} />}
           {c !== undefined
-            ? <Button prominent key="pool-confirm" title={action} disabled={!m.current}
+            ? <Button variant="prominent" key="pool-confirm" title={action} disabled={!m.current}
                 onPress={() => dispatch({ type: "commitPool" })} />
             : <Button key="pool-reload" title="Refresh" disabled={m.busy || !m.current}
                 onPress={() => dispatch({ type: "refreshPool" })} />}

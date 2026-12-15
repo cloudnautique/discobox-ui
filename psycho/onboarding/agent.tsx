@@ -4,8 +4,9 @@
 // the hook-event parsing (slice 12), so only Terminal shows. Copy is verbatim from agent.tsx.
 import { dispatch } from "@app";
 import type { AgentStepModel, GithubCard, HandOver, Need, ProposalCard, SoFar } from "../model";
-import { Btn, Dot, Hairline, Link } from "../shell/kit";
+import { Dot, Hairline } from "../shell/kit";
 import { Label, T } from "../kit/text";
+import { Button, Link } from "../kit/buttons";
 
 const MAY = "Read what you let it read, ask you questions, and propose. It can’t grant access or create boxes: Discobox creates what you confirm, as you, and only you turn on Discobox API access.";
 const MAY_CREATE = "Read what you let it read, ask you questions, and draft. It can create boxes for you: the manager, once you say yes in the chat, then hand it over to you. Only you can approve access: that stays with you in Needs you.";
@@ -23,7 +24,7 @@ function Header({ m }: { m: AgentStepModel }) {
             <text size={12} weight={600} color="text" noWrap>Terminal</text>
           </row>
         </row>
-        <Btn k="onboarding-harness-settings" kind="ghost" onPress={() => dispatch({ type: "harnessManage" })}>Harness settings</Btn>
+        <Button key="onboarding-harness-settings" variant="ghost" onPress={() => dispatch({ type: "harnessManage" })}>Harness settings</Button>
       </row>
       <Hairline />
     </col>
@@ -42,7 +43,7 @@ function Card({ n }: { n: Need }) {
       </row>
       <text size={13} weight={600} color="text" wrap>{n.short}</text>
       <row gap={8}>
-        <Btn k={`onboarding-details-${n.id}`} kind="primary" onPress={() => dispatch({ type: "shell", action: { what: "review", host: n.host, kind: n.kind, id: n.id } })}>Details…</Btn>
+        <Button key={`onboarding-details-${n.id}`} variant="primary" onPress={() => dispatch({ type: "shell", action: { what: "review", host: n.host, kind: n.kind, id: n.id } })}>Details…</Button>
       </row>
     </col>
   );
@@ -65,7 +66,7 @@ function Github({ g, created }: { g: GithubCard; created: boolean }) {
       {!created && (
         <row w="full" gap={6} wrap>
           {g.choices.map((c) => (
-            <Btn k={`onboarding-github-${c.id}`} kind={c.selected ? "primary" : "ghost"} onPress={() => dispatch({ type: "github", action: { kind: "choose", choice: c.id } })}>{c.label}</Btn>
+            <Button key={`onboarding-github-${c.id}`} variant={c.selected ? "primary" : "ghost"} onPress={() => dispatch({ type: "github", action: { kind: "choose", choice: c.id } })}>{c.label}</Button>
           ))}
         </row>
       )}
@@ -76,7 +77,7 @@ function Github({ g, created }: { g: GithubCard; created: boolean }) {
       {g.kept !== undefined && (
         <col w="full" gap={6}>
           <text {...T.caption} wrap>{`Your token is saved as ${g.kept}. Try again uses it; or delete it.`}</text>
-          <row><Btn k="onboarding-github-discard" disabled={g.discarding} onPress={() => dispatch({ type: "github", action: { kind: "discard" } })}>{g.discarding ? "Deleting…" : "Delete the saved secret"}</Btn></row>
+          <row><Button key="onboarding-github-discard" variant="secondary" disabled={g.discarding} onPress={() => dispatch({ type: "github", action: { kind: "discard" } })}>{g.discarding ? "Deleting…" : "Delete the saved secret"}</Button></row>
         </col>
       )}
     </col>
@@ -110,13 +111,13 @@ function Proposal({ p, agent, computer }: { p: ProposalCard; agent: string; comp
           <text {...T.caption} wrap>{`You created ${p.name} from ${p.factory}. It’s a box of its own, not part of this one.`}</text>
           {p.filesNote !== undefined && <text {...T.caption} wrap>{p.filesNote}</text>}
           <row gap={8}>
-            <Btn k="onboarding-open-manager" kind="primary" onPress={() => dispatch({ type: "onboarding", action: { kind: "openManager" } })}>{`Open ${p.name}`}</Btn>
+            <Button key="onboarding-open-manager" variant="primary" onPress={() => dispatch({ type: "onboarding", action: { kind: "openManager" } })}>{`Open ${p.name}`}</Button>
           </row>
         </col>
       ) : (
         <col w="full" gap={8}>
           <row gap={8}>
-            <Btn k="onboarding-create" kind="primary" disabled={p.state === "creating"} onPress={() => dispatch({ type: "onboarding", action: { kind: "create", shown: p.signature } })}>{p.state === "creating" ? "Creating…" : p.note !== undefined ? "Try again" : "Create it"}</Btn>
+            <Button key="onboarding-create" variant="primary" disabled={p.state === "creating"} onPress={() => dispatch({ type: "onboarding", action: { kind: "create", shown: p.signature } })}>{p.state === "creating" ? "Creating…" : p.note !== undefined ? "Try again" : "Create it"}</Button>
           </row>
           {p.note !== undefined && <text {...T.caption} color="accent" wrap>{p.note}</text>}
           <text {...T.caption} wrap>{`Proposed by ${agent}${computer !== undefined ? ` on ${computer}` : ""}. Discobox creates it as you; the agent can’t create boxes.`}</text>
@@ -160,7 +161,7 @@ function HandOverCard({ h }: { h: HandOver }) {
       <text {...T.caption} wrap>A copy of the manager repository is public if its repository is, so manager.yaml must hold no personal data.</text>
       {h.created ? (
         <row gap={8}>
-          <Btn k="onboarding-open-manager" kind="primary" onPress={() => dispatch({ type: "onboarding", action: { kind: "openManager" } })}>{`Open ${h.name}`}</Btn>
+          <Button key="onboarding-open-manager" variant="primary" onPress={() => dispatch({ type: "onboarding", action: { kind: "openManager" } })}>{`Open ${h.name}`}</Button>
         </row>
       ) : (
         <text {...T.caption} wrap>It makes the manager when you say yes in the chat. Nothing is created before that.</text>
@@ -192,7 +193,7 @@ export function onboardingAgent(_view: unknown, m: AgentStepModel) {
               : m.resting === "failed" ? "Getting started failed to start. Use Harness settings, or start it again from the sidebar."
               : "Getting started is stopped. Start it to carry on the conversation."}
           </text>
-          {m.canStart && <Btn k="onboarding-resume" kind="primary" onPress={() => dispatch({ type: "onboarding", action: { kind: "resume" } })}>Start it</Btn>}
+          {m.canStart && <Button key="onboarding-resume" variant="primary" onPress={() => dispatch({ type: "onboarding", action: { kind: "resume" } })}>Start it</Button>}
         </row>
       )}
       <row w="full" grow={1} minH={0}>

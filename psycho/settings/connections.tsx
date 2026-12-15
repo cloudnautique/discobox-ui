@@ -3,8 +3,8 @@
 import { dispatch } from "@app";
 import type { Child, Color, IconName } from "@rune/ui";
 import type { ConnectionRow, RowTone, SettingsModel } from "../model";
-import { Button } from "../widgets";
 import { CALLOUT_MEDIUM, CAPTION, Caption } from "../kit/text";
+import { Button } from "../kit/buttons";
 
 const TONES: Record<RowTone, Color> = {
   connected: "success",
@@ -90,7 +90,7 @@ export function connections(m: SettingsModel) {
             onPress={() => dispatch({ type: "disconnectComputer", id: selectedId(m)! })} />
         )}
         {c.connect !== undefined && (
-          <Button key="connection-connect" title={c.connect.title} prominent disabled={!c.connect.enabled}
+          <Button key="connection-connect" title={c.connect.title} variant="prominent" disabled={!c.connect.enabled}
             {...dim(c.connect.enabled)} onPress={() => dispatch({ type: "connectComputer", id: selectedId(m)! })} />
         )}
       </row>

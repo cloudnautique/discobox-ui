@@ -3,9 +3,9 @@
 // replaced.
 import { dispatch } from "@app";
 import type { ManagerTab, BoxHeaderModel, WorkerTab, WorkspaceHeaderModel } from "../model";
-import { Avatar, Btn, Dot, Pill, boxAttention, boxRunning } from "../shell/kit";
-import { Button, IconButton, MenuButton } from "../widgets";
+import { Avatar, Dot, Pill, boxAttention, boxRunning } from "../shell/kit";
 import { CALLOUT, CALLOUT_MEDIUM, CAPTION, T } from "../kit/text";
+import { Button } from "../kit/buttons";
 
 /** A 1 pt border along the bottom edge, inside the padding (`border_sides`). */
 function BottomBorder() {
@@ -31,7 +31,7 @@ function EditorPicker({ m }: { m: WorkspaceHeaderModel }) {
           help={`${verb} ${m.box.title} in ${editor.preferred.name}`}
           onPress={() => dispatch({ type: "openEditor", editor: editor.preferred!.id })} />
       )}
-      <MenuButton key="editor-picker" title={editor.looking ? "Looking for editors…" : "Editor"}
+      <Button variant="menu" key="editor-picker" title={editor.looking ? "Looking for editors…" : "Editor"}
         disabled={!editor.enabled} opacity={opacity} onPress={() => dispatch({ type: "editorMenu" })} />
     </row>
   );
@@ -59,7 +59,7 @@ export function workspaceHeader(_view: unknown, m: WorkspaceHeaderModel) {
           </row>
         </col>
         <EditorPicker m={m} />
-        <IconButton key="workspace-tools-menu" glyph="layers" help="Workspace tools"
+        <Button variant="icon" key="workspace-tools-menu" glyph="layers" help="Workspace tools"
           onPress={() => dispatch({ type: "toolsMenu" })} />
         <Button key="workspace-files" title={m.filesVisible ? "Terminal" : "Files"}
           onPress={() => dispatch({ type: "toggleFiles" })} />
@@ -67,13 +67,13 @@ export function workspaceHeader(_view: unknown, m: WorkspaceHeaderModel) {
           help="Open this box’s desktop in its own window" onPress={() => dispatch({ type: "openDesktopWindow" })} />
         {/* The Rust header keeps an empty slot (and its gap) when there is no primary action. */}
         {primary === undefined ? <box /> : (
-          <Button key={primary.id} title={primary.title} prominent={primary.id !== "stop"} disabled={!primary.enabled}
+          <Button key={primary.id} title={primary.title} variant={primary.id !== "stop" ? "prominent" : "compact"} disabled={!primary.enabled}
             opacity={pending ? 0.5 : 1}
             onPress={() =>
               dispatch(primary.id === "start" ? { type: "boxes", action: { kind: "start", key } } : { type: "boxes", action: { kind: "confirm", key, action: primary.id } })
             } />
         )}
-        <IconButton key="box-more" glyph="ellipsis" help="Box actions" onPress={() => dispatch({ type: "boxMenu", key })} />
+        <Button variant="icon" key="box-more" glyph="ellipsis" help="Box actions" onPress={() => dispatch({ type: "boxMenu", key })} />
     </row>
   );
 }
@@ -180,16 +180,16 @@ export function boxHeader(_view: unknown, m: BoxHeaderModel) {
             <icon size={14} color="text-tertiary">{"panel" as const}</icon>
           </row>
         </row>
-        {mgr === undefined && <Btn k="box-desktop" kind="ghost" disabled={!h.desktopEnabled} help="Open this box’s desktop in its own window"
-          onPress={() => dispatch({ type: "openDesktopWindow" })}>{h.desktopOpening ? "Opening…" : "Desktop"}</Btn>}
-        {mgr === undefined && <Btn k="box-details" kind={m.details ? "secondary" : "ghost"} onPress={() => dispatch({ type: "toggleDetails" })}>Details</Btn>}
+        {mgr === undefined && <Button key="box-desktop" variant="ghost" disabled={!h.desktopEnabled} help="Open this box’s desktop in its own window"
+          onPress={() => dispatch({ type: "openDesktopWindow" })}>{h.desktopOpening ? "Opening…" : "Desktop"}</Button>}
+        {mgr === undefined && <Button key="box-details" variant={m.details ? "secondary" : "ghost"} onPress={() => dispatch({ type: "toggleDetails" })}>Details</Button>}
         {primary !== undefined && (mgr === undefined || primary.id !== "stop") && (
-          <Btn k="box-primary" kind={primary.id === "stop" ? "secondary" : "primary"} disabled={!primary.enabled || pending}
+          <Button key="box-primary" variant={primary.id === "stop" ? "secondary" : "primary"} disabled={!primary.enabled || pending}
             onPress={() => dispatch(primary.id === "start" ? { type: "boxes", action: { kind: "start", key } } : { type: "boxes", action: { kind: "confirm", key, action: primary.id } })}>
             {PRIMARY[primary.id] ?? primary.title}
-          </Btn>
+          </Button>
         )}
-        <IconButton key="box-more" glyph="ellipsis" help="Box actions" onPress={() => dispatch({ type: "boxMenu", key })} />
+        <Button variant="icon" key="box-more" glyph="ellipsis" help="Box actions" onPress={() => dispatch({ type: "boxMenu", key })} />
       </row>
       {pending && (
         <row w="full" px={20} pb={8} gap={8} align="center"><Dot color="accent" size={6} /><text {...T.caption}>Working on it…</text></row>

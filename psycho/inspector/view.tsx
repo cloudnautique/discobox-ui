@@ -5,9 +5,10 @@
 // view this replaced.
 import { dispatch } from "@app";
 import type { InspectorModel, Section } from "../model";
-import { Hairline, IconButton } from "../widgets";
+import { Hairline } from "../widgets";
 import { BoxFacts, Tags } from "./facts";
 import { Services } from "./services";
+import { Button } from "../kit/buttons";
 
 const SECTIONS: readonly Section[] = ["services", "box", "tags"];
 const TITLES = ["Services", "Box", "Tags"];
@@ -21,7 +22,7 @@ export function inspector(_view: unknown, m: InspectorModel) {
             const section = SECTIONS[index];
             if (section !== undefined) dispatch({ type: "setSection", section });
           }} />
-        <IconButton key="close-inspector" glyph="x" help="Close inspector" onPress={() => dispatch({ type: "closeInspector" })} />
+        <Button variant="icon" key="close-inspector" glyph="x" help="Close inspector" onPress={() => dispatch({ type: "closeInspector" })} />
       </row>
       <Hairline />
       {/* The Rust view scrolls the section's body itself, and keys it in the Box section. */}
