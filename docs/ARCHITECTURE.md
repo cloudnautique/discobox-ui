@@ -1,8 +1,8 @@
 # Architecture
 
-This is the target structure for discobox-ui and how the code gets there. It is written against the code at `proto/new-shell` (a9904bcf..HEAD, July–Dec 2026 state) and adjusted to what is actually in it. Nothing here changes behaviour: every step is a move or an interface change that keeps the test count, the snapshots and the user-visible copy as they are.
+This describes the structure of discobox-ui and how the code got there. Sections 2 and 6 were the plan; §2 now reads as the design the code follows, and anything not built says so. It is written against the code at `proto/new-shell` (a9904bcf..HEAD, July–Dec 2026 state) and adjusted to what is actually in it. Nothing here changes behaviour: every step is a move or an interface change that keeps the test count, the snapshots and the user-visible copy as they are.
 
-## 1. What is wrong today
+## 1. What was wrong at the start
 
 The only boundaries are horizontal:
 
@@ -62,12 +62,12 @@ impl Api {
     pub fn files(&self, box_id: &str) -> Files<'_>;
     …
 }
-pub enum ApiError { Refused { status: u16, message: String }, Transport(String), Decode(String) }
+pub struct ApiError { /* private: the `ClientError` and a class */ }  // Refused (the server answered), Unconfirmed (no answer: a change may have been made), Unreadable
 ```
 
-- Methods return typed values (`Vec<Sandbox>`, `SecretId`, …) and `ApiError`. `Refused` carries the HTTP status, so a feature can tell a definite refusal from an unconfirmed outcome (today `ClientError.http_status`); several round-2 fixes depend on that distinction.
-- `Request` building and `decode` move into `src/api/*` and nowhere else. The existing `src/client/{credential_api,approval_api,usage_api,files}.rs` helpers become the bodies of these methods.
-- `trait Client` stays the transport (`perform`, events, attach). `client::api` (the HTTP route table) and `client::demo` stay as the two transports; the demo keeps implementing the same wire operations, so the typed layer is exercised unchanged in `--demo` and in tests.
+- Methods return typed values (`Vec<Sandbox>`, `Secret`, …) and `ApiError`. The error's class lets a feature tell a definite refusal (the server answered, with its status) from an unconfirmed outcome (no answer); several round-2 fixes depend on that distinction.
+- `Request` building and `decode` live in `src/api/` (`boxes`, `approvals`, `secrets`, `harness`, `pools`, `usage`, `tools`, `read`, `destroy`) and in `src/client/` (the transport), nowhere else; `src/api/guard.rs` is the test that fails if another file builds one (two allowlisted: `desktop/workspace.rs` implements `Client`, `ui/psycho/model.rs` decodes an `Action`).
+- `trait Client` stays the transport (`perform`, events, attach). `client::api` (the HTTP route table: `route`, `errors`) and `client::demo` (by family: `boxes`, `credentials`, `harnesses`, `pool`) stay as the two transports; the demo keeps implementing the same wire operations, so the typed layer is exercised unchanged in `--demo` and in tests.
 - **Destructive methods** (`archive`, `purge`, `unarchive`, delete-box) are defined with `pub(in crate::api::destroy)` visibility, so only `api::destroy` can call them. See 2.4.
 
 Migration: introduce the layer; move GitHub secrets and box operations first; move each other feature's calls when that feature is extracted. A feature that has moved never imports `Request`, `Operation` or `decode`.
@@ -76,8 +76,7 @@ Migration: introduce the layer; move GitHub secrets and box operations first; mo
 
 ```rust
 pub struct Scope { pub host: HostId, pub generation: u64 }     // what a result was asked of
-pub struct Attempt(u64);                                       // feature-local "which try is this"
-pub struct Attempts(u64);  // next() -> Attempt, current() -> Attempt, supersede()
+pub struct Attempts(u64);  // a feature's counter: begin() -> u64, cancel(), current(), accept(Scoped<T>)
 
 jobs.spawn_scoped(scope, attempt, |api: Api| -> Result<T, ApiError> { … })  // delivers Scoped<T>
 pub struct Scoped<T> { pub scope: Scope, pub attempt: Attempt, pub value: T }
@@ -116,7 +115,7 @@ impl Onboarding {
 | `cx.notice(text, is_error)` | |
 | `cx.emit(Effect)` | calling another feature |
 
-**Effects** are the only way one feature asks another (or `State`) to do something. They are a closed enum owned by `State`: `Effect::OpenBox(BoxRef)`, `RefreshHost(HostId)`, `SelectManager(BoxRef)`, `Destroy(DestroyPlan)`, `ShowPage(Page)`, `OpenSettings(Section)`, … `State` drains the outbox after the dispatch and applies the effects **in the order they were emitted** (FIFO). An effect may emit further effects; those queue behind the ones already waiting, and the chain is cut at a **depth of 8** (an effect emitted while applying an effect at depth 8 is dropped, logged through `diag`, and trips a `debug_assert!`). A test routes a deliberate cycle (`A` emits `B` emits `A` …) and asserts the cut, the order and the log. A feature that needs a *fact* about another feature reads it through `cx` (hosts) or through a `pub(crate)` accessor on that feature's type that returns a plain value; it never gets `&mut`.
+**Effects** are the only way one feature asks another (or `State`) to do something. They are a closed enum owned by `State`: `Effect::SelectBox(BoxRef)`, `RefreshHost(host)`, `OpenPage(Page)`, `AttachTerminal(BoxRef)`, `BoxAction(BoxRef, action)` (refuses archive and purge), `Destroy(Destruction)`, `BoxMade{…}`, `LedgerRecord{…}`, `Github(Command)`, `OpenOnboarding(Step)`, … (the list is `cx::Effect`) `State` drains the outbox after the dispatch and applies the effects **in the order they were emitted** (FIFO). An effect may emit further effects; those queue behind the ones already waiting, and the chain is cut at a **depth of 8** (an effect emitted while applying an effect at depth 8 is dropped, logged through `diag`, and trips a `debug_assert!`). A test routes a deliberate cycle (`A` emits `B` emits `A` …) and asserts the cut, the order and the log. A feature that needs a *fact* about another feature reads it through `cx` (hosts) or through a `pub(crate)` accessor on that feature's type that returns a plain value; it never gets `&mut`.
 
 `State` becomes a composition: hosts, prefs, jobs, notices, the effect outbox, and one field per feature. `Msg` and `Action` become nested:
 
@@ -142,47 +141,42 @@ pub(crate) fn authorise(cx: &Cx, host: &str, id: &str, reason: Reason) -> Option
                                                        // asks the ledger (as this call will leave it)
 ```
 
-`authorise` is the only way to an automatic removal, and it refuses a box the ledger does not hold for that reason's purpose (check, sign-in, onboarding). `Boxes::destroy` calls it for every target; the worker-thread removals (`remove_blocking`) take the `Authorised` it returned. The request itself is built in `src/api/destroy.rs` and nowhere else.
+`authorise` is the only way to an automatic removal, and it refuses a box the ledger does not hold for that reason's purpose (check, sign-in, onboarding). Every automatic reason is asked of the ledger. `Boxes::destroy` calls it for every target; the worker-thread removals (`remove_blocking`) take the `Authorised` it returned. The request itself is built in `src/api/destroy.rs` and nowhere else.
 
 - **Input is an explicit `Vec<BoxRef>`.** No "all archived boxes", no tag or name matching inside `destroy`; callers resolve what to destroy and the plan is shown or logged.
-- **Ledger.** Automatic destruction acts only on box ids this desktop recorded creating (a small file in the state directory: id, purpose, time), **keyed by server identity** (the host's peer id, else its address), not by host id: a renamed or re-added connection, or one pointed at another server, never inherits an old ledger's authority. A connection whose identity can't be established has no ledger and no automatic destruction. A tag value alone never authorises a purge (review L2/N8). Old-build leftovers are listed once with a *Clean up* button that goes through the sheet.
-- **Enforced by visibility**: the API's archive/purge methods are `pub(in crate::api::destroy)`, and `Confirmed` has no public constructor, so a grep for `archive`/`purge` outside `boxes::destroy` finds nothing but strings in copy. A test walks `src/` and fails if a call to those API methods appears elsewhere.
+- **Ledger.** Automatic destruction acts only on box ids this desktop recorded creating (a small file in the state directory: id, purpose, time), **keyed by server identity** (the host's peer id, else its address), not by host id: a renamed or re-added connection, or one pointed at another server, never inherits an old ledger's authority. A connection whose identity can't be established has no ledger and no automatic destruction. A tag value alone never authorises a purge (review L2/N8). Old-build leftovers are listed once in a notice (see UX-SPEC); a *Clean up* button that would go through the sheet is **not built yet**.
+- **Enforced by a scan and by visibility**: only `src/api/destroy.rs` builds an archive or purge request (`other` serves the non-destructive box actions and refuses those two), and `Confirmed`'s constructors are `pub(super)`. `features/boxes/guard.rs` walks `src/` and fails if any other file builds one, with a non-literal action or in a test module's tail.
 - Every call is logged through `diag` with its reason (never box contents).
 
 ### 2.5 The Settings window
 
-The Settings window (`src/settings*.rs`, `ui/psycho/settings.rs`) is a second window on the same features, not a parallel copy: the GitHub accounts and the credentials/harness catalog are the `github` and `harness` features, driven with the same `Api` and `Cx`. What is genuinely separate is *window state* (which tab, which computer is scoped, drafts). Its sync with the main window goes through `Prefs` and an explicit `PrefsSnapshot` value, as now: the settings window gets a snapshot, patches go back through `cx.patch_prefs`, and the main window re-reads. That contract is documented on `PrefsSnapshot`.
+The Settings window (`src/settings/`, `ui/psycho/settings/`) is a second window on the same features, not a parallel copy: the GitHub accounts and the credentials/harness catalog are the `github` and `harness` features, driven with the same `Api` and `Cx`. What is genuinely separate is *window state* (which tab, which computer is scoped, drafts). Its sync with the main window goes through `Prefs` and an explicit `settings::Snapshot` value, as now: the settings window gets a snapshot, patches go back through `cx.patch_prefs`, and the main window re-reads. That contract is documented on `Snapshot`.
 
-**One source of truth for Apps and logins.** The two windows hold separate *view* state, but the Apps list lives in prefs and the logins live on the server; neither window caches an authoritative copy, and both re-read after any change (the Settings window already refreshes on a prefs change). The one thing that must not run twice is an in-flight flow (device flow, manifest creation, a reconnect). Both windows are in one process, so a process-wide `FlowLease` (an `Arc<Mutex<…>>` in `github::flows`) is taken by `(server identity, App client id or manifest name)` when a flow starts and released when it ends or is dropped. A second window asking for the same key gets *Another window is already signing in with this app.* and starts nothing. A test starts the flow in one instance and asserts the other is refused, and that the lease is released on cancel, failure and drop.
+**One source of truth for Apps and logins.** The two windows hold separate *view* state, but the Apps list lives in prefs and the logins live on the server; neither window caches an authoritative copy, and both re-read after any change (the Settings window already refreshes on a prefs change). The one thing that must not run twice is an in-flight flow (device flow, manifest creation, a reconnect). Both windows are in one process, so a process-wide `FlowLease` (`FlowLease` in `features/github/flows.rs`) is taken by `(server identity, App client id or manifest name)` when a flow starts and released when it ends or is dropped. A second window asking for the same key gets *Another window is already signing in with this app.* and starts nothing. A test starts the flow in one instance and asserts the other is refused, and that the lease is released on cancel, failure and drop.
 
 ## 3. Module map: who owns what
 
-State in the right-hand column is private to the module. "Today" names where it lives now.
+State a module owns is private to it.
 
-| Module (target) | Owns | Today |
-|---|---|---|
-| `api/` | `Api`, `ApiError`, typed methods, `api::destroy` (private archive/purge calls) | `client/*_api.rs`, `Request`/`decode` scattered |
-| `jobs.rs` | `Jobs`, `Scope`, `Attempt(s)`, `Scoped<T>`, `Task` | `jobs.rs` |
-| `state/` (`app.rs` shrinks to this) | `State` composition, `Cx`, `Effect`, dispatch, hosts and connections, notices, ticks | `app.rs` |
-| `boxes/` | box list selection, lifecycle actions (start/stop/restore), `boxes::destroy`, the confirmation sheet, the ledger, purge ticks | `app/actions.rs`, `app/pool_resources.rs`, parts of `app.rs`, `app/shell.rs` (`archive_picks`) |
-| `github/` (done: `accounts/{mod,manage,flow,update,secrets}`, `app/{mod,listener}`, `settings`; `access` still `app/github_access.rs` until onboarding moves) | the Apps list and setup stages, login (device flow, save, rotate), pasted tokens, the manifest listener, accounts read | `github_accounts.rs`, `github_app.rs`, `settings_github.rs`, `app/github_access.rs` |
-| `features/onboarding/` | `computer` (choose computer and harness), `conversation` (find/resume the Getting started box), `proposal` (read and validate), `create` (manager creation), `staging` (edited files), `prompts` | `app/onboarding.rs` |
-| `features/harness/` | harness cards, the check (`check`), sign-in (`signin`), harness management data; later the harness detail page | `app/harness_check.rs`, `app/signin.rs`, `harness_management.rs`, `ui/psycho/harness*.rs` |
-| `features/approvals/` | secret requests, inline answers, the Home cards' phrasing, `RouteKind` | `approvals.rs`, `app/home.rs` |
-| `features/shell/` (done) | page, Files maximize, forced layout, the manager's and worker's tab, the floating panel (`pages`, `tabs`, `panel`); private fields, readers on `&View`, writers on `&mut Cx` | `app/shell_glue.rs` (thin State calls; `new_manager`, `tick_shell`) |
-| `features/home/` (done) | the feed, Getting started credentials, what Home shows (`mod`, `feed`) | `app/home_glue.rs` |
-| `features/managers/` (done) | `tree` (who works under whom, hues), `files` (reports and wakes), `Managers` (the folder reads, private map) | `app/managers_glue.rs` (which folders are on screen) |
-| `features/hosts/` (done) | the computers, their connections and polling (`connect`, `answers`, `model`); lent read-only through `Cx`/`View` | `app/hosts_glue.rs` |
-| `features/sidebar/` (done) | search, filters, mode, tag filters, width, the rows it lists (`filters`, `rows`) | `app/sidebar_glue.rs` |
-| `features/selection/` (done) | the shown box, its live attach, the sidebar's picks and anchor (`picks`). **Placement:** its own small feature, not part of the shell or the sidebar, because sidebar clicks, details, terminals, onboarding and host loss all move it; what follows a selection (close the shell dialog, forget tabs, hide files, focus the agent) is `Effect::BoxSelected` | `app/selection_glue.rs` |
-| `features/details/` (done) | the followed box's terminal list and shown screen: ticking, retry, previews, answers (`Following`, read-only `Details`) | `app/details_glue.rs` |
-| `features/chooser/` (done) | the ⌘K box chooser: query, scope, highlight; opening a box is `Effect::OpenChosen` | `app/chooser_glue.rs` |
-| `features/window/` (done) | focus and `Presence`; coming forward has the computers read sooner | `app/window_glue.rs` |
-| `shells.rs`, `new_box.rs`, `pool_resources.rs` | the box shells, the new-box sheet, the pool sheet | still `impl State` in `app/` |
-| `features/terminal/`, `services/`, `files/`, `editor/` | their own session state | `app/terminal.rs`, `services.rs`, `files/`, `editor.rs` |
-| `prefs.rs`, `diag.rs`, `net/` | unchanged: preferences, diagnostics, transport and identity | |
-| `ui/psycho/*` | views and their typed models; no state | |
-| `main.rs` | small: args, then `scenes/` (the `--snap` scenes), `menus`, `window` bootstrap as modules | `main.rs` (1.9k lines) |
+| Module | Owns |
+|---|---|
+| `api/` | `Api`, `ApiError`, typed methods (`boxes`, `approvals`, `secrets`, `harness`, `pools`, `usage`, `tools`, `read`) and `api::destroy`, the only builder of archive and purge requests; `guard.rs` |
+| `client/` | the transport: `Client`, the HTTP route table (`api/`), the offline `demo/`, attach, files |
+| `jobs.rs`, `cx.rs` | `Jobs`, `Scope`, `Scoped<T>`; `Cx`, `View`, `Effect` |
+| `app.rs` and `app/` | `State`, the composition root: `Msg`, the effect drain (`effects`), clocks and message routing (`run`), layout toggles (`layout`), and one `*_glue.rs` per feature, the only places a feature meets another's data |
+| `ledger.rs` | the boxes this desktop made, keyed by server identity; the only authority for automatic destruction |
+| `features/boxes/` | list actions, the confirmation sheet, `destroy` (with `Reason`, `Confirmed`, `authorise`), archive |
+| `features/github/` | `accounts/{mod,manage,flow,update,secrets}`, `app/{mod,listener}` (Apps and the manifest listener), `access`, `flows` (`FlowLease`), `settings` |
+| `features/onboarding/` | `computer`, `conversation`, `proposal`, `create`, `staging`, `prompts` |
+| `features/harness/` | harness cards, `check/`, `signin/`, `configs` |
+| `features/approvals/` | secret requests: `queue`, `item`, `inline`, `review`, `flow` |
+| `features/shell/`, `home/`, `managers/`, `sidebar/`, `selection/`, `details/`, `chooser/`, `window/` | the new shell's pages, tabs, panel and what each shows; private fields, readers on `&View`, writers on `&mut Cx`. Selection is its own feature because sidebar clicks, details, terminals, onboarding and host loss all move it |
+| `features/hosts/` | the computers, their connections and polling (`connect`, `answers`, `model`) |
+| `features/{services,terminals,shells,files,box_editor,new_box,pool_resources,audit_tools,task_rail,usage,notifications}/` | their own session state |
+| `settings/`, `settings_catalog.rs` | the Settings window's state, windows and editor; `Snapshot` shared with the main window |
+| `prefs.rs`, `diag.rs`, `net/` | preferences, diagnostics, transport and identity |
+| `ui/psycho/*` | views and their typed models; no state. `home/`, `settings/` are split by responsibility; `host.rs`, `sources.rs` and `apply.rs` run the scripts |
+| `main.rs`, `scenes/`, `menus.rs`, `startup.rs` | args, the `--snap` scenes, menus, window bootstrap |
 
 ## 4. Rules
 
@@ -204,7 +198,7 @@ State in the right-hand column is private to the module. "Today" names where it 
 3. Put server calls in `api/<area>.rs` as typed methods; call them from a `jobs.spawn_scoped`, deliver a `Scoped<…>` result as your `Msg`.
 4. Add the field to `State`, the arm to `Msg`/`Action` and to the two routing matches, the model to `psycho/<view>.rs`, and the TSX.
 5. Tests: unit-test `update`/`act` with a demo `State` and inline jobs (as `app.rs`'s tests do today); add a `--snap` scene for a new screen; add a test for each stale-answer path (a result with an old generation, a superseded attempt).
-6. If it can destroy a box, it does so only by emitting `Effect::Destroy` with a plan, and its case is added to `Automatic` (reviewed) or goes through the sheet.
+6. If it can destroy a box, it does so only by emitting `Effect::Destroy` with a plan, and its case is added to `Reason` (reviewed) or goes through the sheet.
 
 ## 6. Order of work
 
