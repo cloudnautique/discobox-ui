@@ -140,6 +140,37 @@ impl Item {
         Some((verb, noun))
     }
 
+    /// The hosts a request asks to reach: those of the routes it asks to use, or its own `hosts`.
+    pub fn requested_hosts(&self) -> Vec<String> {
+        let mut hosts: Vec<String> = if self.scoped() {
+            self.use_routes()
+                .iter()
+                .filter_map(|route| {
+                    let mut parts = route.split(' ');
+                    let mut first = parts.next()?;
+                    if first.chars().all(|c| c.is_ascii_uppercase() || c == ',') {
+                        first = parts.next()?;
+                    }
+                    Some(first.split('/').next()?.split(',').map(str::to_owned).collect::<Vec<_>>())
+                })
+                .flatten()
+                .collect()
+        } else {
+            self.data["hosts"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect()
+        };
+        hosts.sort();
+        hosts.dedup();
+        hosts
+    }
+
+    /// Whether a server secret is one Allow once may bind for this request: GitHub's own
+    /// (`wellKnownId` is `github`), whose routes cover every host the request reaches. The name
+    /// the box gave the request, or a secret that merely looks right, never decides it.
+    pub fn secret_fits(&self, secret: &Value) -> bool {
+        let wanted = self.requested_hosts();
+        !wanted.is_empty() && secret_fits_hosts(secret, &wanted)
+    }
+
     /// The routes a request asks to use.
     pub fn use_routes(&self) -> Vec<&str> {
         self.data["use"]["routes"].as_array().into_iter().flatten().filter_map(Value::as_str).collect()
@@ -240,6 +271,29 @@ fn route_repo(route: &str) -> Option<Vec<String>> {
         out.push(format!("{owner}/{repo}"));
     }
     Some(out)
+}
+
+/// Whether a secret is GitHub's and its routes cover all of `wanted` (exact hosts).
+pub fn secret_fits_hosts(secret: &Value, wanted: &[String]) -> bool {
+    secret["wellKnownId"] == "github" && covers(&secret_hosts(secret), wanted)
+}
+
+/// Every host in `wanted` is one of `held`.
+pub fn covers(held: &[String], wanted: &[String]) -> bool {
+    wanted.iter().all(|w| held.iter().any(|h| h.eq_ignore_ascii_case(w)))
+}
+
+/// The hosts a secret's routes (and its own `host`) reach.
+pub fn secret_hosts(secret: &Value) -> Vec<String> {
+    secret["routes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|r| r["hosts"].as_array().into_iter().flatten())
+        .filter_map(Value::as_str)
+        .chain(secret["host"].as_str())
+        .map(str::to_ascii_lowercase)
+        .collect()
 }
 
 pub fn string<'a>(value: &'a Value, key: &str, fallback: &'a str) -> &'a str {
@@ -809,7 +863,8 @@ impl State {
         review.auto = false;
         if review.error.is_none() && review.secret_id.is_empty() {
             let only = {
-                let mut secrets = review.secrets();
+                let item = review.item.clone();
+                let mut secrets = review.secrets().filter(|s| item.secret_fits(s));
                 match (secrets.next(), secrets.next()) {
                     (Some(only), None) => only["id"].as_str().map(str::to_owned),
                     _ => None,
@@ -818,7 +873,7 @@ impl State {
             review.secret_id = only.unwrap_or_default();
         }
         if review.error.is_none() && review.secret_id.is_empty() {
-            review.error = Some("More than one credential fits. Open Review to choose.".into());
+            review.error = Some("No single GitHub credential fits this request. Open Review to choose.".into());
         }
         if review.error.is_some() {
             return;

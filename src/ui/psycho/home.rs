@@ -481,31 +481,18 @@ pub fn action_phrase(item: &crate::approvals::Item) -> String {
 }
 
 /// The credential a request would use, as a phrase after *with your*: *GitHub token github-acme*
-/// when the server's credentials say which one (the request's own, the one made for this kind of
-/// credential, the only one, or the one named for the repository's owner), else its plain name.
+/// when exactly one of the computer's own credentials is GitHub's and reaches every host the
+/// request does, else just *GitHub*. The name the box gave the request never chooses or names it.
 pub fn credential_phrase(s: &State, item: &crate::approvals::Item) -> String {
-    let name =
-        crate::approvals::string(&item.data, "name", crate::approvals::string(&item.data, "wellKnownId", "credential"));
     let known = s.shell.home.credentials.get(&item.key.host).map(Vec::as_slice).unwrap_or_default();
-    let well_known = item.data["wellKnownId"].as_str().unwrap_or_default();
-    let owner = item.github_repo().and_then(|r| r.split('/').next().map(str::to_lowercase)).unwrap_or_default();
-    let one = |found: Vec<&crate::app::home::Credential>| match found.as_slice() {
-        [only] => Some(only.name.clone()),
-        _ => None,
-    };
-    let chosen = item.data["secretName"]
-        .as_str()
-        .filter(|n| !n.is_empty())
-        .map(str::to_owned)
-        .or_else(|| one(known.iter().filter(|c| !well_known.is_empty() && c.well_known == well_known).collect()))
-        .or_else(|| one(known.iter().collect()))
-        .or_else(|| {
-            one(known.iter().filter(|c| !owner.is_empty() && c.name.to_lowercase().ends_with(&owner)).collect())
-        });
-    match chosen {
-        Some(secret) if secret.to_lowercase().contains("token") => secret,
-        Some(secret) => format!("{name} token {secret}"),
-        None => name.to_owned(),
+    let wanted = item.requested_hosts();
+    let mut fitting = known
+        .iter()
+        .filter(|c| c.well_known == "github" && !wanted.is_empty() && crate::approvals::covers(&c.hosts, &wanted));
+    match (fitting.next(), fitting.next()) {
+        (Some(only), None) if only.name.to_lowercase().contains("token") => only.name.clone(),
+        (Some(only), None) => format!("GitHub token {}", only.name),
+        _ => "GitHub".to_owned(),
     }
 }
 
@@ -543,8 +530,7 @@ fn card(s: &State, needs: &[HomeNeed], wall: f64) -> (Option<NeedCard>, usize) {
     let asking = h.and_then(|h| h.find(item.sandbox()));
     let title = request_title(s, item);
     let action = action_phrase(item);
-    let credential =
-        crate::approvals::string(&item.data, "name", crate::approvals::string(&item.data, "wellKnownId", "credential"));
+    let credential = credential_phrase(s, item);
     let repo = item.github_repo();
     let mut detail = match &repo {
         Some(repo) => {

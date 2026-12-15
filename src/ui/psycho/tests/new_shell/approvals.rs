@@ -112,6 +112,24 @@ fn allow_once_is_offered_only_when_the_card_can_say_all_of_it() {
     assert_eq!(super::super::home::action_phrase(&one), "read the repository");
 }
 
+/// Allow once binds only a secret that is GitHub's (`wellKnownId`) and reaches every requested
+/// host; with none or several of those it stops and says to open Review. A secret that only has
+/// the right name, or the wrong hosts, is never bound.
+#[test]
+fn allow_once_binds_only_a_github_secret_that_reaches_the_requested_hosts() {
+    let s = inline_state();
+    let item = s.approvals.rows().find(|r| r.key.id == "demo-scoped").unwrap().clone();
+    assert_eq!(item.requested_hosts(), ["api.github.com"]);
+    let secret = |id: &str, well_known: serde_json::Value, hosts: &[&str]| {
+        serde_json::json!({"id": id, "name": "GitHub", "wellKnownId": well_known,
+            "routes": [{"hosts": hosts}]})
+    };
+    assert!(item.secret_fits(&secret("a", "github".into(), &["api.github.com", "github.com"])));
+    assert!(!item.secret_fits(&secret("b", serde_json::Value::Null, &["api.github.com"])), "name alone is not enough");
+    assert!(!item.secret_fits(&secret("c", "github".into(), &["github.com"])), "it must reach the host asked for");
+    assert!(!item.secret_fits(&secret("d", "stripe".into(), &["api.github.com"])));
+}
+
 /// A policy request is answered inline only when it is exactly one plain `allow` of one known
 /// action on one known resource type; anything else is read in Review, and the card never says
 /// "read" for what the policy doesn't plainly say.

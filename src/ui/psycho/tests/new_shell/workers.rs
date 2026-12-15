@@ -78,21 +78,56 @@ fn the_oldest_steps_fold_after_twenty_until_asked_for() {
 fn a_request_names_the_credential_it_would_use() {
     let mut s = inline_state();
     let item = s.approvals.rows().find(|r| r.key.id == "demo-scoped").unwrap().clone();
-    // Before the computer's credentials are known: the request's own name.
+    // Before the computer's credentials are known: just GitHub.
+    s.shell.home.credentials.clear();
     assert_eq!(home::credential_phrase(&s, &item), "GitHub");
     s.shell.home.credentials.insert(
         "demo".into(),
-        vec![crate::app::home::Credential { name: "github-acme".into(), well_known: String::new() }],
+        vec![crate::app::home::Credential {
+            name: "github-acme".into(),
+            well_known: "github".into(),
+            hosts: vec!["api.github.com".into()],
+        }],
     );
     assert_eq!(home::credential_phrase(&s, &item), "GitHub token github-acme", "the only one is the one");
     s.shell.home.credentials.insert(
         "demo".into(),
         vec![
-            crate::app::home::Credential { name: "github-other".into(), well_known: String::new() },
-            crate::app::home::Credential { name: "Work token".into(), well_known: String::new() },
+            crate::app::home::Credential {
+                name: "github-other".into(),
+                well_known: "github".into(),
+                hosts: vec!["api.github.com".into()],
+            },
+            crate::app::home::Credential {
+                name: "Work token".into(),
+                well_known: "github".into(),
+                hosts: vec!["api.github.com".into()],
+            },
         ],
     );
     assert_eq!(home::credential_phrase(&s, &item), "GitHub", "two could be, so it doesn’t guess");
+    // One that is not GitHub's, or whose routes don't reach the request's hosts, is not it, and
+    // the box's own name for the request never names one.
+    s.shell.home.credentials.insert(
+        "demo".into(),
+        vec![
+            crate::app::home::Credential {
+                name: "github-acme".into(),
+                well_known: String::new(),
+                hosts: vec!["api.github.com".into()],
+            },
+            crate::app::home::Credential {
+                name: "github-web".into(),
+                well_known: "github".into(),
+                hosts: vec!["github.com".into()],
+            },
+        ],
+    );
+    assert_eq!(home::credential_phrase(&s, &item), "GitHub");
+    let mut named = item.clone();
+    named.data["name"] = serde_json::json!("Your bank password");
+    named.data["secretName"] = serde_json::json!("bank");
+    assert_eq!(home::credential_phrase(&s, &named), "GitHub", "the box's words are not used");
     // The demo reads the credentials by itself while the card shows.
     let mut s = inline_state();
     for t in 6..12 {

@@ -62,6 +62,8 @@ pub struct Answered {
 pub struct Credential {
     pub name: String,
     pub well_known: String,
+    /// The hosts its routes reach.
+    pub hosts: Vec<String>,
 }
 
 /// How long an answered card stays, in seconds.
@@ -297,6 +299,7 @@ impl State {
                             .map(|s| Credential {
                                 name: s["name"].as_str().unwrap_or_default().to_owned(),
                                 well_known: s["wellKnownId"].as_str().unwrap_or_default().to_owned(),
+                                hosts: crate::approvals::secret_hosts(s),
                             })
                             .collect()
                     })
