@@ -250,3 +250,22 @@ fn pool_resources_has_entry_points_in_the_new_shell() {
     assert_eq!(entries, vec![("pool:demo".to_owned(), "Pool resources\u{2026}".to_owned())]);
     assert_eq!(crate::ui::sidebar::pool_target(&s).as_deref(), Some("demo"));
 }
+
+/// cx:t38: the sidebar's memo is keyed by its model, so each input that changes a row changes it.
+#[test]
+fn what_the_sidebar_shows_is_what_its_memo_is_keyed_by() {
+    use std::hash::{Hash, Hasher};
+    let key = |s: &State| {
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        shell::model(s, false).hash(&mut h);
+        h.finish()
+    };
+    let mut s = shell();
+    let before = key(&s);
+    assert_eq!(before, key(&s), "unchanged inputs, unchanged key");
+    apply(&mut s, Action::ToggleSidebar { key: "boxes".into() }, None);
+    let collapsed = key(&s);
+    assert_ne!(before, collapsed, "a collapsed section");
+    apply(&mut s, Action::Boxes { action: BoxesAction::ToggleArchived {} }, None);
+    assert_ne!(collapsed, key(&s), "the archived disclosure");
+}
