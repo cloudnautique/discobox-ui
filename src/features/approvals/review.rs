@@ -140,7 +140,13 @@ impl Review {
     /// nothing (sec4:N2).
     pub fn bound(&self) -> String {
         let answer = match self.payload() {
-            Ok((action, body)) => format!("{action}:{body}"),
+            // The replacement token is followed by a keyed mark, never hashed itself (cx5:t6).
+            Ok((action, mut body)) => {
+                if let Some(value) = body.get("value").and_then(Value::as_str).map(crate::ui::bound::secret_part) {
+                    body["value"] = Value::String(value);
+                }
+                format!("{action}:{body}")
+            }
             Err(e) => e.message,
         };
         let fingerprint = self.context["fingerprint"].as_str().unwrap_or_default();

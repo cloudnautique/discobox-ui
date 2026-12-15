@@ -206,3 +206,21 @@ fn the_sheet_is_changed_only_by_named_edits_and_none_apply_without_one() {
     assert!(!state.approvals.review().as_ref().unwrap().checked());
     assert!(state.approvals.field(Field::Token).is_some());
 }
+
+/// cx5:t6. A refresh review's key follows the replacement token without being a plain hash of it.
+#[test]
+fn a_refresh_review_key_follows_the_token_without_hashing_it() {
+    use super::item::{Item, Key};
+    let key = Key { host: "demo".into(), kind: "refresh".into(), id: "r1".into() };
+    let mut review = Review::new(1, 0, Item { key, data: serde_json::json!({}) });
+    review.consent_read = true;
+    review.token.replace_text("ghp_first_value");
+    let first = review.bound();
+    let (action, body) = review.payload().unwrap();
+    let plain = crate::ui::bound::suffix(&["demo", "refresh", "r1", "", &format!("{action}:{body}")]);
+    assert_ne!(first, plain, "the unkeyed hash of the payload would let a guess be tested");
+    review.token.replace_text("ghp_other_value");
+    assert_ne!(first, review.bound(), "another token is another key");
+    review.token.replace_text("ghp_first_value");
+    assert_eq!(first, review.bound(), "the same token, the same key");
+}
