@@ -266,4 +266,34 @@ mod tests {
                 .unwrap();
         assert_ne!(context_fingerprint(&a), context_fingerprint(&c));
     }
+
+    /// cc3:F4, sec3:t13. The shown shape comes from the inbox row's `credential` object; the live
+    /// one from the by-id read. Both are written as the server writes them (the demo's shape), so
+    /// the comparison is between two bodies that differ in the way real ones do.
+    #[test]
+    fn changed_since_shown_compares_a_row_with_a_by_id_body() {
+        let row: Value = serde_json::from_str(
+            r#"{"kind":"credential","credential":{"id":"r1","sandboxId":"b1","status":"pending","name":"GitHub",
+            "wellKnownId":"github","hosts":["api.github.com"],"grantTTLSeconds":3600,"justification":"why",
+            "policy":{"statements":[{"effect":"allow","actions":["read"],"resource":{"type":"issue"}}]}}}"#,
+        )
+        .unwrap();
+        let shown = crate::features::approvals::request_shape(&row["credential"]);
+        // The by-id body: same request, other fields and another key order.
+        let live = |extra: &str| -> Value {
+            serde_json::from_str(&format!(
+                r#"{{"updatedAt":"t","policy":{{"statements":[{{"resource":{{"type":"issue"}},"actions":["read"],"effect":"allow"}}]}},
+                "hosts":["api.github.com"],"status":"pending","id":"r1","sandboxId":"b1","wellKnownId":"github"{extra}}}"#
+            ))
+            .unwrap()
+        };
+        assert!(changed_since_shown(&live(""), Some(&shown)).is_ok(), "the same request, written differently");
+        let wider = live("").as_object().cloned().map(|mut o| {
+            o.insert("hosts".into(), json!(["api.github.com", "evil.example"]));
+            Value::Object(o)
+        });
+        assert!(changed_since_shown(&wider.unwrap(), Some(&shown)).is_err(), "another host");
+        assert!(changed_since_shown(&live(r#","reason":"refresh""#), Some(&shown)).is_err(), "another reason");
+        assert!(changed_since_shown(&live(""), None).is_err(), "nothing shown refuses");
+    }
 }
