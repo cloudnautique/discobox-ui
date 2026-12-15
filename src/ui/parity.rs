@@ -49,7 +49,7 @@ pub struct Frame {
 /// A headless GPU, or `None` (after one skip line) when there is no adapter and
 /// `RUNE_ALLOW_NO_GPU=1` is set. Without that variable a missing adapter fails the test, so CI
 /// can't pass by skipping parity.
-pub fn gpu() -> Option<Gpu> {
+pub fn gpu() -> Option<GpuLease> {
     // With no graphics library at all, wgpu's GL backend panics inside a destructor, which aborts
     // the whole test run. Look first, and skip (or fail, as without a GPU) in the ordinary way.
     if !graphics_stack_present(&LIBRARIES) {
@@ -59,7 +59,26 @@ pub fn gpu() -> Option<Gpu> {
         }
         panic!("no graphics library (EGL or Vulkan) on this computer; set RUNE_ALLOW_NO_GPU=1 to skip parity");
     }
-    Gpu::test_headless()
+    // Two headless devices at once fail on some drivers (EGL `BadAccess`), and the tests run in
+    // parallel: one lease at a time, held until the test lets go of it.
+    static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let lock = ONE_AT_A_TIME.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    Gpu::test_headless().map(|gpu| GpuLease { gpu, _lock: lock })
+}
+
+/// A headless GPU and the lock that keeps every other test off one until this lease drops
+/// (cc2:M9).
+pub struct GpuLease {
+    // Field order: the device goes before the lock is released.
+    gpu: Gpu,
+    _lock: std::sync::MutexGuard<'static, ()>,
+}
+
+impl std::ops::Deref for GpuLease {
+    type Target = Gpu;
+    fn deref(&self) -> &Gpu {
+        &self.gpu
+    }
 }
 
 /// The libraries a headless GPU can come from on this platform: any one of them is enough.
@@ -216,6 +235,29 @@ mod tests {
     fn a_missing_graphics_library_is_found_out_before_wgpu_is_asked() {
         assert!(!super::graphics_stack_present(&["libdefinitely-not-a-graphics-library.so.9"]));
         assert!(super::graphics_stack_present(&[]), "platforms that bring their own are never skipped");
+    }
+
+    /// cc2:M9. Headless devices are leased one at a time, whatever order the tests run in.
+    #[test]
+    fn two_gpu_leases_are_never_held_at_once() {
+        use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+        static HELD: AtomicUsize = AtomicUsize::new(0);
+        static MOST: AtomicUsize = AtomicUsize::new(0);
+        let workers: Vec<_> = (0..4)
+            .map(|_| {
+                std::thread::spawn(|| {
+                    let Some(_lease) = super::gpu() else { return };
+                    let now = HELD.fetch_add(1, SeqCst) + 1;
+                    MOST.fetch_max(now, SeqCst);
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                    HELD.fetch_sub(1, SeqCst);
+                })
+            })
+            .collect();
+        for w in workers {
+            w.join().unwrap();
+        }
+        assert!(MOST.load(SeqCst) <= 1, "{} leases at once", MOST.load(SeqCst));
     }
 
     use super::*;
