@@ -104,7 +104,18 @@ impl Checks {
 
 pub enum Update {
     /// Step `step` finished with what it saw, and the box when this step made it.
-    Step { host: String, generation: u64, harness: String, run: u64, step: usize, result: Result<Seen> },
+    Step {
+        host: String,
+        generation: u64,
+        harness: String,
+        run: u64,
+        step: usize,
+        /// The client and project the step ran against, so a box it made is removed there even if
+        /// the connection has moved on.
+        client: SharedClient,
+        project: String,
+        result: Result<Seen>,
+    },
     /// The box is gone, or why it isn't.
     Removed { host: String, generation: u64, harness: String, run: u64, result: Result<()> },
 }
@@ -384,7 +395,7 @@ impl State {
         let (host, harness) = (host.to_owned(), harness.to_owned());
         self.jobs.spawn(move || {
             let result = step(&client, &project, &harness, index, &box_id);
-            Msg::HarnessCheck(Update::Step { host, generation, harness, run, step: index, result })
+            Msg::HarnessCheck(Update::Step { host, generation, harness, run, step: index, client, project, result })
         });
     }
 
@@ -393,6 +404,21 @@ impl State {
         let (Some(project), client, generation) = (h.project_id.clone(), h.client.clone(), h.generation) else {
             return;
         };
+        self.spawn_removal_on(client, project, generation, host, harness, run, box_id);
+    }
+
+    /// Removes a check's box through the client and project it was made with.
+    #[allow(clippy::too_many_arguments)]
+    fn spawn_removal_on(
+        &mut self,
+        client: SharedClient,
+        project: String,
+        generation: u64,
+        host: &str,
+        harness: &str,
+        run: u64,
+        box_id: String,
+    ) {
         let (host, harness) = (host.to_owned(), harness.to_owned());
         self.jobs.spawn(move || {
             let result = remove(&client, &project, &box_id);
@@ -402,18 +428,21 @@ impl State {
 
     pub(super) fn apply_harness_check(&mut self, update: Update) {
         match update {
-            Update::Step { host, generation, harness, run, step, result } => {
+            Update::Step { host, generation, harness, run, step, client, project, result } => {
                 let key = (host.clone(), harness.clone());
-                let current = self
-                    .shell
-                    .checks
-                    .by_harness
-                    .get(&key)
-                    .is_some_and(|c| c.run == run && c.generation == generation && c.seen.len() == step);
+                // Still this run, and still the connection it started on: a computer that has
+                // disconnected since, or reconnected, takes no further step of it.
+                let current = self.host_is_live(&host, generation)
+                    && self
+                        .shell
+                        .checks
+                        .by_harness
+                        .get(&key)
+                        .is_some_and(|c| c.run == run && c.generation == generation && c.seen.len() == step);
                 if !current {
-                    // The box this made still has to go.
+                    // The box this made still has to go, through the client that made it.
                     if let Ok(Seen { box_id: Some(id), .. }) = result {
-                        self.spawn_check_removal(&host, &harness, run, id);
+                        self.spawn_removal_on(client, project, generation, &host, &harness, run, id);
                     }
                     return;
                 }
@@ -458,6 +487,7 @@ impl State {
     /// left. A box that is only *named* `harness-check`, or tagged with no time, is never purged:
     /// it is listed in a notice for the person to deal with.
     pub(super) fn sweep_check_boxes(&mut self) {
+        self.drop_stale_checks();
         let hosts: Vec<(String, u64)> = self
             .hosts
             .iter()
@@ -508,6 +538,28 @@ impl State {
     }
 
     /// The box is removed whether the check passed or failed.
+    fn host_is_live(&self, host: &str, generation: u64) -> bool {
+        self.host(host).is_some_and(|h| h.connection.is_connected() && h.generation == generation)
+    }
+
+    /// A check still running on a connection that has since ended will never get its answers (they
+    /// are dropped), so it is forgotten and the harness can be checked again. Its box is no longer
+    /// in use: the sweep removes it once its tag says the check is over.
+    fn drop_stale_checks(&mut self) {
+        let stale: Vec<(String, String)> = self
+            .shell
+            .checks
+            .by_harness
+            .iter()
+            .filter(|(key, c)| c.outcome == Outcome::Running && !self.host_is_live(&key.0, c.generation))
+            .map(|(key, _)| key.clone())
+            .collect();
+        for key in stale {
+            self.shell.checks.by_harness.remove(&key);
+            self.shell.check_boxes.remove(&key);
+        }
+    }
+
     fn finish_check(&mut self, key: &(String, String), run: u64) {
         if let Some(id) = self.shell.check_boxes.remove(key) {
             self.spawn_check_removal(&key.0, &key.1, run, id);
@@ -681,6 +733,40 @@ mod tests {
         assert!(s.harness_check("demo", "demo-harness").is_none());
         let asked = client.asked.lock().unwrap();
         assert!(asked.iter().any(|(op, action)| *op == Operation::BoxAction && action.as_deref() == Some("purge")));
+    }
+
+    /// The production path: the computer disconnects (its generation moves, its project stays)
+    /// while a step is in flight. The old answer starts nothing new, its box still goes, and the
+    /// harness isn't left on Running: after a reconnect it can be checked again.
+    #[test]
+    fn a_check_does_not_carry_on_after_its_computer_disconnects() {
+        let (mut s, client) = state();
+        s.run_harness_check("demo", "demo-harness");
+        let asked = |client: &Wrapped| client.asked.lock().unwrap().len();
+        let before = asked(&client);
+        s.disconnect("demo");
+        for t in 0..20 {
+            s.tick(10.0 + f64::from(t));
+        }
+        let after: Vec<_> = client.asked.lock().unwrap()[before..].iter().map(|(op, a)| (*op, a.clone())).collect();
+        assert!(
+            after.iter().all(|(op, _)| matches!(op, Operation::Sandbox | Operation::BoxAction)),
+            "nothing but the box's removal is asked once disconnected: {after:?}"
+        );
+        assert!(after.iter().any(|(_, a)| a.as_deref() == Some("purge")), "the box it made still goes: {after:?}");
+        assert!(s.harness_check("demo", "demo-harness").is_none(), "not left on Running");
+
+        // Reconnected, it runs again.
+        s.connect("demo");
+        for t in 0..8 {
+            s.tick(40.0 + f64::from(t));
+        }
+        let creates = |client: &Wrapped| {
+            client.asked.lock().unwrap().iter().filter(|(op, _)| *op == Operation::CreateBox).count()
+        };
+        let made = creates(&client);
+        s.run_harness_check("demo", "demo-harness");
+        assert_eq!(creates(&client), made + 1, "a new check starts");
     }
 
     #[test]
