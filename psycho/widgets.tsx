@@ -46,11 +46,7 @@ export function Button(p: ButtonProps) {
     );
   }
   return (
-    <row key={p.key} h={24} px={10} align="center" radius={6} fill="surface" border="border" borderWidth={1}
-      hover="hover" cursor="pointer" focusable role="button" label={p.title} disabled={p.disabled === true}
-      onPress={p.onPress} {...extra}>
-      <text {...CALLOUT_MEDIUM} noWrap>{p.title}</text>
-    </row>
+    <kitButton key={p.key} name={p.key} title={p.title} disabled={p.disabled === true} onPress={p.onPress} {...extra} />
   );
 }
 

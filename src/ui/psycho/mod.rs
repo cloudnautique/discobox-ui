@@ -126,18 +126,18 @@ impl PsychoUi {
     /// Starts the scripts: from `psycho/` with hot reload under `psycho-dev`, otherwise from the
     /// copy built into the binary.
     pub fn start() -> PsychoUi {
-        PsychoUi::start_as("ui")
+        PsychoUi::start_as::<State>("ui")
     }
 
     /// The Settings window's own copy of the scripts, so its views run against `Settings`.
     pub fn start_settings() -> PsychoUi {
-        PsychoUi::start_as("settings")
+        PsychoUi::start_as::<crate::settings::Settings>("settings")
     }
 
-    fn start_as(name: &str) -> PsychoUi {
+    fn start_as<S: 'static>(name: &str) -> PsychoUi {
         let actions: Rc<RefCell<Vec<Action>>> = Rc::default();
         let views: Rc<RefCell<[Option<JsFn>; VIEWS.len()]>> = Rc::default();
-        let script = Script::with_options(name, sources(), options(actions.clone(), views.clone()));
+        let script = Script::with_options(name, sources(), options::<S>(actions.clone(), views.clone()));
         #[cfg(feature = "psycho-dev")]
         if let Some(dir) = dev::dir()
             && let Err(e) = script.watch(&dir)

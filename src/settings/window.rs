@@ -384,7 +384,14 @@ impl Settings {
 // ---- the window ---------------------------------------------------------------------------
 
 pub fn init() -> Settings {
-    Settings::new(Prefs::load())
+    let mut w = Settings::new(Prefs::load());
+    // `DISCOBOX_SNAP_APPEARANCE=light|dark` picks the theme of a `--snap` scene, as in the main window.
+    if crate::flag("snap").is_some()
+        && let Ok(key) = std::env::var("DISCOBOX_SNAP_APPEARANCE")
+    {
+        w.prefs.app_appearance = crate::theme::Appearance::from_key(&key);
+    }
+    w
 }
 
 pub fn setup(w: &mut Settings, waker: Waker) {

@@ -11,7 +11,7 @@ use rune_psychoscript::{Data, HostNode, JsFn, LogLevel, ScriptOptions, Val};
 use std::cell::RefCell;
 use std::rc::Rc;
 
-pub(super) fn options(
+pub(super) fn options<S: 'static>(
     actions: Rc<RefCell<Vec<Action>>>,
     views: Rc<RefCell<[Option<JsFn>; VIEWS.len()]>>,
 ) -> ScriptOptions {
@@ -49,9 +49,8 @@ pub(super) fn options(
             .props(|name| matches!(name, "font" | "color" | "selectable")),
         )
         .node(
-            // One choice of a few: `widgets::segmented_with`, so the radio group and its `checked`
-            // state are the Rust control's (`@rune/ui` has no `radiogroup` role or `checked`
-            // prop yet). `onPick` receives `{ index }`.
+            // One choice of a few: rune-kit's `SegmentedControl`, skinned (`ui/kit_skin.rs`), so the
+            // radio group and its `checked` state are the kit's. `onPick` receives `{ index }`.
             HostNode::new("segmented", |args| {
                 let name = args.string("name").ok_or("segmented needs a name")?.to_owned();
                 let titles: Vec<String> = match args.data("options") {
@@ -66,10 +65,14 @@ pub(super) fn options(
                 };
                 let titles: Vec<&str> = titles.iter().map(String::as_str).collect();
                 let selected = args.number("selected").filter(|n| *n >= 0.0).map(|n| n as usize);
-                let p = Palette::new(args.dark());
-                let bar = super::super::widgets::segmented_with(&name, &titles, selected, &p, |seg, i| {
-                    args.on_press_with(seg, "onPick", vec![("index", Data::Integer(i as i64))])
-                });
+                let press = args.press_later("onPick").ok_or("segmented needs onPick")?;
+                let bar = super::super::kit_skin::segmented(
+                    &name,
+                    &titles,
+                    selected,
+                    args.dark(),
+                    move |s: &mut S, i, tx: &mut Tx| press.run(s, tx, vec![("index", Data::Integer(i as i64))]),
+                );
                 let bar = match args.number("grow") {
                     Some(grow) => bar.grow(grow as f32),
                     None => bar,
@@ -82,27 +85,45 @@ pub(super) fn options(
             .props(|name| matches!(name, "name" | "options" | "selected" | "grow" | "w" | "onPick")),
         )
         .node(
-            // An on/off switch (`widgets::switch`), so its `switch` role and `checked` state are
-            // the Rust control's. `onToggle` runs on a press while `enabled`. Without `onToggle`
-            // it is only drawn, for a row that presses on its behalf (with `focusable={false}`).
+            // An on/off switch: rune-kit's `Switch`, skinned (`ui/kit_skin.rs`), with its `switch`
+            // role and `checked` state. `onToggle` runs on a press while `enabled`. Without
+            // `onToggle` it is only drawn, for a row that presses on its behalf (`focusable={false}`).
             HostNode::new("switch", |args| {
                 let name = args.string("name").ok_or("switch needs a name")?.to_owned();
                 let label = args.string("label").ok_or("switch needs a label")?.to_owned();
                 let enabled = args.get("enabled").is_none() || args.flag("enabled");
-                let mut el = super::super::widgets::switch(&name, args.flag("on"), enabled, &Palette::new(args.dark()))
-                    .label(label);
+                let mut el = super::super::kit_skin::switch(&name, args.flag("on"), enabled, args.dark()).label(label);
                 if args.get("focusable").is_some() {
                     el = el.focusable(args.flag("focusable"));
                 }
-                Ok(if args.get("onToggle").is_none() {
-                    el
-                } else if enabled {
-                    args.on_press_with(el, "onToggle", Vec::new())
-                } else {
-                    el.disabled(true)
+                Ok(match args.press_later("onToggle") {
+                    Some(press) if enabled => el.on_press(move |s: &mut S, tx: &mut Tx| press.run(s, tx, Vec::new())),
+                    _ => el,
                 })
             })
             .props(|name| matches!(name, "name" | "on" | "enabled" | "label" | "focusable" | "onToggle")),
+        )
+        .node(
+            // The bordered push button: rune-kit's `Button` (Neutral variant), skinned.
+            HostNode::new("kitButton", |args| {
+                let name = args.string("name").ok_or("kitButton needs a name")?.to_owned();
+                let title = args.string("title").ok_or("kitButton needs a title")?.to_owned();
+                let press = args.press_later("onPress").ok_or("kitButton needs onPress")?;
+                let help = args.string("help").map(str::to_owned);
+                let el = super::super::kit_skin::button(
+                    &name,
+                    &title,
+                    args.flag("disabled"),
+                    help.as_deref(),
+                    args.dark(),
+                    move |s: &mut S, tx: &mut Tx| press.run(s, tx, Vec::new()),
+                );
+                Ok(match args.number("opacity") {
+                    Some(o) => el.opacity(o as f32),
+                    None => el,
+                })
+            })
+            .props(|name| matches!(name, "name" | "title" | "disabled" | "help" | "opacity" | "onPress")),
         )
         .node(
             // An element Rust built for this render (`with_slots`), by `name`.

@@ -513,7 +513,7 @@ fn settings_switches_and_buttons_act_through_the_script() {
     let before = rt.state.prefs.confirm_shell_close;
     press(&mut rt, "confirm-shell-close");
     assert_eq!(rt.state.prefs.confirm_shell_close, !before);
-    press(&mut rt, "appearance-theme-2");
+    rt.click_by_role_in("appearance-theme", "radio", "Dark");
     assert_eq!(rt.state.prefs.app_appearance, crate::theme::Appearance::Dark);
 
     let mut w = window(Tab::Diagnostics);

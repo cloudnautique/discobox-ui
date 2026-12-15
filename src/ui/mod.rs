@@ -11,6 +11,7 @@ mod files;
 pub mod icons;
 mod inbox;
 mod kit;
+mod kit_skin;
 mod maintenance;
 pub mod new_box;
 #[cfg(test)]

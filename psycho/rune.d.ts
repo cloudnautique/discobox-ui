@@ -172,6 +172,16 @@ declare module "@rune/ui" {
     w?: number;
     onPick: (event: { index: number }) => void;
   }
+  export interface KitButtonProps {
+    key?: string;
+    /** The button's key. */
+    name: string;
+    title: string;
+    disabled?: boolean;
+    help?: string;
+    opacity?: number;
+    onPress: () => void;
+  }
   export interface SlotProps {
     key?: string;
     /** The element's name, as Rust passed it for this render. */
@@ -215,6 +225,8 @@ declare namespace JSX {
     panelGrip: import("@rune/ui").PanelGripProps;
     /** One choice of a few, as a radio group (`widgets::segmented`). */
     segmented: import("@rune/ui").SegmentedProps;
+    /** The bordered push button: rune-kit's `Button`, skinned (`kit_skin.rs`). */
+    kitButton: import("@rune/ui").KitButtonProps;
     /** An on/off switch (`widgets::switch`). */
     switch: import("@rune/ui").SwitchProps;
     /** An element Rust built for this render, such as a text field bound to the window's state. */

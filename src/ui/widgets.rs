@@ -86,50 +86,8 @@ pub fn segmented<S: 'static, T: Copy + PartialEq + 'static>(
 ) -> El {
     let titles: Vec<&str> = options.iter().map(|(_, title)| *title).collect();
     let on = options.iter().position(|(value, _)| *value == selected);
-    segmented_with(key, &titles, on, p, |seg, i| {
-        let value = options[i].0;
-        seg.on_press(move |s: &mut S| pick(s, value))
-    })
-}
-
-/// [`segmented`]'s bar with `press` attaching each segment's handler (by index). The scripted
-/// views place this as the `segmented` host node, so the radio group, its `checked` state and
-/// the pixels stay exactly the Rust control's.
-pub fn segmented_with(
-    key: &str,
-    titles: &[&str],
-    selected: Option<usize>,
-    p: &Palette,
-    press: impl Fn(El, usize) -> El,
-) -> El {
-    let mut bar = row().key(key).h(22.0).padding(2.0).gap(2.0).radius(6.0).fill(p.hover).role("radiogroup");
-    for (i, title) in titles.iter().enumerate() {
-        let on = selected == Some(i);
-        let seg =
-            el().key(format!("{key}-{i}"))
-                .grow(1.0)
-                .h_full()
-                .center()
-                .radius(4.0)
-                .cursor(Cursor::Pointer)
-                .role("radio")
-                .label(title.to_string())
-                .checked(on)
-                .focusable(true)
-                .child(
-                    text(title.to_string())
-                        .font(if on { font::CAPTION_SEMIBOLD } else { font::CAPTION })
-                        .color(if on { p.text } else { p.text_secondary }),
-                );
-        let mut seg = press(seg, i);
-        if on {
-            seg = seg.fill(p.canvas).shadow(0.5, 1.0, rune::Color { r: 0.0, g: 0.0, b: 0.0, a: 0.15 });
-        } else {
-            seg = seg.hover_fill(p.hover);
-        }
-        bar = bar.child(seg);
-    }
-    bar
+    let values: Vec<T> = options.iter().map(|(value, _)| *value).collect();
+    super::kit_skin::segmented(key, &titles, on, p.dark, move |s: &mut S, i, _| pick(s, values[i]))
 }
 
 /// A hairline divider.
@@ -152,32 +110,9 @@ pub fn chip(label: &str, p: &Palette) -> El {
         .child(text(label.to_string()).font(font::CAPTION).color(p.text_secondary))
 }
 
-/// A switch, as SwiftUI's `.switch` toggle style. The caller adds the press handler.
+/// A switch, as SwiftUI's `.switch` toggle style: rune-kit's, skinned (`kit_skin`). The caller adds the press handler.
 pub fn switch(key: &str, on: bool, enabled: bool, p: &Palette) -> El {
-    let track = if on { p.accent } else { p.text_tertiary.alpha(0.35) };
-    let knob = el().size(14.0, 14.0).radius(7.0).fill(rune::Color::WHITE).shadow(
-        1.0,
-        1.0,
-        rune::Color { r: 0.0, g: 0.0, b: 0.0, a: 0.2 },
-    );
-    let mut t = row()
-        .key(key)
-        .size(30.0, 18.0)
-        .padding(2.0)
-        .radius(9.0)
-        .fill(track)
-        .center_y()
-        .role("switch")
-        .checked(on)
-        .focusable(enabled)
-        .opacity(if enabled { 1.0 } else { 0.45 });
-    if enabled {
-        t = t.cursor(Cursor::Pointer);
-    }
-    if on {
-        t = t.child(el().grow(1.0));
-    }
-    t.child(knob)
+    super::kit_skin::switch(key, on, enabled, p.dark)
 }
 
 /// A single-line text field with a rounded border.

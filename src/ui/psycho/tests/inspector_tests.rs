@@ -12,9 +12,8 @@ fn the_scripted_inspector_renders_and_dispatches() {
         rt.state.psycho.script.error()
     );
 
-    let (x, y) = rt.find("inspector-section-1").expect("Box segment");
-    rt.pointer_down(x, y);
-    rt.pointer_up(x, y);
+    // The kit names segments `segment<i>` under the control, so a role query scoped to it finds one.
+    rt.click_by_role_in("inspector-section", "radio", "Box");
     rt.frame(0.01);
     assert_eq!(rt.state.prefs.inspector_section, "box");
     rt.frame(0.02);
