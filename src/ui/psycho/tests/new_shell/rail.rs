@@ -61,14 +61,22 @@ fn the_rail_stands_in_for_a_collapsed_side_panel_only() {
 }
 
 /// The terminal isn't resized when the ports arrive: the rail is there from the first frame, and
-/// never shows another box's ports.
+/// never shows another box's ports, spinner or error.
 #[test]
-fn the_rail_keeps_its_width_before_the_ports_are_read_and_shows_no_other_boxs() {
+fn the_rail_keeps_its_width_before_the_ports_are_read_and_shows_nothing_of_another_box() {
     let mut s = open_box("demo-ui");
+    s.services.workspace_mut().finding_for_test(true);
+    s.services.workspace_mut().forward_error_for_test(Some("refused".into()));
+    {
+        let (h, b) = s.selected_box().unwrap();
+        let m = crate::ui::psycho::rail::model(&s, h, b);
+        assert!(m.finding && m.error.is_some() && !m.ports.is_empty(), "shown for the box they are of");
+    }
     s.select(BoxRef::new("demo", "demo-manager"));
     let (h, b) = s.selected_box().unwrap();
     assert!(!s.services.workspace().is_for(h.id(), &b.id), "its services aren't read yet");
-    assert!(crate::ui::psycho::rail::model(&s, h, b).ports.is_empty());
+    let m = crate::ui::psycho::rail::model(&s, h, b);
+    assert!(m.ports.is_empty() && !m.finding && m.error.is_none(), "nothing of the box left");
     assert!(s.services_rail_showing());
 }
 
