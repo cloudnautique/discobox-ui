@@ -41,12 +41,7 @@ fn managers_in_order(hosts: &[Host]) -> Vec<(&str, &str)> {
 /// written to the box.
 pub fn hue_of(hosts: &[Host], host: &str, b: &Sandbox) -> Option<(&'static str, bool)> {
     let h = hosts.iter().find(|h| h.id == host)?;
-    let mut at = b;
-    let mut worker = false;
-    while !is_manager(at) {
-        at = at.parent_sandbox_id.as_deref().and_then(|id| h.find(id))?;
-        worker = true;
-    }
+    let (at, worker) = manager_above(h, b)?;
     let named = at.tag(HUE_TAG).and_then(|t| HUES.iter().find(|name| **name == t));
     let hue = named.copied().or_else(|| {
         let place = managers_in_order(hosts).iter().position(|(h, id)| *h == host && *id == at.id)?;
@@ -72,11 +67,24 @@ pub fn unrecorded<'a>(ledger: &crate::ledger::Ledger, h: &'a Host) -> Vec<&'a Sa
 /// The manager a box is, or works under.
 pub fn manager_of<'a>(hosts: &'a [Host], host: &str, b: &'a Sandbox) -> Option<&'a Sandbox> {
     let h = hosts.iter().find(|h| h.id == host)?;
+    manager_above(h, b).map(|(m, _)| m)
+}
+
+/// The manager `b` is or works under, and whether it works under it. The server's parents are
+/// data a box wrote about itself, so the walk visits each box once: a parent cycle (a box its own
+/// parent, or a→b→a) has no manager.
+fn manager_above<'a>(h: &'a Host, b: &'a Sandbox) -> Option<(&'a Sandbox, bool)> {
     let mut at = b;
+    let mut seen = HashSet::new();
+    let mut worker = false;
     while !is_manager(at) {
+        if !seen.insert(at.id.as_str()) {
+            return None;
+        }
         at = at.parent_sandbox_id.as_deref().and_then(|id| h.find(id))?;
+        worker = true;
     }
-    Some(at)
+    Some((at, worker))
 }
 
 /// The hue a new manager gets: the next in order, wrapping.
@@ -292,6 +300,28 @@ mod tests {
         let h = host(&[b("a", Some("b"), false), b("b", Some("a"), false), b("self", Some("self"), false)]);
         let t = derive([&h]);
         assert_eq!(ids(&t.boxes), [("self", 0), ("a", 0), ("b", 1)], "a cycle is listed, once, from its first name");
+    }
+
+    /// A box that names itself, or two that name each other, as parent hangs nothing: the avatar's
+    /// walk up to a manager ends, with no manager (sec:M-a/t52, cx:t70).
+    #[test]
+    fn a_parent_cycle_has_no_manager_and_the_walk_ends() {
+        let h = host(&[b("a", Some("b"), false), b("b", Some("a"), false), b("self", Some("self"), false)]);
+        let hosts = [h];
+        let id_of_host = hosts[0].id.clone();
+        for id in ["a", "b", "self"] {
+            let bx = hosts[0].find(id).unwrap();
+            assert!(manager_of(&hosts, &id_of_host, bx).is_none(), "{id}");
+            assert!(hue_of(&hosts, &id_of_host, bx).is_none(), "{id}");
+        }
+    }
+
+    #[test]
+    fn a_worker_still_finds_its_manager_and_hue() {
+        let hosts = [host(&[b("m", None, true), b("w", Some("m"), false)])];
+        let (id, w) = (hosts[0].id.clone(), hosts[0].find("w").unwrap());
+        assert_eq!(manager_of(&hosts, &id, w).map(|m| m.id.as_str()), Some("m"));
+        assert_eq!(hue_of(&hosts, &id, w).map(|(_, worker)| worker), Some(true));
     }
 
     #[test]
