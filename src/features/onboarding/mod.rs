@@ -66,8 +66,13 @@ pub enum OnboardingAction {
     Start {},
     /// *Start it*: the Getting started box has stopped.
     Resume {},
-    /// *Create it*, on the confirmation sheet or the card.
-    Create {},
+    /// *Create it*. The card sends the proposal it showed (its `signature`), and a proposal that
+    /// changed since is not created: the sheet sends none and creates what it shows.
+    Create {
+        #[serde(default)]
+        #[cfg_attr(test, ts(optional))]
+        shown: Option<String>,
+    },
     /// *Open <manager>* on the card.
     OpenManager {},
 }
@@ -172,7 +177,7 @@ impl Onboarding {
             OnboardingAction::ContinueOn { host } => self.continue_on(cx, &host),
             OnboardingAction::Start {} => self.start(cx),
             OnboardingAction::Resume {} => self.resume(cx),
-            OnboardingAction::Create {} => self.create(cx, around.github, around.hue),
+            OnboardingAction::Create { shown } => self.create(cx, around.github, around.hue, shown.as_deref()),
             OnboardingAction::OpenManager {} => self.open_manager(cx),
         }
     }
@@ -261,6 +266,11 @@ impl Onboarding {
         self.sheet
     }
 
+    /// What the card for the proposal on screen shows, as one string, for *Create it* to send back.
+    pub fn signature(&self, v: &View) -> Option<String> {
+        self.ready_signature(v)
+    }
+
     /// A proposal is ready to ask for access to GitHub: its choices can be read.
     pub fn wants_secrets(&self) -> bool {
         self.agent.is_some() && self.proposal.as_ref().is_some_and(Proposal::can_create)
@@ -302,7 +312,7 @@ impl Onboarding {
         self.sheet = false;
         self.sheet_seen = None;
     }
-    #[cfg(test)]
+    /// What a scene shows for a server that refuses the Discobox API for the box (the sheet's way).
     pub(crate) fn set_api_unavailable(&mut self, on: bool) {
         self.api_unavailable = on;
     }

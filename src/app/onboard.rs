@@ -136,7 +136,7 @@ impl State {
     }
 
     pub fn create_proposed_manager(&mut self) {
-        self.act_onboarding(OnboardingAction::Create {});
+        self.act_onboarding(OnboardingAction::Create { shown: None });
     }
 
     /// Names and tags a box the server made (the sign-in box, too).

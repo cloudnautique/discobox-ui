@@ -292,6 +292,11 @@ pub struct ProposalCard {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub files_note: Option<String>,
     pub github: GithubCard,
+    /// The files the agent edited that will be copied into the manager, one line each, cleaned
+    /// (a path that can't be copied says why). Shown before *Create it* uploads them.
+    pub files: Vec<String>,
+    /// What the card shows, for *Create it* to send back: a proposal that changed since isn't made.
+    pub signature: String,
 }
 
 /// How the manager gets GitHub, on the proposal card.
@@ -373,7 +378,7 @@ pub fn agent_step(s: &State, h: &crate::app::Host, b: &crate::model::Sandbox, an
         repo: p.map(|p| p.config_repo.clone()).unwrap_or_default(),
         draft: o.drafts().yaml.clone().unwrap_or_default(),
         diff: o.drafts().diff.clone().unwrap_or_default(),
-        files: p.map(|p| p.files.clone()).unwrap_or_default(),
+        files: p.map(|p| file_lines(&p.files)).unwrap_or_default(),
         created,
     });
     let old_so_far = vec![
@@ -484,6 +489,8 @@ pub fn agent_step(s: &State, h: &crate::app::Host, b: &crate::model::Sandbox, an
         .into(),
         note: o.create_error().clone(),
         files_note: o.files_note().clone(),
+        files: file_lines(&p.files),
+        signature: s.onboarding.signature(&s.view()).unwrap_or_default(),
     });
     let target = crate::app::BoxRef::new(&h.id, &b.id);
     let (resting, can_start) = if b.has_running_runtime() {
@@ -537,6 +544,21 @@ pub fn apply(s: &mut State, action: Action) {
         Action::Github { action } => s.act_github(action),
         _ => {}
     }
+}
+
+/// Each file the agent edited as a line: its path cleaned and cut short (the agent wrote it), and
+/// why it can't be copied when it can't.
+fn file_lines(files: &[String]) -> Vec<String> {
+    files
+        .iter()
+        .map(|path| {
+            let shown = crate::activity::clean_text(path, 120);
+            match crate::features::onboarding::copy_problem(path) {
+                Some(why) => format!("{shown} {why}"),
+                None => shown,
+            }
+        })
+        .collect()
 }
 
 /// What the manager gets, for the "Its access" row: the Discobox API, and GitHub when chosen.

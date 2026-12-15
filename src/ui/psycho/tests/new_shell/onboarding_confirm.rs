@@ -258,3 +258,69 @@ fn the_sheet_lists_the_files_and_keeps_its_buttons_in_view() {
     let (create, _) = rt.presented("proposal-create").expect("Create it is drawn");
     assert!(create[1] + create[3] <= 850.0, "the button is on screen: {create:?}");
 }
+
+/// The page's own *Create it* (after the sheet was dismissed) shows what it will upload before it
+/// does, one cleaned line per file, never the agent's raw text; what isn't a GitHub repository is
+/// not created; and a proposal rewritten since the card was drawn is not what gets made.
+#[test]
+fn the_card_lists_the_files_it_will_upload_cleaned_and_creates_only_what_it_showed() {
+    use crate::features::onboarding::OnboardingAction;
+    let stage = || {
+        let mut s = proposed_step();
+        let mut p = ready("lab-manager");
+        p.files = vec!["roles/a.json".into(), "evil\u{202E}\nfake line.md".into(), ".git/config".into()];
+        s.onboarding.set_proposal(Some(p));
+        s.dismiss_proposal_sheet();
+        s
+    };
+    let mut s = stage();
+    let agent = s.onboarding.agent().clone().unwrap();
+    let (h, b) = (s.host(&agent.host).unwrap(), s.host(&agent.host).unwrap().find(&agent.id).unwrap());
+    let card = crate::ui::psycho::onboarding::agent_step(&s, h, b, false).proposal.expect("the card");
+    assert_eq!(card.files.len(), 3, "{:?}", card.files);
+    assert!(card.files.iter().all(|l| !l.chars().any(|c| c.is_control() || c == '\u{202E}')), "{:?}", card.files);
+    assert!(
+        card.files.iter().any(|l| l.starts_with(".git/config ") && l.len() > ".git/config ".len()),
+        "why not: {:?}",
+        card.files
+    );
+    says(&scene(stage()), &["3 edited files are copied into it", "roles/a.json"]);
+
+    // A stale card is refused: the agent rewrote the proposal after it was drawn.
+    let shown = card.signature.clone();
+    assert!(!shown.is_empty());
+    let mut changed = ready("lab-manager");
+    changed.job = "something else entirely".into();
+    s.onboarding.set_proposal(Some(changed));
+    s.act_onboarding(OnboardingAction::Create { shown: Some(shown) });
+    assert!(!s.onboarding.creating() && s.onboarding.created().is_none());
+    assert!(
+        s.onboarding.create_error().as_deref().is_some_and(|e| e.contains("changed")),
+        "{:?}",
+        s.onboarding.create_error()
+    );
+}
+
+/// What the agent wrote as a repository or a source is GitHub's `owner/name` or it is shown
+/// cleaned and refused.
+#[test]
+fn a_repository_or_source_that_is_not_github_s_is_cleaned_and_refused() {
+    use crate::features::onboarding::Proposal;
+    let parse = |repo: &str, factory: &str| {
+        Proposal::parse(&format!(
+            r#"{{"name":"m","repo":{},"factory":{},"job":"j","ready":true}}"#,
+            serde_json::json!(repo),
+            serde_json::json!(factory)
+        ))
+        .unwrap()
+    };
+    let good = parse("acme/web", "discobox-ai/factory-demo");
+    assert!(good.can_create());
+    let evil = parse("acme/we\u{202E}b\nSigned off", "evil\u{7} source");
+    assert!(!evil.can_create(), "not a repository");
+    for shown in [&evil.repo, &evil.factory] {
+        assert!(!shown.chars().any(|c| c.is_control() || c == '\u{202E}'), "{shown:?}");
+    }
+    assert!(!parse("acme/web", "not a source at all").can_create(), "a source nobody can start from");
+    assert!(parse("acme/web", "").can_create());
+}

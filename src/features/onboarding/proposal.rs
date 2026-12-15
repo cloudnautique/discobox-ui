@@ -106,8 +106,10 @@ impl Proposal {
                 })
                 .unwrap_or_default()
         };
+        // What isn't a GitHub `owner/name` is kept only to say so, cleaned and cut short: it is the
+        // agent's text, so it never reaches a card with control or bidi characters in it.
         let repo = text_of(&["repo", "repository", "project"]);
-        let repo = slug(&repo).unwrap_or(repo);
+        let repo = slug(&repo).unwrap_or_else(|| crate::activity::clean_text(&repo, 100));
         let slug_of = |keys: &[&str]| slug(&text_of(keys)).unwrap_or_default();
         let mut watch: Vec<String> = Vec::new();
         for key in ["watch", "watches", "watching", "repos", "repositories"] {
@@ -146,7 +148,7 @@ impl Proposal {
             job: crate::activity::clean_text(&text_of(&["job", "task", "goal", "work", "description"]), JOB_LIMIT),
             factory: {
                 let source = text_of(&["factory", "source", "template"]);
-                slug(&source).unwrap_or(source)
+                slug(&source).unwrap_or_else(|| crate::activity::clean_text(&source, 100))
             },
             watch,
             fork: slug_of(&["fork", "fork_repo", "forkRepo"]),
@@ -203,7 +205,12 @@ impl Proposal {
 
     /// *Create it* needs the manager named and the repository it works on.
     pub fn can_create(&self) -> bool {
-        self.ready && !self.name.is_empty() && !self.repo.is_empty()
+        // The repository must be GitHub's `owner/name`, and a source, if named, one the manager
+        // can start from: what the agent wrote that is neither is shown cleaned and refused.
+        self.ready
+            && !self.name.is_empty()
+            && slug(&self.repo).as_deref() == Some(self.repo.as_str())
+            && (self.factory.is_empty() || seed_slug(&self.factory).is_some())
     }
 }
 
@@ -268,14 +275,15 @@ impl Onboarding {
         let p = self.proposal.as_ref().filter(|p| p.can_create())?;
         (self.created.is_none() && self.agent.is_some()).then(|| {
             format!(
-                "{}\u{1}{}\u{1}{}\u{1}{}\u{1}{}\u{1}{}\u{1}{}",
+                "{}\u{1}{}\u{1}{}\u{1}{}\u{1}{}\u{1}{}\u{1}{}\u{1}{}",
                 p.name,
                 p.repo,
                 p.job,
                 p.factory,
                 p.watch.join(","),
                 p.fork,
-                p.config_repo
+                p.config_repo,
+                p.files.join("\u{2}")
             )
         })
     }

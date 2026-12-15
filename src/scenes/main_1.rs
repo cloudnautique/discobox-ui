@@ -238,6 +238,28 @@ pub(super) const SCENES: Scenes<State> = &[
             diff: Some("-owner: you\n+owner: acme\n-  forkOwner: you-bot\n+  forkOwner: acme-bot\n".into()),
         });
     }),
+    ("shell-onboarding-proposal", |s| {
+        managers_scene(s, None);
+        s.jobs.set_inline(true);
+        s.open_onboarding(features::onboarding::Step::Harness);
+        s.run_harness_check("demo", "demo-harness");
+        for t in 0..30 {
+            s.tick(10.0 + f64::from(t));
+        }
+        s.onboarding.set_api_unavailable(true);
+        s.start_onboarding();
+        for t in 0..8 {
+            s.tick(60.0 + f64::from(t) * 5.0);
+        }
+        s.jobs.set_inline(false);
+        // A ready proposal with files, on the page's own card (the sheet dismissed).
+        s.onboarding.set_proposal(features::onboarding::Proposal::parse(
+            r#"{"name":"terraform-manager","repo":"acme/terraform-provider-acme","watch":["acme/terraform-provider-acme"],"self":"you/terraform-manager","files":["manager.yaml","roles/manager-request.json",".github/workflows/ci.yml"],"ready":true}"#,
+        ));
+        // The sheet opens once for it (a tick), and *Not now* leaves the card.
+        s.tick(900.0);
+        s.dismiss_proposal_sheet();
+    }),
     ("shell-pool-resources", |s| {
         managers_scene(s, None);
         s.jobs.set_inline(true);

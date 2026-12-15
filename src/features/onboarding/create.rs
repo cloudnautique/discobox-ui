@@ -59,12 +59,20 @@ impl Onboarding {
     /// tagged `manager`, `factory` and `repo`, with the Discobox API on. Once: pressing it again changes
     /// nothing, and after a failure it only finishes what failed (no second box). `hue` is the next
     /// in the managers' order; the GitHub choice is read, never changed, here.
-    pub fn create(&mut self, cx: &mut Cx, github: &Github, hue: &'static str) {
+    pub fn create(&mut self, cx: &mut Cx, github: &Github, hue: &'static str, shown: Option<&str>) {
         let (Some(proposal), Some(source)) = (self.proposal.clone().filter(Proposal::can_create), self.source()) else {
             return;
         };
         let agent = source.agent.clone();
         if self.creating || self.created.is_some() {
+            return;
+        }
+        // What was on screen is what is created: a proposal the agent rewrote since is shown again.
+        if let Some(shown) = shown
+            && self.ready_signature(&cx.view()).as_deref() != Some(shown)
+        {
+            self.create_error =
+                Some("The proposal changed while you were looking. Check it again, then create it.".into());
             return;
         }
         // A token to paste that isn't there, or a picked secret that has gone, waits.

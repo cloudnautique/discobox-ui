@@ -1562,7 +1562,7 @@ signIn: string, };
 /**
  * What a person can do on the onboarding pages (from the views).
  */
-export type OnboardingAction = { "kind": "choose", host: string, id: string, } | { "kind": "computer", host: string, } | { "kind": "adopt", } | { "kind": "continueOn", host: string, } | { "kind": "start", } | { "kind": "resume", } | { "kind": "create", } | { "kind": "openManager", };
+export type OnboardingAction = { "kind": "choose", host: string, id: string, } | { "kind": "computer", host: string, } | { "kind": "adopt", } | { "kind": "continueOn", host: string, } | { "kind": "start", } | { "kind": "resume", } | { "kind": "create", shown?: string, } | { "kind": "openManager", };
 
 export type PanelModel = { 
 /**
@@ -1822,7 +1822,16 @@ note?: string,
 /**
  * How copying the agent's edited files into the manager went.
  */
-filesNote?: string, github: GithubCard, };
+filesNote?: string, github: GithubCard, 
+/**
+ * The files the agent edited that will be copied into the manager, one line each, cleaned
+ * (a path that can't be copied says why). Shown before *Create it* uploads them.
+ */
+files: Array<string>, 
+/**
+ * What the card shows, for *Create it* to send back: a proposal that changed since isn't made.
+ */
+signature: string, };
 
 /**
  * One quota window's bar.

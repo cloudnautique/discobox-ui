@@ -96,6 +96,12 @@ function Proposal({ p, agent, computer }: { p: ProposalCard; agent: string; comp
       {p.factory !== "" && <Fact k="Source" v={p.factory} />}
       {p.job !== "" && <Fact k="Standing job" v={p.job} />}
       <Fact k="Created by" v="You, in a box of its own" />
+      {!created && p.files.length > 0 && (
+        <col w="full" gap={4} key="onboarding-files">
+          <text {...T.caption} color="text-secondary">{`${p.files.length} edited ${p.files.length === 1 ? "file is" : "files are"} copied into it`}</text>
+          <col w="full" gap={2}>{p.files.map((f) => <text size={11} color="text" wrap selectable>{f}</text>)}</col>
+        </col>
+      )}
       <Github g={p.github} created={created} />
       {created ? (
         <col w="full" gap={8}>
@@ -109,7 +115,7 @@ function Proposal({ p, agent, computer }: { p: ProposalCard; agent: string; comp
       ) : (
         <col w="full" gap={8}>
           <row gap={8}>
-            <Btn k="onboarding-create" kind="primary" disabled={p.state === "creating"} onPress={() => dispatch({ type: "onboarding", action: { kind: "create" } })}>{p.state === "creating" ? "Creating…" : p.note !== undefined ? "Try again" : "Create it"}</Btn>
+            <Btn k="onboarding-create" kind="primary" disabled={p.state === "creating"} onPress={() => dispatch({ type: "onboarding", action: { kind: "create", shown: p.signature } })}>{p.state === "creating" ? "Creating…" : p.note !== undefined ? "Try again" : "Create it"}</Btn>
           </row>
           {p.note !== undefined && <text {...T.caption} color="accent" wrap>{p.note}</text>}
           <text {...T.caption} wrap>{`Proposed by ${agent}${computer !== undefined ? ` on ${computer}` : ""}. Discobox creates it as you; the agent can’t create boxes.`}</text>
@@ -147,7 +153,7 @@ function HandOverCard({ h }: { h: HandOver }) {
       {h.files.length > 0 && (
         <col w="full" gap={4}>
           <text {...T.caption} color="text-secondary">{`Files it changes in its copy (${h.files.length})`}</text>
-          <text size={11} color="text" wrap selectable>{h.files.join("\n")}</text>
+          <col w="full" gap={2}>{h.files.map((f) => <text size={11} color="text" wrap selectable>{f}</text>)}</col>
         </col>
       )}
       <text {...T.caption} wrap>A copy of the manager repository is public if its repository is, so manager.yaml must hold no personal data.</text>
