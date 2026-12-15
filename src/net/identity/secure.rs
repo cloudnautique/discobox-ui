@@ -282,7 +282,19 @@ impl Error {
     /// A locked or refusing store, an invalid key and an unconfirmed write may all hold the
     /// enrolled key, so a new one would be a stranger to the server.
     fn may_mint(&self) -> bool {
-        matches!(self, Self::Store(keyring::Error::PlatformFailure(_)) | Self::Lock(_) | Self::Write { .. })
+        self.may_mint_on(cfg!(any(target_os = "macos", target_os = "windows")))
+    }
+
+    /// `keychain`: the platform's store is always there (macOS Keychain, Windows Credential
+    /// Manager). There `PlatformFailure` is the catch-all for a cancelled or denied prompt, which
+    /// leaves the enrolled key in the store, so it never means "no store"; only on the platforms
+    /// whose store is a service that may not be running (Linux's secret service) does it.
+    fn may_mint_on(&self, keychain: bool) -> bool {
+        match self {
+            Self::Store(keyring::Error::PlatformFailure(_)) => !keychain,
+            Self::Lock(_) | Self::Write { .. } => true,
+            _ => false,
+        }
     }
 
     /// The step it failed in, with the message to show.
@@ -329,6 +341,14 @@ impl std::fmt::Display for Error {
 mod tests {
     use super::*;
     use ed25519_dalek::pkcs8::{EncodePrivateKey, spki::der::pem::LineEnding};
+
+    #[test]
+    fn a_refusing_keychain_never_mints_a_second_identity_but_a_missing_secret_service_may() {
+        let refused = || Error::Store(keyring::Error::PlatformFailure("denied".into()));
+        assert!(!refused().may_mint_on(true), "macOS/Windows: PlatformFailure is a refusal, not 'no store'");
+        assert!(refused().may_mint_on(false), "Linux: the secret service isn't running");
+        assert!(!Error::Invalid.may_mint_on(false) && !Error::Invalid.may_mint_on(true));
+    }
 
     fn mock_entry() -> Entry {
         Entry::new_with_credential(Box::new(keyring::mock::MockCredential::default()))
