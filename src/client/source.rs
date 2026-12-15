@@ -252,13 +252,15 @@ fn describe_failure(url: &str, stderr: &str) -> String {
         .map(|rest| rest.trim_start_matches(['/', ':']))
         .filter(|rest| github && !rest.is_empty())
         .unwrap_or(url);
-    if lower.contains("not found") || lower.contains("does not exist") || lower.contains("error: 404") {
+    let missing = lower.contains("not found") || lower.contains("does not exist") || lower.contains("error: 404");
+    // GitHub says "not found" for a private repository this computer can't see, too.
+    if missing && !github {
         return format!("{name} doesn’t exist. Create it or drop it from the proposal.");
     }
     let needs_sign_in = lower.contains("could not read username")
         || lower.contains("authentication failed")
         || lower.contains("terminal prompts disabled");
-    if needs_sign_in && github {
+    if (needs_sign_in || missing) && github {
         return format!(
             "{name} doesn’t exist on GitHub, or it’s private and Git on this computer can’t sign in to it. \
              Create it or drop it from the proposal."
@@ -410,9 +412,14 @@ mod tests {
             "discobox-ai/test-manager-config doesn’t exist on GitHub, or it’s private and Git on this computer \
              can’t sign in to it. Create it or drop it from the proposal."
         );
+        // GitHub's "not found" is also what a private repository answers: never a flat "doesn't exist".
         assert_eq!(
             describe_failure(url, "remote: Repository not found.\nfatal: repository 'x' not found"),
-            "discobox-ai/test-manager-config doesn’t exist. Create it or drop it from the proposal."
+            describe_failure(url, gh)
+        );
+        assert_eq!(
+            describe_failure("https://git.example/x.git", "fatal: repository 'x' not found"),
+            "https://git.example/x.git doesn’t exist. Create it or drop it from the proposal."
         );
         let other = describe_failure("https://git.example/x.git", "fatal: unable to access: Could not resolve host");
         assert!(other.starts_with("Couldn’t read https://git.example/x.git: fatal: unable to access"), "{other}");
