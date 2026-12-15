@@ -97,9 +97,8 @@ impl State {
         self.shell_operations.retain(|target, _| target.host != host);
         if self.host(host).is_some() {
             self.close_interrupted_approval(host);
-            if !disconnected && let Some(details) = self.details.as_mut().filter(|d| d.target.host == host) {
-                details.loading_execs = false;
-                details.loading_screen = false;
+            if !disconnected {
+                self.details.connection_replaced(host);
             }
         }
     }
@@ -109,7 +108,7 @@ impl State {
         if self.selected.as_ref().is_some_and(|r| self.host(&r.host).is_none()) {
             self.selected = None;
             self.live_selection = None;
-            self.details = None;
+            self.details.clear();
         }
         if self.prefs.scope.as_ref().is_some_and(|id| self.host(id).is_none()) {
             self.prefs.scope = None;

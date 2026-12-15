@@ -127,7 +127,7 @@ impl State {
             self.restore_agent_layout();
         } else if let Some(target) = self.selected.clone() {
             self.task_rail.maximized =
-                Some(Maximized { target, exec: self.details.as_ref().and_then(|d| d.exec.clone()) });
+                Some(Maximized { target, exec: self.details.current().and_then(|d| d.exec.clone()) });
             self.request_agent_focus();
         }
     }
@@ -137,7 +137,7 @@ impl State {
         if let Some(saved) = self.task_rail.maximized.take()
             && self.selected.as_ref() == Some(&saved.target)
             && let Some(exec) =
-                saved.exec.filter(|id| self.details.as_ref().is_some_and(|d| d.execs.iter().any(|e| &e.id == id)))
+                saved.exec.filter(|id| self.details.current().is_some_and(|d| d.execs.iter().any(|e| &e.id == id)))
         {
             self.show_terminal(&exec);
         }
@@ -145,7 +145,7 @@ impl State {
 
     pub fn request_agent_focus(&mut self) {
         self.task_rail.focus_agent = self.selected.clone();
-        if let Some(d) = self.details.as_ref().filter(|d| Some(&d.target) == self.selected.as_ref())
+        if let Some(d) = self.details.current().filter(|d| Some(&d.target) == self.selected.as_ref())
             && let Some(id) = d.terminals().into_iter().find(|e| e.is_harness()).map(|e| e.id.clone())
         {
             self.show_terminal(&id);
@@ -163,7 +163,7 @@ impl State {
             self.task_rail.focus_agent = None;
             return false;
         }
-        let Some(d) = self.details.as_ref().filter(|d| &d.target == target && (d.loaded || d.error.is_some())) else {
+        let Some(d) = self.details.current().filter(|d| &d.target == target && (d.loaded || d.error.is_some())) else {
             return false;
         };
         if let Some(agent) = d.terminals().into_iter().find(|e| e.is_harness()).map(|e| e.id.clone()) {
@@ -175,7 +175,7 @@ impl State {
 
     pub fn close_task_pane(&mut self) {
         self.task_rail.surface = Surface::Tasks;
-        if self.details.as_ref().is_some_and(|d| {
+        if self.details.current().is_some_and(|d| {
             Some(&d.target) == self.selected.as_ref()
                 && d.agent().is_some_and(|agent| d.exec.as_deref() != Some(agent.id.as_str()))
         }) {

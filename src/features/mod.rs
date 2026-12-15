@@ -2,6 +2,7 @@
 
 pub mod approvals;
 pub mod boxes;
+pub mod details;
 pub mod github;
 pub mod harness;
 pub mod home;

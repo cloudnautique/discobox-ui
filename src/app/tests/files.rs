@@ -20,7 +20,7 @@ fn files_switch_to_the_selected_boxes_workdir_after_details_arrive() {
 
     s.select(second);
     s.tick(1.0);
-    assert!(!s.details.as_ref().unwrap().loaded);
+    assert!(!s.details.current().unwrap().loaded);
     assert!(s.files.loading);
     assert!(s.files.entries.is_empty());
     assert!(s.files.error.is_none());
@@ -60,14 +60,22 @@ fn files_open_workspace_when_exec_details_have_no_primary_workdir_or_fail() {
         let mut s = demo();
         let target = r("demo-ui");
         s.select(target.clone());
-        s.details = None;
+        s.details.clear();
         s.tick(0.0);
         s.jobs.drain(); // Replace the demo exec listing with this case's reply.
         s.toggle_files();
         assert!(s.files.loading);
 
-        let details = s.details.as_ref().unwrap();
-        s.apply(Msg::Execs { target, generation: details.generation, revision: details.exec_revision, result }, 0.0);
+        let details = s.details.current().unwrap();
+        s.apply(
+            Msg::from(DetailsMsg::Execs {
+                target,
+                generation: details.generation,
+                revision: details.exec_revision(),
+                result,
+            }),
+            0.0,
+        );
         s.tick(0.0);
         s.tick(0.0);
         assert!(!s.files.loading && s.files.loaded, "{case} should fall back to a workspace listing");

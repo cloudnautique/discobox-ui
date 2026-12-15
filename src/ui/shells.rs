@@ -16,7 +16,7 @@ pub fn toolbar(s: &State, p: &Palette) -> El {
     }
     let count = s
         .details
-        .as_ref()
+        .current()
         .filter(|d| Some(&d.target) == s.selected.as_ref())
         .map_or(0, |d| d.execs.iter().filter(|e| e.is_shell()).count());
     let title = if count == 0 { "New shell".into() } else { format!("Shells · {count}") };
@@ -29,7 +29,7 @@ pub fn toolbar(s: &State, p: &Palette) -> El {
 }
 
 pub fn panes(s: &State, b: &Sandbox, p: &Palette) -> El {
-    let details = s.details.as_ref().filter(|d| Some(&d.target) == s.selected.as_ref());
+    let details = s.details.current().filter(|d| Some(&d.target) == s.selected.as_ref());
     let agent = agent_pane(s, b, details, p);
     if s.agent_maximized() {
         return agent;
@@ -211,14 +211,14 @@ fn shell_menu(s: &State, id: &str) -> PopupMenu {
         PopupMenu::new().item(PopupItem::new("select", "Select Tab")).item(PopupItem::new("rename", "Rename Tab…"));
     if s.shell_layout().is_some_and(|l| l.visible().len() > 1) {
         menu = menu.item(PopupItem::new("merge", "Merge into Tabs"));
-    } else if let Some(d) = &s.details {
+    } else if let Some(d) = s.details.current() {
         for e in d.execs.iter().filter(|e| e.is_shell() && e.id != id) {
             menu = menu.item(PopupItem::new(format!("split:{}", e.id), format!("Split with {}", s.shell_title(e))));
         }
     }
     let close_title = s
         .details
-        .as_ref()
+        .current()
         .and_then(|d| d.execs.iter().find(|e| e.id == id))
         .map_or("Close".into(), |e| format!("Close {}", s.shell_title(e)));
     menu.item(PopupItem::new("close", close_title).enabled(s.can_close_shell(id)))
@@ -248,7 +248,7 @@ fn split_menu(s: &State, tx: &mut Tx) {
             .item(PopupItem::new("stack", "Stack Shells").checked(!layout.side_by_side))
             .item(PopupItem::new("side", "Shells Side by Side").checked(layout.side_by_side));
     } else {
-        if let Some(d) = &s.details {
+        if let Some(d) = s.details.current() {
             for other in d.execs.iter().filter(|e| e.is_shell() && e.id != id) {
                 menu = menu.item(PopupItem::new(
                     format!("split:{}", other.id),
@@ -342,7 +342,7 @@ fn read_preview<'a>(d: &'a Details, exec: &Exec) -> ReadPreview<'a> {
 }
 
 fn read_caption(s: &State, e: &Exec, screen: Option<&Screen>, p: &Palette) -> El {
-    if s.terminal().is_some() && s.details.as_ref().and_then(Details::shown).is_some_and(|shown| shown.id == e.id) {
+    if s.terminal().is_some() && s.details.current().and_then(Details::shown).is_some_and(|shown| shown.id == e.id) {
         return el();
     }
     let Some(screen) = screen else { return el() };

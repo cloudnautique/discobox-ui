@@ -48,7 +48,7 @@ impl State {
         }
         let (target, exec) = match slot {
             Slot::Workspace => {
-                let details = self.details.as_ref().filter(|d| {
+                let details = self.details.current().filter(|d| {
                     Some(&d.target) == self.selected.as_ref() && Some(&d.target) == self.live_selection.as_ref()
                 })?;
                 (&details.target, details.shown()?)
@@ -117,7 +117,7 @@ impl State {
                 }
                 let ended = self
                     .details
-                    .as_ref()
+                    .current()
                     .filter(|d| d.target == pane.scope.target && d.loaded)
                     .is_some_and(|d| !d.execs.iter().any(|e| e.id == pane.scope.exec && e.is_running()));
                 // Task sessions keep workers awake only while their terminal is open.
@@ -176,7 +176,7 @@ impl State {
         match slot {
             Slot::Workspace => self.selected.as_ref().filter(|target| {
                 Some(*target) == self.live_selection.as_ref()
-                    && self.details.as_ref().is_none_or(|d| &d.target != *target || !d.loaded && d.error.is_none())
+                    && self.details.current().is_none_or(|d| &d.target != *target || !d.loaded && d.error.is_none())
             }),
             Slot::Task => match &self.task_rail.surface {
                 Surface::Task(pane)
@@ -256,7 +256,7 @@ impl State {
                     pane.scope.exec,
                     self.selected.as_ref() == Some(&pane.scope.target),
                     self.live_selection.as_ref() == Some(&pane.scope.target),
-                    self.details.as_ref().and_then(|d| d.shown()).map(|e| (e.id.clone(), e.tty, e.is_running()))
+                    self.details.current().and_then(|d| d.shown()).map(|e| (e.id.clone(), e.tty, e.is_running()))
                 ),
             );
             return None;

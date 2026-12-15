@@ -192,7 +192,7 @@ impl State {
         if self.files.visible
             && self.files.source.is_empty()
             && let Some(identity) = &self.files.identity
-            && let Some(details) = self.details.as_ref().filter(|d| {
+            && let Some(details) = self.details.current().filter(|d| {
                 d.target == identity.target && d.generation == identity.generation && (d.loaded || d.error.is_some())
             })
         {

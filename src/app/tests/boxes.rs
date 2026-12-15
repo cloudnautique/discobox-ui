@@ -40,7 +40,7 @@ fn new_box_creates_and_opens_a_demo_manager_with_the_selected_repository() {
     assert_eq!(b.discobox_api, Some(true));
     assert_eq!(b.repository().as_deref(), Some("example/project"));
     assert_eq!(s.hosts[0].boxes.len(), 7);
-    let screen = s.details.as_ref().unwrap().screen.as_ref().unwrap();
+    let screen = s.details.current().unwrap().screen.as_ref().unwrap();
     assert!(screen.lines.iter().any(|line| line.contains("Review the new layout.")));
 }
 

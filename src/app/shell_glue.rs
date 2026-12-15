@@ -273,9 +273,9 @@ mod tests {
         for t in 8..16 {
             s.tick(f64::from(t));
         }
-        let d = s.details.as_ref().expect("details of the open box");
+        let d = s.details.current().expect("details of the open box");
         assert!(d.error.is_some(), "the refusal is shown");
-        assert!(d.next_execs >= 300.0, "its terminals are asked again in minutes: {}", d.next_execs);
+        assert!(d.next_execs() >= 300.0, "its terminals are asked again in minutes: {}", d.next_execs());
     }
 
     #[test]

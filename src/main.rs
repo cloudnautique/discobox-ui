@@ -1454,7 +1454,7 @@ fn main() {
             }),
             ("terminal-saved", |s| {
                 demo_box_scene(s, "demo-ui");
-                if let Some(details) = &s.details {
+                if let Some(details) = s.details.current() {
                     let mut execs = details.execs.clone();
                     for exec in &mut execs {
                         exec.status = "exited".into();
@@ -1791,10 +1791,7 @@ fn main() {
             }),
             ("stopped-without-snapshot", |s| {
                 demo_box_scene(s, "demo-api");
-                if let Some(details) = &mut s.details {
-                    details.screen = None;
-                    details.screen_error = Some("No saved terminal screen".into());
-                }
+                s.details.without_saved_screen("No saved terminal screen");
             }),
             ("commands", |s| {
                 demo_scene(s);

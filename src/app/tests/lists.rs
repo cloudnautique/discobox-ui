@@ -490,5 +490,5 @@ fn the_chooser_opens_a_stopped_box_on_its_saved_screen() {
     assert!(s.chooser.is_none());
     assert_eq!(s.selected.as_ref(), Some(&r("demo-api")));
     assert_eq!(s.selected_box().unwrap().1.lifecycle(), Lifecycle::Stopped);
-    assert!(s.details.as_ref().unwrap().screen.as_ref().unwrap().exited);
+    assert!(s.details.current().unwrap().screen.as_ref().unwrap().exited);
 }

@@ -9,6 +9,7 @@ mod approvals_glue;
 pub mod audit_tools;
 mod box_selection;
 mod boxes_glue;
+mod details_glue;
 pub mod editor;
 mod harness_glue;
 mod home_glue;
@@ -22,14 +23,15 @@ mod sidebar_glue;
 pub mod task_rail;
 pub(crate) mod terminal;
 
-use crate::client::{ClientError, Operation, Request, decode};
+use crate::client::ClientError;
 use crate::features::onboarding;
 use crate::jobs::{Jobs, Scope};
 pub mod pool_resources;
+pub use crate::features::details::Details;
 pub use crate::features::hosts::{Connection, Host, HostMsg};
 pub use crate::features::sidebar::{ActivityFilter, InboxFilter, SidebarMode, SidebarRow, natural_cmp};
 use crate::keys::{AppShortcuts, CommandBindings, Leader};
-use crate::model::{Exec, ExecList, Lifecycle, Sandbox, Screen};
+use crate::model::{Lifecycle, Sandbox};
 use crate::prefs::{Grouping, Prefs};
 use crate::work::{self};
 use rune::TextEdit;
@@ -40,12 +42,12 @@ use std::rc::Rc;
 /// A selected scope re-reads an inventory older than this.
 const STALE_SECONDS: f64 = 5.0;
 /// A read the server refused for this sign-in is asked again after this long.
-const REFUSED_SECONDS: f64 = 300.0;
+pub(crate) const REFUSED_SECONDS: f64 = 300.0;
 /// How long a box's first terminal read may take before the pane says so and offers Retry.
 /// How long a just-started box is read often for its harness, and how often.
-const BOOT_WINDOW: f64 = 90.0;
-const BOOT_POLL: f64 = 2.0;
-const EXECS_TIMEOUT: f64 = 20.0;
+pub(crate) const BOOT_WINDOW: f64 = 90.0;
+pub(crate) const BOOT_POLL: f64 = 2.0;
+pub(crate) const EXECS_TIMEOUT: f64 = 20.0;
 /// Preferences are written this long after the last change.
 const SAVE_DELAY: f64 = 0.6;
 
@@ -68,89 +70,6 @@ pub struct BoxRef {
 impl BoxRef {
     pub fn new(host: &str, id: &str) -> BoxRef {
         BoxRef { host: host.to_string(), id: id.to_string() }
-    }
-}
-
-/// The selected box's terminals and the screen of the one shown. Screens are read with
-/// `/screen`, which never attaches, resizes, wakes a box or counts as activity.
-pub struct Details {
-    pub previews: std::collections::HashMap<String, shells::Preview>,
-    pub(crate) generation: u64,
-    pub target: BoxRef,
-    pub execs: Vec<Exec>,
-    pub loaded: bool,
-    pub error: Option<String>,
-    /// The server refused the read: who is asking isn't allowed, so asking again won't help.
-    pub error_refused: bool,
-    /// The terminal shown (a concrete exec id).
-    pub exec: Option<String>,
-    pub screen: Option<Screen>,
-    pub screen_error: Option<String>,
-    running: bool,
-    loading_execs: bool,
-    /// When the read in flight began.
-    reading_since: f64,
-    exec_revision: u64,
-    loading_screen: bool,
-    next_execs: f64,
-    next_screen: f64,
-    /// A box just started is still booting until then: its terminal list is read again soon,
-    /// not at the idle cadence, until the harness shows as running.
-    booting_until: f64,
-}
-
-impl Details {
-    pub fn demo_exec_snapshot(&self, execs: Vec<Exec>) -> Msg {
-        Msg::Execs {
-            target: self.target.clone(),
-            generation: self.generation,
-            revision: self.exec_revision,
-            result: Ok(ExecList { execs, observed_at: None }),
-        }
-    }
-
-    pub fn is_saved_screen(screen: &Screen, exec: Option<&Exec>) -> bool {
-        screen.exited || screen.observed_at.is_some() || exec.is_some_and(|exec| !exec.is_running())
-    }
-
-    fn new(target: BoxRef, generation: u64, running: bool) -> Details {
-        Details {
-            target,
-            generation,
-            previews: Default::default(),
-            execs: Vec::new(),
-            loaded: false,
-            error: None,
-            error_refused: false,
-            exec: None,
-            screen: None,
-            screen_error: None,
-            running,
-            loading_execs: false,
-            reading_since: 0.0,
-            exec_revision: 0,
-            loading_screen: false,
-            next_execs: 0.0,
-            booting_until: 0.0,
-            next_screen: f64::INFINITY,
-        }
-    }
-
-    /// The terminal tabs: the agent first, then shells.
-    pub fn terminals(&self) -> Vec<&Exec> {
-        let mut v: Vec<&Exec> = self.execs.iter().filter(|e| e.id != "primary" && e.is_harness() && e.tty).collect();
-        v.sort_by_key(|e| !e.primary);
-        v.extend(self.execs.iter().filter(|e| e.is_shell()));
-        v
-    }
-
-    pub fn agent(&self) -> Option<&Exec> {
-        self.execs.iter().filter(|e| e.id != "primary" && e.is_harness() && e.tty).min_by_key(|e| !e.primary)
-    }
-
-    pub fn shown(&self) -> Option<&Exec> {
-        let id = self.exec.as_ref()?;
-        self.execs.iter().find(|e| &e.id == id)
     }
 }
 
@@ -194,18 +113,7 @@ pub enum Msg {
     Host(Scope, HostMsg),
     PoolResources(pool_resources::Target, pool_resources::Reply),
     Boxes(Box<crate::features::boxes::BoxesMsg>),
-    Execs {
-        target: BoxRef,
-        generation: u64,
-        revision: u64,
-        result: Result<ExecList, ClientError>,
-    },
-    Screen {
-        target: BoxRef,
-        generation: u64,
-        exec: String,
-        result: Result<Screen, ClientError>,
-    },
+    Details(Box<crate::features::details::DetailsMsg>),
     Terminal {
         scope: terminal::Scope,
         event: crate::client::attach::Event,
@@ -265,7 +173,7 @@ pub struct State {
     pub selected: Option<BoxRef>,
     /// The selection allowed to attach after a direct pick or a successful Start.
     pub(crate) live_selection: Option<BoxRef>,
-    pub details: Option<Details>,
+    pub(crate) details: crate::features::details::Following,
     pub task_rail: task_rail::TaskRail,
     terminal: Option<terminal::Pane>,
     terminal_cache: Vec<terminal::Pane>,
@@ -350,7 +258,7 @@ impl State {
             window_focused: true,
             selected: None,
             live_selection: None,
-            details: None,
+            details: Default::default(),
             task_rail: Default::default(),
             editor: Default::default(),
             extras: Default::default(),
@@ -566,6 +474,12 @@ impl State {
             Effect::BoxAction(target, action) => self.box_action(&target, action, None),
             Effect::Destroy(destruction) => self.boxing(|b, cx| b.destroy(cx, destruction)),
             Effect::BoxMade { host, generation, sandbox } => self.hosts.box_made(&host, generation, *sandbox),
+            Effect::EndLiveSelection => self.live_selection = None,
+            Effect::ReadStarted(host) => {
+                if let Some(h) = self.hosts.find_mut(&host) {
+                    h.reads.start();
+                }
+            }
             Effect::HostLink { host, disconnected } => self.host_link(&host, disconnected),
             Effect::InventoryRead { host, now } => {
                 self.reconcile_inventory_selection(&host);
@@ -826,20 +740,7 @@ impl State {
         at.extend(self.shell_wake());
         at.extend(self.desktops.next_wake(self.now));
         at.extend(self.file_drag_wake());
-        if let Some(d) = &self.details {
-            if !d.loading_execs && self.details_interval(false).is_some() {
-                at.push(d.next_execs);
-            }
-            if d.exec.is_some()
-                && !d.loading_screen
-                && !self.files_cover_terminal()
-                && !self.has_live_terminal()
-                && self.details_interval(true).is_some()
-                && d.next_screen.is_finite()
-            {
-                at.push(d.next_screen);
-            }
-        }
+        at.extend(self.details_wake());
         at.extend(self.action_sheet_wake());
         at.extend(self.extras_wake());
         at.extend(self.shell_preview_wake());
@@ -908,289 +809,12 @@ impl State {
                     }
                 }
             }
-            Msg::Execs { target, generation, revision, result } => {
-                let interval = self.details_interval(false).unwrap_or(f64::INFINITY);
-                let Some(d) = self
-                    .details
-                    .as_mut()
-                    .filter(|d| d.target == target && d.generation == generation && d.exec_revision == revision)
-                else {
-                    crate::diag::log("details", format!("{} execs result dropped as stale", target.id));
-                    return;
-                };
-                d.loading_execs = false;
-                d.next_execs = now + interval;
-                match result {
-                    Ok(list) => {
-                        let was_running = d.shown().is_some_and(Exec::is_running);
-                        d.execs = list.execs;
-                        d.loaded = true;
-                        // Just started and the harness isn't up yet: ask again soon, not in 30 s.
-                        if d.running && now < d.booting_until && !d.agent().is_some_and(Exec::is_running) {
-                            d.next_execs = now + BOOT_POLL;
-                        }
-                        d.error = None;
-                        d.error_refused = false;
-                        let keep = d.exec.as_ref().is_some_and(|id| d.execs.iter().any(|e| &e.id == id));
-                        if !keep {
-                            d.exec = d.agent().or_else(|| d.execs.iter().find(|e| e.is_shell())).map(|e| e.id.clone());
-                            d.loading_screen = false;
-                        }
-                        if !keep || (was_running && d.shown().is_some_and(|exec| !exec.is_running())) {
-                            d.screen = None;
-                            d.screen_error = None;
-                        }
-                        if d.screen.is_none() && (d.running || d.screen_error.is_none()) {
-                            d.next_screen = now;
-                        }
-                    }
-                    Err(e) => {
-                        d.error_refused = e.refused();
-                        if d.error_refused {
-                            d.next_execs = now + REFUSED_SECONDS;
-                        }
-                        d.error = Some(e.message);
-                    }
-                }
-                self.reconcile_shells();
-                self.tick_details(now, false);
-            }
-            Msg::Screen { target, generation, exec, result } => {
-                let interval = self.details_interval(true).unwrap_or(f64::INFINITY);
-                let Some(d) = self
-                    .details
-                    .as_mut()
-                    .filter(|d| d.target == target && d.generation == generation && d.exec.as_deref() == Some(&exec))
-                else {
-                    return;
-                };
-                d.loading_screen = false;
-                // A terminal that has ended, or a stopped box's saved screen, won't change.
-                let settled = !d.running || d.shown().is_none_or(|e| !e.is_running());
-                d.next_screen = if settled { f64::INFINITY } else { now + interval };
-                match result {
-                    Ok(screen) => {
-                        d.screen = Some(screen);
-                        d.screen_error = None;
-                    }
-                    Err(e) => d.screen_error = Some(e.message),
-                }
-            }
+            Msg::Details(message) => self.update_details(*message, now),
             Msg::Boxes(message) => self.update_boxes(*message),
         }
     }
 
     // ---- the selected box's terminals ------------------------------------------------------
-
-    /// How often the box's terminal list (`screen` false) or the shown screen is re-read.
-    /// Details are the active host's: never while hidden, and not under a paused policy.
-    pub fn details_interval(&self, screen: bool) -> Option<f64> {
-        let policy = self.prefs.discobox_refresh_policy;
-        if policy.manual || policy.pause_details {
-            return None;
-        }
-        match (self.presence, screen) {
-            (Presence::Hidden, _) => None,
-            (Presence::Focused, true) => Some(3.0),
-            (Presence::Visible, true) => Some(15.0),
-            (Presence::Focused, false) => Some(30.0),
-            (Presence::Visible, false) => Some(60.0),
-        }
-    }
-
-    /// Follow the selection, and read terminals and the screen when due.
-    fn tick_details(&mut self, now: f64, poll: bool) -> bool {
-        let mut changed = false;
-        let selection = self.selected.as_ref().and_then(|target| {
-            let host = self.host(&target.host)?;
-            Some((target, host.generation, host.find(&target.id).is_some_and(Sandbox::has_running_runtime)))
-        });
-        if self.details.as_ref().map(|d| (&d.target, d.generation))
-            != selection.map(|(target, generation, _)| (target, generation))
-        {
-            self.details =
-                selection.map(|(target, generation, running)| Details::new(target.clone(), generation, running));
-            changed = true;
-        } else if let (Some(d), Some((_, _, running))) = (&mut self.details, selection)
-            && d.running != running
-        {
-            if !running {
-                self.live_selection = None;
-            }
-            d.running = running;
-            d.booting_until = if running { now + BOOT_WINDOW } else { 0.0 };
-            d.exec_revision += 1;
-            d.loading_execs = false;
-            d.loaded = false;
-            d.error = None;
-            d.next_screen = now;
-            d.previews.clear();
-            changed = true;
-        }
-        if let Some(d) = self.details.as_mut()
-            && d.loading_execs
-            && !d.loaded
-            && d.error.is_none()
-            && now - d.reading_since > EXECS_TIMEOUT
-        {
-            // The read is still out. Say so instead of loading forever; the late answer is dropped.
-            crate::diag::log(
-                "details",
-                format!("{} execs read timed out after {EXECS_TIMEOUT} s: showing an error with Retry", d.target.id),
-            );
-            d.loading_execs = false;
-            d.exec_revision += 1;
-            d.error = Some(format!("This box's terminal didn\u{2019}t load within {EXECS_TIMEOUT:.0} seconds."));
-            d.error_refused = false;
-            d.next_execs = f64::INFINITY;
-            changed = true;
-        }
-        let Some(d) = &self.details else { return changed };
-        let target = d.target.clone();
-        let Some(h) = self.host(&target.host).filter(|h| h.connection.is_connected()) else {
-            crate::diag::log_changed(
-                &format!("details.skip.{}", target.id),
-                "details",
-                format!("{} not read: host {} is not connected", target.id, target.host),
-            );
-            return changed;
-        };
-        let Some(project) = h.project_id.clone() else {
-            crate::diag::log_changed(
-                &format!("details.skip.{}", target.id),
-                "details",
-                format!("{} not read: host {} has no project id yet", target.id, target.host),
-            );
-            return changed;
-        };
-        // A box can't open itself through the server: say so without asking it.
-        if self.own_box.as_deref() == Some(target.id.as_str()) {
-            let d = self.details.as_mut().unwrap();
-            if d.error.is_none() {
-                d.error = Some(crate::client::OWN_BOX.to_owned());
-                d.error_refused = true;
-                d.loaded = false;
-                changed = true;
-            }
-            return changed;
-        }
-        let client = h.client.clone();
-        let generation = h.generation;
-        // First reads and explicit refreshes are requested. Later reads are scheduled by the clock.
-        let first_execs = !d.loaded && d.error.is_none();
-        let first_screen = d.screen.is_none() && d.screen_error.is_none();
-        let execs_due =
-            !d.loading_execs && (first_execs || (self.details_interval(false).is_some() && now >= d.next_execs));
-        let screen = d.exec.clone().filter(|_| {
-            !self.has_live_terminal()
-                && !d.loading_screen
-                && (first_screen
-                    || (!self.files_cover_terminal() && self.details_interval(true).is_some() && now >= d.next_screen))
-        });
-        if execs_due {
-            let (c, t, p) = (client.clone(), target.clone(), project.clone());
-            let scheduled = poll && !first_execs;
-            let details = self.details.as_mut().unwrap();
-            details.loading_execs = true;
-            let revision = details.exec_revision;
-            details.reading_since = now;
-            if scheduled {
-                self.host_mut(&target.host).unwrap().reads.start();
-            }
-            crate::diag::log(
-                "details",
-                format!("{} execs read started (revision {revision}, scheduled {scheduled})", t.id),
-            );
-            self.jobs.spawn(move || {
-                let began = std::time::Instant::now();
-                let result = c
-                    .perform(&Request::new(Operation::Execs).project(p).sandbox(&t.id))
-                    .and_then(|body| decode::<ExecList>(Operation::Execs, &body));
-                crate::diag::log(
-                    "details",
-                    format!(
-                        "{} execs read finished after {} ms: {}",
-                        t.id,
-                        began.elapsed().as_millis(),
-                        match &result {
-                            Ok(list) => format!("ok, {} exec(s)", list.execs.len()),
-                            Err(e) => format!("error: {}", e.message),
-                        }
-                    ),
-                );
-                let host = t.host.clone();
-                let message = Msg::Execs { target: t, generation, revision, result };
-                Msg::ReadFinished { host, generation, scheduled, message: Box::new(message) }
-            });
-        }
-        if let Some(exec) = screen {
-            self.details.as_mut().unwrap().loading_screen = true;
-            let scheduled = poll && !first_screen;
-            if scheduled {
-                self.host_mut(&target.host).unwrap().reads.start();
-            }
-            self.jobs.spawn(move || {
-                let result = client
-                    .perform(&Request::new(Operation::Screen).project(project).sandbox(&target.id).exec(&exec))
-                    .and_then(|body| decode::<Screen>(Operation::Screen, &body));
-                let host = target.host.clone();
-                let message = Msg::Screen { target, generation, exec, result };
-                Msg::ReadFinished { host, generation, scheduled, message: Box::new(message) }
-            });
-        }
-        changed
-    }
-
-    /// Read the selected box's terminals again after a failed or timed-out read (the pane's Retry).
-    pub fn retry_details(&mut self) {
-        let now = self.now;
-        if let Some(d) = self.details.as_mut() {
-            d.loading_execs = false;
-            d.exec_revision += 1;
-            d.error = None;
-            d.error_refused = false;
-            d.loaded = false;
-            d.next_execs = now;
-        }
-        self.tick_details(now, false);
-    }
-
-    /// Show another terminal of the selected box.
-    pub fn show_terminal(&mut self, exec: &str) {
-        let Some(d) = self.details.as_mut() else { return };
-        if d.exec.as_deref() == Some(exec) {
-            return;
-        }
-        d.exec = Some(exec.to_string());
-        d.screen = None;
-        d.screen_error = None;
-        d.loading_screen = false;
-        let now = self.now;
-        self.tick_details(now, false);
-    }
-
-    #[cfg(test)]
-    fn cycle_terminal(&mut self, delta: isize) {
-        let Some(d) = &self.details else { return };
-        let ids: Vec<String> = d.terminals().iter().map(|e| e.id.clone()).collect();
-        if ids.is_empty() {
-            return;
-        }
-        let at = d.exec.as_ref().and_then(|x| ids.iter().position(|i| i == x)).unwrap_or(0) as isize;
-        let next = (at + delta).rem_euclid(ids.len() as isize) as usize;
-        self.show_terminal(&ids[next].clone());
-    }
-
-    /// Re-read the shown terminal now (its refresh button).
-    pub fn reload_screen(&mut self) {
-        if let Some(d) = self.details.as_mut() {
-            d.next_screen = 0.0;
-            d.next_execs = 0.0;
-            d.screen_error = None;
-        }
-        let now = self.now;
-        self.tick_details(now, false);
-    }
 
     // ---- selection -----------------------------------------------------------------------
 

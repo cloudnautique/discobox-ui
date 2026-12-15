@@ -520,7 +520,7 @@ fn terminal_key(s: &State, target: &crate::app::BoxRef) -> u64 {
     s.terminal().map(|t| (t.revision(), t.size().cols, t.size().rows)).hash(&mut h);
     format!("{:?}", s.terminal_status(slot)).hash(&mut h);
     s.previous_terminal(slot).is_some().hash(&mut h);
-    if let Some(d) = s.details.as_ref().filter(|d| &d.target == target) {
+    if let Some(d) = s.details.current().filter(|d| &d.target == target) {
         d.loaded.hash(&mut h);
         d.error.hash(&mut h);
         d.shown().map(|e| (&e.id, e.is_running())).hash(&mut h);

@@ -1,5 +1,7 @@
 use super::*;
-use crate::client::DemoClient;
+use crate::client::{DemoClient, Operation, Request};
+use crate::features::details::DetailsMsg;
+use crate::model::{Exec, ExecList};
 use std::sync::Arc;
 
 mod boxes;
