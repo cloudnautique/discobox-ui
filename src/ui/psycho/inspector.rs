@@ -226,7 +226,8 @@ pub(super) fn apply_services(s: &mut State, slot: Slot, action: Action, tx: Opti
         }
         Action::OpenPort { port, udp } if can_open => {
             let scheme = forward((port, udp))
-                .filter(|f| !f.report.is_desktop())
+                // The viewer shows a desktop served over HTTP; one over HTTPS opens in the browser.
+                .filter(|f| !(f.report.is_desktop() && f.report.protocol() == "http"))
                 .map(|f| f.report.protocol())
                 .filter(|proto| matches!(*proto, "http" | "https"));
             if let (Some(tx), Some(scheme)) = (tx, scheme) {

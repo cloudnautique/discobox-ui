@@ -181,6 +181,27 @@ fn the_desktop_port_opens_the_desktop() {
     assert!(rt.take_url_requests().is_empty(), "in the app, not the browser");
 }
 
+/// The app's viewer takes a desktop over HTTP only; one over HTTPS opens in the browser, from the
+/// rail and from the Services list.
+#[test]
+fn an_https_desktop_port_opens_in_the_browser() {
+    for (docked, prefix, part) in [(false, DESKTOP, ""), (true, "port-6900-false~", "/open")] {
+        let mut s = lab("demo-ui");
+        s.services.workspace_mut().forward_for_test(serde_json::json!({
+            "port": 6900, "protocol": "https", "serviceId": "ai.discobox.desktop",
+        }));
+        s.prefs.panel_docked = docked;
+        s.shell.set_panel_tab(PanelTab::Services);
+        let mut rt = runtime(s);
+        let (x, y) = find_port(&rt, prefix, part).expect("the desktop port");
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        rt.frame(1.0);
+        assert_eq!(rt.take_url_requests(), ["https://127.0.0.1:6900"], "{prefix}");
+        assert!(!rt.state.desktops.is_opening());
+    }
+}
+
 #[test]
 fn a_udp_port_copies_its_address_and_its_menu_only_copies() {
     let mut s = lab("demo-ui");
