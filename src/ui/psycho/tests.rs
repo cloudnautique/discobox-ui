@@ -5776,11 +5776,15 @@ mod new_shell {
         s.hosts[0].boxes.extend(
             serde_json::from_value::<Vec<crate::model::Sandbox>>(
                 serde_json::json!([{"id":"sbx_m","displayName":"triage",
-                "createdBySandboxId": agent.id, "discoboxApi": true,
+                "createdBySandboxId": agent.id, "parentSandboxId": agent.id, "discoboxApi": true,
                 "meta":{"tags":{"manager":""}},"runtime":{"state":"ready","displayState":"running"}}]),
             )
             .unwrap(),
         );
+        // Still the agent's child: it hasn't finished copying and released it, so it isn't offered.
+        assert!(s.find_handed_manager().is_none(), "not handed over while the agent still parents it");
+        s.hosts[0].boxes.iter_mut().find(|b| b.id == "sbx_m").unwrap().parent_sandbox_id = None;
+        assert!(s.find_handed_manager().is_some(), "handed over once it is released");
         s.tick(210.0);
         assert_eq!(s.shell.onboarding.created, Some(BoxRef::new(&host, "sbx_m")));
         says(&scene_of(&mut s), &["Manager created", "Open terraform-manager", "approve it once in Needs you"]);

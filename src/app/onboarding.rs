@@ -873,13 +873,16 @@ impl State {
     }
 
     /// The manager the onboarding box made and released: a `manager` box it created, not archived.
-    fn find_handed_manager(&self) -> Option<BoxRef> {
+    pub(crate) fn find_handed_manager(&self) -> Option<BoxRef> {
         let agent = self.shell.onboarding.agent.as_ref()?;
         let h = self.host(&agent.host)?;
         h.boxes
             .iter()
             .find(|b| {
                 b.created_by_sandbox_id.as_deref() == Some(agent.id.as_str())
+                    // Until the agent lets go of it, it is still its child: its files aren't all
+                    // there yet, and the person can't open it.
+                    && b.parent_sandbox_id.as_deref() != Some(agent.id.as_str())
                     && !b.is_archived()
                     && b.tag(super::managers::MANAGER_TAG).is_some()
             })
