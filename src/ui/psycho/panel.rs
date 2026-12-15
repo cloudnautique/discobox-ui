@@ -124,15 +124,26 @@ pub fn usage(s: &State, h: &Host, b: &Sandbox) -> UsageLine {
         })
         .collect();
     let session = reading.windows[0].used;
-    let pill = match reading.windows.get(1) {
-        Some(week) => format!("{short} {session:.0}% · 5h / {:.0}% wk", week.used),
-        None => format!("{short} {session:.0}% · 5h"),
-    };
-    let short = match reading.windows.get(1) {
-        Some(week) => format!("{session:.0}% / {:.0}%", week.used),
-        None => format!("{session:.0}%"),
-    };
+    let (pill, short) = pill_texts(&short, &reading.windows);
     UsageLine { pill, short, hot: session >= 75.0, title: format!("{name} usage"), empty: None, rows }
+}
+
+/// The pill's long and short text. The first window names itself ("5h" or "wk"), so a
+/// weekly-only reading is never called a 5-hour one.
+fn pill_texts(name: &str, windows: &[crate::features::usage::Window]) -> (String, String) {
+    let first = &windows[0];
+    let label = match first.title.as_str() {
+        "5-hour window" => "5h",
+        "Weekly" => "wk",
+        other => other,
+    };
+    match windows.get(1) {
+        Some(week) => (
+            format!("{name} {:.0}% · {label} / {:.0}% wk", first.used, week.used),
+            format!("{:.0}% / {:.0}%", first.used, week.used),
+        ),
+        None => (format!("{name} {:.0}% · {label}", first.used), format!("{:.0}%", first.used)),
+    }
 }
 
 /// The panel's tab, kept to the ones this workspace has: Workers and Activity are a manager's.
@@ -285,5 +296,27 @@ pub fn apply(s: &mut State, action: Action) {
         Action::Shell { action: ShellAction::TogglePanel {} } => s.toggle_panel(),
         Action::Shell { action: ShellAction::DockPanel { docked } } => s.dock_panel(docked),
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pill_texts;
+    use crate::features::usage::Window;
+
+    fn window(title: &str, used: f64) -> Window {
+        Window { title: title.into(), used, reset: None }
+    }
+
+    #[test]
+    fn a_weekly_only_reading_is_not_called_five_hour() {
+        let (pill, short) = pill_texts("Claude", &[window("Weekly", 40.0)]);
+        assert_eq!(pill, "Claude 40% · wk");
+        assert_eq!(short, "40%");
+        let (pill, _) = pill_texts("Claude", &[window("5-hour window", 10.0)]);
+        assert_eq!(pill, "Claude 10% · 5h");
+        let (pill, short) = pill_texts("Claude", &[window("5-hour window", 10.0), window("Weekly", 20.0)]);
+        assert_eq!(pill, "Claude 10% · 5h / 20% wk");
+        assert_eq!(short, "10% / 20%");
     }
 }
