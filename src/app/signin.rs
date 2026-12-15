@@ -71,6 +71,8 @@ pub struct SignIn {
     generation: u64,
     run: u64,
     reading: bool,
+    /// The latest read or save started. An answer that carries any other is a stale one.
+    op: u64,
     next: f64,
     started: f64,
     ending: Option<Ending>,
@@ -86,14 +88,18 @@ pub struct Flow {
 
 pub enum Update {
     Created { host: String, generation: u64, run: u64, result: Result<Box<Sandbox>> },
-    Changes { host: String, generation: u64, run: u64, result: Result<(String, Value)> },
-    Saved { host: String, generation: u64, run: u64, result: Result<()> },
+    Changes { host: String, generation: u64, run: u64, op: u64, result: Result<(String, Value)> },
+    Saved { host: String, generation: u64, run: u64, op: u64, result: Result<()> },
     Removed { host: String, generation: u64, run: u64, result: Result<()> },
 }
 
 impl SignIn {
     pub fn run(&self) -> u64 {
         self.run
+    }
+
+    pub fn op(&self) -> u64 {
+        self.op
     }
 
     pub fn target(&self) -> Option<BoxRef> {
@@ -168,6 +174,7 @@ impl State {
             generation,
             run,
             reading: false,
+            op: 0,
             next: 0.0,
             started: self.now,
             ending: None,
@@ -219,10 +226,20 @@ impl State {
             // The box we made, if we know it, still exists: it is kept, so nothing is left behind
             // and no second one is made, and the read it was waiting on is asked again.
             if let Some(flow) = self.shell.signin.current.as_mut().filter(|f| f.run == run) {
+                // Only the operation under way (the latest read or save) says anything about where
+                // the flow stands; an older answer from the old connection is just dropped.
+                let latest = match &update {
+                    Update::Changes { op, .. } | Update::Saved { op, .. } => *op == flow.op,
+                    _ => true,
+                };
+                if !latest {
+                    return;
+                }
                 flow.reading = false;
                 flow.next = 0.0;
                 let changed = "The connection changed.";
                 match (flow.phase, flow.box_id.is_some()) {
+                    (Phase::Saving, _) if !matches!(update, Update::Saved { .. }) => {}
                     (Phase::Saving, _) => {
                         flow.phase = Phase::Ready;
                         flow.error = Some((
@@ -289,6 +306,10 @@ impl State {
                     flow.error = Some((Retry::Start, format!("Couldn’t start the sign-in. {}", e.message)));
                 }
             },
+            // An answer to a read or save that is no longer the latest is dropped, whatever phase
+            // the flow is in now: a save that failed and was tried again must not be undone by the
+            // first one's late answer, nor a save under way reopened by an older read.
+            Update::Changes { op, .. } | Update::Saved { op, .. } if op != flow.op => {}
             Update::Changes { result, .. } => {
                 flow.reading = false;
                 if flow.phase != Phase::Signing && flow.phase != Phase::Ready {
@@ -371,12 +392,16 @@ impl State {
         };
         flow.phase = Phase::Saving;
         flow.error = None;
+        // Any read still in flight is now stale.
+        flow.op += 1;
+        flow.reading = false;
+        let op = flow.op;
         let mut request = Request::new(Operation::SaveHarnessChanges).project(project).sandbox(&box_id);
         request.harness_id = Some(harness);
         request.payload = Some(json!({"candidateId": candidate, "fingerprint": fingerprint}));
         self.jobs.spawn(move || {
             let result = client.perform(&request).map(drop);
-            Msg::SignIn(Box::new(Update::Saved { host, generation, run, result }))
+            Msg::SignIn(Box::new(Update::Saved { host, generation, run, op, result }))
         });
     }
 
@@ -564,6 +589,8 @@ impl State {
             return;
         }
         flow.reading = true;
+        flow.op += 1;
+        let op = flow.op;
         flow.next = now + POLL_SECONDS;
         let (host, harness, run) = (flow.host.clone(), flow.harness.clone(), flow.run);
         let Some(h) = self.host(&host) else { return };
@@ -576,7 +603,7 @@ impl State {
                 .perform(&request)
                 .and_then(|body| decode::<Value>(Operation::HarnessChanges, &body))
                 .map(|reply| (reply["fingerprint"].as_str().unwrap_or_default().to_owned(), reply["changes"].clone()));
-            Msg::SignIn(Box::new(Update::Changes { host, generation, run, result }))
+            Msg::SignIn(Box::new(Update::Changes { host, generation, run, op, result }))
         });
     }
 

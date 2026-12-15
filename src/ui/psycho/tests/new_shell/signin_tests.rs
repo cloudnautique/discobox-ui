@@ -247,6 +247,33 @@ fn a_save_with_the_computer_gone_does_not_stick_in_saving() {
     assert_eq!(signin_phase(&s), Some(crate::app::signin::Phase::Removing), "Cancel is still accepted");
 }
 
+/// A read that was in flight when *Save this sign-in* was pressed, answered late (from this
+/// connection or the one before a reconnect), must not reopen the save that is under way.
+#[test]
+fn a_late_read_never_reopens_a_save_under_way() {
+    let (mut s, mut t) = start_sign_in();
+    t = wait(&mut s, t, 3);
+    assert_eq!(signin_phase(&s), Some(crate::app::signin::Phase::Ready));
+    let (host, run) = (s.hosts[0].id.clone(), s.signin().unwrap().run());
+    let (generation, old_op) = (s.hosts[0].generation, s.signin().unwrap().op());
+    let pending = s.signin().unwrap().preview.clone().unwrap();
+    apply(&mut s, Action::SignInSave {}, None);
+    assert_eq!(signin_phase(&s), Some(crate::app::signin::Phase::Saving));
+    for gen_ in [generation, generation.wrapping_sub(1)] {
+        s.apply(
+            crate::app::Msg::SignIn(Box::new(crate::app::signin::Update::Changes {
+                host: host.clone(),
+                generation: gen_,
+                run,
+                op: old_op,
+                result: Ok(pending.clone()),
+            })),
+            t,
+        );
+        assert_eq!(signin_phase(&s), Some(crate::app::signin::Phase::Saving), "the save is still under way");
+    }
+}
+
 /// An answer lost to a reconnect keeps the sign-in box it was about: no second box is made.
 #[test]
 fn a_reconnect_keeps_the_sign_in_box_and_try_again_does_not_make_a_second() {
@@ -260,6 +287,7 @@ fn a_reconnect_keeps_the_sign_in_box_and_try_again_does_not_make_a_second() {
             host: host.clone(),
             generation: old,
             run,
+            op: s.signin().unwrap().op(),
             result: Err(crate::client::ClientError::new("gone")),
         })),
         t,
