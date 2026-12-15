@@ -5,6 +5,8 @@ pub struct CreatedReply {
     pub(super) generation: u64,
     /// Which server it was asked of (`Host::server_key`).
     pub(super) server: String,
+    /// The project it was asked in: a secret or a box made there belongs only there.
+    pub(super) project: String,
     /// The conversation the create was made from, and the proposal it approved.
     pub(super) source: Source,
     pub(super) proposal: Proposal,
@@ -100,6 +102,7 @@ impl Onboarding {
         let Some(harness) = h.find(&agent.id).and_then(|b| b.config.harness_config_id.clone()) else { return };
         let Some(project) = h.project_id().map(str::to_owned) else { return };
         let (host, generation, server) = (h.id().to_owned(), h.generation(), h.server_key());
+        let asked_in = project.clone();
         // The agent's edited files are read now, while its box still runs: it is archived once the
         // manager exists.
         let stage_from = (!proposal.files.is_empty()).then(|| {
@@ -150,6 +153,7 @@ impl Onboarding {
                 host,
                 generation,
                 server,
+                project: asked_in,
                 source,
                 proposal,
                 staged,
@@ -165,38 +169,38 @@ impl Onboarding {
         // What the create was made from decides where its result lands: only the conversation
         // still on screen takes the secret, the staged files and the page.
         let current = reply.source.attempt == self.attempt && self.owner.as_ref() == Some(&reply.source.agent);
+        // Whose answer it is: the server it was asked of, on the project it was asked in. A
+        // secret saved or a box made there belongs only there, so nothing of it is applied to
+        // another project's state, whatever it was (cx5:t2).
+        let live = cx
+            .host(&reply.host)
+            .filter(|h| h.server_key() == reply.server && h.project_id() == Some(reply.project.as_str()))
+            .map(|h| h.generation());
         if current {
             self.creating = false;
-            cx.emit(Effect::Github(Command::Created {
-                made: reply.made.clone(),
-                reach: crate::features::github::Reach::of(&reply.proposal),
-                wanted: self.reach(),
-                left_behind: reply.left_behind.clone(),
-            }));
+            if live.is_some() {
+                cx.emit(Effect::Github(Command::Created {
+                    made: reply.made.clone(),
+                    reach: crate::features::github::Reach::of(&reply.proposal),
+                    wanted: self.reach(),
+                    left_behind: reply.left_behind.clone(),
+                }));
+            }
         }
         // This desktop made the manager, whichever conversation is on screen (L9) and whatever
         // connection the answer came back on: the server did it, so it is recorded first (rule 1).
         if let Ok(b) = &reply.result {
             cx.record_made(reply.server.clone(), b.id.clone(), crate::ledger::Purpose::Manager);
         }
-        // The connection may have been replaced; the server is what matters. If the computer is
-        // gone (or another server answers to its name) the manager can't be shown, but the edited
-        // files are kept and the person is told, and nothing says "Create it" again as if none existed.
-        let Some(live) = cx.host(&reply.host).filter(|h| h.server_key() == reply.server).map(|h| h.generation()) else {
-            if reply.result.is_ok() {
-                self.note_orphaned(cx, true, false, &reply.proposal.name, &reply.made, &reply.staged);
-            }
+        // The connection may have been replaced; the server and project are what matter. If the
+        // computer is gone, or another server or project answers to its name, the manager can't
+        // be shown, but the edited files are kept and the person is told (it says so about the
+        // secret too), and nothing says "Create it" again as if none existed.
+        let Some(live) = live else {
+            let moved = cx.host(&reply.host).is_some_and(|h| h.server_key() == reply.server);
+            self.note_orphaned(cx, reply.result.is_ok(), moved, &reply.proposal.name, &reply.made, &reply.staged);
             return;
         };
-        // One ownership check, server and project, before anything is published or scheduled: a
-        // manager made in the project the computer was on is not listed, named or delivered in the
-        // one it is on now (cx4:t2).
-        if let Ok(b) = &reply.result
-            && cx.host(&reply.host).and_then(|h| h.project_id()) != Some(b.project_id.as_str())
-        {
-            self.note_orphaned(cx, true, true, &reply.proposal.name, &reply.made, &reply.staged);
-            return;
-        }
         if current && reply.staged.is_some() && reply.result.is_ok() {
             self.staged = reply.staged.clone();
         }

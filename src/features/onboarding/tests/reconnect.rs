@@ -70,6 +70,7 @@ fn creating(s: &mut State) -> (crate::features::onboarding::CreatedReply, std::p
         host: "demo".into(),
         generation: s.hosts[0].generation(),
         server: s.hosts[0].server_key(),
+        project: s.hosts[0].project_id().unwrap().to_owned(),
         source,
         tags: crate::features::onboarding::manager_tags(&p),
         proposal: p,
@@ -161,6 +162,26 @@ fn a_naming_retry_goes_only_to_the_project_the_box_was_made_in() {
     s.act_onboarding(crate::features::onboarding::OnboardingAction::Create { shown: s.confirmation() });
     assert_eq!(client.projects.lock().unwrap().as_slice(), [a], "nothing was sent to B");
     assert!(!s.onboarding.creating, "and nothing says it is under way");
+}
+
+/// cx5:t2. A secret saved in A, with the box made or not, is not adopted by B's GitHub state: the
+/// reply says what exists and the choice for B is untouched.
+#[test]
+fn a_secret_saved_in_another_project_is_not_kept_for_this_one() {
+    for failed in [false, true] {
+        let mut s = connected();
+        let (mut reply, _folder) = creating(&mut s);
+        reply.made = Some(("secret-a".into(), "github-a".into()));
+        if failed {
+            reply.result = Err(crate::client::ClientError::new("create refused"));
+        }
+        *s.hosts[0].project_id_mut() = Some("another-project".into());
+        s.apply_manager_created(reply);
+        assert!(s.github.made().is_none(), "failed {failed}: secret-a is not B's to retry with or delete");
+        assert!(!s.onboarding.creating, "failed {failed}");
+        let (note, _) = s.notice.clone().expect("it says what exists");
+        assert!(note.contains("github-a"), "failed {failed}: {note}");
+    }
 }
 
 /// The computer is gone when the create answers: the files are kept and the person is told.
