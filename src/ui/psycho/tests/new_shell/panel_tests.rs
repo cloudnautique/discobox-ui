@@ -32,7 +32,7 @@ fn scene_panel() {
     // A manager's panel adds Workers and Activity, and its Jobs.
     let mut s = open_box("demo-manager");
     // Before its box is read (Home may have read it already).
-    s.shell.manager_files.clear();
+    s.manager_files_by_box.clear();
     s.open_panel(PanelTab::Overview);
     let a11y = scene(s);
     says(&a11y, &["Workers", "Activity", "Workers", "Jobs", "No jobs yet.", "Triage 4 new issues", "Showing"]);

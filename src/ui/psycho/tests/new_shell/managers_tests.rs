@@ -13,7 +13,7 @@ fn scene_manager_tabs() {
     never_says(&overview, &["Agent terminal"]);
     // Before its box has been read, the pages say so rather than that nothing is there.
     let mut s = open_box("demo-manager");
-    s.shell.manager_files.clear();
+    s.manager_files_by_box.clear();
     s.set_manager_tab(ManagerTab::Reports);
     says(&scene(s), &["Reading its box…"]);
     let a11y = scene(manager_on(ManagerTab::Jobs));
@@ -145,7 +145,7 @@ fn a_manager_this_sign_in_does_not_lead_says_so_instead_of_claiming_it_is_empty(
 fn a_refused_read_of_a_managers_box_is_not_repeated_every_fifteen_seconds() {
     let mut s = refused();
     // Home asked first; this pins the manager page's own read.
-    s.shell.manager_files.clear();
+    s.manager_files_by_box.clear();
     s.select(BoxRef::new("demo", "demo-manager"));
     s.set_manager_tab(ManagerTab::Overview);
     s.tick(100.0);
@@ -215,7 +215,7 @@ fn a_manager_with_nothing_in_its_folders_says_so_and_a_stopped_one_is_not_read()
     // Stopped: nothing is asked of its box, and the page says it is stopped.
     let mut s = open_box("demo-manager");
     // What Home read while the manager ran.
-    s.shell.manager_files.clear();
+    s.manager_files_by_box.clear();
     for b in &mut s.hosts[0].boxes {
         if b.id == "demo-manager" {
             b.runtime.runtime_state = Some("stopped".into());

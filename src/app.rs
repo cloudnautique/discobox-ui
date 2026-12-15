@@ -537,6 +537,8 @@ pub struct State {
     notice_seen: Option<(String, (crate::app::shell::Page, Option<BoxRef>))>,
     pub boxes: crate::features::boxes::Boxes,
     pub home: crate::features::home::Home,
+    /// What each manager left in its own box (reports and wakes), by computer and box.
+    pub(crate) manager_files_by_box: std::collections::BTreeMap<(String, String), manager_files::ManagerFiles>,
     /// Boxes created with a repository, while the server takes their source, and why one failed.
     pub source_deliveries: std::collections::HashMap<BoxRef, new_box::SourceDelivery>,
     pub box_selection: Vec<BoxRef>,
@@ -629,6 +631,7 @@ impl State {
             notice_seen: None,
             boxes: Default::default(),
             home: Default::default(),
+            manager_files_by_box: Default::default(),
             source_deliveries: std::collections::HashMap::new(),
             box_selection: Vec::new(),
             box_selection_anchor: None,

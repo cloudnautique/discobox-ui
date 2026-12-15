@@ -154,7 +154,7 @@ async fn read(access: Access, want: Option<String>) -> Result<Read> {
 
 impl State {
     pub fn manager_files(&self, target: &BoxRef) -> Option<&ManagerFiles> {
-        self.shell.manager_files.get(&(target.host.clone(), target.id.clone()))
+        self.manager_files_by_box.get(&(target.host.clone(), target.id.clone()))
     }
 
     /// The selected manager's folders are on screen: one of its pages, or the panel.
@@ -169,7 +169,7 @@ impl State {
         let access =
             Access { client: host.client.clone(), project, sandbox: target.id.clone(), progress: Arc::new(|_| {}) };
         let generation = host.generation;
-        let Some(files) = self.shell.manager_files.get_mut(&(target.host.clone(), target.id.clone())) else { return };
+        let Some(files) = self.manager_files_by_box.get_mut(&(target.host.clone(), target.id.clone())) else { return };
         files.reading = true;
         files.next = now + EVERY;
         let want = files.selected.clone();
@@ -208,7 +208,7 @@ impl State {
         let Some(generation) = self.host(&target.host).map(|h| h.generation) else { return };
         let key = (target.host.clone(), target.id.clone());
         let files =
-            self.shell.manager_files.entry(key).or_insert_with(|| ManagerFiles { generation, ..Default::default() });
+            self.manager_files_by_box.entry(key).or_insert_with(|| ManagerFiles { generation, ..Default::default() });
         if files.generation != generation {
             *files = ManagerFiles { generation, ..Default::default() };
         }
@@ -235,14 +235,14 @@ impl State {
     pub fn set_manager_files_empty_for_test(&mut self, target: &BoxRef) {
         let generation = self.host(&target.host).map_or(0, |h| h.generation);
         let files = ManagerFiles { generation, loaded: true, next: f64::INFINITY, ..Default::default() };
-        self.shell.manager_files.insert((target.host.clone(), target.id.clone()), files);
+        self.manager_files_by_box.insert((target.host.clone(), target.id.clone()), files);
     }
 
     /// A report on the Reports page.
     pub fn select_manager_report(&mut self, path: &str) {
         let Some(target) = self.selected.clone().filter(|_| self.selected_manager().is_some()) else { return };
         let key = (target.host.clone(), target.id.clone());
-        let Some(files) = self.shell.manager_files.get_mut(&key) else { return };
+        let Some(files) = self.manager_files_by_box.get_mut(&key) else { return };
         if !files.reports.iter().any(|r| r.path == path) {
             return;
         }
@@ -260,7 +260,7 @@ impl State {
     pub(super) fn apply_manager_files(&mut self, reply: Reply) {
         let key = (reply.target.host.clone(), reply.target.id.clone());
         let current = self.host(&reply.target.host).map(|h| h.generation);
-        let Some(files) = self.shell.manager_files.get_mut(&key).filter(|f| Some(f.generation) == current) else {
+        let Some(files) = self.manager_files_by_box.get_mut(&key).filter(|f| Some(f.generation) == current) else {
             return;
         };
         files.reading = false;

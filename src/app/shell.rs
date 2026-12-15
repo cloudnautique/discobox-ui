@@ -8,7 +8,6 @@ use super::State;
 use crate::features::approvals::Key as ApprovalKey;
 use crate::prefs::ShellLayout;
 use serde::Deserialize;
-use std::collections::BTreeMap;
 
 /// What the sidebar's workspace area shows when no box is open.
 #[derive(Clone, Copy, Debug, Default, Hash, PartialEq, Eq)]
@@ -119,8 +118,6 @@ pub struct Shell {
     /// *Show N earlier steps* was pressed for this worker.
     pub steps_open: Option<super::BoxRef>,
     pub panel: Panel,
-    /// A manager's reports and wakes, by computer and box.
-    pub manager_files: BTreeMap<(String, String), super::manager_files::ManagerFiles>,
 }
 
 impl State {
