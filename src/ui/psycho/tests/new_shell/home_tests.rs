@@ -222,7 +222,13 @@ fn home_is_what_the_window_opens_on_and_its_buttons_lead_where_the_sidebars_do()
     // A request's Review opens the approval sheet on it.
     let mut rt = runtime(shell());
     let newest = rt.state.approvals.rows().last().unwrap().key.clone();
-    press(&mut rt, "home-card-review");
+    let rid = format!("{}-{}-{}", newest.host, newest.kind, newest.id);
+    // sec:t5: the card's controls are keyed by the request they were drawn for, so a press can
+    // never land on a different request that takes their place.
+    assert!(rt.find("home-card-review").is_none(), "no key shared by every request");
+    assert!(rt.find(&format!("home-card-review-{rid}")).is_some());
+    assert!(rt.find(&format!("home-card-review-{}-other", rid)).is_none());
+    press(&mut rt, &format!("home-card-review-{rid}"));
     assert!(rt.state.approvals.open());
     assert_eq!(rt.state.approvals.review().as_ref().map(|r| r.item().key.clone()), Some(newest));
     // The box in error opens.

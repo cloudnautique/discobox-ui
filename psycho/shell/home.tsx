@@ -108,8 +108,11 @@ function NeedCardView({ c }: { c: NeedCard }) {
   const g = c.go;
   const answer = (deny: boolean) => () => g.to === "request" && dispatch({ type: "approvals", action: { op: "answerInline", host: g.host, kind: g.kind, id: g.id, deny } });
   const review = go(g);
+  // Everything that answers is keyed by the request it was drawn for, so a press made on one
+  // request's controls can never land on the next request that takes their place.
+  const rid = g.to === "request" ? `${g.host}-${g.kind}-${g.id}` : "none";
   return (
-    <col key="home-needs-card" w="full" px={18} py={16} gap={10} radius={16} fill="surface" border="activity-attention" borderWidth={1.5}
+    <col key={`home-needs-card-${rid}`} w="full" px={18} py={16} gap={10} radius={16} fill="surface" border="activity-attention" borderWidth={1.5}
       shadow="disco-glow" role="region" label={c.title}>
       <row w="full" gap={14} align="center">
         <Avatar {...(c.avatar !== undefined ? { avatar: c.avatar } : { initials: "!" })} size={36} />
@@ -125,9 +128,9 @@ function NeedCardView({ c }: { c: NeedCard }) {
           )}
         </col>
         <row gap={8} align="center">
-          {c.inline && <Button key="home-card-deny" variant="ghost" disabled={busy} label={`Deny: ${c.title}`} onPress={answer(true)} title="Deny" />}
-          {review !== undefined && <Button key="home-card-review" variant={c.inline ? "secondary" : "primary"} disabled={busy} onPress={review} title="Review" />}
-          {c.inline && <Button key="home-card-allow" variant="primary" disabled={busy} label={`Allow once: ${c.title}`} onPress={answer(false)} title="Allow once" />}
+          {c.inline && <Button key={`home-card-deny-${rid}`} variant="ghost" disabled={busy} label={`Deny: ${c.title}`} onPress={answer(true)} title="Deny" />}
+          {review !== undefined && <Button key={`home-card-review-${rid}`} variant={c.inline ? "secondary" : "primary"} disabled={busy} onPress={review} title="Review" />}
+          {c.inline && <Button key={`home-card-allow-${rid}`} variant="primary" disabled={busy} label={`Allow once: ${c.title}`} onPress={answer(false)} title="Allow once" />}
         </row>
       </row>
       {busy && <text {...T.caption}>{c.busy === "deny" ? "Denying…" : "Allowing…"}</text>}
