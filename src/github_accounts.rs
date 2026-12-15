@@ -112,6 +112,9 @@ pub struct Accounts {
     pub removed_logins: Vec<String>,
     /// The offline demo's two Apps have been put in the list.
     demo_seeded: bool,
+    /// The computer these accounts were last shown for is the offline demo (kept while another
+    /// tab, which has no computer, is showing): nothing done to a demo's Apps is saved to disk.
+    pub on_demo: bool,
     /// Apps already asked about this visit, so a broken login asks once.
     probed: Vec<String>,
     /// Apps one background probe was told were gone. One answer is not enough to say so (a proxy,
@@ -138,6 +141,8 @@ pub struct Aftermath {
     /// It could only be saved as a new secret, replacing the old: boxes bound to the old one
     /// need binding again.
     pub rebind: bool,
+    /// The login was made on the offline demo's computer: nothing about it is remembered.
+    pub demo: bool,
     /// The App this login came through and its secret's name: linked once the save is known to
     /// have worked.
     pub link: Option<(String, String)>,
@@ -451,6 +456,9 @@ impl Accounts {
     /// forgotten at once, a sign-in begun there is called off, and no row of the old list can be
     /// acted on. Returns whether it changed, so the caller can drop the form's drafts too.
     pub fn sync_scope(&mut self, env: &Env) -> bool {
+        if env.project.is_some() {
+            self.on_demo = env.demo;
+        }
         if self.scope.as_ref() == env.scope() {
             return false;
         }
@@ -1009,7 +1017,7 @@ impl Accounts {
             }
             Update::Saved { scope, login, result, after } => {
                 // Kept for the computer it was saved on, whichever one is showing now.
-                if let (Ok(()), Some((client_id, name))) = (&result, &after.link) {
+                if let (Ok(()), Some((client_id, name)), false) = (&result, &after.link, after.demo) {
                     self.record_login(&scope.host, client_id, name);
                 }
                 if env.scope() != Some(&scope) {
@@ -1129,7 +1137,8 @@ impl Accounts {
                     .map(drop)
                     .map_err(|e| format!("Couldn’t save the login: {}", e.message))
             };
-            let mut after = Aftermath { link: Some((client_id, name)), ..Aftermath::default() };
+            let mut after =
+                Aftermath { link: Some((client_id, name)), demo: project.client.is_demo(), ..Aftermath::default() };
             let result = match again {
                 // A reconnect renews the secret it replaces where it is, so every box bound to it
                 // keeps its GitHub.
@@ -1417,6 +1426,39 @@ mod tests {
         assert_eq!(a.app_of("github-bot-x").map(|x| x.client_id.as_str()), Some("A"));
         a.remove_app("A");
         assert!(a.apps.is_empty() && a.card && a.setup == Setup::Start);
+    }
+
+    /// A login made on the offline demo (even the fallback demo of a launch with no usable
+    /// computer, when Settings is on a tab that has no computer) is never remembered, and the
+    /// demo's Apps never reach the preferences the real app reads.
+    #[test]
+    fn nothing_done_on_the_demo_is_remembered_whichever_tab_is_showing() {
+        let mut jobs = Jobs::<Update>::new();
+        jobs.set_inline(true);
+        let demo = env(project("demo", 1));
+        let mut a = Accounts::default();
+        a.show(&demo, &[], &mut jobs, |u| u);
+        assert!(a.on_demo, "shown for the demo computer");
+        a.apps_changed = false;
+        // Settings moves to General: no computer, so the env says nothing is demo.
+        let general = Env { project: None, demo: false, ..env(project("demo", 1)) };
+        let saved = Update::Saved {
+            scope: demo.scope().cloned().unwrap(),
+            login: "you".into(),
+            result: Ok(()),
+            after: Aftermath {
+                link: Some(("Iv23demo-you".into(), "github-you".into())),
+                demo: true,
+                ..Aftermath::default()
+            },
+        };
+        a.apply(&general, &mut jobs, |u| u, saved);
+        assert!(!a.apps_changed, "no link, so nothing to write to the preferences");
+        assert!(a.on_demo, "and it is still known to be the demo while no computer is showing");
+        // A real computer's tab clears it.
+        let real = Env { demo: false, ..env(project("real", 1)) };
+        a.sync_scope(&real);
+        assert!(!a.on_demo);
     }
 
     /// A GitHub host is GitHub's own, not one that merely ends in the same letters.

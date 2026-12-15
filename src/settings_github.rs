@@ -57,7 +57,7 @@ impl Settings {
         let changed = std::mem::take(&mut self.github.apps_changed);
         // The offline demo's Apps are made up (`Iv23demo-…`): whatever is done to them in the demo
         // is never written to the preferences file the real app reads, nor to this window's copy.
-        if changed && !self.github_env().demo {
+        if changed && !self.github_env().demo && !self.github.on_demo {
             let apps = self.github.apps.clone();
             let removed = self.github.removed_logins.clone();
             self.patch(move |p| {
