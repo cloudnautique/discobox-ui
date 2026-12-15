@@ -857,8 +857,8 @@ mod tests {
         for t in 0..4 {
             s.tick(50.0 + f64::from(t));
         }
-        assert!(s.shell.onboarding.agent.is_some(), "the box was made: {:?}", s.shell.onboarding.error);
-        assert!(s.shell.onboarding.error.is_none());
+        assert!(s.onboarding.agent.is_some(), "the box was made: {:?}", s.onboarding.error);
+        assert!(s.onboarding.error.is_none());
         assert_eq!(creates(&client), before + 1, "one box was asked for");
     }
 

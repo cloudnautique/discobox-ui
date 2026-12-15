@@ -18,7 +18,7 @@ fn fact(label: &str, value: &str, p: &Palette) -> El {
 }
 
 pub fn view(s: &State, p: &Palette) -> El {
-    let o = &s.shell.onboarding;
+    let o = &s.onboarding;
     let Some(proposal) = o.proposal.as_ref() else { return el() };
     let harness = o
         .agent
@@ -147,7 +147,7 @@ pub fn view(s: &State, p: &Palette) -> El {
         .child(el().grow(1.0))
         .child(button("proposal-not-now", "Not now", false, p).on_press(|s: &mut State| s.dismiss_proposal_sheet()))
         .child(button("proposal-create", label, true, p).default_button().on_press(|s: &mut State| {
-            if !s.shell.onboarding.creating {
+            if !s.onboarding.creating {
                 s.create_proposed_manager();
             }
         }));

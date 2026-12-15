@@ -110,11 +110,11 @@ fn a_replaced_secret_that_could_not_be_deleted_is_kept_and_reported() {
     let a = BoxRef::new("demo", &s.hosts[0].boxes.iter().find(|b| !b.is_archived()).unwrap().id);
     s.set_onboarding_agent(&a);
     let p = Proposal::parse(r#"{"name":"m","repo":"a/b","job":"j","ready":true}"#).unwrap();
-    s.apply_proposal(reply_for(&s, a.clone(), s.shell.onboarding.attempt, Some(p.clone())));
+    s.apply_proposal(reply_for(&s, a.clone(), s.onboarding.attempt, Some(p.clone())));
     s.github.set_choice(Choice::Paste);
     s.github.set_stale(vec![("sec_old".into(), "github-a-b".into())]);
     let source = s.onboarding_source().unwrap();
-    s.shell.onboarding.creating = true;
+    s.onboarding.creating = true;
     s.apply_manager_created(crate::app::onboarding::CreatedReply {
         host: "demo".into(),
         generation: s.hosts[0].generation,
@@ -135,7 +135,7 @@ fn a_replaced_secret_that_could_not_be_deleted_is_kept_and_reported() {
     assert!(why.contains("github-a-b") && why.contains("still on the server"), "{why}");
     // Retiring the new secret later (the proposal changes) must not drop the earlier one.
     let narrow = Proposal::parse(r#"{"name":"m","repo":"a/b","watch":["a/b","a/c"],"job":"j","ready":true}"#).unwrap();
-    s.apply_proposal(reply_for(&s, a.clone(), s.shell.onboarding.attempt, Some(narrow)));
+    s.apply_proposal(reply_for(&s, a.clone(), s.onboarding.attempt, Some(narrow)));
     let ids: Vec<_> = s.github.stale().iter().map(|(id, _)| id.as_str()).collect();
     assert_eq!(ids, ["sec_old", "sec_new"], "both are kept for replacement");
 }
@@ -155,12 +155,12 @@ fn a_failed_creates_late_secret_is_never_bound_to_a_changed_proposal() {
     s.set_onboarding_agent(&a);
     let wide = Proposal::parse(r#"{"name":"m","repo":"a/b","watch":["a/b","a/c"],"job":"j","ready":true}"#).unwrap();
     let narrow = Proposal::parse(r#"{"name":"m","repo":"a/b","job":"j","ready":true}"#).unwrap();
-    s.apply_proposal(reply_for(&s, a.clone(), s.shell.onboarding.attempt, Some(wide.clone())));
+    s.apply_proposal(reply_for(&s, a.clone(), s.onboarding.attempt, Some(wide.clone())));
     s.github.set_choice(Choice::Paste);
     let source = s.onboarding_source().unwrap();
-    s.shell.onboarding.creating = true;
+    s.onboarding.creating = true;
     // The narrower proposal is read while the create for the wide one is in flight.
-    s.apply_proposal(reply_for(&s, a.clone(), s.shell.onboarding.attempt, Some(narrow)));
+    s.apply_proposal(reply_for(&s, a.clone(), s.onboarding.attempt, Some(narrow)));
     s.apply_manager_created(crate::app::onboarding::CreatedReply {
         host: "demo".into(),
         generation: s.hosts[0].generation,

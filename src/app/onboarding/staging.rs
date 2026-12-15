@@ -192,7 +192,7 @@ impl State {
     /// The sheet-made manager runs: the files its agent edited are copied in, as the agent does
     /// itself when it makes the manager, so both ways end the same.
     pub(super) fn copy_staged_files(&mut self) {
-        let o = &self.shell.onboarding;
+        let o = &self.onboarding;
         let (Some(staged), Some(manager)) = (o.staged.clone(), o.created.clone()) else { return };
         if o.copying {
             return;
@@ -210,9 +210,9 @@ impl State {
         });
         let repo = checkout_dir(b.config.source.as_ref(), url.as_deref());
         let (host, generation) = (h.id.clone(), h.generation);
-        let attempt = self.shell.onboarding.attempt;
+        let attempt = self.onboarding.attempt;
         let (manager, kept) = (manager.clone(), staged.clone());
-        self.shell.onboarding.copying = true;
+        self.onboarding.copying = true;
         self.jobs.spawn(move || {
             let result = crate::net::transport::runtime().block_on(upload_staged(access, &staged, &repo));
             Msg::OnboardingFiles(Box::new(FilesReply { host, generation, manager, attempt, staged: kept, result }))
@@ -228,7 +228,7 @@ impl State {
         }
         // An upload for a conversation that was left says nothing to this one and frees nothing of
         // its own; if it failed, the files are kept for the person.
-        if reply.attempt != self.shell.onboarding.attempt {
+        if reply.attempt != self.onboarding.attempt {
             if let Err(e) = reply.result {
                 let path = reply.staged.keep();
                 self.notice = Some((
@@ -243,7 +243,7 @@ impl State {
             }
             return;
         }
-        let o = &mut self.shell.onboarding;
+        let o = &mut self.onboarding;
         o.copying = false;
         match reply.result {
             Ok(n) => {

@@ -39,7 +39,6 @@ impl State {
         let offered = self.offered_harnesses();
         let set_up = |o: &&Offered| o.config.configured != Some(false);
         let picked = self
-            .shell
             .onboarding
             .chosen
             .as_ref()
@@ -71,9 +70,9 @@ impl State {
             return;
         }
         self.remember_onboarding_computer(host);
-        self.shell.onboarding.picks += 1;
-        self.shell.onboarding.chosen = None;
-        self.shell.onboarding.note = None;
+        self.onboarding.picks += 1;
+        self.onboarding.chosen = None;
+        self.onboarding.note = None;
     }
 
     pub(super) fn remember_onboarding_computer(&mut self, host: &str) {
@@ -143,7 +142,7 @@ impl State {
             None if parts.is_empty() => "none: no box is named, tagged or recorded as onboarding".to_owned(),
             None => "none: every candidate was refused (see above)".to_owned(),
         };
-        let agent = self.shell.onboarding.agent.as_ref().map_or("-", |a| a.id.as_str());
+        let agent = self.onboarding.agent.as_ref().map_or("-", |a| a.id.as_str());
         format!(
             "resolve session_agent={agent} recorded={:?} candidates={} others={others} -> {decision}",
             self.prefs.onboarding_box,
@@ -161,13 +160,12 @@ impl State {
     /// Picks the harness on step 1. Not while its check is running.
     pub fn choose_onboarding_harness(&mut self, host: &str, id: &str) {
         let known = self.offered_harnesses().iter().any(|o| o.host == host && o.config.id == id);
-        let running =
-            self.shell.onboarding.chosen.as_ref().or(self.onboarding_harness().as_ref()).is_some_and(|(h, i)| {
-                self.harness_check(h, i).is_some_and(|c| c.outcome == crate::app::harness_check::Outcome::Running)
-            });
+        let running = self.onboarding.chosen.as_ref().or(self.onboarding_harness().as_ref()).is_some_and(|(h, i)| {
+            self.harness_check(h, i).is_some_and(|c| c.outcome == crate::app::harness_check::Outcome::Running)
+        });
         if known && !running {
-            self.shell.onboarding.chosen = Some((host.to_owned(), id.to_owned()));
-            self.shell.onboarding.picks += 1;
+            self.onboarding.chosen = Some((host.to_owned(), id.to_owned()));
+            self.onboarding.picks += 1;
             self.remember_onboarding_computer(host);
         }
     }

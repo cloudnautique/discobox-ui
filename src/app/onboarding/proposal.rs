@@ -265,7 +265,7 @@ impl State {
         if self.agent_creates() {
             return None;
         }
-        let o = &self.shell.onboarding;
+        let o = &self.onboarding;
         let p = o.proposal.as_ref().filter(|p| p.can_create())?;
         (o.created.is_none() && o.agent.is_some()).then(|| {
             format!(
@@ -284,7 +284,7 @@ impl State {
     /// A ready proposal waiting on the person, with the box it came from: under *Needs you* while
     /// its sheet is closed.
     pub fn proposal_waiting(&self) -> Option<(BoxRef, String)> {
-        let o = &self.shell.onboarding;
+        let o = &self.onboarding;
         self.ready_signature()?;
         (!o.sheet && !o.creating).then(|| (o.agent.clone().unwrap(), o.proposal.as_ref().unwrap().name.clone()))
     }
@@ -292,21 +292,21 @@ impl State {
     /// *Review* on the *Manager proposal ready* item reopens the sheet.
     pub fn review_proposal(&mut self) {
         if self.ready_signature().is_some() {
-            self.shell.onboarding.sheet = true;
+            self.onboarding.sheet = true;
         }
     }
 
     /// *Not now*: the sheet closes and the proposal waits under *Needs you*.
     pub fn dismiss_proposal_sheet(&mut self) {
-        if !self.shell.onboarding.creating {
-            self.shell.onboarding.sheet = false;
+        if !self.onboarding.creating {
+            self.onboarding.sheet = false;
         }
     }
 
     pub(in crate::app) fn apply_proposal(&mut self, reply: ProposalReply) {
         // The reply settles the read it answers, whether or not it is still wanted.
-        if self.shell.onboarding.proposal_reading == Some((reply.target.clone(), reply.generation, reply.attempt)) {
-            self.shell.onboarding.proposal_reading = None;
+        if self.onboarding.proposal_reading == Some((reply.target.clone(), reply.generation, reply.attempt)) {
+            self.onboarding.proposal_reading = None;
         }
         let current = self.host(&reply.target.host).map(|h| h.generation);
         if current != Some(reply.generation) {
@@ -314,11 +314,10 @@ impl State {
         }
         // An answer for a conversation that has been left (another box, another computer, another
         // attempt) is not this one's.
-        if self.shell.onboarding.owner.as_ref() != Some(&reply.target) || self.shell.onboarding.attempt != reply.attempt
-        {
+        if self.onboarding.owner.as_ref() != Some(&reply.target) || self.onboarding.attempt != reply.attempt {
             return;
         }
-        let o = &mut self.shell.onboarding;
+        let o = &mut self.onboarding;
         // A file that isn't a proposal yet (half written) leaves what was shown.
         match reply.result {
             Ok((found, trail, drafts)) => {

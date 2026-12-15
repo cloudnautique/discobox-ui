@@ -56,7 +56,7 @@ impl State {
     /// tagged `manager`, `factory` and `repo`, with the Discobox API on. Once: pressing it again changes
     /// nothing, and after a failure it only finishes what failed (no second box).
     pub fn create_proposed_manager(&mut self) {
-        let o = &self.shell.onboarding;
+        let o = &self.onboarding;
         let (Some(proposal), Some(source)) =
             (o.proposal.clone().filter(Proposal::can_create), self.onboarding_source())
         else {
@@ -70,9 +70,9 @@ impl State {
         let Some(plan) = self.github.plan(self.proposal_reach().as_ref()) else { return };
         let Some(h) = self.host(&agent.host).filter(|h| h.connection.is_connected()) else { return };
         // The box exists and only its name and tags failed: finish those, don't make a second box.
-        if let Some(pending) = self.shell.onboarding.manager_meta.clone() {
-            self.shell.onboarding.creating = true;
-            self.shell.onboarding.create_error = None;
+        if let Some(pending) = self.onboarding.manager_meta.clone() {
+            self.onboarding.creating = true;
+            self.onboarding.create_error = None;
             self.spawn_meta(&pending.target, &pending.name, pending.tags, Some(pending.source));
             return;
         }
@@ -100,8 +100,8 @@ impl State {
         let mut tags = manager_tags(&proposal);
         tags.insert(crate::app::managers::HUE_TAG.to_owned(), crate::app::managers::next_hue(self).to_owned());
         new.tags = Some(tags);
-        self.shell.onboarding.creating = true;
-        self.shell.onboarding.create_error = None;
+        self.onboarding.creating = true;
+        self.onboarding.create_error = None;
         let repo = proposal.repo.clone();
         let reach = crate::features::github::Reach::of(&proposal);
         self.jobs.spawn(move || {
@@ -136,10 +136,10 @@ impl State {
     pub(in crate::app) fn apply_manager_created(&mut self, reply: CreatedReply) {
         // What the create was made from decides where its result lands: only the conversation
         // still on screen takes the secret, the staged files and the page.
-        let current = reply.source.attempt == self.shell.onboarding.attempt
-            && self.shell.onboarding.owner.as_ref() == Some(&reply.source.agent);
+        let current = reply.source.attempt == self.onboarding.attempt
+            && self.onboarding.owner.as_ref() == Some(&reply.source.agent);
         if current {
-            self.shell.onboarding.creating = false;
+            self.onboarding.creating = false;
             let reach = crate::features::github::Reach::of(&reply.proposal);
             let wanted = self.proposal_reach();
             self.github.created(reply.made.clone(), reach, wanted, &reply.left_behind);
@@ -148,7 +148,7 @@ impl State {
             return;
         };
         if current && reply.staged.is_some() && reply.result.is_ok() {
-            self.shell.onboarding.staged = reply.staged.clone();
+            self.onboarding.staged = reply.staged.clone();
         }
         match reply.result {
             Ok(b) => {
@@ -164,21 +164,21 @@ impl State {
                 }
                 if named {
                     if current {
-                        self.shell.onboarding.created = Some(target.clone());
+                        self.onboarding.created = Some(target.clone());
                         self.github.bound();
                     }
                     self.finish_onboarding(&target, &reply.source);
                 } else {
                     // The server made the box; now it is named and tagged `manager`.
                     if current {
-                        self.shell.onboarding.creating = true;
+                        self.onboarding.creating = true;
                     }
                     self.spawn_meta(&target, &name, tags, Some(reply.source));
                 }
                 self.refresh_host(&reply.host);
             }
             Err(e) if current => {
-                self.shell.onboarding.create_error = Some(format!("Couldn’t create the manager. {}", e.message))
+                self.onboarding.create_error = Some(format!("Couldn’t create the manager. {}", e.message))
             }
             Err(_) => self.note_orphaned_manager(false, &reply.proposal.name, &reply.made, &reply.staged),
         }
@@ -228,8 +228,8 @@ impl State {
         let mut request = Request::new(Operation::BoxAction).project(project).sandbox(&target.id).action("meta");
         request.name = Some(name.to_owned());
         request.tags = Some(tags.clone());
-        if let Some(source) = manager.clone().filter(|s| s.attempt == self.shell.onboarding.attempt) {
-            self.shell.onboarding.manager_meta =
+        if let Some(source) = manager.clone().filter(|s| s.attempt == self.onboarding.attempt) {
+            self.onboarding.manager_meta =
                 Some(MetaPending { source, target: target.clone(), name: name.to_owned(), tags });
         }
         let target = target.clone();
@@ -243,7 +243,7 @@ impl State {
         if self.host(&reply.host).is_none_or(|h| h.generation != reply.generation) {
             return;
         }
-        let o = &mut self.shell.onboarding;
+        let o = &mut self.onboarding;
         match (reply.manager, reply.result) {
             (Some(source), Ok(())) => {
                 let current = source.attempt == o.attempt;
@@ -274,7 +274,7 @@ impl State {
 
     /// *Open <manager>* on the card.
     pub fn open_created_manager(&mut self) {
-        if let Some(target) = self.shell.onboarding.created.clone() {
+        if let Some(target) = self.onboarding.created.clone() {
             self.select(target);
         }
     }

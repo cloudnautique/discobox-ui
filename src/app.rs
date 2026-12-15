@@ -491,6 +491,8 @@ pub struct State {
     pub shell: shell::Shell,
     /// How a new manager gets GitHub (the onboarding choice).
     pub github: crate::features::github::Github,
+    /// The conversation that makes a manager (Getting started).
+    pub onboarding: onboarding::Onboarding,
     pub pool_resources: Option<pool_resources::Resources>,
     pub hosts: Vec<Host>,
     inventory_revision: u64,
@@ -593,6 +595,7 @@ impl State {
             psycho: crate::ui::psycho::PsychoUi::start(),
             shell: Default::default(),
             github: Default::default(),
+            onboarding: Default::default(),
             hosts,
             inventory_revision: 0,
             activity_revision: 0,

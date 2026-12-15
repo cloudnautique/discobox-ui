@@ -7,14 +7,14 @@ fn a_create_failure_goes_when_the_proposal_changes_and_stays_when_it_does_not() 
     let a = Proposal::parse(r#"{"name":"m","repo":"a/b","job":"j","ready":true}"#).unwrap();
     let c = Proposal::parse(r#"{"name":"m","repo":"a/b","job":"other","ready":true}"#).unwrap();
     s.apply_proposal(reply(&s, Some(a.clone())));
-    s.shell.onboarding.create_error = Some("Couldn’t create the manager.".into());
+    s.onboarding.create_error = Some("Couldn’t create the manager.".into());
     // Read again, nothing new (half written file, or the same proposal): the error stays.
     s.apply_proposal(reply(&s, None));
     s.apply_proposal(reply(&s, Some(a.clone())));
-    assert!(s.shell.onboarding.create_error.is_some());
+    assert!(s.onboarding.create_error.is_some());
     // The agent rewrote the proposal: the old failure isn't about this one.
     s.apply_proposal(reply(&s, Some(c)));
-    assert!(s.shell.onboarding.create_error.is_none());
+    assert!(s.onboarding.create_error.is_none());
 }
 
 /// *Create it* that finishes after the conversation moved on leaves that conversation's
@@ -30,9 +30,9 @@ fn a_create_that_finishes_after_you_left_keeps_the_source_and_the_files() {
     let (a, b) = (BoxRef::new("demo", &live[0]), BoxRef::new("demo", &live[1]));
     s.set_onboarding_agent(&a);
     let source = s.onboarding_source().unwrap();
-    s.shell.onboarding.creating = true;
+    s.onboarding.creating = true;
     s.set_onboarding_agent(&b);
-    s.apply_proposal(reply_for(&s, b.clone(), s.shell.onboarding.attempt, Some(ready())));
+    s.apply_proposal(reply_for(&s, b.clone(), s.onboarding.attempt, Some(ready())));
     let selected = s.selected.clone();
     let page = s.shell.page;
 
@@ -70,7 +70,7 @@ fn a_create_that_finishes_after_you_left_keeps_the_source_and_the_files() {
     assert!(folder.join("x.md").exists(), "the files were kept, not removed with the reply");
     let _ = std::fs::remove_dir_all(&folder);
     let _ = a;
-    let o = &s.shell.onboarding;
+    let o = &s.onboarding;
     assert!(o.created.is_none() && o.proposal.is_some(), "the current conversation is untouched");
     assert_eq!((s.selected.clone(), s.shell.page), (selected, page), "and the screen stays where it was");
 }
@@ -88,9 +88,9 @@ fn the_source_is_archived_only_after_its_edited_files_are_in_the_manager() {
     let live: Vec<_> = s.hosts[0].boxes.iter().filter(|b| !b.is_archived()).map(|b| b.id.clone()).collect();
     let (agent, other) = (BoxRef::new("demo", &live[0]), BoxRef::new("demo", &live[1]));
     s.set_onboarding_agent(&agent);
-    s.apply_proposal(reply_for(&s, agent.clone(), s.shell.onboarding.attempt, Some(ready())));
+    s.apply_proposal(reply_for(&s, agent.clone(), s.onboarding.attempt, Some(ready())));
     let source = s.onboarding_source().unwrap();
-    s.shell.onboarding.creating = true;
+    s.onboarding.creating = true;
     let p = ready();
     let dir = crate::app::onboarding::stage_dir().unwrap();
     std::fs::write(dir.path().join("x.md"), "edited").unwrap();
@@ -114,10 +114,10 @@ fn the_source_is_archived_only_after_its_edited_files_are_in_the_manager() {
         result: Ok(made),
     });
     assert!(!s.pending_actions.iter().any(|(_, a)| a == "archive"), "not archived before the upload");
-    assert!(s.shell.onboarding.pending_archive.is_some());
+    assert!(s.onboarding.pending_archive.is_some());
     // The upload's answer comes over a connection that has since been replaced: still taken.
-    s.shell.onboarding.copying = true;
-    let attempt = s.shell.onboarding.attempt;
+    s.onboarding.copying = true;
+    let attempt = s.onboarding.attempt;
     s.apply_onboarding_files(crate::app::onboarding::FilesReply {
         host: "demo".into(),
         generation: s.hosts[0].generation + 7,
@@ -126,7 +126,7 @@ fn the_source_is_archived_only_after_its_edited_files_are_in_the_manager() {
         staged: staged.clone(),
         result: Ok(1),
     });
-    assert!(!s.shell.onboarding.copying, "settled");
+    assert!(!s.onboarding.copying, "settled");
     assert!(s.pending_actions.iter().any(|(b, a)| a == "archive" && *b == agent), "now it is archived");
     let _ = std::fs::remove_dir_all(&folder);
 }
@@ -147,8 +147,8 @@ fn leaving_while_the_manager_starts_keeps_the_edited_files() {
     std::fs::write(dir.path().join("x.md"), "edited").unwrap();
     let staged = crate::app::onboarding::Staged::new(dir, vec!["x.md".into()]);
     let folder = staged.path().to_path_buf();
-    s.shell.onboarding.staged = Some(staged);
-    s.shell.onboarding.creating = true; // the manager's box exists and is being named
+    s.onboarding.staged = Some(staged);
+    s.onboarding.creating = true; // the manager's box exists and is being named
     s.set_onboarding_agent(&b);
     assert!(folder.join("x.md").exists(), "the folder survives the switch");
     let note = s.notice.as_ref().map(|n| n.0.clone()).unwrap_or_default();

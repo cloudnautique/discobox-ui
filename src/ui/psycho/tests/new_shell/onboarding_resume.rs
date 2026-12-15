@@ -29,15 +29,15 @@ fn drew_step_two(s: State) {
 #[test]
 fn step_two_after_a_restart_finds_the_box_from_the_server_and_resume_opens_it() {
     let mut s = on_step_two();
-    let id = s.shell.onboarding.agent.clone().unwrap();
+    let id = s.onboarding.agent.clone().unwrap();
     // A restart: no agent, no selection, Home.
-    s.shell.onboarding.agent = None;
+    s.onboarding.agent = None;
     s.open_home();
     settle(&mut s, 200.0);
-    assert_eq!(s.shell.onboarding.agent, Some(id.clone()), "adopted from the inventory on startup");
+    assert_eq!(s.onboarding.agent, Some(id.clone()), "adopted from the inventory on startup");
     assert_eq!(s.shell.page, crate::app::shell::Page::Home);
     // Resume.
-    s.shell.onboarding.agent = None;
+    s.onboarding.agent = None;
     s.start_onboarding();
     assert!(s.on_onboarding_agent());
     assert_eq!(s.selected, Some(id.clone()));
@@ -45,7 +45,7 @@ fn step_two_after_a_restart_finds_the_box_from_the_server_and_resume_opens_it() 
     drew_step_two(s);
     // Landing on step 2 with no agent and no selection (a page restored without them) heals.
     let mut s = on_step_two();
-    s.shell.onboarding.agent = None;
+    s.onboarding.agent = None;
     s.selected = None;
     settle(&mut s, 200.0);
     assert!(s.on_onboarding_agent(), "adopted and selected on the next tick");
@@ -86,7 +86,7 @@ fn a_dropped_selection_or_a_reconnect_returns_to_the_box_without_an_error() {
 #[test]
 fn leaving_step_two_and_coming_back_through_the_sidebar_row() {
     let mut s = on_step_two();
-    let agent = s.shell.onboarding.agent.clone().unwrap();
+    let agent = s.onboarding.agent.clone().unwrap();
     let other = s.hosts[0]
         .boxes
         .iter()
@@ -119,7 +119,7 @@ fn leaving_step_two_and_coming_back_through_the_sidebar_row() {
 fn a_box_only_named_getting_started_is_asked_about_and_never_archived() {
     use crate::app::onboarding::Step;
     let mut s = on_step_two();
-    let agent = s.shell.onboarding.agent.clone().unwrap();
+    let agent = s.onboarding.agent.clone().unwrap();
     for b in s.hosts[0].boxes.iter_mut().filter(|b| b.id == agent.id) {
         b.meta.as_mut().unwrap().tags = None;
     }
@@ -132,7 +132,7 @@ fn a_box_only_named_getting_started_is_asked_about_and_never_archived() {
     meta.tags = Some(Default::default());
     s.hosts[0].client.perform(&meta).unwrap();
     // A restart: nothing remembered.
-    s.shell.onboarding.agent = None;
+    s.onboarding.agent = None;
     s.prefs.onboarding_box.clear();
     s.selected = None;
     assert!(s.onboarding_box().is_none(), "a name alone is not onboarding's box");
@@ -160,7 +160,7 @@ fn a_box_only_named_getting_started_is_asked_about_and_never_archived() {
     assert!(!asked, "winding down never archives a box onboarding didn't make");
     // Control: a box onboarding did make is archived.
     let mut t = on_step_two();
-    let made = t.shell.onboarding.agent.clone().unwrap();
+    let made = t.onboarding.agent.clone().unwrap();
     t.wind_down_onboarding(&BoxRef::new(&made.host, "demo-manager"));
     assert!(t.pending_actions.iter().any(|(b, a)| b == &made && a == "archive"), "{:?}", t.pending_actions);
 }
@@ -173,7 +173,7 @@ fn an_onboarding_tag_without_this_desktops_id_is_asked_about_and_never_taken() {
     use crate::app::onboarding::Step;
     for value in ["", "desktop-somebody-else"] {
         let mut s = on_step_two();
-        let agent = s.shell.onboarding.agent.clone().unwrap();
+        let agent = s.onboarding.agent.clone().unwrap();
         for b in s.hosts[0].boxes.iter_mut().filter(|b| b.id == agent.id) {
             b.meta.as_mut().unwrap().tags = Some([("onboarding".to_owned(), value.to_owned())].into());
             b.display_name = "Something else".into();
@@ -187,7 +187,7 @@ fn an_onboarding_tag_without_this_desktops_id_is_asked_about_and_never_taken() {
         meta.name = Some("Something else".into());
         meta.tags = Some([("onboarding".to_owned(), value.to_owned())].into());
         s.hosts[0].client.perform(&meta).unwrap();
-        s.shell.onboarding.agent = None;
+        s.onboarding.agent = None;
         s.prefs.onboarding_box.clear();
         s.selected = None;
         assert!(s.onboarding_box().is_none(), "{value:?}: a tag alone is not onboarding's box");
@@ -207,13 +207,13 @@ fn an_onboarding_tag_without_this_desktops_id_is_asked_about_and_never_taken() {
 #[test]
 fn the_recorded_id_finds_a_renamed_onboarding_box() {
     let mut s = on_step_two();
-    let agent = s.shell.onboarding.agent.clone().unwrap();
+    let agent = s.onboarding.agent.clone().unwrap();
     assert_eq!(s.prefs.onboarding_box.get(&agent.host), Some(&agent.id), "recorded when it was made");
     for b in s.hosts[0].boxes.iter_mut().filter(|b| b.id == agent.id) {
         b.meta = None;
         b.display_name = "Renamed".into();
     }
-    s.shell.onboarding.agent = None;
+    s.onboarding.agent = None;
     assert_eq!(s.onboarding_box().map(|(b, _)| b), Some(agent), "found by the recorded id");
 }
 
@@ -222,12 +222,12 @@ fn the_recorded_id_finds_a_renamed_onboarding_box() {
 #[test]
 fn the_sidebar_row_of_an_untagged_getting_started_box_opens_its_step() {
     let mut s = on_step_two();
-    let agent = s.shell.onboarding.agent.clone().unwrap();
+    let agent = s.onboarding.agent.clone().unwrap();
     for b in s.hosts[0].boxes.iter_mut().filter(|b| b.id == agent.id) {
         b.meta.as_mut().unwrap().tags = None;
     }
     s.open_home();
-    s.shell.onboarding.agent = None;
+    s.onboarding.agent = None;
     s.prefs.onboarding_box.clear();
     s.select(agent.clone());
     settle(&mut s, 300.0);
@@ -239,7 +239,7 @@ fn the_sidebar_row_of_an_untagged_getting_started_box_opens_its_step() {
 #[test]
 fn step_two_with_a_stopped_box_says_so_and_offers_to_start_it() {
     let mut s = on_step_two();
-    let agent = s.shell.onboarding.agent.clone().unwrap();
+    let agent = s.onboarding.agent.clone().unwrap();
     for b in s.hosts[0].boxes.iter_mut().filter(|b| b.id == agent.id) {
         b.runtime.state = "ready".into();
         b.runtime.display_state = Some("stopped".into());
@@ -254,7 +254,7 @@ fn step_two_with_a_stopped_box_says_so_and_offers_to_start_it() {
     let before = s.pending_actions.len();
     crate::ui::psycho::onboarding::apply(&mut s, crate::ui::psycho::model::Action::OnboardingResume {});
     assert!(s.pending_actions.len() > before || s.notice.is_some(), "pressing it asks the box to start");
-    assert!(s.shell.onboarding.go_live, "and the terminal goes live when it runs");
+    assert!(s.onboarding.go_live, "and the terminal goes live when it runs");
     let a11y = scene(on_step_two());
     never_says(&a11y, &["Start it", "is stopped"]);
 }
@@ -264,11 +264,11 @@ fn step_two_with_a_stopped_box_says_so_and_offers_to_start_it() {
 #[test]
 fn the_diagnostics_log_explains_each_onboarding_box_decision() {
     let mut s = on_step_two();
-    let agent = s.shell.onboarding.agent.clone().unwrap();
+    let agent = s.onboarding.agent.clone().unwrap();
     for b in s.hosts[0].boxes.iter_mut().filter(|b| b.id == agent.id) {
         b.meta.as_mut().unwrap().tags = None;
     }
-    s.shell.onboarding.agent = None;
+    s.onboarding.agent = None;
     s.prefs.onboarding_box.clear();
     settle(&mut s, 400.0);
     let log = crate::diag::lines().join("\n");

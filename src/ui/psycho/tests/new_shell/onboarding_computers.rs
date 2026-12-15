@@ -56,7 +56,7 @@ fn a_getting_started_box_on_another_computer_does_not_hijack_new_manager() {
     s.new_manager();
     s.continue_onboarding_on("lab");
     assert!(s.on_onboarding_agent());
-    assert_eq!(s.shell.onboarding.agent, Some(old));
+    assert_eq!(s.onboarding.agent, Some(old));
 }
 
 /// With the computer picked, New manager resumes the Getting started box there, and the last
@@ -69,7 +69,7 @@ fn new_manager_resumes_on_the_picked_computer_and_remembers_it() {
     s.open_home();
     s.new_manager();
     assert!(s.on_onboarding_agent());
-    assert_eq!(s.shell.onboarding.agent, Some(old));
+    assert_eq!(s.onboarding.agent, Some(old));
     assert_eq!(s.prefs.shell_onboarding_computer.as_deref(), Some("lab"));
     // Without one on Lab, the harness step opens on Lab again, not on the first computer.
     let mut s = two_computers_for_onboarding();
@@ -105,7 +105,7 @@ fn onboarding_runs_on_the_picked_computer_end_to_end() {
     let mut s = two_computers_for_onboarding();
     s.choose_onboarding_computer("lab");
     s.open_onboarding(crate::app::onboarding::Step::Harness);
-    s.shell.onboarding.api_unavailable = true;
+    s.onboarding.api_unavailable = true;
     s.run_harness_check("lab", "demo-harness");
     for t in 0..30 {
         s.tick(10.0 + f64::from(t));
@@ -114,14 +114,14 @@ fn onboarding_runs_on_the_picked_computer_end_to_end() {
     for t in 0..8 {
         s.tick(60.0 + f64::from(t) * 5.0);
     }
-    let agent = s.shell.onboarding.agent.clone().expect("started");
+    let agent = s.onboarding.agent.clone().expect("started");
     assert_eq!(agent.host, "lab");
     assert!(s.host("lab").unwrap().boxes.iter().any(|b| b.tag("onboarding").is_some()));
     assert!(s.host("demo").unwrap().boxes.iter().all(|b| b.tag("onboarding").is_none()));
     says(&scene_of(&mut s), &["Getting started with Demo agent", "on Lab"]);
-    s.shell.onboarding.proposal = Some(ready("lab manager"));
+    s.onboarding.proposal = Some(ready("lab manager"));
     s.tick(500.0);
-    assert!(s.shell.onboarding.sheet);
+    assert!(s.onboarding.sheet);
     says(&scene_of(&mut s), &["Create lab manager?", "Computer", "Lab"]);
     s.create_proposed_manager();
     for t in 0..10 {
@@ -135,7 +135,7 @@ fn onboarding_runs_on_the_picked_computer_end_to_end() {
 #[test]
 fn the_confirmation_does_not_repeat_works_on_as_watches() {
     let mut s = proposed_step();
-    let p = s.shell.onboarding.proposal.as_mut().expect("proposed");
+    let p = s.onboarding.proposal.as_mut().expect("proposed");
     p.watch = vec![p.repo.clone()];
     let a11y = scene(s);
     says(&a11y, &["Works on"]);
@@ -160,7 +160,7 @@ fn a_new_manager_starts_on_the_default_harness_not_the_last_pick() {
 #[test]
 fn an_archived_onboarding_box_sends_step_two_back_to_step_one_with_a_note() {
     let mut s = on_step_two();
-    let agent = s.shell.onboarding.agent.clone().unwrap();
+    let agent = s.onboarding.agent.clone().unwrap();
     s.hosts[0].boxes.retain(|b| b.id != agent.id);
     settle(&mut s, 200.0);
     assert_eq!(s.shell.page, crate::app::shell::Page::Onboarding(crate::app::onboarding::Step::Harness));
@@ -169,7 +169,7 @@ fn an_archived_onboarding_box_sends_step_two_back_to_step_one_with_a_note() {
     never_says(&a11y, &["couldn’t be drawn"]);
     // Archived rather than gone is the same.
     let mut s = on_step_two();
-    let agent = s.shell.onboarding.agent.clone().unwrap();
+    let agent = s.onboarding.agent.clone().unwrap();
     for b in s.hosts[0].boxes.iter_mut().filter(|b| b.id == agent.id) {
         b.runtime.state = "archived".into();
         b.runtime.display_state = Some("archived".into());

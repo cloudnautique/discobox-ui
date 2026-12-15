@@ -20,7 +20,7 @@ fn start_keeps_the_computer_that_was_confirmed() {
     assert_eq!((tagged_boxes(&s, "demo"), tagged_boxes(&s, "lab")), (1, 0), "the retry stayed on demo");
     // And that box, finishing for the computer they left, doesn't move their choice.
     assert_eq!(s.prefs.shell_onboarding_computer.as_deref(), Some("lab"));
-    assert!(s.shell.onboarding.agent.is_none(), "nor the conversation");
+    assert!(s.onboarding.agent.is_none(), "nor the conversation");
 
     // A computer picked while its harnesses are still loading is not swapped for another's.
     let mut s = two_computers();
@@ -41,7 +41,7 @@ fn a_start_on_the_fallback_computer_opens_its_box() {
     let made = s.host("demo").unwrap().boxes[0].clone();
     let reply = started_on(&s, "demo", Ok(made.clone()));
     s.apply_onboarding(reply);
-    assert_eq!(s.shell.onboarding.agent, Some(BoxRef::new("demo", &made.id)), "its box is the conversation");
+    assert_eq!(s.onboarding.agent, Some(BoxRef::new("demo", &made.id)), "its box is the conversation");
     assert!(
         matches!(s.shell.page, crate::app::shell::Page::Onboarding(crate::app::onboarding::Step::Agent)),
         "and it is showing: {:?}",
@@ -53,7 +53,7 @@ fn a_start_on_the_fallback_computer_opens_its_box() {
     let reply = started_on(&s, "demo", Ok(made));
     s.choose_onboarding_computer("lab");
     s.apply_onboarding(reply);
-    assert!(s.shell.onboarding.agent.is_none(), "not taken over");
+    assert!(s.onboarding.agent.is_none(), "not taken over");
 }
 
 /// One manager's upload answering after the conversation moved on is not the next one's: it
@@ -64,12 +64,12 @@ fn an_upload_for_a_conversation_that_was_left_touches_nothing_of_this_one() {
     let (a, b) = (BoxRef::new("demo", "demo-api"), BoxRef::new("demo", "demo-ui"));
     let mut s = State::new(vec![crate::hosts::demo()], Prefs::default());
     s.set_onboarding_agent(&a);
-    let first = s.shell.onboarding.attempt;
+    let first = s.onboarding.attempt;
     s.set_onboarding_agent(&b);
     // B's own manager is made and its files wait to be copied.
     let mine = crate::app::onboarding::Staged::new(crate::app::onboarding::stage_dir().unwrap(), vec!["m.md".into()]);
-    s.shell.onboarding.staged = Some(mine.clone());
-    s.shell.onboarding.copying = true;
+    s.onboarding.staged = Some(mine.clone());
+    s.onboarding.copying = true;
     // A's upload fails after the switch.
     let theirs_dir = crate::app::onboarding::stage_dir().unwrap();
     std::fs::write(theirs_dir.path().join("t.md"), "x").unwrap();
@@ -84,9 +84,9 @@ fn an_upload_for_a_conversation_that_was_left_touches_nothing_of_this_one() {
         result: Err(crate::client::ClientError::new("no room")),
     });
     drop(theirs);
-    assert_eq!(s.shell.onboarding.staged.as_ref(), Some(&mine), "this conversation's files are not consumed");
-    assert!(s.shell.onboarding.copying, "and its upload is still its own");
-    assert!(s.shell.onboarding.files_note.is_none(), "no result of theirs is shown against it");
+    assert_eq!(s.onboarding.staged.as_ref(), Some(&mine), "this conversation's files are not consumed");
+    assert!(s.onboarding.copying, "and its upload is still its own");
+    assert!(s.onboarding.files_note.is_none(), "no result of theirs is shown against it");
     assert!(theirs_path.join("t.md").exists(), "their files are kept");
     assert!(s.notice.as_ref().is_some_and(|(n, _)| n.contains(&theirs_path.display().to_string())));
     let _ = std::fs::remove_dir_all(theirs_path);
@@ -104,23 +104,23 @@ fn a_reconnect_during_a_proposal_read_does_not_stop_proposal_polling() {
     let id = s.hosts[0].boxes.iter().find(|b| b.has_running_runtime()).expect("a running box").id.clone();
     let agent = BoxRef::new("demo", &id);
     s.set_onboarding_agent(&agent);
-    let (generation, attempt) = (s.hosts[0].generation, s.shell.onboarding.attempt);
+    let (generation, attempt) = (s.hosts[0].generation, s.onboarding.attempt);
     // A read is in flight on this connection...
-    s.shell.onboarding.proposal_reading = Some((agent.clone(), generation, attempt));
+    s.onboarding.proposal_reading = Some((agent.clone(), generation, attempt));
     // ...and the computer reconnects before it answers.
     s.hosts[0].generation += 1;
     s.apply_proposal(reply_for(&s, agent.clone(), attempt, None).with_generation(generation));
     assert_eq!(s.hosts[0].generation, generation + 1);
     // Its reply is dropped as stale, yet polling goes on: the next tick reads again.
     s.tick_onboarding(1_000.0);
-    let reading = s.shell.onboarding.proposal_reading.clone();
+    let reading = s.onboarding.proposal_reading.clone();
     assert_eq!(reading, Some((agent, generation + 1, attempt)), "a read on the new connection started: {reading:?}");
     // Even if its reply never comes at all, the marker of a read on an ended connection goes.
-    let agent = s.shell.onboarding.agent.clone().unwrap();
-    s.shell.onboarding.proposal_reading = Some((agent.clone(), generation, attempt));
-    s.shell.onboarding.proposal_next = 0.0;
+    let agent = s.onboarding.agent.clone().unwrap();
+    s.onboarding.proposal_reading = Some((agent.clone(), generation, attempt));
+    s.onboarding.proposal_next = 0.0;
     s.tick_onboarding(2_000.0);
-    assert_eq!(s.shell.onboarding.proposal_reading, Some((agent, generation + 1, attempt)));
+    assert_eq!(s.onboarding.proposal_reading, Some((agent, generation + 1, attempt)));
 }
 
 /// A proposal read on one box, then the conversation moves to another: nothing of the first
@@ -130,26 +130,26 @@ fn a_proposal_belongs_to_the_box_it_was_read_from() {
     let (a, b) = (BoxRef::new("demo", "demo-api"), BoxRef::new("demo", "demo-ui"));
     let mut s = State::new(vec![crate::hosts::demo()], Prefs::default());
     s.set_onboarding_agent(&a);
-    let first = s.shell.onboarding.attempt;
+    let first = s.onboarding.attempt;
     s.apply_proposal(reply_for(&s, a.clone(), first, Some(ready())));
-    s.shell.onboarding.sheet = true;
-    s.shell.onboarding.sheet_seen = Some("x".into());
+    s.onboarding.sheet = true;
+    s.onboarding.sheet_seen = Some("x".into());
     s.github.set_token("pasted");
-    assert!(s.shell.onboarding.proposal.is_some());
+    assert!(s.onboarding.proposal.is_some());
 
     s.set_onboarding_agent(&b);
-    let o = &s.shell.onboarding;
+    let o = &s.onboarding;
     assert!(o.proposal.is_none() && !o.sheet && o.sheet_seen.is_none(), "the proposal doesn't cross");
     assert!(s.github.token().text.is_empty(), "nor does a pasted token");
     assert_ne!(o.attempt, first);
 
     // A read that was in flight for the first box lands after the switch.
     s.apply_proposal(reply_for(&s, a.clone(), first, Some(ready())));
-    assert!(s.shell.onboarding.proposal.is_none(), "a late answer for the old attempt is dropped");
+    assert!(s.onboarding.proposal.is_none(), "a late answer for the old attempt is dropped");
     // The same box asked again under the old attempt number is dropped too.
     s.apply_proposal(reply_for(&s, b.clone(), first, Some(ready())));
-    assert!(s.shell.onboarding.proposal.is_none());
-    let now = s.shell.onboarding.attempt;
+    assert!(s.onboarding.proposal.is_none());
+    let now = s.onboarding.attempt;
     s.apply_proposal(reply_for(&s, b.clone(), now, Some(ready())));
-    assert!(s.shell.onboarding.proposal.is_some(), "the current conversation's answer lands");
+    assert!(s.onboarding.proposal.is_some(), "the current conversation's answer lands");
 }

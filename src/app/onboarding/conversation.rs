@@ -21,7 +21,7 @@ impl State {
     /// this one (`onboarding_box_elsewhere`).
     pub fn onboarding_box(&self) -> Option<(BoxRef, String)> {
         // Step 2 is on its box's computer, whichever one that is.
-        let computer = match (&self.shell.onboarding.agent, self.shell.page) {
+        let computer = match (&self.onboarding.agent, self.shell.page) {
             (Some(a), Page::Onboarding(Step::Agent)) => Some(a.host.clone()),
             _ => self.onboarding_computer(),
         }?;
@@ -46,7 +46,7 @@ impl State {
         !b.is_archived()
             && (b.tag(TAG) == Some(crate::ledger::desktop_id())
                 || self.prefs.onboarding_box.get(&h.id) == Some(&b.id)
-                || self.shell.onboarding.adopted.as_ref().is_some_and(|a| a.host == h.id && a.id == b.id))
+                || self.onboarding.adopted.as_ref().is_some_and(|a| a.host == h.id && a.id == b.id))
     }
 
     fn onboarding_box_on(&self, computer: &str) -> Option<(BoxRef, String)> {
@@ -55,7 +55,7 @@ impl State {
         // alone (an ordinary box can be called anything): a name-only match is offered to the
         // person (`onboarding_name_only`), and counts once they have chosen it.
         let is_one = |h: &Host, b: &Sandbox| self.owns_onboarding_box(h, b);
-        if let Some(a) = &self.shell.onboarding.agent
+        if let Some(a) = &self.onboarding.agent
             && a.host == computer
             && let Some(h) = self.host(&a.host).filter(|h| h.connection.is_connected())
             && let Some(b) = h.find(&a.id).filter(|b| is_one(h, b))
@@ -93,7 +93,7 @@ impl State {
     /// is used for this session only, and winding down leaves it alone.
     pub fn adopt_onboarding_box(&mut self) {
         let Some((target, _)) = self.onboarding_name_only() else { return };
-        self.shell.onboarding.adopted = Some(target);
+        self.onboarding.adopted = Some(target);
         self.start_onboarding();
     }
 
@@ -105,21 +105,21 @@ impl State {
         crate::diag::log_changed("onboarding.resolve", "onboarding", self.onboarding_resolution());
         match self.onboarding_box() {
             Some((found, _)) => {
-                if self.shell.onboarding.agent.as_ref() != Some(&found) {
+                if self.onboarding.agent.as_ref() != Some(&found) {
                     self.set_onboarding_agent(&found);
-                    if self.shell.onboarding.adopted.as_ref() != Some(&found) {
+                    if self.onboarding.adopted.as_ref() != Some(&found) {
                         self.remember_onboarding_box(&found);
                     }
                 }
                 if self.shell.page == Page::Onboarding(Step::Agent) && self.selected.is_none() {
-                    self.shell.onboarding.go_live = true;
+                    self.onboarding.go_live = true;
                     self.select(found);
                 }
             }
             None => {
                 if self.shell.page == Page::Onboarding(Step::Agent) && self.inventory_settled() {
-                    self.shell.onboarding.agent = None;
-                    self.shell.onboarding.note =
+                    self.onboarding.agent = None;
+                    self.onboarding.note =
                         Some("The Getting started box is gone, so onboarding starts again here.".into());
                     self.open_onboarding(Step::Harness);
                 }
@@ -130,13 +130,13 @@ impl State {
     /// The onboarding box may call the Discobox API, so its agent creates the manager itself and
     /// Discobox only shows what it drafted. Without it, the confirmation sheet makes the manager.
     pub fn agent_creates(&self) -> bool {
-        let o = &self.shell.onboarding;
+        let o = &self.onboarding;
         o.agent.as_ref().and_then(|a| self.find_box(a)).is_some_and(|b| b.discobox_api == Some(true))
     }
 
     /// The manager the onboarding box made and released: a `manager` box it created, not archived.
     pub(crate) fn find_handed_manager(&self) -> Option<BoxRef> {
-        let agent = self.shell.onboarding.agent.as_ref()?;
+        let agent = self.onboarding.agent.as_ref()?;
         let h = self.host(&agent.host)?;
         h.boxes
             .iter()
@@ -165,18 +165,18 @@ impl State {
     pub(super) fn finish_onboarding(&mut self, manager: &BoxRef, source: &Source) {
         // A conversation that was left keeps its Getting started box: what the person edited in it
         // may be the only copy, and nothing on screen is theirs to change now.
-        if source.attempt != self.shell.onboarding.attempt {
+        if source.attempt != self.onboarding.attempt {
             return;
         }
-        self.shell.onboarding.sheet = false;
+        self.onboarding.sheet = false;
         self.select(manager.clone());
         self.shell.page = Page::Box;
         // A box the person only said to continue, which onboarding didn't make, is theirs to keep.
         if source.agent != *manager && !source.adopted {
-            if self.shell.onboarding.staged.is_some() {
+            if self.onboarding.staged.is_some() {
                 // The edited files are still to be copied in; the box holds the only copy until
                 // they are, so it is archived when that has worked, and kept if it hasn't.
-                self.shell.onboarding.pending_archive = Some(source.clone());
+                self.onboarding.pending_archive = Some(source.clone());
             } else {
                 self.box_action(&source.agent, "archive", None);
             }
@@ -196,27 +196,27 @@ impl State {
     /// the proposal, the credential choices, the sheet and the staged files belong to the box they
     /// were read from, and a late answer for the old one is dropped by `apply_proposal`.
     pub(in crate::app) fn set_onboarding_agent(&mut self, target: &BoxRef) {
-        if self.shell.onboarding.owner.as_ref() != Some(target) {
-            if self.shell.onboarding.owner.is_some() {
+        if self.onboarding.owner.as_ref() != Some(target) {
+            if self.onboarding.owner.is_some() {
                 self.reset_conversation();
             }
-            self.shell.onboarding.owner = Some(target.clone());
-            self.shell.onboarding.attempt += 1;
+            self.onboarding.owner = Some(target.clone());
+            self.onboarding.attempt += 1;
             self.github.begin(&target.host);
         }
-        self.shell.onboarding.agent = Some(target.clone());
+        self.onboarding.agent = Some(target.clone());
     }
 
     /// The conversation as it is now, for work that must finish against it later.
     pub(super) fn onboarding_source(&self) -> Option<Source> {
-        let o = &self.shell.onboarding;
+        let o = &self.onboarding;
         let agent = o.agent.clone()?;
         Some(Source { adopted: o.adopted.as_ref() == Some(&agent), agent, attempt: o.attempt })
     }
 
     /// A new Getting started conversation starts clean.
     fn reset_conversation(&mut self) {
-        let o = &mut self.shell.onboarding;
+        let o = &mut self.onboarding;
         o.drafts = Drafts::default();
         // An upload in flight belongs to the conversation that began it.
         o.copying = false;
@@ -239,7 +239,7 @@ impl State {
                 true,
             ));
         }
-        let o = &mut self.shell.onboarding;
+        let o = &mut self.onboarding;
         o.proposal = None;
         o.created = None;
         o.creating = false;
@@ -260,12 +260,12 @@ impl State {
 
     /// What the proposal on screen would have the manager reach on GitHub.
     pub(in crate::app) fn proposal_reach(&self) -> Option<crate::features::github::Reach> {
-        self.shell.onboarding.proposal.as_ref().map(crate::features::github::Reach::of)
+        self.onboarding.proposal.as_ref().map(crate::features::github::Reach::of)
     }
 
     /// A person's choice about the manager's GitHub access.
     pub fn act_github(&mut self, action: crate::features::github::GithubAction) {
-        let agent_host = self.shell.onboarding.agent.as_ref().map(|a| a.host.clone());
+        let agent_host = self.onboarding.agent.as_ref().map(|a| a.host.clone());
         let mut cx = crate::cx!(self);
         self.github.act(&mut cx, action, agent_host.as_deref());
         self.settle();
@@ -288,7 +288,7 @@ impl State {
             return;
         }
         let Some((host, harness)) = self.onboarding_harness() else { return };
-        let picks = self.shell.onboarding.picks;
+        let picks = self.onboarding.picks;
         self.start_onboarding_on(host, harness, picks);
     }
 
@@ -297,7 +297,7 @@ impl State {
         let passed = self
             .harness_check(&host, &harness)
             .is_some_and(|c| c.outcome == crate::app::harness_check::Outcome::Passed);
-        if !passed || self.shell.onboarding.starting {
+        if !passed || self.onboarding.starting {
             return;
         }
         let Some(h) = self.host(&host).filter(|h| h.connection.is_connected()) else { return };
@@ -306,13 +306,13 @@ impl State {
         let mut new = NewBox { harness: Some(harness.clone()), ..NewBox::default() };
         // The agent creates the manager itself when it may (`discoboxApi`, which only a person
         // sets, and this app acts as the person). When the server won't, the sheet is the way.
-        let with_api = !self.shell.onboarding.api_unavailable;
+        let with_api = !self.onboarding.api_unavailable;
         new.discobox_api = with_api.then_some(true);
         new.prompt = Some(if with_api { AGENT_PROMPT } else { PROMPT }.into());
         new.name = Some("Getting started".into());
         new.tags = Some(BTreeMap::from([(TAG.to_owned(), crate::ledger::desktop_id().to_owned())]));
-        self.shell.onboarding.starting = true;
-        self.shell.onboarding.error = None;
+        self.onboarding.starting = true;
+        self.onboarding.error = None;
         self.jobs.spawn(move || {
             let result = api.boxes().create(new).map_err(crate::client::ClientError::from);
             Msg::Onboarding(Box::new(Reply { host, harness, generation, with_api, picks, result }))
@@ -320,7 +320,7 @@ impl State {
     }
 
     pub(in crate::app) fn apply_onboarding(&mut self, reply: Reply) {
-        self.shell.onboarding.starting = false;
+        self.onboarding.starting = false;
         let Some(h) = self.hosts.iter_mut().find(|h| h.id == reply.host && h.generation == reply.generation) else {
             return;
         };
@@ -336,7 +336,7 @@ impl State {
                 // The person picked another computer while this was being made: the box stays
                 // (and is named, and found by its tag), but it doesn't take over their choice or
                 // the screen.
-                let still_wanted = reply.picks == self.shell.onboarding.picks;
+                let still_wanted = reply.picks == self.onboarding.picks;
                 if !still_wanted {
                     if !named {
                         self.spawn_meta(&target, "Getting started", wanted, None);
@@ -347,8 +347,8 @@ impl State {
                 self.reset_conversation();
                 self.remember_onboarding_computer(&target.host);
                 self.set_onboarding_agent(&target);
-                self.shell.onboarding.seen_request = false;
-                self.shell.onboarding.go_live = true;
+                self.onboarding.seen_request = false;
+                self.onboarding.go_live = true;
                 if !named {
                     self.spawn_meta(&target, "Getting started", wanted, None);
                 }
@@ -358,10 +358,10 @@ impl State {
             // The server won't let this box call the Discobox API: start it again the old way, where
             // the agent proposes and the person confirms.
             Err(e) if reply.with_api && refuses_api(&e.message) => {
-                self.shell.onboarding.api_unavailable = true;
+                self.onboarding.api_unavailable = true;
                 self.start_onboarding_on(reply.host, reply.harness, reply.picks);
             }
-            Err(e) => self.shell.onboarding.error = Some(format!("Couldn’t start onboarding. {}", e.message)),
+            Err(e) => self.onboarding.error = Some(format!("Couldn’t start onboarding. {}", e.message)),
         }
     }
 
@@ -369,15 +369,15 @@ impl State {
     pub fn on_onboarding_agent(&self) -> bool {
         self.shell.page == Page::Onboarding(Step::Agent)
             && self.selected.is_some()
-            && self.selected == self.shell.onboarding.agent
+            && self.selected == self.onboarding.agent
     }
 
     /// Step 2: the onboarding box's terminal, under the conversation's header.
     pub fn open_onboarding_agent(&mut self, target: &BoxRef) {
         // Each time the step opens, its terminal goes live once the box runs, whether the box was
         // just made, or the app restarted, or the step was left and reopened.
-        self.shell.onboarding.go_live = true;
-        self.shell.onboarding.note = None;
+        self.onboarding.go_live = true;
+        self.onboarding.note = None;
         // The box and the selection are set together, so the page can always draw.
         self.set_onboarding_agent(target);
         self.select(target.clone());
@@ -387,66 +387,66 @@ impl State {
     /// *Start it* on step 2: the Getting started box stopped (it idles out). Its terminal goes live
     /// again once it runs.
     pub fn resume_onboarding_box(&mut self) {
-        let Some(agent) = self.shell.onboarding.agent.clone() else { return };
-        self.shell.onboarding.go_live = true;
+        let Some(agent) = self.onboarding.agent.clone() else { return };
+        self.onboarding.go_live = true;
         self.box_action(&agent, "start", None);
     }
 
     /// Notes that a request for the onboarding box has been seen, so *Read access* can settle, and
     /// reads the agent's proposal while its conversation shows.
     pub(in crate::app) fn tick_onboarding(&mut self, now: f64) {
-        let Some(agent) = self.shell.onboarding.agent.clone() else { return };
+        let Some(agent) = self.onboarding.agent.clone() else { return };
         if self.approvals.count_for_box(&agent.host, &agent.id) > 0 {
-            self.shell.onboarding.seen_request = true;
+            self.onboarding.seen_request = true;
         }
         self.copy_staged_files();
-        if self.shell.onboarding.created.is_none()
+        if self.onboarding.created.is_none()
             && self.agent_creates()
             && let Some(manager) = self.find_handed_manager()
         {
             // The agent made it and let go of it: it is the person's box now, and what Home lists.
-            self.shell.onboarding.created = Some(manager);
+            self.onboarding.created = Some(manager);
         }
-        if self.shell.onboarding.proposal.as_ref().is_some_and(Proposal::can_create) {
-            let agent_host = self.shell.onboarding.agent.as_ref().map(|a| a.host.clone());
+        if self.onboarding.proposal.as_ref().is_some_and(Proposal::can_create) {
+            let agent_host = self.onboarding.agent.as_ref().map(|a| a.host.clone());
             let mut cx = crate::cx!(self);
             self.github.read_secrets(&mut cx, agent_host.as_deref());
             self.settle();
         }
         // The agent marked the proposal ready: ask, over whatever page shows (once for each).
         if let Some(sig) = self.ready_signature()
-            && self.shell.onboarding.sheet_seen.as_ref() != Some(&sig)
+            && self.onboarding.sheet_seen.as_ref() != Some(&sig)
         {
-            self.shell.onboarding.sheet_seen = Some(sig);
-            self.shell.onboarding.sheet = true;
+            self.onboarding.sheet_seen = Some(sig);
+            self.onboarding.sheet = true;
         }
         // A box made a moment ago is still starting. Once it runs, its terminal goes live with the
         // keyboard in it, so the person can type to the agent.
-        if self.shell.onboarding.go_live && self.on_onboarding_agent() {
+        if self.onboarding.go_live && self.on_onboarding_agent() {
             let running = self.find_box(&agent).is_some_and(Sandbox::has_running_runtime);
             if running {
-                self.shell.onboarding.go_live = false;
+                self.onboarding.go_live = false;
                 self.live_selection = Some(agent.clone());
                 self.task_rail.focus_terminal = true;
             } else if self.find_box(&agent).is_some_and(|b| b.is_running() || b.is_transitioning())
-                && now >= self.shell.onboarding.reread_next
+                && now >= self.onboarding.reread_next
             {
                 // The listing we hold says this box is on its way up, or running without saying
                 // so: don't trust it, read the box's state again until it is settled.
-                self.shell.onboarding.reread_next = now + REREAD_EVERY;
+                self.onboarding.reread_next = now + REREAD_EVERY;
                 self.refresh_host(&agent.host);
             }
         }
         // A read whose connection has ended or whose conversation has moved on will never be
         // answered to any use (its reply is dropped): forget it so a new one can start.
         let live = self.host(&agent.host).map(|h| h.generation);
-        let attempt_now = self.shell.onboarding.attempt;
-        if let Some((target, generation, attempt)) = self.shell.onboarding.proposal_reading.clone()
+        let attempt_now = self.onboarding.attempt;
+        if let Some((target, generation, attempt)) = self.onboarding.proposal_reading.clone()
             && (Some(generation) != live || attempt != attempt_now || target != agent)
         {
-            self.shell.onboarding.proposal_reading = None;
+            self.onboarding.proposal_reading = None;
         }
-        let o = &self.shell.onboarding;
+        let o = &self.onboarding;
         if o.proposal_reading.is_some() || o.proposal_next > now || o.created.is_some() {
             return;
         }
@@ -458,9 +458,9 @@ impl State {
         let access =
             Access { client: h.client.clone(), project, sandbox: agent.id.clone(), progress: Arc::new(|_| {}) };
         let generation = h.generation;
-        let attempt = self.shell.onboarding.attempt;
-        self.shell.onboarding.proposal_reading = Some((agent.clone(), generation, attempt));
-        self.shell.onboarding.proposal_next = now + PROPOSAL_EVERY;
+        let attempt = self.onboarding.attempt;
+        self.onboarding.proposal_reading = Some((agent.clone(), generation, attempt));
+        self.onboarding.proposal_next = now + PROPOSAL_EVERY;
         self.jobs.spawn(move || {
             let result = crate::net::transport::runtime().block_on(read_proposal(access));
             Msg::Proposal(Box::new(ProposalReply { target: agent, generation, attempt, result }))

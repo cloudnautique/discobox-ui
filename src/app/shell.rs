@@ -411,7 +411,6 @@ pub struct Shell {
     pub panel: Panel,
     harnesses: BTreeMap<String, Harnesses>,
     pub checks: super::harness_check::Checks,
-    pub onboarding: super::onboarding::Onboarding,
     /// A manager's reports and wakes, by computer and box.
     pub manager_files: BTreeMap<(String, String), super::manager_files::ManagerFiles>,
     /// Home's feed and when it was last viewed.
@@ -499,10 +498,10 @@ impl State {
             return;
         }
         // From the default harness, whatever was picked the last time.
-        self.shell.onboarding.chosen = None;
-        self.shell.onboarding.picks += 1;
-        self.shell.onboarding.error = None;
-        self.shell.onboarding.note = None;
+        self.onboarding.chosen = None;
+        self.onboarding.picks += 1;
+        self.onboarding.error = None;
+        self.onboarding.note = None;
         self.open_onboarding(super::onboarding::Step::Harness);
     }
 

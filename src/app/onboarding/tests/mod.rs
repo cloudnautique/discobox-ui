@@ -10,8 +10,8 @@ mod proposal;
 mod staging;
 
 fn reply(s: &State, found: Option<Proposal>) -> ProposalReply {
-    let agent = s.shell.onboarding.agent.clone().unwrap_or_else(|| BoxRef::new("demo", "demo-api"));
-    reply_for(s, agent, s.shell.onboarding.attempt, found)
+    let agent = s.onboarding.agent.clone().unwrap_or_else(|| BoxRef::new("demo", "demo-api"));
+    reply_for(s, agent, s.onboarding.attempt, found)
 }
 
 impl ProposalReply {
@@ -52,7 +52,7 @@ fn started_on(s: &State, host: &str, result: crate::client::Result<crate::model:
         harness: "demo-harness".into(),
         generation: s.host(host).unwrap().generation,
         with_api: true,
-        picks: s.shell.onboarding.picks,
+        picks: s.onboarding.picks,
         result,
     }
 }

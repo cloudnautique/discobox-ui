@@ -159,7 +159,7 @@ pub fn harness_step(s: &State, animate: bool) -> HarnessStepModel {
     let check = picked.as_ref().and_then(|(h, i)| s.harness_check(h, i));
     let ready = check.is_some_and(|c| c.outcome == Outcome::Passed);
     let (start, start_note) = start_button(s, &name, ready, computer.as_deref());
-    let start_note = start_note.or_else(|| s.shell.onboarding.note.clone());
+    let start_note = start_note.or_else(|| s.onboarding.note.clone());
     HarnessStepModel {
         computers,
         computer,
@@ -180,8 +180,8 @@ pub fn harness_step(s: &State, animate: bool) -> HarnessStepModel {
         can_cancel: !crate::app::managers::derive(s.scoped_hosts()).managers.is_empty(),
         start,
         start_note,
-        starting: s.shell.onboarding.starting,
-        error: s.shell.onboarding.error.clone(),
+        starting: s.onboarding.starting,
+        error: s.onboarding.error.clone(),
         animate,
     }
 }
@@ -354,12 +354,12 @@ pub fn agent_step(s: &State, h: &crate::app::Host, b: &crate::model::Sandbox, an
         .collect();
     let read = if !needs.is_empty() {
         ("waiting", "Waiting for you")
-    } else if s.shell.onboarding.seen_request {
+    } else if s.onboarding.seen_request {
         ("done", "Answered")
     } else {
         ("todo", "")
     };
-    let o = &s.shell.onboarding;
+    let o = &s.onboarding;
     let row =
         |label: &str, state: &str, value: &str| SoFar { label: label.into(), state: state.into(), value: value.into() };
     let known = |label: &str, value: Option<&str>| match value {
