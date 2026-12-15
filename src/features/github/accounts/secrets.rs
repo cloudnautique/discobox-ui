@@ -210,9 +210,10 @@ pub(super) fn token_routes(scope: &str) -> Vec<Value> {
 
 /// Reads the computer's secrets and the server's record of ones it refused. A read that fails
 /// says so, rather than passing for an empty list.
-pub(super) fn read_job(project: &Project, removal_error: Option<String>) -> Update {
+pub(super) fn read_job(project: &Project, seq: u64, removal_error: Option<String>) -> Update {
     Update::Read {
         scope: project.scope.clone(),
+        seq,
         secrets: project
             .api()
             .secrets()

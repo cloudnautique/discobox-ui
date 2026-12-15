@@ -169,3 +169,36 @@ fn leaving_while_the_manager_starts_keeps_the_edited_files() {
     assert!(note.contains(&folder.display().to_string()), "and the person is told where: {note}");
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+/// cc2:M6. The upload's failure for a computer that has since been removed still ends `copying`
+/// and says where the edited files were saved.
+#[test]
+fn a_failed_upload_for_a_removed_computer_still_settles_and_points_to_the_files() {
+    let mut s = State::new(vec![crate::hosts::demo()], Prefs::default());
+    s.jobs.set_inline(true);
+    s.connect_all();
+    s.tick(0.0);
+    s.tick(0.0);
+    let live: Vec<_> = s.hosts[0].boxes().iter().filter(|b| !b.is_archived()).map(|b| b.id.clone()).collect();
+    let agent = BoxRef::new("demo", &live[0]);
+    s.set_onboarding_agent(&agent);
+    let dir = crate::features::onboarding::stage_dir().unwrap();
+    std::fs::write(dir.path().join("x.md"), "edited").unwrap();
+    let staged = crate::features::onboarding::Staged::new(dir, vec!["x.md".into()]);
+    let folder = staged.path().to_path_buf();
+    s.onboarding.copying = true;
+    s.onboarding.staged = Some(staged.clone());
+    let attempt = s.onboarding.attempt;
+    s.apply_onboarding_files(crate::features::onboarding::FilesReply {
+        host: "gone".into(),
+        generation: 1,
+        manager: BoxRef::new("gone", "m"),
+        attempt,
+        staged,
+        result: Err(crate::client::ClientError::new("no route")),
+    });
+    assert!(!s.onboarding.copying, "settled");
+    let note = s.onboarding.files_note().clone().unwrap_or_default();
+    assert!(note.contains(&folder.display().to_string()), "{note}");
+    let _ = std::fs::remove_dir_all(&folder);
+}

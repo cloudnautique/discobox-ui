@@ -294,9 +294,10 @@ impl Accounts {
             return;
         }
         let id = id.to_owned();
+        let seq = self.next_read();
         jobs.spawn(move || {
             let refused = project.api().secrets().delete(&id).err().map(|e| e.message().to_owned());
-            wrap(read_job(&project, refused))
+            wrap(read_job(&project, seq, refused))
         });
     }
 }

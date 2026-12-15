@@ -18,7 +18,13 @@ impl Following {
         if self.current.as_ref().map(|d| (&d.target, d.generation))
             != selection.as_ref().map(|(target, generation, _)| (target, *generation))
         {
-            self.current = selection.map(|(target, generation, running)| Details::new(target, generation, running));
+            self.followed += 1;
+            let base = self.followed << 32;
+            self.current = selection.map(|(target, generation, running)| {
+                let mut d = Details::new(target, generation, running);
+                d.exec_revision = base;
+                d
+            });
             changed = true;
         } else if let (Some(d), Some((_, _, running))) = (&mut self.current, &selection)
             && d.running != *running

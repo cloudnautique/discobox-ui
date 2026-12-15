@@ -275,13 +275,16 @@ impl State {
         let (target, generation) = match &update {
             Update::Created { target, generation, .. }
             | Update::Closed { target, generation, .. }
-            | Update::Preview { target, generation, .. } => (target, *generation),
+            | Update::Preview { target, generation, .. } => (target.clone(), *generation),
         };
         if !matches!(update, Update::Preview { .. }) {
-            self.shells.finish(target, generation);
+            self.shells.finish(&target, generation);
         }
         if self.host(&target.host).is_none_or(|h| h.generation() != generation)
-            || self.selection.selected() != Some(target)
+            || self.selection.selected() != Some(&target)
+            // The pane may still follow the box that was selected a moment ago (details are
+            // re-pointed on the tick): the new shell shows up in the next read of this one.
+            || !self.details.current().is_some_and(|d| d.target() == &target && d.generation() == generation)
         {
             return;
         }
@@ -289,7 +292,7 @@ impl State {
             Update::Created { split_with, result, .. } => match result {
                 Ok(exec) if exec.is_shell() && !exec.id.is_empty() => {
                     let id = exec.id.clone();
-                    self.details.shell_made(exec);
+                    self.details.shell_made(&target, generation, exec);
                     self.open_shell_tab(&id);
                     if let Some(other) = split_with {
                         self.shell_split(&other, &id);
@@ -304,7 +307,7 @@ impl State {
             },
             Update::Closed { exec, result, .. } => match result {
                 Ok(()) => {
-                    self.details.shell_closed(&exec);
+                    self.details.shell_closed(&target, generation, &exec);
                     self.reconcile_shells();
                     if self.details.current().is_some_and(|d| d.exec().as_deref() == Some(&exec)) {
                         if let Some(id) = self.shell_layout().and_then(|layout| layout.selected().map(str::to_owned)) {

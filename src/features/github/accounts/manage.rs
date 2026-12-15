@@ -55,10 +55,17 @@ impl Accounts {
         self.error = Some("That computer changed. Nothing was changed; look at its logins again.".into());
     }
 
+    /// The number of the read about to start.
+    pub(super) fn next_read(&mut self) -> u64 {
+        self.reads += 1;
+        self.reads
+    }
+
     pub fn read<M: Send + 'static>(&mut self, ax: &mut Ax<M>) {
         let (env, jobs, wrap) = ax.parts();
         let Some(project) = env.project.clone() else { return };
-        jobs.spawn(move || wrap(read_job(&project, None)));
+        let seq = self.next_read();
+        jobs.spawn(move || wrap(read_job(&project, seq, None)));
     }
 
     /// The Apps a login can be made through: set up, and still on GitHub.

@@ -115,6 +115,11 @@ impl Github {
         self.secrets_read = read;
     }
 
+    #[cfg(test)]
+    pub fn secrets_read(&self) -> bool {
+        self.secrets_read
+    }
+
     pub fn set_token(&mut self, token: &str) {
         self.token.replace_text(token);
     }

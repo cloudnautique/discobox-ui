@@ -227,11 +227,10 @@ impl Onboarding {
 
     pub(super) fn apply_files(&mut self, cx: &mut Cx, reply: FilesReply) {
         // The answer to an upload is about the manager's box, which a reconnect doesn't change, so
-        // it is taken whichever connection it came over: dropping it would leave `copying` set and
-        // lose the outcome (and, if it failed, the pointer to the saved files).
-        if cx.host(&reply.host).is_none() {
-            return;
-        }
+        // it is taken whichever connection it came over, and even after the computer was removed:
+        // dropping it would leave `copying` set and lose the outcome (and, if it failed, the
+        // pointer to the saved files).
+        let host_present = cx.host(&reply.host).is_some();
         // An upload for a conversation that was left says nothing to this one and frees nothing of
         // its own; if it failed, the files are kept for the person.
         if reply.attempt != self.attempt {
@@ -256,7 +255,8 @@ impl Onboarding {
                 self.files_note =
                     Some(format!("Copied {n} edited file{} into the manager.", if n == 1 { "" } else { "s" }));
                 // The files are safe in the manager: now the Getting started box can go.
-                if let Some(source) = self.pending_archive.take() {
+                let source = self.pending_archive.take().filter(|_| host_present);
+                if let Some(source) = source {
                     cx.emit(Effect::Destroy(crate::features::boxes::Destruction::automatic(
                         vec![source.agent],
                         crate::features::boxes::Reason::GettingStarted,

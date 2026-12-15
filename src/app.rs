@@ -133,7 +133,9 @@ impl Msg {
     /// first, whichever connection brings the news, and decides what to show after.
     pub(crate) fn asked_of(&self) -> Option<(&str, u64)> {
         match self {
-            Msg::Github(m) => Some((&m.scope().host, m.scope().generation)),
+            // The feature decides: a discard the server performed is recorded, a read it asked for
+            // again (GitHub secrets, cc2:M4).
+            Msg::Github(_) => None,
             Msg::Host(scope, _) => Some((&scope.host, scope.generation)),
             Msg::NewBox(u) => u.asked_of(),
             Msg::Notifications(r) => Some(r.asked_of()),

@@ -262,6 +262,8 @@ pub struct Harnesses {
     error: Option<String>,
     /// A *Make default* in flight, for this harness.
     making_default: Option<String>,
+    /// Counts the answers to *Make default*, so a read started before one can't undo it.
+    default_revision: u64,
     /// The last *Make default* failure.
     default_error: Option<String>,
 }
@@ -269,6 +271,8 @@ pub struct Harnesses {
 pub struct Reply {
     pub(super) host: String,
     pub(super) generation: u64,
+    /// `default_revision` when the read began: a later *Make default* answer wins over it.
+    pub(super) default_revision: u64,
     pub(super) result: Result<(Vec<HarnessConfig>, Option<String>)>,
 }
 
@@ -395,6 +399,7 @@ impl Harness {
             return;
         };
         state.making_default = None;
+        state.default_revision += 1;
         match reply.result {
             Ok(default) if default.as_deref() == Some(&reply.harness) => state.default = default,
             Ok(_) => state.default_error = Some("The server did not confirm the default harness. Try again.".into()),
@@ -428,6 +433,7 @@ impl Harness {
                 continue;
             }
             state.reading = true;
+            let default_revision = state.default_revision;
             let (client, generation) = (host.transport().clone(), host.generation());
             cx.spawn(move || {
                 let api = Api::new(client, project);
@@ -436,7 +442,7 @@ impl Harness {
                     let default = api.default_project().ok().and_then(|p| p.default_harness_config_id);
                     (configs, default)
                 });
-                Msg::from(HarnessMsg::Configs(Reply { host: id, generation, result }))
+                Msg::from(HarnessMsg::Configs(Reply { host: id, generation, default_revision, result }))
             });
         }
         changed |= self.tick_logins(cx);
@@ -530,7 +536,7 @@ impl Harness {
             Ok((configs, default)) => {
                 state.configs = Some(configs);
                 // A *Make default* in flight owns the answer until it lands.
-                if state.making_default.is_none() {
+                if state.making_default.is_none() && reply.default_revision == state.default_revision {
                     state.default = default;
                 }
                 state.error = None;

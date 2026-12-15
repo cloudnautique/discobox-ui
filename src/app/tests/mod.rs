@@ -72,3 +72,4 @@ pub(super) fn settle_terminal(s: &mut State) {
     }
 }
 mod project_change;
+mod stale_reads;

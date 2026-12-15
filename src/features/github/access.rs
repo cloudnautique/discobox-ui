@@ -256,13 +256,21 @@ impl Github {
         }
     }
 
-    pub fn update(&mut self, _cx: &mut Cx, message: GithubMsg) {
+    pub fn update(&mut self, cx: &mut Cx, message: GithubMsg) {
+        let current = |scope: &crate::jobs::Scope| {
+            cx.hosts().iter().any(|h| h.id() == scope.host && h.generation() == scope.generation)
+        };
         match message {
             GithubMsg::Secrets(answer) => {
                 if let Some((scope, secrets)) = self.attempts.accept(answer)
                     && self.is_target(&scope.host)
                 {
-                    self.secrets = secrets;
+                    if current(&scope) {
+                        self.secrets = secrets;
+                    } else {
+                        // The connection it was read on was replaced: read again on this one.
+                        self.secrets_read = false;
+                    }
                 }
             }
             GithubMsg::Discarded(answer) => {
@@ -270,9 +278,16 @@ impl Github {
                 if !self.is_target(&scope.host) {
                     return;
                 }
+                // Whichever connection brings the news, the delete is over; if the server did it,
+                // the secret is gone and must not stay listed (rule 1).
                 self.discarding = false;
                 match result {
-                    Ok(()) => self.made = None,
+                    Ok(()) => {
+                        self.made = None;
+                        if !current(&scope) {
+                            self.secrets_read = false;
+                        }
+                    }
                     Err(e) => self.discard_error = Some(format!("Couldn’t delete the saved secret. {}", e.message)),
                 }
             }

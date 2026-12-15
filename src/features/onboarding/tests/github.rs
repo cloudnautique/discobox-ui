@@ -217,3 +217,37 @@ fn a_retired_secret_is_listed_when_the_choice_switches_or_the_conversation_ends(
     let (note, _) = s.notice.take().expect("leaving says so");
     assert!(note.contains("github-a-b"), "{note}");
 }
+
+/// cc2:M4, cx2:t44. A reconnect while a secrets read or a discard is in flight doesn't leave the
+/// step wedged: the read is asked again, and a discard the server did is recorded.
+#[test]
+fn a_reconnect_mid_read_or_discard_leaves_nothing_wedged() {
+    let mut s = two_computers();
+    let on_demo = BoxRef::new("demo", "demo-ui");
+    s.set_onboarding_agent(&on_demo);
+    let (generation, attempt) = (s.hosts[0].generation(), s.github.attempt());
+    s.github.set_secrets(Vec::new(), true);
+    s.github.set_made(Some(("m".into(), "github-x".into())), None);
+    s.github.set_discarding(true);
+    *s.hosts[0].generation_mut() += 1;
+    s.apply(
+        crate::app::Msg::Github(GithubMsg::Secrets(Scoped {
+            scope: Scope::new("demo", generation),
+            attempt,
+            value: vec![("old".into(), "github-old".into())],
+        })),
+        0.0,
+    );
+    assert!(s.github.secrets().is_empty(), "the old connection's list isn't shown");
+    assert!(!s.github.secrets_read(), "but the list is read again on this connection");
+    s.apply(
+        crate::app::Msg::Github(GithubMsg::Discarded(Scoped {
+            scope: Scope::new("demo", generation),
+            attempt,
+            value: Ok(()),
+        })),
+        0.0,
+    );
+    assert!(!s.github.discarding(), "Discard isn't stuck on");
+    assert!(s.github.made().is_none(), "the secret the server deleted is not still shown");
+}

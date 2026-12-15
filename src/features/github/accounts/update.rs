@@ -139,10 +139,11 @@ impl Accounts {
                     }
                 }
             }
-            Update::Read { scope, secrets, rejections, removal_error } => {
-                if env.scope() != Some(&scope) {
+            Update::Read { scope, seq, secrets, rejections, removal_error } => {
+                if env.scope() != Some(&scope) || seq < self.read_seen {
                     return;
                 }
+                self.read_seen = seq;
                 self.scope = Some(scope);
                 match secrets {
                     Ok(secrets) => {

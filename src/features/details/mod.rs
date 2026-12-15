@@ -48,6 +48,9 @@ impl DetailsMsg {
 #[derive(Default)]
 pub struct Following {
     current: Option<Details>,
+    /// How many followed boxes there have been: each starts its terminal-list revisions in a range
+    /// of its own, so a read of box A can't pass for a read of A the second time round (A, B, A).
+    followed: u64,
 }
 
 impl Following {
@@ -146,8 +149,8 @@ impl Following {
     }
 
     /// The shell the person made is listed now, before the next read says so.
-    pub fn shell_made(&mut self, exec: Exec) {
-        if let Some(d) = &mut self.current {
+    pub fn shell_made(&mut self, target: &BoxRef, generation: u64, exec: Exec) {
+        if let Some(d) = self.current.as_mut().filter(|d| d.target == *target && d.generation == generation) {
             d.exec_revision += 1;
             d.loading_execs = false;
             d.execs.retain(|e| e.id != exec.id);
@@ -156,8 +159,8 @@ impl Following {
     }
 
     /// The shell the person closed is gone from the list now.
-    pub fn shell_closed(&mut self, id: &str) {
-        if let Some(d) = &mut self.current {
+    pub fn shell_closed(&mut self, target: &BoxRef, generation: u64, id: &str) {
+        if let Some(d) = self.current.as_mut().filter(|d| d.target == *target && d.generation == generation) {
             d.exec_revision += 1;
             d.loading_execs = false;
             d.execs.retain(|e| e.id != id);

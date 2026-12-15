@@ -23,6 +23,7 @@ fn a_stale_harness_read_is_dropped() {
     s.update_harness(HarnessMsg::Configs(Reply {
         host: "demo".into(),
         generation: generation + 1,
+        default_revision: 0,
         result: Ok((Vec::new(), None)),
     }));
     assert_eq!(s.harness_health(), Health::Ready, "an answer for an old connection changes nothing");
@@ -72,4 +73,33 @@ fn a_saved_login_is_signed_in_only_with_evidence() {
     assert_eq!(Login::Expired.title(), "Saved login \u{b7} expired");
     assert_eq!(Login::Refused.title(), "Sign-in refused");
     assert!(Login::Expired.needs_sign_in() && Login::Refused.needs_sign_in() && !Login::Saved.needs_sign_in());
+}
+
+/// cc2:M3, cx2:t3. A configuration read that began before *Make default* was answered can't put
+/// the old default back, whichever order the two answers land in.
+#[test]
+fn an_older_read_cannot_undo_a_make_default() {
+    let mut s = shell_state();
+    let configs = s.harness.configs("demo").and_then(|c| c.configs().clone()).expect("read");
+    let current = s.harness.configs("demo").and_then(|c| c.default().clone());
+    let other = configs
+        .iter()
+        .find(|c| c.configured != Some(false) && Some(&c.id) != current.as_ref())
+        .map(|c| c.id.clone())
+        .expect("a second harness to make default");
+    s.make_default_harness("demo", &other);
+    s.tick(10.0);
+    assert_eq!(s.harness.configs("demo").and_then(|c| c.default().clone()), Some(other.clone()));
+    let generation = s.host("demo").unwrap().generation();
+    s.update_harness(HarnessMsg::Configs(Reply {
+        host: "demo".into(),
+        generation,
+        default_revision: 0,
+        result: Ok((configs, current)),
+    }));
+    assert_eq!(
+        s.harness.configs("demo").and_then(|c| c.default().clone()),
+        Some(other),
+        "a read begun before the answer is older than it"
+    );
 }
