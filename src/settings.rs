@@ -171,16 +171,12 @@ pub struct Snapshot {
     pub active_host: Option<String>,
 }
 
-impl State {
-    pub fn settings_snapshot(&self) -> Snapshot {
-        let saved: Vec<Option<String>> = self
-            .prefs
-            .saved_connections
-            .iter()
-            .map(|c| Endpoint::parse(c.endpoint.trim()).ok().map(|e| e.key()))
-            .collect();
-        let hosts = self
-            .hosts
+impl Snapshot {
+    /// What the main window shares: its preferences, its computers, and the one in view.
+    pub fn of(all: &[crate::app::Host], prefs: &Prefs, active_host: Option<&str>) -> Snapshot {
+        let saved: Vec<Option<String>> =
+            prefs.saved_connections.iter().map(|c| Endpoint::parse(c.endpoint.trim()).ok().map(|e| e.key())).collect();
+        let hosts = all
             .iter()
             .map(|h| {
                 let status = match &h.connection() {
@@ -214,10 +210,10 @@ impl State {
             })
             .collect();
         Snapshot {
-            prefs: self.prefs.clone(),
+            prefs: prefs.clone(),
             hosts,
             legacy_identity_used: crate::net::identity::legacy_used(),
-            active_host: self.active_host().map(|h| h.id().to_owned()),
+            active_host: active_host.map(str::to_owned),
         }
     }
 }

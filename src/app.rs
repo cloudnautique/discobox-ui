@@ -21,6 +21,7 @@ mod notifications_glue;
 mod onboard;
 mod selection_glue;
 mod services_glue;
+mod settings_glue;
 mod shell_glue;
 pub mod shells;
 mod sidebar_glue;
