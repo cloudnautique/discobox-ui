@@ -360,8 +360,6 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
     }
 }
 
-/// The computer a purge starts with: the first, in ticked order, that has a box that can go now,
-/// and those boxes.
 /// The ticked archived boxes the person can see: those on the computers in scope. The Purge link
 /// and the purge itself both start from these, so they never act on a tick that is out of view.
 pub(crate) fn visible_picks(s: &State) -> Vec<BoxRef> {

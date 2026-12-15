@@ -42,6 +42,8 @@ fn a_start_on_the_fallback_computer_opens_its_box() {
     let reply = started_on(&mut s, "demo", Ok(made.clone()));
     s.apply_onboarding(reply);
     assert_eq!(s.onboarding.agent, Some(BoxRef::new("demo", &made.id)), "its box is the conversation");
+    let address = s.host("demo").unwrap().address.clone();
+    assert!(s.ledger.has(&address, &made.id, crate::ledger::Purpose::Onboarding), "recorded as this desktop's");
     assert!(
         matches!(s.shell.page(), crate::features::shell::Page::Onboarding(crate::features::onboarding::Step::Agent)),
         "and it is showing: {:?}",

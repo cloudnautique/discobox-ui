@@ -36,6 +36,10 @@ pub struct HomeNeed {
     pub button: Option<String>,
     /// What the button does.
     pub go: HomeGo,
+    /// A second, quieter answer (*Not now*), for a question rather than a problem.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub later: Option<String>,
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
@@ -53,6 +57,8 @@ pub enum HomeGo {
         key: BoxKey,
     },
     Harnesses {},
+    /// *Recognise them*: the one-time question about managers this desktop didn't make.
+    Recognise {},
     Nothing {},
 }
 
@@ -373,6 +379,7 @@ fn needs(s: &State, state: &str, wall: f64) -> Vec<HomeNeed> {
             ),
             button: Some("Harnesses".into()),
             go: HomeGo::Harnesses {},
+            later: None,
         }),
         "unreadable" => out.push(HomeNeed {
             id: "harness".into(),
@@ -380,6 +387,7 @@ fn needs(s: &State, state: &str, wall: f64) -> Vec<HomeNeed> {
             detail: None,
             button: None,
             go: HomeGo::Nothing {},
+            later: None,
         }),
         _ => {}
     }
@@ -391,6 +399,7 @@ fn needs(s: &State, state: &str, wall: f64) -> Vec<HomeNeed> {
             detail: None,
             button: None,
             go: HomeGo::Nothing {},
+            later: None,
         });
     }
     if let Some(need) = super::shell::proposal_need(s) {
@@ -400,6 +409,7 @@ fn needs(s: &State, state: &str, wall: f64) -> Vec<HomeNeed> {
             detail: Some(need.box_name),
             button: Some("Review".into()),
             go: HomeGo::Request { host: need.host, kind: need.kind, id: need.id },
+            later: None,
         });
     }
     for h in s.scoped_hosts() {
@@ -411,8 +421,27 @@ fn needs(s: &State, state: &str, wall: f64) -> Vec<HomeNeed> {
                 detail: Some(need.box_name),
                 button: Some("Review".into()),
                 go: HomeGo::Request { host: need.host, kind: need.kind, id: need.id },
+                later: None,
             });
         }
+    }
+    let unknown = s.managers_to_recognise();
+    if unknown > 0 {
+        let detail = if unknown == 1 {
+            "A manager on your computers wasn\u{2019}t made by Discobox on this desktop, so approval cards show it without a colour. Recognise it if it is yours.".to_owned()
+        } else {
+            format!(
+                "{unknown} managers on your computers weren\u{2019}t made by Discobox on this desktop, so approval cards show them without a colour. Recognise them if they are yours."
+            )
+        };
+        out.push(HomeNeed {
+            id: "recognise".into(),
+            text: "Recognise existing managers?".into(),
+            detail: Some(detail),
+            button: Some("Recognise".into()),
+            go: HomeGo::Recognise {},
+            later: Some("Not now".into()),
+        });
     }
     let several = s.scoped_hosts().filter(|h| h.connection.is_connected()).count() > 1;
     for h in s.scoped_hosts().filter(|h| h.connection.is_connected()) {
@@ -430,6 +459,7 @@ fn needs(s: &State, state: &str, wall: f64) -> Vec<HomeNeed> {
                 detail,
                 button: Some("Open".into()),
                 go: HomeGo::Box { key: key.clone() },
+                later: None,
             };
             if b.needs_attention() || b.needs_repair() {
                 let detail = b.runtime.error_message.clone().filter(|m| !m.is_empty()).or_else(|| b.repair_tooltip());
@@ -573,7 +603,15 @@ fn card(s: &State, needs: &[HomeNeed], wall: f64) -> (Option<NeedCard>, usize) {
         .as_str()
         .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
         .map(|t| super::managers::ago((wall - t.timestamp() as f64).max(0.0) as i64));
-    let manager = asking.and_then(|b| managers::manager_of(&s.hosts, host, b)).map(|m| clip(m.title(), WHO_LIMIT));
+    // A manager is named, and lends its hue, only if this desktop made it: a box can tag itself
+    // `manager` and copy another's hue (L9).
+    let recorded = |m: &Sandbox| h.is_some_and(|h| crate::features::managers::recorded(&s.ledger, h, m));
+    let manager = asking
+        .and_then(|b| managers::manager_of(&s.hosts, host, b))
+        .filter(|m| recorded(m))
+        .map(|m| clip(m.title(), WHO_LIMIT));
+    let hue_recorded =
+        asking.and_then(|b| crate::features::managers::manager_of(&s.hosts, host, b)).is_some_and(recorded);
     let by = match (&when, &manager) {
         (Some(w), Some(m)) => format!("asked {w} by a worker of {m}"),
         (Some(w), None) => format!("asked {w}"),
@@ -588,7 +626,14 @@ fn card(s: &State, needs: &[HomeNeed], wall: f64) -> (Option<NeedCard>, usize) {
     let error = s.approvals.inline_error().as_ref().filter(|(k, _)| *k == key).map(|(_, m)| m.clone());
     let card = NeedCard {
         id: newest.id.clone(),
-        avatar: asking.and_then(|b| h.map(|h| boxes::item(s, h, b).avatar)),
+        avatar: asking.zip(h).map(|(b, h)| {
+            let mut avatar = boxes::item(s, h, b).avatar;
+            if !hue_recorded {
+                avatar.hue.clear();
+                "box".clone_into(&mut avatar.kind);
+            }
+            avatar
+        }),
         title,
         detail,
         chips: asking.and_then(|b| b.branch()).map(|b| clip(&b, WHO_LIMIT)).into_iter().collect(),
@@ -749,8 +794,10 @@ pub fn model(s: &State, width: f32, animate: bool) -> HomeModel {
 
 /// Home's own buttons.
 pub fn apply(s: &mut State, action: Action) {
-    if let Action::HomeReview { host } = action {
-        s.review_held_boxes(&host)
+    match action {
+        Action::HomeReview { host } => s.review_held_boxes(&host),
+        Action::HomeRecognise { all } => s.recognise_managers(all),
+        _ => {}
     }
 }
 

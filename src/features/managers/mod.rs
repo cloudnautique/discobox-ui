@@ -6,6 +6,7 @@
 //! Home); this module reads those, again every few seconds.
 
 pub mod files;
+mod recognise;
 pub mod tree;
 
 pub use files::{ManagerFiles, Reply};

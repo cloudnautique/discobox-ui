@@ -250,6 +250,11 @@ pub enum Action {
     HomeReview {
         host: String,
     },
+    /// *Recognise existing managers* on Home: `all` records the managers now in scope as the
+    /// person's own; either way the question is not asked again.
+    HomeRecognise {
+        all: bool,
+    },
     /// What a person does to the approval queue (`features/approvals`).
     Approvals {
         action: crate::features::approvals::ApprovalsAction,

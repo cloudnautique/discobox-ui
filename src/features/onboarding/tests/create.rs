@@ -64,6 +64,9 @@ fn a_create_that_finishes_after_you_left_keeps_the_source_and_the_files() {
         "nothing is archived: the source may hold the only copy of the edits: {:?}",
         s.boxes.pending()
     );
+    // Whatever is on screen, this desktop made it: approval cards may trust it (L9).
+    let address = s.hosts[0].address.clone();
+    assert!(s.ledger.has(&address, "demo-new-manager", crate::ledger::Purpose::Manager));
     let (note, _) = s.notice.clone().expect("it says what was made");
     assert!(note.contains("The manager m was made") && note.contains("github-a-b"), "{note}");
     assert!(note.contains(&folder.display().to_string()), "and where the files are: {note}");

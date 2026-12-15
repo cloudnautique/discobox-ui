@@ -359,7 +359,7 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::OpenPoolResources { .. }
         | Action::Shell { action: ShellAction::ComputerMenu {} }
         | Action::Shell { action: ShellAction::Setup { .. } } => shell::apply(s, action, tx),
-        Action::HomeReview { .. } => home::apply(s, action),
+        Action::HomeReview { .. } | Action::HomeRecognise { .. } => home::apply(s, action),
         Action::OnboardingCancel {} | Action::Onboarding { .. } | Action::Github { .. } => onboarding::apply(s, action),
         Action::Shell { action: ShellAction::HarnessesTab { .. } }
         | Action::HarnessMakeDefault { .. }

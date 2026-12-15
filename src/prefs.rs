@@ -236,6 +236,9 @@ pub struct Prefs {
     /// The Getting started box made on each computer, so a restart finds it by id.
     #[serde(deserialize_with = "lenient")]
     pub onboarding_box: BTreeMap<String, String>,
+    /// The one-time *Recognise existing managers* question has been answered (either way).
+    #[serde(deserialize_with = "lenient")]
+    pub managers_recognised_asked: bool,
     /// The computer the last new manager was set up on, so *New manager* starts there next time.
     #[serde(deserialize_with = "lenient")]
     pub shell_onboarding_computer: Option<String>,
@@ -349,6 +352,7 @@ impl Default for Prefs {
             scope: None,
             last_box: BTreeMap::new(),
             onboarding_box: BTreeMap::new(),
+            managers_recognised_asked: false,
             shell_onboarding_computer: None,
             sidebar_collapsed: Vec::new(),
             shell_archived_open: false,

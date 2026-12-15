@@ -191,6 +191,14 @@ impl Onboarding {
 
     /// Records the Getting started box's id for the computer, so a restart finds it by id.
     fn remember_box(&self, cx: &mut Cx, target: &BoxRef) {
+        // This desktop made it, so the managers it creates are this desktop's (L9).
+        if let Some(address) = cx.host(&target.host).map(|h| h.address.clone()) {
+            cx.emit(Effect::LedgerRecord {
+                address,
+                id: target.id.clone(),
+                purpose: crate::ledger::Purpose::Onboarding,
+            });
+        }
         if cx.prefs().onboarding_box.get(&target.host) != Some(&target.id) {
             cx.patch_prefs(|p| {
                 p.onboarding_box.insert(target.host.clone(), target.id.clone());

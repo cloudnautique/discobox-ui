@@ -59,6 +59,18 @@ impl State {
         self.settle();
     }
 
+    /// How many managers Home asks about recognising.
+    pub fn managers_to_recognise(&self) -> usize {
+        self.managers.to_recognise(&self.view())
+    }
+
+    /// The answer to *Recognise existing managers*.
+    pub fn recognise_managers(&mut self, all: bool) {
+        let mut cx = cx!(self);
+        self.managers.recognise(&mut cx, all);
+        self.settle();
+    }
+
     pub(super) fn update_managers(&mut self, msg: ManagersMsg) {
         let mut cx = cx!(self);
         self.managers.update(&mut cx, msg);

@@ -55,6 +55,20 @@ pub fn hue_of(hosts: &[Host], host: &str, b: &Sandbox) -> Option<(&'static str, 
     Some((hue, worker))
 }
 
+/// Whether this desktop made the manager `m` on `h`: it created it, or a Getting started box it
+/// made did (`createdBySandboxId`). A box can tag itself `manager` and copy another's `hue`, so
+/// the tags alone are not a trust cue next to an approval button (L9).
+pub fn recorded(ledger: &crate::ledger::Ledger, h: &Host, m: &Sandbox) -> bool {
+    use crate::ledger::Purpose;
+    ledger.has(&h.address, &m.id, Purpose::Manager)
+        || m.created_by_sandbox_id.as_deref().is_some_and(|by| ledger.has(&h.address, by, Purpose::Onboarding))
+}
+
+/// The managers on `h` that this desktop didn't make, so far as it knows.
+pub fn unrecorded<'a>(ledger: &crate::ledger::Ledger, h: &'a Host) -> Vec<&'a Sandbox> {
+    h.boxes.iter().filter(|b| !b.is_archived() && is_manager(b) && !recorded(ledger, h, b)).collect()
+}
+
 /// The manager a box is, or works under.
 pub fn manager_of<'a>(hosts: &'a [Host], host: &str, b: &'a Sandbox) -> Option<&'a Sandbox> {
     let h = hosts.iter().find(|h| h.id == host)?;

@@ -315,3 +315,56 @@ fn deny_answers_inline_and_a_request_that_needs_the_sheet_is_left_alone() {
     assert!(s.approvals.review().is_none() && s.approvals.inline().is_none());
     assert!(s.approvals.rows().any(|r| r.key == trust));
 }
+
+/// L9: a box can tag itself `manager` and copy a hue, so an approval card names the manager and
+/// lends its hue only when this desktop made it (or its Getting started box did). Managers that
+/// were already there show neutral until the person recognises them, once.
+#[test]
+fn an_approval_card_trusts_only_managers_this_desktop_made() {
+    use crate::ledger::Purpose;
+    // The asking box works under a manager the app has no record of making.
+    let under_a_manager = || {
+        let mut s = inline_state();
+        let asking = s.approvals.rows().next().unwrap().sandbox().to_owned();
+        let h = &mut s.hosts[0];
+        let manager =
+            h.boxes.iter().find(|b| crate::features::managers::is_manager(b)).expect("a demo manager").id.clone();
+        h.boxes.iter_mut().find(|b| b.id == asking).unwrap().parent_sandbox_id = Some(manager.clone());
+        (s, manager)
+    };
+    let card = |s: &State| home::model(s, 1200.0, false).card.expect("a card");
+    let need = |s: &State| home::model(s, 1200.0, false).needs.into_iter().find(|n| n.id == "recognise");
+
+    let (mut s, manager) = under_a_manager();
+    let avatar = card(&s).avatar.expect("the asking box");
+    assert!(avatar.hue.is_empty() && avatar.kind == "box", "unrecorded: neutral, {avatar:?}");
+    assert!(!card(&s).detail.contains("a worker of"), "and no manager named: {}", card(&s).detail);
+    // The question is on Home, with a way to say no.
+    assert!(need(&s).is_some_and(|n| n.later.is_some()));
+    // Recording the manager brings its name and hue back.
+    let address = s.hosts[0].address.clone();
+    s.ledger.record(&address, &manager, Purpose::Manager);
+    let avatar = card(&s).avatar.unwrap();
+    assert!(!avatar.hue.is_empty() && avatar.kind != "box", "recorded: its hue, {avatar:?}");
+    assert!(card(&s).detail.contains("a worker of"), "{}", card(&s).detail);
+
+    // A manager that a Getting started box this desktop made created counts too.
+    let (mut s, manager) = under_a_manager();
+    s.hosts[0].boxes.iter_mut().find(|b| b.id == manager).unwrap().created_by_sandbox_id =
+        Some("onboarding-box".into());
+    assert!(card(&s).avatar.unwrap().hue.is_empty(), "made by a box nothing recorded");
+    let address = s.hosts[0].address.clone();
+    s.ledger.record(&address, "onboarding-box", Purpose::Onboarding);
+    assert!(!card(&s).avatar.unwrap().hue.is_empty());
+
+    // Recognising records every manager in scope, and the question is not asked again.
+    let (mut s, _) = under_a_manager();
+    s.recognise_managers(true);
+    assert!(need(&s).is_none() && s.prefs.managers_recognised_asked);
+    assert!(!card(&s).avatar.unwrap().hue.is_empty());
+    // "Not now" records nothing, and stops asking.
+    let (mut s, _) = under_a_manager();
+    s.recognise_managers(false);
+    assert!(need(&s).is_none());
+    assert!(card(&s).avatar.unwrap().hue.is_empty());
+}

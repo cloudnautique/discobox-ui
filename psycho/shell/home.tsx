@@ -99,6 +99,7 @@ function go(g: HomeGo) {
     case "request": return () => dispatch({ type: "shell", action: { what: "review", host: g.host, kind: g.kind, id: g.id } });
     case "box": return () => dispatch({ type: "selectBox", key: g.key, shift: false, add: false });
     case "harnesses": return harnesses;
+    case "recognise": return () => dispatch({ type: "homeRecognise", all: true });
     default: return undefined;
   }
 }
@@ -122,6 +123,7 @@ function Needs({ needs, heading }: { needs: HomeNeed[]; heading: boolean }) {
                   <text size={13} weight={500} color="text" noWrap truncate>{n.text}</text>
                   {n.detail !== undefined && <text {...T.caption} noWrap truncate>{n.detail}</text>}
                 </col>
+                {n.later !== undefined && <Link k={`home-need-later-${n.id}`} onPress={() => dispatch({ type: "homeRecognise", all: false })}>{n.later}</Link>}
                 {n.button !== undefined && onPress !== undefined && <Btn k={`home-need-go-${n.id}`} onPress={onPress}>{n.button}</Btn>}
               </row>
             </col>

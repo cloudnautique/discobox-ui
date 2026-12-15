@@ -47,6 +47,10 @@ pub enum Purpose {
     Signin,
     /// A harness check's box.
     Check,
+    /// A Getting started box this desktop made: the managers it creates are this desktop's.
+    Onboarding,
+    /// A manager this desktop made (from the sheet), or the person said to recognise.
+    Manager,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
