@@ -174,6 +174,12 @@ State in the right-hand column is private to the module. "Today" names where it 
 | `features/shell/` (done) | page, Files maximize, forced layout, the manager's and worker's tab, the floating panel (`pages`, `tabs`, `panel`); private fields, readers on `&View`, writers on `&mut Cx` | `app/shell_glue.rs` (thin State calls; `new_manager`, `tick_shell`) |
 | `features/home/` (done) | the feed, Getting started credentials, what Home shows (`mod`, `feed`) | `app/home_glue.rs` |
 | `features/managers/` (done) | `tree` (who works under whom, hues), `files` (reports and wakes), `Managers` (the folder reads, private map) | `app/managers_glue.rs` (which folders are on screen) |
+| `features/hosts/` (done) | the computers, their connections and polling (`connect`, `answers`, `model`); lent read-only through `Cx`/`View` | `app/hosts_glue.rs` |
+| `features/sidebar/` (done) | search, filters, mode, tag filters, width, the rows it lists (`filters`, `rows`) | `app/sidebar_glue.rs` |
+| `features/selection/` (done) | the shown box, its live attach, the sidebar's picks and anchor (`picks`). **Placement:** its own small feature, not part of the shell or the sidebar, because sidebar clicks, details, terminals, onboarding and host loss all move it; what follows a selection (close the shell dialog, forget tabs, hide files, focus the agent) is `Effect::BoxSelected` | `app/selection_glue.rs` |
+| `features/details/` (done) | the followed box's terminal list and shown screen: ticking, retry, previews, answers (`Following`, read-only `Details`) | `app/details_glue.rs` |
+| `features/chooser/` (done) | the ⌘K box chooser: query, scope, highlight; opening a box is `Effect::OpenChosen` | `app/chooser_glue.rs` |
+| `features/window/` (done) | focus and `Presence`; coming forward has the computers read sooner | `app/window_glue.rs` |
 | `shells.rs`, `new_box.rs`, `pool_resources.rs` | the box shells, the new-box sheet, the pool sheet | still `impl State` in `app/` |
 | `features/terminal/`, `services/`, `files/`, `editor/` | their own session state | `app/terminal.rs`, `services.rs`, `files/`, `editor.rs` |
 | `prefs.rs`, `diag.rs`, `net/` | unchanged: preferences, diagnostics, transport and identity | |
