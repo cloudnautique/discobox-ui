@@ -89,6 +89,29 @@ fn a_stopped_box_offers_no_new_shell() {
     assert!(!s.shell_busy());
 }
 
+/// While a shell is made the bar says so: the button is off with a reason, beside a spinner.
+#[test]
+fn a_shell_being_made_shows_a_spinner() {
+    let mut s = shell();
+    s.prefs.discobox_refresh_policy.pause_details = true;
+    let target = BoxRef::new("demo", "demo-ui");
+    s.select(target.clone());
+    s.tick(0.0);
+    let generation = s.host("demo").unwrap().generation();
+    let control = |s: &State| statusbar::model(s).shells.expect("its terminal shows");
+    assert_eq!((control(&s).enabled, control(&s).busy, control(&s).help), (true, false, None));
+    let mut rt = runtime(s);
+    assert!(rt.find("shell-busy").is_none());
+    rt.state.shells.begin(target, generation);
+    rt.invalidate();
+    rt.frame(1.0);
+    rt.frame(1.3);
+    assert!(rt.find("shell-busy").is_some());
+    says(&rt.a11y_json(), &["Opening or closing a shell…"]);
+    let now = control(&rt.state);
+    assert_eq!((now.enabled, now.help.as_deref()), (false, Some("Opening or closing a shell…")));
+}
+
 #[test]
 fn a_computer_that_isnt_connected_is_named_with_reconnect() {
     let mut s = shell();

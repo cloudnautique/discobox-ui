@@ -33,6 +33,9 @@ export function statusBar(_view: unknown, m: StatusBarModel) {
           <Pill variant="status" color="warning" text={m.refreshOverride}
             help="Settings › Diagnostics changes how often Discobox reads" />
         )}
+        {shells?.busy === true && (
+          <row key="shell-busy" role="status" label="Opening or closing a shell…"><spinner size={14} /></row>
+        )}
         {shells !== undefined && (
           <Pill variant="action" k={`${shells.any ? "toggle-shells" : "first-shell"}${shells.bind}`} text={shells.title} disabled={!shells.enabled}
             {...(shells.help !== undefined ? { help: shells.help } : {})}

@@ -31,6 +31,8 @@ pub struct ShellsControl {
     pub any: bool,
     pub title: String,
     pub enabled: bool,
+    /// A shell is being opened or closed: a spinner beside the button.
+    pub busy: bool,
     /// Why it is off.
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -112,6 +114,9 @@ pub fn model(s: &State) -> StatusBarModel {
     }
 }
 
+/// Said by `statusbar.tsx`'s spinner too.
+const SHELL_BUSY: &str = "Opening or closing a shell…";
+
 fn shells(s: &State) -> Option<ShellsControl> {
     let (h, b) = s.selected_box().filter(|_| s.panes_showing())?;
     let count = s
@@ -126,7 +131,14 @@ fn shells(s: &State) -> Option<ShellsControl> {
         any: count > 0,
         title: if count == 0 { "New shell".to_owned() } else { format!("Shells \u{b7} {count}") },
         enabled,
-        help: (!enabled && !b.has_running_runtime()).then(|| "Start this box to open a new shell.".to_owned()),
+        busy: s.shell_busy(),
+        help: if enabled {
+            None
+        } else if !b.has_running_runtime() {
+            Some("Start this box to open a new shell.".to_owned())
+        } else {
+            s.shell_busy().then(|| SHELL_BUSY.to_owned())
+        },
     })
 }
 

@@ -162,7 +162,7 @@ terminal.*
   unavailable* when it can't be read and nothing is listed) and, while a chord waits for its second
   key, its hint. Right: the active computer with *Reconnect*, only while it isn't connected
   (decision 9); *Manual refresh*, *Details paused* or *Usage paused* when reads are; *New shell* or
-  *Shells · <n>* and *Reload terminals*, only while the box's terminals are on screen; and *Refresh
+  *Shells · <n>* (a spinner beside it while a shell is opened or closed) and *Reload terminals*, only while the box's terminals are on screen; and *Refresh
   workspace*. It is always there, so nothing it says resizes the terminal, and the sidebar's button
   is in reach while the sidebar is hidden. The chords are unchanged (§1).
 - **The state row.** While the box isn't running, header B has a row under it, as the classic
