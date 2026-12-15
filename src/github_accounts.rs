@@ -138,6 +138,9 @@ pub struct Aftermath {
     /// It could only be saved as a new secret, replacing the old: boxes bound to the old one
     /// need binding again.
     pub rebind: bool,
+    /// The App this login came through and its secret's name: linked once the save is known to
+    /// have worked.
+    pub link: Option<(String, String)>,
 }
 
 pub enum Update {
@@ -460,15 +463,25 @@ impl Accounts {
     /// The App a login (by its secret's name) was made through. A login made before Apps were
     /// recorded belongs to the only App there is.
     pub fn app_of(&self, secret_name: &str) -> Option<&GithubApp> {
-        self.apps.iter().find(|a| a.logins.iter().any(|l| l == secret_name)).or_else(|| {
-            let orphan = self.removed_logins.iter().any(|l| l == secret_name);
+        let key = self.login_key(secret_name);
+        self.apps.iter().find(|a| a.logins.iter().any(|l| *l == key || l == secret_name)).or_else(|| {
+            let orphan = self.removed_logins.iter().any(|l| *l == key || l == secret_name);
             if self.apps.len() == 1 && !orphan { self.apps.first() } else { None }
         })
     }
 
+    /// A login as it is recorded: by the computer it was saved on and its secret's name, since two
+    /// computers can each have a `github-you` that came through different Apps. A name alone (as
+    /// older versions saved it) still matches on any computer.
+    fn login_key(&self, secret_name: &str) -> String {
+        let host = self.scope.as_ref().map_or("", |s| s.host.as_str());
+        format!("{host}|{secret_name}")
+    }
+
     /// The login came through an App that was removed here.
     pub fn through_removed_app(&self, secret_name: &str) -> bool {
-        self.removed_logins.iter().any(|l| l == secret_name) && self.app_of(secret_name).is_none()
+        let key = self.login_key(secret_name);
+        self.removed_logins.iter().any(|l| *l == key || l == secret_name) && self.app_of(secret_name).is_none()
     }
 
     /// Takes the saved list of orphaned logins, once, before the Apps are loaded.
@@ -552,7 +565,7 @@ impl Accounts {
             .accounts
             .iter()
             .filter(|a| a.kind != Kind::Token && self.app_of(&a.name).is_some_and(|o| o.client_id == client_id))
-            .map(|a| a.name.clone())
+            .map(|a| self.login_key(&a.name))
             .chain(self.apps.iter().filter(|a| a.client_id == client_id).flat_map(|a| a.logins.clone()))
             .collect();
         for name in orphans {
@@ -604,13 +617,16 @@ impl Accounts {
         }
     }
 
-    fn record_login(&mut self, client_id: &str, secret_name: &str) {
+    /// Notes that the login saved on `host` came through this App. Only called once the save has
+    /// succeeded, so a failed one never leaves a link behind.
+    fn record_login(&mut self, host: &str, client_id: &str, secret_name: &str) {
+        let key = format!("{host}|{secret_name}");
         for app in &mut self.apps {
-            app.logins.retain(|l| l != secret_name);
+            app.logins.retain(|l| *l != key && l != secret_name);
         }
-        self.removed_logins.retain(|l| l != secret_name);
+        self.removed_logins.retain(|l| *l != key && l != secret_name);
         if let Some(app) = self.app_mut(client_id) {
-            app.logins.push(secret_name.to_owned());
+            app.logins.push(key);
         }
         self.apps_changed = true;
     }
@@ -974,6 +990,10 @@ impl Accounts {
                 }
             }
             Update::Saved { scope, login, result, after } => {
+                // Kept for the computer it was saved on, whichever one is showing now.
+                if let (Ok(()), Some((client_id, name))) = (&result, &after.link) {
+                    self.record_login(&scope.host, client_id, name);
+                }
                 if env.scope() != Some(&scope) {
                     return;
                 }
@@ -1076,7 +1096,6 @@ impl Accounts {
             installs.insert(0, login.login.clone());
         }
         let name = if bot { format!("github-bot-{}", login.login) } else { format!("github-{}", login.login) };
-        self.record_login(&client_id, &name);
         let metadata = json!({"name": name, "type": "oauth", "routes": secret_routes(&installs)});
         let value = secret_value(&tokens, &client_id, &endpoints);
         self.busy = Some(format!("Saving {} on this computer…", login.login));
@@ -1092,7 +1111,7 @@ impl Accounts {
                     .map(drop)
                     .map_err(|e| format!("Couldn’t save the login: {}", e.message))
             };
-            let mut after = Aftermath::default();
+            let mut after = Aftermath { link: Some((client_id, name)), ..Aftermath::default() };
             let result = match again {
                 // A reconnect renews the secret it replaces where it is, so every box bound to it
                 // keeps its GitHub.
@@ -1376,10 +1395,46 @@ mod tests {
         // The one App left does not inherit B's login: it came through an App that is gone.
         assert!(a.app_of("github-bot-x").is_none() && a.through_removed_app("github-bot-x"));
         // Signing it in again through A is a new fact, and moves it.
-        a.record_login("A", "github-bot-x");
+        a.record_login(&env.scope().unwrap().host.clone(), "A", "github-bot-x");
         assert_eq!(a.app_of("github-bot-x").map(|x| x.client_id.as_str()), Some("A"));
         a.remove_app("A");
         assert!(a.apps.is_empty() && a.card && a.setup == Setup::Start);
+    }
+
+    /// A login is linked to its App only once it has been saved, and only on the computer it was
+    /// saved on: another computer's `github-you` is not the same login.
+    #[test]
+    fn a_login_is_linked_to_its_app_only_after_it_is_saved_and_only_on_that_computer() {
+        let mut jobs = Jobs::<Update>::new();
+        jobs.set_inline(true);
+        let env_a = env(project("one", 1));
+        let mut a = Accounts::default();
+        a.show(&env_a, &[app("A", "", "ready", false), app("B", "acme", "ready", false)], &mut jobs, |u| u);
+        a.apps_changed = false;
+        let link = Some(("A".to_owned(), "github-you".to_owned()));
+        let scope = env_a.scope().cloned().unwrap();
+        // A save that failed leaves no link.
+        let failed = Update::Saved {
+            scope: scope.clone(),
+            login: "you".into(),
+            result: Err("nope".into()),
+            after: Aftermath { link: link.clone(), ..Aftermath::default() },
+        };
+        a.apply(&env_a, &mut jobs, |u| u, failed);
+        assert!(a.apps.iter().all(|x| x.logins.is_empty()) && !a.apps_changed, "{:?}", a.apps);
+        // One that worked links it, for this computer.
+        let saved = Update::Saved {
+            scope: scope.clone(),
+            login: "you".into(),
+            result: Ok(()),
+            after: Aftermath { link, ..Aftermath::default() },
+        };
+        a.apply(&env_a, &mut jobs, |u| u, saved);
+        assert_eq!(a.app_of("github-you").map(|x| x.client_id.as_str()), Some("A"));
+        assert!(a.apps_changed);
+        // Another computer's secret of the same name is not that login.
+        a.scope = Some(Scope { host: "two".into(), generation: 1, project: "p".into() });
+        assert!(a.app_of("github-you").is_none(), "{:?}", a.apps[0].logins);
     }
 
     /// The visibility chosen on the form is what the App is made with, and is kept on it.
