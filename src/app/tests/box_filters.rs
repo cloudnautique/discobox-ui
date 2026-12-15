@@ -235,6 +235,30 @@ fn the_selected_box_is_pinned_while_filters_hide_it_and_arrows_walk_what_is_draw
     assert_eq!(s.selection.selected(), Some(&r("demo-worker-triage")), "never a hidden box");
 }
 
+/// *Current box* keeps its place after a click on a match, names the box that is open, and goes
+/// when the list is narrowed differently.
+#[test]
+fn the_pin_is_held_until_the_list_is_narrowed_differently() {
+    let mut s = demo();
+    let pin = |s: &State| s.sidebar_listing().current.map(|(_, b)| b.id.clone());
+    s.select(r("demo-ui"));
+    find(&mut s, "triage");
+    for id in ["demo-worker-triage", "demo-manager"] {
+        s.select(r(id));
+        assert_eq!(pin(&s).as_deref(), Some(id));
+        assert_eq!(drawn(&s), ["demo-manager", "demo-worker-triage"], "one stop for the arrow keys");
+    }
+    find(&mut s, "triage 4");
+    assert_eq!(pin(&s), None);
+    find(&mut s, "triage");
+    assert_eq!(pin(&s), None, "the same words again don't bring it back");
+    s.select(r("demo-worker-triage"));
+    assert_eq!(pin(&s), None, "a selection made without a pin doesn't bring one back");
+    s.sidebar.set_filter(ActivityFilter::Running);
+    s.select(r("demo-manager"));
+    assert_eq!(pin(&s), None, "nor does a match opened from a list that had none");
+}
+
 /// Select All takes `matching`: the pin is on screen, but the search left it out.
 #[test]
 fn the_pinned_box_is_never_among_the_matching_ones() {

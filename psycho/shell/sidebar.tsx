@@ -38,13 +38,13 @@ function Home(p: { selected: boolean }) {
 
 /** One row of the trees. A manager has its avatar and a status line; a worker or a box has its
  * 7 px light, its name and the line under it. */
-function SidebarBox(p: { box: BoxItem; depth: number; animate: boolean; computer: boolean }) {
+function SidebarBox(p: { box: BoxItem; depth: number; animate: boolean; computer: boolean; k?: string }) {
   const b = p.box;
   const manager = b.avatar.kind === "manager";
   const select = (e: UiEvent) => dispatch({ type: "selectBox", key: b.key, shift: e.shift === true, add: e.mod === true });
   return (
     <contextMenu menu="box" host={b.key.host} box={b.key.box}>
-      <SelectableRow variant="sidebar" key={`side-box-${b.key.host}-${b.key.box}`} selected={b.selected}
+      <SelectableRow variant="sidebar" key={p.k ?? `side-box-${b.key.host}-${b.key.box}`} selected={b.selected}
         depth={p.depth} manager={manager} reachable={b.reachable} label={`${b.name}, ${b.lifecycleTitle}`} onPress={select}>
         {manager ? <Avatar avatar={b.avatar} size={26} /> : <row w={12} center><Light state={lightOf(b)} animate={p.animate} /></row>}
         <col gap={1} grow={1} minW={0}>
@@ -262,7 +262,10 @@ export function shellSidebar(_view: unknown, m: ShellSidebarModel) {
         {m.current !== undefined && (
           <col key="side-current" gap={2} w="full">
             <SectionHeader title="Current box" />
-            <SidebarBox box={m.current} depth={0} animate={m.animate} computer={m.showComputer} />
+            {/* One height for a manager's row and a box's: what is below stays put when it changes. */}
+            <col w="full" minH={45}>
+              <SidebarBox k="side-current-box" box={m.current} depth={0} animate={m.animate} computer={m.showComputer} />
+            </col>
           </col>
         )}
         {!m.grouped && <Fold k="managers" fixed={narrowed} title="Managers" count={m.managers.length} open={m.managersOpen} needs={m.managersNeeds}

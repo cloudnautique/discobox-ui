@@ -45,6 +45,26 @@ fn nothing_found_says_so_and_clears() {
     assert!(rt.find("side-box-demo-demo-ui").is_some());
 }
 
+/// A double click's second press must land on the row of the first.
+#[test]
+fn opening_a_match_leaves_every_row_where_it_is() {
+    let mut s = open_box("demo-api");
+    s.sidebar.search_mut().replace_text("triage");
+    let mut rt = runtime(s);
+    let row = "side-box-demo-demo-worker-triage";
+    let before = (rect_of(&rt, "side-current-box"), rect_of(&rt, row));
+    press(&mut rt, row);
+    rt.frame(rt.state.now + 1.0);
+    assert_eq!(rt.state.selection.selected(), Some(&BoxRef::new("demo", "demo-worker-triage")));
+    assert_eq!((rect_of(&rt, "side-current-box"), rect_of(&rt, row)), before);
+    press(&mut rt, "side-box-demo-demo-manager");
+    rt.frame(rt.state.now + 1.0);
+    assert_eq!(rect_of(&rt, row), before.1, "a manager's row, with its avatar, takes the same room");
+    press(&mut rt, "side-search-clear");
+    rt.frame(rt.state.now + 1.0);
+    assert!(rt.find("side-current-box").is_none());
+}
+
 #[test]
 fn a_new_manager_can_be_started_while_the_list_is_narrowed() {
     for grouping in [Grouping::Parent, Grouping::Repository] {

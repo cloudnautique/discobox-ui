@@ -103,7 +103,9 @@ refused sign-in*) is not ported; there is no *Classic view*: the classic window 
 - While the list is narrowed every section, manager and group is open and can't be folded, and a
   manager stays for a worker that matches. Empty ones aren't drawn, except the section with "+"
   (*Managers · 0*), so a new manager can always be started.
-  The selected box is pinned under *Current box* when it is hidden. Nothing found: *No matching boxes*, *Clear filters*, and
+  The selected box is pinned under *Current box* when it is hidden. Selecting another box from
+  there keeps *Current box* in place, with that box, until the search or a filter changes, so
+  the rows don't move under the pointer. Nothing found: *No matching boxes*, *Clear filters*, and
   *Show all computers* when one of several is in scope.
 - *Group by* is *Parent box* by default: the tree of this section. *Repository*, *Harness*,
   *State* and *Tag…* put every box, managers and workers too, in groups under *Boxes*, each with

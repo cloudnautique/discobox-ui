@@ -172,7 +172,7 @@ pub struct ShellSidebarModel {
     /// What the Boxes header counts.
     pub box_count: u32,
     pub find: super::find::FindModel,
-    /// The selected box, when the search or a filter hides it.
+    /// The selected box, when the search or a filter hides it, or just did: it may be listed too.
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub current: Option<BoxItem>,

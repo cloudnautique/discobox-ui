@@ -8,6 +8,12 @@ use rune::Mods;
 
 impl State {
     pub(super) fn selecting<R>(&mut self, f: impl FnOnce(&mut Selection, &mut Cx) -> R) -> R {
+        let pinned = self.sidebar.narrowed() && self.sidebar_listing().current.is_some();
+        if pinned {
+            self.sidebar.hold_pin();
+        } else {
+            self.sidebar.release_pin();
+        }
         let mut cx = crate::cx!(self, without_selection);
         let r = f(&mut self.selection, &mut cx);
         self.settle();

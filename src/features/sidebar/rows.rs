@@ -26,8 +26,11 @@ pub struct Group<'a> {
 
 #[derive(Default)]
 pub struct Listing<'a> {
-    /// The selected box, when the filters hide it: the window still shows it.
+    /// The selected box, when the filters hide it (the window still shows it), or while its place
+    /// is held (`Sidebar::hold_pin`).
     pub current: Option<(&'a Host, &'a Sandbox)>,
+    /// `current` is also a row below: it is one stop for the arrow keys, there.
+    pub current_listed: bool,
     pub managers: Vec<Shown<'a>>,
     /// Boxes that aren't a manager's, as a tree; every box, flat, when grouped by *None*.
     pub boxes: Vec<Node<'a>>,
@@ -42,7 +45,8 @@ impl Listing<'_> {
     /// The live boxes drawn, top to bottom, the pinned current box first: what the arrow keys and
     /// a range walk. What is folded away is not there.
     pub fn drawn(&self) -> Vec<BoxRef> {
-        let mut rows: Vec<BoxRef> = self.current.iter().map(|(h, b)| BoxRef::new(h.id(), &b.id)).collect();
+        let pin = self.current.iter().filter(|_| !self.current_listed);
+        let mut rows: Vec<BoxRef> = pin.map(|(h, b)| BoxRef::new(h.id(), &b.id)).collect();
         rows.extend(self.matching());
         rows
     }
@@ -190,7 +194,9 @@ impl Sidebar {
             .collect();
         out.archived.sort_by_key(|(_, b)| (b.archived_at().unwrap_or(i64::MAX), b.title().to_owned()));
         if narrowed {
-            out.current = v.selected_box().filter(|(h, b)| !out.has(h.id(), &b.id));
+            let current = v.selected_box();
+            out.current_listed = current.is_some_and(|(h, b)| out.has(h.id(), &b.id));
+            out.current = current.filter(|_| !out.current_listed || self.pin_held());
         }
         out
     }

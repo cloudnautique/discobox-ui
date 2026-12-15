@@ -16,6 +16,9 @@ use crate::model::Sandbox;
 use crate::prefs::Grouping;
 use rune::TextEdit;
 
+/// The search's words, the state, the tags and whether any of them will do.
+type Narrowing = (String, ActivityFilter, Vec<String>, bool);
+
 #[derive(Default)]
 pub struct Sidebar {
     /// What the box search field holds.
@@ -25,6 +28,9 @@ pub struct Sidebar {
     tag_filters: Vec<String>,
     tag_match_any: bool,
     index: filters::SearchIndex,
+    /// What the list was narrowed to when a person left a pinned box for another: the pin keeps
+    /// its place until that changes.
+    held_pin: Option<Narrowing>,
     /// The width at the start of a drag of the resize handle.
     resize_origin: Option<f32>,
 }
@@ -36,6 +42,10 @@ impl Sidebar {
 
     /// The search field, for the text input that edits it.
     pub fn search_mut(&mut self) -> &mut TextEdit {
+        // Lent for every key, before it changes anything: the last one moved on from the held pin.
+        if !self.pin_held() {
+            self.release_pin();
+        }
         &mut self.search
     }
 
@@ -44,6 +54,7 @@ impl Sidebar {
     }
 
     pub fn set_filter(&mut self, filter: ActivityFilter) {
+        self.release_pin();
         self.filter = filter;
     }
 
@@ -56,14 +67,17 @@ impl Sidebar {
     }
 
     pub fn set_tag_match_all(&mut self, all: bool) {
+        self.release_pin();
         self.tag_match_any = !all;
     }
 
     pub fn clear_tag_filters(&mut self) {
+        self.release_pin();
         self.tag_filters.clear();
     }
 
     pub fn toggle_tag_filter(&mut self, selector: &str) {
+        self.release_pin();
         match self.tag_filters.iter().position(|t| t == selector) {
             Some(at) => drop(self.tag_filters.remove(at)),
             None => self.tag_filters.push(selector.to_owned()),
@@ -72,6 +86,7 @@ impl Sidebar {
 
     /// Every box again: no words, no state, no tags.
     pub fn clear_filters(&mut self) {
+        self.release_pin();
         self.search.replace_text("");
         self.filter = ActivityFilter::All;
         self.tag_filters.clear();
@@ -80,6 +95,25 @@ impl Sidebar {
     /// Something hides boxes from the list.
     pub fn narrowed(&self) -> bool {
         self.filter != ActivityFilter::All || !self.tag_filters.is_empty() || !self.search.text.trim().is_empty()
+    }
+
+    fn narrowing(&self) -> Narrowing {
+        (self.search.text.clone(), self.filter, self.tag_filters.clone(), self.tag_match_any)
+    }
+
+    /// The selection moves off the pinned box. *Current box* stays, with whatever is selected now,
+    /// until the list is narrowed differently: without it every row would jump up under the
+    /// pointer, and a double click's second press would open another box.
+    pub fn hold_pin(&mut self) {
+        self.held_pin = Some(self.narrowing());
+    }
+
+    pub fn release_pin(&mut self) {
+        self.held_pin = None;
+    }
+
+    fn pin_held(&self) -> bool {
+        self.held_pin.as_ref().is_some_and(|held| *held == self.narrowing())
     }
 
     fn admits(&self, v: &View, query: &str, host: &str, b: &Sandbox) -> bool {
