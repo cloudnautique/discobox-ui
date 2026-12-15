@@ -546,8 +546,14 @@ fn trace_outcome(method: &str, path: &str, outcome: impl FnOnce() -> String) {
     static ON: OnceLock<(bool, std::time::Instant)> = OnceLock::new();
     let (on, start) = ON.get_or_init(|| (std::env::var_os("DISCOBOX_UI_TRACE").is_some(), std::time::Instant::now()));
     if *on {
-        eprintln!("[net] {:7.1}s {method} {path} -> {}", start.elapsed().as_secs_f32(), outcome());
+        eprintln!("{}", trace_line(start.elapsed().as_secs_f32(), method, path, &outcome()));
     }
+}
+
+/// One line of the network trace. What a server answers with can echo a credential, and a path can
+/// carry one in its query, so both go through the diagnostics redactor first.
+fn trace_line(seconds: f32, method: &str, path: &str, outcome: &str) -> String {
+    format!("[net] {seconds:7.1}s {method} {} -> {}", crate::diag::redact(path), crate::diag::redact(outcome))
 }
 
 #[cfg(test)]
@@ -555,6 +561,20 @@ mod tests {
     use super::*;
     use std::net::Ipv4Addr;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    #[test]
+    fn the_trace_never_carries_a_credential_an_error_echoed() {
+        let line = trace_line(
+            1.0,
+            "GET",
+            "/p?password=hunter2hunter2",
+            "refused: {\"token\": \"ghp_abcdefghijklmnopqrstuvwxyz0123456789\"} Authorization: Bearer abcd1234",
+        );
+        for secret in ["hunter2", "ghp_abcdefgh", "abcd1234"] {
+            assert!(!line.contains(secret), "{line}");
+        }
+        assert!(line.contains("GET") && line.contains("refused"));
+    }
 
     async fn send_reply(mut io: impl AsyncRead + AsyncWrite + Unpin, reply: &'static [u8], chunks: usize) {
         let mut request = Vec::new();
