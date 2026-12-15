@@ -81,11 +81,15 @@ impl Approvals {
             match only {
                 Some((Some(id), name)) => {
                     review.secret_id = id;
-                    // And, when the card named the credential, that very one.
-                    if let Some((_, Some(shown))) = &review.shown
-                        && name.as_deref() != Some(shown.as_str())
-                    {
-                        review.error = Some(CHANGED.into());
+                    // And that very one: the card must have named it. A card that named no
+                    // credential bound nothing it showed (sec:t57).
+                    match &review.shown {
+                        Some((_, Some(shown))) if name.as_deref() == Some(shown.as_str()) => {}
+                        Some((_, Some(_))) => review.error = Some(CHANGED.into()),
+                        _ => {
+                            review.secret_id.clear();
+                            review.error = Some("The card named no credential. Open Review to choose.".into());
+                        }
                     }
                 }
                 _ => {

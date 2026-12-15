@@ -285,6 +285,11 @@ fn route_repo(route: &str) -> Option<Vec<String>> {
         }
         let owner = seg.next()?;
         let repo = seg.next()?.trim_end_matches(".git");
+        // What follows the repository stays inside it: no step up, no empty step, no escapes
+        // (`repos/o/r/../../user/keys` is not a path in `o/r`) (sec:t56).
+        if seg.any(|rest| rest == ".." || rest == "." || rest.contains('%')) {
+            return None;
+        }
         if owner.contains('*') || repo.contains('*') || owner.is_empty() || repo.is_empty() {
             return None;
         }
@@ -301,7 +306,11 @@ fn route_repo(route: &str) -> Option<Vec<String>> {
 
 /// Whether a secret is GitHub's and its routes cover all of `wanted` (exact hosts).
 pub fn secret_fits_hosts(secret: &Value, wanted: &[String]) -> bool {
-    secret["wellKnownId"] == "github" && covers(&secret_hosts(secret), wanted)
+    // GitHub's by id, sent only to GitHub (every host of every route), and reaching what is asked:
+    // a credential that also goes elsewhere is never bound from a card (sec:t57, L6).
+    secret["wellKnownId"] == "github"
+        && crate::features::github::accounts::reaches_github(secret)
+        && covers(&secret_hosts(secret), wanted)
 }
 
 /// Every host in `wanted` is one of `held`.
@@ -324,4 +333,34 @@ pub fn secret_hosts(secret: &Value) -> Vec<String> {
 
 pub fn string<'a>(value: &'a Value, key: &str, fallback: &'a str) -> &'a str {
     value[key].as_str().filter(|s| !s.is_empty()).unwrap_or(fallback)
+}
+
+#[cfg(test)]
+mod route_tests {
+    use super::*;
+
+    /// sec:t56: a route's path after `owner/repo` stays inside the repository.
+    #[test]
+    fn a_route_that_climbs_out_of_its_repository_names_no_repository() {
+        assert_eq!(route_repo("GET api.github.com/repos/acme/web/**"), Some(vec!["acme/web".to_owned()]));
+        assert_eq!(route_repo("github.com/acme/web.git/**,/acme/web/**"), Some(vec!["acme/web".to_owned(); 2]));
+        for odd in [
+            "api.github.com/repos/acme/web/../../user/keys",
+            "api.github.com/repos/acme/web/%2e%2e/x",
+            "api.github.com/repos/acme/web/./x",
+        ] {
+            assert_eq!(route_repo(odd), None, "{odd}");
+        }
+    }
+
+    /// sec:t57: a secret that is GitHub's by id but also goes elsewhere is not one a card binds.
+    #[test]
+    fn a_secret_that_also_reaches_another_host_is_not_bound_from_a_card() {
+        use serde_json::json;
+        let wanted = vec!["api.github.com".to_owned()];
+        let github = json!({"wellKnownId": "github", "routes": [{"hosts": ["api.github.com"]}]});
+        let wide = json!({"wellKnownId": "github", "routes": [{"hosts": ["api.github.com", "evil.example"]}]});
+        assert!(secret_fits_hosts(&github, &wanted));
+        assert!(!secret_fits_hosts(&wide, &wanted));
+    }
 }
