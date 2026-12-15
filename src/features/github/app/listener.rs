@@ -33,6 +33,9 @@ async fn read_head(conn: &mut tokio::net::TcpStream) -> String {
 /// The most of a request's head that is read, and the longest it is waited for.
 const MAX_HEAD: usize = 16 * 1024;
 const HEAD_WITHIN: Duration = Duration::from_secs(5);
+/// How many connections are served at once, and the pause after an accept that failed.
+const MAX_CONNECTIONS: usize = 32;
+const ACCEPT_RETRY: Duration = Duration::from_millis(50);
 
 /// Whether the request's `Host` is exactly the loopback address and port this listener gave out.
 pub(super) fn host_is_ours(head: &str, port: u16) -> bool {
@@ -91,7 +94,15 @@ pub async fn listen(
         let (shared, done) = (shared.clone(), done.clone());
         async move {
             let deadline = tokio::time::Instant::now() + LISTEN_FOR;
+            let room = std::sync::Arc::new(tokio::sync::Semaphore::new(MAX_CONNECTIONS));
             loop {
+                // A bounded number are served at once, so a local process opening many silent
+                // connections can't use up the file descriptors; the rest wait in the backlog
+                // while the silent ones time out (sec:t26).
+                let permit = tokio::select! {
+                    permit = room.clone().acquire_owned() => permit.expect("never closed"),
+                    () = tokio::time::sleep_until(deadline) => return,
+                };
                 // The listener belongs to the attempt: it ends when the code's receiver is dropped
                 // (cancelled, replaced, timed out) and in any case after `LISTEN_FOR`.
                 let closed = async {
@@ -104,11 +115,17 @@ pub async fn listen(
                     () = done.notified() => return,
                     () = tokio::time::sleep_until(deadline) => return,
                 };
-                let Ok((conn, _)) = accepted else { return };
+                // A failed accept (no descriptor to spare, a connection reset in the queue) is
+                // not the end of the listener: the callback may still come.
+                let Ok((conn, _)) = accepted else {
+                    tokio::time::sleep(ACCEPT_RETRY).await;
+                    continue;
+                };
                 let (endpoints, manifest, want, owner) =
                     (endpoints.clone(), manifest.clone(), want.clone(), owner.clone());
                 let (shared, done) = (shared.clone(), done.clone());
                 tokio::spawn(async move {
+                    let _permit = permit;
                     serve(conn, port, &endpoints, &manifest, &want, &owner, &shared).await;
                     if shared.lock().unwrap().tx.is_none() {
                         done.notify_one();

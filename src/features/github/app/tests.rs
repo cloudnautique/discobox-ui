@@ -433,3 +433,26 @@ async fn every_page_of_installations_is_read() {
     assert_eq!(all.len(), 130);
     assert_eq!(all.last().map(String::as_str), Some("org129"));
 }
+
+/// sec:t26: many connections that say nothing, up to the bound, don't hold the callback up.
+#[tokio::test]
+async fn a_crowd_of_silent_connections_does_not_starve_the_callback() {
+    let fake = fake(vec![]).await;
+    let listener = listen(fake.endpoints.clone(), "discobox-me".into(), String::new(), false, false).await.unwrap();
+    let mut silent = Vec::new();
+    for _ in 0..20 {
+        silent.push(tokio::net::TcpStream::connect(("127.0.0.1", listener.port)).await.unwrap());
+    }
+    let reply = tokio::time::timeout(
+        Duration::from_secs(2),
+        reqwest::get(format!(
+            "http://127.0.0.1:{}/callback?code=0123456789abcdef0123456789abcdef01234567&state={}",
+            listener.port, listener.state
+        )),
+    )
+    .await
+    .expect("the callback waited behind silent connections")
+    .unwrap();
+    assert_eq!(reply.status().as_u16(), 200);
+    drop(silent);
+}
