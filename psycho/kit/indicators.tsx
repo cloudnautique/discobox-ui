@@ -55,9 +55,9 @@ export function boxRunning(b: BoxItem): boolean {
 }
 
 type PillProps =
-  | { variant: "action"; k: string; text: string; hot?: boolean; onPress: () => void }
+  | { variant: "action"; k: string; text: string; hot?: boolean; disabled?: boolean; help?: string; onPress: () => void }
   | { variant: "compact" | "regular"; children: string; hot?: boolean }
-  | { variant: "status"; text: string; color?: Color }
+  | { variant: "status"; text: string; color?: Color; help?: string }
   | { variant: "tag"; text: string }
   | { variant: "subtle"; text: string };
 
@@ -65,9 +65,11 @@ type PillProps =
 export function Pill(p: PillProps) {
   if (p.variant === "action") {
     const hot = p.hot === true;
+    const off = p.disabled === true;
     return (
-      <row key={p.k} h={24} px={9} gap={6} align="center" radius={7} fill="selection"
-        role="button" label={p.text} cursor="pointer" focusable hover="hover" onPress={p.onPress}>
+      <row key={p.k} h={24} px={9} gap={6} align="center" radius={7} fill="selection" role="button" label={p.text}
+        {...(p.help !== undefined ? { help: p.help } : {})}
+        {...(off ? { disabled: true, opacity: 0.5 } : { cursor: "pointer" as const, focusable: true, hover: "hover" as const, onPress: p.onPress })}>
         {hot && <Dot color="activity-attention" size={6} />}
         <text size={12} weight={hot ? 600 : 500} color={hot ? "accent" : "text"} noWrap>{p.text}</text>
       </row>
@@ -75,7 +77,8 @@ export function Pill(p: PillProps) {
   }
   if (p.variant === "status") {
     return (
-      <row h={18} px={7} gap={5} center radius={9} fill="canvas" border="border" borderWidth={1}>
+      <row h={18} px={7} gap={5} center radius={9} fill="canvas" border="border" borderWidth={1}
+        {...(p.help !== undefined ? { help: p.help } : {})}>
         {p.color !== undefined && <Dot size={7} radius={4} color={p.color} />}
         <text size={10.5} color="text-secondary" noWrap>{p.text}</text>
       </row>

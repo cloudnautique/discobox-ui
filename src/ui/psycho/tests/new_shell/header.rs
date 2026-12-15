@@ -38,12 +38,13 @@ fn details_opens_the_panel_at_its_details_section_and_files_switch_the_pane() {
 }
 
 #[test]
-fn start_shows_working_on_it_and_then_stop() {
+fn start_shows_its_progress_and_then_stop() {
     let mut rt = runtime(open_box("demo-api"));
     rt.state.jobs.set_inline(true);
     press(&mut rt, "box-primary");
     let a11y = rt.a11y_json();
-    says(&a11y, &["Working on it\u{2026}"]);
+    says(&a11y, &["Starting box\u{2026}", "Waiting for Discobox to finish preparing this box."]);
+    never_says(&a11y, &["Working on it"]);
     for t in 1..8 {
         rt.state.tick(f64::from(t));
     }
@@ -51,24 +52,7 @@ fn start_shows_working_on_it_and_then_stop() {
     rt.frame(rt.state.now + 0.3);
     let a11y = rt.a11y_json();
     says(&a11y, &["Stop"]);
-    never_says(&a11y, &["Working on it"]);
-}
-
-#[test]
-fn the_window_has_header_b_and_no_toolbar_or_status_bar() {
-    let a11y = scene(open_box("demo-ui"));
-    // Header B is the only header row: no toolbar, no shell-tab row, no status bar.
-    says(&a11y, &["Terminal", "Files", "Details", "Agent terminal"]);
-    never_says(&a11y, &["Toggle sidebar", "Toggle inspector", "Refresh workspace", "New box"]);
-    never_says(&a11y, &["Shells", "Maximize agent", "Reload terminals", "Approvals (", "Demo computer"]);
-    never_says(&a11y, &["Ctrl+Alt+I", "Toggle details"]);
-}
-
-#[test]
-fn a_paused_read_policy_brings_no_status_bar() {
-    let mut s = open_box("demo-ui");
-    s.prefs.discobox_refresh_policy.manual = true;
-    never_says(&scene(s), &["Manual refresh", "Approvals ("]);
+    never_says(&a11y, &["Starting box", "Box stopped"]);
 }
 
 #[test]
@@ -76,15 +60,6 @@ fn a_failed_box_offers_repair_and_the_ports_pill_hides_when_there_are_none() {
     let a11y = scene(open_box("demo-tests"));
     says(&a11y, &["Repair"]);
     never_says(&a11y, &["0 ports", "ports"]);
-}
-
-/// No status bar says Approvals (n) or Manual refresh.
-#[test]
-fn manual_refresh_draws_no_status_bar_text() {
-    let mut s = shell();
-    s.prefs.discobox_refresh_policy.manual = true;
-    let a11y = scene(s);
-    never_says(&a11y, &["Manual refresh", "Approvals (", "approval-inbox"]);
 }
 
 /// The header's stats pill and the panel's Details read the same listing the same way: CPU,

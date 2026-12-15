@@ -4,6 +4,7 @@ import type { ManagerTab, BoxHeaderModel, WorkerTab } from "../model";
 import { T } from "../kit/text";
 import { Button } from "../kit/buttons";
 import { Dot, Pill, boxAttention, boxRunning } from "../kit/indicators";
+import { StateNote } from "../kit/notes";
 import { Avatar } from "../kit/avatar";
 
 const PRIMARY: Record<string, string> = { start: "Start", stop: "Stop", unarchive: "Restore" };
@@ -81,7 +82,8 @@ export function boxHeader(_view: unknown, m: BoxHeaderModel) {
         )}
         <Button variant="icon" key="box-more" glyph="ellipsis" help="Box actions" onPress={() => dispatch({ type: "boxMenu", key })} />
       </row>
-      {pending && (
+      {m.state !== undefined && <StateNote k="box-state" title={m.state.title} detail={m.state.detail} state={m.state.kind} />}
+      {pending && m.state === undefined && (
         <row w="full" px={20} pb={8} gap={8} align="center"><Dot color="accent" size={6} /><text {...T.caption}>Working on it…</text></row>
       )}
       <box w="full" h={1} fill="border" />

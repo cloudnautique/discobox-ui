@@ -52,14 +52,14 @@ The new shell is the only window. The classic window had these, and the new shel
 - Multi-select bulk actions: Select All, the *Actions…*/*Purge Selected* bar and the "N Selected Boxes" context menu. The Archived section keeps its ticks and *Purge*.
 - The editor picker and *Open in editor* in the header, and the workspace tools button (Audit and Tools stay on their chords; box links still launch editors).
 - The harness usage shelf and its details sheet. The Harnesses page and the panel's Usage cover usage.
-- The classic stopped bar's preparation and source-delivery progress text.
-- The toolbar (Shells · N, sidebar and refresh buttons; their chords remain), and the status bar's approvals count and refresh badge.
 - The Computers section and its per-computer context menu (Copy Address); the brand-row computers menu replaces the section.
-- A **failed source delivery is silent**: `SourceDelivery::Failed` is still kept but nothing reads it, so the "box X was created but source delivery failed; do not create again" warning is gone (the new shell never showed it either). Bringing it back is a notice on the error.
 - Most of the **per-computer context menu**: Show All Computers, Show Workspace, Retry now, Connect and Disconnect. Connect and Retry now are in Settings › Connections, Disconnect on the `q` chord and the app menu.
-- The **Reload terminals** button (`reload-screen`) in the agent bar.
 - Files' **Saved file listing · Read only** mode for a stopped worker.
-- The stopped bar's copy: "Box stopped" and "Restore the box to continue working. Saved terminal output is read-only."
 - Box links no longer **remember the last editor** (`lastBoxEditor` is still written, nothing reads it).
 - The **Services chord** (`S 0`) used to toggle a task-rail pane; it now opens the panel at Services and never closes it.
 - **Shift/⌘-click** on sidebar rows still builds a multi-selection and paints it, with no action behind it (kept deliberately, for bulk actions to come back on top).
+
+Back since, in the new shell (SPEC §2):
+
+- The toolbar's sidebar, *Shells · N* and refresh buttons, the agent bar's *Reload terminals*, and the approvals count and refresh badge: the status bar at the window's foot (`psycho/shell/statusbar.tsx`, `src/ui/psycho/statusbar.rs`).
+- The stopped bar: *Starting box…* with the preparation or source-delivery status, a failed delivery's error and *do not create again* warning, and the *Box stopped* and archived copy: header B's state row (`box_state` in `src/ui/psycho/workspace.rs`).

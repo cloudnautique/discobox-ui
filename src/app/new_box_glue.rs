@@ -3,7 +3,8 @@
 
 use super::{BoxRef, State};
 use crate::client::Result;
-use crate::features::new_box::{Delivery, NewBox, Receipt, Update, deliver_source, delivered};
+use crate::features::new_box::{Delivery, NewBox, Receipt, Update, deliver_source, delivered, preparation_status};
+use crate::model::Sandbox;
 
 impl State {
     pub fn open_new_box(&mut self) {
@@ -127,10 +128,23 @@ impl State {
 
     pub(super) fn apply_source_delivery(&mut self, target: BoxRef, result: Result<()>) {
         let host = target.host.clone();
+        // Its header says why it can't start; anywhere else, the notice does.
+        let shown =
+            self.shell.page() == crate::features::shell::Page::Box && self.selection.selected() == Some(&target);
+        if let Err(e) = &result
+            && !shown
+        {
+            self.notice = Some((e.message.clone(), true));
+        }
         let cx = crate::cx!(self);
         if delivered(&cx, &mut self.source_deliveries, target, result) {
             self.refresh_host(&host);
         }
+    }
+
+    /// Why a box that is not running yet is not: delivery trouble first, else what it waits on.
+    pub fn preparation_status(&self, target: &BoxRef, b: &Sandbox) -> Option<String> {
+        preparation_status(&self.source_deliveries, target, b)
     }
 
     pub(super) fn apply_new_box(&mut self, update: Update) {

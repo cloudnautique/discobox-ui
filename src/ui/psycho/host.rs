@@ -344,6 +344,7 @@ pub(super) fn icon(name: &str) -> Option<&'static Icon> {
         "clock" => &icons::line::CLOCK,
         "computer" => &icons::line::COMPUTER,
         "panel" => &icons::line::PANEL,
+        "sidebar" => &icons::SIDEBAR,
         // The Act 5 agent glyphs.
         "agent-claude" => &icons::agent::CLAUDE,
         "agent-codex" => &icons::agent::CODEX,

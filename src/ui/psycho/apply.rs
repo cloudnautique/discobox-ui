@@ -117,6 +117,14 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::OpenPoolResources { .. }
         | Action::Shell { action: ShellAction::ComputerMenu {} }
         | Action::Shell { action: ShellAction::Setup { .. } } => shell::apply(s, action, tx),
+        Action::Shell {
+            action:
+                action @ (ShellAction::ToggleSidebar {}
+                | ShellAction::Refresh {}
+                | ShellAction::ToggleShells {}
+                | ShellAction::ReloadTerminals {}
+                | ShellAction::Reconnect { .. }),
+        } => statusbar::apply(s, action),
         Action::HomeReview { .. } | Action::HomeRecognise { .. } | Action::HomeRecogniseToggle { .. } => {
             home::apply(s, action)
         }

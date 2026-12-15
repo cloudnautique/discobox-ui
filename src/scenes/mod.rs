@@ -340,6 +340,15 @@ pub(crate) fn demo_box_scene(s: &mut State, box_id: &str) {
     s.jobs.set_inline(false);
 }
 
+/// `demo-api` with another runtime, as the server would report it.
+pub(crate) fn box_state_scene(s: &mut State, runtime: &str) {
+    demo_box_scene(s, "demo-api");
+    s.prefs.discobox_refresh_policy.manual = true;
+    let mut host = s.edit_host_inventory("demo").expect("the demo");
+    let b = host.boxes_mut().iter_mut().find(|b| b.id == "demo-api").expect("demo-api");
+    b.runtime = serde_json::from_str(runtime).expect("a runtime");
+}
+
 pub(crate) fn extras_scene(s: &mut State) {
     demo_box_scene(s, "demo-ui");
     s.jobs.set_inline(true);

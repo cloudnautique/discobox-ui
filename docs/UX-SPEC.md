@@ -10,7 +10,7 @@ the Swift branch.
 
 **Rune has one window: the managers shell** ([design/new-shell/SPEC.md](design/new-shell/SPEC.md)).
 The Swift app's classic layout is documented here as the reference it was, but the Rune client
-no longer implements it: the toolbar and status bar, the sidebar's search, filters, grouping,
+no longer implements it: the toolbar (its buttons are in the status bar), the sidebar's search, filters, grouping,
 work inbox and Computers section, the task rail, the
 harness usage shelf and the editor picker (see "Removed with the classic window" in
 [PARITY.md](PARITY.md)). Sections about those describe the Swift app, not the port's
