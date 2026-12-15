@@ -708,6 +708,7 @@ Client identity:
 - A 32-byte Ed25519 seed.
 - On macOS it is stored in the Keychain: service `ai.discobox.desktop.iroh`, account `client-identity-v1`, accessibility WhenUnlockedThisDeviceOnly.
 - It is passed to the companion over stdin (`--iroh-proxy` / `--iroh-identity`), never in argv.
+- This build (the Rust desktop) makes a new identity in a private file only when the platform has no secure store (no secret service running) or a reachable store was empty and couldn’t be written. A store that is locked or refuses, one that holds an invalid key, or one that didn’t confirm a write never gets a new identity: the connection fails with *Could not access the Discobox identity in the OS secure store: … No new identity was made: unlock the store and try again.* Once the identity has been read from the store a marker is kept beside the state; if that marker can’t be written the launch fails with *Could not record that the Discobox identity is in the OS secure store (…): … Nothing was changed.*
 
 Connection badge:
 

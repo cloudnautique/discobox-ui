@@ -16,7 +16,21 @@ pub fn load() -> Result<SigningKey, super::Failure> {
     let file = super::file_path();
     let marker = store_marker(&file);
     let result = load_securely(&[&legacy, &file], &config);
-    let key = with_file_fallback(with_legacy_fallback(result, &legacy), &file, &marker);
+    let key = with_file_fallback(with_legacy_fallback(result, &legacy), &file, &marker).and_then(|key| {
+        // Only a key the store really gave is noted, and a note that can't be kept fails the load:
+        // without it a later, briefly unavailable store could mint a second identity.
+        if super::legacy_used() || super::file_used().is_some() {
+            return Ok(key);
+        }
+        note_in_store(&marker).map_err(|e| super::Failure {
+            step: super::super::diagnosis::Step::KeyCreate,
+            message: format!(
+                "Could not record that the Discobox identity is in the OS secure store ({}): {e}. Nothing was changed.",
+                marker.display()
+            ),
+        })?;
+        Ok(key)
+    });
     match &key {
         Ok(_) if super::legacy_used() => {
             crate::diag::log("identity", "using the CLI key: the OS secure store is unavailable")
@@ -25,11 +39,7 @@ pub fn load() -> Result<SigningKey, super::Failure> {
             "identity",
             format!("using the identity file {}: the OS secure store is unavailable", file.display()),
         ),
-        Ok(_) => {
-            // From now on a store that is briefly unavailable must not mint a second identity.
-            note_in_store(&marker);
-            crate::diag::log("identity", "using the key in the OS secure store")
-        }
+        Ok(_) => crate::diag::log("identity", "using the key in the OS secure store"),
         Err(failure) => crate::diag::log("identity", format!("no identity: {}", failure.message)),
     }
     key
@@ -37,16 +47,21 @@ pub fn load() -> Result<SigningKey, super::Failure> {
 
 /// With the OS secure store unavailable (no secret service, a locked keychain) and no CLI key to
 /// borrow, keep the identity in a private file in the app's state directory instead of failing.
-/// Only an unavailable store leads here: a store that holds an invalid key still fails, and a file
-/// that isn't a key is never replaced.
+/// A new key is made only when the failure says it may be (`Refused::may_mint`): the platform has
+/// no store, or a reachable store was empty. A locked store, one that holds an invalid key and one
+/// that didn't confirm a write all fail instead, and a file that isn't a key is never replaced.
 fn with_file_fallback(
-    result: Result<SigningKey, super::Failure>,
+    result: Result<SigningKey, Refused>,
     path: &Path,
     marker: &Path,
 ) -> Result<SigningKey, super::Failure> {
     use super::super::diagnosis::Step;
-    let Err(failure) = result else { return result };
-    if !failure.message.contains("OS secure store") {
+    let refused = match result {
+        Ok(key) => return Ok(key),
+        Err(refused) => refused,
+    };
+    let failure = refused.failure;
+    if !refused.may_mint {
         return Err(failure);
     }
     let fail = |step, message: String| super::Failure { step, message };
@@ -60,7 +75,8 @@ fn with_file_fallback(
     }
     // The identity was enrolled from the secure store, which just can't be read now: a new one
     // would be a stranger to the server. Wait for the store instead.
-    if marker.exists() {
+    // A marker that can't be checked counts as there.
+    if marker.try_exists().unwrap_or(true) {
         return Err(fail(
             Step::KeyRead,
             format!("{} The enrolled identity is in it, so a new one has not been made.", failure.message),
@@ -94,16 +110,25 @@ fn store_marker(file: &Path) -> std::path::PathBuf {
     file.with_file_name("identity-in-store")
 }
 
-fn note_in_store(marker: &Path) {
-    #[cfg(not(test))]
-    if !marker.exists() {
-        if let Some(dir) = marker.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        let _ = std::fs::write(marker, b"The enrolled identity is kept in the OS secure store.\n");
-    }
+/// From now on a store that is briefly unavailable must not mint a second identity.
+fn note_in_store(marker: &Path) -> std::io::Result<()> {
     #[cfg(test)]
-    let _ = marker;
+    {
+        let _ = marker;
+        Ok(())
+    }
+    #[cfg(not(test))]
+    write_marker(marker)
+}
+
+fn write_marker(marker: &Path) -> std::io::Result<()> {
+    if marker.try_exists()? {
+        return Ok(());
+    }
+    if let Some(dir) = marker.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    std::fs::write(marker, b"The enrolled identity is kept in the OS secure store.\n")
 }
 
 fn mark_file(path: &Path) {
@@ -161,18 +186,31 @@ fn load_securely(sources: &[&Path], config: &Path) -> Result<SigningKey, Error> 
     load_or_initialize(&entry, sources)
 }
 
-fn with_legacy_fallback(result: Result<SigningKey, Error>, legacy: &Path) -> Result<SigningKey, super::Failure> {
+/// A load that failed, and whether it may be answered by making a new key (`Error::may_mint`).
+#[derive(Debug)]
+struct Refused {
+    failure: super::Failure,
+    may_mint: bool,
+}
+
+impl Refused {
+    fn of(error: &Error) -> Self {
+        Self { failure: error.failure(), may_mint: error.may_mint() }
+    }
+}
+
+fn with_legacy_fallback(result: Result<SigningKey, Error>, legacy: &Path) -> Result<SigningKey, Refused> {
     match result {
         Err(error @ (Error::Store(_) | Error::Lock(_) | Error::Write { .. })) => {
-            match legacy_key(legacy).map_err(|err| err.failure())? {
+            match legacy_key(legacy).map_err(|err| Refused::of(&err))? {
                 Some(key) => {
                     super::LEGACY_USED.store(true, Ordering::Relaxed);
                     Ok(key)
                 }
-                None => Err(error.failure()),
+                None => Err(Refused::of(&error)),
             }
         }
-        other => other.map_err(|error| error.failure()),
+        other => other.map_err(|error| Refused::of(&error)),
     }
 }
 
@@ -239,6 +277,14 @@ enum Error {
 }
 
 impl Error {
+    /// Whether a new identity may be made after this: the platform has no store (the secret
+    /// service isn't running), or a reachable store was empty and could not be written or locked.
+    /// A locked or refusing store, an invalid key and an unconfirmed write may all hold the
+    /// enrolled key, so a new one would be a stranger to the server.
+    fn may_mint(&self) -> bool {
+        matches!(self, Self::Store(keyring::Error::PlatformFailure(_)) | Self::Lock(_) | Self::Write { .. })
+    }
+
     /// The step it failed in, with the message to show.
     fn failure(&self) -> super::Failure {
         use super::super::diagnosis::Step;
@@ -261,7 +307,13 @@ impl Error {
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Store(error) => write!(f, "Could not access the Discobox identity in the OS secure store: {error}"),
+            Self::Store(error) => {
+                write!(f, "Could not access the Discobox identity in the OS secure store: {error}")?;
+                if !self.may_mint() {
+                    f.write_str(" No new identity was made: unlock the store and try again.")?;
+                }
+                Ok(())
+            }
             Self::Write { error, .. } => {
                 write!(f, "Could not save the Discobox identity in the OS secure store: {error}")
             }
@@ -303,19 +355,25 @@ mod tests {
         let path = dir.join("id_ed25519");
         let key = SigningKey::from_bytes(&[8; 32]);
         let pem = key.to_pkcs8_pem(LineEnding::LF).unwrap();
-        let unavailable =
+        let unavailable_error =
             || Err(Error::Store(keyring::Error::NoStorageAccess(Box::new(std::io::Error::other("locked")))));
-        assert!(with_legacy_fallback(unavailable(), &path).is_err());
+        assert!(with_legacy_fallback(unavailable_error(), &path).is_err());
         assert!(!path.exists());
         super::super::super::paths::write_atomic(&path, pem.as_bytes(), true).unwrap();
-        assert_eq!(with_legacy_fallback(unavailable(), &path).unwrap().verifying_key(), key.verifying_key());
+        assert_eq!(with_legacy_fallback(unavailable_error(), &path).unwrap().verifying_key(), key.verifying_key());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), pem.as_str());
         assert!(with_legacy_fallback(Err(Error::Invalid), &path).is_err());
         std::fs::remove_dir_all(dir).unwrap();
     }
 
-    fn unavailable() -> super::super::Failure {
-        Error::Store(keyring::Error::NoStorageAccess(Box::new(std::io::Error::other("locked")))).failure()
+    /// The platform has no store (no secret service is running): a new key may be made.
+    fn unavailable() -> Refused {
+        Refused::of(&Error::Store(keyring::Error::PlatformFailure(Box::new(std::io::Error::other("no service")))))
+    }
+
+    /// The store is there and refuses (locked, or the person said no): it may hold the key.
+    fn locked() -> Refused {
+        Refused::of(&Error::Store(keyring::Error::NoStorageAccess(Box::new(std::io::Error::other("locked")))))
     }
 
     #[test]
@@ -372,6 +430,59 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
+    /// L3: a new identity is made only when the platform has no store or a reachable store was
+    /// empty. A locked or refusing store, an unconfirmed write and an invalid key might each hold
+    /// the enrolled key, so none of them mints one (the old check matched the message text, which
+    /// all of them share).
+    #[test]
+    fn only_a_missing_store_or_an_empty_one_makes_a_new_identity() {
+        let dir = std::env::temp_dir().join(format!("rune-identity-mint-{}", rand::random::<u64>()));
+        let file = dir.join("desktop-identity.pem");
+        let marker = store_marker(&file);
+        for refused in [
+            locked(),
+            Refused::of(&Error::Unconfirmed { import: false }),
+            Refused::of(&Error::Invalid),
+            Refused::of(&Error::Legacy("x".into())),
+        ] {
+            assert!(with_file_fallback(Err(refused), &file, &marker).is_err());
+            assert!(!file.exists(), "no identity file was made");
+        }
+        let locked_says = locked().failure.message;
+        assert!(locked_says.contains("No new identity was made"), "{locked_says}");
+        // No store on the platform, and an empty store that can't be written, may.
+        assert!(with_file_fallback(Err(unavailable()), &file, &marker).is_ok());
+        std::fs::remove_file(&file).unwrap();
+        let write = Error::Write {
+            error: keyring::Error::NoStorageAccess(Box::new(std::io::Error::other("read only"))),
+            import: false,
+        };
+        assert!(with_file_fallback(Err(Refused::of(&write)), &file, &marker).is_ok());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// CC2: a marker that can't be checked or written fails closed instead of allowing a second
+    /// identity.
+    #[cfg(unix)]
+    #[test]
+    fn a_marker_that_cannot_be_checked_or_written_fails_closed() {
+        let dir = std::env::temp_dir().join(format!("rune-identity-marker-{}", rand::random::<u64>()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // A file where the marker's directory should be: the check errors, it isn't "absent".
+        let blocker = dir.join("blocker");
+        std::fs::write(&blocker, b"x").unwrap();
+        let marker = blocker.join("identity-in-store");
+        let file = dir.join("desktop-identity.pem");
+        let failure = with_file_fallback(Err(unavailable()), &file, &marker).unwrap_err();
+        assert!(failure.message.contains("a new one has not been made"), "{}", failure.message);
+        assert!(!file.exists());
+        assert!(write_marker(&marker).is_err(), "and writing it says why");
+        let fine = dir.join("ok").join("identity-in-store");
+        write_marker(&fine).unwrap();
+        assert!(fine.exists());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
     #[test]
     fn the_file_fallback_never_replaces_a_broken_file_or_covers_other_failures() {
         let dir = std::env::temp_dir().join(format!("rune-identity-file-bad-{}", rand::random::<u64>()));
@@ -383,7 +494,7 @@ mod tests {
         assert_eq!(std::fs::read(&path).unwrap(), b"not a key");
         // A store that holds an invalid key is not "unavailable": no file is made.
         let other = dir.join("other.pem");
-        assert!(with_file_fallback(Err(Error::Invalid.failure()), &other, &store_marker(&other)).is_err());
+        assert!(with_file_fallback(Err(Refused::of(&Error::Invalid)), &other, &store_marker(&other)).is_err());
         assert!(!other.exists());
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -469,7 +580,7 @@ mod tests {
         entry.set_secret(b"invalid").unwrap();
         assert_eq!(step_of(load_or_initialize(&entry, &[&none])), Step::KeyRead);
         // With no CLI key to fall back on, the failure the person sees is the store's.
-        let failure = with_legacy_fallback(Err(Error::Store(keyring::Error::NoEntry)), &none).unwrap_err();
+        let failure = with_legacy_fallback(Err(Error::Store(keyring::Error::NoEntry)), &none).unwrap_err().failure;
         assert_eq!(failure.step, Step::KeyRead);
         assert!(failure.message.contains("OS secure store"));
         std::fs::remove_dir_all(dir).unwrap();
