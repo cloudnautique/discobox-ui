@@ -196,16 +196,18 @@ fn an_action_for_another_box_does_nothing() {
     }
 }
 
-/// P3: the confirmation's button is keyed by the launch it was drawn for.
+/// P3: each confirmation's button is keyed by the launch it was drawn for.
 #[test]
-fn the_start_confirmation_is_keyed_by_its_launch() {
-    let key = |id: &str| {
-        let mut s = open_box(id);
-        s.demo_editor_confirmation(Stage::Start);
-        key_starting(&runtime(s), "editor-start-open~").expect("the confirmation")
-    };
-    assert_eq!(key("demo-api"), key("demo-api"));
-    assert_ne!(key("demo-api"), key("demo-ui"));
+fn the_start_and_ssh_confirmations_are_keyed_by_their_launch() {
+    for (stage, button) in [(Stage::Start, "editor-start-open~"), (Stage::Ssh, "editor-ssh-ready~")] {
+        let key = |id: &str| {
+            let mut s = open_box(id);
+            s.demo_editor_confirmation(stage.clone());
+            key_starting(&runtime(s), button).expect("the confirmation")
+        };
+        assert_eq!(key("demo-api"), key("demo-api"), "{button}");
+        assert_ne!(key("demo-api"), key("demo-ui"), "{button}");
+    }
 }
 
 /// P3: what the header offers by name is keyed by the box and what it does, so a press held while
