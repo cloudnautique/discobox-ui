@@ -64,6 +64,15 @@ impl Hosts {
                 let Some(mut h) = self.edit_inventory(&host) else { return };
                 match result {
                     Ok(id) => {
+                        // What was listed belongs to the project it was read from: another
+                        // project starts empty, so nothing of the old one can be acted on, named
+                        // from, or counted as loaded.
+                        if h.project_id.as_deref().is_some_and(|old| old != id) {
+                            h.boxes.clear();
+                            h.loaded = false;
+                            h.events = Default::default();
+                            h.created_during_refresh.clear();
+                        }
                         h.project_id = Some(id.clone());
                         h.connection = Connection::Connected;
                         h.failure = None;

@@ -137,6 +137,11 @@ impl Hosts {
 
     pub(super) fn read_inventory(&mut self, cx: &mut Cx, host_id: &str, scheduled: bool) {
         let Some(h) = self.find_mut(host_id) else { return };
+        // A read is only started on a connection that is up: a retained project is the last
+        // connection's, and may not be the one this connection resolves to.
+        if !h.connection.is_connected() {
+            return;
+        }
         let Some(project) = h.project_id.clone() else {
             self.connect(cx, host_id);
             return;
