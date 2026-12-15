@@ -225,7 +225,16 @@ fn task_files_open_preview_and_stage_worker_files() {
     rt.invalidate();
     rt.frame(2.0);
     assert!(rt.a11y_json().contains("Saved file listing · Read only"));
-    assert!(rt.find(&format!("file-{path}")).is_some(), "what it last listed stays up");
+    let (x, y) = rt.find(&format!("file-{path}")).expect("what it last listed stays up");
+    // Read only: a saved row takes neither the keyboard nor a press.
+    let row = rt.elements().into_iter().find(|e| e.key.as_deref() == Some(&format!("file-{path}"))).unwrap();
+    assert!(row.disabled && !row.focusable);
+    for _ in 0..2 {
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+    }
+    rt.frame(2.1);
+    assert!(rt.state.files.selected.is_empty() && rt.state.files.preview.is_none());
     rt.state.close_task_pane();
     settle_terminal(&mut rt.state);
     assert!(rt.state.files.identity().is_none());

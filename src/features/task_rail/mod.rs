@@ -207,3 +207,36 @@ impl TaskRail {
         false
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Two reads of the same task's terminal answered out of order: the later one stays.
+    #[test]
+    fn an_older_terminal_reply_never_replaces_a_newer_one() {
+        let target = BoxRef::new("demo", "demo-api");
+        let mut rail = TaskRail::default();
+        let mut pane = rail.new_pane(1, target.clone(), TaskTab::Terminal);
+        pane.ticket = 7;
+        rail.show_task(pane);
+        let reply = |ticket, exec: &str| Update {
+            target: target.clone(),
+            generation: 1,
+            ticket,
+            content: PaneUpdate::Terminal(Ok(TerminalPreview {
+                exec: Box::new(Exec { id: exec.into(), ..Exec::default() }),
+                screen: None,
+            })),
+        };
+        let shown = |rail: &TaskRail| match rail.pane().unwrap().terminal() {
+            Some(Ok(preview)) => Some(preview.exec.id.clone()),
+            _ => None,
+        };
+        rail.apply(0.0, reply(6, "older"));
+        assert_eq!(shown(&rail), None, "the newer read is still awaited");
+        rail.apply(0.0, reply(7, "newer"));
+        rail.apply(0.0, reply(6, "older"));
+        assert_eq!(shown(&rail).as_deref(), Some("newer"));
+    }
+}

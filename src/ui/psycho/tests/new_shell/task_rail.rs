@@ -237,6 +237,48 @@ fn the_floating_panel_leaves_the_rail_uncovered_beside_and_under_the_terminal() 
     }
 }
 
+/// What is drawn, not only what the state says: the shells go from the window and come back.
+#[test]
+fn maximizing_takes_the_shells_off_the_screen() {
+    let mut s = open_box("demo-ui");
+    s.toggle_shells();
+    settle(&mut s, 1.0);
+    let mut rt = runtime(s);
+    assert!(rt.find("shell-companion").is_some());
+    maximize_chord(&mut rt);
+    assert!(rt.find("shell-companion").is_none() && rt.find("pane-agent").is_some());
+    press(&mut rt, "box-restore-layout");
+    assert!(rt.find("shell-companion").is_some());
+}
+
+/// The header offers the rail on a worker's Activity page too; asking for it there shows the
+/// worker's terminal, which the rail goes beside.
+#[test]
+fn show_tasks_on_a_workers_activity_page_goes_to_its_terminal() {
+    let mut rt = runtime(open_box("demo-worker-triage"));
+    assert!(rt.state.worker_page());
+    press(&mut rt, "box-tasks");
+    assert!(!rt.state.worker_page() && rt.state.task_rail_visible());
+    assert!(listed(&rt) && rt.find("pane-agent").is_some());
+}
+
+/// Beside the terminal from 760 wide, under it below that. The services rail's column doesn't count.
+#[test]
+fn the_rail_goes_under_the_terminal_when_the_content_is_narrow() {
+    for (content, beside) in [(770.0, true), (750.0, false)] {
+        let mut s = rail();
+        s.prefs.shell_sidebar_width = Some(250.0);
+        assert!(s.services_rail_showing());
+        let window = 250.0 + content + crate::ui::psycho::rail::WIDTH + 1.0;
+        let mut rt = Runtime::new(s, crate::ui::view, (window, 700.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        rt.frame(0.3);
+        let (lead, rail) = (rect_of(&rt, "panel-work"), rect_of(&rt, "task-rail"));
+        assert_eq!(rail[0] >= lead[0] + lead[2], beside, "{content}: {lead:?} {rail:?}");
+        assert_eq!(rail[1] >= lead[1] + lead[3], !beside, "{content}: {lead:?} {rail:?}");
+    }
+}
+
 #[test]
 fn a_task_card_opens_its_terminal_tabs_and_back() {
     let mut rt = runtime(rail());
@@ -319,6 +361,65 @@ fn start_is_keyed_by_the_task_it_starts() {
     }
 }
 
+/// P3: *Review approvals* is another button once it would review another task, or once the number
+/// it shows changes.
+#[test]
+fn review_approvals_is_keyed_by_the_task_and_the_count_it_shows() {
+    // `demo-ui` has requests of its own: here it is a task beside `demo-api`, which has one.
+    let client = crate::client::DemoClient::new(true);
+    client.set_worker_approval_pending(true);
+    let mut s = shell();
+    *s.hosts[0].client_mut() = std::sync::Arc::new(client);
+    s.refresh_approvals();
+    for b in s.edit_host_inventory("demo").unwrap().boxes_mut().iter_mut() {
+        if b.id == "demo-ui" || b.id == "demo-api" {
+            b.parent_sandbox_id = Some("demo-tests".into());
+        }
+    }
+    s.open_lead(BoxRef::new("demo", "demo-tests"));
+    for _ in 0..4 {
+        s.tick(0.0);
+    }
+    let (one, other) = (BoxRef::new("demo", "demo-api"), BoxRef::new("demo", "demo-ui"));
+    for task in [&one, &other] {
+        assert!(s.approvals.count_for_box(&task.host, &task.id) > 0, "{task:?} has requests");
+    }
+
+    let mut rt = runtime(s);
+    let show = |rt: &mut Runtime<State>, task: &BoxRef| {
+        rt.state.open_task(task.clone());
+        assert_eq!(opened(&rt.state).as_ref(), Some(task), "{:?}", list(&rt.state));
+        rt.invalidate();
+        rt.frame(rt.state.now + 0.3);
+        rt.frame(rt.state.now + 0.6);
+        key_starting(rt, "task-review-approvals~").expect("Review approvals")
+    };
+    let first = show(&mut rt, &one);
+    assert_ne!(first, show(&mut rt, &other));
+
+    // A press that began on one task's button ends on nothing once another is open.
+    show(&mut rt, &one);
+    let (x, y) = rt.find(&first).unwrap();
+    rt.pointer_down(x, y);
+    show(&mut rt, &other);
+    rt.pointer_up(x, y);
+    rt.frame(rt.state.now + 0.02);
+    assert!(!rt.state.approvals.open());
+
+    // The button on screen opens its own task's requests.
+    let key = show(&mut rt, &one);
+    press(&mut rt, &key);
+    assert!(rt.state.approvals.open());
+    assert_eq!(rt.state.approvals.box_scope().as_ref(), Some(&(one.host.clone(), one.id.clone())));
+    rt.state.close_approvals();
+
+    let bind = |s: &State| tasks::header(s, s.task_rail.pane().unwrap()).review.map(|r| (r.count, r.bind));
+    let before = bind(&rt.state).unwrap();
+    rt.state.open_task(other);
+    let many = bind(&rt.state).unwrap();
+    assert!(before.0 != many.0 && before.1 != many.1);
+}
+
 #[test]
 fn task_actions_recheck_what_the_rail_shows() {
     // Only a task of the lead's family opens: not another box, nor the lead itself.
@@ -331,9 +432,38 @@ fn task_actions_recheck_what_the_rail_shows() {
     apply(&mut s, tasks_json(r#"{"op":"close"}"#), None);
     apply(&mut s, tasks_json(r#"{"op":"open","key":{"host":"demo","box":"demo-api"}}"#), None);
     assert!(opened(&s).is_none());
-    // A services press from a tab that is no longer on screen is refused.
-    let stale = json_action(r#"{"type":"taskServices","pane":"1","action":{"type":"refreshServices"}}"#);
-    apply(&mut s, stale, None);
+}
+
+/// A services press drawn for an earlier opening of the tab is refused; the one on screen runs.
+#[test]
+fn a_services_press_from_an_earlier_tab_is_refused() {
+    use crate::features::services::Slot;
+    let target = BoxRef::new("demo", "demo-api");
+    let mut s = rail();
+    s.box_action(&target, "start", None);
+    settle(&mut s, 1.0);
+    let open = |s: &mut State, at: f64| {
+        s.open_task(target.clone());
+        s.pick_task_tab(TaskTab::Services);
+        settle(s, at);
+        s.task_services_key().expect("the Services tab is on screen")
+    };
+    let first = open(&mut s, 20.0);
+    s.close_task_pane();
+    let second = open(&mut s, 40.0);
+    assert_ne!(first, second);
+    // Jobs wait, so a read that begins is seen.
+    s.jobs.set_inline(false);
+    let refresh = |pane: &str| {
+        json_action(&format!(r#"{{"type":"taskServices","pane":"{pane}","action":{{"type":"refreshServices"}}}}"#))
+    };
+    assert!(!s.services_in(Slot::Task).reading());
+    apply(&mut s, refresh(&first), None);
+    s.tick(s.now);
+    assert!(!s.services_in(Slot::Task).reading(), "an earlier tab's press does nothing");
+    apply(&mut s, refresh(&second), None);
+    s.tick(s.now);
+    assert!(s.services_in(Slot::Task).reading());
 }
 
 #[test]

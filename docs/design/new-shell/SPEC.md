@@ -220,7 +220,7 @@ does *Show tasks* in the header.
 
 **Placement**: a split like Files, with a draggable divider whose ratio is remembered
 (`paneFractions["tasks-split-h"]` and `["tasks-split-v"]`, default 0.64 and 0.55 for the terminal). It is
-beside the terminal from 760 wide, and under it below that. It shows only where the terminal does:
+beside the terminal from 760 wide (less the services rail, §3), and under it below that. It shows only where the terminal does:
 Files, the managers' pages and a worker's Activity hide it, and it is back with the terminal. The
 floating panel (§3) floats over the terminal's side only, so the rail and an open task's header stay
 in reach (classic hid the rail while the inspector was open).
@@ -244,7 +244,7 @@ reported.* when there are none. *Maximize agent* and *Hide tasks* sit at the end
 (docs/REVIEW.md, P3), so a press drawn for one task never reaches another.
 
 **Maximize agent** is focus mode (leader `z`, *Maximize Agent* in the commands): the sidebar, the
-rail, Files and extra shells hide until *Restore agent layout*, which brings back the terminal
+task and services rails, Files and extra shells hide until *Restore agent layout*, which brings back the terminal
 that was in front, and Files with its folder. A transfer goes on meanwhile. From a page over the
 terminal (a worker's Activity, a manager's Overview, Reports or Jobs) it shows the agent first, and
 *Restore* goes back to the page. Where no box is open it does nothing. A page without a box header
