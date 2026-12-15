@@ -101,7 +101,9 @@ impl Accounts {
             }
             Update::Saved { scope, login, result, after } => {
                 // Kept for the computer it was saved on, whichever one is showing now.
-                if let (Ok(()), Some((client_id, name)), false) = (&result, &after.link, after.demo) {
+                if let (true, Some((client_id, name)), false) =
+                    (result.is_ok() || after.new_saved, &after.link, after.demo)
+                {
                     self.record_login(&scope.host, client_id, name, after.secret_id.as_deref());
                 }
                 if env.scope() != Some(&scope) {
@@ -131,6 +133,9 @@ impl Accounts {
                     Err(e) => {
                         self.flow = Flow::Idle;
                         self.error = Some(e);
+                        if after.new_saved {
+                            self.read(&mut Ax::new(env, jobs, wrap));
+                        }
                     }
                 }
             }
@@ -246,6 +251,7 @@ impl Accounts {
             let replace = |after: &mut Aftermath, old: String| {
                 after.rebind = true;
                 let mut result = create(&project).map(|id| after.secret_id = id);
+                after.new_saved = result.is_ok();
                 if result.is_ok()
                     && let Err(e) = project.api().secrets().delete(&old)
                 {

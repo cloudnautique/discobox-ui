@@ -216,6 +216,9 @@ pub struct Aftermath {
     link: Option<(String, String)>,
     /// The id of the secret the login was saved as, once the server said.
     secret_id: Option<String>,
+    /// The new secret exists on the server, whatever came after (a replace whose old secret
+    /// couldn't be removed): the login is linked and the list read again, not hidden.
+    new_saved: bool,
 }
 
 pub enum Update {
