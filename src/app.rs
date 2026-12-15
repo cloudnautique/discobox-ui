@@ -1583,10 +1583,11 @@ impl State {
                     self.live_selection = Some(target.clone());
                 }
                 if result.is_ok() && action == "archive" && self.managers_shell() {
-                    // The section opens so the box is easy to find, but nothing in it is ticked: a
-                    // purge is permanent, and only a deliberate tick (or Purge on a row) starts one.
+                    // The section opens so the box is easy to find, but it isn't ticked: a purge is
+                    // permanent, and only a deliberate tick (or Purge on a row) starts one. Ticks the
+                    // person made on other boxes, here or on another computer, are theirs and stay.
                     self.shell.archived_open = true;
-                    self.shell.archive_picks.clear();
+                    self.shell.archive_picks.retain(|t| t != &target);
                 }
                 if let Some(sheet) = sheet {
                     if result.is_ok() && action == "purge" {

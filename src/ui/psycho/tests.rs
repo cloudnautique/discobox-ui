@@ -4286,11 +4286,12 @@ mod new_shell {
     fn archiving_opens_the_section_but_never_ticks_a_box_for_purge() {
         let mut s = shell();
         assert!(!s.shell.archived_open);
-        // An earlier tick doesn't survive an archive either.
-        s.shell.archive_picks = vec![BoxRef::new("demo", "demo-tests")];
+        // The box just archived is never ticked, but ticks on other boxes (an unrelated archive,
+        // say onboarding archiving its own source) are the person's and stay.
+        s.shell.archive_picks = vec![BoxRef::new("demo", "demo-tests"), BoxRef::new("demo", "demo-api")];
         archive(&mut s, &["demo-api"]);
         assert!(s.shell.archived_open);
-        assert!(s.shell.archive_picks.is_empty(), "nothing is ticked for purge");
+        assert_eq!(s.shell.archive_picks, vec![BoxRef::new("demo", "demo-tests")], "only the archived box is unticked");
         let a11y = scene(s);
         says(&a11y, &["Review API pagination"]);
         never_says(&a11y, &["Purge 1"]);
