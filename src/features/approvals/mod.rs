@@ -82,6 +82,14 @@ impl Approvals {
         })
     }
 
+    /// Rewrites the queued requests, as a box could word them (tests).
+    #[cfg(test)]
+    pub(crate) fn items_mut_for_test(&mut self, mut change: impl FnMut(&mut Item)) {
+        for queue in self.queues.values_mut() {
+            queue.items.iter_mut().for_each(&mut change);
+        }
+    }
+
     pub fn count_for_box(&self, host: &str, box_id: &str) -> usize {
         self.queues.get(host).map_or(0, |q| q.count_for(box_id))
     }

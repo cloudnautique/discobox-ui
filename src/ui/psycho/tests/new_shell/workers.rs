@@ -3,8 +3,12 @@ use super::*;
 #[test]
 fn a_worker_opens_on_activity_and_other_boxes_keep_terminal_first() {
     use crate::features::shell::WorkerTab;
-    let s = open_box("demo-worker-triage");
+    let mut s = open_box("demo-worker-triage");
     assert_eq!(s.worker_tab(), Some(WorkerTab::Activity));
+    // A manager this desktop has no record of making is not named (L9); a recorded one is.
+    never_says(&scene(open_box("demo-worker-triage")), &["Asked to"]);
+    let address = s.hosts[0].server_key();
+    s.ledger.record(&address, "demo-manager", crate::ledger::Purpose::Manager);
     let a11y = scene(s);
     says(&a11y, &["Activity", "Terminal", "Files", "What it did", "Asked to", "This box", "Open the terminal"]);
     // A manager and a plain box have no Activity tab: they stay on their terminal.

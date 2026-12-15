@@ -368,3 +368,52 @@ fn an_approval_card_trusts_only_managers_this_desktop_made() {
     assert!(need(&s).is_none());
     assert!(card(&s).avatar.unwrap().hue.is_empty());
 }
+
+/// The worker's Activity tab asks the same question as Home's card, in the same words: the
+/// credential is the one Allow once would bind (never the name the box gave the request), what the
+/// box wrote is cleaned and cut short, and a manager this desktop did not make is neither named nor
+/// given its hue (M1, M5, L9 on the second surface).
+#[test]
+fn the_activity_tab_says_what_home_says_for_the_same_request() {
+    let mut s = inline_state();
+    let asking = s.approvals.rows().find(|r| r.key.id == "demo-scoped").unwrap().sandbox().to_owned();
+    // The box dresses its request up: a credential name that isn't the one Allow once binds, and a
+    // manager it tagged itself under.
+    s.approvals.items_mut_for_test(|i| {
+        if i.key.id == "demo-scoped" {
+            i.data["name"] = serde_json::json!("\u{202E}root-token\u{0007}");
+            i.data["justification"] = serde_json::json!(format!("\u{202E}deploy\n{}", "y".repeat(500)));
+        }
+    });
+    let manager = {
+        let h = &mut s.hosts[0];
+        let manager = h.boxes.iter().find(|b| crate::features::managers::is_manager(b)).unwrap().id.clone();
+        h.boxes.iter_mut().find(|b| b.id == asking).unwrap().parent_sandbox_id = Some(manager.clone());
+        manager
+    };
+    let h = s.host("demo").unwrap();
+    let b = h.find(&asking).unwrap();
+    // Every waiting step says what Home's card says for the same request.
+    let m = crate::ui::psycho::activity::model(&s, h, b, false);
+    let steps: Vec<_> = m.steps.iter().filter_map(|st| st.request.as_ref()).collect();
+    assert!(!steps.is_empty());
+    for r in steps {
+        let item = s.approvals.rows().find(|i| i.key.id == r.id).unwrap();
+        let words = home::request_words(&s.home, item);
+        assert_eq!(r.text, words);
+        assert!(
+            !words.contains("root-token") && !words.contains('\u{202E}') && words.chars().count() <= 200,
+            "{words}"
+        );
+    }
+    // Unrecorded: no manager named, no hue.
+    let m = crate::ui::psycho::activity::model(&s, h, b, false);
+    assert!(m.asked.is_none(), "an unrecorded manager is not named: {:?}", m.asked.map(|a| a.name));
+    // Recorded: named, cleaned.
+    let address = s.hosts[0].server_key();
+    s.ledger.record(&address, &manager, crate::ledger::Purpose::Manager);
+    let h = s.host("demo").unwrap();
+    let b = h.find(&asking).unwrap();
+    let m = crate::ui::psycho::activity::model(&s, h, b, false);
+    assert!(m.asked.is_some());
+}

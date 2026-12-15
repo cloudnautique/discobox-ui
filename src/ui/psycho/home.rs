@@ -540,6 +540,27 @@ pub fn credential_phrase(home: &crate::features::home::Home, item: &crate::featu
     }
 }
 
+/// What a request would do and with which credential, in our words: *to acme/web with your GitHub
+/// token github-acme*, or, with no repository, the box's justification cleaned and cut short. The
+/// one place both Home's card and the Activity tab take it from, so they can never say different
+/// things for the same item.
+pub fn request_words(home: &crate::features::home::Home, item: &crate::features::approvals::Item) -> String {
+    let action = action_phrase(item);
+    match item.github_repo() {
+        Some(repo) => {
+            let prep = if action.starts_with("push") || action.starts_with("open") { "to" } else { "in" };
+            format!("{prep} {repo} with your {}", credential_phrase(home, item))
+        }
+        None => clip(crate::features::approvals::string(&item.data, "justification", ""), WORDS_LIMIT),
+    }
+}
+
+/// The manager a box's request is asked on behalf of, only if this desktop made that manager: a
+/// box can tag itself `manager` and copy another's hue (L9).
+pub fn recorded_manager<'a>(s: &'a State, h: &Host, b: &'a Sandbox) -> Option<&'a Sandbox> {
+    managers::manager_of(&s.hosts, &h.id, b).filter(|m| crate::features::managers::recorded(&s.ledger, h, m))
+}
+
 /// How much of a name or sentence a box wrote is shown on a card.
 const WHO_LIMIT: usize = 60;
 const WORDS_LIMIT: usize = 200;
@@ -589,16 +610,7 @@ fn card(s: &State, needs: &[HomeNeed], wall: f64) -> (Option<NeedCard>, usize) {
     let h = s.host(host);
     let asking = h.and_then(|h| h.find(item.sandbox()));
     let title = request_title(&s.view(), item);
-    let action = action_phrase(item);
-    let credential = credential_phrase(&s.home, item);
-    let repo = item.github_repo();
-    let mut detail = match &repo {
-        Some(repo) => {
-            let prep = if action.starts_with("push") || action.starts_with("open") { "to" } else { "in" };
-            format!("{prep} {repo} with your {credential}")
-        }
-        None => clip(crate::features::approvals::string(&item.data, "justification", ""), WORDS_LIMIT),
-    };
+    let mut detail = request_words(&s.home, item);
     let when = item.data["createdAt"]
         .as_str()
         .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())

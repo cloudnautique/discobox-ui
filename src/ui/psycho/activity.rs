@@ -9,7 +9,6 @@ use super::boxes::{self, Avatar};
 use super::{Action, ShellAction};
 use crate::activity::{Activity, ActivityState};
 use crate::app::{BoxRef, Host, State};
-use crate::features::managers;
 use crate::model::Sandbox;
 use crate::resources::{Sort, bytes};
 use serde::Serialize;
@@ -121,16 +120,8 @@ pub fn model(s: &State, h: &Host, b: &Sandbox, animate: bool) -> ActivityModel {
     for item in s.approvals.host_items(&h.id).filter(|i| i.sandbox() == b.id) {
         let key = item.key.clone();
         let mut waiting = step("waiting", format!("Wants to {}", super::home::action_phrase(item)), String::new());
-        let repo = item.github_repo();
-        let credential = crate::features::approvals::string(
-            &item.data,
-            "name",
-            crate::features::approvals::string(&item.data, "wellKnownId", "credential"),
-        );
-        let text = match repo {
-            Some(repo) => format!("to {repo} with your {credential}"),
-            None => crate::features::approvals::string(&item.data, "justification", "").to_owned(),
-        };
+        // The same words Home's card says for the same item.
+        let text = super::home::request_words(&s.home, item);
         waiting.request = Some(StepRequest {
             host: key.host.clone(),
             kind: key.kind.clone(),
@@ -196,12 +187,13 @@ pub fn model(s: &State, h: &Host, b: &Sandbox, animate: bool) -> ActivityModel {
     let earlier = if s.shell.steps_open() == Some(&target) { 0 } else { steps.len().saturating_sub(SHOWN) };
     steps.truncate(steps.len() - earlier);
 
-    let manager = managers::manager_of(&s.hosts, &h.id, b);
+    // A manager is named, and lends its hue, only if this desktop made it (L9).
+    let manager = super::home::recorded_manager(s, h, b);
     let asked = manager.map(|m| Asked {
         avatar: boxes::item(s, h, m).avatar,
-        name: m.title().to_owned(),
+        name: crate::activity::clean_text(m.title(), 60),
         when: created.map_or_else(String::new, |at| super::managers::ago((wall - at).max(0.0) as i64)),
-        quote: b.description().unwrap_or_default().to_owned(),
+        quote: crate::activity::clean_text(b.description().unwrap_or_default(), 400),
     });
 
     let mut facts = Vec::new();
