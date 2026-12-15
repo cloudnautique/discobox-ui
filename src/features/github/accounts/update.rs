@@ -7,7 +7,8 @@ use crate::settings_catalog::Project;
 use serde_json::json;
 
 impl Accounts {
-    pub fn apply<M: Send + 'static>(&mut self, env: &Env, jobs: &mut Jobs<M>, wrap: fn(Update) -> M, update: Update) {
+    pub fn apply<M: Send + 'static>(&mut self, ax: &mut Ax<M>, update: Update) {
+        let (env, jobs, wrap) = ax.parts();
         match update {
             Update::AppMade(attempt, _)
             | Update::DeviceChecked(attempt, ..)
@@ -63,7 +64,7 @@ impl Accounts {
                         }
                         self.error = Some(failure.to_string());
                     }
-                    Ok(signed) => self.save_login(env, jobs, wrap, *signed),
+                    Ok(signed) => self.save_login(&mut Ax::new(env, jobs, wrap), *signed),
                 }
             }
             Update::Probed(client_id, result) => match result {
@@ -122,7 +123,7 @@ impl Accounts {
                                 .into(),
                             );
                         }
-                        self.read(env, jobs, wrap);
+                        self.read(&mut Ax::new(env, jobs, wrap));
                     }
                     Err(e) => {
                         self.flow = Flow::Idle;
@@ -198,13 +199,8 @@ impl Accounts {
 
     /// Hands a new login to the computer as an `oauth` secret; a reconnect then removes the one it
     /// replaces. The tokens leave this app here and are not kept.
-    pub(super) fn save_login<M: Send + 'static>(
-        &mut self,
-        env: &Env,
-        jobs: &mut Jobs<M>,
-        wrap: fn(Update) -> M,
-        signed: Signed,
-    ) {
+    pub(super) fn save_login<M: Send + 'static>(&mut self, ax: &mut Ax<M>, signed: Signed) {
+        let (env, jobs, wrap) = ax.parts();
         let Signed { project, client_id, tokens, login, mut installs, bot, again } = signed;
         // The login is kept on the computer it was begun for, never on whichever is showing now.
         if env.scope() != Some(&project.scope) {

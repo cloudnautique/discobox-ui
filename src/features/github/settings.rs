@@ -1,7 +1,7 @@
 //! Settings ▸ Credentials, GitHub section: the logins Discobox may act as and the pasted tokens
 //! (`accounts` holds the flows; this is the window's side of them).
 
-use crate::features::github::accounts::{Env, Update};
+use crate::features::github::accounts::{Ax, Env, Update};
 use crate::settings::{Msg, Settings, Tab};
 use zeroize::Zeroizing;
 
@@ -34,7 +34,7 @@ impl Settings {
         }
         let saved = self.prefs.github_apps.clone();
         self.github.load_removed(&self.prefs.github_removed_logins.clone());
-        self.github.show(&env, &saved, &mut self.jobs, wrap);
+        self.github.show(&mut Ax::new(&env, &mut self.jobs, wrap), &saved);
     }
 
     /// The pasted token and where it may be used are never kept past the form: not on Cancel, not
@@ -49,7 +49,7 @@ impl Settings {
         if self.github.sync_scope(&env) {
             self.clear_github_drafts();
         }
-        self.github.apply(&env, &mut self.jobs, wrap, update);
+        self.github.apply(&mut Ax::new(&env, &mut self.jobs, wrap), update);
         self.save_github_app();
     }
 
@@ -81,7 +81,7 @@ impl Settings {
         }
         let github = &mut self.github;
         match step {
-            GithubStep::App => github.app_step(&env, &mut self.jobs, wrap),
+            GithubStep::App => github.app_step(&mut Ax::new(&env, &mut self.jobs, wrap)),
             GithubStep::StartOver => github.start_over(),
             GithubStep::AddApp => {
                 github.begin_add();
@@ -108,19 +108,21 @@ impl Settings {
             GithubStep::CheckAgain(id) => github.check_again(&mut self.jobs, wrap, &id),
             GithubStep::OpenSettings => github.open_settings(&env),
             GithubStep::OpenInstall => github.open_install(&env),
-            GithubStep::Connect { bot } => github.connect(&env, &mut self.jobs, wrap, bot, None, None),
+            GithubStep::Connect { bot } => github.connect(&mut Ax::new(&env, &mut self.jobs, wrap), bot, None, None),
             GithubStep::ConnectWith { client_id, bot, again } => {
-                github.connect(&env, &mut self.jobs, wrap, bot, again, Some(client_id))
+                github.connect(&mut Ax::new(&env, &mut self.jobs, wrap), bot, again, Some(client_id))
             }
-            GithubStep::Reconnect(id) => github.connect(&env, &mut self.jobs, wrap, false, Some(id), None),
+            GithubStep::Reconnect(id) => {
+                github.connect(&mut Ax::new(&env, &mut self.jobs, wrap), false, Some(id), None)
+            }
             GithubStep::OpenDevice => github.open_device(&env),
-            GithubStep::Approve => github.approve(&env, &mut self.jobs, wrap),
+            GithubStep::Approve => github.approve(&mut Ax::new(&env, &mut self.jobs, wrap)),
             GithubStep::Cancel => {
                 github.cancel();
                 self.clear_github_drafts();
             }
             GithubStep::Break => github.break_one(),
-            GithubStep::Remove(id) => github.remove(&env, &mut self.jobs, wrap, &id),
+            GithubStep::Remove(id) => github.remove(&mut Ax::new(&env, &mut self.jobs, wrap), &id),
             GithubStep::TokenForm => {
                 github.toggle_token_form();
                 self.clear_github_drafts();
@@ -128,7 +130,7 @@ impl Settings {
             GithubStep::SaveToken => {
                 let token = Zeroizing::new(std::mem::take(&mut self.github_token.text));
                 let scope = self.github_scope.text.clone();
-                github.add_token(&env, &mut self.jobs, wrap, token, &scope);
+                github.add_token(&mut Ax::new(&env, &mut self.jobs, wrap), token, &scope);
                 // The pasted text is gone from the field whether or not it was saved.
                 self.github_token = rune::TextEdit::new("");
                 if self.github.token_form() && self.github.error().is_none() {

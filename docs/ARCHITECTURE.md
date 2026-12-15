@@ -239,3 +239,13 @@ feature-owned `OnboardingAction`/`HarnessAction`, these two enums are defined be
 `src/ui/psycho/model.rs`: their payloads (`BoxKey`, `SetupTarget`) are view types, and the features must not depend on
 the views. `ShellAction` is tagged `what` because `Review` carries a field named `kind`; the others are tagged `kind`.
 The handlers still sit in the view modules that apply them (`boxes.rs`, `shell.rs`, `panel.rs`, ...).
+
+### The Settings window and `Cx`
+
+The Settings window has its own state (`Settings`) and its own message type, so the main window's
+`Cx<Msg>` doesn't fit it. Rather than making `Cx` generic over the window's message (every feature
+would then carry a type parameter it doesn't use), the GitHub accounts, which both windows' pages
+share, take an `Ax<M>`: the window's `Env` (computer, demo flag, the App form), its `Jobs<M>` and how to
+wrap an `Update` as `M`. It is the only place those three travel together; the accounts' code
+itself reaches the server through the same typed `Api` (`Project::api()`) as the main window's
+features. The window's sync with the main window stays through `Prefs` and the snapshot types.

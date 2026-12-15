@@ -2,18 +2,12 @@
 
 use super::*;
 use crate::features::github::app::{self as gh};
-use crate::jobs::Jobs;
 use crate::prefs::GithubApp;
 
 impl Accounts {
     /// Called when the page is shown: takes the saved Apps (once), and reads the accounts.
-    pub fn show<M: Send + 'static>(
-        &mut self,
-        env: &Env,
-        saved: &[GithubApp],
-        jobs: &mut Jobs<M>,
-        wrap: fn(Update) -> M,
-    ) {
+    pub fn show<M: Send + 'static>(&mut self, ax: &mut Ax<M>, saved: &[GithubApp]) {
+        let (env, jobs, wrap) = ax.parts();
         self.sync_scope(env);
         if !self.loaded {
             self.apps = saved.iter().filter(|a| !a.client_id.is_empty()).cloned().collect();
@@ -25,7 +19,7 @@ impl Accounts {
             self.apps = demo_apps();
             self.card = false;
         }
-        self.read(env, jobs, wrap);
+        self.read(&mut Ax::new(env, jobs, wrap));
     }
 
     /// Notices that the computer changed (or reconnected): what was read from the other one is
@@ -52,7 +46,8 @@ impl Accounts {
         true
     }
 
-    pub fn read<M: Send + 'static>(&mut self, env: &Env, jobs: &mut Jobs<M>, wrap: fn(Update) -> M) {
+    pub fn read<M: Send + 'static>(&mut self, ax: &mut Ax<M>) {
+        let (env, jobs, wrap) = ax.parts();
         let Some(project) = env.project.clone() else { return };
         jobs.spawn(move || wrap(read_job(&project, None)));
     }

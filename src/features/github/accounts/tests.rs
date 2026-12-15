@@ -201,7 +201,7 @@ fn several_apps_are_listed_chosen_between_and_forgotten_without_touching_github(
     jobs.set_inline(true);
     let env = env(test_project());
     let mut a = Accounts::default();
-    a.show(&env, &[app("A", "", "ready", false), app("B", "acme", "ready", false)], &mut jobs, |u| u);
+    a.show(&mut Ax::new(&env, &mut jobs, |u| u), &[app("A", "", "ready", false), app("B", "acme", "ready", false)]);
     assert_eq!(a.apps.len(), 2);
     assert!(!a.card, "the list shows, not the card");
     a.accounts = vec![account("s1", "github-you", Status::Refreshes), account("s2", "github-bot-x", Status::Refreshes)];
@@ -212,13 +212,13 @@ fn several_apps_are_listed_chosen_between_and_forgotten_without_touching_github(
         "with two Apps an unrecorded login isn't guessed"
     );
 
-    a.connect(&env, &mut jobs, |u| u, false, None, None);
+    a.connect(&mut Ax::new(&env, &mut jobs, |u| u), false, None, None);
     assert!(matches!(a.flow, Flow::Choose { bot: false, again: None }), "{:?}", a.flow);
-    a.connect(&env, &mut jobs, |u| u, false, None, Some("B".into()));
+    a.connect(&mut Ax::new(&env, &mut jobs, |u| u), false, None, Some("B".into()));
     assert!(matches!(&a.flow, Flow::Code { client_id, .. } if client_id == "B"), "{:?}", a.flow);
     // Reconnecting a login uses the App it came through, without asking.
     a.cancel();
-    a.connect(&env, &mut jobs, |u| u, false, Some("s2".into()), None);
+    a.connect(&mut Ax::new(&env, &mut jobs, |u| u), false, Some("s2".into()), None);
     assert!(matches!(&a.flow, Flow::Code { client_id, bot: true, .. } if client_id == "B"), "{:?}", a.flow);
 
     // B is deleted on GitHub: it is marked, its login needs a new App, and only A can sign in.
@@ -226,7 +226,7 @@ fn several_apps_are_listed_chosen_between_and_forgotten_without_touching_github(
     a.mark_missing("B");
     assert!(a.apps[1].missing && a.apps_changed);
     assert_eq!(a.usable().len(), 1);
-    a.connect(&env, &mut jobs, |u| u, false, Some("s2".into()), None);
+    a.connect(&mut Ax::new(&env, &mut jobs, |u| u), false, Some("s2".into()), None);
     assert!(matches!(&a.flow, Flow::Code { client_id, .. } if client_id == "A"), "the only App left signs it in");
 
     // Remove forgets it here; with none left the card opens at step 1.
@@ -253,7 +253,7 @@ fn nothing_done_on_the_demo_is_remembered_whichever_tab_is_showing() {
     jobs.set_inline(true);
     let demo = env(project("demo", 1));
     let mut a = Accounts::default();
-    a.show(&demo, &[], &mut jobs, |u| u);
+    a.show(&mut Ax::new(&demo, &mut jobs, |u| u), &[]);
     assert!(a.on_demo, "shown for the demo computer");
     a.apps_changed = false;
     // Settings moves to General: no computer, so the env says nothing is demo.
@@ -268,7 +268,7 @@ fn nothing_done_on_the_demo_is_remembered_whichever_tab_is_showing() {
             ..Aftermath::default()
         },
     };
-    a.apply(&general, &mut jobs, |u| u, saved);
+    a.apply(&mut Ax::new(&general, &mut jobs, |u| u), saved);
     assert!(!a.apps_changed, "no link, so nothing to write to the preferences");
     assert!(a.on_demo, "and it is still known to be the demo while no computer is showing");
     // A real computer's tab clears it.
@@ -339,7 +339,7 @@ fn a_login_is_linked_to_its_app_only_after_it_is_saved_and_only_on_that_computer
     jobs.set_inline(true);
     let env_a = env(project("one", 1));
     let mut a = Accounts::default();
-    a.show(&env_a, &[app("A", "", "ready", false), app("B", "acme", "ready", false)], &mut jobs, |u| u);
+    a.show(&mut Ax::new(&env_a, &mut jobs, |u| u), &[app("A", "", "ready", false), app("B", "acme", "ready", false)]);
     a.apps_changed = false;
     let link = Some(("A".to_owned(), "github-you".to_owned()));
     let scope = env_a.scope().cloned().unwrap();
@@ -350,7 +350,7 @@ fn a_login_is_linked_to_its_app_only_after_it_is_saved_and_only_on_that_computer
         result: Err("nope".into()),
         after: Aftermath { link: link.clone(), ..Aftermath::default() },
     };
-    a.apply(&env_a, &mut jobs, |u| u, failed);
+    a.apply(&mut Ax::new(&env_a, &mut jobs, |u| u), failed);
     assert!(a.apps.iter().all(|x| x.logins.is_empty()) && !a.apps_changed, "{:?}", a.apps);
     // One that worked links it, for this computer.
     let saved = Update::Saved {
@@ -359,7 +359,7 @@ fn a_login_is_linked_to_its_app_only_after_it_is_saved_and_only_on_that_computer
         result: Ok(()),
         after: Aftermath { link, secret_id: Some("s1".into()), ..Aftermath::default() },
     };
-    a.apply(&env_a, &mut jobs, |u| u, saved);
+    a.apply(&mut Ax::new(&env_a, &mut jobs, |u| u), saved);
     assert_eq!(a.app_of(&account("s1", "github-you", Status::Refreshes)).map(|x| x.client_id.as_str()), Some("A"));
     assert!(a.apps_changed);
     // Another computer's secret of the same name is not that login.
@@ -375,7 +375,7 @@ fn a_login_link_is_by_secret_id_and_one_computers_link_never_drops_anothers() {
     jobs.set_inline(true);
     let env_a = env(project("one", 1));
     let mut a = Accounts::default();
-    a.show(&env_a, &[app("A", "", "ready", false), app("B", "acme", "ready", false)], &mut jobs, |u| u);
+    a.show(&mut Ax::new(&env_a, &mut jobs, |u| u), &[app("A", "", "ready", false), app("B", "acme", "ready", false)]);
     // An older version wrote App A's link by name alone: it holds on any computer.
     a.apps[0].logins = vec!["github-you".into()];
     let you = |id: &str| account(id, "github-you", Status::Refreshes);
@@ -402,7 +402,7 @@ fn check_again_never_reaches_github_from_the_demo() {
     jobs.set_inline(true);
     let demo = Env { demo: true, ..env(project("demo", 1)) };
     let mut a = Accounts::default();
-    a.show(&demo, &[app("A", "", "ready", false)], &mut jobs, |u| u);
+    a.show(&mut Ax::new(&demo, &mut jobs, |u| u), &[app("A", "", "ready", false)]);
     jobs.drain();
     a.sync_scope(&demo);
     assert!(a.on_demo);
@@ -419,14 +419,14 @@ fn an_app_is_private_unless_the_form_says_others_may_install_it() {
     jobs.set_inline(true);
     let mut a = Accounts::default();
     let mut e = env(test_project());
-    a.show(&e, &[], &mut jobs, |u| u);
-    a.app_step(&e, &mut jobs, |u| u);
+    a.show(&mut Ax::new(&e, &mut jobs, |u| u), &[]);
+    a.app_step(&mut Ax::new(&e, &mut jobs, |u| u));
     let by = |a: &Accounts, n: &str| a.apps.iter().find(|x| x.name == n).cloned().unwrap();
     assert!(!by(&a, "my-app").public, "private by default");
     e.app_name = "other".into();
     e.app_public = true;
     a.begin_add();
-    a.app_step(&e, &mut jobs, |u| u);
+    a.app_step(&mut Ax::new(&e, &mut jobs, |u| u));
     assert!(by(&a, "other").public && !by(&a, "my-app").public);
 }
 
@@ -437,11 +437,11 @@ fn start_over_at_any_step_forgets_only_the_app_in_the_card() {
     jobs.set_inline(true);
     let env = env(test_project());
     let mut a = Accounts::default();
-    a.show(&env, &[app("keep", "", "ready", false)], &mut jobs, |u| u);
+    a.show(&mut Ax::new(&env, &mut jobs, |u| u), &[app("keep", "", "ready", false)]);
     for steps in 1..=2 {
         a.begin_add();
         for _ in 0..steps {
-            a.app_step(&env, &mut jobs, |u| u);
+            a.app_step(&mut Ax::new(&env, &mut jobs, |u| u));
         }
         assert!(a.apps.len() == 2 && a.app.is_some(), "{steps}");
         a.start_over();
@@ -450,7 +450,7 @@ fn start_over_at_any_step_forgets_only_the_app_in_the_card() {
     }
     // An unfinished App can be picked up where it stopped.
     a.begin_add();
-    a.app_step(&env, &mut jobs, |u| u);
+    a.app_step(&mut Ax::new(&env, &mut jobs, |u| u));
     a.close_card();
     let id = a.apps[1].client_id.clone();
     a.continue_setup(&id);
@@ -458,7 +458,7 @@ fn start_over_at_any_step_forgets_only_the_app_in_the_card() {
     // A duplicate name is refused.
     a.close_card();
     a.begin_add();
-    a.app_step(&env, &mut jobs, |u| u);
+    a.app_step(&mut Ax::new(&env, &mut jobs, |u| u));
     assert!(a.error.as_deref().is_some_and(|e| e.contains("already have an app")), "{:?}", a.error);
 }
 
@@ -469,33 +469,33 @@ fn a_deleted_app_found_at_step_two_or_by_a_probe_is_marked_not_found() {
     jobs.set_inline(true);
     let env = env(test_project());
     let mut a = Accounts::default();
-    a.show(&env, &[app("X", "acme", "device", false)], &mut jobs, |u| u);
+    a.show(&mut Ax::new(&env, &mut jobs, |u| u), &[app("X", "acme", "device", false)]);
     a.continue_setup("X");
     let attempt = a.attempt;
-    a.apply(&env, &mut jobs, |u| u, Update::DeviceChecked(attempt, "X".into(), Err(Failure::Gone)));
+    a.apply(&mut Ax::new(&env, &mut jobs, |u| u), Update::DeviceChecked(attempt, "X".into(), Err(Failure::Gone)));
     assert!(a.apps[0].missing && !a.card, "the row shows Not found on GitHub");
     assert!(a.error.as_deref().is_some_and(|e| e.contains("deleted on GitHub")));
     // A temporary failure is not a deletion.
     let mut b = Accounts::default();
-    b.show(&env, &[app("Y", "", "ready", false)], &mut jobs, |u| u);
-    b.apply(&env, &mut jobs, |u| u, Update::Probed("Y".into(), Err(Failure::Other("offline".into()))));
+    b.show(&mut Ax::new(&env, &mut jobs, |u| u), &[app("Y", "", "ready", false)]);
+    b.apply(&mut Ax::new(&env, &mut jobs, |u| u), Update::Probed("Y".into(), Err(Failure::Other("offline".into()))));
     assert!(!b.apps[0].missing);
     // One background answer of 404 (a proxy, a portal, an outage) is shown but never saved.
-    b.apply(&env, &mut jobs, |u| u, Update::Probed("Y".into(), Err(Failure::Gone)));
+    b.apply(&mut Ax::new(&env, &mut jobs, |u| u), Update::Probed("Y".into(), Err(Failure::Gone)));
     assert!(!b.apps[0].missing && !b.apps_changed, "a background 404 is not saved");
     assert_eq!(b.suspected, vec!["Y".to_owned()]);
     // A check the person asked for that fails to reach GitHub changes nothing.
-    b.apply(&env, &mut jobs, |u| u, Update::Rechecked("Y".into(), Err(Failure::Other("offline".into()))));
+    b.apply(&mut Ax::new(&env, &mut jobs, |u| u), Update::Rechecked("Y".into(), Err(Failure::Other("offline".into()))));
     assert!(!b.apps[0].missing);
     // Their own check is believed.
-    b.apply(&env, &mut jobs, |u| u, Update::Rechecked("Y".into(), Err(Failure::Gone)));
+    b.apply(&mut Ax::new(&env, &mut jobs, |u| u), Update::Rechecked("Y".into(), Err(Failure::Gone)));
     assert!(b.apps[0].missing && b.suspected.is_empty() && b.apps_changed);
     // And "Check again" clears it when GitHub does know the app.
-    b.apply(&env, &mut jobs, |u| u, Update::Rechecked("Y".into(), Ok(())));
+    b.apply(&mut Ax::new(&env, &mut jobs, |u| u), Update::Rechecked("Y".into(), Ok(())));
     assert!(!b.apps[0].missing);
     // Only an App with an ended login that is still believed to exist is asked about, once.
     let mut c = Accounts::default();
-    c.show(&env, &[app("Z", "", "ready", false)], &mut jobs, |u| u);
+    c.show(&mut Ax::new(&env, &mut jobs, |u| u), &[app("Z", "", "ready", false)]);
     c.accounts = vec![account("s", "github-you", Status::Ended), account("t", "github-t", Status::Refreshes)];
     assert_eq!(ended_apps_to_probe(&c), vec!["Z".to_owned()]);
     c.probed.push("Z".into());
@@ -510,23 +510,23 @@ fn a_stale_attempt_is_dropped_and_a_login_stays_on_its_computer() {
     jobs.set_inline(true);
     let env = env(test_project());
     let mut a = Accounts::default();
-    a.show(&env, &[app("X", "", "device", false)], &mut jobs, |u| u);
+    a.show(&mut Ax::new(&env, &mut jobs, |u| u), &[app("X", "", "device", false)]);
     a.continue_setup("X");
     let old = a.attempt;
     a.cancel();
     a.continue_setup("X");
-    a.apply(&env, &mut jobs, |u| u, Update::DeviceChecked(old, "X".into(), Ok(())));
+    a.apply(&mut Ax::new(&env, &mut jobs, |u| u), Update::DeviceChecked(old, "X".into(), Ok(())));
     assert_eq!(a.setup, Setup::DeviceFlow, "the cancelled check changed nothing");
     // A reset drops a queued "app made" too.
     let queued = a.attempt;
     a.start_over();
     let made = gh::App { client_id: "N".into(), slug: "n".into(), name: "n".into(), html_url: String::new() };
-    a.apply(&env, &mut jobs, |u| u, Update::AppMade(queued, Ok(made)));
+    a.apply(&mut Ax::new(&env, &mut jobs, |u| u), Update::AppMade(queued, Ok(made)));
     assert!(a.apps.is_empty() && a.setup == Setup::Start, "no app reappears after Start over");
 
     // The sign-in began on computer A; the picker is on B when it finishes.
     let mut b = Accounts::default();
-    b.show(&env, &[app("X", "", "ready", false)], &mut jobs, |u| u);
+    b.show(&mut Ax::new(&env, &mut jobs, |u| u), &[app("X", "", "ready", false)]);
     jobs.drain();
     let tokens = gh::Tokens {
         access: "a".to_owned().into(),
@@ -543,7 +543,7 @@ fn a_stale_attempt_is_dropped_and_a_login_stays_on_its_computer() {
         bot: false,
         again: Some("old".into()),
     };
-    b.save_login(&env, &mut jobs, |u| u, signed);
+    b.save_login(&mut Ax::new(&env, &mut jobs, |u| u), signed);
     assert!(b.error.as_deref().is_some_and(|e| e.contains("switched computers")), "{:?}", b.error);
     assert!(jobs.drain().is_empty(), "nothing was sent to the other computer");
 }
@@ -588,7 +588,7 @@ fn reconnect_to(
     let mut jobs = Jobs::<Update>::new();
     jobs.set_inline(true);
     let mut a = Accounts::default();
-    a.show(&env, &[app("X", "", "ready", false)], &mut jobs, |u| u);
+    a.show(&mut Ax::new(&env, &mut jobs, |u| u), &[app("X", "", "ready", false)]);
     jobs.drain();
     if let Some(orgs) = old_orgs {
         let mut old = account("old", "github-you", Status::Refreshes);
@@ -610,9 +610,9 @@ fn reconnect_to(
         bot: false,
         again: Some("old".into()),
     };
-    a.save_login(&env, &mut jobs, |u| u, signed);
+    a.save_login(&mut Ax::new(&env, &mut jobs, |u| u), signed);
     for update in jobs.drain() {
-        a.apply(&env, &mut jobs, |u| u, update);
+        a.apply(&mut Ax::new(&env, &mut jobs, |u| u), update);
     }
     let ops = client.ops.lock().unwrap().clone();
     (a, ops)
@@ -678,7 +678,7 @@ fn rows_of_another_computer_go_and_failed_reads_are_said() {
     jobs.set_inline(true);
     let on_a = env(project("A", 1));
     let mut a = Accounts::default();
-    a.show(&on_a, &[app("X", "", "ready", false)], &mut jobs, |u| u);
+    a.show(&mut Ax::new(&on_a, &mut jobs, |u| u), &[app("X", "", "ready", false)]);
     a.accounts = vec![account("s1", "github-you", Status::Refreshes)];
     a.flow = Flow::Code {
         bot: false,
@@ -696,7 +696,7 @@ fn rows_of_another_computer_go_and_failed_reads_are_said() {
     assert!(!a.sync_scope(&on_b), "unchanged");
     // Remove for a row that isn't on this computer sends nothing.
     a.accounts = vec![account("s9", "github-x", Status::Refreshes)];
-    a.remove(&on_a, &mut jobs, |u| u, "s9");
+    a.remove(&mut Ax::new(&on_a, &mut jobs, |u| u), "s9");
     assert!(jobs.drain().is_empty());
 
     // A read that fails keeps the last list and says why; a refused removal is said.
@@ -704,21 +704,17 @@ fn rows_of_another_computer_go_and_failed_reads_are_said() {
     let read =
         |secrets, rejections, removal_error| Update::Read { scope: scope.clone(), secrets, rejections, removal_error };
     a.apply(
-        &on_b,
-        &mut jobs,
-        |u| u,
+        &mut Ax::new(&on_b, &mut jobs, |u| u),
         read(Ok(vec![json!({"id":"s1","name":"github-you","type":"oauth","routes":[]})]), Ok(vec![]), None),
     );
     assert_eq!(a.accounts.len(), 1);
-    a.apply(&on_b, &mut jobs, |u| u, read(Err("HTTP 500".into()), Ok(vec![]), None));
+    a.apply(&mut Ax::new(&on_b, &mut jobs, |u| u), read(Err("HTTP 500".into()), Ok(vec![]), None));
     assert_eq!(a.accounts.len(), 1, "the last good list stays");
     assert!(a.error.as_deref().is_some_and(|e| e.contains("Couldn’t read") && e.contains("HTTP 500")));
-    a.apply(&on_b, &mut jobs, |u| u, read(Ok(vec![]), Err("HTTP 403".into()), None));
+    a.apply(&mut Ax::new(&on_b, &mut jobs, |u| u), read(Ok(vec![]), Err("HTTP 403".into()), None));
     assert!(a.error.as_deref().is_some_and(|e| e.contains("which logins have ended") && e.contains("403")));
     a.apply(
-        &on_b,
-        &mut jobs,
-        |u| u,
+        &mut Ax::new(&on_b, &mut jobs, |u| u),
         read(
             Ok(vec![json!({"id":"s1","name":"github-you","type":"oauth","routes":[]})]),
             Ok(vec![]),

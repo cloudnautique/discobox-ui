@@ -8,6 +8,7 @@
 //! is a stand-in the page can advance.
 
 use crate::features::github::app::{self as gh, Failure};
+use crate::jobs::Jobs;
 use crate::prefs::GithubApp;
 use crate::settings_catalog::Project;
 use serde_json::Value;
@@ -364,6 +365,25 @@ pub struct Env {
     pub app_public: bool,
     /// "Let it create repositories and forks" is ticked: the app also asks for administration.
     pub app_admin: bool,
+}
+
+/// What a call that talks to the server needs from the window: its `Env`, its job queue and how
+/// to wrap an `Update` as that window's message. The Settings window runs on its own message type,
+/// so the accounts are generic over it; this is the one place that bundles the three.
+pub struct Ax<'a, M> {
+    env: &'a Env,
+    jobs: &'a mut Jobs<M>,
+    wrap: fn(Update) -> M,
+}
+
+impl<'a, M> Ax<'a, M> {
+    pub fn new(env: &'a Env, jobs: &'a mut Jobs<M>, wrap: fn(Update) -> M) -> Self {
+        Ax { env, jobs, wrap }
+    }
+
+    fn parts(&mut self) -> (&Env, &mut Jobs<M>, fn(Update) -> M) {
+        (self.env, &mut *self.jobs, self.wrap)
+    }
 }
 
 impl Env {

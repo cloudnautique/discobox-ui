@@ -2,13 +2,13 @@
 
 use super::*;
 use crate::features::github::app::{self as gh, Endpoints};
-use crate::jobs::Jobs;
 use crate::prefs::GithubApp;
 use serde_json::json;
 
 impl Accounts {
     /// The setup card's button: each press does the step it is on.
-    pub fn app_step<M: Send + 'static>(&mut self, env: &Env, jobs: &mut Jobs<M>, wrap: fn(Update) -> M) {
+    pub fn app_step<M: Send + 'static>(&mut self, ax: &mut Ax<M>) {
+        let (env, jobs, wrap) = ax.parts();
         self.error = None;
         // The name and owner are asked for before the app is made, in the demo as for real.
         if self.setup == Setup::Start {
@@ -109,13 +109,12 @@ impl Accounts {
     /// the login being reconnected already says.
     pub fn connect<M: Send + 'static>(
         &mut self,
-        env: &Env,
-        jobs: &mut Jobs<M>,
-        wrap: fn(Update) -> M,
+        ax: &mut Ax<M>,
         bot: bool,
         again: Option<String>,
         with: Option<String>,
     ) {
+        let (env, jobs, wrap) = ax.parts();
         self.error = None;
         let old = again.as_ref().and_then(|id| self.accounts.iter().find(|a| &a.id == id)).cloned();
         let bot = old.as_ref().map_or(bot, |a| a.kind == Kind::Bot);
@@ -186,7 +185,8 @@ impl Accounts {
 
     /// The offline demo's stand-in for approving the code on github.com: the login is made and
     /// saved on the demo computer the way a real one is.
-    pub fn approve<M: Send + 'static>(&mut self, env: &Env, jobs: &mut Jobs<M>, wrap: fn(Update) -> M) {
+    pub fn approve<M: Send + 'static>(&mut self, ax: &mut Ax<M>) {
+        let (env, jobs, wrap) = ax.parts();
         let Flow::Code { bot, client_id, again, .. } = self.flow.clone() else { return };
         if !env.demo {
             return;
@@ -206,7 +206,10 @@ impl Accounts {
             refresh_expires_in: Some(15_897_600),
         };
         let installs = if bot { vec!["acme".to_owned()] } else { vec!["acme".to_owned(), "discobox-ai".to_owned()] };
-        self.save_login(env, jobs, wrap, Signed { project, client_id, tokens, login, installs, bot, again });
+        self.save_login(
+            &mut Ax::new(env, jobs, wrap),
+            Signed { project, client_id, tokens, login, installs, bot, again },
+        );
     }
 
     pub fn cancel(&mut self) {
@@ -218,14 +221,8 @@ impl Accounts {
     }
 
     /// Saves a pasted token, held to `owner` or `owner/repo`, as a `token` secret.
-    pub fn add_token<M: Send + 'static>(
-        &mut self,
-        env: &Env,
-        jobs: &mut Jobs<M>,
-        wrap: fn(Update) -> M,
-        token: zeroize::Zeroizing<String>,
-        scope: &str,
-    ) {
+    pub fn add_token<M: Send + 'static>(&mut self, ax: &mut Ax<M>, token: zeroize::Zeroizing<String>, scope: &str) {
+        let (env, jobs, wrap) = ax.parts();
         let scope = scope.trim().trim_matches('/').to_owned();
         self.error = None;
         if token.trim().is_empty() {
@@ -255,7 +252,8 @@ impl Accounts {
         });
     }
 
-    pub fn remove<M: Send + 'static>(&mut self, env: &Env, jobs: &mut Jobs<M>, wrap: fn(Update) -> M, id: &str) {
+    pub fn remove<M: Send + 'static>(&mut self, ax: &mut Ax<M>, id: &str) {
+        let (env, jobs, wrap) = ax.parts();
         let Some(project) = env.project.clone() else { return };
         // A row from another computer is never acted on.
         if self.scope.as_ref() != Some(&project.scope) || !self.accounts.iter().any(|a| a.id == id) {
