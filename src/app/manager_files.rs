@@ -97,7 +97,7 @@ fn files(entries: Vec<Entry>) -> Vec<Entry> {
     entries.into_iter().filter(|e| e.kind == "file" && !e.name.starts_with('.')).collect()
 }
 
-pub(super) async fn list(access: &Access, dir: &str) -> Result<Vec<Entry>> {
+pub(crate) async fn list(access: &Access, dir: &str) -> Result<Vec<Entry>> {
     match access.list(dir).await {
         Ok(listing) => Ok(files(listing.entries)),
         Err(error) if missing(&error) => Ok(Vec::new()),
@@ -105,7 +105,7 @@ pub(super) async fn list(access: &Access, dir: &str) -> Result<Vec<Entry>> {
     }
 }
 
-pub(super) async fn prefix(access: &Access, path: &str, limit: usize) -> Result<String> {
+pub(crate) async fn prefix(access: &Access, path: &str, limit: usize) -> Result<String> {
     match access.request(path, FileOp::ReadPrefix(limit)).await? {
         FileReply::Prefix { bytes, .. } => Ok(String::from_utf8_lossy(&bytes).into_owned()),
         _ => Err(ClientError::new("Missing file")),

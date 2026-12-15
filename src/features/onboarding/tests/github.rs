@@ -115,7 +115,7 @@ fn a_replaced_secret_that_could_not_be_deleted_is_kept_and_reported() {
     s.github.set_stale(vec![("sec_old".into(), "github-a-b".into())]);
     let source = s.onboarding_source().unwrap();
     s.onboarding.creating = true;
-    s.apply_manager_created(crate::app::onboarding::CreatedReply {
+    s.apply_manager_created(crate::features::onboarding::CreatedReply {
         host: "demo".into(),
         generation: s.hosts[0].generation,
         source,
@@ -161,7 +161,7 @@ fn a_failed_creates_late_secret_is_never_bound_to_a_changed_proposal() {
     s.onboarding.creating = true;
     // The narrower proposal is read while the create for the wide one is in flight.
     s.apply_proposal(reply_for(&s, a.clone(), s.onboarding.attempt, Some(narrow)));
-    s.apply_manager_created(crate::app::onboarding::CreatedReply {
+    s.apply_manager_created(crate::features::onboarding::CreatedReply {
         host: "demo".into(),
         generation: s.hosts[0].generation,
         source,

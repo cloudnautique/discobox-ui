@@ -101,7 +101,7 @@ impl State {
     /// every tick: the box is adopted on startup and after a reconnect, step 2 re-selects it when a
     /// refresh dropped the selection, and with no onboarding box left (archived, purged) step 2 goes
     /// back to step 1 with a note, never an error.
-    pub(in crate::app) fn sync_onboarding(&mut self) {
+    pub(crate) fn sync_onboarding(&mut self) {
         crate::diag::log_changed("onboarding.resolve", "onboarding", self.onboarding_resolution());
         match self.onboarding_box() {
             Some((found, _)) => {
@@ -195,7 +195,7 @@ impl State {
     /// another Getting started box on the same one) starts a new attempt with nothing carried over:
     /// the proposal, the credential choices, the sheet and the staged files belong to the box they
     /// were read from, and a late answer for the old one is dropped by `apply_proposal`.
-    pub(in crate::app) fn set_onboarding_agent(&mut self, target: &BoxRef) {
+    pub(crate) fn set_onboarding_agent(&mut self, target: &BoxRef) {
         if self.onboarding.owner.as_ref() != Some(target) {
             if self.onboarding.owner.is_some() {
                 self.reset_conversation();
@@ -251,7 +251,7 @@ impl State {
     }
 
     /// Opening the Getting started box from the sidebar goes to its step, not to the plain box page.
-    pub(in crate::app) fn onboarding_row_selected(&self) -> Option<BoxRef> {
+    pub(crate) fn onboarding_row_selected(&self) -> Option<BoxRef> {
         let sel = self.selected.clone()?;
         let b = self.find_box(&sel)?;
         let h = self.host(&sel.host)?;
@@ -259,7 +259,7 @@ impl State {
     }
 
     /// What the proposal on screen would have the manager reach on GitHub.
-    pub(in crate::app) fn proposal_reach(&self) -> Option<crate::features::github::Reach> {
+    pub(crate) fn proposal_reach(&self) -> Option<crate::features::github::Reach> {
         self.onboarding.proposal.as_ref().map(crate::features::github::Reach::of)
     }
 
@@ -319,7 +319,7 @@ impl State {
         });
     }
 
-    pub(in crate::app) fn apply_onboarding(&mut self, reply: Reply) {
+    pub(crate) fn apply_onboarding(&mut self, reply: Reply) {
         self.onboarding.starting = false;
         let Some(h) = self.hosts.iter_mut().find(|h| h.id == reply.host && h.generation == reply.generation) else {
             return;
@@ -394,7 +394,7 @@ impl State {
 
     /// Notes that a request for the onboarding box has been seen, so *Read access* can settle, and
     /// reads the agent's proposal while its conversation shows.
-    pub(in crate::app) fn tick_onboarding(&mut self, now: f64) {
+    pub(crate) fn tick_onboarding(&mut self, now: f64) {
         let Some(agent) = self.onboarding.agent.clone() else { return };
         if self.approvals.count_for_box(&agent.host, &agent.id) > 0 {
             self.onboarding.seen_request = true;

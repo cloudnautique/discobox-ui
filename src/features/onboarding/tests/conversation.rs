@@ -43,7 +43,7 @@ fn a_start_on_the_fallback_computer_opens_its_box() {
     s.apply_onboarding(reply);
     assert_eq!(s.onboarding.agent, Some(BoxRef::new("demo", &made.id)), "its box is the conversation");
     assert!(
-        matches!(s.shell.page, crate::app::shell::Page::Onboarding(crate::app::onboarding::Step::Agent)),
+        matches!(s.shell.page, crate::app::shell::Page::Onboarding(crate::features::onboarding::Step::Agent)),
         "and it is showing: {:?}",
         s.shell.page
     );
@@ -67,15 +67,18 @@ fn an_upload_for_a_conversation_that_was_left_touches_nothing_of_this_one() {
     let first = s.onboarding.attempt;
     s.set_onboarding_agent(&b);
     // B's own manager is made and its files wait to be copied.
-    let mine = crate::app::onboarding::Staged::new(crate::app::onboarding::stage_dir().unwrap(), vec!["m.md".into()]);
+    let mine = crate::features::onboarding::Staged::new(
+        crate::features::onboarding::stage_dir().unwrap(),
+        vec!["m.md".into()],
+    );
     s.onboarding.staged = Some(mine.clone());
     s.onboarding.copying = true;
     // A's upload fails after the switch.
-    let theirs_dir = crate::app::onboarding::stage_dir().unwrap();
+    let theirs_dir = crate::features::onboarding::stage_dir().unwrap();
     std::fs::write(theirs_dir.path().join("t.md"), "x").unwrap();
-    let theirs = crate::app::onboarding::Staged::new(theirs_dir, vec!["t.md".into()]);
+    let theirs = crate::features::onboarding::Staged::new(theirs_dir, vec!["t.md".into()]);
     let theirs_path = theirs.path().to_path_buf();
-    s.apply_onboarding_files(crate::app::onboarding::FilesReply {
+    s.apply_onboarding_files(crate::features::onboarding::FilesReply {
         host: "demo".into(),
         generation: s.hosts[0].generation,
         manager: BoxRef::new("demo", "demo-manager"),

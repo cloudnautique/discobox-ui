@@ -13,7 +13,6 @@ pub mod home;
 pub mod manager_files;
 pub mod managers;
 pub mod new_box;
-pub mod onboarding;
 pub mod shell;
 pub mod shells;
 pub mod signin;
@@ -21,6 +20,7 @@ pub mod task_rail;
 pub(crate) mod terminal;
 
 use crate::client::{ClientError, ErrorKind, Operation, Request, SharedClient, decode};
+use crate::features::onboarding;
 use crate::jobs::{Jobs, Scope};
 pub mod pool_resources;
 use crate::keys::{AppShortcuts, CommandBindings, Leader};
@@ -578,11 +578,11 @@ pub struct State {
     new_box_ticket: u64,
     pub(crate) save_at: Option<f64>,
     /// What features asked others to do (`cx::Effect`), applied in order by `drain_effects`.
-    effects: crate::cx::Effects,
+    pub(crate) effects: crate::cx::Effects,
     /// The round of effects being applied: effects asked for meanwhile are one deeper.
-    effect_depth: usize,
+    pub(crate) effect_depth: usize,
     /// A feature changed the preferences through its `Cx`; they are saved after the call.
-    prefs_patched: bool,
+    pub(crate) prefs_patched: bool,
     #[cfg(test)]
     cycles_applied: usize,
 }
@@ -4509,7 +4509,7 @@ mod tests {
             rt.frame(f64::from(t));
         }
         settle_terminal(&mut rt.state);
-        assert_eq!(rt.state.shell.page, crate::app::shell::Page::Onboarding(crate::app::onboarding::Step::Agent));
+        assert_eq!(rt.state.shell.page, crate::app::shell::Page::Onboarding(crate::features::onboarding::Step::Agent));
         assert!(client.attach_attempts() > 0, "the attach never started");
     }
 

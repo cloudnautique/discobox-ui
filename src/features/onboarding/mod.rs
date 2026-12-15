@@ -2,9 +2,9 @@
 //! and checks that it runs; step 2 is the conversation with it, in a box of its own. Nothing here
 //! is a form: the harness is the first thing, and everything after it is the agent's.
 
-use super::shell::{HarnessConfig, Page};
-use super::{BoxRef, Host, Msg, State};
 use crate::api::{Api, NewBox};
+use crate::app::shell::{HarnessConfig, Page};
+use crate::app::{BoxRef, Host, Msg, State};
 use crate::client::{Operation, Request, Result};
 use crate::files::transfer::Access;
 use crate::model::Sandbox;
@@ -49,7 +49,7 @@ pub struct Onboarding {
     pub chosen: Option<(String, String)>,
     /// Counts the person's choices of computer and harness on step 1. A Start remembers the count
     /// it began at, so its late answer can tell whether the person has chosen again since.
-    pub(in crate::app) picks: u64,
+    pub(crate) picks: u64,
     /// The onboarding box, once step 2 has started.
     pub agent: Option<BoxRef>,
     /// The box the conversation's state below belongs to, and which attempt of it this is. Both

@@ -2,8 +2,8 @@ use super::*;
 
 #[test]
 fn only_paths_inside_the_repository_are_copied() {
-    assert_eq!(crate::app::onboarding::safe_relative("./roles/x.json"), Some("roles/x.json"));
-    assert_eq!(crate::app::onboarding::safe_relative("manager.yaml"), Some("manager.yaml"));
+    assert_eq!(crate::features::onboarding::safe_relative("./roles/x.json"), Some("roles/x.json"));
+    assert_eq!(crate::features::onboarding::safe_relative("manager.yaml"), Some("manager.yaml"));
     for bad in [
         "../x",
         "/etc/passwd",
@@ -25,14 +25,16 @@ fn only_paths_inside_the_repository_are_copied() {
         ".github/workflows/ci.yml",
         "x/.Github/Workflows/y.yml",
     ] {
-        assert_eq!(crate::app::onboarding::safe_relative(bad), None, "{bad:?}");
+        assert_eq!(crate::features::onboarding::safe_relative(bad), None, "{bad:?}");
     }
     // Other dot-files, and a name that only starts with .git, are ordinary.
     for ok in [".github/CODEOWNERS", ".gitignore", ".gitattributes", "roles/.githooks/x"] {
-        assert_eq!(crate::app::onboarding::safe_relative(ok), Some(ok), "{ok:?}");
+        assert_eq!(crate::features::onboarding::safe_relative(ok), Some(ok), "{ok:?}");
     }
-    assert!(crate::app::onboarding::copy_problem(".git/config").is_some_and(|w| w.contains(".git")));
-    assert!(crate::app::onboarding::copy_problem(".github/workflows/ci.yml").is_some_and(|w| w.contains("workflow")));
+    assert!(crate::features::onboarding::copy_problem(".git/config").is_some_and(|w| w.contains(".git")));
+    assert!(
+        crate::features::onboarding::copy_problem(".github/workflows/ci.yml").is_some_and(|w| w.contains("workflow"))
+    );
 }
 
 /// The agent's words for the name and the job are cleaned and capped where they are read.
@@ -42,18 +44,21 @@ fn the_name_and_job_are_cleaned_and_capped() {
     let json = serde_json::json!({"name": format!("\u{202E}my\u{7}manager{long}"), "repo": "a/b", "job": format!("do\n{long}")});
     let p = Proposal::parse(&json.to_string()).unwrap();
     assert!(
-        p.name.starts_with("mymanager") && p.name.chars().count() == crate::app::onboarding::NAME_LIMIT,
+        p.name.starts_with("mymanager") && p.name.chars().count() == crate::features::onboarding::NAME_LIMIT,
         "{}",
         p.name
     );
-    assert!(p.job.starts_with("do") && p.job.chars().count() == crate::app::onboarding::JOB_LIMIT);
+    assert!(p.job.starts_with("do") && p.job.chars().count() == crate::features::onboarding::JOB_LIMIT);
     assert!(!p.name.chars().chain(p.job.chars()).any(|c| c.is_control() || c == '\u{202E}'));
 }
 
 #[test]
 fn staged_files_live_in_a_private_unpredictable_folder_that_goes_with_them() {
     let stage = || {
-        crate::app::onboarding::Staged::new(crate::app::onboarding::stage_dir().unwrap(), vec!["roles/x.json".into()])
+        crate::features::onboarding::Staged::new(
+            crate::features::onboarding::stage_dir().unwrap(),
+            vec!["roles/x.json".into()],
+        )
     };
     let (a, b) = (stage(), stage());
     assert_ne!(a.path(), b.path(), "every staging gets its own folder");
@@ -107,14 +112,14 @@ fn staging_copies_every_listed_file_whole_or_fails_by_name() {
         std::fs::write(local.path().join(name), bytes).unwrap();
     }
     rt.block_on(async {
-        for dir in ["~/.discobox", "~/.discobox/proposals", crate::app::onboarding::FILES_DIR] {
+        for dir in ["~/.discobox", "~/.discobox/proposals", crate::features::onboarding::FILES_DIR] {
             access().request(dir, FileOp::Mkdir).await.unwrap();
         }
         let files = ["manager.yaml", "big.bin", "bin.dat"].map(|n| local.path().join(n)).to_vec();
-        access().upload(files, crate::app::onboarding::FILES_DIR, false).await.unwrap();
+        access().upload(files, crate::features::onboarding::FILES_DIR, false).await.unwrap();
     });
     let listed: Vec<String> = ["manager.yaml", "big.bin", "bin.dat"].map(String::from).to_vec();
-    let staged = rt.block_on(crate::app::onboarding::stage_files(access(), &listed)).unwrap().unwrap();
+    let staged = rt.block_on(crate::features::onboarding::stage_files(access(), &listed)).unwrap().unwrap();
     assert_eq!(staged.files, listed);
     assert_eq!(std::fs::read(staged.path().join("big.bin")).unwrap(), big, "a large file is whole");
     assert_eq!(std::fs::read(staged.path().join("bin.dat")).unwrap(), binary, "bytes are not made text");
@@ -124,12 +129,14 @@ fn staging_copies_every_listed_file_whole_or_fails_by_name() {
     // One listed file is missing: nothing is staged, the file is named, and the folder is gone.
     let mut with_missing = listed.clone();
     with_missing.push("gone.md".into());
-    let e =
-        rt.block_on(crate::app::onboarding::stage_files(access(), &with_missing)).expect_err("a missing file fails");
+    let e = rt
+        .block_on(crate::features::onboarding::stage_files(access(), &with_missing))
+        .expect_err("a missing file fails");
     assert!(e.message.contains("gone.md"), "{}", e.message);
     // So is a path that isn't plain.
-    let e =
-        rt.block_on(crate::app::onboarding::stage_files(access(), &["../x".into()])).expect_err("an unsafe path fails");
+    let e = rt
+        .block_on(crate::features::onboarding::stage_files(access(), &["../x".into()]))
+        .expect_err("an unsafe path fails");
     assert!(e.message.contains("../x"), "{}", e.message);
     drop(staged);
     assert!(!folder.exists());
@@ -140,13 +147,16 @@ fn staging_copies_every_listed_file_whole_or_fails_by_name() {
 #[test]
 fn edited_files_go_to_the_checkout_the_source_layer_made() {
     let url = "https://github.com/acme/Manager_Config.git";
-    assert_eq!(crate::app::onboarding::checkout_dir(None, Some(url)), "/workspace/manager-config");
-    assert_eq!(crate::app::onboarding::checkout_dir(None, Some("acme/Manager_Config/")), "/workspace/manager-config");
+    assert_eq!(crate::features::onboarding::checkout_dir(None, Some(url)), "/workspace/manager-config");
+    assert_eq!(
+        crate::features::onboarding::checkout_dir(None, Some("acme/Manager_Config/")),
+        "/workspace/manager-config"
+    );
     // What the box recorded wins.
     let recorded = serde_json::json!({"destination": {"directory": "/workspace/elsewhere"}});
-    assert_eq!(crate::app::onboarding::checkout_dir(Some(&recorded), Some(url)), "/workspace/elsewhere");
+    assert_eq!(crate::features::onboarding::checkout_dir(Some(&recorded), Some(url)), "/workspace/elsewhere");
     // A recorded directory outside the workspace is not trusted.
     let wild = serde_json::json!({"destination": {"directory": "/etc"}});
-    assert_eq!(crate::app::onboarding::checkout_dir(Some(&wild), Some(url)), "/workspace/manager-config");
-    assert_eq!(crate::app::onboarding::checkout_dir(None, None), "/workspace/manager");
+    assert_eq!(crate::features::onboarding::checkout_dir(Some(&wild), Some(url)), "/workspace/manager-config");
+    assert_eq!(crate::features::onboarding::checkout_dir(None, None), "/workspace/manager");
 }

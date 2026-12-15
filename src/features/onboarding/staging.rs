@@ -219,7 +219,7 @@ impl State {
         });
     }
 
-    pub(in crate::app) fn apply_onboarding_files(&mut self, reply: FilesReply) {
+    pub(crate) fn apply_onboarding_files(&mut self, reply: FilesReply) {
         // The answer to an upload is about the manager's box, which a reconnect doesn't change, so
         // it is taken whichever connection it came over: dropping it would leave `copying` set and
         // lose the outcome (and, if it failed, the pointer to the saved files).

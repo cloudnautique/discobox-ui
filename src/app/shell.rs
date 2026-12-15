@@ -27,7 +27,7 @@ pub enum Page {
     /// Harnesses (§6) and its Usage tab (§7), from the sidebar's Setup.
     Harnesses(HarnessTab),
     /// Onboarding (§10, §11): the harness step, then the conversation in its box.
-    Onboarding(super::onboarding::Step),
+    Onboarding(crate::features::onboarding::Step),
     /// Signing a harness in: the sign-in box's terminal under its header (`signin.rs`).
     SignIn,
 }
@@ -502,7 +502,7 @@ impl State {
         self.onboarding.picks += 1;
         self.onboarding.error = None;
         self.onboarding.note = None;
-        self.open_onboarding(super::onboarding::Step::Harness);
+        self.open_onboarding(crate::features::onboarding::Step::Harness);
     }
 
     /// *Review* on a Needs you row: the approval sheet, on that request.
@@ -1149,13 +1149,13 @@ mod tests {
     fn plus_opens_the_harness_step_of_onboarding_whether_or_not_one_is_ready() {
         let mut s = shell_state();
         s.new_manager();
-        assert_eq!(s.shell.page, Page::Onboarding(super::super::onboarding::Step::Harness));
+        assert_eq!(s.shell.page, Page::Onboarding(crate::features::onboarding::Step::Harness));
         assert!(s.new_box.is_none(), "never a form");
         assert!(s.selected.is_none(), "the step replaces the box");
         s.open_home();
         s.shell.harnesses.get_mut("demo").unwrap().configs = Some(Vec::new());
         s.new_manager();
-        assert_eq!(s.shell.page, Page::Onboarding(super::super::onboarding::Step::Harness));
+        assert_eq!(s.shell.page, Page::Onboarding(crate::features::onboarding::Step::Harness));
     }
 
     #[test]

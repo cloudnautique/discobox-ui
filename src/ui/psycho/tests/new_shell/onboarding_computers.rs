@@ -38,10 +38,10 @@ fn a_getting_started_box_on_another_computer_does_not_hijack_new_manager() {
     s.choose_onboarding_computer("demo");
     s.open_home();
     s.new_manager();
-    assert!(matches!(s.shell.page, crate::app::shell::Page::Onboarding(crate::app::onboarding::Step::Harness)));
+    assert!(matches!(s.shell.page, crate::app::shell::Page::Onboarding(crate::features::onboarding::Step::Harness)));
     assert!(s.onboarding_box().is_none(), "none on Demo computer");
     assert_eq!(s.onboarding_computer().as_deref(), Some("demo"));
-    let model = super::onboarding::harness_step(&s, false);
+    let model = crate::ui::psycho::onboarding::harness_step(&s, false);
     assert_eq!(model.elsewhere.len(), 1);
     assert_eq!(model.elsewhere[0].computer, "Lab");
     assert!(model.choices.iter().all(|c| c.host == "demo"), "only the picked computer's harnesses");
@@ -77,7 +77,7 @@ fn new_manager_resumes_on_the_picked_computer_and_remembers_it() {
     s.open_home();
     s.new_manager();
     assert_eq!(s.onboarding_harness().map(|(h, _)| h).as_deref(), Some("lab"));
-    let model = super::onboarding::harness_step(&s, false);
+    let model = crate::ui::psycho::onboarding::harness_step(&s, false);
     assert!(model.computers.iter().any(|c| c.host == "lab" && c.selected));
     assert_eq!(model.computer.as_deref(), Some("Lab"));
     says(&scene(s), &["Harness on Lab", "Continue with Demo agent on Lab"]);
@@ -87,7 +87,7 @@ fn new_manager_resumes_on_the_picked_computer_and_remembers_it() {
 #[test]
 fn a_single_computer_in_scope_is_the_one_with_no_picker() {
     let s = shell();
-    let model = super::onboarding::harness_step(&s, false);
+    let model = crate::ui::psycho::onboarding::harness_step(&s, false);
     assert!(model.computers.is_empty() && model.computer.is_none() && model.elsewhere.is_empty());
     let mut s = two_computers_for_onboarding();
     plant_getting_started(&mut s, "lab");
@@ -95,7 +95,7 @@ fn a_single_computer_in_scope_is_the_one_with_no_picker() {
     s.set_scope(Some("demo".into()));
     assert_eq!(s.onboarding_computer().as_deref(), Some("demo"), "the scope decides");
     assert!(s.onboarding_box().is_none() && s.onboarding_box_elsewhere().is_empty());
-    let model = super::onboarding::harness_step(&s, false);
+    let model = crate::ui::psycho::onboarding::harness_step(&s, false);
     assert!(model.computers.is_empty() && model.elsewhere.is_empty());
 }
 
@@ -104,7 +104,7 @@ fn a_single_computer_in_scope_is_the_one_with_no_picker() {
 fn onboarding_runs_on_the_picked_computer_end_to_end() {
     let mut s = two_computers_for_onboarding();
     s.choose_onboarding_computer("lab");
-    s.open_onboarding(crate::app::onboarding::Step::Harness);
+    s.open_onboarding(crate::features::onboarding::Step::Harness);
     s.onboarding.api_unavailable = true;
     s.run_harness_check("lab", "demo-harness");
     for t in 0..30 {
@@ -163,7 +163,7 @@ fn an_archived_onboarding_box_sends_step_two_back_to_step_one_with_a_note() {
     let agent = s.onboarding.agent.clone().unwrap();
     s.hosts[0].boxes.retain(|b| b.id != agent.id);
     settle(&mut s, 200.0);
-    assert_eq!(s.shell.page, crate::app::shell::Page::Onboarding(crate::app::onboarding::Step::Harness));
+    assert_eq!(s.shell.page, crate::app::shell::Page::Onboarding(crate::features::onboarding::Step::Harness));
     let a11y = scene(s);
     says(&a11y, &["The Getting started box is gone, so onboarding starts again here."]);
     never_says(&a11y, &["couldn’t be drawn"]);
@@ -175,5 +175,5 @@ fn an_archived_onboarding_box_sends_step_two_back_to_step_one_with_a_note() {
         b.runtime.display_state = Some("archived".into());
     }
     settle(&mut s, 200.0);
-    assert_eq!(s.shell.page, crate::app::shell::Page::Onboarding(crate::app::onboarding::Step::Harness));
+    assert_eq!(s.shell.page, crate::app::shell::Page::Onboarding(crate::features::onboarding::Step::Harness));
 }

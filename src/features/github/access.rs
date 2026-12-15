@@ -69,7 +69,7 @@ impl Reach {
     /// From a proposal. Through a fork the watched repositories are upstreams: read, and a pull
     /// request opened on them; the fork and the configuration repository are pushed to. With no
     /// fork the manager works on the watched repositories themselves.
-    pub fn of(p: &crate::app::onboarding::Proposal) -> Self {
+    pub fn of(p: &crate::features::onboarding::Proposal) -> Self {
         let mut write: Vec<String> = Vec::new();
         let mut read: Vec<String> = Vec::new();
         let mut pull_requests = Vec::new();

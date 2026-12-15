@@ -136,7 +136,7 @@ fn a_notice_goes_when_you_open_another_page_or_box() {
     s.tick(1.0);
     s.tick(2.0);
     assert!(s.notice.is_some(), "it stays while you stay");
-    s.open_onboarding(crate::app::onboarding::Step::Harness);
+    s.open_onboarding(crate::features::onboarding::Step::Harness);
     s.tick(3.0);
     assert!(s.notice.is_none(), "another page lets it go");
     // One set while it navigates (the result of an action) is seen on the page it lands on.

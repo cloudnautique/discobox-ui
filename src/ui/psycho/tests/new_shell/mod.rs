@@ -18,7 +18,7 @@ pub(super) fn shell() -> State {
 
 fn harness_step() -> State {
     let mut s = shell();
-    s.open_onboarding(crate::app::onboarding::Step::Harness);
+    s.open_onboarding(crate::features::onboarding::Step::Harness);
     s
 }
 
@@ -50,8 +50,8 @@ fn scene_of(s: &mut State) -> String {
     a11y
 }
 
-fn ready(name: &str) -> crate::app::onboarding::Proposal {
-    crate::app::onboarding::Proposal::parse(&format!(
+fn ready(name: &str) -> crate::features::onboarding::Proposal {
+    crate::features::onboarding::Proposal::parse(&format!(
         r#"{{"name":"{name}","repo":"acme/web","job":"Triage issues","ready":true}}"#
     ))
     .unwrap()

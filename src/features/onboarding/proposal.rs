@@ -303,7 +303,7 @@ impl State {
         }
     }
 
-    pub(in crate::app) fn apply_proposal(&mut self, reply: ProposalReply) {
+    pub(crate) fn apply_proposal(&mut self, reply: ProposalReply) {
         // The reply settles the read it answers, whether or not it is still wanted.
         if self.onboarding.proposal_reading == Some((reply.target.clone(), reply.generation, reply.attempt)) {
             self.onboarding.proposal_reading = None;

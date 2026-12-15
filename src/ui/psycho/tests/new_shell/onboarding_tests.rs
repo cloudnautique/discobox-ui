@@ -43,7 +43,7 @@ fn the_harness_step_picks_a_harness_runs_its_check_and_cancels_to_home() {
 }
 
 fn onboarding_boxes(s: &State) -> Vec<&crate::model::Sandbox> {
-    s.hosts[0].boxes.iter().filter(|b| b.tag(crate::app::onboarding::TAG).is_some()).collect()
+    s.hosts[0].boxes.iter().filter(|b| b.tag(crate::features::onboarding::TAG).is_some()).collect()
 }
 
 #[test]
@@ -57,9 +57,12 @@ fn starting_onboarding_makes_one_tagged_box_with_the_prompt_and_opens_its_termin
     assert_eq!(boxes.len(), 1, "one onboarding box");
     assert_eq!(boxes[0].title(), "Getting started");
     assert_eq!(boxes[0].config.harness_config_id.as_deref(), Some("demo-harness"));
-    assert!(crate::app::onboarding::PROMPT.contains("~/.discobox/proposals/"), "the prompt asks for the proposal file");
+    assert!(
+        crate::features::onboarding::PROMPT.contains("~/.discobox/proposals/"),
+        "the prompt asks for the proposal file"
+    );
     assert!(boxes[0].parent_sandbox_id.is_none());
-    assert_eq!(s.shell.page, crate::app::shell::Page::Onboarding(crate::app::onboarding::Step::Agent));
+    assert_eq!(s.shell.page, crate::app::shell::Page::Onboarding(crate::features::onboarding::Step::Agent));
     assert_eq!(s.selected.as_ref().map(|b| b.id.as_str()), Some(boxes[0].id.as_str()));
     // Pressing Start again goes back to the box and makes no second one.
     s.open_home();
@@ -68,7 +71,7 @@ fn starting_onboarding_makes_one_tagged_box_with_the_prompt_and_opens_its_termin
         s.tick(70.0 + f64::from(t));
     }
     assert_eq!(onboarding_boxes(&s).len(), 1);
-    assert_eq!(s.shell.page, crate::app::shell::Page::Onboarding(crate::app::onboarding::Step::Agent));
+    assert_eq!(s.shell.page, crate::app::shell::Page::Onboarding(crate::features::onboarding::Step::Agent));
 }
 
 fn api_step_two() -> State {
@@ -95,10 +98,10 @@ fn getting_started_can_create_boxes_and_the_agent_makes_the_manager() {
     never_says(&a11y, &["Create it", "Read access", "Access request"]);
     assert!(s.approvals.rows().all(|r| r.key.id != "demo-onboarding-read"));
     // The agent drafts: the app shows it, read-only, and the budget as repositories are added.
-    s.onboarding.proposal = crate::app::onboarding::Proposal::parse(
+    s.onboarding.proposal = crate::features::onboarding::Proposal::parse(
         r#"{"name":"triage","repo":"acme/web","watch":["acme/web","acme/api"],"self":"acme/manager-triage","policies":28,"files":["manager.yaml","roles/manager-request.json"],"ready":true}"#,
     );
-    s.onboarding.drafts = crate::app::onboarding::Drafts {
+    s.onboarding.drafts = crate::features::onboarding::Drafts {
         yaml: Some("owner: acme\nrepos:\n  - name: acme/web\n".into()),
         diff: Some("-owner: you\n+owner: acme\n".into()),
     };
@@ -144,7 +147,7 @@ fn the_sheet_made_manager_gets_the_agents_edited_files() {
     std::fs::write(dir.join("MANAGER-NOTES.md"), "owner: acme\n").unwrap();
     s.onboarding.agent = Some(BoxRef::new("demo", "demo-api"));
     s.onboarding.created = Some(BoxRef::new("demo", "demo-manager"));
-    s.onboarding.staged = Some(crate::app::onboarding::Staged::new(tmp, vec!["MANAGER-NOTES.md".into()]));
+    s.onboarding.staged = Some(crate::features::onboarding::Staged::new(tmp, vec!["MANAGER-NOTES.md".into()]));
     s.jobs.set_inline(true);
     s.tick(10.0);
     s.tick(11.0);

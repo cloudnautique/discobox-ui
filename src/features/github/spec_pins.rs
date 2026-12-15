@@ -121,7 +121,7 @@ fn a_fork_gets_pushes_and_the_upstream_only_reads_and_opens_pull_requests() {
 
 #[test]
 fn what_the_proposal_asks_of_github_follows_its_fork() {
-    use crate::app::onboarding::Proposal;
+    use crate::features::onboarding::Proposal;
     let forked = Proposal::parse(
         r#"{"name":"m","repo":"acme/web","watch":["acme/web","acme/api"],"fork":"me/web","self":"me/cfg"}"#,
     )

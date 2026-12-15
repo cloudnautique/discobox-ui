@@ -7,9 +7,9 @@ fn step_two_draws_again_when_its_terminal_changes() {
     use std::hash::{Hash, Hasher};
     let mut s = on_step_two();
     let hash = |s: &State| {
-        let (h, b) = super::onboarding::agent_box(s).expect("step 2 shows its box");
+        let (h, b) = crate::ui::psycho::onboarding::agent_box(s).expect("step 2 shows its box");
         let mut hasher = std::hash::DefaultHasher::new();
-        super::onboarding::agent_step(s, h, b, false).hash(&mut hasher);
+        crate::ui::psycho::onboarding::agent_step(s, h, b, false).hash(&mut hasher);
         hasher.finish()
     };
     let before = hash(&s);
@@ -67,7 +67,11 @@ fn a_dropped_selection_or_a_reconnect_returns_to_the_box_without_an_error() {
     s.hosts[0].loaded = false;
     s.selected = None;
     s.tick(300.0);
-    assert_eq!(s.shell.page, crate::app::shell::Page::Onboarding(crate::app::onboarding::Step::Agent), "not bounced");
+    assert_eq!(
+        s.shell.page,
+        crate::app::shell::Page::Onboarding(crate::features::onboarding::Step::Agent),
+        "not bounced"
+    );
     let a11y = scene(s);
     never_says(&a11y, &["couldn’t be drawn"]);
     let mut s = on_step_two();
@@ -117,7 +121,7 @@ fn leaving_step_two_and_coming_back_through_the_sidebar_row() {
 /// records it, and never archives it when the manager is made.
 #[test]
 fn a_box_only_named_getting_started_is_asked_about_and_never_archived() {
-    use crate::app::onboarding::Step;
+    use crate::features::onboarding::Step;
     let mut s = on_step_two();
     let agent = s.onboarding.agent.clone().unwrap();
     for b in s.hosts[0].boxes.iter_mut().filter(|b| b.id == agent.id) {
@@ -170,7 +174,7 @@ fn a_box_only_named_getting_started_is_asked_about_and_never_archived() {
 /// that is only named so, and never taken, recorded, opened on its own or archived.
 #[test]
 fn an_onboarding_tag_without_this_desktops_id_is_asked_about_and_never_taken() {
-    use crate::app::onboarding::Step;
+    use crate::features::onboarding::Step;
     for value in ["", "desktop-somebody-else"] {
         let mut s = on_step_two();
         let agent = s.onboarding.agent.clone().unwrap();
@@ -231,7 +235,7 @@ fn the_sidebar_row_of_an_untagged_getting_started_box_opens_its_step() {
     s.prefs.onboarding_box.clear();
     s.select(agent.clone());
     settle(&mut s, 300.0);
-    assert_eq!(s.shell.page, crate::app::shell::Page::Onboarding(crate::app::onboarding::Step::Agent));
+    assert_eq!(s.shell.page, crate::app::shell::Page::Onboarding(crate::features::onboarding::Step::Agent));
 }
 
 /// A Getting started box that has stopped (it idles out) is no dead end: step 2 says so and
@@ -302,7 +306,7 @@ fn the_diagnostics_log_records_how_a_harness_sign_in_was_derived() {
 #[test]
 fn step_one_with_an_existing_conversation_says_what_its_button_does() {
     let mut s = on_step_two();
-    s.open_onboarding(crate::app::onboarding::Step::Harness);
+    s.open_onboarding(crate::features::onboarding::Step::Harness);
     let a11y = scene(s);
     says(&a11y, &["Continue in Getting started"]);
     never_says(&a11y, &["Back to Demo agent", "Start onboarding with"]);
@@ -318,7 +322,7 @@ fn home_continues_in_an_existing_getting_started_box_and_skips_step_one() {
     assert!(model.resume, "an existing box is offered");
     s.new_manager();
     assert!(s.on_onboarding_agent(), "straight to the conversation");
-    assert!(matches!(s.shell.page, crate::app::shell::Page::Onboarding(crate::app::onboarding::Step::Agent)));
+    assert!(matches!(s.shell.page, crate::app::shell::Page::Onboarding(crate::features::onboarding::Step::Agent)));
 }
 
 #[test]
@@ -334,5 +338,5 @@ fn home_starts_fresh_when_there_is_no_getting_started_box() {
     s.open_home();
     assert!(!super::home::model(&s, 1000.0, false).resume);
     s.new_manager();
-    assert!(matches!(s.shell.page, crate::app::shell::Page::Onboarding(crate::app::onboarding::Step::Harness)));
+    assert!(matches!(s.shell.page, crate::app::shell::Page::Onboarding(crate::features::onboarding::Step::Harness)));
 }

@@ -157,10 +157,10 @@ fn managers_workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) 
     }
     if let Some(step) = super::psycho::onboarding::shown(s) {
         let view = match step {
-            crate::app::onboarding::Step::Harness => {
+            crate::features::onboarding::Step::Harness => {
                 s.psycho.render("onboardingHarness", &super::psycho::onboarding::harness_step(s, animate_lights), p)
             }
-            crate::app::onboarding::Step::Agent => match super::psycho::onboarding::agent_box(s) {
+            crate::features::onboarding::Step::Agent => match super::psycho::onboarding::agent_box(s) {
                 Some((h, b)) => {
                     let model = super::psycho::onboarding::agent_step(s, h, b, animate_lights);
                     let panes = super::audit_tools::companion(s, super::shells::panes(s, b, p), p);

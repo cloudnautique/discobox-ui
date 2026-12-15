@@ -37,18 +37,18 @@ fn a_create_that_finishes_after_you_left_keeps_the_source_and_the_files() {
     let page = s.shell.page;
 
     let p = ready();
-    let dir = crate::app::onboarding::stage_dir().unwrap();
+    let dir = crate::features::onboarding::stage_dir().unwrap();
     std::fs::write(dir.path().join("x.md"), "edited").unwrap();
-    let staged = crate::app::onboarding::Staged::new(dir, vec!["x.md".into()]);
+    let staged = crate::features::onboarding::Staged::new(dir, vec!["x.md".into()]);
     let folder = staged.path().to_path_buf();
     let mut made = s.hosts[0].boxes[0].clone();
     made.id = "demo-new-manager".into();
     made.meta = Some(crate::model::Metadata {
         name: Some(p.name.clone()),
-        tags: Some(crate::app::onboarding::manager_tags(&p)),
+        tags: Some(crate::features::onboarding::manager_tags(&p)),
         ..Default::default()
     });
-    s.apply_manager_created(crate::app::onboarding::CreatedReply {
+    s.apply_manager_created(crate::features::onboarding::CreatedReply {
         host: "demo".into(),
         generation: s.hosts[0].generation,
         source,
@@ -92,18 +92,18 @@ fn the_source_is_archived_only_after_its_edited_files_are_in_the_manager() {
     let source = s.onboarding_source().unwrap();
     s.onboarding.creating = true;
     let p = ready();
-    let dir = crate::app::onboarding::stage_dir().unwrap();
+    let dir = crate::features::onboarding::stage_dir().unwrap();
     std::fs::write(dir.path().join("x.md"), "edited").unwrap();
-    let staged = crate::app::onboarding::Staged::new(dir, vec!["x.md".into()]);
+    let staged = crate::features::onboarding::Staged::new(dir, vec!["x.md".into()]);
     let folder = staged.path().to_path_buf();
     let mut made = s.hosts[0].boxes[0].clone();
     made.id = other.id.clone();
     made.meta = Some(crate::model::Metadata {
         name: Some(p.name.clone()),
-        tags: Some(crate::app::onboarding::manager_tags(&p)),
+        tags: Some(crate::features::onboarding::manager_tags(&p)),
         ..Default::default()
     });
-    s.apply_manager_created(crate::app::onboarding::CreatedReply {
+    s.apply_manager_created(crate::features::onboarding::CreatedReply {
         host: "demo".into(),
         generation: s.hosts[0].generation,
         source,
@@ -118,7 +118,7 @@ fn the_source_is_archived_only_after_its_edited_files_are_in_the_manager() {
     // The upload's answer comes over a connection that has since been replaced: still taken.
     s.onboarding.copying = true;
     let attempt = s.onboarding.attempt;
-    s.apply_onboarding_files(crate::app::onboarding::FilesReply {
+    s.apply_onboarding_files(crate::features::onboarding::FilesReply {
         host: "demo".into(),
         generation: s.hosts[0].generation + 7,
         manager: other.clone(),
@@ -143,9 +143,9 @@ fn leaving_while_the_manager_starts_keeps_the_edited_files() {
     let live: Vec<_> = s.hosts[0].boxes.iter().filter(|b| !b.is_archived()).map(|b| b.id.clone()).collect();
     let (a, b) = (BoxRef::new("demo", &live[0]), BoxRef::new("demo", &live[1]));
     s.set_onboarding_agent(&a);
-    let dir = crate::app::onboarding::stage_dir().unwrap();
+    let dir = crate::features::onboarding::stage_dir().unwrap();
     std::fs::write(dir.path().join("x.md"), "edited").unwrap();
-    let staged = crate::app::onboarding::Staged::new(dir, vec!["x.md".into()]);
+    let staged = crate::features::onboarding::Staged::new(dir, vec!["x.md".into()]);
     let folder = staged.path().to_path_buf();
     s.onboarding.staged = Some(staged);
     s.onboarding.creating = true; // the manager's box exists and is being named

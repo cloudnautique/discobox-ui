@@ -16,20 +16,20 @@ fn the_agents_brief_names_every_call_and_the_things_that_break_on_a_copy() {
         "never create a",
     ] {
         assert!(
-            crate::app::onboarding::AGENT_PROMPT.to_lowercase().contains(&needed.to_lowercase())
+            crate::features::onboarding::AGENT_PROMPT.to_lowercase().contains(&needed.to_lowercase())
                 || needed.starts_with("at most"),
             "the brief should say {needed:?}"
         );
     }
-    assert!(crate::app::onboarding::AGENT_PROMPT.contains("32 policies"));
-    assert!(!crate::app::onboarding::AGENT_PROMPT.contains("--bind"), "Getting started has no GitHub to hand on");
+    assert!(crate::features::onboarding::AGENT_PROMPT.contains("32 policies"));
+    assert!(!crate::features::onboarding::AGENT_PROMPT.contains("--bind"), "Getting started has no GitHub to hand on");
 }
 
 #[test]
 fn only_a_refusal_about_the_discobox_api_makes_the_app_fall_back_to_the_sheet() {
-    assert!(crate::app::onboarding::refuses_api("discoboxApi: not allowed for this caller"));
-    assert!(crate::app::onboarding::refuses_api("Discobox API access is off"));
-    assert!(!crate::app::onboarding::refuses_api("the pool is full"));
+    assert!(crate::features::onboarding::refuses_api("discoboxApi: not allowed for this caller"));
+    assert!(crate::features::onboarding::refuses_api("Discobox API access is off"));
+    assert!(!crate::features::onboarding::refuses_api("the pool is full"));
 }
 
 /// A proposal file that doesn't parse can start with anything, a credential included: the log
@@ -48,11 +48,14 @@ fn an_unreadable_proposal_is_logged_by_size_not_by_its_words() {
     let local = tempfile::tempdir().unwrap();
     std::fs::write(local.path().join("draft.json"), "hunter2-correct-horse is not json").unwrap();
     let trail = rt.block_on(async {
-        for dir in ["~/.discobox", crate::app::onboarding::PROPOSALS] {
+        for dir in ["~/.discobox", crate::features::onboarding::PROPOSALS] {
             let _ = access().request(dir, FileOp::Mkdir).await;
         }
-        access().upload(vec![local.path().join("draft.json")], crate::app::onboarding::PROPOSALS, true).await.unwrap();
-        crate::app::onboarding::read_proposal(access()).await.unwrap()
+        access()
+            .upload(vec![local.path().join("draft.json")], crate::features::onboarding::PROPOSALS, true)
+            .await
+            .unwrap();
+        crate::features::onboarding::read_proposal(access()).await.unwrap()
     });
     assert!(trail.0.is_none() && trail.1.contains("draft.json did not parse (33 bytes)"), "{}", trail.1);
     assert!(!trail.1.contains("hunter2"), "{}", trail.1);
@@ -136,7 +139,7 @@ fn a_proposal_carries_what_it_watches_its_fork_and_its_own_config_repo() {
 #[test]
 fn the_prompt_has_the_agent_work_out_watched_repos_the_fork_and_the_config_repo() {
     for needle in ["watch", "fork", "\"self\"", "factory-demo", "one question at a time"] {
-        assert!(crate::app::onboarding::PROMPT.contains(needle), "the prompt never says {needle}");
+        assert!(crate::features::onboarding::PROMPT.contains(needle), "the prompt never says {needle}");
     }
 }
 
@@ -150,16 +153,16 @@ fn the_bare_factory_demo_literal_is_the_public_seed() {
         ..Proposal::default()
     };
     let seed = Some("discobox-ai/factory-demo".to_owned());
-    assert_eq!(crate::app::onboarding::seed_slug("factory-demo"), seed);
-    assert_eq!(crate::app::onboarding::seed_slug(" `Factory-Demo`. "), seed);
+    assert_eq!(crate::features::onboarding::seed_slug("factory-demo"), seed);
+    assert_eq!(crate::features::onboarding::seed_slug(" `Factory-Demo`. "), seed);
     assert_eq!(
-        crate::app::onboarding::source_choice(&proposal("factory-demo", "me/new-config")),
+        crate::features::onboarding::source_choice(&proposal("factory-demo", "me/new-config")),
         (Some("me/new-config".to_owned()), seed.clone())
     );
-    assert_eq!(crate::app::onboarding::source_choice(&proposal("factory-demo", "")), (seed.clone(), seed));
+    assert_eq!(crate::features::onboarding::source_choice(&proposal("factory-demo", "")), (seed.clone(), seed));
     assert_eq!(
-        crate::app::onboarding::source_choice(&proposal("acme/fork", "")),
+        crate::features::onboarding::source_choice(&proposal("acme/fork", "")),
         (Some("acme/fork".to_owned()), Some("acme/fork".to_owned()))
     );
-    assert_eq!(crate::app::onboarding::source_choice(&proposal("", "")), (None, None));
+    assert_eq!(crate::features::onboarding::source_choice(&proposal("", "")), (None, None));
 }

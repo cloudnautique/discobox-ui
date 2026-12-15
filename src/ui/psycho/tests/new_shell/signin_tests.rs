@@ -113,7 +113,7 @@ fn onboarding_signs_the_harness_in_and_then_unlocks_the_check() {
     assert!(s.signin().is_none());
     assert_eq!(
         s.shell.page,
-        crate::app::shell::Page::Onboarding(crate::app::onboarding::Step::Harness),
+        crate::app::shell::Page::Onboarding(crate::features::onboarding::Step::Harness),
         "back on step 1"
     );
     let model = crate::ui::psycho::onboarding::harness_step(&s, false);

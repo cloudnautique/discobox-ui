@@ -541,7 +541,7 @@ fn new_box_scene(s: &mut State) {
 fn proposal_scene(s: &mut app::State) {
     managers_scene(s, None);
     s.jobs.set_inline(true);
-    s.open_onboarding(app::onboarding::Step::Harness);
+    s.open_onboarding(features::onboarding::Step::Harness);
     s.run_harness_check("demo", "demo-harness");
     for t in 0..30 {
         s.tick(10.0 + f64::from(t));
@@ -1160,7 +1160,7 @@ fn main() {
             }),
             ("shell-harness-step", |s| {
                 managers_scene(s, None);
-                s.open_onboarding(app::onboarding::Step::Harness);
+                s.open_onboarding(features::onboarding::Step::Harness);
             }),
             ("shell-harness-step-two-computers", |s| {
                 // Two computers, a Getting started box already on Lab: the first step names where
@@ -1186,13 +1186,13 @@ fn main() {
                     h.boxes.push(old);
                 }
                 s.choose_onboarding_computer("demo");
-                s.open_onboarding(app::onboarding::Step::Harness);
+                s.open_onboarding(features::onboarding::Step::Harness);
                 s.jobs.set_inline(false);
             }),
             ("shell-onboarding-terminal", |s| {
                 managers_scene(s, None);
                 s.jobs.set_inline(true);
-                s.open_onboarding(app::onboarding::Step::Harness);
+                s.open_onboarding(features::onboarding::Step::Harness);
                 s.run_harness_check("demo", "demo-harness");
                 for t in 0..30 {
                     s.tick(10.0 + f64::from(t));
@@ -1206,7 +1206,7 @@ fn main() {
             ("shell-onboarding-handover", |s| {
                 managers_scene(s, None);
                 s.jobs.set_inline(true);
-                s.open_onboarding(app::onboarding::Step::Harness);
+                s.open_onboarding(features::onboarding::Step::Harness);
                 s.run_harness_check("demo", "demo-harness");
                 for t in 0..30 {
                     s.tick(10.0 + f64::from(t));
@@ -1217,10 +1217,10 @@ fn main() {
                 }
                 s.jobs.set_inline(false);
                 // What the agent wrote, as the app reads it (set after the last read).
-                s.onboarding.proposal = app::onboarding::Proposal::parse(
+                s.onboarding.proposal = features::onboarding::Proposal::parse(
                     r#"{"name":"terraform-manager","repo":"acme/terraform-provider-acme","watch":["acme/terraform-provider-acme","acme/terraform-docs"],"self":"you/terraform-manager","policies":26,"files":["manager.yaml","roles/manager-request.json","roles/github-create-repo.json","roles/github-push.json","README.md",".agents/skills/github/SKILL.md"],"ready":false}"#,
                 );
-                s.onboarding.drafts = app::onboarding::Drafts {
+                s.onboarding.drafts = features::onboarding::Drafts {
                     yaml: Some("owner: acme\ncoOwners: []\nrepos:\n  - name: acme/terraform-provider-acme\n    defaultBranch: main\n  - name: acme/terraform-docs\n    defaultBranch: main\n  - name: you/terraform-manager\n    defaultBranch: main\n    private: true\ngithub:\n  forkOwner: acme-bot\n".into()),
                     diff: Some("-owner: you\n+owner: acme\n-  forkOwner: you-bot\n+  forkOwner: acme-bot\n".into()),
                 };
@@ -1244,7 +1244,7 @@ fn main() {
             ("shell-onboarding-stopped", |s| {
                 managers_scene(s, None);
                 s.jobs.set_inline(true);
-                s.open_onboarding(app::onboarding::Step::Harness);
+                s.open_onboarding(features::onboarding::Step::Harness);
                 s.run_harness_check("demo", "demo-harness");
                 for t in 0..30 {
                     s.tick(10.0 + f64::from(t));
@@ -1297,7 +1297,7 @@ fn main() {
             ("shell-harnesses-resume", |s| {
                 managers_scene(s, None);
                 s.jobs.set_inline(true);
-                s.open_onboarding(app::onboarding::Step::Harness);
+                s.open_onboarding(features::onboarding::Step::Harness);
                 s.run_harness_check("demo", "demo-harness");
                 for t in 0..30 {
                     s.tick(10.0 + f64::from(t));
@@ -1312,7 +1312,7 @@ fn main() {
             ("shell-onboarding-created", |s| {
                 managers_scene(s, None);
                 s.jobs.set_inline(true);
-                s.open_onboarding(app::onboarding::Step::Harness);
+                s.open_onboarding(features::onboarding::Step::Harness);
                 s.run_harness_check("demo", "demo-harness");
                 for t in 0..30 {
                     s.tick(10.0 + f64::from(t));

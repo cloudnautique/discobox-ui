@@ -69,7 +69,7 @@ pub fn view(s: &State, p: &Palette) -> El {
         let mut files = col().gap(2.0).w_full();
         for path in &proposal.files {
             let shown = crate::activity::clean_text(path, 120);
-            let line = match crate::app::onboarding::copy_problem(path) {
+            let line = match crate::features::onboarding::copy_problem(path) {
                 Some(why) => format!("{shown} {why}"),
                 None => shown,
             };

@@ -58,5 +58,5 @@ fn started_on(s: &State, host: &str, result: crate::client::Result<crate::model:
 }
 
 fn tagged_boxes(s: &State, host: &str) -> usize {
-    s.host(host).unwrap().boxes.iter().filter(|b| b.tag(crate::app::onboarding::TAG).is_some()).count()
+    s.host(host).unwrap().boxes.iter().filter(|b| b.tag(crate::features::onboarding::TAG).is_some()).count()
 }

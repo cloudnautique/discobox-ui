@@ -5,8 +5,8 @@ use super::Action;
 use super::harnesses::{CheckStep, steps};
 use crate::app::State;
 use crate::app::harness_check::Outcome;
-use crate::app::onboarding::Step;
 use crate::app::shell::Page;
+use crate::features::onboarding::Step;
 use serde::Serialize;
 
 /// A harness to pick on step 1.
@@ -550,7 +550,7 @@ pub fn apply(s: &mut State, action: Action) {
 fn access_line(github: &crate::features::github::Github) -> String {
     use crate::features::github::{Choice, Progress};
     match (github.choice(), github.progress()) {
-        (Choice::None, _) => crate::app::onboarding::ACCESS.into(),
+        (Choice::None, _) => crate::features::onboarding::ACCESS.into(),
         (_, Progress::Done(name)) => format!("Discobox API access, and {name} as GH_TOKEN."),
         _ => "Discobox API access, on the boxes it leads only, and GitHub as GH_TOKEN for the repository.".into(),
     }
@@ -560,7 +560,7 @@ fn access_line(github: &crate::features::github::Github) -> String {
 /// one carries a 32nd policy to create its repository, so the file itself may hold 31. Each
 /// watched repository takes several, so the person hears it before the agent runs out.
 fn budget_row(policies: Option<u32>) -> SoFar {
-    let limit = crate::app::onboarding::POLICY_LIMIT - 1;
+    let limit = crate::features::onboarding::POLICY_LIMIT - 1;
     let (state, value) = match policies {
         None => ("todo", String::new()),
         Some(n) if n > limit => (

@@ -83,7 +83,7 @@ impl Item {
         match repos.as_slice() {
             [one]
                 if one.split_once('/').is_some_and(|(o, r)| !o.is_empty() && !r.is_empty() && !one.contains('*'))
-                    && crate::app::onboarding::slug(one).as_deref() == Some(one.as_str()) =>
+                    && crate::features::onboarding::slug(one).as_deref() == Some(one.as_str()) =>
             {
                 repos.pop()
             }
@@ -300,7 +300,7 @@ fn route_repo(route: &str) -> Option<Vec<String>> {
         // GitHub's own characters only: nothing a box writes into a route reaches a card or a
         // secret's routes as anything else.
         let slug = format!("{owner}/{repo}");
-        if crate::app::onboarding::slug(&slug).as_deref() != Some(slug.as_str()) {
+        if crate::features::onboarding::slug(&slug).as_deref() != Some(slug.as_str()) {
             return None;
         }
         out.push(slug);

@@ -133,7 +133,7 @@ impl State {
         });
     }
 
-    pub(in crate::app) fn apply_manager_created(&mut self, reply: CreatedReply) {
+    pub(crate) fn apply_manager_created(&mut self, reply: CreatedReply) {
         // What the create was made from decides where its result lands: only the conversation
         // still on screen takes the secret, the staged files and the page.
         let current = reply.source.attempt == self.onboarding.attempt
@@ -215,7 +215,7 @@ impl State {
     }
 
     /// Names and tags a box the server made (`PATCH …/meta`). The create request carries neither.
-    pub(in crate::app) fn spawn_meta(
+    pub(crate) fn spawn_meta(
         &mut self,
         target: &BoxRef,
         name: &str,
@@ -239,7 +239,7 @@ impl State {
         });
     }
 
-    pub(in crate::app) fn apply_box_meta(&mut self, reply: MetaReply) {
+    pub(crate) fn apply_box_meta(&mut self, reply: MetaReply) {
         if self.host(&reply.host).is_none_or(|h| h.generation != reply.generation) {
             return;
         }

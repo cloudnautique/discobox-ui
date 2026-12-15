@@ -214,7 +214,7 @@ fn home_is_what_the_window_opens_on_and_its_buttons_lead_where_the_sidebars_do()
     assert!(!b.is_running());
     let mut rt = runtime(shell());
     press(&mut rt, "home-new-manager");
-    assert_eq!(rt.state.shell.page, crate::app::shell::Page::Onboarding(crate::app::onboarding::Step::Harness));
+    assert_eq!(rt.state.shell.page, crate::app::shell::Page::Onboarding(crate::features::onboarding::Step::Harness));
     // A request's Review opens the approval sheet on it.
     let mut rt = runtime(shell());
     let newest = rt.state.approvals.rows().last().unwrap().key.clone();
