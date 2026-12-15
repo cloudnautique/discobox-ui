@@ -93,7 +93,7 @@ proposal.json and tell the person the manager has asked for GitHub access, which
 /// Tags on a manager: `manager`, and the factory and repository it works on.
 pub(super) fn manager_tags(p: &Proposal) -> BTreeMap<String, String> {
     let mut tags = BTreeMap::from([
-        (crate::app::managers::MANAGER_TAG.to_owned(), String::new()),
+        (crate::features::managers::MANAGER_TAG.to_owned(), String::new()),
         ("factory".to_owned(), p.factory.clone()),
         ("repo".to_owned(), p.repo.clone()),
     ]);

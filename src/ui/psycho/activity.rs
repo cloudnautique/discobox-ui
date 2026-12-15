@@ -8,7 +8,8 @@
 use super::Action;
 use super::boxes::{self, Avatar};
 use crate::activity::{Activity, ActivityState};
-use crate::app::{BoxRef, Host, State, managers};
+use crate::app::{BoxRef, Host, State};
+use crate::features::managers;
 use crate::model::Sandbox;
 use crate::resources::{Sort, bytes};
 use serde::Serialize;

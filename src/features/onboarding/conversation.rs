@@ -146,7 +146,7 @@ impl Onboarding {
                     // there yet, and the person can't open it.
                     && b.parent_sandbox_id.as_deref() != Some(agent.id.as_str())
                     && !b.is_archived()
-                    && b.tag(crate::app::managers::MANAGER_TAG).is_some()
+                    && b.tag(crate::features::managers::MANAGER_TAG).is_some()
             })
             .map(|b| BoxRef::new(&h.id, &b.id))
     }

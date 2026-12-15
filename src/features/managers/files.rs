@@ -7,19 +7,18 @@
 //! A wake's time is its file's modification time, and a file in `.done/` (or any dot file) is
 //! not a wake. A stopped manager isn't read, so its pages keep the last read.
 
-use super::{BoxRef, Msg, State};
+use crate::app::BoxRef;
 use crate::client::files::{Entry, FileOp, FileReply};
 use crate::client::{ClientError, Result};
 use crate::files::transfer::Access;
-use std::sync::Arc;
 
 pub const REPORTS: &str = "~/reports";
 pub const WAKES: &str = "~/.discobox/wake";
 
 /// How often a manager's folders are read while they show.
-const EVERY: f64 = 15.0;
+pub(super) const EVERY: f64 = 15.0;
 /// A sign-in that is refused won't be let in a few seconds later: ask again after two minutes.
-const REFUSED_EVERY: f64 = 120.0;
+pub(super) const REFUSED_EVERY: f64 = 120.0;
 const MAX_WAKES: usize = 30;
 const NOTE_BYTES: usize = 512;
 const REPORT_BYTES: usize = 128_000;
@@ -45,9 +44,9 @@ pub type Body = std::result::Result<String, String>;
 
 #[derive(Default)]
 pub struct ManagerFiles {
-    generation: u64,
-    reading: bool,
-    next: f64,
+    pub(super) generation: u64,
+    pub(super) reading: bool,
+    pub(super) next: f64,
     /// Both folders have been read once.
     pub loaded: bool,
     /// Newest first.
@@ -66,16 +65,16 @@ pub struct ManagerFiles {
 }
 
 pub struct Read {
-    reports: Vec<Report>,
-    wakes: Vec<Wake>,
-    latest: Option<String>,
-    body: Option<(String, Body)>,
+    pub(super) reports: Vec<Report>,
+    pub(super) wakes: Vec<Wake>,
+    pub(super) latest: Option<String>,
+    pub(super) body: Option<(String, Body)>,
 }
 
 pub struct Reply {
-    target: BoxRef,
-    generation: u64,
-    result: Result<Read>,
+    pub(super) target: BoxRef,
+    pub(super) generation: u64,
+    pub(super) result: Result<Read>,
 }
 
 fn missing(error: &ClientError) -> bool {
@@ -112,7 +111,7 @@ pub(crate) async fn prefix(access: &Access, path: &str, limit: usize) -> Result<
     }
 }
 
-async fn read(access: Access, want: Option<String>) -> Result<Read> {
+pub(super) async fn read(access: Access, want: Option<String>) -> Result<Read> {
     let mut reports: Vec<Report> = list(&access, REPORTS)
         .await?
         .into_iter()
@@ -150,156 +149,6 @@ async fn read(access: Access, want: Option<String>) -> Result<Read> {
         None => None,
     };
     Ok(Read { reports, wakes, latest, body })
-}
-
-impl State {
-    pub fn manager_files(&self, target: &BoxRef) -> Option<&ManagerFiles> {
-        self.manager_files_by_box.get(&(target.host.clone(), target.id.clone()))
-    }
-
-    /// The selected manager's folders are on screen: one of its pages, or the panel.
-    fn manager_files_wanted(&self) -> bool {
-        self.selected_manager().is_some_and(|(_, b)| b.has_running_runtime())
-            && (self.manager_tab().is_page() || self.panel_showing())
-    }
-
-    fn read_manager_files(&mut self, target: &BoxRef, now: f64) {
-        let Some(host) = self.host(&target.host) else { return };
-        let Some(project) = host.project_id.clone() else { return };
-        let access =
-            Access { client: host.client.clone(), project, sandbox: target.id.clone(), progress: Arc::new(|_| {}) };
-        let generation = host.generation;
-        let Some(files) = self.manager_files_by_box.get_mut(&(target.host.clone(), target.id.clone())) else { return };
-        files.reading = true;
-        files.next = now + EVERY;
-        let want = files.selected.clone();
-        let target = target.clone();
-        self.jobs.spawn(move || {
-            let result = crate::net::transport::runtime().block_on(read(access, want));
-            Msg::ManagerFiles(Reply { target, generation, result })
-        });
-    }
-
-    /// The managers whose folders are on screen: the selected one's page or panel, and on Home
-    /// every running manager in scope. A stopped manager isn't read.
-    fn manager_files_targets(&self) -> Vec<BoxRef> {
-        let mut out: Vec<BoxRef> = self.selected.clone().filter(|_| self.manager_files_wanted()).into_iter().collect();
-        if self.home_showing() {
-            let tree = super::managers::derive(self.scoped_hosts().filter(|h| h.connection.is_connected()));
-            for m in tree.managers.iter().filter(|m| m.b.has_running_runtime()) {
-                let target = BoxRef::new(&m.host.id, &m.b.id);
-                if !out.contains(&target) {
-                    out.push(target);
-                }
-            }
-        }
-        out
-    }
-
-    /// Reads the managers' folders while they show, and again every few seconds.
-    pub(super) fn tick_manager_files(&mut self, now: f64) -> bool {
-        for target in self.manager_files_targets() {
-            self.tick_manager_files_of(&target, now);
-        }
-        false
-    }
-
-    fn tick_manager_files_of(&mut self, target: &BoxRef, now: f64) {
-        let Some(generation) = self.host(&target.host).map(|h| h.generation) else { return };
-        let key = (target.host.clone(), target.id.clone());
-        let files =
-            self.manager_files_by_box.entry(key).or_insert_with(|| ManagerFiles { generation, ..Default::default() });
-        if files.generation != generation {
-            *files = ManagerFiles { generation, ..Default::default() };
-        }
-        if files.reading || files.next > now {
-            return;
-        }
-        self.read_manager_files(target, now);
-    }
-
-    /// When the shown managers' folders are next due.
-    pub fn manager_files_wake(&self) -> Option<f64> {
-        self.manager_files_targets()
-            .iter()
-            .filter_map(|target| match self.manager_files(target) {
-                Some(files) if files.reading => None,
-                Some(files) => Some(files.next),
-                None => Some(0.0),
-            })
-            .reduce(f64::min)
-    }
-
-    /// Both folders read as empty, for tests.
-    #[cfg(test)]
-    pub fn set_manager_files_empty_for_test(&mut self, target: &BoxRef) {
-        let generation = self.host(&target.host).map_or(0, |h| h.generation);
-        let files = ManagerFiles { generation, loaded: true, next: f64::INFINITY, ..Default::default() };
-        self.manager_files_by_box.insert((target.host.clone(), target.id.clone()), files);
-    }
-
-    /// A report on the Reports page.
-    pub fn select_manager_report(&mut self, path: &str) {
-        let Some(target) = self.selected.clone().filter(|_| self.selected_manager().is_some()) else { return };
-        let key = (target.host.clone(), target.id.clone());
-        let Some(files) = self.manager_files_by_box.get_mut(&key) else { return };
-        if !files.reports.iter().any(|r| r.path == path) {
-            return;
-        }
-        files.selected = Some(path.to_owned());
-        files.revision += 1;
-        // Shown at once as loading; the read that follows fills it in.
-        files.body = None;
-        if !files.reading {
-            files.next = 0.0;
-        }
-        let now = self.now;
-        self.tick_manager_files(now);
-    }
-
-    pub(super) fn apply_manager_files(&mut self, reply: Reply) {
-        let key = (reply.target.host.clone(), reply.target.id.clone());
-        let current = self.host(&reply.target.host).map(|h| h.generation);
-        let Some(files) = self.manager_files_by_box.get_mut(&key).filter(|f| Some(f.generation) == current) else {
-            return;
-        };
-        files.reading = false;
-        files.revision += 1;
-        let newest = match &reply.result {
-            Ok(read) => Some(read.reports.first().map(|r| {
-                let title = crate::ui::psycho::managers::report_title(read.latest.as_deref().unwrap_or(""), &r.name);
-                (r.path.clone(), title)
-            })),
-            Err(_) => None,
-        };
-        match reply.result {
-            Ok(read) => {
-                files.loaded = true;
-                files.error = None;
-                files.reports = read.reports;
-                files.wakes = read.wakes;
-                files.latest = read.latest;
-                // A choice made while this read ran wins: ask again.
-                match (&files.selected, &read.body) {
-                    (Some(chosen), Some((path, _))) if chosen != path => files.next = 0.0,
-                    _ => files.body = read.body,
-                }
-                if files.selected.as_ref().is_some_and(|p| !files.reports.iter().any(|r| r.path == *p)) {
-                    files.selected = None;
-                }
-            }
-            Err(error) => {
-                if error.refused() {
-                    files.next += REFUSED_EVERY - EVERY;
-                }
-                files.error = Some(error.message);
-            }
-        }
-        if let Some(newest) = newest {
-            let newest = newest.as_ref().map(|(path, title)| (path.as_str(), title.as_str()));
-            self.observe_home_report(&reply.target, newest, crate::activity::now());
-        }
-    }
 }
 
 #[cfg(test)]

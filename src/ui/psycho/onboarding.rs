@@ -177,7 +177,7 @@ pub fn harness_step(s: &State, animate: bool) -> HarnessStepModel {
         checking: check.is_some_and(|c| c.outcome() == Outcome::Running),
         problem: check.and_then(|c| c.failure().as_ref().map(|(_, why)| why.clone()).or_else(|| c.cleanup().clone())),
         ready,
-        can_cancel: !crate::app::managers::derive(s.scoped_hosts()).managers.is_empty(),
+        can_cancel: !crate::features::managers::derive(s.scoped_hosts()).managers.is_empty(),
         start,
         start_note,
         starting: s.onboarding.starting(),

@@ -6,8 +6,8 @@
 use super::Action;
 use super::boxes::{self, BoxItem};
 use super::shell::{Need, need_of};
-use crate::app::managers::{self, Node};
 use crate::app::{Host, State};
+use crate::features::managers::{self, Node};
 use crate::features::shell::ManagerTab;
 use crate::model::Sandbox;
 use serde::Serialize;
@@ -356,7 +356,7 @@ pub fn apply(s: &mut State, action: Action) {
         Action::ManagerReport { path } => s.select_manager_report(&path),
         Action::ManagerReportInFiles {} => {
             s.set_manager_tab(ManagerTab::Files);
-            s.load_files(crate::app::manager_files::REPORTS.to_owned());
+            s.load_files(crate::features::managers::files::REPORTS.to_owned());
         }
         _ => {}
     }

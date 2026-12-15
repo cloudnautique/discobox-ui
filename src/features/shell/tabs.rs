@@ -7,7 +7,7 @@ use crate::features::shell::Page;
 impl Shell {
     /// The selected box, when it is a manager.
     pub fn selected_manager<'a>(v: &View<'a>) -> Option<(&'a crate::app::Host, &'a crate::model::Sandbox)> {
-        v.selected_box().filter(|(_, b)| crate::app::managers::is_manager(b))
+        v.selected_box().filter(|(_, b)| crate::features::managers::is_manager(b))
     }
 
     /// The tab the selected manager shows. Files is the box's own Files pane.
@@ -39,8 +39,9 @@ impl Shell {
     /// The selected box is a worker: it has a manager and is not one itself.
     pub fn selected_worker(&self, v: &View) -> bool {
         self.managers_shell(v.prefs)
-            && v.selected_box()
-                .is_some_and(|(h, b)| crate::app::managers::hue_of(v.hosts, &h.id, b).is_some_and(|(_, worker)| worker))
+            && v.selected_box().is_some_and(|(h, b)| {
+                crate::features::managers::hue_of(v.hosts, &h.id, b).is_some_and(|(_, worker)| worker)
+            })
     }
 
     /// The tab the selected worker shows; `None` for any other box. Activity is the page; a pane

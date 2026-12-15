@@ -625,7 +625,7 @@ fn home_scene(s: &mut State) {
     s.tick(0.0);
     // The lab runs plain boxes only, so Home has one manager card.
     if let Some(lab) = s.edit_host_inventory("lab") {
-        lab.boxes.retain(|b| !app::managers::is_manager(b) && b.parent_sandbox_id.is_none());
+        lab.boxes.retain(|b| !features::managers::is_manager(b) && b.parent_sandbox_id.is_none());
     }
     let now = activity::now();
     s.prefs.home_last_viewed_at = Some(now - 20.0 * 60.0);
@@ -1148,7 +1148,7 @@ fn main() {
                 managers_scene(s, None);
                 s.open_home();
                 // No managers yet, and the harness the demo has is set up: step 1 is done.
-                s.hosts[0].boxes.retain(|b| !app::managers::is_manager(b) && b.parent_sandbox_id.is_none());
+                s.hosts[0].boxes.retain(|b| !features::managers::is_manager(b) && b.parent_sandbox_id.is_none());
             }),
             ("shell-home-none-ready", |s| {
                 managers_scene(s, None);

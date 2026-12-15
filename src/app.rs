@@ -12,8 +12,7 @@ mod boxes_glue;
 pub mod editor;
 mod harness_glue;
 mod home_glue;
-pub mod manager_files;
-pub mod managers;
+mod managers_glue;
 pub mod new_box;
 mod onboard;
 mod shell_glue;
@@ -408,7 +407,7 @@ pub enum Msg {
     },
     Usage(crate::usage::Reply),
     Harness(Box<crate::features::harness::HarnessMsg>),
-    ManagerFiles(manager_files::Reply),
+    Managers(Box<crate::features::managers::ManagersMsg>),
     Onboarding(Box<onboarding::OnboardingMsg>),
     /// An answer for one connection of one computer; dropped, in one place, once that connection
     /// has been replaced.
@@ -538,7 +537,7 @@ pub struct State {
     pub boxes: crate::features::boxes::Boxes,
     pub home: crate::features::home::Home,
     /// What each manager left in its own box (reports and wakes), by computer and box.
-    pub(crate) manager_files_by_box: std::collections::BTreeMap<(String, String), manager_files::ManagerFiles>,
+    managers: crate::features::managers::Managers,
     /// Boxes created with a repository, while the server takes their source, and why one failed.
     pub source_deliveries: std::collections::HashMap<BoxRef, new_box::SourceDelivery>,
     pub box_selection: Vec<BoxRef>,
@@ -631,7 +630,7 @@ impl State {
             notice_seen: None,
             boxes: Default::default(),
             home: Default::default(),
-            manager_files_by_box: Default::default(),
+            managers: Default::default(),
             source_deliveries: std::collections::HashMap::new(),
             box_selection: Vec::new(),
             box_selection_anchor: None,
@@ -840,6 +839,10 @@ impl State {
             Effect::RefreshHost(id) => self.refresh_host(&id),
             Effect::SelectBox(target) => self.select(target),
             Effect::OpenPage(page) => self.shell.set_page(page),
+            Effect::NewestReport { target, newest } => {
+                let newest = newest.as_ref().map(|(path, title)| (path.as_str(), title.as_str()));
+                self.observe_home_report(&target, newest, crate::activity::now());
+            }
             Effect::ToggleFiles => self.toggle_files(),
             Effect::FocusAgent => self.request_agent_focus(),
             Effect::Deselect => {
@@ -1469,7 +1472,7 @@ impl State {
             Msg::Files { identity, sequence, update } => self.apply_files(identity, sequence, update),
             Msg::Usage(reply) => self.apply_usage(reply, now),
             Msg::Harness(message) => self.update_harness(*message),
-            Msg::ManagerFiles(reply) => self.apply_manager_files(reply),
+            Msg::Managers(message) => self.update_managers(*message),
             Msg::Onboarding(message) => self.update_onboarding(*message),
             Msg::PoolResources(target, reply) => self.apply_pool_reply(target, reply),
             Msg::Github(message) => {

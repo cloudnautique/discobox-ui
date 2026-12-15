@@ -96,7 +96,7 @@ impl Onboarding {
         new.prompt = Some(manager_prompt(&proposal));
         // Its hue is the next in order, kept as a server tag so every desktop draws the same one.
         let mut tags = manager_tags(&proposal);
-        tags.insert(crate::app::managers::HUE_TAG.to_owned(), hue.to_owned());
+        tags.insert(crate::features::managers::HUE_TAG.to_owned(), hue.to_owned());
         new.tags = Some(tags);
         self.creating = true;
         self.create_error = None;

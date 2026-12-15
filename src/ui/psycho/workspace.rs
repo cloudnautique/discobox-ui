@@ -147,9 +147,9 @@ pub fn initials(name: &str) -> String {
 
 /// The line under a box's name in header B, after its lifecycle.
 pub fn header_sub(s: &State, h: &Host, b: &Sandbox) -> String {
-    let tree = crate::app::managers::derive([h]);
+    let tree = crate::features::managers::derive([h]);
     let repo = || b.tag("repo").map(str::to_owned).or_else(|| b.repository());
-    if crate::app::managers::is_manager(b) {
+    if crate::features::managers::is_manager(b) {
         return format!("Manager · {}", repo().unwrap_or_else(|| "No repository yet".into()));
     }
     if let Some(m) = tree.managers.iter().find(|m| m.workers.iter().any(|w| w.b.id == b.id)) {
@@ -164,7 +164,7 @@ pub fn header_sub(s: &State, h: &Host, b: &Sandbox) -> String {
 
 pub fn box_header_model(s: &State, h: &Host, b: &Sandbox, animate_lights: bool, width: f32) -> BoxHeaderModel {
     let ports = if s.services.is_for(&h.id, &b.id) { s.services.ports().count() } else { 0 };
-    let manager = crate::app::managers::is_manager(b).then(|| super::managers::header(s, h, b));
+    let manager = crate::features::managers::is_manager(b).then(|| super::managers::header(s, h, b));
     let mut model = BoxHeaderModel {
         header: model(s, h, b, animate_lights),
         initials: initials(b.title()),

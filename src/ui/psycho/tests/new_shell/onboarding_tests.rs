@@ -38,7 +38,7 @@ fn the_harness_step_picks_a_harness_runs_its_check_and_cancels_to_home() {
     assert_eq!(rt.state.shell.page(), crate::features::shell::Page::Home);
     // With no manager there is nowhere to cancel to.
     let mut s = harness_step();
-    s.hosts[0].boxes.retain(|b| !crate::app::managers::is_manager(b) && b.parent_sandbox_id.is_none());
+    s.hosts[0].boxes.retain(|b| !crate::features::managers::is_manager(b) && b.parent_sandbox_id.is_none());
     never_says(&scene(s), &["Cancel"]);
 }
 

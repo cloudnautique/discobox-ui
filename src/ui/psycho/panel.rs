@@ -145,7 +145,7 @@ pub fn tab(s: &State, manager: bool) -> PanelTab {
 
 /// The box switcher's label: what the panel is about. A plain box has no one to switch to.
 fn switch(h: &Host, b: &Sandbox) -> Option<String> {
-    if crate::app::managers::is_manager(b) {
+    if crate::features::managers::is_manager(b) {
         Some("Manager".into())
     } else {
         managers::manager_of(h, b).map(|_| "Worker".into())
@@ -192,14 +192,14 @@ pub fn grip(p: &crate::theme::Palette) -> rune::El {
 pub fn box_menu(s: &State, tx: &mut rune::Tx) {
     use rune::{PopupItem, PopupMenu};
     let Some((h, b)) = s.selected_box() else { return };
-    let top = if crate::app::managers::is_manager(b) { Some(b) } else { managers::manager_of(h, b) };
+    let top = if crate::features::managers::is_manager(b) { Some(b) } else { managers::manager_of(h, b) };
     let Some(top) = top else { return };
     let mut menu = PopupMenu::new();
     let mut ids = vec![top.id.clone()];
     menu = menu.item(
         PopupItem::new(format!("box:{}", top.id), format!("Manager \u{2014} {}", top.title())).checked(top.id == b.id),
     );
-    for w in crate::app::managers::derive([h])
+    for w in crate::features::managers::derive([h])
         .managers
         .into_iter()
         .find(|m| m.b.id == top.id)
@@ -236,7 +236,7 @@ pub fn box_menu(s: &State, tx: &mut rune::Tx) {
 }
 
 pub fn model(s: &State, h: &Host, b: &Sandbox, animate: bool) -> PanelModel {
-    let manager = crate::app::managers::is_manager(b);
+    let manager = crate::features::managers::is_manager(b);
     let details = super::inspector::model(s, h, b);
     PanelModel {
         docked: s.prefs.panel_docked,

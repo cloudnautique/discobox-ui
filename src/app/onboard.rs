@@ -18,7 +18,7 @@ impl State {
 
     /// What a person asked of onboarding.
     pub fn act_onboarding(&mut self, action: OnboardingAction) {
-        let hue = super::managers::next_hue(&self.hosts);
+        let hue = crate::features::managers::next_hue(&self.hosts);
         let mut cx = crate::cx!(self);
         self.onboarding.act(&mut cx, Around { github: &self.github, hue }, action);
         self.settle();

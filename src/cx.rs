@@ -65,6 +65,9 @@ pub enum Effect {
     GoLiveIfSelected(BoxRef),
     /// A box was purged: it leaves the inventory, the selection and the ticks.
     Purged(BoxRef),
+    /// A manager's reports folder was read: its newest report (path and title) is a feed entry
+    /// if it wasn't known, and `None` if there is none.
+    NewestReport { target: BoxRef, newest: Option<(String, String)> },
     /// The selected box's Files pane opens if it is shut, and shuts if it is open.
     ToggleFiles,
     /// The keyboard goes to the selected box's agent terminal.

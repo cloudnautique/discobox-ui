@@ -174,7 +174,7 @@ fn home_without_harness() -> State {
 }
 
 fn without_managers(mut s: State) -> State {
-    s.hosts[0].boxes.retain(|b| !crate::app::managers::is_manager(b) && b.parent_sandbox_id.is_none());
+    s.hosts[0].boxes.retain(|b| !crate::features::managers::is_manager(b) && b.parent_sandbox_id.is_none());
     s
 }
 
@@ -265,7 +265,7 @@ fn home_columns_end_on_the_same_line() {
         for width in [1100.0_f32, 1500.0] {
             let mut s = home_ready();
             if let Some(h) = s.edit_host_inventory("demo") {
-                let template = h.boxes.iter().find(|b| crate::app::managers::is_manager(b)).cloned().unwrap();
+                let template = h.boxes.iter().find(|b| crate::features::managers::is_manager(b)).cloned().unwrap();
                 for i in 1..managers {
                     let mut m = template.clone();
                     m.id = format!("extra-manager-{i}");

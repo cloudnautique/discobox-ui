@@ -229,11 +229,11 @@ pub struct ProposalReply {
 /// The newest proposal in the agent's folder that reads. A file that doesn't yet (half written) is
 /// passed over for an older one that does.
 pub(super) async fn read_proposal(access: Access) -> Result<(Option<Proposal>, String, Drafts)> {
-    let all = crate::app::manager_files::list(&access, PROPOSALS).await?;
+    let all = crate::features::managers::files::list(&access, PROPOSALS).await?;
     let mut drafts = Drafts::default();
     for (name, slot) in [("manager.yaml", &mut drafts.yaml), ("manager.diff", &mut drafts.diff)] {
         if let Some(file) = all.iter().find(|f| f.name == name) {
-            let text = crate::app::manager_files::prefix(&access, &file.path, 24_000).await?;
+            let text = crate::features::managers::files::prefix(&access, &file.path, 24_000).await?;
             *slot = Some(text).filter(|t| !t.trim().is_empty());
         }
     }
@@ -248,7 +248,7 @@ pub(super) async fn read_proposal(access: Access) -> Result<(Option<Proposal>, S
         files.iter().map(|f| f.name.as_str()).collect::<Vec<_>>().join(", ")
     );
     for file in files.iter().take(5) {
-        let text = crate::app::manager_files::prefix(&access, &file.path, 16_000).await?;
+        let text = crate::features::managers::files::prefix(&access, &file.path, 16_000).await?;
         if let Some(found) = Proposal::parse(&text) {
             trail.push_str(&format!("; {} parsed: {}", file.name, found.describe()));
             return Ok((Some(found), trail, drafts));
