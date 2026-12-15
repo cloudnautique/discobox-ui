@@ -116,7 +116,7 @@ impl Onboarding {
 | `cx.notice(text, is_error)` | |
 | `cx.emit(Effect)` | calling another feature |
 
-**Effects** are the only way one feature asks another (or `State`) to do something. They are a closed enum owned by `State`: `Effect::OpenBox(BoxRef)`, `RefreshHost(HostId)`, `SelectManager(BoxRef)`, `Destroy(DestroyPlan)`, `ShowPage(Page)`, `OpenSettings(Section)`, … `State` drains the outbox after the dispatch and routes each (possibly emitting more, with a depth limit). A feature that needs a *fact* about another feature reads it through `cx` (hosts) or through a `pub(crate)` accessor on that feature's type that returns a plain value; it never gets `&mut`.
+**Effects** are the only way one feature asks another (or `State`) to do something. They are a closed enum owned by `State`: `Effect::OpenBox(BoxRef)`, `RefreshHost(HostId)`, `SelectManager(BoxRef)`, `Destroy(DestroyPlan)`, `ShowPage(Page)`, `OpenSettings(Section)`, … `State` drains the outbox after the dispatch and applies the effects **in the order they were emitted** (FIFO). An effect may emit further effects; those queue behind the ones already waiting, and the chain is cut at a **depth of 8** (an effect emitted while applying an effect at depth 8 is dropped, logged through `diag`, and trips a `debug_assert!`). A test routes a deliberate cycle (`A` emits `B` emits `A` …) and asserts the cut, the order and the log. A feature that needs a *fact* about another feature reads it through `cx` (hosts) or through a `pub(crate)` accessor on that feature's type that returns a plain value; it never gets `&mut`.
 
 `State` becomes a composition: hosts, prefs, jobs, notices, the effect outbox, and one field per feature. `Msg` and `Action` become nested:
 
@@ -147,13 +147,15 @@ pub fn destroy(cx: &mut Cx, targets: Vec<BoxRef>, how: Archive | Purge, ok: Conf
 ```
 
 - **Input is an explicit `Vec<BoxRef>`.** No "all archived boxes", no tag or name matching inside `destroy`; callers resolve what to destroy and the plan is shown or logged.
-- **Ledger.** Automatic destruction acts only on box ids this desktop recorded creating (a small file in the state directory: id, host, purpose, time). A tag value alone never authorises a purge (review L2/N8). Old-build leftovers are listed once with a *Clean up* button that goes through the sheet.
+- **Ledger.** Automatic destruction acts only on box ids this desktop recorded creating (a small file in the state directory: id, purpose, time), **keyed by server identity** (the host's peer id, else its address), not by host id: a renamed or re-added connection, or one pointed at another server, never inherits an old ledger's authority. A connection whose identity can't be established has no ledger and no automatic destruction. A tag value alone never authorises a purge (review L2/N8). Old-build leftovers are listed once with a *Clean up* button that goes through the sheet.
 - **Enforced by visibility**: the API's archive/purge methods are `pub(in crate::api::destroy)`, and `Confirmed` has no public constructor, so a grep for `archive`/`purge` outside `boxes::destroy` finds nothing but strings in copy. A test walks `src/` and fails if a call to those API methods appears elsewhere.
 - Every call is logged through `diag` with its reason (never box contents).
 
 ### 2.5 The Settings window
 
 The Settings window (`src/settings*.rs`, `ui/psycho/settings.rs`) is a second window on the same features, not a parallel copy: the GitHub accounts and the credentials/harness catalog are the `github` and `harness` features, driven with the same `Api` and `Cx`. What is genuinely separate is *window state* (which tab, which computer is scoped, drafts). Its sync with the main window goes through `Prefs` and an explicit `PrefsSnapshot` value, as now: the settings window gets a snapshot, patches go back through `cx.patch_prefs`, and the main window re-reads. That contract is documented on `PrefsSnapshot`.
+
+**One source of truth for Apps and logins.** The two windows hold separate *view* state, but the Apps list lives in prefs and the logins live on the server; neither window caches an authoritative copy, and both re-read after any change (the Settings window already refreshes on a prefs change). The one thing that must not run twice is an in-flight flow (device flow, manifest creation, a reconnect). Both windows are in one process, so a process-wide `FlowLease` (an `Arc<Mutex<…>>` in `github::flows`) is taken by `(server identity, App client id or manifest name)` when a flow starts and released when it ends or is dropped. A second window asking for the same key gets *Another window is already signing in with this app.* and starts nothing. A test starts the flow in one instance and asserts the other is refused, and that the lease is released on cancel, failure and drop.
 
 ## 3. Module map: who owns what
 
@@ -217,5 +219,5 @@ Each step is a commit or a short series, pushed, with the gate green, the test c
 - **Where the API lives:** `src/api/` as a sibling of `src/client/`, not inside it, because `client::api` already means "the HTTP route table". `client/` stays the transport.
 - **Nested action encoding:** adjacently tagged (`{type:"onboarding", action:{type:"start"}}`), with a per-area `dispatch` helper in the TSX.
 - **`Cx` borrows:** `State` splits its fields (`hosts`, `prefs`, `jobs`, `notices`, `effects`) from the feature being called, so no `Rc<RefCell>`; a feature that needs two features' data gets a plain value via an effect round trip.
-- **Ledger location:** `<state dir>/discobox/created-boxes.json`, 0600 (Unix), written on create success, pruned when a box is destroyed.
+- **Ledger location:** `<state dir>/discobox/created-boxes.json`, 0600 (Unix), one section per server identity, written on create success, pruned when a box is destroyed.
 - **Settings window features:** the Settings window holds its own instance of `github` and `harness` feature state per window (they are windows on the same server data, not shared in-memory state), which is what it does today.
