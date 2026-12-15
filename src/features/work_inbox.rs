@@ -49,12 +49,19 @@ impl WorkInbox {
         self.filter = filter;
     }
 
-    /// A section is folded. Filtered down to Stopped, its one section shows: it is what was asked for.
+    /// Filtered down to Stopped, its one section shows and doesn't fold: it is what was asked for.
+    pub fn can_collapse(&self) -> bool {
+        self.filter != InboxFilter::Stopped
+    }
+
     pub fn is_collapsed(&self, state: WorkState) -> bool {
-        self.filter != InboxFilter::Stopped && self.collapsed.contains(&state)
+        self.can_collapse() && self.collapsed.contains(&state)
     }
 
     pub fn toggle(&mut self, state: WorkState) {
+        if !self.can_collapse() {
+            return;
+        }
         if let Some(i) = self.collapsed.iter().position(|s| *s == state) {
             self.collapsed.remove(i);
         } else {
@@ -74,7 +81,9 @@ mod tests {
         assert_eq!(folded(&inbox), [WorkState::Stopped]);
         inbox.set_filter(InboxFilter::Stopped);
         assert!(folded(&inbox).is_empty(), "the stopped filter shows what it filtered to");
+        inbox.toggle(WorkState::Stopped);
         inbox.set_filter(InboxFilter::All);
+        assert_eq!(folded(&inbox), [WorkState::Stopped], "a press under the filter changes nothing");
         inbox.toggle(WorkState::Stopped);
         inbox.toggle(WorkState::Working);
         assert_eq!(folded(&inbox), [WorkState::Working]);

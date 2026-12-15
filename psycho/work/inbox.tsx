@@ -17,13 +17,20 @@ const FILTERS: [InboxFilter, string][] = [
 function SectionHeader({ section }: { section: WorkSection }) {
   const chevron: IconName = section.collapsed ? "chevron-right" : "chevron-down";
   const count = section.leads.length;
+  const title = <Label>{`${section.title} · ${count}`}</Label>;
+  if (!section.foldable) {
+    return (
+      <row key={`work-section-${section.state}`} w="full" pt={14} pb={4} px={8} align="center" role="heading"
+        label={`${section.title}, ${count}`}>{title}</row>
+    );
+  }
   return (
     <semantics expanded={!section.collapsed}>
       <row key={`work-section-${section.state}`} w="full" pt={14} pb={4} px={8} gap={6} align="center"
         cursor="pointer" focusable role="button" label={`${section.title}, ${count}`}
         onPress={() => dispatch({ type: "work", action: { op: "toggleSection", state: section.state } })}>
         <icon size={10} color="text-tertiary">{chevron}</icon>
-        <Label>{`${section.title} · ${count}`}</Label>
+        {title}
       </row>
     </semantics>
   );

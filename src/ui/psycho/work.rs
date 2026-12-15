@@ -45,6 +45,8 @@ pub struct WorkSection {
     /// `Needs you`, `Working`, …
     pub title: String,
     pub collapsed: bool,
+    /// Its header folds it.
+    pub foldable: bool,
     pub leads: Vec<Lead>,
 }
 
@@ -100,6 +102,7 @@ pub fn model(s: &State, animate_lights: bool) -> InboxModel {
                 state,
                 title: state.title().to_owned(),
                 collapsed: s.work_inbox.is_collapsed(state),
+                foldable: s.work_inbox.can_collapse(),
                 leads,
             })
         })

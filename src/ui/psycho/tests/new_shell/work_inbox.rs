@@ -69,6 +69,28 @@ fn sections_collapse_and_filters_narrow_and_clear() {
     assert_eq!(rt.state.work_inbox.filter(), InboxFilter::All);
 }
 
+/// Filtered to Stopped, the section is what was asked for: its title is no button, and pressing it
+/// leaves *All* with Stopped folded as before.
+#[test]
+fn the_stopped_filter_shows_its_section_without_changing_how_all_folds_it() {
+    let mut s = inbox();
+    let mut boxes = s.edit_host_inventory("demo").unwrap();
+    let mut stopped = boxes.boxes_mut().iter().find(|b| b.id == "demo-api").expect("a stopped box").clone();
+    stopped.id = "demo-stopped-lead".into();
+    stopped.parent_sandbox_id = None;
+    boxes.boxes_mut().push(stopped);
+    let lead = "lead-demo-demo-stopped-lead";
+    let mut rt = runtime(s);
+    press(&mut rt, "work-filter-4");
+    assert!(rt.find(lead).is_some());
+    press(&mut rt, "work-section-stopped");
+    assert!(rt.find(lead).is_some());
+    press(&mut rt, "work-filter-0");
+    assert!(rt.find("work-section-stopped").is_some() && rt.find(lead).is_none(), "still folded under All");
+    press(&mut rt, "work-section-stopped");
+    assert!(rt.find(lead).is_some());
+}
+
 #[test]
 fn a_lead_row_opens_its_work_and_its_menu_leaves_the_page_alone() {
     let mut rt = runtime(inbox());
