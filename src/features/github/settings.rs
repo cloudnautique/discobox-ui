@@ -127,9 +127,9 @@ impl Settings {
             GithubStep::OpenInstall => github.open_install(&env),
             GithubStep::Connect { bot } => github.connect(&mut Ax::new(&env, &mut self.jobs, wrap), bot, None, None),
             // The answer to *Which GitHub app?* is applied only to the question that was asked.
-            GithubStep::ConnectWith { client_id, bot, again, scope, login } => {
+            GithubStep::ConnectWith { client_id, bot, again, scope, login, question } => {
                 if env.project.as_ref().map(|p| p.scope.key()).as_ref() != Some(&scope)
-                    || !github.choosing(bot, again.as_deref(), &scope, &login)
+                    || !github.choosing(bot, again.as_deref(), &scope, &login, question)
                 {
                     github.refuse_stale_row();
                 } else {
@@ -196,6 +196,7 @@ pub enum GithubStep {
         again: Option<String>,
         scope: String,
         login: String,
+        question: u32,
     },
     /// A login's id and the computer its row was drawn for.
     Reconnect(String, String),

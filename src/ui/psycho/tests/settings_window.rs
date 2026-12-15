@@ -248,6 +248,7 @@ fn github_accounts_live_in_settings_credentials() {
             again: None,
             scope: choose.scope.clone(),
             login: choose.login.clone().unwrap_or_default(),
+            question: choose.question,
         },
         None,
     );
@@ -788,4 +789,5 @@ fn typed_text_shows_in_light_connections() {
     assert!(invisible.is_empty(), "typed text is invisible in light: {}", invisible.join(", "));
 }
 
+mod github_binds;
 mod github_scope;

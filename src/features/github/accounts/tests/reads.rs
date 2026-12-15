@@ -36,17 +36,23 @@ fn an_older_read_cannot_restore_a_removed_login() {
 fn the_app_chooser_is_answered_only_for_the_question_it_asked() {
     let mut a = Accounts { accounts: vec![account("s1", "github-you", Status::Refreshes)], ..Default::default() };
     let login = a.accounts[0].login.clone();
-    a.flow =
-        Flow::Choose { bot: false, again: Some("s1".into()), scope: "lab\u{1}1\u{1}p".into(), login: login.clone() };
-    assert!(a.choosing(false, Some("s1"), "lab\u{1}1\u{1}p", &login));
-    assert!(!a.choosing(true, Some("s1"), "lab\u{1}1\u{1}p", &login), "another kind of login");
-    assert!(!a.choosing(false, Some("s2"), "lab\u{1}1\u{1}p", &login), "another login");
-    assert!(!a.choosing(false, Some("s1"), "other\u{1}1\u{1}p", &login), "another computer");
-    assert!(!a.choosing(false, Some("s1"), "lab\u{1}1\u{1}p", "someone-else"), "another login name");
+    a.flow = Flow::Choose {
+        bot: false,
+        again: Some("s1".into()),
+        scope: "lab\u{1}1\u{1}p".into(),
+        login: login.clone(),
+        question: 7,
+    };
+    assert!(a.choosing(false, Some("s1"), "lab\u{1}1\u{1}p", &login, 7));
+    assert!(!a.choosing(true, Some("s1"), "lab\u{1}1\u{1}p", &login, 7), "another kind of login");
+    assert!(!a.choosing(false, Some("s2"), "lab\u{1}1\u{1}p", &login, 7), "another login");
+    assert!(!a.choosing(false, Some("s1"), "other\u{1}1\u{1}p", &login, 7), "another computer");
+    assert!(!a.choosing(false, Some("s1"), "lab\u{1}1\u{1}p", "someone-else", 7), "another login name");
+    assert!(!a.choosing(false, Some("s1"), "lab\u{1}1\u{1}p", &login, 8), "a replacement question for the same app");
     a.accounts.clear();
-    assert!(!a.choosing(false, Some("s1"), "lab\u{1}1\u{1}p", &login), "the login is gone");
+    assert!(!a.choosing(false, Some("s1"), "lab\u{1}1\u{1}p", &login, 7), "the login is gone");
     a.flow = Flow::Idle;
-    assert!(!a.choosing(false, None, "lab\u{1}1\u{1}p", ""), "no question is open");
+    assert!(!a.choosing(false, None, "lab\u{1}1\u{1}p", "", 7), "no question is open");
 }
 
 /// cx3:t13, t14 / sec3:t4. Remove A, then remove B, and B's answer lands first: A's own result

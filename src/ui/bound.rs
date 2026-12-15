@@ -26,6 +26,15 @@ pub fn suffix(parts: &[&str]) -> String {
     format!("~{hash:016x}")
 }
 
+/// A key part that follows a secret (a pasted token) without being derived from it by anyone else:
+/// keyed with a random per-process key, so it can't be used to test guesses, and it is never saved.
+pub fn secret_part(secret: &str) -> String {
+    use std::hash::BuildHasher;
+    static KEY: std::sync::OnceLock<std::collections::hash_map::RandomState> = std::sync::OnceLock::new();
+    let state = KEY.get_or_init(std::collections::hash_map::RandomState::new);
+    format!("{}:{:016x}", secret.len(), state.hash_one(secret))
+}
+
 #[cfg(test)]
 mod tests {
     use super::suffix;

@@ -63,7 +63,8 @@ pub enum Flow {
     /// More than one App could sign this login in: which?
     /// `scope` and `login` are the computer and the login being reconnected, as they were when the
     /// question was asked: the answer is applied only to those.
-    Choose { bot: bool, again: Option<String>, scope: String, login: String },
+    /// `question` numbers the asking: a replacement question for the same App is another one.
+    Choose { bot: bool, again: Option<String>, scope: String, login: String, question: u32 },
     /// Approved: the account that was made.
     Connected { login: String },
 }
@@ -156,6 +157,8 @@ pub struct Accounts {
     /// Logins the offline demo has "ended" (the server would record a refusal).
     demo_rejected: Vec<String>,
     next: u32,
+    /// How many times *Which GitHub app?* was asked.
+    questions: u32,
     /// Every App on this desktop, as saved in preferences; changes are handed back when
     /// `apps_changed` is set.
     apps: Vec<GithubApp>,

@@ -52,9 +52,9 @@ impl Accounts {
 
     /// The question *Which GitHub app?* is still the one that was asked: the same kind of login,
     /// computer and login being reconnected (cx3:t11, t12).
-    pub fn choosing(&self, bot: bool, again: Option<&str>, scope: &str, login: &str) -> bool {
-        matches!(&self.flow, Flow::Choose { bot: b, again: a, scope: s, login: l }
-            if *b == bot && a.as_deref() == again && s == scope && l == login)
+    pub fn choosing(&self, bot: bool, again: Option<&str>, scope: &str, login: &str, question: u32) -> bool {
+        matches!(&self.flow, Flow::Choose { bot: b, again: a, scope: s, login: l, question: q }
+            if *b == bot && a.as_deref() == again && s == scope && l == login && *q == question)
             && again.is_none_or(|id| self.accounts.iter().any(|a| a.id == id && a.login == login))
     }
 

@@ -61,6 +61,8 @@ pub struct AppRow {
     pub logins: u32,
     /// Any account can install it (else only its owner).
     pub public: bool,
+    /// Key suffix of this App's buttons (`ui::bound::suffix`): what the row says.
+    pub bind: String,
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
@@ -81,6 +83,11 @@ pub struct FlowModel {
     pub again: Option<String>,
     /// The computer the question was asked on (stage `choose`): the answer carries it back.
     pub scope: String,
+    /// Which asking of the question this is (stage `choose`).
+    pub question: u32,
+    /// Key suffix of the chooser's buttons (`ui::bound::suffix`): the whole question, so a press
+    /// begun on one question can't answer another.
+    pub bind: String,
     /// The App the code is for (stage `code`).
     pub app: String,
     /// The account made or reconnected, once connected.
@@ -164,6 +171,10 @@ pub struct GithubModel {
     pub error: Option<String>,
     /// The Add a token form is open (its fields are the slots `github-token` and `github-scope`).
     pub token_form: bool,
+    /// Key suffix of *Save token*: the scope typed and a keyed mark of the token (never the token).
+    pub token_bind: String,
+    /// Key suffix of the setup card's confirming buttons: the step and every field it shows.
+    pub setup_bind: String,
 }
 
 fn app_row(ids: &Accounts, a: &GithubApp) -> AppRow {
@@ -175,23 +186,37 @@ fn app_row(ids: &Accounts, a: &GithubApp) -> AppRow {
         (false, "install") => ("Install it to finish", "warn"),
         _ => ("Turn on Device Flow to finish", "warn"),
     };
+    let logins = ids
+        .accounts()
+        .iter()
+        .filter(|x| x.kind != Kind::Token && ids.app_of(x).is_some_and(|o| o.client_id == a.client_id))
+        .count() as u32;
+    let (name, owner) = (a.name.clone(), if a.owner.is_empty() { "Your account".to_owned() } else { a.owner.clone() });
+    let stage = if a.stage.is_empty() { "device".to_owned() } else { a.stage.clone() };
+    let checking = ids.checking().contains(&a.client_id);
+    let bind = crate::ui::bound::suffix(&[
+        &a.client_id,
+        &name,
+        &owner,
+        &stage,
+        status,
+        &format!("{}{}{}{}", a.missing, suspected, checking, a.public),
+        &logins.to_string(),
+    ]);
     AppRow {
         client_id: a.client_id.clone(),
-        name: a.name.clone(),
-        owner: if a.owner.is_empty() { "Your account".into() } else { a.owner.clone() },
-        stage: if a.stage.is_empty() { "device".into() } else { a.stage.clone() },
+        name,
+        owner,
+        stage,
         status: status.into(),
         tone: tone.into(),
         missing: a.missing,
         suspected,
-        checking: ids.checking().contains(&a.client_id),
+        checking,
         unfinished: !a.missing && a.stage != "ready",
         public: a.public,
-        logins: ids
-            .accounts()
-            .iter()
-            .filter(|x| x.kind != Kind::Token && ids.app_of(x).is_some_and(|o| o.client_id == a.client_id))
-            .count() as u32,
+        logins,
+        bind,
     }
 }
 
@@ -327,10 +352,12 @@ pub fn model(w: &Settings, animate: bool) -> GithubModel {
             apps: Vec::new(),
             again: None,
             scope: String::new(),
+            question: 0,
+            bind: String::new(),
             app: ids.apps().iter().find(|a| &a.client_id == client_id).map(|a| a.name.clone()).unwrap_or_default(),
             login: None,
         }),
-        Flow::Choose { bot, again, scope, login } => Some(FlowModel {
+        Flow::Choose { bot, again, scope, login, question } => Some(FlowModel {
             stage: "choose".into(),
             bot: *bot,
             code: String::new(),
@@ -339,6 +366,15 @@ pub fn model(w: &Settings, animate: bool) -> GithubModel {
             apps: ids.usable().into_iter().map(app_row).collect(),
             again: again.clone(),
             scope: scope.clone(),
+            question: *question,
+            bind: crate::ui::bound::suffix(&[
+                if *bot { "bot" } else { "user" },
+                again.as_deref().unwrap_or(""),
+                scope,
+                login,
+                &question.to_string(),
+                &ids.usable().iter().map(|a| a.client_id.as_str()).collect::<Vec<_>>().join(","),
+            ]),
             app: String::new(),
             login: Some(login.clone()),
         }),
@@ -351,6 +387,8 @@ pub fn model(w: &Settings, animate: bool) -> GithubModel {
             apps: Vec::new(),
             again: None,
             scope: String::new(),
+            question: 0,
+            bind: String::new(),
             app: String::new(),
             login: Some(login.clone()),
         }),
@@ -400,6 +438,22 @@ pub fn model(w: &Settings, animate: bool) -> GithubModel {
         demo,
         busy: ids.busy().map(str::to_owned),
         token_form: ids.token_form(),
+        token_bind: if ids.token_form() {
+            crate::ui::bound::suffix(&[&w.github_scope.text, &crate::ui::bound::secret_part(&w.github_token.text)])
+        } else {
+            String::new()
+        },
+        setup_bind: crate::ui::bound::suffix(&[
+            app,
+            &format!("{}{}{}{}", ids.using_existing(), w.github_existing_org, card_public(w), w.github_app_admin),
+            &ids.app().as_ref().map(|a| a.client_id.clone()).unwrap_or_default(),
+            &w.github_app_name.text,
+            &w.github_app_owner.text,
+            &w.github_existing_url.text,
+            &w.github_existing_id.text,
+            &w.github_existing_owner.text,
+            &card_install(w),
+        ]),
         error: ids.error().map(str::to_owned),
     }
 }
@@ -427,8 +481,8 @@ pub fn apply(w: &mut Settings, action: Action) {
         Action::IdentityRemoveApp { client_id } => GithubStep::RemoveApp(client_id),
         Action::IdentitySetUpAgain { client_id } => GithubStep::SetUpAgain(client_id),
         Action::IdentityCheckAgain { client_id } => GithubStep::CheckAgain(client_id),
-        Action::IdentityConnectWith { client_id, bot, again, scope, login } => {
-            GithubStep::ConnectWith { client_id, bot, again, scope, login }
+        Action::IdentityConnectWith { client_id, bot, again, scope, login, question } => {
+            GithubStep::ConnectWith { client_id, bot, again, scope, login, question }
         }
         Action::IdentityOpenSettings {} => GithubStep::OpenSettings,
         Action::IdentityOpenInstall {} => GithubStep::OpenInstall,

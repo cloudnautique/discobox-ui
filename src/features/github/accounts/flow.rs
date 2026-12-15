@@ -128,6 +128,12 @@ impl Accounts {
         let bot = old.as_ref().map_or(bot, |a| a.kind == Kind::Bot);
         let usable: Vec<String> = self.usable().iter().map(|a| a.client_id.clone()).collect();
         let through_old = old.as_ref().and_then(|a| self.app_of(a)).map(|a| a.client_id.clone());
+        // An App the person picked that can't sign in any more is refused: the answer is not
+        // quietly given to whichever other App is left (cx4:t5).
+        if with.as_ref().is_some_and(|id| !usable.contains(id)) {
+            self.error = Some("That GitHub app can’t sign in any more. Nothing was changed; choose again.".into());
+            return;
+        }
         let chosen = with
             .or(through_old)
             .filter(|id| usable.contains(id))
@@ -142,7 +148,8 @@ impl Accounts {
             } else {
                 let scope = env.scope().map(|s| s.key()).unwrap_or_default();
                 let login = old.as_ref().map(|a| a.login.clone()).unwrap_or_default();
-                self.flow = Flow::Choose { bot, again, scope, login };
+                self.questions = self.questions.wrapping_add(1);
+                self.flow = Flow::Choose { bot, again, scope, login, question: self.questions };
             }
             return;
         };

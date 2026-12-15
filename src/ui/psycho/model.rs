@@ -304,6 +304,7 @@ pub enum Action {
         again: Option<String>,
         scope: String,
         login: String,
+        question: u32,
     },
     /// `scope` is the computer the row was drawn for (`AccountRow::scope`).
     IdentityReconnect {

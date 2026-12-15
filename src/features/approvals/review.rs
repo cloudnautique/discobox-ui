@@ -119,6 +119,17 @@ impl Review {
     pub fn context(&self) -> &Value {
         &self.context
     }
+    /// A key suffix for the sheet's confirming buttons: the request, the context it was read in,
+    /// and what an answer would send now, so a press begun before any of them changed lands on
+    /// nothing (sec4:N2).
+    pub fn bound(&self) -> String {
+        let answer = match self.payload() {
+            Ok((action, body)) => format!("{action}:{body}"),
+            Err(e) => e.message,
+        };
+        let fingerprint = self.context["fingerprint"].as_str().unwrap_or_default();
+        crate::ui::bound::suffix(&[&self.item.key.host, &self.item.key.kind, &self.item.key.id, fingerprint, &answer])
+    }
     pub fn loading(&self) -> bool {
         self.loading
     }

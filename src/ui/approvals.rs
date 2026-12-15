@@ -151,6 +151,7 @@ fn review_view(s: &State, review: &Review, p: &Palette) -> El {
                 .on_press(State::reload_approval),
         );
     }
+    let bound = review.bound();
     let payload_error = review.payload().err();
     if review.error().is_none()
         && !review.loading()
@@ -165,12 +166,17 @@ fn review_view(s: &State, review: &Review, p: &Palette) -> El {
                 .on_press(State::close_approvals),
         )
         .child(
-            widgets::button("approval-deny", if item.refresh() { "Dismiss request" } else { "Deny" }, false, p)
-                .disabled(review.busy() || review.loading())
-                .on_press(|s: &mut State| s.answer_approval(true)),
+            widgets::button(
+                &format!("approval-deny{bound}"),
+                if item.refresh() { "Dismiss request" } else { "Deny" },
+                false,
+                p,
+            )
+            .disabled(review.busy() || review.loading())
+            .on_press(|s: &mut State| s.answer_approval(true)),
         )
         .child(
-            widgets::button("approval-apply", review.approve_label(), true, p)
+            widgets::button(&format!("approval-apply{bound}"), review.approve_label(), true, p)
                 .default_button()
                 .disabled(review.busy() || review.loading() || review.creating() || payload_error.is_some())
                 .opacity(if review.busy() || review.loading() || review.creating() || payload_error.is_some() {
@@ -347,8 +353,13 @@ fn credential(review: &Review, p: &Palette) -> El {
         box_ = box_.child(fact("Effect on existing access", effect, p));
         if review.mode() == "replace" && review.payload().err().is_some_and(|e| e.message.contains("delegated")) {
             box_ = box_.child(
-                widgets::button("keep-existing", "Keep existing access and add requested use", false, p)
-                    .on_press(|s: &mut State| s.approvals.edit(ReviewEdit::KeepExisting)),
+                widgets::button(
+                    &format!("keep-existing{}", review.bound()),
+                    "Keep existing access and add requested use",
+                    false,
+                    p,
+                )
+                .on_press(|s: &mut State| s.approvals.edit(ReviewEdit::KeepExisting)),
             );
         }
     }

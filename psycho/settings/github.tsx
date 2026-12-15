@@ -49,7 +49,7 @@ function AppSetup({ m }: { m: GithubModel }) {
             <text {...CAPTION}>A hand-made App needs:</text>
             {m.existingChecklist.map((line) => <text {...CAPTION} color="text-tertiary" wrap>{`• ${line}`}</text>)}
             <row gap={10} align="center">
-              <Button key="app-existing-add" title="Add this app" variant="prominent" disabled={busy} onPress={() => dispatch({ type: "identityAddExisting" })} />
+              <Button key={`app-existing-add${m.setupBind}`} title="Add this app" variant="prominent" disabled={busy} onPress={() => dispatch({ type: "identityAddExisting" })} />
               <Button key="app-existing-back" title="Create a new app instead" onPress={() => dispatch({ type: "identityUseExisting" })} />
               {m.canClose && <Button key="app-close-existing" title="Cancel" onPress={() => dispatch({ type: "identityCloseCard" })} />}
               {busy && at === 1 && <text {...CAPTION}>{m.busy}</text>}
@@ -79,7 +79,7 @@ function AppSetup({ m }: { m: GithubModel }) {
           )}
           {m.cardWarn && <text {...CAPTION} color="accent" wrap>A private app can only be installed on its owner. Create one owned by the org.</text>}
           <row gap={10} align="center">
-            <Button key="app-create" title="Create on GitHub" variant="prominent" disabled={busy} onPress={() => dispatch({ type: "identityAppStep" })} />
+            <Button key={`app-create${m.setupBind}`} title="Create on GitHub" variant="prominent" disabled={busy} onPress={() => dispatch({ type: "identityAppStep" })} />
             {m.canClose && <Button key="app-close" title="Cancel" onPress={() => dispatch({ type: "identityCloseCard" })} />}
             {busy && at === 1 && <text {...CAPTION}>{m.busy}</text>}
           </row>
@@ -91,7 +91,7 @@ function AppSetup({ m }: { m: GithubModel }) {
         <text {...CAPTION} wrap>On the app’s settings page on GitHub, tick “Enable Device Flow” and make sure “Expire user authorization tokens” is ticked, then save. GitHub can’t switch these on for us.</text>
         <row gap={8} align="center">
           <Button key="app-open-settings" title="Open the app’s settings" variant="prominent" onPress={() => dispatch({ type: "identityOpenSettings" })} />
-          <Button key="app-check-device" title="Check it" disabled={busy} onPress={() => dispatch({ type: "identityAppStep" })} />
+          <Button key={`app-check-device${m.setupBind}`} title="Check it" disabled={busy} onPress={() => dispatch({ type: "identityAppStep" })} />
           {busy && at === 2 && <text {...CAPTION}>{m.busy}</text>}
         </row>
         <text {...CAPTION} color="text-tertiary" wrap>Check it asks GitHub for a sign-in code. If Device Flow is still off, it says so here. If the app is gone from GitHub, it says that too.</text>
@@ -101,7 +101,7 @@ function AppSetup({ m }: { m: GithubModel }) {
         {m.cardWarn && <text {...CAPTION} color="accent" wrap>A private app can only be installed on its owner. Create one owned by the org.</text>}
         <row gap={8}>
           <Button key="app-install" title="Open the install page" variant="prominent" onPress={() => dispatch({ type: "identityOpenInstall" })} />
-          <Button key="app-installed" title="I’ve installed it" onPress={() => dispatch({ type: "identityAppStep" })} />
+          <Button key={`app-installed${m.setupBind}`} title="I’ve installed it" onPress={() => dispatch({ type: "identityAppStep" })} />
         </row>
       </SetupStep>
       {at > 1 && (
@@ -127,10 +127,10 @@ function AppItem({ a }: { a: AppRow }) {
       <ItemRow title={a.name} status={a.status} ok={a.tone === "ok"} stack={crowded(a)}
         caption={`Owner: ${a.owner} · ${a.public ? "any account can install it" : "private"} · ${a.logins === 1 ? "1 login" : `${a.logins} logins`}`}
         actions={[
-          ...(a.unfinished ? [<Button key={`app-continue-${a.clientId}`} title="Continue setup" variant="prominent" onPress={() => dispatch({ type: "identityContinueApp", clientId: a.clientId })} />] : []),
-          ...(a.missing || a.suspected ? [<Button key={`app-check-${a.clientId}`} title={a.checking ? "Checking…" : "Check again"} disabled={a.checking} onPress={() => dispatch({ type: "identityCheckAgain", clientId: a.clientId })} />] : []),
-          ...(a.missing ? [<Button key={`app-again-${a.clientId}`} title="Set up again" variant="prominent" onPress={() => dispatch({ type: "identitySetUpAgain", clientId: a.clientId })} />] : []),
-          <Button key={`app-remove-${a.clientId}`} title="Remove from Discobox" onPress={() => dispatch({ type: "identityRemoveApp", clientId: a.clientId })} />,
+          ...(a.unfinished ? [<Button key={`app-continue-${a.clientId}${a.bind}`} title="Continue setup" variant="prominent" onPress={() => dispatch({ type: "identityContinueApp", clientId: a.clientId })} />] : []),
+          ...(a.missing || a.suspected ? [<Button key={`app-check-${a.clientId}${a.bind}`} title={a.checking ? "Checking…" : "Check again"} disabled={a.checking} onPress={() => dispatch({ type: "identityCheckAgain", clientId: a.clientId })} />] : []),
+          ...(a.missing ? [<Button key={`app-again-${a.clientId}${a.bind}`} title="Set up again" variant="prominent" onPress={() => dispatch({ type: "identitySetUpAgain", clientId: a.clientId })} />] : []),
+          <Button key={`app-remove-${a.clientId}${a.bind}`} title="Remove from Discobox" onPress={() => dispatch({ type: "identityRemoveApp", clientId: a.clientId })} />,
         ]} />
       {a.suspected && (
         <text {...CAPTION} color="accent" wrap>GitHub didn’t recognise this app once. That can be a network or GitHub problem, so nothing was changed. “Check again” asks once more.</text>
@@ -186,7 +186,7 @@ function Device({ f, m }: { f: FlowModel; m: GithubModel }) {
               <text {...CALLOUT_SEMIBOLD} noWrap truncate>{a.name}</text>
               <text {...CAPTION} noWrap>{`Owner: ${a.owner}`}</text>
             </col>
-            <Button key={`choose-with-${a.clientId}`} title="Sign in with this app" variant="prominent" onPress={() => dispatch({ type: "identityConnectWith", clientId: a.clientId, bot: f.bot, again: f.again ?? null, scope: f.scope, login: f.login ?? "" })} />
+            <Button key={`choose-with-${a.clientId}${f.bind}`} title="Sign in with this app" variant="prominent" onPress={() => dispatch({ type: "identityConnectWith", clientId: a.clientId, bot: f.bot, again: f.again ?? null, scope: f.scope, login: f.login ?? "", question: f.question })} />
           </row>
         ))}
         <row><Button key="choose-cancel" title="Cancel" onPress={() => dispatch({ type: "identityCancel" })} /></row>
@@ -219,7 +219,7 @@ function Device({ f, m }: { f: FlowModel; m: GithubModel }) {
   );
 }
 
-function TokenForm() {
+function TokenForm({ bind }: { bind: string }) {
   return (
     <col w="full" pad={14} gap={9} radius={8} fill="canvas" border="border" borderWidth={1}>
       <text {...HEADLINE}>Add a token</text>
@@ -229,7 +229,7 @@ function TokenForm() {
       <text {...CAPTION}>Where it may be used: an owner such as acme, or one repository such as acme/web</text>
       <slot name="github-scope" />
       <row gap={8}>
-        <Button key="token-save" title="Save token" variant="prominent" onPress={() => dispatch({ type: "identitySaveToken" })} />
+        <Button key={`token-save${bind}`} title="Save token" variant="prominent" onPress={() => dispatch({ type: "identitySaveToken" })} />
         <Button key="token-cancel" title="Cancel" onPress={() => dispatch({ type: "identityCancel" })} />
       </row>
     </col>
@@ -278,7 +278,7 @@ export function github(m: GithubModel, c: CatalogPage): Child[] {
     </row>,
   );
   if (m.flow !== undefined) out.push(<Device f={m.flow} m={m} />);
-  if (m.tokenForm) out.push(<TokenForm />);
+  if (m.tokenForm) out.push(<TokenForm bind={m.tokenBind} />);
   out.push(
     <Section variant="grouped" rows={m.accounts.length > 0 ? m.accounts.map((a) => <Account a={a} />) : [<Note variant="form">{"No GitHub accounts yet. Connect one to give boxes access as you, or as a bot."}</Note>]} />,
   );

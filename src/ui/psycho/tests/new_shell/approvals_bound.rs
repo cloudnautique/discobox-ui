@@ -392,3 +392,29 @@ fn a_scoped_deny_from_review_reaches_the_real_client_and_is_posted_only_when_unc
         assert_eq!(posted, usize::from(!changed), "changed {changed}: {:?}", seen.lock().unwrap());
     }
 }
+
+/// sec4:N2. The Review sheet's Deny and Allow keys follow the request, its context and what an
+/// answer would send, so a press begun on one lands on nothing once any of them changes.
+#[test]
+fn the_review_sheets_buttons_change_key_with_what_they_would_send() {
+    use crate::features::approvals::ReviewEdit;
+    let mut s = inline_state();
+    s.open_approvals();
+    let key = key_of(&s, "demo-request");
+    s.review_approval(key);
+    settle(&mut s);
+    let mut rt = runtime(s);
+    rt.frame(20.0);
+    let keys = |rt: &Runtime<State>| {
+        ["approval-deny", "approval-apply"]
+            .map(|k| key_starting(rt, &format!("{k}~")).unwrap_or_else(|| panic!("{k} is drawn")))
+    };
+    let before = keys(&rt);
+    rt.state.approvals.edit(ReviewEdit::Duration("3600".into()));
+    rt.invalidate();
+    rt.frame(21.0);
+    let after = keys(&rt);
+    for (b, a) in before.iter().zip(&after) {
+        assert_ne!(b, a, "an option the answer carries changed");
+    }
+}
