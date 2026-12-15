@@ -132,6 +132,7 @@ impl Accounts {
         self.busy = None;
         self.end_flow();
         self.making_app = false;
+        self.existing = false;
     }
 
     /// Closes the card; the App in it stays in the list, as far as it got.
@@ -144,6 +145,7 @@ impl Accounts {
         self.busy = None;
         self.end_flow();
         self.making_app = false;
+        self.existing = false;
     }
 
     /// Opens the card on an App that isn't finished, at the step it reached.

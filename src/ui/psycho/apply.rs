@@ -111,6 +111,8 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::IdentityBreak {}
         | Action::IdentityAppStep {}
         | Action::IdentityAddApp {}
+        | Action::IdentityUseExisting {}
+        | Action::IdentityAddExisting {}
         | Action::IdentityCloseCard {}
         | Action::IdentityTogglePublic {}
         | Action::IdentityToggleAdmin {}

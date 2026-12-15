@@ -193,7 +193,7 @@ fn fields_hash(w: &Settings, page: SettingsPage) -> u64 {
         for edit in [&w.github_token, &w.github_scope] {
             (edit.text.len(), edit.anchor, edit.focus, edit.focused).hash(&mut h);
         }
-        for edit in [&w.github_app_name, &w.github_app_owner] {
+        for edit in [&w.github_app_name, &w.github_app_owner, &w.github_existing_url, &w.github_existing_id] {
             (&edit.text, edit.anchor, edit.focus, edit.focused).hash(&mut h);
         }
     }

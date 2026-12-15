@@ -263,6 +263,9 @@ pub struct Settings {
     /// The name the GitHub app is made with: asked for in the setup card.
     pub github_app_name: TextEdit,
     pub github_app_owner: TextEdit,
+    /// "Use an existing GitHub App": its page address and client ID.
+    pub github_existing_url: TextEdit,
+    pub github_existing_id: TextEdit,
     /// "Let other accounts install it": off unless ticked.
     pub github_app_public: bool,
     /// "Let it create repositories and forks": off unless ticked.

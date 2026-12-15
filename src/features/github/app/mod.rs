@@ -15,10 +15,12 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
+mod existing;
 mod listener;
 #[cfg(test)]
 pub(crate) mod tests;
 
+pub use existing::parse as parse_existing;
 pub use listener::{App, convert, listen};
 
 const TIMEOUT: Duration = Duration::from_secs(20);
@@ -162,6 +164,8 @@ async fn send(request: reqwest::RequestBuilder) -> Result<(u16, Value), String> 
 pub enum Failure {
     /// GitHub doesn’t know the client ID: the App was deleted there.
     Gone,
+    /// The App is there but Device Flow is off in its settings.
+    DeviceFlowOff,
     /// Anything else (a network error, Device Flow off, a refusal): try again.
     Other(String),
 }
@@ -176,6 +180,9 @@ impl std::fmt::Display for Failure {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Failure::Gone => f.write_str("GitHub doesn’t know this app any more. It was probably deleted on GitHub."),
+            Failure::DeviceFlowOff => {
+                f.write_str("Device Flow is off for this app. Tick “Enable Device Flow” in its settings on GitHub.")
+            }
             Failure::Other(message) => f.write_str(message),
         }
     }
@@ -192,6 +199,13 @@ pub fn client_gone(status: u16, body: &Value) -> bool {
     status == 404
         || matches!(body["error"].as_str(), Some("incorrect_client_credentials" | "Not Found"))
         || body["message"].as_str() == Some("Not Found")
+}
+
+impl Endpoints {
+    /// GitHub's web address without the scheme: what an App's page address starts with.
+    pub fn web_host(&self) -> &str {
+        self.web.split_once("://").map_or(self.web.as_str(), |(_, host)| host).trim_end_matches('/')
+    }
 }
 
 /// Opens a page in the person's browser. Only `http(s)` addresses are opened.
@@ -350,12 +364,10 @@ pub async fn device_code(endpoints: &Endpoints, client_id: &str) -> Result<Devic
         return Err(Failure::Gone);
     }
     if let Some(error) = body["error"].as_str() {
-        return Err(Failure::Other(match error {
-            "device_flow_disabled" => {
-                "Device Flow is off for this app. Tick “Enable Device Flow” in its settings on GitHub.".to_owned()
-            }
-            other => format!("GitHub refused the sign-in: {other}."),
-        }));
+        return Err(match error {
+            "device_flow_disabled" => Failure::DeviceFlowOff,
+            other => Failure::Other(format!("GitHub refused the sign-in: {other}.")),
+        });
     }
     if !(200..300).contains(&status) {
         return Err(Failure::Other(format!("GitHub refused the sign-in (HTTP {status}).")));

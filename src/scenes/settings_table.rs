@@ -27,6 +27,8 @@ pub(super) const SETTINGS: Scenes<Settings> = &[
     ("github-app-step-two", |w| github_scene(w, GithubScene::StepTwo)),
     ("github-app-unfinished", |w| github_scene(w, GithubScene::Unfinished)),
     ("github-choose-app", |w| github_scene(w, GithubScene::Choose)),
+    ("github-existing-app", |w| github_scene(w, GithubScene::Existing)),
+    ("github-existing-app-added", |w| github_scene(w, GithubScene::ExistingAdded)),
     ("credential-details", |w| credential_scene(w, credentials::Mode::Details, false)),
     ("credential-routes", |w| credential_scene(w, credentials::Mode::Details, true)),
     ("credential-rotate", |w| credential_scene(w, credentials::Mode::Rotate, false)),

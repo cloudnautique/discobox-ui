@@ -342,16 +342,14 @@ async fn an_app_deleted_on_github_is_told_from_a_temporary_failure() {
         assert_eq!(probe(&gone.endpoints, "Iv23gone").await, Err(Failure::Gone));
         assert_eq!(poll(&gone.endpoints, "Iv23gone", "dc").await, Err(Failure::Gone), "{status} {body}");
     }
-    for (status, body) in [
-        (200, r#"{"error":"device_flow_disabled"}"#),
-        (500, "{}"),
-        (403, r#"{"error":"access_denied"}"#),
-        (200, r#"{"error":"slow_down"}"#),
-    ] {
+    for (status, body) in [(500, "{}"), (403, r#"{"error":"access_denied"}"#), (200, r#"{"error":"slow_down"}"#)] {
         let temporary = fake(vec![("/login/device/code", status, body.into())]).await;
         let e = device_code(&temporary.endpoints, "Iv23abc").await.unwrap_err();
         assert!(matches!(e, Failure::Other(_)), "{status} {body}: {e:?}");
     }
+    // An app whose Device Flow is off is found, and says so: it is not a refusal to retry blindly.
+    let off = fake(vec![("/login/device/code", 200, r#"{"error":"device_flow_disabled"}"#.into())]).await;
+    assert_eq!(probe(&off.endpoints, "Iv23abc").await, Err(Failure::DeviceFlowOff));
     // Nothing listening is a network error, not a deleted app.
     let nowhere = Endpoints { web: "http://127.0.0.1:1".into(), api: "http://127.0.0.1:1".into() };
     assert!(matches!(probe(&nowhere, "Iv23abc").await, Err(Failure::Other(_))));

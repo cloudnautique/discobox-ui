@@ -12,6 +12,7 @@ impl Accounts {
         match update {
             Update::AppMade(attempt, _)
             | Update::DeviceChecked(attempt, ..)
+            | Update::ExistingChecked(attempt, ..)
             | Update::Signed(attempt, ..)
             | Update::Code { attempt, .. }
                 if attempt != self.attempt =>
@@ -30,6 +31,7 @@ impl Accounts {
                     Err(e) => self.error = Some(e),
                 }
             }
+            Update::ExistingChecked(_, app, result) => self.taken(*app, result),
             Update::DeviceChecked(_, client_id, result) => {
                 self.end_flow();
                 self.busy = None;

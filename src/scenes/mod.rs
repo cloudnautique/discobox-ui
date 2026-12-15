@@ -50,6 +50,10 @@ pub(crate) enum GithubScene {
     Unfinished,
     /// Two Apps can sign in: Connect asks which.
     Choose,
+    /// "Use an existing app": the address and client ID filled in.
+    Existing,
+    /// ... and added: the card goes on to step 3.
+    ExistingAdded,
 }
 
 /// The GitHub section of Settings ▸ Credentials in the offline demo, which starts with two Apps:
@@ -68,6 +72,15 @@ pub(crate) fn github_scene(w: &mut settings::Settings, scene: GithubScene) {
             w.github_step(GithubStep::AddApp);
             w.github_step(GithubStep::App);
             w.github_step(GithubStep::CloseCard);
+        }
+        GithubScene::Existing | GithubScene::ExistingAdded => {
+            w.github_step(GithubStep::AddApp);
+            w.github_step(GithubStep::UseExisting);
+            w.github_existing_url = rune::TextEdit::new("https://github.com/apps/discobox-lab");
+            w.github_existing_id = rune::TextEdit::new("Iv23liDemoLab42");
+            if matches!(scene, GithubScene::ExistingAdded) {
+                w.github_step(GithubStep::AddExisting);
+            }
         }
         GithubScene::Choose => {
             w.github.add_app(prefs::GithubApp {

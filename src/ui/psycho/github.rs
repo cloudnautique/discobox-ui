@@ -99,6 +99,8 @@ pub struct EndedBanner {
 pub struct GithubModel {
     /// The setup card's step: `start`, `device` or `install`; `closed` when the card is shut.
     pub app: String,
+    /// The setup card is asking for an App the person already has (address and client ID).
+    pub existing: bool,
     /// The name of the App in the card, once GitHub has made it.
     pub card_name: String,
     /// Who the card's App is for: "Only {owner} can install it." (or any account, if ticked).
@@ -308,6 +310,7 @@ pub fn model(w: &Settings, animate: bool) -> GithubModel {
     };
     GithubModel {
         app: app.into(),
+        existing: ids.using_existing(),
         card_name: ids.app().as_ref().map(|a| a.name.clone()).unwrap_or_default(),
         card_install: card_install(w),
         card_public: card_public(w),
@@ -341,6 +344,8 @@ pub fn apply(w: &mut Settings, action: Action) {
         Action::IdentityAppStep {} => GithubStep::App,
         Action::IdentityAppReset {} => GithubStep::StartOver,
         Action::IdentityAddApp {} => GithubStep::AddApp,
+        Action::IdentityUseExisting {} => GithubStep::UseExisting,
+        Action::IdentityAddExisting {} => GithubStep::AddExisting,
         Action::IdentityCloseCard {} => GithubStep::CloseCard,
         Action::IdentityTogglePublic {} => GithubStep::TogglePublic,
         Action::IdentityToggleAdmin {} => GithubStep::ToggleAdmin,

@@ -94,6 +94,15 @@ impl Settings {
                 self.github_app_public = false;
                 self.github_app_admin = false;
             }
+            GithubStep::UseExisting => {
+                github.toggle_existing();
+                self.github_existing_url = rune::TextEdit::new("");
+                self.github_existing_id = rune::TextEdit::new("");
+            }
+            GithubStep::AddExisting => {
+                let (url, id) = (self.github_existing_url.text.clone(), self.github_existing_id.text.clone());
+                github.add_existing(&mut Ax::new(&env, &mut self.jobs, wrap), &url, &id);
+            }
             GithubStep::CloseCard => github.close_card(),
             GithubStep::TogglePublic => self.github_app_public = !self.github_app_public,
             GithubStep::ToggleAdmin => self.github_app_admin = !self.github_app_admin,
@@ -147,6 +156,8 @@ impl Settings {
 
 pub enum GithubStep {
     App,
+    UseExisting,
+    AddExisting,
     StartOver,
     AddApp,
     CloseCard,

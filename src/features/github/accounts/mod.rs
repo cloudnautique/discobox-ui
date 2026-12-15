@@ -14,6 +14,7 @@ use crate::settings_catalog::Project;
 use serde_json::Value;
 use std::time::Duration;
 
+mod existing;
 mod flow;
 mod manage;
 mod secrets;
@@ -191,6 +192,8 @@ pub struct Accounts {
     task: Option<crate::jobs::Task>,
     /// The right to run the flow `task` is running (see `github::flows`).
     lease: Option<crate::features::github::flows::FlowLease>,
+    /// The card asks for an App the person already has instead of making one.
+    existing: bool,
     /// The manifest flow is waiting on the browser. GitHub makes the App whichever computer is
     /// showing, so a change of computer doesn't end the wait: the App it brings back is saved.
     making_app: bool,
@@ -221,6 +224,8 @@ pub enum Update {
     AppMade(u64, Result<gh::App, String>),
     /// Device Flow was checked for the App with this client ID.
     DeviceChecked(u64, String, Result<(), Failure>),
+    /// GitHub was asked about an App the person already had.
+    ExistingChecked(u64, Box<GithubApp>, Result<(), Failure>),
     Code {
         attempt: u64,
         code: String,

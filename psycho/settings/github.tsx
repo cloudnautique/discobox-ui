@@ -39,33 +39,54 @@ function AppSetup({ m }: { m: GithubModel }) {
         <text {...HEADLINE}>{m.cardName === "" ? "Set up a GitHub app" : `Set up ${m.cardName}`}</text>
         <text {...CAPTION} wrap>Discobox signs in to GitHub through an app that you own, so nothing is shared and there is no secret to keep. Three steps, once for each app.</text>
       </col>
-      <StepRow n={1} at={at} title="Create the app on GitHub">
-        <text {...CAPTION} wrap>{`Discobox opens GitHub with everything filled in; you press “Create GitHub app”. It asks for: ${m.cardPermissions} No webhook.`}</text>
-        <text {...CAPTION}>App name</text>
-        {at === 1 && <slot name="github-app-name" />}
-        <text {...CAPTION} color="text-tertiary" wrap>Must be unique on GitHub, and is shown to people who approve the app. One app serves every computer, so it isn’t named for this one.</text>
-        <text {...CAPTION}>Owner</text>
-        {at === 1 && <slot name="github-app-owner" />}
-        <text {...CAPTION} color="text-tertiary" wrap>Your own login, or the name of an org that should own the app. For an org you need to be one of its owners.</text>
-        <text {...CAPTION} wrap>{m.cardInstall}</text>
-        {at === 1 && (
-          <row gap={8} align="center">
-            <switch name="github-app-public" on={m.cardPublic} label="Let other accounts install it" onToggle={() => dispatch({ type: "identityTogglePublic" })} />
-            <text {...CAPTION}>Let other accounts install it</text>
+      <StepRow n={1} at={at} title={m.existing ? "Use an app you already have" : "Create the app on GitHub"}>
+        {m.existing ? (
+          <col gap={6}>
+            <text {...CAPTION} wrap>Already have an app, for example from another Mac or an earlier try? Paste its page address and its client ID. Discobox asks GitHub whether it knows the app and has Device Flow on. No client secret is needed.</text>
+            <text {...CAPTION}>App address</text>
+            {at === 1 && <slot name="github-existing-url" />}
+            <text {...CAPTION} color="text-tertiary" wrap>The app’s page (https://github.com/apps/your-app) or its settings page.</text>
+            <text {...CAPTION}>Client ID</text>
+            {at === 1 && <slot name="github-existing-id" />}
+            <text {...CAPTION} color="text-tertiary" wrap>Shown on the app’s settings page on GitHub, under “Client ID”. It starts with Iv1. or Iv23.</text>
+            <row gap={10} align="center">
+              <Button key="app-existing-add" title="Add this app" prominent disabled={busy} onPress={() => dispatch({ type: "identityAddExisting" })} />
+              <Button key="app-existing-back" title="Create a new app instead" onPress={() => dispatch({ type: "identityUseExisting" })} />
+              {m.canClose && <Button key="app-close-existing" title="Cancel" onPress={() => dispatch({ type: "identityCloseCard" })} />}
+              {busy && at === 1 && <text {...CAPTION}>{m.busy}</text>}
+            </row>
+          </col>
+        ) : (
+          <col gap={6}>
+          <text {...CAPTION} wrap>{`Discobox opens GitHub with everything filled in; you press “Create GitHub app”. It asks for: ${m.cardPermissions} No webhook.`}</text>
+          <text {...CAPTION}>App name</text>
+          {at === 1 && <slot name="github-app-name" />}
+          <text {...CAPTION} color="text-tertiary" wrap>Must be unique on GitHub, and is shown to people who approve the app. One app serves every computer, so it isn’t named for this one.</text>
+          <text {...CAPTION}>Owner</text>
+          {at === 1 && <slot name="github-app-owner" />}
+          <text {...CAPTION} color="text-tertiary" wrap>Your own login, or the name of an org that should own the app. For an org you need to be one of its owners.</text>
+          <text {...CAPTION} wrap>{m.cardInstall}</text>
+          {at === 1 && (
+            <row gap={8} align="center">
+              <switch name="github-app-public" on={m.cardPublic} label="Let other accounts install it" onToggle={() => dispatch({ type: "identityTogglePublic" })} />
+              <text {...CAPTION}>Let other accounts install it</text>
+            </row>
+          )}
+          {at === 1 && (
+            <row gap={8} align="center">
+              <switch name="github-app-admin" on={m.cardAdmin} label="Let it create repositories and forks" onToggle={() => dispatch({ type: "identityToggleAdmin" })} />
+              <text {...CAPTION}>Let it create repositories and forks</text>
+            </row>
+          )}
+          {m.cardWarn && <text {...CAPTION} color="accent" wrap>A private app can only be installed on its owner. Create one owned by the org.</text>}
+          <row gap={10} align="center">
+            <Button key="app-create" title="Create on GitHub" prominent disabled={busy} onPress={() => dispatch({ type: "identityAppStep" })} />
+            {m.canClose && <Button key="app-close" title="Cancel" onPress={() => dispatch({ type: "identityCloseCard" })} />}
+            {busy && at === 1 && <text {...CAPTION}>{m.busy}</text>}
           </row>
+            {at === 1 && <Button key="app-use-existing" title="Use an existing app" onPress={() => dispatch({ type: "identityUseExisting" })} />}
+          </col>
         )}
-        {at === 1 && (
-          <row gap={8} align="center">
-            <switch name="github-app-admin" on={m.cardAdmin} label="Let it create repositories and forks" onToggle={() => dispatch({ type: "identityToggleAdmin" })} />
-            <text {...CAPTION}>Let it create repositories and forks</text>
-          </row>
-        )}
-        {m.cardWarn && <text {...CAPTION} color="accent" wrap>A private app can only be installed on its owner. Create one owned by the org.</text>}
-        <row gap={10} align="center">
-          <Button key="app-create" title="Create on GitHub" prominent disabled={busy} onPress={() => dispatch({ type: "identityAppStep" })} />
-          {m.canClose && <Button key="app-close" title="Cancel" onPress={() => dispatch({ type: "identityCloseCard" })} />}
-          {busy && at === 1 && <text {...CAPTION}>{m.busy}</text>}
-        </row>
       </StepRow>
       <StepRow n={2} at={at} title="Turn on Device Flow, and expiring tokens">
         <text {...CAPTION} wrap>On the app’s settings page on GitHub, tick “Enable Device Flow” and make sure “Expire user authorization tokens” is ticked, then save. GitHub can’t switch these on for us.</text>

@@ -230,7 +230,7 @@ impl Accounts {
     }
 
     /// Takes the lease to run a flow for `what` on this window's computer, or says why not.
-    fn lease_for(&mut self, env: &Env, what: &str) -> bool {
+    pub(super) fn lease_for(&mut self, env: &Env, what: &str) -> bool {
         self.lease = None;
         let server = env.project.as_ref().map(|p| p.scope.host.as_str()).unwrap_or_default();
         match crate::features::github::flows::FlowLease::take(server, what) {

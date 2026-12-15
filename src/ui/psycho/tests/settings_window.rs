@@ -132,6 +132,28 @@ fn scene_catalog_pages() {
     says(&scene(w), &["Connect to Discobox", "Choose a server in Connection settings."]);
 }
 
+/// "Use an existing app": the card asks for an address and a client ID, refuses a bad pair with a
+/// reason, and an App GitHub knows joins the list and goes on to step 3 (the demo asks nobody).
+#[test]
+fn an_existing_github_app_is_added_from_its_address_and_client_id() {
+    let mut w = catalog_window(Tab::Credentials);
+    let page = |w: &Settings| area::model(w).and_then(|m| m.catalog).unwrap().github.unwrap();
+    area::apply(&mut w, Action::IdentityAddApp {}, None);
+    assert!(!page(&w).existing);
+    area::apply(&mut w, Action::IdentityUseExisting {}, None);
+    assert!(page(&w).existing);
+    w.github_existing_url = rune::TextEdit::new("https://example.com/apps/lab");
+    w.github_existing_id = rune::TextEdit::new("Iv23liLab1");
+    area::apply(&mut w, Action::IdentityAddExisting {}, None);
+    assert!(page(&w).error.is_some_and(|e| e.contains("address")));
+    assert_eq!(page(&w).apps.len(), 2);
+    w.github_existing_url = rune::TextEdit::new("https://github.com/apps/lab");
+    area::apply(&mut w, Action::IdentityAddExisting {}, None);
+    let g = page(&w);
+    assert_eq!((g.app.as_str(), g.existing, g.apps.len()), ("install", false, 3));
+    assert!(g.apps.iter().any(|a| a.name == "lab"));
+}
+
 /// GitHub logins and pasted tokens live in Settings ▸ Credentials: the list shows them, the
 /// app is set up in three steps, a login is connected, ends and is reconnected, and a token is
 /// added, all against the offline demo computer (only its GitHub steps are stand-ins).

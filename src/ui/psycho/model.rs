@@ -273,6 +273,9 @@ pub enum Action {
     /// "Start over" in the setup card: forgets the App being set up, on this desktop only.
     IdentityAppReset {},
     IdentityAddApp {},
+    /// The setup card's switch between making an App and using one the person has.
+    IdentityUseExisting {},
+    IdentityAddExisting {},
     IdentityCloseCard {},
     IdentityTogglePublic {},
     IdentityToggleAdmin {},

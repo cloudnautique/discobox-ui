@@ -20,6 +20,19 @@ in this checklist has been run against real GitHub yet: where a screen differs, 
    Press **Create GitHub App**. The browser then says “Your GitHub app is created. You can close
    this tab…”. In the app, step 1 ticks and step 2 opens.
 
+   **Already have an App, e.g. from another Mac or an earlier try? Use an existing App.** In the
+   card press **Use an existing app** (under the Create button), paste the App's page address
+   (`https://github.com/apps/<slug>`; its settings address, or an org's
+   `…/organizations/<org>/settings/apps/<slug>`, also works) and its **Client ID** (on the App's
+   settings page, under *About*; it starts with `Iv1.` or `Iv23`), and press **Add this app**. No
+   client secret is needed or asked for. Discobox asks GitHub for a sign-in code to check it:
+   - GitHub knows it and Device Flow is on: the card goes to step 3 (*Install it*).
+   - Device Flow is off: the card goes to step 2 with the usual instructions.
+   - *Not found on GitHub. Check the address and the client ID.*: nothing is saved.
+   The App is kept like a created one (slug, name, owner); the name shown is its slug, and an App
+   owned by an org is recognised only from an org settings address, otherwise it is taken to be
+   yours.
+
 3. **Step 2, turn two things on in the GitHub App settings.** Press **Open the app's settings**
    (github.com/settings/apps/<name>). Under *Identifying and authorizing users*:
    - tick **Enable Device Flow**;
