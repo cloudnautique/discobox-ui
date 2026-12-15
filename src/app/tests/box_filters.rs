@@ -1,6 +1,7 @@
 //! Search, filters and grouping of the sidebar's box list (`features/sidebar`).
 
 use super::*;
+use crate::client::Client;
 use crate::features::sidebar::ActivityFilter;
 use crate::prefs::Grouping;
 
@@ -41,6 +42,81 @@ fn search_takes_every_word_from_any_field_and_keeps_a_workers_manager() {
     assert!(drawn(&s).is_empty(), "every word must match");
     find(&mut s, "   ");
     assert_eq!(drawn(&s), all, "spaces are no search");
+}
+
+/// Each field is searched on its own account: the words below are in one field of one box.
+#[test]
+fn search_finds_a_box_by_any_one_of_its_fields() {
+    let mut s = demo();
+    let fields = [
+        ("repository", serde_json::json!({"config": {"source": {"url": "https://example.test/quartz/lantern.git"}}})),
+        (
+            "branch",
+            serde_json::json!({"runtime": {"agentStatus": {"sources": [{"slug": "primary", "branch": "fix/marmot"}]}}}),
+        ),
+        ("harness", serde_json::json!({"config": {"model": "m"}, "harnessConfig": {"name": "Heron Harness"}})),
+        ("model", serde_json::json!({"config": {"model": "walrus-9"}, "harnessConfig": {"name": "h"}})),
+        ("tag value", serde_json::json!({"meta": {"tags": {"ticket": "ZEBRA-41"}}})),
+    ];
+    {
+        let mut host = s.edit_host_inventory("local").unwrap();
+        for (id, mut json) in fields.clone() {
+            json["id"] = id.into();
+            json["displayName"] = "Plain".into();
+            host.boxes_mut().push(serde_json::from_value(json).unwrap());
+        }
+    }
+    let words = ["QUARTZ/lantern", "marmot", "heron", "walrus", "zebra-41"];
+    for ((id, _), words) in fields.iter().zip(words) {
+        find(&mut s, words);
+        assert_eq!(drawn(&s), [*id], "{words}");
+    }
+    find(&mut s, "ticket");
+    assert!(drawn(&s).is_empty(), "a tag's key is not searched: that is the tag filter's");
+}
+
+struct Recorder {
+    demo: DemoClient,
+    asked: std::sync::Mutex<Vec<Operation>>,
+}
+
+impl Client for Recorder {
+    fn perform(&self, request: &Request) -> crate::client::Result<Vec<u8>> {
+        self.asked.lock().unwrap().push(request.operation);
+        self.demo.perform(request)
+    }
+}
+
+/// Finding boxes works on what is already listed: no computer is asked anything.
+#[test]
+fn searching_filtering_and_grouping_send_nothing() {
+    let server = Arc::new(Recorder { demo: DemoClient::new(false), asked: Default::default() });
+    let mut s = connected(vec![Host::new("local", "This Computer", "demo://", true, server.clone())], Prefs::default());
+    let asked = || server.asked.lock().unwrap().len();
+    for _ in 0..8 {
+        s.tick(0.0);
+    }
+    let before = asked();
+    assert!(before > 0, "the recorder sees what the app asks");
+    let mut all_listed = |change: &mut dyn FnMut(&mut State)| {
+        change(&mut s);
+        s.sidebar_listing();
+        s.tick(0.0);
+        assert_eq!(asked(), before, "{:?}", server.asked.lock().unwrap().last());
+    };
+    for words in ["t", "triage", "no such box", ""] {
+        all_listed(&mut |s| find(s, words));
+    }
+    for filter in ActivityFilter::ALL {
+        all_listed(&mut |s| s.sidebar.set_filter(filter));
+    }
+    all_listed(&mut |s| s.sidebar.toggle_tag_filter("job=review"));
+    all_listed(&mut |s| s.sidebar.set_tag_match_all(false));
+    all_listed(&mut |s| s.sidebar.clear_filters());
+    for grouping in Grouping::ALL {
+        all_listed(&mut |s| s.set_grouping(grouping, Some("job".into())));
+        all_listed(&mut |s| s.toggle_group("review"));
+    }
 }
 
 #[test]
