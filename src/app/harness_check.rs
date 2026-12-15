@@ -565,8 +565,14 @@ impl State {
             let mut expired: Vec<String> = Vec::new();
             let mut unproven: Vec<String> = Vec::new();
             let mut elsewhere = 0usize;
+            let signing_in = self.shell.signin.current.as_ref().and_then(|f| f.box_id.clone());
+            let mut signins = 0usize;
             for b in h.boxes.iter().filter(|b| !in_use.contains(&&b.id) && !b.is_deleted()) {
                 let name = b.meta.as_ref().and_then(|m| m.name.as_deref());
+                // A sign-in box that isn't this session's was left by one that ended unfinished.
+                if b.tag(super::signin::TAG).is_some() && !b.is_archived() && signing_in.as_deref() != Some(&b.id) {
+                    signins += 1;
+                }
                 match classify(b.tag(TAG), name, now) {
                     Some(Found::Expired) => expired.push(b.id.clone()),
                     Some(Found::Unproven) => unproven.push(name.map_or(b.id.clone(), str::to_owned)),
@@ -601,6 +607,14 @@ impl State {
                     if elsewhere == 1 { "was" } else { "were" },
                     if elsewhere == 1 { "it" } else { "them" },
                     if elsewhere == 1 { "it is" } else { "they are" },
+                ));
+            }
+            if signins > 0 {
+                notice.push(format!(
+                    "{signins} sign-in {} {} left over from an earlier sign-in. Archive {} yourself if you aren’t signing in.",
+                    if signins == 1 { "box" } else { "boxes" },
+                    if signins == 1 { "is" } else { "are" },
+                    if signins == 1 { "it" } else { "them" },
                 ));
             }
             if !notice.is_empty() {
@@ -1022,6 +1036,8 @@ mod tests {
         let named = make(BOX_NAME, None);
         let tag_only = make("someone's", Some((TAG, "")));
         let mine = make("My own box", None);
+        // A sign-in box left by an earlier session is listed, never purged.
+        let signin = make("Sign in to Demo", Some((crate::app::signin::TAG, "")));
         s.refresh_host("demo");
         s.shell.check_swept.clear();
         for t in 0..8 {
@@ -1041,11 +1057,13 @@ mod tests {
             (&named, "a name alone"),
             (&tag_only, "a tag without a start time"),
             (&mine, "someone's own box"),
+            (&signin, "a sign-in box"),
         ] {
             assert!(ids.contains(id), "{why} is never purged: {ids:?}");
         }
         let notice = s.notice.as_ref().map(|n| n.0.clone()).unwrap_or_default();
         assert!(notice.contains("2 boxes") && notice.contains("left alone"), "the unproven ones are listed: {notice}");
+        assert!(notice.contains("1 sign-in box is left over"), "and the sign-in box: {notice}");
         assert!(notice.contains("1 harness check box from another desktop"), "and the other desktop's: {notice}");
     }
 

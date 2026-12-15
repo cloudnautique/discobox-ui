@@ -4120,6 +4120,51 @@ mod new_shell {
         assert_eq!(saves, 2);
     }
 
+    /// Saving a sign-in begins only once the computer can be asked: with it gone the flow stays
+    /// where it can be retried or cancelled, instead of waiting in Saving for good.
+    #[test]
+    fn a_save_with_the_computer_gone_does_not_stick_in_saving() {
+        let (mut s, t) = start_sign_in();
+        wait(&mut s, t, 3);
+        assert_eq!(signin_phase(&s), Some(crate::app::signin::Phase::Ready));
+        s.hosts[0].project_id = None;
+        apply(&mut s, Action::SignInSave {}, None);
+        assert_eq!(signin_phase(&s), Some(crate::app::signin::Phase::Ready), "not Saving");
+        assert!(s.signin().unwrap().error.as_ref().is_some_and(|(_, m)| m.contains("isn’t connected")));
+        apply(&mut s, Action::SignInCancel {}, None);
+        assert_eq!(signin_phase(&s), Some(crate::app::signin::Phase::Removing), "Cancel is still accepted");
+    }
+
+    /// An answer lost to a reconnect keeps the sign-in box it was about: no second box is made.
+    #[test]
+    fn a_reconnect_keeps_the_sign_in_box_and_try_again_does_not_make_a_second() {
+        let (mut s, t) = start_sign_in();
+        let id = s.signin().unwrap().box_id.clone().unwrap();
+        let (host, run) = (s.hosts[0].id.clone(), s.signin().unwrap().run());
+        let old = s.hosts[0].generation;
+        s.hosts[0].generation += 1;
+        s.apply(
+            crate::app::Msg::SignIn(Box::new(crate::app::signin::Update::Changes {
+                host: host.clone(),
+                generation: old,
+                run,
+                result: Err(crate::client::ClientError::new("gone")),
+            })),
+            t,
+        );
+        assert_eq!(s.signin().unwrap().box_id.as_deref(), Some(id.as_str()), "the box is still ours");
+        // The answer to making a box was lost: try again finds it rather than making another.
+        let f = s.shell.signin.current.as_mut().unwrap();
+        f.box_id = None;
+        f.phase = crate::app::signin::Phase::Starting;
+        f.error = Some((crate::app::signin::Retry::Start, "The connection changed. Try again.".into()));
+        let before = s.host("demo").unwrap().boxes.len();
+        apply(&mut s, Action::SignInRetry {}, None);
+        wait(&mut s, t, 2);
+        assert_eq!(s.signin().unwrap().box_id.as_deref(), Some(id.as_str()), "the same box is used");
+        assert_eq!(s.host("demo").unwrap().boxes.len(), before, "and none was made");
+    }
+
     /// Archive a box the way the sheet does, and let the demo answer.
     fn archive(s: &mut State, ids: &[&str]) {
         for id in ids {

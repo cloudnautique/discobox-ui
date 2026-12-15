@@ -92,6 +92,10 @@ pub enum Update {
 }
 
 impl SignIn {
+    pub fn run(&self) -> u64 {
+        self.run
+    }
+
     pub fn target(&self) -> Option<BoxRef> {
         self.box_id.as_ref().map(|id| BoxRef::new(&self.host, id))
     }
@@ -211,14 +215,39 @@ impl State {
             | Update::Removed { host, generation, run, .. } => (host.clone(), *generation, *run),
         };
         if self.host(&host).is_none_or(|h| h.generation != generation) {
-            // The connection changed: what a box we made is now is unknown. Say so; don't guess.
+            // The connection changed, so the answer is dropped and what it was about is unknown.
+            // The box we made, if we know it, still exists: it is kept, so nothing is left behind
+            // and no second one is made, and the read it was waiting on is asked again.
             if let Some(flow) = self.shell.signin.current.as_mut().filter(|f| f.run == run) {
-                flow.error = Some((
-                    Retry::Start,
-                    "The connection changed. Check the sign-in box in your boxes, remove it if it's still there, then try again.".into(),
-                ));
-                flow.phase = Phase::Starting;
-                flow.box_id = None;
+                flow.reading = false;
+                flow.next = 0.0;
+                let changed = "The connection changed.";
+                match (flow.phase, flow.box_id.is_some()) {
+                    (Phase::Saving, _) => {
+                        flow.phase = Phase::Ready;
+                        flow.error = Some((
+                            Retry::Save,
+                            format!("{changed} It isn’t known whether the sign-in was saved. Try saving it again."),
+                        ));
+                    }
+                    (Phase::Removing, _) => {
+                        flow.error = Some((
+                            Retry::Remove,
+                            format!(
+                                "{changed} The sign-in box may still be in your boxes as “Sign in to {}”.",
+                                flow.name
+                            ),
+                        ));
+                    }
+                    // The box is known: keep it and read it again.
+                    (Phase::Signing | Phase::Ready, true) => {}
+                    (_, true) => flow.error = Some((Retry::Start, format!("{changed} Reading the sign-in again."))),
+                    // Not known whether the box was made: try again looks for it before making one.
+                    (_, false) => {
+                        flow.phase = Phase::Starting;
+                        flow.error = Some((Retry::Start, format!("{changed} Try again.")));
+                    }
+                }
             }
             return;
         }
@@ -316,12 +345,21 @@ impl State {
         }
         let (Some((fingerprint, changes)), Some(box_id)) = (flow.preview.clone(), flow.box_id.clone()) else { return };
         let Some(candidate) = candidate(&changes).map(str::to_owned) else { return };
+        let (host, harness, run) = (flow.host.clone(), flow.harness.clone(), flow.run);
+        // Only once the computer can be asked does the save begin; else the flow would wait in
+        // Saving for an answer that can't come, and Cancel is refused there.
+        let reached = self.host(&host).filter(|h| h.connection.is_connected()).and_then(|h| {
+            let project = h.project_id.clone()?;
+            Some((project, h.client.clone(), h.generation))
+        });
+        let Some(flow) = self.shell.signin.current.as_mut() else { return };
+        let Some((project, client, generation)) = reached else {
+            flow.error =
+                Some((Retry::Save, "Couldn’t save the sign-in: the computer isn’t connected. Try again.".into()));
+            return;
+        };
         flow.phase = Phase::Saving;
         flow.error = None;
-        let (host, harness, run) = (flow.host.clone(), flow.harness.clone(), flow.run);
-        let Some(h) = self.host(&host) else { return };
-        let Some(project) = h.project_id.clone() else { return };
-        let (client, generation) = (h.client.clone(), h.generation);
         let mut request = Request::new(Operation::SaveHarnessChanges).project(project).sandbox(&box_id);
         request.harness_id = Some(harness);
         request.payload = Some(json!({"candidateId": candidate, "fingerprint": fingerprint}));
@@ -363,6 +401,17 @@ impl State {
                     // Only a failed read: the box is there; read again now.
                     flow.error = None;
                     flow.next = 0.0;
+                } else if let Some(found) = self.find_signin_box() {
+                    // A box the lost answer was about: use it instead of making a second.
+                    let target = BoxRef::new(&found.0, &found.1);
+                    if let Some(flow) = self.shell.signin.current.as_mut() {
+                        flow.box_id = Some(found.1);
+                        flow.phase = Phase::Signing;
+                        flow.error = None;
+                        flow.started = self.now;
+                        flow.go_live = true;
+                    }
+                    self.select(target);
                 } else {
                     self.spawn_signin_create();
                 }
@@ -375,6 +424,24 @@ impl State {
                 self.spawn_signin_removal();
             }
         }
+    }
+
+    /// A live sign-in box for this flow's harness on its computer that the flow doesn't know yet,
+    /// for when the answer to making it was lost.
+    fn find_signin_box(&self) -> Option<(String, String)> {
+        let flow = self.signin()?;
+        let name = format!("Sign in to {}", flow.name);
+        let h = self.host(&flow.host)?;
+        h.boxes
+            .iter()
+            .find(|b| {
+                b.tag(TAG).is_some()
+                    && b.title() == name
+                    && b.config.harness_config_id.as_deref() == Some(flow.harness.as_str())
+                    && !b.is_archived()
+                    && !b.is_deleted()
+            })
+            .map(|b| (h.id.clone(), b.id.clone()))
     }
 
     /// Discards a candidate that is still pending (best effort), then archives and purges the box.
