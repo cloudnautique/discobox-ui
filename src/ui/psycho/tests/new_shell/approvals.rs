@@ -130,6 +130,41 @@ fn allow_once_binds_only_a_github_secret_that_reaches_the_requested_hosts() {
     assert!(!item.secret_fits(&secret("d", "stripe".into(), &["api.github.com"])));
 }
 
+/// What a box wrote (its name, a repository in a route) reaches a card only as GitHub's own
+/// characters or cleaned and cut short; it can't push out, hide or imitate the action phrase.
+#[test]
+fn a_box_cannot_dress_up_a_request_with_its_own_words() {
+    let mut s = inline_state();
+    let item = s.approvals.rows().find(|r| r.key.id == "demo-scoped").unwrap().clone();
+    let asking = item.sandbox().to_owned();
+    let long_name = format!("\u{202E}evil\u{0007}\n{}", "x".repeat(500));
+    s.edit_host_inventory("demo").unwrap().boxes.iter_mut().find(|b| b.id == asking).unwrap().meta =
+        Some(crate::model::Metadata { name: Some(long_name), ..Default::default() });
+    let title = home::request_title(&s, &item);
+    assert!(title.ends_with(" wants to read the repository"), "the action is never cut off: {title}");
+    assert!(title.chars().count() < 100, "{}", title.chars().count());
+    assert!(!title.chars().any(|c| c.is_control() || c == '\u{202E}'), "{title:?}");
+    // A repository must be GitHub's characters.
+    let with = |route: &str| {
+        let mut i = item.clone();
+        i.data["use"] = serde_json::json!({ "routes": [route] });
+        i.data["delegate"] = serde_json::Value::Null;
+        i.github_repo()
+    };
+    assert_eq!(with("GET api.github.com/repos/acme/web/**").as_deref(), Some("acme/web"));
+    for bad in [
+        "GET api.github.com/repos/acme/we b/**",
+        "GET api.github.com/repos/ac\u{202E}me/web/**",
+        "GET api.github.com/repos/acme/.hidden/**",
+        "GET api.github.com/repos/acme/../**",
+        "GET api.github.com/repos/./web/**",
+        "GET api.github.com/repos/acme/w\u{e9}b/**",
+        "GET api.github.com/repos/ac%6De/web/**",
+    ] {
+        assert_eq!(with(bad), None, "{bad}");
+    }
+}
+
 /// A policy request is answered inline only when it is exactly one plain `allow` of one known
 /// action on one known resource type; anything else is read in Review, and the card never says
 /// "read" for what the policy doesn't plainly say.

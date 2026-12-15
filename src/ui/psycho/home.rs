@@ -496,10 +496,26 @@ pub fn credential_phrase(s: &State, item: &crate::approvals::Item) -> String {
     }
 }
 
+/// How much of a name or sentence a box wrote is shown on a card.
+const WHO_LIMIT: usize = 60;
+const WORDS_LIMIT: usize = 200;
+
+/// Text a box wrote, without control or invisible characters, cut at `limit` with an ellipsis.
+fn clip(text: &str, limit: usize) -> String {
+    let clean = crate::activity::clean_text(text, usize::MAX);
+    if clean.chars().count() <= limit {
+        clean
+    } else {
+        format!("{}\u{2026}", clean.chars().take(limit).collect::<String>().trim_end())
+    }
+}
+
 /// *Triage 4 new issues wants to open a pull request*.
 pub fn request_title(s: &State, item: &crate::approvals::Item) -> String {
     let asking = s.host(&item.key.host).and_then(|h| h.find(item.sandbox()));
-    let who = asking.map_or_else(|| item.sandbox().to_owned(), |b| b.title().to_owned());
+    // The box's name is its own words: cleaned and cut short so it can never push out or imitate
+    // what the request is for, which is ours.
+    let who = clip(asking.map_or(item.sandbox(), |b| b.title()), WHO_LIMIT);
     format!("{who} wants to {}", action_phrase(item))
 }
 
@@ -537,13 +553,13 @@ fn card(s: &State, needs: &[HomeNeed], wall: f64) -> (Option<NeedCard>, usize) {
             let prep = if action.starts_with("push") || action.starts_with("open") { "to" } else { "in" };
             format!("{prep} {repo} with your {credential}")
         }
-        None => crate::approvals::string(&item.data, "justification", "").to_owned(),
+        None => clip(crate::approvals::string(&item.data, "justification", ""), WORDS_LIMIT),
     };
     let when = item.data["createdAt"]
         .as_str()
         .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
         .map(|t| super::managers::ago((wall - t.timestamp() as f64).max(0.0) as i64));
-    let manager = asking.and_then(|b| managers::manager_of(s, host, b)).map(|m| m.title().to_owned());
+    let manager = asking.and_then(|b| managers::manager_of(s, host, b)).map(|m| clip(m.title(), WHO_LIMIT));
     let by = match (&when, &manager) {
         (Some(w), Some(m)) => format!("asked {w} by a worker of {m}"),
         (Some(w), None) => format!("asked {w}"),
@@ -561,7 +577,7 @@ fn card(s: &State, needs: &[HomeNeed], wall: f64) -> (Option<NeedCard>, usize) {
         avatar: asking.and_then(|b| h.map(|h| boxes::item(s, h, b).avatar)),
         title,
         detail,
-        chips: asking.and_then(|b| b.branch()).into_iter().collect(),
+        chips: asking.and_then(|b| b.branch()).map(|b| clip(&b, WHO_LIMIT)).into_iter().collect(),
         go: newest.go.clone(),
         inline,
         busy: pending.map(str::to_owned),
