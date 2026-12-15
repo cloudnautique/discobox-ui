@@ -61,9 +61,12 @@ impl Settings {
         if changed && !self.github_env().demo && !self.github.on_demo() {
             let apps = self.github.apps().to_vec();
             let removed = self.github.removed_logins().to_vec();
+            // What this window last saw, so only what it changed is written (cx:t46).
+            let seen = self.prefs.github_apps.clone();
+            let seen_removed = self.prefs.github_removed_logins.clone();
             self.patch(move |p| {
-                p.github_apps = apps.clone();
-                p.github_removed_logins = removed.clone();
+                merge_apps(&mut p.github_apps, &seen, &apps);
+                merge_removed(&mut p.github_removed_logins, &seen_removed, &removed);
             });
         }
     }
@@ -165,4 +168,67 @@ pub enum GithubStep {
     Remove(String),
     TokenForm,
     SaveToken,
+}
+
+/// Writes this window's changes to the Apps into `current` (the main window's list, which may have
+/// changed since this window read it): Apps it removed go, Apps it added or changed replace or join
+/// by client id, and every App it did not touch stays as `current` has it.
+fn merge_apps(
+    current: &mut Vec<crate::prefs::GithubApp>,
+    seen: &[crate::prefs::GithubApp],
+    mine: &[crate::prefs::GithubApp],
+) {
+    current.retain(|c| {
+        !(seen.iter().any(|s| s.client_id == c.client_id) && !mine.iter().any(|m| m.client_id == c.client_id))
+    });
+    for app in mine {
+        if seen.iter().any(|s| s == app) {
+            continue;
+        }
+        match current.iter_mut().find(|c| c.client_id == app.client_id) {
+            Some(slot) => *slot = app.clone(),
+            None => current.push(app.clone()),
+        }
+    }
+}
+
+/// The same for the logins whose App was removed: what this window added or dropped, nothing else.
+fn merge_removed(current: &mut Vec<String>, seen: &[String], mine: &[String]) {
+    current.retain(|c| !(seen.contains(c) && !mine.contains(c)));
+    for key in mine {
+        if !seen.contains(key) && !current.contains(key) {
+            current.push(key.clone());
+        }
+    }
+}
+
+#[cfg(test)]
+mod merge_tests {
+    use super::*;
+    use crate::prefs::GithubApp;
+
+    fn app(id: &str, stage: &str) -> GithubApp {
+        GithubApp { client_id: id.into(), stage: stage.into(), ..GithubApp::default() }
+    }
+
+    #[test]
+    fn a_stale_window_changes_only_what_it_changed() {
+        let seen = vec![app("a", "ready"), app("b", "ready")];
+        // The main window meanwhile made App c and finished setting up b.
+        let mut current = vec![app("a", "ready"), app("b", "done"), app("c", "ready")];
+        // This window removes a and leaves b as it saw it.
+        merge_apps(&mut current, &seen, &[app("b", "ready")]);
+        assert_eq!(current, vec![app("b", "done"), app("c", "ready")], "c and the newer b survive; a is gone");
+        // It changes b itself: its change wins for b only.
+        merge_apps(&mut current, &seen, &[app("a", "ready"), app("b", "mine")]);
+        assert_eq!(current.iter().find(|a| a.client_id == "b").unwrap().stage, "mine");
+        assert!(current.iter().any(|a| a.client_id == "c"));
+    }
+
+    #[test]
+    fn orphaned_logins_merge_the_same_way() {
+        let mut current = vec!["x".to_owned(), "new".to_owned()];
+        merge_removed(&mut current, &["x".to_owned(), "y".to_owned()], &["x".to_owned(), "mine".to_owned()]);
+        assert_eq!(current, vec!["x".to_owned(), "new".to_owned(), "mine".to_owned()]);
+    }
 }
