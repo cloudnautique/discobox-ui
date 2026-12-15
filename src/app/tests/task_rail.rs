@@ -211,6 +211,51 @@ fn escape_twice_closes_the_rail_and_never_reaches_the_leads_agent() {
     assert_eq!(lead_input.try_recv().unwrap().as_ref(), b"\x1b");
 }
 
+/// Leaving a task, by every way out, leaves the lead attached with the shell that was in front.
+#[test]
+fn leaving_a_task_keeps_the_lead_attached_with_its_shell_in_front() {
+    use crate::features::terminals::Slot;
+    use rune::{Env, Key, KeyEvent, Mods, Runtime};
+
+    for way_out in ["task-back", "tasks-close", "box-tasks", "esc"] {
+        let mut s = live_terminal_fixture();
+        let lead = r("demo-ui");
+        s.open_lead(lead.clone());
+        settle_terminal(&mut s);
+        s.take_agent_focus();
+        s.show_terminal("shell-1");
+        settle_terminal(&mut s);
+        let scope = s.terminal_scope_in(Slot::Workspace).expect("the shell is attached");
+
+        let mut rt = Runtime::new(s, crate::ui::view, (1320.0, 850.0), Env::new(true, 1.0));
+        rt.on_key = Some(crate::on_key);
+        rt.frame(1.0);
+        let press = |rt: &mut Runtime<State>, key: &str, at| {
+            let (x, y) = rt.find(key).unwrap_or_else(|| panic!("no {key}"));
+            rt.pointer_down(x, y);
+            rt.pointer_up(x, y);
+            rt.frame(at);
+        };
+        press(&mut rt, "work.task.demo-api", 1.1);
+        settle_terminal(&mut rt.state);
+        rt.frame(1.2);
+        assert!(rt.state.active_task().is_some());
+        if way_out == "esc" {
+            rt.key(KeyEvent { key: Key::Escape, mods: Mods::default() });
+            rt.frame(1.3);
+        } else {
+            press(&mut rt, way_out, 1.3);
+        }
+        settle_terminal(&mut rt.state);
+
+        let s = &rt.state;
+        assert!(s.task_rail.pane().is_none(), "{way_out}");
+        assert_eq!(s.selection.live(), Some(&lead), "{way_out}: the lead is still attached");
+        assert!(s.terminal_in(Slot::Workspace).is_some(), "{way_out}");
+        assert!(s.terminal_scope_in(Slot::Workspace).as_ref() == Some(&scope), "{way_out}: to the same shell");
+    }
+}
+
 #[test]
 fn start_and_review_act_only_on_the_task_they_were_drawn_for() {
     let mut s = demo();

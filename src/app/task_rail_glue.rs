@@ -45,16 +45,11 @@ impl State {
         self.focus.want_terminal();
     }
 
-    /// Back to the list. The keyboard stays in the rail (`ui::psycho::tasks::back` puts it on the
+    /// Back to the list. The lead is left as it was: attached, with the same terminal in front.
+    /// The keyboard stays in the rail (`ui::psycho::tasks::back` puts it on the
     /// card): given to the lead's terminal, the next Esc would interrupt its agent.
     pub fn close_task_pane(&mut self) {
         self.task_rail.close_pane();
-        if self.details.current().is_some_and(|d| {
-            Some(d.target()) == self.selection.selected()
-                && d.agent().is_some_and(|agent| d.exec().as_deref() != Some(agent.id.as_str()))
-        }) {
-            self.selection.end_live();
-        }
     }
 
     /// Shows a task of the open box's family in the rail. The lead and the open box have their own
