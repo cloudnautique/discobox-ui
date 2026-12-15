@@ -159,7 +159,7 @@ fn app_row(ids: &Accounts, a: &GithubApp) -> AppRow {
         logins: ids
             .accounts
             .iter()
-            .filter(|x| x.kind != Kind::Token && ids.app_of(&x.name).is_some_and(|o| o.client_id == a.client_id))
+            .filter(|x| x.kind != Kind::Token && ids.app_of(x).is_some_and(|o| o.client_id == a.client_id))
             .count() as u32,
     }
 }
@@ -223,7 +223,7 @@ pub fn model(w: &Settings, animate: bool) -> GithubModel {
                 Status::Static => ("Doesn’t refresh".to_owned(), "warn"),
                 Status::Ended => ("Sign-in ended".to_owned(), "bad"),
             };
-            let app = (a.kind != Kind::Token).then(|| ids.app_of(&a.name)).flatten();
+            let app = (a.kind != Kind::Token).then(|| ids.app_of(a)).flatten();
             let needs_app = app.is_some_and(|app| app.missing);
             let (status, tone) =
                 if needs_app { ("Needs a new app".to_owned(), "bad".to_owned()) } else { (status, tone.to_owned()) };
@@ -243,7 +243,7 @@ pub fn model(w: &Settings, animate: bool) -> GithubModel {
                 ended: a.status == Status::Ended,
                 app: match app {
                     Some(app) => app.name.clone(),
-                    None if a.kind != Kind::Token && ids.through_removed_app(&a.name) => "a removed app".to_owned(),
+                    None if a.kind != Kind::Token && ids.through_removed_app(a) => "a removed app".to_owned(),
                     None => String::new(),
                 },
                 needs_app,

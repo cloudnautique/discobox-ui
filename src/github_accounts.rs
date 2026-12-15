@@ -79,6 +79,54 @@ impl Setup {
     }
 }
 
+/// The ways a login can be written in a list of links, from the most to the least exact.
+struct LoginKeys {
+    /// `host|id:<secret id>`; the name's own key when the id isn't known.
+    id: Option<String>,
+    /// `host|<name>`.
+    name: String,
+    /// The bare name, as the first versions wrote it (matches on any computer).
+    bare: String,
+}
+
+impl LoginKeys {
+    fn new(host: &str, name: &str, id: Option<&str>) -> LoginKeys {
+        LoginKeys {
+            id: id.filter(|i| !i.is_empty()).map(|i| format!("{host}|id:{i}")),
+            name: format!("{host}|{name}"),
+            bare: name.to_owned(),
+        }
+    }
+
+    /// What to write for a login.
+    fn exact(&self) -> &str {
+        self.id.as_deref().unwrap_or(&self.name)
+    }
+
+    /// How exactly the list names this login: 3 by id, 2 by computer and name, 1 by name only.
+    fn rank(&self, list: &[String]) -> Option<u8> {
+        list.iter()
+            .filter_map(|l| {
+                if self.id.as_deref() == Some(l.as_str()) {
+                    Some(3)
+                } else if *l == self.name {
+                    Some(2)
+                } else if *l == self.bare {
+                    Some(1)
+                } else {
+                    None
+                }
+            })
+            .max()
+    }
+
+    /// A link that records this very login again (by id or by computer and name): replaced
+    /// by a new one. A bare name is another computer's too, and is not touched.
+    fn is_this(&self, link: &str) -> bool {
+        self.id.as_deref() == Some(link) || link == self.name
+    }
+}
+
 #[derive(Default)]
 pub struct Accounts {
     /// How far the App in the setup card has got.
@@ -146,6 +194,8 @@ pub struct Aftermath {
     /// The App this login came through and its secret's name: linked once the save is known to
     /// have worked.
     pub link: Option<(String, String)>,
+    /// The id of the secret the login was saved as, once the server said.
+    pub secret_id: Option<String>,
 }
 
 pub enum Update {
@@ -488,28 +538,29 @@ impl Accounts {
         self.apps.iter().filter(|a| a.stage == "ready" && !a.missing && !a.client_id.is_empty()).collect()
     }
 
-    /// The App a login (by its secret's name) was made through. A login made before Apps were
-    /// recorded belongs to the only App there is.
-    pub fn app_of(&self, secret_name: &str) -> Option<&GithubApp> {
-        let key = self.login_key(secret_name);
-        self.apps.iter().find(|a| a.logins.iter().any(|l| *l == key || l == secret_name)).or_else(|| {
-            let orphan = self.removed_logins.iter().any(|l| *l == key || l == secret_name);
+    /// The App a login was made through. A login made before Apps were recorded belongs to the
+    /// only App there is.
+    pub fn app_of(&self, login: &Account) -> Option<&GithubApp> {
+        let keys = self.login_keys(login);
+        let best = self.apps.iter().filter_map(|a| keys.rank(&a.logins).map(|r| (r, a))).max_by_key(|(r, _)| *r);
+        best.map(|(_, a)| a).or_else(|| {
+            let orphan = keys.rank(&self.removed_logins).is_some();
             if self.apps.len() == 1 && !orphan { self.apps.first() } else { None }
         })
     }
 
-    /// A login as it is recorded: by the computer it was saved on and its secret's name, since two
-    /// computers can each have a `github-you` that came through different Apps. A name alone (as
-    /// older versions saved it) still matches on any computer.
-    fn login_key(&self, secret_name: &str) -> String {
+    /// How a login is recorded: by the computer it was saved on and its secret's *id*, since a
+    /// name can be reused by a different login (and two computers can each have a `github-you`
+    /// that came through different Apps). Links written by name, or by name alone (as older
+    /// versions saved them), still match, but never over an exact one.
+    fn login_keys(&self, login: &Account) -> LoginKeys {
         let host = self.scope.as_ref().map_or("", |s| s.host.as_str());
-        format!("{host}|{secret_name}")
+        LoginKeys::new(host, &login.name, Some(&login.id))
     }
 
     /// The login came through an App that was removed here.
-    pub fn through_removed_app(&self, secret_name: &str) -> bool {
-        let key = self.login_key(secret_name);
-        self.removed_logins.iter().any(|l| *l == key || l == secret_name) && self.app_of(secret_name).is_none()
+    pub fn through_removed_app(&self, login: &Account) -> bool {
+        self.login_keys(login).rank(&self.removed_logins).is_some() && self.app_of(login).is_none()
     }
 
     /// Takes the saved list of orphaned logins, once, before the Apps are loaded.
@@ -592,8 +643,8 @@ impl Accounts {
         let orphans: Vec<String> = self
             .accounts
             .iter()
-            .filter(|a| a.kind != Kind::Token && self.app_of(&a.name).is_some_and(|o| o.client_id == client_id))
-            .map(|a| self.login_key(&a.name))
+            .filter(|a| a.kind != Kind::Token && self.app_of(a).is_some_and(|o| o.client_id == client_id))
+            .map(|a| self.login_keys(a).exact().to_owned())
             .chain(self.apps.iter().filter(|a| a.client_id == client_id).flat_map(|a| a.logins.clone()))
             .collect();
         for name in orphans {
@@ -646,15 +697,16 @@ impl Accounts {
     }
 
     /// Notes that the login saved on `host` came through this App. Only called once the save has
-    /// succeeded, so a failed one never leaves a link behind.
-    fn record_login(&mut self, host: &str, client_id: &str, secret_name: &str) {
-        let key = format!("{host}|{secret_name}");
+    /// succeeded, so a failed one never leaves a link behind. It is kept by the secret's id when
+    /// the save said which it is. Another computer's, or an older, name-only link is left alone.
+    fn record_login(&mut self, host: &str, client_id: &str, secret_name: &str, secret_id: Option<&str>) {
+        let keys = LoginKeys::new(host, secret_name, secret_id);
         for app in &mut self.apps {
-            app.logins.retain(|l| *l != key && l != secret_name);
+            app.logins.retain(|l| !keys.is_this(l));
         }
-        self.removed_logins.retain(|l| *l != key && l != secret_name);
+        self.removed_logins.retain(|l| !keys.is_this(l));
         if let Some(app) = self.app_mut(client_id) {
-            app.logins.push(key);
+            app.logins.push(keys.exact().to_owned());
         }
         self.apps_changed = true;
     }
@@ -777,7 +829,7 @@ impl Accounts {
         let old = again.as_ref().and_then(|id| self.accounts.iter().find(|a| &a.id == id)).cloned();
         let bot = old.as_ref().map_or(bot, |a| a.kind == Kind::Bot);
         let usable: Vec<String> = self.usable().iter().map(|a| a.client_id.clone()).collect();
-        let through_old = old.as_ref().and_then(|a| self.app_of(&a.name)).map(|a| a.client_id.clone());
+        let through_old = old.as_ref().and_then(|a| self.app_of(a)).map(|a| a.client_id.clone());
         let chosen = with
             .or(through_old)
             .filter(|id| usable.contains(id))
@@ -1020,7 +1072,7 @@ impl Accounts {
             Update::Saved { scope, login, result, after } => {
                 // Kept for the computer it was saved on, whichever one is showing now.
                 if let (Ok(()), Some((client_id, name)), false) = (&result, &after.link, after.demo) {
-                    self.record_login(&scope.host, client_id, name);
+                    self.record_login(&scope.host, client_id, name, after.secret_id.as_deref());
                 }
                 if env.scope() != Some(&scope) {
                     return;
@@ -1136,7 +1188,9 @@ impl Accounts {
                 project
                     .client
                     .perform(&request)
-                    .map(drop)
+                    .map(|body| {
+                        serde_json::from_slice::<Value>(&body).ok().and_then(|v| v["id"].as_str().map(str::to_owned))
+                    })
                     .map_err(|e| format!("Couldn’t save the login: {}", e.message))
             };
             let mut after =
@@ -1151,6 +1205,7 @@ impl Accounts {
                     rotate.sensitive_value = Some(value.clone());
                     match project.client.perform(&rotate) {
                         Ok(_) => {
+                            after.secret_id = Some(old.clone());
                             after.rotated = Some(old);
                             Ok(())
                         }
@@ -1158,7 +1213,7 @@ impl Accounts {
                         // already hold the new login, and a second copy would only confuse.
                         Err(e) if e.http_status.is_some() => {
                             after.rebind = true;
-                            let mut result = create(&project);
+                            let mut result = create(&project).map(|id| after.secret_id = id);
                             if result.is_ok() {
                                 let mut request = Request::new(Operation::DeleteSecret).project(&project.scope.project);
                                 request.secret_id = Some(old);
@@ -1174,7 +1229,7 @@ impl Accounts {
                         Err(e) => Err(format!("Couldn’t renew the login: {}", e.message)),
                     }
                 }
-                None => create(&project),
+                None => create(&project).map(|id| after.secret_id = id),
             };
             wrap(Update::Saved { scope: project.scope.clone(), login: who, result, after })
         });
@@ -1185,7 +1240,7 @@ impl Accounts {
 fn ended_apps_to_probe(a: &Accounts) -> Vec<String> {
     let mut ids: Vec<String> = Vec::new();
     for account in a.accounts.iter().filter(|x| x.kind != Kind::Token && x.status == Status::Ended) {
-        let Some(app) = a.app_of(&account.name).filter(|app| !app.missing && app.stage == "ready") else { continue };
+        let Some(app) = a.app_of(account).filter(|app| !app.missing && app.stage == "ready") else { continue };
         if !a.probed.contains(&app.client_id) && !ids.contains(&app.client_id) {
             ids.push(app.client_id.clone());
         }
@@ -1398,8 +1453,14 @@ mod tests {
         a.accounts =
             vec![account("s1", "github-you", Status::Refreshes), account("s2", "github-bot-x", Status::Refreshes)];
         a.apps[1].logins = vec!["github-bot-x".into()];
-        assert_eq!(a.app_of("github-bot-x").map(|x| x.client_id.as_str()), Some("B"));
-        assert!(a.app_of("github-you").is_none(), "with two Apps an unrecorded login isn't guessed");
+        assert_eq!(
+            a.app_of(&account("s2", "github-bot-x", Status::Refreshes)).map(|x| x.client_id.as_str()),
+            Some("B")
+        );
+        assert!(
+            a.app_of(&account("s1", "github-you", Status::Refreshes)).is_none(),
+            "with two Apps an unrecorded login isn't guessed"
+        );
 
         a.connect(&env, &mut jobs, |u| u, false, None, None);
         assert!(matches!(a.flow, Flow::Choose { bot: false, again: None }), "{:?}", a.flow);
@@ -1422,10 +1483,16 @@ mod tests {
         a.cancel();
         a.remove_app("B");
         // The one App left does not inherit B's login: it came through an App that is gone.
-        assert!(a.app_of("github-bot-x").is_none() && a.through_removed_app("github-bot-x"));
+        assert!(
+            a.app_of(&account("s2", "github-bot-x", Status::Refreshes)).is_none()
+                && a.through_removed_app(&account("s2", "github-bot-x", Status::Refreshes))
+        );
         // Signing it in again through A is a new fact, and moves it.
-        a.record_login(&env.scope().unwrap().host.clone(), "A", "github-bot-x");
-        assert_eq!(a.app_of("github-bot-x").map(|x| x.client_id.as_str()), Some("A"));
+        a.record_login(&env.scope().unwrap().host.clone(), "A", "github-bot-x", Some("s2"));
+        assert_eq!(
+            a.app_of(&account("s2", "github-bot-x", Status::Refreshes)).map(|x| x.client_id.as_str()),
+            Some("A")
+        );
         a.remove_app("A");
         assert!(a.apps.is_empty() && a.card && a.setup == Setup::Start);
     }
@@ -1517,14 +1584,41 @@ mod tests {
             scope: scope.clone(),
             login: "you".into(),
             result: Ok(()),
-            after: Aftermath { link, ..Aftermath::default() },
+            after: Aftermath { link, secret_id: Some("s1".into()), ..Aftermath::default() },
         };
         a.apply(&env_a, &mut jobs, |u| u, saved);
-        assert_eq!(a.app_of("github-you").map(|x| x.client_id.as_str()), Some("A"));
+        assert_eq!(a.app_of(&account("s1", "github-you", Status::Refreshes)).map(|x| x.client_id.as_str()), Some("A"));
         assert!(a.apps_changed);
         // Another computer's secret of the same name is not that login.
         a.scope = Some(Scope { host: "two".into(), generation: 1, project: "p".into() });
-        assert!(a.app_of("github-you").is_none(), "{:?}", a.apps[0].logins);
+        assert!(a.app_of(&account("s1", "github-you", Status::Refreshes)).is_none(), "{:?}", a.apps[0].logins);
+    }
+
+    /// A link is kept by the secret's id, so a different login that reuses the name is not it, and
+    /// linking one computer's login never drops another computer's older, name-only link.
+    #[test]
+    fn a_login_link_is_by_secret_id_and_one_computers_link_never_drops_anothers() {
+        let mut jobs = Jobs::<Update>::new();
+        jobs.set_inline(true);
+        let env_a = env(project("one", 1));
+        let mut a = Accounts::default();
+        a.show(&env_a, &[app("A", "", "ready", false), app("B", "acme", "ready", false)], &mut jobs, |u| u);
+        // An older version wrote App A's link by name alone: it holds on any computer.
+        a.apps[0].logins = vec!["github-you".into()];
+        let you = |id: &str| account(id, "github-you", Status::Refreshes);
+        a.accounts = vec![you("s1")];
+        assert_eq!(a.app_of(&you("s1")).map(|x| x.client_id.as_str()), Some("A"));
+        // Computer two links its own `github-you` to App B, by id.
+        a.scope = Some(Scope { host: "two".into(), generation: 1, project: "p".into() });
+        a.record_login("two", "B", "github-you", Some("s9"));
+        assert!(a.apps[0].logins.contains(&"github-you".to_owned()), "the older link is kept: {:?}", a.apps[0].logins);
+        assert_eq!(a.app_of(&you("s9")).map(|x| x.client_id.as_str()), Some("B"), "exact beats name-only");
+        // Another login that reuses the name on that computer is not the linked one by id, and
+        // falls back to the older name-only link rather than to B.
+        assert_eq!(a.app_of(&you("s10")).map(|x| x.client_id.as_str()), Some("A"));
+        // Computer one, back again, still has its link.
+        a.scope = Some(Scope { host: "one".into(), generation: 1, project: "p".into() });
+        assert_eq!(a.app_of(&you("s1")).map(|x| x.client_id.as_str()), Some("A"));
     }
 
     /// The visibility chosen on the form is what the App is made with, and is kept on it.
