@@ -1145,6 +1145,11 @@ impl Accounts {
         if self.checking.iter().any(|id| id == client_id) || self.app_mut(client_id).is_none() {
             return;
         }
+        // The demo never reaches GitHub, as the automatic check doesn't either.
+        if self.on_demo {
+            self.error = Some("This is the demo computer, so nothing was asked of GitHub.".into());
+            return;
+        }
         self.checking.push(client_id.to_owned());
         self.error = None;
         let endpoints = Endpoints::from_env();
@@ -1653,6 +1658,24 @@ mod tests {
         // Computer one, back again, still has its link.
         a.scope = Some(Scope { host: "one".into(), generation: 1, project: "p".into() });
         assert_eq!(a.app_of(&you("s1")).map(|x| x.client_id.as_str()), Some("A"));
+    }
+
+    /// *Check again* asks GitHub whether an App still exists: never from the demo, which has no
+    /// GitHub to ask (the automatic check already skips it).
+    #[test]
+    fn check_again_never_reaches_github_from_the_demo() {
+        let mut jobs = Jobs::<Update>::new();
+        jobs.set_inline(true);
+        let demo = Env { demo: true, ..env(project("demo", 1)) };
+        let mut a = Accounts::default();
+        a.show(&demo, &[app("A", "", "ready", false)], &mut jobs, |u| u);
+        jobs.drain();
+        a.sync_scope(&demo);
+        assert!(a.on_demo);
+        a.check_again(&mut jobs, |u| u, "A");
+        assert!(a.checking.is_empty(), "no check was started: {:?}", a.checking);
+        assert!(jobs.drain().is_empty(), "and nothing was sent");
+        assert!(a.error.as_deref().is_some_and(|e| e.contains("demo")), "{:?}", a.error);
     }
 
     /// The visibility chosen on the form is what the App is made with, and is kept on it.
