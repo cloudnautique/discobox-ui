@@ -228,3 +228,35 @@ fn a_box_written_name_is_plain_and_short_in_every_short_form() {
     trust.data["host"] = "evil\u{202E}.example\n".into();
     assert!(!trust.title().chars().any(|c| c.is_control() || c == '\u{202E}'), "{:?}", trust.title());
 }
+
+/// cx2:t79: the Activity step's controls are keyed by the request they were drawn for, so a press
+/// begun on one request can never land on another that takes their place.
+#[test]
+fn the_activity_steps_controls_are_keyed_by_their_request() {
+    let mut s = open_box("demo-worker-triage");
+    s.approvals.items_mut_for_test(|i| {
+        if i.key.id == "demo-request" {
+            i.data["sandboxId"] = "demo-worker-triage".into();
+        }
+    });
+    s.approvals.bump_revision();
+    let key = key_of(&s, "demo-request");
+    let rid = format!("{}-{}-{}", key.host, key.kind, key.id);
+    let mut rt = runtime(s);
+    for control in ["allow", "deny", "review"] {
+        assert!(rt.find(&format!("step-{control}")).is_none(), "no key shared by every request: {control}");
+        assert!(rt.find(&format!("step-{control}-{rid}")).is_some(), "step-{control}-{rid}");
+    }
+    // Another request taking the same place has controls of its own.
+    rt.state.approvals.items_mut_for_test(|i| {
+        if i.key.id == "demo-request" {
+            i.key.id = "demo-request-2".into();
+            i.data["id"] = "demo-request-2".into();
+        }
+    });
+    rt.state.approvals.bump_revision();
+    rt.invalidate();
+    rt.frame(1.0);
+    assert!(rt.find(&format!("step-allow-{rid}")).is_none(), "the old request's control is gone");
+    assert!(rt.find(&format!("step-allow-{}", rid.replace("demo-request", "demo-request-2"))).is_some());
+}

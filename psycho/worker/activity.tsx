@@ -13,8 +13,11 @@ function TimelineEntry({ st, last, animate }: { st: Step; last: boolean; animate
   const answer = (deny: boolean) => () =>
     r !== undefined && dispatch({ type: "approvals", action: { op: "answerInline", host: r.host, kind: r.kind, id: r.id, deny, shown: r.shown } });
   const busy = r?.busy !== undefined;
+  // Everything that answers is keyed by the request it was drawn for, as Home's card is, so a
+  // press begun on one request's controls can never land on the next one that takes their place.
+  const rid = r !== undefined ? `${r.host}-${r.kind}-${r.id}` : "none";
   return (
-    <row key={`step-${st.title}-${st.when}`} w="full" gap={14} align="stretch">
+    <row key={r !== undefined ? `step-request-${rid}` : `step-${st.title}-${st.when}`} w="full" gap={14} align="stretch">
       <col w={22} align="center" gap={4}>
         <ActivityMarker state={st.state} animate={animate} />
         {!last && <box w={1} grow={1} minH={14} fill="border" />}
@@ -34,9 +37,9 @@ function TimelineEntry({ st, last, animate }: { st: Step; last: boolean; animate
           <col w="full" pad={12} gap={10} radius={10} fill="selection" role="group" label={st.title}>
             {r.text !== "" && <text size={13} color="text-secondary" wrap>{r.text}</text>}
             <row gap={8} align="center">
-              {r.inline && <Button key="step-allow" variant="primary" disabled={busy} label={`Allow once: ${st.title}`} onPress={answer(false)} title="Allow once" />}
-              {r.inline && <Button key="step-deny" variant="ghost" disabled={busy} label={`Deny: ${st.title}`} onPress={answer(true)} title="Deny" />}
-              <Button key="step-review" variant={r.inline ? "secondary" : "primary"} disabled={busy}
+              {r.inline && <Button key={`step-allow-${rid}`} variant="primary" disabled={busy} label={`Allow once: ${st.title}`} onPress={answer(false)} title="Allow once" />}
+              {r.inline && <Button key={`step-deny-${rid}`} variant="ghost" disabled={busy} label={`Deny: ${st.title}`} onPress={answer(true)} title="Deny" />}
+              <Button key={`step-review-${rid}`} variant={r.inline ? "secondary" : "primary"} disabled={busy}
                 onPress={() => dispatch({ type: "shell", action: { what: "review", host: r.host, kind: r.kind, id: r.id } })} title="Review" />
               {busy && <text {...T.caption}>{r.busy === "deny" ? "Denying…" : "Allowing…"}</text>}
             </row>
