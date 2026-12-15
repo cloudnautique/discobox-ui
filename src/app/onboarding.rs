@@ -530,7 +530,9 @@ pub struct Onboarding {
     copying: bool,
     /// How the copy went, for the card.
     pub files_note: Option<String>,
-    proposal_reading: bool,
+    /// The proposal read in flight, by box, connection generation and attempt: only its own reply
+    /// settles it, and it is dropped when its connection or conversation changes.
+    proposal_reading: Option<(BoxRef, u64, u64)>,
     proposal_next: f64,
     /// *Create it* is under way.
     pub creating: bool,
@@ -942,7 +944,7 @@ impl State {
     fn reset_conversation(&mut self) {
         let o = &mut self.shell.onboarding;
         o.drafts = Drafts::default();
-        o.proposal_reading = false;
+        o.proposal_reading = None;
         o.proposal_next = 0.0;
         o.files_note = None;
         o.seen_request = false;
@@ -1111,8 +1113,17 @@ impl State {
                 self.refresh_host(&agent.host);
             }
         }
+        // A read whose connection has ended or whose conversation has moved on will never be
+        // answered to any use (its reply is dropped): forget it so a new one can start.
+        let live = self.host(&agent.host).map(|h| h.generation);
+        let attempt_now = self.shell.onboarding.attempt;
+        if let Some((target, generation, attempt)) = self.shell.onboarding.proposal_reading.clone()
+            && (Some(generation) != live || attempt != attempt_now || target != agent)
+        {
+            self.shell.onboarding.proposal_reading = None;
+        }
         let o = &self.shell.onboarding;
-        if o.proposal_reading || o.proposal_next > now || o.created.is_some() {
+        if o.proposal_reading.is_some() || o.proposal_next > now || o.created.is_some() {
             return;
         }
         let Some(h) = self.host(&agent.host) else { return };
@@ -1124,7 +1135,7 @@ impl State {
             Access { client: h.client.clone(), project, sandbox: agent.id.clone(), progress: Arc::new(|_| {}) };
         let generation = h.generation;
         let attempt = self.shell.onboarding.attempt;
-        self.shell.onboarding.proposal_reading = true;
+        self.shell.onboarding.proposal_reading = Some((agent.clone(), generation, attempt));
         self.shell.onboarding.proposal_next = now + PROPOSAL_EVERY;
         self.jobs.spawn(move || {
             let result = crate::net::transport::runtime().block_on(read_proposal(access));
@@ -1133,6 +1144,10 @@ impl State {
     }
 
     pub(super) fn apply_proposal(&mut self, reply: ProposalReply) {
+        // The reply settles the read it answers, whether or not it is still wanted.
+        if self.shell.onboarding.proposal_reading == Some((reply.target.clone(), reply.generation, reply.attempt)) {
+            self.shell.onboarding.proposal_reading = None;
+        }
         let current = self.host(&reply.target.host).map(|h| h.generation);
         if current != Some(reply.generation) {
             return;
@@ -1144,7 +1159,6 @@ impl State {
             return;
         }
         let o = &mut self.shell.onboarding;
-        o.proposal_reading = false;
         // A file that isn't a proposal yet (half written) leaves what was shown.
         match reply.result {
             Ok((found, trail, drafts)) => {
@@ -1533,6 +1547,13 @@ mod tests {
         reply_for(s, agent, s.shell.onboarding.attempt, found)
     }
 
+    impl ProposalReply {
+        fn with_generation(mut self, generation: u64) -> Self {
+            self.generation = generation;
+            self
+        }
+    }
+
     fn reply_for(s: &State, target: BoxRef, attempt: u64, found: Option<Proposal>) -> ProposalReply {
         let generation = s.hosts[0].generation;
         ProposalReply { target, generation, attempt, result: Ok((found, String::new(), Default::default())) }
@@ -1692,6 +1713,41 @@ mod tests {
 
     fn ready() -> Proposal {
         Proposal::parse(r#"{"name":"m","repo":"a/b","job":"j","ready":true}"#).unwrap()
+    }
+
+    /// A reconnect while a proposal read is in flight drops that read's reply; the marker for it
+    /// must go too, or polling stops for good (in this conversation and the next).
+    #[test]
+    fn a_reconnect_during_a_proposal_read_does_not_stop_proposal_polling() {
+        let mut s = State::new(vec![crate::hosts::demo()], Prefs::default());
+        s.jobs.set_inline(true);
+        s.connect_all();
+        s.tick(0.0);
+        s.tick(0.0);
+        let id = s.hosts[0].boxes.iter().find(|b| b.has_running_runtime()).expect("a running box").id.clone();
+        let agent = BoxRef::new("demo", &id);
+        s.set_onboarding_agent(&agent);
+        let (generation, attempt) = (s.hosts[0].generation, s.shell.onboarding.attempt);
+        // A read is in flight on this connection...
+        s.shell.onboarding.proposal_reading = Some((agent.clone(), generation, attempt));
+        // ...and the computer reconnects before it answers.
+        s.hosts[0].generation += 1;
+        s.apply_proposal(reply_for(&s, agent.clone(), attempt, None).with_generation(generation));
+        assert_eq!(s.hosts[0].generation, generation + 1);
+        // Its reply is dropped as stale, yet polling goes on: the next tick reads again.
+        s.tick_onboarding(1_000.0);
+        let reading = s.shell.onboarding.proposal_reading.clone();
+        assert_eq!(
+            reading,
+            Some((agent, generation + 1, attempt)),
+            "a read on the new connection started: {reading:?}"
+        );
+        // Even if its reply never comes at all, the marker of a read on an ended connection goes.
+        let agent = s.shell.onboarding.agent.clone().unwrap();
+        s.shell.onboarding.proposal_reading = Some((agent.clone(), generation, attempt));
+        s.shell.onboarding.proposal_next = 0.0;
+        s.tick_onboarding(2_000.0);
+        assert_eq!(s.shell.onboarding.proposal_reading, Some((agent, generation + 1, attempt)));
     }
 
     /// A proposal read on one box, then the conversation moves to another: nothing of the first
