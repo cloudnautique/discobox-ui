@@ -208,6 +208,8 @@ pub enum Action {
     HomeRecognise {
         ids: Vec<BoxKey>,
     },
+    /// *Show N more* under the feed: all its rows show until Home is left.
+    HomeFeedMore {},
     /// A tick beside a manager in that list.
     HomeRecogniseToggle {
         key: BoxKey,

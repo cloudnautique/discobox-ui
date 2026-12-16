@@ -11,13 +11,19 @@ use crate::cx::{Cx, View};
 use std::collections::{HashMap, VecDeque};
 
 mod feed;
+mod fold;
+#[cfg(test)]
+mod fold_tests;
 #[cfg(test)]
 mod tests;
 
 use feed::Seen;
-pub use feed::{FeedEntry, agent_state, totals};
+pub use feed::{FeedEntry, FeedKind, agent_state, totals};
+pub use fold::{FeedOutcome, Known, fold};
 
-pub const FEED_LIMIT: usize = 50;
+/// Raw entries kept. One box can use many entries for one row of the folded feed, and the
+/// 24-hour bars and the briefing count them all.
+pub const FEED_LIMIT: usize = 500;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Credential {
@@ -47,6 +53,8 @@ pub struct Home {
     since: Option<f64>,
     /// Home was showing at the last tick.
     showing: bool,
+    /// *Show N more* was pressed: the whole folded feed shows until Home is left.
+    feed_open: bool,
 }
 
 /// What a box's agent is doing, in a word: *working*, *done*, *idle*, *waiting* or *stopped*, or
@@ -59,6 +67,15 @@ impl Home {
     /// Credentials of a computer's GitHub secrets, as last read.
     pub fn credentials(&self, host: &str) -> Option<&Vec<Credential>> {
         self.credentials.get(host)
+    }
+
+    /// *Show N more* was pressed on this visit.
+    pub fn feed_open(&self) -> bool {
+        self.feed_open
+    }
+
+    pub fn open_feed(&mut self) {
+        self.feed_open = true;
     }
 
     /// The time Home was last looked at before this visit.
@@ -84,14 +101,19 @@ impl Home {
     /// The first listing is only remembered.
     pub fn observe_boxes(&mut self, v: &View, host: &str, wall: f64) {
         let Some(h) = v.host(host) else { return };
-        let after: HashMap<String, Seen> = h.boxes().iter().map(|b| (b.id.clone(), feed::seen(b, wall))).collect();
+        let before = self.seen.get(host);
+        let after: HashMap<String, Seen> = h
+            .boxes()
+            .iter()
+            .map(|b| (b.id.clone(), feed::carry(before.and_then(|m| m.get(&b.id)), feed::seen(b, wall))))
+            .collect();
         let lines = match self.seen.get(host) {
             Some(before) => feed::changes(before, h.boxes(), wall),
             None => Vec::new(),
         };
         self.seen.insert(host.to_owned(), after);
-        for (box_id, text) in lines {
-            self.push(FeedEntry { at: wall, host: host.to_owned(), text, box_id });
+        for (box_id, kind, title) in lines {
+            self.push(FeedEntry::new(wall, host, Some(box_id), kind, &title));
         }
     }
 
@@ -103,12 +125,10 @@ impl Home {
         if let (Some(Some(before)), Some((path, title))) = (known.as_ref(), newest)
             && before != path
         {
-            let text = format!("Report: {title}");
-            self.push(FeedEntry { at: wall, host: target.host.clone(), text, box_id: Some(target.id.clone()) });
+            self.push(FeedEntry::new(wall, &target.host, Some(target.id.clone()), FeedKind::Report, title));
         }
         if let (Some(None), Some((_, title))) = (known, newest) {
-            let text = format!("Report: {title}");
-            self.push(FeedEntry { at: wall, host: target.host.clone(), text, box_id: Some(target.id.clone()) });
+            self.push(FeedEntry::new(wall, &target.host, Some(target.id.clone()), FeedKind::Report, title));
         }
     }
 
@@ -165,6 +185,7 @@ impl Home {
             return false;
         }
         self.showing = showing;
+        self.feed_open = false;
         if showing {
             self.since = v.prefs.home_last_viewed_at;
         }
@@ -174,7 +195,7 @@ impl Home {
 
     /// Adds a feed entry, for tests and snap scenes.
     pub fn push_entry(&mut self, host: &str, box_id: Option<&str>, text: &str, at: f64) {
-        self.push(FeedEntry { at, host: host.to_owned(), text: text.to_owned(), box_id: box_id.map(str::to_owned) });
+        self.push(FeedEntry::from_text(at, host, box_id.map(str::to_owned), text));
     }
 
     /// Replaces what is known of a computer's credentials (tests).

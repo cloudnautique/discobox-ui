@@ -57,7 +57,7 @@ fn the_feed_starts_empty_then_says_what_changed_between_listings() {
 }
 
 /// A box whose activity report goes stale is not a box that changed: the feed doesn't log
-/// a move to or from `unavailable`, only the real change after it.
+/// a move to or from `unavailable`, only the real change after it (compared with the last real state).
 #[test]
 fn a_stale_activity_report_does_not_flap_the_feed() {
     let mut s = demo_with_inline_jobs();
@@ -86,7 +86,7 @@ fn a_stale_activity_report_does_not_flap_the_feed() {
 fn an_agent_going_to_work_is_in_the_feed() {
     let mut s = demo_with_inline_jobs();
     s.home = Home::default();
-    // Idle first: a box with no report yet is `unavailable`, and a move from that isn't news.
+    // Idle first, then working.
     let mut h = s.edit_host_inventory("demo").unwrap();
     let i = h.boxes().iter().position(|b| b.id == "demo-manager").unwrap();
     h.boxes_mut()[i].runtime.agent_status = Some(serde_json::json!(
@@ -124,13 +124,14 @@ fn the_feed_is_newest_first_whatever_order_entries_arrive_in() {
 }
 
 #[test]
-fn the_feed_keeps_the_last_fifty_newest_first() {
+fn the_feed_keeps_the_last_five_hundred_newest_first() {
     let mut s = demo_with_inline_jobs();
-    for i in 0..60 {
-        s.push_home_feed_for_test("demo", &format!("entry {i}"), f64::from(i));
+    assert_eq!(FEED_LIMIT, 500, "one box can use many entries for one folded row");
+    for i in 0..FEED_LIMIT + 10 {
+        s.push_home_feed_for_test("demo", &format!("entry {i}"), i as f64);
     }
     assert_eq!(s.home.feed.len(), FEED_LIMIT);
-    assert_eq!(s.home.feed.front().unwrap().text, "entry 59");
+    assert_eq!(s.home.feed.front().unwrap().text, format!("entry {}", FEED_LIMIT + 9));
     assert_eq!(s.home.feed.back().unwrap().text, "entry 10");
 }
 
@@ -200,6 +201,22 @@ fn review_selects_the_held_boxes_and_starts_none_of_them() {
 }
 
 #[test]
+fn show_more_lasts_until_home_is_left() {
+    let mut s = demo_with_inline_jobs();
+    s.open_home();
+    s.tick_home(100.0);
+    s.home.open_feed();
+    assert!(s.home.feed_open());
+    s.tick_home(150.0);
+    assert!(s.home.feed_open(), "staying on Home keeps it open");
+    s.select(BoxRef::new("demo", "demo-ui"));
+    s.tick_home(200.0);
+    s.open_home();
+    s.tick_home(300.0);
+    assert!(!s.home.feed_open(), "a new visit starts folded");
+}
+
+#[test]
 fn home_last_viewed_at_is_kept_when_home_is_left_and_read_when_it_opens() {
     let mut s = demo_with_inline_jobs();
     // The window opens on Home: leave it first, so opening it is a new visit.
@@ -219,4 +236,62 @@ fn home_last_viewed_at_is_kept_when_home_is_left_and_read_when_it_opens() {
     // Kept under discobox-ui's name.
     let saved = serde_json::to_value(&s.prefs).unwrap();
     assert_eq!(saved["homeLastViewedAt"], 300.0);
+}
+
+fn working(s: &mut State, id: &str, state: Option<&str>) {
+    let mut h = s.edit_host_inventory("demo").unwrap();
+    let i = h.boxes().iter().position(|b| b.id == id).unwrap();
+    h.boxes_mut()[i].runtime.agent_status = state.map(|state| {
+        serde_json::json!({"sessions":[{"primary":true,"execStatus":"running","programStatus":{"state":state}}]})
+    });
+}
+
+/// A change made while the report was lost is still a change: working, report lost, stopped
+/// reads *went to stopped*, so Home doesn't keep saying the box is working.
+#[test]
+fn a_change_through_a_lost_report_is_still_in_the_feed() {
+    let mut s = demo_with_inline_jobs();
+    s.home = Home::default();
+    working(&mut s, "demo-manager", Some("working"));
+    s.observe_home_boxes("demo", 100.0);
+    working(&mut s, "demo-manager", None);
+    s.observe_home_boxes("demo", 200.0);
+    assert!(s.home.feed.is_empty(), "a lost report is not news: {:?}", s.home.feed);
+    s.edit_host_inventory("demo")
+        .unwrap()
+        .boxes_mut()
+        .iter_mut()
+        .find(|b| b.id == "demo-manager")
+        .unwrap()
+        .runtime
+        .runtime_state = Some("stopped".into());
+    s.observe_home_boxes("demo", 300.0);
+    assert_eq!(s.home.feed.front().map(|e| e.text.as_str()), Some("terraform-manager went to stopped"));
+}
+
+/// A box with no report yet that then works is shown working.
+#[test]
+fn a_box_with_no_report_yet_that_starts_working_is_in_the_feed() {
+    let mut s = demo_with_inline_jobs();
+    s.home = Home::default();
+    working(&mut s, "demo-manager", None);
+    s.observe_home_boxes("demo", 100.0);
+    working(&mut s, "demo-manager", Some("working"));
+    s.observe_home_boxes("demo", 200.0);
+    assert_eq!(s.home.feed.front().map(|e| e.text.as_str()), Some("terraform-manager went to working"));
+}
+
+/// A box made and already failed between two listings (a laptop that slept) is named with its
+/// state, not only *created*.
+#[test]
+fn a_box_first_seen_already_failed_is_named() {
+    let mut s = demo_with_inline_jobs();
+    s.home = Home::default();
+    s.observe_home_boxes("demo", 100.0);
+    s.edit_host_inventory("demo").unwrap().boxes_mut().extend(boxes(
+        r#"[{"id":"late","displayName":"Late worker","runtime":{"state":"failed","errorMessage":"no"}}]"#,
+    ));
+    s.observe_home_boxes("demo", 200.0);
+    let texts: Vec<&str> = s.home.feed.iter().map(|e| e.text.as_str()).collect();
+    assert_eq!(texts, ["Late worker went to failed", "Late worker created"]);
 }

@@ -8,7 +8,7 @@ use crate::app::State;
 use crate::app::{BoxRef, Host};
 use crate::features::harness::Health;
 use crate::features::harness::Outcome;
-use crate::features::home::{agent_state, totals};
+use crate::features::home::{FeedKind, agent_state, totals};
 use crate::features::managers;
 use crate::model::Sandbox;
 use crate::resources::{Sort, bytes};
@@ -353,20 +353,6 @@ pub(super) fn computers(s: &State) -> Vec<HomeComputer> {
         .collect()
 }
 
-pub(super) fn feed(s: &State, wall: f64) -> Vec<HomeFeedRow> {
-    let since = s.home.since();
-    s.home
-        .feed()
-        .iter()
-        .filter(|e| s.scoped_hosts().any(|h| h.id() == e.host))
-        .map(|e| HomeFeedRow {
-            text: e.text.clone(),
-            when: short_ago((wall - e.at).max(0.0) as i64),
-            new: since.is_none_or(|since| e.at > since),
-        })
-        .collect()
-}
-
 /// Home's width, beside the sidebar, at which the feed and the computers sit side by side: a
 /// 1100 px window with the sidebar showing.
 pub const WIDE: f32 = 860.0;
@@ -394,9 +380,9 @@ pub fn model(s: &State, width: f32, animate: bool) -> HomeModel {
     let day = 86_400.0;
     let (mut done, mut reports) = (0, 0);
     for e in s.home.feed().iter().filter(|e| e.at >= wall - day && s.scoped_hosts().any(|h| h.id() == e.host)) {
-        if e.text.ends_with(" went to done") {
+        if e.kind == FeedKind::State("done".into()) {
             done += 1;
-        } else if e.text.starts_with("Report: ") {
+        } else if e.kind == FeedKind::Report {
             reports += 1;
         }
     }
@@ -418,7 +404,9 @@ pub fn model(s: &State, width: f32, animate: bool) -> HomeModel {
         answered,
         more,
         managers,
-        feed: feed(s, wall),
+        feed: super::feed::rows(s, wall),
+        feed_shown: if width >= WIDE { 6 } else { 3 },
+        feed_open: s.home.feed_open(),
         computers: computers(s),
         resume: s.onboarding_box().is_some(),
         wide: width >= WIDE,
@@ -430,6 +418,7 @@ pub fn model(s: &State, width: f32, animate: bool) -> HomeModel {
 pub fn apply(s: &mut State, action: Action) {
     match action {
         Action::HomeReview { host } => s.review_held_boxes(&host),
+        Action::HomeFeedMore {} => s.home.open_feed(),
         Action::HomeRecognise { ids } => s.recognise_managers(ids.into_iter().map(|k| (k.host, k.id)).collect()),
         Action::HomeRecogniseToggle { key } => s.toggle_recognise_manager(key.host, key.id),
         _ => {}

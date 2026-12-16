@@ -38,12 +38,13 @@ fn first_run_and_no_harness_have_their_own_lines() {
 }
 
 fn at(hours_ago: f64, host: &str, box_id: &str) -> FeedEntry {
-    FeedEntry {
-        at: 100_000.0 - hours_ago * 3_600.0,
-        host: host.into(),
-        text: String::new(),
-        box_id: Some(box_id.into()),
-    }
+    FeedEntry::new(
+        100_000.0 - hours_ago * 3_600.0,
+        host,
+        Some(box_id.into()),
+        crate::features::home::FeedKind::Created,
+        box_id,
+    )
 }
 
 #[test]

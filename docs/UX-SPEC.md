@@ -1546,7 +1546,6 @@ The strings the Act 4 visual direction (`docs/design/act4/DESIGN.md`) added or c
   - First run: *Let’s set up your first manager.* (the existing first-run content follows).
   - Loading and unreadable: no briefing.
 - Home sections: *Your managers* (was *Managers*), *Since you were here* — *Since yesterday* when the last visit was yesterday — and *Your computers*.
-- With nothing new in the feed, it shows the last four events in `text-secondary`.
 - The page is one column below 860 wide, managers first; otherwise managers on the left, the feed and the computers on the right.
 
 ### 9.2 Home: the needs-you card
@@ -1591,7 +1590,7 @@ The strings the Act 4 visual direction (`docs/design/act4/DESIGN.md`) added or c
 
 ### 9.6 Home: the two columns end on the same line
 
-- In the wide layout (the window is 860 or more wide, as before) the columns stretch to one height: the last manager card on the left and the last computer card on the right grow to fill, so both columns end on the same line, whether there are one or three managers and one or two computers. Content stays at the top of a card that has grown. Stacked below 860, nothing stretches.
+- Replaced by Act 5 (§10.1): cards end where their content ends, and the shorter column simply ends.
 
 ### 9.7 Settings ▸ Credentials ▸ GitHub: several apps, start over, a deleted app
 
@@ -1623,6 +1622,20 @@ The strings the Act 4 visual direction (`docs/design/act4/DESIGN.md`) added or c
 ## 10. New shell: Act 5 copy
 
 The strings and rules Act 5 (`docs/design/act5/SPEC.md`) adds, verbatim.
+
+### 10.1 Home under load: the feed
+
+- No card stretches: a manager card and a computer card are as tall as their content, and the columns align at the top.
+- *Since you were here* is one row per box, with the first outcome that applies, dated by the change that gave it:
+  - *{name} failed* (`alert`) when its latest state is *failed*; *{name} is waiting for you* (`bell`) when *waiting*; *{name} is working* (`activity`) when *working*.
+  - *{name} finished* (`check`) when it went to *done* at any point.
+  - *{manager} wrote {title}* (`doc`) for a manager’s new report; a manager’s reports are one row.
+  - *{name} deleted* (`x`) when it was deleted with none of the above.
+- A second line when there is something to add: *by {agent}*, *by {agent}, then archived* (*then archived* alone when the agent isn’t known), *and 1 earlier report* / *and {N} earlier reports*.
+- Boxes that only were created, started, stopped, went idle or were archived are one last row: *{N} other boxes started or stopped* (*1 other box started or stopped*), dated by the newest of them.
+- Six rows (three in one column), the roll-up kept as the last one shown, then *Show {N} more*, which opens the rest in place until Home is left.
+- A new row’s icon is `accent`, a seen one’s `text-secondary`; only the name or title is semibold.
+- A row opens its box, or a manager’s Reports for a report. A row for a box that is gone, and the roll-up, are not buttons.
 
 ### 10.3 Agent icons
 

@@ -3,16 +3,17 @@
 // were here, and your computers. Before the first manager, the way in (copy verbatim from the
 // prototype's setup.tsx, minus its demo-only "Start over").
 import { dispatch } from "@app";
-import type { Child } from "@rune/ui";
+import type { Child, IconName } from "@rune/ui";
 import type { BoxItem, BriefingRun, HomeComputer, HomeFeedRow, HomeGo, HomeManager, HomeModel, HomeNeed, HomeWorker, NeedCard, AnsweredCard } from "../model";
 import { Heading, T } from "../kit/text";
 import { Button, Link } from "../kit/buttons";
 import { Card } from "../kit/cards";
 import { Toggle } from "../kit/form";
 import { Note } from "../kit/notes";
-import { Dot, Light, boxAttention, boxRunning } from "../kit/indicators";
+import { Light, boxAttention, boxRunning } from "../kit/indicators";
 import { FirstRunStep, Hairline, Header } from "../kit/rows";
 import { Avatar } from "../kit/avatar";
+import { OutcomeRow } from "../kit/feed";
 
 /** A box's light, as the sidebar draws it (`lightOf` in sidebar.tsx). */
 function lightOf(b: BoxItem): "attention" | "working" | "done" | "idle" {
@@ -198,11 +199,11 @@ function ActivityBars({ g }: { g: HomeManager }) {
 }
 
 /** A manager: its status, its latest report and its workers. The card opens it. */
-function ManagerCard({ g, animate, fill }: { g: HomeManager; animate: boolean; fill: boolean }) {
+function ManagerCard({ g, animate }: { g: HomeManager; animate: boolean }) {
   const k = `home-manager-${g.key.host}-${g.key.box}`;
   const status = [g.stopped ? "Stopped" : g.item.lifecycleTitle, g.next].filter((x) => x !== undefined).join(" · ");
   return (
-    <col key={k} w="full" {...(fill ? { grow: 1 } : {})} radius={14} fill="surface" pad={18} gap={12} shadow="card"
+    <col key={k} w="full" radius={14} fill="surface" pad={18} gap={12} shadow="card"
       role="button" label={g.name} focusable cursor="pointer" hover="hover"
       onPress={() => dispatch({ type: "selectBox", key: g.key, shift: false, add: false })}>
       <row w="full" gap={12} align="center">
@@ -233,38 +234,50 @@ function ManagerCard({ g, animate, fill }: { g: HomeManager; animate: boolean; f
   );
 }
 
-function Feed(p: { feed: HomeFeedRow[]; title: string; wide: boolean }) {
-  // With nothing new, the last four events, quietly.
-  const quiet = !p.feed.some((e) => e.new);
-  const feed = quiet ? p.feed.slice(0, 4) : p.feed;
+/** Outcomes, one row per box: the icon is `accent` while new, only the name or title is semibold.
+ * Six rows (three in one column), the roll-up last; *Show N more* opens the rest in place. */
+function Feed(p: { feed: HomeFeedRow[]; title: string; shown: number; open: boolean }) {
+  const rows = p.feed;
+  const last = rows[rows.length - 1];
+  const rollup = last !== undefined && last.icon === "services";
+  const visible = p.open || rows.length <= p.shown ? rows : rollup ? [...rows.slice(0, p.shown - 1), last] : rows.slice(0, p.shown);
+  const hidden = rows.length - visible.length;
   return (
     <col key="home-feed" w="full" gap={8}>
       <Heading variant="with-action" tall>{p.title}</Heading>
       <Card variant="raised" pad={14} gap={2}>
-        {feed.length === 0 && <text {...T.caption}>Nothing since you were here.</text>}
-        {feed.map((e, i) => (
-          <row key={`home-feed-${i}`} w="full" h={30} gap={10} align="center">
-            <row w={28} h={28} radius={8} center fill="selection">
-              {e.new ? <Dot color="accent" size={6} /> : <text {...T.caption} color="text-tertiary">·</text>}
-            </row>
-            <text size={13} color={quiet ? "text-secondary" : "text"} weight={e.new ? 600 : 400} grow={1} minW={0} noWrap truncate>{e.text}</text>
-            <text {...T.caption} noWrap>{e.when}</text>
-          </row>
+        {rows.length === 0 && <text {...T.caption}>Nothing since you were here.</text>}
+        {visible.map((e) => (
+          <OutcomeRow k={`home-feed-${e.key}`} icon={e.icon as IconName} lead={e.lead} strong={e.strong} rest={e.rest} sub={e.sub} when={e.when} fresh={e.new}
+            onPress={e.go !== undefined ? feedGo(e.go) : undefined} />
         ))}
+        {hidden > 0 && (
+          <row w="full" pl={38} pt={4}><Link k="home-feed-more" onPress={() => dispatch({ type: "homeFeedMore" })}>{`Show ${hidden} more`}</Link></row>
+        )}
       </Card>
     </col>
   );
 }
 
+function feedGo(g: HomeGo) {
+  if (g.to === "managerReports") {
+    return () => {
+      dispatch({ type: "selectBox", key: g.key, shift: false, add: false });
+      dispatch({ type: "shell", action: { what: "managerTab", tab: "reports" } });
+    };
+  }
+  return go(g);
+}
+
 function Computers(p: { computers: HomeComputer[]; wide: boolean }) {
   const computers = p.computers;
   return (
-    <col key="home-computers" w="full" gap={8} {...(p.wide ? { grow: 1 } : {})}>
+    <col key="home-computers" w="full" gap={8}>
       <Heading variant="with-action">Your computers</Heading>
-      {computers.length === 0 && <Card variant="raised" pad={12} grow={p.wide}><text {...T.caption}>No computer is connected.</text></Card>}
-      {computers.map((c, i) => (
-        <col key={`home-computer-${c.host}`} w="full" {...(p.wide && i === computers.length - 1 ? { grow: 1 } : {})}>
-          <Card variant="raised" pad={12} gap={4} grow={p.wide && i === computers.length - 1}>
+      {computers.length === 0 && <Card variant="raised" pad={12}><text {...T.caption}>No computer is connected.</text></Card>}
+      {computers.map((c) => (
+        <col key={`home-computer-${c.host}`} w="full">
+          <Card variant="raised" pad={12} gap={4}>
             <row w="full" gap={8} align="center">
               <text size={13} weight={600} color="text" grow={1} minW={0} noWrap truncate>{c.name}</text>
               <text {...T.caption} noWrap>{c.counts}</text>
@@ -322,14 +335,14 @@ export function home(_view: unknown, m: HomeModel) {
       ? <Button key="home-new-manager" variant="secondary" onPress={newManager} title="New manager" />
       : undefined;
   const managers = (
-    <col key="home-managers" w="full" gap={8} {...(m.wide ? { grow: 1 } : {})}>
+    <col key="home-managers" w="full" gap={8}>
       <Heading variant="with-action" right={ask} tall>Your managers</Heading>
-      {m.managers.map((g, i) => <ManagerCard g={g} animate={m.animate} fill={m.wide && i === m.managers.length - 1} />)}
+      {m.managers.map((g) => <ManagerCard g={g} animate={m.animate} />)}
     </col>
   );
   const side = (
-    <col key="home-side" w="full" gap={20} {...(m.wide ? { grow: 1 } : {})}>
-      <Feed feed={m.feed} title={m.feedTitle} wide={m.wide} />
+    <col key="home-side" w="full" gap={20}>
+      <Feed feed={m.feed} title={m.feedTitle} shown={m.feedShown} open={m.feedOpen} />
       <Computers computers={m.computers} wide={m.wide} />
     </col>
   );
@@ -346,7 +359,7 @@ export function home(_view: unknown, m: HomeModel) {
         )}
         <Needs needs={m.needs.filter((n) => n.go.to !== "request")} heading={m.card === undefined && m.answered === undefined} />
         {m.wide ? (
-          <row key="home-columns" w="full" gap={20} align="stretch">
+          <row key="home-columns" w="full" gap={20} align="start">
             <col w={1} grow={5} minW={0}>{managers}</col>
             <col w={1} grow={4} minW={0}>{side}</col>
           </row>

@@ -143,16 +143,23 @@ fn scene_home_feed_marks_what_came_after_the_last_visit() {
     let mut s = home_ready();
     let now = crate::activity::now();
     s.push_home_feed_for_test("demo", "Old box deleted", now - 3_600.0);
-    s.push_home_feed_for_test("demo", "Triage 4 new issues went to working", now - 120.0);
+    s.push_home_feed_box_for_test("demo", "demo-worker-triage", "Triage 4 new issues went to working", now - 120.0);
     s.home.set_since(Some(now - 600.0));
     let m = super::home::model(&s, 1000.0, false);
-    let row = |t: &str| m.feed.iter().find(|r| r.text == t).unwrap().clone();
-    assert!(row("Triage 4 new issues went to working").new);
-    assert_eq!(row("Triage 4 new issues went to working").when, "2 min");
-    assert!(!row("Old box deleted").new);
+    let row = |t: &str| m.feed.iter().find(|r| r.strong.as_deref() == Some(t)).unwrap().clone();
+    let triage = row("Triage 4 new issues");
+    assert!(triage.new);
+    assert_eq!(
+        (triage.icon.as_str(), triage.rest.as_deref(), triage.when.as_str()),
+        ("activity", Some(" is working"), "2 min")
+    );
+    assert!(matches!(triage.go, Some(super::home::HomeGo::Box { .. })));
+    let old = row("Old box");
+    assert!(!old.new);
+    assert!(old.go.is_none(), "a box that is gone isn't a button");
     let a11y = scene(s);
-    says(&a11y, &["Triage 4 new issues went to working", "2 min", "Old box deleted", "1 hr"]);
-    never_says(&a11y, &["Nothing since you were here."]);
+    says(&a11y, &["Triage 4 new issues is working", "2 min", "Old box deleted", "1 hr"]);
+    never_says(&a11y, &["Nothing since you were here.", "went to"]);
 }
 
 #[test]
@@ -258,57 +265,6 @@ fn home_puts_the_managers_beside_the_feed_and_computers_when_wide() {
     assert!(feed.0 > managers.0 + 300.0, "side by side: {managers:?} {feed:?}");
     let (managers, feed) = at(1000.0);
     assert!((feed.0 - managers.0).abs() < 20.0 && feed.1 > managers.1 + 40.0, "stacked: {managers:?} {feed:?}");
-}
-
-/// In a wide window the two columns end on the same line, whatever the number of managers and
-/// computers: the last card of each grows to fill. Stacked, nothing stretches.
-#[test]
-fn home_columns_end_on_the_same_line() {
-    let bottom = |rt: &Runtime<State>, key: &str| {
-        let r = rect_of(rt, key);
-        r[1] + r[3]
-    };
-    for (managers, labs) in [(1, 0), (3, 0), (1, 1), (3, 1)] {
-        for width in [1100.0_f32, 1500.0] {
-            let mut s = home_ready();
-            if let Some(mut h) = s.edit_host_inventory("demo") {
-                let template = h.boxes().iter().find(|b| crate::features::managers::is_manager(b)).cloned().unwrap();
-                for i in 1..managers {
-                    let mut m = template.clone();
-                    m.id = format!("extra-manager-{i}");
-                    m.display_name = format!("extra-manager-{i}");
-                    h.boxes_mut().push(m);
-                }
-            }
-            s.jobs.set_inline(true);
-            for lab in 0..labs {
-                let id = format!("lab{lab}");
-                s.hosts.add(crate::Host::new(
-                    &id,
-                    "Lab",
-                    "discobox://lab",
-                    false,
-                    crate::Arc::new(crate::DemoClient::new(false)),
-                ));
-                s.connect(&id);
-                s.tick(0.0);
-                s.tick(0.0);
-            }
-            let mut rt = Runtime::new(s, crate::ui::view, (width, 1100.0), Env::new(true, 1.0));
-            rt.frame(0.0);
-            rt.frame(0.25);
-            let cards: Vec<String> = rt
-                .elements()
-                .into_iter()
-                .filter_map(|e| e.key)
-                .filter(|k| k.starts_with("home-manager-") || k.starts_with("home-computer-"))
-                .collect();
-            let last_manager = cards.iter().rfind(|k| k.starts_with("home-manager-")).expect("a manager card");
-            let last_computer = cards.iter().rfind(|k| k.starts_with("home-computer-")).expect("a computer card");
-            let (a, b) = (bottom(&rt, last_manager), bottom(&rt, last_computer));
-            assert!((a - b).abs() < 1.0, "{managers} managers, {} computers, {width} wide: {a} vs {b}", 1 + labs);
-        }
-    }
 }
 
 /// Side by side, "Your managers" (its New manager button makes the row taller) and "Since you

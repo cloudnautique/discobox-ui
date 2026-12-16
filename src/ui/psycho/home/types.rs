@@ -58,6 +58,10 @@ pub enum HomeGo {
     Box {
         key: BoxKey,
     },
+    /// A manager's Reports page.
+    ManagerReports {
+        key: BoxKey,
+    },
     Harnesses {},
     /// *Recognise them*: the one-time question about managers this desktop didn't make.
     Recognise {},
@@ -190,16 +194,41 @@ pub fn activity_bars(
     (counts.iter().map(|c| (c * 100 / busiest) as u8).collect(), total)
 }
 
-/// One line of *Since you were here*.
+/// One row of *Since you were here*: a box's outcome, or the roll-up of the rest.
 #[derive(Clone, Debug, Hash, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct HomeFeedRow {
-    pub text: String,
+    /// Which row this is, whatever lands above it: the computer, the box (or the title for an
+    /// entry about none) and whether it is a report; `rollup` for the roll-up. A held press stays
+    /// on its row (docs/REVIEW.md P3).
+    pub key: String,
+    /// `alert`, `bell`, `activity`, `check`, `doc`, `x` or `services`.
+    pub icon: String,
+    /// *web-manager wrote *.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lead: Option<String>,
+    /// The name or title: the only semibold part.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub strong: Option<String>,
+    /// * finished*.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rest: Option<String>,
+    /// *by Codex, then archived*.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sub: Option<String>,
     /// *2 min*, *3 hr*.
     pub when: String,
     /// Newer than the last time Home was looked at.
     pub new: bool,
+    /// What the row opens; absent when there is nothing to open.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub go: Option<HomeGo>,
 }
 
 /// One computer under *Your computers*.
@@ -269,8 +298,12 @@ pub struct HomeModel {
     /// Requests besides the card: *N more need you*.
     pub more: usize,
     pub managers: Vec<HomeManager>,
-    /// Newest first.
+    /// Every folded row, newest first, the roll-up last.
     pub feed: Vec<HomeFeedRow>,
+    /// How many rows show before *Show N more*: 6, or 3 in one column.
+    pub feed_shown: usize,
+    /// *Show N more* was pressed: all of them show.
+    pub feed_open: bool,
     pub computers: Vec<HomeComputer>,
     /// A Getting started box already exists (found on the server): *Continue in Getting started*,
     /// not a new run through step 1.
