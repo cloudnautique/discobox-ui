@@ -71,7 +71,7 @@ Prototype: `shell.tsx`. Width 232. The window's only sidebar (the classic one is
    - **Bulk bar.** When two or more rows are picked (⌘/Ctrl-click adds or removes one, ⇧-click
      a range of the rows drawn; a folded section or manager is never reached), a card sits
      between the list and Setup, one line tall: *N selected*, *Select All* (every row drawn on
-     the picks' computer) and *Actions…* (a menu of what every picked box allows: *Start*,
+     the picks' computer; neither it nor a range takes the pinned *Current box*) and *Actions…* (a menu of what every picked box allows: *Start*,
      *Stop*, *Archive*, *Upgrade*, *Repair Selected…*); its tooltip is *⌘-click or ⇧-click to
      select boxes. Bulk actions apply to one computer at a time.* Each item opens the same confirmation sheet as the box menu.
      A picked row's own menu reads *<Action> N Selected Boxes…*; every other box menu (the

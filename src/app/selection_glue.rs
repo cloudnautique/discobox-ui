@@ -77,11 +77,9 @@ impl State {
     /// one computer at a time. That is the computer of the picks the bar was drawn for, else the
     /// active one, else the first shown.
     pub fn select_all_boxes(&mut self) {
-        // The drawn rows WITHOUT a pinned "Current box" row (#103 pins the selected box when
-        // search or filters hide it, archived or not). Classic left the pin out of Select All and
-        // ranges; once #103 lands, read its list of drawn rows without the pin here and in
-        // `box_rows_for` (#103 review, t7).
-        let shown = self.shell_rows();
+        // Without the pinned *Current box*: the search or filters left it out, and it may be
+        // archived (#103 review, t7).
+        let shown = self.sidebar_listing().matching();
         let host = self
             .visible_box_selection()
             .first()
@@ -93,9 +91,9 @@ impl State {
     }
 
     /// The boxes of one computer the sidebar draws, top to bottom, for a ⇧-click range. Like
-    /// Select All, a range must leave out a pinned "Current box" row (see `select_all_boxes`).
+    /// Select All, a range leaves out the pinned *Current box*.
     fn box_rows_for(&self, host: &str) -> Vec<BoxRef> {
-        self.shell_rows().into_iter().filter(|r| r.host == host).collect()
+        self.sidebar_listing().matching().into_iter().filter(|r| r.host == host).collect()
     }
 
     /// The boxes the sidebar draws right now, top to bottom: a collapsed section, a collapsed

@@ -42,8 +42,8 @@ pub struct Listing<'a> {
 }
 
 impl Listing<'_> {
-    /// The live boxes drawn, top to bottom, the pinned current box first: what the arrow keys and
-    /// a range walk. What is folded away is not there.
+    /// The live boxes drawn, top to bottom, the pinned current box first: what the arrow keys
+    /// walk. What is folded away is not there.
     pub fn drawn(&self) -> Vec<BoxRef> {
         let pin = self.current.iter().filter(|_| !self.current_listed);
         let mut rows: Vec<BoxRef> = pin.map(|(h, b)| BoxRef::new(h.id(), &b.id)).collect();
@@ -51,8 +51,8 @@ impl Listing<'_> {
         rows
     }
 
-    /// `drawn` without the pin: the boxes the search and filters let through. An action on *all*
-    /// of the list (Select All) starts here: the pin only says which box is open, and may be one
+    /// `drawn` without the pin: the boxes the search and filters let through. Select All
+    /// and a ⇧-click range start here: the pin only says which box is open, and may be one
     /// the person has just filtered out, or an archived one.
     pub fn matching(&self) -> Vec<BoxRef> {
         let mut rows = Vec::new();
