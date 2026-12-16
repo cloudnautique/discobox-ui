@@ -300,6 +300,22 @@ mod tests {
         );
     }
 
+    /// *18:00* today, *tomorrow 09:00*, a weekday within the week, else the date.
+    #[test]
+    fn until_says_today_tomorrow_a_weekday_or_the_date() {
+        use chrono::{Duration, Local, TimeZone};
+        let now = Local.with_ymd_and_hms(2026, 12, 16, 10, 0, 0).unwrap();
+        let at = |days: i64, h: u32| {
+            let d = (now + Duration::days(days)).date_naive().and_hms_opt(h, 0, 0).unwrap();
+            Local.from_local_datetime(&d).unwrap().timestamp() as f64
+        };
+        let now = now.timestamp() as f64;
+        assert_eq!(until(at(0, 18), now), "18:00");
+        assert_eq!(until(at(1, 9), now), "tomorrow 09:00");
+        assert_eq!(until(at(5, 9), now), "Mon 09:00");
+        assert_eq!(until(at(9, 9), now), "25 Dec 09:00");
+    }
+
     #[test]
     fn workers_go_waiting_failed_working_done_stopped() {
         let mut states = ["stopped", "done", "working", "idle", "failed", "waiting"];

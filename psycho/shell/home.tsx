@@ -318,7 +318,7 @@ function Computers(p: { computers: HomeComputer[]; open: boolean }) {
   return (
     <col key="home-computers" w="full" gap={8}>
       <Heading variant="with-action">Your computers</Heading>
-      <Card variant="raised" pad={6} gap={0}>
+      <Card key="home-computers-card" variant="raised" pad={6} gap={0}>
         {all.length === 0 && <row px={8} py={6}><text {...T.caption}>No computer is connected.</text></row>}
         {shown.map((c, i) => (
           <col key={`home-computer-${c.host}`} w="full">

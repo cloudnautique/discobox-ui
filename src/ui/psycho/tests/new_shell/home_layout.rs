@@ -1,51 +1,7 @@
 //! Home's managers, computers and widths (docs/design/act5/SPEC.md §3, rules 4 to 6).
 
+use super::home_fixtures::*;
 use super::*;
-
-fn drawn(s: State, size: (f32, f32)) -> Runtime<State> {
-    let mut rt = Runtime::new(s, crate::ui::view, size, Env::new(true, 1.0));
-    rt.frame(0.0);
-    rt.frame(0.25);
-    if let Some(error) = rt.state.psycho.script.error() {
-        panic!("script error: {error}");
-    }
-    rt
-}
-
-fn has(rt: &Runtime<State>, key: &str) -> bool {
-    rt.elements().into_iter().any(|e| e.key.as_deref() == Some(key) && !e.exiting)
-}
-
-/// Home with the sidebar hidden, so the window's width is Home's own.
-fn alone(mut s: State) -> State {
-    s.prefs.sidebar_visible = false;
-    s
-}
-
-/// The demo's terraform-manager (a worker working) and web-manager (a worker working) are active;
-/// docs, ops, qa and release (stopped) are quiet.
-fn six_managers() -> State {
-    let mut s = home_ready();
-    if let Some(mut h) = s.edit_host_inventory("demo") {
-        let manager = h.boxes().iter().find(|b| b.id == "demo-manager").cloned().unwrap();
-        let worker = h.boxes().iter().find(|b| b.id == "demo-worker-triage").cloned().unwrap();
-        for name in ["web", "docs", "ops", "qa", "release"] {
-            let mut m = manager.clone();
-            m.id = format!("{name}-manager");
-            m.display_name = format!("{name}-manager");
-            if name == "release" {
-                m.runtime.runtime_state = Some("stopped".into());
-            }
-            h.boxes_mut().push(m);
-        }
-        let mut w = worker;
-        w.id = "web-worker".into();
-        w.display_name = "Build the new shell".into();
-        w.parent_sandbox_id = Some("web-manager".into());
-        h.boxes_mut().push(w);
-    }
-    s
-}
 
 /// Six managers, two active, at 1500 wide: two cards side by side, four lines.
 #[test]
@@ -276,16 +232,6 @@ fn a_computer_with_only_failed_boxes_is_not_no_boxes() {
     assert!(demo.line.ends_with(" GiB") && !demo.line.contains("running"), "{}", demo.line);
 }
 
-/// The rect of the text `text` inside the element keyed `key`.
-fn text_in(rt: &Runtime<State>, key: &str, text: &str) -> [f32; 4] {
-    let all = rt.elements();
-    let row = all.iter().find(|e| e.key.as_deref() == Some(key) && !e.exiting).unwrap_or_else(|| panic!("{key}"));
-    all.iter()
-        .find(|e| e.path.starts_with(&row.path) && e.text.as_deref() == Some(text))
-        .unwrap_or_else(|| panic!("{text:?} in {key}"))
-        .rect
-}
-
 /// Board 16: a worker's whole name in the wide layout, as wide as where the card has room, and
 /// no dash column (review #106 M4).
 #[test]
@@ -297,9 +243,11 @@ fn a_worker_name_is_not_cut_in_the_wide_layout() {
     let (w, r) = (text_in(&wide, key, name), text_in(&roomy, key, name));
     assert!((w[2] - r[2]).abs() < 0.5, "cut to {} of {}", w[2], r[2]);
     let row = rect_of(&wide, key);
-    let dash = wide.elements().into_iter().any(|e| e.text.as_deref() == Some("\u{2014}") && {
-        let [x, y, ..] = e.rect;
-        x >= row[0] && x <= row[0] + row[2] && y >= row[1] && y <= row[1] + row[3]
+    let dash = wide.elements().into_iter().any(|e| {
+        e.text.as_deref() == Some("\u{2014}") && {
+            let [x, y, ..] = e.rect;
+            x >= row[0] && x <= row[0] + row[2] && y >= row[1] && y <= row[1] + row[3]
+        }
     });
     assert!(!dash, "no dash column");
 }
