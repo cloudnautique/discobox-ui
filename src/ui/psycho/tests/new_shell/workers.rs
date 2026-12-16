@@ -10,7 +10,7 @@ fn a_worker_opens_on_activity_and_other_boxes_keep_terminal_first() {
     let address = s.hosts[0].server_key();
     s.ledger.record(&address, "demo-manager", crate::ledger::Purpose::Manager);
     let a11y = scene(s);
-    says(&a11y, &["Activity", "Terminal", "Files", "What it did", "Asked to", "This box", "Open the terminal"]);
+    says(&a11y, &["Activity", "Terminal", "Files", "What it did", "Asked to", "This task", "Open the terminal"]);
     // A manager and a plain box have no Activity tab: they stay on their terminal.
     let manager = open_box("demo-manager");
     assert_eq!(manager.worker_tab(), None);
@@ -136,7 +136,7 @@ fn a_request_names_the_credential_it_would_use() {
     let mut named = item.clone();
     named.data["name"] = serde_json::json!("Your bank password");
     named.data["secretName"] = serde_json::json!("bank");
-    assert_eq!(home::credential_phrase(&s.home, &named), "GitHub", "the box's words are not used");
+    assert_eq!(home::credential_phrase(&s.home, &named), "GitHub", "the task's words are not used");
     // The demo reads the credentials by itself while the card shows.
     let mut s = inline_state();
     for t in 6..12 {

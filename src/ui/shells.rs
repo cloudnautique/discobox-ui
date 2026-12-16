@@ -29,7 +29,7 @@ pub fn panes(s: &State, b: &Sandbox, p: &Palette) -> El {
     for shell in &shells {
         tabs = tabs.child(shell_tab(s, shell, visible.contains(&shell.id.as_str()), p));
     }
-    let new_shell_hint = if b.has_running_runtime() { "New shell" } else { "Start this box to open a new shell." };
+    let new_shell_hint = if b.has_running_runtime() { "New shell" } else { "Start this task to open a new shell." };
     let bar = row()
         .w_full()
         .px(8.0)
@@ -348,9 +348,9 @@ pub fn terminal(
             .scroll_xy()
             .child(super::workspace::terminal_text(lines.join("\n"), p))
     } else if b.is_archived() {
-        message("This box is archived. Restore it to work in it again.")
+        message("This task is archived. Restore it to work in it again.")
     } else if !b.has_running_runtime() {
-        message("This box is stopped. Start this box to open its terminal.")
+        message("This task is stopped. Start this task to open its terminal.")
     } else if e.is_some_and(|e| e.is_shell() && !e.is_running()) {
         col()
             .gap(8.0)
@@ -365,7 +365,7 @@ pub fn terminal(
                 .on_press(|s: &mut State| s.retry_details())
         }))
     } else if e.is_none() && d.is_some_and(|d| d.loaded()) {
-        message("This box has no agent terminal yet.")
+        message("This task has no agent terminal yet.")
     } else {
         crate::diag::log_changed(
             "terminal.loading",
@@ -409,9 +409,9 @@ pub fn terminal(
 fn refused_terminal(s: &State, d: &Details, p: &Palette) -> El {
     let own = s.own_box.as_deref() == Some(d.target().id.as_str());
     let next = if own {
-        "Open this box from Discobox on your own computer instead."
+        "Open this task from Discobox on your own computer instead."
     } else {
-        "To work in it from here, have this sign-in adopt it: run discobox adopt <box> from a box that should lead it, then approve the request in the inbox."
+        "To work in it from here, have this sign-in adopt it: run discobox adopt <task> from a task that should lead it, then approve the request in the inbox."
     };
     col()
         .key("terminal-refused")
@@ -439,7 +439,7 @@ pub fn dialog(dialog: &ShellDialog, p: &Palette) -> El {
                         .on_submit(|s: &mut State, _| s.confirm_shell_rename()),
                 )
                 .child(
-                    text("This label is remembered while this box is open in the app.")
+                    text("This label is remembered while this task is open in the app.")
                         .font(font::CAPTION)
                         .color(p.text_secondary)
                         .wrap(),
@@ -453,7 +453,7 @@ pub fn dialog(dialog: &ShellDialog, p: &Palette) -> El {
             col()
                 .gap(12.0)
                 .child(
-                    text("This ends the terminal’s running process. Other terminals and the box stay running.")
+                    text("This ends the terminal’s running process. Other terminals and the task stay running.")
                         .font(font::CALLOUT)
                         .color(p.text_secondary)
                         .wrap(),

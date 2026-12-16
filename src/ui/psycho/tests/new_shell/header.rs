@@ -10,7 +10,7 @@ fn scene_header_b() {
     let a11y = scene(open_box("demo-api"));
     says(&a11y, &["Start"]);
     let a11y = scene(open_box("demo-worker-triage"));
-    says(&a11y, &["Triage 4 new issues", "a worker of terraform-manager"]);
+    says(&a11y, &["Triage 4 new issues", "a task for terraform-manager"]);
     let a11y = scene(open_box("demo-manager"));
     says(&a11y, &["Watching"]);
     // Nothing open: Home.
@@ -43,7 +43,7 @@ fn start_shows_its_progress_and_then_stop() {
     rt.state.jobs.set_inline(true);
     press_primary(&mut rt);
     let a11y = rt.a11y_json();
-    says(&a11y, &["Starting box\u{2026}", "Waiting for Discobox to finish preparing this box."]);
+    says(&a11y, &["Starting task\u{2026}", "Waiting for Discobox to finish preparing this task."]);
     never_says(&a11y, &["Working on it"]);
     for t in 1..8 {
         rt.state.tick(f64::from(t));
@@ -52,7 +52,7 @@ fn start_shows_its_progress_and_then_stop() {
     rt.frame(rt.state.now + 0.3);
     let a11y = rt.a11y_json();
     says(&a11y, &["Stop"]);
-    never_says(&a11y, &["Starting box", "Box stopped"]);
+    never_says(&a11y, &["Starting task", "Task stopped"]);
 }
 
 #[test]
@@ -156,7 +156,7 @@ fn the_headers_menu_stays_inside_the_window_at_every_width() {
                     .map(|n| n["r"][0].as_f64().unwrap())
             };
             let tabs_right =
-                right_edge(&a11y, if id == "demo-manager" { "box-tab-Jobs" } else { "box-tab-Files" }).unwrap();
+                right_edge(&a11y, if id == "demo-manager" { "box-tab-Scheduled" } else { "box-tab-Files" }).unwrap();
             let bar_left = left("pill-needs")
                 .or(left("pill-workers"))
                 .or(left("pill-ports"))
@@ -181,7 +181,7 @@ fn a_narrow_header_drops_the_pill_bar_a_piece_at_a_time() {
         rt.frame(0.1);
         let a11y = rt.a11y_json();
         // Always there, however narrow.
-        says(&a11y, &["4 needs you", "Open the panel", "Box actions"]);
+        says(&a11y, &["4 needs you", "Open the panel", "Task actions"]);
         let full = a11y.contains("claude-sonnet 38% \u{b7} 5h / 62% wk");
         let numbers = a11y.contains("38% / 62%") && !a11y.contains("claude-sonnet");
         let ports = a11y.contains("3 ports");

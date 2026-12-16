@@ -22,7 +22,7 @@ pub fn chooser(s: &State, animate_lights: bool, p: &Palette) -> El {
         .gap(8.0)
         .center_y()
         .child(icon(&icons::LAYERS, 16.0).color(p.accent))
-        .child(text("Switch box").font(font::HEADLINE).color(p.text))
+        .child(text("Switch task").font(font::HEADLINE).color(p.text))
         .child(el().grow(1.0));
     if let Some(k) = shortcut.filter(|k| !k.is_empty()) {
         header = header.child(keycap(&k, p));
@@ -42,11 +42,11 @@ pub fn chooser(s: &State, animate_lights: bool, p: &Palette) -> El {
                 .single_line()
                 .key("chooser-search")
                 .color(p.text)
-                .placeholder("Find a box, harness, or repository", p.text_tertiary)
+                .placeholder("Find a task, harness, or repository", p.text_tertiary)
                 .caret(p.accent, p.accent.alpha(0.3))
                 .grow(1.0)
                 .autofocus()
-                .label("Find a box, harness, or repository")
+                .label("Find a task, harness, or repository")
                 .on_edit(|s: &mut State| s.chooser.query_mut())
                 .on_submit(|s: &mut State, _| s.chooser_choose())
                 .on_input_key(|s: &mut State, ev: &rune::KeyEvent, _: &mut Tx| match ev.key {
@@ -86,7 +86,7 @@ pub fn chooser(s: &State, animate_lights: bool, p: &Palette) -> El {
         });
     let n = rows.len();
     let meta = row().w_full().center_y().child(scope_menu).child(el().grow(1.0)).child(
-        text(format!("{n} {}", if n == 1 { "box" } else { "boxes" })).font(font::CAPTION).color(p.text_secondary),
+        text(format!("{n} {}", if n == 1 { "task" } else { "tasks" })).font(font::CAPTION).color(p.text_secondary),
     );
 
     let top = col().w_full().padding(20.0).gap(16.0).child(header).child(search).child(meta);
@@ -173,7 +173,7 @@ pub fn chooser(s: &State, animate_lights: bool, p: &Palette) -> El {
             .center()
             .gap(6.0)
             .child(icon(&icons::SEARCH, 22.0).color(p.text_tertiary))
-            .child(text("No matching boxes").font(font::HEADLINE).color(p.text))
+            .child(text("No matching tasks").font(font::HEADLINE).color(p.text))
             .child(
                 text("Try another name, harness, repository, or computer.").font(font::CAPTION).color(p.text_secondary),
             )

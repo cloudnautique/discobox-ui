@@ -166,9 +166,9 @@ fn status(
     } else if matches!(own, Own::Waiting) {
         Some("waiting on you".to_owned())
     } else if waiting > 0 {
-        Some(format!("{} waiting on you", plural(waiting, "worker", "workers")))
+        Some(format!("{} waiting on you", plural(waiting, "task", "tasks")))
     } else if working > 0 {
-        Some(format!("{} working", plural(working, "worker", "workers")))
+        Some(format!("{} working", plural(working, "task", "tasks")))
     } else if matches!(own, Own::Working) {
         Some("working".to_owned())
     } else if matches!(own, Own::Said) {
@@ -221,7 +221,7 @@ fn computer_line(running: u32, stopped: u32, boxes: u32, disk: f64, held: usize,
     } else if boxes > 0 {
         parts.push(bytes(Some(disk)));
     } else {
-        parts.push("No boxes".to_owned());
+        parts.push("No tasks".to_owned());
     }
     parts.join(" \u{b7} ")
 }
@@ -267,14 +267,14 @@ mod tests {
     #[test]
     fn a_computer_with_only_failed_or_starting_boxes_has_boxes() {
         assert_eq!(computer_line(0, 0, 1, 3.0 * GIB, 0, 0.0), "3.0 GiB");
-        assert_eq!(computer_line(0, 0, 0, 0.0, 0, 0.0), "No boxes");
+        assert_eq!(computer_line(0, 0, 0, 0.0, 0, 0.0), "No tasks");
     }
 
     #[test]
     fn a_status_line_says_what_the_workers_do_else_when_it_has_work() {
         let idle = Own::Idle;
-        assert_eq!(status("Running", true, idle, 1, 2, None, None), "Running \u{b7} 1 worker waiting on you");
-        assert_eq!(status("Running", true, idle, 0, 3, Some("18:00".into()), None), "Running \u{b7} 3 workers working");
+        assert_eq!(status("Running", true, idle, 1, 2, None, None), "Running \u{b7} 1 task waiting on you");
+        assert_eq!(status("Running", true, idle, 0, 3, Some("18:00".into()), None), "Running \u{b7} 3 tasks working");
         assert_eq!(
             status("Running", true, idle, 0, 0, Some("tomorrow 09:00".into()), None),
             "Running \u{b7} nothing to do until tomorrow 09:00"
@@ -293,7 +293,7 @@ mod tests {
         assert_eq!(status("Running", true, Own::Waiting, 0, 0, until(), None), "Running \u{b7} waiting on you");
         assert_eq!(status("Running", true, Own::Waiting, 2, 1, until(), None), "Running \u{b7} waiting on you");
         assert_eq!(status("Running", true, Own::Working, 0, 0, until(), None), "Running \u{b7} working");
-        assert_eq!(status("Running", true, Own::Working, 0, 2, until(), None), "Running \u{b7} 2 workers working");
+        assert_eq!(status("Running", true, Own::Working, 0, 2, until(), None), "Running \u{b7} 2 tasks working");
         assert_eq!(
             status("Running \u{b7} Reading reports", true, Own::Said, 0, 0, until(), None),
             "Running \u{b7} Reading reports"

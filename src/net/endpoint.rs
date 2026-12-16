@@ -141,7 +141,7 @@ impl Endpoint {
             return Err("A server address cannot contain user info".into());
         }
         if location.contains('\\') || (!matches!(scheme.as_str(), "http" | "https") && !path.is_empty()) {
-            return Err("A server address has no path; a box link is discobox://server/box".into());
+            return Err("A server address has no path; a task link is discobox://server/box".into());
         }
         if authority.is_empty() {
             return Err("This address names no server".into());

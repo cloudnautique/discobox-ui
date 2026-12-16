@@ -41,7 +41,7 @@ fn a_start_on_the_fallback_computer_opens_its_box() {
     let made = s.host("demo").unwrap().boxes()[0].clone();
     let reply = started_on(&mut s, "demo", Ok(made.clone()));
     s.apply_onboarding(reply);
-    assert_eq!(s.onboarding.agent, Some(BoxRef::new("demo", &made.id)), "its box is the conversation");
+    assert_eq!(s.onboarding.agent, Some(BoxRef::new("demo", &made.id)), "its task is the conversation");
     let address = s.host("demo").unwrap().server_key();
     assert!(s.ledger.has(&address, &made.id, crate::ledger::Purpose::Onboarding), "recorded as this desktop's");
     assert!(
@@ -106,7 +106,7 @@ fn a_reconnect_during_a_proposal_read_does_not_stop_proposal_polling() {
     s.connect_all();
     s.tick(0.0);
     s.tick(0.0);
-    let id = s.hosts[0].boxes().iter().find(|b| b.has_running_runtime()).expect("a running box").id.clone();
+    let id = s.hosts[0].boxes().iter().find(|b| b.has_running_runtime()).expect("a running task").id.clone();
     let agent = BoxRef::new("demo", &id);
     s.set_onboarding_agent(&agent);
     let (generation, attempt) = (s.hosts[0].generation(), s.onboarding.attempt);

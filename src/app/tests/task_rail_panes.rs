@@ -215,7 +215,7 @@ fn task_files_open_preview_and_stage_worker_files() {
     rt.state.tick(due);
     rt.state.tick(due);
     let staged = rt.state.file_drag_item(path).unwrap();
-    assert!(std::fs::read_to_string(&staged.paths()[0]).unwrap().contains("Hello from a box"));
+    assert!(std::fs::read_to_string(&staged.paths()[0]).unwrap().contains("Hello from a task"));
     rt.state.box_action(&r("demo-api"), "stop", None);
     settle_terminal(&mut rt.state);
     assert_eq!(rt.state.files.directory(), "/workspace/pagination/src");

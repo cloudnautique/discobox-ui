@@ -595,7 +595,7 @@ fn access_line(github: &crate::features::github::Github) -> String {
     match (github.choice(), github.progress()) {
         (Choice::None, _) => crate::features::onboarding::ACCESS.into(),
         (_, Progress::Done(name)) => format!("Discobox API access, and {name} as GH_TOKEN."),
-        _ => "Discobox API access, on the boxes it leads only, and GitHub as GH_TOKEN for the repository.".into(),
+        _ => "Discobox API access, on the tasks it leads only, and GitHub as GH_TOKEN for the repository.".into(),
     }
 }
 

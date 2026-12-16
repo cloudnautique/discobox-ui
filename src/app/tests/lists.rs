@@ -163,9 +163,9 @@ fn pool_resources_include_children_missing_from_the_event_inventory() {
 
 #[test]
 fn natural_order() {
-    let mut v = vec!["box 10", "Box 2", "box 1"];
+    let mut v = vec!["task 10", "Task 2", "task 1"];
     v.sort_by(|a, b| natural_cmp(a, b));
-    assert_eq!(v, vec!["box 1", "Box 2", "box 10"]);
+    assert_eq!(v, vec!["task 1", "Task 2", "task 10"]);
 }
 
 #[test]

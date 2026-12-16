@@ -28,7 +28,7 @@ impl DemoClient {
                 let mut b = Self::all_boxes(inner)
                     .into_iter()
                     .find(|b| b["id"] == sandbox.as_str())
-                    .ok_or_else(|| ClientError::new("Box not found"))?;
+                    .ok_or_else(|| ClientError::new("Task not found"))?;
                 if b["runtime"]["runtimeState"] == "running" {
                     b["runtime"]["agentStatus"]["ports"] = json!([
                         {"port":6900,"protocol":"http","serviceId":"ai.discobox.desktop","serviceName":"Desktop"},
@@ -42,11 +42,11 @@ impl DemoClient {
                 let mut b = Self::all_boxes(inner)
                     .into_iter()
                     .find(|b| b["id"] == sandbox.as_str())
-                    .ok_or_else(|| ClientError::new("Box not found"))?;
+                    .ok_or_else(|| ClientError::new("Task not found"))?;
                 match request.action.as_deref() {
                     Some("purge") => {
                         if b["runtime"]["displayState"] != "archived" {
-                            return Err(ClientError::new("Only archived boxes can be purged from the desktop."));
+                            return Err(ClientError::new("Only archived tasks can be purged from the desktop."));
                         }
                         inner.purged.insert(sandbox.clone());
                     }
@@ -94,7 +94,7 @@ impl DemoClient {
                 inner.created += 1;
                 let mut b: Value = serde_json::from_str::<Value>(BOXES).expect("fixture")["sandboxes"][0].clone();
                 b["id"] = json!(format!("demo-new-{}", inner.created));
-                b["displayName"] = json!(request.name.clone().unwrap_or_else(|| "New demo box".into()));
+                b["displayName"] = json!(request.name.clone().unwrap_or_else(|| "New demo task".into()));
                 b["meta"] = json!({});
                 if let Some(tags) = &request.tags {
                     b["meta"]["tags"] = json!(tags);
@@ -203,12 +203,12 @@ impl DemoClient {
                         "│ /workspace/discobox                                │",
                         "╰────────────────────────────────────────────────────╯",
                         "",
-                        "❯ Build a native workspace for our existing boxes.",
+                        "❯ Build a native workspace for our existing tasks.",
                         "",
                         "● I’ve reviewed the API and the client boundaries.",
-                        "  Existing boxes remain available from every client.",
+                        "  Existing tasks remain available from every client.",
                         "",
-                        "  ✓ Project and box navigation",
+                        "  ✓ Project and task navigation",
                         "  ✓ Services and terminal inspection",
                         "  ✓ Read-only by default",
                         "  Local: http://localhost:5173",
@@ -226,7 +226,7 @@ impl DemoClient {
                     .iter()
                     .any(|b| b["id"] == sandbox && b["runtime"]["runtimeState"] == "running");
                 if !running {
-                    return Err(ClientError::new("Choose a running box to open a shell."));
+                    return Err(ClientError::new("Choose a running task to open a shell."));
                 }
                 inner.shell_counter += 1;
                 let id = format!("shell-{}", inner.shell_counter + 1);
@@ -266,7 +266,7 @@ impl DemoClient {
                     .iter()
                     .any(|b| b["id"] == sandbox && b["runtime"]["runtimeState"] == "running");
                 if !running {
-                    return Err(ClientError::new("Start this box to open a session."));
+                    return Err(ClientError::new("Start this task to open a session."));
                 }
                 if request.operation == Operation::OpenTool
                     && !matches!(request.name.as_deref(), Some("ai.discobox.diff" | "fresh"))

@@ -11,7 +11,7 @@ import { Section } from "../kit/cards";
 import { Dot, Light, boxAttention, boxRunning } from "../kit/indicators";
 import { Hairline } from "../kit/rows";
 
-const TABS: [string, PanelTab][] = [["Overview", "overview"], ["Details", "details"], ["Services", "services"], ["Workers", "workers"], ["Activity", "activity"]];
+const TABS: [string, PanelTab][] = [["Overview", "overview"], ["Details", "details"], ["Services", "services"], ["Tasks", "workers"], ["Activity", "activity"]];
 
 function Needs({ m }: { m: PanelModel }) {
   if (m.needs.length === 0) return <Muted>{m.needsUnreadable ? "Couldn’t read requests." : m.needsUnread ? "Checking for requests…" : "Nothing needs you."}</Muted>;
@@ -30,7 +30,7 @@ function Needs({ m }: { m: PanelModel }) {
 }
 
 function Workers({ m, all }: { m: PanelModel; all?: boolean }) {
-  if (m.workers.length === 0) return <Muted>Workers it starts show up here.</Muted>;
+  if (m.workers.length === 0) return <Muted>Tasks it starts show up here.</Muted>;
   const rows: WorkerRow[] = all === true ? m.workers : m.workers.slice(0, 3);
   return (
     <col w="full" gap={5}>
@@ -54,8 +54,8 @@ function Workers({ m, all }: { m: PanelModel; all?: boolean }) {
 }
 
 function Jobs({ m }: { m: PanelModel }) {
-  if (m.jobsError !== undefined) return <Muted>{`Can’t read its jobs: ${m.jobsError}`}</Muted>;
-  if (m.jobs.length === 0) return <Muted>No jobs yet.</Muted>;
+  if (m.jobsError !== undefined) return <Muted>{`Can’t read what it has scheduled: ${m.jobsError}`}</Muted>;
+  if (m.jobs.length === 0) return <Muted>Nothing scheduled yet.</Muted>;
   return (
     <col w="full" gap={5}>
       {m.jobs.map((j) => (
@@ -85,7 +85,7 @@ function Activity({ m }: { m: PanelModel }) {
 /** The Overview's short view of the same ServicesModel the Services section draws in full. */
 function ServicesSummary({ m }: { m: PanelModel }) {
   const sv = m.services;
-  if (!sv.running) return <Muted>Start this box to open its services and ports.</Muted>;
+  if (!sv.running) return <Muted>Start this task to open its services and ports.</Muted>;
   if (!sv.current || sv.loading) return <Muted>Finding ports…</Muted>;
   const none = sv.desktop.length === 0 && sv.rows.length === 0 && sv.other.length === 0;
   return (
@@ -95,7 +95,7 @@ function ServicesSummary({ m }: { m: PanelModel }) {
       {sv.desktop.map((d) => (
         <row key={`panel-desktop-${d.port}`} w="full" gap={8} align="center">
           <Dot color="success" size={7} />
-          <text size={12} weight={600} color="text" grow={1} noWrap truncate>{`Desktop · Box ${d.port} · ${d.proto.toUpperCase()}`}</text>
+          <text size={12} weight={600} color="text" grow={1} noWrap truncate>{`Desktop · Task ${d.port} · ${d.proto.toUpperCase()}`}</text>
           <Button key="panel-open-desktop" variant="secondary" disabled={sv.desktopOpening} onPress={() => dispatch({ type: "openDesktop" })} title="Open Desktop" />
         </row>
       ))}
@@ -138,15 +138,15 @@ function PanelContent({ m }: { m: PanelModel }) {
   }
   if (m.tab === "services") return <Section variant="panel" title="Services and ports"><Services m={m.services} /></Section>;
   if (m.manager && m.tab === "workers") {
-    return <Section variant="panel" title="Workers" count={String(m.workers.length)}><Workers m={m} all /></Section>;
+    return <Section variant="panel" title="Tasks" count={String(m.workers.length)}><Workers m={m} all /></Section>;
   }
   if (m.manager && m.tab === "activity") return <Section variant="panel" title="Activity"><Activity m={m} /></Section>;
   return (
     <col w="full" gap={13}>
       <Section variant="panel" title="Needs you"><Needs m={m} /></Section>
-      {m.manager && <Section variant="panel" title="Workers" count={String(m.workers.length)}><Workers m={m} /></Section>}
+      {m.manager && <Section variant="panel" title="Tasks" count={String(m.workers.length)}><Workers m={m} /></Section>}
       <Section variant="panel" title="Services and ports"><ServicesSummary m={m} /></Section>
-      {m.manager && <Section variant="panel" title="Jobs" count={m.jobs.length > 0 ? String(m.jobs.length) : undefined}><Jobs m={m} /></Section>}
+      {m.manager && <Section variant="panel" title="Scheduled" count={m.jobs.length > 0 ? String(m.jobs.length) : undefined}><Jobs m={m} /></Section>}
       <Section variant="panel" title={m.usage.title} action={<Link k="panel-usage" onPress={() => dispatch({ type: "shell", action: { what: "harnessesTab", tab: "usage" } })}>Usage</Link>}>
         <Usage u={m.usage} />
       </Section>
@@ -176,8 +176,8 @@ export function panel(_view: unknown, m: PanelModel) {
         <row w="full" gap={6} align="center">
           <text {...T.caption} noWrap>Showing</text>
           <row key="panel-box-menu" h={24} pl={9} pr={6} gap={6} align="center" radius={6} fill="surface" border="border" borderWidth={1}
-            hover="hover" cursor="pointer" focusable role="button" label={`${m.switch}: ${m.name}. Switch the panel to another box`}
-            help={`Switch the panel to this box’s manager or workers · ${m.shortcut} tucks it`} onPress={() => dispatch({ type: "shell", action: { what: "panelBoxMenu" } })}>
+            hover="hover" cursor="pointer" focusable role="button" label={`${m.switch}: ${m.name}. Switch the panel to another task`}
+            help={`Switch the panel to this task’s manager or tasks · ${m.shortcut} tucks it`} onPress={() => dispatch({ type: "shell", action: { what: "panelBoxMenu" } })}>
             <text {...T.caption} color="text" noWrap>{m.switch}</text>
             <icon size={11} color="text-secondary">{"chevron-down" as const}</icon>
           </row>

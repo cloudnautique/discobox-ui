@@ -295,7 +295,7 @@ fn notice(s: &State, p: &Palette) -> El {
 
 /// The Box section's label and value pairs, in order.
 pub(crate) fn box_fact_list(b: &Sandbox) -> Vec<(&'static str, String)> {
-    let mut facts: Vec<(&str, String)> = vec![("Box", b.id.clone()), ("Status", b.lifecycle().title().to_string())];
+    let mut facts: Vec<(&str, String)> = vec![("Box ID", b.id.clone()), ("Status", b.lifecycle().title().to_string())];
     if let Some(pool) = &b.pool_id {
         facts.push(("Pool", pool.clone()));
     }

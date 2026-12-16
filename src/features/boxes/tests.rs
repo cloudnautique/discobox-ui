@@ -20,5 +20,5 @@ fn an_automatic_confirmation_covers_the_one_box_the_ledger_vouched_for() {
     let (mine, other) = (BoxRef::new("local", "mine"), BoxRef::new("local", "other"));
     let c = Confirmed::automatic(Reason::GettingStarted, "mine");
     assert!(destroy::request("p", &mine, Action::Archive, Some(&c)).is_some());
-    assert!(destroy::request("p", &other, Action::Archive, Some(&c)).is_none(), "not another box");
+    assert!(destroy::request("p", &other, Action::Archive, Some(&c)).is_none(), "not another task");
 }

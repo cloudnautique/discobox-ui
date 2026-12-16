@@ -460,12 +460,12 @@ pub fn binding_conflict(context: &Value, candidate: &Value) -> Option<&'static s
         {
             if share && binding["delegate"] == true {
                 return Some(
-                    "This box’s existing delegation came from another box. Denying sharing leaves it unchanged.",
+                    "This task’s existing delegation came from another task. Denying sharing leaves it unchanged.",
                 );
             }
             if use_approved && !add && binding["use"] == true && binding["envVar"] == request["envName"] {
                 return Some(
-                    "This box’s existing access was delegated by another box. This approval cannot replace that grant.",
+                    "This task’s existing access was delegated by another task. This approval cannot replace that grant.",
                 );
             }
         }

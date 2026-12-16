@@ -63,7 +63,7 @@ fn new_box_on_iroh_dispatches_an_empty_box() {
                 assert_eq!(request.pool_id.as_deref(), Some("local"));
                 assert_eq!(request.prompt.as_deref(), Some("Set up a workspace."));
                 if self.reject_first.swap(false, Ordering::Relaxed) {
-                    return Err(ClientError::new("The selected pool is no longer accepting boxes."));
+                    return Err(ClientError::new("The selected pool is no longer accepting tasks."));
                 }
             }
             self.demo.perform(request)
@@ -94,7 +94,7 @@ fn new_box_on_iroh_dispatches_an_empty_box() {
         s.tick(0.1);
     });
     runtime.frame(0.01);
-    assert!(runtime.accessibility_json().to_string().contains("The selected pool is no longer accepting boxes."));
+    assert!(runtime.accessibility_json().to_string().contains("The selected pool is no longer accepting tasks."));
     click_create(&mut runtime);
     assert!(runtime.state.new_box.as_ref().unwrap().creating);
     click_create(&mut runtime);
@@ -255,7 +255,7 @@ fn new_box_with_a_repository_delivers_its_source_and_says_why_it_could_not() {
         (
             Err(ClientError::new("git.example.test/o/project.git needs Git credentials to be read.")),
             Some(
-                "box demo-new-1 was created but source delivery failed; do not create again: git.example.test/o/project.git needs Git credentials to be read.",
+                "task demo-new-1 was created but source delivery failed; do not create again: git.example.test/o/project.git needs Git credentials to be read.",
             ),
         ),
     ] {
@@ -285,7 +285,7 @@ fn new_box_with_a_repository_delivers_its_source_and_says_why_it_could_not() {
         assert_eq!(delivery.2.as_deref(), Some("demo-new-1"));
         match failure {
             None => {
-                assert!(s.is_delivering_source(&target), "taken, and the box not yet past waiting");
+                assert!(s.is_delivering_source(&target), "taken, and the task not yet past waiting");
                 let (_, b) = s.selected_box().unwrap();
                 assert_eq!(s.preparation_status(&target, b).as_deref(), Some("waiting for source delivery"));
             }

@@ -175,7 +175,7 @@ impl Desktops {
         let no_forward = forward.is_none() && services.is_for(host.id(), &b.id) && !services.finding();
         if now >= opening.deadline || no_forward {
             let message = services.error().or(services.read_error()).map(str::to_string).unwrap_or_else(|| {
-                "No Desktop service is available for this box. Open Services to check its available ports.".into()
+                "No Desktop service is available for this task. Open Services to check its available ports.".into()
             });
             self.waiting = None;
             out.notice = Some(message);

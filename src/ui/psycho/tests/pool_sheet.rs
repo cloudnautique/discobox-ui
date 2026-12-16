@@ -89,7 +89,7 @@ fn pool_scenes() -> Vec<PoolScene> {
                 let mut s = pool_sheet(false);
                 let r = s.pool_resources.as_mut().unwrap();
                 r.error = Some("The server answered 500".into());
-                r.notice = Some("2 boxes stopped.".into());
+                r.notice = Some("2 tasks stopped.".into());
                 s
             }),
         ),
@@ -97,7 +97,7 @@ fn pool_scenes() -> Vec<PoolScene> {
             "pool-notice-reconnected",
             Box::new(|| {
                 let mut s = pool_sheet(false);
-                s.pool_resources.as_mut().unwrap().notice = Some("Caches cleared. 1 boxes stopped.".into());
+                s.pool_resources.as_mut().unwrap().notice = Some("Caches cleared. 1 tasks stopped.".into());
                 *s.hosts[0].generation_mut() += 1;
                 s
             }),
@@ -132,7 +132,7 @@ fn pool_scenes() -> Vec<PoolScene> {
 fn scene_pool_resources() {
     let a11y = scene(pool_sheet(false));
     says(&a11y, &["Pool resources", "Pool · Development…", "Network & Trust…", "Sort by Disk…", "Healthy"]);
-    says(&a11y, &["Boxes in this pool", "Stop Selected…", "Clear Caches…", "Close", "Refresh"]);
+    says(&a11y, &["Tasks in this pool", "Stop Selected…", "Clear Caches…", "Close", "Refresh"]);
     // Two boxes fit: no note about hidden rows.
     never_says(&a11y, &["Showing", "Scroll this window"]);
     // The stopped box is listed with its disk, idle, and can't be selected.
@@ -172,20 +172,20 @@ fn scene_pool_resources_states() {
         let a11y = scene(make());
         match name {
             "pool-confirm-stop" => {
-                says(&a11y, &["Stop selected boxes?", "Stop the selected demo boxes.", "Stop Boxes", "Cancel"])
+                says(&a11y, &["Stop selected tasks?", "Stop the selected demo tasks.", "Stop Tasks", "Cancel"])
             }
             "pool-confirm-clear" => {
-                says(&a11y, &["Clear pool caches?", "Demo computer · Development", "Stop Boxes & Clear Caches"])
+                says(&a11y, &["Clear pool caches?", "Demo computer · Development", "Stop Tasks & Clear Caches"])
             }
             "pool-reading" => says(&a11y, &["Reading stored pool reports…"]),
             "pool-none" => says(&a11y, &["No pools reported."]),
-            "pool-error-and-notice" => says(&a11y, &["The server answered 500", "2 boxes stopped.", "Stale"]),
+            "pool-error-and-notice" => says(&a11y, &["The server answered 500", "2 tasks stopped.", "Stale"]),
             "pool-notice-reconnected" => says(
                 &a11y,
-                &["Caches cleared. 1 boxes stopped.", "The computer reconnected. Reopen this view to continue."],
+                &["Caches cleared. 1 tasks stopped.", "The computer reconnected. Reopen this view to continue."],
             ),
             "pool-not-demo-unplaced" => {
-                says(&a11y, &["1 boxes have no reported pool."]);
+                says(&a11y, &["1 tasks have no reported pool."]);
                 never_says(&a11y, &["Stop Selected…", "Clear Caches…"]);
             }
             _ => {}
@@ -210,7 +210,7 @@ fn the_scripted_pool_sheet_selects_stops_and_opens_menus() {
     rt.invalidate();
     let r = rt.state.pool_resources.as_ref().unwrap();
     assert!(r.confirm.is_none());
-    assert_eq!(r.notice.as_deref(), Some("1 boxes stopped."));
+    assert_eq!(r.notice.as_deref(), Some("1 tasks stopped."));
     assert!(rt.state.resource_boxes().iter().all(|b| !b.is_running()));
 
     press(&mut rt, "pool-sort");

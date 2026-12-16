@@ -51,14 +51,14 @@ cargo build --release
 bash packaging/bundle-macos.sh target/release/discobox target/Discobox.app
 ```
 
-Use **File → Register Box Links** to register the handler. On Linux this writes
+Use **File → Register Task Links** to register the handler. On Linux this writes
 a desktop entry and updates the default handler with `xdg-mime`. On Windows the
 handler uses the executable's current location. Windows notifications require a
 Start menu shortcut with the AppUserModelID `Discobox.Desktop`.
 
 The workspace's **Editor** menu opens VS Code or Zed through the installed
 Discobox CLI. The app prompts before setting up SSH aliases or starting a
-stopped box.
+stopped task.
 
 ## Configuration
 

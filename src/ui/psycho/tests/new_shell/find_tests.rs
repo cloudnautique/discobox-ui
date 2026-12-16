@@ -22,8 +22,8 @@ fn typing_narrows_the_list_and_escape_brings_it_back() {
     assert!(rt.find("side-box-demo-demo-api").is_some());
     assert!(rt.find("side-box-demo-demo-ui").is_none() && rt.find("side-box-demo-demo-worker-triage").is_none());
     let a11y = rt.a11y_json();
-    says(&a11y, &["Current box", "Boxes · 1", "Clear the search", "Needs you"]);
-    never_says(&a11y, &["Boxes, 1, expanded"]);
+    says(&a11y, &["Current task", "Tasks · 1", "Clear the search", "Needs you"]);
+    never_says(&a11y, &["Tasks, 1, expanded"]);
     rt.key(KeyEvent { key: Key::Escape, mods: Mods::default() });
     rt.frame(1.1);
     assert_eq!(rt.state.sidebar.search().text, "");
@@ -34,12 +34,12 @@ fn typing_narrows_the_list_and_escape_brings_it_back() {
 #[test]
 fn nothing_found_says_so_and_clears() {
     let mut s = shell();
-    s.sidebar.search_mut().replace_text("no such box");
+    s.sidebar.search_mut().replace_text("no such task");
     s.sidebar.set_filter(ActivityFilter::Running);
     let mut rt = runtime(s);
     let a11y = rt.a11y_json();
-    says(&a11y, &["No matching boxes", "Clear filters"]);
-    never_says(&a11y, &["Show all computers", "Boxes you start yourself", "A manager follows"]);
+    says(&a11y, &["No matching tasks", "Clear filters"]);
+    never_says(&a11y, &["Show all computers", "Tasks you start yourself", "A manager follows"]);
     press(&mut rt, "side-clear-filters");
     assert!(!rt.state.sidebar.narrowed());
     assert!(rt.find("side-box-demo-demo-ui").is_some());
@@ -68,7 +68,7 @@ fn opening_a_match_leaves_every_row_where_it_is() {
 #[test]
 fn a_new_manager_can_be_started_while_the_list_is_narrowed() {
     for grouping in [Grouping::Parent, Grouping::Repository] {
-        for words in ["triage", "pagination", "no such box"] {
+        for words in ["triage", "pagination", "no such task"] {
             let mut s = shell();
             s.set_grouping(grouping, None);
             s.sidebar.search_mut().replace_text(words);
@@ -76,7 +76,7 @@ fn a_new_manager_can_be_started_while_the_list_is_narrowed() {
             assert!(rt.find("side-manager-add").is_some(), "{grouping:?}, {words}");
             says(
                 &rt.a11y_json(),
-                &["New manager", if grouping == Grouping::Parent { "Managers · " } else { "Boxes · " }],
+                &["New manager", if grouping == Grouping::Parent { "Managers · " } else { "Tasks · " }],
             );
             press(&mut rt, "side-manager-add");
             assert!(matches!(rt.state.shell.page(), crate::features::shell::Page::Onboarding(_)));
@@ -125,12 +125,18 @@ fn groups_replace_the_managers_tree_and_fold_from_their_headers() {
     let a11y = rt.a11y_json();
     says(
         &a11y,
-        &["Boxes, 6, expanded", "acme/discobox-ui, 1 box", "terraform-manager", "Review API pagination", "New manager"],
+        &[
+            "Tasks, 6, expanded",
+            "acme/discobox-ui, 1 task",
+            "terraform-manager",
+            "Review API pagination",
+            "New manager",
+        ],
     );
     never_says(&a11y, &["Managers, "]);
     press(&mut rt, "side-group-head-acme/discobox-ui");
     assert!(rt.find("side-box-demo-demo-ui").is_none());
-    says(&rt.a11y_json(), &["acme/discobox-ui, 1 box, needs you"]);
+    says(&rt.a11y_json(), &["acme/discobox-ui, 1 task, needs you"]);
     press(&mut rt, "side-group-head-acme/discobox-ui");
     assert!(rt.find("side-box-demo-demo-ui").is_some());
 }
@@ -156,10 +162,10 @@ fn a_tag_grouping_without_a_tag_reads_as_the_managers_tree() {
 fn the_filter_menu_ticks_the_grouping_the_list_has() {
     let mut s = shell();
     s.prefs.box_grouping = Grouping::Tag;
-    assert_eq!(ticked(s), ["filter:All boxes", "group:parent", "tagmode:all"]);
+    assert_eq!(ticked(s), ["filter:All tasks", "group:parent", "tagmode:all"]);
     let mut s = shell();
     s.set_grouping(Grouping::Tag, Some("job".into()));
-    assert_eq!(ticked(s), ["filter:All boxes", "grouptag:job", "tagmode:all"]);
+    assert_eq!(ticked(s), ["filter:All tasks", "grouptag:job", "tagmode:all"]);
 }
 
 /// The ids the filter menu ticks, its submenus' too.

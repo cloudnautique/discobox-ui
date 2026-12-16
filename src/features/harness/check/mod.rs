@@ -24,7 +24,7 @@ mod tests;
 
 /// The four steps, as the page lists them.
 pub const STEPS: [&str; 4] =
-    ["Start a harness-check box", "The harness starts", "Ask it to say hello", "Read its answer"];
+    ["Start a harness-check task", "The harness starts", "Ask it to say hello", "Read its answer"];
 
 /// What the agent is asked. It is also how step 3 finds it on the screen.
 pub const HELLO: &str = "Say hello in one short sentence.";
@@ -316,7 +316,7 @@ impl Harness {
                 if let Some(check) =
                     self.checks.by_harness.get_mut(&key).filter(|c| c.run == run && c.generation == generation)
                 {
-                    check.cleanup = result.err().map(|e| format!("The check box couldn't be removed: {}", e.message));
+                    check.cleanup = result.err().map(|e| format!("The check task couldn't be removed: {}", e.message));
                 }
             }
         }
@@ -402,8 +402,8 @@ impl Harness {
             if !unproven.is_empty() {
                 let n = unproven.len();
                 notice.push(format!(
-                    "{n} box{} named or tagged “harness-check” {} left alone: nothing records that Discobox made {}. Archive {} yourself if {} not yours.",
-                    if n == 1 { "" } else { "es" },
+                    "{n} task{} named or tagged “harness-check” {} left alone: nothing records that Discobox made {}. Archive {} yourself if {} not yours.",
+                    if n == 1 { "" } else { "s" },
                     if n == 1 { "was" } else { "were" },
                     if n == 1 { "it" } else { "them" },
                     if n == 1 { "it" } else { "them" },
@@ -422,7 +422,7 @@ impl Harness {
             if elsewhere > 0 {
                 notice.push(format!(
                     "{elsewhere} harness check {} from another desktop {} left alone, however old. Archive {} yourself if {} finished.",
-                    if elsewhere == 1 { "box" } else { "boxes" },
+                    if elsewhere == 1 { "task" } else { "tasks" },
                     if elsewhere == 1 { "was" } else { "were" },
                     if elsewhere == 1 { "it" } else { "them" },
                     if elsewhere == 1 { "it is" } else { "they are" },
@@ -431,7 +431,7 @@ impl Harness {
             if signins > 0 {
                 notice.push(format!(
                     "{signins} sign-in {} {} left over from an earlier sign-in. Archive {} yourself if you aren’t signing in.",
-                    if signins == 1 { "box" } else { "boxes" },
+                    if signins == 1 { "task" } else { "tasks" },
                     if signins == 1 { "is" } else { "are" },
                     if signins == 1 { "it" } else { "them" },
                 ));

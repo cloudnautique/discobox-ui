@@ -173,7 +173,7 @@ pub(crate) fn remove_blocking(client: &SharedClient, project: &str, removal: &Au
             break;
         }
         if start.elapsed() > WAIT {
-            return Err(crate::client::ClientError::new("The box didn't finish archiving within 90 seconds."));
+            return Err(crate::client::ClientError::new("The task didn't finish archiving within 90 seconds."));
         }
         pause();
     }

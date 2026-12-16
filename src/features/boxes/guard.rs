@@ -53,7 +53,7 @@ fn only_api_destroy_builds_an_archive_or_purge_and_every_other_action_is_a_liter
     let files = sources();
     assert!(files.iter().any(|(p, _)| p.ends_with("api/destroy.rs")), "the scan sees the source tree");
     let found = offenders(&files);
-    assert!(found.is_empty(), "box actions built outside src/api/destroy.rs: {found:#?}");
+    assert!(found.is_empty(), "task actions built outside src/api/destroy.rs: {found:#?}");
 }
 
 #[test]

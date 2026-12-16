@@ -92,8 +92,8 @@ fn scene_task_rail() {
     let a11y = scene(rail());
     says(&a11y, &["Tasks · 1", "Native macOS workspace", "Review API pagination", "Issue #12", "acme/discobox #12"]);
     says(&a11y, &["Maximize agent", "Hide tasks"]);
-    never_says(&a11y, &["No child boxes reported."]);
-    assert!(a11y.contains("work.task.demo-api"), "the task card is keyed by its box");
+    never_says(&a11y, &["No child tasks reported."]);
+    assert!(a11y.contains("work.task.demo-api"), "the task card is keyed by its task");
     assert_eq!(list(&rail()).work.iter().flat_map(|w| &w.tasks).next().unwrap().note, "review · Stopped");
 }
 
@@ -114,7 +114,7 @@ fn scene_task_rail_states() {
     let a11y = scene(s);
     says(&a11y, &["Tasks · 4", "Issue #12", "PR #18", "PR #21", "acme/discobox PR #21", "../escape PR #10"]);
     says(&a11y, &["Bump the toolchain", "Update the docs", "Implement pagination"]);
-    says(&scene(rail_without_tasks()), &["Tasks · 0", "Issue #7", "No child boxes reported."]);
+    says(&scene(rail_without_tasks()), &["Tasks · 0", "Issue #7", "No child tasks reported."]);
     // A box with nothing to list has no rail, and nothing in the header for one.
     let mut s = rail();
     s.edit_host_inventory("demo").unwrap().boxes_mut().retain(|b| b.id != "demo-api");
@@ -125,7 +125,7 @@ fn scene_task_rail_states() {
 #[test]
 fn the_header_shows_and_hides_the_rail_and_the_agent_maximizes_and_comes_back() {
     let mut rt = runtime(open_box("demo-ui"));
-    assert!(!listed(&rt), "a box opens without its rail");
+    assert!(!listed(&rt), "a task opens without its rail");
     says(&rt.a11y_json(), &["Show tasks"]);
     press(&mut rt, "box-tasks");
     assert!(listed(&rt));
@@ -197,7 +197,7 @@ fn a_page_reached_while_maximized_offers_the_layout_back() {
     assert!(rt.accessibility_action("panel-usage", rune::a11y::Action::Click, None));
     rt.frame(rt.state.now + 0.02);
     assert!(rt.state.in_focus_mode() && rt.find("nav-home").is_none());
-    assert!(rt.find("box-restore-layout").is_none(), "Harnesses has no box header");
+    assert!(rt.find("box-restore-layout").is_none(), "Harnesses has no task header");
     says(&rt.a11y_json(), &["Restore agent layout"]);
     press(&mut rt, "page-restore-layout");
     assert!(!rt.state.in_focus_mode() && rt.find("nav-home").is_some());
@@ -288,7 +288,7 @@ fn a_task_card_opens_its_terminal_tabs_and_back() {
     rt.invalidate();
     rt.frame(0.1);
     let a11y = rt.a11y_json();
-    says(&a11y, &["Review API pagination", "Start Box", "Reload task", "Saved terminal state · Read only"]);
+    says(&a11y, &["Review API pagination", "Start Task", "Reload task", "Saved terminal state · Read only"]);
     for (key, tab) in [("Files", TaskTab::Files), ("Changes", TaskTab::Changes), ("Services", TaskTab::Services)] {
         press(&mut rt, &format!("task-view-{key}"));
         assert_eq!(rt.state.task_rail.pane().unwrap().tab(), tab);
@@ -341,7 +341,7 @@ fn start_is_keyed_by_the_task_it_starts() {
         rt.invalidate();
         rt.frame(rt.state.now + 0.3);
         rt.frame(rt.state.now + 0.6);
-        key_starting(&rt, "start-task~").expect("Start Box")
+        key_starting(&rt, "start-task~").expect("Start Task")
     };
     let (first, second) = (key_of("demo-api"), key_of("task-stopped"));
     assert_ne!(first, second);

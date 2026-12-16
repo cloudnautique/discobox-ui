@@ -140,11 +140,11 @@ impl Client for ApiClient {
             // A cached inventory row can outlive a stop on another client.
             let response = self.transport.request("GET", &base, None, DEFAULT_DEADLINE).await?;
             if response.status != 200 {
-                return Err(ClientError::new(format!("Couldn’t read the box: HTTP {}", response.status)));
+                return Err(ClientError::new(format!("Couldn’t read the task: HTTP {}", response.status)));
             }
             let info: crate::model::Sandbox = super::decode(Operation::Sandbox, &response.body)?;
             if !info.runtime_confirmed_running() {
-                return Err(ClientError::new("Box is not running. Start it to open its services."));
+                return Err(ClientError::new("Task is not running. Start it to open its services."));
             }
             let network = if port.is_udp() { "udp" } else { "tcp" };
             let query = url::form_urlencoded::Serializer::new(String::new())
@@ -188,7 +188,7 @@ impl Client for ApiClient {
             }
             let b: crate::model::Sandbox = serde_json::from_slice(&res.body).map_err(super::files::file_error)?;
             if !b.runtime_confirmed_running() {
-                return Err(ClientError::new("Start this box to open its files."));
+                return Err(ClientError::new("Start this task to open its files."));
             }
             super::files::request(&self.transport, &base, path, operation, progress).await
         })
@@ -224,9 +224,9 @@ impl Client for ApiClient {
         match request.operation {
             Operation::Services | Operation::Files => {
                 let message = if request.operation == Operation::Services {
-                    "Start this box to open its services and ports."
+                    "Start this task to open its services and ports."
                 } else {
-                    "Start this box to open its files."
+                    "Start this task to open its files."
                 };
                 self.read_running_box(&box_path(request)?, request, message)?;
                 self.call(route(request)?)
@@ -249,7 +249,7 @@ impl Client for ApiClient {
                         && super::decode::<Sandbox>(Operation::Sandboxes, &read.body)
                             .is_ok_and(|b| Some(b.id.as_str()) == request.sandbox_id.as_deref() && b.can_purge());
                     if !archived {
-                        return Err(ClientError::new("Only archived boxes can be purged from the desktop."));
+                        return Err(ClientError::new("Only archived tasks can be purged from the desktop."));
                     }
                 }
                 self.call(call)
@@ -286,7 +286,7 @@ impl ApiClient {
         })?;
         let call = create_box_call(request, &project, source)?;
         let uncertain =
-            || ClientError::new("The server may have created the box. Refresh the box list before retrying.");
+            || ClientError::new("The server may have created the task. Refresh the task list before retrying.");
         let body = self.call(call).map_err(|mut error| {
             if error.http_status.is_none() || error.kind == ErrorKind::Transport {
                 return uncertain();
@@ -351,7 +351,7 @@ impl ApiClient {
 
     fn new_shell(&self, request: &Request) -> Result<Vec<u8>> {
         let base = box_path(request)?;
-        let start_required = "Start this box to open a shell.";
+        let start_required = "Start this task to open a shell.";
         self.read_running_box(&base, request, start_required)?;
         let uncertain = |e: ClientError| {
             if e.http_status.is_none() || e.kind == ErrorKind::Transport {

@@ -395,13 +395,13 @@ fn tools(s: &State, t: &Tools, p: &Palette) -> El {
                 .padding(16.0)
                 .gap(6.0)
                 .child(heading("No tools available", p))
-                .child(caption("Tools reported by this box appear here.", p)),
+                .child(caption("Tools reported by this task appear here.", p)),
         );
     } else {
         for tool in &t.tools {
             let enabled = !t.busy && running && tool.available();
             let problem = if tool.problem.is_empty() && tool.runs != "sandbox" {
-                "This tool cannot run in this box."
+                "This tool cannot run in this task."
             } else {
                 &tool.problem
             };
@@ -445,7 +445,7 @@ pub fn tools_sheet(s: &State, t: &Tools, height: f32, p: &Palette) -> El {
                     .disabled(t.busy)
                     .on_edit(|s: &mut State| &mut tool_state(s).head),
             )
-            .child(caption("Both refs must be available in this box. Review comments stay in its repository.", p))
+            .child(caption("Both refs must be available in this task. Review comments stay in its repository.", p))
             .child(
                 row().child(el().grow(1.0)).child(
                     button("open-review", "Open review", true, p)
@@ -458,17 +458,17 @@ pub fn tools_sheet(s: &State, t: &Tools, height: f32, p: &Palette) -> El {
     let mut body = col()
         .w_full()
         .gap(12.0)
-        .child(heading("Box tools", p))
+        .child(heading("Task tools", p))
         .child(caption("Open a tool beside your agent.", p))
         .child(tools(s, t, p))
         .child(advanced_card)
         .child(heading("Additional session", p))
-        .child(caption("Keep your current agent and open another session in this box.", p))
+        .child(caption("Keep your current agent and open another session in this task.", p))
         .child(
             card(p).child(
                 tool_row(
                     "Open another agent session",
-                    "Uses this box’s harness and working directory.",
+                    "Uses this task’s harness and working directory.",
                     "",
                     !t.busy && !t.loading && s.selected_box().is_some_and(|(_, b)| b.is_running()),
                     p,

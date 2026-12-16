@@ -11,8 +11,8 @@ import { CheckRow, Hairline } from "../kit/rows";
 import { Avatar } from "../kit/avatar";
 import { Radio } from "../kit/form";
 
-const INTRO = "Every box runs a harness: the coding agent that works in it. Nothing runs without one, so it comes first. Pick one, sign it in, and check that it runs. It then sets you up in a conversation, running in a box of its own, and your managers run it too.";
-const CHECK_HELP = "The check starts a short-lived box on this harness, asks it to say hello, then removes the box. A pass means the harness started, signed in and answered; a failure names the step that failed and why. Fix it and run the check again, or pick another harness.";
+const INTRO = "Every manager and task runs a harness: the coding agent that works in it. Nothing runs without one, so it comes first. Pick one, sign it in, and check that it runs. It then sets you up in a conversation, running in a task of its own, and your managers run it too.";
+const CHECK_HELP = "The check starts a short-lived task on this harness, asks it to say hello, then removes the task. A pass means the harness started, signed in and answered; a failure names the step that failed and why. Fix it and run the check again, or pick another harness.";
 
 function Pick({ c, locked }: { c: Choice; locked: boolean }) {
   return (
@@ -84,14 +84,14 @@ export function onboardingHarness(_view: unknown, m: HarnessStepModel) {
         <col w="full" maxW={680} gap={24}>
           {m.computers.length > 0 && (
             <Section variant="step" number="•" title="Computer" done={m.computer !== undefined}>
-              <text {...T.caption} wrap>Where the manager runs. Its box, and the managers it makes, live on this computer.</text>
+              <text {...T.caption} wrap>Where the manager runs. It and the managers it makes live on this computer.</text>
               <Computers cs={m.computers} />
             </Section>
           )}
           {m.elsewhere.map((e) => <Existing e={e} />)}
           {m.nameOnly !== undefined && (
             <row key="onboarding-name-only" w="full" gap={8} align="center" px={12} py={8} radius={8} fill="surface" border="border" borderWidth={1}>
-              <text {...T.caption} grow={1} minW={0} wrap>{`A box named “${m.nameOnly}” is on this computer, but Discobox didn’t make it. Continue this conversation? It stays yours: it won’t be archived.`}</text>
+              <text {...T.caption} grow={1} minW={0} wrap>{`A task named “${m.nameOnly}” is on this computer, but Discobox didn’t make it. Continue this conversation? It stays yours: it won’t be archived.`}</text>
               <Link k="onboarding-adopt" onPress={() => dispatch({ type: "onboarding", action: { kind: "adopt" } })}>Continue this conversation</Link>
             </row>
           )}
@@ -102,7 +102,7 @@ export function onboardingHarness(_view: unknown, m: HarnessStepModel) {
           </Section>
           <Section variant="step" number="2" title={m.name !== "" ? `Sign ${m.name} in` : "Sign it in"} done={m.signedIn}>
             <col w="full" gap={8}>
-              <text size={13} weight={600} color="text">{m.name !== "" ? `${m.name} signs in the way it always does, in a box of its own.` : "Pick a harness first."}</text>
+              <text size={13} weight={600} color="text">{m.name !== "" ? `${m.name} signs in the way it always does, in a task of its own.` : "Pick a harness first."}</text>
               {m.signedIn
                 ? <row gap={8} align="center"><Dot color="text" size={6} /><text size={12} color="text">{m.signIn}</text></row>
                 : picked && <row><Button key="onboarding-sign-in" variant="secondary" onPress={() => dispatch({ type: "harness", action: { kind: "signIn", host: m.host ?? "", id: m.id ?? "" } })} title={m.signingIn ? "Continue signing in" : `Sign ${m.name} in`} /></row>}

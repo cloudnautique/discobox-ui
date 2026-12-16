@@ -93,10 +93,10 @@ function Inventory({ m, pool, tail }: { m: PoolSheetModel; pool: PoolModel; tail
       {pool.storage?.age !== undefined &&
         <Note variant="caption">{`Storage breakdown measured ${pool.storage.age} ago; updates less often than CPU and memory.`}</Note>}
       <Note variant="caption">{CACHE_NOTE}</Note>
-      <Label variant="strong">{pool.boxes.length === 0 ? "Boxes in this pool" : `Boxes in this pool · ${pool.boxes.length}`}</Label>
-      {pool.boxes.length === 0 ? <Note variant="caption">No boxes in this pool.</Note> : [
+      <Label variant="strong">{pool.boxes.length === 0 ? "Tasks in this pool" : `Tasks in this pool · ${pool.boxes.length}`}</Label>
+      {pool.boxes.length === 0 ? <Note variant="caption">No tasks in this pool.</Note> : [
         <row gap={8} px={10}>
-          <text {...CALLOUT_SEMIBOLD} grow={1}>Box</text>
+          <text {...CALLOUT_SEMIBOLD} grow={1}>Task</text>
           <text {...NOTE} w={166}>Lead</text>
           <text {...NOTE} w={85}>CPU</text>
           <text {...NOTE} w={85}>Memory</text>
@@ -108,11 +108,11 @@ function Inventory({ m, pool, tail }: { m: PoolSheetModel; pool: PoolModel; tail
           {pool.boxes.map((b) => <BoxRow b={b} />)}
         </col>,
         pool.listMax !== undefined
-          ? <Note variant="caption">{`Showing ${pool.rowsFit} of ${pool.boxes.length} boxes. Scroll the list to see the rest.`}</Note>
+          ? <Note variant="caption">{`Showing ${pool.rowsFit} of ${pool.boxes.length} tasks. Scroll the list to see the rest.`}</Note>
           : pool.rowsFit < pool.boxes.length &&
-            <Note variant="caption">{`${pool.boxes.length} boxes in this pool. Scroll this window to see them all.`}</Note>,
+            <Note variant="caption">{`${pool.boxes.length} tasks in this pool. Scroll this window to see them all.`}</Note>,
       ]}
-      {pool.unplaced > 0 && <Note variant="caption">{`${pool.unplaced} boxes have no reported pool.`}</Note>}
+      {pool.unplaced > 0 && <Note variant="caption">{`${pool.unplaced} tasks have no reported pool.`}</Note>}
       {m.demo && (
         <row gap={8}>
           <Button key="pool-stop" title="Stop Selected…" disabled={!ready || !pool.canStop}
@@ -130,12 +130,12 @@ function Confirmation({ c, tail }: { c: PoolConfirmModel; tail: Child }) {
   return (
     <col w="full" gap={8}>
       <Note variant="caption">{c.clear
-        ? "Every running box on this pool will stop, including boxes started by another client while this window is open."
-        : "Stop the selected demo boxes."}</Note>
+        ? "Every running task on this pool will stop, including tasks started by another client while this window is open."
+        : "Stop the selected demo tasks."}</Note>
       {c.boxes.map((title) => <Label variant="strong">{title}</Label>)}
       {c.clear && [
         <Note variant="caption">Removes shared package and tool caches, Docker build caches, proxy downloads, and images pushed to the pool registry. Pushed images must be pushed again.</Note>,
-        <Label variant="strong">Workspaces, source files, configuration, and secrets are kept. Boxes are not restarted automatically.</Label>,
+        <Label variant="strong">Workspaces, source files, configuration, and secrets are kept. Tasks are not restarted automatically.</Label>,
       ]}
       {tail}
     </col>
@@ -143,8 +143,8 @@ function Confirmation({ c, tail }: { c: PoolConfirmModel; tail: Child }) {
 }
 
 function confirmTitle(c: PoolConfirmModel): [string, string] {
-  if (!c.clear) return ["Stop selected boxes?", "Stop Boxes"];
-  return ["Clear pool caches?", c.boxes.length > 0 ? "Stop Boxes & Clear Caches" : "Clear Caches"];
+  if (!c.clear) return ["Stop selected tasks?", "Stop Tasks"];
+  return ["Clear pool caches?", c.boxes.length > 0 ? "Stop Tasks & Clear Caches" : "Clear Caches"];
 }
 
 export function poolResources(_view: unknown, m: PoolSheetModel) {

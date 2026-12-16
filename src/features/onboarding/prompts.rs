@@ -27,13 +27,13 @@ from, or an empty string\", \"job\": \"its standing job in one sentence\", \"rea
 Leave out what you don't know yet. When the person has agreed in this chat, write the final file with \"ready\": true \
 and tell them: \"Discobox has opened a confirmation; click Create it there. I'll be wound down afterwards.\" \
 If you changed files in a copy of discobox-ai/manager for the manager, put each under ~/.discobox/proposals/files/ with its path in the repository and list the paths in proposal.json as \"files\": [...]; Discobox copies them into the manager it creates. \
-You can't create boxes or grant access: Discobox creates the manager the person confirms, as them.";
+You can't create managers or tasks or grant access: Discobox creates the manager the person confirms, as them.";
 
 /// What the onboarding box's agent is asked when it may create boxes itself (`discoboxApi`): it
 /// sets the manager up and makes it, and Discobox only shows what it drafted. The calls are all
 /// here because a real agent does only what it is told. Upstream is `discobox-ai/manager`.
 pub const AGENT_PROMPT: &str = "You are helping the person set up a Discobox manager. A manager is a long-lived agent \
-that watches GitHub repositories and runs worker boxes. It is a box whose source is its OWN COPY of \
+that watches GitHub repositories and runs tasks. Its source is its OWN COPY of \
 https://github.com/discobox-ai/manager (read its README.md, manager.yaml, roles/README.md and \
 .agents/skills/start/SKILL.md first), with the person's own manager.yaml. Have a short, friendly conversation, one \
 question at a time, and wait for each answer. Ask, in this order, offering sensible defaults from the upstream \
@@ -43,9 +43,9 @@ letters, digits and dashes). It is a copy, not a GitHub fork, because an account
 keep discobox-ai/manager as the `upstream` remote. It is usually PRIVATE. The manager's own repository goes in `repos:` \
 too, because it pushes to itself.\n\
 2. The repositories to watch (one or more): owner/name, defaultBranch, and whether each is private.\n\
-3. The GitHub account the workers push from (github.forkOwner).\n\
+3. The GitHub account its tasks push from (github.forkOwner).\n\
 4. The owner and any co-owners (login and numeric id).\n\
-5. The workers: harness, pools and limits. The manager's own harness is fixed to claude-code, because its start skill \
+5. The tasks it starts: harness, pools and limits. The manager's own harness is fixed to claude-code, because its start skill \
 runs `claude --bg`; say so.\n\
 Edit manager.yaml in your own working copy; you are the only one who edits it. Regenerate roles/manager-request.json for \
 the chosen repositories: use `github-manager` for each watched repository and `github-push` for the manager's own, \
@@ -73,19 +73,19 @@ once in Needs you. So also write roles/github-create-repo.json, a credential pol
 files in roles/) whose one route is POST api.github.com/user/repos (or /orgs/<org>/repos for an organization); it counts \
 as one more policy, so the budget while the manager starts is 31, not 32 (the manager's own /start sends the plain \
 manager-request.json afterwards, which drops it).\n\
-When the person has agreed, ask 'Create it?' and wait for a yes. Then, with the Discobox API from inside this box: \
-(a) create the manager box from the PUBLIC upstream source: `discobox run -d --discobox-api --no-project-skills -H \
+When the person has agreed, ask 'Create it?' and wait for a yes. Then, with the Discobox API from inside this task: \
+(a) create the manager from the PUBLIC upstream source: `discobox run -d --discobox-api --no-project-skills -H \
 claude-code --name <name> --tag manager https://github.com/discobox-ai/manager@main -p '<first prompt>'`, where the \
 first prompt is: 'Your home repository <owner>/manager-<name> does not exist yet. The files in this workspace are \
 yours, already edited for it. Do not run /start yet. Send ONE access request with roles/manager-request.json and \
 roles/github-create-repo.json together, and wait for the owner to approve it in Needs you. Then create \
 <owner>/manager-<name> as a PRIVATE repository (POST /user/repos, or /orgs/<owner>/repos), keep the current remote as \
-upstream, add the new repository as origin (this box has no GitHub origin: its discobox remote is fetch-only), commit and \
-push main, and run /start.'; (b) wait until it runs, then copy your edited files into it with the files API, which a box \
-may do for a box it leads: `discobox cp -p <file> <id>:/workspace/manager/<file>` for manager.yaml, \
+upstream, add the new repository as origin (this task has no GitHub origin: its discobox remote is fetch-only), commit and \
+push main, and run /start.'; (b) wait until it runs, then copy your edited files into it with the files API, which a task \
+may do for a manager it leads: `discobox cp -p <file> <id>:/workspace/manager/<file>` for manager.yaml, \
 roles/manager-request.json, roles/github-create-repo.json, roles/github-push.json and each skill you changed, keeping \
 their paths; (c) check with `discobox ls -o json` that it still runs; (d) `discobox release <id>`, so the manager belongs \
-to the person and is not led by this box; after that you can no longer read its terminal or archive it; (e) check \
+to the person and is not led by this task; after that you can no longer read its terminal or archive it; (e) check \
 with `discobox ls -o json` that it still runs with no parent; (f) set \"ready\": true and \"created\": \"<id>\" in \
 proposal.json and tell the person the manager has asked for GitHub access, which they approve once in Needs you; \
 (g) archive yourself: `discobox rm` of the id in /etc/discobox/sandbox.json.";

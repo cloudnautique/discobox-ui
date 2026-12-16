@@ -132,7 +132,7 @@ pub(super) const SCENES: Scenes<State> = &[
         s.source_deliveries.insert(
             app::BoxRef::new("demo", "demo-api"),
             features::new_box::SourceDelivery::Failed(
-                "box demo-api was created but source delivery failed; do not create again: git.example.test/acme/api.git needs Git credentials to be read.".into(),
+                "task demo-api was created but source delivery failed; do not create again: git.example.test/acme/api.git needs Git credentials to be read.".into(),
             ),
         );
     }),
@@ -192,7 +192,7 @@ pub(super) const SCENES: Scenes<State> = &[
     }),
     ("shell-search-nothing", |s| {
         managers_scene(s, None);
-        s.sidebar.search_mut().replace_text("no such box");
+        s.sidebar.search_mut().replace_text("no such task");
     }),
     ("shell-filters", |s| {
         managers_scene(s, Some("demo-ui"));

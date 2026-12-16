@@ -72,7 +72,7 @@ impl Grouping {
     pub fn title(self) -> &'static str {
         match self {
             Grouping::Repository => "Repository",
-            Grouping::Parent => "Parent box",
+            Grouping::Parent => "Parent task",
             Grouping::Harness => "Harness",
             Grouping::State => "State",
             Grouping::Tag => "Tag…",

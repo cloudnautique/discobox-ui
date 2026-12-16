@@ -48,7 +48,7 @@ export function SectionHeader(p: { title: string; fold?: { k: string; label: str
  * With `onPress` it folds the group; without, the group is open and the header only names it. */
 export function GroupRow(p: { k: string; glyph: IconName; owner: string; name: string; count: number; open: boolean; needs: boolean; onPress?: () => void }) {
   const folded = !p.open;
-  const label = `${p.owner}${p.name}, ${p.count} ${p.count === 1 ? "box" : "boxes"}${folded && p.needs ? ", needs you" : ""}`;
+  const label = `${p.owner}${p.name}, ${p.count} ${p.count === 1 ? "task" : "tasks"}${folded && p.needs ? ", needs you" : ""}`;
   return (
     <semantics expanded={p.open}>
       <row key={p.k} w="full" h={26} px={8} gap={6} align="center" radius={8} label={label}

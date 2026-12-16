@@ -3,7 +3,14 @@ use super::*;
 #[test]
 fn scene_harness_step() {
     let a11y = scene(harness_step());
-    says(&a11y, &["Step 1 of 2", "Set up a harness", "Every box runs a harness: the coding agent that works in it."]);
+    says(
+        &a11y,
+        &[
+            "Step 1 of 2",
+            "Set up a harness",
+            "Every manager and task runs a harness: the coding agent that works in it.",
+        ],
+    );
     says(&a11y, &["Harness", "Demo agent", "Review agent", "Sign Demo agent in", "Check it runs"]);
     says(&a11y, &["Run the check", "Continue with Demo agent", "Cancel", "Signed in"]);
     says(&a11y, &["Run the check first: onboarding starts once the harness has answered."]);
@@ -32,7 +39,7 @@ fn the_harness_step_picks_a_harness_runs_its_check_and_cancels_to_home() {
     rt.invalidate();
     rt.frame(rt.state.now + 0.03);
     let a11y = rt.a11y_json();
-    says(&a11y, &["Start a harness-check box", "Read its answer"]);
+    says(&a11y, &["Start a harness-check task", "Read its answer"]);
     never_says(&a11y, &["Run the check first"]);
     press(&mut rt, "onboarding-cancel");
     assert_eq!(rt.state.shell.page(), crate::features::shell::Page::Home);
@@ -54,7 +61,7 @@ fn starting_onboarding_makes_one_tagged_box_with_the_prompt_and_opens_its_termin
         s.tick(60.0 + f64::from(t));
     }
     let boxes = onboarding_boxes(&s);
-    assert_eq!(boxes.len(), 1, "one onboarding box");
+    assert_eq!(boxes.len(), 1, "one onboarding task");
     assert_eq!(boxes[0].title(), "Getting started");
     assert_eq!(boxes[0].config.harness_config_id.as_deref(), Some("demo-harness"));
     assert!(
@@ -93,7 +100,7 @@ fn getting_started_can_create_boxes_and_the_agent_makes_the_manager() {
     assert!(s.find_box(&agent).unwrap().discobox_api == Some(true), "made with the Discobox API");
     assert!(s.agent_creates());
     let a11y = scene_of(&mut s);
-    says(&a11y, &["It can create boxes for you", "Only you can approve access"]);
+    says(&a11y, &["It can create tasks for you", "Only you can approve access"]);
     // It has no GitHub access: nothing asks for it, and the panel has no Read access row.
     never_says(&a11y, &["Create it", "Read access", "Access request"]);
     assert!(s.approvals.rows().all(|r| r.key.id != "demo-onboarding-read"));
@@ -173,7 +180,7 @@ fn scene_onboarding_terminal_with_the_agents_request_pinned_under_it() {
         s.tick(60.0 + f64::from(t) * 5.0);
     }
     let a11y = scene(s);
-    says(&a11y, &["Getting started with Demo agent", "Step 2 of 2 \u{b7} its live session in the onboarding box"]);
+    says(&a11y, &["Getting started with Demo agent", "Step 2 of 2 \u{b7} its live session in the onboarding task"]);
     says(
         &a11y,
         &[
@@ -228,8 +235,8 @@ fn scene_the_agents_proposal_shows_a_card_with_create_it() {
     let a11y = scene(s);
     says(&a11y, &["New manager", "terraform-manager", "Works on", "acme/terraform-provider-acme"]);
     says(&a11y, &["Standing job", "Triage new issues every morning", "Source", "discobox-ai/factory-demo"]);
-    says(&a11y, &["Created by", "You, in a box of its own", "Create it"]);
-    says(&a11y, &["Proposed by Demo agent. Discobox creates it as you; the agent can\u{2019}t create boxes."]);
+    says(&a11y, &["Created by", "You, in a task of its own", "Create it"]);
+    says(&a11y, &["Proposed by Demo agent. Discobox creates it as you; the agent can\u{2019}t create tasks."]);
 }
 
 #[test]
@@ -248,7 +255,7 @@ fn create_it_makes_one_manager_box_tagged_and_not_a_child_of_the_onboarding_box(
     assert_eq!(b.tag("manager"), Some(""));
     assert_eq!(b.tag("factory"), Some("discobox-ai/factory-demo"));
     assert_eq!(b.tag("repo"), Some("acme/terraform-provider-acme"));
-    assert!(b.parent_sandbox_id.is_none(), "a box of its own");
+    assert!(b.parent_sandbox_id.is_none(), "a task of its own");
     // Onboarding winds itself down: the new manager is open, and the Getting started box is
     // archived (after the create, never before).
     assert_eq!(s.selection.selected().cloned(), Some(target.clone()));
@@ -258,7 +265,7 @@ fn create_it_makes_one_manager_box_tagged_and_not_a_child_of_the_onboarding_box(
     for t in 0..4 {
         s.tick(400.0 + f64::from(t) * 6.0);
     }
-    assert!(s.find_box(&agent).is_none_or(|b| b.is_archived()), "the Getting started box was archived");
+    assert!(s.find_box(&agent).is_none_or(|b| b.is_archived()), "the Getting started task was archived");
 }
 
 /// cc2:M7: a note that only informs never turns Continue off once the check has passed, and one

@@ -1400,7 +1400,7 @@ export type JobRow = { title: string,
  */
 path: string, 
 /**
- * *Wakes tomorrow · 09:00*, or *Due 2 hr ago* once it has passed.
+ * *Starts tomorrow · 09:00*, or *Due 2 hr ago* once it has passed.
  */
 when: string, due: boolean, };
 

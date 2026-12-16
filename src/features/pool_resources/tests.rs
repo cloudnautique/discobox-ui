@@ -36,7 +36,7 @@ fn stopped(id: &str, pool: Value, disk: f64) -> Value {
 fn a_stopped_box_with_disk_usage_is_listed_with_idle_cpu_and_memory() {
     let s = sheet();
     let boxes = s.resource_boxes();
-    let b = boxes.iter().find(|b| b.id == "demo-api").expect("the stopped box is listed");
+    let b = boxes.iter().find(|b| b.id == "demo-api").expect("the stopped task is listed");
     assert!(!b.is_running());
     assert_eq!(Sort::Disk.shown(b), "5.0 GiB");
     assert_eq!(Sort::Cpu.shown(b), "Idle");

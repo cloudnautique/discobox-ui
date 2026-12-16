@@ -12,8 +12,8 @@ import { Dot, Pill } from "../kit/indicators";
 import { Avatar } from "../kit/avatar";
 import { CheckRow, UsageMeter } from "../kit/rows";
 
-const INTRO = "Every box runs a harness: the coding agent that works in it. Here is each one Discobox has, how it signs in, and which one new managers run. Signing one in sets it up for every box that runs it.";
-const CHECK_HELP = "The check starts a short-lived box on this harness, asks it to say hello, then removes the box. A pass means the harness started, signed in and answered; a failure names the step that failed and why.";
+const INTRO = "Every manager and task runs a harness: the coding agent that works in it. Here is each one Discobox has, how it signs in, and which one new managers run. Signing one in sets it up for every manager and task that runs it.";
+const CHECK_HELP = "The check starts a short-lived task on this harness, asks it to say hello, then removes the task. A pass means the harness started, signed in and answered; a failure names the step that failed and why.";
 const USAGE_INTRO = "Each harness’s limits and when they reset. Each harness runs on its own plan; Discobox doesn’t bill for it.";
 const WHERE = "Limits and resets: the latest quota reading the proxy recorded, from a Claude or ChatGPT sign-in. Discobox doesn’t keep the history yet, and no harness reports dollars or tokens.";
 const DEFAULT_HELP = "The default can’t be signed out. Make another harness the default first.";

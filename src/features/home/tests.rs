@@ -30,14 +30,14 @@ fn the_feed_starts_empty_then_says_what_changed_between_listings() {
     let archive = h.boxes().iter().position(|b| b.id == "demo-worker-reviews").unwrap();
     h.boxes_mut()[archive].runtime.state = "archived".into();
     h.boxes_mut().extend(boxes(
-        r#"[{"id":"fresh","displayName":"Fresh box","runtime":{"state":"ready","runtimeState":"running"}}]"#,
+        r#"[{"id":"fresh","displayName":"Fresh task","runtime":{"state":"ready","runtimeState":"running"}}]"#,
     ));
     s.observe_home_boxes("demo", 200.0);
     let texts: Vec<&str> = s.home.feed.iter().map(|e| e.text.as_str()).collect();
     assert!(texts.contains(&"Native macOS workspace went to stopped"), "{texts:?}");
     assert!(texts.contains(&"Investigate integration tests deleted"), "{texts:?}");
     assert!(texts.contains(&"Nudge reviews over 7 days archived"), "{texts:?}");
-    assert!(texts.contains(&"Fresh box created"), "{texts:?}");
+    assert!(texts.contains(&"Fresh task created"), "{texts:?}");
     // The boxes the app makes for a moment, to sign a harness in or check it, are not news.
     let mut h = s.edit_host_inventory("demo").unwrap();
     h.boxes_mut().extend(boxes(
@@ -126,7 +126,7 @@ fn the_feed_is_newest_first_whatever_order_entries_arrive_in() {
 #[test]
 fn the_feed_keeps_the_last_five_hundred_newest_first() {
     let mut s = demo_with_inline_jobs();
-    assert_eq!(FEED_LIMIT, 500, "one box can use many entries for one folded row");
+    assert_eq!(FEED_LIMIT, 500, "one task can use many entries for one folded row");
     for i in 0..FEED_LIMIT + 10 {
         s.push_home_feed_for_test("demo", &format!("entry {i}"), i as f64);
     }
@@ -174,9 +174,9 @@ fn computers_count_running_stopped_disk_and_the_stopped_boxes_that_hold_it() {
         50.0 * gib
     ));
     let t = totals(s.host("demo").unwrap());
-    assert_eq!((t.running, t.stopped, t.boxes), (1, 3, 5), "archived boxes aren't counted");
+    assert_eq!((t.running, t.stopped, t.boxes), (1, 3, 5), "archived tasks aren't counted");
     assert_eq!(t.disk, 20.0 * gib);
-    assert_eq!(t.held, ["b", "d"], "big stopped boxes, biggest first");
+    assert_eq!(t.held, ["b", "d"], "big stopped tasks, biggest first");
     assert_eq!(t.held_disk, 17.0 * gib);
 }
 
@@ -197,7 +197,7 @@ fn review_selects_the_held_boxes_and_starts_none_of_them() {
         let b = s.host("demo").unwrap().find(id).unwrap();
         assert!(!b.is_running(), "{id} was started");
     }
-    assert!(s.boxes.pending().is_empty(), "nothing was asked of the boxes");
+    assert!(s.boxes.pending().is_empty(), "nothing was asked of the tasks");
 }
 
 #[test]
@@ -288,10 +288,11 @@ fn a_box_first_seen_already_failed_is_named() {
     let mut s = demo_with_inline_jobs();
     s.home = Home::default();
     s.observe_home_boxes("demo", 100.0);
-    s.edit_host_inventory("demo").unwrap().boxes_mut().extend(boxes(
-        r#"[{"id":"late","displayName":"Late worker","runtime":{"state":"failed","errorMessage":"no"}}]"#,
-    ));
+    s.edit_host_inventory("demo")
+        .unwrap()
+        .boxes_mut()
+        .extend(boxes(r#"[{"id":"late","displayName":"Late task","runtime":{"state":"failed","errorMessage":"no"}}]"#));
     s.observe_home_boxes("demo", 200.0);
     let texts: Vec<&str> = s.home.feed.iter().map(|e| e.text.as_str()).collect();
-    assert_eq!(texts, ["Late worker went to failed", "Late worker created"]);
+    assert_eq!(texts, ["Late task went to failed", "Late task created"]);
 }

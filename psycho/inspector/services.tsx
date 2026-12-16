@@ -32,7 +32,7 @@ function PortRow({ m, port, showName, send }: { m: ServicesModel; port: Port; sh
     <col key={`port-${port.port}-${port.udp}${port.bind}`} w="full" gap={5} pad={10} fill="canvas" border="border" borderWidth={1} radius={7}>
       {showName && port.name !== undefined && <text {...CALLOUT_MEDIUM}>{port.name}</text>}
       <row gap={6} align="center">
-        <text {...CALLOUT} grow={1}>{`Box ${port.port} · ${port.proto.toUpperCase()}`}</text>
+        <text {...CALLOUT} grow={1}>{`Task ${port.port} · ${port.proto.toUpperCase()}`}</text>
         {open}
         <Button variant="icon" key="copy" glyph="copy" help="Copy local address" onPress={() => send({ type: "copyAddress", ...target })} />
       </row>
@@ -68,7 +68,7 @@ export function Services({ m, send = dispatch, embedded = false }: { m: Services
     return (
       <col w="full" gap={14} pad={14}>
         {header}
-        <text {...CALLOUT_SECONDARY} wrap>Start this box to open its services and ports.</text>
+        <text {...CALLOUT_SECONDARY} wrap>Start this task to open its services and ports.</text>
         {embedded && m.current && m.rows.length > 0 && [
           <text {...CALLOUT_MEDIUM}>Last reported services</text>,
           m.rows.map((row) => <Service m={m} row={row} send={send} />),

@@ -15,7 +15,7 @@ fn scene_panel() {
     says(&a11y, &["Overview", "Services", "Needs you", "Services and ports", "Usage", "Tuck the panel", "Dock"]);
     says(&a11y, &["Move the panel"]);
     says(&a11y, &["Typing in the terminal tucks it back into the pill bar."]);
-    never_says(&a11y, &["Workers", "Activity", "Jobs"]);
+    never_says(&a11y, &["Activity", "Scheduled"]);
 
     // A manager's panel adds Workers and Activity, and its Jobs.
     let mut s = open_box("demo-manager");
@@ -23,7 +23,10 @@ fn scene_panel() {
     s.clear_manager_files_for_test();
     s.open_panel(PanelTab::Overview);
     let a11y = scene(s);
-    says(&a11y, &["Workers", "Activity", "Workers", "Jobs", "No jobs yet.", "Triage 4 new issues", "Showing"]);
+    says(
+        &a11y,
+        &["Tasks", "Activity", "Tasks", "Scheduled", "Nothing scheduled yet.", "Triage 4 new issues", "Showing"],
+    );
 
     // Docked: Undock and its own footer.
     let mut s = open_box("demo-ui");
@@ -39,10 +42,10 @@ fn scene_panel() {
 fn the_ports_pill_counts_every_forward_the_services_tab_lists() {
     let s = open_box("demo-ui");
     let listed = s.services.workspace().ports().count();
-    assert!(listed >= 3, "the demo box forwards the desktop and two more: {listed}");
-    let sel = s.selection.live().cloned().expect("a box is open");
+    assert!(listed >= 3, "the demo task forwards the desktop and two more: {listed}");
+    let sel = s.selection.live().cloned().expect("a task is open");
     let h = s.hosts.iter().find(|h| h.id() == sel.host).expect("its computer");
-    let b = h.find(&sel.id).expect("the box");
+    let b = h.find(&sel.id).expect("the task");
     let model = crate::ui::psycho::workspace::box_header_model(&s, h, b, false, 1400.0);
     assert_eq!(model.pills.ports as usize, listed);
     let desktops = s.services.workspace().ports().filter(|f| f.report.is_desktop()).count();
@@ -56,11 +59,11 @@ fn the_panel_shows_the_desktop_ports_and_facts() {
     let mut s = open_box("demo-ui");
     s.open_panel(PanelTab::Services);
     let a11y = scene(s);
-    says(&a11y, &["Desktop", "Open Desktop", "Box 6900 \u{b7} HTTP", "Box 5432 \u{b7} TCP"]);
+    says(&a11y, &["Desktop", "Open Desktop", "Task 6900 \u{b7} HTTP", "Task 5432 \u{b7} TCP"]);
     // The Overview says the same of the desktop, shortly.
     let mut s = open_box("demo-ui");
     s.open_panel(PanelTab::Overview);
-    says(&scene(s), &["Desktop \u{b7} Box 6900 \u{b7} HTTP", "Open Desktop", "All services and ports"]);
+    says(&scene(s), &["Desktop \u{b7} Task 6900 \u{b7} HTTP", "Open Desktop", "All services and ports"]);
     // With no declared service at all, the desktop alone is still something to show.
     let mut s = open_box("demo-ui");
     s.services.workspace_mut().rows_for_test().clear();
@@ -99,7 +102,7 @@ fn the_panel_shows_the_desktop_ports_and_facts() {
 fn the_services_tab_says_so_when_there_are_none() {
     let mut s = open_box("demo-api");
     s.open_panel(PanelTab::Services);
-    says(&scene(s), &["Start this box to open its services and ports."]);
+    says(&scene(s), &["Start this task to open its services and ports."]);
 }
 
 #[test]
@@ -127,7 +130,7 @@ fn a_manager_has_a_workers_pill_that_opens_its_workers() {
     says(&rt.a11y_json(), &["Nudge reviews over 7 days", "Triage 4 new issues", "Open"]);
     press(&mut rt, "panel-open-demo-worker-triage");
     assert_eq!(rt.state.selection.selected().cloned(), Some(BoxRef::new("demo", "demo-worker-triage")));
-    assert_eq!(crate::ui::psycho::panel::tab(&rt.state, false), PanelTab::Overview, "a worker has no Workers section");
+    assert_eq!(crate::ui::psycho::panel::tab(&rt.state, false), PanelTab::Overview, "a task has no Tasks section");
 }
 
 #[test]
@@ -230,11 +233,11 @@ fn the_grip_moves_the_panel_with_the_arrow_keys() {
 fn the_box_switcher_lists_the_manager_and_its_workers_and_switches_between_them() {
     let mut rt = runtime(open_box("demo-worker-triage"));
     press(&mut rt, "pill-toggle");
-    says(&rt.a11y_json(), &["Worker"]);
+    says(&rt.a11y_json(), &["Task"]);
     press(&mut rt, "panel-box-menu");
-    let menu = rt.popup_menu().expect("the box switcher");
+    let menu = rt.popup_menu().expect("the task switcher");
     assert!(menu.find("box:demo-manager").is_some() && menu.find("box:demo-worker-triage").is_some());
-    assert!(menu.find("page").is_none(), "a worker has no manager page");
+    assert!(menu.find("page").is_none(), "a task has no manager page");
     rt.resolve_popup(Some("box:demo-manager")).unwrap();
     assert_eq!(rt.state.selection.selected().cloned(), Some(BoxRef::new("demo", "demo-manager")));
     assert!(rt.state.shell.panel().open(), "the panel keeps its state across the move");

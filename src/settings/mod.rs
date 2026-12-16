@@ -138,7 +138,7 @@ pub enum ComputerAction {
 impl ComputerAction {
     pub fn title(self) -> &'static str {
         match self {
-            Self::ShowBoxes => "Show Boxes",
+            Self::ShowBoxes => "Show Tasks",
             Self::Connect => "Connect",
             Self::Retry => "Retry now",
         }

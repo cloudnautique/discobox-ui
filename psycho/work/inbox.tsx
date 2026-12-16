@@ -8,7 +8,7 @@ import { Button } from "../kit/buttons";
 import { Empty } from "../kit/empty";
 import { SelectableRow } from "../kit/rows";
 
-const INTRO = "Every box that leads work, by what its work needs. Open one to see its agent with its tasks beside it.";
+const INTRO = "Every manager and task that leads work, by what its work needs. Open one to see its agent with its tasks beside it.";
 
 const FILTERS: [InboxFilter, string][] = [
   ["all", "All"], ["needsYou", "Needs you"], ["working", "Working"], ["running", "Running"], ["stopped", "Stopped"],

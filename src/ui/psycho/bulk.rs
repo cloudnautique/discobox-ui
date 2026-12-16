@@ -47,7 +47,7 @@ pub fn model(s: &State) -> Option<BulkBar> {
         count: picked.len() as u32,
         ready: !actions.is_empty(),
         bind: crate::ui::bound::suffix(&parts),
-        hint: format!("{modifier}-click or ⇧-click to select boxes. Bulk actions apply to one computer at a time."),
+        hint: format!("{modifier}-click or ⇧-click to select tasks. Bulk actions apply to one computer at a time."),
     })
 }
 

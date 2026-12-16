@@ -4,20 +4,20 @@ use super::*;
 fn scene_manager_tabs() {
     let a11y = scene(open_box("demo-manager"));
     // A manager opens on Terminal, with its five tabs, its status and its workers counted.
-    says(&a11y, &["Terminal", "Files", "Overview", "Reports", "Jobs", "terraform-manager", "Watching", "2 workers"]);
+    says(&a11y, &["Terminal", "Files", "Overview", "Reports", "Scheduled", "terraform-manager", "Watching", "2 tasks"]);
     says(&a11y, &["Agent terminal"]);
     never_says(&a11y, &["box-details", "box-desktop", "box-primary"]);
     let overview = scene(manager_on(ManagerTab::Overview));
     says(&overview, &["Working on acme/terraform-provider-acme \u{b7} from discobox-ai/factory-demo"]);
-    says(&overview, &["Workers \u{b7} 2", "Triage 4 new issues", "Nudge reviews over 7 days", "Open box"]);
+    says(&overview, &["Tasks \u{b7} 2", "Triage 4 new issues", "Nudge reviews over 7 days", "Open task"]);
     never_says(&overview, &["Agent terminal"]);
     // Before its box has been read, the pages say so rather than that nothing is there.
     let mut s = open_box("demo-manager");
     s.clear_manager_files_for_test();
     s.set_manager_tab(ManagerTab::Reports);
-    says(&scene(s), &["Reading its box…"]);
+    says(&scene(s), &["Reading its files…"]);
     let a11y = scene(manager_on(ManagerTab::Jobs));
-    says(&a11y, &["Jobs", "Jobs are the manager\u{2019}s own."]);
+    says(&a11y, &["Scheduled", "Scheduled tasks are the manager\u{2019}s own."]);
 }
 
 /// The leader's `f` shows the Files tab from a manager's page, and from a plain box's terminal.
@@ -71,13 +71,13 @@ fn a_box_this_sign_in_does_not_lead_lands_on_a_readable_page() {
         &a11y,
         &[
             "Can\u{2019}t open this terminal",
-            "doesn\u{2019}t lead this box",
-            "discobox adopt <box>",
+            "doesn\u{2019}t lead this task",
+            "discobox adopt <task>",
             "Terminal",
             "Files",
         ],
     );
-    never_says(&a11y, &["Loading the terminal", "A box can\u{2019}t open itself"]);
+    never_says(&a11y, &["Loading the terminal", "A task can\u{2019}t open itself"]);
 }
 
 #[test]
@@ -90,10 +90,13 @@ fn the_box_the_app_runs_in_is_labelled_and_says_a_box_cant_open_itself() {
     }
     assert!(s.details.current().is_some_and(|d| d.error_refused && !d.loaded()));
     let a11y = scene(s);
-    says(&a11y, &["This box", "Can\u{2019}t open this terminal", "A box can\u{2019}t open itself through the server."]);
-    never_says(&a11y, &["doesn\u{2019}t lead this box", "discobox adopt <box>"]);
+    says(
+        &a11y,
+        &["This task", "Can\u{2019}t open this terminal", "A task can\u{2019}t open itself through the server."],
+    );
+    never_says(&a11y, &["doesn\u{2019}t lead this task", "discobox adopt <task>"]);
     let a11y = scene(open_box("demo-ui"));
-    never_says(&a11y, &["This box \u{b7}"]);
+    never_says(&a11y, &["This task \u{b7}"]);
 }
 
 #[test]
@@ -121,11 +124,11 @@ fn a_manager_this_sign_in_does_not_lead_says_so_instead_of_claiming_it_is_empty(
     says(
         &a11y,
         &[
-            "Can\u{2019}t read its reports and jobs",
-            "This sign-in doesn\u{2019}t lead this box, so Discobox can\u{2019}t open it from here.",
+            "Can\u{2019}t read its reports and what it has scheduled",
+            "This sign-in doesn\u{2019}t lead this task, so Discobox can\u{2019}t open it from here.",
         ],
     );
-    never_says(&a11y, &["No reports yet", "No jobs yet", "Latest report", "discobox adopt", "HTTP 403"]);
+    never_says(&a11y, &["No reports yet", "Nothing scheduled yet", "Latest report", "discobox adopt", "HTTP 403"]);
     // The Reports and Jobs pages say the same.
     for tab in [ManagerTab::Reports, ManagerTab::Jobs] {
         let mut s = refused();
@@ -134,8 +137,8 @@ fn a_manager_this_sign_in_does_not_lead_says_so_instead_of_claiming_it_is_empty(
         s.tick(10.0);
         s.tick(10.0);
         let a11y = scene(s);
-        says(&a11y, &["Can\u{2019}t read its reports and jobs"]);
-        never_says(&a11y, &["No reports yet", "No jobs yet"]);
+        says(&a11y, &["Can\u{2019}t read its reports and what it has scheduled"]);
+        never_says(&a11y, &["No reports yet", "Nothing scheduled yet"]);
     }
 }
 
@@ -148,8 +151,8 @@ fn the_panel_says_a_refused_read_of_the_wakes_instead_of_no_jobs_yet() {
     s.tick(10.0);
     s.open_panel(PanelTab::Overview);
     let a11y = scene(s);
-    says(&a11y, &["Can\u{2019}t read its jobs"]);
-    never_says(&a11y, &["No jobs yet."]);
+    says(&a11y, &["Can\u{2019}t read what it has scheduled"]);
+    never_says(&a11y, &["Nothing scheduled yet."]);
 }
 
 #[test]
@@ -181,7 +184,7 @@ fn scene_manager_reports() {
     // Newest first, the newest shown and rendered as Markdown, with its path in Files.
     says(&a11y, &["Reports \u{b7} 2", "2026-w50-review-queue.md", "first-assessment.md", "Finished 1 hr ago"]);
     says(&a11y, &["Open in Files", "Review queue, week 50", "#1174 is still red"]);
-    never_says(&a11y, &["No reports yet", "Reading its box"]);
+    never_says(&a11y, &["No reports yet", "Reading its task"]);
     // Choosing the older one shows it instead.
     let mut rt = runtime(manager_on(ManagerTab::Reports));
     press(&mut rt, "report-/home/demo/reports/first-assessment.md");
@@ -200,11 +203,11 @@ fn scene_manager_reports() {
 fn scene_manager_jobs_and_overview() {
     let a11y = scene(manager_on(ManagerTab::Jobs));
     // Soonest first; a wake's title is its note's first line; a file in .done/ is not a wake.
-    says(&a11y, &["Triage new issues", "Wakes tomorrow \u{b7} 09:00", "Nudge reviews that have waited over 7 days"]);
+    says(&a11y, &["Triage new issues", "Starts tomorrow \u{b7} 09:00", "Nudge reviews that have waited over 7 days"]);
     // The second is three days out, on a clean time too.
     assert_eq!(a11y.matches("\u{b7} 09:00").count(), 2, "both wakes at 09:00: {a11y}");
     says(&a11y, &["/home/demo/.discobox/wake/triage-new-issues"]);
-    never_says(&a11y, &["triage-last-week", "No jobs yet."]);
+    never_says(&a11y, &["triage-last-week", "Nothing scheduled yet."]);
     let a11y = scene(manager_on(ManagerTab::Overview));
     says(&a11y, &["Latest report", "Review queue, week 50", "Finished 1 hr ago", "Open report"]);
     says(&a11y, &["Two pull requests moved this week, and three are still waiting on a first review."]);
@@ -221,7 +224,7 @@ fn a_manager_with_nothing_in_its_folders_says_so_and_a_stopped_one_is_not_read()
         scene(s)
     };
     says(&empty(ManagerTab::Reports), &["No reports yet", "The first assessment is still running."]);
-    says(&empty(ManagerTab::Jobs), &["No jobs yet."]);
+    says(&empty(ManagerTab::Jobs), &["Nothing scheduled yet."]);
     says(&empty(ManagerTab::Overview), &["No reports yet"]);
     // Stopped: nothing is asked of its box, and the page says it is stopped.
     let mut s = open_box("demo-manager");
@@ -235,8 +238,8 @@ fn a_manager_with_nothing_in_its_folders_says_so_and_a_stopped_one_is_not_read()
     s.set_manager_tab(ManagerTab::Reports);
     s.tick(0.0);
     let target = BoxRef::new("demo", "demo-manager");
-    assert!(s.manager_files(&target).is_none_or(|f| !f.loaded), "a stopped box isn't read");
-    says(&scene(s), &["terraform-manager is stopped. Start it to wake its jobs."]);
+    assert!(s.manager_files(&target).is_none_or(|f| !f.loaded), "a stopped manager isn't read");
+    says(&scene(s), &["terraform-manager is stopped. Start it to run what it has scheduled."]);
 }
 
 #[test]
@@ -246,7 +249,7 @@ fn the_panel_lists_a_managers_wakes_and_what_it_wrote() {
     s.tick(0.0);
     s.tick(0.0);
     let a11y = scene(s);
-    says(&a11y, &["Triage new issues", "Nudge reviews that have waited over 7 days", "Wakes "]);
+    says(&a11y, &["Triage new issues", "Nudge reviews that have waited over 7 days", "Starts "]);
     let mut s = manager_on(ManagerTab::Terminal);
     s.open_panel(crate::features::shell::PanelTab::Activity);
     s.tick(0.0);
@@ -271,7 +274,7 @@ fn the_tabs_switch_pages_and_a_manager_reopens_on_terminal() {
     press(&mut rt, "box-tab-Files");
     assert_eq!(rt.state.manager_tab(), ManagerTab::Files);
     assert!(rt.state.files.visible());
-    press(&mut rt, "box-tab-Jobs");
+    press(&mut rt, "box-tab-Scheduled");
     press(&mut rt, "box-tab-Terminal");
     assert_eq!(rt.state.manager_tab(), ManagerTab::Terminal);
     assert!(!rt.state.files.visible());

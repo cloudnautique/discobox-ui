@@ -217,7 +217,7 @@ impl Item {
         let plain = |text: &str| crate::activity::clean_text(text, 80);
         match self.kind() {
             "trust" => format!("Trust {}", plain(string(&self.data, "host", "certificate"))),
-            "adoption" => "Allow this box to lead another box?".into(),
+            "adoption" => "Allow this task to lead another task?".into(),
             "apiAccess" => "Allow Discobox API access?".into(),
             "refresh" => format!("Refresh {}", plain(string(&self.data, "secretName", "credential"))),
             "credential" => {

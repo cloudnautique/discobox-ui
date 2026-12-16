@@ -171,7 +171,7 @@ fn an_archived_onboarding_box_sends_step_two_back_to_step_one_with_a_note() {
     settle(&mut s, 200.0);
     assert_eq!(s.shell.page(), crate::features::shell::Page::Onboarding(crate::features::onboarding::Step::Harness));
     let a11y = scene(s);
-    says(&a11y, &["The Getting started box is gone, so onboarding starts again here."]);
+    says(&a11y, &["The Getting started task is gone, so onboarding starts again here."]);
     never_says(&a11y, &["couldn’t be drawn"]);
     // Archived rather than gone is the same.
     let mut s = on_step_two();

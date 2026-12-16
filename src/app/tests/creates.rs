@@ -121,7 +121,7 @@ fn a_reconnect_before_the_reply_does_not_enable_a_second_create() {
         s.tick(0.0);
     }
     let made = server.seen.lock().unwrap().iter().filter(|(op, _)| *op == Operation::CreateBox).count();
-    assert_eq!(made, 1, "one box was asked for");
+    assert_eq!(made, 1, "one task was asked for");
 }
 
 /// cc3:F2, cx3:t16. The Created reply lands while the computer is Connecting: the box is recorded
@@ -162,7 +162,7 @@ fn an_old_success_does_not_change_the_scope_of_a_draft_that_is_not_its_own() {
         s.tick(0.0);
     }
     assert_eq!(s.prefs.scope.as_deref(), Some("other"), "scope untouched");
-    assert!(s.host("lab").unwrap().boxes().iter().any(|b| b.id == "demo-new-1"), "but the box is listed");
+    assert!(s.host("lab").unwrap().boxes().iter().any(|b| b.id == "demo-new-1"), "but the task is listed");
 }
 
 /// cx3:t18. The same peer key now answers for another project: a creation from the earlier one is
@@ -190,7 +190,7 @@ impl Client for Refusing {
     fn perform(&self, request: &Request) -> crate::client::Result<Vec<u8>> {
         if request.operation == Operation::CreateBox {
             return Err(crate::client::ClientError::new(
-                "The server may have created the box. Refresh the box list before retrying.",
+                "The server may have created the task. Refresh the task list before retrying.",
             ));
         }
         self.0.perform(request)
@@ -216,7 +216,7 @@ fn a_failed_create_answered_after_a_reconnect_still_shows_its_error() {
     }
     let d = s.new_box.as_ref().expect("the sheet is still there");
     assert!(!d.creating, "it can be tried again");
-    assert!(d.error.as_deref().is_some_and(|e| e.contains("Refresh the box list")), "{:?}", d.error);
+    assert!(d.error.as_deref().is_some_and(|e| e.contains("Refresh the task list")), "{:?}", d.error);
 }
 
 /// sec4:N4. A cache delivery is sent only to the server that made the box: the same computer name
@@ -235,7 +235,7 @@ fn a_delivery_for_another_server_is_not_sent_to_this_one() {
     receipt.server = "discobox://another-server".into();
     s.deliver_source(receipt.clone());
     s.tick(1.0);
-    assert_eq!(delivered(&server), 0, "another server's box is not delivered here");
+    assert_eq!(delivered(&server), 0, "another server's task is not delivered here");
     assert!(s.pending_deliveries.is_empty() && s.notice.is_some(), "and the person is told");
     // The same receipt for this server goes through.
     receipt.server = s.host("lab").unwrap().server_key();

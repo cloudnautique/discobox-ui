@@ -37,7 +37,7 @@ pub fn menu(s: &State, target: &BoxRef, ids: Vec<BoxRef>, at: impl Into<rune::Po
                 && ids.iter().all(|id| s.can_box_action(id, action))
             {
                 menu =
-                    menu.item(PopupItem::new(action.id(), format!("{} {} Selected Boxes…", action.title(), ids.len())));
+                    menu.item(PopupItem::new(action.id(), format!("{} {} Selected Tasks…", action.title(), ids.len())));
             }
         } else if action.available(b) {
             menu = menu.item(
@@ -108,14 +108,14 @@ fn targets(d: &ActionSheet, p: &Palette) -> El {
 pub fn view(s: &State, d: &ActionSheet, p: &Palette) -> El {
     let n = d.targets().len();
     let title = if n == 1 {
-        format!("{} box", d.action.title())
+        format!("{} task", d.action.title())
     } else if d.action == Action::Purge {
-        format!("Purge {n} archived boxes?")
+        format!("Purge {n} archived tasks?")
     } else {
-        format!("{} {n} boxes?", d.action.title())
+        format!("{} {n} tasks?", d.action.title())
     };
     let explanation = if d.action == Action::Purge && n > 1 {
-        "Permanently delete these boxes, their workspaces, configuration, and secrets. This cannot be undone."
+        "Permanently delete these tasks, their workspaces, configuration, and secrets. This cannot be undone."
     } else {
         d.action.explanation()
     };
@@ -131,11 +131,11 @@ pub fn view(s: &State, d: &ActionSheet, p: &Palette) -> El {
         .child(if n == 1 { copy(explanation, p) } else { targets(d, p) });
     if matches!(d.action, Action::Purge | Action::Rename) && d.summary.is_none() {
         let label = match (d.action, n) {
-            (Action::Purge, 1) => "Type DELETE to permanently delete this box",
+            (Action::Purge, 1) => "Type DELETE to permanently delete this task",
             (Action::Purge, _) => "Type DELETE to confirm permanent deletion",
-            _ => "Box name",
+            _ => "Task name",
         };
-        let placeholder = if d.action == Action::Purge { "DELETE" } else { "Box name" };
+        let placeholder = if d.action == Action::Purge { "DELETE" } else { "Task name" };
         content = content.child(
             col().gap(6.0).child(copy(label, p)).child(
                 field("box-action-input", &d.input, placeholder, false, p)
@@ -154,32 +154,32 @@ pub fn view(s: &State, d: &ActionSheet, p: &Palette) -> El {
             format!("{} of {n} requests completed", d.progress)
         } else {
             match d.action {
-                Action::Start => "Starting box…",
-                Action::Stop => "Stopping box…",
-                Action::Restart => "Restarting box…",
-                Action::Archive => "Archiving box…",
-                Action::Restore => "Restoring box…",
-                Action::Upgrade => "Upgrading box…",
-                Action::Repair => "Repairing box…",
-                Action::Purge => "Deleting box…",
-                Action::Rename => "Renaming box…",
+                Action::Start => "Starting task…",
+                Action::Stop => "Stopping task…",
+                Action::Restart => "Restarting task…",
+                Action::Archive => "Archiving task…",
+                Action::Restore => "Restoring task…",
+                Action::Upgrade => "Upgrading task…",
+                Action::Repair => "Repairing task…",
+                Action::Purge => "Deleting task…",
+                Action::Rename => "Renaming task…",
             }
             .into()
         };
         content = content.child(row().center_y().gap(8.0).child(spinner(14.0, p)).child(copy(&label, p)));
         if n > 1 && d.action != Action::Purge {
             content = content.child(copy(
-                "You can close this window while requests continue. Check the boxes before submitting another action.",
+                "You can close this window while requests continue. Check the tasks before submitting another action.",
                 p,
             ));
         } else if n == 1 && d.started.is_some_and(|at| s.now - at >= 10.0) {
-            content = content.child(copy("Still waiting for Discobox. You can close this window while the request continues. Check the box’s state before submitting it again.", p));
+            content = content.child(copy("Still waiting for Discobox. You can close this window while the request continues. Check the task’s state before submitting it again.", p));
         }
     } else if let Some(summary) = &d.summary {
         let label = if d.action == Action::Purge {
-            format!("Purged {} of {n} boxes.", summary.accepted)
+            format!("Purged {} of {n} tasks.", summary.accepted)
         } else {
-            format!("{} accepted for {} of {n} boxes.", d.action.title(), summary.accepted)
+            format!("{} accepted for {} of {n} tasks.", d.action.title(), summary.accepted)
         };
         content = content.child(text(label).font(font::HEADLINE).color(p.text));
         if !summary.failures.is_empty() {
@@ -188,7 +188,7 @@ pub fn view(s: &State, d: &ActionSheet, p: &Palette) -> El {
             content = content.child(el().h(90.0).w_full().scroll(ScrollSpec::default()).child(error(&failures, p)));
             if d.action == Action::Purge {
                 content = content
-                    .child(copy("No failed request was retried. Refresh Archived to check the remaining boxes.", p));
+                    .child(copy("No failed request was retried. Refresh Archived to check the remaining tasks.", p));
             }
         }
     } else {
@@ -213,7 +213,7 @@ pub fn view(s: &State, d: &ActionSheet, p: &Palette) -> El {
         .child(button("box-action-cancel", close, false, p).on_press(|s: &mut State| s.boxes.close_sheet()))
         .child(el().grow(1.0));
     if d.summary.is_none() {
-        let confirm = if n == 1 { d.action.title().into() } else { format!("{} {n} Boxes", d.action.title()) };
+        let confirm = if n == 1 { d.action.title().into() } else { format!("{} {n} Tasks", d.action.title()) };
         let enabled = s.action_sheet_can_submit();
         let mut action = button("box-action-confirm", &confirm, true, p)
             .default_button()

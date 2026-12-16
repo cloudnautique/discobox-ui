@@ -9,7 +9,7 @@ use crate::theme::{Palette, font};
 use rune::{El, Tx, auto_grow, text_input};
 
 fn draft(s: &mut State) -> &mut NewBox {
-    s.new_box.as_mut().expect("new box is open")
+    s.new_box.as_mut().expect("new task is open")
 }
 
 pub(crate) fn initial_field(s: &State) -> &'static str {

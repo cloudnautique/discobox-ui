@@ -75,7 +75,7 @@ fn sections_collapse_and_filters_narrow_and_clear() {
 fn the_stopped_filter_shows_its_section_without_changing_how_all_folds_it() {
     let mut s = inbox();
     let mut boxes = s.edit_host_inventory("demo").unwrap();
-    let mut stopped = boxes.boxes_mut().iter().find(|b| b.id == "demo-api").expect("a stopped box").clone();
+    let mut stopped = boxes.boxes_mut().iter().find(|b| b.id == "demo-api").expect("a stopped task").clone();
     stopped.id = "demo-stopped-lead".into();
     stopped.parent_sandbox_id = None;
     boxes.boxes_mut().push(stopped);
@@ -98,7 +98,7 @@ fn a_lead_row_opens_its_work_and_its_menu_leaves_the_page_alone() {
     rt.secondary_down(x, y);
     rt.secondary_up(x, y);
     rt.frame(1.1);
-    assert!(rt.popup_menu().expect("the box menu").find("copy-id").is_some());
+    assert!(rt.popup_menu().expect("the task menu").find("copy-id").is_some());
     rt.resolve_popup(None).unwrap();
     rt.state.tick(1.2);
     assert_eq!((rt.state.shell.page(), rt.state.selection.selected()), (Page::Work, None));

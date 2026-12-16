@@ -158,13 +158,13 @@ pub fn reach_words(reach: &Reach) -> String {
 /// What the choice grants, in plain words.
 pub fn grants(repo: &str, reach: &Reach, choice: &Choice, name: Option<&str>) -> String {
     match choice {
-        Choice::None => "No GitHub access. It can use the Discobox API on the boxes it leads, and nothing else.".into(),
+        Choice::None => "No GitHub access. It can use the Discobox API on the tasks it leads, and nothing else.".into(),
         Choice::Existing(_) => format!(
-            "Gives it {} as {ENV}, only where that secret’s own routes allow. It can pass it on to the boxes it leads. The token never enters the box.",
+            "Gives it {} as {ENV}, only where that secret’s own routes allow. It can pass it on to the tasks it leads. The token never enters the task.",
             name.unwrap_or("that secret")
         ),
         Choice::Paste => format!(
-            "Saves your token as {} and gives it {ENV}, to {}, and GraphQL queries. It can pass it on to the boxes it leads, and keeps it until you remove it. The token never enters the box.",
+            "Saves your token as {} and gives it {ENV}, to {}, and GraphQL queries. It can pass it on to the tasks it leads, and keeps it until you remove it. The token never enters the task.",
             secret_name(repo),
             if reach.is_empty() { "reach nothing yet".to_owned() } else { reach_words(reach) }
         ),

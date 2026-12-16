@@ -101,7 +101,7 @@ pub(super) async fn stage_files(access: Access, files: &[String]) -> Result<Opti
                 copy_problem(listed).unwrap_or("is not a plain path inside the repository.")
             ))
         })?;
-        let fail = |why: &str| ClientError::new(format!("Couldn’t read {name} from the Getting started box: {why}"));
+        let fail = |why: &str| ClientError::new(format!("Couldn’t read {name} from the Getting started task: {why}"));
         let remote = format!("{FILES_DIR}/{name}");
         // Every folder on the way is checked to be one: a link there could carry the file into a
         // place the path says it isn't, `.git` among them (sec:t28).
@@ -271,12 +271,12 @@ impl Onboarding {
                 let saved = self.staged.take().map(|s| s.keep());
                 self.files_note = Some(match saved {
                     Some(path) => format!(
-                        "Couldn’t copy the edited files into the manager. {} They are saved in {} on this computer, and still in {FILES_DIR} of the Getting started box.",
+                        "Couldn’t copy the edited files into the manager. {} They are saved in {} on this computer, and still in {FILES_DIR} of the Getting started task.",
                         e.message,
                         path.display()
                     ),
                     None => format!(
-                        "Couldn’t copy the edited files into the manager. {} They are still in {FILES_DIR} of the Getting started box.",
+                        "Couldn’t copy the edited files into the manager. {} They are still in {FILES_DIR} of the Getting started task.",
                         e.message
                     ),
                 });

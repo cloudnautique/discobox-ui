@@ -171,8 +171,8 @@ const MANAGER: [(&str, ManagerAccess); 3] =
 
 fn manager_title(s: &State, choice: &str) -> String {
     match choice {
-        "off" => "Off for this box".into(),
-        "on" => "Enable for this box".into(),
+        "off" => "Off for this task".into(),
+        "on" => "Enable for this task".into(),
         _ if s.new_box_default_manager() => "Harness default · Enabled".into(),
         _ => "Harness default · Off".into(),
     }
@@ -293,7 +293,7 @@ pub fn model(s: &State, d: &NewBox, window_height: f32) -> NewBoxModel {
     let blocker = s.new_box_blocker();
     let health = d.health();
     let legacy = d.harness().is_some_and(|h| h.legacy());
-    let create_title = if s.new_box_manager() { "Create Manager Box" } else { "Create Box" };
+    let create_title = if s.new_box_manager() { "Create Manager Task" } else { "Create Task" };
     let can_create = blocker.is_none();
     let status = blocker
         .filter(|reason| !health.blocked || *reason != health.title)

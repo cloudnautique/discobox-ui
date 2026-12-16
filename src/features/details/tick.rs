@@ -56,7 +56,7 @@ impl Following {
             );
             d.loading_execs = false;
             d.exec_revision += 1;
-            d.error = Some(format!("This box's terminal didn\u{2019}t load within {EXECS_TIMEOUT:.0} seconds."));
+            d.error = Some(format!("This task's terminal didn\u{2019}t load within {EXECS_TIMEOUT:.0} seconds."));
             d.error_refused = false;
             d.next_execs = f64::INFINITY;
             changed = true;

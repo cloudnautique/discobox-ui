@@ -16,10 +16,10 @@ fn the_greeting_follows_the_hour() {
 #[test]
 fn the_briefing_says_what_was_done_and_what_waits() {
     let b = briefing("ready", "terraform-manager", 2, 1, 0);
-    assert_eq!(text(&b), "terraform-manager finished 2 jobs and wrote 1 report. Nothing needs you.");
+    assert_eq!(text(&b), "terraform-manager finished 2 tasks and wrote 1 report. Nothing needs you.");
     assert!(b[0].strong && b[0].text == "terraform-manager");
     let b = briefing("ready", "Your managers", 1, 0, 1);
-    assert_eq!(text(&b), "Your managers finished 1 job. One thing is waiting on you.");
+    assert_eq!(text(&b), "Your managers finished 1 task. One thing is waiting on you.");
     let b = briefing("ready", "m", 0, 2, 3);
     assert_eq!(text(&b), "m wrote 2 reports. 3 things are waiting on you.");
 }
@@ -61,7 +61,7 @@ fn the_bars_count_a_managers_own_and_its_workers_events_by_hour() {
     ];
     let (bars, total) = activity_bars(&feed, "h", &["m", "w"], 100_000.0);
     assert_eq!(bars.len(), 24);
-    assert_eq!(total, 5, "older than a day, another box or another computer don't count");
+    assert_eq!(total, 5, "older than a day, another task or another computer don't count");
     assert_eq!(bars[23], 100, "the busiest hour is the last one");
     assert_eq!(bars[21], 33);
     assert_eq!(bars[0], 33);

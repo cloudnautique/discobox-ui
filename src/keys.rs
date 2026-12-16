@@ -39,8 +39,8 @@ impl AppAction {
 
     pub fn title(self) -> &'static str {
         match self {
-            AppAction::NewBox => "New Box",
-            AppAction::SwitchBox => "Switch Box",
+            AppAction::NewBox => "New Task",
+            AppAction::SwitchBox => "Switch Task",
             AppAction::PreviousTab => "Previous Tab",
             AppAction::NextTab => "Next Tab",
             AppAction::PreviousPane => "Previous Pane",
@@ -263,9 +263,9 @@ impl Command {
             Command::NextTerminal => "Next Terminal",
             Command::NewShell => "New Shell",
             Command::Services => "Services",
-            Command::BoxChooser => "Switch Box",
-            Command::PreviousBox => "Previous Box",
-            Command::NextBox => "Next Box",
+            Command::BoxChooser => "Switch Task",
+            Command::PreviousBox => "Previous Task",
+            Command::NextBox => "Next Task",
             Command::Focus => "Maximize Agent",
             Command::Refresh => "Refresh",
             Command::Help => "Show Commands",
@@ -616,7 +616,7 @@ mod tests {
         let mut shortcuts = AppShortcuts::default();
         shortcuts.0.insert(AppAction::NewBox, "mod+shift+y".into());
         shortcuts.0.insert(AppAction::SwitchBox, format!("{alias}+shift+y"));
-        assert_eq!(shortcuts.errors().get(&AppAction::SwitchBox).unwrap(), "Already used by New Box");
+        assert_eq!(shortcuts.errors().get(&AppAction::SwitchBox).unwrap(), "Already used by New Task");
         assert_eq!(validate_shortcut(&format!("{alias}+,")).unwrap_err(), "That shortcut is fixed");
     }
 

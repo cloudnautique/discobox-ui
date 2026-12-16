@@ -6,7 +6,7 @@ fn the_fixture_lists_its_boxes_and_archive_changes_one() {
     let demo = DemoClient::new(false);
     let list: SandboxList =
         serde_json::from_slice(&demo.perform(&Request::new(Operation::Sandboxes)).unwrap()).unwrap();
-    assert_eq!(list.sandboxes.len(), 6, "three boxes, and a manager with two workers");
+    assert_eq!(list.sandboxes.len(), 6, "three tasks, and a manager with two tasks");
     demo.perform(&Request::new(Operation::BoxAction).sandbox("demo-ui").action("archive")).unwrap();
     let list: SandboxList =
         serde_json::from_slice(&demo.perform(&Request::new(Operation::Sandboxes)).unwrap()).unwrap();

@@ -5,17 +5,17 @@ fn scene_new_box() {
     let a11y = scene(new_box());
     says(
         &a11y,
-        &["New box", "Create a workspace for your agent.", "DESTINATION & AGENT", "Computer", "Pool", "Harness"],
+        &["New task", "Create a workspace for your agent.", "DESTINATION & AGENT", "Computer", "Pool", "Harness"],
     );
     says(&a11y, &["Demo computer", "Development", "Demo agent · Default", "Recent repositories", "Starting prompt"]);
-    says(&a11y, &["MANAGER ACCESS", "Discobox API access", "Harness default · Off", "Box secrets", "Optional"]);
-    says(&a11y, &["55.0 GiB data disk available", "Details", "Cancel", "Create Box"]);
+    says(&a11y, &["MANAGER ACCESS", "Discobox API access", "Harness default · Off", "Task secrets", "Optional"]);
+    says(&a11y, &["55.0 GiB data disk available", "Details", "Cancel", "Create Task"]);
     // The keycap shows the New Box shortcut as this platform writes it.
     let s = new_box();
     let shortcut = super::new_box::model(&s, s.new_box.as_ref().unwrap(), 850.0).shortcut.expect("a shortcut");
     says(&a11y, &[&shortcut]);
-    never_says(&a11y, &["Hide Details", "Remove secret", "Creating your box…", "Credential 1"]);
-    assert!(item(&a11y, "Create Box")["dis"].is_null());
+    never_says(&a11y, &["Hide Details", "Remove secret", "Creating your task…", "Credential 1"]);
+    assert!(item(&a11y, "Create Task")["dis"].is_null());
     for key in ["new-box-computer", "new-box-pool", "new-box-harness", "new-box-manager", "new-box-repositories"] {
         assert!(a11y.contains(key), "{key} missing");
     }
@@ -28,15 +28,15 @@ fn scene_new_box_states() {
         match name {
             "new-box-loading" => {
                 says(&a11y, &["Loading harnesses…"]);
-                assert_eq!(item(&a11y, "Create Box")["dis"], true);
+                assert_eq!(item(&a11y, "Create Task")["dis"], true);
             }
             "new-box-creating" => {
-                says(&a11y, &["Creating your box…"]);
-                for label in ["Cancel", "Create Box", "Details", "Box secrets"] {
+                says(&a11y, &["Creating your task…"]);
+                for label in ["Cancel", "Create Task", "Details", "Task secrets"] {
                     assert_eq!(item(&a11y, label)["dis"], true, "{label} while creating");
                 }
             }
-            "new-box-error" => says(&a11y, &["The selected pool is no longer accepting boxes."]),
+            "new-box-error" => says(&a11y, &["The selected pool is no longer accepting tasks."]),
             "new-box-pool-unknown" => says(&a11y, &["Resource availability is unverified"]),
             "new-box-pool-stale" => says(&a11y, &["Resource measurements are out of date"]),
             "new-box-pool-warning" => says(
@@ -49,8 +49,8 @@ fn scene_new_box_states() {
                 ],
             ),
             "new-box-pool-blocked" | "new-box-pool-blocked-disk" => {
-                says(&a11y, &["Pool cannot accept a new box"]);
-                assert_eq!(item(&a11y, "Create Box")["dis"], true);
+                says(&a11y, &["Pool cannot accept a new task"]);
+                assert_eq!(item(&a11y, "Create Task")["dis"], true);
             }
             "new-box-pool-error" => says(&a11y, &["The server answered 500 for pool resources."]),
             "new-box-details" => says(
@@ -74,7 +74,7 @@ fn scene_new_box_states() {
             "new-box-harness-none" => says(&a11y, &["Choose a harness"]),
             "new-box-repository-remote" => {
                 never_says(&a11y, &["Rune can’t"]);
-                assert_ne!(item(&a11y, "Create Box")["dis"], true);
+                assert_ne!(item(&a11y, "Create Task")["dis"], true);
             }
             "new-box-repository-folder" => {
                 says(&a11y, &["Enter a Git URL or owner/repo. Rune can’t send a folder from this computer yet."]);
@@ -82,19 +82,19 @@ fn scene_new_box_states() {
             "new-box-manager-on" => says(
                 &a11y,
                 &[
-                    "Enable for this box",
-                    "Create Manager Box",
-                    "Creating this box also enables its Discobox API access",
+                    "Enable for this task",
+                    "Create Manager Task",
+                    "Creating this task also enables its Discobox API access",
                 ],
             ),
-            "new-box-manager-off" => says(&a11y, &["Off for this box", "Create Box"]),
-            "new-box-manager-default-on" => says(&a11y, &["Harness default · Enabled", "Create Manager Box"]),
+            "new-box-manager-off" => says(&a11y, &["Off for this task", "Create Task"]),
+            "new-box-manager-default-on" => says(&a11y, &["Harness default · Enabled", "Create Manager Task"]),
             "new-box-secrets-open" => says(
                 &a11y,
-                &["API keys and MCP tokens used by this box.", "Add secret", "Use ${VARIABLE} in your MCP headers."],
+                &["API keys and MCP tokens used by this task.", "Add secret", "Use ${VARIABLE} in your MCP headers."],
             ),
             "new-box-secret" => {
-                says(&a11y, &["Box secret", "Remove secret", "Environment variable", "Allowed host", "Secret value"]);
+                says(&a11y, &["Task secret", "Remove secret", "Environment variable", "Allowed host", "Secret value"]);
                 says(&a11y, &["Add another secret", "Token drafts are cleared when you change computers"]);
                 says(&a11y, &["OBOT_MCP_TOKEN", "mcp.example.com"]);
                 // The token's field is secure: its text isn't in the tree.
@@ -104,7 +104,7 @@ fn scene_new_box_states() {
                 says(&a11y, &["Credential 1: enter an environment variable such as OBOT_MCP_TOKEN."])
             }
             "new-box-secrets-closed" => {
-                says(&a11y, &["Box secrets", "1"]);
+                says(&a11y, &["Task secrets", "1"]);
                 never_says(&a11y, &["Remove secret", "Add another secret"]);
             }
             "new-box-secrets-full" => never_says(&a11y, &["Add another secret", "Add secret"]),
@@ -212,7 +212,7 @@ fn the_new_box_menus_are_rust_popups() {
     rt.resolve_popup(Some("remote")).unwrap();
     rt.frame(rt.state.now + 0.03);
     assert_eq!(rt.state.new_box.as_ref().unwrap().pool, "remote");
-    says(&rt.a11y_json(), &["Experiments", "Pool cannot accept a new box"]);
+    says(&rt.a11y_json(), &["Experiments", "Pool cannot accept a new task"]);
     // Harness: a harness that isn't configured is listed, but can't be chosen. Choosing one
     // resets the manager access.
     rt.state.new_box.as_mut().unwrap().manager = crate::features::new_box::ManagerAccess::On;
@@ -230,7 +230,7 @@ fn the_new_box_menus_are_rust_popups() {
     rt.resolve_popup(Some("on")).unwrap();
     rt.frame(rt.state.now + 0.03);
     assert!(rt.state.new_box.as_ref().unwrap().manager == crate::features::new_box::ManagerAccess::On);
-    says(&rt.a11y_json(), &["Create Manager Box", "Enable for this box"]);
+    says(&rt.a11y_json(), &["Create Manager Task", "Enable for this task"]);
     // Recent repositories: the selected box's repository, then the field has it.
     press(&mut rt, "new-box-repositories");
     items(&rt, &["current-heading", "https://github.com/acme/discobox-ui.git", ""]);
@@ -258,8 +258,8 @@ fn the_scripted_new_box_sheet_manages_resources_and_creates_in_the_demo() {
     rt.state.new_box.as_mut().unwrap().prompt = rune::TextEdit::new("Set up a workspace.");
     rt.invalidate();
     press(&mut rt, "new-box-create");
-    assert!(rt.state.new_box.as_ref().unwrap().creating, "the Create slot starts the demo box");
-    says(&rt.a11y_json(), &["Creating your box…"]);
+    assert!(rt.state.new_box.as_ref().unwrap().creating, "the Create slot starts the demo task");
+    says(&rt.a11y_json(), &["Creating your task…"]);
     for _ in 0..4 {
         rt.state.tick(1.0);
     }

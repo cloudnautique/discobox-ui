@@ -215,7 +215,7 @@ mod tests {
         let mut l = Ledger::default();
         l.record("discobox://d1-aaa", "sbx_1", Purpose::Signin);
         assert!(l.has("discobox://d1-aaa", "sbx_1", Purpose::Signin));
-        assert!(!l.has("discobox://d1-bbb", "sbx_1", Purpose::Signin), "another server's box with the same id");
+        assert!(!l.has("discobox://d1-bbb", "sbx_1", Purpose::Signin), "another server's task with the same id");
         assert!(!l.has("discobox://d1-aaa", "sbx_2", Purpose::Signin));
         l.forget("discobox://d1-aaa", "sbx_1");
         assert!(!l.has("discobox://d1-aaa", "sbx_1", Purpose::Signin));
@@ -227,10 +227,10 @@ mod tests {
         let path = dir.path().join("created-boxes.json");
         let mut l = Ledger { entries: Vec::new(), path: Some(path.clone()) };
         l.record("demo://", "d1", Purpose::Signin);
-        assert!(!path.exists(), "the demo's boxes are never written");
+        assert!(!path.exists(), "the demo's tasks are never written");
         l.record("https://x", "sbx_1", Purpose::Signin);
         let again: Vec<Entry> = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-        assert_eq!(again.len(), 1, "only the real server's box");
+        assert_eq!(again.len(), 1, "only the real server's task");
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;

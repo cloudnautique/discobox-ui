@@ -23,13 +23,13 @@ pub(super) fn calm_refusal(message: String) -> String {
 }
 
 /// What a box is told when it asks the server to open itself.
-pub const OWN_BOX: &str = "A box can\u{2019}t open itself through the server.";
+pub const OWN_BOX: &str = "A task can\u{2019}t open itself through the server.";
 
 pub(super) fn calm_refusal_in(message: String, own: Option<&str>) -> String {
     if message.contains("direct parent permission required") && own.is_some_and(|own| message.contains(own)) {
         OWN_BOX.to_owned()
     } else if message.contains("direct parent permission required") {
-        "This sign-in doesn\u{2019}t lead this box, so Discobox can\u{2019}t open it from here.".to_owned()
+        "This sign-in doesn\u{2019}t lead this task, so Discobox can\u{2019}t open it from here.".to_owned()
     } else if message.contains("role permission required") {
         "This sign-in isn\u{2019}t allowed to read that here.".to_owned()
     } else {

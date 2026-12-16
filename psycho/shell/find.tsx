@@ -17,7 +17,7 @@ export function Find({ f }: { f: FindModel }) {
     <col key="side-find" w="full" gap={6}>
       <row w="full" gap={4} align="center">
         <box grow={1} minW={0}><slot name="side-search" /></box>
-        <Button variant="icon" key="side-filter" glyph="filter" help="Filter and group boxes" on={f.active}
+        <Button variant="icon" key="side-filter" glyph="filter" help="Filter and group tasks" on={f.active}
           onPress={() => dispatch({ type: "boxes", action: { kind: "filterMenu" } })} />
       </row>
       {(f.state !== undefined || f.tags.length > 0) && (
@@ -39,7 +39,7 @@ export function Find({ f }: { f: FindModel }) {
 
 export function NoMatch({ f }: { f: FindModel }) {
   return (
-    <Empty variant="centered" title="No matching boxes">
+    <Empty variant="centered" title="No matching tasks">
       <Button key="side-clear-filters" title="Clear filters" onPress={() => dispatch({ type: "boxes", action: { kind: "clearFilters" } })} />
       {f.scoped && <Button key="side-show-all" title="Show all computers" onPress={() => dispatch({ type: "boxes", action: { kind: "showAllComputers" } })} />}
     </Empty>

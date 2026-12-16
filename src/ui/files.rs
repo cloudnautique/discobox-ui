@@ -114,9 +114,10 @@ fn browser(s: &State, compact: bool, p: &Palette) -> El {
                         .on_press(|s: &mut State| s.load_files(s.files.directory().clone())),
                 );
         } else if b.identity().is_none() && !b.is_saved() {
-            empty = empty.child(text("Start this box to open its files.").font(font::CALLOUT).color(p.text_secondary));
+            empty = empty.child(text("Start this task to open its files.").font(font::CALLOUT).color(p.text_secondary));
         } else if b.can_transfer() {
-            let hint = if compact { "Files are copied to this box." } else { "Files are copied to the selected box." };
+            let hint =
+                if compact { "Files are copied to this task." } else { "Files are copied to the selected task." };
             empty = empty.child(text(hint).font(font::CAPTION).color(p.text_secondary));
         }
         body = body.child(empty);
@@ -346,7 +347,7 @@ pub fn conflict(conflict: &Conflict, p: &Palette) -> El {
     let cancel = |s: &mut State| s.resolve_file_conflict(Choice::Cancel);
     let content = col().gap(12.0)
         .child(text(conflict.directory.clone()).font(font::MONO).color(p.text_secondary).selectable(true))
-        .child(text("Replace matching files or skip existing names. Folders merge their contents; files copied before a cancellation remain in the box.")
+        .child(text("Replace matching files or skip existing names. Folders merge their contents; files copied before a cancellation remain in the task.")
             .wrap().font(font::CALLOUT).color(p.text));
     let footer = row()
         .gap(8.0)

@@ -362,7 +362,7 @@ async fn run(
     // The first attach can be as fast as the next layout pass on a local socket.
     // Wait until the pane has measured itself so replay arrives at the right size.
     let label = target.label();
-    crate::diag::log("attach", format!("{label} worker started, waiting up to {UNMEASURED_WAIT:?} for a pane size"));
+    crate::diag::log("attach", format!("{label} task started, waiting up to {UNMEASURED_WAIT:?} for a pane size"));
     tokio::select! {
         _ = delivery.events.closed() => return,
         size = controls.wait_for(|current| current.size.is_some()) => {

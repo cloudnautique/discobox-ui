@@ -168,8 +168,8 @@ pub(super) fn options(
                 let el = child.ok_or("contextMenu wraps exactly one child")?;
                 match args.string("menu") {
                     Some("box") => {
-                        let host = args.string("host").ok_or("a box menu needs host")?;
-                        let id = args.string("box").ok_or("a box menu needs box")?;
+                        let host = args.string("host").ok_or("a task menu needs host")?;
+                        let id = args.string("box").ok_or("a task menu needs task")?;
                         let target = crate::app::BoxRef::new(host, id);
                         Ok(el.on_secondary_press(move |s: &mut State, press, tx: &mut Tx| {
                             s.context_click_box_row(target.clone());
@@ -180,7 +180,7 @@ pub(super) fn options(
                     // A lead's row on the Work page: selecting the box would leave the page.
                     Some("lead") => {
                         let host = args.string("host").ok_or("a lead menu needs host")?;
-                        let id = args.string("box").ok_or("a lead menu needs box")?;
+                        let id = args.string("box").ok_or("a lead menu needs task")?;
                         let target = crate::app::BoxRef::new(host, id);
                         Ok(el.on_secondary_press(move |s: &mut State, press, tx: &mut Tx| {
                             super::super::actions::menu(s, &target, vec![target.clone()], press, tx);

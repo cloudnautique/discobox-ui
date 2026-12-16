@@ -73,7 +73,7 @@ impl DemoClient {
                         && b["config"]["harnessConfigId"].as_str() == request.harness_id.as_deref()
                 });
                 if !owner {
-                    return Err(ClientError::new("Choose a running box using this harness."));
+                    return Err(ClientError::new("Choose a running task using this harness."));
                 }
                 let mut state = inner.harness_candidates.get(&sandbox).cloned().unwrap_or_else(|| "pending".into());
                 if sandbox.starts_with("demo-new-")

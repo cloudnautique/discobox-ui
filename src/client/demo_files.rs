@@ -49,7 +49,7 @@ impl DemoFiles {
         for (path, contents) in [
             ("README.md", "# Discobox\n\nDemo repository.\n"),
             ("Cargo.toml", "[package]\nname = \"demo\"\n"),
-            ("src/main.rs", "fn main() { println!(\"Hello from a box\"); }\n"),
+            ("src/main.rs", "fn main() { println!(\"Hello from a task\"); }\n"),
         ] {
             data.insert(format!("{workdir}/{path}"), (Some(contents.as_bytes().to_vec()), 1));
         }
@@ -237,7 +237,7 @@ fn manager_files(sandbox: &str) -> Option<Vec<(&'static str, &'static str, Chang
             ),
             (
                 ".discobox/wake/triage-new-issues",
-                "Triage new issues\nLabel what came in overnight and start a worker for each.\n",
+                "Triage new issues\nLabel what came in overnight and start a task for each.\n",
                 Change::At { days: 1, hour: 9, minute: 0 },
             ),
             (

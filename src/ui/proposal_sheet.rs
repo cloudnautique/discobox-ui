@@ -70,7 +70,7 @@ pub fn view(s: &State, p: &Palette) -> El {
     if !proposal.job.is_empty() {
         body = body.child(fact("Standing job", &crate::activity::clean_text(&proposal.job, 600), p));
     }
-    body = body.child(fact("Access", "The Discobox API, on the boxes it leads only.", p));
+    body = body.child(fact("Access", "The Discobox API, on the tasks it leads only.", p));
     if !proposal.files.is_empty() {
         let n = proposal.files.len();
         let mut files = col().gap(2.0).w_full();

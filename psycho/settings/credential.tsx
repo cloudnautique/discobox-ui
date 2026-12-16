@@ -26,7 +26,7 @@ function details(e: CredentialModel): Child[] {
         <Button key="credential-edit-routes" title="Edit routes…" disabled={e.routes === undefined || e.busy}
           onPress={() => dispatch({ type: "editCredentialRoutes" })} />
       </row>,
-      <Note fullWidth>{"These routes limit every box using this credential. Each box’s own grant and any parent restrictions also apply."}</Note>,
+      <Note fullWidth>{"These routes limit every manager and task using this credential. Each one’s own grant and any parent restrictions also apply."}</Note>,
       <wrapAnywhere font="mono-caption" color="text-secondary" selectable>{routes}</wrapAnywhere>,
     );
   }
@@ -45,7 +45,7 @@ function details(e: CredentialModel): Child[] {
 
 function editRoutes(e: CredentialModel): Child[] {
   return [
-    <Note fullWidth>{"Enter one Discobox route per line. Each box’s grant can narrow these routes further."}</Note>,
+    <Note fullWidth>{"Enter one Discobox route per line. Each one’s grant can narrow these routes further."}</Note>,
     <text {...MONO_CAPTION} color="text-secondary">POST api.example.test/projects/demo/issues/*/comments</text>,
     <slot name="credential-route-draft" />,
     e.draftEmpty && <Note fullWidth>{"With no routes, this credential cannot be sent to any destination."}</Note>,
@@ -71,7 +71,7 @@ function review(e: CredentialModel): Child[] {
       <Note fullWidth>{`Previous\n${from || NO_DESTINATIONS}\n\nNew\n${to || NO_DESTINATIONS}`}</Note>,
       <Note fullWidth>{to === ""
         ? "This credential will have no allowed destinations."
-        : "These routes apply to every box using this credential."}</Note>,
+        : "These routes apply to every manager and task using this credential."}</Note>,
     );
   }
   return out;
@@ -80,7 +80,7 @@ function review(e: CredentialModel): Child[] {
 function rotate(e: CredentialModel): Child[] {
   const toggle = () => dispatch({ type: "toggleCredentialExpiry" });
   return [
-    <Note fullWidth>{"Paste the new token from your provider. Boxes using this shared credential will use the replacement with their existing grants."}</Note>,
+    <Note fullWidth>{"Paste the new token from your provider. Tasks using this shared credential will use the replacement with their existing grants."}</Note>,
     <slot name="credential-token" />,
     <semantics checked={e.expires}>
       <row gap={8} align="center" role="checkbox" label="Record the new token’s expiry" focusable onPress={toggle}>

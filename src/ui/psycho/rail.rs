@@ -54,7 +54,7 @@ fn port(target: &BoxRef, f: &Forward) -> RailPort {
         label: if r.is_desktop() {
             "Open Desktop".into()
         } else {
-            format!("Open {name}, local port {}, box port {}", f.local, r.port)
+            format!("Open {name}, local port {}, task port {}", f.local, r.port)
         },
         help: format!(
             "{name}\nBox port: {} ({})\nOn this computer: {}",

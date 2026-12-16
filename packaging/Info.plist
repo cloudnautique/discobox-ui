@@ -20,7 +20,7 @@
       <key>CFBundleTypeRole</key>
       <string>Viewer</string>
       <key>CFBundleURLName</key>
-      <string>Discobox box link</string>
+      <string>Discobox task link</string>
       <key>CFBundleURLSchemes</key>
       <array>
         <string>discobox</string>

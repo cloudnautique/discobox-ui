@@ -92,7 +92,7 @@ impl Onboarding {
             self.manager_meta = None;
             self.create_error = None;
             cx.notice(
-                "Dismissed. The manager’s box was made but never named; it is still on its computer. Refresh to find it there.",
+                "Dismissed. The manager’s task was made but never named; it is still on its computer. Refresh to find it there.",
                 false,
             );
             return;
@@ -299,11 +299,11 @@ impl Onboarding {
         let mut parts = Vec::new();
         if made_box && other_project {
             parts.push(format!(
-                "The manager {name} was made in a project this computer is no longer on, so it isn’t listed here and the Getting started box wasn’t archived."
+                "The manager {name} was made in a project this computer is no longer on, so it isn’t listed here and the Getting started task wasn’t archived."
             ));
         } else if made_box {
             parts.push(format!(
-                "The manager {name} was made after you left its setup, so it wasn’t opened and the Getting started box wasn’t archived."
+                "The manager {name} was made after you left its setup, so it wasn’t opened and the Getting started task wasn’t archived."
             ));
         }
         if let Some((_, secret)) = secret {
@@ -364,7 +364,7 @@ impl Onboarding {
             if current {
                 self.creating = false;
                 self.create_error = Some(
-                    "The manager’s box was made, but its computer or project changed before it could be named. Nothing was sent; refresh to find it."
+                    "The manager’s task was made, but its computer or project changed before it could be named. Nothing was sent; refresh to find it."
                         .into(),
                 );
             }
@@ -420,13 +420,13 @@ impl Onboarding {
                 if source.attempt == self.attempt {
                     self.creating = false;
                     self.create_error = Some(format!(
-                        "The manager’s box was made, but naming and tagging it failed. {} Try again finishes that; it won’t make a second box.",
+                        "The manager’s task was made, but naming and tagging it failed. {} Try again finishes that; it won’t make a second task.",
                         e.message
                     ));
                 }
             }
             (None, Err(e)) => {
-                self.error = Some(format!("The onboarding box was made, but naming it failed. {}", e.message))
+                self.error = Some(format!("The onboarding task was made, but naming it failed. {}", e.message))
             }
             (None, Ok(())) => {}
         }

@@ -88,7 +88,7 @@ fn wide_windows_get_more_columns_on_harnesses_and_usage() {
 #[test]
 fn scene_harnesses() {
     let a11y = scene(harnesses_page());
-    says(&a11y, &["Harnesses", "Every box runs a harness: the coding agent that works in it."]);
+    says(&a11y, &["Harnesses", "Every manager and task runs a harness: the coding agent that works in it."]);
     says(&a11y, &["HARNESSES", "New managers run the default. A manager keeps the harness it started with."]);
     says(&a11y, &["Demo agent", "Default for new managers", "Review agent", "Legacy agent", "Unavailable agent"]);
     says(
@@ -198,10 +198,10 @@ fn the_check_says_what_it_does_and_what_a_pass_means() {
     let said = scene(harnesses_page());
     says(
         &said,
-        &["asks it to say hello, then removes the box", "A pass means the harness started, signed in and answered"],
+        &["asks it to say hello, then removes the task", "A pass means the harness started, signed in and answered"],
     );
     let said = scene(harness_step());
-    says(&said, &["asks it to say hello, then removes the box"]);
+    says(&said, &["asks it to say hello, then removes the task"]);
 }
 
 #[test]
@@ -236,7 +236,7 @@ fn the_sidebars_harnesses_icon_and_plus_without_a_harness_open_the_page() {
         rt.state.shell.page(),
         crate::features::shell::Page::Harnesses(crate::features::shell::HarnessTab::Harnesses)
     );
-    assert!(rt.state.selection.selected().is_none(), "the page replaces the box");
+    assert!(rt.state.selection.selected().is_none(), "the page replaces the task");
     let mut s = shell();
     s.set_harness_configs_for_test("demo", Vec::new());
     let mut rt = runtime(s);
@@ -305,7 +305,7 @@ fn running_the_check_shows_each_step_and_then_a_pass() {
     rt.state.tick(30.0);
     rt.invalidate();
     rt.frame(rt.state.now + 0.5);
-    says(&rt.a11y_json(), &["Running its check…", "Start a harness-check box", "The harness starts"]);
+    says(&rt.a11y_json(), &["Running its check…", "Start a harness-check task", "The harness starts"]);
     for t in 0..8 {
         rt.state.tick(31.0 + f64::from(t));
     }
@@ -321,7 +321,7 @@ fn running_the_check_shows_each_step_and_then_a_pass() {
             "Ready for your next message.",
         ],
     );
-    says(&a11y, &["The check starts a short-lived box on this harness, asks it to say hello, then removes the box."]);
+    says(&a11y, &["The check starts a short-lived task on this harness, asks it to say hello, then removes the task."]);
 }
 
 fn usage_page() -> State {

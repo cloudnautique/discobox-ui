@@ -10,7 +10,7 @@ fn a_reconnect_to_another_project_starts_with_no_boxes() {
     let generation = s.host("local").unwrap().generation();
     s.apply(Msg::Host(Scope::new("local", generation), HostMsg::Project(Ok("another-project".into()))), 1.0);
     let h = s.host("local").unwrap();
-    assert!(h.boxes().is_empty(), "the old project's boxes are gone");
+    assert!(h.boxes().is_empty(), "the old project's tasks are gone");
     assert!(!h.loaded(), "and nothing is loaded until the new listing");
     assert_eq!(h.project_id(), Some("another-project"));
 }
@@ -58,7 +58,7 @@ fn a_project_change_clears_the_selection_picks_and_details_of_that_computer() {
     s.connect("local");
     let generation = s.host("local").unwrap().generation();
     s.apply(Msg::Host(Scope::new("local", generation), HostMsg::Project(Ok("another-project".into()))), 2.0);
-    assert!(s.selection.selected().is_none(), "no old box stays selected");
+    assert!(s.selection.selected().is_none(), "no old task stays selected");
     assert!(s.selection.picks().iter().all(|b| b.host != "local"), "nor picked");
     assert!(s.details.current().is_none(), "nor followed");
 }
@@ -74,7 +74,7 @@ fn a_box_with_the_same_id_in_the_new_project_is_not_the_old_selection() {
     s.connect("local");
     let generation = s.host("local").unwrap().generation();
     s.apply(Msg::Host(Scope::new("local", generation), HostMsg::Project(Ok("another-project".into()))), 2.0);
-    assert_eq!(s.prefs.last_box.get("local"), None, "its last box was the old project's");
+    assert_eq!(s.prefs.last_box.get("local"), None, "its last task was the old project's");
     s.apply(Msg::Host(Scope::new("local", generation), HostMsg::Boxes(Ok(boxes))), 3.0);
     assert_ne!(s.selection.selected().map(|b| b.id.clone()), Some(picked), "not restored by id");
 }

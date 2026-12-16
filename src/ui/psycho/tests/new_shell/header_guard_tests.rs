@@ -39,13 +39,13 @@ fn start_box_needs_the_selected_box() {
         json_action(r#"{"type":"boxes","action":{"kind":"start","key":{"host":"demo","box":"demo-ui"}}}"#),
         None,
     );
-    assert!(s.boxes.pending().is_empty(), "not the box the header shows");
+    assert!(s.boxes.pending().is_empty(), "not the task the header shows");
     let mut rt = runtime(open_box("demo-api"));
     press_primary(&mut rt);
     assert!(
         rt.state.boxes.pending().iter().any(|(b, a)| b.id == "demo-api" && a == "start")
             || rt.state.selected_box().is_some_and(|(_, b)| b.has_running_runtime()),
-        "the header's Start starts the box"
+        "the header's Start starts the task"
     );
 }
 
@@ -59,5 +59,5 @@ fn the_headers_stop_opens_its_sheet_and_sends_nothing() {
     assert!(rt.state.boxes.pending().is_empty(), "nothing was sent before the confirmation");
     let mut rt = runtime(open_box("demo-ui"));
     press(&mut rt, "box-more");
-    assert!(rt.popup_menu().expect("the box menu").find("copy-id").is_some());
+    assert!(rt.popup_menu().expect("the task menu").find("copy-id").is_some());
 }

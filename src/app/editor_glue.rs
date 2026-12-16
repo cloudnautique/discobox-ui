@@ -111,8 +111,8 @@ impl State {
             }
             Update::Registered(result) => {
                 self.notice = Some(match result {
-                    Ok(()) => ("Discobox is set to open box links.".into(), false),
-                    Err(e) => (format!("Couldn’t register box links: {e}"), true),
+                    Ok(()) => ("Discobox is set to open task links.".into(), false),
+                    Err(e) => (format!("Couldn’t register task links: {e}"), true),
                 });
             }
         }

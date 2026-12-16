@@ -13,7 +13,7 @@ fn busy_feed(s: &mut State, n: usize, boxes: usize) {
         let b = i % boxes;
         let cycle: &[&str] = if b.is_multiple_of(4) { &quiet } else { &states };
         let state = cycle[(i / boxes + b) % cycle.len()];
-        let text = if state == "created" { format!("Box {b} created") } else { format!("Box {b} went to {state}") };
+        let text = if state == "created" { format!("Task {b} created") } else { format!("Task {b} went to {state}") };
         s.push_home_feed_box_for_test("demo", &format!("busy-{b}"), &text, now - (n - i) as f64 * 30.0);
     }
 }
@@ -53,7 +53,7 @@ fn a_busy_feed_shows_six_rows_and_keeps_the_computers_in_reach() {
     busy_feed(&mut s, 500, 40);
     let rows = super::home::model(&s, 1100.0, false).feed;
     assert!(rows.len() > 6, "{} rows", rows.len());
-    assert!(rows.len() <= 41, "one row per box and a roll-up: {} rows", rows.len());
+    assert!(rows.len() <= 41, "one row per task and a roll-up: {} rows", rows.len());
     let mut rt = drawn(s, (1500.0, 1100.0));
     let key = |i: usize| format!("home-feed-{}", rows[i].key);
     for i in 0..5 {
@@ -69,7 +69,7 @@ fn a_busy_feed_shows_six_rows_and_keeps_the_computers_in_reach() {
     // Show N more opens every row in place.
     press(&mut rt, "home-feed-more");
     rt.frame(rt.state.now + 0.5);
-    assert!(has(&rt, &key(rows.len() - 2)), "the last box row");
+    assert!(has(&rt, &key(rows.len() - 2)), "the last task row");
     assert!(!has(&rt, "home-feed-more"));
 }
 
@@ -85,7 +85,7 @@ fn one_column_shows_three_rows_and_keeps_the_roll_up() {
     let shown = m.feed.iter().filter(|r| has(&rt, &format!("home-feed-{}", r.key))).count();
     assert_eq!(shown, 3);
     assert!(has(&rt, "home-feed-rollup"));
-    says(&rt.a11y_json(), &["other boxes started or stopped"]);
+    says(&rt.a11y_json(), &["other tasks started or stopped"]);
 }
 
 /// Two managers and a long feed: the second manager card is as tall as its content.
@@ -110,12 +110,12 @@ fn a_report_row_opens_the_managers_reports() {
     let mut s = home_ready();
     let now = crate::activity::now();
     s.push_home_feed_box_for_test("demo", "demo-manager", "Report: Hourly, 20:27", now - 300.0);
-    s.push_home_feed_box_for_test("demo", "gone-box", "Gone box went to done", now - 200.0);
+    s.push_home_feed_box_for_test("demo", "gone-box", "Gone task went to done", now - 200.0);
     let m = super::home::model(&s, 1100.0, false);
     let report = m.feed.iter().find(|r| r.icon == "doc").unwrap();
     assert_eq!(report.lead.as_deref(), Some("terraform-manager wrote "));
     assert_eq!(report.strong.as_deref(), Some("Hourly, 20:27"));
-    assert!(m.feed.iter().find(|r| r.strong.as_deref() == Some("Gone box")).unwrap().go.is_none());
+    assert!(m.feed.iter().find(|r| r.strong.as_deref() == Some("Gone task")).unwrap().go.is_none());
     let mut rt = drawn(s, (1320.0, 850.0));
     press(&mut rt, "home-feed-demo-demo-manager-report");
     assert_eq!(rt.state.selection.selected().map(|b| b.id.as_str()), Some("demo-manager"));
@@ -134,12 +134,12 @@ fn kind_of(a11y: &str, label: &str) -> String {
 fn the_roll_up_and_a_gone_box_are_not_buttons() {
     let mut s = home_ready();
     let now = crate::activity::now();
-    s.push_home_feed_box_for_test("demo", "gone-box", "Gone box went to done", now - 200.0);
-    s.push_home_feed_box_for_test("demo", "quiet-box", "Quiet box went to stopped", now - 100.0);
+    s.push_home_feed_box_for_test("demo", "gone-box", "Gone task went to done", now - 200.0);
+    s.push_home_feed_box_for_test("demo", "quiet-box", "Quiet task went to stopped", now - 100.0);
     s.push_home_feed_box_for_test("demo", "demo-worker-triage", "Triage 4 new issues went to done", now - 50.0);
     let a11y = drawn(s, (1320.0, 850.0)).a11y_json();
-    assert_eq!(kind_of(&a11y, "1 other box started or stopped"), "group");
-    assert_eq!(kind_of(&a11y, "Gone box finished"), "group");
+    assert_eq!(kind_of(&a11y, "1 other task started or stopped"), "group");
+    assert_eq!(kind_of(&a11y, "Gone task finished"), "group");
     assert_eq!(kind_of(&a11y, "Triage 4 new issues finished"), "button");
 }
 

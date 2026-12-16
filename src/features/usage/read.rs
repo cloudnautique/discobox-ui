@@ -89,7 +89,7 @@ pub(super) fn collect(
     state.scopes.retain(|scope, _| scopes.contains(scope));
     let mut notices = BTreeSet::new();
     if boxes.values().any(|(_, pool)| pool.is_none()) {
-        notices.insert("Some boxes have no reported pool for usage.".to_string());
+        notices.insert("Some tasks have no reported pool for usage.".to_string());
     }
     let mut pages = 0;
     for _ in &scopes {

@@ -268,7 +268,7 @@ pub(crate) fn purge_picked(s: &mut State) {
         return;
     }
     if s.action_sheet().is_some() {
-        s.notice = Some(("Finish or close the box action that is open first, then Purge again.".into(), true));
+        s.notice = Some(("Finish or close the task action that is open first, then Purge again.".into(), true));
         return;
     }
     let name = |s: &State, host: &str| s.host(host).map_or_else(|| host.to_owned(), |h| h.name().to_owned());

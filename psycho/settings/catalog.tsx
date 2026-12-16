@@ -71,7 +71,7 @@ export function catalog(m: SettingsModel): Child[] {
   content.push(
     harnesses ? (
       <text {...CAPTION} wrap w="full">
-        The default is shared with other Discobox clients on this computer and project. New boxes preselect it; existing boxes keep their harness.
+        The default is shared with other Discobox clients on this computer and project. New tasks preselect it; existing tasks keep their harness.
       </text>
     ) : (
       <slot name="credential-search" />

@@ -143,7 +143,7 @@ impl Boxes {
                 self.dispatch(cx, &id, action, name, Some(sheet), Some(Confirmed::sheet()));
                 return;
             }
-            run.failures.push((target.title.clone(), "The box or connection changed. No request was sent.".into()));
+            run.failures.push((target.title.clone(), "The task or connection changed. No request was sent.".into()));
         }
         self.finish(cx, run);
     }
@@ -167,7 +167,7 @@ impl Boxes {
         let count = run.targets.len();
         let summary = Summary { accepted: run.accepted, failures: run.failures };
         let failure_message = |title: &str, error: &str| {
-            format!("{} “{title}”: {error} Check the box’s current state before trying again.", run.action.title())
+            format!("{} “{title}”: {error} Check the task’s current state before trying again.", run.action.title())
         };
         if let Some(sheet) = self.sheet.as_mut().filter(|d| d.id == run.sheet) {
             if count > 1 && (run.action != Action::Purge || !summary.failures.is_empty()) {
@@ -194,7 +194,7 @@ impl Boxes {
         {
             for target in &run.targets[run.next.saturating_sub(1)..] {
                 run.failures
-                    .push((target.title.clone(), "The connection changed. Check the box’s current state.".into()));
+                    .push((target.title.clone(), "The connection changed. Check the task’s current state.".into()));
             }
             self.finish(cx, run);
         }
@@ -215,7 +215,7 @@ impl Boxes {
                     cx,
                     sheet,
                     &target,
-                    Err(ClientError::new("The connection changed. Check the box’s current state.")),
+                    Err(ClientError::new("The connection changed. Check the task’s current state.")),
                 );
             }
             return;

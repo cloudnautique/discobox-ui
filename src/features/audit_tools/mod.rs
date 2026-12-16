@@ -225,7 +225,7 @@ impl WorkspaceExtras {
     pub fn launch_tool(&mut self, cx: &mut Cx, tool: Option<&str>, review: bool) {
         let Some(tools) = self.tools.as_ref().filter(|t| !t.busy && !t.loading) else { return };
         if !cx.view().selected_box().is_some_and(|(_, b)| b.is_running()) {
-            self.tools.as_mut().unwrap().error = Some("Select a running box.".into());
+            self.tools.as_mut().unwrap().error = Some("Select a running task.".into());
             return;
         }
         if review && !tools.can_review() {

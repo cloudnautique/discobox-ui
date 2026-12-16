@@ -46,7 +46,7 @@ fn editor_fixture() -> State {
     host.boxes_mut().push(
         serde_json::from_value(serde_json::json!({
             "id": "box",
-            "displayName": "Fixture box",
+            "displayName": "Fixture task",
             "runtime": {"displayState":"running","state":"ready","runtimeState":"running"},
         }))
         .unwrap(),
@@ -129,7 +129,7 @@ fn a_launch_answered_after_a_reconnect_does_not_stay_running() {
     let target = BoxRef::new("fixture", "box");
     let intent = Intent {
         target: target.clone(),
-        title: "Fixture box".into(),
+        title: "Fixture task".into(),
         computer: "Fixture".into(),
         editor: Editor::VSCode,
         launcher: PathBuf::new(),
@@ -150,7 +150,7 @@ fn a_late_launch_answer_leaves_a_newer_launch_alone() {
     let mut s = editor_fixture();
     let make = |generation, stage| Intent {
         target: BoxRef::new("fixture", "box"),
-        title: "Fixture box".into(),
+        title: "Fixture task".into(),
         computer: "Fixture".into(),
         editor: Editor::VSCode,
         launcher: PathBuf::new(),
@@ -211,7 +211,7 @@ fn a_confirmation_drawn_for_another_launch_does_nothing() {
     let mut s = editor_fixture();
     let intent = |id: &str, stage| Intent {
         target: BoxRef::new("fixture", id),
-        title: "Fixture box".into(),
+        title: "Fixture task".into(),
         computer: "Fixture".into(),
         editor: Editor::VSCode,
         launcher: PathBuf::new(),
@@ -246,7 +246,7 @@ fn a_launch_that_worked_is_remembered() {
     let answer = |s: &mut State, editor, result| {
         let intent = Intent {
             target: fixture_box(),
-            title: "Fixture box".into(),
+            title: "Fixture task".into(),
             computer: "Fixture".into(),
             editor,
             launcher: PathBuf::new(),

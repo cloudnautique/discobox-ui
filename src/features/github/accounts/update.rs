@@ -121,9 +121,9 @@ impl Accounts {
                         if after.rebind {
                             self.error = Some(
                                 if after.new_routes {
-                                    "The login was saved as a new one, because it now reaches other organisations and a saved login’s routes can’t be changed. Boxes that used the old login need to be bound to it again."
+                                    "The login was saved as a new one, because it now reaches other organisations and a saved login’s routes can’t be changed. Tasks that used the old login need to be bound to it again."
                                 } else {
-                                    "The login was saved as a new one, because the old one couldn’t be renewed in place. Boxes that used the old login need to be bound to it again."
+                                    "The login was saved as a new one, because the old one couldn’t be renewed in place. Tasks that used the old login need to be bound to it again."
                                 }
                                 .into(),
                             );

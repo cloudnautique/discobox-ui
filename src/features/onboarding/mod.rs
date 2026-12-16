@@ -35,7 +35,7 @@ mod tests;
 /// on the create request, which lets the box call the Discobox API on the boxes it leads and no
 /// others. The request names no secrets to delegate, so it gets none; a secret is shared only when
 /// the person picks it.
-pub const ACCESS: &str = "Discobox API access, on the boxes it leads only. No secrets are shared unless you pick them.";
+pub const ACCESS: &str = "Discobox API access, on the tasks it leads only. No secrets are shared unless you pick them.";
 
 /// The tag on the onboarding box.
 pub const TAG: &str = "onboarding";

@@ -19,13 +19,13 @@ fn running_boxes_are_green_in_the_sidebar() {
         }
         n
     };
-    assert!(green(shell()) > 8, "a running box should draw a green dot");
+    assert!(green(shell()) > 8, "a running task should draw a green dot");
     let mut stopped = shell();
     for b in stopped.hosts[0].boxes_mut() {
         b.runtime.display_state = Some("stopped".into());
         b.runtime.runtime_state = Some("stopped".into());
     }
-    assert!(green(stopped) < green(shell()), "stopped boxes draw hollow rings, not green");
+    assert!(green(stopped) < green(shell()), "stopped tasks draw hollow rings, not green");
 }
 
 #[test]
@@ -40,7 +40,7 @@ fn scene_shell_sidebar() {
             "Home",
             "Needs you",
             "Managers, 1, expanded",
-            "Boxes, 3, expanded",
+            "Tasks, 3, expanded",
             "New manager",
             "All",
         ],
@@ -97,7 +97,7 @@ fn nothing_needing_you_no_manager_and_no_harness_say_so() {
     // With a harness ready the empty text points at "+".
     let mut s = shell();
     s.hosts[0].boxes_mut().retain(|b| !b.id.starts_with("demo-manager") && !b.id.starts_with("demo-worker"));
-    says(&scene(s), &["A manager follows a factory repo and runs its jobs. Ask your harness for one with +."]);
+    says(&scene(s), &["A manager follows a factory repo and runs tasks for it. Ask your harness for one with +."]);
 }
 
 #[test]
@@ -106,7 +106,7 @@ fn pressing_a_row_opens_it_and_review_opens_the_sheet() {
     press(&mut rt, "side-box-demo-demo-worker-triage");
     assert_eq!(rt.state.selection.selected().map(|b| b.id.as_str()), Some("demo-worker-triage"));
     press(&mut rt, "side-box-demo-demo-manager");
-    assert_eq!(rt.state.selection.selected().map(|b| b.id.as_str()), Some("demo-manager"), "a manager opens its box");
+    assert_eq!(rt.state.selection.selected().map(|b| b.id.as_str()), Some("demo-manager"), "a manager opens its task");
     press(&mut rt, "side-needs-demo-credential-demo-request");
     assert!(rt.state.approvals.open());
     assert_eq!(rt.state.approvals.review().as_ref().map(|r| r.item().key.id.clone()).as_deref(), Some("demo-request"));
@@ -146,7 +146,7 @@ fn a_notice_goes_when_you_open_another_page_or_box() {
     let first = s.hosts[0].boxes()[0].id.clone();
     s.select(BoxRef::new("demo", &first));
     s.tick(5.0);
-    assert!(s.notice.is_none(), "another box too");
+    assert!(s.notice.is_none(), "another task too");
 }
 
 #[test]
@@ -196,7 +196,7 @@ fn sidebar_sections_collapse_and_are_remembered() {
     });
     never_says(&a11y, &["Review API pagination"]);
     // The header says it is collapsed, keeps the count, and flags a box that needs you.
-    says(&a11y, &["Boxes, 3, collapsed, needs you"]);
+    says(&a11y, &["Tasks, 3, collapsed, needs you"]);
     says(&a11y, &["Triage 4 new issues"]);
     // Managers collapse on their own, and the workers of one manager apart from the rest.
     let a11y = scene({
@@ -211,7 +211,7 @@ fn sidebar_sections_collapse_and_are_remembered() {
         apply(&mut s, Action::ToggleSidebar { key: "workers:demo/demo-manager".into() }, None);
         s
     });
-    says(&a11y, &["terraform-manager", "Review API pagination", "2 workers, collapsed"]);
+    says(&a11y, &["terraform-manager", "Review API pagination", "2 tasks, collapsed"]);
     never_says(&a11y, &["Triage 4 new issues"]);
     // Expanding again forgets it.
     apply(&mut s, Action::ToggleSidebar { key: "boxes".into() }, None);
@@ -226,7 +226,7 @@ fn sidebar_sections_collapse_and_are_remembered() {
 #[test]
 fn sidebar_section_headers_are_buttons() {
     let a11y = scene(shell());
-    for label in ["Boxes, 3, expanded", "Managers, 1, expanded"] {
+    for label in ["Tasks, 3, expanded", "Managers, 1, expanded"] {
         let at = a11y.find(&format!("\"t\":\"{label}\"")).unwrap_or_else(|| panic!("{label} in {a11y}"));
         assert!(a11y[..at].rsplit("{\"k\":").next().unwrap().starts_with("\"button\""), "{label} is a button");
     }
