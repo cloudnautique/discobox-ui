@@ -312,5 +312,6 @@ mod statusbar;
 mod task_rail;
 mod terminal;
 mod usage_card;
+mod words;
 mod work_inbox;
 mod workers;
