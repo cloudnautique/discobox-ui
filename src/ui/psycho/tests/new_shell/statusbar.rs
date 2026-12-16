@@ -356,17 +356,19 @@ fn the_failure_row_leaves_room_for_working_on_it() {
         rt.frame(1.3);
         says(&rt.a11y_json(), &[title, working]);
     }
-    let s = open_box("demo-api");
-    let target = s.selection.selected().cloned().unwrap();
-
-    let mut rt = runtime(s);
-    rt.state.boxes.hold(&target, "start");
-    rt.invalidate();
-    rt.frame(1.0);
-    rt.frame(1.3);
-    let a11y = rt.a11y_json();
-    says(&a11y, &["Starting box…"]);
-    never_says(&a11y, &[working]);
+    // *Start & Open in…* is a start as well.
+    for start in ["start", "editor-start"] {
+        let s = open_box("demo-api");
+        let target = s.selection.selected().cloned().unwrap();
+        let mut rt = runtime(s);
+        rt.state.boxes.hold(&target, start);
+        rt.invalidate();
+        rt.frame(1.0);
+        rt.frame(1.3);
+        let a11y = rt.a11y_json();
+        says(&a11y, &["Starting box…"]);
+        never_says(&a11y, &[working]);
+    }
 }
 
 /// After a restart the app knows of no delivery, so a box still waiting for its source says it

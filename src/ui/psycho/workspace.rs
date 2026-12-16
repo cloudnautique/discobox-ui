@@ -243,17 +243,19 @@ pub fn box_state(s: &State, h: &Host, b: &Sandbox) -> Option<BoxState> {
         return say(BoxStateKind::Failed, "Source delivery failed", message.clone());
     }
     let pending = s.boxes.pending().iter().find(|(t, _)| *t == target).map(|(_, a)| a.as_str());
-    if b.is_awaiting_source() && pending != Some("start") && !s.is_delivering_source(&target) {
+    // *Start & Open in…* starts the box too (`State::editor_start_and_open`).
+    let starting = matches!(pending, Some("start" | "editor-start"));
+    if b.is_awaiting_source() && !starting && !s.is_delivering_source(&target) {
         // Nothing here will end this wait (the app was restarted, or another program made the box),
         // so no spinner promises that it ends.
         let detail = "This box waits for its source, and this window isn\u{2019}t delivering it, so it may never start. Do not create it again.";
         return say(BoxStateKind::Stopped, "Box \u{b7} Needs attention", detail.to_owned());
     }
-    if pending.is_some_and(|a| a != "start") {
+    if pending.is_some() && !starting {
         return None; // *Working on it…* says it, as it does under the two rows above.
     }
     let preparing = life == Lifecycle::Provisioning && !b.is_repairing();
-    if pending.is_some() || life == Lifecycle::Starting || preparing || b.is_awaiting_source() {
+    if starting || life == Lifecycle::Starting || preparing || b.is_awaiting_source() {
         let detail = s
             .preparation_status(&target, b)
             .unwrap_or_else(|| "Waiting for Discobox to finish preparing this box.".to_owned());
