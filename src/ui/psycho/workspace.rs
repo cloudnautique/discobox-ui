@@ -263,7 +263,7 @@ fn tools_width(m: &BoxHeaderModel, fit: ToolsFit) -> f32 {
         ToolsFit::Icons => 2.0 * TOOL_ICON,
         ToolsFit::Named => {
             let name = m.header.editor.preferred.as_ref().map_or(0, |e| e.name.chars().count());
-            2.0 * TOOL_ICON + name as f32 * 7.0 + 26.0 + 2.0
+            2.0 * TOOL_ICON + name as f32 * 8.0 + 26.0 + 2.0
         }
     }
 }
