@@ -95,7 +95,11 @@ pub(super) fn wide(s: &mut State) {
     );
     one_thing_waiting(s);
     s.prefs.sidebar_visible = false;
+    // The first tick reads the added managers' folders; the second applies what they hold.
+    s.jobs.set_inline(true);
     s.tick(1.0);
+    s.tick(1.0);
+    s.jobs.set_inline(false);
 }
 
 /// Home in one column (Act 5, board 17): the sidebar as wide as it goes, so Home is under 860;
