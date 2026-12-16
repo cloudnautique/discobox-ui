@@ -3,14 +3,13 @@ use super::*;
 use crate::app::State;
 use crate::hosts;
 use crate::prefs::Prefs;
+use crate::scenes::fixtures::advance;
 
 fn shell_state() -> State {
     let mut s = State::new(vec![hosts::demo()], Prefs::default());
     s.jobs.set_inline(true);
     s.connect_all();
-    for t in 0..4 {
-        s.tick(f64::from(t));
-    }
+    advance(&mut s, 0.0, 1.0, 4);
     s
 }
 

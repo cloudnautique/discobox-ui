@@ -1,15 +1,12 @@
 use super::*;
 use crate::features::shell::{ManagerTab, PanelTab};
+use crate::scenes::fixtures::connect_demo;
 use crate::ui::parity;
 
 /// The demo in the new shell: boxes listed, harnesses and approvals read.
 pub(super) fn shell() -> State {
     let mut s = State::new(vec![crate::hosts::demo()], Prefs::default());
-    s.jobs.set_inline(true);
-    s.connect_all();
-    for _ in 0..8 {
-        s.tick(0.0);
-    }
+    connect_demo(&mut s, 8);
     s
 }
 

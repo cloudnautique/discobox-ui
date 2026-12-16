@@ -45,9 +45,7 @@ fn add_tasks(s: &mut State) {
 fn inline(s: &mut State, now: f64, f: impl FnOnce(&mut State)) {
     s.jobs.set_inline(true);
     f(s);
-    for _ in 0..4 {
-        s.tick(now);
-    }
+    hold(s, now, 4);
     s.jobs.set_inline(false);
 }
 

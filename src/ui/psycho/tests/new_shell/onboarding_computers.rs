@@ -1,4 +1,5 @@
 use super::*;
+use crate::scenes::fixtures::{check_harness, start_getting_started};
 
 /// The demo and a second computer, Lab, each offering the demo harness.
 fn two_computers_for_onboarding() -> State {
@@ -112,14 +113,8 @@ fn onboarding_runs_on_the_picked_computer_end_to_end() {
     s.choose_onboarding_computer("lab");
     s.open_onboarding(crate::features::onboarding::Step::Harness);
     s.onboarding.set_api_unavailable(true);
-    s.run_harness_check("lab", "demo-harness");
-    for t in 0..30 {
-        s.tick(10.0 + f64::from(t));
-    }
-    s.start_onboarding();
-    for t in 0..8 {
-        s.tick(60.0 + f64::from(t) * 5.0);
-    }
+    check_harness(&mut s, "lab");
+    start_getting_started(&mut s);
     let agent = s.onboarding.agent().clone().expect("started");
     assert_eq!(agent.host, "lab");
     assert!(s.host("lab").unwrap().boxes().iter().any(|b| b.tag("onboarding").is_some()));

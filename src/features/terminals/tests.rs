@@ -52,15 +52,12 @@ impl crate::client::Client for TerminalFixture {
 
 mod perf_tests {
     use super::*;
+    use crate::scenes::fixtures::connect_demo;
 
     #[test]
     fn hidden_terminal_output_updates_the_grid_without_invalidating_the_view() {
         let mut state = State::new(vec![crate::hosts::demo()], Default::default());
-        state.jobs.set_inline(true);
-        state.connect_all();
-        for _ in 0..4 {
-            state.tick(0.0);
-        }
+        connect_demo(&mut state, 4);
         state.select(BoxRef::new("demo", "demo-ui"));
         for _ in 0..4 {
             state.tick(0.0);

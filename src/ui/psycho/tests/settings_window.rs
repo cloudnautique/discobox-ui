@@ -1,5 +1,6 @@
 use super::super::settings::{self as area, Pref, Theme};
 use super::*;
+use crate::scenes::fixtures::{connect_demo, demo_and_saved_lab};
 use crate::settings::{Settings, Tab};
 
 const SIZE: (u32, u32) = (640, 680);
@@ -7,11 +8,7 @@ const SIZE: (u32, u32) = (640, 680);
 /// What the main window's demo sends Settings: the demo computer and a disconnected Lab.
 fn window(tab: Tab) -> Settings {
     let mut s = State::new(vec![crate::hosts::demo()], Prefs::default());
-    s.jobs.set_inline(true);
-    s.connect_all();
-    for _ in 0..4 {
-        s.tick(0.0);
-    }
+    connect_demo(&mut s, 4);
     let mut w = Settings::new(Prefs::default());
     w.load(s.settings_snapshot());
     w.hosts[0].reads = crate::read_counts::ReadCounts { in_flight: 1, finished: 12, cancelled: 2 };
@@ -58,21 +55,7 @@ fn press(rt: &mut Runtime<Settings>, key: &str) {
 
 /// The demo and a saved, disconnected Lab (the `--snap` connections scene).
 fn two_computers() -> Settings {
-    use crate::app::Host;
-    let mut s = State::new(vec![crate::hosts::demo()], Prefs::default());
-    let client = std::sync::Arc::new(crate::client::DemoClient::new(false));
-    s.hosts.add(Host::new("lab", "Lab", "discobox://d1-lab", false, client));
-    s.prefs.saved_connections = vec![crate::prefs::ConnectionProfile {
-        name: "Lab".into(),
-        endpoint: "discobox://d1-lab".into(),
-        ..Default::default()
-    }];
-    s.jobs.set_inline(true);
-    s.connect_all();
-    s.disconnect("lab");
-    for _ in 0..4 {
-        s.tick(0.0);
-    }
+    let s = demo_and_saved_lab();
     let mut w = Settings::new(s.prefs.clone());
     w.load(s.settings_snapshot());
     w.tab = Tab::Connections;

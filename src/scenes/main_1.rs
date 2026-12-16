@@ -91,9 +91,7 @@ pub(super) const SCENES: Scenes<State> = &[
     ("shell-archived", |s| {
         managers_scene(s, Some("demo-ui"));
         s.archive_via_sheet(&[app::BoxRef::new("demo", "demo-api"), app::BoxRef::new("demo", "demo-tests")]);
-        for _ in 0..4 {
-            s.tick(1.0);
-        }
+        hold(s, 1.0, 4);
         s.boxes.set_archived_open(true);
         s.boxes.set_picks(vec![app::BoxRef::new("demo", "demo-api")]);
     }),
@@ -108,13 +106,7 @@ pub(super) const SCENES: Scenes<State> = &[
         // Archived boxes on two computers, all ticked: one sheet purges one computer's, and
         // the sidebar says the other's stay ticked.
         managers_scene(s, Some("demo-ui"));
-        let client = Arc::new(DemoClient::new(false).without_managers());
-        s.hosts.add(Host::new("lab", "Lab", "demo://lab", true, client));
-        s.jobs.set_inline(true);
-        s.connect_all();
-        for _ in 0..8 {
-            s.tick(1.0);
-        }
+        connect_lab(s, 8);
         let boxes: Vec<_> = ["demo", "lab"]
             .iter()
             .flat_map(|h| {
@@ -147,11 +139,7 @@ pub(super) const SCENES: Scenes<State> = &[
         managers_scene(s, None);
         s.hosts.replace(vec![Host::new("demo", "Demo computer", "demo://", true, Arc::new(DemoClient::new(false)))]);
         s.prefs.discobox_refresh_policy.manual = true;
-        s.jobs.set_inline(true);
-        s.connect_all();
-        for _ in 0..8 {
-            s.tick(0.0);
-        }
+        connect_demo(s, 8);
         if let Some(mut h) = s.edit_host_inventory("demo") {
             h.boxes_mut().retain(|b| !b.needs_attention());
         }
@@ -186,9 +174,7 @@ pub(super) const SCENES: Scenes<State> = &[
         let key = s.approvals.rows().last().map(|r| r.key.clone()).unwrap();
         s.jobs.set_inline(true);
         s.answer_inline(key, false);
-        for _ in 0..6 {
-            s.tick(1.0);
-        }
+        hold(s, 1.0, 6);
         s.jobs.set_inline(false);
     }),
     ("shell-home-narrow", home::narrow),
@@ -218,13 +204,7 @@ pub(super) const SCENES: Scenes<State> = &[
         // Two computers, a Getting started box already on Lab: the first step names where
         // the manager runs, offers the other computer, and says where the old box is.
         managers_scene(s, None);
-        let client = Arc::new(DemoClient::new(false).without_managers());
-        s.hosts.add(Host::new("lab", "Lab", "demo://lab", true, client));
-        s.jobs.set_inline(true);
-        s.connect_all();
-        for _ in 0..10 {
-            s.tick(1.0);
-        }
+        connect_lab(s, 10);
         let Some(mut old) = s.host("lab").and_then(|h| h.boxes().iter().find(|b| b.meta.is_some()).cloned()) else {
             return;
         };
@@ -241,31 +221,11 @@ pub(super) const SCENES: Scenes<State> = &[
         s.jobs.set_inline(false);
     }),
     ("shell-onboarding-terminal", |s| {
-        managers_scene(s, None);
-        s.jobs.set_inline(true);
-        s.open_onboarding(features::onboarding::Step::Harness);
-        s.run_harness_check("demo", "demo-harness");
-        for t in 0..30 {
-            s.tick(10.0 + f64::from(t));
-        }
-        s.start_onboarding();
-        for t in 0..8 {
-            s.tick(60.0 + f64::from(t) * 5.0);
-        }
+        getting_started(s);
         s.jobs.set_inline(false);
     }),
     ("shell-onboarding-handover", |s| {
-        managers_scene(s, None);
-        s.jobs.set_inline(true);
-        s.open_onboarding(features::onboarding::Step::Harness);
-        s.run_harness_check("demo", "demo-harness");
-        for t in 0..30 {
-            s.tick(10.0 + f64::from(t));
-        }
-        s.start_onboarding();
-        for t in 0..8 {
-            s.tick(60.0 + f64::from(t) * 5.0);
-        }
+        getting_started(s);
         s.jobs.set_inline(false);
         // What the agent wrote, as the app reads it (set after the last read).
         s.onboarding.set_proposal(features::onboarding::Proposal::parse(
@@ -280,15 +240,9 @@ pub(super) const SCENES: Scenes<State> = &[
         managers_scene(s, None);
         s.jobs.set_inline(true);
         s.open_onboarding(features::onboarding::Step::Harness);
-        s.run_harness_check("demo", "demo-harness");
-        for t in 0..30 {
-            s.tick(10.0 + f64::from(t));
-        }
+        check_harness(s, "demo");
         s.onboarding.set_api_unavailable(true);
-        s.start_onboarding();
-        for t in 0..8 {
-            s.tick(60.0 + f64::from(t) * 5.0);
-        }
+        start_getting_started(s);
         s.jobs.set_inline(false);
         // A ready proposal with files, on the page's own card (the sheet dismissed).
         s.onboarding.set_proposal(features::onboarding::Proposal::parse(
@@ -319,17 +273,7 @@ pub(super) const SCENES: Scenes<State> = &[
         s.toggle_sidebar_section("managers");
     }),
     ("shell-onboarding-stopped", |s| {
-        managers_scene(s, None);
-        s.jobs.set_inline(true);
-        s.open_onboarding(features::onboarding::Step::Harness);
-        s.run_harness_check("demo", "demo-harness");
-        for t in 0..30 {
-            s.tick(10.0 + f64::from(t));
-        }
-        s.start_onboarding();
-        for t in 0..8 {
-            s.tick(60.0 + f64::from(t) * 5.0);
-        }
+        getting_started(s);
         s.jobs.set_inline(false);
         if let Some(agent) = s.onboarding.agent().clone() {
             for mut h in s.hosts.each_edit() {
