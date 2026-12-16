@@ -147,7 +147,7 @@ Each component below is specified in tokens; sizes are in points at 1×.
 | --- | --- | --- |
 | Stopped | 1.5 px ring, `text-tertiary` | None |
 | Running | Solid `success` dot | None |
-| Working | `success` dot with two halos (3 px at 12%, 6 px at 7%) | Halos breathe: 2.4 s ease-in-out, scale 1→1.35; off when motion is reduced or the window is hidden |
+| Working | `success` dot with two halos (3 px at 12%, 6 px at 7%) | Halos fade between full and quarter brightness, 2.4 s a cycle at 12 fps (first built as a scale of 1→1.35, which redrew the window every frame); off when motion is reduced or the window is hidden |
 | Needs you | `disco` dot, 10 px `disco-glow` | None; it should be still, so it reads as waiting |
 | Done (timeline only) | 14 px check in `success` | None |
 

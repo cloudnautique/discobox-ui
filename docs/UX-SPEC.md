@@ -1164,7 +1164,7 @@ Light geometry and states:
   - unavailable: a hollow ring;
   - attention: `activityAttention`;
   - error: `activityFailure`.
-- Working adds a 14 px arc (trim 0–0.64, line 1.25) rotating once per 1.35 s. It is static under reduce-motion or while the window is minimised or hidden. (The SwiftUI app also stops it when the app is inactive; the desktop app keeps it turning in an unfocused window that is still on screen.)
+- Working adds two halos around the dot that fade together between full and quarter brightness, once per 2.4 s in steps at 12 fps, so a working light doesn’t redraw the window every frame. They hold still at full brightness under reduce-motion or while the window is minimised or hidden. (The SwiftUI app also stops it when the app is inactive; the desktop app keeps it fading in an unfocused window that is still on screen.)
 
 Activity states:
 
@@ -1843,7 +1843,7 @@ These are generated and lint-checked. They are used for the terminal theme and b
 | Keycap radius | 4 |
 | Destination row height | 43 |
 | Quota bar height | 5 (orange ≥ 90%) |
-| Status light dot / frame / working arc | 6 / 18 / 14 (line 1.25, 1.35 s per turn) |
+| Status light dot / frame / working halos | 7 / 18 / 13 and 19 (2.4 s a fade, 12 fps) |
 | Default dialog width | 560 |
 | Outline indent | 12 per level, max 5 |
 | Files row height | 32 |
