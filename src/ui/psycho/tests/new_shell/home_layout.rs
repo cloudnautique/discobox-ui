@@ -261,3 +261,17 @@ fn a_manager_that_is_working_says_so_with_no_worker_working() {
 fn a_manager_waiting_on_you_says_so_with_no_worker_waiting() {
     assert_eq!(terraform_status(&manager_itself("blocked", Some("question"))), "Running \u{b7} waiting on you");
 }
+
+/// A computer whose boxes all failed has boxes, and their disk (review #106 M3).
+#[test]
+fn a_computer_with_only_failed_boxes_is_not_no_boxes() {
+    let mut s = home_ready();
+    if let Some(mut h) = s.edit_host_inventory("demo") {
+        for b in h.boxes_mut().iter_mut() {
+            b.runtime.runtime_state = Some("failed".into());
+        }
+    }
+    let m = super::home::model(&s, 1500.0, false);
+    let demo = m.computers.iter().find(|c| c.host == "demo").expect("the demo computer");
+    assert!(demo.line.ends_with(" GiB") && !demo.line.contains("running"), "{}", demo.line);
+}

@@ -206,8 +206,9 @@ pub(super) fn managers(s: &State, wall: f64) -> Vec<HomeManager> {
 }
 
 /// *6 running · 5 stopped · 39.9 GiB*, or with *N of them hold … GiB* in place of the disk when
-/// stopped boxes hold a lot. Zero counts are left out.
-fn computer_line(running: u32, stopped: u32, disk: f64, held: usize, held_disk: f64) -> String {
+/// stopped boxes hold a lot. Zero counts are left out; *No boxes* only when it has none (a failed,
+/// starting or provisioning box is in neither count, and still a box).
+fn computer_line(running: u32, stopped: u32, boxes: u32, disk: f64, held: usize, held_disk: f64) -> String {
     let mut parts = Vec::new();
     if running > 0 {
         parts.push(format!("{running} running"));
@@ -217,7 +218,7 @@ fn computer_line(running: u32, stopped: u32, disk: f64, held: usize, held_disk: 
     }
     if held > 0 {
         parts.push(format!("{held} of them {} {}", if held == 1 { "holds" } else { "hold" }, bytes(Some(held_disk))));
-    } else if running + stopped > 0 {
+    } else if boxes > 0 {
         parts.push(bytes(Some(disk)));
     } else {
         parts.push("No boxes".to_owned());
@@ -235,7 +236,7 @@ pub(super) fn computers(s: &State) -> Vec<HomeComputer> {
             HomeComputer {
                 host: h.id().to_owned(),
                 name: h.name().to_owned(),
-                line: computer_line(t.running, t.stopped, t.disk, t.held.len(), t.held_disk),
+                line: computer_line(t.running, t.stopped, t.boxes, t.disk, t.held.len(), t.held_disk),
                 review: !t.held.is_empty(),
             }
         })
@@ -252,14 +253,21 @@ mod tests {
 
     #[test]
     fn a_computer_reads_its_counts_and_disk() {
-        assert_eq!(computer_line(6, 5, 39.9 * GIB, 0, 0.0), "6 running \u{b7} 5 stopped \u{b7} 39.9 GiB");
+        assert_eq!(computer_line(6, 5, 11, 39.9 * GIB, 0, 0.0), "6 running \u{b7} 5 stopped \u{b7} 39.9 GiB");
     }
 
     #[test]
     fn a_zero_count_is_left_out_and_held_disk_replaces_the_total() {
-        assert_eq!(computer_line(0, 4, 20.0 * GIB, 2, 10.9 * GIB), "4 stopped \u{b7} 2 of them hold 10.9 GiB");
-        assert_eq!(computer_line(3, 0, 2.0 * GIB, 0, 0.0), "3 running \u{b7} 2.0 GiB");
-        assert_eq!(computer_line(0, 1, 9.0 * GIB, 1, 9.0 * GIB), "1 stopped \u{b7} 1 of them holds 9.0 GiB");
+        assert_eq!(computer_line(0, 4, 4, 20.0 * GIB, 2, 10.9 * GIB), "4 stopped \u{b7} 2 of them hold 10.9 GiB");
+        assert_eq!(computer_line(3, 0, 3, 2.0 * GIB, 0, 0.0), "3 running \u{b7} 2.0 GiB");
+        assert_eq!(computer_line(0, 1, 1, 9.0 * GIB, 1, 9.0 * GIB), "1 stopped \u{b7} 1 of them holds 9.0 GiB");
+    }
+
+    /// Boxes in neither count are still boxes (review #106 M3).
+    #[test]
+    fn a_computer_with_only_failed_or_starting_boxes_has_boxes() {
+        assert_eq!(computer_line(0, 0, 1, 3.0 * GIB, 0, 0.0), "3.0 GiB");
+        assert_eq!(computer_line(0, 0, 0, 0.0, 0, 0.0), "No boxes");
     }
 
     #[test]
