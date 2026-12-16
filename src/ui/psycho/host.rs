@@ -5,14 +5,13 @@ use super::super::widgets::spinner;
 use super::*;
 use crate::app::State;
 use crate::theme::{Palette, font};
-pub use model::Action;
 use rune::{Color, Icon, TextStyle, Tx};
 use rune_psychoscript::{Data, HostNode, JsFn, LogLevel, ScriptOptions, Val};
 use std::cell::RefCell;
 use std::rc::Rc;
 
-pub(super) fn options(
-    actions: Rc<RefCell<Vec<Action>>>,
+pub(super) fn options<A: RootAction>(
+    actions: Rc<RefCell<Vec<A>>>,
     views: Rc<RefCell<[Option<JsFn>; VIEWS.len()]>>,
 ) -> ScriptOptions {
     let themes = [Palette::new(false), Palette::new(true)];
@@ -215,7 +214,7 @@ pub(super) fn options(
             let ctx = host.ctx();
             let dispatch = ctx.new_local_fn("dispatch", move |ctx, args| {
                 let data = Data::from_val(ctx, args.get(0));
-                match Action::decode(&data) {
+                match A::decode(&data) {
                     Ok(action) => {
                         queue.borrow_mut().push(action);
                         Ok(Val::UNDEFINED)
@@ -237,14 +236,10 @@ pub(super) fn options(
         })
         .around(move |s, mut tx, run| {
             run(tx.as_deref_mut());
-            let pending: Vec<Action> = actions.borrow_mut().drain(..).collect();
-            if let Some(s) = s.downcast_mut::<State>() {
+            let pending: Vec<A> = actions.borrow_mut().drain(..).collect();
+            if let Some(w) = s.downcast_mut::<A::Window>() {
                 for action in pending {
-                    apply(s, action, tx.as_deref_mut());
-                }
-            } else if let Some(w) = s.downcast_mut::<crate::settings::Settings>() {
-                for action in pending {
-                    settings::apply(w, action, tx.as_deref_mut());
+                    action.apply(w, tx.as_deref_mut());
                 }
             }
         })

@@ -1,13 +1,12 @@
 //! The Work page (docs/design/new-shell/SPEC.md §5a): leads grouped into state sections. Drawn by
 //! `psycho/work/inbox.tsx`.
 
-use super::WorkAction;
 use super::boxes::{BoxKey, Light};
 use crate::app::State;
 use crate::features::shell::Page;
 use crate::features::work_inbox::InboxFilter;
 use crate::work::{self, Family, WorkState};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// A lead box and its family's state.
 #[derive(Clone, Debug, Hash, Serialize)]
@@ -114,6 +113,23 @@ pub fn model(s: &State, animate_lights: bool) -> InboxModel {
         show_computer: s.prefs.scope.is_none() && s.hosts.len() > 1,
         animate_lights,
     }
+}
+
+/// What a script may ask of the work inbox (`Action::Work`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
+pub enum WorkAction {
+    /// Opens a lead: its agent, with its tasks beside it.
+    OpenLead {
+        key: BoxKey,
+    },
+    ToggleSection {
+        state: WorkState,
+    },
+    Filter {
+        filter: InboxFilter,
+    },
 }
 
 /// Runs a work inbox action.

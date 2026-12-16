@@ -266,11 +266,10 @@ fn step_two_with_a_stopped_box_says_so_and_offers_to_start_it() {
     says(&a11y, &["Getting started is stopped", "Start it"]);
     let mut s = rt.state;
     let before = s.boxes.pending().len();
-    crate::ui::psycho::onboarding::apply(
+    crate::ui::psycho::apply(
         &mut s,
-        crate::ui::psycho::model::Action::Onboarding {
-            action: crate::features::onboarding::OnboardingAction::Resume {},
-        },
+        crate::ui::psycho::Action::Onboarding { action: crate::features::onboarding::OnboardingAction::Resume {} },
+        None,
     );
     assert!(s.boxes.pending().len() > before || s.notice.is_some(), "pressing it asks the task to start");
     assert!(s.onboarding.go_live(), "and the terminal goes live when it runs");

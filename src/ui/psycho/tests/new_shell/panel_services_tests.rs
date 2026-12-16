@@ -22,16 +22,21 @@ fn open_port_derives_the_scheme_from_the_forward() {
     let s = lab_services("demo-ui");
     let (h, b) = s.selected_box().unwrap();
     assert!(inspector::model(&s, h, b).services.can_open);
-    let opened = press_probe(lab_services("demo-ui"), r#"{ type: "openPort", port: 5173, udp: false }"#);
+    let opened = press_probe(
+        lab_services("demo-ui"),
+        r#"{ type: "services", action: { op: "openPort", port: 5173, udp: false } }"#,
+    );
     assert_eq!(opened, ["http://127.0.0.1:5173"]);
     for refused in [5432, 6900, 9999] {
-        let action = format!("{{ type: \"openPort\", port: {refused}, udp: false }}");
+        let action = format!("{{ type: \"services\", action: {{ op: \"openPort\", port: {refused}, udp: false }} }}");
         assert_eq!(press_probe(lab_services("demo-ui"), &action), Vec::<String>::new(), "port {refused} opened");
     }
     // The demo never opens a port.
     let mut demo = demo("demo-ui");
     demo.open_panel(PanelTab::Services);
-    assert!(press_probe(demo, r#"{ type: "openPort", port: 5173, udp: false }"#).is_empty());
+    assert!(
+        press_probe(demo, r#"{ type: "services", action: { op: "openPort", port: 5173, udp: false } }"#).is_empty()
+    );
 }
 
 /// The TCP port's Open menu, pressed in the panel, is the Rust popup, and its HTTPS item opens
@@ -56,10 +61,10 @@ fn the_tcp_port_menu_opens_the_rust_popup() {
 /// `portMenu` is refused for anything but a TCP port the box reports, and in the demo.
 #[test]
 fn port_menu_is_refused_for_other_ports() {
-    let menu = r#"{ type: "portMenu", port: 5432, udp: false }"#;
+    let menu = r#"{ type: "services", action: { op: "portMenu", port: 5432, udp: false } }"#;
     assert!(press_probe_runtime(lab_services("demo-ui"), menu).popup_menu().is_some(), "the probe can open it");
     for refused in [5173, 6900, 9999] {
-        let action = format!("{{ type: \"portMenu\", port: {refused}, udp: false }}");
+        let action = format!("{{ type: \"services\", action: {{ op: \"portMenu\", port: {refused}, udp: false }} }}");
         let rt = press_probe_runtime(lab_services("demo-ui"), &action);
         assert!(rt.popup_menu().is_none(), "port {refused} opened a menu");
     }
@@ -74,7 +79,7 @@ fn open_desktop_needs_a_desktop_forward() {
     let mut s = demo("demo-ui");
     s.open_panel(PanelTab::Services);
     s.services.workspace_mut().clear_ports_for_test();
-    inspector::apply(&mut s, Action::OpenDesktop {}, None);
+    inspector::apply(&mut s, ServicesAction::OpenDesktop {}, None);
     assert!(!s.desktops.is_opening(), "opened a desktop the task doesn't report");
 }
 
@@ -85,8 +90,8 @@ fn apply_refuses_what_the_view_disables() {
     let mut s = demo("demo-api");
     s.open_panel(PanelTab::Services);
     let before = s.services.workspace().revision();
-    inspector::apply(&mut s, Action::ReconnectPorts {}, None);
-    inspector::apply(&mut s, Action::RefreshServices {}, None);
+    inspector::apply(&mut s, ServicesAction::ReconnectPorts {}, None);
+    inspector::apply(&mut s, ServicesAction::Refresh {}, None);
     assert_eq!(s.services.workspace().revision(), before, "a stopped task's services were touched");
     let (h, b) = s.selected_box().unwrap();
     assert!(!inspector::model(&s, h, b).services.can_open);

@@ -14,7 +14,7 @@ TSX view ──Action──▶ State ──Jobs<Msg>──▶ trait Client::perf
 ```
 
 - `State` (`src/app.rs`, 4.9k lines) has ~49 `pub` fields and a flat `Msg` of 34 variants (plus ~100 more that feature modules add as `Update`s). A "feature" is an `impl State` block in `src/app/*.rs` that may read and write any field.
-- `Action` (153 variants, generated into `psycho/model.ts`) is one flat enum routed by one large match.
+- `Action` (153 variants, generated into `psycho/model.ts`) is one flat enum routed by one large match. (Since split by area: §7.)
 - **Staleness is a convention.** Each feature hand-carries the host id and generation, and re-checks them in its reply handler (and some forget: ~35 review findings are cross-feature races or wrong-computer answers).
 - **Every caller builds a `Request` and decodes bytes by hand** (`Operation` has 46 variants; `decode::<T>(Operation::X, &body)` is repeated across 20 files).
 - **Destructive calls are scattered.** Archive/purge are reachable from `box_action(&target, "archive", …)` with a string, from onboarding's source archive, from harness-check removal, from the sign-in box removal, the orphan paths and the sheets. There is no single place that says what may be destroyed, by whom and on whose say-so.
@@ -175,7 +175,7 @@ State a module owns is private to it.
 | `features/{services,terminals,shells,files,box_editor,new_box,pool_resources,audit_tools,usage,notifications}/`, and `focus.rs` (the focus-mode flag and what takes the keyboard) | their own session state |
 | `settings/`, `settings_catalog.rs` | the Settings window's state, windows and editor; `Snapshot` shared with the main window |
 | `prefs.rs`, `diag.rs`, `net/` | preferences, diagnostics, transport and identity |
-| `ui/psycho/*` | views and their typed models; no state. `home/`, `settings/` are split by responsibility; `host.rs`, `sources.rs` and `apply.rs` run the scripts |
+| `ui/psycho/*` | views and their typed models; no state. `home/`, `settings/` are split by responsibility; `host.rs` and `sources.rs` run the scripts, and `action.rs` names the areas each window takes actions for |
 | `main.rs`, `scenes/`, `menus.rs`, `startup.rs` | args, the `--snap` scenes, menus, window bootstrap |
 
 ## 4. Rules
@@ -186,7 +186,7 @@ State a module owns is private to it.
 4. **Stale answers have one owner each.** The dispatcher drops by host generation; the feature drops by attempt. A message that arrives without a `Scope` is a message with no host (ticks, prefs).
 5. **Destruction only through `boxes::destroy`.** See 2.4.
 6. **Visibility never widens to make a move compile.** If it must, the boundary is in the wrong place. Prefer `pub(super)`/`pub(crate)`.
-7. **Views stay pure.** TSX gets a typed model and asks for changes only through `Action`.
+7. **Views stay pure.** TSX gets a typed model and asks for changes only through its window's root action (`Action`, `SettingsAction`), one enum per area (§7).
 8. **Platform-aware.** `cfg(unix)` for file modes, no hard-coded `/` paths outside remote-box paths; Windows CI is part of the gate.
 9. **Files:** aim under ~500 lines; over ~800 needs a reason in the commit message. Tests live next to their code (`#[cfg(test)] mod tests` in the module) or in the feature's `tests/` directory; no shared grab-bag test file.
 10. **No privileged demo.** `--demo` runs the same code with a different transport; mutations in tests use the demo client or a recording client.
@@ -196,7 +196,7 @@ State a module owns is private to it.
 1. Create `src/features/<name>/mod.rs` with `struct <Name>` (private fields), `<Name>Msg`, `<Name>Action`, `<Name>Model`.
 2. Implement `update`, `act`, `model` (and `tick` if needed). Take what you need from `Cx`; if it isn't there, ask for an accessor or an effect rather than reaching into `State`.
 3. Put server calls in `api/<area>.rs` as typed methods; call them from a `jobs.spawn_scoped`, deliver a `Scoped<…>` result as your `Msg`.
-4. Add the field to `State`, the arm to `Msg`/`Action` and to the two routing matches, the model to `psycho/<view>.rs`, and the TSX.
+4. Add the field to `State`, the arm to `Msg`/`Action` and to the two routing matches, the sender to `psycho/send.ts`, the model to `psycho/<view>.rs`, and the TSX. Adding an action to an existing area, or a view, is in [PSYCHOSCRIPT.md](PSYCHOSCRIPT.md#adding-an-action).
 5. Tests: unit-test `update`/`act` with a demo `State` and inline jobs (as `app.rs`'s tests do today); add a `--snap` scene for a new screen; add a test for each stale-answer path (a result with an old generation, a superseded attempt).
 6. If it can destroy a box, it does so only by emitting `Effect::Destroy` with a plan, and its case is added to `Reason` (reviewed) or goes through the sheet.
 
@@ -218,19 +218,19 @@ Each step is a commit or a short series, pushed, with the gate green, the test c
 ## 7. Open questions (decisions I'm making unless told otherwise)
 
 - **Where the API lives:** `src/api/` as a sibling of `src/client/`, not inside it, because `client::api` already means "the HTTP route table". `client/` stays the transport.
-- **Nested action encoding:** adjacently tagged (`{type:"onboarding", action:{type:"start"}}`), with a per-area `dispatch` helper in the TSX.
+- **Nested action encoding:** `{type:"onboarding", action:{op:"start"}}`. The root tag is `type` and every area's is `op`; the TSX sends through a typed sender per area (`psycho/send.ts`).
 - **`Cx` borrows:** `State` splits its fields (`hosts`, `prefs`, `jobs`, `notices`, `effects`) from the feature being called, so no `Rc<RefCell>`; a feature that needs two features' data gets a plain value via an effect round trip.
 - **Ledger location:** `<state dir>/discobox/created-boxes.json`, 0600 (Unix), one section per server identity, written on create success, pruned when a box is destroyed.
 - **Settings window features:** the Settings window holds its own instance of `github` and `harness` feature state per window (they are windows on the same server data, not shared in-memory state), which is what it does today.
 
-### Nested box and shell actions
+### Actions by area
 
-`Action::Boxes { action: BoxesAction }` (confirm, archived section, start) and `Action::Shell { action: ShellAction }`
-(pages, tabs, the panel, the sidebar's menus and links, review rows) replace sixteen flat variants. Unlike the
-feature-owned `OnboardingAction`/`HarnessAction`, these two enums are defined beside `Action` in
-`src/ui/psycho/model.rs`: their payloads (`BoxKey`, `SetupTarget`) are view types, and the features must not depend on
-the views. `ShellAction` is tagged `what` because `Review` carries a field named `kind`; the others are tagged `kind`.
-The handlers still sit in the view modules that apply them (`boxes.rs`, `shell.rs`, `panel.rs`, ...).
+An area's action enum sits beside its model and the `apply` that matches every variant: in the feature when the
+feature handles it (`OnboardingAction`, `GithubAction`, `IdentityAction`), and in the view's module when its payloads are
+view types such as `BoxKey` or `SetupTarget`, because features must not depend on the views (`BoxesAction` in `boxes.rs`,
+`ShellAction` in `shell.rs`). `src/ui/psycho/action.rs` only names the areas. Each window has its own root: `Action` runs
+against `State`, `SettingsAction` against `Settings`, and neither decodes the other's. So an action added to one area
+touches only that area's files.
 
 ### The Settings window and `Cx`
 

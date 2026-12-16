@@ -291,5 +291,5 @@ pub struct Settings {
     /// An open in-window pop-up menu (Linux).
     pub popup: Option<rune::PopupMenuRequest>,
     /// The pages written in TSX (`psycho/settings/`) and the script that draws them.
-    pub psycho: crate::ui::psycho::PsychoUi,
+    pub psycho: crate::ui::psycho::PsychoUi<crate::ui::psycho::SettingsAction>,
 }

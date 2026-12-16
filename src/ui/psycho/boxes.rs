@@ -1,14 +1,15 @@
 //! The `boxes` area (docs/PSYCHOSCRIPT.md, "Area models and actions"): one box as any view may
 //! show it, and what a press on a box does (select it, confirm an action, purge the archived).
 
-use super::{Action, BoxesAction, find};
+use super::bulk;
 use crate::app::{BoxRef, Host, State};
+use crate::features::sidebar::ActivityFilter;
 use crate::model::{IndicatorState, Lifecycle, Sandbox};
 use rune::Tx;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// A box's identity: the computer it is on and its id. Every box action names one.
-#[derive(Clone, Debug, Hash, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Hash, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
 pub struct BoxKey {
     pub host: String,
@@ -204,28 +205,99 @@ pub fn item(s: &State, h: &Host, b: &Sandbox) -> BoxItem {
     }
 }
 
-/// Runs a `boxes` action. Each names its box by key, which must still resolve.
-pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
+/// What a script may ask of the boxes and the sidebar's list of them (`Action::Boxes`). Each names
+/// its box by key, which must still resolve.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
+pub enum BoxesAction {
+    /// A press on a box row: `shift` extends the selection, `add` (⌘, or Ctrl off macOS)
+    /// toggles the box in it.
+    Select {
+        key: BoxKey,
+        shift: bool,
+        add: bool,
+    },
+    /// Opens the confirmation sheet for a box action by id (`start`, `stop`, `archive`, …),
+    /// as the box menu does. Nothing runs until it is confirmed there.
+    Confirm {
+        key: BoxKey,
+        action: String,
+    },
+    ToggleArchived {},
+    PickArchived {
+        key: BoxKey,
+    },
+    PickAllArchived {},
+    PurgePicked {},
+    /// The filter and grouping menu beside the search field (Rust popup).
+    FilterMenu {},
+    /// A filter chip's ×: the tag it names, or the state filter with none.
+    RemoveFilter {
+        #[cfg_attr(test, ts(optional))]
+        tag: Option<String>,
+    },
+    /// Search, state and tags: every box again.
+    ClearFilters {},
+    /// *Show all computers*, when the one in scope has no match.
+    ShowAllComputers {},
+    /// Folds a group shut, or opens it.
+    ToggleGroup {
+        name: String,
+    },
+    /// Picks every box the sidebar draws on one computer (the bulk bar's *Select All*).
+    SelectAll {},
+    /// Opens the bulk bar's *Actions…* menu; an item opens that action's confirmation sheet.
+    BulkMenu {},
+    /// Starts the selected box, as the header's Start button and the stopped bar do.
+    Start {
+        key: BoxKey,
+    },
+}
+
+pub fn apply(s: &mut State, action: BoxesAction, tx: Option<&mut Tx>) {
     match action {
-        Action::SelectBox { key, shift, add } => {
+        BoxesAction::Select { key, shift, add } => {
             if s.host(&key.host).is_some_and(|h| h.boxes().iter().any(|b| b.id == key.id)) {
                 let mods = rune::Mods { shift, cmd: add, ..Default::default() };
                 s.click_box_row(key.as_ref(), mods);
             }
         }
-        Action::Boxes { action: BoxesAction::Confirm { key, action } } => {
+        BoxesAction::Confirm { key, action } => {
             // The same confirmation sheet the box menu opens; it checks the box and whether the
             // action is available, and nothing runs until it is confirmed.
             if let Some(action) = crate::features::boxes::Action::parse(&action) {
                 s.open_box_action(action, vec![key.as_ref()]);
             }
         }
-        Action::Boxes { action: BoxesAction::ToggleArchived {} } => s.toggle_archived(),
-        Action::Boxes { action: BoxesAction::PickArchived { key } } => s.pick_archived(key.as_ref()),
-        Action::Boxes { action: BoxesAction::PickAllArchived {} } => s.pick_all_archived(),
-        Action::Boxes { action: BoxesAction::PurgePicked {} } => purge_picked(s),
-        Action::Boxes { action } => find::apply(s, action, tx),
-        _ => {}
+        BoxesAction::ToggleArchived {} => s.toggle_archived(),
+        BoxesAction::PickArchived { key } => s.pick_archived(key.as_ref()),
+        BoxesAction::PickAllArchived {} => s.pick_all_archived(),
+        BoxesAction::PurgePicked {} => purge_picked(s),
+        BoxesAction::FilterMenu {} => {
+            if let Some(tx) = tx {
+                crate::ui::sidebar::filter_menu(s, "side-filter", tx);
+            }
+        }
+        BoxesAction::RemoveFilter { tag: None } => s.sidebar.set_filter(ActivityFilter::All),
+        // Only a tag that is on: a second press must not put it back.
+        BoxesAction::RemoveFilter { tag: Some(tag) } => {
+            if s.sidebar.tag_filters().contains(&tag) {
+                s.sidebar.toggle_tag_filter(&tag);
+            }
+        }
+        BoxesAction::ClearFilters {} => s.sidebar.clear_filters(),
+        BoxesAction::ShowAllComputers {} => s.set_scope(None),
+        BoxesAction::ToggleGroup { name } => s.toggle_group(&name),
+        BoxesAction::SelectAll {} => s.select_all_boxes(),
+        BoxesAction::BulkMenu {} => bulk::menu(s, tx),
+        BoxesAction::Start { key } => {
+            if s.selection.selected() == Some(&key.as_ref())
+                && s.can_box_action(&key.as_ref(), crate::features::boxes::Action::Start)
+            {
+                s.start_selected();
+            }
+        }
     }
 }
 

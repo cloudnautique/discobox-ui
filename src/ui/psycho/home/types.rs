@@ -1,7 +1,7 @@
 //! What Home shows: the rows, cards and the model the script draws.
 
 use super::super::boxes::{self, BoxItem, BoxKey};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// One row under *Needs you*, with the button that deals with it.
 #[derive(Clone, Debug, Hash, Serialize)]
@@ -329,4 +329,22 @@ pub struct HomeModel {
     pub columns: String,
     /// Status lights may spin.
     pub animate: bool,
+}
+
+/// What a script may ask of Home (`Action::Home`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
+pub enum HomeAction {
+    /// *Review* under a computer: selects its stopped boxes that hold a lot of disk.
+    Review { host: String },
+    /// *Recognise existing managers* on Home: records the managers it listed ticked, and only
+    /// those, as the person's own. None is *Not now*; either way the question is not asked again.
+    Recognise { ids: Vec<BoxKey> },
+    /// A tick beside a manager in that list.
+    RecogniseToggle { key: BoxKey },
+    /// *Show N more* under the feed: all its rows show until Home is left.
+    FeedMore {},
+    /// *N more* under the computers: all of them show until Home is left.
+    ComputersMore {},
 }

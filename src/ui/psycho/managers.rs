@@ -5,12 +5,11 @@
 
 use super::boxes::{self, BoxItem};
 use super::shell::{Need, need_of};
-use super::{Action, ShellAction};
 use crate::app::{Host, State};
 use crate::features::managers::{self, Node};
 use crate::features::shell::ManagerTab;
 use crate::model::Sandbox;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// What a manager's header adds to header B.
 #[derive(Clone, Debug, Hash, Serialize)]
@@ -344,20 +343,38 @@ pub fn page(s: &State, h: &Host, b: &Sandbox, animate: bool) -> ManagerPageModel
     }
 }
 
-/// Runs a manager action. Each names its target, which must still resolve.
-pub fn apply(s: &mut State, action: Action) {
+/// What a script may ask of a manager's pages (`Action::Managers`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
+pub enum ManagersAction {
+    Tab {
+        tab: ManagerTab,
+    },
+    /// A report on the Reports page, by its path in the manager's box.
+    Report {
+        path: String,
+    },
+    /// *Open in Files* on a report: the Files tab, in its folder.
+    ReportInFiles {},
+    /// *Open box →* on a worker.
+    OpenWorker {
+        key: boxes::BoxKey,
+    },
+}
+
+pub fn apply(s: &mut State, action: ManagersAction) {
     match action {
-        Action::Shell { action: ShellAction::ManagerTab { tab } } => s.set_manager_tab(tab),
-        Action::OpenWorker { key } => {
+        ManagersAction::Tab { tab } => s.set_manager_tab(tab),
+        ManagersAction::OpenWorker { key } => {
             if s.host(&key.host).and_then(|h| h.find(&key.id)).is_some() {
                 s.select(key.as_ref());
             }
         }
-        Action::ManagerReport { path } => s.select_manager_report(&path),
-        Action::ManagerReportInFiles {} => {
+        ManagersAction::Report { path } => s.select_manager_report(&path),
+        ManagersAction::ReportInFiles {} => {
             s.set_manager_tab(ManagerTab::Files);
             s.load_files(crate::features::managers::files::REPORTS.to_owned());
         }
-        _ => {}
     }
 }

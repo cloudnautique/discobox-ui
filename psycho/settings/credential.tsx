@@ -1,7 +1,7 @@
 // The body of the credential sheet (Settings ▸ Credentials): details, the route editor, the save
 // review, rotation and deletion. The title and every footer button stay Rust
 // (src/ui/settings/credentials.rs), and so do the text fields, the token's among them (`slot`).
-import { dispatch } from "@app";
+import { sendSettings } from "../send";
 import type { Child } from "@rune/ui";
 import type { CredentialModel } from "../model";
 import { CALLOUT, HEADLINE, Label, MONO_CAPTION } from "../kit/text";
@@ -24,7 +24,7 @@ function details(e: CredentialModel): Child[] {
         <Label variant="field">Shared credential routes</Label>
         <box grow={1} />
         <Button key="credential-edit-routes" title="Edit routes…" disabled={e.routes === undefined || e.busy}
-          onPress={() => dispatch({ type: "editCredentialRoutes" })} />
+          onPress={() => sendSettings.catalog({ op: "editRoutes" })} />
       </row>,
       <Note fullWidth>{"These routes limit every manager and task using this credential. Each one’s own grant and any parent restrictions also apply."}</Note>,
       <wrapAnywhere font="mono-caption" color="text-secondary" selectable>{routes}</wrapAnywhere>,
@@ -78,7 +78,7 @@ function review(e: CredentialModel): Child[] {
 }
 
 function rotate(e: CredentialModel): Child[] {
-  const toggle = () => dispatch({ type: "toggleCredentialExpiry" });
+  const toggle = () => sendSettings.catalog({ op: "toggleExpiry" });
   return [
     <Note fullWidth>{"Paste the new token from your provider. Tasks using this shared credential will use the replacement with their existing grants."}</Note>,
     <slot name="credential-token" />,

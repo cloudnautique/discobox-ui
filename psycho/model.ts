@@ -36,14 +36,20 @@ needsApp: boolean,
 bind: string, };
 
 /**
- * Everything a script may ask the app to do: `dispatch({ type: "…", … })`. Anything that doesn't
- * decode into one of these is refused with a `TypeError`. Variants without data are empty
- * structs, because serde lets a unit variant of an internally tagged enum ignore extra fields.
+ * Everything a script may ask the main window to do: `dispatch({ type: "…", action: { op: "…" } })`.
+ * Anything that doesn't decode into one of these is refused with a `TypeError`. Variants without
+ * data are empty structs, because serde lets a unit variant of an internally tagged enum ignore
+ * extra fields.
  *
- * A script's `disabled` is presentation, not permission: each view's `apply` checks again what
+ * A script's `disabled` is presentation, not permission: each area's `apply` checks again what
  * the Rust view would have disabled.
  */
-export type Action = { "type": "refreshServices", } | { "type": "reconnectPorts", } | { "type": "openDesktop", } | { "type": "openPort", port: number, udp: boolean, } | { "type": "portMenu", port: number, udp: boolean, } | { "type": "copyAddress", port: number, udp: boolean, } | { "type": "railPort", port: number, udp: boolean, } | { "type": "railServices", } | { "type": "selectBox", key: BoxKey, shift: boolean, add: boolean, } | { "type": "toggleSidebar", key: string, } | { "type": "openPoolResources", host: string, } | { "type": "toggleFiles", } | { "type": "toggleDetails", } | { "type": "showEarlierSteps", } | { "type": "managerReport", path: string, } | { "type": "managerReportInFiles", } | { "type": "openWorker", key: BoxKey, } | { "type": "openDesktopWindow", } | { "type": "openEditor", key: BoxKey, editor: string, } | { "type": "editorMenu", key: BoxKey, } | { "type": "toolsMenu", key: BoxKey, } | { "type": "boxMenu", key: BoxKey, } | { "type": "closePool", } | { "type": "refreshPool", } | { "type": "poolMenu", } | { "type": "poolSortMenu", } | { "type": "poolNetwork", } | { "type": "togglePoolBox", id: string, } | { "type": "reviewPoolStop", } | { "type": "reviewPoolClear", } | { "type": "commitPool", } | { "type": "closeNewBox", } | { "type": "newBoxMenu", picker: NewBoxPicker, } | { "type": "toggleNewBoxSecrets", } | { "type": "addNewBoxSecret", } | { "type": "removeNewBoxSecret", id: number, } | { "type": "toggleNewBoxResources", } | { "type": "manageNewBoxResources", } | { "type": "catalogComputerMenu", } | { "type": "makeDefaultHarness", id: string, } | { "type": "manageHarness", id: string, } | { "type": "openCredential", id: string, mode: CredentialMode, } | { "type": "refreshCatalog", } | { "type": "kindMenu", } | { "type": "toggleEnrollment", } | { "type": "toggleAdvanced", } | { "type": "setDirectOnly", on: boolean, } | { "type": "showPeerId", } | { "type": "copyPeerId", } | { "type": "copyDiagnostics", } | { "type": "revealDiagnosticsLog", } | { "type": "copyEnrollment", } | { "type": "editCredentialRoutes", } | { "type": "toggleCredentialExpiry", } | { "type": "toggleHarnessSection", key: string, } | { "type": "toggleHarnessManagerDefault", } | { "type": "makeHarnessDefault", } | { "type": "harnessSourceMenu", } | { "type": "openHarnessSource", } | { "type": "reviewHarness", } | { "type": "newBoxForHarness", } | { "type": "toggleHarnessReviewed", } | { "type": "setSettingsTab", tab: SettingsTab, } | { "type": "setTheme", theme: Theme, } | { "type": "setPref", pref: Pref, on: boolean, } | { "type": "compactRailMenu", } | { "type": "testNotification", } | { "type": "restoreNormalRefresh", } | { "type": "saveKeybindings", } | { "type": "restoreKeybindings", } | { "type": "leaderMenu", } | { "type": "selectConnection", id: string, } | { "type": "addConnection", } | { "type": "editConnection", } | { "type": "removeConnection", } | { "type": "connectComputer", id: string, } | { "type": "disconnectComputer", id: string, } | { "type": "homeReview", host: string, } | { "type": "homeRecognise", ids: Array<BoxKey>, } | { "type": "homeFeedMore", } | { "type": "homeComputersMore", } | { "type": "homeRecogniseToggle", key: BoxKey, } | { "type": "approvals", action: ApprovalsAction, } | { "type": "identityConnect", bot: boolean, } | { "type": "identityOpenDevice", } | { "type": "identityApprove", } | { "type": "identityCancel", } | { "type": "identityAddToken", } | { "type": "identitySaveToken", } | { "type": "identityBreak", } | { "type": "identityAppStep", } | { "type": "identityAppReset", } | { "type": "identityAddApp", } | { "type": "identityUseExisting", } | { "type": "identityAddExisting", } | { "type": "identityToggleExistingOrg", } | { "type": "identityCloseCard", } | { "type": "identityTogglePublic", } | { "type": "identityToggleAdmin", } | { "type": "identityContinueApp", clientId: string, } | { "type": "identityRemoveApp", clientId: string, } | { "type": "identitySetUpAgain", clientId: string, } | { "type": "identityCheckAgain", clientId: string, } | { "type": "identityConnectWith", clientId: string, bot: boolean, again: string | null, scope: string, login: string, question: number, } | { "type": "identityReconnect", id: string, scope: string, } | { "type": "identityRemove", id: string, scope: string, } | { "type": "identityOpenSettings", } | { "type": "identityOpenInstall", } | { "type": "onboardingCancel", } | { "type": "work", action: WorkAction, } | { "type": "tasks", action: TasksAction, } | { "type": "taskServices", pane: string, action: Action, } | { "type": "boxes", action: BoxesAction, } | { "type": "shell", action: ShellAction, } | { "type": "onboarding", action: OnboardingAction, } | { "type": "github", action: GithubAction, } | { "type": "harnessMakeDefault", host: string, id: string, } | { "type": "harness", action: HarnessAction, } | { "type": "harnessManage", } | { "type": "harnessSettings", host: string, id: string, } | { "type": "runCommand", command: Command, };
+export type Action = { "type": "activity", action: ActivityAction, } | { "type": "approvals", action: ApprovalsAction, } | { "type": "boxes", action: BoxesAction, } | { "type": "commands", action: CommandsAction, } | { "type": "github", action: GithubAction, } | { "type": "harness", action: HarnessAction, } | { "type": "harnesses", action: HarnessesAction, } | { "type": "home", action: HomeAction, } | { "type": "managers", action: ManagersAction, } | { "type": "newBox", action: NewBoxAction, } | { "type": "onboarding", action: OnboardingAction, } | { "type": "panel", action: PanelAction, } | { "type": "pool", action: PoolAction, } | { "type": "rail", action: RailAction, } | { "type": "services", action: ServicesAction, } | { "type": "shell", action: ShellAction, } | { "type": "statusBar", action: StatusBarAction, } | { "type": "tasks", action: TasksAction, } | { "type": "work", action: WorkAction, } | { "type": "workspace", action: WorkspaceAction, };
+
+/**
+ * What a script may ask of a worker's Activity (`Action::Activity`).
+ */
+export type ActivityAction = { "op": "tab", tab: WorkerTab, } | { "op": "showEarlier", };
 
 /**
  * One line of the panel's Activity: what the manager wrote, when.
@@ -369,9 +375,10 @@ export type BoxState = { kind: BoxStateKind, title: string, detail: string, };
 export type BoxStateKind = "working" | "stopped" | "failed";
 
 /**
- * What a script may ask of the box actions (`Action::Boxes`).
+ * What a script may ask of the boxes and the sidebar's list of them (`Action::Boxes`). Each names
+ * its box by key, which must still resolve.
  */
-export type BoxesAction = { "kind": "confirm", key: BoxKey, action: string, } | { "kind": "toggleArchived", } | { "kind": "pickArchived", key: BoxKey, } | { "kind": "pickAllArchived", } | { "kind": "purgePicked", } | { "kind": "filterMenu", } | { "kind": "removeFilter", tag?: string, } | { "kind": "clearFilters", } | { "kind": "showAllComputers", } | { "kind": "toggleGroup", name: string, } | { "kind": "selectAll", } | { "kind": "bulkMenu", } | { "kind": "start", key: BoxKey, };
+export type BoxesAction = { "op": "select", key: BoxKey, shift: boolean, add: boolean, } | { "op": "confirm", key: BoxKey, action: string, } | { "op": "toggleArchived", } | { "op": "pickArchived", key: BoxKey, } | { "op": "pickAllArchived", } | { "op": "purgePicked", } | { "op": "filterMenu", } | { "op": "removeFilter", tag?: string, } | { "op": "clearFilters", } | { "op": "showAllComputers", } | { "op": "toggleGroup", name: string, } | { "op": "selectAll", } | { "op": "bulkMenu", } | { "op": "start", key: BoxKey, };
 
 /**
  * A run of the briefing sentence: the key facts are `strong`, the rest `text-secondary`.
@@ -399,6 +406,12 @@ bind: string,
  * *⌘-click or ⇧-click to select boxes. Bulk actions apply to one computer at a time.*
  */
 hint: string, };
+
+/**
+ * What a script may ask of Harnesses, Credentials and the credential sheet
+ * (`SettingsAction::Catalog`).
+ */
+export type CatalogAction = { "op": "computerMenu", } | { "op": "makeDefaultHarness", id: string, } | { "op": "manageHarness", id: string, } | { "op": "openCredential", id: string, mode: CredentialMode, } | { "op": "refresh", } | { "op": "editRoutes", } | { "op": "toggleExpiry", };
 
 /**
  * A stored credential on the Credentials page.
@@ -478,6 +491,11 @@ by: string, selected: boolean, };
 
 export type Command = "tools" | "changes" | "files" | "approvals" | "audit" | "agent" | "previousTerminal" | "nextTerminal" | "newShell" | "services" | "boxChooser" | "previousBox" | "nextBox" | "focus" | "refresh" | "help" | "disconnect";
 
+/**
+ * What a script may ask of the Commands sheet (`Action::Commands`).
+ */
+export type CommandsAction = { "op": "run", command: Command, };
+
 export type CommandsModel = { 
 /**
  * The first heading says "macOS shortcuts" there.
@@ -553,6 +571,11 @@ name: string, local: boolean, subtitle: string,
  * `Connected`, `Connecting…`, `Needs authorization`, `Saved`.
  */
 status: string, tone: RowTone, selected: boolean, };
+
+/**
+ * What a script may ask of Connections and the connection editor (`SettingsAction::Connections`).
+ */
+export type ConnectionsAction = { "op": "select", id: string, } | { "op": "add", } | { "op": "edit", } | { "op": "remove", } | { "op": "connect", id: string, } | { "op": "disconnect", id: string, } | { "op": "kindMenu", } | { "op": "toggleEnrollment", } | { "op": "toggleAdvanced", } | { "op": "setDirectOnly", on: boolean, } | { "op": "showPeerId", } | { "op": "copyPeerId", } | { "op": "copyEnrollment", };
 
 /**
  * Settings ▸ Connections. The computer name field is the slot `computer-name`.
@@ -753,7 +776,7 @@ login?: string, };
 /**
  * What a person can do to the GitHub choice (from the views).
  */
-export type GithubAction = { "kind": "choose", choice: string, } | { "kind": "discard", id: string, };
+export type GithubAction = { "op": "choose", choice: string, } | { "op": "discard", id: string, };
 
 /**
  * How the manager gets GitHub, on the proposal card.
@@ -904,7 +927,7 @@ created: boolean, };
 /**
  * What a person can do about a harness's check or sign-in (from the views).
  */
-export type HarnessAction = { "kind": "runCheck", host: string, id: string, } | { "kind": "signIn", host: string, id: string, } | { "kind": "signInSave", } | { "kind": "signInCancel", } | { "kind": "signInRetry", };
+export type HarnessAction = { "op": "runCheck", host: string, id: string, } | { "op": "signIn", host: string, id: string, } | { "op": "signInSave", } | { "op": "signInCancel", } | { "op": "signInRetry", };
 
 export type HarnessCard = { host: string, id: string, name: string, 
 /**
@@ -1080,6 +1103,17 @@ error?: string, animate: boolean, };
  */
 export type HarnessTab = "harnesses" | "usage";
 
+/**
+ * What a script may ask of the harness window's body (`SettingsAction::HarnessWindow`).
+ */
+export type HarnessWindowAction = { "op": "toggleSection", key: string, } | { "op": "toggleManagerDefault", } | { "op": "makeDefault", } | { "op": "sourceMenu", } | { "op": "openSource", } | { "op": "review", } | { "op": "newBox", } | { "op": "toggleReviewed", };
+
+/**
+ * What a script may ask of the Harnesses page (`Action::Harnesses`). A check or a sign-in is the
+ * feature's own (`Action::Harness`).
+ */
+export type HarnessesAction = { "op": "tab", tab: HarnessTab, } | { "op": "makeDefault", host: string, id: string, } | { "op": "manage", } | { "op": "settings", host: string, id: string, };
+
 export type HarnessesPageModel = { tab: HarnessTab, 
 /**
  * The Usage tab's cards, when it is the open tab.
@@ -1102,6 +1136,11 @@ columns: number,
  * of starting another.
  */
 resume?: string, animate: boolean, };
+
+/**
+ * What a script may ask of Home (`Action::Home`).
+ */
+export type HomeAction = { "op": "review", host: string, } | { "op": "recognise", ids: Array<BoxKey>, } | { "op": "recogniseToggle", key: BoxKey, } | { "op": "feedMore", } | { "op": "computersMore", };
 
 /**
  * One computer's row under *Your computers*: it opens Pool resources.
@@ -1371,6 +1410,11 @@ disk?: string, };
 export type HostReads = { name: string, inFlight: number, finished: number, cancelled: number, };
 
 /**
+ * What a person can do to the GitHub accounts and Apps in Settings (from the views).
+ */
+export type IdentityAction = { "op": "appStep", } | { "op": "useExisting", } | { "op": "addExisting", } | { "op": "toggleExistingOrg", } | { "op": "startOver", } | { "op": "addApp", } | { "op": "closeCard", } | { "op": "togglePublic", } | { "op": "toggleAdmin", } | { "op": "continueApp", clientId: string, } | { "op": "removeApp", clientId: string, } | { "op": "setUpAgain", clientId: string, } | { "op": "checkAgain", clientId: string, } | { "op": "openSettings", } | { "op": "openInstall", } | { "op": "connect", bot: boolean, } | { "op": "connectWith", clientId: string, bot: boolean, again: string | null, scope: string, login: string, question: number, } | { "op": "reconnect", id: string, scope: string, } | { "op": "remove", id: string, scope: string, } | { "op": "openDevice", } | { "op": "approve", } | { "op": "cancel", } | { "op": "break", } | { "op": "tokenForm", } | { "op": "saveToken", };
+
+/**
  * Which leads the page lists.
  */
 export type InboxFilter = "all" | "needsYou" | "working" | "running" | "stopped";
@@ -1403,6 +1447,11 @@ path: string,
  * *Starts tomorrow · 09:00*, or *Due 2 hr ago* once it has passed.
  */
 when: string, due: boolean, };
+
+/**
+ * What a script may ask of Keybindings (`SettingsAction::Keybindings`).
+ */
+export type KeybindingsAction = { "op": "save", } | { "op": "restore", } | { "op": "leaderMenu", };
 
 export type KeybindingsModel = { shortcuts: Array<Binding>, commands: Array<Binding>, 
 /**
@@ -1601,6 +1650,11 @@ workersNeeds: boolean, };
 export type ManagerTab = "terminal" | "files" | "overview" | "reports" | "jobs";
 
 /**
+ * What a script may ask of a manager's pages (`Action::Managers`).
+ */
+export type ManagersAction = { "op": "tab", tab: ManagerTab, } | { "op": "report", path: string, } | { "op": "reportInFiles", } | { "op": "openWorker", key: BoxKey, };
+
+/**
  * One pending request, as a row under Needs you.
  */
 export type Need = { host: string, kind: string, id: string, 
@@ -1659,6 +1713,11 @@ busy?: string,
  * Why the last answer didn't go through.
  */
 error?: string, };
+
+/**
+ * What a script may ask of the New box sheet (`Action::NewBox`).
+ */
+export type NewBoxAction = { "op": "close", } | { "op": "menu", picker: NewBoxPicker, } | { "op": "toggleSecrets", } | { "op": "addSecret", } | { "op": "removeSecret", id: number, } | { "op": "toggleResources", } | { "op": "manageResources", };
 
 export type NewBoxManager = { menu: NewBoxMenuButton, 
 /**
@@ -1767,7 +1826,19 @@ signIn: string, };
 /**
  * What a person can do on the onboarding pages (from the views).
  */
-export type OnboardingAction = { "kind": "choose", host: string, id: string, } | { "kind": "computer", host: string, } | { "kind": "adopt", } | { "kind": "continueOn", host: string, } | { "kind": "start", } | { "kind": "resume", } | { "kind": "create", shown?: string, } | { "kind": "openManager", };
+export type OnboardingAction = { "op": "choose", host: string, id: string, } | { "op": "computer", host: string, } | { "op": "adopt", } | { "op": "continueOn", host: string, } | { "op": "start", } | { "op": "resume", } | { "op": "create", shown?: string, } | { "op": "openManager", };
+
+/**
+ * What a script may ask of the Settings pages with no area of their own (`SettingsAction::Page`):
+ * the tab bar, Appearance, Notifications and Diagnostics.
+ */
+export type PageAction = { "op": "tab", tab: SettingsTab, } | { "op": "setTheme", theme: Theme, } | { "op": "setPref", pref: Pref, on: boolean, } | { "op": "compactRailMenu", } | { "op": "testNotification", } | { "op": "restoreNormalRefresh", } | { "op": "copyDiagnostics", } | { "op": "revealDiagnosticsLog", };
+
+/**
+ * What a script may ask of the panel (`Action::Panel`): a pill, the toggle, Dock or Undock, or
+ * the box switcher.
+ */
+export type PanelAction = { "op": "open", tab: PanelTab, } | { "op": "toggle", } | { "op": "dock", docked: boolean, } | { "op": "boxMenu", };
 
 export type PanelModel = { 
 /**
@@ -1860,6 +1931,11 @@ shortcut: string,
  * shorter name column. The menu never leaves the window.
  */
 compact: number, };
+
+/**
+ * What a script may ask of the Pool resources sheet (`Action::Pool`).
+ */
+export type PoolAction = { "op": "open", host: string, } | { "op": "close", } | { "op": "refresh", } | { "op": "menu", } | { "op": "sortMenu", } | { "op": "network", } | { "op": "toggleBox", id: string, } | { "op": "reviewStop", } | { "op": "reviewClear", } | { "op": "commit", };
 
 export type PoolBox = { id: string, title: string, 
 /**
@@ -2063,6 +2139,11 @@ signature: string,
  */
 bind: string, };
 
+/**
+ * What a script may ask of the services rail (`Action::Rail`).
+ */
+export type RailAction = { "op": "port", port: number, udp: boolean, } | { "op": "services", } | { "op": "toggleInspector", };
+
 export type RailFact = { key: string, value: string, };
 
 export type RailModel = { finding: boolean, error?: string, 
@@ -2145,6 +2226,12 @@ problem?: string, ports: Array<Port>,
  */
 missing?: string, };
 
+/**
+ * What a script may ask of a box's services and ports (`Action::Services`, and the task rail's own
+ * through `TasksAction::Services`).
+ */
+export type ServicesAction = { "op": "refresh", } | { "op": "reconnectPorts", } | { "op": "openDesktop", } | { "op": "openPort", port: number, udp: boolean, } | { "op": "portMenu", port: number, udp: boolean, } | { "op": "copyAddress", port: number, udp: boolean, };
+
 export type ServicesModel = { 
 /**
  * The box has a running runtime; without one the section only says how to start it.
@@ -2171,6 +2258,11 @@ canOpen: boolean, desktopOpening: boolean, errors: Array<string>, desktop: Array
  * A stopped task's ports, as its box last reported them; only in the task rail.
  */
 savedPorts: Array<number>, };
+
+/**
+ * [`Action`] for the Settings and harness windows.
+ */
+export type SettingsAction = { "type": "catalog", action: CatalogAction, } | { "type": "connections", action: ConnectionsAction, } | { "type": "harnessWindow", action: HarnessWindowAction, } | { "type": "identity", action: IdentityAction, } | { "type": "keybindings", action: KeybindingsAction, } | { "type": "page", action: PageAction, };
 
 export type SettingsModel = { page: SettingsPage, 
 /**
@@ -2231,9 +2323,10 @@ export type SettingsTabsModel = { tabs: Array<TabItem>, };
 export type SetupTarget = "harnesses" | "credentials" | "settings";
 
 /**
- * What a script may ask of the shell (`Action::Shell`).
+ * What a script may ask of the shell (`Action::Shell`): its pages, and the sidebar's menus and
+ * links.
  */
-export type ShellAction = { "what": "home", } | { "what": "work", } | { "what": "newManager", } | { "what": "review", host: string, kind: string, id: string, } | { "what": "menu", } | { "what": "computerMenu", } | { "what": "setup", target: SetupTarget, } | { "what": "managerTab", tab: ManagerTab, } | { "what": "workerTab", tab: WorkerTab, } | { "what": "openPanel", tab: PanelTab, } | { "what": "togglePanel", } | { "what": "toggleInspector", } | { "what": "dockPanel", docked: boolean, } | { "what": "panelBoxMenu", } | { "what": "harnessesTab", tab: HarnessTab, } | { "what": "toggleSidebar", } | { "what": "refresh", } | { "what": "toggleShells", key: BoxKey, } | { "what": "newShell", key: BoxKey, } | { "what": "reloadTerminals", } | { "what": "reconnect", host: string, server: string, };
+export type ShellAction = { "op": "home", } | { "op": "work", } | { "op": "newManager", } | { "op": "review", host: string, kind: string, id: string, } | { "op": "menu", } | { "op": "computerMenu", } | { "op": "setup", target: SetupTarget, } | { "op": "foldSection", key: string, };
 
 export type ShellSidebarModel = { 
 /**
@@ -2407,6 +2500,11 @@ state: string,
  */
 value: string, };
 
+/**
+ * What a script may ask of the bar at the window's foot (`Action::StatusBar`).
+ */
+export type StatusBarAction = { "op": "toggleSidebar", } | { "op": "refresh", } | { "op": "toggleShells", key: BoxKey, } | { "op": "newShell", key: BoxKey, } | { "op": "reloadTerminals", } | { "op": "reconnect", host: string, server: string, };
+
 export type StatusBarModel = { approvals: ApprovalCount, 
 /**
  * A chord waiting for its second key: `ctrl+a  S…   Esc to cancel`.
@@ -2542,7 +2640,7 @@ title?: string, links: Array<TaskLink>, tasks: Array<TaskCard>, };
 /**
  * What a script may ask of the task rail (`Action::Tasks`).
  */
-export type TasksAction = { "op": "toggle", } | { "op": "close", } | { "op": "maximize", } | { "op": "open", key: BoxKey, } | { "op": "link", url: string, } | { "op": "back", } | { "op": "tab", tab: TaskTab, } | { "op": "reload", } | { "op": "start", key: BoxKey, } | { "op": "review", key: BoxKey, };
+export type TasksAction = { "op": "toggle", } | { "op": "close", } | { "op": "maximize", } | { "op": "open", key: BoxKey, } | { "op": "link", url: string, } | { "op": "back", } | { "op": "tab", tab: TaskTab, } | { "op": "reload", } | { "op": "start", key: BoxKey, } | { "op": "review", key: BoxKey, } | { "op": "services", pane: string, action: ServicesAction, };
 
 /**
  * `appAppearance`.
@@ -2690,6 +2788,11 @@ needs: number, };
  * box's panes. A worker opens on Activity.
  */
 export type WorkerTab = "activity" | "terminal" | "files";
+
+/**
+ * What a script may ask of the workspace header (`Action::Workspace`).
+ */
+export type WorkspaceAction = { "op": "toggleFiles", } | { "op": "toggleDetails", } | { "op": "openDesktopWindow", } | { "op": "openEditor", key: BoxKey, editor: string, } | { "op": "editorMenu", key: BoxKey, } | { "op": "toolsMenu", key: BoxKey, } | { "op": "boxMenu", key: BoxKey, };
 
 export type WorkspaceHeaderModel = { box: BoxItem, 
 /**

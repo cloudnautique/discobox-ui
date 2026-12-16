@@ -5,13 +5,12 @@
 //! decides what is enabled; the script lays it out. The modal sheet around it, the pool and sort
 //! menus, and the Network & Trust page (it edits text) stay in Rust.
 
-use super::Action;
 use crate::app::State;
 use crate::features::pool_resources::Confirm;
 use crate::model::Sandbox;
 use crate::resources::{self, Health, Sort};
 use rune::{PopupItem, PopupMenu, Tx};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
@@ -338,24 +337,70 @@ fn row(b: &Sandbox, lead: Option<&str>, selected: bool) -> PoolBox {
     }
 }
 
+/// What a script may ask of the Pool resources sheet (`Action::Pool`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
+pub enum PoolAction {
+    /// *Pool resources* for one computer.
+    Open {
+        host: String,
+    },
+    Close {},
+    Refresh {},
+    /// Opens the Rust menu of the computer's pools.
+    Menu {},
+    /// Opens the Rust menu of sort orders.
+    SortMenu {},
+    /// Reads the pool's network settings and shows the Network & Trust page.
+    Network {},
+    /// Selects or deselects a running box by id.
+    ToggleBox {
+        id: String,
+    },
+    /// Opens the Stop confirmation for the selected running boxes (demo only).
+    ReviewStop {},
+    /// Opens the Clear Caches confirmation (demo only).
+    ReviewClear {},
+    /// Runs the confirmation that is showing.
+    Commit {},
+}
+
 /// Runs a Pool resources request. Each `State` method checks again what the view disables
 /// (busy, a reconnected computer, the demo, a box that isn't running).
-pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
+pub fn apply(s: &mut State, action: PoolAction, tx: Option<&mut Tx>) {
+    if let PoolAction::Open { host } = action {
+        return s.open_pool_resources(&host);
+    }
     let Some(r) = &s.pool_resources else { return };
     if r.network.is_some() {
         return;
     }
     let ready = !r.busy && s.pool_resources_current();
+    let confirming = r.confirm.is_some();
     match action {
-        Action::ClosePool {} => s.close_pool_resources(),
-        Action::RefreshPool {} if r.confirm.is_none() => s.read_pool_resources(),
-        Action::PoolNetwork {} if ready && r.confirm.is_none() => s.read_pool_network(),
-        Action::TogglePoolBox { id } if r.confirm.is_none() => s.toggle_resource_box(id),
-        Action::ReviewPoolStop {} if r.confirm.is_none() => s.review_pool_action(false),
-        Action::ReviewPoolClear {} if r.confirm.is_none() => s.review_pool_action(true),
-        Action::CommitPool {} => s.commit_pool_action(),
-        Action::PoolMenu {} if ready && r.confirm.is_none() => {
-            let Some(tx) = tx else { return };
+        PoolAction::Close {} => s.close_pool_resources(),
+        PoolAction::Commit {} => s.commit_pool_action(),
+        // Everything else waits while a confirmation is showing.
+        PoolAction::Refresh {}
+        | PoolAction::Network {}
+        | PoolAction::ToggleBox { .. }
+        | PoolAction::ReviewStop {}
+        | PoolAction::ReviewClear {}
+        | PoolAction::Menu {}
+        | PoolAction::SortMenu {}
+            if confirming => {}
+        PoolAction::Refresh {} => s.read_pool_resources(),
+        PoolAction::Network {} => {
+            if ready {
+                s.read_pool_network();
+            }
+        }
+        PoolAction::ToggleBox { id } => s.toggle_resource_box(id),
+        PoolAction::ReviewStop {} => s.review_pool_action(false),
+        PoolAction::ReviewClear {} => s.review_pool_action(true),
+        PoolAction::Menu {} => {
+            let Some(tx) = tx.filter(|_| ready) else { return };
             let mut menu = PopupMenu::new();
             for pool in &r.snapshot.pools {
                 menu =
@@ -367,7 +412,7 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
                 }
             });
         }
-        Action::PoolSortMenu {} if r.confirm.is_none() => {
+        PoolAction::SortMenu {} => {
             let Some(tx) = tx else { return };
             let mut menu = PopupMenu::new();
             for sort in Sort::OPTIONS {
@@ -381,6 +426,6 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
                 }
             });
         }
-        _ => {}
+        PoolAction::Open { .. } => unreachable!("opened above"),
     }
 }

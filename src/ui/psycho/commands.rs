@@ -2,11 +2,10 @@
 //! and the leader commands, which run when pressed. The sheet itself (scrim, Escape) and its
 //! Done button, the default button, stay Rust.
 
-use super::Action;
 use crate::app::State;
 use crate::keys::{AppAction, Command, display};
 use rune::Tx;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// A shortcut pressed directly.
 #[derive(Clone, Debug, Hash, Serialize)]
@@ -60,13 +59,25 @@ pub fn model(s: &State) -> CommandsModel {
     CommandsModel { mac: cfg!(target_os = "macos"), shortcuts, leader: display(&s.bindings.leader_label()), commands }
 }
 
-/// Runs a `commands` action: a leader command closes the sheet and runs, while it is open.
-pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
-    if let Action::RunCommand { command } = action
-        && s.commands_open
-        && let Some(tx) = tx
-    {
-        s.commands_open = false;
-        crate::run_command(s, command, tx);
+/// What a script may ask of the Commands sheet (`Action::Commands`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
+pub enum CommandsAction {
+    /// Closes the sheet and runs a leader command.
+    Run { command: Command },
+}
+
+/// Runs a command the sheet lists, while the sheet is open.
+pub fn apply(s: &mut State, action: CommandsAction, tx: Option<&mut Tx>) {
+    match action {
+        CommandsAction::Run { command } => {
+            if s.commands_open
+                && let Some(tx) = tx
+            {
+                s.commands_open = false;
+                crate::run_command(s, command, tx);
+            }
+        }
     }
 }

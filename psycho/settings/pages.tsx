@@ -1,7 +1,7 @@
 // The Settings window's Appearance, Notifications and Diagnostics pages, from the `settings`
 // area (src/ui/psycho/settings.rs). Every change goes through `setPref` and friends, which Rust
 // re-checks and saves; copy is verbatim from discobox-ui (UX-SPEC §4).
-import { dispatch } from "@app";
+import { sendSettings } from "../send";
 import type { Child } from "@rune/ui";
 import type { SettingsModel, Theme } from "../model";
 import { Form, Line, Switch } from "../kit/form";
@@ -22,7 +22,7 @@ function appearance(m: SettingsModel): Child[] {
     <Section variant="grouped" title="Appearance" rows={[
       <Line label="Theme"
         control={<segmented name="appearance-theme" options={THEME_TITLES} selected={THEMES.indexOf(m.theme)} w={220}
-          onPick={(e) => dispatch({ type: "setTheme", theme: THEMES[e.index]! })} />}
+          onPick={(e) => sendSettings.page({ op: "setTheme", theme: THEMES[e.index]! })} />}
         caption={`System follows ${computer} appearance. Applies to app windows and dialogs; terminal palettes stay independent.`} />,
     ]} />,
     <Section variant="grouped" title="Terminals" rows={[
@@ -33,7 +33,7 @@ function appearance(m: SettingsModel): Child[] {
     <Section variant="grouped" title="Inspector" rows={[
       <Line label="When inspector is collapsed"
         control={<Button variant="menu" key="inspector-collapsed" title={m.compactRail ? "Show compact rail" : "Hide completely"}
-          onPress={() => dispatch({ type: "compactRailMenu" })} />}
+          onPress={() => sendSettings.page({ op: "compactRailMenu" })} />}
         caption="The compact rail keeps the selected task’s services one click away. Change Toggle Inspector in Keybindings to customize its shortcut." />,
     ]} />,
   ];
@@ -60,7 +60,7 @@ function notifications(m: SettingsModel): Child[] {
     <Section variant="grouped" rows={[
       <Line label="System notifications"
         control={<Button key="test-notification" title="Test Notification" disabled={m.testingNotification}
-          onPress={() => dispatch({ type: "testNotification" })} />}
+          onPress={() => sendSettings.page({ op: "testNotification" })} />}
         {...(test !== undefined ? { caption: test } : {})} />,
     ]} />,
   ];
@@ -83,7 +83,7 @@ function diagnostics(m: SettingsModel): Child[] {
       recovery.push(
         <col px={12} py={9}>
           <Button key="clear-launch-override" title="Clear launch override for next launch"
-            onPress={() => dispatch({ type: "setPref", pref: "guestReadsOverride", on: false })} />
+            onPress={() => sendSettings.page({ op: "setPref", pref: "guestReadsOverride", on: false })} />
         </col>,
       );
     }
@@ -122,8 +122,8 @@ function diagnostics(m: SettingsModel): Child[] {
     <Note variant="form">{"If connecting fails, copy these details and send them back. They hold no keys or tokens."}</Note>,
     <col px={12} py={9}>
       <row gap={8}>
-        <Button key="copy-diagnostics" title="Copy Diagnostics" onPress={() => dispatch({ type: "copyDiagnostics" })} />
-        <Button key="reveal-diagnostics-log" title="Reveal diagnostics log" onPress={() => dispatch({ type: "revealDiagnosticsLog" })} />
+        <Button key="copy-diagnostics" title="Copy Diagnostics" onPress={() => sendSettings.page({ op: "copyDiagnostics" })} />
+        <Button key="reveal-diagnostics-log" title="Reveal diagnostics log" onPress={() => sendSettings.page({ op: "revealDiagnosticsLog" })} />
       </row>
     </col>,
     <Note variant="form">{"The diagnostics log records what the app decided and why: which task it took for Getting started, terminal attaches, sign-in states, harness checks and proposal reads. Names, ids and states only, never a key or token."}</Note>,
@@ -144,7 +144,7 @@ function diagnostics(m: SettingsModel): Child[] {
   }
   sections.push(
     <row>
-      <Button key="restore-refresh" title="Restore normal refresh" onPress={() => dispatch({ type: "restoreNormalRefresh" })} />
+      <Button key="restore-refresh" title="Restore normal refresh" onPress={() => sendSettings.page({ op: "restoreNormalRefresh" })} />
     </row>,
   );
   return sections;

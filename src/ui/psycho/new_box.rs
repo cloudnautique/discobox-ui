@@ -4,9 +4,8 @@
 //! Rust keeps the draft and decides what is enabled and what blocks Create (`NewBox`); the script
 //! lays it out. The modal sheet, the text fields (they edit text) and the Create button (the
 //! sheet's default button) stay Rust and are placed by name (`slot`), and the five menus are Rust
-//! popups that a press opens through `Action::NewBoxMenu`. Creating a box goes through `CreateBox`.
+//! popups that a press opens through `NewBoxAction::Menu`. Creating a box goes through `CreateBox`.
 
-use super::Action;
 use crate::app::State;
 use crate::features::new_box::{ManagerAccess, NewBox, SecretDraft, recent_repositories, repository_choice};
 use crate::keys::{AppAction, display};
@@ -356,14 +355,37 @@ pub fn model(s: &State, d: &NewBox, window_height: f32) -> NewBoxModel {
     }
 }
 
+/// What a script may ask of the New box sheet (`Action::NewBox`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
+pub enum NewBoxAction {
+    Close {},
+    /// Opens one of the sheet's Rust menus (computer, pool, harness, recent repositories,
+    /// manager access).
+    Menu {
+        picker: NewBoxPicker,
+    },
+    ToggleSecrets {},
+    AddSecret {},
+    RemoveSecret {
+        id: u32,
+    },
+    ToggleResources {},
+    ManageResources {},
+}
+
 /// Runs a New box request. Each one checks again what the view disables (a box being created,
 /// a catalog still loading, a legacy harness) and does nothing when the sheet is closed.
-pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
+pub fn apply(s: &mut State, action: NewBoxAction, tx: Option<&mut Tx>) {
     let Some(d) = &s.new_box else { return };
     let (creating, loading) = (d.creating, d.loading);
     match action {
-        Action::CloseNewBox {} => s.close_new_box(),
-        Action::NewBoxMenu { picker } if !disabled(s, d, picker) => {
+        NewBoxAction::Close {} => s.close_new_box(),
+        NewBoxAction::Menu { picker } => {
+            if disabled(s, d, picker) {
+                return;
+            }
             let Some(tx) = tx else { return };
             let menu = choices(s, d, picker).into_iter().fold(PopupMenu::new(), PopupMenu::item);
             tx.popup_menu(menu, picker.key(), move |s: &mut State, picked, tx| {
@@ -372,14 +394,31 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
                 }
             });
         }
-        Action::ToggleNewBoxSecrets {} if !creating => edit(s, |d| d.show_secrets ^= true),
-        Action::AddNewBoxSecret {} if d.show_secrets => edit(s, NewBox::add_secret),
-        Action::RemoveNewBoxSecret { id } if !creating => {
-            edit(s, |d| d.secrets.retain(|secret| secret.id != u64::from(id)));
+        NewBoxAction::ToggleSecrets {} => {
+            if !creating {
+                edit(s, |d| d.show_secrets ^= true);
+            }
         }
-        Action::ToggleNewBoxResources {} if !creating => edit(s, |d| d.show_resources ^= true),
-        Action::ManageNewBoxResources {} if !creating && !loading => s.open_new_box_resources(),
-        _ => {}
+        NewBoxAction::AddSecret {} => {
+            if d.show_secrets {
+                edit(s, NewBox::add_secret);
+            }
+        }
+        NewBoxAction::RemoveSecret { id } => {
+            if !creating {
+                edit(s, |d| d.secrets.retain(|secret| secret.id != u64::from(id)));
+            }
+        }
+        NewBoxAction::ToggleResources {} => {
+            if !creating {
+                edit(s, |d| d.show_resources ^= true);
+            }
+        }
+        NewBoxAction::ManageResources {} => {
+            if !creating && !loading {
+                s.open_new_box_resources();
+            }
+        }
     }
 }
 

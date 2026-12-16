@@ -2,7 +2,7 @@
 // needs you, the managers with their next job, latest report and workers, what changed since you
 // were here, and your computers. Before the first manager, the way in (copy verbatim from the
 // prototype's setup.tsx, minus its demo-only "Start over").
-import { dispatch } from "@app";
+import { send } from "../send";
 import type { Child, IconName } from "@rune/ui";
 import type { BoxItem, BriefingRun, HomeComputer, HomeFeedRow, HomeGo, HomeManager, HomeModel, HomeNeed, HomeWorker, NeedCard, AnsweredCard } from "../model";
 import { Heading, T } from "../kit/text";
@@ -24,8 +24,8 @@ function lightOf(b: BoxItem): "attention" | "working" | "done" | "idle" {
 
 const FIRST_INTRO = "Every manager and task runs a harness: the coding agent that works in it, Claude Code, Codex, OpenCode or GitHub Copilot. Nothing runs without one, so set it up first. Then it sets up your first manager with you.";
 
-const harnesses = () => dispatch({ type: "shell", action: { what: "harnessesTab", tab: "harnesses" } });
-const newManager = () => dispatch({ type: "shell", action: { what: "newManager" } });
+const harnesses = () => send.harnesses({ op: "tab", tab: "harnesses" });
+const newManager = () => send.shell({ op: "newManager" });
 
 /** Side padding 28 in one column, else 44. */
 function HomeScroll(p: { children?: Child; narrow?: boolean }) {
@@ -67,8 +67,8 @@ function FirstRun({ m }: { m: HomeModel }) {
 /** `tall`: the height of the New manager button, so side-by-side column headings share a line. */
 function go(g: HomeGo) {
   switch (g.to) {
-    case "request": return () => dispatch({ type: "shell", action: { what: "review", host: g.host, kind: g.kind, id: g.id } });
-    case "box": return () => dispatch({ type: "selectBox", key: g.key, shift: false, add: false });
+    case "request": return () => send.shell({ op: "review", host: g.host, kind: g.kind, id: g.id });
+    case "box": return () => send.boxes({ op: "select", key: g.key, shift: false, add: false });
     case "harnesses": return harnesses;
     case "recognise": return undefined;
     default: return undefined;
@@ -87,7 +87,7 @@ function Needs({ needs, heading }: { needs: HomeNeed[]; heading: boolean }) {
           // The one question that lists what it records: it answers with exactly the ids it drew ticked.
           const rows = n.rows;
           const onPress = n.go.to === "recognise"
-            ? () => dispatch({ type: "homeRecognise", ids: rows.filter((r) => r.ticked).map((r) => r.key) })
+            ? () => send.home({ op: "recognise", ids: rows.filter((r) => r.ticked).map((r) => r.key) })
             : go(n.go);
           return (
             <col key={`home-need-${n.id}`} w="full">
@@ -102,12 +102,12 @@ function Needs({ needs, heading }: { needs: HomeNeed[]; heading: boolean }) {
                       {rows.map((r) => (
                         <Toggle key={`home-recognise-${r.key.host}-${r.key.box}`} name={`home-recognise-${r.key.host}-${r.key.box}`}
                           title={`${r.name} · ${r.computer}`} on={r.ticked} disabled={false}
-                          onPress={() => dispatch({ type: "homeRecogniseToggle", key: r.key })} />
+                          onPress={() => send.home({ op: "recogniseToggle", key: r.key })} />
                       ))}
                     </col>
                   )}
                 </col>
-                {n.later !== undefined && <Link k={`home-need-later-${n.id}${n.bind}`} onPress={() => dispatch({ type: "homeRecognise", ids: [] })}>{n.later}</Link>}
+                {n.later !== undefined && <Link k={`home-need-later-${n.id}${n.bind}`} onPress={() => send.home({ op: "recognise", ids: [] })}>{n.later}</Link>}
                 {n.button !== undefined && onPress !== undefined && <Button key={`home-need-go-${n.id}${n.bind}`} variant="secondary" onPress={onPress} title={n.button} />}
               </row>
             </col>
@@ -123,7 +123,7 @@ function Needs({ needs, heading }: { needs: HomeNeed[]; heading: boolean }) {
 function NeedCardView({ c }: { c: NeedCard }) {
   const busy = c.busy !== undefined;
   const g = c.go;
-  const answer = (deny: boolean) => () => g.to === "request" && dispatch({ type: "approvals", action: { op: "answerInline", host: g.host, kind: g.kind, id: g.id, deny, shown: c.shown } });
+  const answer = (deny: boolean) => () => g.to === "request" && send.approvals({ op: "answerInline", host: g.host, kind: g.kind, id: g.id, deny, shown: c.shown });
   const review = go(g);
   // Everything that answers is keyed by the request it was drawn for, so a press made on one
   // request's controls can never land on the next request that takes their place.
@@ -172,7 +172,7 @@ function WorkerLine({ w, last, animate }: { w: HomeWorker; last: boolean; animat
   const k = `home-worker-${w.key.host}-${w.key.box}`;
   return (
     <row key={k} w="full" h={26} px={6} gap={8} align="center" radius={6} role="button" label={[w.name, w.doing, w.state, w.diff === "—" ? undefined : w.diff, w.disk].filter((x) => x !== undefined).join(", ")} focusable
-      cursor="pointer" hover="hover" onPress={() => dispatch({ type: "selectBox", key: w.key, shift: false, add: false })}>
+      cursor="pointer" hover="hover" onPress={() => send.boxes({ op: "select", key: w.key, shift: false, add: false })}>
       <col w={1} h={26}><box w={1} h={last ? 13 : 26} fill="border" /></col>
       <box w={8} h={1} fill="border" ml={-8} />
       <row w={12} center><Light state={lightOf(w.item)} animate={animate} /></row>
@@ -206,7 +206,7 @@ function ActivityBars({ g }: { g: HomeManager }) {
 /** A manager: its status, its latest report and its workers. The card opens it. */
 function ManagerCard({ g, animate }: { g: HomeManager; animate: boolean }) {
   const k = `home-manager-${g.key.host}-${g.key.box}`;
-  const open = () => dispatch({ type: "selectBox", key: g.key, shift: false, add: false });
+  const open = () => send.boxes({ op: "select", key: g.key, shift: false, add: false });
   return (
     <col key={k} w="full" radius={14} fill="surface" pad={18} gap={12} shadow="card"
       role="button" label={g.name} focusable cursor="pointer" hover="hover"
@@ -267,7 +267,7 @@ function Managers(p: { managers: HomeManager[]; wide: boolean; animate: boolean 
               {i > 0 && <Hairline />}
               <QuietLine k={`home-manager-${g.key.host}-${g.key.box}`} lead={<Avatar avatar={g.item.avatar} size={26} />}
                 name={g.name} status={g.status} note={g.lastReport}
-                onPress={() => dispatch({ type: "selectBox", key: g.key, shift: false, add: false })} />
+                onPress={() => send.boxes({ op: "select", key: g.key, shift: false, add: false })} />
             </col>
           ))}
         </Card>
@@ -294,7 +294,7 @@ function Feed(p: { feed: HomeFeedRow[]; title: string; shown: number; open: bool
             onPress={e.go !== undefined ? feedGo(e.go) : undefined} />
         ))}
         {hidden > 0 && (
-          <row w="full" pl={38} pt={4}><Link k="home-feed-more" onPress={() => dispatch({ type: "homeFeedMore" })}>{`Show ${hidden} more`}</Link></row>
+          <row w="full" pl={38} pt={4}><Link k="home-feed-more" onPress={() => send.home({ op: "feedMore" })}>{`Show ${hidden} more`}</Link></row>
         )}
       </Card>
     </col>
@@ -304,8 +304,8 @@ function Feed(p: { feed: HomeFeedRow[]; title: string; shown: number; open: bool
 function feedGo(g: HomeGo) {
   if (g.to === "managerReports") {
     return () => {
-      dispatch({ type: "selectBox", key: g.key, shift: false, add: false });
-      dispatch({ type: "shell", action: { what: "managerTab", tab: "reports" } });
+      send.boxes({ op: "select", key: g.key, shift: false, add: false });
+      send.managers({ op: "tab", tab: "reports" });
     };
   }
   return go(g);
@@ -324,12 +324,12 @@ function Computers(p: { computers: HomeComputer[]; open: boolean }) {
           <col key={`home-computer-${c.host}`} w="full">
             {i > 0 && <Hairline />}
             <ChevronRow k={`home-pool-${c.host}`} icon="computer" title={c.name} caption={c.line}
-              onPress={() => dispatch({ type: "openPoolResources", host: c.host })}
-              action={c.review ? <Button key={`home-review-${c.host}`} variant="secondary" onPress={() => dispatch({ type: "homeReview", host: c.host })} title="Review" /> : undefined} />
+              onPress={() => send.pool({ op: "open", host: c.host })}
+              action={c.review ? <Button key={`home-review-${c.host}`} variant="secondary" onPress={() => send.home({ op: "review", host: c.host })} title="Review" /> : undefined} />
           </col>
         ))}
         {shown.length < all.length && (
-          <row w="full" px={14} py={6}><Link k="home-computers-more" onPress={() => dispatch({ type: "homeComputersMore" })}>{`${all.length - shown.length} more`}</Link></row>
+          <row w="full" px={14} py={6}><Link k="home-computers-more" onPress={() => send.home({ op: "computersMore" })}>{`${all.length - shown.length} more`}</Link></row>
         )}
       </Card>
     </col>
@@ -389,7 +389,7 @@ export function home(_view: unknown, m: HomeModel) {
         {m.answered === undefined && m.card !== undefined && <NeedCardView c={m.card} />}
         {m.more > 0 && (
           <row key="home-more" w="full" px={4} gap={6} align="center">
-            <Link k="home-more-needs" onPress={() => dispatch({ type: "approvals", action: { op: "inbox" } })}>{`${m.more} more need you`}</Link>
+            <Link k="home-more-needs" onPress={() => send.approvals({ op: "inbox" })}>{`${m.more} more need you`}</Link>
           </row>
         )}
         <Needs needs={m.needs.filter((n) => n.go.to !== "request")} heading={m.card === undefined && m.answered === undefined} />

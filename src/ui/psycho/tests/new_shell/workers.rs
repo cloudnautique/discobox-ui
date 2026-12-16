@@ -71,7 +71,7 @@ fn the_oldest_steps_fold_after_twenty_until_asked_for() {
     let mut rt = runtime(s);
     rt.frame(0.25);
     says(&rt.a11y_json(), &[&format!("Show {} earlier steps", m.earlier)]);
-    activity::apply(&mut rt.state, Action::ShowEarlierSteps {});
+    activity::apply(&mut rt.state, ActivityAction::ShowEarlier {});
     let h = rt.state.host("demo").unwrap();
     let m = activity::model(&rt.state, h, h.find("demo-worker-triage").unwrap(), false);
     assert_eq!(m.earlier, 0);

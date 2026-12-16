@@ -3,6 +3,7 @@
 
 use crate::features::github::accounts::{Ax, Env, Update};
 use crate::settings::{Msg, Settings, Tab};
+use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 fn wrap(update: Update) -> Msg {
@@ -77,16 +78,16 @@ impl Settings {
         self.github.accounts().iter().find(|a| a.kind == Kind::User).map(|a| a.login.clone()).unwrap_or_default()
     }
 
-    pub fn github_step(&mut self, step: GithubStep) {
+    pub fn act_identity(&mut self, action: IdentityAction) {
         let env = self.github_env();
         if self.github.sync_scope(&env) {
             self.clear_github_drafts();
         }
         let github = &mut self.github;
-        match step {
-            GithubStep::App => github.app_step(&mut Ax::new(&env, &mut self.jobs, wrap)),
-            GithubStep::StartOver => github.start_over(),
-            GithubStep::AddApp => {
+        match action {
+            IdentityAction::AppStep {} => github.app_step(&mut Ax::new(&env, &mut self.jobs, wrap)),
+            IdentityAction::StartOver {} => github.start_over(),
+            IdentityAction::AddApp {} => {
                 github.begin_add();
                 // A new App is named afresh and owned by you until another owner is typed.
                 self.github_app_name = rune::TextEdit::new(crate::features::github::app::suggested_name());
@@ -94,7 +95,7 @@ impl Settings {
                 self.github_app_public = false;
                 self.github_app_admin = false;
             }
-            GithubStep::UseExisting => {
+            IdentityAction::UseExisting {} => {
                 github.toggle_existing();
                 self.github_existing_url = rune::TextEdit::new("");
                 self.github_existing_id = rune::TextEdit::new("");
@@ -102,18 +103,18 @@ impl Settings {
                 self.github_existing_org = false;
                 self.github_app_public = false;
             }
-            GithubStep::ExistingOrg => self.github_existing_org = !self.github_existing_org,
-            GithubStep::AddExisting => {
+            IdentityAction::ToggleExistingOrg {} => self.github_existing_org = !self.github_existing_org,
+            IdentityAction::AddExisting {} => {
                 let (url, id) = (self.github_existing_url.text.clone(), self.github_existing_id.text.clone());
                 let owner = self.github_existing_org.then(|| self.github_existing_owner.text.clone());
                 github.add_existing(&mut Ax::new(&env, &mut self.jobs, wrap), &url, &id, owner.as_deref());
             }
-            GithubStep::CloseCard => github.close_card(),
-            GithubStep::TogglePublic => self.github_app_public = !self.github_app_public,
-            GithubStep::ToggleAdmin => self.github_app_admin = !self.github_app_admin,
-            GithubStep::ContinueApp(id) => github.continue_setup(&id),
-            GithubStep::RemoveApp(id) => github.remove_app(&id),
-            GithubStep::SetUpAgain(id) => {
+            IdentityAction::CloseCard {} => github.close_card(),
+            IdentityAction::TogglePublic {} => self.github_app_public = !self.github_app_public,
+            IdentityAction::ToggleAdmin {} => self.github_app_admin = !self.github_app_admin,
+            IdentityAction::ContinueApp { client_id: id } => github.continue_setup(&id),
+            IdentityAction::RemoveApp { client_id: id } => github.remove_app(&id),
+            IdentityAction::SetUpAgain { client_id: id } => {
                 let owner = github.apps().iter().find(|a| a.client_id == id).map(|a| a.owner.clone());
                 github.set_up_again(&id);
                 self.github_app_name = rune::TextEdit::new(crate::features::github::app::suggested_name());
@@ -122,12 +123,14 @@ impl Settings {
                 self.github_app_public = false;
                 self.github_app_admin = false;
             }
-            GithubStep::CheckAgain(id) => github.check_again(&mut self.jobs, wrap, &id),
-            GithubStep::OpenSettings => github.open_settings(&env),
-            GithubStep::OpenInstall => github.open_install(&env),
-            GithubStep::Connect { bot } => github.connect(&mut Ax::new(&env, &mut self.jobs, wrap), bot, None, None),
+            IdentityAction::CheckAgain { client_id: id } => github.check_again(&mut self.jobs, wrap, &id),
+            IdentityAction::OpenSettings {} => github.open_settings(&env),
+            IdentityAction::OpenInstall {} => github.open_install(&env),
+            IdentityAction::Connect { bot } => {
+                github.connect(&mut Ax::new(&env, &mut self.jobs, wrap), bot, None, None)
+            }
             // The answer to *Which GitHub app?* is applied only to the question that was asked.
-            GithubStep::ConnectWith { client_id, bot, again, scope, login, question } => {
+            IdentityAction::ConnectWith { client_id, bot, again, scope, login, question } => {
                 if env.project.as_ref().map(|p| p.scope.key()).as_ref() != Some(&scope)
                     || !github.choosing(bot, again.as_deref(), &scope, &login, question)
                 {
@@ -136,27 +139,27 @@ impl Settings {
                     github.connect(&mut Ax::new(&env, &mut self.jobs, wrap), bot, again, Some(client_id))
                 }
             }
-            GithubStep::Reconnect(_, ref scope) | GithubStep::Remove(_, ref scope)
+            IdentityAction::Reconnect { ref scope, .. } | IdentityAction::Remove { ref scope, .. }
                 if env.project.as_ref().map(|p| p.scope.key()).as_ref() != Some(scope) =>
             {
                 github.refuse_stale_row();
             }
-            GithubStep::Reconnect(id, _) => {
+            IdentityAction::Reconnect { id, .. } => {
                 github.connect(&mut Ax::new(&env, &mut self.jobs, wrap), false, Some(id), None)
             }
-            GithubStep::OpenDevice => github.open_device(&env),
-            GithubStep::Approve => github.approve(&mut Ax::new(&env, &mut self.jobs, wrap)),
-            GithubStep::Cancel => {
+            IdentityAction::OpenDevice {} => github.open_device(&env),
+            IdentityAction::Approve {} => github.approve(&mut Ax::new(&env, &mut self.jobs, wrap)),
+            IdentityAction::Cancel {} => {
                 github.cancel();
                 self.clear_github_drafts();
             }
-            GithubStep::Break => github.break_one(),
-            GithubStep::Remove(id, _) => github.remove(&mut Ax::new(&env, &mut self.jobs, wrap), &id),
-            GithubStep::TokenForm => {
+            IdentityAction::Break {} => github.break_one(),
+            IdentityAction::Remove { id, .. } => github.remove(&mut Ax::new(&env, &mut self.jobs, wrap), &id),
+            IdentityAction::TokenForm {} => {
                 github.toggle_token_form();
                 self.clear_github_drafts();
             }
-            GithubStep::SaveToken => {
+            IdentityAction::SaveToken {} => {
                 let token = Zeroizing::new(std::mem::take(&mut self.github_token.text));
                 let scope = self.github_scope.text.clone();
                 github.add_token(&mut Ax::new(&env, &mut self.jobs, wrap), token, &scope);
@@ -171,25 +174,42 @@ impl Settings {
     }
 }
 
-pub enum GithubStep {
-    App,
-    UseExisting,
-    AddExisting,
-    ExistingOrg,
-    StartOver,
-    AddApp,
-    CloseCard,
-    TogglePublic,
-    ToggleAdmin,
-    ContinueApp(String),
-    RemoveApp(String),
-    SetUpAgain(String),
-    CheckAgain(String),
-    OpenSettings,
-    OpenInstall,
+/// What a person can do to the GitHub accounts and Apps in Settings (from the views).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
+pub enum IdentityAction {
+    /// The setup card's next step.
+    AppStep {},
+    /// The setup card's switch between making an App and using one the person has.
+    UseExisting {},
+    AddExisting {},
+    /// "Owner" of an existing App: the person's account, or an organisation.
+    ToggleExistingOrg {},
+    /// "Start over" in the setup card: forgets the App being set up, on this desktop only.
+    StartOver {},
+    AddApp {},
+    CloseCard {},
+    TogglePublic {},
+    ToggleAdmin {},
+    ContinueApp {
+        client_id: String,
+    },
+    RemoveApp {
+        client_id: String,
+    },
+    SetUpAgain {
+        client_id: String,
+    },
+    CheckAgain {
+        client_id: String,
+    },
+    OpenSettings {},
+    OpenInstall {},
     Connect {
         bot: bool,
     },
+    /// `scope` and `login` are what the chooser was asked for (`FlowModel`).
     ConnectWith {
         client_id: String,
         bot: bool,
@@ -198,15 +218,22 @@ pub enum GithubStep {
         login: String,
         question: u32,
     },
-    /// A login's id and the computer its row was drawn for.
-    Reconnect(String, String),
-    OpenDevice,
-    Approve,
-    Cancel,
-    Break,
-    Remove(String, String),
-    TokenForm,
-    SaveToken,
+    /// `scope` is the computer the row was drawn for (`AccountRow::scope`).
+    Reconnect {
+        id: String,
+        scope: String,
+    },
+    Remove {
+        id: String,
+        scope: String,
+    },
+    OpenDevice {},
+    Approve {},
+    Cancel {},
+    Break {},
+    /// Opens or closes the form for a pasted token.
+    TokenForm {},
+    SaveToken {},
 }
 
 /// Writes this window's changes to the Apps into `current` (the main window's list, which may have

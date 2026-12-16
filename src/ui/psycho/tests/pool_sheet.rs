@@ -240,37 +240,37 @@ fn the_scripted_pool_sheet_selects_stops_and_opens_menus() {
 #[test]
 fn pool_actions_are_checked_again() {
     for refused in [
-        r#"{"type":"togglePoolBox"}"#,
-        r#"{"type":"togglePoolBox","id":"demo-ui","host":"demo"}"#,
-        r#"{"type":"commitPool","ids":["demo-ui"]}"#,
+        r#"{"type":"pool","action":{"op":"toggleBox"}}"#,
+        r#"{"type":"pool","action":{"op":"toggleBox","id":"demo-ui","host":"demo"}}"#,
+        r#"{"type":"pool","action":{"op":"commit","ids":["demo-ui"]}}"#,
     ] {
         assert!(Action::decode(&json(refused)).is_err(), "{refused} decoded");
     }
     let mut s = pool_sheet(false);
     // A stopped box isn't selectable, and nothing selected means nothing to stop.
-    apply(&mut s, Action::TogglePoolBox { id: "demo-api".into() }, None);
-    apply(&mut s, Action::TogglePoolBox { id: "unknown".into() }, None);
-    apply(&mut s, Action::ReviewPoolStop {}, None);
+    apply(&mut s, Action::Pool { action: PoolAction::ToggleBox { id: "demo-api".into() } }, None);
+    apply(&mut s, Action::Pool { action: PoolAction::ToggleBox { id: "unknown".into() } }, None);
+    apply(&mut s, Action::Pool { action: PoolAction::ReviewStop {} }, None);
     assert!(s.pool_resources.as_ref().unwrap().selected.is_empty());
     assert!(s.pool_resources.as_ref().unwrap().confirm.is_none());
     // Busy or reconnected: no network read, no confirmation, no commit.
     s.pool_resources.as_mut().unwrap().busy = true;
-    apply(&mut s, Action::PoolNetwork {}, None);
-    apply(&mut s, Action::ReviewPoolClear {}, None);
-    apply(&mut s, Action::ClosePool {}, None);
+    apply(&mut s, Action::Pool { action: PoolAction::Network {} }, None);
+    apply(&mut s, Action::Pool { action: PoolAction::ReviewClear {} }, None);
+    apply(&mut s, Action::Pool { action: PoolAction::Close {} }, None);
     let r = s.pool_resources.as_ref().unwrap();
     assert!(r.network.is_none() && r.confirm.is_none());
     s.pool_resources.as_mut().unwrap().busy = false;
     *s.hosts[0].generation_mut() += 1;
-    apply(&mut s, Action::PoolNetwork {}, None);
-    apply(&mut s, Action::ReviewPoolClear {}, None);
+    apply(&mut s, Action::Pool { action: PoolAction::Network {} }, None);
+    apply(&mut s, Action::Pool { action: PoolAction::ReviewClear {} }, None);
     let r = s.pool_resources.as_ref().unwrap();
     assert!(r.network.is_none() && r.confirm.is_none());
     // Outside the demo, Stop and Clear Caches are refused.
     let mut s = pool_sheet(false);
     s.pool_resources.as_mut().unwrap().demo = false;
-    apply(&mut s, Action::TogglePoolBox { id: "demo-ui".into() }, None);
-    apply(&mut s, Action::ReviewPoolStop {}, None);
-    apply(&mut s, Action::ReviewPoolClear {}, None);
+    apply(&mut s, Action::Pool { action: PoolAction::ToggleBox { id: "demo-ui".into() } }, None);
+    apply(&mut s, Action::Pool { action: PoolAction::ReviewStop {} }, None);
+    apply(&mut s, Action::Pool { action: PoolAction::ReviewClear {} }, None);
     assert!(s.pool_resources.as_ref().unwrap().confirm.is_none());
 }

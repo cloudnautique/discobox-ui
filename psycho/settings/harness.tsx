@@ -2,7 +2,7 @@
 // configuration, saving changes from a running box, and the review of those changes. The title,
 // subtitle and footer (Save changes, Discard changes, Check again, Refresh saved state, Done) stay
 // Rust (src/ui/settings/harness.rs). Copy is verbatim from the Rust view this replaced.
-import { dispatch } from "@app";
+import { sendSettings } from "../send";
 import type { Child } from "@rune/ui";
 import type {
   ConfigFile, Diff, FileChange, FileFlag, FileGroupKind, HarnessDetails, HarnessModel, HarnessReview, LoginChange,
@@ -41,7 +41,7 @@ function Login({ login }: { login: SavedLogin }) {
   const access = login.expiresAt === undefined ? "No binding expiry" : `Expires ${login.expiresAt}`;
   return (
     <Disclosure variant="button" name={login.key} title={login.name ?? "Saved credential"}
-      onPress={() => dispatch({ type: "toggleHarnessSection", key: login.key })} open={login.expanded}>
+      onPress={() => sendSettings.harnessWindow({ op: "toggleSection", key: login.key })} open={login.expanded}>
       <col gap={5}>
         <Note>{status}</Note>
         <Note>{`Environment variable · ${login.envVar}`}</Note>
@@ -55,7 +55,7 @@ function Login({ login }: { login: SavedLogin }) {
 function File({ file }: { file: ConfigFile }) {
   return (
     <Disclosure variant="button" name={file.key} title={file.path ?? "File"}
-      onPress={() => dispatch({ type: "toggleHarnessSection", key: file.key })} open={file.content !== undefined}>
+      onPress={() => sendSettings.harnessWindow({ op: "toggleSection", key: file.key })} open={file.content !== undefined}>
       <Code text={file.content ?? ""} />
     </Disclosure>
   );
@@ -82,7 +82,7 @@ function details(m: HarnessModel, d: HarnessDetails): Child[] {
     <Card variant="inset" title="Configuration">{files}</Card>,
     <Card variant="inset" title="New task defaults">
       <Toggle name="manager-default" title="Enable Discobox API access" on={d.managerDefault}
-        disabled={m.blocked || m.legacy} onPress={() => dispatch({ type: "toggleHarnessManagerDefault" })} />
+        disabled={m.blocked || m.legacy} onPress={() => sendSettings.harnessWindow({ op: "toggleManagerDefault" })} />
       <Note>{m.legacy
         ? "Update this host’s Discobox server to enable manager access at launch."
         : "New tasks can act as managers: discover tasks, create children and manage tasks they lead, within Discobox’s permissions. This grants no credential access."}</Note>
@@ -90,7 +90,7 @@ function details(m: HarnessModel, d: HarnessDetails): Child[] {
     </Card>,
     d.showMakeDefault && (
       <Button key="harness-make-default" title="Make Default" disabled={!d.makeDefaultEnabled}
-        onPress={() => dispatch({ type: "makeHarnessDefault" })} />
+        onPress={() => sendSettings.harnessWindow({ op: "makeDefault" })} />
     ),
   ];
 }
@@ -105,7 +105,7 @@ function overview(m: HarnessModel): Child[] {
         <Note>{message}</Note>
         {m.receipt === "savedHandoffPending" && (
           <Button key="harness-check-update" title="Check task update" disabled={m.blocked}
-            onPress={() => dispatch({ type: "reviewHarness" })} />
+            onPress={() => sendSettings.harnessWindow({ op: "review" })} />
         )}
       </Card>,
     );
@@ -116,19 +116,19 @@ function overview(m: HarnessModel): Child[] {
       {m.hasSources ? (
         <row gap={8} align="center">
           <Button key="harness-source" title={m.source ?? "Choose a running task…"} disabled={m.blocked}
-            onPress={() => dispatch({ type: "harnessSourceMenu" })} />
+            onPress={() => sendSettings.harnessWindow({ op: "sourceMenu" })} />
           <Button key="harness-open-box" title="Open task" disabled={!ready}
-            onPress={() => dispatch({ type: "openHarnessSource" })} />
+            onPress={() => sendSettings.harnessWindow({ op: "openSource" })} />
           <box grow={1} />
           <Button key="harness-review" title="Review changes" variant="prominent" disabled={!ready || m.legacy}
-            onPress={() => dispatch({ type: "reviewHarness" })} />
+            onPress={() => sendSettings.harnessWindow({ op: "review" })} />
         </row>
       ) : (
         <Note>{m.busy ? "Loading running tasks…" : "Start a task with this harness to sign in or change its settings."}</Note>
       )}
       {m.demo && (
         <Button key="harness-new-box" title="New task to sign in…" disabled={m.blocked || m.legacy}
-          onPress={() => dispatch({ type: "newBoxForHarness" })} />
+          onPress={() => sendSettings.harnessWindow({ op: "newBox" })} />
       )}
     </Card>,
   );
@@ -234,7 +234,7 @@ function FileRows({ file }: { file: FileChange }) {
   if (file.diff !== undefined) versions.push(<Comparison diff={file.diff} />);
   return (
     <Disclosure variant="button" name={file.key} title={`${file.path ?? "File"} · ${FLAGS[file.flag]}`}
-      onPress={() => dispatch({ type: "toggleHarnessSection", key: file.key })} open={file.expanded}>
+      onPress={() => sendSettings.harnessWindow({ op: "toggleSection", key: file.key })} open={file.expanded}>
       <col gap={6}>{versions}</col>
     </Disclosure>
   );
@@ -246,7 +246,7 @@ function review(m: HarnessModel, r: HarnessReview): Child[] {
     <Note>{`Save for ${m.name} · ${m.computer} · project ${m.project}.`}</Note>,
     <Note>{"This updates the shared login and settings for this harness on this server. Other computers and account variants are separate. New tasks receive the saved settings; existing tasks keep their local settings. Replacing a shared login affects tasks already using that credential. Settings may include hooks and commands."}</Note>,
     <Button key="harness-open-source" title="Open source task" disabled={m.blocked}
-      onPress={() => dispatch({ type: "openHarnessSource" })} />,
+      onPress={() => sendSettings.harnessWindow({ op: "openSource" })} />,
   ];
   const message = explanation(r);
   if (message !== undefined) {
@@ -273,7 +273,7 @@ function review(m: HarnessModel, r: HarnessReview): Child[] {
         title={r.state === "saved-handoff-pending"
           ? "Retry updating the source task with the saved changes"
           : "Share these login and configuration changes"}
-        on={r.reviewed} disabled={m.blocked} onPress={() => dispatch({ type: "toggleHarnessReviewed" })} />,
+        on={r.reviewed} disabled={m.blocked} onPress={() => sendSettings.harnessWindow({ op: "toggleReviewed" })} />,
     );
   }
   return out;

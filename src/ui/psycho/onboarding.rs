@@ -1,7 +1,6 @@
 //! Onboarding of the new shell (docs/design/new-shell/SPEC.md §10 and §11), drawn by
 //! `psycho/onboarding/`. Step 1, the harness: pick one, sign it in, check that it runs.
 
-use super::Action;
 use super::harnesses::{CheckStep, steps};
 use crate::app::State;
 use crate::features::harness::Outcome;
@@ -563,15 +562,6 @@ pub(super) fn terminal_key(s: &State, target: &crate::app::BoxRef) -> u64 {
         d.screen_error.hash(&mut h);
     }
     h.finish()
-}
-
-pub fn apply(s: &mut State, action: Action) {
-    match action {
-        Action::OnboardingCancel {} => s.open_home(),
-        Action::Onboarding { action } => s.act_onboarding(action),
-        Action::Github { action } => s.act_github(action),
-        _ => {}
-    }
 }
 
 /// Each file the agent edited as a line: its path cleaned and cut short (the agent wrote it), and

@@ -1,6 +1,6 @@
 // Finding boxes in the sidebar: the search field with the filter menu's button, a chip for each
 // filter that is on, and the groups the list can be put in (`FindModel` in src/ui/psycho/find.rs).
-import { dispatch } from "@app";
+import { send } from "../send";
 import type { IconName } from "@rune/ui";
 import type { Child } from "@rune/ui";
 import type { BoxGroup, FindModel, GroupKind } from "../model";
@@ -18,18 +18,18 @@ export function Find({ f }: { f: FindModel }) {
       <row w="full" gap={4} align="center">
         <box grow={1} minW={0}><slot name="side-search" /></box>
         <Button variant="icon" key="side-filter" glyph="filter" help="Filter and group tasks" on={f.active}
-          onPress={() => dispatch({ type: "boxes", action: { kind: "filterMenu" } })} />
+          onPress={() => send.boxes({ op: "filterMenu" })} />
       </row>
       {(f.state !== undefined || f.tags.length > 0) && (
         <row key="side-filters" w="full" gap={4} align="center" wrap>
           {f.state !== undefined && (
             <Pill variant="removable" k="side-filter-state" text={f.state}
-              onRemove={() => dispatch({ type: "boxes", action: { kind: "removeFilter" } })} />
+              onRemove={() => send.boxes({ op: "removeFilter" })} />
           )}
           {f.tags.length > 0 && <text {...T.caption} weight={600}>{f.matchAll ? "All:" : "Any:"}</text>}
           {f.tags.map((tag) => (
             <Pill variant="removable" k={`side-filter-tag-${tag}`} glyph="tag" text={tag}
-              onRemove={() => dispatch({ type: "boxes", action: { kind: "removeFilter", tag } })} />
+              onRemove={() => send.boxes({ op: "removeFilter", tag })} />
           ))}
         </row>
       )}
@@ -40,8 +40,8 @@ export function Find({ f }: { f: FindModel }) {
 export function NoMatch({ f }: { f: FindModel }) {
   return (
     <Empty variant="centered" title="No matching tasks">
-      <Button key="side-clear-filters" title="Clear filters" onPress={() => dispatch({ type: "boxes", action: { kind: "clearFilters" } })} />
-      {f.scoped && <Button key="side-show-all" title="Show all computers" onPress={() => dispatch({ type: "boxes", action: { kind: "showAllComputers" } })} />}
+      <Button key="side-clear-filters" title="Clear filters" onPress={() => send.boxes({ op: "clearFilters" })} />
+      {f.scoped && <Button key="side-show-all" title="Show all computers" onPress={() => send.boxes({ op: "showAllComputers" })} />}
     </Empty>
   );
 }
@@ -50,7 +50,7 @@ export function NoMatch({ f }: { f: FindModel }) {
 export function Group(p: { g: BoxGroup; fixed: boolean; children?: Child }) {
   const g = p.g;
   const slash = g.kind === "repository" ? g.name.lastIndexOf("/") : -1;
-  const fold = p.fixed ? {} : { onPress: () => dispatch({ type: "boxes", action: { kind: "toggleGroup", name: g.name } }) };
+  const fold = p.fixed ? {} : { onPress: () => send.boxes({ op: "toggleGroup", name: g.name }) };
   return (
     <col key={`side-group-${g.name}`} w="full" gap={2}>
       <GroupRow k={`side-group-head-${g.name}`} glyph={GROUP_ICONS[g.kind]} owner={g.name.slice(0, slash + 1)}

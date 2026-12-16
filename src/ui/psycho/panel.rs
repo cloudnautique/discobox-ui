@@ -5,12 +5,12 @@
 use super::managers::{self, WorkerRow};
 use super::shell::Need;
 use super::usage::Number;
-use super::{Action, ShellAction};
 use crate::app::BoxRef;
 use crate::app::{Host, State};
 use crate::features::shell::PanelTab;
 use crate::model::Sandbox;
-use serde::Serialize;
+use rune::Tx;
+use serde::{Deserialize, Serialize};
 
 /// The panel's width, floating or docked.
 pub const WIDTH: f32 = 372.0;
@@ -302,13 +302,33 @@ fn stat_facts(b: &Sandbox) -> Vec<super::inspector::Fact> {
     facts
 }
 
-/// Runs a panel action: a pill, the toggle, Dock or Undock, or the box switcher (`box_menu`).
-pub fn apply(s: &mut State, action: Action) {
+/// What a script may ask of the panel (`Action::Panel`): a pill, the toggle, Dock or Undock, or
+/// the box switcher.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
+pub enum PanelAction {
+    Open {
+        tab: PanelTab,
+    },
+    Toggle {},
+    Dock {
+        docked: bool,
+    },
+    /// Switches the panel to this box's manager or workers (Rust popup).
+    BoxMenu {},
+}
+
+pub fn apply(s: &mut State, action: PanelAction, tx: Option<&mut Tx>) {
     match action {
-        Action::Shell { action: ShellAction::OpenPanel { tab } } => s.open_panel(tab),
-        Action::Shell { action: ShellAction::TogglePanel {} } => s.toggle_panel(),
-        Action::Shell { action: ShellAction::DockPanel { docked } } => s.dock_panel(docked),
-        _ => {}
+        PanelAction::Open { tab } => s.open_panel(tab),
+        PanelAction::Toggle {} => s.toggle_panel(),
+        PanelAction::Dock { docked } => s.dock_panel(docked),
+        PanelAction::BoxMenu {} => {
+            if let Some(tx) = tx {
+                box_menu(s, tx);
+            }
+        }
     }
 }
 

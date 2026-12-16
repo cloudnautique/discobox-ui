@@ -21,10 +21,20 @@ fn a_remove_or_reconnect_for_another_computer_changes_nothing() {
     let mut w = catalog_window(Tab::Credentials);
     let row = accounts(&w).into_iter().find(|a| a.kind == "user login").unwrap();
     for (action, what) in [
-        (Action::IdentityRemove { id: row.id.clone(), scope: "lab\u{1}7\u{1}project".into() }, "remove"),
-        (Action::IdentityReconnect { id: row.id.clone(), scope: "lab\u{1}7\u{1}project".into() }, "reconnect"),
+        (
+            SettingsAction::Identity {
+                action: IdentityAction::Remove { id: row.id.clone(), scope: "lab\u{1}7\u{1}project".into() },
+            },
+            "remove",
+        ),
+        (
+            SettingsAction::Identity {
+                action: IdentityAction::Reconnect { id: row.id.clone(), scope: "lab\u{1}7\u{1}project".into() },
+            },
+            "reconnect",
+        ),
     ] {
-        area::apply(&mut w, action, None);
+        apply_settings(&mut w, action, None);
         w.tick();
         w.tick();
         assert!(accounts(&w).iter().any(|a| a.id == row.id), "{what}: the login is still there");
@@ -37,7 +47,7 @@ fn a_remove_or_reconnect_for_another_computer_changes_nothing() {
         );
     }
     // The row's own scope is applied, as before.
-    area::apply(&mut w, Action::IdentityRemove { id: row.id.clone(), scope: row.scope.clone() }, None);
+    w.act_identity(IdentityAction::Remove { id: row.id.clone(), scope: row.scope.clone() });
     w.tick();
     w.tick();
     assert!(!accounts(&w).iter().any(|a| a.id == row.id), "its own computer's row is removed");

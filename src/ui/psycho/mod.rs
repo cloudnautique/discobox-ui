@@ -2,11 +2,11 @@
 //!
 //! - Rust keeps the state and everything that changes it. A scripted view gets a typed snapshot
 //!   of what it shows (a model such as [`inspector::InspectorModel`]) and lays it out.
-//! - A press in a script calls `dispatch({ type, … })` from `@app`. It must decode (serde) into
-//!   [`Action`], and the view's `apply` runs it against `State` in the same transaction,
-//!   re-checking what the Rust view would have disabled. A script never holds a reference into
-//!   `State`.
-//! - In tests `ts-rs` writes the models and [`Action`] to `psycho/model.ts`, and CI runs
+//! - A press in a script calls its area's sender (`psycho/send.ts`). It must decode (serde) into
+//!   the window's root action ([`Action`] or [`SettingsAction`]), and the area's `apply` runs it
+//!   against the window's state in the same transaction, re-checking what the Rust view would
+//!   have disabled. A script never holds a reference into that state.
+//! - In tests `ts-rs` writes the models and actions to `psycho/model.ts`, and CI runs
 //!   `tsc -p psycho` against it, so a field renamed on either side fails the build.
 //! - Release builds run the copies of `psycho/` built into the binary (see `build.rs`); there is
 //!   no disk path, environment variable or watcher in them. Only the `psycho-dev` feature reads
@@ -22,6 +22,7 @@ compile_error!(
      Discobox Dev app with --features dev-app"
 );
 
+mod action;
 pub mod activity;
 pub mod boxes;
 pub mod bulk;
@@ -33,7 +34,6 @@ pub mod harnesses;
 pub mod home;
 pub mod inspector;
 pub mod managers;
-mod model;
 pub mod new_box;
 pub mod onboarding;
 pub mod panel;
@@ -49,9 +49,10 @@ pub mod usage_card;
 pub mod work;
 pub mod workspace;
 
-pub use model::{Action, BoxesAction, ShellAction, TasksAction, WorkAction};
+pub use action::{Action, RootAction, SettingsAction};
+#[cfg(test)]
+pub use action::{apply, apply_settings};
 
-use crate::app::State;
 use crate::theme::{Palette, font};
 use rune::{El, Tx};
 use rune_psychoscript::{Data, JsFn, Script};
@@ -60,10 +61,8 @@ use std::cell::RefCell;
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
-mod apply;
 mod host;
 mod sources;
-pub use apply::apply;
 #[cfg(test)]
 use host::icon;
 use host::options;
@@ -117,10 +116,10 @@ pub fn failure(name: &str, why: &str, p: &Palette) -> El {
         .child(rune::text(why.to_owned()).wrap().font(font::CALLOUT).color(p.text_secondary).selectable(true))
 }
 
-/// The running script and what it asked for.
-pub struct PsychoUi {
+/// One window's running script and what it asked for, `A` being everything it may ask.
+pub struct PsychoUi<A = Action> {
     script: Script,
-    actions: Rc<RefCell<Vec<Action>>>,
+    actions: Rc<RefCell<Vec<A>>>,
     views: Rc<RefCell<[Option<JsFn>; VIEWS.len()]>>,
 }
 
@@ -130,14 +129,18 @@ impl PsychoUi {
     pub fn start() -> PsychoUi {
         PsychoUi::start_as("ui")
     }
+}
 
+impl PsychoUi<SettingsAction> {
     /// The Settings window's own copy of the scripts, so its views run against `Settings`.
-    pub fn start_settings() -> PsychoUi {
+    pub fn start_settings() -> Self {
         PsychoUi::start_as("settings")
     }
+}
 
-    fn start_as(name: &str) -> PsychoUi {
-        let actions: Rc<RefCell<Vec<Action>>> = Rc::default();
+impl<A: RootAction> PsychoUi<A> {
+    fn start_as(name: &str) -> Self {
+        let actions: Rc<RefCell<Vec<A>>> = Rc::default();
         let views: Rc<RefCell<[Option<JsFn>; VIEWS.len()]>> = Rc::default();
         let script = Script::with_options(name, sources(), options(actions.clone(), views.clone()));
         #[cfg(feature = "psycho-dev")]
@@ -162,11 +165,6 @@ impl PsychoUi {
     /// Renders the exported view `name` with `model`, rebuilt only when the model, the script
     /// or the appearance changed. The model becomes a JS value only on a miss.
     pub fn render<M: Serialize + Hash>(&self, name: &'static str, model: &M, p: &Palette) -> El {
-        self.render_in::<State, M>(name, model, p)
-    }
-
-    /// [`render`](Self::render) in a window whose state is `S`: the Settings window's views.
-    pub fn render_in<S: 'static, M: Serialize + Hash>(&self, name: &'static str, model: &M, p: &Palette) -> El {
         let index = VIEWS.iter().position(|v| *v == name).expect("a view listed in VIEWS");
         let Some(f) = self.views.borrow()[index].clone() else {
             let why = self.script.error().map_or_else(|| format!("psycho/init.tsx exports no {name}"), |e| e.message);
@@ -184,41 +182,27 @@ impl PsychoUi {
         };
         let mut hasher = std::hash::DefaultHasher::new();
         model.hash(&mut hasher);
-        let result = self
-            .script
-            .render_fn_with::<S>(name, hasher.finish(), p.dark, &f, |ctx| vec![Data::from_json(&json).to_val(ctx)]);
+        let result = self.script.render_fn_with::<A::Window>(name, hasher.finish(), p.dark, &f, |ctx| {
+            vec![Data::from_json(&json).to_val(ctx)]
+        });
         #[cfg(feature = "psycho-dev")]
         dev::note_reload_rendered(&self.script);
         match result {
             Ok(Some(el)) => el,
             // A view that returns nothing leaves a blank page, which says nothing. Say so.
             Ok(None) => failure(name, "it drew nothing", p),
-            Err(err) => self.script.error_card::<S>(&err, p.dark),
+            Err(err) => self.script.error_card::<A::Window>(&err, p.dark),
         }
     }
 
     /// Runs due script tasks and the actions they asked for. True when anything ran.
-    pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
-        let ran = s.psycho.script.poll(now, tx);
-        #[cfg(feature = "psycho-dev")]
-        if let Some(notice) = dev::check(&s.psycho.script) {
-            s.notice = Some(notice);
-        }
-        let pending: Vec<Action> = s.psycho.actions.borrow_mut().drain(..).collect();
+    pub fn poll(w: &mut A::Window, now: f64, tx: &mut Tx) -> bool {
+        let ran = A::psycho(w).script.poll(now, tx);
+        A::polled(w);
+        let pending: Vec<A> = A::psycho(w).actions.borrow_mut().drain(..).collect();
         let acted = !pending.is_empty();
         for action in pending {
-            apply(s, action, Some(tx));
-        }
-        ran || acted
-    }
-
-    /// [`poll`](Self::poll) for the Settings window.
-    pub fn poll_settings(w: &mut crate::settings::Settings, now: f64, tx: &mut Tx) -> bool {
-        let ran = w.psycho.script.poll(now, tx);
-        let pending: Vec<Action> = w.psycho.actions.borrow_mut().drain(..).collect();
-        let acted = !pending.is_empty();
-        for action in pending {
-            settings::apply(w, action, Some(tx));
+            action.apply(w, Some(tx));
         }
         ran || acted
     }

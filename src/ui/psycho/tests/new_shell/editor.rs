@@ -188,11 +188,13 @@ fn the_box_menu_has_the_editors_and_the_tools() {
 /// The buttons act only on the box the header shows.
 #[test]
 fn an_action_for_another_box_does_nothing() {
-    for kind in [r#""editorMenu""#, r#""toolsMenu""#, r#""openEditor","editor":"vscode""#] {
+    for op in [r#""editorMenu""#, r#""toolsMenu""#, r#""openEditor","editor":"vscode""#] {
         let mut rt = at(lab_box("demo-ui", &[Editor::VSCode]), 1320.0);
-        let action = json_action(&format!(r#"{{"type":{kind},"key":{{"host":"demo","box":"demo-api"}}}}"#));
+        let action = json_action(&format!(
+            r#"{{"type":"workspace","action":{{"op":{op},"key":{{"host":"demo","box":"demo-api"}}}}}}"#
+        ));
         rt.update(|s, tx| apply(s, action, Some(tx)));
-        assert!(rt.popup_menu().is_none() && rt.state.editor.intent.is_none(), "{kind}");
+        assert!(rt.popup_menu().is_none() && rt.state.editor.intent.is_none(), "{op}");
     }
 }
 

@@ -3,15 +3,14 @@
 //!
 //! Rust decides what Details shows: which ports belong to which service, what is disabled, the
 //! facts and their order. [`model`] hands the script that as an [`InspectorModel`], and the
-//! script only lays it out. Its requests come back as [`Action`]s and [`apply`] runs them.
+//! script only lays it out. Its requests come back as [`ServicesAction`]s and [`apply`] runs them.
 
-use super::Action;
 use crate::app::{Host, State};
 use crate::features::services::{Forward, ReportedPort, Slot};
 use crate::model::Sandbox;
 use crate::theme::Palette;
 use rune::{El, Tx};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Hash, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
@@ -224,14 +223,38 @@ fn services(s: &State, h: &Host, b: &Sandbox, slot: Slot) -> ServicesModel {
     }
 }
 
+/// What a script may ask of a box's services and ports (`Action::Services`, and the task rail's own
+/// through `TasksAction::Services`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
+pub enum ServicesAction {
+    Refresh {},
+    ReconnectPorts {},
+    OpenDesktop {},
+    /// Opens an HTTP or HTTPS port in the browser, with the scheme its forward reports.
+    OpenPort {
+        port: u16,
+        udp: bool,
+    },
+    PortMenu {
+        port: u16,
+        udp: bool,
+    },
+    CopyAddress {
+        port: u16,
+        udp: bool,
+    },
+}
+
 /// Runs one inspector action against the selected box, re-checking what the Rust view would
 /// have disabled. `tx` is `None` only when an action arrives outside a UI transaction (a script
 /// task); actions that need one (open, menu, copy) are then dropped.
-pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
+pub fn apply(s: &mut State, action: ServicesAction, tx: Option<&mut Tx>) {
     apply_services(s, Slot::Workspace, action, tx)
 }
 
-pub(super) fn apply_services(s: &mut State, slot: Slot, action: Action, tx: Option<&mut Tx>) {
+pub(super) fn apply_services(s: &mut State, slot: Slot, action: ServicesAction, tx: Option<&mut Tx>) {
     let Some(target) = s.service_target(slot).cloned() else { return };
     let live = s
         .host(&target.host)
@@ -245,18 +268,25 @@ pub(super) fn apply_services(s: &mut State, slot: Slot, action: Action, tx: Opti
     let can_open = current && !s.is_demo() && session.is_available();
     let forward = |key| current.then(|| session.ports().find(|f| f.report.key() == key)).flatten();
     match action {
-        Action::RefreshServices {} if !(current && session.reading()) => s.refresh_services_in(slot),
-        Action::ReconnectPorts {} if !(current && session.finding()) => {
-            s.desktops.close(&target);
-            s.reconnect_ports_in(slot);
+        ServicesAction::Refresh {} => {
+            if !(current && session.reading()) {
+                s.refresh_services_in(slot);
+            }
         }
-        Action::OpenDesktop {}
-            if current && !s.desktops.is_opening() && session.ports().any(|f| f.report.is_desktop()) =>
-        {
-            s.open_desktop_in(slot, target);
+        ServicesAction::ReconnectPorts {} => {
+            if !(current && session.finding()) {
+                s.desktops.close(&target);
+                s.reconnect_ports_in(slot);
+            }
         }
-        Action::OpenPort { port, udp } if can_open => {
+        ServicesAction::OpenDesktop {} => {
+            if current && !s.desktops.is_opening() && session.ports().any(|f| f.report.is_desktop()) {
+                s.open_desktop_in(slot, target);
+            }
+        }
+        ServicesAction::OpenPort { port, udp } => {
             let scheme = forward((port, udp))
+                .filter(|_| can_open)
                 // The viewer shows a desktop served over HTTP; one over HTTPS opens in the browser.
                 .filter(|f| !(f.report.is_desktop() && f.report.protocol() == "http"))
                 .map(|f| f.report.protocol())
@@ -265,17 +295,17 @@ pub(super) fn apply_services(s: &mut State, slot: Slot, action: Action, tx: Opti
                 s.open_service_port_in(slot, &target, (port, udp), scheme, tx);
             }
         }
-        Action::PortMenu { port, udp } if can_open => {
-            if let (Some(tx), Some(forward)) = (tx, forward((port, udp)).filter(|f| f.report.protocol() == "tcp")) {
+        ServicesAction::PortMenu { port, udp } => {
+            let forward = forward((port, udp)).filter(|f| can_open && f.report.protocol() == "tcp");
+            if let (Some(tx), Some(forward)) = (tx, forward) {
                 let at = tx.press_point().map_or((0.0, 0.0), |p| (p.x, p.y));
                 crate::ui::services::port_menu_in(s, slot, (port, udp), forward.address(), at, tx);
             }
         }
-        Action::CopyAddress { port, udp } => {
+        ServicesAction::CopyAddress { port, udp } => {
             if let (Some(tx), Some(forward)) = (tx, forward((port, udp))) {
                 tx.copy(forward.address());
             }
         }
-        _ => {}
     }
 }

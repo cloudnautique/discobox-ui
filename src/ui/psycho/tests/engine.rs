@@ -211,20 +211,69 @@ fn psycho_views_use_kit_components() {
 
 #[test]
 fn actions_are_a_fixed_list() {
-    assert_eq!(Action::decode(&json(r#"{"type":"toggleDetails"}"#)), Ok(Action::ToggleDetails {}));
     assert_eq!(
-        Action::decode(&json(r#"{"type":"openPort","port":8080,"udp":false}"#)),
-        Ok(Action::OpenPort { port: 8080, udp: false })
+        Action::decode(&json(r#"{"type":"workspace","action":{"op":"toggleDetails"}}"#)),
+        Ok(Action::Workspace { action: WorkspaceAction::ToggleDetails {} })
+    );
+    assert_eq!(
+        Action::decode(&json(r#"{"type":"services","action":{"op":"openPort","port":8080,"udp":false}}"#)),
+        Ok(Action::Services { action: ServicesAction::OpenPort { port: 8080, udp: false } })
     );
     for refused in [
-        r#"{"type":"toggleDetails","section":"settings"}"#,
+        r#"{"type":"workspace","action":{"op":"toggleDetails","section":"settings"}}"#,
         r#"{"type":"archiveBox"}"#,
-        r#"{"type":"openPort","port":8080,"udp":false,"scheme":"https"}"#,
-        r#"{"type":"copyAddress","port":70000,"udp":false}"#,
-        r#"{"type":"copyAddress","port":80}"#,
+        r#"{"type":"services","action":{"op":"openPort","port":8080,"udp":false,"scheme":"https"}}"#,
+        r#"{"type":"services","action":{"op":"copyAddress","port":70000,"udp":false}}"#,
+        r#"{"type":"services","action":{"op":"copyAddress","port":80}}"#,
         // A unit variant would accept this; the empty-struct variants refuse it.
-        r#"{"type":"toggleDetails","box":"demo-ui"}"#,
+        r#"{"type":"workspace","action":{"op":"toggleDetails","box":"demo-ui"}}"#,
         r#""toggleDetails""#,
+    ] {
+        assert!(Action::decode(&json(refused)).is_err(), "{refused} decoded");
+    }
+}
+
+/// Each window decodes its own areas and refuses the other's, in either direction.
+#[test]
+fn a_window_refuses_the_other_windows_actions() {
+    let main = json(r#"{"type":"workspace","action":{"op":"toggleDetails"}}"#);
+    assert!(Action::decode(&main).is_ok());
+    assert!(SettingsAction::decode(&main).is_err());
+    for settings in [
+        r#"{"type":"identity","action":{"op":"addApp"}}"#,
+        r#"{"type":"page","action":{"op":"setTheme","theme":"dark"}}"#,
+        r#"{"type":"connections","action":{"op":"add"}}"#,
+        r#"{"type":"catalog","action":{"op":"refresh"}}"#,
+        r#"{"type":"harnessWindow","action":{"op":"review"}}"#,
+        r#"{"type":"keybindings","action":{"op":"save"}}"#,
+    ] {
+        assert!(SettingsAction::decode(&json(settings)).is_ok(), "{settings} refused");
+        assert!(Action::decode(&json(settings)).is_err(), "{settings} decoded in the main window");
+    }
+}
+
+/// Every area's enum is tagged `op` and refuses another area's action, an unknown one and fields it
+/// doesn't have.
+#[test]
+fn areas_are_strict_and_share_one_tag() {
+    for good in [
+        r#"{"type":"onboarding","action":{"op":"start"}}"#,
+        r#"{"type":"github","action":{"op":"choose","choice":"none"}}"#,
+        r#"{"type":"harness","action":{"op":"signInSave"}}"#,
+        r#"{"type":"approvals","action":{"op":"inbox"}}"#,
+        r#"{"type":"boxes","action":{"op":"selectAll"}}"#,
+        r#"{"type":"shell","action":{"op":"review","host":"demo","kind":"trust","id":"x"}}"#,
+    ] {
+        assert!(Action::decode(&json(good)).is_ok(), "{good} refused");
+    }
+    for refused in [
+        r#"{"type":"onboarding","action":{"kind":"start"}}"#,
+        r#"{"type":"shell","action":{"what":"home"}}"#,
+        r#"{"type":"shell","action":{"op":"selectAll"}}"#,
+        r#"{"type":"boxes","action":{"op":"selectAll","all":true}}"#,
+        r#"{"type":"boxes","action":{"op":"selectAll"},"extra":1}"#,
+        r#"{"type":"boxes"}"#,
+        r#"{"type":"tasks","action":{"op":"services","pane":"p","action":{"op":"toggleFiles"}}}"#,
     ] {
         assert!(Action::decode(&json(refused)).is_err(), "{refused} decoded");
     }

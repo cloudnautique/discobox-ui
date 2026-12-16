@@ -2,7 +2,7 @@
 // Stop and Clear Caches confirmations. Rust builds the model (src/ui/psycho/pool.rs), keeps the
 // modal sheet around it, the pool and sort menus, and the Network & Trust page with its text
 // fields. Copy is verbatim from the Rust view this replaced.
-import { dispatch } from "@app";
+import { send } from "../send";
 import type { Child, Color } from "@rune/ui";
 import type { PoolBox, PoolConfirmModel, PoolHealth, PoolModel, PoolSheetModel } from "../model";
 import { CALLOUT, CALLOUT_SEMIBOLD, CAPTION, Label } from "../kit/text";
@@ -47,7 +47,7 @@ function BoxRow({ b }: { b: PoolBox }) {
     <semantics checked={b.selected}>
       <col key={`pool-box-${b.id}`} gap={6} pad={10} fill={b.selected ? "selection" : "chrome"} radius={6}
         role="checkbox" label={label} focusable={b.running} disabled={!b.running}
-        onPress={() => dispatch({ type: "togglePoolBox", id: b.id })}>
+        onPress={() => send.pool({ op: "toggleBox", id: b.id })}>
         <row gap={8} align="center">
           <text {...CALLOUT_SEMIBOLD} truncate grow={1}>{b.title}</text>
           <text {...CAPTION} truncate w={166}>{b.lead ?? "—"}</text>
@@ -72,11 +72,11 @@ function Inventory({ m, pool, tail }: { m: PoolSheetModel; pool: PoolModel; tail
     <col w="full" gap={11}>
       <row gap={8} align="center">
         <Button key="select-pool" title={`Pool · ${pool.label}…`} disabled={!ready}
-          onPress={() => dispatch({ type: "poolMenu" })} />
+          onPress={() => send.pool({ op: "menu" })} />
         <Button key="pool-network" title="Network & Trust…" disabled={!ready}
-          onPress={() => dispatch({ type: "poolNetwork" })} />
+          onPress={() => send.pool({ op: "network" })} />
         <spacer />
-        <Button key="pool-sort" title={`Sort by ${m.sort}…`} onPress={() => dispatch({ type: "poolSortMenu" })} />
+        <Button key="pool-sort" title={`Sort by ${m.sort}…`} onPress={() => send.pool({ op: "sortMenu" })} />
         {pool.platform !== undefined && <Note variant="caption">{pool.platform}</Note>}
       </row>
       <col gap={4}>
@@ -116,9 +116,9 @@ function Inventory({ m, pool, tail }: { m: PoolSheetModel; pool: PoolModel; tail
       {m.demo && (
         <row gap={8}>
           <Button key="pool-stop" title="Stop Selected…" disabled={!ready || !pool.canStop}
-            onPress={() => dispatch({ type: "reviewPoolStop" })} />
+            onPress={() => send.pool({ op: "reviewStop" })} />
           <Button key="pool-clear" title="Clear Caches…" disabled={!ready}
-            onPress={() => dispatch({ type: "reviewPoolClear" })} />
+            onPress={() => send.pool({ op: "reviewClear" })} />
         </row>
       )}
       {tail}
@@ -187,14 +187,14 @@ export function poolResources(_view: unknown, m: PoolSheetModel) {
       <row px={24} py={16} gap={12} align="center" fill="chrome">
         <row w="full" gap={8} align="center">
           <Button key="pool-close" title={c !== undefined ? "Cancel" : "Close"} disabled={m.busy}
-            onPress={() => dispatch({ type: "closePool" })} />
+            onPress={() => send.pool({ op: "close" })} />
           <spacer />
           {m.busy && <spinner size={14} />}
           {c !== undefined
             ? <Button variant="prominent" key="pool-confirm" title={action} disabled={!m.current}
-                onPress={() => dispatch({ type: "commitPool" })} />
+                onPress={() => send.pool({ op: "commit" })} />
             : <Button key="pool-reload" title="Refresh" disabled={m.busy || !m.current}
-                onPress={() => dispatch({ type: "refreshPool" })} />}
+                onPress={() => send.pool({ op: "refresh" })} />}
         </row>
       </row>
     </col>

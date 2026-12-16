@@ -455,7 +455,9 @@ fn a_services_press_from_an_earlier_tab_is_refused() {
     // Jobs wait, so a read that begins is seen.
     s.jobs.set_inline(false);
     let refresh = |pane: &str| {
-        json_action(&format!(r#"{{"type":"taskServices","pane":"{pane}","action":{{"type":"refreshServices"}}}}"#))
+        json_action(&format!(
+            r#"{{"type":"tasks","action":{{"op":"services","pane":"{pane}","action":{{"op":"refresh"}}}}}}"#
+        ))
     };
     assert!(!s.services_in(Slot::Task).reading());
     apply(&mut s, refresh(&first), None);

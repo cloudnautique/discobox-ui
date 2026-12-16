@@ -1,6 +1,6 @@
 // Settings ▸ Connections: this computer's name, the computers, and what the selected one offers.
 // The name field is a Rust text input (`slot`); a row's menu and the editor stay Rust.
-import { dispatch } from "@app";
+import { sendSettings } from "../send";
 import type { Child, Color, IconName } from "@rune/ui";
 import type { ConnectionRow, RowTone, SettingsModel } from "../model";
 import { CALLOUT_MEDIUM, CAPTION, Caption } from "../kit/text";
@@ -20,7 +20,7 @@ function ConnectionOption({ row, index }: { row: ConnectionRow; index: number })
   return (
     <contextMenu menu="connection" computer={row.id}>
       <SelectableRow variant="connection" key={`connection-${index}`} selected={row.selected}
-        label={row.name} onPress={() => dispatch({ type: "selectConnection", id: row.id })}>
+        label={row.name} onPress={() => sendSettings.connections({ op: "select", id: row.id })}>
         <box w={26} center>
           <icon size={18} color="text-secondary">{glyph}</icon>
         </box>
@@ -52,7 +52,7 @@ export function connections(m: SettingsModel) {
         <box grow={1} />
         <row key="connections-add" h={24} px={9} gap={5} align="center" radius={6} fill="surface" border="border"
           borderWidth={1} hover="hover" cursor="pointer" focusable role="button" label="Add Connection"
-          onPress={() => dispatch({ type: "addConnection" })}>
+          onPress={() => sendSettings.connections({ op: "add" })}>
           <icon size={12} color="text">{"plus" as const}</icon>
           <text {...CALLOUT_MEDIUM}>Add Connection</text>
         </row>
@@ -70,17 +70,17 @@ export function connections(m: SettingsModel) {
       {c.error !== undefined && <text size={12} color="warning" selectable wrap w="full">{c.error}</text>}
       <row w="full" gap={8} align="center">
         <Button key="connection-edit" title="Edit…" disabled={!c.editable} {...dim(c.editable)}
-          onPress={() => dispatch({ type: "editConnection" })} />
+          onPress={() => sendSettings.connections({ op: "edit" })} />
         <Button key="connection-remove" title="Remove…" disabled={!c.editable} {...dim(c.editable)}
-          onPress={() => dispatch({ type: "removeConnection" })} />
+          onPress={() => sendSettings.connections({ op: "remove" })} />
         <box grow={1} />
         {c.live && selectedId(m) !== undefined && (
           <Button key="connection-disconnect" title="Disconnect"
-            onPress={() => dispatch({ type: "disconnectComputer", id: selectedId(m)! })} />
+            onPress={() => sendSettings.connections({ op: "disconnect", id: selectedId(m)! })} />
         )}
         {c.connect !== undefined && (
           <Button key="connection-connect" title={c.connect.title} variant="prominent" disabled={!c.connect.enabled}
-            {...dim(c.connect.enabled)} onPress={() => dispatch({ type: "connectComputer", id: selectedId(m)! })} />
+            {...dim(c.connect.enabled)} onPress={() => sendSettings.connections({ op: "connect", id: selectedId(m)! })} />
         )}
       </row>
       <Caption fullWidth text="Show Tasks returns to the main window and shows tasks on this computer. Other computers stay connected." />

@@ -159,7 +159,11 @@ fn a_port_that_is_gone_does_nothing() {
     let probe = |port: u16, udp: bool| {
         let mut s = lab("demo-ui");
         s.services.workspace_mut().forward_for_test(udp_port());
-        press_probe_view(s, "servicesRail", &format!("{{ type: \"railPort\", port: {port}, udp: {udp} }}"))
+        press_probe_view(
+            s,
+            "servicesRail",
+            &format!("{{ type: \"rail\", action: {{ op: \"port\", port: {port}, udp: {udp} }} }}"),
+        )
     };
     assert_eq!(probe(5173, false).take_url_requests(), ["http://127.0.0.1:5173"]);
     assert!(probe(5432, false).popup_menu().is_some());

@@ -1,13 +1,13 @@
 //! The services rail: the open box's forwarded ports, one press away while the side panel is
 //! collapsed. Drawn by `psycho/inspector/rail.tsx`; `ui::workspace` places it.
 
-use super::{Action, ShellAction, inspector};
+use super::inspector::{self, ServicesAction};
 use crate::app::{BoxRef, Host, State};
 use crate::features::services::{Forward, Slot};
 use crate::keys::{AppAction, display};
 use crate::model::Sandbox;
 use rune::{PopupAnchor, Tx};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 pub const WIDTH: f32 = 52.0;
 
@@ -91,20 +91,34 @@ pub fn menu(s: &State, key: (u16, bool), anchor: impl Into<PopupAnchor>, tx: &mu
     }
 }
 
+/// What a script may ask of the services rail (`Action::Rail`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
+pub enum RailAction {
+    /// A press on a port of the rail: Desktop opens, a web port opens in the browser, another TCP
+    /// port asks how, and a UDP port's address is copied.
+    Port { port: u16, udp: bool },
+    /// What the rail's error opens: the panel's Services.
+    Services {},
+    /// Shows the inspector in the rail's place, or tucks it again.
+    ToggleInspector {},
+}
+
 /// Runs one of the rail's actions. What a port's press does follows from its forward, never from
 /// the script; `inspector::apply` re-checks that the port may open.
-pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
+pub fn apply(s: &mut State, action: RailAction, tx: Option<&mut Tx>) {
     match action {
-        Action::RailPort { port, udp } => {
+        RailAction::Port { port, udp } => {
             let forward = s.services.workspace().ports().find(|f| f.report.key() == (port, udp));
             let Some((desktop, protocol)) = forward.map(|f| (f.report.is_desktop(), f.report.protocol().to_owned()))
             else {
                 return;
             };
             match protocol.as_str() {
-                "http" if desktop => inspector::apply(s, Action::OpenDesktop {}, tx),
-                "http" | "https" => inspector::apply(s, Action::OpenPort { port, udp }, tx),
-                _ if udp => inspector::apply(s, Action::CopyAddress { port, udp }, tx),
+                "http" if desktop => inspector::apply(s, ServicesAction::OpenDesktop {}, tx),
+                "http" | "https" => inspector::apply(s, ServicesAction::OpenPort { port, udp }, tx),
+                _ if udp => inspector::apply(s, ServicesAction::CopyAddress { port, udp }, tx),
                 // Anchored to the port, not the pointer: a key press has no pointer.
                 _ => {
                     if let (Some(tx), Some(target)) = (tx, s.service_target(Slot::Workspace)) {
@@ -114,8 +128,7 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
                 }
             }
         }
-        Action::RailServices {} => s.open_services(),
-        Action::Shell { action: ShellAction::ToggleInspector {} } => s.toggle_inspector(),
-        _ => {}
+        RailAction::Services {} => s.open_services(),
+        RailAction::ToggleInspector {} => s.toggle_inspector(),
     }
 }

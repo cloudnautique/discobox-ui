@@ -86,9 +86,9 @@ fn a_stopped_box_offers_no_new_shell() {
 /// that asks anyway makes no shell and shows none, though the box is running and could.
 #[test]
 fn a_page_without_terminals_takes_no_shell_action() {
-    let act = |s: &mut State, what: &str| {
+    let act = |s: &mut State, op: &str| {
         let text =
-            format!(r#"{{"type":"shell","action":{{"what":"{what}","key":{{"host":"demo","box":"demo-manager"}}}}}}"#);
+            format!(r#"{{"type":"statusBar","action":{{"op":"{op}","key":{{"host":"demo","box":"demo-manager"}}}}}}"#);
         apply(s, json_action(&text), None);
     };
     let shown = |s: &State| s.shell_layout().is_some_and(|l| l.selected().is_some());
@@ -186,8 +186,7 @@ fn a_held_reconnect_never_connects_another_computer() {
         assert_eq!(connection(&rt.state, id), crate::app::Connection::Disconnected, "{id}");
     }
     // The action carries the server it was drawn for: another one under the same name is left alone.
-    let reconnect =
-        |server: &str| crate::ui::psycho::ShellAction::Reconnect { host: "demo".into(), server: server.into() };
+    let reconnect = |server: &str| StatusBarAction::Reconnect { host: "demo".into(), server: server.into() };
     statusbar::apply(&mut rt.state, reconnect("another server"));
     assert_eq!(connection(&rt.state, "demo"), crate::app::Connection::Disconnected);
     statusbar::apply(&mut rt.state, reconnect(&server));
@@ -211,7 +210,7 @@ fn a_held_shells_press_never_reaches_another_box() {
     // Its action names the box too.
     apply(
         &mut rt.state,
-        json_action(r#"{"type":"shell","action":{"what":"toggleShells","key":{"host":"demo","box":"demo-ui"}}}"#),
+        json_action(r#"{"type":"statusBar","action":{"op":"toggleShells","key":{"host":"demo","box":"demo-ui"}}}"#),
         None,
     );
     assert!(rt.state.shell_layout().is_none_or(|l| l.selected().is_none()));
@@ -225,9 +224,9 @@ fn new_shell_and_shells_are_different_controls() {
     s.prefs.discobox_refresh_policy.pause_details = true;
     s.select(BoxRef::new("demo", "demo-ui"));
     s.tick(0.0);
-    let act = |s: &mut State, what: &str| {
+    let act = |s: &mut State, op: &str| {
         let text =
-            format!(r#"{{"type":"shell","action":{{"what":"{what}","key":{{"host":"demo","box":"demo-ui"}}}}}}"#);
+            format!(r#"{{"type":"statusBar","action":{{"op":"{op}","key":{{"host":"demo","box":"demo-ui"}}}}}}"#);
         apply(s, json_action(&text), None);
     };
     let shells = |s: &State| s.details.current().map_or(0, |d| d.execs().iter().filter(|e| e.is_shell()).count());

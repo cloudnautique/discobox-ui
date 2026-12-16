@@ -270,20 +270,24 @@ fn the_scripted_new_box_sheet_manages_resources_and_creates_in_the_demo() {
 #[test]
 fn new_box_actions_are_checked_again() {
     for refused in [
-        r#"{"type":"newBoxMenu"}"#,
-        r#"{"type":"newBoxMenu","picker":"project"}"#,
-        r#"{"type":"newBoxMenu","picker":"pool","id":"remote"}"#,
-        r#"{"type":"removeNewBoxSecret"}"#,
-        r#"{"type":"removeNewBoxSecret","id":-1}"#,
-        r#"{"type":"removeNewBoxSecret","id":"1"}"#,
-        r#"{"type":"closeNewBox","force":true}"#,
-        r#"{"type":"addNewBoxSecret","token":"x"}"#,
+        r#"{"type":"newBox","action":{"op":"menu"}}"#,
+        r#"{"type":"newBox","action":{"op":"menu","picker":"project"}}"#,
+        r#"{"type":"newBox","action":{"op":"menu","picker":"pool","id":"remote"}}"#,
+        r#"{"type":"newBox","action":{"op":"removeSecret"}}"#,
+        r#"{"type":"newBox","action":{"op":"removeSecret","id":-1}}"#,
+        r#"{"type":"newBox","action":{"op":"removeSecret","id":"1"}}"#,
+        r#"{"type":"newBox","action":{"op":"close","force":true}}"#,
+        r#"{"type":"newBox","action":{"op":"addSecret","token":"x"}}"#,
     ] {
         assert!(Action::decode(&json(refused)).is_err(), "{refused} decoded");
     }
     // Nothing runs without an open sheet.
     let mut s = demo("demo-ui");
-    for action in [Action::CloseNewBox {}, Action::ToggleNewBoxSecrets {}, Action::AddNewBoxSecret {}] {
+    for action in [
+        Action::NewBox { action: NewBoxAction::Close {} },
+        Action::NewBox { action: NewBoxAction::ToggleSecrets {} },
+        Action::NewBox { action: NewBoxAction::AddSecret {} },
+    ] {
         apply(&mut s, action, None);
     }
     assert!(s.new_box.is_none());
@@ -294,12 +298,12 @@ fn new_box_actions_are_checked_again() {
     let id = draft(&mut s).secrets[0].id as u32;
     draft(&mut s).creating = true;
     for action in [
-        Action::CloseNewBox {},
-        Action::ToggleNewBoxSecrets {},
-        Action::AddNewBoxSecret {},
-        Action::RemoveNewBoxSecret { id },
-        Action::ToggleNewBoxResources {},
-        Action::ManageNewBoxResources {},
+        Action::NewBox { action: NewBoxAction::Close {} },
+        Action::NewBox { action: NewBoxAction::ToggleSecrets {} },
+        Action::NewBox { action: NewBoxAction::AddSecret {} },
+        Action::NewBox { action: NewBoxAction::RemoveSecret { id } },
+        Action::NewBox { action: NewBoxAction::ToggleResources {} },
+        Action::NewBox { action: NewBoxAction::ManageResources {} },
     ] {
         apply(&mut s, action, None);
     }
@@ -310,21 +314,23 @@ fn new_box_actions_are_checked_again() {
     // A secret that isn't there is ignored, and the 16th draft is the last.
     let mut s = new_box();
     secret(&mut s, "A", "a.example.com", "t");
-    apply(&mut s, Action::RemoveNewBoxSecret { id: 99 }, None);
+    apply(&mut s, Action::NewBox { action: NewBoxAction::RemoveSecret { id: 99 } }, None);
     assert_eq!(draft(&mut s).secrets.len(), 1);
     for _ in 0..20 {
-        apply(&mut s, Action::AddNewBoxSecret {}, None);
+        apply(&mut s, Action::NewBox { action: NewBoxAction::AddSecret {} }, None);
     }
     assert_eq!(draft(&mut s).secrets.len(), 16);
     // Add secret is only on the open card.
     let mut s = new_box();
-    apply(&mut s, Action::AddNewBoxSecret {}, None);
+    apply(&mut s, Action::NewBox { action: NewBoxAction::AddSecret {} }, None);
     assert!(draft(&mut s).secrets.is_empty());
 
     // Menus that the button disables don't open: loading, creating, a legacy harness, no catalog.
     let opened = |s: State, picker: &str| {
         let mut rt = new_box_runtime(s);
-        let action = Action::decode(&json(&format!(r#"{{"type":"newBoxMenu","picker":"{picker}"}}"#))).unwrap();
+        let action =
+            Action::decode(&json(&format!(r#"{{"type":"newBox","action":{{"op":"menu","picker":"{picker}"}}}}"#)))
+                .unwrap();
         rt.update(|s, tx| apply(s, action, Some(tx)));
         rt.frame(rt.state.now + 0.03);
         rt.popup_menu().is_some()

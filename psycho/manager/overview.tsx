@@ -1,7 +1,7 @@
 // A manager's Overview, Reports and Jobs pages (docs/design/new-shell/SPEC.md §4), drawn from
 // src/ui/psycho/managers.rs. Reports and Jobs read files in the manager's box, which comes with
 // slice 8: until then they say they are empty. Copy is verbatim from the prototype's manager.tsx.
-import { dispatch } from "@app";
+import { send } from "../send";
 import type { JobRow, ManagerPageModel, Need, ReportRow, WorkerRow } from "../model";
 import { T } from "../kit/text";
 import { Button, Link } from "../kit/buttons";
@@ -18,7 +18,7 @@ function Banner({ n }: { n: Need }) {
       <row gap={10} align="center">
         <Dot color="accent" />
         <text size={13} weight={600} color="text" grow={1} minW={0} noWrap truncate>{`${n.boxName} is waiting for you`}</text>
-        <Button key={`banner-review-${n.id}`} variant="primary" onPress={() => dispatch({ type: "shell", action: { what: "review", host: n.host, kind: n.kind, id: n.id } })} title="Review" />
+        <Button key={`banner-review-${n.id}`} variant="primary" onPress={() => send.shell({ op: "review", host: n.host, kind: n.kind, id: n.id })} title="Review" />
       </row>
       <text {...T.caption} wrap>{n.short}</text>
     </Card>
@@ -36,9 +36,9 @@ function Worker({ w, animate }: { w: WorkerRow; animate: boolean }) {
       </row>
       <text {...T.caption} noWrap truncate>{w.sub}</text>
       <row gap={10} align="center">
-        <Link k={`worker-open-${b.key.box}`} onPress={() => dispatch({ type: "openWorker", key: b.key })}>Open task →</Link>
+        <Link k={`worker-open-${b.key.box}`} onPress={() => send.managers({ op: "openWorker", key: b.key })}>Open task →</Link>
         {w.needs > 0 && (
-          <Button key={`worker-review-${b.key.box}`} variant="primary" onPress={() => dispatch({ type: "approvals", action: { op: "reviewBox", host: b.key.host, id: b.key.box } })} title={`Review approvals (${w.needs})`} />
+          <Button key={`worker-review-${b.key.box}`} variant="primary" onPress={() => send.approvals({ op: "reviewBox", host: b.key.host, id: b.key.box })} title={`Review approvals (${w.needs})`} />
         )}
       </row>
     </Card>
@@ -59,7 +59,7 @@ function Overview({ m }: { m: ManagerPageModel }) {
       {m.filesError === undefined && <col w="full" gap={8}>
         <row w="full" gap={8} align="center">
           <text size={13} weight={600} color="text" grow={1}>Latest report</text>
-          {m.latest !== undefined && <Link k="all-reports" onPress={() => dispatch({ type: "shell", action: { what: "managerTab", tab: "reports" } })}>Open report</Link>}
+          {m.latest !== undefined && <Link k="all-reports" onPress={() => send.managers({ op: "tab", tab: "reports" })}>Open report</Link>}
         </row>
         {m.latest === undefined
           ? <Empty variant="card" title="No reports yet" />
@@ -96,7 +96,7 @@ function ReportItem({ r }: { r: ReportRow }) {
   return (
     <col key={`report-${r.path}`} w="full" px={10} py={8} gap={2} radius={8} fill={r.selected ? "selection" : "canvas"}
       border={r.selected ? "accent" : "canvas"} borderWidth={1} role="button" label={r.name} cursor="pointer" focusable
-      hover={r.selected ? "selection" : "hover"} onPress={() => dispatch({ type: "managerReport", path: r.path })}>
+      hover={r.selected ? "selection" : "hover"} onPress={() => send.managers({ op: "report", path: r.path })}>
       <text size={12} weight={r.selected ? 600 : 400} color="text" noWrap truncate>{r.name}</text>
       {r.finished !== "" && <text {...T.caption} noWrap>{r.finished}</text>}
     </col>
@@ -125,7 +125,7 @@ function Reports({ m }: { m: ManagerPageModel }) {
             <row w="full" gap={8} align="center">
               <text size={13} weight={600} color="text" grow={1} minW={0} noWrap truncate>{m.report.name}</text>
               {m.report.finished !== "" && <text {...T.caption} noWrap>{m.report.finished}</text>}
-              <Link k="report-files" onPress={() => dispatch({ type: "managerReportInFiles" })}>Open in Files</Link>
+              <Link k="report-files" onPress={() => send.managers({ op: "reportInFiles" })}>Open in Files</Link>
             </row>
           )}
           {m.report === undefined && <text {...T.caption}>Reading the report…</text>}

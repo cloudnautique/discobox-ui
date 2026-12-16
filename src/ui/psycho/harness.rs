@@ -3,12 +3,11 @@
 //! `settings` area; the window's title, subtitle and footer buttons (Save changes, Discard, Check
 //! again, Refresh saved state, Done) stay Rust (src/ui/settings/harness.rs).
 
-use super::Action;
 use crate::harness_diff;
 use crate::harness_management::Manager;
 use crate::settings::Settings;
 use rune::{PopupItem, PopupMenu, Tx};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// Which body the window shows.
@@ -463,49 +462,81 @@ fn sections(model: &HarnessModel) -> Vec<&str> {
     keys
 }
 
+/// What a script may ask of the harness window's body (`SettingsAction::HarnessWindow`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
+pub enum HarnessWindowAction {
+    ToggleSection {
+        key: String,
+    },
+    ToggleManagerDefault {},
+    MakeDefault {},
+    SourceMenu {},
+    OpenSource {},
+    /// Review changes, or Check box update after a save whose box update is pending.
+    Review {},
+    NewBox {},
+    ToggleReviewed {},
+}
+
 /// Runs a harness window action, re-checked against what the body shows.
-pub fn apply(w: &mut Settings, action: Action, tx: Option<&mut Tx>) {
+pub fn apply(w: &mut Settings, action: HarnessWindowAction, tx: Option<&mut Tx>) {
     let Some(model) = model(w) else { return };
     let overview = model.page == HarnessPage::Overview;
     let ready = !model.blocked && model.source.is_some();
     match action {
-        Action::ToggleHarnessSection { key } if sections(&model).contains(&key.as_str()) => {
-            let m = w.harness_manager.current.as_mut().expect("a harness is open");
-            m.expanded = (m.expanded.as_deref() != Some(key.as_str())).then_some(key);
+        HarnessWindowAction::ToggleSection { key } => {
+            if sections(&model).contains(&key.as_str()) {
+                let m = w.harness_manager.current.as_mut().expect("a harness is open");
+                m.expanded = (m.expanded.as_deref() != Some(key.as_str())).then_some(key);
+            }
         }
         // `toggle_harness_manager_default` also refuses a legacy harness, busy or stale.
-        Action::ToggleHarnessManagerDefault {} if overview && !model.blocked => w.toggle_harness_manager_default(),
-        Action::MakeHarnessDefault {}
-            if overview && model.details.as_ref().is_some_and(|d| d.show_make_default && d.make_default_enabled) =>
-        {
-            let id = w.harness_manager.current.as_ref().expect("a harness is open").id.clone();
-            w.make_default_harness(id);
+        HarnessWindowAction::ToggleManagerDefault {} => {
+            if overview && !model.blocked {
+                w.toggle_harness_manager_default();
+            }
         }
-        Action::HarnessSourceMenu {} if overview && !model.blocked && model.has_sources => {
-            if let Some(tx) = tx {
+        HarnessWindowAction::MakeDefault {} => {
+            if overview && model.details.as_ref().is_some_and(|d| d.show_make_default && d.make_default_enabled) {
+                let id = w.harness_manager.current.as_ref().expect("a harness is open").id.clone();
+                w.make_default_harness(id);
+            }
+        }
+        HarnessWindowAction::SourceMenu {} => {
+            if overview
+                && !model.blocked
+                && model.has_sources
+                && let Some(tx) = tx
+            {
                 source_menu(w, tx);
             }
         }
-        Action::OpenHarnessSource {} => {
+        HarnessWindowAction::OpenSource {} => {
             let enabled = if overview { ready } else { model.page == HarnessPage::Review && !model.blocked };
             if enabled {
                 w.open_harness_source();
             }
         }
-        // Review changes, or Check box update after a save whose box update is pending.
-        Action::ReviewHarness {} => {
+        HarnessWindowAction::Review {} => {
             let pending = model.receipt == Some(Receipt::SavedHandoffPending);
             if overview && !model.blocked && (ready && !model.legacy || pending) {
                 w.review_harness();
             }
         }
         // `new_box_for_managed_harness` also refuses anything but the demo.
-        Action::NewBoxForHarness {} if overview && !model.blocked && !model.legacy => w.new_box_for_managed_harness(),
-        Action::ToggleHarnessReviewed {} if !model.blocked && model.review.as_ref().is_some_and(|r| r.can_save) => {
-            let m = w.harness_manager.current.as_mut().expect("a harness is open");
-            m.reviewed = !m.reviewed;
+        HarnessWindowAction::NewBox {} => {
+            if overview && !model.blocked && !model.legacy {
+                w.new_box_for_managed_harness();
+            }
         }
-        _ => {}
+        HarnessWindowAction::ToggleReviewed {} => {
+            if !model.blocked && model.review.as_ref().is_some_and(|r| r.can_save) {
+                let m = w.harness_manager.current.as_mut().expect("a harness is open");
+                m.reviewed = !m.reviewed;
+            }
+        }
     }
 }
 

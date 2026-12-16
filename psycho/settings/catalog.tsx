@@ -1,7 +1,7 @@
 // Settings ▸ Harnesses and Credentials: the selected computer's catalog. The search field is a
 // Rust text input (`slot`); the computer menu, the harness window and the credential sheet stay
 // Rust, and deleting or rotating is confirmed there.
-import { dispatch } from "@app";
+import { sendSettings } from "../send";
 import type { Child } from "@rune/ui";
 import type { CatalogPage, CredentialMode, SettingsModel } from "../model";
 import { Line } from "../kit/form";
@@ -27,9 +27,9 @@ function rows(m: SettingsModel, c: CatalogPage): Child[] {
               <text {...CAPTION}>Default</text>
             ) : (
               <Button key={`default-${h.id}`} title="Make Default" disabled={c.busy || !h.canDefault}
-                onPress={() => dispatch({ type: "makeDefaultHarness", id: h.id })} />
+                onPress={() => sendSettings.catalog({ op: "makeDefaultHarness", id: h.id })} />
             )}
-            <Button key={`manage-${h.id}`} title="Manage…" onPress={() => dispatch({ type: "manageHarness", id: h.id })} />
+            <Button key={`manage-${h.id}`} title="Manage…" onPress={() => sendSettings.catalog({ op: "manageHarness", id: h.id })} />
           </row>
         } />
     ));
@@ -40,7 +40,7 @@ function rows(m: SettingsModel, c: CatalogPage): Child[] {
         <row gap={6} align="center">
           {CREDENTIAL_ACTIONS.filter(([mode]) => mode !== "rotate" || cred.rotatable).map(([mode, title]) => (
             <Button key={title} title={title} disabled={c.busy}
-              onPress={() => dispatch({ type: "openCredential", id: cred.id, mode })} />
+              onPress={() => sendSettings.catalog({ op: "openCredential", id: cred.id, mode })} />
           ))}
         </row>
       } />
@@ -52,7 +52,7 @@ export function catalog(m: SettingsModel): Child[] {
   const harnesses = m.page === "harnesses";
   const content: Child[] = [
     <row>
-      <Button variant="menu" key="catalog-computer" title={c.computer} onPress={() => dispatch({ type: "catalogComputerMenu" })} />
+      <Button variant="menu" key="catalog-computer" title={c.computer} onPress={() => sendSettings.catalog({ op: "computerMenu" })} />
     </row>,
     <text size={12} color="text-secondary">
       {harnesses
@@ -83,7 +83,7 @@ export function catalog(m: SettingsModel): Child[] {
   content.push(
     <row w="full">
       <box grow={1} />
-      <Button key="refresh-catalog" title="Refresh" disabled={c.busy} onPress={() => dispatch({ type: "refreshCatalog" })} />
+      <Button key="refresh-catalog" title="Refresh" disabled={c.busy} onPress={() => sendSettings.catalog({ op: "refresh" })} />
     </row>,
   );
   return content;

@@ -95,7 +95,7 @@ fn content(w: &Settings, p: &Palette, height: f32) -> El {
         "Login and configuration".into()
     };
     let body = match crate::ui::psycho::harness::model(w) {
-        Some(model) => w.psycho.render_in::<Settings, _>("harnessBody", &model, p),
+        Some(model) => w.psycho.render("harnessBody", &model, p),
         None => el(),
     };
     confirmation(

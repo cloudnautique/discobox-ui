@@ -1,8 +1,6 @@
 //! Settings ▸ Credentials' GitHub section, drawn by `psycho/settings/github.tsx`.
 
-use super::Action;
 use crate::features::github::accounts::{Accounts, Flow, Kind, Setup, Status};
-use crate::features::github::settings::GithubStep;
 use crate::prefs::GithubApp;
 use crate::settings::Settings;
 use serde::Serialize;
@@ -461,38 +459,4 @@ pub fn model(w: &Settings, animate: bool) -> GithubModel {
         ]),
         error: ids.error().map(str::to_owned),
     }
-}
-
-pub fn apply(w: &mut Settings, action: Action) {
-    let step = match action {
-        Action::IdentityConnect { bot } => GithubStep::Connect { bot },
-        Action::IdentityReconnect { id, scope } => GithubStep::Reconnect(id, scope),
-        Action::IdentityOpenDevice {} => GithubStep::OpenDevice,
-        Action::IdentityApprove {} => GithubStep::Approve,
-        Action::IdentityCancel {} => GithubStep::Cancel,
-        Action::IdentityAddToken {} => GithubStep::TokenForm,
-        Action::IdentitySaveToken {} => GithubStep::SaveToken,
-        Action::IdentityBreak {} => GithubStep::Break,
-        Action::IdentityAppStep {} => GithubStep::App,
-        Action::IdentityAppReset {} => GithubStep::StartOver,
-        Action::IdentityAddApp {} => GithubStep::AddApp,
-        Action::IdentityUseExisting {} => GithubStep::UseExisting,
-        Action::IdentityAddExisting {} => GithubStep::AddExisting,
-        Action::IdentityToggleExistingOrg {} => GithubStep::ExistingOrg,
-        Action::IdentityCloseCard {} => GithubStep::CloseCard,
-        Action::IdentityTogglePublic {} => GithubStep::TogglePublic,
-        Action::IdentityToggleAdmin {} => GithubStep::ToggleAdmin,
-        Action::IdentityContinueApp { client_id } => GithubStep::ContinueApp(client_id),
-        Action::IdentityRemoveApp { client_id } => GithubStep::RemoveApp(client_id),
-        Action::IdentitySetUpAgain { client_id } => GithubStep::SetUpAgain(client_id),
-        Action::IdentityCheckAgain { client_id } => GithubStep::CheckAgain(client_id),
-        Action::IdentityConnectWith { client_id, bot, again, scope, login, question } => {
-            GithubStep::ConnectWith { client_id, bot, again, scope, login, question }
-        }
-        Action::IdentityOpenSettings {} => GithubStep::OpenSettings,
-        Action::IdentityOpenInstall {} => GithubStep::OpenInstall,
-        Action::IdentityRemove { id, scope } => GithubStep::Remove(id, scope),
-        _ => return,
-    };
-    w.github_step(step);
 }

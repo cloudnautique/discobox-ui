@@ -400,7 +400,7 @@ pub fn poll(w: &mut Settings, now: f64, tx: &mut Tx) -> bool {
     if std::mem::take(&mut w.fit_pending) {
         crate::window_fit::apply(tx, if w.is_harness_window { (760.0, 700.0) } else { (640.0, 680.0) }, (560.0, 480.0));
     }
-    let changed = w.tick() | crate::ui::psycho::PsychoUi::poll_settings(w, now, tx);
+    let changed = w.tick() | crate::ui::psycho::PsychoUi::<crate::ui::psycho::SettingsAction>::poll(w, now, tx);
     let title = if w.is_harness_window {
         w.harness_manager.current.as_ref().map_or_else(|| "Harness".into(), |m| m.name.clone())
     } else {

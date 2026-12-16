@@ -2,15 +2,15 @@
 //! family's issue and pull request links and a card for each task box. The rail's frame and what a
 //! task shows (terminal, files, changes, services) are `ui::task_rail`'s.
 
-use super::TasksAction;
 use super::boxes::{BoxKey, Light};
+use super::inspector::{self, ServicesAction};
 use crate::app::{BoxRef, State};
 use crate::features::boxes::Action as BoxAction;
 use crate::features::task_rail::{Pane, TaskTab};
 use crate::ui::bound::suffix;
 use crate::work::{self, Family};
 use rune::Tx;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// An issue or pull request of a piece of work, opened in the browser.
 #[derive(Clone, Debug, Hash, Serialize)]
@@ -182,15 +182,65 @@ pub fn escape(s: &mut State, tx: &mut Tx) -> bool {
     true
 }
 
+/// What a script may ask of the task rail (`Action::Tasks`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
+pub enum TasksAction {
+    /// The header's *Show tasks* / *Hide tasks*.
+    Toggle {},
+    Close {},
+    /// *Maximize agent*, and *Restore agent layout* in the header.
+    Maximize {},
+    Open {
+        key: BoxKey,
+    },
+    /// An issue or pull request the list shows.
+    Link {
+        url: String,
+    },
+    /// *Tasks*: from the open task back to the list.
+    Back {},
+    Tab {
+        tab: TaskTab,
+    },
+    Reload {},
+    /// *Start Box* for the open task, naming the one it was drawn for.
+    Start {
+        key: BoxKey,
+    },
+    /// *Review approvals*, likewise.
+    Review {
+        key: BoxKey,
+    },
+    /// A press in the rail's Services tab; `pane` is the tab it was drawn for.
+    Services {
+        pane: String,
+        action: ServicesAction,
+    },
+}
+
 /// Runs a task rail action. Everything but the header's two buttons needs the rail on screen.
 pub fn apply(s: &mut State, action: TasksAction, tx: Option<&mut Tx>) {
+    // These three don't depend on the rail showing.
+    let hidden = !s.task_rail_visible();
     match action {
-        TasksAction::Toggle {} => return s.toggle_task_rail(),
-        TasksAction::Maximize {} => return s.toggle_focus_mode(),
-        _ if !s.task_rail_visible() => return,
-        _ => {}
-    }
-    match action {
+        TasksAction::Toggle {} => s.toggle_task_rail(),
+        TasksAction::Maximize {} => s.toggle_focus_mode(),
+        TasksAction::Services { pane, action } => {
+            if s.task_services_key().as_deref() == Some(pane.as_str()) {
+                inspector::apply_services(s, crate::features::services::Slot::Task, action, tx);
+            }
+        }
+        TasksAction::Close {}
+        | TasksAction::Open { .. }
+        | TasksAction::Link { .. }
+        | TasksAction::Back {}
+        | TasksAction::Tab { .. }
+        | TasksAction::Reload {}
+        | TasksAction::Start { .. }
+        | TasksAction::Review { .. }
+            if hidden => {}
         TasksAction::Close {} => s.close_task_rail(),
         TasksAction::Open { key } => {
             s.open_task(key.as_ref());
@@ -215,6 +265,5 @@ pub fn apply(s: &mut State, action: TasksAction, tx: Option<&mut Tx>) {
         TasksAction::Reload {} => s.read_task_pane(),
         TasksAction::Start { key } => s.start_task(&key.as_ref()),
         TasksAction::Review { key } => s.review_task_approvals(&key.as_ref()),
-        TasksAction::Toggle {} | TasksAction::Maximize {} => {}
     }
 }

@@ -11,13 +11,14 @@ view, and what has moved so far.
 Rust model types (src/ui/psycho/<view>.rs)
   ├─ serde Serialize ──► Data::from_json ──► the JS object passed to <view>(view, model)
   ├─ ts-rs (tests) ────► psycho/model.ts ───► tsc -p psycho checks the .tsx files
-  └─ serde Deserialize ◄─ Action::decode ◄─── dispatch({ type: "…", … }) from "@app"
+  └─ serde Deserialize ◄─ RootAction::decode ◄ send.<area>({ op: "…", … }) from psycho/send.ts
 ```
 
 - **Rust keeps state and logic.** A scripted view gets a typed snapshot of what it shows and
   lays it out. It never holds a reference into `State`.
-- **Requests are an allowlist.** `dispatch` decodes into `Action` (`src/ui/psycho/model.rs`) or
-  throws a `TypeError`. The view's `apply` runs it in the same transaction and checks again
+- **Requests are an allowlist.** `dispatch` decodes into the window's root action (`Action`, or
+  `SettingsAction` for the Settings and harness windows; `src/ui/psycho/action.rs`) or throws a
+  `TypeError`. The area's `apply` runs it in the same transaction and checks again
   whatever the view disables: a script's `disabled` is presentation, not permission. Anything
   security-relevant is derived in Rust, not taken from the script: `openPort` names a port, and
   the URL scheme comes from that port's forward.
@@ -169,8 +170,11 @@ model type and its actions:
   one-line Rust change; anything inside an area is free. Area models are built once per state
   revision and shared by every slot that frame, so a broad model costs one build, and each
   view still rebuilds only when its areas' hashes change.
-- **Actions stay one flat `Action` enum**, grouped by area in `model.rs`, with
-  `deny_unknown_fields`, so `model.ts` stays one union and tsc catches a misspelt request.
+- **Each area owns its actions.** `<Area>Action` sits beside the area's model and the `apply`
+  that matches every variant (no `_ =>` arm), tagged `op` with `deny_unknown_fields`. The root
+  enum only names the areas, one root per window, so a Settings action can't decode in the main
+  window. A script sends one with `send.<area>({ op: "…" })` (`sendSettings` in the Settings and
+  harness windows), and tsc catches a misspelt request.
 - **Tests per area**: each action's refusals (a key that doesn't resolve, an unavailable box
   action, the demo), and `scene_*` tests per view.
 
@@ -178,12 +182,24 @@ model type and its actions:
 `virtualList`), then `services` and `usage` folded into the area layout, then `settings` with its pages, then the New box sheet (its text inputs as host
 nodes).
 
+## Adding an action
+
+1. Add the variant to its area's enum (`PoolAction` in `pool.rs`, or the feature's own, such as
+   `GithubAction`). Without data it is an empty struct, `Close {}`: serde lets a unit variant
+   ignore extra fields.
+2. Handle it in that area's `apply`, which must compile without a catch-all arm. Name the target by
+   key and check again what the view disables.
+3. Run `cargo test` (regenerates `model.ts`) and call `send.<area>({ op: "close" })` from the TSX.
+
+Only a **new area** touches shared files: one line in `Action` or `SettingsAction` and one in its
+`apply` (`src/ui/psycho/action.rs`), and one sender in `psycho/send.ts`.
+
 ## Porting a view
 
 1. Add the model types and a `model(s, …)` builder in `src/ui/psycho/<view>.rs`, deriving
    `Serialize` + `Hash` and `ts_rs::TS` under `cfg_attr(test, …)` with
-   `export_to = "../psycho/model.ts"`. Add its requests to `Action` and an `apply` that
-   re-checks them.
+   `export_to = "../psycho/model.ts"`. Add its requests as the
+   area's action enum, with an `apply` that re-checks them (above).
 2. Write `psycho/<view>/view.tsx`, export it from `psycho/init.tsx` and add it to `VIEWS`. Keep
    UI copy verbatim from the Rust view.
 3. Route the call site through `s.psycho.render(…)`, with the Rust view drawn instead while
@@ -205,8 +221,8 @@ Order from the spike report: read-mostly views first.
 | Details and Services (the panel's sections) | `psycho/inspector/`, `psycho/panel/` | ✅ Scripted. The classic inspector view is removed; its models feed the panel. The services rail is `psycho/inspector/rail.tsx`. |
 | Commands sheet | `psycho/commands/sheet.tsx` | ✅ Scripted (`commands.rs`). Moved at pixel and accessibility parity in 3 scenes; the Rust lists are removed. The sheet frame and its Done button (the default button) stay Rust. |
 | Pool resources sheet | `psycho/pool/sheet.tsx` | ✅ Scripted. Moved at pixel and accessibility parity in 15 scenes (running and stopped boxes, a selected box, sorted, Stop and Clear Caches confirmations, busy, reading, no pools, error and notice, reconnected, outside the demo with an unplaced box; light and dark); the Rust view is removed. The modal sheet, the pool and sort menus, and the Network & Trust page (it edits text) stay Rust. |
-| Settings window (all tabs, the tab bar, the connection editor, remove dialog and credential sheet) and harness window | `psycho/settings/` | ✅ Scripted on the `settings` area, in the Settings window's own script (`PsychoUi::start_settings`, `render_in::<Settings>`). Moved at pixel and accessibility parity in 15 scenes, dark and light; the Rust pages are removed. Switches are a Rust host node (`switch`). Text fields (Keybindings, the computer name) are Rust elements handed to the script for each render (`slot`, `psycho::with_slots`), with their text, caret and focus in the model hash. A connection's menu is a Rust popup (`contextMenu menu="connection"`). The tab bar is scripted too (`psycho/settings/tabs.tsx`, 3 more scenes); its window drag stays Rust. The connection editor and the remove dialog are scripted (`psycho/settings/sheets.tsx`, 6 more scenes) inside Rust sheet frames, whose footers keep the default buttons (Save, Remove). Harnesses and Credentials are scripted too (`psycho/settings/catalog.tsx`, 5 more scenes): every tab is a TSX page. The credential sheet's body (details, route editor, save review, rotation, deletion) is scripted too (`psycho/settings/credential.tsx`, 13 more scenes, and the Rust body is removed); its title, every footer button and the token's secure field stay Rust, and the token is never in the model or its hash. The harness window's body (saved login, configuration, new box defaults, saving from a box, the review with its file comparison, and the discard confirmation) is scripted too (`psycho/settings/harness.tsx` on `harness.rs`, 15 more scenes, and the Rust body is removed); its title, subtitle and footer (Save changes, Discard changes, Check again, Refresh saved state, Done) stay Rust, and the source box menu is a Rust popup. |
-| New box sheet | `psycho/newbox/view.tsx` | ✅ Scripted (`new_box.rs`). Moved at pixel and accessibility parity in 48 scenes plus three window sizes (light and dark, every pool health level, harness choices, repository, a long prompt, manager access, secrets, validation errors, loading and creating); the Rust view is removed. The modal frame, the text fields (repository, prompt, each secret's three, as `slot`s with their text, caret and focus in the model hash) and the Create button (the default button) stay Rust. The five menus are Rust popups opened by `newBoxMenu`. A secret's token is never in the model or its hash. Creating a box is demo-only. |
+| Settings window (all tabs, the tab bar, the connection editor, remove dialog and credential sheet) and harness window | `psycho/settings/` | ✅ Scripted on the `settings` area, in the Settings window's own script (`PsychoUi::start_settings`). Moved at pixel and accessibility parity in 15 scenes, dark and light; the Rust pages are removed. Switches are a Rust host node (`switch`). Text fields (Keybindings, the computer name) are Rust elements handed to the script for each render (`slot`, `psycho::with_slots`), with their text, caret and focus in the model hash. A connection's menu is a Rust popup (`contextMenu menu="connection"`). The tab bar is scripted too (`psycho/settings/tabs.tsx`, 3 more scenes); its window drag stays Rust. The connection editor and the remove dialog are scripted (`psycho/settings/sheets.tsx`, 6 more scenes) inside Rust sheet frames, whose footers keep the default buttons (Save, Remove). Harnesses and Credentials are scripted too (`psycho/settings/catalog.tsx`, 5 more scenes): every tab is a TSX page. The credential sheet's body (details, route editor, save review, rotation, deletion) is scripted too (`psycho/settings/credential.tsx`, 13 more scenes, and the Rust body is removed); its title, every footer button and the token's secure field stay Rust, and the token is never in the model or its hash. The harness window's body (saved login, configuration, new box defaults, saving from a box, the review with its file comparison, and the discard confirmation) is scripted too (`psycho/settings/harness.tsx` on `harness.rs`, 15 more scenes, and the Rust body is removed); its title, subtitle and footer (Save changes, Discard changes, Check again, Refresh saved state, Done) stay Rust, and the source box menu is a Rust popup. |
+| New box sheet | `psycho/newbox/view.tsx` | ✅ Scripted (`new_box.rs`). Moved at pixel and accessibility parity in 48 scenes plus three window sizes (light and dark, every pool health level, harness choices, repository, a long prompt, manager access, secrets, validation errors, loading and creating); the Rust view is removed. The modal frame, the text fields (repository, prompt, each secret's three, as `slot`s with their text, caret and focus in the model hash) and the Create button (the default button) stay Rust. The five menus are Rust popups opened by `send.newBox({ op: "menu" })`. A secret's token is never in the model or its hash. Creating a box is demo-only. |
 
 ## Rune gaps we work around
 
