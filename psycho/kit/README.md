@@ -10,7 +10,7 @@ stay in the view. Put styled reusable pieces and their named variants here.
 | `text.tsx` | `Label`, `Caption`, `Heading`, `Muted`, and shared text styles |
 | `buttons.tsx` | `Button` (compact, prominent, menu, icon, rail, primary, secondary, ghost; every text variant is labelled by `title`), `Link` |
 | `cards.tsx` | `Card`, `Section` |
-| `notes.tsx` | `Note`, `Warning` |
+| `notes.tsx` | `Note`, `Warning`, `StateNote` |
 | `indicators.tsx` | `Pill`, `Dot`, `Light`, `ActivityMarker`, `Badge`, `StatusBadge` |
 | `rows.tsx` | `NavRow`, `SelectableRow`, `Fact`, `ProgressRow`, `Header`, `Hairline`, `FirstRunStep`, `SetupStep`, `CheckRow`, `UsageMeter`, `ItemRow` |
 | `empty.tsx` | `Empty` |

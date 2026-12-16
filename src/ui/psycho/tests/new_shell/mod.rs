@@ -285,5 +285,6 @@ mod recognise;
 mod sidebar;
 mod sidebar_resize;
 mod signin_tests;
+mod statusbar;
 mod terminal;
 mod workers;

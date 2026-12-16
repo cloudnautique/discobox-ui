@@ -285,9 +285,16 @@ fn new_box_with_a_repository_delivers_its_source_and_says_why_it_could_not() {
         assert_eq!(delivery.2.as_deref(), Some("demo-new-1"));
         match failure {
             None => {
-                assert!(!s.source_deliveries.contains_key(&target));
+                assert!(s.is_delivering_source(&target), "taken, and the box not yet past waiting");
+                let (_, b) = s.selected_box().unwrap();
+                assert_eq!(s.preparation_status(&target, b).as_deref(), Some("waiting for source delivery"));
             }
-            Some(_) => assert!(s.source_deliveries.contains_key(&target), "the failure is kept for the box"),
+            Some(message) => {
+                let (h, b) = s.selected_box().unwrap();
+                assert_eq!(s.preparation_status(&target, b).as_deref(), Some(message));
+                let state = crate::ui::psycho::workspace::box_state(&s, h, b).expect("the header says so");
+                assert_eq!((state.title.as_str(), state.detail.as_str()), ("Source delivery failed", message));
+            }
         }
     }
 }

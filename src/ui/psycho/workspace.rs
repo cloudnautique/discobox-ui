@@ -5,7 +5,8 @@ use super::boxes::{self, BoxItem, BoxKey};
 use super::{Action, BoxesAction};
 use crate::app::{BoxRef, Host, State};
 use crate::features::boxes::Action as BoxAction;
-use crate::model::Sandbox;
+use crate::features::new_box::SourceDelivery;
+use crate::model::{Lifecycle, Sandbox};
 use rune::Tx;
 use serde::Serialize;
 
@@ -36,6 +37,26 @@ pub struct WorkspaceHeaderModel {
     pub primary: Option<Primary>,
     /// Status lights may spin: the window is active and motion isn't reduced.
     pub animate_lights: bool,
+}
+
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub enum BoxStateKind {
+    Working,
+    Stopped,
+    Failed,
+}
+
+/// `StoppedBoxBar` (UX-SPEC §1.3) as a row of header B: how a start is going, why the box's
+/// repository never reached it, or that it is stopped.
+#[derive(Clone, Debug, Hash, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct BoxState {
+    pub kind: BoxStateKind,
+    pub title: String,
+    pub detail: String,
 }
 
 /// The pill bar of header B (§3). Slice 2 has the Needs and Ports pills; the panel's own
@@ -80,6 +101,10 @@ pub struct BoxHeaderModel {
     /// *Details* (the panel at its Details section) is showing.
     pub details: bool,
     pub pills: PillBar,
+    /// The row under the header while the box isn't running.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub state: Option<BoxState>,
     /// A manager's status and tabs, when this box is a manager.
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -147,6 +172,7 @@ pub fn box_header_model(s: &State, h: &Host, b: &Sandbox, animate_lights: bool, 
             shortcut: crate::keys::display(crate::keys::PANEL_CHORD),
             compact: 0,
         },
+        state: box_state(s, h, b),
         manager,
         worker: s.worker_tab().filter(|_| s.selection.selected().is_some_and(|t| t.host == h.id() && t.id == b.id)),
     };
@@ -202,6 +228,55 @@ fn compact_level_with(m: &BoxHeaderModel, width: f32, extra: f32) -> u8 {
         8.0 + needs + counts + usage + toggle + if level == 0 { extra } else { 0.0 }
     };
     (0..=4).find(|level| fixed + bar(*level) <= width).unwrap_or(4)
+}
+
+/// What header B says under its row while the box isn't running. A delivery that failed comes
+/// first: the box can't start without its repository, and creating it again would make a second one.
+pub fn box_state(s: &State, h: &Host, b: &Sandbox) -> Option<BoxState> {
+    if b.has_running_runtime() {
+        return None;
+    }
+    let target = BoxRef::new(h.id(), &b.id);
+    let life = b.lifecycle();
+    let say = |kind, title: &str, detail: String| Some(BoxState { kind, title: title.to_owned(), detail });
+    if let Some(SourceDelivery::Failed(message)) = s.source_deliveries.get(&target).filter(|_| b.is_awaiting_source()) {
+        return say(BoxStateKind::Failed, "Source delivery failed", message.clone());
+    }
+    let pending = s.boxes.pending().iter().find(|(t, _)| *t == target).map(|(_, a)| a.as_str());
+    // *Start & Open in…* starts the box too (`State::editor_start_and_open`).
+    let starting = matches!(pending, Some("start" | "editor-start"));
+    if b.is_awaiting_source() && !starting && !s.is_delivering_source(&target) {
+        // Nothing here will end this wait (the app was restarted, or another program made the box),
+        // so no spinner promises that it ends.
+        let detail = "This box waits for its source, and this window isn\u{2019}t delivering it, so it may never start. Do not create it again.";
+        return say(BoxStateKind::Stopped, "Box \u{b7} Needs attention", detail.to_owned());
+    }
+    if pending.is_some() && !starting {
+        return None; // *Working on it…* says it, as it does under the two rows above.
+    }
+    let preparing = life == Lifecycle::Provisioning && !b.is_repairing();
+    if starting || life == Lifecycle::Starting || preparing || b.is_awaiting_source() {
+        let detail = s
+            .preparation_status(&target, b)
+            .unwrap_or_else(|| "Waiting for Discobox to finish preparing this box.".to_owned());
+        return say(BoxStateKind::Working, "Starting box…", detail);
+    }
+    // The rest is about the terminal's saved output, so it shows with the terminal.
+    if !s.panes_showing() {
+        return None;
+    }
+    let title = match life {
+        Lifecycle::Stopped | Lifecycle::Running => "Box stopped".to_owned(),
+        other => format!("Box · {}", other.title()),
+    };
+    let detail = if b.is_archived() {
+        "Restore the box to continue working. Saved terminal output is read-only."
+    } else if BoxAction::Start.available(b) {
+        "Saved terminal output is read-only. Start the box to continue working."
+    } else {
+        "Saved terminal output is read-only."
+    };
+    say(BoxStateKind::Stopped, &title, detail.to_owned())
 }
 
 pub fn primary_action(b: &Sandbox) -> BoxAction {

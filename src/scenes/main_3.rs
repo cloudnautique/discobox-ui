@@ -104,6 +104,31 @@ pub(super) const SCENES: Scenes<State> = &[
     }),
     ("pool-network", |s| pool_scene(s, true, false)),
     ("pool-clear", |s| pool_scene(s, false, true)),
+    ("stopped", |s| demo_box_scene(s, "demo-api")),
+    ("stopped-archived", |s| box_state_scene(s, r#"{"state":"archived"}"#)),
+    ("box-starting", |s| {
+        box_state_scene(s, r#"{"state":"awaiting_source"}"#);
+        s.source_deliveries.insert(app::BoxRef::new("demo", "demo-api"), features::new_box::SourceDelivery::Delivering);
+    }),
+    ("box-source-unknown", |s| box_state_scene(s, r#"{"state":"awaiting_source"}"#)),
+    ("box-delivery-failed", |s| {
+        box_state_scene(s, r#"{"state":"awaiting_source"}"#);
+        s.source_deliveries.insert(
+            app::BoxRef::new("demo", "demo-api"),
+            features::new_box::SourceDelivery::Failed(
+                "box demo-api was created but source delivery failed; do not create again: git.example.test/acme/api.git needs Git credentials to be read.".into(),
+            ),
+        );
+    }),
+    ("status-bar-paused", |s| {
+        demo_box_scene(s, "demo-ui");
+        s.prefs.discobox_refresh_policy.manual = true;
+        s.prefs.sidebar_visible = false;
+    }),
+    ("status-bar-disconnected", |s| {
+        demo_scene(s);
+        s.disconnect("demo");
+    }),
     ("commands", |s| {
         demo_scene(s);
         s.commands_open = true;

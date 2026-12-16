@@ -185,6 +185,7 @@ pub fn workspace(s: &State, width: f32, animate_lights: bool, p: &Palette) -> El
                 s.manager_tab(),
                 s.panel_showing(),
                 s.worker_tab(),
+                super::psycho::workspace::box_state(s, h, b),
             ),
             (
                 super::psycho::panel::usage(s, h, b).pill,

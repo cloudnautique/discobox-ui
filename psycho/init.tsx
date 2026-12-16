@@ -14,6 +14,7 @@ export { settingsSheet } from "./settings/sheets";
 export { harnessBody } from "./settings/harness";
 export { newBox } from "./newbox/view";
 export { shellSidebar } from "./shell/sidebar";
+export { statusBar } from "./shell/statusbar";
 export { harnessesPage } from "./harnesses/harnesses";
 export { home } from "./shell/home";
 export { onboardingHarness } from "./onboarding/harness";

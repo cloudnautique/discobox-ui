@@ -3,7 +3,7 @@
 
 use super::{Action, BoxesAction};
 use crate::app::{BoxRef, Host, State};
-use crate::model::{IndicatorState, Sandbox};
+use crate::model::{IndicatorState, Lifecycle, Sandbox};
 use rune::Tx;
 use serde::Serialize;
 
@@ -133,6 +133,17 @@ pub struct Avatar {
     pub kind: String,
 }
 
+/// The lifecycle in words. One that waits for its source is starting while this window delivers it,
+/// and otherwise needs attention (`workspace::box_state` says why).
+fn lifecycle_title(s: &State, target: &BoxRef, b: &Sandbox) -> &'static str {
+    match b.lifecycle() {
+        Lifecycle::Unknown if !b.is_awaiting_source() => Lifecycle::Unknown.title(),
+        Lifecycle::Unknown if s.is_delivering_source(target) => Lifecycle::Starting.title(),
+        Lifecycle::Unknown => Lifecycle::Failed.title(),
+        other => other.title(),
+    }
+}
+
 pub fn item(s: &State, h: &Host, b: &Sandbox) -> BoxItem {
     let target = BoxRef::new(h.id(), &b.id);
     let (hue, worker) = crate::features::managers::hue_of(&s.hosts, h.id(), b).unzip();
@@ -153,7 +164,7 @@ pub fn item(s: &State, h: &Host, b: &Sandbox) -> BoxItem {
         title: b.title().to_owned(),
         description: b.description().map(str::to_owned),
         lifecycle: format!("{:?}", b.lifecycle()).to_lowercase(),
-        lifecycle_title: b.lifecycle().title().to_owned(),
+        lifecycle_title: lifecycle_title(s, &target, b).to_owned(),
         light: indicator.state.into(),
         working: indicator.is_working,
         repository: b.repository(),

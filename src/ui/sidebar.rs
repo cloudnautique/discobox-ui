@@ -2,16 +2,7 @@
 //! pool-resources entries and a box's context menu. The sidebar itself is `shell_sidebar.rs`.
 
 use crate::app::{BoxRef, Connection, State};
-use crate::theme::Palette;
-use rune::{Color, PopupItem, PopupMenu, Tx};
-
-pub fn connection_color(c: &Connection, p: &Palette) -> Color {
-    match c {
-        Connection::Connected => p.success,
-        Connection::Connecting | Connection::Recovering { .. } => p.warning,
-        Connection::NeedsAction(_) | Connection::Disconnected => p.text_secondary.alpha(0.55),
-    }
-}
+use rune::{PopupItem, PopupMenu, Tx};
 
 /// The *Pool resources* entries of the computer menu: one for a single connected computer, one per
 /// connected computer otherwise. Ids are `pool:<computer>`.

@@ -12,8 +12,13 @@ use std::collections::HashMap;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SourceDelivery {
     Delivering,
+    /// The server took it; the box is about to move on.
+    Delivered,
     Failed(String),
 }
+
+/// What the workspace says while a box waits for its source (`ProvisionStatus`, awaiting_source).
+pub const WAITING_FOR_SOURCE: &str = "waiting for source delivery";
 
 /// What the server said when it made a box, as far as getting its repository to it goes: which
 /// box, on which server and project, and whether the repository waits in the server's cache. It
@@ -95,7 +100,7 @@ pub fn delivered(
     let connected = cx.host(&target.host).is_some_and(|h| h.connection().is_connected());
     match result {
         Ok(()) => {
-            deliveries.remove(&target);
+            deliveries.insert(target, SourceDelivery::Delivered);
             connected
         }
         Err(e) => {
@@ -103,4 +108,31 @@ pub fn delivered(
             false
         }
     }
+}
+
+/// A computer's boxes were read: what a delivery came to is dropped once its box is past waiting
+/// for its source. After a failure the box got it some other way, and a later start must not say so.
+pub fn forget_settled(deliveries: &mut HashMap<BoxRef, SourceDelivery>, host: &str, boxes: &[Sandbox]) {
+    deliveries.retain(|target, delivery| {
+        target.host != host
+            || *delivery == SourceDelivery::Delivering
+            || boxes.iter().find(|b| b.id == target.id).is_none_or(Sandbox::is_awaiting_source)
+    });
+}
+
+/// Why a box that is not running yet is not: delivery trouble first, else what it waits on.
+pub fn preparation_status(
+    deliveries: &HashMap<BoxRef, SourceDelivery>,
+    target: &BoxRef,
+    b: &Sandbox,
+) -> Option<String> {
+    if let Some(SourceDelivery::Failed(message)) = deliveries.get(target)
+        && b.is_awaiting_source()
+    {
+        return Some(message.clone());
+    }
+    b.preparation_status
+        .clone()
+        .filter(|p| !p.is_empty())
+        .or_else(|| b.is_awaiting_source().then(|| WAITING_FOR_SOURCE.to_string()))
 }

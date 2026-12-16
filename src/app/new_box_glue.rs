@@ -3,7 +3,10 @@
 
 use super::{BoxRef, State};
 use crate::client::Result;
-use crate::features::new_box::{Delivery, NewBox, Receipt, Update, deliver_source, delivered};
+use crate::features::new_box::{
+    Delivery, NewBox, Receipt, SourceDelivery, Update, deliver_source, delivered, forget_settled, preparation_status,
+};
+use crate::model::Sandbox;
 
 impl State {
     pub fn open_new_box(&mut self) {
@@ -116,8 +119,12 @@ impl State {
         }
     }
 
-    /// A computer's inventory landed: receipts that waited for it are delivered.
+    /// A computer's inventory landed: receipts that waited for it are delivered, and failures its
+    /// boxes got past are dropped.
     pub(super) fn flush_deliveries(&mut self, host: &str) {
+        if let Some(h) = self.hosts.find(host) {
+            forget_settled(&mut self.source_deliveries, host, h.boxes());
+        }
         let waiting: Vec<Receipt> = self.pending_deliveries.iter().filter(|r| r.target.host == host).cloned().collect();
         for r in waiting {
             self.pending_deliveries.retain(|p| p.target != r.target);
@@ -127,10 +134,33 @@ impl State {
 
     pub(super) fn apply_source_delivery(&mut self, target: BoxRef, result: Result<()>) {
         let host = target.host.clone();
+        // Its header says why it can't start; anywhere else, the notice does.
+        let shown =
+            self.shell.page() == crate::features::shell::Page::Box && self.selection.selected() == Some(&target);
+        if let Err(e) = &result
+            && !shown
+        {
+            self.notice = Some((e.message.clone(), true));
+        }
         let cx = crate::cx!(self);
         if delivered(&cx, &mut self.source_deliveries, target, result) {
             self.refresh_host(&host);
         }
+    }
+
+    /// This window is getting `target` its repository, will once its computer is back, or did. It
+    /// doesn't know of a delivery from before it was opened, or another program's.
+    pub fn is_delivering_source(&self, target: &BoxRef) -> bool {
+        self.pending_deliveries.iter().any(|r| r.target == *target)
+            || matches!(
+                self.source_deliveries.get(target),
+                Some(SourceDelivery::Delivering | SourceDelivery::Delivered)
+            )
+    }
+
+    /// Why a box that is not running yet is not: delivery trouble first, else what it waits on.
+    pub fn preparation_status(&self, target: &BoxRef, b: &Sandbox) -> Option<String> {
+        preparation_status(&self.source_deliveries, target, b)
     }
 
     pub(super) fn apply_new_box(&mut self, update: Update) {

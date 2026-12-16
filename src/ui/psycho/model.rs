@@ -351,16 +351,52 @@ pub enum BoxesAction {
 pub enum ShellAction {
     Home {},
     NewManager {},
-    Review { host: String, kind: String, id: String },
+    Review {
+        host: String,
+        kind: String,
+        id: String,
+    },
     Menu {},
     ComputerMenu {},
-    Setup { target: super::shell::SetupTarget },
-    ManagerTab { tab: crate::features::shell::ManagerTab },
-    WorkerTab { tab: crate::features::shell::WorkerTab },
-    OpenPanel { tab: crate::features::shell::PanelTab },
+    Setup {
+        target: super::shell::SetupTarget,
+    },
+    ManagerTab {
+        tab: crate::features::shell::ManagerTab,
+    },
+    WorkerTab {
+        tab: crate::features::shell::WorkerTab,
+    },
+    OpenPanel {
+        tab: crate::features::shell::PanelTab,
+    },
     TogglePanel {},
     ToggleInspector {},
-    DockPanel { docked: bool },
+    DockPanel {
+        docked: bool,
+    },
     PanelBoxMenu {},
-    HarnessesTab { tab: crate::features::shell::HarnessTab },
+    HarnessesTab {
+        tab: crate::features::shell::HarnessTab,
+    },
+    // The bar at the window's foot (`statusbar.rs`).
+    /// Shows or hides the sidebar.
+    ToggleSidebar {},
+    /// Reads every computer in scope again, now.
+    Refresh {},
+    /// *Shells · N*: shows or hides the shells of the box the button was drawn for.
+    ToggleShells {
+        key: super::boxes::BoxKey,
+    },
+    /// *New shell*: opens the first one in the box the button was drawn for.
+    NewShell {
+        key: super::boxes::BoxKey,
+    },
+    /// Reads the open box's terminals again.
+    ReloadTerminals {},
+    /// Connects the computer the bar named, if it is still the same server and isn't connected.
+    Reconnect {
+        host: String,
+        server: String,
+    },
 }

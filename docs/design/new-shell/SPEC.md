@@ -132,7 +132,7 @@ while it opens; off while stopped or pending); *Details* (opens the panel at its
 and the primary action *Start*, *Stop* or *Restore* (primary style, *Stop* secondary), or
 *Repair* for a failed box, which can't be started. The *Ports* pill is hidden when there are
 none, and the whole pill bar with it when it is empty. While
-an action runs: a row *Working on it…* under the header.
+an action runs: a row *Working on it…* under the header (a start has its own, the state row below).
 
 **Empty** (Boxes with nothing selected): *Boxes* and *Pick a box in the sidebar to open its
 terminal.*
@@ -153,16 +153,32 @@ terminal.*
   rail stands beside the workspace while the panel isn't docked (§3). There is no separate Details view or inspector: **the panel is the one place that shows a
   box's facts** (§3).
 
-- The window has no toolbar and no status bar in the new shell: header B is the only header
-  row, the sidebar's brand row opens the app menu where there is no menu bar (Linux, Windows;
-  the app menu lives there), approvals are *Needs you*, and the computer isn't shown
-  (decision 9). The sidebar and refresh keep their chords (§1). The status bar returns only
-  while a chord waits for its second key or reads are paused or manual. On macOS a 28-high
-  strip under the traffic lights drags the window.
-- The agent's terminal has no row of its own (no *Agent* tab, maximize or reload): the
+- Header B is the only header row: the window has no toolbar. The sidebar's brand row opens the app
+  menu where there is no menu bar (Linux, Windows). On macOS a 28-high strip under the traffic
+  lights drags the window.
+- **The status bar.** One 30-high row at the window's foot, on every page
+  (`psycho/shell/statusbar.tsx`), does what the classic toolbar and status bar did. Left: the
+  sidebar button (*Toggle sidebar*), *Approvals (<n>)* (opens the Inbox; *Approval inbox
+  unavailable* when it can't be read and nothing is listed) and, while a chord waits for its second
+  key, its hint. Right: the active computer with *Reconnect*, only while it isn't connected
+  (decision 9); *Manual refresh*, *Details paused* or *Usage paused* when reads are; *New shell* or
+  *Shells · <n>* (a spinner beside it while a shell is opened or closed) and *Reload terminals*, only while an open box's
+  workspace has its terminals on screen (the terminals of sign-in and Getting started don't get them); and *Refresh
+  workspace*. It is always there, so nothing it says resizes the terminal, and the sidebar's button
+  is in reach while the sidebar is hidden. The chords are unchanged (§1).
+- **The state row.** While the box isn't running, header B has a row under it, as the classic
+  stopped bar did: *Starting box…* with what it waits for (the server's preparation status,
+  *waiting for source delivery*, or *Waiting for Discobox to finish preparing this box.*);
+  *Source delivery failed* with the error and its *do not create again*; *Box · Needs attention* when
+  the box waits for a source this window isn't delivering (the app was restarted since); or, with the terminal
+  showing, *Box stopped* (*Box · Archived*, …) and *Saved terminal output is read-only. Start the
+  box to continue working.* / *Restore the box to continue working. Saved terminal output is
+  read-only.* The button is the header's own. A delivery that fails while its box isn't on screen
+  is also said in the notice. Other actions keep *Working on it…*.
+- The agent's terminal has no row of its own (no *Agent* tab, or maximize; *Reload terminals* is in the status bar): the
   *Terminal* tab is the agent's terminal. Extra shells keep the classic shell tab bar, which
-  shows once one is open (the new-shell chord opens the first); a shells control in
-  header B or the panel is open until the panel's Services tab (slice 4).
+  shows once one is open (the new-shell chord or the status bar's *New shell* opens the first).
+  Header B has no room for a shells control at the narrowest window, so it is in the status bar.
 
 **Keys**: ⌘⌥I (Ctrl+Alt+I elsewhere) is *Toggle Inspector*: it expands or collapses the side panel (§3). The panel's chord
 (⌘I, Ctrl+Shift+I) is a different key and belongs to the panel's toggle pill (§3). The classic
@@ -178,7 +194,7 @@ workspace model (`src/ui/psycho/workspace.rs`), whose actions already exist (`Bo
   (`proto-box-panel`, `proto-manager-terminal`), within the parity tolerance.
 - `scene_header_b`: the tabs are tabs with one selected; Desktop, Details and the primary action
   are buttons with their state (disabled when they are).
-- Starting a stopped box from *Start* shows *Working on it…* and then *Stop* (demo).
+- Starting a stopped box from *Start* shows *Starting box…* and then *Stop* (demo).
 - Switching Terminal → Files → Terminal keeps the terminal's scrollback and focus.
 
 **Files as a split, not a takeover (new shell).** *Files* splits the workspace: the terminal on one

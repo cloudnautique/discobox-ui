@@ -93,11 +93,12 @@ fn a_source_delivery_answered_after_a_reconnect_is_noted() {
     *s.hosts.find_mut("lab").unwrap().generation_mut() += 1;
     let done = |result| Msg::SourceDelivered { target: target.clone(), generation, result };
     assert!(s.apply(done(Ok(())), 0.0));
-    assert!(!s.source_deliveries.contains_key(&target));
+    assert_eq!(s.source_deliveries.get(&target), Some(&SourceDelivery::Delivered));
 
     s.source_deliveries.insert(target.clone(), SourceDelivery::Delivering);
     assert!(s.apply(done(Err(crate::client::ClientError::new("no"))), 0.0));
     assert_eq!(s.source_deliveries.get(&target), Some(&SourceDelivery::Failed("no".into())));
+    assert_eq!(s.notice, Some(("no".into(), true)), "another page is showing: the notice says it");
 }
 
 /// cc3:F1. The connection is replaced and the draft re-synced BEFORE the reply lands (the order

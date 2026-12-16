@@ -32,7 +32,7 @@ mod workspace;
 use crate::app::{Connection, State};
 use crate::theme::{Palette, font};
 use rune::{Cx, El, col, el, icon, row, text};
-use widgets::{button, hairline_v, icon_button};
+use widgets::{button, hairline_v};
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let p = Palette::new(s.prefs.app_appearance.is_dark(cx.system_dark()));
@@ -50,13 +50,11 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             .child(shell_sidebar::sidebar(s, animate_lights, window, &p))
             .child(hairline_v(&p).child(shell_sidebar::handle(s, window)));
     }
-    // One header row, header B, and no status bar unless a chord is waiting for its second key:
-    // the menu is the brand row's, refresh and the sidebar have chords, and approvals are Needs you.
+    // One header row, header B, and one bar at the foot. The bar is always there: if it came and went
+    // with what it says, every request would resize the terminal.
     let mut root = col().key("root").w_full().h_full().fill(p.canvas).child(titlebar_inset(&p));
     root = root.child(recovery_banners(s, &p)).child(body.child(workspace::workspace(s, width, animate_lights, &p)));
-    if status_bar_has_news(s) {
-        root = root.child(status_bar(s, &p));
-    }
+    root = root.child(status_bar(s, &p));
     if s.chooser.is_open() {
         root = root.child(chooser::chooser(s, animate_lights, &p));
     }
@@ -149,12 +147,6 @@ fn titlebar_inset(p: &Palette) -> El {
     }
 }
 
-/// The window has no status bar unless a chord is waiting for its second key: Needs you and
-/// Settings say what an approvals count and a refresh-policy badge would.
-fn status_bar_has_news(s: &State) -> bool {
-    s.leader.hint(&s.bindings).is_some()
-}
-
 /// One banner per computer in scope that is reconnecting or needs attention (§2.17).
 fn recovery_banners(s: &State, p: &Palette) -> El {
     let troubled = s.troubled_hosts();
@@ -220,68 +212,8 @@ fn recovery_banners(s: &State, p: &Palette) -> El {
     out
 }
 
-/// The status bar (§1.2): the leader hint, the refresh override, the connection badge.
+/// The bar at the window's foot, drawn by `psycho/shell/statusbar.tsx`. Its model is the memo's key.
 fn status_bar(s: &State, p: &Palette) -> El {
-    let mut bar = row()
-        .key("status-bar")
-        .w_full()
-        .h(30.0)
-        .px(12.0)
-        .gap(10.0)
-        .center_y()
-        .fill(p.chrome)
-        .border_sides([1.0, 0.0, 0.0, 0.0], p.border);
-    if let Some(hint) = s.leader.hint(&s.bindings) {
-        bar = bar.child(text(hint).font(font::MONO_CAPTION).color(p.text_secondary));
-    }
-    bar = bar.child(el().grow(1.0));
-    let approval_count = s.approvals.count();
-    bar = bar.child(
-        button("approval-inbox", &format!("Approvals ({approval_count})"), false, p).on_press(State::open_approvals),
-    );
-    let policy = s.prefs.discobox_refresh_policy;
-    if !policy.is_normal() {
-        let label = if policy.manual {
-            "Manual refresh"
-        } else if policy.pause_details {
-            "Details paused"
-        } else {
-            "Usage paused"
-        };
-        bar = bar.child(
-            row()
-                .h(18.0)
-                .px(7.0)
-                .center_y()
-                .radius(9.0)
-                .fill(p.warning.alpha(0.15))
-                .help("Settings › Diagnostics changes how often Discobox reads")
-                .child(text(label).font(font::CAPTION).color(p.text)),
-        );
-    }
-    if let Some(h) = s.active_host() {
-        let badge = h.connection().badge(h.is_demo());
-        bar = bar
-            .child(
-                row()
-                    .gap(5.0)
-                    .center_y()
-                    .label(badge)
-                    .child(el().size(7.0, 7.0).radius(3.5).fill(sidebar::connection_color(h.connection(), p)))
-                    .child(text(badge).font(font::CAPTION).color(p.text_secondary)),
-            )
-            .child(text(h.name().to_owned()).font(font::CAPTION).color(p.text_tertiary));
-        if !h.connection().is_connected() {
-            let id = h.id().to_owned();
-            bar =
-                bar.child(icon_button("reconnect", &icons::REFRESH, "Reconnect", p).on_press(move |s: &mut State| {
-                    if matches!(s.host(&id).map(|h| h.connection()), Some(Connection::Disconnected)) {
-                        s.connect(&id);
-                    } else {
-                        s.retry(&id);
-                    }
-                }));
-        }
-    }
-    bar
+    let model = psycho::statusbar::model(s);
+    rune::memo("js:ui:statusBar", (&model, p.dark, s.psycho.version()), || s.psycho.render("statusBar", &model, p))
 }

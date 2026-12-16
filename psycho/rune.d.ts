@@ -130,7 +130,7 @@ declare module "@rune/ui" {
     | "ellipsis" | "layers" | "pause-circle" | "play" | "plus" | "palette" | "bell" | "activity"
     | "keyboard" | "key" | "check-circle" | "check" | "package"
     | "home" | "inbox" | "sparkles" | "gear" | "search" | "file" | "services" | "issue" | "doc" | "clock"
-    | "computer" | "panel"
+    | "computer" | "panel" | "sidebar"
     | "agent-claude" | "agent-codex" | "agent-opencode" | "agent-copilot" | "agent-gemini";
   /** The app's text styles (`theme::font`) the `wrapAnywhere` host node takes. */
   export type FontName = "caption" | "callout" | "callout-medium" | "body" | "headline" | "mono-caption";
