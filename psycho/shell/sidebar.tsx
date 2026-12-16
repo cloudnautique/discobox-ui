@@ -44,10 +44,10 @@ function SidebarBox(p: { box: BoxItem; depth: number; animate: boolean; computer
   return (
     <contextMenu menu="box" host={b.key.host} box={b.key.box}>
       <SelectableRow variant="sidebar" key={`side-box-${b.key.host}-${b.key.box}`} selected={b.selected}
-        depth={p.depth} manager={manager} reachable={b.reachable} label={`${b.title}, ${b.lifecycleTitle}`} onPress={select}>
+        depth={p.depth} manager={manager} reachable={b.reachable} label={`${b.name}, ${b.lifecycleTitle}`} onPress={select}>
         {manager ? <Avatar avatar={b.avatar} size={26} /> : <row w={12} center><Light state={lightOf(b)} animate={p.animate} /></row>}
         <col gap={1} grow={1} minW={0}>
-          <text size={manager ? 13 : 12.5} weight={500} color="text" noWrap truncate>{b.title}</text>
+          <text size={manager ? 13 : 12.5} weight={500} color="text" noWrap truncate>{b.name}</text>
           <text {...T.caption} noWrap truncate>{sub(b, p.computer)}</text>
         </col>
         {manager && lightOf(b) !== "idle" && <Light state={lightOf(b)} animate={p.animate} />}
@@ -90,7 +90,7 @@ function ManagerGroup(p: { g: ManagerRow; animate: boolean; computer: boolean })
         {n > 0
           ? (
             <row key={`side-workers-${k}`} w={16} h={28} center role="button"
-              label={`${g.item.title}: ${words}, ${g.workersOpen ? "expanded" : "collapsed"}`} cursor="pointer" focusable onPress={toggle}>
+              label={`${g.item.name}: ${words}, ${g.workersOpen ? "expanded" : "collapsed"}`} cursor="pointer" focusable onPress={toggle}>
               <icon size={10} color="text-tertiary">{g.workersOpen ? ("chevron-down" as const) : ("chevron-right" as const)}</icon>
             </row>
           )
@@ -121,12 +121,12 @@ function ArchivedBox(p: { r: ArchivedRow }) {
       <semantics role="option" checked={r.picked}>
         <row key={`archived-pick-${k}`} w={16} h={16} center radius={4} fill={r.picked ? "accent" : "surface"}
         border={r.picked ? "accent" : "border"} borderWidth={1}
-        label={`Select ${r.item.title} for purge`} cursor="pointer" focusable onPress={pick}>
+        label={`Select ${r.item.name} for purge`} cursor="pointer" focusable onPress={pick}>
         {r.picked && <text size={10} weight={700} color="on-accent">✓</text>}
       </row>
       </semantics>
       <col grow={1} minW={0} gap={2}>
-        <text size={12.5} weight={500} color="text" noWrap truncate>{r.item.title}</text>
+        <text size={12.5} weight={500} color="text" noWrap truncate>{r.item.name}</text>
         <text {...T.caption} wrap>{r.note}</text>
         <row gap={12} pt={2}>
           {r.canRestore && (

@@ -121,7 +121,9 @@ pub(super) fn reported_state(b: &Sandbox, wall: f64) -> &'static str {
 
 pub(super) fn seen(b: &Sandbox, wall: f64) -> Seen {
     Seen {
-        title: b.title().to_owned(),
+        // The name, not the status written into it: a box that changes what it is doing is
+        // the same box.
+        title: crate::features::boxes::names::shown(b.title()).name,
         state: reported_state(b, wall),
         archived: b.is_archived(),
         transient: b.tag(crate::features::harness::SIGNIN_TAG).is_some()

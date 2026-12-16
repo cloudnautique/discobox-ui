@@ -196,6 +196,9 @@ pub fn request_title(s: &crate::cx::View, item: &crate::features::approvals::Ite
     let asking = s.host(&item.key.host).and_then(|h| h.find(item.sandbox()));
     // The box's name is its own words: cleaned and cut short so it can never push out or imitate
     // what the request is for, which is ours.
-    let who = clip(asking.map_or(item.sandbox(), |b| b.title()), WHO_LIMIT);
+    let who = clip(
+        &asking.map_or_else(|| item.sandbox().to_owned(), |b| crate::features::boxes::names::shown(b.title()).name),
+        WHO_LIMIT,
+    );
     format!("{who} wants to {}", action_phrase(item))
 }

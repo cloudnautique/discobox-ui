@@ -262,7 +262,20 @@ worker?: WorkerTab, };
 /**
  * Everything about one box a view may show.
  */
-export type BoxItem = { key: BoxKey, title: string, description?: string, 
+export type BoxItem = { key: BoxKey, 
+/**
+ * The stored name, as the server has it: what Rename shows and saves.
+ */
+title: string, 
+/**
+ * The name without the live status written into it (`features::boxes::names`): what the
+ * new shell shows.
+ */
+name: string, 
+/**
+ * The live status that came in the name: *Running tests*.
+ */
+doing?: string, description?: string, 
 /**
  * `running`, `stopped`, … (`Lifecycle`, lower case).
  */
@@ -1205,6 +1218,10 @@ export type HomeWorker = { key: BoxKey, name: string,
  * For its light, drawn as the sidebar draws it.
  */
 item: BoxItem, 
+/**
+ * The live status written into its name, shown after it: *Running tests*.
+ */
+doing?: string, 
 /**
  * *working*, *done*, *idle*, *waiting*, *stopped*, …
  */

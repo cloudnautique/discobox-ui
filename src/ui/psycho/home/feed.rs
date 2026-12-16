@@ -11,7 +11,8 @@ pub(super) fn rows(s: &State, wall: f64) -> Vec<HomeFeedRow> {
     let known = |host: &str, id: &str| {
         let b = s.host(host)?.find(id)?;
         let agent = b.harness_config.as_ref().and_then(|c| c.get("name")).and_then(|n| n.as_str());
-        Some(Known { name: b.title().to_owned(), agent: agent.filter(|n| !n.is_empty()).map(str::to_owned) })
+        let name = crate::features::boxes::names::shown(b.title()).name;
+        Some(Known { name, agent: agent.filter(|n| !n.is_empty()).map(str::to_owned) })
     };
     let entries = s.home.feed().iter().filter(|e| s.scoped_hosts().any(|h| h.id() == e.host));
     fold(entries, &known)

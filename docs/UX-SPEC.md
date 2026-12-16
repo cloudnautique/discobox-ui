@@ -1637,6 +1637,14 @@ The strings and rules Act 5 (`docs/design/act5/SPEC.md`) adds, verbatim.
 - A new row’s icon is `accent`, a seen one’s `text-secondary`; only the name or title is semibold.
 - A row opens its box, or a manager’s Reports for a report. A row for a box that is gone, and the roll-up, are not buttons.
 
+### 10.2 Names are names
+
+- Home and the sidebar show a box’s name without the live status the server writes into it: a leading spinner (Braille characters, U+2800–U+28FF, and the spaces after them) is dropped, and the name is split only at endings the server is known to write: *: Running …*, *: Writing …*, *: Reading …*, *: answer: …* and *: N monitor(s) still running*. Any other colon is part of the name (*Review PR #93: new-shell follow-ups*).
+- The status shows apart: in `text-secondary` after a worker’s name on a manager card (*Running tests*), and in a manager’s status line (*Running · 3 monitors still running*).
+- Avatars take their initials from the name, and the feed names a box by it, so a box that only changes what it is doing is the same box.
+- The sidebar shows the name only: the status is on Home. A stopped worker shows no status. Lists sort by the name, so a spinner doesn’t move a box; a name that is only a spinner keeps the stored name.
+- Renaming a box still shows and saves the full stored name.
+
 ### 10.3 Agent icons
 
 - Each harness shows its agent’s tile: a white glyph at 64% of the tile on the agent’s colour, radius 30% of its size, the same in light and dark. *Claude Code* (`#b0532f`), *Codex* (`#2f62c9`), *OpenCode* (`#57505f`), *GitHub Copilot* (`#a63d6f`), *Gemini* (`#0f7796`); anything else keeps its initials in `text-secondary` on `selection`.

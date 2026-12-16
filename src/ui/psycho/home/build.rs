@@ -176,14 +176,14 @@ pub(super) fn needs(s: &State, state: &str, wall: f64) -> Vec<HomeNeed> {
                 let detail = b.runtime.error_message.clone().filter(|m| !m.is_empty()).or_else(|| b.repair_tooltip());
                 out.push(open(
                     format!("error-{}-{}", h.id(), b.id),
-                    format!("{} has a problem", b.title()),
+                    format!("{} has a problem", crate::features::boxes::names::shown(b.title()).name),
                     on(detail),
                 ));
             } else if agent_state(b, wall) == "waiting" && s.approvals.count_for_box(h.id(), &b.id) == 0 {
                 let label = Activity::of(b, 0, true, wall).label;
                 out.push(open(
                     format!("input-{}-{}", h.id(), b.id),
-                    format!("{} is waiting for you", b.title()),
+                    format!("{} is waiting for you", crate::features::boxes::names::shown(b.title()).name),
                     on(Some(label)),
                 ));
             }
@@ -237,7 +237,7 @@ pub(super) fn card(s: &State, needs: &[HomeNeed], wall: f64) -> (Option<NeedCard
     let manager = asking
         .and_then(|b| managers::manager_of(&s.hosts, host, b))
         .filter(|m| recorded(m))
-        .map(|m| clip(m.title(), WHO_LIMIT));
+        .map(|m| clip(&crate::features::boxes::names::shown(m.title()).name, WHO_LIMIT));
     let hue_recorded =
         asking.and_then(|b| crate::features::managers::manager_of(&s.hosts, host, b)).is_some_and(recorded);
     let by = match (&when, &manager) {
@@ -280,7 +280,9 @@ pub(super) fn card(s: &State, needs: &[HomeNeed], wall: f64) -> (Option<NeedCard
 pub(super) fn worker(s: &State, h: &Host, b: &Sandbox, wall: f64) -> HomeWorker {
     HomeWorker {
         key: BoxKey::of(h, b),
-        name: b.title().to_owned(),
+        name: crate::features::boxes::names::shown(b.title()).name,
+        // A stopped worker is doing nothing, whatever its name last said.
+        doing: crate::features::boxes::names::shown(b.title()).doing.filter(|_| b.has_running_runtime()),
         item: boxes::item(s, h, b),
         state: agent_state(b, wall).into(),
         diff: if b.tag("ready").is_some() { "ready".into() } else { "\u{2014}".into() },
@@ -320,7 +322,7 @@ pub(super) fn manager(s: &State, m: &managers::Manager, wall: f64) -> HomeManage
         activity,
         activity_events,
         key: BoxKey::of(m.host, m.b),
-        name: m.b.title().to_owned(),
+        name: crate::features::boxes::names::shown(m.b.title()).name,
         item: boxes::item(s, m.host, m.b),
         next,
         report,

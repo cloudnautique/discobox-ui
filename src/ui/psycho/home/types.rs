@@ -123,6 +123,10 @@ pub struct HomeWorker {
     pub name: String,
     /// For its light, drawn as the sidebar draws it.
     pub item: BoxItem,
+    /// The live status written into its name, shown after it: *Running tests*.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub doing: Option<String>,
     /// *working*, *done*, *idle*, *waiting*, *stopped*, …
     pub state: String,
     /// *ready* when it says its work is ready, else *—*: the listing carries no git state, so

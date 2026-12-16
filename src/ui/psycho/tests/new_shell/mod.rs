@@ -273,6 +273,7 @@ mod header_guard_tests;
 mod home_load;
 mod home_tests;
 mod managers_tests;
+mod names;
 mod onboarding_computers;
 mod onboarding_confirm;
 mod onboarding_create;

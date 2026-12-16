@@ -129,7 +129,13 @@ pub fn derive<'a>(hosts: impl IntoIterator<Item = &'a Host>) -> Tree<'a> {
                 None => roots.push(b),
             }
         }
-        let by_title = |a: &&Sandbox, b: &&Sandbox| natural_cmp(a.title(), b.title());
+        // By the name shown (a spinner or a status in the stored name doesn't move a box).
+        let by_title = |a: &&Sandbox, b: &&Sandbox| {
+            natural_cmp(
+                &crate::features::boxes::names::shown(a.title()).name,
+                &crate::features::boxes::names::shown(b.title()).name,
+            )
+        };
         roots.sort_by(by_title);
         children.values_mut().for_each(|c| c.sort_by(by_title));
 
