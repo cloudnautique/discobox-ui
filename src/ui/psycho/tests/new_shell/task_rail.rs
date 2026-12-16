@@ -194,7 +194,7 @@ fn a_page_reached_while_maximized_offers_the_layout_back() {
     press(&mut rt, "tasks-maximize");
     press(&mut rt, "pill-usage");
     // Below the panel's fold, as someone tabbing to it presses it.
-    assert!(rt.accessibility_action("panel-usage", rune::accesskit::Action::Click, None));
+    assert!(rt.accessibility_action("panel-usage", rune::a11y::Action::Click, None));
     rt.frame(rt.state.now + 0.02);
     assert!(rt.state.in_focus_mode() && rt.find("nav-home").is_none());
     assert!(rt.find("box-restore-layout").is_none(), "Harnesses has no box header");

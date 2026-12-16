@@ -64,7 +64,7 @@ fn worker_approval_rolls_up_to_its_lead_and_opens_the_task_review() {
     }
     let button = find_button(&tree).expect("worker approval review button in the task pane");
     let key = button["key"].as_str().unwrap();
-    assert!(runtime.accessibility_action(key, rune::accesskit::Action::Click, None));
+    assert!(runtime.accessibility_action(key, rune::a11y::Action::Click, None));
     runtime.frame(0.0);
     let s = &runtime.state;
     assert_eq!(s.approvals.box_scope().as_ref(), Some(&(worker.host, worker.id)));
