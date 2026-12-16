@@ -103,3 +103,19 @@ export function Section(p: SectionProps) {
     </col>
   );
 }
+
+/** The bar above the sidebar's Setup while boxes are picked: one line with the title, `aside`
+ *  and the controls (`children`), and the hint as its tooltip, so it takes little of the list's
+ *  height. Its key carries what it was drawn for (`bind`, `ui::bound::suffix`), so a press begun
+ *  on a bar for other boxes is dropped. */
+export function SelectionBar(p: { k: string; bind: string; title: string; aside: Child; hint: string; children?: Child }) {
+  return (
+    <row key={`${p.k}${p.bind}`} w="full" h={36} pl={8} pr={4} gap={4} align="center" radius={10} fill="surface" shadow="card"
+      role="group" label={`${p.title}. ${p.hint}`} help={p.hint}>
+      <text size={12} weight={600} color="text" noWrap>{p.title}</text>
+      <box grow={1} />
+      {p.aside}
+      {p.children}
+    </row>
+  );
+}

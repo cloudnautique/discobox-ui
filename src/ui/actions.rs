@@ -8,16 +8,38 @@ use crate::theme::{Palette, font};
 use rune::{El, PopupItem, PopupMenu, ScrollSpec, Tx, col, el, row, text};
 
 pub fn open_purge_for_selection(s: &mut State) -> bool {
-    let targets = s.selection.selected().cloned().into_iter().collect();
+    // The picks when every one can be purged. Sidebar rows are never archived boxes, so today that
+    // doesn't happen, and Delete asks about the open box, as it did before the picks (t3).
+    let picked = s.visible_box_selection();
+    let purgeable = !picked.is_empty() && picked.iter().all(|t| s.can_box_action(t, Action::Purge));
+    let targets = if purgeable { picked } else { s.selection.selected().cloned().into_iter().collect() };
     s.open_box_action(Action::Purge, targets);
     s.action_sheet().is_some()
 }
 
-pub fn menu(s: &State, target: &BoxRef, at: impl Into<rune::PopupAnchor>, tx: &mut Tx) {
+/// What a sidebar row's menu acts on: the picked boxes when its row is one of two or more, else
+/// its box. Only a row's menu passes the picks; every other box menu acts on its own box (t2).
+pub fn menu_targets(s: &State, target: &BoxRef) -> Vec<BoxRef> {
+    let selected = s.visible_box_selection();
+    if selected.len() > 1 && selected.contains(target) {
+        return selected;
+    }
+    vec![target.clone()]
+}
+
+/// A box's menu over `ids`: the box alone, or the picks it is one of (`menu_targets`).
+pub fn menu(s: &State, target: &BoxRef, ids: Vec<BoxRef>, at: impl Into<rune::PopupAnchor>, tx: &mut Tx) {
     let Some(b) = s.host(&target.host).and_then(|h| h.find(&target.id)) else { return };
     let mut menu = PopupMenu::new();
     for action in Action::ALL {
-        if action.available(b) {
+        if ids.len() > 1 {
+            if (Action::BULK.contains(&action) || action == Action::Purge)
+                && ids.iter().all(|id| s.can_box_action(id, action))
+            {
+                menu =
+                    menu.item(PopupItem::new(action.id(), format!("{} {} Selected Boxes…", action.title(), ids.len())));
+            }
+        } else if action.available(b) {
             menu = menu.item(
                 PopupItem::new(action.id(), format!("{}…", action.title())).enabled(s.can_box_action(target, action)),
             );
@@ -42,7 +64,7 @@ pub fn menu(s: &State, target: &BoxRef, at: impl Into<rune::PopupAnchor>, tx: &m
         Some(id) if super::editor::pick(s, &target, id, tx) => {}
         action => {
             if let Some(action) = action.and_then(Action::parse) {
-                s.open_box_action(action, vec![target.clone()]);
+                s.open_box_action(action, ids.clone());
             }
         }
     });

@@ -97,6 +97,13 @@ pub(super) const SCENES: Scenes<State> = &[
         s.boxes.set_archived_open(true);
         s.boxes.set_picks(vec![app::BoxRef::new("demo", "demo-api")]);
     }),
+    // Two boxes picked (⌘/Ctrl-click): the bulk bar above Setup, then its Archive sheet.
+    ("shell-bulk-bar", |s| bulk_scene(s)),
+    ("shell-bulk-archive", |s| {
+        bulk_scene(s);
+        let picked = s.visible_box_selection();
+        s.open_box_action(features::boxes::Action::Archive, picked);
+    }),
     ("shell-purge-two-computers", |s| {
         // Archived boxes on two computers, all ticked: one sheet purges one computer's, and
         // the sidebar says the other's stay ticked.
@@ -334,3 +341,8 @@ pub(super) const SCENES: Scenes<State> = &[
         }
     }),
 ];
+
+fn bulk_scene(s: &mut State) {
+    managers_scene(s, Some("demo-api"));
+    s.click_box_row(app::BoxRef::new("demo", "demo-tests"), rune::Mods { cmd: true, ..rune::Mods::default() });
+}

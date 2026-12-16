@@ -159,9 +159,10 @@ pub(super) fn options(
         )
         .node(
             // A secondary press (right click) on the one child opens a Rust menu: `menu="box"`
-            // with `host` and `box` is the box menu (`actions::menu`); `menu="lead"` is the same
-            // menu on a work inbox row, which leaves the page as it is. `@rune/ui` has no
-            // `onSecondaryPress` yet, and popups stay in Rust.
+            // with `host` and `box` is a sidebar row's box menu (`actions::menu`, over the picks the
+            // row is one of); `menu="lead"` is the same menu, for its own box, on a work inbox row,
+            // which leaves the page as it is. `@rune/ui` has no `onSecondaryPress` yet, and popups
+            // stay in Rust.
             HostNode::new("contextMenu", |args| {
                 let child = args.children.pop().filter(|_| args.children.is_empty());
                 let el = child.ok_or("contextMenu wraps exactly one child")?;
@@ -172,7 +173,8 @@ pub(super) fn options(
                         let target = crate::app::BoxRef::new(host, id);
                         Ok(el.on_secondary_press(move |s: &mut State, press, tx: &mut Tx| {
                             s.context_click_box_row(target.clone());
-                            super::super::actions::menu(s, &target, press, tx);
+                            let ids = super::super::actions::menu_targets(s, &target);
+                            super::super::actions::menu(s, &target, ids, press, tx);
                         }))
                     }
                     // A lead's row on the Work page: selecting the box would leave the page.
@@ -181,7 +183,7 @@ pub(super) fn options(
                         let id = args.string("box").ok_or("a lead menu needs box")?;
                         let target = crate::app::BoxRef::new(host, id);
                         Ok(el.on_secondary_press(move |s: &mut State, press, tx: &mut Tx| {
-                            super::super::actions::menu(s, &target, press, tx);
+                            super::super::actions::menu(s, &target, vec![target.clone()], press, tx);
                         }))
                     }
                     // Settings ▸ Connections: a computer's menu, by id.

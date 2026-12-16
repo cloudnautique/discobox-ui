@@ -383,6 +383,10 @@ pub enum BoxesAction {
     ToggleGroup {
         name: String,
     },
+    /// Picks every box the sidebar draws on one computer (the bulk bar's *Select All*).
+    SelectAll {},
+    /// Opens the bulk bar's *Actions…* menu; an item opens that action's confirmation sheet.
+    BulkMenu {},
     /// Starts the selected box, as the header's Start button and the stopped bar do.
     Start {
         key: BoxKey,

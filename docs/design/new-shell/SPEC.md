@@ -68,6 +68,16 @@ Prototype: `shell.tsx`. Width 232. The window's only sidebar (the classic one is
      which open the same confirmation sheets as the box menu. *Select all* and *Purge <n>*
      (the ticked ones, together) sit in the header. Archiving a box, from the ⋯ menu or the
      sidebar row's menu, opens the section, with nothing ticked: a purge is permanent, so it starts only from a deliberate tick or a row's Purge.
+   - **Bulk bar.** When two or more rows are picked (⌘/Ctrl-click adds or removes one, ⇧-click
+     a range of the rows drawn; a folded section or manager is never reached), a card sits
+     between the list and Setup, one line tall: *N selected*, *Select All* (every row drawn on
+     the picks' computer; neither it nor a range takes the pinned *Current box*) and *Actions…* (a menu of what every picked box allows: *Start*,
+     *Stop*, *Archive*, *Upgrade*, *Repair Selected…*); its tooltip is *⌘-click or ⇧-click to
+     select boxes. Bulk actions apply to one computer at a time.* Each item opens the same confirmation sheet as the box menu.
+     A picked row's own menu reads *<Action> N Selected Boxes…*; every other box menu (the
+     header's ⋯) acts on its own box. Delete asks to purge the open box. Bulk *Restore* is not
+     back: archived boxes aren't sidebar rows, so they are restored one at a time from Archived,
+     where purging them together also stays (*Select all*, *Purge <n>*).
 4. Setup, three icons in a row: *Harnesses* (glyph *Hs*), *Credentials* (*K*), *Settings*
    (*S*). The Harnesses icon carries the harness state: an accent dot and the badge *Set up*,
    *Sign in* or *Finish* (none, refused, pending), or an ink dot when ready (DESIGN, Harness

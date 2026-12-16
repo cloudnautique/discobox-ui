@@ -6,9 +6,10 @@
 import { dispatch } from "@app";
 import type { UiEvent } from "@rune/ui";
 import type { Child } from "@rune/ui";
-import type { ArchivedRow, ArchivedSection, BoxItem, ManagerRow, Need, ShellSidebarModel, TreeBox, UsageCard } from "../model";
+import type { ArchivedRow, ArchivedSection, BoxItem, BulkBar, ManagerRow, Need, ShellSidebarModel, TreeBox, UsageCard } from "../model";
 import { Label, T } from "../kit/text";
-import { Link } from "../kit/buttons";
+import { Button, Link } from "../kit/buttons";
+import { SelectionBar } from "../kit/cards";
 import { Badge, Dot, Light, boxAttention, boxRunning } from "../kit/indicators";
 import { Empty } from "../kit/empty";
 import { Hairline, NavRow, SectionHeader, SelectableRow } from "../kit/rows";
@@ -171,6 +172,18 @@ function Archived(p: { a: ArchivedSection; fixed: boolean }) {
   );
 }
 
+/** Two or more boxes are picked: the count, Select All, and the actions every one of them allows.
+ *  Each action opens its confirmation sheet, which names the boxes. */
+function Bulk({ b }: { b: BulkBar }) {
+  return (
+    <SelectionBar k="box-selection-bar" bind={b.bind} title={`${b.count} selected`} hint={b.hint}
+      aside={<Link k="select-all-boxes" onPress={() => dispatch({ type: "boxes", action: { kind: "selectAll" } })}>Select All</Link>}>
+      <Button key="bulk-actions" title="Actions…" disabled={!b.ready} opacity={b.ready ? 1 : 0.5}
+        onPress={() => dispatch({ type: "boxes", action: { kind: "bulkMenu" } })} />
+    </SelectionBar>
+  );
+}
+
 function NeedRow({ n }: { n: Need }) {
   return (
     <row key={`side-needs-${n.host}-${n.kind}-${n.id}`} w="full" px={8} py={6} gap={9} align="center" radius={8}
@@ -290,6 +303,7 @@ export function shellSidebar(_view: unknown, m: ShellSidebarModel) {
         {m.find.empty && <NoMatch f={m.find} />}
         <Archived a={m.archived} fixed={narrowed} />
       </col>
+      {m.bulk !== undefined && <Bulk b={m.bulk} />}
       <Hairline />
       <col key="side-setup" w="full" gap={2}>
         <NavRow k="nav-harnesses" icon="sparkles" label="Harnesses" {...(badge !== undefined ? { note: badge, hot: true } : {})}

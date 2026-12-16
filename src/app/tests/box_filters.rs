@@ -351,6 +351,45 @@ fn the_pinned_box_is_never_among_the_matching_ones() {
     assert!(s.sidebar_listing().matching().is_empty());
 }
 
+/// Opens `pinned`, then searches for other boxes, so it is drawn only as *Current box*.
+fn with_pinned(pinned: &str) -> State {
+    let mut s = with_archived();
+    s.select(r(pinned));
+    find(&mut s, "triage");
+    assert_eq!(s.sidebar_listing().current.map(|(_, b)| b.id.as_str()), Some(pinned));
+    assert_eq!(drawn(&s), [pinned, "demo-manager", "demo-worker-triage"], "the arrow keys still reach the pin");
+    s
+}
+
+/// Select All picks what the search let through, never the open box it left out (#103 review, t7).
+#[test]
+fn select_all_leaves_out_a_pinned_live_box() {
+    let mut s = with_pinned("demo-ui");
+    s.select_all_boxes();
+    assert_eq!(s.selection.picks(), [r("demo-manager"), r("demo-worker-triage")]);
+}
+
+#[test]
+fn select_all_leaves_out_a_pinned_archived_box() {
+    let mut s = with_pinned("demo-api");
+    assert!(s.host("local").unwrap().find("demo-api").unwrap().is_archived());
+    s.select_all_boxes();
+    assert_eq!(s.selection.picks(), [r("demo-manager"), r("demo-worker-triage")]);
+}
+
+/// A range can't start at the pin: ⇧-click picks the row alone, and the next one ranges from there.
+#[test]
+fn a_range_leaves_out_the_pinned_box() {
+    let shift = rune::Mods { shift: true, ..Default::default() };
+    for pinned in ["demo-ui", "demo-api"] {
+        let mut s = with_pinned(pinned);
+        s.click_box_row(r("demo-worker-triage"), shift);
+        assert_eq!(s.selection.picks(), [r("demo-worker-triage")], "{pinned}");
+        s.click_box_row(r("demo-manager"), shift);
+        assert_eq!(s.selection.picks(), [r("demo-manager"), r("demo-worker-triage")], "{pinned}");
+    }
+}
+
 /// The computer in scope still decides which boxes there are.
 #[test]
 fn filters_stay_within_the_computer_in_scope() {

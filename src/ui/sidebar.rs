@@ -140,7 +140,8 @@ pub fn filter_menu(s: &State, at: impl Into<rune::PopupAnchor>, tx: &mut Tx) {
     });
 }
 
-/// The box's context menu, native on every platform.
+/// The box's own menu (the header's ⋯), native on every platform: it acts on this box alone,
+/// whatever the sidebar has picked.
 pub fn box_menu(s: &State, target: &BoxRef, at: impl Into<rune::PopupAnchor>, tx: &mut Tx) {
-    super::actions::menu(s, target, at, tx);
+    super::actions::menu(s, target, vec![target.clone()], at, tx);
 }

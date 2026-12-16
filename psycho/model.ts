@@ -371,12 +371,34 @@ export type BoxStateKind = "working" | "stopped" | "failed";
 /**
  * What a script may ask of the box actions (`Action::Boxes`).
  */
-export type BoxesAction = { "kind": "confirm", key: BoxKey, action: string, } | { "kind": "toggleArchived", } | { "kind": "pickArchived", key: BoxKey, } | { "kind": "pickAllArchived", } | { "kind": "purgePicked", } | { "kind": "filterMenu", } | { "kind": "removeFilter", tag?: string, } | { "kind": "clearFilters", } | { "kind": "showAllComputers", } | { "kind": "toggleGroup", name: string, } | { "kind": "start", key: BoxKey, };
+export type BoxesAction = { "kind": "confirm", key: BoxKey, action: string, } | { "kind": "toggleArchived", } | { "kind": "pickArchived", key: BoxKey, } | { "kind": "pickAllArchived", } | { "kind": "purgePicked", } | { "kind": "filterMenu", } | { "kind": "removeFilter", tag?: string, } | { "kind": "clearFilters", } | { "kind": "showAllComputers", } | { "kind": "toggleGroup", name: string, } | { "kind": "selectAll", } | { "kind": "bulkMenu", } | { "kind": "start", key: BoxKey, };
 
 /**
  * A run of the briefing sentence: the key facts are `strong`, the rest `text-secondary`.
  */
 export type BriefingRun = { text: string, strong: boolean, };
+
+/**
+ * What the bar says and offers for the picked boxes.
+ */
+export type BulkBar = { 
+/**
+ * How many boxes are picked and drawn.
+ */
+count: number, 
+/**
+ * Some action applies to every picked box.
+ */
+ready: boolean, 
+/**
+ * Key suffix of the controls (`ui::bound::suffix`): a press begun on a bar for other boxes
+ * can't land on this one.
+ */
+bind: string, 
+/**
+ * *⌘-click or ⇧-click to select boxes. Bulk actions apply to one computer at a time.*
+ */
+hint: string, };
 
 /**
  * A stored credential on the Credentials page.
@@ -2285,7 +2307,11 @@ pool: boolean,
 /**
  * Collapsed at the bottom of the list; closed boxes the server purges after a day.
  */
-archived: ArchivedSection, harness: HarnessState, 
+archived: ArchivedSection, 
+/**
+ * Two or more boxes are picked: the bar above Setup with *Select All* and *Actions…*.
+ */
+bulk?: BulkBar, harness: HarnessState, 
 /**
  * The usage card at the sidebar's foot (Act 5 §1): none when no agent has a reading.
  */

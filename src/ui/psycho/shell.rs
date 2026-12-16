@@ -186,6 +186,10 @@ pub struct ShellSidebarModel {
     pub pool: bool,
     /// Collapsed at the bottom of the list; closed boxes the server purges after a day.
     pub archived: ArchivedSection,
+    /// Two or more boxes are picked: the bar above Setup with *Select All* and *Actions…*.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bulk: Option<super::bulk::BulkBar>,
     pub harness: HarnessState,
     /// The usage card at the sidebar's foot (Act 5 §1): none when no agent has a reading.
     #[cfg_attr(test, ts(optional))]
@@ -326,6 +330,7 @@ pub fn model(s: &State, animate: bool) -> ShellSidebarModel {
         find: super::find::model(s, nothing),
         current: list.current.map(|(h, b)| boxes::item(s, h, b)),
         archived: archived(s, list.archived),
+        bulk: super::bulk::model(s),
         harness: match s.harness_health() {
             Health::Loading | Health::Unreadable => HarnessState::Loading,
             Health::None => HarnessState::None,

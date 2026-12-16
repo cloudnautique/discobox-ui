@@ -35,6 +35,9 @@ pub fn apply(s: &mut State, action: Action, tx: Option<&mut Tx>) {
         | Action::Boxes { action: BoxesAction::ClearFilters {} }
         | Action::Boxes { action: BoxesAction::ShowAllComputers {} }
         | Action::Boxes { action: BoxesAction::ToggleGroup { .. } } => boxes::apply(s, action, tx),
+        Action::Boxes { action: action @ (BoxesAction::SelectAll {} | BoxesAction::BulkMenu {}) } => {
+            bulk::apply(s, action, tx)
+        }
         Action::Shell { action: ShellAction::WorkerTab { .. } } | Action::ShowEarlierSteps {} => {
             activity::apply(s, action)
         }
