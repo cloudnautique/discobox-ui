@@ -115,7 +115,7 @@ fn the_check_walks_its_four_steps_and_leaves_no_box() {
         "the answer is the agent’s own line, not its status line"
     );
     assert!(check.cleanup.is_none());
-    assert_eq!(leftovers(&s), 0, "the check box is archived and purged");
+    assert_eq!(leftovers(&s), 0, "the check task is archived and purged");
 }
 
 #[test]
@@ -134,7 +134,7 @@ fn each_step_can_fail_and_the_box_is_still_removed() {
         assert_eq!(check.outcome, Outcome::Failed, "step {step}");
         assert_eq!(check.failure.as_ref().map(|f| f.0), Some(step), "it stops at step {step}");
         assert_eq!(check.seen.len(), step, "the steps before it passed");
-        assert_eq!(leftovers(&s), 0, "step {step} leaves no box");
+        assert_eq!(leftovers(&s), 0, "step {step} leaves no task");
     }
 }
 
@@ -186,9 +186,9 @@ fn a_check_does_not_carry_on_after_its_computer_disconnects() {
     let after: Vec<_> = client.asked.lock().unwrap()[before..].iter().map(|(op, a)| (*op, a.clone())).collect();
     assert!(
         after.iter().all(|(op, _)| matches!(op, Operation::Sandbox | Operation::BoxAction)),
-        "nothing but the box's removal is asked once disconnected: {after:?}"
+        "nothing but the task's removal is asked once disconnected: {after:?}"
     );
-    assert!(after.iter().any(|(_, a)| a.as_deref() == Some("purge")), "the box it made still goes: {after:?}");
+    assert!(after.iter().any(|(_, a)| a.as_deref() == Some("purge")), "the task it made still goes: {after:?}");
     assert!(s.harness_check("demo", "demo-harness").is_none(), "not left on Running");
 
     // Reconnected, it runs again.
@@ -228,9 +228,9 @@ fn onboarding_makes_its_box_on_a_connected_computer_once_the_check_passed() {
     for t in 0..4 {
         s.tick(50.0 + f64::from(t));
     }
-    assert!(s.onboarding.agent().is_some(), "the box was made: {:?}", s.onboarding.error());
+    assert!(s.onboarding.agent().is_some(), "the task was made: {:?}", s.onboarding.error());
     assert!(s.onboarding.error().is_none());
-    assert_eq!(creates(&client), before + 1, "one box was asked for");
+    assert_eq!(creates(&client), before + 1, "one task was asked for");
 }
 
 fn lines(screen: &[&str]) -> Vec<String> {
@@ -376,7 +376,7 @@ fn only_check_boxes_proven_to_be_over_are_purged_when_a_computer_connects() {
     // A name proves nothing (review #1), and neither does a tag with no start time.
     let named = make(BOX_NAME, None);
     let tag_only = make("someone's", Some((TAG, "")));
-    let mine = make("My own box", None);
+    let mine = make("My own task", None);
     // A sign-in box left by an earlier session is listed, never purged.
     let signin = make("Sign in to Demo", Some((super::super::signin::TAG, "")));
     s.refresh_host("demo");
@@ -399,15 +399,15 @@ fn only_check_boxes_proven_to_be_over_are_purged_when_a_computer_connects() {
         (&other_desktop, "another desktop's check, whatever its age"),
         (&named, "a name alone"),
         (&tag_only, "a tag without a start time"),
-        (&mine, "someone's own box"),
-        (&signin, "a sign-in box"),
+        (&mine, "someone's own task"),
+        (&signin, "a sign-in task"),
     ] {
         assert!(ids.contains(id), "{why} is never purged: {ids:?}");
     }
     let notice = s.notice.as_ref().map(|n| n.0.clone()).unwrap_or_default();
-    assert!(notice.contains("2 boxes") && notice.contains("left alone"), "the unproven ones are listed: {notice}");
-    assert!(notice.contains("1 sign-in box is left over"), "and the sign-in box: {notice}");
-    assert!(notice.contains("1 harness check box from another desktop"), "and the other desktop's: {notice}");
+    assert!(notice.contains("2 tasks") && notice.contains("left alone"), "the unproven ones are listed: {notice}");
+    assert!(notice.contains("1 sign-in task is left over"), "and the sign-in task: {notice}");
+    assert!(notice.contains("1 harness check task from another desktop"), "and the other desktop's: {notice}");
     assert!(notice.contains("1 left over from an earlier version"), "and the earlier build's: {notice}");
     // Listed once: the next connection doesn't say it again.
     s.notice = None;
@@ -417,7 +417,7 @@ fn only_check_boxes_proven_to_be_over_are_purged_when_a_computer_connects() {
     }
     let again = s.notice.as_ref().map(|n| n.0.clone()).unwrap_or_default();
     assert!(!again.contains("earlier version"), "not on every connect: {again}");
-    assert!(!s.ledger.has(&address, &expired, crate::ledger::Purpose::Check), "and a removed box leaves the ledger");
+    assert!(!s.ledger.has(&address, &expired, crate::ledger::Purpose::Check), "and a removed task leaves the ledger");
 }
 
 #[test]
@@ -430,7 +430,7 @@ fn a_check_boxes_tag_says_when_it_started_and_only_an_old_one_is_expired() {
     assert_eq!(classify(Some(&format!("dother:{}", now - 99_999)), None, now), Some(Found::Elsewhere));
     assert_eq!(classify(Some(""), None, now), Some(Found::Unproven));
     assert_eq!(classify(None, Some(BOX_NAME), now), Some(Found::Unproven));
-    assert_eq!(classify(None, Some("My box"), now), None);
+    assert_eq!(classify(None, Some("My task"), now), None);
 }
 
 /// A check that is dropped because its computer disconnected after it had made its box (steps 1 to 3
@@ -442,7 +442,7 @@ fn a_box_a_check_made_before_the_computer_disconnected_is_removed_when_it_is_bac
     s.run_harness_check("demo", "demo-harness");
     // The first step answered, so the box exists and is known; the rest is still to come.
     s.tick(10.0);
-    assert_eq!(leftovers(&s), 1, "the check's box exists");
+    assert_eq!(leftovers(&s), 1, "the check's task exists");
     assert_eq!(s.harness.check_boxes.len(), 1, "and its id is known");
     s.disconnect("demo");
     for t in 0..6 {
@@ -453,6 +453,6 @@ fn a_box_a_check_made_before_the_computer_disconnected_is_removed_when_it_is_bac
     for t in 0..8 {
         s.tick(40.0 + f64::from(t));
     }
-    assert_eq!(leftovers(&s), 0, "its box is gone once the computer is back");
+    assert_eq!(leftovers(&s), 0, "its task is gone once the computer is back");
     assert!(s.harness.retired.is_empty());
 }

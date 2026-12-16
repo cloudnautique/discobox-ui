@@ -47,7 +47,7 @@ pub(super) fn needs(s: &State, state: &str, wall: f64) -> Vec<HomeNeed> {
             id: "harness".into(),
             text: "No harness is ready".into(),
             detail: Some(
-                "Every box runs a harness. Sign one in and run its check before you ask for another manager.".into(),
+                "Every manager and task runs a harness. Sign one in and run its check before you ask for another manager.".into(),
             ),
             button: Some("Harnesses".into()),
             go: HomeGo::Harnesses {},
@@ -240,9 +240,9 @@ pub(super) fn card(s: &State, needs: &[HomeNeed], wall: f64) -> (Option<NeedCard
     let hue_recorded =
         asking.and_then(|b| crate::features::managers::manager_of(&s.hosts, host, b)).is_some_and(recorded);
     let by = match (&when, &manager) {
-        (Some(w), Some(m)) => format!("asked {w} by a worker of {m}"),
+        (Some(w), Some(m)) => format!("asked {w} by a task for {m}"),
         (Some(w), None) => format!("asked {w}"),
-        (None, Some(m)) => format!("asked by a worker of {m}"),
+        (None, Some(m)) => format!("asked by a task for {m}"),
         (None, None) => String::new(),
     };
     if !by.is_empty() {

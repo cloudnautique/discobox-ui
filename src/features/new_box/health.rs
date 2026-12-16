@@ -21,7 +21,7 @@ pub(super) fn health(pool: Option<&Pool>, failed: bool, at: f64) -> Health {
         resources::Health::Healthy => format!("{} data disk available", resources::bytes(pool.disk_free())),
         resources::Health::Stale => "Resource measurements are out of date".into(),
         resources::Health::Warning => "Pool resources need attention".into(),
-        resources::Health::Blocked => "Pool cannot accept a new box".into(),
+        resources::Health::Blocked => "Pool cannot accept a new task".into(),
     };
     if matches!(level, resources::Health::Healthy | resources::Health::Unknown | resources::Health::Stale) {
         messages.clear();

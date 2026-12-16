@@ -46,7 +46,7 @@ pub(super) fn new_box_scenes() -> Vec<NewBoxScene> {
             "new-box-error",
             Box::new(|| {
                 let mut s = new_box();
-                draft(&mut s).error = Some("The selected pool is no longer accepting boxes.".into());
+                draft(&mut s).error = Some("The selected pool is no longer accepting tasks.".into());
                 s
             }),
         ),
@@ -323,7 +323,7 @@ pub(super) fn new_box_scenes() -> Vec<NewBoxScene> {
                 d.manager = crate::features::new_box::ManagerAccess::On;
                 d.repository = rune::TextEdit::new("acme/discobox-ui");
                 d.prompt = rune::TextEdit::new("Review the new layout.\nThen the next one.");
-                d.error = Some("The selected pool is no longer accepting boxes.".into());
+                d.error = Some("The selected pool is no longer accepting tasks.".into());
                 secret(&mut s, "OBOT_MCP_TOKEN", "mcp.example.com", "");
                 s
             }),

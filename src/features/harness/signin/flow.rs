@@ -152,7 +152,7 @@ impl Harness {
                         flow.error = Some((
                             Retry::Remove,
                             format!(
-                                "{changed} The sign-in box may still be in your boxes as “Sign in to {}”.",
+                                "{changed} The sign-in task may still be in your tasks as “Sign in to {}”.",
                                 flow.name
                             ),
                         ));
@@ -259,7 +259,7 @@ impl Harness {
                     flow.error = Some((
                         Retry::Remove,
                         format!(
-                            "The sign-in box couldn’t be removed. {} It’s in your boxes as “Sign in to {}”.",
+                            "The sign-in task couldn’t be removed. {} It’s in your tasks as “Sign in to {}”.",
                             e.message, flow.name
                         ),
                     ));
@@ -401,7 +401,7 @@ impl Harness {
         if !ours {
             flow.error = None;
             self.finish_signin(cx);
-            cx.notice("The sign-in box was left alone: this desktop didn’t make it, so it won’t remove it.", false);
+            cx.notice("The sign-in task was left alone: this desktop didn’t make it, so it won’t remove it.", false);
             return;
         }
         flow.phase = Phase::Removing;
@@ -477,7 +477,10 @@ impl Harness {
         if ending == Ending::Saved {
             // Reads the harness's configs and login again, so it shows *Signed in* without waiting.
             cx.emit(Effect::RereadHarness { host: flow.host.clone(), harness: flow.harness.clone() });
-            cx.notice(format!("{} is signed in. Every box that runs it has the sign-in.", flow.name), false);
+            cx.notice(
+                format!("{} is signed in. Every manager and task that runs it has the sign-in.", flow.name),
+                false,
+            );
         } else {
             cx.notice(format!("Sign-in to {} cancelled. Nothing was saved.", flow.name), false);
         }

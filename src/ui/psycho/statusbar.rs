@@ -135,7 +135,7 @@ fn shells(s: &State) -> Option<ShellsControl> {
         help: if enabled {
             None
         } else if !b.has_running_runtime() {
-            Some("Start this box to open a new shell.".to_owned())
+            Some("Start this task to open a new shell.".to_owned())
         } else {
             s.shell_busy().then(|| SHELL_BUSY.to_owned())
         },

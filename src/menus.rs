@@ -31,9 +31,9 @@ pub(crate) fn menu_bar(mut app: App<State>) -> App<State> {
     app = app.menu_item(item("Settings…", Some("mod+,"), |s, _| settings::open(s, None)).id("settings"));
     let new_box = keys(AppAction::NewBox);
     for it in [
-        item("New Box", Some(new_box), |s, tx| run_action(s, AppAction::NewBox, tx)).id("new-box"),
-        item("Open Box Link…", None, |s, _| ui::editor::open_link_entry(s)).id("open-box-link"),
-        item("Register Box Links", None, |s, _| s.register_box_links()).id("register-box-links"),
+        item("New Task", Some(new_box), |s, tx| run_action(s, AppAction::NewBox, tx)).id("new-box"),
+        item("Open Task Link…", None, |s, _| ui::editor::open_link_entry(s)).id("open-box-link"),
+        item("Register Task Links", None, |s, _| s.register_box_links()).id("register-box-links"),
         item("Refresh Workspace", Some(keys::REFRESH_SHORTCUT), |s, _| s.refresh()).id("refresh"),
         item("Disconnect Selected Computer", None, |s, tx| run_command(s, Command::Disconnect, tx)).id("disconnect"),
     ] {
@@ -78,8 +78,8 @@ pub(crate) fn app_menu(s: &State, tx: &mut Tx) {
     let action = |a: AppAction| entry(format!("action:{}", a.id()), a.title(), s.shortcuts.spec(a));
     let file = PopupMenu::new()
         .item(action(AppAction::NewBox))
-        .item(PopupItem::new("open-box-link", "Open Box Link…"))
-        .item(PopupItem::new("register-box-links", "Register Box Links"))
+        .item(PopupItem::new("open-box-link", "Open Task Link…"))
+        .item(PopupItem::new("register-box-links", "Register Task Links"))
         .item(entry("refresh".into(), "Refresh Workspace", keys::REFRESH_SHORTCUT))
         .item(PopupItem::new("disconnect", "Disconnect Selected Computer"));
     let mut workspace = PopupMenu::new();

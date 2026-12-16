@@ -83,7 +83,7 @@ export function connections(m: SettingsModel) {
             {...dim(c.connect.enabled)} onPress={() => dispatch({ type: "connectComputer", id: selectedId(m)! })} />
         )}
       </row>
-      <Caption fullWidth text="Show Boxes returns to the main window and shows boxes on this computer. Other computers stay connected." />
+      <Caption fullWidth text="Show Tasks returns to the main window and shows tasks on this computer. Other computers stay connected." />
     </col>
   );
 }

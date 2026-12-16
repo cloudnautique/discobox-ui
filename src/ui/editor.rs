@@ -144,7 +144,7 @@ pub fn launch_dialog(i: &Intent, p: &Palette) -> El {
         ),
         Stage::Start => (
             format!("Start “{}”?", i.title),
-            copy(&format!("Start this box on {} and open its workspace in {}.", i.computer, i.editor.name()), p),
+            copy(&format!("Start this task on {} and open its workspace in {}.", i.computer, i.editor.name()), p),
             row().w_full().gap(8.0).child(cancel).child(el().grow(1.0)).child(
                 button(&format!("editor-start-open{bind}"), &format!("Start & Open in {}", i.editor.name()), true, p)
                     .default_button()
@@ -203,7 +203,7 @@ pub fn link_dialog(s: &State, p: &Palette) -> El {
             "box-link-error",
             480.0,
             confirmation(
-                "Couldn’t open box link",
+                "Couldn’t open task link",
                 &icons::ALERT,
                 None,
                 copy(error, p),
@@ -230,7 +230,7 @@ pub fn link_dialog(s: &State, p: &Palette) -> El {
         .child(button("box-link-cancel", "Cancel", false, p).on_press(|s: &mut State| s.editor.link_input = None))
         .child(el().grow(1.0))
         .child(
-            button("box-link-open", "Open Box", true, p)
+            button("box-link-open", "Open Task", true, p)
                 .default_button()
                 .disabled(input.text.trim().is_empty())
                 .on_press(submit_link),
@@ -238,7 +238,7 @@ pub fn link_dialog(s: &State, p: &Palette) -> El {
     sheet(
         "box-link-input",
         480.0,
-        confirmation("Open Box Link", &icons::PACKAGE, None, field, footer, p),
+        confirmation("Open Task Link", &icons::PACKAGE, None, field, footer, p),
         p,
         |s: &mut State| s.editor.link_input = None,
     )

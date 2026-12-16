@@ -47,7 +47,7 @@ impl Services {
             Some(url) if !demo => session.open_link = Some(url),
             Some(_) => {}
             None => session.link_missing = Some(session.error().unwrap_or(
-                "Open Services to check the reported ports for this box. The original localhost address wasn’t opened because it could belong to another app on this computer."
+                "Open Services to check the reported ports for this task. The original localhost address wasn’t opened because it could belong to another app on this computer."
             ).to_string()),
         }
         true

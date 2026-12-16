@@ -239,7 +239,7 @@ impl ApiClient {
             reads
                 .into_iter()
                 .map(|(name, key, job)| {
-                    (name, key, job.join().unwrap_or_else(|_| Err(ClientError::new("audit worker failed"))))
+                    (name, key, job.join().unwrap_or_else(|_| Err(ClientError::new("audit task failed"))))
                 })
                 .collect::<Vec<_>>()
         });
@@ -282,7 +282,7 @@ impl ApiClient {
 
     pub(super) fn open_workspace_session(&self, request: &Request) -> Result<Vec<u8>> {
         let (_, base, _) = resource_paths(request)?;
-        let start_required = "Start this box to open a session.";
+        let start_required = "Start this task to open a session.";
         self.read_running_box(&base, request, start_required)?;
         let mut payload = json!({"tty":true,"cols":100,"rows":30,"env":{"TERM":"xterm-256color"}});
         if request.operation == Operation::OpenTool {

@@ -21,7 +21,7 @@ pub fn crowded_pool() -> (Value, Value) {
         boxed("onboarding", "Discobox onboarding wireframes", "claude", Some("lead"), "running", Some(11.9)),
         boxed("foundation", "PsychoScript UI foundation", "codex", Some("lead"), "stopped", Some(10.6)),
         boxed("lead", "Discobox-ui Rune framework migration", "claude", None, "running", Some(10.4)),
-        boxed("new-box", "TSX port: New box sheet", "claude", Some("lead"), "running", Some(6.2)),
+        boxed("new-box", "TSX port: New task sheet", "claude", Some("lead"), "running", Some(6.2)),
         boxed("manager", "obot-platform manager", "discobox", None, "running", Some(4.1)),
         boxed("keycloak", "Set up Obot with Keycloak", "codex", None, "stopped", Some(3.3)),
         boxed("mcp", "Check optional component MCP servers", "discobox", None, "stopped", Some(2.0)),

@@ -20,7 +20,7 @@ fn scene_bulk_bar() {
             "2 selected",
             "Select All",
             "Actions…",
-            "click to select boxes. Bulk actions apply to one computer at a time.",
+            "click to select tasks. Bulk actions apply to one computer at a time.",
         ],
     );
     // One picked box is a selection, not a bulk one.
@@ -47,8 +47,8 @@ fn actions_lists_what_every_picked_box_allows_and_opens_one_sheet_for_them_all()
     press(&mut rt, "bulk-actions");
     rt.frame(rt.state.now + 0.1);
     let menu = rt.popup_menu().expect("the Actions… menu");
-    assert!(menu.find("archive").is_some(), "a stopped box and a failed one can both be archived");
-    assert!(menu.find("start").is_none(), "the failed box can't start, so Start isn't offered for both");
+    assert!(menu.find("archive").is_some(), "a stopped task and a failed one can both be archived");
+    assert!(menu.find("start").is_none(), "the failed task can't start, so Start isn't offered for both");
     assert!(menu.find("purge").is_none(), "neither is archived, so neither can be purged");
     rt.resolve_popup(Some("archive")).unwrap();
     rt.frame(rt.state.now + 0.1);
@@ -69,10 +69,10 @@ fn the_box_menu_on_a_picked_row_names_the_selected_boxes() {
     rt.secondary_down(x, y);
     rt.secondary_up(x, y);
     rt.frame(0.02);
-    let menu = rt.popup_menu().expect("the box menu");
+    let menu = rt.popup_menu().expect("the task menu");
     let archive = menu.find("archive").expect("Archive");
-    assert_eq!(archive.title(), "Archive 2 Selected Boxes…");
-    assert!(menu.find("rename").is_none(), "Rename is for one box");
+    assert_eq!(archive.title(), "Archive 2 Selected Tasks…");
+    assert!(menu.find("rename").is_none(), "Rename is for one task");
 }
 
 /// P3: the bar is keyed by the boxes it was drawn for, so a press begun on it can't land on a
@@ -95,7 +95,7 @@ fn the_header_menu_acts_on_its_own_box_whatever_is_picked() {
     assert_eq!(rt.state.visible_box_selection().len(), 2);
     press(&mut rt, "box-more");
     rt.frame(rt.state.now + 0.1);
-    let menu = rt.popup_menu().expect("the box menu");
+    let menu = rt.popup_menu().expect("the task menu");
     assert_eq!(menu.find("archive").expect("Archive").title(), "Archive…");
     assert!(menu.find("rename").is_some(), "Rename stays");
 }

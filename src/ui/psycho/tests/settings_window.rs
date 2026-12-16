@@ -598,7 +598,7 @@ fn scene_settings_pages() {
     says(&a11y, &["\"o\":\"textbox\"", "Restore Defaults"]);
     let a11y = scene(two_computers());
     says(&a11y, &["Demo computer (This computer)", "\"t\":\"Lab\""]);
-    says(&a11y, &["Add Connection", "This computer’s name", "Show Boxes returns to the main window"]);
+    says(&a11y, &["Add Connection", "This computer’s name", "Show Tasks returns to the main window"]);
 }
 
 // ---- The harness window (`harness.rs`, `psycho/settings/harness.tsx`) ----------------------
@@ -674,7 +674,7 @@ fn the_harness_window_presses_through_the_script() {
     rt.frame(2.0);
     press(&mut rt, "harness-review");
     rt.state.tick();
-    assert!(manager(&mut rt.state).preview.is_some(), "Review changes loads the box's changes");
+    assert!(manager(&mut rt.state).preview.is_some(), "Review changes loads the task's changes");
 
     let mut rt = harness_runtime(harness_review());
     press(&mut rt, "change-0");
@@ -750,7 +750,7 @@ fn typed_text_shows_in_light_connections() {
     }
     let invisible: Vec<String> = seen
         .into_iter()
-        .map(|(key, darkest)| (key, darkest.unwrap_or_else(|| panic!("no text box {key}"))))
+        .map(|(key, darkest)| (key, darkest.unwrap_or_else(|| panic!("no text task {key}"))))
         .filter(|(_, darkest)| *darkest >= 128)
         .map(|(key, darkest)| format!("{key} (darkest {darkest})"))
         .collect();

@@ -75,7 +75,7 @@ fn open_desktop_needs_a_desktop_forward() {
     s.open_panel(PanelTab::Services);
     s.services.workspace_mut().clear_ports_for_test();
     inspector::apply(&mut s, Action::OpenDesktop {}, None);
-    assert!(!s.desktops.is_opening(), "opened a desktop the box doesn't report");
+    assert!(!s.desktops.is_opening(), "opened a desktop the task doesn't report");
 }
 
 /// `apply` re-checks what the view disables: a script can't reconnect a stopped box's ports or
@@ -87,7 +87,7 @@ fn apply_refuses_what_the_view_disables() {
     let before = s.services.workspace().revision();
     inspector::apply(&mut s, Action::ReconnectPorts {}, None);
     inspector::apply(&mut s, Action::RefreshServices {}, None);
-    assert_eq!(s.services.workspace().revision(), before, "a stopped box's services were touched");
+    assert_eq!(s.services.workspace().revision(), before, "a stopped task's services were touched");
     let (h, b) = s.selected_box().unwrap();
     assert!(!inspector::model(&s, h, b).services.can_open);
 }
@@ -110,7 +110,7 @@ fn a_held_press_does_not_land_on_another_boxs_port() {
             s.shell.set_panel_tab(PanelTab::Services);
             only_udp(&mut s);
             let mut rt = runtime(s);
-            let (x, y) = find_port(&rt, prefix, part).expect("the first box's port");
+            let (x, y) = find_port(&rt, prefix, part).expect("the first task's port");
             rt.pointer_down(x, y);
             if switch {
                 rt.state.select(BoxRef::new("demo", "demo-manager"));

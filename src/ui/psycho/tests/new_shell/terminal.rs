@@ -229,9 +229,9 @@ fn clicking_a_running_box_puts_the_keyboard_in_its_terminal_docked_or_not() {
     assert!(!s.prefs.panel_docked);
     s.select(BoxRef::new("demo", "demo-ui"));
     assert!(s.find_box(&BoxRef::new("demo", "demo-ui")).unwrap().has_running_runtime());
-    assert_eq!(s.focus.agent().cloned(), s.selection.selected().cloned(), "a running box takes the keyboard");
+    assert_eq!(s.focus.agent().cloned(), s.selection.selected().cloned(), "a running task takes the keyboard");
     let mut s = shell();
     s.select(BoxRef::new("demo", "demo-api"));
     assert!(!s.find_box(&BoxRef::new("demo", "demo-api")).unwrap().has_running_runtime());
-    assert_eq!(s.focus.agent().cloned(), None, "a stopped box has no terminal to focus");
+    assert_eq!(s.focus.agent().cloned(), None, "a stopped task has no terminal to focus");
 }

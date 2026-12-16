@@ -116,7 +116,7 @@ fn review_view(s: &State, review: &Review, p: &Palette) -> El {
     body = body.child(text(justification(item)).wrap().font(font::CALLOUT).color(p.text));
     let data = &item.data;
     for (field, label) in
-        [("sandboxId", "Box"), ("envName", "Environment variable"), ("host", "Destination"), ("reason", "Reason")]
+        [("sandboxId", "Task"), ("envName", "Environment variable"), ("host", "Destination"), ("reason", "Reason")]
     {
         if let Some(value) = data[field].as_str().filter(|value| !value.is_empty()) {
             // A box is named the way the sidebar names it; its id is only the fallback.
@@ -198,7 +198,7 @@ fn review_view(s: &State, review: &Review, p: &Palette) -> El {
 
 fn consent(review: &Review, p: &Palette) -> El {
     let title = match review.item().kind() {
-        "adoption" => "This request lets the requester manage the box named below.",
+        "adoption" => "This request lets the requester manage the task named below.",
         "apiAccess" => "The requester will be able to use the Discobox API.",
         _ => "Enter a replacement for the shared credential.",
     };

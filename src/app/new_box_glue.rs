@@ -109,7 +109,7 @@ impl State {
                 if changed && receipt.cache {
                     self.notice = Some((
                         format!(
-                            "The box {} was made, but its computer or project has changed, so its repository wasn’t delivered. Refresh to find it.",
+                            "The task {} was made, but its computer or project has changed, so its repository wasn’t delivered. Refresh to find it.",
                             receipt.target.id
                         ),
                         true,
@@ -204,7 +204,7 @@ impl State {
         });
         if !same {
             self.notice = Some((
-                format!("The box {} was made, but its computer has changed. Refresh to find it.", box_.id),
+                format!("The task {} was made, but its computer has changed. Refresh to find it.", box_.id),
                 true,
             ));
             return;

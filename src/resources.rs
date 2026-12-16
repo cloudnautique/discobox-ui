@@ -186,7 +186,7 @@ impl Pool {
     pub fn health(&self, now: f64, read_failed: bool, invalidated: Option<f64>) -> (Health, Vec<String>) {
         let result = |level, message: &str| (level, vec![message.to_string()]);
         if self.schedulable == Some(false) {
-            return result(Health::Blocked, "This pool is not accepting new boxes.");
+            return result(Health::Blocked, "This pool is not accepting new tasks.");
         }
         let Some(at) = self.resources["reportedAt"].as_str().and_then(parse_server_date) else {
             return result(Health::Unknown, "This pool has not reported resource usage.");

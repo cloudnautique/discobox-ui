@@ -10,7 +10,7 @@ import { Dot, Light, Pill, boxAttention, boxRunning } from "../kit/indicators";
 import { Empty } from "../kit/empty";
 import { Hairline } from "../kit/rows";
 
-const JOBS_HELP = "Jobs are the manager’s own. It wakes itself in its box, does the job, writes a report there, and sets its next wake.";
+const JOBS_HELP = "Scheduled tasks are the manager’s own. It starts each one itself, writes a report on it, and schedules the next.";
 
 function Banner({ n }: { n: Need }) {
   return (
@@ -36,7 +36,7 @@ function Worker({ w, animate }: { w: WorkerRow; animate: boolean }) {
       </row>
       <text {...T.caption} noWrap truncate>{w.sub}</text>
       <row gap={10} align="center">
-        <Link k={`worker-open-${b.key.box}`} onPress={() => dispatch({ type: "openWorker", key: b.key })}>Open box →</Link>
+        <Link k={`worker-open-${b.key.box}`} onPress={() => dispatch({ type: "openWorker", key: b.key })}>Open task →</Link>
         {w.needs > 0 && (
           <Button key={`worker-review-${b.key.box}`} variant="primary" onPress={() => dispatch({ type: "approvals", action: { op: "reviewBox", host: b.key.host, id: b.key.box } })} title={`Review approvals (${w.needs})`} />
         )}
@@ -51,8 +51,8 @@ function Overview({ m }: { m: ManagerPageModel }) {
       <text {...T.caption} wrap>{m.subtitle}</text>
       {m.needs.map((n) => <Banner n={n} />)}
       <col w="full" gap={8}>
-        <text size={13} weight={600} color="text">{m.workers.length > 0 ? `Workers · ${m.workers.length}` : "Workers"}</text>
-        {m.workers.length === 0 && <text {...T.caption}>Workers the manager starts show up here.</text>}
+        <text size={13} weight={600} color="text">{m.workers.length > 0 ? `Tasks · ${m.workers.length}` : "Tasks"}</text>
+        {m.workers.length === 0 && <text {...T.caption}>Tasks the manager starts show up here.</text>}
         {m.workers.map((w) => <Worker w={w} animate={m.animate} />)}
       </col>
       <JobList m={m} />
@@ -83,12 +83,12 @@ function Reading({ m }: { m: ManagerPageModel }) {
   if (m.filesError !== undefined) {
     return (
       <Card variant="outlined" pad={16} gap={4}>
-        <text size={13} weight={600} color="text">Can’t read its reports and jobs</text>
+        <text size={13} weight={600} color="text">Can’t read its reports and what it has scheduled</text>
         <text {...T.caption} wrap>{m.filesError}</text>
       </Card>
     );
   }
-  if (!m.filesLoaded && !m.stopped) return <text {...T.caption}>Reading its box…</text>;
+  if (!m.filesLoaded && !m.stopped) return <text {...T.caption}>Reading its files…</text>;
   return <box />;
 }
 
@@ -157,10 +157,10 @@ function JobItem({ j, first }: { j: JobRow; first: boolean }) {
 function JobList({ m }: { m: ManagerPageModel }) {
   return (
     <col w="full" gap={8}>
-      <text size={13} weight={600} color="text">Jobs</text>
+      <text size={13} weight={600} color="text">Scheduled</text>
       <text {...T.caption} wrap>{JOBS_HELP}</text>
       <Reading m={m} />
-      {m.jobs.length === 0 && m.filesLoaded && m.filesError === undefined && <Empty variant="card" title="No jobs yet." />}
+      {m.jobs.length === 0 && m.filesLoaded && m.filesError === undefined && <Empty variant="card" title="Nothing scheduled yet." />}
       {m.jobs.length > 0 && (
         <col w="full" radius={10} fill="surface" border="border" borderWidth={1}>
           {m.jobs.map((j, i) => <JobItem j={j} first={i === 0} />)}
@@ -173,7 +173,7 @@ function JobList({ m }: { m: ManagerPageModel }) {
 export function managerPage(_view: unknown, m: ManagerPageModel) {
   return (
     <col key="manager-page" w="full" grow={1} minH={0} px={24} py={18} gap={14} scrollY fill="canvas">
-      {m.stopped && <text {...T.caption} wrap>{`${m.name} is stopped. Start it to wake its jobs.`}</text>}
+      {m.stopped && <text {...T.caption} wrap>{`${m.name} is stopped. Start it to run what it has scheduled.`}</text>}
       {m.tab === "overview" && <Overview m={m} />}
       {m.tab === "reports" && <Reports m={m} />}
       {m.tab === "jobs" && <JobList m={m} />}

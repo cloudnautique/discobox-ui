@@ -118,7 +118,7 @@ pub struct JobRow {
     pub title: String,
     /// The wake file, in the manager's box.
     pub path: String,
-    /// *Wakes tomorrow · 09:00*, or *Due 2 hr ago* once it has passed.
+    /// *Starts tomorrow · 09:00*, or *Due 2 hr ago* once it has passed.
     pub when: String,
     pub due: bool,
 }
@@ -242,7 +242,7 @@ pub fn files_view(s: &State, h: &Host, b: &Sandbox) -> FilesView {
         .iter()
         .map(|w| {
             let (when, due) = match w.modified {
-                Some(at) if at > now => (format!("Wakes {}", wake_when(at, now)), false),
+                Some(at) if at > now => (format!("Starts {}", wake_when(at, now)), false),
                 Some(at) => (format!("Due {}", ago((now - at) as i64)), true),
                 None => (String::new(), false),
             };

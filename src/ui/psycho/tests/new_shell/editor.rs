@@ -98,7 +98,7 @@ fn covered() -> [(&'static str, State); 4] {
     behind.set_manager_tab(ManagerTab::Files);
     behind.set_manager_tab(ManagerTab::Reports);
     [
-        ("a worker on Activity", open_box("demo-worker-triage")),
+        ("a task on Activity", open_box("demo-worker-triage")),
         ("a manager on Overview", overview),
         ("maximized Files", files),
         ("a manager on Reports over Files", behind),
@@ -222,7 +222,7 @@ fn the_named_editor_and_the_primary_action_are_keyed_by_their_box() {
     let ui = keys("demo-ui", Editor::VSCode);
     assert_eq!(ui, keys("demo-ui", Editor::VSCode));
     let (other_editor, other_primary) = keys("demo-worker-triage", Editor::VSCode);
-    assert!(ui.0 != other_editor && ui.1 != other_primary, "another box");
+    assert!(ui.0 != other_editor && ui.1 != other_primary, "another task");
     assert_ne!(ui.0, keys("demo-ui", Editor::Zed).0, "another editor");
 
     let mut rt = at(lab_box("demo-ui", &[Editor::VSCode]), 1900.0);
@@ -257,7 +257,7 @@ fn a_narrow_header_drops_the_editor_and_tools_a_piece_at_a_time() {
             assert_eq!(shown, [now > 0, now > 1, now > 2], "{id} at {width}");
             assert!(now <= last, "{id} at {width}: a button came back");
             last = now;
-            let edge = right_edge(&a11y, "box-more").expect("the box menu");
+            let edge = right_edge(&a11y, "box-more").expect("the task menu");
             assert!(edge <= f64::from(width), "{id} at {width}: the menu ends at {edge}");
         }
     }
@@ -272,7 +272,7 @@ fn a_linked_box_offers_the_last_editor_used() {
     s.receive_box_link("discobox:///demo-api");
     s.tick(1.0);
     assert_eq!(s.selection.selected().map(|b| b.id.as_str()), Some("demo-api"));
-    assert!(s.editor.intent.is_none(), "a link shows the box; it opens no editor by itself");
+    assert!(s.editor.intent.is_none(), "a link shows the task; it opens no editor by itself");
     let mut rt = at(s, 1700.0);
     let a11y = rt.a11y_json();
     says(&a11y, &["Start and open ", " in Zed"]);

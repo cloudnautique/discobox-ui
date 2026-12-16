@@ -55,7 +55,7 @@ fn archiving_opens_the_section_but_never_ticks_a_box_for_purge() {
     s.boxes.set_picks(vec![BoxRef::new("demo", "demo-tests"), BoxRef::new("demo", "demo-api")]);
     archive(&mut s, &["demo-api"]);
     assert!(s.boxes.archived_open());
-    assert_eq!(s.boxes.picks(), vec![BoxRef::new("demo", "demo-tests")], "only the archived box is unticked");
+    assert_eq!(s.boxes.picks(), vec![BoxRef::new("demo", "demo-tests")], "only the archived task is unticked");
     let a11y = scene(s);
     says(&a11y, &["Review API pagination"]);
     never_says(&a11y, &["Purge 1"]);
@@ -139,7 +139,7 @@ fn purging_picks_across_computers_purges_one_computer_at_a_time_and_says_so() {
     assert!(sheet.action == crate::features::boxes::Action::Purge);
     assert_eq!(sheet.targets().len(), 2);
     assert!(sheet.targets().iter().all(|t| t.id.host == sheet.targets()[0].id.host));
-    assert_eq!(s.boxes.picks().len(), 4, "the other computer's boxes stay ticked");
+    assert_eq!(s.boxes.picks().len(), 4, "the other computer's tasks stay ticked");
     let (text, warning) = s.notice.clone().expect("it says why only some are purged now");
     assert!(text.contains("Lab") && warning, "{text}");
 }
@@ -249,7 +249,7 @@ fn purging_every_archived_box_takes_two_rounds_and_leaves_nothing_ticked() {
         s.tick(1.0);
     }
     let left = s.scoped_hosts().flat_map(|h| h.boxes().iter()).filter(|b| b.is_archived()).count();
-    assert_eq!(left, 0, "every archived box is purged");
+    assert_eq!(left, 0, "every archived task is purged");
     assert!(s.boxes.picks().is_empty(), "{:?}", s.boxes.picks());
 }
 
@@ -263,14 +263,14 @@ fn purge_picked_never_does_nothing_silently() {
     // One of the first computer's boxes is still busy.
     s.boxes.put_pending(&demo[0].clone(), "start");
     apply(&mut s, Action::Boxes { action: BoxesAction::PurgePicked {} }, None);
-    let sheet = s.boxes.take_sheet().expect("the other box still purges");
+    let sheet = s.boxes.take_sheet().expect("the other task still purges");
     assert_eq!(sheet.targets().len(), 1);
     let (text, _) = s.notice.take().expect("and the busy one is explained");
     assert!(text.contains("can’t be purged yet"), "{text}");
     // Both of them busy: the next computer goes instead of nothing happening.
     s.boxes.put_pending(&demo[1].clone(), "start");
     apply(&mut s, Action::Boxes { action: BoxesAction::PurgePicked {} }, None);
-    let sheet = s.boxes.take_sheet().expect("the next computer's boxes purge");
+    let sheet = s.boxes.take_sheet().expect("the next computer's tasks purge");
     assert!(sheet.targets().iter().all(|t| t.id.host == "lab"));
     // Only busy boxes are ticked: a message, no sheet.
     s.boxes.set_picks(demo);

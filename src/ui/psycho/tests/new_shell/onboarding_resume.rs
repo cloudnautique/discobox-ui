@@ -7,13 +7,13 @@ fn step_two_draws_again_when_its_terminal_changes() {
     use std::hash::{Hash, Hasher};
     let mut s = on_step_two();
     let hash = |s: &State| {
-        let (h, b) = crate::ui::psycho::onboarding::agent_box(s).expect("step 2 shows its box");
+        let (h, b) = crate::ui::psycho::onboarding::agent_box(s).expect("step 2 shows its task");
         let mut hasher = std::hash::DefaultHasher::new();
         crate::ui::psycho::onboarding::agent_step(s, h, b, false).hash(&mut hasher);
         hasher.finish()
     };
     let before = hash(&s);
-    assert!(s.terminal().is_some(), "the demo box has a terminal here");
+    assert!(s.terminal().is_some(), "the demo task has a terminal here");
     s.terminal_mut().unwrap().output(b"hello from the agent");
     assert_ne!(before, hash(&s), "new terminal output moves the model");
 }
@@ -82,7 +82,7 @@ fn a_dropped_selection_or_a_reconnect_returns_to_the_box_without_an_error() {
     *s.hosts[0].boxes_mut() = boxes;
     *s.hosts[0].loaded_mut() = true;
     settle(&mut s, 320.0);
-    assert!(s.on_onboarding_agent(), "back on the box once it is listed again");
+    assert!(s.on_onboarding_agent(), "back on the task once it is listed again");
     drew_step_two(s);
 }
 
@@ -96,10 +96,10 @@ fn leaving_step_two_and_coming_back_through_the_sidebar_row() {
         .iter()
         .find(|b| b.id != agent.id && b.tag("onboarding").is_none() && !b.is_archived())
         .map(|b| crate::app::BoxRef::new(s.hosts[0].id(), &b.id))
-        .expect("another box");
+        .expect("another task");
     s.select(other.clone());
     settle(&mut s, 200.0);
-    assert_eq!(s.shell.page(), crate::features::shell::Page::Box, "another box leaves the page");
+    assert_eq!(s.shell.page(), crate::features::shell::Page::Box, "another task leaves the page");
     assert_eq!(s.selection.selected().cloned(), Some(other));
     assert!(!s.on_onboarding_agent());
     // The Getting started row returns to step 2.
@@ -141,7 +141,7 @@ fn a_box_only_named_getting_started_is_asked_about_and_never_archived() {
     let address = s.hosts[0].server_key();
     s.ledger.forget(&address, &agent.id);
     s.selection.deselect();
-    assert!(s.onboarding_box().is_none(), "a name alone is not onboarding's box");
+    assert!(s.onboarding_box().is_none(), "a name alone is not onboarding's task");
     assert_eq!(s.onboarding_name_only().map(|(b, _)| b), Some(agent.clone()), "it is offered");
     settle(&mut s, 200.0);
     assert_eq!(s.shell.page(), crate::features::shell::Page::Onboarding(Step::Harness), "step 2 doesn't take it");
@@ -159,11 +159,11 @@ fn a_box_only_named_getting_started_is_asked_about_and_never_archived() {
     s.adopt_onboarding_box();
     settle(&mut s, 200.0);
     assert_eq!(s.onboarding_box().map(|(b, _)| b), Some(agent.clone()));
-    assert!(s.prefs.onboarding_box.is_empty(), "an adopted box is not recorded as onboarding's");
+    assert!(s.prefs.onboarding_box.is_empty(), "an adopted task is not recorded as onboarding's");
     assert!(s.onboarding_name_only().is_none());
     s.wind_down_onboarding(&BoxRef::new(&agent.host, "demo-manager"));
     let asked = s.boxes.pending().iter().any(|(b, a)| b == &agent && a == "archive");
-    assert!(!asked, "winding down never archives a box onboarding didn't make");
+    assert!(!asked, "winding down never archives a task onboarding didn't make");
     // Control: a box onboarding did make is archived.
     let mut t = on_step_two();
     let made = t.onboarding.agent().clone().unwrap();
@@ -199,7 +199,7 @@ fn an_onboarding_tag_without_this_desktops_id_is_asked_about_and_never_taken() {
         let address = s.hosts[0].server_key();
         s.ledger.forget(&address, &agent.id);
         s.selection.deselect();
-        assert!(s.onboarding_box().is_none(), "{value:?}: a tag alone is not onboarding's box");
+        assert!(s.onboarding_box().is_none(), "{value:?}: a tag alone is not onboarding's task");
         assert_eq!(s.onboarding_name_only().map(|(b, _)| b), Some(agent.clone()), "{value:?}: it is offered");
         settle(&mut s, 200.0);
         assert_eq!(
@@ -272,7 +272,7 @@ fn step_two_with_a_stopped_box_says_so_and_offers_to_start_it() {
             action: crate::features::onboarding::OnboardingAction::Resume {},
         },
     );
-    assert!(s.boxes.pending().len() > before || s.notice.is_some(), "pressing it asks the box to start");
+    assert!(s.boxes.pending().len() > before || s.notice.is_some(), "pressing it asks the task to start");
     assert!(s.onboarding.go_live(), "and the terminal goes live when it runs");
     let a11y = scene(on_step_two());
     never_says(&a11y, &["Start it", "is stopped"]);
@@ -334,7 +334,7 @@ fn home_continues_in_an_existing_getting_started_box_and_skips_step_one() {
     let mut s = on_step_two();
     s.open_home();
     let model = super::home::model(&s, 1000.0, false);
-    assert!(model.resume, "an existing box is offered");
+    assert!(model.resume, "an existing task is offered");
     s.new_manager();
     assert!(s.on_onboarding_agent(), "straight to the conversation");
     assert!(matches!(

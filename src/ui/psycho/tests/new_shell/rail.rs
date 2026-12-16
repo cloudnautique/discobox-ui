@@ -26,7 +26,7 @@ fn scene_services_rail() {
     let a11y = scene(open_box("demo-ui"));
     says(
         &a11y,
-        &["Open inspector", "Open Desktop", "local port 5173, box port 5173", "local port 5432, box port 5432"],
+        &["Open inspector", "Open Desktop", "local port 5173, task port 5173", "local port 5432, task port 5432"],
     );
     // A worker's and a manager's pages keep it too, as they keep the panel.
     says(&scene(open_box("demo-manager")), &["Open inspector"]);
@@ -70,13 +70,13 @@ fn the_rail_keeps_its_width_before_the_ports_are_read_and_shows_nothing_of_anoth
     {
         let (h, b) = s.selected_box().unwrap();
         let m = crate::ui::psycho::rail::model(&s, h, b);
-        assert!(m.finding && m.error.is_some() && !m.ports.is_empty(), "shown for the box they are of");
+        assert!(m.finding && m.error.is_some() && !m.ports.is_empty(), "shown for the task they are of");
     }
     s.select(BoxRef::new("demo", "demo-manager"));
     let (h, b) = s.selected_box().unwrap();
     assert!(!s.services.workspace().is_for(h.id(), &b.id), "its services aren't read yet");
     let m = crate::ui::psycho::rail::model(&s, h, b);
-    assert!(m.ports.is_empty() && !m.finding && m.error.is_none(), "nothing of the box left");
+    assert!(m.ports.is_empty() && !m.finding && m.error.is_none(), "nothing of the task left");
     assert!(s.services_rail_showing());
 }
 

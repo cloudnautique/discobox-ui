@@ -57,9 +57,12 @@ fn content(s: &State, pane: &Pane, p: &Palette) -> El {
                 el().w_full().grow(1.0).min_h(0.0).child(super::audit_tools::session_pane(session, true, p))
             }
             Changes::Empty | Changes::Loading => loading("Opening changes…", p),
-            Changes::NoSaved => {
-                col().grow(1.0).w_full().center().padding(10.0).child(caption("Start this box to open its changes.", p))
-            }
+            Changes::NoSaved => col()
+                .grow(1.0)
+                .w_full()
+                .center()
+                .padding(10.0)
+                .child(caption("Start this task to open its changes.", p)),
             Changes::Error(error) => retry("Changes unavailable", &error.message, "Try again", p),
         },
     }
@@ -106,7 +109,7 @@ fn terminal(s: &State, pane: &Pane, p: &Palette) -> El {
             .w_full()
             .center()
             .padding(10.0)
-            .child(caption("This box is stopped. Start this box to open its terminal.", p));
+            .child(caption("This task is stopped. Start this task to open its terminal.", p));
     }
     match pane.terminal() {
         None | Some(Ok(TerminalPreview { screen: None, .. })) => loading("Loading task…", p),

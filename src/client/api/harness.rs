@@ -39,7 +39,7 @@ impl ApiClient {
         let sandbox = valid_id(req.sandbox_id.as_deref(), "box")?;
         let owner: Sandbox = decode(req.operation, &self.call(get(format!("{base}/sandboxes/{sandbox}")))?)?;
         if owner.config.harness_config_id.as_deref() != Some(&harness) || !owner.is_running() {
-            return Err(ClientError::new("Choose a running box using this harness."));
+            return Err(ClientError::new("Choose a running task using this harness."));
         }
         let path = format!("{base}/sandboxes/{sandbox}/harness-config-changes");
         let preview =
@@ -56,7 +56,7 @@ impl ApiClient {
         if preview["harnessConfigId"] != harness
             && !(preview["harnessConfigId"].as_str().unwrap_or_default().is_empty() && transient)
         {
-            return Err(ClientError::new("This box’s harness changed. Choose a source again."));
+            return Err(ClientError::new("This task’s harness changed. Choose a source again."));
         }
         if req.operation == Operation::HarnessChanges {
             return encode(json!({"fingerprint": fingerprint(&preview), "changes": preview}));

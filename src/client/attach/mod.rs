@@ -73,11 +73,11 @@ impl Target {
     async fn require_running(&self, transport: &Transport) -> Result<(), ConnectError> {
         let sandbox = transport.request("GET", &self.sandbox, None, DIAL_TIMEOUT).await?;
         if sandbox.status == 404 {
-            return Err(ConnectError::Ended("The box is no longer available"));
+            return Err(ConnectError::Ended("The task is no longer available"));
         }
         let sandbox: Sandbox = decode(sandbox)?;
         if !sandbox.runtime_confirmed_running() {
-            return Err(ConnectError::Ended("The box is no longer running"));
+            return Err(ConnectError::Ended("The task is no longer running"));
         }
         let mut response = transport.request("GET", &self.agent, None, DIAL_TIMEOUT).await?;
         if response.status == 404 {

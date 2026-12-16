@@ -9,7 +9,7 @@ fn the_confirmation_opens_over_whatever_page_shows_when_the_proposal_becomes_rea
         ("step two", |_| {}),
         ("Home", |s| s.open_home()),
         ("Harnesses", |s| s.open_harnesses(HarnessTab::Harnesses)),
-        ("another box", |s| {
+        ("another task", |s| {
             let agent = s.onboarding.agent().clone().unwrap();
             let other = s.hosts[0]
                 .boxes()
@@ -44,7 +44,7 @@ fn a_proposal_marked_ready_while_the_app_was_closed_opens_the_sheet_on_startup()
     for t in 0..6 {
         s.tick(700.0 + f64::from(t) * 7.0);
     }
-    assert!(s.onboarding.sheet(), "opened from the proposal file on the box");
+    assert!(s.onboarding.sheet(), "opened from the proposal file on the task");
     assert_eq!(s.shell.page(), crate::features::shell::Page::Home, "over Home, not instead of it");
     says(&scene(s), &["Create terraform-manager?", "Not now"]);
 }
@@ -109,7 +109,7 @@ fn create_it_archives_the_onboarding_box_only_after_the_manager_exists() {
             .count()
     };
     assert!(s.onboarding.created().is_none());
-    assert_eq!(archives(&server), 0, "a failed create keeps the Getting started box");
+    assert_eq!(archives(&server), 0, "a failed create keeps the Getting started task");
     assert!(s.onboarding.sheet(), "the sheet stays, with the error");
     let said = s.onboarding.create_error().clone().unwrap();
     assert!(said.contains("Couldn’t create the manager") && said.contains("the pool is busy"), "{said}");
@@ -119,7 +119,7 @@ fn create_it_archives_the_onboarding_box_only_after_the_manager_exists() {
     create_and_settle(&mut s);
     let manager = s.onboarding.created().clone().expect("the retry made it");
     assert_eq!(s.selection.selected().cloned(), Some(manager), "the new manager is open");
-    assert_eq!(archives(&server), 1, "then the Getting started box is archived, once");
+    assert_eq!(archives(&server), 1, "then the Getting started task is archived, once");
     let order: Vec<_> = server.asked.lock().unwrap().iter().map(|r| (r.operation, r.action.clone())).collect();
     let create = order.iter().rposition(|(op, _)| *op == Operation::CreateBox).unwrap();
     let archive = order.iter().position(|(_, a)| a.as_deref() == Some("archive")).unwrap();
@@ -139,7 +139,7 @@ fn scene_the_confirmation_offers_github_access_and_says_what_each_choice_grants(
     s.github.set_secrets(vec![("demo-github".into(), "github-acme".into())], false);
     let a11y = scene(s);
     says(&a11y, &["Create terraform-manager?", "Works on", "acme/terraform-provider-acme", "Harness", "Demo agent"]);
-    says(&a11y, &["The Discobox API, on the boxes it leads only."]);
+    says(&a11y, &["The Discobox API, on the tasks it leads only."]);
     // What it watches, whether its work goes through a fork, and its own repo.
     says(
         &a11y,
@@ -155,12 +155,12 @@ fn scene_the_confirmation_offers_github_access_and_says_what_each_choice_grants(
         ],
     );
     says(&a11y, &["GitHub access", "No GitHub access", "Use github-acme", "Paste a token", "Create it", "Not now"]);
-    says(&a11y, &["No GitHub access. It can use the Discobox API on the boxes it leads, and nothing else."]);
+    says(&a11y, &["No GitHub access. It can use the Discobox API on the tasks it leads, and nothing else."]);
     let mut s = proposed_step();
     s.act_github(crate::features::github::GithubAction::Choose { choice: "paste".into() });
     let a11y = scene(s);
     says(&a11y, &["GitHub token", "Saves your token as github-acme-terraform-provider-acme"]);
-    says(&a11y, &["GH_TOKEN", "The token never enters the box."]);
+    says(&a11y, &["GH_TOKEN", "The token never enters the task."]);
     says(
         &a11y,
         &[
@@ -198,7 +198,7 @@ fn when_tagging_the_manager_fails_try_again_finishes_it_without_a_second_box() {
     }
     assert!(s.onboarding.created().is_none());
     let said = s.onboarding.create_error().clone().expect("the card says why");
-    assert!(said.contains("the pool is busy") && said.contains("won’t make a second box"), "{said}");
+    assert!(said.contains("the pool is busy") && said.contains("won’t make a second task"), "{said}");
     s.create_proposed_manager();
     for t in 0..6 {
         s.tick(400.0 + f64::from(t) * 6.0);
@@ -214,7 +214,7 @@ fn a_failed_create_says_why_in_plain_words_and_can_be_tried_again() {
     struct Refuse;
     impl crate::client::Client for Refuse {
         fn perform(&self, _: &crate::client::Request) -> crate::client::Result<Vec<u8>> {
-            Err(crate::client::ClientError::new("HTTP 503: no pool is accepting boxes."))
+            Err(crate::client::ClientError::new("HTTP 503: no pool is accepting tasks."))
         }
     }
     *s.hosts[0].client_mut() = std::sync::Arc::new(Refuse);
@@ -223,7 +223,7 @@ fn a_failed_create_says_why_in_plain_words_and_can_be_tried_again() {
         s.tick(60.0 + f64::from(t));
     }
     let said = s.onboarding.error().clone().expect("the card says why");
-    assert!(said.starts_with("Couldn’t start onboarding.") && said.contains("no pool is accepting boxes"), "{said}");
+    assert!(said.starts_with("Couldn’t start onboarding.") && said.contains("no pool is accepting tasks"), "{said}");
     assert!(!s.onboarding.starting(), "and it can be pressed again");
 }
 
@@ -404,7 +404,7 @@ fn the_signature_is_structural_and_names_the_source_agent() {
     let split = sign(&mut s, &["a", "b"]);
     assert_ne!(joined, split, "one file named a<U+0002>b is not the files a and b");
     let agent = s.onboarding.agent().clone().unwrap();
-    assert!(split.contains(&agent.id) && split.contains(&agent.host), "the box that wrote it is part of it: {split}");
+    assert!(split.contains(&agent.id) && split.contains(&agent.host), "the task that wrote it is part of it: {split}");
 }
 
 /// cx3:t8, cc3:F3. The agent rewrites its proposal while the sheet has been open longer than the
@@ -501,7 +501,7 @@ fn a_held_create_it_does_not_land_after_the_token_or_the_choice_changes() {
 }
 
 fn card_bind(s: &State) -> String {
-    let (h, b) = crate::ui::psycho::onboarding::agent_box(s).expect("the agent's box");
+    let (h, b) = crate::ui::psycho::onboarding::agent_box(s).expect("the agent's task");
     crate::ui::psycho::onboarding::agent_step(s, h, b, false).proposal.expect("the proposal card").bind
 }
 

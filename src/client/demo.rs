@@ -58,7 +58,7 @@ struct Inner {
 
 const BOXES: &str = r#"{"sandboxes":[
   {"id":"demo-ui","projectId":"demo","displayName":"Native macOS workspace","config":{"name":"discobox-ui","model":"claude-sonnet","harnessConfigId":"demo-harness","source":{"url":"https://github.com/acme/discobox-ui.git"}},"runtime":{"state":"ready","runtimeState":"running","agentStatus":{"sessions":[{"primary":true,"execStatus":"running","programStatus":{"state":"working","msg":"Reviewing the pagination change"}}]}},"meta":{"description":"A focused desktop experience for your coding agents.","tags":{"repository":"discobox-ui","branch":"feature/native-workspace"}},"poolId":"local","platform":"linux/arm64"},
-  {"id":"demo-api","projectId":"demo","parentSandboxId":"demo-ui","displayName":"Review API pagination","config":{"name":"discobox"},"runtime":{"state":"ready","runtimeState":"stopped"},"meta":{"description":"Inspect the last terminal screen without waking the box.","tags":{"repository":"discobox","repo":"acme/discobox","issue":"12","job":"review"}},"poolId":"local","platform":"linux/arm64"},
+  {"id":"demo-api","projectId":"demo","parentSandboxId":"demo-ui","displayName":"Review API pagination","config":{"name":"discobox"},"runtime":{"state":"ready","runtimeState":"stopped"},"meta":{"description":"Inspect the last terminal screen without waking the task.","tags":{"repository":"discobox","repo":"acme/discobox","issue":"12","job":"review"}},"poolId":"local","platform":"linux/arm64"},
   {"id":"demo-tests","projectId":"demo","displayName":"Investigate integration tests","config":{"name":"discobox"},"runtime":{"state":"failed","errorMessage":"Source delivery needs attention."},"meta":{"tags":{"repository":"discobox"}},"poolId":"remote"},
   {"id":"demo-manager","projectId":"demo","displayName":"terraform-manager","config":{"name":"terraform-manager","model":"claude-sonnet","harnessConfigId":"demo-harness","source":{"url":"https://github.com/acme/terraform-provider-acme.git"}},"runtime":{"state":"ready","runtimeState":"running"},"meta":{"description":"Follows the factory repo and runs its jobs on acme/terraform-provider-acme.","tags":{"manager":"","factory":"discobox-ai/factory-demo","repo":"acme/terraform-provider-acme"}},"poolId":"remote","platform":"linux/arm64"},
   {"id":"demo-worker-triage","projectId":"demo","parentSandboxId":"demo-manager","displayName":"Triage 4 new issues","config":{"name":"terraform-provider-acme","model":"claude-sonnet","harnessConfigId":"demo-harness","source":{"url":"https://github.com/acme/terraform-provider-acme.git"}},"runtime":{"state":"ready","runtimeState":"running","agentStatus":{"sessions":[{"primary":true,"execStatus":"running","programStatus":{"state":"working","msg":"Labelling issue #214"}}]}},"meta":{"tags":{"job":"triage"}},"poolId":"remote","platform":"linux/arm64"},
@@ -185,7 +185,7 @@ fn approval_fixtures(inner: &Inner) -> Vec<Value> {
     let mut rows = if inner.pending_requests {
         vec![
             json!({"kind":"credential","credential":{"id":"demo-request","sandboxId":"demo-ui","status":"pending","name":"GitHub","wellKnownId":"github","hosts":["api.github.com"],"grantTTLSeconds":3600,"justification":"Read repository issues to investigate a reported bug.","policy":{"statements":[{"effect":"allow","actions":["read"],"resource":{"type":"issue"}}],"resolved":{"primary.repo":"example/project"}}}}),
-            json!({"kind":"credential","credential":{"id":"demo-scoped","sandboxId":"demo-ui","status":"pending","name":"GitHub","envName":"GH_TOKEN","justification":"Open a pull request and share access with a review box.","use":{"routes":["GET api.github.com/repos/example/project/**"]},"delegate":{"routes":["GET api.github.com/repos/example/project/pulls/**"]}}}),
+            json!({"kind":"credential","credential":{"id":"demo-scoped","sandboxId":"demo-ui","status":"pending","name":"GitHub","envName":"GH_TOKEN","justification":"Open a pull request and share access with a review task.","use":{"routes":["GET api.github.com/repos/example/project/**"]},"delegate":{"routes":["GET api.github.com/repos/example/project/pulls/**"]}}}),
             json!({"kind":"trust","trust":{"id":"demo-trust","sandboxId":"demo-ui","status":"pending","grantTTLSeconds":7200,"host":"preview.example.test:443","justification":"Read the development service’s certificate.","certificates":[{"subject":"preview.example.test","spkiSha256":"4a00611bde40495298203be4edf10c55","isCA":false}]}}),
             json!({"kind":"apiAccess","apiAccess":{"id":"demo-consent","sandboxId":"demo-ui","status":"pending","reason":"Read project state from the command line.","justification":"Check whether the required test pool has available capacity."}}),
         ]
@@ -209,7 +209,7 @@ fn approval_fixtures(inner: &Inner) -> Vec<Value> {
     if inner.worker_approval_pending {
         rows.push(json!({"kind":"apiAccess","apiAccess":{
             "id":"demo-worker-consent","requesterSandboxId":"demo-api","sandboxId":"demo-ui","status":"pending",
-            "reason":"Read project state from the command line.","justification":"Check the review box’s project status."
+            "reason":"Read project state from the command line.","justification":"Check the review task’s project status."
         }}));
     }
     rows
@@ -250,7 +250,7 @@ impl Client for DemoClient {
                     .iter()
                     .any(|b| b["id"] == sandbox && b["runtime"]["runtimeState"] == "running");
             if !running {
-                return Err(ClientError::new("Start this box to open its files."));
+                return Err(ClientError::new("Start this task to open its files."));
             }
             // The onboarding agent writes its proposal once the person has let it read the repository.
             let proposes = inner.new_boxes.iter().any(|b| {

@@ -129,7 +129,7 @@ impl Onboarding {
             None => {
                 if on_agent_page && settled {
                     self.agent = None;
-                    self.note = Some("The Getting started box is gone, so onboarding starts again here.".into());
+                    self.note = Some("The Getting started task is gone, so onboarding starts again here.".into());
                     cx.emit(Effect::OpenOnboarding(Step::Harness));
                 }
             }

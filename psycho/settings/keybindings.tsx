@@ -54,7 +54,7 @@ export function keybindings(m: SettingsModel) {
         ]} />,
         <Section variant="grouped" title="Commands" rows={commands} />,
         <Section variant="grouped" rows={[
-          <Note variant="form">{"Use Open tools for box tools, advanced review, and additional agent sessions. Use the box’s action menu for start, stop, archive, repair, and upgrade. Command keys are handled by this app and are not forwarded to the remote shell."}</Note>,
+          <Note variant="form">{"Use Open tools for task tools, advanced review, and additional agent sessions. Use the task’s action menu for start, stop, archive, repair, and upgrade. Command keys are handled by this app and are not forwarded to the remote shell."}</Note>,
         ]} />,
       ]}</Form>
       <col w="full" px={20} py={14} gap={8} fill="chrome">

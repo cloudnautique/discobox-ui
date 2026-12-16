@@ -64,7 +64,7 @@ pub(super) fn rows(s: &State, wall: f64) -> Vec<HomeFeedRow> {
                     "services",
                     None,
                     None,
-                    Some(format!("{n} other {} started or stopped", if n == 1 { "box" } else { "boxes" })),
+                    Some(format!("{n} other {} started or stopped", if n == 1 { "task" } else { "tasks" })),
                     None,
                 ),
             };

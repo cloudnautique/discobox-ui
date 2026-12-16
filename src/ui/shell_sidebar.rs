@@ -39,11 +39,11 @@ fn search(s: &State, p: &Palette) -> El {
         .single_line()
         .key("side-search")
         .color(p.text)
-        .placeholder("Find a box", p.text_tertiary)
+        .placeholder("Find a task", p.text_tertiary)
         .caret(p.accent, p.accent.alpha(0.3))
         .grow(1.0)
         .min_w(0.0)
-        .label("Find a box")
+        .label("Find a task")
         .on_edit(|s: &mut State| s.sidebar.search_mut())
         .on_input_key(|s: &mut State, ev: &rune::KeyEvent, _: &mut Tx| {
             let clear = ev.key == Key::Escape && !s.sidebar.search().text.is_empty();

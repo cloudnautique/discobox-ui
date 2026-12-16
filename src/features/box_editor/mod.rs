@@ -351,7 +351,7 @@ impl EditorState {
                 && (b.is_running() || allow_start && can_start_or_open(b))
         }) else {
             self.intent.as_mut().unwrap().stage =
-                Stage::Error("The box or its connection changed. Check its current state and try again.".into());
+                Stage::Error("The task or its connection changed. Check its current state and try again.".into());
             return None;
         };
         let cli = intent.cli.clone()?;
@@ -371,7 +371,7 @@ impl EditorState {
                     let boxes: SandboxList = api.sandboxes().map_err(|e| Stage::Error(e.message().to_owned()))?;
                     if !boxes.sandboxes.iter().any(|b| b.id == intent.target.id && b.is_running()) {
                         return Err(Stage::Error(
-                            "The box is still starting. Open it in the editor once it is running.".into(),
+                            "The task is still starting. Open it in the editor once it is running.".into(),
                         ));
                     }
                 }

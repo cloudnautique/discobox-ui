@@ -147,7 +147,7 @@ impl Onboarding {
             Some((b, name)) => format!("chose {} ({name:?})", b.id),
             None if connected.is_empty() => "none: no computer is connected".to_owned(),
             None if !inventory_settled(v) => "none: the inventory isn't read yet".to_owned(),
-            None if parts.is_empty() => "none: no box is named, tagged or recorded as onboarding".to_owned(),
+            None if parts.is_empty() => "none: no task is named, tagged or recorded as onboarding".to_owned(),
             None => "none: every candidate was refused (see above)".to_owned(),
         };
         let agent = self.agent.as_ref().map_or("-", |a| a.id.as_str());

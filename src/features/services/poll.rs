@@ -315,7 +315,7 @@ impl Services {
                         .forwards
                         .insert(key, Forward { report: port, local, _listener: listener, binding: (slot, epoch) });
                 }
-                Err(e) => session.forward_error = Some(format!("Couldn’t forward box port {}: {e}", port.port)),
+                Err(e) => session.forward_error = Some(format!("Couldn’t forward task port {}: {e}", port.port)),
             }
         }
     }

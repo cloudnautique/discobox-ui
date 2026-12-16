@@ -83,7 +83,7 @@ export function workerActivity(_view: unknown, m: ActivityModel) {
       <col w={280} gap={14}>
         {m.asked !== undefined && <AskedCard a={m.asked} />}
         <Card variant="raised" gap={10}>
-          <Label>This box</Label>
+          <Label>This task</Label>
           {m.facts.map((f) => (
             <row key={`fact-${f.key}`} w="full" gap={10} align="start">
               <text size={12.5} color="text-secondary" w={80} noWrap>{f.key}</text>

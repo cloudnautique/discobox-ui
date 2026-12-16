@@ -129,8 +129,8 @@ fn the_setup_cards_buttons_change_key_with_the_fields() {
     area::apply(&mut rt.state, Action::IdentityToggleAdmin {}, None);
     redraw(&mut rt, 1.0);
     let after = keys(&rt, "app-create");
-    assert_eq!(after.len(), 1, "drawn after the box was ticked: {after:?}");
-    assert_ne!(before, after, "a ticked box is part of what Create confirms");
+    assert_eq!(after.len(), 1, "drawn after the task was ticked: {after:?}");
+    assert_ne!(before, after, "a ticked task is part of what Create confirms");
     rt.state.github_app_name = rune::TextEdit::new("another-name");
     redraw(&mut rt, 2.0);
     let renamed = keys(&rt, "app-create");

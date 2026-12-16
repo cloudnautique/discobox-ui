@@ -12,7 +12,7 @@ import { Dot, Pill } from "../kit/indicators";
 import { ItemRow, SetupStep } from "../kit/rows";
 
 const INTRO =
-  "The GitHub logins Discobox can act as. Connect one by signing in on github.com; the computer keeps it signed in, so boxes keep working with this app closed.";
+  "The GitHub logins Discobox can act as. Connect one by signing in on github.com; the computer keeps it signed in, so tasks keep working with this app closed.";
 const FORGETS = "This forgets the app here. If it still exists on GitHub, delete it there too.";
 
 function AppSetup({ m }: { m: GithubModel }) {
@@ -170,7 +170,7 @@ function Device({ f, m }: { f: FlowModel; m: GithubModel }) {
     return (
       <col w="full" pad={14} gap={8} radius={8} fill="canvas" border="border" borderWidth={1}>
         <row gap={8} align="center"><Dot size={7} radius={4} color="success" /><text {...HEADLINE}>{`Connected as ${f.login ?? ""}`}</text></row>
-        <text {...CAPTION} wrap>The computer keeps this signed in. Give it to a box or a manager when you approve its access.</text>
+        <text {...CAPTION} wrap>The computer keeps this signed in. Give it to a task or a manager when you approve its access.</text>
         <row><Button key="flow-done" title="Done" variant="prominent" onPress={() => dispatch({ type: "identityCancel" })} /></row>
       </col>
     );
@@ -179,7 +179,7 @@ function Device({ f, m }: { f: FlowModel; m: GithubModel }) {
     return (
       <col w="full" pad={14} gap={9} radius={8} fill="canvas" border="border" borderWidth={1}>
         <text {...HEADLINE}>Which GitHub app?</text>
-        <text {...CAPTION} wrap>Sign in through the app that owns the repositories you want boxes to reach.</text>
+        <text {...CAPTION} wrap>Sign in through the app that owns the repositories you want tasks to reach.</text>
         {f.apps.map((a) => (
           <row w="full" gap={10} align="center" key={`choose-${a.clientId}`}>
             <col grow={1} minW={0} gap={1}>
@@ -223,7 +223,7 @@ function TokenForm({ bind }: { bind: string }) {
   return (
     <col w="full" pad={14} gap={9} radius={8} fill="canvas" border="border" borderWidth={1}>
       <text {...HEADLINE}>Add a token</text>
-      <text {...CAPTION} wrap>A personal access token you made on GitHub. It never refreshes, so replace it before it ends. It goes to the computer, not into a box.</text>
+      <text {...CAPTION} wrap>A personal access token you made on GitHub. It never refreshes, so replace it before it ends. It goes to the computer, not into a task.</text>
       <text {...CAPTION}>Token</text>
       <slot name="github-token" />
       <text {...CAPTION}>Where it may be used: an owner such as acme, or one repository such as acme/web</text>
@@ -262,7 +262,7 @@ export function github(m: GithubModel, c: CatalogPage): Child[] {
         <Dot size={7} radius={4} color="accent" />
         <col grow={1} minW={0} gap={2}>
           <text {...CALLOUT_SEMIBOLD} wrap>{e.count > 1 ? `${e.count} GitHub sign-ins have ended` : `${e.login}’s GitHub sign-in has ended`}</text>
-          <text {...CAPTION} wrap>GitHub no longer accepts it: the access token ran out and could not be refreshed. Boxes using it get “401 Unauthorized” until you connect it again.</text>
+          <text {...CAPTION} wrap>GitHub no longer accepts it: the access token ran out and could not be refreshed. Managers and tasks using it get “401 Unauthorized” until you connect it again.</text>
         </col>
         <Button key={`banner-reconnect-${e.scope}-${e.id}${e.bind}`} title={`Reconnect ${e.login}`} variant="prominent" onPress={() => dispatch({ type: "identityReconnect", id: e.id, scope: e.scope })} />
       </row>,
@@ -280,11 +280,11 @@ export function github(m: GithubModel, c: CatalogPage): Child[] {
   if (m.flow !== undefined) out.push(<Device f={m.flow} m={m} />);
   if (m.tokenForm) out.push(<TokenForm bind={m.tokenBind} />);
   out.push(
-    <Section variant="grouped" rows={m.accounts.length > 0 ? m.accounts.map((a) => <Account a={a} />) : [<Note variant="form">{"No GitHub accounts yet. Connect one to give boxes access as you, or as a bot."}</Note>]} />,
+    <Section variant="grouped" rows={m.accounts.length > 0 ? m.accounts.map((a) => <Account a={a} />) : [<Note variant="form">{"No GitHub accounts yet. Connect one to give tasks access as you, or as a bot."}</Note>]} />,
   );
   if (m.demo) {
     out.push(<row><Button key="break" title="Simulate a login ending" help="Demo only" onPress={() => dispatch({ type: "identityBreak" })} /></row>);
   }
-  out.push(<text {...CAPTION} color="text-tertiary" wrap>A login that no box uses for six months signs out. Pasted tokens never refresh: replace them before they end.</text>);
+  out.push(<text {...CAPTION} color="text-tertiary" wrap>A login that no manager or task uses for six months signs out. Pasted tokens never refresh: replace them before they end.</text>);
   return out;
 }

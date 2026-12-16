@@ -69,7 +69,7 @@ fn deliver_within(server: &mut impl Server, stall: Duration, poll: Duration) -> 
         let runtime = &sandbox["runtime"];
         if runtime["state"] == "failed" {
             let why = runtime["errorMessage"].as_str().filter(|m| !m.trim().is_empty()).unwrap_or("unknown error");
-            return Err(ClientError::new(format!("The box failed while it waited for its source: {why}")));
+            return Err(ClientError::new(format!("The task failed while it waited for its source: {why}")));
         }
         if !runtime["sourceDeliveredAt"].is_null() {
             return Ok(());
@@ -90,13 +90,13 @@ fn deliver_within(server: &mut impl Server, stall: Duration, poll: Duration) -> 
                 Some("pending") => waiting = true,
                 Some("needs_credential") => {
                     return Err(ClientError::new(format!(
-                        "{} needs Git credentials to be read. Rune can’t lend credentials or send the repository from this computer yet. Create the box from a public repository, or use the discobox command line.",
+                        "{} needs Git credentials to be read. Rune can’t lend credentials or send the repository from this computer yet. Create the task from a public repository, or use the discobox command line.",
                         place()
                     )));
                 }
                 Some("missing_commit") => {
                     return Err(ClientError::new(format!(
-                        "{} no longer has commit {}. Create the box again to pick up its current commit.",
+                        "{} no longer has commit {}. Create the task again to pick up its current commit.",
                         place(),
                         short(source.commit)
                     )));
@@ -129,7 +129,7 @@ fn deliver_within(server: &mut impl Server, stall: Duration, poll: Duration) -> 
             quiet = Duration::ZERO;
         } else if quiet >= stall {
             return Err(ClientError::new(
-                "Timed out waiting for the server to pull the repository. The box is still waiting for its source.",
+                "Timed out waiting for the server to pull the repository. The task is still waiting for its source.",
             ));
         }
         server.wait(poll);
@@ -242,7 +242,7 @@ mod tests {
         let mut failed = sandbox("failed", None, false);
         failed["runtime"]["errorMessage"] = json!("image pull failed");
         let message = deliver_within(&mut Script::new(vec![failed]), STALL, POLL).unwrap_err().message;
-        assert_eq!(message, "The box failed while it waited for its source: image pull failed");
+        assert_eq!(message, "The task failed while it waited for its source: image pull failed");
     }
 
     #[test]

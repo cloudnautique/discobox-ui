@@ -44,7 +44,7 @@ fn content(w: &Settings, p: &Palette, height: f32) -> El {
     if m.busy {
         footer = footer.child(spinner(14.0, p));
     }
-    let source = crate::ui::psycho::harness::source_name(m).unwrap_or("Selected box");
+    let source = crate::ui::psycho::harness::source_name(m).unwrap_or("Selected task");
     let title = if m.confirm_discard {
         footer = footer.child(
             button(
@@ -72,7 +72,7 @@ fn content(w: &Settings, p: &Palette, height: f32) -> El {
             footer = footer.child(
                 button(
                     "harness-save",
-                    if m.changes()["state"] == "saved-handoff-pending" { "Retry box update" } else { "Save changes" },
+                    if m.changes()["state"] == "saved-handoff-pending" { "Retry task update" } else { "Save changes" },
                     true,
                     p,
                 )

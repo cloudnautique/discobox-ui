@@ -17,16 +17,16 @@ import { Code, Disclosure, Toggle } from "../kit/form";
 // ---- Overview -----------------------------------------------------------------------------------
 
 const RECEIPTS: Record<Receipt, (m: HarnessModel) => [string, string]> = {
-  saved: (m) => ["Login and configuration saved", `These changes are saved on ${m.computer} for boxes using this harness.`],
-  discarded: () => ["Unsaved changes discarded", "The shared harness configuration and the box’s local files were left unchanged."],
-  savedHandoffPending: () => ["Saved · finishing the box update", "The shared settings and login are saved. The source box is still being updated; you do not need to sign in again for this save."],
-  savedHandoffSuperseded: () => ["Saved · newer changes are in use", "The changes were saved, but a newer change now takes precedence for the source box. Refresh saved state to see what applies."],
+  saved: (m) => ["Login and configuration saved", `These changes are saved on ${m.computer} for tasks using this harness.`],
+  discarded: () => ["Unsaved changes discarded", "The shared harness configuration and the task’s local files were left unchanged."],
+  savedHandoffPending: () => ["Saved · finishing the task update", "The shared settings and login are saved. The source task is still being updated; you do not need to sign in again for this save."],
+  savedHandoffSuperseded: () => ["Saved · newer changes are in use", "The changes were saved, but a newer change now takes precedence for the source task. Refresh saved state to see what applies."],
   unknown: () => ["Check the save result", "The server returned a result this app does not recognize. Refresh saved state and review again before retrying."],
 };
 
 const LOGINS: Record<LoginKind, [string, string]> = {
   refreshableOauth: ["Login saved · Refreshable OAuth", "Refresh credentials are stored on the server. The provider may still require you to sign in again."],
-  oauth: ["Login saved · Renewal not confirmed", "The server does not report a refreshable login. Sign in inside a box, then review and save the login to share it with new boxes."],
+  oauth: ["Login saved · Renewal not confirmed", "The server does not report a refreshable login. Sign in inside a task, then review and save the login to share it with new tasks."],
   credential: ["Credential saved", "This credential follows its issuer’s expiry policy."],
 };
 
@@ -65,7 +65,7 @@ function details(m: HarnessModel, d: HarnessDetails): Child[] {
   const logins: Child[] = d.logins.length === 0
     ? [
       <Label variant="wrapped">No shared login saved</Label>,
-      <Note>{"Sign in inside a box, then save its login here for other boxes using this harness."}</Note>,
+      <Note>{"Sign in inside a task, then save its login here for other tasks using this harness."}</Note>,
     ]
     : d.logins.map((login) => <Login login={login} />);
   if (d.notice !== undefined) logins.push(<Note>{d.notice}</Note>);
@@ -80,13 +80,13 @@ function details(m: HarnessModel, d: HarnessDetails): Child[] {
   return [
     <Card variant="inset" title="Saved login">{logins}</Card>,
     <Card variant="inset" title="Configuration">{files}</Card>,
-    <Card variant="inset" title="New box defaults">
+    <Card variant="inset" title="New task defaults">
       <Toggle name="manager-default" title="Enable Discobox API access" on={d.managerDefault}
         disabled={m.blocked || m.legacy} onPress={() => dispatch({ type: "toggleHarnessManagerDefault" })} />
       <Note>{m.legacy
         ? "Update this host’s Discobox server to enable manager access at launch."
-        : "New boxes can act as managers: discover boxes, create children and manage boxes they lead, within Discobox’s permissions. This grants no credential access."}</Note>
-      <Note>{"Default in this app for this computer, project and harness. You can override it in New Box. Changing it does not change existing boxes or another account variant."}</Note>
+        : "New tasks can act as managers: discover tasks, create children and manage tasks they lead, within Discobox’s permissions. This grants no credential access."}</Note>
+      <Note>{"Default in this app for this computer, project and harness. You can override it in New Task. Changing it does not change existing tasks or another account variant."}</Note>
     </Card>,
     d.showMakeDefault && (
       <Button key="harness-make-default" title="Make Default" disabled={!d.makeDefaultEnabled}
@@ -104,7 +104,7 @@ function overview(m: HarnessModel): Child[] {
       <Card variant="inset" title={title}>
         <Note>{message}</Note>
         {m.receipt === "savedHandoffPending" && (
-          <Button key="harness-check-update" title="Check box update" disabled={m.blocked}
+          <Button key="harness-check-update" title="Check task update" disabled={m.blocked}
             onPress={() => dispatch({ type: "reviewHarness" })} />
         )}
       </Card>,
@@ -112,22 +112,22 @@ function overview(m: HarnessModel): Child[] {
   }
   if (m.details !== undefined) out.push(...details(m, m.details));
   out.push(
-    <Card variant="inset" title="Save changes from a box">
+    <Card variant="inset" title="Save changes from a task">
       {m.hasSources ? (
         <row gap={8} align="center">
-          <Button key="harness-source" title={m.source ?? "Choose a running box…"} disabled={m.blocked}
+          <Button key="harness-source" title={m.source ?? "Choose a running task…"} disabled={m.blocked}
             onPress={() => dispatch({ type: "harnessSourceMenu" })} />
-          <Button key="harness-open-box" title="Open box" disabled={!ready}
+          <Button key="harness-open-box" title="Open task" disabled={!ready}
             onPress={() => dispatch({ type: "openHarnessSource" })} />
           <box grow={1} />
           <Button key="harness-review" title="Review changes" variant="prominent" disabled={!ready || m.legacy}
             onPress={() => dispatch({ type: "reviewHarness" })} />
         </row>
       ) : (
-        <Note>{m.busy ? "Loading running boxes…" : "Start a box with this harness to sign in or change its settings."}</Note>
+        <Note>{m.busy ? "Loading running tasks…" : "Start a task with this harness to sign in or change its settings."}</Note>
       )}
       {m.demo && (
-        <Button key="harness-new-box" title="New box to sign in…" disabled={m.blocked || m.legacy}
+        <Button key="harness-new-box" title="New task to sign in…" disabled={m.blocked || m.legacy}
           onPress={() => dispatch({ type: "newBoxForHarness" })} />
       )}
     </Card>,
@@ -149,7 +149,7 @@ function plural(count: number, title: string): string {
 }
 
 function heading(r: HarnessReview): string {
-  if (r.state === "saved-handoff-pending") return "Saved · source box update pending";
+  if (r.state === "saved-handoff-pending") return "Saved · source task update pending";
   const parts: string[] = [];
   if (r.logins.length > 0) parts.push(plural(r.logins.length, "credential update"));
   if (r.files.length > 0) parts.push(plural(r.files.length, "file change"));
@@ -159,13 +159,13 @@ function heading(r: HarnessReview): string {
 function explanation(r: HarnessReview): string | undefined {
   switch (r.state) {
     case "saved-handoff-pending":
-      return "The shared login and settings are saved. The source box still needs its update; you do not need to sign in again.";
+      return "The shared login and settings are saved. The source task still needs its update; you do not need to sign in again.";
     case "initializing":
       return "The harness is preparing its saved-settings baseline. Check again shortly.";
     case "unavailable":
-      return "The box cannot report its harness changes right now. Local changes have not been saved or discarded.";
+      return "The task cannot report its harness changes right now. Local changes have not been saved or discarded.";
     case "unsupported":
-      return "This harness does not support saving login or settings from a box. Its local changes remain in the box.";
+      return "This harness does not support saving login or settings from a task. Its local changes remain in the task.";
     case "pending":
       return r.canSave ? undefined : "These changes already match the shared harness settings. There is nothing new to save.";
     case "clean":
@@ -173,7 +173,7 @@ function explanation(r: HarnessReview): string | undefined {
     case "saved":
     case "discarded":
     case "idle":
-      return "There are no changes to share. Sign in or edit settings inside this box, then check again.";
+      return "There are no changes to share. Sign in or edit settings inside this task, then check again.";
     default:
       return undefined;
   }
@@ -244,15 +244,15 @@ function review(m: HarnessModel, r: HarnessReview): Child[] {
   const out: Child[] = [
     <Label variant="wrapped">{heading(r)}</Label>,
     <Note>{`Save for ${m.name} · ${m.computer} · project ${m.project}.`}</Note>,
-    <Note>{"This updates the shared login and settings for this harness on this server. Other computers and account variants are separate. New boxes receive the saved settings; existing boxes keep their local settings. Replacing a shared login affects boxes already using that credential. Settings may include hooks and commands."}</Note>,
-    <Button key="harness-open-source" title="Open source box" disabled={m.blocked}
+    <Note>{"This updates the shared login and settings for this harness on this server. Other computers and account variants are separate. New tasks receive the saved settings; existing tasks keep their local settings. Replacing a shared login affects tasks already using that credential. Settings may include hooks and commands."}</Note>,
+    <Button key="harness-open-source" title="Open source task" disabled={m.blocked}
       onPress={() => dispatch({ type: "openHarnessSource" })} />,
   ];
   const message = explanation(r);
   if (message !== undefined) {
     out.push(<Note>{message}</Note>);
     if (r.state === "saved-handoff-pending") {
-      out.push(<Note>{"Your changes are saved. You can retry updating the source box without signing in again."}</Note>);
+      out.push(<Note>{"Your changes are saved. You can retry updating the source task without signing in again."}</Note>);
     }
   } else if (!r.canSave && !r.canDiscard) {
     out.push(
@@ -271,7 +271,7 @@ function review(m: HarnessModel, r: HarnessReview): Child[] {
     out.push(
       <Toggle name="reviewed-harness"
         title={r.state === "saved-handoff-pending"
-          ? "Retry updating the source box with the saved changes"
+          ? "Retry updating the source task with the saved changes"
           : "Share these login and configuration changes"}
         on={r.reviewed} disabled={m.blocked} onPress={() => dispatch({ type: "toggleHarnessReviewed" })} />,
     );
@@ -291,7 +291,7 @@ export function harnessBody(_view: unknown, m: HarnessModel) {
   if (m.page === "discard") {
     return (
       <col>
-        <Note>{`Discard the reviewed changes from “${m.source ?? "Selected box"}”? This does not change the shared harness configuration or the box’s local files.`}</Note>
+        <Note>{`Discard the reviewed changes from “${m.source ?? "Selected task"}”? This does not change the shared harness configuration or the task’s local files.`}</Note>
         {trailer(m)}
       </col>
     );

@@ -8,7 +8,7 @@ fn scene_home_with_a_harness_and_managers() {
     assert!(waiting > 0, "the demo has requests");
     says(&a11y, &["Needs you", "Review", "Investigate integration tests has a problem", "Open"]);
     // The manager's card: what its workers are doing, its latest report and its workers.
-    says(&a11y, &["Managers", "terraform-manager", "Running \u{b7} 1 worker working"]);
+    says(&a11y, &["Managers", "terraform-manager", "Running \u{b7} 1 task working"]);
     says(&a11y, &["Report \u{b7} 1 hr ago", "Triage 4 new issues, working", "Nudge reviews over 7 days, stopped"]);
     says(&a11y, &["12.0 GiB", "New manager"]);
     never_says(&a11y, &["for a manager"]);
@@ -16,7 +16,7 @@ fn scene_home_with_a_harness_and_managers() {
     says(&a11y, &["Since you were here", "Nothing since you were here.", "Your computers", "Demo computer"]);
     says(&a11y, &["3 running \u{b7} 2 stopped \u{b7} 2 of them hold 17.0 GiB"]);
     // The harness bar, the greeting and the help sentence are gone.
-    never_says(&a11y, &["Welcome back", "Each manager runs in a box of its own", "Watching", "No harness is ready"]);
+    never_says(&a11y, &["Welcome back", "Each manager runs in a task of its own", "Watching", "No harness is ready"]);
     never_says(&a11y, &["First, a harness", "Start over", "Nothing needs you."]);
 }
 
@@ -144,7 +144,7 @@ fn scene_home_with_nothing_waiting_says_so_in_one_line() {
 fn scene_home_feed_marks_what_came_after_the_last_visit() {
     let mut s = home_ready();
     let now = crate::activity::now();
-    s.push_home_feed_for_test("demo", "Old box deleted", now - 3_600.0);
+    s.push_home_feed_for_test("demo", "Old task deleted", now - 3_600.0);
     s.push_home_feed_box_for_test("demo", "demo-worker-triage", "Triage 4 new issues went to working", now - 120.0);
     s.home.set_since(Some(now - 600.0));
     let m = super::home::model(&s, 1000.0, false);
@@ -156,11 +156,11 @@ fn scene_home_feed_marks_what_came_after_the_last_visit() {
         ("activity", Some(" is working"), "2 min")
     );
     assert!(matches!(triage.go, Some(super::home::HomeGo::Box { .. })));
-    let old = row("Old box");
+    let old = row("Old task");
     assert!(!old.new);
-    assert!(old.go.is_none(), "a box that is gone isn't a button");
+    assert!(old.go.is_none(), "a task that is gone isn't a button");
     let a11y = scene(s);
-    says(&a11y, &["Triage 4 new issues is working", "2 min", "Old box deleted", "1 hr"]);
+    says(&a11y, &["Triage 4 new issues is working", "2 min", "Old task deleted", "1 hr"]);
     never_says(&a11y, &["Nothing since you were here.", "went to"]);
 }
 
@@ -170,7 +170,10 @@ fn scene_home_with_managers_and_no_harness() {
     s.set_harness_configs_for_test("demo", Vec::new());
     let a11y = scene(s);
     says(&a11y, &["No harness is ready", "Harnesses", "terraform-manager"]);
-    says(&a11y, &["Every box runs a harness. Sign one in and run its check before you ask for another manager."]);
+    says(
+        &a11y,
+        &["Every manager and task runs a harness. Sign one in and run its check before you ask for another manager."],
+    );
     never_says(&a11y, &["Ask "]);
     let mut rt = runtime(home_without_harness());
     press(&mut rt, "home-need-go-harness");
@@ -192,8 +195,17 @@ fn without_managers(mut s: State) -> State {
 fn scene_home_first_run() {
     // A harness is set up: step 1 is done and step 2 is the way in.
     let a11y = scene(without_managers(home_ready()));
-    says(&a11y, &["First, a harness", "Every box runs a harness: the coding agent that works in it, Claude Code"]);
-    says(&a11y, &["Demo agent is ready", "Signed in and checked. Signing in set it up for every box that runs it."]);
+    says(
+        &a11y,
+        &["First, a harness", "Every manager and task runs a harness: the coding agent that works in it, Claude Code"],
+    );
+    says(
+        &a11y,
+        &[
+            "Demo agent is ready",
+            "Signed in and checked. Signing in set it up for every manager and task that runs it.",
+        ],
+    );
     says(&a11y, &["Set up your first manager with it", "Start with Demo agent"]);
     never_says(&a11y, &["Welcome back", "Set up a harness"]);
     // No harness at all: the same page, with step 1 to do.
@@ -212,14 +224,14 @@ fn scene_home_first_run() {
 #[test]
 fn home_is_what_the_window_opens_on_and_its_buttons_lead_where_the_sidebars_do() {
     let mut rt = runtime(shell());
-    assert!(rt.state.selection.selected().is_none(), "no box is picked for the person");
+    assert!(rt.state.selection.selected().is_none(), "no task is picked for the person");
     press(&mut rt, "home-manager-demo-demo-manager");
     assert_eq!(rt.state.selection.selected().map(|b| b.id.as_str()), Some("demo-manager"));
     // A stopped worker's row opens it and starts nothing.
     let mut rt = runtime(shell());
     press(&mut rt, "home-worker-demo-demo-worker-reviews");
     assert_eq!(rt.state.selection.selected().map(|b| b.id.as_str()), Some("demo-worker-reviews"));
-    assert!(rt.state.boxes.pending().is_empty(), "opening a worker starts nothing");
+    assert!(rt.state.boxes.pending().is_empty(), "opening a task starts nothing");
     let b = rt.state.host("demo").unwrap().find("demo-worker-reviews").unwrap();
     assert!(!b.is_running());
     let mut rt = runtime(shell());

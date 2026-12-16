@@ -27,7 +27,7 @@ function lightOf(b: BoxItem): LightState {
 /** The line under a row's title: what needs doing, else where it is. */
 function sub(b: BoxItem, computer: boolean): string {
   if (b.pending !== undefined) return "Working on it…";
-  const first = b.thisBox ? `This box · ${b.lifecycleTitle}` : b.lifecycleTitle;
+  const first = b.thisBox ? `This task · ${b.lifecycleTitle}` : b.lifecycleTitle;
   if (boxAttention(b)) return computer ? `${first} · ${b.computer}` : first;
   const where = [b.repository, b.branch, computer ? b.computer : undefined].filter((x) => x !== undefined).join(" · ");
   return where !== "" ? `${first} · ${where}` : first;
@@ -88,7 +88,7 @@ function ManagerGroup(p: { g: ManagerRow; fixed: boolean; animate: boolean; comp
   const g = p.g;
   const k = `${g.item.key.host}/${g.item.key.box}`;
   const n = g.workers.length;
-  const words = `${n} ${n === 1 ? "worker" : "workers"}`;
+  const words = `${n} ${n === 1 ? "task" : "tasks"}`;
   const toggle = () => dispatch({ type: "toggleSidebar", key: `workers:${k}` });
   return (
     <col key={`side-manager-${g.item.key.host}-${g.item.key.box}`} gap={2} w="full">
@@ -274,7 +274,7 @@ export function shellSidebar(_view: unknown, m: ShellSidebarModel) {
         </col>
         {m.current !== undefined && (
           <col key="side-current" gap={2} w="full">
-            <SectionHeader title="Current box" />
+            <SectionHeader title="Current task" />
             {/* One height for a manager's row and a box's: what is below stays put when it changes. */}
             <col w="full" minH={45}>
               <SidebarBox k="side-current-box" box={m.current} depth={0} animate={m.animate} computer={m.showComputer} />
@@ -285,14 +285,14 @@ export function shellSidebar(_view: unknown, m: ShellSidebarModel) {
           action={addManager}>
           {m.loaded && !anyManager && !narrowed && (
             <Empty variant="inline">{ready
-              ? "A manager follows a factory repo and runs its jobs. Ask your harness for one with +."
+              ? "A manager follows a factory repo and runs tasks for it. Ask your harness for one with +."
               : "A manager runs on a harness. Set one up first, then ask it for a manager with +."}</Empty>
           )}
           {m.managers.map((g) => <ManagerGroup g={g} fixed={narrowed} animate={m.animate} computer={m.showComputer} />)}
         </Fold>}
-        {(!narrowed || m.grouped || m.boxCount > 0) && <Fold k="boxes" fixed={narrowed} title="Boxes" count={m.boxCount} open={m.boxesOpen} needs={m.boxesNeeds}
+        {(!narrowed || m.grouped || m.boxCount > 0) && <Fold k="boxes" fixed={narrowed} title="Tasks" count={m.boxCount} open={m.boxesOpen} needs={m.boxesNeeds}
           action={m.grouped && addManager}>
-          {m.loaded && m.boxCount === 0 && !narrowed && <Empty variant="inline">Boxes you start yourself show up here.</Empty>}
+          {m.loaded && m.boxCount === 0 && !narrowed && <Empty variant="inline">Tasks you start yourself show up here.</Empty>}
           {m.boxes.map((b: TreeBox) => <SidebarBox box={b.item} depth={b.depth} animate={m.animate} computer={m.showComputer} />)}
           {m.groups.map((g) => (
             <Group g={g} fixed={narrowed}>

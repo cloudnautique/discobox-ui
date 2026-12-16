@@ -115,7 +115,7 @@ impl NewBox {
 
     pub fn create_blocker(&self, view: &View, pool_change_pending: bool) -> Option<String> {
         if self.creating {
-            return Some("Creating your box…".into());
+            return Some("Creating your task…".into());
         }
         if self.loading {
             return Some("Loading harnesses…".into());

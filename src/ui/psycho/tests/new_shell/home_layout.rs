@@ -70,7 +70,7 @@ fn a_card_lists_four_workers_then_n_more_which_opens_the_manager() {
         for i in 0..4 {
             let mut w = worker.clone();
             w.id = format!("more-worker-{i}");
-            w.display_name = format!("Stopped worker {i}");
+            w.display_name = format!("Stopped task {i}");
             h.boxes_mut().push(w);
         }
     }
@@ -80,7 +80,7 @@ fn a_card_lists_four_workers_then_n_more_which_opens_the_manager() {
     assert_eq!(states, ["working", "stopped", "stopped", "stopped"], "working before stopped");
     assert_eq!(g.more_workers, 2);
     let mut rt = drawn(s, (1320.0, 900.0));
-    says(&rt.a11y_json(), &["2 more workers"]);
+    says(&rt.a11y_json(), &["2 more tasks"]);
     press(&mut rt, "home-manager-demo-demo-manager-more-workers");
     assert_eq!(rt.state.selection.selected().map(|b| b.id.as_str()), Some("demo-manager"));
 }
@@ -111,7 +111,7 @@ fn past_four_computers_show_four_review_first_then_n_more() {
     assert_eq!(m.computers.len(), 6);
     assert_eq!(m.computers[0].name, "Demo computer");
     assert!(m.computers[0].review && m.computers[1..].iter().all(|c| !c.review));
-    assert_eq!(m.computers[1].line, "No boxes");
+    assert_eq!(m.computers[1].line, "No tasks");
     let mut rt = drawn(s, (1320.0, 1600.0));
     assert!(has(&rt, "home-review-demo"), "Review sits on its row");
     let shown = |rt: &Runtime<State>| (0..5).filter(|i| has(rt, &format!("home-pool-lab{i}"))).count();

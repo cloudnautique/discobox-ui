@@ -42,15 +42,15 @@ impl Boxes {
         let sheet = self.sheet.as_ref()?;
         let host = &sheet.targets()[0].id.host;
         if v.host(host).is_none_or(|h| !h.connection().is_connected() || h.generation() != sheet.generation) {
-            return Some("This computer disconnected or reconnected. Cancel and choose the box again.");
+            return Some("This computer disconnected or reconnected. Cancel and choose the task again.");
         }
         if sheet.targets().len() == 1 {
             let target = &sheet.targets()[0].id;
             if v.host(host).and_then(|h| h.find(&target.id)).is_none_or(|b| !sheet.action.available(b)) {
-                return Some("The box’s state changed. This action is no longer available.");
+                return Some("The task’s state changed. This action is no longer available.");
             }
             if self.is_pending(target) {
-                return Some("An action is already in progress for this box.");
+                return Some("An action is already in progress for this task.");
             }
         } else if sheet.targets().iter().any(|t| !self.can_act(v, &t.id, sheet.action)) {
             return Some("The selection changed. Refresh the workspace and select again.");

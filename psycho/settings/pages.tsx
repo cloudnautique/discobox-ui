@@ -34,7 +34,7 @@ function appearance(m: SettingsModel): Child[] {
       <Line label="When inspector is collapsed"
         control={<Button variant="menu" key="inspector-collapsed" title={m.compactRail ? "Show compact rail" : "Hide completely"}
           onPress={() => dispatch({ type: "compactRailMenu" })} />}
-        caption="The compact rail keeps the selected box’s services one click away. Change Toggle Inspector in Keybindings to customize its shortcut." />,
+        caption="The compact rail keeps the selected task’s services one click away. Change Toggle Inspector in Keybindings to customize its shortcut." />,
     ]} />,
   ];
 }
@@ -52,8 +52,8 @@ function notifications(m: SettingsModel): Child[] {
         control={<Switch name="approval-notifications" pref="approvalNotifications" on={m.approvalNotifications} />}
         caption="Get alerts from all connected computers." />,
     ]} />,
-    <Section variant="grouped" title="Boxes" rows={[
-      <Line label="Boxes that need you"
+    <Section variant="grouped" title="Tasks" rows={[
+      <Line label="Tasks that need you"
         control={<Switch name="box-attention-notifications" pref="boxAttentionNotifications"
           on={m.boxAttentionNotifications} />} />,
     ]} />,
@@ -99,7 +99,7 @@ function diagnostics(m: SettingsModel): Child[] {
     <Section variant="grouped" title="Automatic refresh" rows={[
       <Line label="Manual refresh for polled data"
         control={<Switch name="manual-refresh" pref="manualRefresh" on={m.manualRefresh} />}
-        caption={`Manual mode pauses scheduled reads, including approval checks. Box events continue to arrive. Use ${m.refreshShortcut} to refresh the workspace and open the approval inbox to check requests.`} />,
+        caption={`Manual mode pauses scheduled reads, including approval checks. Task events continue to arrive. Use ${m.refreshShortcut} to refresh the workspace and open the approval inbox to check requests.`} />,
       <Line label="Pause terminal and service inventory reads"
         control={<Switch name="pause-details" pref="pauseDetails" on={paused || m.pauseDetails} enabled={!paused} />} />,
       <Line label="Pause harness usage reads"
@@ -126,7 +126,7 @@ function diagnostics(m: SettingsModel): Child[] {
         <Button key="reveal-diagnostics-log" title="Reveal diagnostics log" onPress={() => dispatch({ type: "revealDiagnosticsLog" })} />
       </row>
     </col>,
-    <Note variant="form">{"The diagnostics log records what the app decided and why: which box it took for Getting started, terminal attaches, sign-in states, harness checks and proposal reads. Names, ids and states only, never a key or token."}</Note>,
+    <Note variant="form">{"The diagnostics log records what the app decided and why: which task it took for Getting started, terminal attaches, sign-in states, harness checks and proposal reads. Names, ids and states only, never a key or token."}</Note>,
   );
   sections.push(<Section variant="grouped" title="Connections" rows={computers} />);
   if (m.legacyIdentityUsed) {

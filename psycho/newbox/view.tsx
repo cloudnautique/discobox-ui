@@ -88,8 +88,8 @@ function ManagerAccess({ m }: { m: NewBoxModel }) {
       </row>
       <Caption text={g.legacy
         ? "This host uses the legacy harness API. Update Discobox to enable API access at launch."
-        : "API access lets this box act as a manager: discover boxes, create children and manage boxes it leads, within Discobox’s permissions. It grants no credential access."} />
-      {g.enabled && <Warning>Creating this box also enables its Discobox API access on the selected computer.</Warning>}
+        : "API access lets this task act as a manager: discover tasks, create children and manage tasks it leads, within Discobox’s permissions. It grants no credential access."} />
+      {g.enabled && <Warning>Creating this task also enables its Discobox API access on the selected computer.</Warning>}
     </col>
   );
 }
@@ -98,7 +98,7 @@ function SecretCard({ id, creating }: { id: number; creating: boolean }) {
   return (
     <col gap={8} pad={12} radius={8} fill="canvas" border="border" borderWidth={1}>
       <row align="center">
-        <Label variant="caption">Box secret</Label>
+        <Label variant="caption">Task secret</Label>
         <box grow={1} />
         <Button key={`new-box-remove-secret-${id}`} title="Remove secret" disabled={creating}
           onPress={() => dispatch({ type: "removeNewBoxSecret", id })} />
@@ -116,13 +116,13 @@ function Secrets({ m }: { m: NewBoxModel }) {
   return (
     <col gap={10} pad={12} radius={8} fill="chrome" border="border" borderWidth={1}>
       <row align="center" gap={8}>
-        <Button key="new-box-secrets" title="Box secrets" disabled={m.creating}
+        <Button key="new-box-secrets" title="Task secrets" disabled={m.creating}
           onPress={() => dispatch({ type: "toggleNewBoxSecrets" })} />
         <box grow={1} />
         <Caption text={count} />
       </row>
       {s.open && [
-        <Caption text="API keys and MCP tokens used by this box. Agent sign-in is managed separately in Settings → Harnesses." />,
+        <Caption text="API keys and MCP tokens used by this task. Agent sign-in is managed separately in Settings → Harnesses." />,
         s.ids.map((id) => <SecretCard id={id} creating={m.creating} />),
         s.canAdd && (
           <row>
@@ -177,7 +177,7 @@ export function newBox(_view: unknown, m: NewBoxModel) {
           <icon size={18} color="accent">{"package" as const}</icon>
         </row>
         <col gap={4}>
-          <text size={15} weight="semibold" color="text">New box</text>
+          <text size={15} weight="semibold" color="text">New task</text>
           <Caption text="Create a workspace for your agent." />
         </col>
         <box grow={1} />

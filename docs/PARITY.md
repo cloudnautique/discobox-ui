@@ -34,6 +34,8 @@ Legend: ✅ done · 🟡 partly there · ⬜ not started
 | — | Menu bar | ✅ | `src/main.rs` (`menu_bar`, `app_menu`), `src/ui/widgets.rs` (`with_popup`) | §3.5: native on macOS (Settings, File, Workspace, Help). On Linux and Windows the brand row's menu button opens the same menus. On Linux every pop-up and context menu is drawn in the window (`rune-kit` `Menu`), because there are no native ones. |
 | — | App icon | ✅ | `assets/brand/`, `src/app_icon.rs`, `packaging/` | The Swift app’s Discobox mark for native desktop windows and packaged macOS and Windows apps. Linux box-link registration installs the icon for the desktop entry. |
 
+Act 6, slice 0 (the words): the app says *task* where it said *box* or *worker*, and *Scheduled* where it said *Jobs*; *manager* is unchanged. Copy only: row text above still says *box* where it names code, server words or the older copy. The Words tables and every changed string are in UX-SPEC §0.1, and a scene-text test keeps *worker* and *box* out of every `--snap` scene.
+
 ## Testing without touching real boxes
 
 Anything that changes a box is exercised against the demo client

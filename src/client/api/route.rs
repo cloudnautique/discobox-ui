@@ -55,7 +55,7 @@ pub(super) fn create_box_call(req: &Request, project: &str, source: Option<serde
     use serde_json::json;
 
     if source.is_none() && req.repository.as_deref().is_some_and(|repo| !repo.trim().is_empty()) {
-        return Err(ClientError::new("The repository must be read before the box is created."));
+        return Err(ClientError::new("The repository must be read before the task is created."));
     }
     // `name` and `tags` aren't in the create body: the box is made under a handle, then named and
     // tagged with `PATCH …/meta` (the box action `meta`), as `discobox rename` and `discobox tag` do.
@@ -210,7 +210,7 @@ pub(super) fn route(req: &Request) -> Result<Call> {
                         legacy: None,
                     })
                 }
-                other => Err(ClientError::new(format!("{other:?} is not a box action"))),
+                other => Err(ClientError::new(format!("{other:?} is not a task action"))),
             }
         }
         other => Err(ClientError::new(format!("{other:?} isn’t available in this version of the app yet"))),

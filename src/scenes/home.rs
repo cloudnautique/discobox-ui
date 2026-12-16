@@ -20,7 +20,7 @@ pub(super) fn busy(s: &mut State) {
     for i in 0..7 {
         let id = format!("busy-quiet-{i}");
         for (k, state) in ["starting", "idle", "stopping", "stopped"].iter().enumerate() {
-            push(&id, &format!("Scratch box {i} went to {state}"), 120.0 - f64::from(i) * 9.0 - k as f64 * 2.0);
+            push(&id, &format!("Scratch task {i} went to {state}"), 120.0 - f64::from(i) * 9.0 - k as f64 * 2.0);
         }
     }
     // Finished boxes, newest last, so the feed has more than six rows.

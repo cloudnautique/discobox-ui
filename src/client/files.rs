@@ -256,7 +256,7 @@ async fn read_prefix(response: &mut crate::net::transport::EventBody, limit: usi
 fn api_error(status: u16, body: &[u8]) -> ClientError {
     let detail = server_error_message(body);
     let detail = if status == 404 && detail == "404 page not found" {
-        "This box, its pool, or its server does not support the Files API.".into()
+        "This task, its pool, or its server does not support the Files API.".into()
     } else {
         detail
     };

@@ -280,7 +280,7 @@ impl Sandbox {
     pub fn repair_tooltip(&self) -> Option<String> {
         if self.is_repairing() {
             return Some(
-                "Repair in progress. Discobox is rebuilding this box while keeping its workspace data.".into(),
+                "Repair in progress. Discobox is rebuilding this task while keeping its workspace data.".into(),
             );
         }
         if !self.needs_repair() {
@@ -289,17 +289,18 @@ impl Sandbox {
         let instruction = if self.runtime.error_reason.as_deref() == Some("image_unavailable")
             && self.upgrade_available()
         {
-            "The pinned image is unavailable. Right-click this box and choose Upgrade… to rebuild on the current harness."
+            "The pinned image is unavailable. Right-click this task and choose Upgrade… to rebuild on the current harness."
         } else {
-            "Right-click this box and choose Repair… to rebuild it while keeping its workspace data."
+            "Right-click this task and choose Repair… to rebuild it while keeping its workspace data."
         };
         let reason = self.runtime.error_message.as_deref().map(str::trim).filter(|message| !message.is_empty());
         Some(["Needs repair.".into(), reason, Some(instruction)].into_iter().flatten().collect::<Vec<_>>().join("\n"))
     }
 
     pub fn upgrade_tooltip(&self) -> Option<&'static str> {
-        self.upgrade_available()
-            .then_some("Upgrade available. Right-click this box and choose Upgrade… to update its harness and runtime.")
+        self.upgrade_available().then_some(
+            "Upgrade available. Right-click this task and choose Upgrade… to update its harness and runtime.",
+        )
     }
 
     pub fn tag(&self, key: &str) -> Option<&str> {
@@ -557,7 +558,7 @@ mod tests {
         assert!(!b.needs_repair() && !b.upgrade_available());
         assert_eq!(
             b.repair_tooltip().as_deref(),
-            Some("Repair in progress. Discobox is rebuilding this box while keeping its workspace data."),
+            Some("Repair in progress. Discobox is rebuilding this task while keeping its workspace data."),
         );
         let b = decode(
             r#"{"id":"box","runtime":{"state":"failed","errorReason":"image_unavailable","errorMessage":" Pinned image was removed. ","upgrade":{"available":true}}}"#,
@@ -565,12 +566,12 @@ mod tests {
         assert_eq!(
             b.repair_tooltip().as_deref(),
             Some(
-                "Needs repair.\nPinned image was removed.\nThe pinned image is unavailable. Right-click this box and choose Upgrade… to rebuild on the current harness."
+                "Needs repair.\nPinned image was removed.\nThe pinned image is unavailable. Right-click this task and choose Upgrade… to rebuild on the current harness."
             ),
         );
         assert_eq!(
             b.upgrade_tooltip(),
-            Some("Upgrade available. Right-click this box and choose Upgrade… to update its harness and runtime."),
+            Some("Upgrade available. Right-click this task and choose Upgrade… to update its harness and runtime."),
         );
         let b = decode(
             r#"{"id":"box","runtime":{"state":"failed","displayState":"running","errorMessage":" Optional background setup failed "}}"#,

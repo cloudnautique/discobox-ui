@@ -5,7 +5,7 @@ use super::*;
 /// The open task's *Start Box*, whose key ends in what it was drawn for.
 pub(super) fn start_key(rt: &rune::Runtime<State>) -> String {
     let keys = rt.elements().into_iter().filter_map(|e| e.key);
-    keys.into_iter().find(|k| k.starts_with("start-task~")).expect("Start Box in the rail")
+    keys.into_iter().find(|k| k.starts_with("start-task~")).expect("Start Task in the rail")
 }
 
 #[test]
@@ -62,7 +62,7 @@ fn worker_approval_rolls_up_to_its_lead_and_opens_the_task_review() {
         }
         node["children"].as_array()?.iter().find_map(find_button)
     }
-    let button = find_button(&tree).expect("worker approval review button in the task pane");
+    let button = find_button(&tree).expect("task approval review button in the task pane");
     let key = button["key"].as_str().unwrap();
     assert!(runtime.accessibility_action(key, rune::a11y::Action::Click, None));
     runtime.frame(0.0);
@@ -426,7 +426,7 @@ fn clicking_the_task_terminal_routes_typing_and_terminal_keys_to_the_worker() {
     rt.pointer_down(x, y);
     rt.pointer_up(x, y);
     for (key, expected) in [
-        (Key::Text("hello worker".into()), &b"hello worker"[..]),
+        (Key::Text("hello task".into()), &b"hello task"[..]),
         (Key::Enter, &b"\r"[..]),
         (Key::Function(1), &b"\x1bOP"[..]),
     ] {

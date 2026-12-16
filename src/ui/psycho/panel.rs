@@ -165,7 +165,7 @@ fn switch(h: &Host, b: &Sandbox) -> Option<String> {
     if crate::features::managers::is_manager(b) {
         Some("Manager".into())
     } else {
-        managers::manager_of(h, b).map(|_| "Worker".into())
+        managers::manager_of(h, b).map(|_| "Task".into())
     }
 }
 
@@ -225,13 +225,12 @@ pub fn box_menu(s: &State, tx: &mut rune::Tx) {
     {
         ids.push(w.b.id.clone());
         menu = menu.item(
-            PopupItem::new(format!("box:{}", w.b.id), format!("Worker \u{2014} {}", w.b.title()))
-                .checked(w.b.id == b.id),
+            PopupItem::new(format!("box:{}", w.b.id), format!("Task \u{2014} {}", w.b.title())).checked(w.b.id == b.id),
         );
     }
     if top.id == b.id {
         let page = s.manager_tab().is_page();
-        menu = menu.separator().item(PopupItem::new("page", if page { "Its box" } else { "Manager page" }));
+        menu = menu.separator().item(PopupItem::new("page", if page { "Its task" } else { "Manager page" }));
     }
     let host = h.id().to_owned();
     tx.popup_menu(menu, "panel-box", move |s: &mut State, picked, _tx| match picked {

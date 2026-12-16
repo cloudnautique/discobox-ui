@@ -37,7 +37,7 @@ fn search_takes_every_word_from_any_field_and_keeps_a_workers_manager() {
     assert_eq!(drawn(&s), ["demo-api"], "the computer's name is searched, without case");
     assert_eq!(s.sidebar_listing().boxes[0].depth, 0, "its parent is hidden, so it is a root");
     find(&mut s, "triage");
-    assert_eq!(drawn(&s), ["demo-manager", "demo-worker-triage"], "the manager says whose worker it is");
+    assert_eq!(drawn(&s), ["demo-manager", "demo-worker-triage"], "the manager says whose task it is");
     find(&mut s, "terraform-manager nothing-like-it");
     assert!(drawn(&s).is_empty(), "every word must match");
     find(&mut s, "   ");
@@ -104,7 +104,7 @@ fn searching_filtering_and_grouping_send_nothing() {
         s.tick(0.0);
         assert_eq!(asked(), before, "{:?}", server.asked.lock().unwrap().last());
     };
-    for words in ["t", "triage", "no such box", ""] {
+    for words in ["t", "triage", "no such task", ""] {
         all_listed(&mut |s| find(s, words));
     }
     for filter in ActivityFilter::ALL {
@@ -209,7 +209,7 @@ fn groups_take_every_box_and_no_groups_go_last() {
         assert!(s.sidebar_listing().managers.is_empty());
         let mut grouped = drawn(&s);
         grouped.sort();
-        assert_eq!(grouped, all, "{g:?} lists every box once, managers and workers too");
+        assert_eq!(grouped, all, "{g:?} lists every task once, managers and tasks too");
     }
     s.set_grouping(Grouping::State, None);
     assert_eq!(group_names(&s), ["Needs attention", "Running", "Stopped"], "what needs you first");
@@ -308,7 +308,7 @@ fn the_selected_box_is_pinned_while_filters_hide_it_and_arrows_walk_what_is_draw
     s.select_relative(1);
     assert_eq!(s.selection.selected(), Some(&r("demo-manager")));
     s.select_relative(5);
-    assert_eq!(s.selection.selected(), Some(&r("demo-worker-triage")), "never a hidden box");
+    assert_eq!(s.selection.selected(), Some(&r("demo-worker-triage")), "never a hidden task");
 }
 
 /// *Current box* keeps its place after a click on a match, names the box that is open, and goes
@@ -347,7 +347,7 @@ fn the_pinned_box_is_never_among_the_matching_ones() {
         assert_eq!(s.shell_rows()[0], r(pinned), "the arrow keys reach it");
         assert_eq!(s.sidebar_listing().matching(), [r("demo-manager"), r("demo-worker-triage")], "{pinned}");
     }
-    find(&mut s, "no such box");
+    find(&mut s, "no such task");
     assert!(s.sidebar_listing().matching().is_empty());
 }
 

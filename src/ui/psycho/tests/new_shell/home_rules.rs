@@ -56,8 +56,8 @@ fn a_request_a_waiting_box_or_a_problem_each_make_a_manager_need_you() {
         h.boxes_mut().push(w);
     }
     assert!(needs(&s, "docs-manager"), "a request");
-    assert!(needs(&s, "ops-manager"), "a box waiting on you");
-    assert!(needs(&s, "qa-manager"), "a box with a problem");
+    assert!(needs(&s, "ops-manager"), "a task waiting on you");
+    assert!(needs(&s, "qa-manager"), "a task with a problem");
 }
 
 /// A computer with *Review* comes first even when it is listed second.

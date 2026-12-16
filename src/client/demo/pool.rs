@@ -119,7 +119,7 @@ impl DemoClient {
                 ok(json!({"text":quota.to_string(),"truncated":false}))
             }
             Operation::AuditBody | Operation::SaveAuditBody => Ok(br#"{"message":"Offline recording"}"#.to_vec()),
-            Operation::BoxLink => Err(ClientError::new("No box link parser in the demo fixture")),
+            Operation::BoxLink => Err(ClientError::new("No task link parser in the demo fixture")),
             _ => unreachable!("routed by `perform`"),
         }
     }

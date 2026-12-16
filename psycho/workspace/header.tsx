@@ -12,7 +12,7 @@ const PRIMARY: Record<string, string> = { start: "Start", stop: "Stop", unarchiv
 
 const MANAGER_TABS: TabItem<ManagerTab>[] = [
   { id: "terminal", title: "Terminal", icon: "terminal" }, { id: "files", title: "Files", icon: "file" },
-  { id: "overview", title: "Overview", icon: "activity" }, { id: "reports", title: "Reports", icon: "doc" }, { id: "jobs", title: "Jobs", icon: "clock" },
+  { id: "overview", title: "Overview", icon: "activity" }, { id: "reports", title: "Reports", icon: "doc" }, { id: "jobs", title: "Scheduled", icon: "clock" },
 ];
 const WORKER_TABS: TabItem<WorkerTab>[] = [
   { id: "activity", title: "Activity", icon: "activity" }, { id: "terminal", title: "Terminal", icon: "terminal" }, { id: "files", title: "Files", icon: "file" },
@@ -48,7 +48,7 @@ export function boxHeader(_view: unknown, m: BoxHeaderModel) {
           <row gap={5} align="center">
             <Dot color={hot ? "accent" : running ? "success" : "text-tertiary"} ring={!hot && !running} size={6} />
             <text {...T.caption} color={hot ? "accent" : "text-secondary"} noWrap truncate>
-              {mgr !== undefined ? mgr.status : m.sub !== "" ? `${item.thisBox ? "This box · " : ""}${item.lifecycleTitle} · ${m.sub}` : item.thisBox ? `This box · ${item.lifecycleTitle}` : item.lifecycleTitle}
+              {mgr !== undefined ? mgr.status : m.sub !== "" ? `${item.thisBox ? "This task · " : ""}${item.lifecycleTitle} · ${m.sub}` : item.thisBox ? `This task · ${item.lifecycleTitle}` : item.lifecycleTitle}
             </text>
           </row>
         </col>
@@ -60,7 +60,7 @@ export function boxHeader(_view: unknown, m: BoxHeaderModel) {
         <box grow={1} minW={0} />
         <row key="pill-bar" gap={5} align="center" pad={3} radius={15} {...(pills.open ? { fill: "selection" as const } : {})}>
           {pills.needs > 0 && <Pill variant="action" k="pill-needs" text={`${pills.needs} needs you`} hot onPress={() => dispatch({ type: "shell", action: { what: "openPanel", tab: "overview" } })} />}
-          {pills.compact < 4 && pills.workers > 0 && <Pill variant="action" k="pill-workers" text={`${pills.workers} ${pills.workers === 1 ? "worker" : "workers"}`}
+          {pills.compact < 4 && pills.workers > 0 && <Pill variant="action" k="pill-workers" text={`${pills.workers} ${pills.workers === 1 ? "task" : "tasks"}`}
             onPress={() => dispatch({ type: "shell", action: { what: "openPanel", tab: "workers" } })} />}
           {pills.compact < 4 && pills.ports > 0 && <Pill variant="action" k="pill-ports" text={`${pills.ports} ${pills.ports === 1 ? "port" : "ports"}`}
             onPress={() => dispatch({ type: "shell", action: { what: "openPanel", tab: "services" } })} />}
@@ -87,14 +87,14 @@ export function boxHeader(_view: unknown, m: BoxHeaderModel) {
         )}
         {(m.tools === "icons" || m.tools === "named") && <Button variant="icon" key="workspace-tools-menu" glyph="layers" help="Workspace tools"
           onPress={() => dispatch({ type: "toolsMenu", key })} />}
-        {mgr === undefined && <Button key="box-desktop" variant="ghost" disabled={!h.desktopEnabled} help="Open this box’s desktop in its own window"
+        {mgr === undefined && <Button key="box-desktop" variant="ghost" disabled={!h.desktopEnabled} help="Open this task’s desktop in its own window"
           onPress={() => dispatch({ type: "openDesktopWindow" })} title={h.desktopOpening ? "Opening…" : "Desktop"} />}
         {mgr === undefined && <Button key="box-details" variant={m.details ? "secondary" : "ghost"} onPress={() => dispatch({ type: "toggleDetails" })} title="Details" />}
         {primary !== undefined && (mgr === undefined || primary.id !== "stop") && (
           <Button key={`box-primary${primary.bind}`} variant={primary.id === "stop" ? "secondary" : "primary"} disabled={!primary.enabled || pending}
             onPress={() => dispatch(primary.id === "start" ? { type: "boxes", action: { kind: "start", key } } : { type: "boxes", action: { kind: "confirm", key, action: primary.id } })} title={PRIMARY[primary.id] ?? primary.title} />
         )}
-        <Button variant="icon" key="box-more" glyph="ellipsis" help="Box actions" onPress={() => dispatch({ type: "boxMenu", key })} />
+        <Button variant="icon" key="box-more" glyph="ellipsis" help="Task actions" onPress={() => dispatch({ type: "boxMenu", key })} />
       </row>
       {m.state !== undefined && <StateNote k="box-state" title={m.state.title} detail={m.state.detail} state={m.state.kind} />}
       {pending && m.state?.kind !== "working" && (

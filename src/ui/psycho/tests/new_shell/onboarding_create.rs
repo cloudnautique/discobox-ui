@@ -127,7 +127,7 @@ fn a_failed_create_keeps_the_new_secret_for_try_again_or_deletes_it_on_request()
     s.act_github(crate::features::github::GithubAction::Choose { choice: "paste".into() });
     s.github.set_token("ghp_not_a_real_token");
     create_and_settle(&mut s);
-    assert!(s.onboarding.created().is_none(), "no manager: the box and its binding are one request");
+    assert!(s.onboarding.created().is_none(), "no manager: the task and its binding are one request");
     assert!(s.onboarding.create_error().as_deref().unwrap().contains("Couldn’t create the manager"));
     let (id, name) = s.github.made().cloned().expect("the secret exists");
     assert_eq!(name, "github-acme-terraform-provider-acme");

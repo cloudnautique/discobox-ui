@@ -47,11 +47,13 @@ pub fn model(s: &State, animate: bool) -> SignInModel {
     let flow = s.signin().expect("a sign-in");
     let name = flow.name().to_owned();
     let (phase, status) = match flow.phase() {
-        Phase::Starting => ("starting", "Starting a box for the sign-in…".to_owned()),
+        Phase::Starting => ("starting", "Starting a task for the sign-in…".to_owned()),
         Phase::Signing => ("signing", format!("Sign {name} in, in the terminal. Discobox is watching for it.")),
-        Phase::Ready => ("ready", format!("{name} is signed in here. Save it, and every box that runs it has it.")),
+        Phase::Ready => {
+            ("ready", format!("{name} is signed in here. Save it, and every manager and task that runs it has it."))
+        }
         Phase::Saving => ("saving", "Saving the sign-in…".to_owned()),
-        Phase::Removing => ("removing", "Removing the sign-in box…".to_owned()),
+        Phase::Removing => ("removing", "Removing the sign-in task…".to_owned()),
     };
     let failed = flow.error().is_some();
     let terminal = match s.selected_box() {

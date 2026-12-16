@@ -38,7 +38,7 @@ pub fn briefing(state: &str, who: &str, done: usize, reports: usize, waiting: us
             } else {
                 let mut did = Vec::new();
                 if done > 0 {
-                    did.push(format!("finished {}", plural(done, "job", "jobs")));
+                    did.push(format!("finished {}", plural(done, "task", "tasks")));
                 }
                 if reports > 0 {
                     did.push(format!("wrote {}", plural(reports, "report", "reports")));
@@ -96,7 +96,7 @@ pub fn action_phrase(item: &crate::features::approvals::Item) -> String {
             format!("trust {}", clip(crate::features::approvals::string(&item.data, "host", "a host"), WHO_LIMIT))
         }
         "apiAccess" => "use the Discobox API".into(),
-        "adoption" => "lead another box".into(),
+        "adoption" => "lead another task".into(),
         "credential" if kind == Some(RouteKind::PullRequest) => "open a pull request".into(),
         "credential" if kind == Some(RouteKind::Push) => "push a branch".into(),
         "credential" if kind == Some(RouteKind::Read) => "read the repository".into(),

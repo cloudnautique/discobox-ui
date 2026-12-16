@@ -343,9 +343,9 @@ fn an_approval_card_trusts_only_managers_this_desktop_made() {
     let need = |s: &State| home::model(s, 1200.0, false).needs.into_iter().find(|n| n.id == "recognise");
 
     let (mut s, manager) = under_a_manager();
-    let avatar = card(&s).avatar.expect("the asking box");
+    let avatar = card(&s).avatar.expect("the asking task");
     assert!(avatar.hue.is_empty() && avatar.kind == "box", "unrecorded: neutral, {avatar:?}");
-    assert!(!card(&s).detail.contains("a worker of"), "and no manager named: {}", card(&s).detail);
+    assert!(!card(&s).detail.contains("a task for"), "and no manager named: {}", card(&s).detail);
     // The question is on Home, with a way to say no.
     assert!(need(&s).is_some_and(|n| n.later.is_some()));
     // Recording the manager brings its name and hue back.
@@ -353,13 +353,13 @@ fn an_approval_card_trusts_only_managers_this_desktop_made() {
     s.ledger.record(&address, &manager, Purpose::Manager);
     let avatar = card(&s).avatar.unwrap();
     assert!(!avatar.hue.is_empty() && avatar.kind != "box", "recorded: its hue, {avatar:?}");
-    assert!(card(&s).detail.contains("a worker of"), "{}", card(&s).detail);
+    assert!(card(&s).detail.contains("a task for"), "{}", card(&s).detail);
 
     // A manager that a Getting started box this desktop made created counts too.
     let (mut s, manager) = under_a_manager();
     s.hosts[0].boxes_mut().iter_mut().find(|b| b.id == manager).unwrap().created_by_sandbox_id =
         Some("onboarding-box".into());
-    assert!(card(&s).avatar.unwrap().hue.is_empty(), "made by a box nothing recorded");
+    assert!(card(&s).avatar.unwrap().hue.is_empty(), "made by a task nothing recorded");
     let address = s.hosts[0].server_key();
     s.ledger.record(&address, "onboarding-box", Purpose::Onboarding);
     assert!(!card(&s).avatar.unwrap().hue.is_empty());

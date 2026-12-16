@@ -251,7 +251,7 @@ pub(super) const SCENES: Scenes<State> = &[
         let d = s.new_box.as_mut().unwrap();
         d.show_resources = true;
         d.manager = crate::features::new_box::ManagerAccess::On;
-        d.error = Some("The selected pool is no longer accepting boxes.".into());
+        d.error = Some("The selected pool is no longer accepting tasks.".into());
     }),
     ("new-box-creating", |s| {
         new_box_scene(s);

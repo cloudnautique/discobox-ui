@@ -60,7 +60,7 @@ export function taskList(_view: unknown, m: TaskListModel) {
     if (work.title !== undefined) items.push(<References work={work} />);
     for (const task of work.tasks) items.push(<TaskEntry task={task} animate={m.animateLights} />);
   }
-  if (m.count === 0) items.push(<text {...CAPTION} wrap>No child boxes reported.</text>);
+  if (m.count === 0) items.push(<text {...CAPTION} wrap>No child tasks reported.</text>);
   return (
     <col key="task-list" w="full" grow={1} minW={0} minH={0}>
       <row w="full" pad={12} gap={8} align="center">
@@ -86,7 +86,7 @@ export function taskHeader(_view: unknown, m: TaskHeaderModel) {
         <row w="full" gap={8} align="center">
           <Button key="task-back" title="Tasks" onPress={() => send({ op: "back" })} />
           <text {...HEADLINE} maxLines={2} grow={1} minW={0} role="heading" label={m.title}>{m.title}</text>
-          {start !== undefined && <Button key={`start-task${start.bind}`} title="Start Box" disabled={!start.enabled} onPress={() => send({ op: "start", key: m.key })} />}
+          {start !== undefined && <Button key={`start-task${start.bind}`} title="Start Task" disabled={!start.enabled} onPress={() => send({ op: "start", key: m.key })} />}
           <Button variant="icon" key="reload-task" glyph="refresh" help="Reload task" onPress={() => send({ op: "reload" })} />
           <Frame />
         </row>

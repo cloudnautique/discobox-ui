@@ -8,7 +8,7 @@ import { Button } from "../kit/buttons";
 import { Dot } from "../kit/indicators";
 import { Header } from "../kit/rows";
 
-const WHY = "Signing in happens in a box of its own, the way the command line does it. When the sign-in is done, you save it once and every box that runs this harness has it. The box is removed afterwards.";
+const WHY = "Signing in happens in a task of its own, the way the command line does it. When the sign-in is done, you save it once and every manager and task that runs this harness has it. The task is removed afterwards.";
 
 function Status({ m }: { m: SignInModel }) {
   return (
@@ -40,7 +40,7 @@ function Status({ m }: { m: SignInModel }) {
 export function signIn(_view: unknown, m: SignInModel) {
   return (
     <col key="signin" w="full" grow={1} minH={0} fill="canvas">
-      <Header variant="session" title={`Sign ${m.harness} in`} subtitle="In a box of its own · nothing is saved until you say so">
+      <Header variant="session" title={`Sign ${m.harness} in`} subtitle="In a task of its own · nothing is saved until you say so">
       {m.canCancel && <Button key="signin-cancel" variant="ghost" onPress={() => dispatch({ type: "harness", action: { kind: "signInCancel" } })} title="Cancel" />}
       </Header>
       <row w="full" grow={1} minH={0}>

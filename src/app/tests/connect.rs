@@ -13,7 +13,7 @@ fn show_boxes_from_settings_scopes_the_workspace_and_requests_a_single_window_ha
     assert!(!s.take_settings_boxes_ready());
 
     s.show_boxes_from_settings("lab");
-    assert!(s.take_settings_boxes_ready(), "Show Boxes still closes Settings when already scoped");
+    assert!(s.take_settings_boxes_ready(), "Show Tasks still closes Settings when already scoped");
 }
 
 #[test]
@@ -208,7 +208,7 @@ fn connecting_lists_boxes_and_leaves_the_window_on_home() {
     let s = demo();
     assert!(s.hosts[0].connection().is_connected());
     assert_eq!(s.hosts[0].boxes().len(), 6);
-    assert!(s.selection.selected().is_none(), "Home shows no box, and a listing picks none for it");
+    assert!(s.selection.selected().is_none(), "Home shows no task, and a listing picks none for it");
 }
 
 #[test]
@@ -304,7 +304,7 @@ fn transport_failure_backs_off_with_jitter_and_keeps_the_boxes() {
         panic!("{:?}", s.hosts[0].connection())
     };
     assert!((10.0 + 2.0 * 0.85..=10.0 + 2.0 * 1.15).contains(&retry_at));
-    assert_eq!(s.hosts[0].boxes().len(), 6, "last-known boxes stay");
+    assert_eq!(s.hosts[0].boxes().len(), 6, "last-known tasks stay");
     assert_eq!(s.troubled_hosts().len(), 1);
     s.tick(retry_at);
     s.tick(retry_at);

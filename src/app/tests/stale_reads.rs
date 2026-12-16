@@ -68,5 +68,5 @@ fn a_shell_reply_for_the_selected_box_does_not_edit_the_box_the_pane_follows() {
     s.apply(Msg::Shell(Update::Created { target: r("demo-api"), generation, split_with: None, result: Ok(exec) }), 2.0);
     let d = s.details.current().unwrap();
     assert_eq!(d.target(), &followed);
-    assert_eq!(d.execs().len(), before, "the new shell isn't added to the other box");
+    assert_eq!(d.execs().len(), before, "the new shell isn't added to the other task");
 }

@@ -64,24 +64,24 @@ impl Action {
 
     pub fn explanation(self) -> &'static str {
         match self {
-            Self::Start => "Start this box and its harness.",
-            Self::Stop => "Stop this box and its running processes. Workspace data is kept.",
-            Self::Restart => "Restart this box and its harness.",
+            Self::Start => "Start this task and its harness.",
+            Self::Stop => "Stop this task and its running processes. Workspace data is kept.",
+            Self::Restart => "Restart this task and its harness.",
             Self::Archive => {
-                "Remove the container and keep its workspace data. You can restore the box from Archived. Running processes will end."
+                "Remove the container and keep its workspace data. You can restore the task from Archived. Running processes will end."
             }
-            Self::Restore => "Recreate the container using its retained data. The restored box is left stopped.",
+            Self::Restore => "Recreate the container using its retained data. The restored task is left stopped.",
             Self::Upgrade => {
                 "Rebuild on the harness’s current image. Workspace data, sources, caches, and secrets are kept. Running processes end; packages and files elsewhere in the container are lost."
             }
             Self::Repair => {
-                "Rebuild and start this box on the harness’s current image. Workspace data and uncommitted changes survive. Running processes and disposable container state are replaced."
+                "Rebuild and start this task on the harness’s current image. Workspace data and uncommitted changes survive. Running processes and disposable container state are replaced."
             }
             Self::Purge => {
-                "Permanently delete this box, its workspace, configuration, and secrets. This cannot be undone."
+                "Permanently delete this task, its workspace, configuration, and secrets. This cannot be undone."
             }
             Self::Rename => {
-                "Set a name for this box. Renaming a stopped box starts it so the name can be written into its workspace."
+                "Set a name for this task. Renaming a stopped task starts it so the name can be written into its workspace."
             }
         }
     }

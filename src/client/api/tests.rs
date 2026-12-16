@@ -22,7 +22,7 @@ fn an_unreadable_source_falls_back_to_the_public_seed() {
     };
     let pick = |request: &Request| resolve_source(request, &reads);
     let got = pick(&create_request("acme/manager-new", Some("acme/seed"))).unwrap();
-    assert_eq!(got, Some(json!({ "url": "seed" })), "the seed starts the box");
+    assert_eq!(got, Some(json!({ "url": "seed" })), "the seed starts the task");
     // Without a seed, or when the seed doesn't read either, the named repository's own error.
     let e = pick(&create_request("acme/manager-new", None)).unwrap_err();
     assert_eq!(e.message, "acme/manager-new doesn’t exist");
@@ -340,7 +340,7 @@ fn unwraps_server_errors() {
     let not_led = br#"{"error":"direct parent permission required: discobox sbx_x is not currently led by the caller, and creating it does not retain authority after release; to lead it, run `discobox adopt sbx_x --reason '<why>'` from the calling discobox and have a person approve the request in the console's inbox"}"#;
     assert_eq!(
         server_error_message(not_led),
-        "This sign-in doesn\u{2019}t lead this box, so Discobox can\u{2019}t open it from here."
+        "This sign-in doesn\u{2019}t lead this task, so Discobox can\u{2019}t open it from here."
     );
     let role = br#"{"error":"sandbox role permission required for GET /projects/default/harness-configs"}"#;
     assert_eq!(server_error_message(role), "This sign-in isn\u{2019}t allowed to read that here.");
@@ -350,6 +350,6 @@ fn unwraps_server_errors() {
 fn a_box_asking_for_itself_is_told_it_cant_open_itself() {
     let not_led = "direct parent permission required: discobox sbx_me is not currently led by the caller; run `discobox adopt sbx_me`";
     assert_eq!(calm_refusal_in(not_led.into(), Some("sbx_me")), OWN_BOX);
-    assert!(calm_refusal_in(not_led.into(), Some("sbx_other")).contains("doesn\u{2019}t lead this box"));
-    assert!(calm_refusal_in(not_led.into(), None).contains("doesn\u{2019}t lead this box"));
+    assert!(calm_refusal_in(not_led.into(), Some("sbx_other")).contains("doesn\u{2019}t lead this task"));
+    assert!(calm_refusal_in(not_led.into(), None).contains("doesn\u{2019}t lead this task"));
 }

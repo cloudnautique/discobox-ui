@@ -44,7 +44,7 @@ impl EditorState {
         self.link = None;
         self.link_error = None;
         let Ok(link) = parse_link(raw) else {
-            self.link_error = Some("This is not a supported Discobox box link.".into());
+            self.link_error = Some("This is not a supported Discobox task link.".into());
             return;
         };
         self.link_ticket += 1;
@@ -146,7 +146,7 @@ impl Destination {
 /// Asks the OS to open `discobox://` links with this app.
 pub fn register_links(cx: &mut Cx) {
     if cx.hosts().iter().any(crate::app::Host::is_demo) {
-        cx.notice("Box link registration is available outside Demo.", false);
+        cx.notice("Task link registration is available outside Demo.", false);
         return;
     }
     #[cfg(target_os = "linux")]
@@ -248,14 +248,14 @@ fn resolve_link(link: &Link, reader: Option<&str>, candidates: Vec<Candidate>) -
     };
     let [host] = matches.as_slice() else {
         return Err(if matches.is_empty() {
-            "This box link names a computer that is not connected. Add or connect to it in Settings → Connections, then open the link again."
+            "This task link names a computer that is not connected. Add or connect to it in Settings → Connections, then open the link again."
         } else {
             "More than one connected computer matches this link. Disconnect the duplicate connection and try again."
         }.into());
     };
     let destination =
         |id: String, found| Destination { host: host.host.clone(), generation: host.generation, id, found };
-    let prefix_error = || "This box ID prefix matches several boxes. Use the complete box link.".to_string();
+    let prefix_error = || "This task ID prefix matches several tasks. Use the complete task link.".to_string();
     if let Some(id) = host.ids.iter().find(|id| *id == &link.box_id) {
         return Ok(destination(id.clone(), None));
     }
@@ -267,7 +267,7 @@ fn resolve_link(link: &Link, reader: Option<&str>, candidates: Vec<Candidate>) -
     }
     let unavailable = || {
         format!(
-            "This box is not available in the current project on {}. It may have been purged, or its list could not be refreshed.",
+            "This task is not available in the current project on {}. It may have been purged, or its list could not be refreshed.",
             host.name
         )
     };

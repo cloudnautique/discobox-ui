@@ -274,7 +274,7 @@ impl Resources {
         let targets: Vec<_> = reviewed.into_iter().filter(|id| current.contains(id)).collect();
         if clear && targets.len() != current.len() {
             self.confirm = None;
-            self.error = Some("Running boxes changed. Review cache cleanup again.".into());
+            self.error = Some("Running tasks changed. Review cache cleanup again.".into());
             return;
         }
         self.confirm = None;
@@ -383,7 +383,7 @@ impl Resources {
             Reply::Stopped { count, error } => {
                 followup.refresh = true;
                 self.read(cx);
-                self.notice = Some(format!("{count} boxes stopped."));
+                self.notice = Some(format!("{count} tasks stopped."));
                 self.error = error.map(|e| e.message);
             }
             Reply::Network(Ok(original)) | Reply::Saved(Ok(original)) => {
@@ -399,7 +399,7 @@ impl Resources {
                 self.selected.clear();
                 followup.refresh = true;
                 self.read(cx);
-                self.notice = Some(format!("Caches cleared. {} boxes stopped.", stopped.len()));
+                self.notice = Some(format!("Caches cleared. {} tasks stopped.", stopped.len()));
             }
             Reply::Saved(Err(_)) => {
                 if let Some(n) = &mut self.network {

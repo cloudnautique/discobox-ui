@@ -58,7 +58,7 @@ impl Harness {
         match self.configured {
             Some(true) => "Configured",
             Some(false) => "Needs setup",
-            None => "Sign in inside a box · review changes to share",
+            None => "Sign in inside a task · review changes to share",
         }
     }
 }
@@ -209,7 +209,7 @@ fn confirmed_default(
             ));
         }
     } else if !same_project {
-        return Err(crate::client::ClientError::new("The default project changed. Reconnect before creating a box."));
+        return Err(crate::client::ClientError::new("The default project changed. Reconnect before creating a task."));
     }
     Ok(response.default_harness_config_id)
 }

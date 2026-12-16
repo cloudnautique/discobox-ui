@@ -86,7 +86,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             "port-unavailable",
             440.0,
             widgets::confirmation(
-                "This box port isn’t forwarded",
+                "This task port isn’t forwarded",
                 &icons::ALERT,
                 None,
                 text(error).wrap_anywhere().font(font::CALLOUT).color(p.text),
@@ -164,14 +164,14 @@ fn recovery_banners(s: &State, p: &Palette) -> El {
         };
         let body = match h.retry_in(s.now) {
             Some(n) => format!(
-                "Trying again in {n} second{}. Your last-known boxes stay visible.",
+                "Trying again in {n} second{}. Your last-known tasks stay visible.",
                 if n == 1 { "" } else { "s" }
             ),
             None if needs_action && h.failure().is_some() => {
                 "Settings › Diagnostics has these details to copy and send back.".to_owned()
             }
             None if needs_action => h.connection().error().unwrap_or_default().to_string(),
-            None => "Trying again now. Your last-known boxes stay visible.".into(),
+            None => "Trying again now. Your last-known tasks stay visible.".into(),
         };
         let tint = if needs_action { p.danger } else { p.warning };
         let (retry, disconnect) = (h.id().to_owned(), h.id().to_owned());

@@ -43,7 +43,7 @@ impl NewBox {
                     Catalog { harness_configs: api.harnesses().map_err(ClientError::from)?, ..Default::default() };
                 let placement = api.default_project().map_err(ClientError::from)?;
                 if placement.id.as_deref() != Some(project.as_str()) {
-                    return Err(ClientError::new("The default project changed. Reconnect before creating a box."));
+                    return Err(ClientError::new("The default project changed. Reconnect before creating a task."));
                 }
                 catalog.default_harness_id = placement.default_harness_config_id;
                 catalog.default_pool_id = placement.default_pool_id;

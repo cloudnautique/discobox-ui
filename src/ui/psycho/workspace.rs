@@ -190,7 +190,7 @@ pub fn header_sub(s: &State, h: &Host, b: &Sandbox) -> String {
     if let Some(m) = tree.managers.iter().find(|m| m.workers.iter().any(|w| w.b.id == b.id)) {
         let name = b.config.name.clone().filter(|n| !n.is_empty());
         let mut parts: Vec<String> = name.into_iter().collect();
-        parts.push(format!("a worker of {}", m.b.title()));
+        parts.push(format!("a task for {}", m.b.title()));
         return parts.join(" · ");
     }
     let _ = s;
@@ -314,7 +314,7 @@ fn header_width(m: &BoxHeaderModel, tools: ToolsFit, level: u8, extra: f32) -> f
     let rail = 36.0 * (u8::from(m.tasks.is_some()) + u8::from(m.maximized)) as f32;
     let fixed = 28.0 + NAME_WIDTH + tabs + rail + buttons + 10.0 * children + 28.0 + 12.0;
     let needs = if p.needs > 0 { pill_width(&format!("{} needs you", p.needs)) } else { 0.0 };
-    let workers = if p.workers > 0 { pill_width(&format!("{} workers", p.workers)) } else { 0.0 };
+    let workers = if p.workers > 0 { pill_width(&format!("{} tasks", p.workers)) } else { 0.0 };
     let ports = if p.ports > 0 { pill_width(&format!("{} ports", p.ports)) } else { 0.0 };
     let usage = match level {
         0 => pill_width(&p.usage.pill),
@@ -345,8 +345,8 @@ pub fn box_state(s: &State, h: &Host, b: &Sandbox) -> Option<BoxState> {
     if b.is_awaiting_source() && !starting && !s.is_delivering_source(&target) {
         // Nothing here will end this wait (the app was restarted, or another program made the box),
         // so no spinner promises that it ends.
-        let detail = "This box waits for its source, and this window isn\u{2019}t delivering it, so it may never start. Do not create it again.";
-        return say(BoxStateKind::Stopped, "Box \u{b7} Needs attention", detail.to_owned());
+        let detail = "This task waits for its source, and this window isn\u{2019}t delivering it, so it may never start. Do not create it again.";
+        return say(BoxStateKind::Stopped, "Task \u{b7} Needs attention", detail.to_owned());
     }
     if pending.is_some() && !starting {
         return None; // *Working on it…* says it, as it does under the two rows above.
@@ -355,21 +355,21 @@ pub fn box_state(s: &State, h: &Host, b: &Sandbox) -> Option<BoxState> {
     if starting || life == Lifecycle::Starting || preparing || b.is_awaiting_source() {
         let detail = s
             .preparation_status(&target, b)
-            .unwrap_or_else(|| "Waiting for Discobox to finish preparing this box.".to_owned());
-        return say(BoxStateKind::Working, "Starting box…", detail);
+            .unwrap_or_else(|| "Waiting for Discobox to finish preparing this task.".to_owned());
+        return say(BoxStateKind::Working, "Starting task…", detail);
     }
     // The rest is about the terminal's saved output, so it shows with the terminal.
     if !s.panes_showing() {
         return None;
     }
     let title = match life {
-        Lifecycle::Stopped | Lifecycle::Running => "Box stopped".to_owned(),
-        other => format!("Box · {}", other.title()),
+        Lifecycle::Stopped | Lifecycle::Running => "Task stopped".to_owned(),
+        other => format!("Task · {}", other.title()),
     };
     let detail = if b.is_archived() {
-        "Restore the box to continue working. Saved terminal output is read-only."
+        "Restore the task to continue working. Saved terminal output is read-only."
     } else if BoxAction::Start.available(b) {
-        "Saved terminal output is read-only. Start the box to continue working."
+        "Saved terminal output is read-only. Start the task to continue working."
     } else {
         "Saved terminal output is read-only."
     };

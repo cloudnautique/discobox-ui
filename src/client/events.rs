@@ -124,7 +124,7 @@ impl Replay {
                 || event.project_id.is_empty()
                 || event.sandbox_id.is_empty()
             {
-                return Err(ClientError::new("Project event has an invalid project or box identifier"));
+                return Err(ClientError::new("Project event has an invalid project or task identifier"));
             }
             let deleted = frame.event == "sandbox.deleted" || event.state == "deleted";
             if self.cursor.is_some() {

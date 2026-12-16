@@ -62,7 +62,7 @@ fn the_shells_button_shows_and_hides_the_shells_it_counts() {
     let shown = |s: &State| s.shell_layout().is_some_and(|l| l.selected().is_some());
     let mut rt = runtime(open_box("demo-ui"));
     assert!(!shown(&rt.state));
-    let key = key_starting(&rt, "toggle-shells~").expect("the box has shells");
+    let key = key_starting(&rt, "toggle-shells~").expect("the task has shells");
     press(&mut rt, &key);
     assert!(shown(&rt.state));
     press(&mut rt, &key);
@@ -79,7 +79,7 @@ fn a_stopped_box_offers_no_new_shell() {
     s.tick(0.0);
     let control = statusbar::model(&s).shells.expect("its terminal shows");
     assert_eq!((control.title.as_str(), control.enabled), ("New shell", false));
-    assert_eq!(control.help.as_deref(), Some("Start this box to open a new shell."));
+    assert_eq!(control.help.as_deref(), Some("Start this task to open a new shell."));
 }
 
 /// A manager's Overview shows no terminals, so the bar has no shells controls there, and a script
@@ -103,7 +103,7 @@ fn a_page_without_terminals_takes_no_shell_action() {
         assert_eq!(statusbar::model(&s).shells.map(|c| c.any), Some(known));
         s.jobs.set_inline(false);
         s.set_manager_tab(crate::features::shell::ManagerTab::Overview);
-        assert!(s.can_new_shell(), "the box itself could have one");
+        assert!(s.can_new_shell(), "the task itself could have one");
         assert!(statusbar::model(&s).shells.is_none());
         act(&mut s, what);
         assert!(!s.shell_busy() && !shown(&s), "{what} from Overview");
@@ -244,7 +244,7 @@ fn new_shell_and_shells_are_different_controls() {
         }
     });
     let known = shells(&rt.state);
-    assert!(known > 0, "the box's shells were read during the press");
+    assert!(known > 0, "the task's shells were read during the press");
     assert!(key_starting(&rt, "toggle-shells~").is_some() && key_starting(&rt, "first-shell~").is_none());
     act(&mut rt.state, "newShell");
     for t in 5..8 {
@@ -266,7 +266,7 @@ fn what_the_bar_says_never_resizes_the_terminal() {
 }
 
 fn state_of(s: &State) -> Option<(String, String)> {
-    let (h, b) = s.selected_box().expect("a box");
+    let (h, b) = s.selected_box().expect("a task");
     workspace::box_state(s, h, b).map(|m| (m.title, m.detail))
 }
 
@@ -274,7 +274,7 @@ fn state_of(s: &State) -> Option<(String, String)> {
 fn box_with(id: &str, runtime: &str) -> State {
     let mut s = open_box(id);
     s.prefs.discobox_refresh_policy.manual = true;
-    let b = s.hosts[0].boxes_mut().iter_mut().find(|b| b.id == id).expect("the box");
+    let b = s.hosts[0].boxes_mut().iter_mut().find(|b| b.id == id).expect("the task");
     b.runtime = serde_json::from_str(runtime).expect("a runtime");
     s
 }
@@ -282,15 +282,15 @@ fn box_with(id: &str, runtime: &str) -> State {
 #[test]
 fn a_stopped_box_says_so_and_what_to_do() {
     let s = open_box("demo-api");
-    let stopped = "Saved terminal output is read-only. Start the box to continue working.";
-    assert_eq!(state_of(&s), Some(("Box stopped".into(), stopped.into())));
-    says(&scene(s), &["Box stopped", stopped]);
+    let stopped = "Saved terminal output is read-only. Start the task to continue working.";
+    assert_eq!(state_of(&s), Some(("Task stopped".into(), stopped.into())));
+    says(&scene(s), &["Task stopped", stopped]);
     let s = box_with("demo-api", r#"{"state":"archived"}"#);
-    let restore = "Restore the box to continue working. Saved terminal output is read-only.";
-    assert_eq!(state_of(&s), Some(("Box \u{b7} Archived".into(), restore.into())));
+    let restore = "Restore the task to continue working. Saved terminal output is read-only.";
+    assert_eq!(state_of(&s), Some(("Task \u{b7} Archived".into(), restore.into())));
     // A failed box offers Repair, not Start.
     let (title, detail) = state_of(&open_box("demo-tests")).expect("not running");
-    assert_eq!(title, "Box \u{b7} Needs attention");
+    assert_eq!(title, "Task \u{b7} Needs attention");
     assert_eq!(detail, "Saved terminal output is read-only.");
     assert_eq!(state_of(&open_box("demo-ui")), None);
 }
@@ -302,15 +302,15 @@ fn a_starting_box_says_what_it_waits_for() {
         s.source_deliveries.insert(BoxRef::new("demo", "demo-api"), SourceDelivery::Delivering);
         state_of(&s).expect("not running")
     };
-    assert_eq!(said(r#"{"state":"awaiting_source"}"#), ("Starting box…".into(), "waiting for source delivery".into()));
-    let waiting = "Waiting for Discobox to finish preparing this box.";
-    assert_eq!(said(r#"{"state":"provisioning"}"#), ("Starting box…".into(), waiting.into()));
+    assert_eq!(said(r#"{"state":"awaiting_source"}"#), ("Starting task…".into(), "waiting for source delivery".into()));
+    let waiting = "Waiting for Discobox to finish preparing this task.";
+    assert_eq!(said(r#"{"state":"provisioning"}"#), ("Starting task…".into(), waiting.into()));
     let mut s = box_with("demo-api", r#"{"state":"starting"}"#);
     let b = s.hosts[0].boxes_mut().iter_mut().find(|b| b.id == "demo-api").unwrap();
     b.preparation_status = Some("pulling the image".into());
     assert_eq!(state_of(&s).unwrap().1, "pulling the image");
     // A repair isn't a start.
-    assert_ne!(said(r#"{"state":"failed","displayState":"repairing"}"#).0, "Starting box…");
+    assert_ne!(said(r#"{"state":"failed","displayState":"repairing"}"#).0, "Starting task…");
 }
 
 /// A delivery that failed says so on screen at once, without the inventory changing, and stays
@@ -321,19 +321,19 @@ fn a_failed_source_delivery_is_shown_with_its_warning() {
     let target = s.selection.selected().cloned().unwrap();
     s.source_deliveries.insert(target.clone(), SourceDelivery::Delivering);
     let mut rt = runtime(s);
-    says(&rt.a11y_json(), &["Starting box…"]);
-    let why = "box demo-api was created but source delivery failed; do not create again: no access";
+    says(&rt.a11y_json(), &["Starting task…"]);
+    let why = "task demo-api was created but source delivery failed; do not create again: no access";
     rt.state.source_deliveries.insert(target.clone(), SourceDelivery::Failed(why.into()));
     rt.invalidate();
     rt.frame(1.0);
     rt.frame(1.3);
     let a11y = rt.a11y_json();
     says(&a11y, &["Source delivery failed", why]);
-    never_says(&a11y, &["Starting box…"]);
+    never_says(&a11y, &["Starting task…"]);
     // Once it has run and stopped, the old failure is not why.
     let mut s = open_box("demo-api");
     s.source_deliveries.insert(target, SourceDelivery::Failed(why.into()));
-    assert_eq!(state_of(&s).unwrap().0, "Box stopped");
+    assert_eq!(state_of(&s).unwrap().0, "Task stopped");
 }
 
 /// Archiving such a box says both why it can't start and that the archive is under way. A start says
@@ -344,7 +344,7 @@ fn the_failure_row_leaves_room_for_working_on_it() {
     for delivery in [Some(SourceDelivery::Failed("no access".into())), None] {
         let mut s = box_with("demo-api", r#"{"state":"awaiting_source"}"#);
         let target = s.selection.selected().cloned().unwrap();
-        let title = if delivery.is_some() { "Source delivery failed" } else { "Box \u{b7} Needs attention" };
+        let title = if delivery.is_some() { "Source delivery failed" } else { "Task \u{b7} Needs attention" };
         if let Some(delivery) = delivery {
             s.source_deliveries.insert(target.clone(), delivery);
         }
@@ -366,7 +366,7 @@ fn the_failure_row_leaves_room_for_working_on_it() {
         rt.frame(1.0);
         rt.frame(1.3);
         let a11y = rt.a11y_json();
-        says(&a11y, &["Starting box…"]);
+        says(&a11y, &["Starting task…"]);
         never_says(&a11y, &[working]);
     }
 }
@@ -382,20 +382,20 @@ fn a_box_waiting_for_a_source_nobody_here_delivers_needs_attention() {
         crate::ui::psycho::boxes::item(s, h, b).lifecycle_title
     };
     let (title, detail) = state_of(&s).unwrap();
-    assert_eq!((title.as_str(), beside(&s).as_str()), ("Box \u{b7} Needs attention", "Needs attention"));
+    assert_eq!((title.as_str(), beside(&s).as_str()), ("Task \u{b7} Needs attention", "Needs attention"));
     assert!(detail.ends_with("Do not create it again."), "{detail}");
     let mut rt = runtime(s);
     let a11y = rt.a11y_json();
-    says(&a11y, &["Box \u{b7} Needs attention", &detail]);
-    never_says(&a11y, &["Starting box…", "Unknown"]);
+    says(&a11y, &["Task \u{b7} Needs attention", &detail]);
+    never_says(&a11y, &["Starting task…", "Unknown"]);
     // The header and the sidebar follow the delivery, without the inventory changing.
     rt.state.source_deliveries.insert(target.clone(), SourceDelivery::Delivering);
     rt.invalidate();
     rt.frame(1.0);
     rt.frame(1.3);
     let a11y = rt.a11y_json();
-    says(&a11y, &["Starting box…"]);
-    never_says(&a11y, &["Box \u{b7} Needs attention", "Unknown"]);
+    says(&a11y, &["Starting task…"]);
+    never_says(&a11y, &["Task \u{b7} Needs attention", "Unknown"]);
     s = rt.state;
     for (delivery, title) in [
         (SourceDelivery::Delivering, "Starting"),
@@ -424,14 +424,14 @@ fn a_start_after_a_stop_never_says_an_old_delivery_failure() {
         }
     };
     settle(&mut s);
-    assert!(s.source_deliveries.is_empty(), "the inventory says the box is past waiting for its source");
+    assert!(s.source_deliveries.is_empty(), "the inventory says the task is past waiting for its source");
     s.box_action(&target, "start", None);
     settle(&mut s);
     assert_eq!(state_of(&s), None, "running");
     s.box_action(&target, "stop", None);
     settle(&mut s);
-    assert_eq!(state_of(&s).unwrap().0, "Box stopped");
-    let starting = ("Starting box…".to_owned(), "Waiting for Discobox to finish preparing this box.".to_owned());
+    assert_eq!(state_of(&s).unwrap().0, "Task stopped");
+    let starting = ("Starting task…".to_owned(), "Waiting for Discobox to finish preparing this task.".to_owned());
     s.boxes.hold(&target, "start");
     assert_eq!(state_of(&s), Some(starting.clone()), "the press");
     s.boxes.release(&target, "start");

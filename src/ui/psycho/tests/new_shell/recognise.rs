@@ -85,7 +85,7 @@ fn ids_that_were_not_listed_or_were_unticked_are_ignored() {
     let second = n.rows[1].key.clone();
     s.toggle_recognise_manager(second.host.clone(), second.id.clone());
     s.recognise_managers(claim);
-    assert!(!recorded(&s, &plain), "a box that isn't a listed manager");
+    assert!(!recorded(&s, &plain), "a task that isn't a listed manager");
     assert!(!recorded(&s, &first.id), "listed but never ticked");
     assert!(recorded(&s, &second.id), "ticked and listed");
 }

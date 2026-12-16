@@ -299,7 +299,7 @@ mod tests {
         for t in 8..16 {
             s.tick(f64::from(t));
         }
-        let d = s.details.current().expect("details of the open box");
+        let d = s.details.current().expect("details of the open task");
         assert!(d.error().is_some(), "the refusal is shown");
         assert!(d.next_execs() >= 300.0, "its terminals are asked again in minutes: {}", d.next_execs());
     }
@@ -310,7 +310,7 @@ mod tests {
         s.new_manager();
         assert_eq!(s.shell.page(), Page::Onboarding(crate::features::onboarding::Step::Harness));
         assert!(s.new_box.is_none(), "never a form");
-        assert!(s.selection.selected().is_none(), "the step replaces the box");
+        assert!(s.selection.selected().is_none(), "the step replaces the task");
         s.open_home();
         s.harness.set_configs("demo", Vec::new());
         s.new_manager();
@@ -321,7 +321,7 @@ mod tests {
     fn home_clears_the_selection_and_opening_a_box_leaves_it() {
         let mut s = shell_state();
         assert_eq!(s.shell.page(), Page::Home, "the window opens on Home");
-        assert!(s.selection.selected().is_none(), "and a refresh doesn't pick a box for it");
+        assert!(s.selection.selected().is_none(), "and a refresh doesn't pick a task for it");
         s.select(crate::app::BoxRef::new("demo", "demo-ui"));
         s.tick(5.0);
         assert_eq!(s.shell.page(), Page::Box);

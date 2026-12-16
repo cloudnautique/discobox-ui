@@ -22,7 +22,7 @@ function lightOf(b: BoxItem): "attention" | "working" | "done" | "idle" {
   return boxAttention(b) ? "attention" : boxRunning(b) ? "done" : "idle";
 }
 
-const FIRST_INTRO = "Every box runs a harness: the coding agent that works in it, Claude Code, Codex, OpenCode or GitHub Copilot. Nothing runs without one, so set it up first. Then it sets up your first manager with you.";
+const FIRST_INTRO = "Every manager and task runs a harness: the coding agent that works in it, Claude Code, Codex, OpenCode or GitHub Copilot. Nothing runs without one, so set it up first. Then it sets up your first manager with you.";
 
 const harnesses = () => dispatch({ type: "shell", action: { what: "harnessesTab", tab: "harnesses" } });
 const newManager = () => dispatch({ type: "shell", action: { what: "newManager" } });
@@ -50,12 +50,12 @@ function FirstRun({ m }: { m: HomeModel }) {
         </col>
         <Card variant="raised" pad={20} gap={18}>
           <FirstRunStep number="1" title={ready ? (m.harness !== undefined ? `${name} is ready` : "Your harness is set up") : "Set up a harness"}
-            body={ready ? "Signed in and checked. Signing in set it up for every box that runs it." : "Pick one, sign it in, and let Discobox check that it runs."}
+            body={ready ? "Signed in and checked. Signing in set it up for every manager and task that runs it." : "Pick one, sign it in, and let Discobox check that it runs."}
             done={ready} on={!ready}
             action={ready ? undefined : <row pt={4}><Button key="begin-agent" variant="primary" onPress={newManager} title="Set up a harness" /></row>} />
           <Hairline />
           <FirstRunStep number="2" title="Set up your first manager with it"
-            body="A conversation with the harness, in a box of its own. It looks at a repository with you and proposes a manager; Discobox creates it, as you, when you confirm."
+            body="A conversation with the harness, in a task of its own. It looks at a repository with you and proposes a manager; Discobox creates it, as you, when you confirm."
             on={ready}
             action={ready ? <row pt={4}><Button key="begin-manager" variant="primary" onPress={newManager} title={resume ? "Continue in Getting started" : `Start with ${name}`} /></row> : undefined} />
         </Card>
@@ -236,7 +236,7 @@ function ManagerCard({ g, animate }: { g: HomeManager; animate: boolean }) {
         </col>
       )}
       {g.moreWorkers > 0 && (
-        <row w="full" pl={22}><Link k={`${k}-more-workers`} onPress={open}>{g.moreWorkers === 1 ? "1 more worker" : `${g.moreWorkers} more workers`}</Link></row>
+        <row w="full" pl={22}><Link k={`${k}-more-workers`} onPress={open}>{g.moreWorkers === 1 ? "1 more task" : `${g.moreWorkers} more tasks`}</Link></row>
       )}
     </col>
   );

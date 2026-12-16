@@ -46,7 +46,7 @@ fn crowded_runtime(height: f32, header: Header) -> Runtime<State> {
         let r = s.pool_resources.as_mut().unwrap();
         r.error =
             Some("The pool agent answered 502 while reading stored reports. Try Refresh again in a minute.".into());
-        r.notice = Some("2 boxes stopped.".into());
+        r.notice = Some("2 tasks stopped.".into());
     }
     let mut rt = Runtime::new(s, crate::ui::view, (1320.0, height), Env::new(true, 1.0));
     rt.frame(0.0);
@@ -68,8 +68,8 @@ fn the_pool_list_shows_a_cue_and_reaches_every_box_at_any_window_height() {
             let [_, y, _, h] = rect(close);
             assert!(y + h <= height, "{at}: the footer is below the window: {close}");
             let heading =
-                all.iter().find(|i| i["t"].as_str().is_some_and(|t| t.starts_with("Boxes in this pool"))).unwrap();
-            assert_eq!(heading["t"], "Boxes in this pool · 10", "{at}");
+                all.iter().find(|i| i["t"].as_str().is_some_and(|t| t.starts_with("Tasks in this pool"))).unwrap();
+            assert_eq!(heading["t"], "Tasks in this pool · 10", "{at}");
 
             // The note tells the truth: it never claims more rows in view than there are, and
             // it is there whenever a row is out of view.
@@ -77,7 +77,7 @@ fn the_pool_list_shows_a_cue_and_reaches_every_box_at_any_window_height() {
             let note = all
                 .iter()
                 .filter_map(|i| i["t"].as_str())
-                .find(|t| t.starts_with("Showing ") || t.contains("boxes in this pool."));
+                .find(|t| t.starts_with("Showing ") || t.contains("tasks in this pool."));
             let by_list = note.is_some_and(|n| n.starts_with("Showing "));
             match note {
                 Some(n) if by_list => {
@@ -85,7 +85,7 @@ fn the_pool_list_shows_a_cue_and_reaches_every_box_at_any_window_height() {
                     assert!(shown >= 2 && n.contains("of 10"), "{at}: {n}");
                     assert_eq!(first.len(), shown, "{at}: the note says {shown} but {first:?} are in view");
                 }
-                Some(n) => assert!(first.len() < 10 && n.starts_with("10 boxes"), "{at}: {n}, {first:?}"),
+                Some(n) => assert!(first.len() < 10 && n.starts_with("10 tasks"), "{at}: {n}, {first:?}"),
                 None => assert_eq!(first.len(), 10, "{at}: only {first:?} are in view and no note says more"),
             }
 

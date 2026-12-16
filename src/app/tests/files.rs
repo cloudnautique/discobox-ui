@@ -28,9 +28,9 @@ fn files_switch_to_the_selected_boxes_workdir_after_details_arrive() {
 
     s.tick(1.0);
     s.tick(1.0);
-    assert!(s.files.loaded, "new box's listing failed: {:?}", s.files.error);
+    assert!(s.files.loaded, "new task's listing failed: {:?}", s.files.error);
     assert_eq!(s.files.directory(), "/workspace/pagination");
-    assert!(waiting_for_workdir, "the pane should wait for the new box's workdir");
+    assert!(waiting_for_workdir, "the pane should wait for the new task's workdir");
 
     // Match the old listing's sequence so the box identity must reject it.
     s.load_files(s.files.directory().clone());

@@ -21,7 +21,7 @@ impl ActivityFilter {
 
     pub fn title(self) -> &'static str {
         match self {
-            ActivityFilter::All => "All boxes",
+            ActivityFilter::All => "All tasks",
             ActivityFilter::Running => "Running",
             ActivityFilter::NeedsAttention => "Needs attention",
             ActivityFilter::Archived => "Archived",

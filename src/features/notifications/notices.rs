@@ -120,7 +120,7 @@ impl HostNotices {
             let key = Key::Approval { kind: approval.kind().into(), id: id.into() };
             let box_name =
                 boxes.iter().find(|b| b.id == approval.sandbox()).map(|b| activity::clean_text(b.title(), 100));
-            let box_name = box_name.as_deref().filter(|name| !name.is_empty()).unwrap_or("Box");
+            let box_name = box_name.as_deref().filter(|name| !name.is_empty()).unwrap_or("Task");
             let title = activity::clean_text(&approval.title(), 120);
             current.insert(key.clone());
             self.add(
@@ -238,19 +238,19 @@ mod tests {
                 "value": "never show this", "justification": "private details"
             }),
         };
-        let b = Sandbox { id: "box-1".into(), display_name: "Example box".into(), ..Default::default() };
+        let b = Sandbox { id: "box-1".into(), display_name: "Example task".into(), ..Default::default() };
         let mut host = HostNotices::default();
         let first = host.update_approvals("Laptop", std::slice::from_ref(&b), std::iter::once(&approval));
         assert_eq!(first.post[0].1.title, "Approval needed");
         assert_eq!(
             first.post[0].1.body,
-            "Laptop · Example box\nApprove GitHub\nOpen in Discobox to choose the approval details."
+            "Laptop · Example task\nApprove GitHub\nOpen in Discobox to choose the approval details."
         );
         assert!(host.update_approvals("Laptop", &[], std::iter::once(&approval)).post.is_empty());
         let resolved = host.update_approvals("Laptop", &[], std::iter::empty());
         assert_eq!(resolved.withdraw, vec![Key::Approval { kind: "credential".into(), id: "request-1".into() }]);
         let unknown_box = host.update_approvals("Laptop", &[], std::iter::once(&approval));
-        assert!(unknown_box.post[0].1.body.starts_with("Laptop · Box\n"));
+        assert!(unknown_box.post[0].1.body.starts_with("Laptop · Task\n"));
     }
 
     #[test]
@@ -259,7 +259,7 @@ mod tests {
         let mut notices = HostNotices::default();
         let activity_of = |b: &Sandbox| Approvals::default().box_activity("another", b, true, 0.0);
         let b: Sandbox = serde_json::from_value(json!({
-            "id": "box-1", "displayName": "Example box",
+            "id": "box-1", "displayName": "Example task",
             "runtime": { "state": "ready", "runtimeState": "running", "agentStatus": {
                 "sessions": [{"primary": true, "execStatus": "running", "programStatus": {"state": "blocked", "kind": "question"}}]
             }}

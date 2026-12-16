@@ -575,7 +575,7 @@ fn a_reconnect_renews_the_secret_in_place_and_only_a_refusal_replaces_it() {
         assert!(ops.contains(&Operation::CreateSecret) && ops.contains(&Operation::DeleteSecret), "{refused}: {ops:?}");
         assert!(
             a.error.as_deref().is_some_and(|e| e.contains("bound to it again")),
-            "it says bound boxes need binding again: {:?}",
+            "it says bound tasks need binding again: {:?}",
             a.error
         );
     }

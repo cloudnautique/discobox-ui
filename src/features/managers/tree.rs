@@ -282,8 +282,8 @@ mod tests {
         let t = derive([&h]);
         assert_eq!(t.managers.len(), 1);
         assert_eq!(t.managers[0].b.id, "m");
-        assert_eq!(ids(&t.managers[0].workers), [("w1", 1), ("w2", 1)], "workers in name order");
-        assert_eq!(ids(&t.boxes), [("own", 0)], "neither the manager nor its workers are plain boxes");
+        assert_eq!(ids(&t.managers[0].workers), [("w1", 1), ("w2", 1)], "tasks in name order");
+        assert_eq!(ids(&t.boxes), [("own", 0)], "neither the manager nor its tasks are plain tasks");
     }
 
     #[test]

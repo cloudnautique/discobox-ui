@@ -10,8 +10,8 @@ import { Card } from "../kit/cards";
 import { Dot } from "../kit/indicators";
 import { Fact, Header, ProgressRow } from "../kit/rows";
 
-const MAY = "Read what you let it read, ask you questions, and propose. It can’t grant access or create boxes: Discobox creates what you confirm, as you, and only you turn on Discobox API access.";
-const MAY_CREATE = "Read what you let it read, ask you questions, and draft. It can create boxes for you: the manager, once you say yes in the chat, then hand it over to you. Only you can approve access: that stays with you in Needs you.";
+const MAY = "Read what you let it read, ask you questions, and propose. It can’t grant access or create tasks: Discobox creates what you confirm, as you, and only you turn on Discobox API access.";
+const MAY_CREATE = "Read what you let it read, ask you questions, and draft. It can create tasks for you: the manager, once you say yes in the chat, then hand it over to you. Only you can approve access: that stays with you in Needs you.";
 
 /** An access request the agent raised. Answered in the approval sheet, with Details…. */
 function AccessRequest({ n }: { n: Need }) {
@@ -70,7 +70,7 @@ function Proposal({ p, agent, computer }: { p: ProposalCard; agent: string; comp
       <Fact variant="row" label="Its own repo" key="onboarding-fact-Its own repo" value={p.configRepo !== "" ? p.configRepo : "None yet"} />
       {p.factory !== "" && <Fact variant="row" label="Source" key="onboarding-fact-Source" value={p.factory} />}
       {p.job !== "" && <Fact variant="row" label="Standing job" key="onboarding-fact-Standing job" value={p.job} />}
-      <Fact variant="row" label="Created by" key="onboarding-fact-Created by" value="You, in a box of its own" />
+      <Fact variant="row" label="Created by" key="onboarding-fact-Created by" value="You, in a task of its own" />
       {!created && p.files.length > 0 && (
         <col w="full" gap={4} key="onboarding-files">
           <text {...T.caption} color="text-secondary">{`${p.files.length} edited ${p.files.length === 1 ? "file is" : "files are"} copied into it`}</text>
@@ -81,7 +81,7 @@ function Proposal({ p, agent, computer }: { p: ProposalCard; agent: string; comp
       {created ? (
         <col w="full" gap={8}>
           <text size={12} weight={600} color="text">Created</text>
-          <text {...T.caption} wrap>{`You created ${p.name} from ${p.factory}. It’s a box of its own, not part of this one.`}</text>
+          <text {...T.caption} wrap>{`You created ${p.name} from ${p.factory}. It’s a task of its own, not part of this one.`}</text>
           {p.filesNote !== undefined && <text {...T.caption} wrap>{p.filesNote}</text>}
           <row gap={8}>
             <Button key="onboarding-open-manager" variant="primary" onPress={() => dispatch({ type: "onboarding", action: { kind: "openManager" } })} title={`Open ${p.name}`} />
@@ -93,7 +93,7 @@ function Proposal({ p, agent, computer }: { p: ProposalCard; agent: string; comp
             <Button key={`onboarding-create${p.bind}`} variant="primary" disabled={p.state === "creating"} onPress={() => dispatch({ type: "onboarding", action: { kind: "create", shown: p.signature } })} title={p.state === "creating" ? "Creating…" : p.retryBlocked ? "Dismiss" : p.note !== undefined ? "Try again" : "Create it"} />
           </row>
           {p.note !== undefined && <text {...T.caption} color="accent" wrap>{p.note}</text>}
-          <text {...T.caption} wrap>{`Proposed by ${agent}${computer !== undefined ? ` on ${computer}` : ""}. Discobox creates it as you; the agent can’t create boxes.`}</text>
+          <text {...T.caption} wrap>{`Proposed by ${agent}${computer !== undefined ? ` on ${computer}` : ""}. Discobox creates it as you; the agent can’t create tasks.`}</text>
         </col>
       )}
     </col>
@@ -147,7 +147,7 @@ export function onboardingAgent(_view: unknown, m: AgentStepModel) {
   return (
     <col key="onboarding-agent" w="full" grow={1} minH={0} fill="canvas">
       <Header variant="session" title={`Getting started with ${m.agent}`}
-        subtitle={`Step 2 of 2 · its live session in the onboarding box${m.computer !== undefined ? ` on ${m.computer}` : ""}`}>
+        subtitle={`Step 2 of 2 · its live session in the onboarding task${m.computer !== undefined ? ` on ${m.computer}` : ""}`}>
       <row gap={2} pad={2} radius={8} fill="hover">
         <row h={26} px={8} center radius={6} fill="surface" border="border" borderWidth={1} role="tab" label="Terminal" selected>
           <text size={12} weight={600} color="text" noWrap>Terminal</text>

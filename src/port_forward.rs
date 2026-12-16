@@ -51,7 +51,7 @@ impl Destination {
         match self.client.port_tunnel(&self.project, &self.sandbox, &self.port).await {
             Ok(tunnel) => Some(tunnel),
             Err(error) => {
-                (self.on_error)(format!("Couldn’t connect to box port {}: {error}", self.port.port));
+                (self.on_error)(format!("Couldn’t connect to task port {}: {error}", self.port.port));
                 None
             }
         }
@@ -95,7 +95,7 @@ impl Destination {
 
     /// Give the HTTP proxy a direct byte stream without exposing a raw loopback listener.
     pub async fn connect_http(&self, lifetime: CancellationToken) -> io::Result<DuplexStream> {
-        let tunnel = self.dial().await.ok_or_else(|| io::Error::other("The box port is unavailable"))?;
+        let tunnel = self.dial().await.ok_or_else(|| io::Error::other("The task port is unavailable"))?;
         let (proxy, relay) = tokio::io::duplex(64 * 1024);
         tokio::spawn(async move {
             lifetime.run_until_cancelled(relay_tcp(relay, tunnel)).await;

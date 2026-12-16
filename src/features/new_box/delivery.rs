@@ -80,8 +80,10 @@ pub fn deliver_source(cx: &mut Cx, deliveries: &mut HashMap<BoxRef, SourceDelive
     let target = r.target.clone();
     cx.spawn(move || {
         let result = api.deliver_source(&box_id).map_err(ClientError::from).map_err(|mut e| {
-            e.message =
-                format!("box {} was created but source delivery failed; do not create again: {}", target.id, e.message);
+            e.message = format!(
+                "task {} was created but source delivery failed; do not create again: {}",
+                target.id, e.message
+            );
             e
         });
         Msg::SourceDelivered { target, generation, result }

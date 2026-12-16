@@ -84,7 +84,7 @@ pub(super) fn run_step(
         1 => until("The harness didn't start within 90 seconds.", || {
             let b = crate::api::Api::new(client.clone(), project).sandbox(box_id)?;
             if b.runtime.state == "failed" {
-                return Err(crate::client::ClientError::new("The box failed to start."));
+                return Err(crate::client::ClientError::new("The task failed to start."));
             }
             primary_exec(client, project, box_id)
         })
@@ -238,8 +238,8 @@ pub(in crate::features::harness) fn remove(
 ) -> Result<()> {
     match removal {
         Some(removal) => crate::features::boxes::destroy::remove_blocking(client, project, removal),
-        None => {
-            Err(crate::client::ClientError::new("This desktop has no record of making that box, so it was left alone."))
-        }
+        None => Err(crate::client::ClientError::new(
+            "This desktop has no record of making that task, so it was left alone.",
+        )),
     }
 }

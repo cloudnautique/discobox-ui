@@ -20,18 +20,18 @@ fn a_range_does_not_pick_boxes_the_sidebar_has_folded_away() {
         let tree = crate::features::managers::derive(s.scoped_hosts());
         tree.managers.iter().flat_map(|m| m.workers.iter().map(|n| BoxRef::new(n.host.id(), &n.b.id))).collect()
     };
-    assert!(!tree_workers.is_empty(), "the demo has a manager with workers");
+    assert!(!tree_workers.is_empty(), "the demo has a manager with tasks");
     let manager = {
         let tree = crate::features::managers::derive(s.scoped_hosts());
         BoxRef::new(tree.managers[0].host.id(), &tree.managers[0].b.id)
     };
     let plain = {
         let tree = crate::features::managers::derive(s.scoped_hosts());
-        let n = tree.boxes.last().expect("a plain box");
+        let n = tree.boxes.last().expect("a plain task");
         BoxRef::new(n.host.id(), &n.b.id)
     };
     s.toggle_sidebar_section(&format!("workers:{}/{}", manager.host, manager.id));
-    assert!(tree_workers.iter().all(|w| !s.shell_rows().contains(w)), "the folded workers are not rows");
+    assert!(tree_workers.iter().all(|w| !s.shell_rows().contains(w)), "the folded tasks are not rows");
     s.click_box_row(manager.clone(), Mods::default());
     s.click_box_row(plain.clone(), Mods { shift: true, ..Mods::default() });
     let picked = s.selection.picks().to_vec();
@@ -69,13 +69,13 @@ fn the_arrows_skip_folded_rows_and_start_at_the_top_from_nowhere() {
     s.select(r("demo-manager"));
     s.toggle_sidebar_section("workers:local/demo-manager");
     s.select_relative(1);
-    assert_eq!(s.selection.selected().map(|b| b.id.as_str()), Some("demo-tests"), "the folded workers are skipped");
+    assert_eq!(s.selection.selected().map(|b| b.id.as_str()), Some("demo-tests"), "the folded tasks are skipped");
     s.select(r("demo-worker-triage"));
     s.select_relative(1);
     assert_eq!(
         s.selection.selected().map(|b| b.id.as_str()),
         Some("demo-manager"),
-        "a box the sidebar doesn't draw starts at the top"
+        "a task the sidebar doesn't draw starts at the top"
     );
     s.selection.deselect();
     s.select_relative(-1);
@@ -101,7 +101,7 @@ fn select_all_in_the_new_shell_leaves_out_a_folded_section() {
     let tree = crate::features::managers::derive(s.scoped_hosts());
     let plain: Vec<BoxRef> = tree.boxes.iter().map(|n| BoxRef::new(n.host.id(), &n.b.id)).collect();
     assert!(!plain.is_empty());
-    assert!(s.selection.picks().iter().all(|p| !plain.contains(p)), "Boxes is folded: its rows aren't picked");
+    assert!(s.selection.picks().iter().all(|p| !plain.contains(p)), "Tasks is folded: its rows aren't picked");
     // It did pick: every row still drawn, the manager and its workers.
     let shown = s.shell_rows();
     assert!(shown.len() > 1, "{shown:?}");
@@ -199,7 +199,7 @@ fn delete_purges_the_open_box_when_the_picks_cannot_be_purged() {
         }
     }
     assert!(s.host("local").unwrap().find(&open.id).is_some_and(crate::model::Sandbox::can_purge));
-    assert_eq!(s.visible_box_selection(), vec![other.clone()], "the archived box left the rows");
+    assert_eq!(s.visible_box_selection(), vec![other.clone()], "the archived task left the rows");
     assert!(crate::ui::actions::open_purge_for_selection(&mut s), "the purge sheet opens");
     let targets: Vec<&BoxRef> = s.action_sheet().unwrap().targets().iter().map(|t| &t.id).collect();
     assert_eq!(targets, vec![&open]);
