@@ -109,6 +109,17 @@ pub(crate) async fn prefix(access: &Access, path: &str, limit: usize) -> Result<
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
+/// The `limit` soonest wakes, soonest first (an overdue one has the earliest time, so it leads);
+/// sorted before it is cut so the soonest is never the one dropped. No time sorts last.
+fn soonest(mut entries: Vec<Entry>, limit: usize) -> Vec<Entry> {
+    entries.sort_by(|a, b| {
+        let (x, y) = (a.modified.unwrap_or(f64::MAX), b.modified.unwrap_or(f64::MAX));
+        x.partial_cmp(&y).unwrap_or(std::cmp::Ordering::Equal).then_with(|| a.name.cmp(&b.name))
+    });
+    entries.truncate(limit);
+    entries
+}
+
 pub(super) async fn read(access: Access, want: Option<String>) -> Result<Read> {
     let mut reports: Vec<Report> = list(&access, REPORTS)
         .await?
@@ -119,17 +130,12 @@ pub(super) async fn read(access: Access, want: Option<String>) -> Result<Read> {
     reports.sort_by(|a, b| {
         b.modified.partial_cmp(&a.modified).unwrap_or(std::cmp::Ordering::Equal).then_with(|| b.name.cmp(&a.name))
     });
-    let mut entries = list(&access, WAKES).await?;
-    entries.truncate(MAX_WAKES);
+    let entries = soonest(list(&access, WAKES).await?, MAX_WAKES);
     let mut wakes = Vec::new();
     for e in entries {
         let note = prefix(&access, &e.path, NOTE_BYTES).await.unwrap_or_default();
         wakes.push(Wake { title: wake_title(&note, &e.name), name: e.name, path: e.path, modified: e.modified });
     }
-    wakes.sort_by(|a, b| {
-        let (x, y) = (a.modified.unwrap_or(f64::MAX), b.modified.unwrap_or(f64::MAX));
-        x.partial_cmp(&y).unwrap_or(std::cmp::Ordering::Equal).then_with(|| a.name.cmp(&b.name))
-    });
     let latest = match reports.first() {
         Some(r) => prefix(&access, &r.path, REPORT_BYTES).await.ok(),
         None => None,
@@ -158,6 +164,27 @@ mod tests {
         assert_eq!(wake_title("\n## Triage new issues\nLabel them.\n", "triage"), "Triage new issues");
         assert_eq!(wake_title("Nudge reviews\n", "nudge"), "Nudge reviews");
         assert_eq!(wake_title("  \n\n", "nudge-reviews"), "nudge-reviews");
+    }
+
+    #[test]
+    fn the_wake_limit_keeps_the_soonest_even_when_it_comes_last_in_the_listing() {
+        let wake = |name: &str, modified: Option<f64>| Entry {
+            name: name.into(),
+            path: format!("/w/{name}"),
+            kind: "file".into(),
+            size: 1,
+            version: String::new(),
+            modified,
+        };
+        let mut input: Vec<Entry> =
+            (0..MAX_WAKES + 3).map(|i| wake(&format!("w{i:02}"), Some(2_000.0 + i as f64))).collect();
+        input.push(wake("undated", None));
+        input.push(wake("overdue", Some(10.0)));
+        input.push(wake("soonest", Some(5.0)));
+        let names: Vec<_> = soonest(input, MAX_WAKES).into_iter().map(|e| e.name).collect();
+        assert_eq!(names.len(), MAX_WAKES);
+        assert_eq!(&names[..3], ["soonest", "overdue", "w00"]);
+        assert!(!names.contains(&"undated".to_string()));
     }
 
     #[test]
