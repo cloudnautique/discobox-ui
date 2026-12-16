@@ -107,3 +107,24 @@ fn an_agent_awaiting_an_update_keeps_its_place() {
     let (rows, _) = order.arrange(vec![a(60.0, -1), b, g(40.0)]);
     assert_eq!(names(&rows), ["Codex", "Gemini", "Claude Code"]);
 }
+
+/// The 5-hour window is close at 75% exactly; every other window only at 90% (review #105 M2).
+#[test]
+fn close_is_at_75_for_five_hours_and_90_for_any_other_window() {
+    let five = |used: f64| agent(AgentKind::Codex, "Codex", &[w(FIVE_HOUR, used, 3_600)]).close;
+    assert!(five(75.0), "at 75%");
+    assert!(!five(74.9), "under 75%");
+    let week = |used: f64| agent(AgentKind::Codex, "Codex", &[w("Weekly", used, 86_400)]).close;
+    assert!(!week(80.0) && !week(89.9), "a week isn't close under 90%");
+    assert!(week(90.0));
+    let opus = agent(AgentKind::Claude, "Claude Code", &[w("Weekly · Opus", 80.0, 86_400)]);
+    assert!(!opus.close, "any other window: 90%");
+}
+
+/// Two different agents that happen to share a name are two rows (review #105 M2).
+#[test]
+fn two_agents_with_the_same_name_are_not_merged() {
+    let a = agent(AgentKind::Codex, "Assistant", &[w(FIVE_HOUR, 30.0, 3_600)]);
+    let b = agent(AgentKind::Claude, "Assistant", &[w(FIVE_HOUR, 60.0, 3_600)]);
+    assert_eq!(pick(vec![c(a, true), c(b, true)]).len(), 2);
+}
