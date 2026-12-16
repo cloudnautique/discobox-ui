@@ -207,6 +207,17 @@ impl Item {
         !wanted.is_empty() && secret_fits_hosts(secret, &wanted)
     }
 
+    /// Whether `secret` is one `secret_fits` and its routes also cover every route the request asks
+    /// to use, path by path: the same owner but another repository is not covered. A request that
+    /// names no routes is held to the hosts alone.
+    pub fn secret_covers_routes(&self, secret: &Value) -> bool {
+        if !self.secret_fits(secret) {
+            return false;
+        }
+        let held: Vec<&Value> = secret["routes"].as_array().into_iter().flatten().collect();
+        self.use_routes().iter().all(|route| held.iter().any(|h| route_covered(h, route)))
+    }
+
     /// The routes a request asks to use.
     pub fn use_routes(&self) -> Vec<&str> {
         self.data["use"]["routes"].as_array().into_iter().flatten().filter_map(Value::as_str).collect()
@@ -276,6 +287,72 @@ impl RouteKind {
             _ => None,
         }
     }
+}
+
+/// Whether one structured secret route (`hosts`, `methods`, `paths`, `graphql`) allows everything
+/// the route string `wanted` asks for. Anything it cannot read (`mcp=`, `body=`, `ws=`) is not covered.
+fn route_covered(held: &Value, wanted: &str) -> bool {
+    let mut parts: Vec<&str> = wanted.split(' ').collect();
+    let methods: Option<Vec<&str>> =
+        parts.first().filter(|m| m.chars().all(|c| c.is_ascii_uppercase() || c == ',')).map(|m| m.split(',').collect());
+    if methods.is_some() {
+        parts.remove(0);
+    }
+    let Some((&target, extras)) = parts.split_first() else { return false };
+    let mut graphql = false;
+    for extra in extras {
+        match extra.starts_with("graphql=") {
+            true => graphql = true,
+            false => return false,
+        }
+    }
+    if target.ends_with("=blocked") || (graphql && held["graphql"].is_null()) {
+        return false;
+    }
+    let (host, paths) = match target.split_once('/') {
+        Some((host, paths)) => (host, Some(format!("/{paths}"))),
+        None => (target, None),
+    };
+    let strings = |v: &Value| -> Vec<String> {
+        v.as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect()
+    };
+    if !host.split(',').all(|h| strings(&held["hosts"]).iter().any(|x| x.eq_ignore_ascii_case(h))) {
+        return false;
+    }
+    let held_methods = strings(&held["methods"]);
+    if !held_methods.is_empty()
+        && !methods.is_some_and(|m| m.iter().all(|m| held_methods.iter().any(|h| h.eq_ignore_ascii_case(m))))
+    {
+        return false;
+    }
+    let held_paths = strings(&held["paths"]);
+    match paths {
+        None => held_paths.is_empty() || held_paths.iter().any(|p| p == "/**"),
+        Some(paths) => {
+            held_paths.is_empty()
+                || paths
+                    .split(",/")
+                    .map(|p| format!("/{}", p.trim_start_matches('/')))
+                    .all(|w| held_paths.iter().any(|h| path_covers(h, &w)))
+        }
+    }
+}
+
+/// Whether the path pattern `held` allows every path the pattern `wanted` can match: `*` is one
+/// segment and a last `**` is any number.
+fn path_covers(held: &str, wanted: &str) -> bool {
+    let (h, w): (Vec<&str>, Vec<&str>) = (held.split('/').collect(), wanted.split('/').collect());
+    for (i, seg) in h.iter().enumerate() {
+        if *seg == "**" && i + 1 == h.len() {
+            return w.len() > i;
+        }
+        match w.get(i) {
+            None | Some(&"**") => return false,
+            Some(want) if *seg == "*" || seg == want => {}
+            _ => return false,
+        }
+    }
+    h.len() == w.len()
 }
 
 /// The repositories one route names, or `None` when it reaches beyond a repository (another
@@ -405,5 +482,16 @@ mod route_tests {
         let wide = json!({"wellKnownId": "github", "routes": [{"hosts": ["api.github.com", "evil.example"]}]});
         assert!(secret_fits_hosts(&github, &wanted));
         assert!(!secret_fits_hosts(&wide, &wanted));
+    }
+
+    #[test]
+    fn path_patterns_cover_only_what_they_name() {
+        assert!(path_covers("/repos/a/w/**", "/repos/a/w/**"));
+        assert!(path_covers("/repos/a/w/**", "/repos/a/w/pulls"));
+        assert!(!path_covers("/repos/a/w/**", "/repos/a/x/**"));
+        assert!(!path_covers("/repos/a/w/pulls", "/repos/a/w/**"));
+        assert!(path_covers("/repos/a/w/pulls/*", "/repos/a/w/pulls/3"));
+        assert!(!path_covers("/repos/a/w/pulls/*", "/repos/a/w/pulls/3/x"));
+        assert!(!path_covers("/repos/a/w/pulls/*", "/repos/a/w/pulls/**"));
     }
 }
