@@ -177,12 +177,12 @@ function WorkerLine({ w, last, animate }: { w: HomeWorker; last: boolean; animat
       <box w={8} h={1} fill="border" ml={-8} />
       <row w={12} center><Light state={lightOf(w.item)} animate={animate} /></row>
       <row grow={1} minW={0} gap={8} align="center">
-        <text size={12} color="text" shrink minW={0} noWrap truncate>{w.name}</text>
+        <text size={12.5} weight={500} color="text" shrink minW={0} noWrap truncate>{w.name}</text>
         {w.doing !== undefined && <text size={12} color="text-secondary" grow={1} minW={0} noWrap truncate>{w.doing}</text>}
       </row>
-      <text {...T.caption} w={64} noWrap>{w.state}</text>
-      <text {...T.caption} w={56} noWrap>{w.diff}</text>
-      <text {...T.caption} w={72} noWrap>{w.disk ?? ""}</text>
+      {/* Board 16: the name, what it is doing, its state and its disk; *ready* is in the label. */}
+      <text {...T.caption} w={50} noWrap>{w.state}</text>
+      <row w={52} justify="end"><text {...T.caption} noWrap>{w.disk ?? ""}</text></row>
     </row>
   );
 }

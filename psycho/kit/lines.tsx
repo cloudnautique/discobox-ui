@@ -24,7 +24,8 @@ export function ChevronRow(p: { k: string; icon: "computer"; title: string; capt
       <icon size={16} color="text-secondary">{p.icon}</icon>
       <col grow={1} minW={0} gap={2}>
         <text size={13} weight={500} color="text" noWrap truncate>{p.title}</text>
-        <text {...T.caption} noWrap truncate>{p.caption}</text>
+        {/* The caption wraps rather than cut: beside *Review* it holds the reason for the button. */}
+        <text {...T.caption} wrap>{p.caption}</text>
       </col>
       {p.action}
       <icon size={14} color="text-tertiary">{"chevron-right" as const}</icon>
