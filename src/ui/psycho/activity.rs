@@ -5,6 +5,7 @@
 //! the box, what its agent reports it is doing, the feed's events about it, and when it was made.
 //! Nothing here asks the server anything.
 
+use super::asks::{self, RequestCard};
 use super::boxes::{self, Avatar};
 use crate::activity::{Activity, ActivityState};
 use crate::app::{BoxRef, Host, State};
@@ -15,29 +16,6 @@ use serde::{Deserialize, Serialize};
 
 /// More steps than this and the oldest fold into *Show N earlier steps*.
 pub const SHOWN: usize = 20;
-
-#[derive(Clone, Debug, Hash, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/activity.ts"))]
-#[serde(rename_all = "camelCase")]
-pub struct StepRequest {
-    pub host: String,
-    pub kind: String,
-    pub id: String,
-    /// *to acme/web with your GitHub*: what the request is for.
-    pub text: String,
-    /// Allow once and Deny answer here (a repository-scoped GitHub request); else only Review.
-    pub inline: bool,
-    /// What the step shows (`home::card_fingerprint`): Allow once and Deny carry it back.
-    pub shown: String,
-    /// Key suffix of the step's controls (`ui::bound::suffix`).
-    pub bind: String,
-    #[cfg_attr(test, ts(optional))]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub busy: Option<String>,
-    #[cfg_attr(test, ts(optional))]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-}
 
 #[derive(Clone, Debug, Hash, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../psycho/model/activity.ts"))]
@@ -55,7 +33,7 @@ pub struct Step {
     pub chips: Vec<String>,
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub request: Option<StepRequest>,
+    pub request: Option<RequestCard>,
 }
 
 #[derive(Clone, Debug, Hash, Serialize)]
@@ -125,32 +103,11 @@ pub fn model(s: &State, h: &Host, b: &Sandbox, animate: bool) -> ActivityModel {
 
     // Requests waiting on it, then what it is doing now.
     for item in s.approvals.host_items(h.id()).filter(|i| i.sandbox() == b.id) {
-        let key = item.key.clone();
-        let mut waiting = step("waiting", format!("Wants to {}", super::home::action_phrase(item)), String::new());
         // The same words Home's card says for the same item.
-        let text = super::home::request_words(&s.home, item);
-        let shown = if item.answerable_inline() {
-            super::home::card_fingerprint(&s.view(), &s.home, item)
-        } else {
-            String::new()
-        };
-        let bind = crate::ui::bound::suffix(&[&key.host, &key.kind, &key.id, &text, &shown]);
-        waiting.request = Some(StepRequest {
-            host: key.host.clone(),
-            kind: key.kind.clone(),
-            id: key.id.clone(),
-            text,
-            inline: item.answerable_inline(),
-            shown: shown.clone(),
-            bind,
-            busy: s
-                .approvals
-                .inline()
-                .as_ref()
-                .filter(|i| i.key == key)
-                .map(|i| if i.deny { "deny" } else { "allow" }.to_owned()),
-            error: s.approvals.inline_error().as_ref().filter(|(k, _)| *k == key).map(|(_, m)| m.clone()),
-        });
+        let facts = s.describe_request(item);
+        let mut waiting = step("waiting", format!("Wants to {}", facts.action), String::new());
+        let key = &item.key;
+        waiting.request = Some(asks::request(s, item, &facts, &[&key.host, &key.kind, &key.id, &facts.words]));
         steps.push(waiting);
     }
     let live = Activity::of(b, 0, h.connection().is_connected(), wall);
