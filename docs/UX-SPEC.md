@@ -41,6 +41,420 @@ Files: `ARCHITECTURE.md`, `C/Models.swift`, `C/ConnectionSession.swift`.
 | Generation | A UUID minted on every (re)connect. Responses that carry an older generation are dropped. |
 | Approval request | Something a box asks a human to decide. Kinds: `credential` (legacy, or *binding* with use/delegate), `trust` (certificate), `refresh`, `adoption`, `apiAccess`, and unknown future kinds. |
 
+### 0.1 Words (Act 6, slice 0)
+
+The UI says **task**, not *box* or *worker*, and keeps **manager**. The words below replace the older copy everywhere in this spec: where a section still says *box*, *worker* or *Jobs* for something the app draws, read the word in the tables. These are Act 6's words (slice 0).
+
+| Say | For | Not |
+|---|---|---|
+| **Manager** | Who you talk to. It starts tasks, watches them and reports back | Lead, box |
+| **Task** | One piece of work, with its own agent, terminal, files and services | Box, worker, sandbox |
+| **Scheduled** | A task a manager will start later, from its wake files | Job, wake |
+| **Report** | What a manager writes down for you | |
+| **Computer** | Where managers and tasks run | Host, pool |
+
+Every box on the server is shown as either a manager or a task. A box tagged `manager` is a manager; every other box is a task, with or without a manager. Managers aren't counted as tasks.
+
+In the app today:
+
+| Today | Now |
+|---|---|
+| *Boxes* (sidebar section, list label), *No matching boxes*, *Loading boxes…* | *Tasks*, *No matching tasks*, *Loading tasks…* |
+| *Boxes you start yourself show up here.* | *Tasks you start yourself show up here.* |
+| *New box*, *Box secrets*, *Box actions* | *New task*, *Task secrets*, *Task actions* |
+| *Open box*, *Open box →* | *Open task*, *Open task →*. In Harnesses, which opens a sign-in box, *Open* |
+| *Starting box…*, *Box stopped*, *This box* | *Starting task…*, *Task stopped*, *This task*. On a manager, use its name |
+| *Workers*, *N workers*, *Workers it starts show up here.* | *Tasks*, *N tasks*, *Tasks it starts show up here.* |
+| *asked by a worker of {manager}* | *asked by a task for {manager}* |
+| *A manager follows a factory repo and runs its jobs…* | *A manager follows a factory repo and runs tasks for it…* |
+| *Jobs*, *finished N jobs* | The tab goes; *Scheduled* in the pane; *finished N tasks* |
+| *Allow this box to lead another box?*, *lead another box* | *Allow this task to lead another task?*, *lead another task*; *this manager* for a manager |
+| *the repositories you want boxes to reach* | *the repositories you want tasks to reach* |
+
+In earlier specs, and not found in the app's code. Use the new words if they get built:
+
+| Earlier spec | Now |
+|---|---|
+| *N other boxes started or stopped* (Act 5) | *N other tasks started or stopped* |
+| *Boxes only ever see stand-ins.* (new-shell) | *Managers and tasks only ever see stand-ins.* |
+| *Let boxes it starts use this too* (new-shell) | *Let tasks it starts use this too* |
+
+Rules:
+
+- Where a sentence covers both, write *managers and tasks*. Never call a manager a task.
+- *Finished N tasks* counts tasks that reached *done*, not scheduled times that passed.
+- **Wording only.** The server, its API, the `discobox` command, file paths, tags, preference keys, existing type and action names, menu and shortcut ids keep *box* and *sandbox*. *Full request* shows the server's words as they are. Details keeps a *Box ID* row (and *Copy Box ID*). *Discobox* stays the product's name.
+- Slice 0 keeps the *Jobs* and *Overview* tabs (the tab reads *Scheduled*) and the sidebar's sections; later slices replace them.
+- Managers write their own replies, so one may still say *worker* or *box*. The onboarding agent's instructions say *task*; what a manager said is never rewritten.
+- Claude Code's own `<task-notification>` turns are *updates* on screen, never tasks (nothing draws them today).
+- A test (`ui::psycho::tests::new_shell::words`) walks every `--snap` scene's text and fails on *worker*, or on *box*/*boxes* outside *Discobox*, *Box ID* and *Full request*. Its one list of exceptions is in that file.
+
+#### Every string changed in slice 0 (old → new)
+
+| Old | New |
+|---|---|
+| Boxes (sidebar section, Settings › Notifications section, panel and Home labels), Workers (panel tab and section, Overview heading), Worker (panel switcher) | Tasks |
+| Box (Pool resources column, request field, notification fallback name) | Task |
+| Box (Details row) | Box ID |
+| Show Boxes (Settings), Jobs (manager tab, panel section, Overview heading) | Show Tasks; Scheduled |
+| Wakes {when} | Starts {when} |
+| {n} worker(s) (pill, sidebar manager row), {n} box(es) (chooser, group rows) | {n} task(s) |
+| Every box runs a harness: the coding agent that works in it. Here is each one Discobox has, how it signs in, and which one new managers run. Signing one in sets it up for every box that runs it. | Every manager and task runs a harness: the coding agent that works in it. Here is each one Discobox has, how it signs in, and which one new managers run. Signing one in sets it up for every manager and task that runs it. |
+| The check starts a short-lived box on this harness, asks it to say hello, then removes the box. A pass means the harness started, signed in and answered; a failure names the step that failed and why. | The check starts a short-lived task on this harness, asks it to say hello, then removes the task. A pass means the harness started, signed in and answered; a failure names the step that failed and why. |
+| Box ${port.port} · ${port.proto.toUpperCase()} | Task ${port.port} · ${port.proto.toUpperCase()} |
+| Start this box to open its services and ports. | Start this task to open its services and ports. |
+| ${p.owner}${p.name}, ${p.count} ${p.count === 1 ? "box" : "boxes"}${folded && p.needs ? ", needs you" : ""} | ${p.owner}${p.name}, ${p.count} ${p.count === 1 ? "task" : "tasks"}${folded && p.needs ? ", needs you" : ""} |
+| Jobs are the manager’s own. It wakes itself in its box, does the job, writes a report there, and sets its next wake. | Scheduled tasks are the manager’s own. It starts each one itself, writes a report on it, and schedules the next. |
+| Open box → | Open task → |
+| Workers · ${m.workers.length} | Tasks · ${m.workers.length} |
+| Workers | Tasks |
+| Workers the manager starts show up here. | Tasks the manager starts show up here. |
+| Can’t read its reports and jobs | Can’t read its reports and what it has scheduled |
+| Reading its box… | Reading its files… |
+| Jobs | Scheduled |
+| No jobs yet. | Nothing scheduled yet. |
+| ${m.name} is stopped. Start it to wake its jobs. | ${m.name} is stopped. Start it to run what it has scheduled. |
+| API access lets this box act as a manager: discover boxes, create children and manage boxes it leads, within Discobox’s permissions. It grants no credential access. | API access lets this task act as a manager: discover tasks, create children and manage tasks it leads, within Discobox’s permissions. It grants no credential access. |
+| Creating this box also enables its Discobox API access on the selected computer. | Creating this task also enables its Discobox API access on the selected computer. |
+| Box secret | Task secret |
+| Box secrets | Task secrets |
+| API keys and MCP tokens used by this box. Agent sign-in is managed separately in Settings → Harnesses. | API keys and MCP tokens used by this task. Agent sign-in is managed separately in Settings → Harnesses. |
+| New box | New task |
+| Read what you let it read, ask you questions, and propose. It can’t grant access or create boxes: Discobox creates what you confirm, as you, and only you turn on Discobox API access. | Read what you let it read, ask you questions, and propose. It can’t grant access or create tasks: Discobox creates what you confirm, as you, and only you turn on Discobox API access. |
+| Read what you let it read, ask you questions, and draft. It can create boxes for you: the manager, once you say yes in the chat, then hand it over to you. Only you can approve access: that stays with you in Needs you. | Read what you let it read, ask you questions, and draft. It can create tasks for you: the manager, once you say yes in the chat, then hand it over to you. Only you can approve access: that stays with you in Needs you. |
+| You, in a box of its own | You, in a task of its own |
+| You created ${p.name} from ${p.factory}. It’s a box of its own, not part of this one. | You created ${p.name} from ${p.factory}. It’s a task of its own, not part of this one. |
+|  : ""}. Discobox creates it as you; the agent can’t create boxes. |  : ""}. Discobox creates it as you; the agent can’t create tasks. |
+| Step 2 of 2 · its live session in the onboarding box${m.computer !== undefined ?  | Step 2 of 2 · its live session in the onboarding task${m.computer !== undefined ?  |
+| Every box runs a harness: the coding agent that works in it. Nothing runs without one, so it comes first. Pick one, sign it in, and check that it runs. It then sets you up in a conversation, running in a box of its own, and your managers run it too. | Every manager and task runs a harness: the coding agent that works in it. Nothing runs without one, so it comes first. Pick one, sign it in, and check that it runs. It then sets you up in a conversation, running in a task of its own, and your managers run it too. |
+| The check starts a short-lived box on this harness, asks it to say hello, then removes the box. A pass means the harness started, signed in and answered; a failure names the step that failed and why. Fix it and run the check again, or pick another harness. | The check starts a short-lived task on this harness, asks it to say hello, then removes the task. A pass means the harness started, signed in and answered; a failure names the step that failed and why. Fix it and run the check again, or pick another harness. |
+| Where the manager runs. Its box, and the managers it makes, live on this computer. | Where the manager runs. It and the managers it makes live on this computer. |
+| A box named “${m.nameOnly}” is on this computer, but Discobox didn’t make it. Continue this conversation? It stays yours: it won’t be archived. | A task named “${m.nameOnly}” is on this computer, but Discobox didn’t make it. Continue this conversation? It stays yours: it won’t be archived. |
+| ${m.name} signs in the way it always does, in a box of its own. | ${m.name} signs in the way it always does, in a task of its own. |
+| Workers it starts show up here. | Tasks it starts show up here. |
+| Can’t read its jobs: ${m.jobsError} | Can’t read what it has scheduled: ${m.jobsError} |
+| Desktop · Box ${d.port} · ${d.proto.toUpperCase()} | Desktop · Task ${d.port} · ${d.proto.toUpperCase()} |
+| ${m.switch}: ${m.name}. Switch the panel to another box | ${m.switch}: ${m.name}. Switch the panel to another task |
+| Switch the panel to this box’s manager or workers · ${m.shortcut} tucks it | Switch the panel to this task’s manager or tasks · ${m.shortcut} tucks it |
+| Boxes in this pool | Tasks in this pool |
+| Boxes in this pool · ${pool.boxes.length} | Tasks in this pool · ${pool.boxes.length} |
+| No boxes in this pool. | No tasks in this pool. |
+| Box | Task |
+| Showing ${pool.rowsFit} of ${pool.boxes.length} boxes. Scroll the list to see the rest. | Showing ${pool.rowsFit} of ${pool.boxes.length} tasks. Scroll the list to see the rest. |
+| ${pool.boxes.length} boxes in this pool. Scroll this window to see them all. | ${pool.boxes.length} tasks in this pool. Scroll this window to see them all. |
+| ${pool.unplaced} boxes have no reported pool. | ${pool.unplaced} tasks have no reported pool. |
+| Every running box on this pool will stop, including boxes started by another client while this window is open. | Every running task on this pool will stop, including tasks started by another client while this window is open. |
+| Stop the selected demo boxes. | Stop the selected demo tasks. |
+| Workspaces, source files, configuration, and secrets are kept. Boxes are not restarted automatically. | Workspaces, source files, configuration, and secrets are kept. Tasks are not restarted automatically. |
+| Stop selected boxes? | Stop selected tasks? |
+| Stop Boxes | Stop Tasks |
+| Stop Boxes & Clear Caches | Stop Tasks & Clear Caches |
+| Show Boxes returns to the main window and shows boxes on this computer. Other computers stay connected. | Show Tasks returns to the main window and shows tasks on this computer. Other computers stay connected. |
+| These routes limit every box using this credential. Each box’s own grant and any parent restrictions also apply. | These routes limit every manager and task using this credential. Each one’s own grant and any parent restrictions also apply. |
+| Enter one Discobox route per line. Each box’s grant can narrow these routes further. | Enter one Discobox route per line. Each one’s grant can narrow these routes further. |
+| These routes apply to every box using this credential. | These routes apply to every manager and task using this credential. |
+| Paste the new token from your provider. Boxes using this shared credential will use the replacement with their existing grants. | Paste the new token from your provider. Tasks using this shared credential will use the replacement with their existing grants. |
+| The GitHub logins Discobox can act as. Connect one by signing in on github.com; the computer keeps it signed in, so boxes keep working with this app closed. | The GitHub logins Discobox can act as. Connect one by signing in on github.com; the computer keeps it signed in, so tasks keep working with this app closed. |
+| The computer keeps this signed in. Give it to a box or a manager when you approve its access. | The computer keeps this signed in. Give it to a task or a manager when you approve its access. |
+| Sign in through the app that owns the repositories you want boxes to reach. | Sign in through the app that owns the repositories you want tasks to reach. |
+| A personal access token you made on GitHub. It never refreshes, so replace it before it ends. It goes to the computer, not into a box. | A personal access token you made on GitHub. It never refreshes, so replace it before it ends. It goes to the computer, not into a task. |
+| GitHub no longer accepts it: the access token ran out and could not be refreshed. Boxes using it get “401 Unauthorized” until you connect it again. | GitHub no longer accepts it: the access token ran out and could not be refreshed. Managers and tasks using it get “401 Unauthorized” until you connect it again. |
+| No GitHub accounts yet. Connect one to give boxes access as you, or as a bot. | No GitHub accounts yet. Connect one to give tasks access as you, or as a bot. |
+| A login that no box uses for six months signs out. Pasted tokens never refresh: replace them before they end. | A login that no manager or task uses for six months signs out. Pasted tokens never refresh: replace them before they end. |
+| These changes are saved on ${m.computer} for boxes using this harness. | These changes are saved on ${m.computer} for tasks using this harness. |
+| The shared harness configuration and the box’s local files were left unchanged. | The shared harness configuration and the task’s local files were left unchanged. |
+| Saved · finishing the box update | Saved · finishing the task update |
+| The shared settings and login are saved. The source box is still being updated; you do not need to sign in again for this save. | The shared settings and login are saved. The source task is still being updated; you do not need to sign in again for this save. |
+| The changes were saved, but a newer change now takes precedence for the source box. Refresh saved state to see what applies. | The changes were saved, but a newer change now takes precedence for the source task. Refresh saved state to see what applies. |
+| The server does not report a refreshable login. Sign in inside a box, then review and save the login to share it with new boxes. | The server does not report a refreshable login. Sign in inside a task, then review and save the login to share it with new tasks. |
+| Sign in inside a box, then save its login here for other boxes using this harness. | Sign in inside a task, then save its login here for other tasks using this harness. |
+| New box defaults | New task defaults |
+| New boxes can act as managers: discover boxes, create children and manage boxes they lead, within Discobox’s permissions. This grants no credential access. | New tasks can act as managers: discover tasks, create children and manage tasks they lead, within Discobox’s permissions. This grants no credential access. |
+| Default in this app for this computer, project and harness. You can override it in New Box. Changing it does not change existing boxes or another account variant. | Default in this app for this computer, project and harness. You can override it in New Task. Changing it does not change existing tasks or another account variant. |
+| Check box update | Check task update |
+| Save changes from a box | Save changes from a task |
+| Choose a running box… | Choose a running task… |
+| Open box | Open task |
+| Loading running boxes… | Loading running tasks… |
+| Start a box with this harness to sign in or change its settings. | Start a task with this harness to sign in or change its settings. |
+| New box to sign in… | New task to sign in… |
+| Saved · source box update pending | Saved · source task update pending |
+| The shared login and settings are saved. The source box still needs its update; you do not need to sign in again. | The shared login and settings are saved. The source task still needs its update; you do not need to sign in again. |
+| The box cannot report its harness changes right now. Local changes have not been saved or discarded. | The task cannot report its harness changes right now. Local changes have not been saved or discarded. |
+| This harness does not support saving login or settings from a box. Its local changes remain in the box. | This harness does not support saving login or settings from a task. Its local changes remain in the task. |
+| There are no changes to share. Sign in or edit settings inside this box, then check again. | There are no changes to share. Sign in or edit settings inside this task, then check again. |
+| This updates the shared login and settings for this harness on this server. Other computers and account variants are separate. New boxes receive the saved settings; existing boxes keep their local settings. Replacing a shared login affects boxes already using that credential. Settings may include hooks and commands. | This updates the shared login and settings for this harness on this server. Other computers and account variants are separate. New tasks receive the saved settings; existing tasks keep their local settings. Replacing a shared login affects tasks already using that credential. Settings may include hooks and commands. |
+| Open source box | Open source task |
+| Your changes are saved. You can retry updating the source box without signing in again. | Your changes are saved. You can retry updating the source task without signing in again. |
+| Retry updating the source box with the saved changes | Retry updating the source task with the saved changes |
+| Discard the reviewed changes from “${m.source ?? "Selected box"}”? This does not change the shared harness configuration or the box’s local files. | Discard the reviewed changes from “${m.source ?? "Selected task"}”? This does not change the shared harness configuration or the task’s local files. |
+| Use Open tools for box tools, advanced review, and additional agent sessions. Use the box’s action menu for start, stop, archive, repair, and upgrade. Command keys are handled by this app and are not forwarded to the remote shell. | Use Open tools for task tools, advanced review, and additional agent sessions. Use the task’s action menu for start, stop, archive, repair, and upgrade. Command keys are handled by this app and are not forwarded to the remote shell. |
+| The compact rail keeps the selected box’s services one click away. Change Toggle Inspector in Keybindings to customize its shortcut. | The compact rail keeps the selected task’s services one click away. Change Toggle Inspector in Keybindings to customize its shortcut. |
+| Boxes | Tasks |
+| Boxes that need you | Tasks that need you |
+| Manual mode pauses scheduled reads, including approval checks. Box events continue to arrive. Use ${m.refreshShortcut} to refresh the workspace and open the approval inbox to check requests. | Manual mode pauses scheduled reads, including approval checks. Task events continue to arrive. Use ${m.refreshShortcut} to refresh the workspace and open the approval inbox to check requests. |
+| The diagnostics log records what the app decided and why: which box it took for Getting started, terminal attaches, sign-in states, harness checks and proposal reads. Names, ids and states only, never a key or token. | The diagnostics log records what the app decided and why: which task it took for Getting started, terminal attaches, sign-in states, harness checks and proposal reads. Names, ids and states only, never a key or token. |
+| Filter and group boxes | Filter and group tasks |
+| No matching boxes | No matching tasks |
+| Every box runs a harness: the coding agent that works in it, Claude Code, Codex, OpenCode or GitHub Copilot. Nothing runs without one, so set it up first. Then it sets up your first manager with you. | Every manager and task runs a harness: the coding agent that works in it, Claude Code, Codex, OpenCode or GitHub Copilot. Nothing runs without one, so set it up first. Then it sets up your first manager with you. |
+| Signed in and checked. Signing in set it up for every box that runs it. | Signed in and checked. Signing in set it up for every manager and task that runs it. |
+| A conversation with the harness, in a box of its own. It looks at a repository with you and proposes a manager; Discobox creates it, as you, when you confirm. | A conversation with the harness, in a task of its own. It looks at a repository with you and proposes a manager; Discobox creates it, as you, when you confirm. |
+| 1 more worker | 1 more task |
+| ${g.moreWorkers} more workers | ${g.moreWorkers} more tasks |
+| This box · ${b.lifecycleTitle} | This task · ${b.lifecycleTitle} |
+| ${n} ${n === 1 ? "worker" : "workers"} | ${n} ${n === 1 ? "task" : "tasks"} |
+| Current box | Current task |
+| A manager follows a factory repo and runs its jobs. Ask your harness for one with +. | A manager follows a factory repo and runs tasks for it. Ask your harness for one with +. |
+| Boxes you start yourself show up here. | Tasks you start yourself show up here. |
+| Signing in happens in a box of its own, the way the command line does it. When the sign-in is done, you save it once and every box that runs this harness has it. The box is removed afterwards. | Signing in happens in a task of its own, the way the command line does it. When the sign-in is done, you save it once and every manager and task that runs this harness has it. The task is removed afterwards. |
+| In a box of its own · nothing is saved until you say so | In a task of its own · nothing is saved until you say so |
+| Every box that leads work, by what its work needs. Open one to see its agent with its tasks beside it. | Every manager and task that leads work, by what its work needs. Open one to see its agent with its tasks beside it. |
+| No child boxes reported. | No child tasks reported. |
+| Start Box | Start Task |
+| This box | This task |
+| ${item.thisBox ? "This box · " : ""}${item.lifecycleTitle} · ${m.sub} | ${item.thisBox ? "This task · " : ""}${item.lifecycleTitle} · ${m.sub} |
+| This box · ${item.lifecycleTitle} | This task · ${item.lifecycleTitle} |
+| ${pills.workers} ${pills.workers === 1 ? "worker" : "workers"} | ${pills.workers} ${pills.workers === 1 ? "task" : "tasks"} |
+| Open this box’s desktop in its own window | Open this task’s desktop in its own window |
+| Box actions | Task actions |
+| The connection or box list is out of date | The connection or task list is out of date |
+| The pool has not confirmed this box’s power state recently | The pool has not confirmed this task’s power state recently |
+| Discobox is set to open box links. | Discobox is set to open task links. |
+| Couldn’t register box links: {e} | Couldn’t register task links: {e} |
+| The box {} was made, but its computer or project has changed, so its repository wasn’t delivered. Refresh to find it. | The task {} was made, but its computer or project has changed, so its repository wasn’t delivered. Refresh to find it. |
+| The box {} was made, but its computer has changed. Refresh to find it. | The task {} was made, but its computer has changed. Refresh to find it. |
+| details of the open box | details of the open task |
+| the step replaces the box | the step replaces the task |
+| and a refresh doesn't pick a box for it | and a refresh doesn't pick a task for it |
+| Couldn’t read the box: HTTP {} | Couldn’t read the task: HTTP {} |
+| Box is not running. Start it to open its services. | Task is not running. Start it to open its services. |
+| Start this box to open its files. | Start this task to open its files. |
+| Only archived boxes can be purged from the desktop. | Only archived tasks can be purged from the desktop. |
+| The server may have created the box. Refresh the box list before retrying. | The server may have created the task. Refresh the task list before retrying. |
+| Start this box to open a shell. | Start this task to open a shell. |
+| The box failed while it waited for its source: {why} | The task failed while it waited for its source: {why} |
+| {} needs Git credentials to be read. Rune can’t lend credentials or send the repository from this computer yet. Create the box from a public repository, or use the discobox command line. | {} needs Git credentials to be read. Rune can’t lend credentials or send the repository from this computer yet. Create the task from a public repository, or use the discobox command line. |
+| {} no longer has commit {}. Create the box again to pick up its current commit. | {} no longer has commit {}. Create the task again to pick up its current commit. |
+| Timed out waiting for the server to pull the repository. The box is still waiting for its source. | Timed out waiting for the server to pull the repository. The task is still waiting for its source. |
+| The box failed while it waited for its source: image pull failed | The task failed while it waited for its source: image pull failed |
+| A box can\u{2019}t open itself through the server. | A task can\u{2019}t open itself through the server. |
+| This sign-in doesn\u{2019}t lead this box, so Discobox can\u{2019}t open it from here. | This sign-in doesn\u{2019}t lead this task, so Discobox can\u{2019}t open it from here. |
+| Choose a running box using this harness. | Choose a running task using this harness. |
+| This box’s harness changed. Choose a source again. | This task’s harness changed. Choose a source again. |
+| The repository must be read before the box is created. | The repository must be read before the task is created. |
+| {other:?} is not a box action | {other:?} is not a task action |
+| audit worker failed | audit task failed |
+| Start this box to open a session. | Start this task to open a session. |
+| The box is no longer available | The task is no longer available |
+| The box is no longer running | The task is no longer running |
+| {label} worker started, waiting up to {UNMEASURED_WAIT:?} for a pane size | {label} task started, waiting up to {UNMEASURED_WAIT:?} for a pane size |
+| Inspect the last terminal screen without waking the box. | Inspect the last terminal screen without waking the task. |
+| Open a pull request and share access with a review box. | Open a pull request and share access with a review task. |
+| Check the review box’s project status. | Check the review task’s project status. |
+| Box not found | Task not found |
+| New demo box | New demo task |
+| ❯ Build a native workspace for our existing boxes. | ❯ Build a native workspace for our existing tasks. |
+|   Existing boxes remain available from every client. |   Existing tasks remain available from every client. |
+|   ✓ Project and box navigation |   ✓ Project and task navigation |
+| Choose a running box to open a shell. | Choose a running task to open a shell. |
+| No box link parser in the demo fixture | No task link parser in the demo fixture |
+| fn main() { println!(\"Hello from a box\"); }\n | fn main() { println!(\"Hello from a task\"); }\n |
+| Triage new issues\nLabel what came in overnight and start a worker for each.\n | Triage new issues\nLabel what came in overnight and start a task for each.\n |
+| Project event has an invalid project or box identifier | Project event has an invalid project or task identifier |
+| This box, its pool, or its server does not support the Files API. | This task, its pool, or its server does not support the Files API. |
+| No Desktop service is available for this box. Open Services to check its available ports. | No Desktop service is available for this task. Open Services to check its available ports. |
+| Allow this box to lead another box? | Allow this task to lead another task? |
+| This box’s existing delegation came from another box. Denying sharing leaves it unchanged. | This task’s existing delegation came from another task. Denying sharing leaves it unchanged. |
+| This box’s existing access was delegated by another box. This approval cannot replace that grant. | This task’s existing access was delegated by another task. This approval cannot replace that grant. |
+| Select a running box. | Select a running task. |
+| This is not a supported Discobox box link. | This is not a supported Discobox task link. |
+| Box link registration is available outside Demo. | Task link registration is available outside Demo. |
+| This box link names a computer that is not connected. Add or connect to it in Settings → Connections, then open the link again. | This task link names a computer that is not connected. Add or connect to it in Settings → Connections, then open the link again. |
+| This box ID prefix matches several boxes. Use the complete box link. | This task ID prefix matches several tasks. Use the complete task link. |
+| This box is not available in the current project on {}. It may have been purged, or its list could not be refreshed. | This task is not available in the current project on {}. It may have been purged, or its list could not be refreshed. |
+| The box or its connection changed. Check its current state and try again. | The task or its connection changed. Check its current state and try again. |
+| The box is still starting. Open it in the editor once it is running. | The task is still starting. Open it in the editor once it is running. |
+| Start this box and its harness. | Start this task and its harness. |
+| Stop this box and its running processes. Workspace data is kept. | Stop this task and its running processes. Workspace data is kept. |
+| Restart this box and its harness. | Restart this task and its harness. |
+| Remove the container and keep its workspace data. You can restore the box from Archived. Running processes will end. | Remove the container and keep its workspace data. You can restore the task from Archived. Running processes will end. |
+| Recreate the container using its retained data. The restored box is left stopped. | Recreate the container using its retained data. The restored task is left stopped. |
+| Rebuild and start this box on the harness’s current image. Workspace data and uncommitted changes survive. Running processes and disposable container state are replaced. | Rebuild and start this task on the harness’s current image. Workspace data and uncommitted changes survive. Running processes and disposable container state are replaced. |
+| Permanently delete this box, its workspace, configuration, and secrets. This cannot be undone. | Permanently delete this task, its workspace, configuration, and secrets. This cannot be undone. |
+| Set a name for this box. Renaming a stopped box starts it so the name can be written into its workspace. | Set a name for this task. Renaming a stopped task starts it so the name can be written into its workspace. |
+| The box didn't finish archiving within 90 seconds. | The task didn't finish archiving within 90 seconds. |
+| The box or connection changed. No request was sent. | The task or connection changed. No request was sent. |
+| {} “{title}”: {error} Check the box’s current state before trying again. | {} “{title}”: {error} Check the task’s current state before trying again. |
+| The connection changed. Check the box’s current state. | The connection changed. Check the task’s current state. |
+| box actions built outside src/api/destroy.rs: {found:#?} | task actions built outside src/api/destroy.rs: {found:#?} |
+| This computer disconnected or reconnected. Cancel and choose the box again. | This computer disconnected or reconnected. Cancel and choose the task again. |
+| The box’s state changed. This action is no longer available. | The task’s state changed. This action is no longer available. |
+| An action is already in progress for this box. | An action is already in progress for this task. |
+| This box's terminal didn\u{2019}t load within {EXECS_TIMEOUT:.0} seconds. | This task's terminal didn\u{2019}t load within {EXECS_TIMEOUT:.0} seconds. |
+| No GitHub access. It can use the Discobox API on the boxes it leads, and nothing else. | No GitHub access. It can use the Discobox API on the tasks it leads, and nothing else. |
+| Gives it {} as {ENV}, only where that secret’s own routes allow. It can pass it on to the boxes it leads. The token never enters the box. | Gives it {} as {ENV}, only where that secret’s own routes allow. It can pass it on to the tasks it leads. The token never enters the task. |
+| Saves your token as {} and gives it {ENV}, to {}, and GraphQL queries. It can pass it on to the boxes it leads, and keeps it until you remove it. The token never enters the box. | Saves your token as {} and gives it {ENV}, to {}, and GraphQL queries. It can pass it on to the tasks it leads, and keeps it until you remove it. The token never enters the task. |
+| The login was saved as a new one, because it now reaches other organisations and a saved login’s routes can’t be changed. Boxes that used the old login need to be bound to it again. | The login was saved as a new one, because it now reaches other organisations and a saved login’s routes can’t be changed. Tasks that used the old login need to be bound to it again. |
+| The login was saved as a new one, because the old one couldn’t be renewed in place. Boxes that used the old login need to be bound to it again. | The login was saved as a new one, because the old one couldn’t be renewed in place. Tasks that used the old login need to be bound to it again. |
+| Start a harness-check box | Start a harness-check task |
+| The check box couldn't be removed: {} | The check task couldn't be removed: {} |
+| {n} box{} named or tagged “harness-check” {} left alone: nothing records that Discobox made {}. Archive {} yourself if {} not yours. | {n} task{} named or tagged “harness-check” {} left alone: nothing records that Discobox made {}. Archive {} yourself if {} not yours. |
+| es | s |
+| box | task |
+| boxes | tasks |
+| The box failed to start. | The task failed to start. |
+| This desktop has no record of making that box, so it was left alone. | This desktop has no record of making that task, so it was left alone. |
+| {changed} The sign-in box may still be in your boxes as “Sign in to {}”. | {changed} The sign-in task may still be in your tasks as “Sign in to {}”. |
+| The sign-in box couldn’t be removed. {} It’s in your boxes as “Sign in to {}”. | The sign-in task couldn’t be removed. {} It’s in your tasks as “Sign in to {}”. |
+| The sign-in box was left alone: this desktop didn’t make it, so it won’t remove it. | The sign-in task was left alone: this desktop didn’t make it, so it won’t remove it. |
+| {} is signed in. Every box that runs it has the sign-in. | {} is signed in. Every manager and task that runs it has the sign-in. |
+| workers in name order | tasks in name order |
+| neither the manager nor its workers are plain boxes | neither the manager nor its tasks are plain tasks |
+| box {} was created but source delivery failed; do not create again: {} | task {} was created but source delivery failed; do not create again: {} |
+| Pool cannot accept a new box | Pool cannot accept a new task |
+| The default project changed. Reconnect before creating a box. | The default project changed. Reconnect before creating a task. |
+| Creating your box… | Creating your task… |
+| Example box | Example task |
+| Laptop · Example box\nApprove GitHub\nOpen in Discobox to choose the approval details. | Laptop · Example task\nApprove GitHub\nOpen in Discobox to choose the approval details. |
+| Laptop · Box\n | Laptop · Task\n |
+| none: no box is named, tagged or recorded as onboarding | none: no task is named, tagged or recorded as onboarding |
+| The Getting started box is gone, so onboarding starts again here. | The Getting started task is gone, so onboarding starts again here. |
+| Dismissed. The manager’s box was made but never named; it is still on its computer. Refresh to find it there. | Dismissed. The manager’s task was made but never named; it is still on its computer. Refresh to find it there. |
+| The manager {name} was made in a project this computer is no longer on, so it isn’t listed here and the Getting started box wasn’t archived. | The manager {name} was made in a project this computer is no longer on, so it isn’t listed here and the Getting started task wasn’t archived. |
+| The manager {name} was made after you left its setup, so it wasn’t opened and the Getting started box wasn’t archived. | The manager {name} was made after you left its setup, so it wasn’t opened and the Getting started task wasn’t archived. |
+| The manager’s box was made, but its computer or project changed before it could be named. Nothing was sent; refresh to find it. | The manager’s task was made, but its computer or project changed before it could be named. Nothing was sent; refresh to find it. |
+| The manager’s box was made, but naming and tagging it failed. {} Try again finishes that; it won’t make a second box. | The manager’s task was made, but naming and tagging it failed. {} Try again finishes that; it won’t make a second task. |
+| The onboarding box was made, but naming it failed. {} | The onboarding task was made, but naming it failed. {} |
+| Discobox API access, on the boxes it leads only. No secrets are shared unless you pick them. | Discobox API access, on the tasks it leads only. No secrets are shared unless you pick them. |
+| Couldn’t read {name} from the Getting started box: {why} | Couldn’t read {name} from the Getting started task: {why} |
+| Couldn’t copy the edited files into the manager. {} They are saved in {} on this computer, and still in {FILES_DIR} of the Getting started box. | Couldn’t copy the edited files into the manager. {} They are saved in {} on this computer, and still in {FILES_DIR} of the Getting started task. |
+| Couldn’t copy the edited files into the manager. {} They are still in {FILES_DIR} of the Getting started box. | Couldn’t copy the edited files into the manager. {} They are still in {FILES_DIR} of the Getting started task. |
+| TSX port: New box sheet | TSX port: New task sheet |
+| Running boxes changed. Review cache cleanup again. | Running tasks changed. Review cache cleanup again. |
+| {count} boxes stopped. | {count} tasks stopped. |
+| Caches cleared. {} boxes stopped. | Caches cleared. {} tasks stopped. |
+| Open Services to check the reported ports for this box. The original localhost address wasn’t opened because it could belong to another app on this computer. | Open Services to check the reported ports for this task. The original localhost address wasn’t opened because it could belong to another app on this computer. |
+| Couldn’t forward box port {}: {e} | Couldn’t forward task port {}: {e} |
+| All boxes | All tasks |
+| Some boxes have no reported pool for usage. | Some tasks have no reported pool for usage. |
+| New Box | New Task |
+| Switch Box | Switch Task |
+| Previous Box | Previous Task |
+| Next Box | Next Task |
+| Already used by New Box | Already used by New Task |
+| another server's box with the same id | another server's task with the same id |
+| the demo's boxes are never written | the demo's tasks are never written |
+| only the real server's box | only the real server's task |
+| Open Box Link… | Open Task Link… |
+| Register Box Links | Register Task Links |
+| Repair in progress. Discobox is rebuilding this box while keeping its workspace data. | Repair in progress. Discobox is rebuilding this task while keeping its workspace data. |
+| The pinned image is unavailable. Right-click this box and choose Upgrade… to rebuild on the current harness. | The pinned image is unavailable. Right-click this task and choose Upgrade… to rebuild on the current harness. |
+| Right-click this box and choose Repair… to rebuild it while keeping its workspace data. | Right-click this task and choose Repair… to rebuild it while keeping its workspace data. |
+| Upgrade available. Right-click this box and choose Upgrade… to update its harness and runtime. | Upgrade available. Right-click this task and choose Upgrade… to update its harness and runtime. |
+| Needs repair.\nPinned image was removed.\nThe pinned image is unavailable. Right-click this box and choose Upgrade… to rebuild on the current harness. | Needs repair.\nPinned image was removed.\nThe pinned image is unavailable. Right-click this task and choose Upgrade… to rebuild on the current harness. |
+| A server address has no path; a box link is discobox://server/box | A server address has no path; a task link is discobox://server/box |
+| Couldn’t connect to box port {}: {error} | Couldn’t connect to task port {}: {error} |
+| The box port is unavailable | The task port is unavailable |
+| Parent box | Parent task |
+| This pool is not accepting new boxes. | This pool is not accepting new tasks. |
+| Show Boxes | Show Tasks |
+| Sign in inside a box · review changes to share | Sign in inside a task · review changes to share |
+| {} {} Selected Boxes… | {} {} Selected Tasks… |
+| {} box | {} task |
+| Purge {n} archived boxes? | Purge {n} archived tasks? |
+| {} {n} boxes? | {} {n} tasks? |
+| Permanently delete these boxes, their workspaces, configuration, and secrets. This cannot be undone. | Permanently delete these tasks, their workspaces, configuration, and secrets. This cannot be undone. |
+| Type DELETE to permanently delete this box | Type DELETE to permanently delete this task |
+| Box name | Task name |
+| Starting box… | Starting task… |
+| Stopping box… | Stopping task… |
+| Restarting box… | Restarting task… |
+| Archiving box… | Archiving task… |
+| Restoring box… | Restoring task… |
+| Upgrading box… | Upgrading task… |
+| Repairing box… | Repairing task… |
+| Deleting box… | Deleting task… |
+| Renaming box… | Renaming task… |
+| You can close this window while requests continue. Check the boxes before submitting another action. | You can close this window while requests continue. Check the tasks before submitting another action. |
+| Still waiting for Discobox. You can close this window while the request continues. Check the box’s state before submitting it again. | Still waiting for Discobox. You can close this window while the request continues. Check the task’s state before submitting it again. |
+| Purged {} of {n} boxes. | Purged {} of {n} tasks. |
+| {} accepted for {} of {n} boxes. | {} accepted for {} of {n} tasks. |
+| No failed request was retried. Refresh Archived to check the remaining boxes. | No failed request was retried. Refresh Archived to check the remaining tasks. |
+| {} {n} Boxes | {} {n} Tasks |
+| This request lets the requester manage the box named below. | This request lets the requester manage the task named below. |
+| Tools reported by this box appear here. | Tools reported by this task appear here. |
+| This tool cannot run in this box. | This tool cannot run in this task. |
+| Both refs must be available in this box. Review comments stay in its repository. | Both refs must be available in this task. Review comments stay in its repository. |
+| Box tools | Task tools |
+| Keep your current agent and open another session in this box. | Keep your current agent and open another session in this task. |
+| Uses this box’s harness and working directory. | Uses this task’s harness and working directory. |
+| Switch box | Switch task |
+| Find a box, harness, or repository | Find a task, harness, or repository |
+| Start this box on {} and open its workspace in {}. | Start this task on {} and open its workspace in {}. |
+| Couldn’t open box link | Couldn’t open task link |
+| Open Box | Open Task |
+| Open Box Link | Open Task Link |
+| Files are copied to this box. | Files are copied to this task. |
+| Files are copied to the selected box. | Files are copied to the selected task. |
+| Replace matching files or skip existing names. Folders merge their contents; files copied before a cancellation remain in the box. | Replace matching files or skip existing names. Folders merge their contents; files copied before a cancellation remain in the task. |
+| This box port isn’t forwarded | This task port isn’t forwarded |
+| Trying again in {n} second{}. Your last-known boxes stay visible. | Trying again in {n} second{}. Your last-known tasks stay visible. |
+| Trying again now. Your last-known boxes stay visible. | Trying again now. Your last-known tasks stay visible. |
+| new box is open | new task is open |
+| The Discobox API, on the boxes it leads only. | The Discobox API, on the tasks it leads only. |
+| Finish or close the box action that is open first, then Purge again. | Finish or close the task action that is open first, then Purge again. |
+| {modifier}-click or ⇧-click to select boxes. Bulk actions apply to one computer at a time. | {modifier}-click or ⇧-click to select tasks. Bulk actions apply to one computer at a time. |
+| Every box runs a harness. Sign one in and run its check before you ask for another manager. | Every manager and task runs a harness. Sign one in and run its check before you ask for another manager. |
+| asked {w} by a worker of {m} | asked {w} by a task for {m} |
+| asked by a worker of {m} | asked by a task for {m} |
+| worker | task |
+| workers | tasks |
+| No boxes | No tasks |
+| Running \u{b7} 1 worker waiting on you | Running \u{b7} 1 task waiting on you |
+| Running \u{b7} 3 workers working | Running \u{b7} 3 tasks working |
+| Running \u{b7} 2 workers working | Running \u{b7} 2 tasks working |
+| job | task |
+| jobs | tasks |
+| lead another box | lead another task |
+| a box menu needs host | a task menu needs host |
+| a box menu needs box | a task menu needs task |
+| a lead menu needs box | a lead menu needs task |
+| Wakes {} | Starts {} |
+| Off for this box | Off for this task |
+| Enable for this box | Enable for this task |
+| Create Manager Box | Create Manager Task |
+| Create Box | Create Task |
+| Discobox API access, on the boxes it leads only, and GitHub as GH_TOKEN for the repository. | Discobox API access, on the tasks it leads only, and GitHub as GH_TOKEN for the repository. |
+| Worker | Task |
+| Worker \u{2014} {} | Task \u{2014} {} |
+| Its box | Its task |
+| Open {name}, local port {}, box port {} | Open {name}, local port {}, task port {} |
+| Starting a box for the sign-in… | Starting a task for the sign-in… |
+| {name} is signed in here. Save it, and every box that runs it has it. | {name} is signed in here. Save it, and every manager and task that runs it has it. |
+| Removing the sign-in box… | Removing the sign-in task… |
+| Start this box to open a new shell. | Start this task to open a new shell. |
+| a worker of {} | a task for {} |
+| {} workers | {} tasks |
+| This box waits for its source, and this window isn\u{2019}t delivering it, so it may never start. Do not create it again. | This task waits for its source, and this window isn\u{2019}t delivering it, so it may never start. Do not create it again. |
+| Box \u{b7} Needs attention | Task \u{b7} Needs attention |
+| Waiting for Discobox to finish preparing this box. | Waiting for Discobox to finish preparing this task. |
+| Box stopped | Task stopped |
+| Box · {} | Task · {} |
+| Restore the box to continue working. Saved terminal output is read-only. | Restore the task to continue working. Saved terminal output is read-only. |
+| Saved terminal output is read-only. Start the box to continue working. | Saved terminal output is read-only. Start the task to continue working. |
+| Selected box | Selected task |
+| Retry box update | Retry task update |
+| Find a box | Find a task |
+| This box is archived. Restore it to work in it again. | This task is archived. Restore it to work in it again. |
+| This box is stopped. Start this box to open its terminal. | This task is stopped. Start this task to open its terminal. |
+| This box has no agent terminal yet. | This task has no agent terminal yet. |
+| Open this box from Discobox on your own computer instead. | Open this task from Discobox on your own computer instead. |
+| To work in it from here, have this sign-in adopt it: run discobox adopt <box> from a box that should lead it, then approve the request in the inbox. | To work in it from here, have this sign-in adopt it: run discobox adopt <task> from a task that should lead it, then approve the request in the inbox. |
+| This label is remembered while this box is open in the app. | This label is remembered while this task is open in the app. |
+| This ends the terminal’s running process. Other terminals and the box stay running. | This ends the terminal’s running process. Other terminals and the task stay running. |
+| Start this box to open its changes. | Start this task to open its changes. |
+| Box | Box ID |
+
 ---
 
 ## 1. Window and layout
